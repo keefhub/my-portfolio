@@ -34,3 +34,21 @@ Tier: high (large-diff, test-passed-before-change)
 Review: risk reviewer PASS (review 1)
 Findings: None.
 =====================================================================
+=====================================================================
+Task 3 — Bottom bar, Menu sheet and narrow-screen layout
+Completed: 2026-11-30      Commit: 2af79db
+
+Summary: Below 768 px the side menu hides and a fixed bottom bar plus an "All sections" dialog sheet take over; layout holds at 375 px with no sideways scroll.
+Decisions: SideMenu and MenuSheet share a private SectionList (ids count- / sheet-count-); the Escape listener rebinds when onClose changes; Overview icon is the fallback icon; scrim is an aria-hidden div; small CSS keyframe slide-up.
+Deviations: None.
+Files changed: src/app/components/admin/PanelNav.tsx (modified), src/app/components/admin/AdminPanel.tsx (modified), src/app/components/admin/panel.module.css (modified), Reference.md (modified, orchestrator doc update after the gate)
+E2E tests written: E2E-16..E2E-22      Passed before the change: None.
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none; Reference.md doc lines added after the gate run, docs only)
+Tier: high (large-diff)
+Review: risk reviewer PASS (review 1)
+Findings: note | logged | sheet stays open (hidden) if the window widens past 768 px; intended per Decision 28
+=====================================================================

@@ -34,3 +34,22 @@ Review: PASS (pipeline-risk-reviewer)
 Findings: test-gap | note | logged | Decision 5's path (refresh done, recording fails → 503) has no test of its own; E2E-09 fails at loadProfile first. Code correct (recordPublish inside the try)
 Findings: fix | fixed | 337d5ed | stand-in writes shared one temporary file; concurrent writes collided
 =====================================================================
+=====================================================================
+Task 3 — The status next to Publish
+Completed: 2026-11-30      Commit: cd16a50
+
+Summary: PublishStatus.tsx (provider with one read in flight and one shared follow-up read; stale answers and answers after unmount dropped) and the status region in PublishButton; AdminPanel wraps the owner shell in the provider. E2E-12..22 pass; cms-panel-shell, cms-global-search, cms-editor-save-state 86 pass after 95b2e8e.
+Decisions: .topBar aligns items to flex-start (was center) — the taller Publish group pushed the centred search field down so its dropdown covered the Overview heading (cms-global-search E2E-21 timed out); passes after the change.
+Deviations: None.
+Files changed: src/app/components/admin/PublishStatus.tsx (added), src/app/components/admin/PublishButton.tsx, src/app/components/admin/AdminPanel.tsx, src/app/components/admin/panel.module.css (modified), e2e/cms-publish-tracking.spec.ts (modified)
+E2E tests written: E2E-12..E2E-22.      Passed before the change: E2E-20 (negative: signed-out and non-owner see no status and make no request)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: DOC-DESIGN PublishStatus not yet in Reference.md — answered: Decision 18 adds it in Step 5)
+Tier: low
+Review: none (low tier)
+Findings: regression | fixed | 95b2e8e | Task 2's src/lib/server/publishStatus.ts named @/lib/admin/sections, which cms-panel-shell E2E-24 forbids outside the admin folders; CountedId now derived from itemsFromRaw (type only)
+Expected: owner-google-sign-in and hosting-and-backend-migration-acceptance fail on the T_OWNER whole-panel text until Step 5 (spec Decision 13)
+=====================================================================

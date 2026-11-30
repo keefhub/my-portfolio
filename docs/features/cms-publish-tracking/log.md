@@ -15,3 +15,22 @@ Mechanical gate: PASS
 Tier: high (spec Risk: high; large diff, 312 non-test lines)
 Review: FINDINGS then fixed — one blocking: a dead standInStamps read added to readPostRecords; deleted; gate re-run PASS
 =====================================================================
+=====================================================================
+Task 2 — The not-live read, the status route and Publish recording
+Completed: 2026-11-30      Commit: c4acdbe
+
+Summary: src/lib/server/publishStatus.ts (loadPublishStatus: profile, experience, projects, certifications, tech stack, posts by slug; titles via itemsFromRaw); src/app/api/admin/publish/status/route.ts (GET only, owner check first, 401/403/503, no-store); Publish route gains one import and `await recordPublish()` after refreshPublishedSite() inside the try. E2E-01..11 pass; owner-publishes-profile, blog-posts, posts-to-feeds 61 passed, 0 flaky.
+Decisions: posts passed to itemsFromRaw with slug set and draft = !published; the status route uses Publish's reply-helper shape.
+Deviations: the implementer also gave the stand-in a unique temporary file per write — two Publish requests at once (owner-publishes-posts-to-feeds E2E-11) now both write and collided on `<file>.tmp` (one 503). Committed separately as 337d5ed (outside this Step's manifest).
+Files changed: src/lib/server/publishStatus.ts (added), src/app/api/admin/publish/status/route.ts (added), src/app/api/admin/publish/route.ts (modified), e2e/cms-publish-tracking.spec.ts (added)
+E2E tests written: E2E-01..E2E-11.      Passed before the change: none
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: FAIL MANIFEST (standin.ts) then PASS after splitting 337d5ed (warnings: DOC-CLAUDE new status route with no CLAUDE.md row — answered: Decision 18 adds it in Step 5)
+Tier: high
+Review: PASS (pipeline-risk-reviewer)
+Findings: test-gap | note | logged | Decision 5's path (refresh done, recording fails → 503) has no test of its own; E2E-09 fails at loadProfile first. Code correct (recordPublish inside the try)
+Findings: fix | fixed | 337d5ed | stand-in writes shared one temporary file; concurrent writes collided
+=====================================================================

@@ -88,3 +88,22 @@ Tier: low
 Review: none (low tier)
 Findings: None.
 =====================================================================
+=====================================================================
+Task 6 — Update the remaining specs and add the guard
+Completed: 2026-11-30      Commit: 0cfb8db
+
+Summary: Remaining earlier specs follow the new layout (locators, labels, exact owner text, the counts alert filtered from failure-alert locators); E2E-23 guards that no earlier spec lost or skipped a test. 195 earlier tests pass serially with one retry; two pre-existing globals.css baseline failures (ACC-16, retire-firebase E2E-47) excluded by title and carried to the PR.
+Decisions: e2e/cms-panel-shell.spec.ts added to the old-backend allow-lists in hosting ACC-20 and retire-firebase E2E-64 (it names retire-firebase.spec.ts by file name); the sketch's sample post renamed in a separate docs commit instead of being allow-listed.
+Deviations: `getByText("Published.")` became exact in owner-publishes-profile (the Overview card text matched the substring).
+Files changed: e2e/cms-panel-shell.spec.ts (modified, E2E-23), e2e/hosting-and-backend-migration-acceptance.spec.ts (modified), e2e/owner-publishes-profile.spec.ts (modified), e2e/retire-firebase.spec.ts (modified)
+E2E tests written: E2E-23      Passed before the change: E2E-23 (guard)
+Manual checks pending: None.
+
+Attempts: 2
+Auto-revisions: Orchestrator rulings: exclude the two pre-existing globals.css failures (Decision 35); retry earlier publish specs once, their Publish-renewal race predates this feature — base 1 failure in 27 runs, with the shell 0 in 23 (Decision 34).
+Mechanical gate: PASS (warnings: MANIFEST seven listed specs untouched — cleared, they needed no edit)
+Tier: high (attempt-2, implementer-deviation, test-passed-before-change)
+Review: risk reviewer PASS (review 1)
+Findings: nit | note | logged | "Published." check now exact-match in owner-publishes-profile
+Findings: nit | note | logged | E2E-23 is a guard that passes before the change by design
+=====================================================================

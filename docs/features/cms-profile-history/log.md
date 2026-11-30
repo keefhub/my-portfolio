@@ -15,3 +15,21 @@ Mechanical gate: PASS (warnings: MANIFEST four smoke specs untouched — cleared
 Tier: high (spec Risk: high)
 Review: PASS (pipeline-risk-reviewer) — ran the real statement on a throwaway PostgreSQL 16 (unix socket): first save → version 1, equal save adds none with updated_at fresh, change adds one, 25 saves leave 20, pruning scoped to profile/profile, legacy unchanged save adds none; cluster removed
 =====================================================================
+=====================================================================
+Task 2 — The profile history service and the owner-only route
+Completed: 2026-11-30      Commit: 6c3bfde
+
+Summary: historyStore.ts gains the profile service (list: headline title, status null, current on the newest; restore: writeProfileRecord(profileFromData(version.data)), newest refused, unknown 404); src/app/api/admin/history/profile/route.ts (GET, POST; owner check first; 400/404/503; no-store). E2E-05..10, E2E-15, E2E-27 pass; cms-entry-history 32 pass.
+Decisions: a private headlineOf falls back to "" for non-object data; the route copies the entry history route's refusal/readBody structure.
+Deviations: None.
+Files changed: src/lib/server/historyStore.ts (modified), src/app/api/admin/history/profile/route.ts (added), e2e/cms-profile-history.spec.ts (modified)
+E2E tests written: E2E-05..E2E-10, E2E-15, E2E-27.      Passed before the change: E2E-27 (the entry route still refuses section=profile — a regression guard)
+Manual checks pending: E2E-30 (after merge).
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: MANIFEST cms-entry-history untouched — cleared, 32 pass unchanged; DOC-CLAUDE new route with no CLAUDE.md row — answered: Decision 20 adds it in Step 4)
+Tier: high (spec Risk: high)
+Review: PASS (pipeline-risk-reviewer)
+Findings: edge-case | note | logged | restore writes profileFromData(data) without a shape check; a hand-corrupted non-object version would restore an empty profile (cannot arise through the app; list already guards with headlineOf)
+=====================================================================

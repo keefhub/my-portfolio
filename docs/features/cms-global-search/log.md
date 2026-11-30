@@ -73,3 +73,21 @@ Review: risk reviewer PASS (review 1)
 Findings: vacuous-test | note | logged | of the "/" ignore conditions only an input is tested; textarea and Menu-sheet cases are handled but untested
 Findings: edge-case | note | logged | at 768 px+ "/" sets the phone field open; narrowing the window then shows it open (cosmetic)
 =====================================================================
+=====================================================================
+Task 5 — Static guards, the earlier-tests guard, Reference.md, and the regression run
+Completed: 2026-11-30      Commit: 32bd5bd
+
+Summary: E2E-35 (static source guards over search.ts, SearchBar.tsx, AdminPanel.tsx and public-file isolation) and E2E-36 (24 earlier-spec baselines, no skip/fixme/only). Reference.md documents search.ts, SearchBar (8-result cap, "/" shortcut, Escape, phone Search button), loadLists() and the ListEditor search/openEntryId hooks. 36 own tests pass; 349 earlier tests across 12 files pass (serial, one retry).
+Decisions: the implementer completed the SearchBar entry the orchestrator started in Step 3.
+Deviations: the spec file has 36 tests, not the 35 the Verify line states (stale number).
+Files changed: Reference.md (modified), e2e/cms-global-search.spec.ts (modified)
+E2E tests written: E2E-35, E2E-36      Passed before the change: E2E-35, E2E-36 (static guards)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: high (test-passed-before-change)
+Review: risk reviewer PASS (review 1)
+Findings: None.
+=====================================================================

@@ -36,6 +36,7 @@ import {
 import type { CountedId } from "@/lib/admin/sections";
 import { sameContent, saveStateOf } from "@/lib/admin/saveState";
 import { EditorHeading } from "./SaveIndicator";
+import { useAutosave } from "./useAutosave";
 import { useLeaveGuard } from "./LeaveGuard";
 import styles from "./entryList.module.css";
 
@@ -173,8 +174,33 @@ export default function ListEditor<T>(
   const openIdRef = useRef(props.openEntryId);
   const openFormRef = useRef<(next: FormState, content: T) => void>(() => {});
 
+  const draftRef = useRef<T | null>(null);
+  const baselineRef = useRef<T | null>(null);
+  const formRef = useRef<FormState | null>(null);
+  const inflightRef = useRef<{ promise: Promise<boolean>; sent: T } | null>(
+    null,
+  );
+
   useEffect(() => {
     openFormRef.current = openForm;
+    draftRef.current = draft;
+    baselineRef.current = baseline;
+    formRef.current = form;
+  });
+
+  const canAutosave =
+    loadState === "ready" &&
+    form !== null &&
+    form.mode === "edit" &&
+    draft !== null &&
+    baseline !== null &&
+    !sameContent(baseline, draft);
+  const autosaveWait = useAutosave({
+    enabled: canAutosave,
+    version: draft,
+    onDue: () => {
+      void runAutosave();
+    },
   });
 
   useEffect(() => {
@@ -255,8 +281,70 @@ export default function ListEditor<T>(
     void saveContent(next);
   }
 
+  function failureText(error: unknown): string {
+    const custom = saveFailure ? saveFailure(error) : null;
+    return custom ?? failureMessage("save", savingOn);
+  }
+
+  async function runAutosave(): Promise<void> {
+    if (busyRef.current) return;
+    const opened = formRef.current;
+    if (opened === null || opened.mode !== "edit") return;
+    const id = opened.id;
+    let waited: { promise: Promise<boolean>; sent: T } | null = null;
+    while (inflightRef.current !== null) {
+      const pending = inflightRef.current;
+      const ok = await pending.promise;
+      if (!mounted.current) return;
+      waited = ok ? null : pending;
+      if (inflightRef.current === pending) break;
+    }
+    if (busyRef.current) return;
+    const current = formRef.current;
+    if (current === null || current.mode !== "edit" || current.id !== id) return;
+    const latest = draftRef.current;
+    const stored = baselineRef.current;
+    if (latest === null || stored === null) return;
+    if (sameContent(stored, latest)) return;
+    if (waited !== null && sameContent(waited.sent, latest)) return;
+    const result = check(latest);
+    if (!result.ok) {
+      setErrors(result.errors);
+      return;
+    }
+    setErrors({});
+    setMessage(null);
+    const content = result.content;
+    let failure: unknown = null;
+    const promise = store.update(id, content).then(
+      () => true,
+      (error: unknown) => {
+        failure = error;
+        return false;
+      },
+    );
+    const mine = { promise, sent: latest };
+    inflightRef.current = mine;
+    const ok = await promise;
+    if (inflightRef.current === mine) inflightRef.current = null;
+    if (!mounted.current) return;
+    if (ok) {
+      setEntries((cur) => {
+        const replaced = cur.map((e) => (e.id === id ? { ...e, content } : e));
+        return order ? order(replaced) : replaced;
+      });
+      const still = formRef.current;
+      if (still !== null && still.mode === "edit" && still.id === id) {
+        setBaseline(latest);
+      }
+    } else {
+      setMessage({ kind: "alert", text: failureText(failure) });
+    }
+  }
+
   async function saveContent(source: T): Promise<void> {
     if (busyRef.current || form === null) return;
+    autosaveWait.cancel();
     setErrors({});
     setMessage(null);
     const result = check(source);
@@ -269,6 +357,18 @@ export default function ListEditor<T>(
     setBusy(true);
     setMessage({ kind: "status", text: LIST_MESSAGES.saving });
     try {
+      const inflight = inflightRef.current;
+      if (inflight !== null) {
+        const stored = await inflight.promise;
+        if (!mounted.current) return;
+        if (stored && sameContent(source, inflight.sent)) {
+          setDraft(null);
+          setBaseline(null);
+          setForm(null);
+          setMessage({ kind: "success", text: LIST_MESSAGES.saved });
+          return;
+        }
+      }
       if (form.mode === "add") {
         const position = newPosition(entries);
         const id = await store.add(content, position);

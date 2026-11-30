@@ -134,6 +134,12 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
 └── signed-in, owner: OwnerShell (in AdminPanel.tsx), root section[aria-label="Admin"] with class cmsPanelShell
     (styles in src/app/components/admin/panel.module.css, panel-only): top bar (h1 "Admin", theme toggle,
     Publish), side menu, one <main> content area; the shell reads the five lists through loadLists() (src/lib/admin/counts.ts) and derives both the per-section counts and the search index from it
+    └── LeaveGuard (src/app/components/admin/LeaveGuard.tsx): a context provider around the owner shell; every exit
+        from an editor with unsaved changes asks "Leave without saving?" (Stay / Leave without saving) in an
+        alertdialog, and the browser's own prompt covers reload and closing the tab; state rules in
+        src/lib/admin/saveState.ts
+    └── SaveIndicator (src/app/components/admin/SaveIndicator.tsx): "Unsaved changes" / "Saved" beside an editor's
+        heading, announced politely
     └── SearchBar (src/app/components/admin/SearchBar.tsx, styles in searchBar.module.css): the top bar's
         "Search entries" combobox; matches entry titles across every section from the shell's list reads (no new
         request), lists at most 8 results with their section and status, opens with the "/" shortcut, closes with

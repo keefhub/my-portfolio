@@ -137,6 +137,9 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
     └── SideMenu (src/app/components/admin/PanelNav.tsx, "use client"): nav "Admin sections" listing
         ADMIN_SECTIONS (src/lib/admin/sections.ts) with each list section's entry count, current item marked
         aria-current="page", then Sign out
+    └── BottomBar and MenuSheet (PanelNav.tsx), below 768 px only: a bottom bar (nav "Main sections": Overview,
+        Profile, Posts, Images, Menu) and a "All sections" dialog sheet with every section, its count and Sign out;
+        the sheet closes on a choice, Escape or a tap outside, and focus returns to Menu
     └── Overview (src/app/components/admin/Overview.tsx), the "Overview" menu item and the opening screen: one card
         per section with its count and an "Open <section>" button
     └── PublishButton (src/app/components/admin/PublishButton.tsx), in the top bar: POST /api/admin/publish/ via publishSite() (src/lib/admin/publish.ts); "Publishing…" while it runs,

@@ -593,3 +593,231 @@ test("E2E-24: the shell files are token-only, server-free and the public site do
   expect(grep.stdout).toBe("");
   expect(grep.status).toBe(1);
 });
+
+// Phase C: the shell on a phone (375 px).
+const barOf = (page: Page): Locator => page.getByRole("navigation", { name: "Main sections" });
+const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
+const phoneMenuButton = (page: Page): Locator => barOf(page).getByRole("button", { name: "Menu", exact: true });
+
+async function phonePanel(browser: Browser, seed = true): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  if (seed) await seedCounts(base);
+  const { context, page } = await openAs(browser, base, OWNER(), 375, 800);
+  await expect(overviewHeading(page)).toBeVisible();
+  return { context, page };
+}
+
+const phoneLabels = ["Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images"];
+
+test("E2E-16: at 375 px the bottom bar replaces the side menu", async ({ browser }) => {
+  const { context, page } = await phonePanel(browser);
+  const bar = barOf(page);
+  await expect(bar).toBeVisible();
+  const buttons = bar.getByRole("button");
+  await expect(buttons).toHaveCount(5);
+  await expect.poll(() => buttons.evaluateAll((els) => els.map((e) => (e.textContent ?? "").trim()))).toEqual(["Overview", "Profile", "Posts", "Images", "Menu"]);
+  const box = await bar.boundingBox();
+  expect(Math.abs((box?.y ?? 0) + (box?.height ?? 0) - 800)).toBeLessThanOrEqual(1);
+  await expect(menuOf(page).filter({ visible: true })).toHaveCount(0);
+  await expect(overviewHeading(page)).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
+  await context.close();
+});
+
+test("E2E-17: the Menu sheet lists every section and closes on a choice", async ({ browser }) => {
+  const { context, page } = await phonePanel(browser);
+  const menuButton = phoneMenuButton(page);
+  const sheet = sheetOf(page);
+  await menuButton.click();
+  await expect(sheet).toBeVisible();
+  const list = sheet.getByRole("navigation", { name: "Admin sections" });
+  await expect(list.getByRole("listitem")).toHaveCount(8);
+  await expect.poll(() => rowTexts(list)).toEqual(seededRows);
+  await expect(sheet.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
+  await expect(menuButton).toHaveAttribute("aria-expanded", "true");
+  await list.getByRole("button", { name: "Tech stack", exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await expect(sectionOf(page, "Tech stack editor")).toBeVisible();
+  await expect(menuButton).toHaveAttribute("aria-expanded", "false");
+  await menuButton.click();
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: "Overview", exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await expect(overviewHeading(page)).toBeVisible();
+  await context.close();
+});
+
+test("E2E-18: the bar buttons open their sections and carry the marker", async ({ browser }) => {
+  const { context, page } = await phonePanel(browser);
+  const bar = barOf(page);
+  const names = ["Overview", "Profile", "Posts", "Images"];
+  const steps: Array<[string, () => Locator]> = [
+    ["Posts", () => sectionOf(page, "Blog posts editor")],
+    ["Images", () => sectionOf(page, "Image library")],
+    ["Profile", () => sectionOf(page, "Profile editor")],
+    ["Overview", () => overviewHeading(page)],
+  ];
+  for (const [name, target] of steps) {
+    await bar.getByRole("button", { name, exact: true }).click();
+    await expect(target()).toBeVisible();
+    await expect(bar.getByRole("button", { name, exact: true })).toHaveAttribute("aria-current", "page");
+    for (const other of names.filter((n) => n !== name)) {
+      await expect(bar.getByRole("button", { name: other, exact: true })).not.toHaveAttribute("aria-current", "page");
+    }
+  }
+  await context.close();
+});
+
+test("E2E-19: nothing scrolls sideways at 375 px", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedCounts(base);
+  await add(base, "/api/admin/projects/", {
+    position: 3,
+    content: {
+      title: "Project with a very long title that has to wrap inside the card at a phone width without ever scrolling sideways",
+      shortDesc: "",
+      description: [],
+      tech: [],
+      github: "",
+      demo: "",
+    },
+  });
+  const { context, page } = await openAs(browser, base, OWNER(), 375, 800);
+  await expect(overviewHeading(page)).toBeVisible();
+  const widths = (): Promise<number[]> => page.evaluate(() => [document.documentElement.scrollWidth, document.body.scrollWidth]);
+  const check = async (what: string): Promise<void> => {
+    for (const w of await widths()) expect(w, what).toBeLessThanOrEqual(375);
+  };
+  await check("Overview");
+  const sheet = sheetOf(page);
+  for (const label of phoneLabels) {
+    await phoneMenuButton(page).click();
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: label, exact: true }).click();
+    await expect(sheet).toBeHidden();
+    await expect(page.getByRole("main").getByRole("heading", { level: 2 }).first()).toBeVisible();
+    await check(label);
+  }
+  await phoneMenuButton(page).click();
+  await expect(sheet).toBeVisible();
+  await check("dialog open");
+  await context.close();
+});
+
+test("E2E-20: the sheet moves focus, closes on Escape and on a tap outside", async ({ browser }) => {
+  const { context, page } = await phonePanel(browser);
+  const menuButton = phoneMenuButton(page);
+  const sheet = sheetOf(page);
+  await menuButton.click();
+  await expect(sheet).toBeVisible();
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(menuButton).toBeFocused();
+  await expect(menuButton).toHaveAttribute("aria-expanded", "false");
+  await menuButton.click();
+  await expect(sheet).toBeVisible();
+  await page.mouse.click(187, 20);
+  await expect(sheet).toBeHidden();
+  await context.close();
+});
+
+test("E2E-21: the phone layout is readable in both themes", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedCounts(base);
+  const context = await browser.newContext({ baseURL: base, viewport: { width: 375, height: 800 }, colorScheme: "light" });
+  const [name, ...rest] = (await cookieOf(OWNER())).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  const page = await context.newPage();
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.addInitScript(() => {
+    try {
+      localStorage.removeItem("theme");
+    } catch {
+      /* none */
+    }
+  });
+  await page.goto(PANEL);
+  await expect(overviewHeading(page)).toBeVisible();
+  const html = page.locator("html");
+  const toDark = page.getByRole("button", { name: "Switch to dark mode", exact: true });
+  const toLight = page.getByRole("button", { name: "Switch to light mode", exact: true });
+  const bar = barOf(page);
+  const sheet = sheetOf(page);
+
+  const measure = async (theme: string): Promise<void> => {
+    await bar.getByRole("button", { name: "Overview", exact: true }).click();
+    await expect(overviewHeading(page)).toBeVisible();
+    const card = page.getByRole("list", { name: "Section overview" }).getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name: "Projects", exact: true }) });
+    const targets: Record<string, Locator> = {
+      "h2 Overview": overviewHeading(page),
+      "h3 Projects": card.getByRole("heading", { level: 3, name: "Projects", exact: true }),
+      "bar Overview (current)": bar.getByRole("button", { name: "Overview", exact: true }),
+      "bar Profile": bar.getByRole("button", { name: "Profile", exact: true }),
+      Publish: page.getByRole("button", { name: "Publish", exact: true }),
+    };
+    for (const [what, locator] of Object.entries(targets)) {
+      expect(await contrastOf(locator), `${theme}: ${what}`).toBeGreaterThanOrEqual(4.5);
+    }
+    await phoneMenuButton(page).click();
+    await expect(sheet).toBeVisible();
+    const list = sheet.getByRole("navigation", { name: "Admin sections" });
+    expect(await contrastOf(list.getByRole("button", { name: "Projects", exact: true })), `${theme}: dialog Projects`).toBeGreaterThanOrEqual(4.5);
+    expect(await contrastOf(sheet.locator("#sheet-count-projects")), `${theme}: dialog Projects count`).toBeGreaterThanOrEqual(4.5);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    for (const label of phoneLabels) {
+      await phoneMenuButton(page).click();
+      await expect(sheet).toBeVisible();
+      await sheet.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: label, exact: true }).click();
+      const h2 = page.getByRole("main").getByRole("heading", { level: 2 }).first();
+      await expect(h2).toBeVisible();
+      expect(await contrastOf(h2), `${theme}: h2 of ${label}`).toBeGreaterThanOrEqual(4.5);
+    }
+    await bar.getByRole("button", { name: "Overview", exact: true }).click();
+    await expect(overviewHeading(page)).toBeVisible();
+    if (theme === "light") {
+      const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Admin" }) });
+      expect((await borders(header)).bottom).toBe(true);
+      expect((await borders(bar)).top).toBe(true);
+      expect(await borders(page.getByRole("list", { name: "Section overview" }).getByRole("listitem").first())).toEqual({ top: true, right: true, bottom: true, left: true });
+    }
+  };
+
+  await toDark.click();
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await expect(toLight).toBeVisible();
+  await measure("dark");
+  await toLight.click();
+  await expect(html).toHaveAttribute("data-theme", "light");
+  await expect(toDark).toBeVisible();
+  await measure("light");
+  await context.close();
+});
+
+test("E2E-22: Publish and Sign out stay inside the phone viewport", async ({ browser }) => {
+  const { context, page } = await phonePanel(browser);
+  const bar = barOf(page);
+  const publish = page.getByRole("button", { name: "Publish", exact: true });
+  const inside = async (): Promise<void> => {
+    await expect(publish).toBeVisible();
+    const box = await publish.boundingBox();
+    expect(box?.y ?? 9999).toBeLessThan(120);
+    expect((box?.x ?? 9999) + (box?.width ?? 9999)).toBeLessThan(376);
+  };
+  await inside();
+  await bar.getByRole("button", { name: "Profile", exact: true }).click();
+  await expect(sectionOf(page, "Profile editor")).toBeVisible();
+  await inside();
+  await bar.getByRole("button", { name: "Images", exact: true }).click();
+  await expect(sectionOf(page, "Image library")).toBeVisible();
+  await inside();
+  await publish.click();
+  const status = page.getByText("Published. Visitors will see the changes within a minute.");
+  await expect(status).toBeVisible();
+  const sbox = await status.boundingBox();
+  expect((sbox?.x ?? 9999) + (sbox?.width ?? 9999)).toBeLessThanOrEqual(375);
+  await phoneMenuButton(page).click();
+  await expect(sheetOf(page).getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
+  await context.close();
+});

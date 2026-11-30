@@ -1,8 +1,48 @@
 "use client";
 
+import { useEffect, useRef } from "react";
+import { FileText, Image as ImageIcon, LayoutDashboard, Menu as MenuIcon, User } from "lucide-react";
 import { countLabel, type CountsState } from "@/lib/admin/counts";
 import { isCounted, type AdminSection, type SectionId } from "@/lib/admin/sections";
 import styles from "./panel.module.css";
+
+function SectionList(props: {
+  sections: readonly AdminSection[];
+  current: SectionId;
+  counts: CountsState;
+  onSelect: (id: SectionId) => void;
+  idPrefix: string;
+}): React.JSX.Element {
+  const { sections, current, counts, onSelect, idPrefix } = props;
+  return (
+    <nav aria-label="Admin sections">
+      <ul className={styles.menuList}>
+        {sections.map((s) => {
+          const isCurrent = s.id === current;
+          const countId = `${idPrefix}${s.id}`;
+          return (
+            <li key={s.id} className={styles.menuItem}>
+              <button
+                type="button"
+                className={isCurrent ? `${styles.menuButton} ${styles.menuButtonCurrent}` : styles.menuButton}
+                aria-current={isCurrent ? "page" : undefined}
+                aria-describedby={isCounted(s.id) ? countId : undefined}
+                onClick={() => onSelect(s.id)}
+              >
+                {s.label}
+              </button>
+              {isCounted(s.id) && (
+                <span id={countId} className={styles.menuCount}>
+                  {countLabel(counts, s.id)}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
 
 export function SideMenu(props: {
   sections: readonly AdminSection[];
@@ -14,33 +54,102 @@ export function SideMenu(props: {
   const { sections, current, counts, onSelect, footer } = props;
   return (
     <aside className={styles.side}>
-      <nav aria-label="Admin sections">
-        <ul className={styles.menuList}>
-          {sections.map((s) => {
-            const isCurrent = s.id === current;
-            const countId = `count-${s.id}`;
-            return (
-              <li key={s.id} className={styles.menuItem}>
-                <button
-                  type="button"
-                  className={isCurrent ? `${styles.menuButton} ${styles.menuButtonCurrent}` : styles.menuButton}
-                  aria-current={isCurrent ? "page" : undefined}
-                  aria-describedby={isCounted(s.id) ? countId : undefined}
-                  onClick={() => onSelect(s.id)}
-                >
-                  {s.label}
-                </button>
-                {isCounted(s.id) && (
-                  <span id={countId} className={styles.menuCount}>
-                    {countLabel(counts, s.id)}
-                  </span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+      <SectionList sections={sections} current={current} counts={counts} onSelect={onSelect} idPrefix="count-" />
       {footer}
     </aside>
+  );
+}
+
+const BAR_ICONS: Partial<Record<SectionId, typeof User>> = {
+  overview: LayoutDashboard,
+  profile: User,
+  "blog-posts": FileText,
+  images: ImageIcon,
+};
+
+export function BottomBar(props: {
+  sections: readonly AdminSection[];
+  current: SectionId;
+  onSelect: (id: SectionId) => void;
+  menuOpen: boolean;
+  onMenu: () => void;
+  menuRef: React.Ref<HTMLButtonElement>;
+}): React.JSX.Element {
+  const { sections, current, onSelect, menuOpen, onMenu, menuRef } = props;
+  return (
+    <nav aria-label="Main sections" className={styles.bar}>
+      {sections
+        .filter((s) => s.onBar)
+        .map((s) => {
+          const Icon = BAR_ICONS[s.id] ?? LayoutDashboard;
+          const isCurrent = s.id === current;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              className={isCurrent ? `${styles.barButton} ${styles.barButtonCurrent}` : styles.barButton}
+              aria-current={isCurrent ? "page" : undefined}
+              onClick={() => onSelect(s.id)}
+            >
+              <Icon size={20} aria-hidden="true" />
+              {s.label}
+            </button>
+          );
+        })}
+      <button
+        type="button"
+        ref={menuRef}
+        className={styles.barButton}
+        aria-haspopup="dialog"
+        aria-expanded={menuOpen}
+        onClick={onMenu}
+      >
+        <MenuIcon size={20} aria-hidden="true" />
+        Menu
+      </button>
+    </nav>
+  );
+}
+
+export function MenuSheet(props: {
+  sections: readonly AdminSection[];
+  current: SectionId;
+  counts: CountsState;
+  onSelect: (id: SectionId) => void;
+  onClose: () => void;
+  footer: React.ReactNode;
+}): React.JSX.Element {
+  const { sections, current, counts, onSelect, onClose, footer } = props;
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    closeRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <>
+      <div className={styles.scrim} onClick={onClose} aria-hidden="true" />
+      <div role="dialog" aria-label="All sections" className={styles.sheet}>
+        <button type="button" ref={closeRef} className={styles.sheetClose} onClick={onClose}>
+          Close menu
+        </button>
+        <SectionList
+          sections={sections}
+          current={current}
+          counts={counts}
+          onSelect={onSelect}
+          idPrefix="sheet-count-"
+        />
+        {footer}
+      </div>
+    </>
   );
 }

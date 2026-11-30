@@ -15,7 +15,7 @@ import ImageLibrary from "./ImageLibrary";
 import ProfileEditor from "./ProfileEditor";
 import ProjectsEditor from "./ProjectsEditor";
 import { Overview } from "./Overview";
-import { SideMenu } from "./PanelNav";
+import { BottomBar, MenuSheet, SideMenu } from "./PanelNav";
 import PublishButton from "./PublishButton";
 import styles from "./panel.module.css";
 import TechStackEditor from "./TechStackEditor";
@@ -60,6 +60,8 @@ function SignOutForm(): React.JSX.Element {
 function OwnerShell(): React.JSX.Element {
   const [selected, setSelected] = useState<SectionId>(DEFAULT_SECTION);
   const [counts, setCounts] = useState<CountsState>({ phase: "loading" });
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLButtonElement>(null);
   const readId = useRef(0);
   const { theme, toggleTheme } = useTheme();
 
@@ -77,6 +79,11 @@ function OwnerShell(): React.JSX.Element {
       readId.current += 1;
     };
   }, []);
+
+  const closeSheet = (): void => {
+    setMenuOpen(false);
+    menuRef.current?.focus();
+  };
 
   const dark = theme === "dark";
 
@@ -113,6 +120,27 @@ function OwnerShell(): React.JSX.Element {
         {selected === "tech-stack" && <TechStackEditor />}
         {selected === "blog-posts" && <BlogPostsEditor />}
       </main>
+      <BottomBar
+        sections={ADMIN_SECTIONS}
+        current={selected}
+        onSelect={setSelected}
+        menuOpen={menuOpen}
+        onMenu={() => setMenuOpen(true)}
+        menuRef={menuRef}
+      />
+      {menuOpen && (
+        <MenuSheet
+          sections={ADMIN_SECTIONS}
+          current={selected}
+          counts={counts}
+          onSelect={(id) => {
+            setSelected(id);
+            closeSheet();
+          }}
+          onClose={closeSheet}
+          footer={<SignOutForm />}
+        />
+      )}
     </section>
   );
 }

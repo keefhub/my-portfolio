@@ -5,6 +5,8 @@ import {
   checkExperience,
   experienceFromData,
   experienceLabel,
+  experienceYearText,
+  EXPERIENCE_MESSAGES,
   experienceToData,
   type ExperienceContent,
 } from "@/lib/admin/experience";
@@ -131,6 +133,12 @@ export default function ExperienceEditor(): React.JSX.Element {
       emptyContent={emptyExperience}
       check={checkExperience}
       renderFields={renderFields}
+      emptyText={EXPERIENCE_MESSAGES.emptyList}
+      columns={[
+        { key: "title", header: "Title", render: (content) => <span>{content.title}</span> },
+        { key: "company", header: "Company", render: (content) => content.company },
+        { key: "year", header: "Year", render: (content) => experienceYearText(content) },
+      ]}
     />
   );
 }

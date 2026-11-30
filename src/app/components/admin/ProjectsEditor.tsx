@@ -6,6 +6,8 @@ import {
   emptyProject,
   projectFromData,
   projectLabel,
+  projectDescriptionText,
+  projectTechText,
   projectToData,
   type ProjectContent,
 } from "@/lib/admin/projects";
@@ -170,6 +172,15 @@ export default function ProjectsEditor(): React.JSX.Element {
       emptyText={PROJECT_MESSAGES.emptyList}
       listLabel={PROJECT_MESSAGES.listLabel}
       newPosition={bottomPosition}
+      columns={[
+        { key: "title", header: "Title", render: (content) => <span>{projectLabel(content)}</span> },
+        {
+          key: "description",
+          header: "Short description",
+          render: (content) => projectDescriptionText(content),
+        },
+        { key: "tech", header: "Tech", render: (content) => projectTechText(content) },
+      ]}
     />
   );
 }

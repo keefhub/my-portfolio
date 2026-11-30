@@ -150,8 +150,10 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         name, headline, about paragraphs, photo (uploaded image or repo path), email, resume link, social links;
         errors beside fields; the form pattern the later editors reuse
     └── ExperienceEditor (src/app/components/admin/ExperienceEditor.tsx), the "Experience" menu item: the
-        fields for one entry, inside the shared ListEditor<T> (ListEditor.tsx: list ordered by position, Add
-        entry, Edit, Move up/down, inline Confirm delete, one write at a time) with shared form pieces in
+        fields for one entry, inside the shared ListEditor<T> (ListEditor.tsx: a table of entries ordered by
+        position, one column set per section via `columns`, an Actions cell with Edit, Move up/down, Delete and
+        an inline "Confirm delete"; at 768 px and up a fixed-layout table, below it each row is a card, styles in
+        entryList.module.css; Add button in a toolbar above the table; one write at a time) with shared form pieces in
         formParts.tsx. Projects, certifications and tech stack reuse ListEditor with their own fields.
     └── ProjectsEditor (src/app/components/admin/ProjectsEditor.tsx), the "Projects" menu item: ListEditor with
         title, short description, paragraphs, tech names, GitHub and demo links; new projects are added last

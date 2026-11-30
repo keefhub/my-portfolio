@@ -15,7 +15,8 @@ import {
   type ListMove,
   type ListStore,
 } from "@/lib/admin/list";
-import { Notice, buttonStyle, errorStyle, listStyle, statusStyle, type NoticeKind } from "./formParts";
+import { Notice, buttonStyle, errorStyle, statusStyle, type NoticeKind } from "./formParts";
+import styles from "./entryList.module.css";
 
 export type ListFieldsProps<T> = {
   value: T;
@@ -24,6 +25,12 @@ export type ListFieldsProps<T> = {
   disabled: boolean;
   mode: "add" | "edit";
   saveNow: (next: T) => void;
+};
+
+export type ListColumn<T> = {
+  key: string;
+  header: string;
+  render: (content: T) => React.ReactNode;
 };
 
 export type ListEditorProps<T> = {
@@ -38,6 +45,7 @@ export type ListEditorProps<T> = {
   listLabel?: string;
   addLabel?: string;
   newPosition?: (entries: readonly ListEntry<T>[]) => number;
+  columns?: readonly ListColumn<T>[];
   rowDetails?: (content: T) => React.ReactNode;
   deleteText?: (content: T) => string;
   movable?: boolean;
@@ -54,17 +62,6 @@ const rowButtonsStyle: React.CSSProperties = {
   display: "flex",
   flexWrap: "wrap",
   gap: 8,
-};
-
-const itemStyle: React.CSSProperties = {
-  background: "var(--surface-alt)",
-  border: "1px solid var(--border)",
-  borderRadius: "var(--radius-md)",
-  padding: 12,
-  display: "flex",
-  flexDirection: "column",
-  gap: 8,
-  minWidth: 0,
 };
 
 function FieldsHost<T>(props: {
@@ -283,98 +280,22 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
       </>
     );
   } else {
+    const columns: readonly ListColumn<T>[] = props.columns ?? [
+      {
+        key: "entry",
+        header: "Entry",
+        render: (content: T) => (
+          <>
+            <span>{label(content)}</span>
+            {props.rowDetails ? props.rowDetails(content) : null}
+          </>
+        ),
+      },
+    ];
+    const [first, ...others] = columns;
     body = (
-      <>
-        {messageLine}
-        {entries.length === 0 ? (
-          <p role="status" style={statusStyle}>
-            {emptyText}
-          </p>
-        ) : (
-          <ul aria-label={listLabel} style={listStyle}>
-            {entries.map((entry, index) => {
-              const text = label(entry.content);
-              return (
-                <li key={entry.id} style={itemStyle}>
-                  <span
-                    style={{ color: "var(--foreground)", overflowWrap: "anywhere", minWidth: 0 }}
-                  >
-                    {text}
-                  </span>
-                  {props.rowDetails ? props.rowDetails(entry.content) : null}
-                  <div style={rowButtonsStyle}>
-                    <button
-                      type="button"
-                      style={buttonStyle}
-                      disabled={busy}
-                      onClick={() => openForm({ mode: "edit", id: entry.id }, entry.content)}
-                    >
-                      Edit
-                    </button>
-                    {movable && index > 0 && (
-                      <button
-                        type="button"
-                        style={buttonStyle}
-                        disabled={busy}
-                        onClick={() => void handleMove(entry.id, "up")}
-                      >
-                        Move up
-                      </button>
-                    )}
-                    {movable && index < entries.length - 1 && (
-                      <button
-                        type="button"
-                        style={buttonStyle}
-                        disabled={busy}
-                        onClick={() => void handleMove(entry.id, "down")}
-                      >
-                        Move down
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      style={buttonStyle}
-                      disabled={busy || confirming === entry.id}
-                      onClick={() => setConfirming(entry.id)}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                  {confirming === entry.id && (
-                    <div
-                      role="group"
-                      aria-label="Confirm delete"
-                      style={{ display: "flex", flexDirection: "column", gap: 8 }}
-                    >
-                      <p style={{ margin: 0, color: "var(--foreground)", overflowWrap: "anywhere" }}>
-                        {props.deleteText ? props.deleteText(entry.content) : deleteQuestion(text)}
-                      </p>
-                      <div style={rowButtonsStyle}>
-                        <button
-                          type="button"
-                          style={buttonStyle}
-                          disabled={busy}
-                          onClick={() => void handleConfirmDelete(entry.id)}
-                        >
-                          Confirm
-                        </button>
-                        <button
-                          type="button"
-                          style={buttonStyle}
-                          disabled={busy}
-                          onClick={() => setConfirming(null)}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        <div style={rowButtonsStyle}>
+      <div className={styles.cmsEntryList}>
+        <div className={styles.toolbar}>
           <button
             type="button"
             style={buttonStyle}
@@ -384,7 +305,106 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
             {addLabel}
           </button>
         </div>
-      </>
+        {messageLine}
+        {entries.length === 0 ? (
+          <p role="status" style={statusStyle}>
+            {emptyText}
+          </p>
+        ) : (
+          <table aria-label={listLabel} className={styles.table}>
+            <thead>
+              <tr>
+                <th scope="col">{first.header}</th>
+                {others.map((column) => (
+                  <th key={column.key} scope="col">
+                    {column.header}
+                  </th>
+                ))}
+                <th scope="col">{LIST_MESSAGES.actions}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entries.map((entry, index) => (
+                <tr key={entry.id}>
+                  <th scope="row">{first.render(entry.content)}</th>
+                  {others.map((column) => (
+                    <td key={column.key} data-label={column.header}>
+                      {column.render(entry.content)}
+                    </td>
+                  ))}
+                  <td className={styles.actions}>
+                    <div className={styles.actionButtons}>
+                      <button
+                        type="button"
+                        style={buttonStyle}
+                        disabled={busy}
+                        onClick={() => openForm({ mode: "edit", id: entry.id }, entry.content)}
+                      >
+                        Edit
+                      </button>
+                      {movable && index > 0 && (
+                        <button
+                          type="button"
+                          style={buttonStyle}
+                          disabled={busy}
+                          onClick={() => void handleMove(entry.id, "up")}
+                        >
+                          Move up
+                        </button>
+                      )}
+                      {movable && index < entries.length - 1 && (
+                        <button
+                          type="button"
+                          style={buttonStyle}
+                          disabled={busy}
+                          onClick={() => void handleMove(entry.id, "down")}
+                        >
+                          Move down
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        style={buttonStyle}
+                        disabled={busy || confirming === entry.id}
+                        onClick={() => setConfirming(entry.id)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                    {confirming === entry.id && (
+                      <div role="group" aria-label="Confirm delete" className={styles.confirm}>
+                        <p>
+                          {props.deleteText
+                            ? props.deleteText(entry.content)
+                            : deleteQuestion(label(entry.content))}
+                        </p>
+                        <div className={styles.actionButtons}>
+                          <button
+                            type="button"
+                            style={buttonStyle}
+                            disabled={busy}
+                            onClick={() => void handleConfirmDelete(entry.id)}
+                          >
+                            {LIST_MESSAGES.confirmDelete}
+                          </button>
+                          <button
+                            type="button"
+                            style={buttonStyle}
+                            disabled={busy}
+                            onClick={() => setConfirming(null)}
+                          >
+                            {LIST_MESSAGES.cancel}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
     );
   }
 

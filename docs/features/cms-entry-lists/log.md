@@ -34,3 +34,22 @@ Tier: high (large-diff, test-passed-before-change)
 Review: risk reviewer PASS (review 1)
 Findings: nit | note | logged | `.secondary` CSS class unused until Step 3
 =====================================================================
+=====================================================================
+Task 3 — The Certifications, Tech stack and Posts lists, and the status filter
+Completed: 2026-11-30      Commit: 2d89783
+
+Summary: Remaining sections get their table columns; Posts gain status badges and a view-only All/Published/Draft filter with a no-match state; the one-column fallback and rowDetails are gone.
+Decisions: pressed filter style inline over buttonStyle; rendered choice forced to "all" with no entries, stored choice not reset; Move visibility uses the index among shown rows; TECH_MESSAGES.noItems no longer used, still exported.
+Deviations: None.
+Files changed: src/app/components/admin/ListEditor.tsx, entryList.module.css, CertificationsEditor.tsx, TechStackEditor.tsx, BlogPostsEditor.tsx (all modified)
+E2E tests written: E2E-02, 03, 04, 05, 06, 14, 16, 17, 18, 19, 21, 23, 25      Passed before the change: E2E-06, E2E-19 (already held after Step 2)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None. The orchestrator returned the locked test to its author once: E2E-03 now polls /sitemap.xml after Publish (Decision 23); same assertions.
+Mechanical gate: PASS (warnings: none)
+Tier: high (large-diff, test-passed-before-change)
+Review: risk reviewer PASS (review 1)
+Findings: edge-case | note | logged | an open delete question stays pending (hidden) across a filter change; no data touched; optional setConfirming(null) on filter clicks
+Findings: nit | note | logged | unused `fs2` alias in E2E-25
+=====================================================================

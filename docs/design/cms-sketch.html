@@ -173,6 +173,11 @@ h3{font-size:15px;margin:28px 0 10px}
 .calg button[aria-selected=true]{background:var(--ink);color:var(--bg);font-weight:600}
 .calf{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:12px;color:var(--mut)}
 .calf .btn{padding:5px 10px;font-size:13px}
+.mg{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.mg button{height:44px}
+.calg button[disabled],.calh button[disabled]{opacity:.3;cursor:default;background:none}
+.dbtn[disabled]{opacity:.6;cursor:default;border-color:var(--line2)}
+.shown{font-size:13px;color:var(--mut);margin:-4px 0 0}.shown b{color:var(--ink);font-weight:500}
 .savebar{position:sticky;bottom:-40px;margin:20px -28px -40px;padding:12px 28px calc(12px + env(safe-area-inset-bottom,0px));background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--line);display:flex;align-items:center;gap:10px;font-size:14px}
 .savebar .dot{width:8px;height:8px;border-radius:50%;background:var(--mut)}
 .savebar.dirty .dot{background:var(--blue)}
@@ -257,9 +262,9 @@ const IMAGES=[
  {id:'i8',name:'desk-plants.jpg',size:'902 KB',dim:'1800×1200',src:img('#4a8a62','#c9e3c2',SH.hill),used:'Not used'}];
 const D={
  experience:{label:'Experience',icon:'brief',one:'entry',items:[
-  {id:'e1',title:'Software Engineer',company:'Halden Freight',year:'2024',duration:'Mar 2024 – present',description:'Build the shipment tracking web app and its booking API.',details:['Cut median page load from 3.1 s to 1.2 s','Moved nightly batch jobs to queued workers'],upd:'2 days ago',changed:true},
-  {id:'e2',title:'Junior Developer',company:'Marrow & Pine Studio',year:'2022',duration:'Jun 2022 – Feb 2024',description:'Shipped client sites in Next.js and kept their CMS integrations running.',details:['Led the move from Pages to App Router on four sites'],upd:'Oct 12'},
-  {id:'e3',title:'Engineering Intern',company:'Kestrel Data',year:'2021',duration:'May – Aug 2021',description:'Wrote ingestion scripts and dashboards for sensor data.',details:[],upd:'Sep 3'}]},
+  {id:'e1',title:'Software Engineer',company:'Halden Freight',start:'2024-03',end:'',present:true,description:'Build the shipment tracking web app and its booking API.',details:['Cut median page load from 3.1 s to 1.2 s','Moved nightly batch jobs to queued workers'],upd:'2 days ago',changed:true},
+  {id:'e2',title:'Junior Developer',company:'Marrow & Pine Studio',start:'2022-06',end:'2024-02',present:false,description:'Shipped client sites in Next.js and kept their CMS integrations running.',details:['Led the move from Pages to App Router on four sites'],upd:'Oct 12'},
+  {id:'e3',title:'Engineering Intern',company:'Kestrel Data',start:'2021-05',end:'2021-08',present:false,description:'Wrote ingestion scripts and dashboards for sensor data.',details:[],upd:'Sep 3'}]},
  projects:{label:'Projects',icon:'folder',one:'project',items:[
   {id:'p1',title:'thegoldenpothos.xyz',shortDesc:'This site: portfolio, blog and its own small CMS.',description:['Static pages that keep the last good copy, renewed only when I publish.'],tech:['Next.js','Supabase','Tailwind CSS'],github:'github.com/keefhub/my-portfolio',demo:'thegoldenpothos.xyz',upd:'Today'},
   {id:'p2',title:'Tidewatch',shortDesc:'Tide and swell alerts for three local beaches.',description:['Polls public tide tables every hour and sends a push when conditions match.'],tech:['Python','FastAPI','PostgreSQL'],github:'github.com/keefhub/tidewatch',demo:'',upd:'Nov 2'},
@@ -289,6 +294,17 @@ const utc=(s)=>new Date(s+'T00:00:00Z');
 const fmtD=(s,wd)=>utc(s).toLocaleDateString('en-GB',{timeZone:'UTC',weekday:wd?'short':undefined,day:'numeric',month:'short',year:'numeric'});
 const iso=(y,m,d)=>new Date(Date.UTC(y,m,d)).toISOString().slice(0,10);
 const shift=(s,n)=>{const d=utc(s);return iso(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()+n)};
+const MNOW=TODAY.slice(0,7);
+const fmtM=(k)=>k?MON[+k.slice(5)-1].slice(0,3)+' '+k.slice(0,4):'';
+const mshift=(k,n)=>{const d=new Date(Date.UTC(+k.slice(0,4),+k.slice(5)-1+n,1));return d.toISOString().slice(0,7)};
+const mOff=(k,f,min)=>k>MNOW||(f==='end'&&!!min&&k<min);
+function expDur(it){if(!it.start)return 'No dates yet';const a=fmtM(it.start),e=it.present?'':it.end;if(!it.present&&!e)return a;if(it.present)return a+' – present';if(it.start.slice(0,4)===e.slice(0,4))return (it.start===e?a:MON[+it.start.slice(5)-1].slice(0,3)+' – '+fmtM(e));return a+' – '+fmtM(e)}
+function expLen(it){const e=it.present?MNOW:it.end;if(!it.start||!e||e<it.start)return '';const n=(+e.slice(0,4)-+it.start.slice(0,4))*12+(+e.slice(5)-+it.start.slice(5))+1,y=Math.floor(n/12),m=n%12;return [y?y+' yr':'',m?m+' mo':''].filter(Boolean).join(' ')}
+function monthPicker(f,v,min){
+ const {y,k}=S.mp;
+ const g=MON.map((mn,i)=>{const key=y+'-'+String(i+1).padStart(2,'0');return '<button type="button" data-month="'+key+'" class="'+(key===MNOW?'today':'')+'" aria-selected="'+(key===v)+'" aria-label="'+mn+' '+y+'" tabindex="'+(key===k?0:-1)+'"'+(mOff(key,f,min)?' disabled':'')+'>'+mn.slice(0,3)+'</button>'}).join('');
+ return '<div class="cal" role="dialog" aria-label="Choose a month"><div class="calh"><button type="button" data-ynav="-1" aria-label="Previous year">'+ic('prev')+'</button><span aria-live="polite">'+y+'</span><button type="button" data-ynav="1" aria-label="Next year"'+(y>=+MNOW.slice(0,4)?' disabled':'')+'>'+ic('next')+'</button></div><div class="calg mg" role="grid">'+g+'</div><div class="calf"><span>Arrow keys move · Enter picks</span>'+(mOff(MNOW,f,min)?'':'<button type="button" class="btn" data-month="'+MNOW+'">This month</button>')+'</div></div>';
+}
 const curItem=()=>S.id?D[S.k].items.find(x=>x.id===S.id):S.newItem;
 function calendar(v){
  const {y,m,f}=S.cal,off=(new Date(Date.UTC(y,m,1)).getUTCDay()+6)%7;let g='';
@@ -297,7 +313,7 @@ function calendar(v){
 }
 const imgById=(id)=>IMAGES.find(i=>i.id===id);
 const titleOf=(k,it)=>k==='certifications'?it.name:k==='tech'?it.category:it.title;
-const subOf=(k,it)=>k==='experience'?it.company+' · '+it.duration:k==='projects'?it.shortDesc:k==='tech'?it.tools.length+' tools':k==='posts'?'/blog/'+it.slug+'/':it.url;
+const subOf=(k,it)=>k==='experience'?it.company+' · '+expDur(it):k==='projects'?it.shortDesc:k==='tech'?it.tools.length+' tools':k==='posts'?'/blog/'+it.slug+'/':it.url;
 
 function side(){
  return '<aside class="side'+(S.drawer?' open':'')+'" aria-label="Sections"><div class="brand"><div class="logo">'+ic('leaf')+'</div><div><b>Greenhouse</b><span>thegoldenpothos.xyz</span></div></div>'+
@@ -339,7 +355,7 @@ function overview(){
 }
 function cells(k,it){
  if(k==='posts')return '<td class="c2"><span class="pill '+(it.status==='Draft'?'draft':'live')+'">'+it.status+'</span></td><td class="cx nowrap num">'+fmtD(it.date)+'</td><td class="cx">'+it.tags.map(esc).join(', ')+'</td>';
- if(k==='experience')return '<td class="c2 nowrap num s">'+esc(it.year)+'</td><td class="cx nowrap">'+esc(it.upd)+'</td>';
+ if(k==='experience')return '<td class="c2 nowrap num s">'+(it.start?it.start.slice(0,4):'')+'</td><td class="cx nowrap">'+esc(it.upd)+'</td>';
  if(k==='tech')return '<td class="cx">'+it.tools.slice(0,3).map(esc).join(', ')+(it.tools.length>3?' +'+(it.tools.length-3):'')+'</td><td class="cx nowrap">'+esc(it.upd)+'</td>';
  return '<td class="cx nowrap">'+esc(it.upd)+'</td>';
 }
@@ -365,6 +381,7 @@ const F={
  rows:(id,l,arr,o={})=>'<div class="f"><span class="l">'+l+'</span><div class="rows">'+arr.map((v,i)=>'<div class="row"><span class="grip">'+ic('grip')+'</span>'+(o.area?'<textarea rows="2" aria-label="'+l+' '+(i+1)+'">'+esc(v)+'</textarea>':'<input type="text" aria-label="'+l+' '+(i+1)+'" value="'+esc(v)+'">')+'<button class="btn ghost" style="padding:8px" aria-label="Remove" data-rm>'+ic('x')+'</button></div>').join('')+'</div><button class="add" data-addrow="'+(o.area?'area':'text')+'">'+ic('plus')+(o.add||'Add')+'</button></div>',
  chips:(id,l,arr,h)=>'<div class="f"><label for="'+id+'">'+l+'</label><div class="chips">'+arr.map(t=>'<span class="chip">'+esc(t)+'<button aria-label="Remove '+esc(t)+'" data-rmchip>'+ic('x')+'</button></span>').join('')+'<input id="'+id+'" data-chips placeholder="Type and press Enter"></div>'+(h?'<span class="h">'+h+'</span>':'')+'</div>',
  date:(l,v)=>'<div class="f fd"><span class="l" id="dl">'+l+'</span><div class="dwrap"><button type="button" class="dbtn" data-act="cal" aria-haspopup="dialog" aria-expanded="'+!!S.cal+'" aria-labelledby="dl dv">'+ic('cal')+'<span id="dv">'+fmtD(v,true)+'</span></button>'+(S.cal?calendar(v):'')+'</div><span class="h">Shown on the post and in the feed.</span></div>',
+ month:(l,f,v,o={})=>'<div class="f fd"><span class="l" id="ml-'+f+'">'+l+'</span><div class="dwrap"><button type="button" class="dbtn" data-act="mp" data-field="'+f+'" aria-haspopup="dialog" aria-expanded="'+!!(S.mp&&S.mp.f===f)+'" aria-labelledby="ml-'+f+' mv-'+f+'"'+(o.disabled?' disabled':'')+'>'+ic('cal')+'<span id="mv-'+f+'"'+(v?'':' style="color:var(--mut)"')+'>'+(v?fmtM(v):o.ph)+'</span></button>'+(S.mp&&S.mp.f===f?monthPicker(f,v,o.min):'')+'</div>'+(o.err?'<span class="err">'+o.err+'</span>':'')+'</div>',
  image:(l,id)=>{const im=imgById(id);return '<div class="f"><span class="l">'+l+'</span><div class="pick"><div class="thumb" style="background-image:url(&quot;'+(im?im.src:'')+'&quot;)"></div><div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:13px">'+(im?esc(im.name):'No image')+'</span><div style="display:flex;gap:6px"><button class="btn" data-act="pick">'+(im?'Change':'Choose')+'</button>'+(im?'<button class="btn ghost" data-act="unpick">Remove</button>':'')+'</div></div></div>'+(S.pick?'<div class="pickgrid">'+IMAGES.map(m=>'<button aria-label="'+esc(m.name)+'" aria-pressed="'+(m.id===id)+'" data-choose="'+m.id+'" style="background-image:url(&quot;'+m.src+'&quot;)"></button>').join('')+'</div>':'')+'</div>'}};
 function delbox(one){
  return S.confirm?'<div class="confirm" role="group" aria-label="Confirm delete"><span>Delete this '+one+'? It leaves the site on the next Publish and cannot be undone.</span><div><button class="btn danger solid" data-act="dodelete">Delete</button><button class="btn" data-act="nodelete">Keep it</button></div></div>':'<button class="btn danger" data-act="delete">'+ic('trash')+'Delete '+one+'</button>';
@@ -373,7 +390,7 @@ function savebar(){
  return '<div class="savebar'+(S.dirty?' dirty':'')+'"><span class="dot"></span><span class="txt">'+(S.dirty?'Unsaved changes':'All changes saved')+'</span><div class="acts">'+(S.dirty?'<button class="btn ghost" data-act="discard">Discard</button>':'')+'<button class="btn pri" data-act="save"'+(S.dirty?'':' disabled')+'>Save</button></div></div>';
 }
 function edit(){
- const k=S.k,c=D[k];const it=c.items.find(x=>x.id===S.id)||(S.newItem??={title:'',name:'',category:'',company:'',year:'',duration:'',description:k==='projects'?['']:'',details:[],shortDesc:'',tech:[],tools:[],github:'',demo:'',url:'',icon:'',slug:'',status:'Draft',date:'2026-11-30',tags:[],excerpt:'',cover:'',featured:false,body:'',upd:'Not saved yet'});
+ const k=S.k,c=D[k];const it=c.items.find(x=>x.id===S.id)||(S.newItem??={title:'',name:'',category:'',company:'',start:'',end:'',present:false,description:k==='projects'?['']:'',details:[],shortDesc:'',tech:[],tools:[],github:'',demo:'',url:'',icon:'',slug:'',status:'Draft',date:'2026-11-30',tags:[],excerpt:'',cover:'',featured:false,body:'',upd:'Not saved yet'});
  let main='',rail='';
  if(k==='posts'){
   main=F.text('f-title','Title',it.title)+F.area('f-ex','Excerpt',it.excerpt,{rows:2,h:'Shown on the blog list and in the feed.'})+
@@ -383,7 +400,7 @@ function edit(){
   '<div class="tog"><span>Featured on the blog</span><button class="sw" role="switch" aria-checked="'+it.featured+'" data-act="feat" aria-label="Featured"></button></div></section>'+
   '<section class="panel"><h2>Details</h2>'+F.chips('f-tags','Tags',it.tags)+F.image('Cover image',it.cover)+F.text('f-alt','Cover alt text',it.cover?'Pothos leaves on a window sill':'')+'</section>';
  }else if(k==='experience'){
-  main=F.text('f-t','Role',it.title)+F.text('f-co','Company',it.company)+'<div class="two">'+F.text('f-y','Year',it.year,{h:'Sorts the timeline.'})+F.text('f-du','Duration',it.duration)+'</div>'+F.area('f-de','Summary',it.description)+F.rows('f-dt','Highlights',it.details,{add:'Add highlight'});
+  main=F.text('f-t','Role',it.title)+F.text('f-co','Company',it.company)+'<div class="two">'+F.month('Start','start',it.start,{ph:'Choose month'})+F.month('End','end',it.present?'':it.end,{ph:it.present?'Present':'Choose month',disabled:it.present,min:it.start,err:!it.present&&it.end&&it.start&&it.end<it.start?'Ends before it starts.':''})+'</div><div class="tog"><span>I still work here</span><button type="button" class="sw" role="switch" aria-checked="'+!!it.present+'" data-act="present" aria-label="I still work here"></button></div><p class="shown">Shown as <b>'+expDur(it)+'</b>'+(expLen(it)?' · '+expLen(it):'')+'. The start sorts the timeline.</p>'+F.area('f-de','Summary',it.description)+F.rows('f-dt','Highlights',it.details,{add:'Add highlight'});
  }else if(k==='projects'){
   main=F.text('f-t','Title',it.title)+F.text('f-sd','Short description',it.shortDesc,{h:'One line on the project card.'})+F.rows('f-ds','Description',it.description,{area:true,add:'Add paragraph'})+F.chips('f-tc','Tech',it.tech)+'<div class="two">'+F.text('f-gh','GitHub',it.github,{mono:true})+F.text('f-dm','Live demo',it.demo,{mono:true})+'</div>';
  }else if(k==='certifications'){
@@ -420,20 +437,22 @@ function render(keepScroll){
  wireDrag();
 }
 function go(v){
- S.drawer=false;S.search=false;S.cal=null;S.q='';S.confirm=false;S.pick=false;S.dirty=false;S.md='write';
+ S.drawer=false;S.search=false;S.cal=null;S.mp=null;S.q='';S.confirm=false;S.pick=false;S.dirty=false;S.md='write';
  if(D[v]){S.v='list';S.k=v}else{S.v=v;S.k=null}render();
 }
 function toast(t){S.toast=t;render(true);clearTimeout(toast.t);toast.t=setTimeout(()=>{S.toast='';render(true)},2600)}
 function addPending(){const it=D[S.k]?.items.find(x=>x.id===S.id);const lbl=S.v==='profile'?['Profile','Name, photo and links']:[D[S.k].one[0].toUpperCase()+D[S.k].one.slice(1),it?titleOf(S.k,it):'New '+D[S.k].one];if(!S.pending.some(p=>p[1]===lbl[1]))S.pending.push(lbl);if(it)it.changed=true}
 app.addEventListener('click',e=>{
- if(S.cal&&!e.target.closest('.cal,.dbtn')){S.cal=null;render(true)}
+ if((S.cal||S.mp)&&!e.target.closest('.cal,.dbtn')){S.cal=null;S.mp=null;render(true)}
+ if(e.target.closest('[data-month]')){const k=e.target.closest('[data-month]').dataset.month,it=curItem(),f=S.mp.f;it[f]=k;S.mp=null;S.dirty=true;render(true);return app.querySelector('[data-field="'+f+'"]').focus()}
+ if(e.target.closest('[data-ynav]')){const n=+e.target.closest('[data-ynav]').dataset.ynav;S.mp.y+=n;S.mp.k=S.mp.y+S.mp.k.slice(4);return render(true)}
  const t=e.target.closest('button,[data-open],[data-act],a');if(!t)return;const d=t.dataset;
  if(d.day){const it=curItem();if(it)it.date=d.day;S.cal=null;S.dirty=true;render(true);return app.querySelector('.dbtn').focus()}
  if(d.calnav){const n=new Date(Date.UTC(S.cal.y,S.cal.m+ +d.calnav,1));S.cal={y:n.getUTCFullYear(),m:n.getUTCMonth(),f:n.toISOString().slice(0,10)};return render(true)}
  if(t.tagName==='A'||t.type==='submit')e.preventDefault();
  if(d.go)return go(d.go);
- if(d.open&&!e.target.closest('[data-mv]')){const[k,id]=d.open.split(':');S.v='edit';S.k=k;S.id=id;S.cal=null;S.q='';S.search=false;S.confirm=false;S.pick=false;S.dirty=false;return render()}
- if(d.new){S.v='edit';S.id=null;S.newItem=null;S.cal=null;S.dirty=true;return render()}
+ if(d.open&&!e.target.closest('[data-mv]')){const[k,id]=d.open.split(':');S.v='edit';S.k=k;S.id=id;S.cal=null;S.mp=null;S.q='';S.search=false;S.confirm=false;S.pick=false;S.dirty=false;return render()}
+ if(d.new){S.v='edit';S.id=null;S.newItem=null;S.cal=null;S.mp=null;S.dirty=true;return render()}
  if(d.filter){S.filter=d.filter;return render(true)}
  if(d.md){S.md=d.md;return render(true)}
  if(d.sel){S.sel=d.sel;S.confirm=false;return render(true)}
@@ -447,6 +466,8 @@ app.addEventListener('click',e=>{
  if(a==='drawer'){S.drawer=true;return render(true)}if(a==='closedrawer'){S.drawer=false;return render(true)}
  if(a==='search'){S.search=true;render(true);return app.querySelector('#q').focus()}
  if(a==='cal'){if(S.cal){S.cal=null;return render(true)}const v=curItem().date||TODAY,dd=utc(v);S.cal={y:dd.getUTCFullYear(),m:dd.getUTCMonth(),f:v};render(true);return app.querySelector('.calg [tabindex="0"]')?.focus()}
+ if(a==='mp'){const f=d.field;if(S.mp&&S.mp.f===f){S.mp=null;return render(true)}const it=curItem(),v=it[f]||(f==='end'&&it.start)||MNOW;S.mp={f,y:+v.slice(0,4),k:v};S.cal=null;render(true);return app.querySelector('.mg [tabindex="0"]')?.focus()}
+ if(a==='present'){const it=curItem();it.present=!it.present;if(it.present)it.end='';S.mp=null;S.dirty=true;return render(true)}
  if(a==='pick'){S.pick=!S.pick;return render(true)}
  if(a==='unpick'){const it=S.v==='profile'?PROFILE:D[S.k].items.find(x=>x.id===S.id);if(it){it.cover='';it.icon='';it.photo=''}S.dirty=true;return render(true)}
  if(a==='feat'){const it=curItem();if(it)it.featured=!it.featured;S.dirty=true;return render(true)}
@@ -465,6 +486,9 @@ app.addEventListener('input',e=>{
 });
 app.addEventListener('keydown',e=>{
  if(e.target.dataset.chips!==undefined&&e.key==='Enter'){e.preventDefault();const v=e.target.value.trim();if(!v)return;const c=document.createElement('span');c.className='chip';c.innerHTML=esc(v)+'<button aria-label="Remove" data-rmchip>'+ic('x')+'</button>';e.target.before(c);e.target.value='';S.dirty=true;softDirty()}
+ if(S.mp&&e.target.closest('.cal')){const mv={ArrowLeft:-1,ArrowRight:1,ArrowUp:-3,ArrowDown:3,PageUp:-12,PageDown:12}[e.key];
+  if(e.key==='Escape'){const f=S.mp.f;S.mp=null;render(true);return app.querySelector('[data-field="'+f+'"]').focus()}
+  if(mv){e.preventDefault();const k=mshift(S.mp.k,mv),it=curItem();if(mOff(k,S.mp.f,S.mp.f==='end'?it.start:''))return;S.mp.k=k;S.mp.y=+k.slice(0,4);render(true);return app.querySelector('[data-month="'+k+'"]')?.focus()}}
  if(S.cal&&e.target.closest('.cal')){const mv={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[e.key];
   if(e.key==='Escape'){S.cal=null;render(true);return app.querySelector('.dbtn').focus()}
   if(mv||e.key==='PageUp'||e.key==='PageDown'){e.preventDefault();const f=mv?shift(S.cal.f,mv):(()=>{const d=utc(S.cal.f);return iso(d.getUTCFullYear(),d.getUTCMonth()+(e.key==='PageUp'?-1:1),Math.min(d.getUTCDate(),28))})();const fd=utc(f);S.cal={y:fd.getUTCFullYear(),m:fd.getUTCMonth(),f};render(true);return app.querySelector('[data-day="'+f+'"]:not(.out)')?.focus()}}
@@ -485,7 +509,7 @@ function wireDrag(){
 const stage=document.getElementById('stage'),vD=document.getElementById('vDesk'),vP=document.getElementById('vPhone');
 vD.onclick=()=>{stage.classList.remove('phone');vD.setAttribute('aria-pressed','true');vP.setAttribute('aria-pressed','false')};
 vP.onclick=()=>{stage.classList.add('phone');vP.setAttribute('aria-pressed','true');vD.setAttribute('aria-pressed','false')};
-S.v='edit';S.k='posts';S.id='b1';
+S.v='edit';S.k='experience';S.id='e2';
 render();
 }
 </script>

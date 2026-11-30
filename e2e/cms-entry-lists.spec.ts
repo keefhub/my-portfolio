@@ -1064,3 +1064,38 @@ test("E2E-25: the list files keep to tokens, stay client-safe and name their pie
   expect(grep.length).toBe(1);
   expect(grep[0].startsWith("src/app/components/admin/ListEditor.tsx")).toBe(true);
 });
+
+test("E2E-24: no earlier admin spec lost a test or gained a skip", async () => {
+  const baseline: Record<string, number> = {
+    "cms-panel-shell": 24,
+    "hosting-and-backend-migration-acceptance": 33,
+    "owner-edits-profile": 30,
+    "owner-google-sign-in": 33,
+    "owner-manages-blog-posts": 34,
+    "owner-manages-certifications": 34,
+    "owner-manages-experience": 29,
+    "owner-manages-projects": 30,
+    "owner-manages-tech-stack": 34,
+    "owner-previews-blog-post": 17,
+    "owner-publishes-blog-posts": 22,
+    "owner-publishes-certifications": 15,
+    "owner-publishes-experience": 17,
+    "owner-publishes-posts-to-feeds": 17,
+    "owner-publishes-profile": 22,
+    "owner-publishes-projects": 16,
+    "owner-publishes-tech-stack": 14,
+    "owner-uploads-images": 35,
+    "public-site-reads-database-acceptance": 20,
+    "retire-firebase": 27,
+    "retire-repo-content": 18,
+    "site-smoke": 3,
+    "site-survives-database-outage": 11,
+  };
+  expect(Object.keys(baseline).length).toBe(23);
+  for (const [name, minimum] of Object.entries(baseline)) {
+    const text = fs.readFileSync(`e2e/${name}.spec.ts`, "utf8");
+    const count = text.split("\n").filter((line) => /^\s*test\(/.test(line)).length;
+    expect(count, `${name}: test count`).toBeGreaterThanOrEqual(minimum);
+    expect(text, `${name}: skip, fixme or only`).not.toMatch(/test\.(skip|fixme|only)\(|\.skip\(|\.fixme\(/);
+  }
+});

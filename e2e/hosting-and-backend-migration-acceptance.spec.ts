@@ -438,7 +438,7 @@ async function openImages(page: Page): Promise<void> {
 
 const READY: Record<string, string> = {
   Profile: "No profile has been saved yet.",
-  Experience: "No entries yet.",
+  Experience: "No experience entries yet.",
   Projects: "No projects yet.",
   Certifications: "No certifications yet.",
   "Tech stack": "No tech categories yet.",
@@ -763,7 +763,7 @@ const FLOWS: Record<string, Flow> = {
       await page.getByRole("button", { name: "Add detail line", exact: true }).click();
       await page.getByRole("textbox", { name: "Detail line 1", exact: true }).fill("Cut invoice errors by 40%");
     },
-    created: "Software Engineer at Acme",
+    created: "Software Engineer",
     verifyCreated: async (page) => {
       await expect(byLabel(page, "Year")).toHaveValue("2024");
       await expect(byLabel(page, "Company")).toHaveValue("Acme");
@@ -774,7 +774,7 @@ const FLOWS: Record<string, Flow> = {
     change: async (page) => {
       await byLabel(page, "Title").fill("Staff Engineer");
     },
-    changed: "Staff Engineer at Acme",
+    changed: "Staff Engineer",
   },
   projects: {
     heading: "Projects",
@@ -844,7 +844,7 @@ const FLOWS: Record<string, Flow> = {
   "blog-posts": {
     heading: "Blog posts",
     list: "Blog posts list",
-    addButton: "Add post",
+    addButton: "New post",
     fill: async (page) => {
       await byLabel(page, "Title").fill("Notes on moving to Vercel");
       await byLabel(page, "Excerpt").fill("What changed and why");
@@ -868,14 +868,14 @@ const FLOWS: Record<string, Flow> = {
     },
     changed: "Notes on moving hosts",
     verifyChanged: async (page) => {
-      await expect(page.getByRole("list", { name: "Blog posts list" })).toContainText("Status: Published");
+      await expect(page.getByRole("table", { name: "Blog posts list" })).toContainText("Published");
     },
   },
 };
 
 async function runFlow(page: Page, flow: Flow): Promise<void> {
   const screen = section(page, `${flow.heading} editor`);
-  const items = page.getByRole("list", { name: flow.list }).getByRole("listitem");
+  const items = page.getByRole("table", { name: flow.list }).locator("tbody > tr");
   const saved = screen.getByRole("status").filter({ hasText: "Entry saved" });
 
   await page.goto(PANEL);
@@ -916,7 +916,7 @@ async function runFlow(page: Page, flow: Flow): Promise<void> {
   const confirm = page.getByRole("group", { name: "Confirm delete" });
   await expect(confirm).toBeVisible();
   await expect(items, "nothing is deleted before the confirmation").toHaveCount(1);
-  await confirm.getByRole("button", { name: "Confirm", exact: true }).click();
+  await confirm.getByRole("button", { name: "Confirm delete", exact: true }).click();
   await expect(screen.getByRole("status").filter({ hasText: "Entry deleted" })).toBeVisible();
   await expect(items).toHaveCount(0);
   await expect(page.getByText(READY[flow.heading], { exact: true })).toBeVisible();
@@ -1004,7 +1004,7 @@ test("E2E-ACC-12: a post saved as a draft is readable by the owner and refused t
 
   await page.goto(PANEL);
   await openList(page, "Blog posts");
-  await screen.getByRole("button", { name: "Add post", exact: true }).click();
+  await screen.getByRole("button", { name: "New post", exact: true }).click();
   await byLabel(page, "Title").fill("A careful draft");
   await byLabel(page, "Excerpt").fill("Not ready yet");
   await byLabel(page, "Date").fill("2026-06-01");
@@ -1031,7 +1031,7 @@ test("E2E-ACC-12: a post saved as a draft is readable by the owner and refused t
   // publish it from the panel
   await page.reload();
   await openList(page, "Blog posts");
-  await page.getByRole("list", { name: "Blog posts list" }).getByRole("listitem").first().getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("table", { name: "Blog posts list" }).locator("tbody > tr").first().getByRole("button", { name: "Edit", exact: true }).click();
   await byLabel(page, "Status").selectOption("Published");
   await saveButton(screen).click();
   await expect(screen.getByRole("status").filter({ hasText: "Entry saved" })).toBeVisible();
@@ -1133,7 +1133,7 @@ test("E2E-ACC-13: the owner uploads a PNG, JPEG, WebP and SVG of at most 5 MB, p
   await expect(certs.getByRole("status").filter({ hasText: "Entry saved" })).toBeVisible();
   await page.reload();
   await openList(page, "Certifications");
-  await expect(page.getByRole("list", { name: "Certifications list" })).toContainText("Badge image: headshot.png");
+  await expect(page.getByRole("table", { name: "Certifications list" })).toContainText("headshot.png");
   const certList = await call(request, "GET", "/api/admin/certifications/", { cookie: owner });
   expect(JSON.stringify(certList.json)).toContain(headshot.url);
 
@@ -1148,13 +1148,13 @@ test("E2E-ACC-13: the owner uploads a PNG, JPEG, WebP and SVG of at most 5 MB, p
   await expect(tech.getByRole("status").filter({ hasText: "Entry saved" })).toBeVisible();
   await page.reload();
   await openList(page, "Tech stack");
-  await expect(page.getByRole("list", { name: "Tech categories list" })).toContainText("React: image headshot.png");
+  await expect(page.getByRole("table", { name: "Tech categories list" })).toContainText("React: image headshot.png");
   expect(JSON.stringify((await call(request, "GET", "/api/admin/tech-stack/", { cookie: owner })).json)).toContain(headshot.url);
 
   // pick it as a blog cover
   const blog = section(page, "Blog posts editor");
   await openList(page, "Blog posts");
-  await blog.getByRole("button", { name: "Add post", exact: true }).click();
+  await blog.getByRole("button", { name: "New post", exact: true }).click();
   await byLabel(page, "Title").fill("With a cover");
   await byLabel(page, "Excerpt").fill("Has a cover");
   await byLabel(page, "Date").fill("2026-06-01");
@@ -1377,7 +1377,7 @@ test("E2E-ACC-19: the panel address is absent from the sitemap, robots.txt, the 
 // =====================================================================================================================
 
 const ALLOWED_RECORD_PATHS = [/^docs\/features\/[a-z0-9-]+\/(story|spec|impact|log)\.md$/, /^docs\/requirements\/[A-Za-z0-9._-]+\.md$/];
-const ALLOWED_PUBLIC_PATHS = ["e2e/owner-publishes-experience.spec.ts", "e2e/owner-publishes-profile.spec.ts", "e2e/owner-publishes-projects.spec.ts", "e2e/owner-publishes-tech-stack.spec.ts", "e2e/cms-panel-shell.spec.ts"];
+const ALLOWED_PUBLIC_PATHS = ["e2e/owner-publishes-experience.spec.ts", "e2e/owner-publishes-profile.spec.ts", "e2e/owner-publishes-projects.spec.ts", "e2e/owner-publishes-tech-stack.spec.ts", "e2e/cms-panel-shell.spec.ts", "e2e/cms-entry-lists.spec.ts"];
 
 // Content matches of either product name, minus the earlier pipeline records and the public content (decomposition
 // decision 12), plus any file whose path names them.
@@ -1739,7 +1739,7 @@ test("E2E-ACC-26: no delete happens until the owner accepts the confirmation, on
   await page.goto(PANEL);
   for (const entry of lists) {
     await openList(page, entry.heading);
-    const items = page.getByRole("list", { name: entry.list }).getByRole("listitem");
+    const items = page.getByRole("table", { name: entry.list }).locator("tbody > tr");
     await expect(items, entry.heading).toHaveCount(1);
     const del = items.first().getByRole("button", { name: "Delete", exact: true });
 
@@ -1763,14 +1763,14 @@ test("E2E-ACC-26: no delete happens until the owner accepts the confirmation, on
 
   // an item inside a tech category asks too, and saves nothing until confirmed
   await openList(page, "Tech stack");
-  await page.getByRole("list", { name: "Tech categories list" }).getByRole("listitem").first().getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("table", { name: "Tech categories list" }).locator("tbody > tr").first().getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("button", { name: "Add item", exact: true }).click();
   await byLabel(page, "Item 2 name").fill("Vue");
   await byLabel(page, "Item 2 icon path").fill("/images/tech/vue.png");
   await saveButton(section(page, "Tech stack editor")).click();
   await expect(section(page, "Tech stack editor").getByRole("status").filter({ hasText: "Entry saved" })).toBeVisible();
   const afterSave = writes().length;
-  await page.getByRole("list", { name: "Tech categories list" }).getByRole("listitem").first().getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("table", { name: "Tech categories list" }).locator("tbody > tr").first().getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("button", { name: "Delete", exact: true }).first().click();
   await expect(page.getByRole("group", { name: "Confirm item delete" })).toBeVisible();
   expect(writes().length, "an item was removed before the confirmation").toBe(afterSave);
@@ -1795,10 +1795,10 @@ test("E2E-ACC-26: no delete happens until the owner accepts the confirmation, on
 
   // control: a confirmed delete does go out, once, and removes the record
   await openList(page, "Experience");
-  const experience = page.getByRole("list", { name: "Experience entries" }).getByRole("listitem");
+  const experience = page.getByRole("table", { name: "Experience entries" }).locator("tbody > tr");
   const sent = writes().length;
   await experience.first().getByRole("button", { name: "Delete", exact: true }).click();
-  await confirm.getByRole("button", { name: "Confirm", exact: true }).click();
+  await confirm.getByRole("button", { name: "Confirm delete", exact: true }).click();
   await expect(experience).toHaveCount(0);
   const newest = writes().slice(sent);
   expect(newest.map((w) => w.method)).toEqual(["DELETE"]);

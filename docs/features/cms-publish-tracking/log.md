@@ -90,3 +90,19 @@ Findings: test-bug | fixed | this commit | E2E-30 forbade the owner-only panel r
 Findings: regression | fixed | c0d170b | Task 4's "@/" value import in listClient.ts broke owner-manages-experience E2E-03, which imports listClient in Node; now relative
 Findings: flaky | note | logged | site-survives-database-outage E2E-02 failed once, passed on retry
 =====================================================================
+Completion — cms-publish-tracking
+Completed: 2026-11-30
+
+Built: the time of the last successful Publish is stored (a new owner-only publish_state table, RLS on; stand-in key publishState) and compared in the database with each table's existing updated_at, so the panel counts saved changes that are not yet live, correct after a reload. The owner-only GET /api/admin/publish/status/ returns that time and the not-live changes (section, id, title). A polite status under Publish reads "<n> changes not live" / "No changes waiting" with the last Publish time; the Overview lists the changes under "Not live" when there are any, each opening its entry through the leave guard. The status refreshes on mount, after every successful write and after a successful Publish. Publish still replies {published:true}; the public site still changes only after Publish.
+Deviations from the spec: three fix commits outside a Step's manifest — 337d5ed (unique stand-in temporary file per write; two Publishes at once collided), 95b2e8e (server module derives CountedId instead of naming admin/sections, which cms-panel-shell E2E-24 forbids), c0d170b (relative imports so owner-manages-experience E2E-03 can load listClient in Node).
+[auto] decisions: 18 lines tagged [auto] in spec.md (including Decision 20: stand-in edit times in one top-level updatedAt map).
+[human: intent §4] decisions: data store (a), the time of the last successful Publish.
+Feature review: PASS
+Findings: nit | note | logged | stand-in writeStandInValue is an unserialised read-modify-write like the other stand-in writers (test stand-in only)
+Findings: nit | note | resolved | reorder stamps every id sent; the browser sends only rows whose position changed (list.ts changedPositions), so BR-01c holds
+Findings: test-gap | note | logged | Decision 5's path (refresh done, recording fails → 503) has no test of its own; code correct
+Findings: flaky | note | logged | site-survives-database-outage E2E-02 failed once, passed on retry
+Final verification: npm run build ok; e2e/cms-publish-tracking.spec.ts 31 passed, 0 failed, 0 skipped. Earlier specs (Task 5): 254/254, 178/178, 233 of 234 + 1 flaky with the two pre-existing exclusions.
+Manual checks pending: the real SQL is never run by the suite (spec R1) — after merge, on SIT: press Publish, reload, expect "No changes waiting" with the time; save one entry, expect "1 change not live".
+Follow-ups: a test for "refresh done, recording fails → 503".
+=====================================================================

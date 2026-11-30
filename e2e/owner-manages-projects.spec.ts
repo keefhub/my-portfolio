@@ -965,9 +965,9 @@ async function ensureMenu(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Menu", exact: true }).click({ timeout: 5000 });
 }
 const screenOf = (page: Page) => page.locator('section[aria-label="Projects editor"]');
-const listOf = (page: Page) => page.getByRole("list", { name: "Projects list" });
-const itemsOf = (page: Page) => listOf(page).getByRole("listitem");
-const labelsOf = (page: Page) => listOf(page).locator("li > span:first-child");
+const listOf = (page: Page) => page.getByRole("table", { name: "Projects list" });
+const itemsOf = (page: Page) => listOf(page).locator("tbody > tr");
+const labelsOf = (page: Page) => listOf(page).locator("th > span:first-child");
 const button = (scope: Scope, name: string) => scope.getByRole("button", { name, exact: true });
 const confirmGroup = (page: Page) => page.getByRole("group", { name: "Confirm delete" });
 const escapeRe = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -1220,7 +1220,7 @@ test("E2E-17: deleting asks first, Cancel keeps the project and Confirm removes 
     const group = confirmGroup(page);
     await expect(group).toBeVisible();
     await expect(group.locator("p")).toHaveText(ASK_BETA);
-    await expect(button(group, "Confirm")).toBeVisible();
+    await expect(button(group, "Confirm delete")).toBeVisible();
     await expect(button(group, "Cancel")).toBeVisible();
     await expect(labelsOf(page)).toHaveText(["Alpha", "Beta"]);
     expect(dbProjects()).toEqual(seed);
@@ -1235,7 +1235,7 @@ test("E2E-17: deleting asks first, Cancel keeps the project and Confirm removes 
       await expect(labelsOf(page)).toHaveText(["Alpha", "Beta"]);
       expect(dbProjects()).toEqual(seed);
     } else {
-      await button(group, "Confirm").click();
+      await button(group, "Confirm delete").click();
       await expect(statusWith(page, "Entry deleted")).toBeVisible();
       await expect(labelsOf(page)).toHaveText(["Alpha"]);
       expect(dbProjects()).toEqual([row(ALPHA_ID, 0, ALPHA)]);
@@ -1450,7 +1450,7 @@ test("E2E-21: a failed save, move or delete shows one fixed message, keeps the f
   await expect(statusWith(page, ORDER_SAVED)).toHaveCount(0);
 
   await button(itemsOf(page).first(), "Delete").click();
-  await button(confirmGroup(page), "Confirm").click();
+  await button(confirmGroup(page), "Confirm delete").click();
   await expect(screen.getByRole("alert")).toHaveText(DELETE_FAILED);
   await expect(itemsOf(page)).toHaveCount(2);
 
@@ -1485,7 +1485,7 @@ test("E2E-22: a project deleted in another tab is not brought back and the stale
   await expect(itemsOf(second)).toHaveCount(3);
 
   await button(itemStarting(page, "Alpha"), "Delete").click();
-  await button(confirmGroup(page), "Confirm").click();
+  await button(confirmGroup(page), "Confirm delete").click();
   await expect(statusWith(page, "Entry deleted")).toBeVisible();
   expect((dbProjects() as { id: string }[]).map((r) => r.id).sort()).toEqual([BETA_ID, GAMMA_ID]);
 
@@ -1502,7 +1502,7 @@ test("E2E-22: a project deleted in another tab is not brought back and the stale
   expect(positionsOf()).toEqual({ [BETA_ID]: 1, [GAMMA_ID]: 2 });
 
   await button(itemStarting(second, "Alpha"), "Delete").click();
-  await button(confirmGroup(second), "Confirm").click();
+  await button(confirmGroup(second), "Confirm delete").click();
   await expect(screen2.getByRole("alert")).toHaveText(DELETE_FAILED);
 
   await second.reload();
@@ -1606,9 +1606,9 @@ test("E2E-24: while a request is in flight the screen shows its state, disables 
   // Part 3: delete, held.
   const remove = await holdRoute(page, "DELETE");
   await button(itemsOf(page).first(), "Delete").click();
-  await button(confirmGroup(page), "Confirm").click();
+  await button(confirmGroup(page), "Confirm delete").click();
   await expect(screen.getByRole("status")).toHaveText("Deleting…");
-  await expect(button(confirmGroup(page), "Confirm")).toBeDisabled();
+  await expect(button(confirmGroup(page), "Confirm delete")).toBeDisabled();
   await expect(button(confirmGroup(page), "Cancel")).toBeDisabled();
   remove.release();
   await expect(screen.getByRole("status")).toHaveText("Entry deleted");
@@ -1675,7 +1675,7 @@ test("E2E-26: two projects with the same text are two projects, and the last sav
   expect(stored[0].id).not.toBe(stored[1].id);
 
   await button(itemsOf(first.page).first(), "Delete").click();
-  await button(confirmGroup(first.page), "Confirm").click();
+  await button(confirmGroup(first.page), "Confirm delete").click();
   await expect(itemsOf(first.page)).toHaveCount(1);
   expect(dbProjects()).toHaveLength(1);
   await first.context.close();
@@ -1794,7 +1794,7 @@ test("E2E-27: the Projects screen fits a phone, follows the theme tokens and wor
       locator.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property);
 
     const item = itemsOf(page).first();
-    const surfaceAlt = await probe("backgroundColor", "--surface-alt");
+    const surfaceAlt = await probe("backgroundColor", "--surface");
     expect(await computed(item, "background-color"), theme + " item").toBe(surfaceAlt);
     expect(await computed(labelsOf(page).first(), "color"), theme + " item text").toBe(await probe("color", "--foreground"));
     surfaceByTheme[theme] = surfaceAlt;
@@ -1826,7 +1826,7 @@ test("E2E-27: the Projects screen fits a phone, follows the theme tokens and wor
     await button(first, "Delete").focus();
     await page.keyboard.press("Enter");
     await expect(confirmGroup(page)).toBeVisible();
-    await button(confirmGroup(page), "Confirm").focus();
+    await button(confirmGroup(page), "Confirm delete").focus();
     await page.keyboard.press("Tab");
     await expect(button(confirmGroup(page), "Cancel")).toBeFocused();
     await page.keyboard.press("Enter");

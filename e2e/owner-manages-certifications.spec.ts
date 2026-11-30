@@ -1154,9 +1154,9 @@ async function ensureMenu(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Menu", exact: true }).click({ timeout: 5000 });
 }
 const screenOf = (page: Page) => page.locator('section[aria-label="Certifications editor"]');
-const listOf = (page: Page) => page.getByRole("list", { name: "Certifications list" });
-const itemsOf = (page: Page) => listOf(page).getByRole("listitem");
-const labelsOf = (page: Page) => listOf(page).locator("li > span:first-child");
+const listOf = (page: Page) => page.getByRole("table", { name: "Certifications list" });
+const itemsOf = (page: Page) => listOf(page).locator("tbody > tr");
+const labelsOf = (page: Page) => listOf(page).locator("th > span:first-child");
 const button = (scope: Scope, name: string) => scope.getByRole("button", { name, exact: true });
 const confirmGroup = (page: Page) => page.getByRole("group", { name: "Confirm delete" });
 const escapeRe = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -1165,7 +1165,7 @@ const itemStarting = (page: Page, text: string) =>
 const statusWith = (page: Page, text: string) => screenOf(page).getByRole("status").filter({ hasText: text });
 const editHeading = (page: Page): Locator => page.getByRole("heading", { name: "Edit entry" });
 const addHeading = (page: Page): Locator => page.getByRole("heading", { name: "Add entry" });
-const paragraphsOf = (item: Locator): Locator => item.locator("p");
+const paragraphsOf = (item: Locator): Locator => item.locator("td[data-label]");
 const nameBox = (page: Page): Locator => page.getByRole("textbox", { name: "Name", exact: true });
 const imageSelect = (page: Page): Locator => page.getByRole("combobox", { name: "Uploaded image", exact: true });
 const pathBox = (page: Page): Locator => page.getByRole("textbox", { name: "Badge image path", exact: true });
@@ -1278,8 +1278,8 @@ test("E2E-13: the owner adds a certification with an uploaded image to an empty 
   await expect(itemsOf(page)).toHaveCount(1);
   await expect(labelsOf(page)).toHaveText(["Professional Scrum Developer"]);
   await expect(paragraphsOf(itemsOf(page).first())).toHaveText([
-    "Badge image: scrum-badge.png",
-    "Credential link: https://www.credly.com/badges/example/public_url",
+    "scrum-badge.png",
+    "https://www.credly.com/badges/example/public_url",
   ]);
   await expect(addHeading(page)).toHaveCount(0);
   const stored = storedCerts();
@@ -1297,8 +1297,8 @@ test("E2E-13: the owner adds a certification with an uploaded image to an empty 
   await expect(itemsOf(page)).toHaveCount(1);
   await expect(labelsOf(page)).toHaveText(["Professional Scrum Developer"]);
   await expect(paragraphsOf(itemsOf(page).first())).toHaveText([
-    "Badge image: scrum-badge.png",
-    "Credential link: https://www.credly.com/badges/example/public_url",
+    "scrum-badge.png",
+    "https://www.credly.com/badges/example/public_url",
   ]);
   await expect(screen.getByText(NO_CERTS)).toHaveCount(0);
 
@@ -1341,8 +1341,8 @@ test("E2E-14: the owner adds a certification with a typed badge path and it is s
   await expect(itemsOf(page)).toHaveCount(1);
   await expect(labelsOf(page)).toHaveText(["Professional Scrum Developer"]);
   await expect(paragraphsOf(itemsOf(page).first())).toHaveText([
-    "Badge image: /certs/scrum.png",
-    "Credential link: https://www.credly.com/badges/example/public_url",
+    "/certs/scrum.png",
+    "https://www.credly.com/badges/example/public_url",
   ]);
   const stored = storedCerts();
   expect(stored).toHaveLength(1);
@@ -1352,8 +1352,8 @@ test("E2E-14: the owner adds a certification with a typed badge path and it is s
   await page.reload();
   await openCertifications(page);
   await expect(paragraphsOf(itemsOf(page).first())).toHaveText([
-    "Badge image: /certs/scrum.png",
-    "Credential link: https://www.credly.com/badges/example/public_url",
+    "/certs/scrum.png",
+    "https://www.credly.com/badges/example/public_url",
   ]);
   await button(itemsOf(page).first(), "Edit").click();
   await expect.poll(() => selected(imageSelect(page))).toBe("None");
@@ -1420,8 +1420,8 @@ test("E2E-16: the owner edits a certification, the old badge is replaced by the 
   const screen = screenOf(page);
   await expect(itemsOf(page)).toHaveCount(1);
   await expect(paragraphsOf(itemsOf(page).first())).toHaveText([
-    "Badge image: /certs/blockchain.png",
-    "Credential link: https://www.blockchain-council.org/certificate/example",
+    "/certs/blockchain.png",
+    "https://www.blockchain-council.org/certificate/example",
   ]);
 
   await button(itemsOf(page).first(), "Edit").click();
@@ -1437,8 +1437,8 @@ test("E2E-16: the owner edits a certification, the old badge is replaced by the 
   await expect(labelsOf(page)).toHaveText(["Certified Blockchain Developer (2026)"]);
   expect(await trimmedLabels(page)).toEqual(["Certified Blockchain Developer (2026)"]);
   await expect(paragraphsOf(itemsOf(page).first())).toHaveText([
-    "Badge image: blockchain-badge.png",
-    "Credential link: https://www.blockchain-council.org/certificate/example",
+    "blockchain-badge.png",
+    "https://www.blockchain-council.org/certificate/example",
   ]);
   const publicAddress = "https://stand-in.invalid/storage/v1/object/public/images/66666666-6666-4666-8666-666666666666.png";
   expect(dbCerts()).toEqual([
@@ -1447,6 +1447,7 @@ test("E2E-16: the owner edits a certification, the old badge is replaced by the 
 
   await page.reload();
   await openCertifications(page);
+  await expect(itemsOf(page)).toHaveCount(1);
   expect(await trimmedLabels(page)).toEqual(["Certified Blockchain Developer (2026)"]);
   await button(itemsOf(page).first(), "Edit").click();
   await expect.poll(() => selected(imageSelect(page))).toBe("blockchain-badge.png");
@@ -1579,7 +1580,7 @@ test("E2E-19: deleting asks first, Cancel keeps the certification and Confirm re
     const group = confirmGroup(page);
     await expect(group).toBeVisible();
     await expect(group.locator("p")).toHaveText(ASK_GOOGLE);
-    await expect(button(group, "Confirm")).toBeVisible();
+    await expect(button(group, "Confirm delete")).toBeVisible();
     await expect(button(group, "Cancel")).toBeVisible();
     await expect(itemsOf(page)).toHaveCount(2);
     expect(dbCerts()).toEqual(seed);
@@ -1594,7 +1595,7 @@ test("E2E-19: deleting asks first, Cancel keeps the certification and Confirm re
       await expect(labelsOf(page)).toHaveText(["Professional Scrum Developer", "Google IT Automation with Python"]);
       expect(dbCerts()).toEqual(seed);
     } else {
-      await button(group, "Confirm").click();
+      await button(group, "Confirm delete").click();
       await expect(statusWith(page, "Entry deleted")).toBeVisible();
       await expect(labelsOf(page)).toHaveText(["Professional Scrum Developer"]);
       expect(dbCerts()).toEqual([row(SCRUM_ID, 0, SCRUM)]);
@@ -1826,7 +1827,7 @@ test("E2E-23: a failed save, move or delete shows one fixed message, keeps the f
   await expect(statusWith(page, ORDER_SAVED)).toHaveCount(0);
 
   await button(itemsOf(page).first(), "Delete").click();
-  await button(confirmGroup(page), "Confirm").click();
+  await button(confirmGroup(page), "Confirm delete").click();
   await expect(screen.getByRole("alert")).toHaveText(DELETE_FAILED);
   await expect(itemsOf(page)).toHaveCount(2);
 
@@ -1863,7 +1864,7 @@ test("E2E-24: a certification deleted in another tab is not brought back and the
   await expect(itemsOf(second)).toHaveCount(3);
 
   await button(itemStarting(page, "Professional Scrum Developer"), "Delete").click();
-  await button(confirmGroup(page), "Confirm").click();
+  await button(confirmGroup(page), "Confirm delete").click();
   await expect(statusWith(page, "Entry deleted")).toBeVisible();
   expect(storedCerts().map((r) => r.id).sort()).toEqual([GOOGLE_ID, CHAIN_ID].sort());
 
@@ -1880,7 +1881,7 @@ test("E2E-24: a certification deleted in another tab is not brought back and the
   expect(positionsOf()).toEqual({ [GOOGLE_ID]: 1, [CHAIN_ID]: 2 });
 
   await button(itemStarting(second, "Professional Scrum Developer"), "Delete").click();
-  await button(confirmGroup(second), "Confirm").click();
+  await button(confirmGroup(second), "Confirm delete").click();
   await expect(screen2.getByRole("alert")).toHaveText(DELETE_FAILED);
 
   await second.reload();
@@ -1996,9 +1997,9 @@ test("E2E-26: while a request is in flight the screen shows its state, disables 
   // Part 3: delete, held.
   const remove = await holdRoute(page, "DELETE");
   await button(itemsOf(page).first(), "Delete").click();
-  await button(confirmGroup(page), "Confirm").click();
+  await button(confirmGroup(page), "Confirm delete").click();
   await expect(screen.getByRole("status")).toHaveText("Deleting…");
-  await expect(button(confirmGroup(page), "Confirm")).toBeDisabled();
+  await expect(button(confirmGroup(page), "Confirm delete")).toBeDisabled();
   await expect(button(confirmGroup(page), "Cancel")).toBeDisabled();
   remove.release();
   await expect(screen.getByRole("status")).toHaveText("Entry deleted");
@@ -2074,7 +2075,7 @@ test("E2E-28: two certifications with the same text are two certifications, and 
   expect(stored[0].id).not.toBe(stored[1].id);
 
   await button(itemsOf(first.page).first(), "Delete").click();
-  await button(confirmGroup(first.page), "Confirm").click();
+  await button(confirmGroup(first.page), "Confirm delete").click();
   await expect(itemsOf(first.page)).toHaveCount(1);
   expect(dbCerts()).toHaveLength(1);
   await first.context.close();
@@ -2192,12 +2193,12 @@ test("E2E-29: the Certifications screen fits a phone, follows the theme tokens a
       locator.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property);
 
     const item = itemsOf(page).first();
-    const surfaceAlt = await probe("backgroundColor", "--surface-alt");
+    const surfaceAlt = await probe("backgroundColor", "--surface");
     expect(await computed(item, "background-color"), theme + " item").toBe(surfaceAlt);
     expect(await computed(labelsOf(page).first(), "color"), theme + " item text").toBe(await probe("color", "--foreground"));
-    const linkLine = item.locator("p").filter({ hasText: "Credential link: https://example.com/01" });
+    const linkLine = item.locator("td").filter({ hasText: "https://example.com/01" });
     await expect(linkLine).toHaveCount(1);
-    expect(await computed(linkLine, "color"), theme + " link line").toBe(await probe("color", "--muted"));
+    expect(await computed(linkLine, "color"), theme + " link line").toBe(await probe("color", "--foreground"));
     surfaceByTheme[theme] = surfaceAlt;
     if (theme === "dark") await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
@@ -2231,7 +2232,7 @@ test("E2E-29: the Certifications screen fits a phone, follows the theme tokens a
     await button(first, "Delete").focus();
     await page.keyboard.press("Enter");
     await expect(confirmGroup(page)).toBeVisible();
-    await button(confirmGroup(page), "Confirm").focus();
+    await button(confirmGroup(page), "Confirm delete").focus();
     await page.keyboard.press("Tab");
     await expect(button(confirmGroup(page), "Cancel")).toBeFocused();
     await page.keyboard.press("Enter");
@@ -2262,7 +2263,7 @@ test("E2E-30: a stored certification with missing or wrong-typed parts is listed
   await expect(itemsOf(page)).toHaveCount(2);
   expect(await trimmedLabels(page)).toEqual(["Only name", ""]);
   for (const index of [0, 1]) {
-    await expect(paragraphsOf(itemsOf(page).nth(index))).toHaveText(["Badge image: none", "Credential link: none"]);
+    await expect(paragraphsOf(itemsOf(page).nth(index))).toHaveText(["none", "none"]);
   }
 
   await button(itemsOf(page).first(), "Edit").click();
@@ -2298,7 +2299,7 @@ test("E2E-31: when the images cannot be loaded or the image is gone the saved ba
   await openCertifications(one.page);
   const screen = screenOf(one.page);
   await expect(itemsOf(one.page)).toHaveCount(2);
-  await expect(paragraphsOf(itemsOf(one.page).first()).first()).toHaveText("Badge image: " + chainAddress);
+  await expect(paragraphsOf(itemsOf(one.page).first()).first()).toHaveText("" + chainAddress);
 
   await button(itemsOf(one.page).first(), "Edit").click();
   await expect(editHeading(one.page)).toBeVisible();
@@ -2321,7 +2322,7 @@ test("E2E-31: when the images cannot be loaded or the image is gone the saved ba
   storeFix();
   await one.page.reload();
   await openCertifications(one.page);
-  await expect(paragraphsOf(itemsOf(one.page).first()).first()).toHaveText("Badge image: blockchain-badge.png");
+  await expect(paragraphsOf(itemsOf(one.page).first()).first()).toHaveText("blockchain-badge.png");
   await one.context.close();
 
   // Part 2: the image was deleted.
@@ -2331,7 +2332,7 @@ test("E2E-31: when the images cannot be loaded or the image is gone the saved ba
   const two = await ownerPage(browser, baseURL as string);
   await openLoaded(two.page);
   const screen2 = screenOf(two.page);
-  await expect(paragraphsOf(itemsOf(two.page).first()).first()).toHaveText("Badge image: " + chainAddress);
+  await expect(paragraphsOf(itemsOf(two.page).first()).first()).toHaveText("" + chainAddress);
   await button(itemsOf(two.page).first(), "Edit").click();
   await expect(editHeading(two.page)).toBeVisible();
   await expect.poll(() => selected(imageSelect(two.page))).toBe("None");
@@ -2367,8 +2368,8 @@ test("E2E-32: the earlier certifications store and spec are gone, the shared fil
     "photoSelection",
     "UploadedImage",
     'from "@/lib/admin/imagesClient"',
-    "Badge image: ",
-    "Credential link: ",
+    'header: "Badge"',
+    'header: "Credential link"',
   ]) {
     expect(editor, "CertificationsEditor has " + text).toContain(text);
   }

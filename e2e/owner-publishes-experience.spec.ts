@@ -134,7 +134,7 @@ async function openExperience(page: Page): Promise<void> {
 }
 
 const panelItem = (page: Page, text: string) =>
-  page.getByRole("list", { name: "Experience entries" }).getByRole("listitem").filter({ hasText: text });
+  page.getByRole("table", { name: "Experience entries" }).locator("tbody > tr").filter({ hasText: text });
 const cardOf = (page: Page, label: string) => page.getByRole("button", { name: label });
 const CARDS = 'section#experience [role="button"][aria-expanded]';
 const timelineHeading = (page: Page) => page.getByRole("heading", { level: 2, name: "Experience", exact: true });
@@ -241,7 +241,7 @@ test("E2E-03: a new order stays hidden until Publish, then visitors see it", asy
   const { context, page } = await openPanel(browser, base);
   try {
     await openExperience(page);
-    await panelItem(page, "Intern at Acme Pte Ltd").getByRole("button", { name: "Move down" }).click();
+    await panelItem(page, "Intern").getByRole("button", { name: "Move down" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Order saved" })).toBeVisible();
 
     for (let i = 0; i < 2; i++) {
@@ -393,9 +393,9 @@ test("E2E-08: deleting every entry and publishing removes the timeline but keeps
   const { context, page } = await openPanel(browser, base);
   try {
     await openExperience(page);
-    for (const label of ["Engineer at Acme Pte Ltd", "Intern at Acme Pte Ltd"]) {
+    for (const label of ["Engineer", "Intern"]) {
       await panelItem(page, label).getByRole("button", { name: "Delete" }).click();
-      await page.getByRole("group", { name: "Confirm delete" }).getByRole("button", { name: "Confirm" }).click();
+      await page.getByRole("group", { name: "Confirm delete" }).getByRole("button", { name: "Confirm delete", exact: true }).click();
       await expect(page.getByRole("status").filter({ hasText: "Entry deleted" })).toBeVisible();
     }
     for (let i = 0; i < 2; i++) {

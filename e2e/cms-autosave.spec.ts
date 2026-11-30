@@ -791,3 +791,77 @@ test("E2E-13: a profile that was never stored is not autosaved; after its first 
   expect(await ownerHeadline(base)).toBe("Engineer II");
   await context.close();
 });
+
+test("E2E-20: the two editors use the hook, stay plain and client-safe, and the guard, the indicator and the section editors do not", () => {
+  const dir = "src/app/components/admin/";
+  const read = (rel: string): string => {
+    const full = path.join(ROOT, rel);
+    expect(fs.existsSync(full), rel + " must exist").toBe(true);
+    return fs.readFileSync(full, "utf8");
+  };
+  for (const rel of [FILES.hook, FILES.state, dir + "LeaveGuard.tsx", dir + "SaveIndicator.tsx"]) read(rel);
+  const two = ["ListEditor.tsx", "ProfileEditor.tsx"].map((name) => ({ rel: dir + name, text: read(dir + name) }));
+  const forbidden: RegExp[] = [
+    /dark:/,
+    /<img/,
+    /console\./,
+    /process\.env/,
+    /#[0-9a-fA-F]{3,8}\b/,
+    /\b(rgb|rgba|hsl|hsla|oklch)\(/,
+    /localStorage/,
+    /sessionStorage/,
+    /indexedDB/,
+  ];
+  for (const { rel, text } of two) {
+    expect(text, rel + " must contain useAutosave").toContain("useAutosave");
+    for (const pattern of forbidden) {
+      expect(text.match(pattern), rel + " must not match " + String(pattern)).toBeNull();
+    }
+    const lower = text.toLowerCase();
+    for (const word of ["lib/server", "lib/auth", "next-auth", "postgres", "server-only", OLD_BACKEND]) {
+      expect(lower.includes(word), rel + " must not contain " + word).toBe(false);
+    }
+  }
+
+  const list = two[0].text;
+  const start = list.indexOf("export type ListEditorProps");
+  expect(start).toBeGreaterThanOrEqual(0);
+  const end = list.indexOf("\n};", start);
+  const names = list
+    .slice(start, end)
+    .split("\n")
+    .map((line) => /^\s{2}(\w+)\??\s*:/.exec(line)?.[1])
+    .filter((n): n is string => n !== undefined);
+  expect(names).toEqual([
+    "heading", "savingOn", "store", "label", "emptyContent", "check", "renderFields", "emptyText", "listLabel",
+    "addLabel", "newPosition", "columns", "filter", "deleteText", "movable", "order", "saveFailure",
+    "hideFormActions", "openEntryId", "search",
+  ]);
+
+  const without = [
+    "LeaveGuard.tsx", "SaveIndicator.tsx", "AdminPanel.tsx", "ExperienceEditor.tsx", "ProjectsEditor.tsx",
+    "CertificationsEditor.tsx", "TechStackEditor.tsx", "BlogPostsEditor.tsx",
+  ];
+  for (const name of without) {
+    expect(read(dir + name), dir + name + " must not contain useAutosave").not.toContain("useAutosave");
+  }
+
+  const reference = read("Reference.md");
+  for (const word of ["useAutosave", "Autosave", "two seconds"]) {
+    expect(reference, "Reference.md must contain " + word).toContain(word);
+  }
+});
+
+test("E2E-21: the earlier save-state spec keeps its tests and expectations and skips none", () => {
+  const rel = "e2e/cms-editor-save-state.spec.ts";
+  const full = path.join(ROOT, rel);
+  expect(fs.existsSync(full), rel + " must exist").toBe(true);
+  const text = fs.readFileSync(full, "utf8");
+  const testCount = text.split("\n").filter((line) => /^\s*test\(/.test(line)).length;
+  const expectCount = text.split("expect(").length - 1;
+  expect(testCount, rel + " test count").toBeGreaterThanOrEqual(26);
+  expect(expectCount, rel + " expect( count").toBeGreaterThanOrEqual(177);
+  for (const needle of ["test." + "skip(", "." + "skip(", "." + "fixme(", "test." + "only("]) {
+    expect(text.includes(needle), rel + " must not contain " + needle).toBe(false);
+  }
+});

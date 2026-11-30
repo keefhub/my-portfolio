@@ -165,7 +165,13 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
     └── ProfileEditor (src/app/components/admin/ProfileEditor.tsx), the "Profile" menu item: one form for
         name, headline, about paragraphs, photo (uploaded image or repo path), email, resume link, social links;
         errors beside fields; the form pattern the later editors reuse; it shows the "Saved" / "Unsaved changes"
-        indicator in its heading row and reports its state to the leave guard
+        indicator in its heading row and reports its state to the leave guard; once a profile is stored it
+        autosaves through useAutosave (the same checks and the same request as Save, the form stays open, "Saved"
+        is the only signal, a refused or failed autosave does not repeat until the owner types); a profile that
+        was never stored is created only by Save, and the public site changes only on Publish
+    └── useAutosave (src/app/components/admin/useAutosave.ts, "use client" hook): Autosave timer; waits
+        AUTOSAVE_DELAY_MS (src/lib/admin/saveState.ts), two seconds, after the owner's last change, then runs the
+        editor's own routine once; cleared by any change, by `cancel()` and by unmount
     └── ExperienceEditor (src/app/components/admin/ExperienceEditor.tsx), the "Experience" menu item: the
         fields for one entry, inside the shared ListEditor<T> (ListEditor.tsx: a table of entries ordered by
         position, one column set per section via `columns`, an Actions cell with a "Drag <entry>" handle (pointer drag,
@@ -173,6 +179,10 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         delete"; every move saves through one optimistic path that restores the order on failure and returns focus; at 768 px and up a fixed-layout table, below it each row is a card, styles in
         entryList.module.css; Add button in a toolbar above the table; one write at a time; it shows the "Saved" / "Unsaved changes" indicator in its heading row and reports its state to the leave guard) with shared form pieces in
         formParts.tsx. Projects, certifications and tech stack reuse ListEditor with their own fields.
+        An existing entry or post autosaves through useAutosave: the same checks and the same request as Save, the
+        form stays open and the owner's text is untouched, "Saved" is the only signal, a refused or failed autosave
+        does not repeat until the owner types, a new entry is created only by Save, and the public site changes
+        only on Publish.
     └── ProjectsEditor (src/app/components/admin/ProjectsEditor.tsx), the "Projects" menu item: ListEditor with
         title, short description, paragraphs, tech names, GitHub and demo links; new projects are added last
         (ListEditor's optional emptyText, listLabel and newPosition props)

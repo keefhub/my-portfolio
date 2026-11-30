@@ -88,3 +88,21 @@ Tier: low
 Review: none (low tier)
 Findings: audit | note | logged | blog-posts E2E-29 and previews E2E-12 now expect the reload prompt; titles still say "with no dialog" / unchanged — owner to audit (spec §7)
 =====================================================================
+=====================================================================
+Task 6 — Update the publish, hosting and migration specs, guard the earlier tests, document
+Completed: 2026-11-30      Commit: 5f776e6
+
+Summary: E2E-24 and E2E-26 written in e2e/cms-editor-save-state.spec.ts; Reference.md's LeaveGuard, SaveIndicator, ListEditor and ProfileEditor entries extended. No earlier publish, hosting or migration spec needed an edit (Steps 4 and 5 already covered them). Nine-file run: 184 of 185 passed; the one failure (hosting E2E-ACC-37) also failed at dfa65b5, before this slice, and was fixed separately in 35e6b82.
+Decisions: none beyond the spec.
+Deviations: None.
+Files changed: e2e/cms-editor-save-state.spec.ts (modified), Reference.md (modified)
+E2E tests written: E2E-24, E2E-26.      Passed before the change: both (static guards that Steps 1–5 already satisfy)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: MANIFEST nine listed earlier specs untouched — cleared, they needed no edit; all pass)
+Tier: low
+Review: none (low tier)
+Findings: regression | fixed | 35e6b82 | hosting E2E-ACC-37 measured the first button in the Admin section; since cms-global-search that is the search open button, display:none on a wide screen (transparent). The helper now picks the first rendered button; assertion, title and expect count unchanged. Introduced by an earlier slice (present at dfa65b5), not this one.
+=====================================================================

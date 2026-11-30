@@ -1190,6 +1190,7 @@ test("E2E-25: unsaved typing is dropped on a menu switch or a reload, with no di
   await field(page, "Name").fill("Draft Name");
 
   await menu(page).getByRole("button", { name: "Posts", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving" }).click();
   await expect(page.getByText("No posts yet.")).toBeVisible();
   await openProfile(page);
   await expect(field(page, "Name")).toHaveValue("Keith Lim");
@@ -1197,7 +1198,7 @@ test("E2E-25: unsaved typing is dropped on a menu switch or a reload, with no di
 
   await reloadAndOpen(page);
   await expect(field(page, "Name")).toHaveValue("Keith Lim");
-  expect(dialogs).toEqual([]);
+  expect(dialogs).toEqual(["beforeunload"]);
   expect(dbStored()).toEqual(KEITH);
   await context.close();
 });

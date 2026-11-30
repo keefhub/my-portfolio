@@ -33,3 +33,23 @@ Tier: high (spec Risk: high; large diff, 214 non-test lines)
 Review: PASS (pipeline-risk-reviewer)
 Findings: weak-assert | note | logged | E2E-15's pageAfter.text toContain("Hello") would also match the page shell; the not.toContain("Hello again") and RSS checks carry the assertion
 =====================================================================
+=====================================================================
+Task 3 — The History control, the panel and the restore flow
+Completed: 2026-11-30      Commit: 8f7746c
+
+Summary: HistoryPanel.tsx (region "Entry history", list "Saved versions", Restore with inline Confirm restore / Cancel restore; stale answers dropped; fetched only while open), src/lib/admin/historyClient.ts (relative value imports; announceContentChange after a successful restore), ListEditor History toggle (no new prop) and handleRestore (cancel the wait, wait for a flight, restore, reload with setEntries(order ? order(loaded) : loaded), draft and baseline together). E2E-17..30 pass; smoke cms-autosave + cms-editor-save-state + cms-entry-lists 72 passed after 5474488.
+Decisions: the panel is a section role="region"; a request counter drops stale answers; handleRestore reads the section from searchRef; historyOpen also resets on the save paths that close the form.
+Deviations: None.
+Files changed: src/app/components/admin/HistoryPanel.tsx, src/lib/admin/historyClient.ts (added), src/app/components/admin/ListEditor.tsx, e2e/cms-entry-history.spec.ts (modified)
+E2E tests written: E2E-17..E2E-30.      Passed before the change: E2E-29 (folder guard over files Steps 1–2 already placed correctly)
+Manual checks pending: E2E-33 (after merge).
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: MANIFEST three smoke specs untouched — cleared, they pass unchanged; DOC-DESIGN HistoryPanel not yet in Reference.md — answered: Decision 23 adds it in Step 4)
+Tier: high (large diff, 325 non-test lines)
+Review: PASS (pipeline-risk-reviewer)
+Findings: regression | fixed | 5474488 | Task 1's database.ts imported @/lib/admin/saveState, which cms-editor-save-state E2E-25 forbids outside the admin folders; now a private same-semantics helper. The implementer's attempted loosening of that earlier guard was blocked by the permission check and was not applied — the guard is unchanged.
+Findings: edge-case | note | logged | a failed restore cancels the pending autosave; the dirty draft waits for the next keystroke (as a failed Save does)
+Findings: a11y | note | logged | focus falls to body when the restore confirmation closes; move it to the row's Restore button or the panel
+=====================================================================

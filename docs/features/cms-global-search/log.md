@@ -54,3 +54,22 @@ Findings: nit | note | logged | E2E-22's "/" probe is vacuous until Step 4 adds 
 Findings: nit | note | logged | E2E-26 regex reads are sensitive to reformatting of the ListEditor props
 Findings: nit | note | logged | 17rem cap recorded as a deviation
 =====================================================================
+=====================================================================
+Task 4 — Keyboard use and the phone's Search button
+Completed: 2026-11-30      Commit: 340f166
+
+Summary: SearchBar gains the combobox keyboard pattern (arrows clamp, Up from first clears, Enter opens only a highlighted result), a document "/" shortcut ignored in editable targets, with modifiers and while the Menu sheet is open, and a phone "Search" button that opens a full-row field.
+Decisions: button and field share a wrapper that becomes display: contents below 768 px so the open field is its own full-row flex item; focus via a focus-nonce effect; phone detection for Escape via matchMedia at 767.98px; highlight clamped against current results.
+Deviations: None.
+Files changed: src/app/components/admin/SearchBar.tsx (modified), src/app/components/admin/searchBar.module.css (modified), e2e/cms-global-search.spec.ts (modified)
+E2E tests written: E2E-16, 27, 28, 29, 30, 31, 32, 33, 34      Passed before the change: E2E-16, E2E-28 (guards)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: high (test-passed-before-change)
+Review: risk reviewer PASS (review 1)
+Findings: vacuous-test | note | logged | of the "/" ignore conditions only an input is tested; textarea and Menu-sheet cases are handled but untested
+Findings: edge-case | note | logged | at 768 px+ "/" sets the phone field open; narrowing the window then shows it open (cosmetic)
+=====================================================================

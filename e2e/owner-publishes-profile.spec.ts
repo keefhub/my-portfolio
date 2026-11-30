@@ -532,7 +532,7 @@ test("E2E-01: pressing Publish in the panel shows the published message", async 
   try {
     await publishButton(page).click();
     await expect(page.getByRole("status").filter({ hasText: "Published." })).toHaveText(PUBLISHED_TEXT);
-    await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+    await expect(page.getByRole("alert").filter({ hasText: /\S/, hasNotText: "The counts could not be loaded." })).toHaveCount(0);
   } finally {
     await context.close();
   }
@@ -587,8 +587,8 @@ test("E2E-06: a failed publish says so, leaks nothing and changes nothing; a ret
   try {
     dbBreak();
     await publishButton(page).click();
-    await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveText(FAILED_TEXT);
-    await expect(page.getByText("Published.")).toHaveCount(0);
+    await expect(page.getByRole("alert").filter({ hasText: /\S/, hasNotText: "The counts could not be loaded." })).toHaveText(FAILED_TEXT);
+    await expect(page.getByText("Published.", { exact: true })).toHaveCount(0);
     const panelText = await page.evaluate(() => document.body.innerText);
     for (const secret of ["ECONNREFUSED", "10.1.2.3", "password-marker-standin", setting("ADMIN_EMAIL"), setting("AUTH_SECRET")]) {
       if (secret !== "") expect(panelText).not.toContain(secret);
@@ -642,8 +642,8 @@ test("E2E-15: a lost connection shows the failure message and re-enables the but
   try {
     await page.route("**/api/admin/publish/", (route) => route.abort());
     await publishButton(page).click();
-    await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveText(FAILED_TEXT);
-    await expect(page.getByText("Published.")).toHaveCount(0);
+    await expect(page.getByRole("alert").filter({ hasText: /\S/, hasNotText: "The counts could not be loaded." })).toHaveText(FAILED_TEXT);
+    await expect(page.getByText("Published.", { exact: true })).toHaveCount(0);
     await expect(publishButton(page)).toBeEnabled();
   } finally {
     await context.close();
@@ -693,7 +693,7 @@ test("E2E-18: only the signed-in owner sees the Publish button, on every screen"
   try {
     await expect(publishButton(page)).toHaveCount(1);
     const menu = page.getByRole("navigation", { name: "Admin sections" });
-    for (const label of ["Profile", "Images", "Blog posts"]) {
+    for (const label of ["Profile", "Images", "Posts"]) {
       await menu.getByRole("button", { name: label, exact: true }).click();
       await expect(publishButton(page)).toHaveCount(1);
     }

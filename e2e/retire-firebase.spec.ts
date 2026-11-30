@@ -691,7 +691,7 @@ test("E2E-63: the standing documents describe the new stack and keep the strings
 // ---- Step 4: the search of the whole repository and the pull request template --------------------------------------
 
 const ALLOWED_RECORD_PATHS = [/^docs\/features\/[a-z0-9-]+\/(story|spec|impact|log)\.md$/, /^docs\/requirements\/[A-Za-z0-9._-]+\.md$/];
-const ALLOWED_PUBLIC_PATHS = ["e2e/owner-publishes-experience.spec.ts", "e2e/owner-publishes-profile.spec.ts", "e2e/owner-publishes-projects.spec.ts", "e2e/owner-publishes-tech-stack.spec.ts"];
+const ALLOWED_PUBLIC_PATHS = ["e2e/owner-publishes-experience.spec.ts", "e2e/owner-publishes-profile.spec.ts", "e2e/owner-publishes-projects.spec.ts", "e2e/owner-publishes-tech-stack.spec.ts", "e2e/cms-panel-shell.spec.ts"];
 const OVERVIEW_INDEX_ROW = `| retire ${OLD} and document the new stack | [retire-${OLD}](retire-${OLD}/story.md) |`;
 
 type Search = { raw: string[]; leftovers: string[] };

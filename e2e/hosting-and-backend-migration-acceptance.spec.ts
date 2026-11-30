@@ -54,7 +54,11 @@ const PER_RUN = ["AUTH_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "ADMIN_E
 const LABELS = ["Profile", "Experience", "Projects", "Certifications", "Tech stack", "Blog posts", "Images"];
 const T_OUT = "Admin Sign in with Google";
 const T_DENY = "Admin This account is not allowed to use the admin panel. Sign out";
-const T_OWNER = "Admin Publish Profile Experience Projects Certifications Tech stack Blog posts Images Sign out";
+const MENU = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images"];
+const T_OWNER =
+  "Admin Publish Overview Profile Experience 0 Projects 0 Certifications 0 Tech stack 0 Posts 0 Images Sign out Overview Welcome back. Pick a section to edit your site. Profile Your name, photo, about text and links. Open Profile Experience Roles on your timeline. Entries: 0 Open Experience Projects Projects shown on your home page. Entries: 0 Open Projects Certifications Badges and credentials. Entries: 0 Open Certifications Tech stack Tools grouped by category. Entries: 0 Open Tech stack Posts Blog posts, drafts and published. Entries: 0 Open Posts Images Uploaded pictures for your content. Open Images";
+// the menu names the posts section "Posts"; its screen keeps the heading "Blog posts"
+const menuName = (label: string) => (label === "Blog posts" ? "Posts" : label);
 const DENY_TEXT = "This account is not allowed to use the admin panel.";
 
 // ---- state: the database stand-in file and the storage stand-in directory ---------------------------------------
@@ -410,7 +414,7 @@ const signOutButton = (page: Page) => page.getByRole("button", { name: "Sign out
 
 // Click a menu button until its screen is there (a click that lands before hydration is lost).
 async function openScreen(page: Page, label: string, shown: Locator): Promise<void> {
-  const button = menu(page).getByRole("button", { name: label, exact: true });
+  const button = menu(page).getByRole("button", { name: menuName(label), exact: true });
   await expect(async () => {
     await button.click({ timeout: 5000 });
     await expect(shown).toBeVisible({ timeout: 2000 });
@@ -596,14 +600,14 @@ test("E2E-ACC-02: signed in as the owner the panel shows the menu with all seven
   await signInButton(page).click();
   await expect(page).toHaveURL(base + PANEL);
   await expect(region(page)).toHaveText(T_OWNER, { useInnerText: true });
-  await expect(menu(page).getByRole("button")).toHaveText(LABELS);
+  await expect(menu(page).getByRole("button")).toHaveText(MENU);
   await expect(signOutButton(page)).toBeVisible();
   expect(google.calls()).toBe(1);
 
   for (const label of LABELS) {
     await openScreen(page, label, headingOf(page, label));
     await expect(page.getByText(READY[label], { exact: true }), `${label} is loaded from the empty database`).toBeVisible();
-    await expect(menu(page).getByRole("button")).toHaveText(LABELS);
+    await expect(menu(page).getByRole("button")).toHaveText(MENU);
   }
   await context.close();
 });
@@ -1373,7 +1377,7 @@ test("E2E-ACC-19: the panel address is absent from the sitemap, robots.txt, the 
 // =====================================================================================================================
 
 const ALLOWED_RECORD_PATHS = [/^docs\/features\/[a-z0-9-]+\/(story|spec|impact|log)\.md$/, /^docs\/requirements\/[A-Za-z0-9._-]+\.md$/];
-const ALLOWED_PUBLIC_PATHS = ["e2e/owner-publishes-experience.spec.ts", "e2e/owner-publishes-profile.spec.ts", "e2e/owner-publishes-projects.spec.ts", "e2e/owner-publishes-tech-stack.spec.ts"];
+const ALLOWED_PUBLIC_PATHS = ["e2e/owner-publishes-experience.spec.ts", "e2e/owner-publishes-profile.spec.ts", "e2e/owner-publishes-projects.spec.ts", "e2e/owner-publishes-tech-stack.spec.ts", "e2e/cms-panel-shell.spec.ts"];
 
 // Content matches of either product name, minus the earlier pipeline records and the public content (decomposition
 // decision 12), plus any file whose path names them.

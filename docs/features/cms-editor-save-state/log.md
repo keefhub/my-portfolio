@@ -51,3 +51,22 @@ Tier: high (spec Risk)
 Review: risk reviewer PASS (review 1)
 Findings: None.
 =====================================================================
+=====================================================================
+Task 4 — Update the earlier panel, list, search, profile, sign-in and image specs
+Completed: 2026-11-30      Commit: 39b103c
+
+Summary: Of the seven earlier spec files (207 tests), only owner-edits-profile.spec.ts E2E-25 needed a change: it clicks "Leave without saving" after the menu switch and expects ["beforeunload"] on the reload. 207 pass serially with one retry.
+Decisions: the test keeps its original title (the gate treats a renamed title as an added test; the rename was optional), so its title still says "with no dialog" while it now expects the prompt.
+Deviations: None.
+Files changed: e2e/owner-edits-profile.spec.ts (modified)
+E2E tests written: None new.      Passed before the change: n/a
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: one — earlier test E2E-25 asserted "no dialog", the opposite of this feature; orchestrator ruling [human: intent §5] amended Decision 1 with a named exception, listed in spec Section 7 for the owner's audit.
+Mechanical gate: PASS after one fix (title restored) (warnings: MANIFEST six listed specs untouched — cleared, they needed no edit)
+Tier: low
+Review: none (low tier)
+Findings: audit | note | logged | owner-edits-profile E2E-25 now expects the leave prompts; its title still says "with no dialog" — owner to audit (spec §7)
+Findings: flaky | note | logged | owner-google-sign-in E2E-09 failed once, passed on retry
+=====================================================================

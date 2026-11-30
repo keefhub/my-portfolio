@@ -54,3 +54,21 @@ Review: risk reviewer PASS (review 1)
 Findings: structure | note | logged | ListEditor.tsx reflowed lines the Step did not name (formatting only)
 Findings: edge-case | note | logged | no auto-scroll while dragging in a list taller than the viewport; not asked for
 =====================================================================
+=====================================================================
+Task 4 — Touch and phone rules for the handle, and the regression run
+Completed: 2026-11-30      Commit: 7a9eb41
+
+Summary: .dragHandle gains min-height 44px and -webkit-user-select none (Step 3 already set width, cursor, touch-action and colours). Touch drag works through CDP touch events; nine earlier list specs pass (234, equal to the recorded --list count).
+Decisions: No phone rule needed — .actionButtons already wraps with min-width 0.
+Deviations: None.
+Files changed: src/app/components/admin/entryList.module.css (modified), e2e/cms-reorder-entries.spec.ts (modified)
+E2E tests written: E2E-16, 17, 21      Passed before the change: E2E-16, 17, 21 (Step 3 had delivered most of the CSS)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None. A spec wording fix replaced a "<the same nine files>" placeholder in Step 4's Verify (the gate runs it literally).
+Mechanical gate: PASS (warnings: none)
+Tier: high (test-passed-before-change)
+Review: risk reviewer PASS (review 1)
+Findings: vacuous-test | note | logged | 44px height is also set inline, so that one assertion would pass without the new CSS line; the rows remain meaningful guards
+=====================================================================

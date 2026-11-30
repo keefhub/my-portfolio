@@ -70,3 +70,23 @@ Mechanical gate: PASS
 Tier: low
 Review: none (low tier)
 =====================================================================
+=====================================================================
+Task 5 — The earlier specs, the documents and the guards
+Completed: 2026-11-30      Commit: 58ee900
+
+Summary: T_OWNER in owner-google-sign-in and hosting-and-backend-migration-acceptance (and the hand-typed lead of T_OWNER_PHONE) gain "No changes waiting Not published since this update"; CLAUDE.md route row for /api/admin/publish/status/ and the publish_state sentence; Reference.md PublishStatus, PublishButton, Overview. E2E-30, E2E-31 written. Runs: nine editor-side files 254/254; six entry-editor files 178/178 (after c0d170b); twelve publish/hosting/migration files 233 of 234 + 1 flaky (site-survives-database-outage E2E-02 passed on retry); cms-publish-tracking 31/31; typecheck, lint, build clean.
+Decisions: None beyond the spec.
+Deviations: None.
+Files changed: CLAUDE.md, Reference.md, e2e/owner-google-sign-in.spec.ts, e2e/hosting-and-backend-migration-acceptance.spec.ts (modified), e2e/cms-publish-tracking.spec.ts (modified)
+E2E tests written: E2E-30, E2E-31.      Passed before the change: none
+Manual checks pending: None.
+
+Attempts: 2
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: MANIFEST 25 listed earlier specs untouched — cleared, they pass unchanged)
+Tier: low
+Review: none (low tier)
+Findings: test-bug | fixed | this commit | E2E-30 forbade the owner-only panel route and the server modules from importing panel files; its allowed importers now include src/app/bright-warm-greenhouse/, src/app/api/ and src/lib/server/ (public files still fail)
+Findings: regression | fixed | c0d170b | Task 4's "@/" value import in listClient.ts broke owner-manages-experience E2E-03, which imports listClient in Node; now relative
+Findings: flaky | note | logged | site-survives-database-outage E2E-02 failed once, passed on retry
+=====================================================================

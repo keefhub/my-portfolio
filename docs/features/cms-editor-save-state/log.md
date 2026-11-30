@@ -33,3 +33,21 @@ Tier: high (test-passed-before-change)
 Review: risk reviewer PASS (review 1)
 Findings: nit | note | logged | E2E-20 automates the beforeunload dialog but not the screen-reader announcement the manual row covers
 =====================================================================
+=====================================================================
+Task 3 — The Profile editor shows the state and reports it
+Completed: 2026-11-30      Commit: cec93b7
+
+Summary: ProfileEditor keeps a `saved` baseline (the loaded or server-returned profile), shows SaveIndicator and reports its unsaved state to LeaveGuard.
+Decisions: on load `saved` and `form` are the same object (one emptyProfile() for a blank profile); dirty reported in a no-deps effect and cleared on unmount; the flag computed once per render.
+Deviations: None.
+Files changed: src/app/components/admin/ProfileEditor.tsx (modified), e2e/cms-editor-save-state.spec.ts (modified)
+E2E tests written: E2E-07, E2E-11, E2E-12      Passed before the change: None.
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: high (spec Risk)
+Review: risk reviewer PASS (review 1)
+Findings: None.
+=====================================================================

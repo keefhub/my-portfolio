@@ -15,6 +15,7 @@ import ExperienceEditor from "./ExperienceEditor";
 import ImageLibrary from "./ImageLibrary";
 import ProfileEditor from "./ProfileEditor";
 import ProjectsEditor from "./ProjectsEditor";
+import { LeaveGuardProvider, useLeaveGuard } from "./LeaveGuard";
 import { Overview } from "./Overview";
 import { BottomBar, MenuSheet, SideMenu } from "./PanelNav";
 import PublishButton from "./PublishButton";
@@ -52,14 +53,22 @@ function SubmitButton({ label }: { label: string }): React.JSX.Element {
 }
 
 function SignOutForm(): React.JSX.Element {
+  const guard = useLeaveGuard();
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
+    if (!guard.isDirty()) return;
+    const form = event.currentTarget;
+    event.preventDefault();
+    guard.confirmLeave(() => form.requestSubmit());
+  };
   return (
-    <form action={signOutAction}>
+    <form action={signOutAction} onSubmit={onSubmit}>
       <SubmitButton label="Sign out" />
     </form>
   );
 }
 
 function OwnerShell(): React.JSX.Element {
+  const guard = useLeaveGuard();
   const [selected, setSelected] = useState<SectionId>(DEFAULT_SECTION);
   const [counts, setCounts] = useState<CountsState>({ phase: "loading" });
   const [searchIndex, setSearchIndex] = useState<SearchIndex>({ phase: "loading" });
@@ -92,14 +101,19 @@ function OwnerShell(): React.JSX.Element {
   };
 
   const selectSection = (id: SectionId): void => {
-    if (id !== selected) setOpenRequest(null);
-    setSelected(id);
+    if (id === selected) return;
+    guard.confirmLeave(() => {
+      setOpenRequest(null);
+      setSelected(id);
+    });
   };
 
   const pickResult = (item: SearchItem): void => {
-    nonceRef.current += 1;
-    setOpenRequest({ section: item.section, id: item.id, nonce: nonceRef.current });
-    setSelected(item.section);
+    guard.confirmLeave(() => {
+      nonceRef.current += 1;
+      setOpenRequest({ section: item.section, id: item.id, nonce: nonceRef.current });
+      setSelected(item.section);
+    });
   };
 
   const onSearchItems = (section: CountedId, items: SearchItem[]): void => {
@@ -121,7 +135,7 @@ function OwnerShell(): React.JSX.Element {
     <section aria-label="Admin" className={styles.cmsPanelShell}>
       <header className={styles.topBar}>
         <h1 className={styles.title}>Admin</h1>
-        <SearchBar index={searchIndex} onPick={pickResult} shortcutEnabled={!menuOpen} />
+        <SearchBar index={searchIndex} onPick={pickResult} shortcutEnabled={!menuOpen && !guard.promptOpen} />
         <button
           type="button"
           className={styles.themeToggle}
@@ -183,7 +197,11 @@ export default function AdminPanel(props: {
   const { state, failed } = props;
 
   if (state !== "signed-out" && state !== "not-allowed") {
-    return <OwnerShell />;
+    return (
+      <LeaveGuardProvider>
+        <OwnerShell />
+      </LeaveGuardProvider>
+    );
   }
 
   const body =

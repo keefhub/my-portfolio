@@ -34,6 +34,9 @@ import {
   type SearchStatus,
 } from "@/lib/admin/search";
 import type { CountedId } from "@/lib/admin/sections";
+import { sameContent, saveStateOf } from "@/lib/admin/saveState";
+import { EditorHeading } from "./SaveIndicator";
+import { useLeaveGuard } from "./LeaveGuard";
 import styles from "./entryList.module.css";
 
 export type ListFieldsProps<T> = {
@@ -149,6 +152,8 @@ export default function ListEditor<T>(
   const [entries, setEntries] = useState<ListEntry<T>[]>([]);
   const [form, setForm] = useState<FormState | null>(null);
   const [draft, setDraft] = useState<T | null>(null);
+  const [baseline, setBaseline] = useState<T | null>(null);
+  const guard = useLeaveGuard();
   const [errors, setErrors] = useState<FieldErrors>({});
   const [message, setMessage] = useState<Message>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -226,6 +231,7 @@ export default function ListEditor<T>(
     setMessage(null);
     setErrors({});
     setDraft(content);
+    setBaseline(content);
     setForm(next);
   }
 
@@ -233,6 +239,7 @@ export default function ListEditor<T>(
     setMessage(null);
     setErrors({});
     setDraft(null);
+    setBaseline(null);
     setForm(null);
   }
 
@@ -282,6 +289,7 @@ export default function ListEditor<T>(
         });
       }
       setDraft(null);
+      setBaseline(null);
       setForm(null);
       setMessage({ kind: "success", text: LIST_MESSAGES.saved });
     } catch (error) {
@@ -424,6 +432,18 @@ export default function ListEditor<T>(
 
   let body: React.JSX.Element;
 
+  const unsaved = form !== null && draft !== null && baseline !== null && !sameContent(baseline, draft);
+  const indicator =
+    loadState !== "ready" ? null : form !== null && draft !== null && baseline !== null ? saveStateOf(baseline, draft) : "saved";
+
+  useEffect(() => {
+    guard.reportDirty(unsaved);
+  });
+  const { reportDirty } = guard;
+  useEffect(() => {
+    return () => reportDirty(false);
+  }, [reportDirty]);
+
   if (loadState === "loading") {
     body = (
       <p role="status" style={statusStyle}>
@@ -477,7 +497,7 @@ export default function ListEditor<T>(
                 type="button"
                 style={buttonStyle}
                 disabled={busy}
-                onClick={closeForm}
+                onClick={() => guard.confirmLeave(closeForm)}
               >
                 Cancel
               </button>
@@ -712,7 +732,7 @@ export default function ListEditor<T>(
       aria-label={`${heading} editor`}
       style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}
     >
-      <h2 style={{ margin: 0, color: "var(--foreground)" }}>{heading}</h2>
+      <EditorHeading heading={heading} state={indicator} />
       {body}
     </section>
   );

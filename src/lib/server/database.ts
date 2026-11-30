@@ -2,7 +2,7 @@ import "server-only";
 import postgres from "postgres";
 import { PROFILE_DOC_ID, type ProfileContent } from "@/lib/admin/profile";
 import { databaseLogLine, type DatabaseOperation } from "@/lib/admin/dblog";
-import { READ_PROFILE_SQL, SCHEMA_STATEMENTS, WRITE_PROFILE_SQL } from "@/lib/server/sql";
+import { READ_PROFILE_SQL, SCHEMA_STATEMENTS } from "@/lib/server/sql";
 import {
   DELETE_IMAGE_SQL,
   IMAGE_EXISTS_SQL,
@@ -20,6 +20,8 @@ import {
   POST_DELETE_VERSIONED_SQL,
   POST_INSERT_VERSIONED_SQL,
   POST_UPDATE_VERSIONED_SQL,
+  PROFILE_HISTORY_ITEM,
+  PROFILE_WRITE_VERSIONED_SQL,
   READ_VERSIONS_SQL,
   type HistoryKind,
 } from "@/lib/server/historySql";
@@ -179,10 +181,17 @@ export async function readProfileRecord(): Promise<unknown | null> {
 export async function writeProfileRecord(content: ProfileContent): Promise<void> {
   await run("write", async (setting, path) => {
     if (path !== null) {
-      await writeStandIn(path, content);
+      const stored = await readStandIn(path);
+      const versions = versionsAfter(
+        await readStandInHistory(path, "profile", PROFILE_HISTORY_ITEM),
+        content,
+        undefined,
+        stored === null ? null : { data: stored },
+      );
+      await writeStandIn(path, content, versions ?? undefined);
       return;
     }
-    await clientFor(setting).unsafe(WRITE_PROFILE_SQL, [PROFILE_DOC_ID, JSON.stringify(content)]);
+    await clientFor(setting).unsafe(PROFILE_WRITE_VERSIONED_SQL, [PROFILE_DOC_ID, JSON.stringify(content)]);
   });
 }
 

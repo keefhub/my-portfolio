@@ -18,6 +18,22 @@ function known(table: ListTable): ListTable {
 
 const KEEP = HISTORY_LIMIT - 1;
 
+export const PROFILE_HISTORY_ITEM: string = "profile";
+
+export const PROFILE_WRITE_VERSIONED_SQL: string = `with before as (select data from profile where id = $1),
+written as (insert into profile (id, data, updated_at) values ($1, $2::text::jsonb, now())
+  on conflict (id) do update set data = excluded.data, updated_at = now() returning id, data),
+latest as (select data from entry_versions where kind = 'profile' and item_id = 'profile' order by seq desc limit 1),
+compared as (select data from latest union all select data from before where not exists (select 1 from latest)),
+added as (insert into entry_versions (kind, item_id, status, data)
+  select 'profile', 'profile', null, w.data from written w
+  where not exists (select 1 from compared c where not (c.data is distinct from w.data)) returning seq),
+pruned as (delete from entry_versions where kind = 'profile' and item_id = 'profile'
+  and exists (select 1 from added)
+  and seq not in (select seq from entry_versions where kind = 'profile' and item_id = 'profile' order by seq desc limit ${KEEP})
+  returning seq)
+select id from written`;
+
 export function listInsertVersionedSql(table: ListTable): string {
   known(table);
   return `with inserted as (insert into ${table} (id, position, data) values ($1, $2, $3::text::jsonb) returning id, data), added as (insert into entry_versions (kind, item_id, status, data) select '${table}', i.id, null, i.data from inserted i returning seq) select id from inserted`;

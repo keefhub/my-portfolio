@@ -53,13 +53,19 @@ async function writeFileObject(filePath: string, next: Record<string, unknown>):
   }
 }
 
-export async function writeStandIn(filePath: string, content: unknown): Promise<void> {
+export async function writeStandIn(filePath: string, content: unknown, versions?: unknown[]): Promise<void> {
   const existing = await readFileObject(filePath);
-  await writeFileObject(filePath, {
+  const next: Record<string, unknown> = {
     ...(existing ?? {}),
     profile: content,
     updatedAt: { ...updatedAtOf(existing), profile: new Date().toISOString() },
-  });
+  };
+  if (versions !== undefined) {
+    const all = plainObject(existing?.entryHistory);
+    all.profile = { ...plainObject(all.profile), profile: versions };
+    next.entryHistory = all;
+  }
+  await writeFileObject(filePath, next);
 }
 
 function updatedAtOf(file: Record<string, unknown> | null): Record<string, unknown> {

@@ -319,6 +319,20 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 27 | [owner-publishes-posts-to-feeds](docs/features/owner-publishes-posts-to-feeds/story.md) | Needs published posts to read; small and separately demonstrable |
 | 28 | [site-survives-database-outage](docs/features/site-survives-database-outage/story.md) | Needs every public page to read the database first; hardens and proves the kept copy across all of them |
 | 29 | [retire-repo-content](docs/features/retire-repo-content/story.md) | Last, because every other slice removes only what it replaces; this one checks that nothing is left and amends the remaining docs |
+| 30 | [cms-panel-shell](docs/features/cms-panel-shell/story.md) | Everything else sits inside the new shell; carries the first layout test update and the 375 px and theme rules |
+| 31 | [cms-entry-lists](docs/features/cms-entry-lists/story.md) | The list is the way into every editor; search, reorder, save state and tracking all need it |
+| 32 | [cms-reorder-entries](docs/features/cms-reorder-entries/story.md) | Reorder acts on the list rows |
+| 33 | [cms-global-search](docs/features/cms-global-search/story.md) | Opens entries from the list, needs the lists to exist |
+| 34 | [cms-editor-save-state](docs/features/cms-editor-save-state/story.md) | Autosave, the calendar and the visual editor all report through the editor's save bar |
+| 35 | [cms-autosave](docs/features/cms-autosave/story.md) | Needs the save state and leave guard to show and protect what it does |
+| 36 | [cms-publish-tracking](docs/features/cms-publish-tracking/story.md) | Needs the shell's top bar and the lists' edit times; kept ahead of history, which also changes edit times |
+| 37 | [cms-entry-history](docs/features/cms-entry-history/story.md) | Every save path, autosave included, must exist before it records versions |
+| 38 | [cms-profile-history](docs/features/cms-profile-history/story.md) | Reuses the version table and history panel |
+| 39 | [cms-post-date-calendar](docs/features/cms-post-date-calendar/story.md) | Introduces the picker (phone bottom sheet) that the month picker reuses |
+| 40 | [cms-experience-months](docs/features/cms-experience-months/story.md) | Reuses the picker; carries the only data shape change (c) |
+| 41 | [cms-post-visual-editor](docs/features/cms-post-visual-editor/story.md) | Needs autosave and the save state to behave with the editor; brings the only new dependency |
+| 42 | [cms-post-library-images](docs/features/cms-post-library-images/story.md) | Needs the editor body to insert into |
+| 43 | [cms-image-gallery](docs/features/cms-image-gallery/story.md) | Independent of the editors; last because it only needs the shell |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

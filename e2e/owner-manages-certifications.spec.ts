@@ -34,7 +34,7 @@ const AUTH_MODULE = piece("@/lib/", "auth");
 const TABLE_MARK = piece("$", "{table}");
 
 const STAND_IN_PREFIX = "stand-in:";
-const DB_URL = process.env.SUPABASE_DB_URL ?? "";
+const DB_URL = process.env.POSTGRES_URL ?? "";
 const DB_FILE = DB_URL.startsWith(STAND_IN_PREFIX) ? DB_URL.slice(STAND_IN_PREFIX.length) : "";
 const STORE_URL = process.env.SUPABASE_URL ?? "";
 const STORE_DIR = STORE_URL.startsWith(STAND_IN_PREFIX) ? STORE_URL.slice(STAND_IN_PREFIX.length) : "";
@@ -345,8 +345,8 @@ test("E2E-01: no dependency or setting name was added", async () => {
     "AUTH_GOOGLE_SECRET",
     "AUTH_SECRET",
     "CI",
-    "NODE_ENV",
-    "SUPABASE_DB_URL",
+    "NEXT_PHASE",
+    "POSTGRES_URL",
     "SUPABASE_SERVICE_ROLE_KEY",
     "SUPABASE_URL",
     "TEST_WORKER_INDEX",
@@ -1037,7 +1037,7 @@ test("E2E-12: no public page or script carries the route or the database, and th
     "api/admin/certifications",
     "api/admin/projects",
     "api/admin/experience",
-    "SUPABASE_DB_URL",
+    "POSTGRES_URL",
     "stand-in:",
     "DatabaseUnavailable",
   ];
@@ -2451,7 +2451,7 @@ test("E2E-35: CLAUDE.md lists the certifications route once, keeps the shared pa
     "src/lib/server/",
     "src/app/api/admin/**",
     "stand-in:",
-    "SUPABASE_DB_URL",
+    "POSTGRES_URL",
     "AUTH_SECRET",
     "/api/auth/callback/google",
     "The site reads seven settings by name",

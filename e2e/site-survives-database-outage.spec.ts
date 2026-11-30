@@ -7,7 +7,7 @@ test.describe.configure({ mode: "default" });
 test.setTimeout(240000);
 
 const STAND_IN_PREFIX = "stand-in:";
-const DB_URL = process.env.SUPABASE_DB_URL ?? "";
+const DB_URL = process.env.POSTGRES_URL ?? "";
 const DB_FILE = DB_URL.startsWith(STAND_IN_PREFIX) ? DB_URL.slice(STAND_IN_PREFIX.length) : "";
 
 const PUBLISH = "/api/admin/publish/";
@@ -467,7 +467,7 @@ test("E2E-09: the kept read, its callers and the Publish route follow the kept-c
 
   const kept = read("src/lib/server/keptRead.ts");
   expect(firstLine(kept)).toBe(SERVER_ONLY);
-  for (const word of ["unstable_cache(", "revalidateTag(", '"max"', "createHash", "SUPABASE_DB_URL"]) expect(kept, word).toContain(word);
+  for (const word of ["unstable_cache(", "revalidateTag(", '"max"', "createHash", "POSTGRES_URL"]) expect(kept, word).toContain(word);
   for (const word of ["revalidatePath(", "expire", "@/lib/auth", "@/lib/admin", "cookies(", "headers(", "console.", "fetch("]) {
     expect(kept.includes(word), "keptRead.ts contains " + word).toBe(false);
   }

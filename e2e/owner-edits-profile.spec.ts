@@ -10,7 +10,7 @@ test.describe.configure({ mode: "default" });
 // resetting it. The first three rows (Step 1) never read it, but the reset keeps the file's rule uniform.
 
 const STAND_IN_PREFIX = "stand-in:";
-const DB_URL = process.env.SUPABASE_DB_URL ?? "";
+const DB_URL = process.env.POSTGRES_URL ?? "";
 const DB_FILE = DB_URL.startsWith(STAND_IN_PREFIX) ? DB_URL.slice(STAND_IN_PREFIX.length) : "";
 
 function dbReset(): void {
@@ -230,7 +230,7 @@ test("E2E-02: the database library is pinned exactly and no other database depen
 
 test("E2E-03: the test run carries a stand-in database setting and no connection string is committed", async () => {
   dbReset();
-  expect(process.env.SUPABASE_DB_URL ?? "").toMatch(/^stand-in:\/.+portfolio-standin-[0-9a-f]{12}\.json$/);
+  expect(process.env.POSTGRES_URL ?? "").toMatch(/^stand-in:\/.+portfolio-standin-[0-9a-f]{12}\.json$/);
 
   const result = spawnSync(
     "git",
@@ -491,7 +491,7 @@ test("E2E-10: a missing or unreachable real database gives the fixed 503 and one
   async function runWith(db: string): Promise<{ log: () => string; bodies: string[]; statuses: number[] }> {
     let output = "";
     const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", "3101"], {
-      env: { ...process.env, SUPABASE_DB_URL: db },
+      env: { ...process.env, POSTGRES_URL: db },
       stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout?.on("data", (chunk: Buffer) => {
@@ -646,7 +646,7 @@ test("E2E-12: the SQL is exactly the proven text, the server files are marked se
 
 test("E2E-13: no public page or script carries the database setting, the stand-in or the admin route", async ({ request }) => {
   dbReset();
-  const forbidden = ["SUPABASE_DB_URL", "stand-in:", DB_FILE, "api/admin", "ECONNREFUSED", "DatabaseUnavailable"].filter(
+  const forbidden = ["POSTGRES_URL", "stand-in:", DB_FILE, "api/admin", "ECONNREFUSED", "DatabaseUnavailable"].filter(
     (s) => s !== "",
   );
   let fetched = 0;
@@ -1334,7 +1334,7 @@ test("E2E-28: nothing the browser receives carries a database setting or detail,
   const apiResponses = recorded.filter((r) => r.url.includes(API));
   expect(apiResponses.some((r) => r.method === "GET")).toBe(true);
   expect(apiResponses.some((r) => r.method === "PUT")).toBe(true);
-  const forbidden = ["SUPABASE_DB_URL", "stand-in:", DB_FILE, "ECONNREFUSED", "10.1.2.3"].filter((s) => s !== "");
+  const forbidden = ["POSTGRES_URL", "stand-in:", DB_FILE, "ECONNREFUSED", "10.1.2.3"].filter((s) => s !== "");
   for (const r of recorded) {
     for (const text of forbidden) expect(r.text, r.url + " carries " + text).not.toContain(text);
   }
@@ -1416,7 +1416,7 @@ test("E2E-29: the standing docs describe the database, the new route and the fiv
 
   const claude = fs.readFileSync("CLAUDE.md", "utf8");
   for (const text of [
-    "SUPABASE_DB_URL",
+    "POSTGRES_URL",
     "/api/admin/profile/",
     "src/lib/server/",
     "stand-in:",
@@ -1431,7 +1431,7 @@ test("E2E-29: the standing docs describe the database, the new route and the fiv
   }
 
   const profile = fs.readFileSync(".claude/repo-profile.md", "utf8");
-  for (const text of ["SUPABASE_DB_URL", "stand-in:", "next start", "ADMIN_EMAIL"]) {
+  for (const text of ["POSTGRES_URL", "stand-in:", "next start", "ADMIN_EMAIL"]) {
     expect(profile, "repo-profile.md contains " + text).toContain(text);
   }
   for (const text of ["There is no database, so no test database.", "reads four settings by name"]) {

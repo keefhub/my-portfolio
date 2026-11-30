@@ -25,7 +25,7 @@ const PROSE_CLASS = "prose prose-lg max-w-none prose-a:no-underline hover:prose-
 
 const setting = (name: string): string => process.env[name] ?? "";
 const STAND_IN_PREFIX = "stand-in:";
-const DB_URL = process.env.SUPABASE_DB_URL ?? "";
+const DB_URL = process.env.POSTGRES_URL ?? "";
 const DB_FILE = DB_URL.startsWith(STAND_IN_PREFIX) ? DB_URL.slice(STAND_IN_PREFIX.length) : "";
 
 const SESSION_COOKIE = "authjs.session-token";

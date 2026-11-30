@@ -40,7 +40,7 @@ fact here when it changes.
 | `npm run check:spec -- <slug>` | Once per spec, before the review packet is frozen (`/spec-this` Phase 10, `/enhance-this-spec`) (`scripts/check-spec.sh`) | Last line `SPEC-LINT: PASS`; exits 0 on `PASS` |
 
 **There is no unit-test framework.** Playwright is the only test runner. Don't add Vitest, Jest or
-another runner without asking the user first. The database is Supabase PostgreSQL; no PostgreSQL server or test database exists on this machine, so the suite uses the in-repo stand-in (a `SUPABASE_DB_URL` starting with `stand-in:`); it covers storage too (a `SUPABASE_URL` starting with `stand-in:`) and never runs the SQL or the real Storage. The owner's SIT check is the only test of the real database and the real storage.
+another runner without asking the user first. The database is Supabase PostgreSQL; no PostgreSQL server or test database exists on this machine, so the suite uses the in-repo stand-in (a `POSTGRES_URL` starting with `stand-in:`); it covers storage too (a `SUPABASE_URL` starting with `stand-in:`) and never runs the SQL or the real Storage. The owner's SIT check is the only test of the real database and the real storage.
 
 **Only the feature's own spec runs, not the full suite.** The full suite takes too long to be a
 gate. Wherever a skill says "the suite" or "the e2e suite" at completion, it means the build plus
@@ -52,7 +52,7 @@ Playwright step.
 same time, and never run two builds at once.
 
 **.env is off limits.** The site reads seven settings by name (`AUTH_SECRET`, `AUTH_GOOGLE_ID`,
-`AUTH_GOOGLE_SECRET`, `ADMIN_EMAIL`, `SUPABASE_DB_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`), set by the owner in Vercel and never committed. Do not read, print
+`AUTH_GOOGLE_SECRET`, `ADMIN_EMAIL`, `POSTGRES_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`), set by the owner in Vercel and never committed. Do not read, print
 or edit `.env*`. The test run sets its own per-run values (`playwright.config.ts` generates them); do not
 set any variable yourself.
 

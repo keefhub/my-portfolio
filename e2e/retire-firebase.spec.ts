@@ -40,11 +40,11 @@ const SETTINGS = [
   "AUTH_GOOGLE_ID",
   "AUTH_GOOGLE_SECRET",
   "ADMIN_EMAIL",
-  "SUPABASE_DB_URL",
+  "POSTGRES_URL",
   "SUPABASE_URL",
   "SUPABASE_SERVICE_ROLE_KEY",
 ];
-const PER_RUN_VALUES = ["AUTH_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "ADMIN_EMAIL", "SUPABASE_DB_URL", "SUPABASE_URL"];
+const PER_RUN_VALUES = ["AUTH_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "ADMIN_EMAIL", "POSTGRES_URL", "SUPABASE_URL"];
 const PUBLIC_SOURCES = [
   "public",
   "src/app/layout.tsx",
@@ -676,7 +676,7 @@ test("E2E-63: the standing documents describe the new stack and keep the strings
     ...mustHave(".claude/repo-profile.md", profile, [
       "SUPABASE_URL",
       "SUPABASE_SERVICE_ROLE_KEY",
-      "SUPABASE_DB_URL",
+      "POSTGRES_URL",
       "stand-in:",
       "next start",
       "ADMIN_EMAIL",

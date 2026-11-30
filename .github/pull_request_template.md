@@ -27,7 +27,7 @@ Set each one in Vercel, once for Production and once for SIT. Names only: never 
 - `AUTH_GOOGLE_ID`
 - `AUTH_GOOGLE_SECRET`
 - `ADMIN_EMAIL`
-- `SUPABASE_DB_URL`
+- `POSTGRES_URL`
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
 

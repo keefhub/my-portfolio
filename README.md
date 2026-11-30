@@ -20,7 +20,7 @@ The site reads seven settings by name. The owner sets each in Vercel for Product
 - `AUTH_GOOGLE_ID`
 - `AUTH_GOOGLE_SECRET`
 - `ADMIN_EMAIL`
-- `SUPABASE_DB_URL`
+- `POSTGRES_URL`
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
 

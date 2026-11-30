@@ -18,7 +18,7 @@ export function keptRead<T>(
   read: () => Promise<T>,
   valueWithoutSetting: T,
 ): Promise<T> {
-  const setting = process.env.SUPABASE_DB_URL;
+  const setting = process.env.POSTGRES_URL;
   const key = keyOf(setting);
   const withoutSetting =
     process.env.NEXT_PHASE === "phase-production-build" &&
@@ -32,7 +32,7 @@ export function keptRead<T>(
 }
 
 export function refreshPublishedSite(): void {
-  const key = keyOf(process.env.SUPABASE_DB_URL);
+  const key = keyOf(process.env.POSTGRES_URL);
   const emptyKey = keyOf("");
   revalidateTag(ALL_SETTINGS_TAG, "max");
   revalidateTag("site-" + key, "max");

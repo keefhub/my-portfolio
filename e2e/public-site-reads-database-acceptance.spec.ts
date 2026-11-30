@@ -10,7 +10,7 @@ test.describe.configure({ mode: "serial" });
 test.setTimeout(240000);
 
 const STAND_IN_PREFIX = "stand-in:";
-const DB_URL = process.env.SUPABASE_DB_URL ?? "";
+const DB_URL = process.env.POSTGRES_URL ?? "";
 const DB_FILE = DB_URL.startsWith(STAND_IN_PREFIX) ? DB_URL.slice(STAND_IN_PREFIX.length) : "";
 
 const PUBLISH = "/api/admin/publish/";
@@ -489,7 +489,7 @@ test("E2E-ACC-08: the publish route makes no call to another site, so a publish 
   }
   expect(route).toContain("refreshPublishedSite");
   expect(kept).toContain("revalidateTag");
-  const dbSetting = git(["grep", "-n", "-E", "SUPABASE_DB_URL", "--", "src"]).out;
+  const dbSetting = git(["grep", "-n", "-E", "POSTGRES_URL", "--", "src"]).out;
   const files = [...new Set(dbSetting.split("\n").filter(Boolean).map((l) => l.split(":")[0]))];
   expect(files.every((f) => f.startsWith("src/lib/server/") || f === "src/lib/auth.ts" || f.startsWith("src/app/api/")), files.join(", ")).toBe(true);
 });
@@ -664,7 +664,7 @@ test("E2E-ACC-15: no setting value, database address or owner email reaches the 
     await ownerSend(base, "post", "/api/admin/blog-posts/", POST("Leak Check", "Excerpt", "2026-05-15", "leak-check", "Body.\n"));
     await ownerPublish(base);
     await pollText(base, "/blog/leak-check/", (t) => t.includes("Body."));
-    const secrets = ["ADMIN_EMAIL", "SUPABASE_DB_URL", "SUPABASE_URL", "AUTH_SECRET", "AUTH_GOOGLE_SECRET", "AUTH_GOOGLE_ID"].map((n) => ({ n, v: setting(n) }));
+    const secrets = ["ADMIN_EMAIL", "POSTGRES_URL", "SUPABASE_URL", "AUTH_SECRET", "AUTH_GOOGLE_SECRET", "AUTH_GOOGLE_ID"].map((n) => ({ n, v: setting(n) }));
     for (const s of secrets) expect(s.v.length, s.n + " is set in the test run").toBeGreaterThan(0);
     const targets = ["/", "/blog/", "/blog/leak-check/", "/rss.xml", "/sitemap.xml", "/robots.txt"];
     const seen: string[] = [];
@@ -693,7 +693,7 @@ test("E2E-ACC-15: no setting value, database address or owner email reaches the 
     for (const s of secrets) {
       seen.forEach((text, i) => expect(text.includes(s.v), s.n + " found in downloaded item " + i).toBe(false));
     }
-    for (const word of ["SUPABASE_SERVICE_ROLE_KEY", "postgres://", "postgresql://"]) {
+    for (const word of ["SUPABASE_SERVICE_ROLE_KEY", "postgres:" + "//", "postgresql:" + "//"]) {
       seen.forEach((text, i) => expect(text.includes(word), word + " in item " + i).toBe(false));
     }
   } finally {
@@ -724,7 +724,7 @@ test("E2E-ACC-16: the scripts a visitor's browser loads contain no database or s
       await context.close();
     }
     expect(bundles.size).toBeGreaterThan(0);
-    const forbidden = ["SUPABASE_DB_URL", "SUPABASE_SERVICE_ROLE_KEY", "create table if not exists", "stand-in:", "from pg_", "/storage/v1/", "ADMIN_EMAIL", "next-auth/jwt"];
+    const forbidden = ["POSTGRES_URL", "SUPABASE_SERVICE_ROLE_KEY", "create table if not exists", "stand-in:", "from pg_", "/storage/v1/", "ADMIN_EMAIL", "next-auth/jwt"];
     for (const [url, text] of bundles) {
       for (const word of forbidden) expect(text.includes(word), word + " in " + url).toBe(false);
     }
@@ -766,7 +766,7 @@ test("E2E-ACC-17: with the database empty the public site serves no section cont
 
 test("E2E-ACC-18: publishing never names another environment, and the code reads no setting that points at one (§5.10)", async () => {
   const names = git(["grep", "-o", "-h", "-E", "process\\.env\\.[A-Z_]+", "--", "src"]).out.split("\n").filter(Boolean).map((l) => l.replace("process.env.", ""));
-  const allowed = ["AUTH_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "ADMIN_EMAIL", "SUPABASE_DB_URL", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "NODE_ENV", "NEXT_PHASE"];
+  const allowed = ["AUTH_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "ADMIN_EMAIL", "POSTGRES_URL", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "NODE_ENV", "NEXT_PHASE"];
   expect([...new Set(names)].filter((n) => !allowed.includes(n))).toEqual([]);
   const hosts = git(["grep", "-n", "-i", "-E", "sit\\.thegoldenpothos|vercel\\.app", "--", "src", "next.config.ts", "vercel.json"]).out;
   expect(hosts, "an environment host is named in the code").toBe("");

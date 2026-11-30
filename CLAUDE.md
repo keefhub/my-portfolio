@@ -142,8 +142,8 @@ client component, a layout or any other public file. The owner decision stays in
 **Content storage.** The profile, the images, the experience entries and the projects are stored in Supabase. The certifications are stored in Supabase the same way. The tech stack is stored in Supabase the same way. The blog posts are stored in Supabase the same way; a post is keyed by its slug. The landing page shows the published profile, and the blog pages show the published posts. Nothing else holds the panel's content and no second backend exists. Content lives only in the database and is refreshed on the public site when the owner presses Publish; the repository holds no copy of the profile, experience, tech stack, projects, certifications or posts.
 
 **Settings.** The site reads seven settings by name: `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`,
-`ADMIN_EMAIL`, `SUPABASE_DB_URL`, `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. The owner sets them in Vercel for Production and SIT; they are never in the repo.
-`SUPABASE_DB_URL` is the connection string of Supabase's transaction pooler, a secret with the password inside;
+`ADMIN_EMAIL`, `POSTGRES_URL`, `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. The owner sets them in Vercel for Production and SIT; they are never in the repo.
+`POSTGRES_URL` is the connection string of Supabase's transaction pooler (the value Vercel's Supabase integration sets; its query options are dropped before connecting), a secret with the password inside;
 the app creates its table on first use (from `src/lib/server/sql.ts`), and a free project that has paused shows
 "The profile could not be loaded." until the owner restores it in Supabase. In the test run it is `stand-in:`
 followed by a temporary file (`playwright.config.ts`).

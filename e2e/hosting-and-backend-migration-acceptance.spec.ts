@@ -36,7 +36,7 @@ const STAND_IN = "stand-in:";
 const HOST = "https://stand-in.invalid";
 const BASE_COMMIT = "7dce05138ee7cd0447ecb5e24bfdb4e46143c209";
 
-const DB_URL = process.env.SUPABASE_DB_URL ?? "";
+const DB_URL = process.env.POSTGRES_URL ?? "";
 const DB_FILE = DB_URL.startsWith(STAND_IN) ? DB_URL.slice(STAND_IN.length) : "";
 const STORE_URL = process.env.SUPABASE_URL ?? "";
 const STORE_DIR = STORE_URL.startsWith(STAND_IN) ? STORE_URL.slice(STAND_IN.length) : "";
@@ -46,11 +46,11 @@ const SETTINGS = [
   "AUTH_GOOGLE_ID",
   "AUTH_GOOGLE_SECRET",
   "ADMIN_EMAIL",
-  "SUPABASE_DB_URL",
+  "POSTGRES_URL",
   "SUPABASE_URL",
   "SUPABASE_SERVICE_ROLE_KEY",
 ];
-const PER_RUN = ["AUTH_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "ADMIN_EMAIL", "SUPABASE_DB_URL", "SUPABASE_URL"];
+const PER_RUN = ["AUTH_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "ADMIN_EMAIL", "POSTGRES_URL", "SUPABASE_URL"];
 const LABELS = ["Profile", "Experience", "Projects", "Certifications", "Tech stack", "Blog posts", "Images"];
 const T_OUT = "Admin Sign in with Google";
 const T_DENY = "Admin This account is not allowed to use the admin panel. Sign out";

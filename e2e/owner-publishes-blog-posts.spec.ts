@@ -8,7 +8,7 @@ test.describe.configure({ mode: "default" });
 test.setTimeout(150000);
 
 const STAND_IN_PREFIX = "stand-in:";
-const DB_URL = process.env.SUPABASE_DB_URL ?? "";
+const DB_URL = process.env.POSTGRES_URL ?? "";
 const DB_FILE = DB_URL.startsWith(STAND_IN_PREFIX) ? DB_URL.slice(STAND_IN_PREFIX.length) : "";
 
 function dbReset(): void {
@@ -571,7 +571,7 @@ test("E2E-14: the blog sources follow the kept-page rules", async () => {
     expect(server.includes(word), "server/publicPosts.ts contains " + word).toBe(false);
   }
   for (const match of server.matchAll(/process\.env\.([A-Za-z0-9_]+)/g)) {
-    expect(["NEXT_PHASE", "SUPABASE_DB_URL"]).toContain(match[1]);
+    expect(["NEXT_PHASE", "POSTGRES_URL"]).toContain(match[1]);
   }
 
   const route = read("src/app/api/admin/publish/route.ts");

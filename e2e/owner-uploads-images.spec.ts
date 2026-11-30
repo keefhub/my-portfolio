@@ -30,7 +30,7 @@ test.describe.configure({ mode: "default" });
 
 const STAND_IN_PREFIX = "stand-in:";
 
-const DB_URL = process.env.SUPABASE_DB_URL ?? "";
+const DB_URL = process.env.POSTGRES_URL ?? "";
 const DB_FILE = DB_URL.startsWith(STAND_IN_PREFIX) ? DB_URL.slice(STAND_IN_PREFIX.length) : "";
 
 const STORE_URL = process.env.SUPABASE_URL ?? "";
@@ -2415,7 +2415,7 @@ test("E2E-35: the standing docs name the storage settings, the image routes and 
     "/api/admin/images/",
     "/api/admin/images/upload/",
     "stand-in:",
-    "SUPABASE_DB_URL",
+    "POSTGRES_URL",
     "/api/admin/profile/",
     "AUTH_SECRET",
     "/api/auth/callback/google",
@@ -2431,7 +2431,7 @@ test("E2E-35: the standing docs name the storage settings, the image routes and 
   for (const text of [
     "SUPABASE_URL",
     "SUPABASE_SERVICE_ROLE_KEY",
-    "SUPABASE_DB_URL",
+    "POSTGRES_URL",
     "stand-in:",
     "next start",
     "ADMIN_EMAIL",

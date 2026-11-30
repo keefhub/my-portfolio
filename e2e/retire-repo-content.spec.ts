@@ -127,7 +127,7 @@ const SETTING_NAMES = [
   "AUTH_GOOGLE_ID",
   "AUTH_GOOGLE_SECRET",
   "ADMIN_EMAIL",
-  "SUPABASE_DB_URL",
+  "POSTGRES_URL",
   "SUPABASE_URL",
   "SUPABASE_SERVICE_ROLE_KEY",
 ];
@@ -432,7 +432,7 @@ test("E2E-10: no setting value or real email is in the repository or the built o
     "AUTH_GOOGLE_ID",
     "AUTH_GOOGLE_SECRET",
     "ADMIN_EMAIL",
-    "SUPABASE_DB_URL",
+    "POSTGRES_URL",
     "SUPABASE_URL",
   ];
   const values: Record<string, string> = {};
@@ -531,7 +531,7 @@ test.describe.configure({ mode: "serial" });
 test.setTimeout(150000);
 
 const STAND_IN_PREFIX = "stand-in:";
-const DB_URL = process.env.SUPABASE_DB_URL ?? "";
+const DB_URL = process.env.POSTGRES_URL ?? "";
 const DB_FILE = DB_URL.startsWith(STAND_IN_PREFIX) ? DB_URL.slice(STAND_IN_PREFIX.length) : "";
 const SESSION_COOKIE = "authjs.session-token";
 const setting = (name: string): string => process.env[name] ?? "";
@@ -852,7 +852,7 @@ test("E2E-14: the public pages and scripts carry no setting value or name", asyn
       texts.push(r.text);
     }
 
-    const values = ["ADMIN_EMAIL", "AUTH_SECRET", "AUTH_GOOGLE_SECRET", "SUPABASE_DB_URL"].map(
+    const values = ["ADMIN_EMAIL", "AUTH_SECRET", "AUTH_GOOGLE_SECRET", "POSTGRES_URL"].map(
       (n) => {
         const v = setting(n);
         expect(v.length, `${n} is not set in the test run`).toBeGreaterThan(0);
@@ -861,9 +861,9 @@ test("E2E-14: the public pages and scripts carry no setting value or name", asyn
     );
     const names = [
       "SUPABASE_SERVICE_ROLE_KEY",
-      "SUPABASE_DB_URL",
-      "postgres://",
-      "postgresql://",
+      "POSTGRES_URL",
+      "postgres:" + "//",
+      "postgresql:" + "//",
       "stand-in:",
     ];
     for (const text of texts) {

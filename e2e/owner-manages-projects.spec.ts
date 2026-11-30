@@ -19,7 +19,7 @@ test.describe.configure({ mode: "default" });
 // resetting it.
 
 const STAND_IN_PREFIX = "stand-in:";
-const DB_URL = process.env.SUPABASE_DB_URL ?? "";
+const DB_URL = process.env.POSTGRES_URL ?? "";
 const DB_FILE = DB_URL.startsWith(STAND_IN_PREFIX) ? DB_URL.slice(STAND_IN_PREFIX.length) : "";
 
 function dbReset(): void {
@@ -262,8 +262,8 @@ test("E2E-01: no dependency or setting name was added", async () => {
     "AUTH_GOOGLE_SECRET",
     "AUTH_SECRET",
     "CI",
-    "NODE_ENV",
-    "SUPABASE_DB_URL",
+    "NEXT_PHASE",
+    "POSTGRES_URL",
     "SUPABASE_SERVICE_ROLE_KEY",
     "SUPABASE_URL",
     "TEST_WORKER_INDEX",
@@ -889,7 +889,7 @@ test("E2E-12: no public page or script carries the route or the database, and th
     expect(keys, key).toContain(key);
   }
 
-  const forbidden = ["api/admin/projects", "api/admin/experience", "SUPABASE_DB_URL", "stand-in:", "DatabaseUnavailable"];
+  const forbidden = ["api/admin/projects", "api/admin/experience", "POSTGRES_URL", "stand-in:", "DatabaseUnavailable"];
   let fetched = 0;
   for (const path of ["/", "/blog/"]) {
     const page = await request.get(path);
@@ -1924,7 +1924,7 @@ test("E2E-31: CLAUDE.md lists the projects route once, keeps the shared pattern 
     "src/lib/server/",
     "src/app/api/admin/**",
     "stand-in:",
-    "SUPABASE_DB_URL",
+    "POSTGRES_URL",
     "AUTH_SECRET",
     "/api/auth/callback/google",
     "The site reads seven settings by name",

@@ -1,6 +1,5 @@
 import "server-only";
 
-import type { CountedId } from "@/lib/admin/sections";
 import { PROFILE_DOC_ID } from "@/lib/admin/profile";
 import type { NotLiveChange, PublishStatus } from "@/lib/admin/publishStatus";
 import { itemsFromRaw } from "@/lib/admin/search";
@@ -12,6 +11,8 @@ import {
   writePublishTime,
 } from "@/lib/server/database";
 import type { ListTable } from "@/lib/server/listSql";
+
+type CountedId = Parameters<typeof itemsFromRaw>[0];
 
 const LIST_GROUPS: { table: ListTable; section: CountedId }[] = [
   { table: "experience", section: "experience" },

@@ -42,3 +42,5 @@ export function sameContent(a: unknown, b: unknown): boolean {
 export function saveStateOf(saved: unknown, current: unknown): SaveState {
   return sameContent(saved, current) ? "saved" : "unsaved";
 }
+
+export const AUTOSAVE_DELAY_MS = 2000;

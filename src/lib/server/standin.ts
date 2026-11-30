@@ -1,4 +1,5 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { readFile, rename, writeFile } from "node:fs/promises";
 
 const PREFIX = "stand-in:";
@@ -43,7 +44,7 @@ export async function readStandIn(filePath: string): Promise<unknown | null> {
 }
 
 async function writeFileObject(filePath: string, next: Record<string, unknown>): Promise<void> {
-  const temporary = filePath + ".tmp";
+  const temporary = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
   try {
     await writeFile(temporary, JSON.stringify(next), "utf8");
     await rename(temporary, filePath);

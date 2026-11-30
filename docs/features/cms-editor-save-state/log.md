@@ -16,3 +16,20 @@ Tier: high (large-diff)
 Review: risk reviewer PASS (review 1)
 Findings: spec-defect | note | logged | E2E-25 requires the label literals in LeaveGuard.tsx while the Step puts them in LEAVE_MESSAGES; a comment satisfies it. Next revision: assert LEAVE_MESSAGES.stay/.leave usage or the literals in saveState.ts
 =====================================================================
+=====================================================================
+Task 2 — The list editors and the owner shell show the state and guard every exit
+Completed: 2026-11-30      Commit: a627f18
+
+Summary: ListEditor tracks a baseline and shows SaveIndicator; AdminPanel wraps the owner shell in LeaveGuard and routes every exit (side menu, bottom bar, sheet, Overview cards, search pick, Cancel, Sign out) through confirmLeave; selecting the open section is a no-op.
+Decisions: reportDirty's unmount cleanup depends on the stable callback; indicator null until the list loads; Sign out captures the form before preventDefault and resubmits via requestSubmit.
+Deviations: None.
+Files changed: src/app/components/admin/ListEditor.tsx (modified), src/app/components/admin/AdminPanel.tsx (modified), e2e/cms-editor-save-state.spec.ts (modified)
+E2E tests written: E2E-01..19, 21..23 (Step 2 rows) and E2E-20 automated      Passed before the change: E2E-20 (written after the implementation, when the gate required a titled test)
+Manual checks pending: E2E-20's screen-reader announcement part (the beforeunload dialog part is automated)
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (first run failed: no titled E2E-20 test; the test author automated it)
+Tier: high (test-passed-before-change)
+Review: risk reviewer PASS (review 1)
+Findings: nit | note | logged | E2E-20 automates the beforeunload dialog but not the screen-reader announcement the manual row covers
+=====================================================================

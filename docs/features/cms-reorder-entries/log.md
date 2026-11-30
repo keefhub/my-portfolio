@@ -35,3 +35,22 @@ Review: risk reviewer PASS (review 1)
 Findings: vacuous-test | note | logged | E2E-03/05/06/24 guard existing behaviour, not the optimistic path itself; E2E-12, 04, 18 are real guards
 Findings: vacuous-test | note | logged | "one save at a time" is probed only by E2E-22 in a later Step
 =====================================================================
+=====================================================================
+Task 3 — The drag handle, the pointer drag, the landing line and the drag tests
+Completed: 2026-11-30      Commit: 3595a2e
+
+Summary: Movable lists with 2+ rows get a "Drag <entry>" handle (Pointer Events with capture, no library); the dragged row dims and a 3 px landing line marks the drop; drops commit through the Step 2 path.
+Decisions: drag state mirrored in a ref so pointerup reads the latest target; handlers on the handle button; handle inline style is buttonStyle without cursor/color/padding/background, .dragHandle sets min-width 44px; feedback attributes computed at render from reorderEntry.
+Deviations: None.
+Files changed: src/app/components/admin/ListEditor.tsx (modified), src/app/components/admin/entryList.module.css (modified), e2e/cms-reorder-entries.spec.ts (modified), Reference.md (modified, orchestrator doc update after the gate)
+E2E tests written: E2E-01, 02, 07, 08, 09, 10, 11, 13, 14, 15, 19, 20, 22, 23      Passed before the change: E2E-19 (nothing rendered yet)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None. The orchestrator returned the locked test to its author once: E2E-10/E2E-11 alert locator filtered by text, as E2E-12 does (Next's route announcer is also role="alert").
+Mechanical gate: PASS (warnings: none)
+Tier: high (large-diff, test-passed-before-change)
+Review: risk reviewer PASS (review 1)
+Findings: structure | note | logged | ListEditor.tsx reflowed lines the Step did not name (formatting only)
+Findings: edge-case | note | logged | no auto-scroll while dragging in a list taller than the viewport; not asked for
+=====================================================================

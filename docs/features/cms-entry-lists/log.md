@@ -53,3 +53,21 @@ Review: risk reviewer PASS (review 1)
 Findings: edge-case | note | logged | an open delete question stays pending (hidden) across a filter change; no data touched; optional setConfirming(null) on filter clicks
 Findings: nit | note | logged | unused `fs2` alias in E2E-25
 =====================================================================
+=====================================================================
+Task 4 — Update the Experience, Projects and Certifications specs
+Completed: 2026-11-30      Commit: 5774700
+
+Summary: Six earlier specs follow the table (Decision 21 mapping): 141 tests pass serially with one retry, equal to baseline, 0 skipped.
+Decisions: Experience row labels are the title alone (the delete question still uses "title at company"); certification cells read without their old prefixes; a toHaveCount(1) wait before a read-after-reload in certifications E2E-16.
+Deviations: theme checks expect --surface (not --surface-alt) and the certification link cell --foreground, per Decision 17; certifications E2E-32 static needles now look for the column headers. The implementer's one-line edit to hosting-and-backend-migration-acceptance.spec.ts was reverted by the orchestrator (outside this Step; Step 6 owns it).
+Files changed: e2e/owner-manages-experience.spec.ts, owner-manages-projects.spec.ts, owner-manages-certifications.spec.ts, owner-publishes-experience.spec.ts, owner-publishes-projects.spec.ts, owner-publishes-certifications.spec.ts (all modified)
+E2E tests written: None new.      Passed before the change: n/a
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: high (implementer-deviation)
+Review: risk reviewer PASS (review 1) — judged all three deviations not weakened
+Findings: nit | note | logged | stale local name `surfaceAlt` now holds the --surface probe
+=====================================================================

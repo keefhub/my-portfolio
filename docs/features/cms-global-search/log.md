@@ -16,3 +16,21 @@ Tier: high (large-diff)
 Review: risk reviewer PASS (review 1)
 Findings: None.
 =====================================================================
+=====================================================================
+Task 2 — List screens report their entries and open an entry on request
+Completed: 2026-11-30      Commit: bf64d45
+
+Summary: ListEditor and the five editors take ListScreenHooks: a report of entries to the shell (gated on "ready", keyed on entries/loadState) and an openEntryId that opens that entry once per mount and focuses the editor heading.
+Decisions: open-by-id runs inside the existing load callback via openFormRef (kept current by a no-deps effect) and openIdRef captured at mount; search prop read through a ref; focus flag set only by the open-by-id path; heading tabIndex -1.
+Deviations: open-by-id in the load callback rather than a separate effect (react-hooks lint); behaviour unchanged.
+Files changed: src/app/components/admin/ListEditor.tsx, ExperienceEditor.tsx, ProjectsEditor.tsx, CertificationsEditor.tsx, TechStackEditor.tsx, BlogPostsEditor.tsx (all modified)
+E2E tests written: None (the packet's rows run from Step 3).      Passed before the change: None.
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS after one fix (the first run refused an added eslint-disable comment; replaced by a ref)
+Tier: high (implementer-deviation)
+Review: risk reviewer PASS (review 1)
+Findings: nit | note | logged | in dev StrictMode the double-mounted load may call openForm twice with the same entry; harmless, not in production
+=====================================================================

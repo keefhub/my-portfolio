@@ -71,3 +71,21 @@ Tier: high (implementer-deviation)
 Review: risk reviewer PASS (review 1) — judged all three deviations not weakened
 Findings: nit | note | logged | stale local name `surfaceAlt` now holds the --surface probe
 =====================================================================
+=====================================================================
+Task 5 — Update the Tech stack, Posts, Preview, Images and shell specs
+Completed: 2026-11-30      Commit: 81ff70a
+
+Summary: Four earlier specs follow the table; 166 tests across six files pass serially with one retry, equal to baseline, 0 skipped. owner-publishes-blog-posts and owner-uploads-images needed no edit.
+Decisions: Test-only Step with one guard row; the test author's edits were gated directly. Tech stack "No items" reads as the Items cell "0 items"; post Date and Status read from their cells without prefixes.
+Deviations: None.
+Files changed: e2e/owner-manages-tech-stack.spec.ts, owner-manages-blog-posts.spec.ts, owner-previews-blog-post.spec.ts, cms-panel-shell.spec.ts (all modified)
+E2E tests written: None new.      Passed before the change: n/a
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: MANIFEST two listed specs untouched — cleared, they needed no edit)
+Tier: low
+Review: none (low tier)
+Findings: None.
+=====================================================================

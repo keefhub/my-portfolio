@@ -53,3 +53,20 @@ Findings: regression | fixed | 5474488 | Task 1's database.ts imported @/lib/adm
 Findings: edge-case | note | logged | a failed restore cancels the pending autosave; the dirty draft waits for the next keystroke (as a failed Save does)
 Findings: a11y | note | logged | focus falls to body when the restore confirmation closes; move it to the row's Restore button or the panel
 =====================================================================
+=====================================================================
+Task 4 — The documents, the earlier specs and the whole feature run
+Completed: 2026-11-30      Commit: a2eff01
+
+Summary: CLAUDE.md route row (after /api/admin/publish/status/) and storage sentence; Reference.md HistoryPanel (mentions historyClient) and the History control. E2E-32 written. Runs: cms-entry-history 32/32; ten editor-side files 285/285 (--list 285); six owner-manages/previews 178/178; twelve publish/hosting/migration 234/234 with the two exclusions; typecheck, lint, build clean. No earlier spec needed an edit.
+Decisions: None beyond the Step.
+Deviations: None.
+Files changed: CLAUDE.md, Reference.md (modified), e2e/cms-entry-history.spec.ts (modified)
+E2E tests written: E2E-32.      Passed before the change: none
+Manual checks pending: E2E-33 (real Supabase pooler run of the history SQL, after merge).
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: 28 MANIFEST — listed earlier specs untouched; cleared, they pass unchanged)
+Tier: low
+Review: none (low tier)
+=====================================================================

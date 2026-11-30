@@ -1,3 +1,4 @@
+import { announceContentChange } from "@/lib/admin/publishStatus";
 import type { ListEntry, ListStore } from "@/lib/admin/list";
 
 const FAILED = "The request failed.";
@@ -44,6 +45,7 @@ async function send(url: string, method: string, body?: unknown): Promise<Respon
   if (response.status === 409) throw new ListConflictError();
   if (response.status === 404) throw new ListNotFoundError();
   if (!response.ok) throw failure();
+  if (method !== "GET") announceContentChange();
   return response;
 }
 

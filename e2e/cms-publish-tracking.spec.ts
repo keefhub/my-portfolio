@@ -772,3 +772,175 @@ test("E2E-22: the status is a polite live region and uses only the theme tokens"
     for (const re of bad) expect(re.test(source), rel + " matches " + re).toBe(false);
   }
 });
+
+const NotLive = (page: Page): Locator => page.getByRole("list", { name: "Not live changes", exact: true });
+
+async function part1(base: string): Promise<void> {
+  dbReset();
+  const projId = await sProjP(base);
+  await sProfile(base);
+  await sExp(base);
+  backdate();
+  markPublished(PUBLISHED);
+  await save(base, "/api/admin/projects/?id=" + projId, { content: projContent("Portfolio", "My site") });
+  await save(base, "/api/admin/profile/", PROFILE);
+}
+
+test("E2E-23: the Overview lists the not-live changes by section and title", async ({ browser }) => {
+  const base = baseUrlOf();
+  await part1(base);
+  const one = await ownerPage(browser, 375, 667);
+  try {
+    await expect(Heading(one.page, 3, "Not live")).toBeVisible();
+    const items = NotLive(one.page).getByRole("listitem");
+    await expect(items).toHaveCount(2);
+    await expect(items.nth(0).getByRole("button")).toHaveAccessibleName("Profile");
+    await expect(items.nth(1).getByRole("button")).toHaveAccessibleName("Projects: Portfolio");
+    await expect(NotLive(one.page).getByRole("button", { name: "Experience: Engineer, Acme", exact: true })).toHaveCount(0);
+  } finally {
+    await one.context.close();
+  }
+  dbReset();
+  await sExp(base);
+  await sProjP(base);
+  await sCert(base);
+  await sTech(base);
+  await sPost(base);
+  await sDraft(base);
+  const two = await ownerPage(browser, 1280, 800);
+  try {
+    const items = NotLive(two.page).getByRole("listitem");
+    await expect(items).toHaveCount(6);
+    const names = ["Experience: Engineer, Acme", "Projects: Portfolio", "Certifications: Cloud Practitioner", "Tech stack: Languages", "Posts: Draft one", "Posts: Hello world"];
+    for (let i = 0; i < names.length; i++) {
+      await expect(items.nth(i).getByRole("button")).toHaveAccessibleName(names[i]);
+    }
+  } finally {
+    await two.context.close();
+  }
+});
+
+test("E2E-24: a Not live item opens its editor, and Profile opens the profile", async ({ browser }) => {
+  const base = baseUrlOf();
+  await part1(base);
+  const { context, page } = await ownerPage(browser, 375, 667);
+  try {
+    await NotLive(page).getByRole("button", { name: "Projects: Portfolio", exact: true }).click();
+    await expect(Heading(page, 3, "Edit entry")).toBeVisible();
+    await expect(Title(page)).toHaveValue("Portfolio");
+    await Bar(page).getByRole("button", { name: "Overview", exact: true }).click();
+    await NotLive(page).getByRole("button", { name: "Profile", exact: true }).click();
+    const region = page.getByRole("region", { name: "Profile editor", exact: true });
+    await expect(region).toBeVisible();
+    await expect(region.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Keith Lim");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-25: a long unbroken title in the Not live list stays inside 375 px", async ({ browser }) => {
+  const base = baseUrlOf();
+  dbReset();
+  const long = "L" + "x".repeat(78);
+  const id = await sProjP(base, long);
+  backdate();
+  markPublished(PUBLISHED);
+  await save(base, "/api/admin/projects/?id=" + id, { content: projContent(long, "My site") });
+  const { context, page } = await ownerPage(browser, 375, 667);
+  try {
+    const button = NotLive(page).getByRole("button").filter({ hasText: /^Projects: Lxxxxxxxx/ });
+    await expect(button).toBeVisible();
+    const box = await button.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+    const widths = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
+    expect(widths.scroll).toBeLessThanOrEqual(widths.client);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-26: saving an entry and the profile updates the count without a reload", async ({ browser }) => {
+  const base = baseUrlOf();
+  dbReset();
+  await sProjP(base);
+  await sProfile(base);
+  backdate();
+  markPublished(PUBLISHED);
+  const { context, page } = await ownerPage(browser, 1280, 800);
+  try {
+    await expect(TopText(page, "No changes waiting")).toBeVisible();
+    await Go(page, "Projects");
+    await Edit(Row(page, "Portfolio")).click();
+    await Title(page).fill("Portfolio 2");
+    await Button(page, "Save").click();
+    await expect(page.getByText("Entry saved").first()).toBeVisible();
+    await expect(TopText(page, "1 change not live")).toBeVisible();
+    await Go(page, "Profile");
+    await page.getByRole("textbox", { name: "Headline", exact: true }).fill("Staff engineer");
+    await Button(page, "Save").click();
+    await expect(page.getByText("Profile saved").first()).toBeVisible();
+    await expect(TopText(page, "2 changes not live")).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-27: an autosave updates the count without a Save click or a reload", async ({ browser }) => {
+  const base = baseUrlOf();
+  dbReset();
+  await sProjP(base);
+  backdate();
+  markPublished(PUBLISHED);
+  const { context, page } = await ownerPage(browser, 1280, 800);
+  try {
+    await Go(page, "Projects");
+    await Edit(Row(page, "Portfolio")).click();
+    await Title(page).fill("Portfolio auto");
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 10000 });
+    await expect(TopText(page, "1 change not live")).toBeVisible({ timeout: 10000 });
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-28: deleting a changed entry lowers the count", async ({ browser }) => {
+  const base = baseUrlOf();
+  dbReset();
+  const id = await sProjP(base);
+  await sProjB(base);
+  backdate();
+  markPublished(PUBLISHED);
+  await save(base, "/api/admin/projects/?id=" + id, { content: projContent("Portfolio", "My site") });
+  const { context, page } = await ownerPage(browser, 1280, 800);
+  try {
+    await expect(TopText(page, "1 change not live")).toBeVisible();
+    await Go(page, "Projects");
+    await Row(page, "Portfolio").getByRole("button", { name: "Delete", exact: true }).click();
+    await Button(page, "Confirm delete").click();
+    await expect(page.getByText("Entry deleted").first()).toBeVisible();
+    await expect(TopText(page, "No changes waiting")).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-29: a reorder updates the count without a reload", async ({ browser }) => {
+  const base = baseUrlOf();
+  dbReset();
+  await sProjP(base);
+  await sProjB(base);
+  backdate();
+  markPublished(PUBLISHED);
+  const { context, page } = await ownerPage(browser, 1280, 800);
+  try {
+    await expect(TopText(page, "No changes waiting")).toBeVisible();
+    await Go(page, "Projects");
+    await Row(page, "Beta").getByRole("button", { name: "Move up", exact: true }).click();
+    await expect(page.getByText("Order saved").first()).toBeVisible();
+    await expect(TopText(page, "2 changes not live")).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});

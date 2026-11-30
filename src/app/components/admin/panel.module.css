@@ -151,6 +151,35 @@
   grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
 }
 
+.notLiveList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.notLiveItem {
+  min-width: 0;
+}
+
+.notLiveButton {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
 .card {
   display: flex;
   flex-direction: column;

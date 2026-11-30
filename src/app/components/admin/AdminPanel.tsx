@@ -8,6 +8,7 @@ import type { PanelState } from "@/lib/admin/access";
 import { countsOf, loadLists, type CountsState } from "@/lib/admin/counts";
 import { listsFromRaw, type ListScreenHooks, type SearchIndex, type SearchItem, type SearchOpenRequest } from "@/lib/admin/search";
 import { ADMIN_SECTIONS, DEFAULT_SECTION, type CountedId, type SectionId } from "@/lib/admin/sections";
+import type { NotLiveChange } from "@/lib/admin/publishStatus";
 import { useTheme } from "../ThemeProvider";
 import BlogPostsEditor from "./BlogPostsEditor";
 import CertificationsEditor from "./CertificationsEditor";
@@ -117,6 +118,14 @@ function OwnerShell(): React.JSX.Element {
     });
   };
 
+  const openChange = (change: NotLiveChange): void => {
+    if (change.section === "profile") {
+      selectSection("profile");
+      return;
+    }
+    pickResult({ section: change.section, sectionLabel: "", id: change.id, title: change.title, status: null });
+  };
+
   const onSearchItems = (section: CountedId, items: SearchItem[]): void => {
     setSearchIndex((previous) =>
       previous.phase === "ready" ? { phase: "ready", lists: { ...previous.lists, [section]: items } } : previous,
@@ -156,7 +165,7 @@ function OwnerShell(): React.JSX.Element {
       />
       <main className={styles.main}>
         {selected === "overview" && (
-          <Overview sections={ADMIN_SECTIONS} counts={counts} onOpen={selectSection} />
+          <Overview sections={ADMIN_SECTIONS} counts={counts} onOpen={selectSection} onOpenChange={openChange} />
         )}
         {selected === "profile" && <ProfileEditor />}
         {selected === "images" && <ImageLibrary />}

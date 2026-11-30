@@ -12,6 +12,7 @@ import {
   type ProfileContent,
   type ProfileErrors,
 } from "@/lib/admin/profile";
+import { announceContentChange } from "@/lib/admin/publishStatus";
 import { sameContent, saveStateOf } from "@/lib/admin/saveState";
 import {
   FieldError,
@@ -187,7 +188,9 @@ export default function ProfileEditor(): React.JSX.Element {
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
         const body = await readBody(response);
-        return body !== null && isObject(body.profile);
+        const stored = body !== null && isObject(body.profile);
+        if (stored) announceContentChange();
+        return stored;
       } catch {
         return false;
       }
@@ -240,6 +243,7 @@ export default function ProfileEditor(): React.JSX.Element {
       });
       const body = await readBody(response);
       if (body === null || !isObject(body.profile)) throw new Error("save failed");
+      announceContentChange();
       const saved = profileFromData(body.profile);
       if (!mounted.current) return;
       setLoad({ kind: "ready", exists: true, form: saved, saved });

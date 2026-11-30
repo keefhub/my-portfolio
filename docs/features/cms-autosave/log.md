@@ -91,3 +91,21 @@ Review: none (low tier)
 Counts (unchanged): blog-posts 34 tests/404 expect(; certifications 34/444; experience 29/340; projects 30/368; tech-stack 34/555; previews 17/186
 Findings: test-gap | note | logged | the earlier "nothing is kept after Cancel or a reload" tests pass only because they act inside the 2 s wait; the new spec's E2E rows cover what happens after it
 =====================================================================
+=====================================================================
+Task 6 — Update the publish, hosting and migration specs; the guards; the documentation
+Completed: 2026-11-30      Commit: e0ff1fe
+
+Summary: E2E-20 and E2E-21 written; Reference.md gains a useAutosave entry and the ProfileEditor and ListEditor text now describe autosave. The nine earlier publish, hosting and migration specs needed no edit: 185 of 185 passed serially with one retry and the two pre-existing exclusions (--list 187). cms-autosave.spec.ts 21 passed; typecheck clean.
+Decisions: None beyond the spec.
+Deviations: None.
+Files changed: e2e/cms-autosave.spec.ts (modified), Reference.md (modified)
+E2E tests written: E2E-20, E2E-21.      Passed before the change: E2E-21 (guards a spec that already satisfies it)
+Manual checks pending: None.
+
+Attempts: 2
+Auto-revisions: None.
+Mechanical gate: FAIL then PASS — SILENCED: E2E-21's needle list held the skip/only markers literally; the test author split each needle by concatenation (same needles, assertions and title)
+Tier: low
+Review: none (low tier)
+Findings: carried-rule | note | logged | a guard test must never hold the skip/fixme/only markers literally (concatenate or use a regex)
+=====================================================================

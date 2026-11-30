@@ -54,9 +54,17 @@ let client: Client | null = null;
 let schemaSetting: string | null = null;
 let schemaReady: Promise<void> | null = null;
 
+// The Vercel Supabase integration's POSTGRES_URL ends in options such as
+// "?sslmode=require&supa=base-pooler.x"; the driver would send unknown ones to
+// the server as startup parameters. TLS is forced below, so the query is dropped.
+function withoutQuery(setting: string): string {
+  const query = setting.indexOf("?", setting.lastIndexOf("@") + 1);
+  return query === -1 ? setting : setting.slice(0, query);
+}
+
 function clientFor(setting: string): Client {
   if (client === null || clientSetting !== setting) {
-    client = postgres(setting, {
+    client = postgres(withoutQuery(setting), {
       max: 1,
       connect_timeout: 5,
       query_timeout: 8,
@@ -71,22 +79,42 @@ function clientFor(setting: string): Client {
   return client;
 }
 
+// Several build workers (or server instances) can create the tables at the same
+// moment. "create table if not exists" is not safe against that race: the loser
+// fails with a duplicate error (23505 on the type catalogue, 42P07, 42710) even
+// though the table now exists. The schema statements are all idempotent DDL, so
+// the loser waits for the winner to commit and runs the statement again.
+const SCHEMA_RACE_CODES = new Set(["23505", "42P07", "42710"]);
+
+async function runSchemaStatement(sql: Client, statement: string): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await sql.unsafe(statement);
+      return;
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      if (attempt >= 4 || typeof code !== "string" || !SCHEMA_RACE_CODES.has(code)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 150 * attempt));
+    }
+  }
+}
+
 async function ensureSchema(setting: string, sql: Client): Promise<void> {
   if (schemaReady === null || schemaSetting !== setting) {
     const attempt = (async () => {
       for (const statement of SCHEMA_STATEMENTS) {
-        await sql.unsafe(statement);
+        await runSchemaStatement(sql, statement);
       }
       for (const statement of IMAGE_SCHEMA_STATEMENTS) {
-        await sql.unsafe(statement);
+        await runSchemaStatement(sql, statement);
       }
       for (const table of LIST_TABLES) {
         for (const statement of listSchemaStatements(table)) {
-          await sql.unsafe(statement);
+          await runSchemaStatement(sql, statement);
         }
       }
       for (const statement of POST_SCHEMA_STATEMENTS) {
-        await sql.unsafe(statement);
+        await runSchemaStatement(sql, statement);
       }
     })();
     schemaReady = attempt;
@@ -104,7 +132,7 @@ async function ensureSchema(setting: string, sql: Client): Promise<void> {
 async function run<T>(operation: "read" | "write", work: (setting: string, path: string | null) => Promise<T>): Promise<T> {
   let stage: DatabaseOperation = operation;
   try {
-    const setting = process.env.SUPABASE_DB_URL;
+    const setting = process.env.POSTGRES_URL;
     const path = standInPath(setting);
     if (path !== null) return await work(setting as string, path);
     if (typeof setting !== "string" || setting.trim() === "" || setting.startsWith("stand-in:")) {

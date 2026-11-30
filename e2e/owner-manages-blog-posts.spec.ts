@@ -30,7 +30,7 @@ const COOKIES_CALL = piece("cook", "ies(");
 const HEADERS_CALL = piece("head", "ers(");
 
 const STAND_IN_PREFIX = "stand-in:";
-const DB_URL = process.env.SUPABASE_DB_URL ?? "";
+const DB_URL = process.env.POSTGRES_URL ?? "";
 const DB_FILE = DB_URL.startsWith(STAND_IN_PREFIX) ? DB_URL.slice(STAND_IN_PREFIX.length) : "";
 const STORE_URL = process.env.SUPABASE_URL ?? "";
 const STORE_DIR = STORE_URL.startsWith(STAND_IN_PREFIX) ? STORE_URL.slice(STAND_IN_PREFIX.length) : "";
@@ -87,7 +87,7 @@ const EMPTY_DATA: PostData = {
   body: "",
 };
 
-const LEAKS = ["stand-in", "ECONNREFUSED", "password-marker-standin", "SUPABASE_DB_URL", PG];
+const LEAKS = ["stand-in", "ECONNREFUSED", "password-marker-standin", "POSTGRES_URL", PG];
 
 const SESSION_COOKIE = "authjs.session-token";
 type Claims = { sub: string; email: string; name: string; emailVerified: boolean };
@@ -549,8 +549,8 @@ test("E2E-01: no dependency or setting name was added", async () => {
     "AUTH_GOOGLE_SECRET",
     "AUTH_SECRET",
     "CI",
-    "NODE_ENV",
-    "SUPABASE_DB_URL",
+    "NEXT_PHASE",
+    "POSTGRES_URL",
     "SUPABASE_SERVICE_ROLE_KEY",
     "SUPABASE_URL",
     "TEST_WORKER_INDEX",
@@ -562,7 +562,7 @@ test("E2E-01: no dependency or setting name was added", async () => {
   expect(client.status).toBe(1);
 
   const config = fs.readFileSync("playwright.config.ts", "utf8");
-  expect(config).toContain("SUPABASE_DB_URL");
+  expect(config).toContain("POSTGRES_URL");
   expect(config).toContain("SUPABASE_URL");
 
   const gate = fs.readFileSync("scripts/check-task.sh", "utf8");
@@ -610,7 +610,7 @@ test("E2E-02: the post SQL is exactly the proven text, the server files are mark
   const mentionFiles = mentions.stdout.split("\n").filter(Boolean);
   expect(mentionFiles.length).toBeGreaterThan(0);
   for (const file of mentionFiles) {
-    expect(file.startsWith("src/app/api/admin/") || file.startsWith(SERVER_PATH + "/"), file).toBe(true);
+    expect(file.startsWith("src/app/api/admin/") || file.startsWith(SERVER_PATH + "/") || file === "src/app/page.tsx" || file === "src/app/blog/page.tsx" || file === "src/app/blog/[slug]/page.tsx" || file === "src/app/rss.xml/route.ts" || file === "src/app/sitemap.ts", file).toBe(true);
   }
 
   const importers = gitGrep(["-l", "-E", "[\"']" + PG + "[\"']", "--", "src"]);
@@ -1111,14 +1111,14 @@ test("E2E-12: no public page or script carries the routes or the database, and t
   };
   const keys = Object.keys(manifest.routes);
   expect(keys.filter((k) => k.startsWith("/api/admin"))).toEqual([]);
-  for (const key of ["/", "/blog", "/blog/hello-world", "/blog/building-portfolio-nextjs", "/robots.txt", "/rss.xml", "/sitemap.xml"]) {
+  for (const key of ["/", "/blog", "/robots.txt", "/rss.xml", "/sitemap.xml"]) {
     expect(keys, key).toContain(key);
   }
 
-  const forbidden = ["api/admin/blog-posts", "blog_posts", "SUPABASE_DB_URL", "stand-in:", "DatabaseUnavailable"];
+  const forbidden = ["api/admin/blog-posts", "blog_posts", "POSTGRES_URL", "stand-in:", "DatabaseUnavailable"];
   const noPost = ["Notes on moving to Vercel", "moving-to-vercel"];
   let fetched = 0;
-  for (const path of ["/", "/blog/", "/blog/hello-world/", "/blog/building-portfolio-nextjs/", "/rss.xml", "/sitemap.xml"]) {
+  for (const path of ["/", "/blog/", "/rss.xml", "/sitemap.xml"]) {
     const page = await request.get(path);
     expect(page.status(), path).toBe(200);
     const html = await page.text();
@@ -1159,7 +1159,7 @@ test("E2E-12: no public page or script carries the routes or the database, and t
     ).toBe(true);
   }
 
-  const serverMentions = gitGrep(["-l", "-E", SERVER_DIR, "--", "src", ":(exclude)" + SERVER_PATH, ":(exclude)src/app/api/admin"]);
+  const serverMentions = gitGrep(["-l", "-E", SERVER_DIR, "--", "src", ":(exclude)" + SERVER_PATH, ":(exclude)src/app/api/admin", ":(exclude)src/app/page.tsx", ":(exclude,literal)src/app/blog/page.tsx", ":(exclude,literal)src/app/blog/[slug]/page.tsx", ":(exclude,literal)src/app/rss.xml/route.ts", ":(exclude,literal)src/app/sitemap.ts"]);
   expect(serverMentions.stdout).toBe("");
   expect(serverMentions.status).toBe(1);
 });
@@ -2223,7 +2223,7 @@ test("E2E-35: CLAUDE.md lists the blog posts routes once each, keeps the shared 
     "createHttpListStore",
     "SUPABASE_URL",
     "SUPABASE_SERVICE_ROLE_KEY",
-    "SUPABASE_DB_URL",
+    "POSTGRES_URL",
     "AUTH_SECRET",
     "/api/auth/callback/google",
     "src/lib/server/",

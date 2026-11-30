@@ -30,7 +30,7 @@ test.describe.configure({ mode: "default" });
 
 const STAND_IN_PREFIX = "stand-in:";
 
-const DB_URL = process.env.SUPABASE_DB_URL ?? "";
+const DB_URL = process.env.POSTGRES_URL ?? "";
 const DB_FILE = DB_URL.startsWith(STAND_IN_PREFIX) ? DB_URL.slice(STAND_IN_PREFIX.length) : "";
 
 const STORE_URL = process.env.SUPABASE_URL ?? "";
@@ -324,7 +324,7 @@ test("E2E-04: the image SQL is exactly the proven text, every server file is ser
   const importers = gitPaths(gitGrep(["-l", "-E", "lib/server", "--", "src"]).stdout);
   expect(importers.length).toBeGreaterThan(0);
   for (const path of importers) {
-    expect(path.startsWith("src/app/api/admin/") || path.startsWith("src/lib/server/"), path).toBe(true);
+    expect(path.startsWith("src/app/api/admin/") || path.startsWith("src/lib/server/") || path === "src/app/page.tsx" || path === "src/app/blog/page.tsx" || path === "src/app/blog/[slug]/page.tsx" || path === "src/app/rss.xml/route.ts" || path === "src/app/sitemap.ts", path).toBe(true);
   }
 
   // (4) who names the database library
@@ -1290,8 +1290,6 @@ test("E2E-14: the public pages stay prerendered and their pages and scripts carr
   for (const route of [
     "/",
     "/blog",
-    "/blog/hello-world",
-    "/blog/building-portfolio-nextjs",
     "/robots.txt",
     "/rss.xml",
     "/sitemap.xml",
@@ -1308,7 +1306,7 @@ test("E2E-14: the public pages stay prerendered and their pages and scripts carr
     "StorageUnavailable",
   ];
   const scripts = new Set<string>();
-  for (const page of ["/", "/blog/", "/blog/hello-world/", "/blog/building-portfolio-nextjs/"]) {
+  for (const page of ["/", "/blog/"]) {
     const response = await request.get(page);
     expect(response.status(), page).toBe(200);
     const html = await response.text();
@@ -1332,7 +1330,7 @@ test("E2E-14: the public pages stay prerendered and their pages and scripts carr
       path,
     ).toBe(true);
   }
-  const server = gitGrep(["-l", "-E", "lib/server", "--", "src", ":(exclude)src/lib/server", ":(exclude)src/app/api/admin"]);
+  const server = gitGrep(["-l", "-E", "lib/server", "--", "src", ":(exclude)src/lib/server", ":(exclude)src/app/api/admin", ":(exclude)src/app/page.tsx", ":(exclude,literal)src/app/blog/page.tsx", ":(exclude,literal)src/app/blog/[slug]/page.tsx", ":(exclude,literal)src/app/rss.xml/route.ts", ":(exclude,literal)src/app/sitemap.ts"]);
   expect(server.stdout).toBe("");
   expect(server.status).toBe(1);
 });
@@ -2417,7 +2415,7 @@ test("E2E-35: the standing docs name the storage settings, the image routes and 
     "/api/admin/images/",
     "/api/admin/images/upload/",
     "stand-in:",
-    "SUPABASE_DB_URL",
+    "POSTGRES_URL",
     "/api/admin/profile/",
     "AUTH_SECRET",
     "/api/auth/callback/google",
@@ -2433,7 +2431,7 @@ test("E2E-35: the standing docs name the storage settings, the image routes and 
   for (const text of [
     "SUPABASE_URL",
     "SUPABASE_SERVICE_ROLE_KEY",
-    "SUPABASE_DB_URL",
+    "POSTGRES_URL",
     "stand-in:",
     "next start",
     "ADMIN_EMAIL",

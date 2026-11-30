@@ -89,3 +89,22 @@ Tier: low
 Review: none (low tier)
 Findings: None.
 =====================================================================
+=====================================================================
+Task 6 — Update the remaining specs and add the guard
+Completed: 2026-11-30      Commit: 0f3ae3e
+
+Summary: Hosting acceptance spec follows the table (Decision 21 mapping); E2E-24 guards that no earlier spec lost or skipped a test. 229 earlier tests pass serially with one retry, three pre-existing failures excluded by title.
+Decisions: e2e/cms-entry-lists.spec.ts added to the ACC-20 and retire-firebase E2E-64 allow-lists (its guard names retire-firebase.spec.ts); Experience created/changed texts are the title alone (row header no longer carries the company; company still checked through the field).
+Deviations: listed count 230 not the spec's 226 (recomputed from --list).
+Files changed: e2e/cms-entry-lists.spec.ts (modified, E2E-24), e2e/hosting-and-backend-migration-acceptance.spec.ts (modified), e2e/retire-firebase.spec.ts (modified)
+E2E tests written: E2E-24      Passed before the change: E2E-24 (guard)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: Orchestrator ruling: site-smoke E2E-01 fails at 14c5346 before this redesign (empty landing page with no published profile) — excluded by title, not edited (Decision 30).
+Mechanical gate: PASS (warnings: MANIFEST nine listed specs untouched — cleared, they needed no edit)
+Tier: high (implementer-deviation, test-passed-before-change)
+Review: risk reviewer PASS (review 1)
+Findings: pre-existing | note | logged | site-smoke E2E-01 fails before this run; carried to the PR
+Findings: flaky | note | logged | hosting E2E-ACC-35 failed once, passed on retry
+=====================================================================

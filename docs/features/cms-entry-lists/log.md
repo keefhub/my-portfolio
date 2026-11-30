@@ -118,7 +118,7 @@ Deviations from the spec: earlier theme checks expect --surface and the certific
 Feature review: PASS
 Findings: edge-case | note | logged | stored filter choice is not reset when the list empties, so after deleting the last draft (no other posts) and adding a published post the list opens on "No draft posts."; optional setChoiceId("all") on empty
 Findings: edge-case | note | logged | an open delete question stays pending (hidden) across a filter change; no data touched
-Findings: nit | note | logged | check  CSS class is used
+Findings: nit | note | logged | check `.secondary` CSS class is used
 Findings: pre-existing | note | logged | site-smoke E2E-01 fails at 14c5346 (empty landing page without a published profile)
 Findings: flaky | note | logged | hosting E2E-ACC-35 failed once, passed on retry
 Final verification: npm run build ok; e2e/cms-entry-lists.spec.ts 25 passed, 0 failed, 0 skipped. Earlier specs: 141 + 166 + 229 passed (serial, one retry, three pre-existing failures excluded).

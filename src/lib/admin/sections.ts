@@ -1,11 +1,36 @@
-export type AdminSection = { id: string; label: string };
+export type SectionId =
+  | "overview"
+  | "profile"
+  | "experience"
+  | "projects"
+  | "certifications"
+  | "tech-stack"
+  | "blog-posts"
+  | "images";
+
+export type CountedId = "experience" | "projects" | "certifications" | "tech-stack" | "blog-posts";
+
+export type AdminSection = {
+  id: SectionId;
+  label: string;
+  counted: boolean;
+  onBar: boolean;
+  description: string;
+};
 
 export const ADMIN_SECTIONS: readonly AdminSection[] = [
-  { id: "profile", label: "Profile" },
-  { id: "experience", label: "Experience" },
-  { id: "projects", label: "Projects" },
-  { id: "certifications", label: "Certifications" },
-  { id: "tech-stack", label: "Tech stack" },
-  { id: "blog-posts", label: "Blog posts" },
-  { id: "images", label: "Images" },
+  { id: "overview", label: "Overview", counted: false, onBar: true, description: "" },
+  { id: "profile", label: "Profile", counted: false, onBar: true, description: "Your name, photo, about text and links." },
+  { id: "experience", label: "Experience", counted: true, onBar: false, description: "Roles on your timeline." },
+  { id: "projects", label: "Projects", counted: true, onBar: false, description: "Projects shown on your home page." },
+  { id: "certifications", label: "Certifications", counted: true, onBar: false, description: "Badges and credentials." },
+  { id: "tech-stack", label: "Tech stack", counted: true, onBar: false, description: "Tools grouped by category." },
+  { id: "blog-posts", label: "Posts", counted: true, onBar: true, description: "Blog posts, drafts and published." },
+  { id: "images", label: "Images", counted: false, onBar: true, description: "Uploaded pictures for your content." },
 ];
+
+export const DEFAULT_SECTION: SectionId = "overview";
+
+export function isCounted(id: SectionId): id is CountedId {
+  return ADMIN_SECTIONS.some((section) => section.id === id && section.counted);
+}

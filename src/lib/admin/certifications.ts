@@ -1,4 +1,4 @@
-import type { ListCheck } from "./list";
+import { NONE_TEXT, type ListCheck } from "./list";
 
 export const CERTIFICATIONS_COLLECTION: string = "certifications";
 
@@ -72,4 +72,16 @@ export function certificationToData(content: CertificationContent): Record<strin
 
 export function certificationLabel(content: CertificationContent): string {
   return content.name;
+}
+
+export function certificationBadgeText(
+  content: CertificationContent,
+  imageName: string | null,
+): string {
+  if (imageName !== null) return imageName;
+  return content.icon.trim() === "" ? NONE_TEXT : content.icon;
+}
+
+export function certificationLinkText(content: CertificationContent): string {
+  return content.url.trim() === "" ? NONE_TEXT : content.url;
 }

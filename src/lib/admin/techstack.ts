@@ -98,6 +98,11 @@ export function techLabel(content: TechCategoryContent): string {
   return content.category;
 }
 
+export function techCountText(content: TechCategoryContent): string {
+  const n = content.tools.length;
+  return `${n} ${n === 1 ? "item" : "items"}`;
+}
+
 export function techDeleteText(content: TechCategoryContent): string {
   const n = content.tools.length;
   return `Delete "${content.category}" (${n} ${n === 1 ? "item" : "items"})? This cannot be undone.`;

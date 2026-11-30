@@ -17,7 +17,12 @@ export const EXPERIENCE_MESSAGES = {
   companyRequired: "Company is required",
   durationRequired: "Duration is required",
   descriptionRequired: "Description is required",
+  emptyList: "No experience entries yet.",
 };
+
+export function experienceYearText(content: ExperienceContent): string {
+  return content.duration.trim() === "" ? content.year : `${content.year} (${content.duration})`;
+}
 
 export function emptyExperience(): ExperienceContent {
   return { year: "", title: "", company: "", duration: "", description: "", details: [] };

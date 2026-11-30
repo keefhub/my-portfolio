@@ -28,9 +28,13 @@ export const BLOG_MESSAGES = {
   slugFixed: "The slug cannot be changed after the first save.",
   emptyList: "No posts yet.",
   listLabel: "Blog posts list",
-  addLabel: "Add post",
+  addLabel: "New post",
   imagesFailed: "The uploaded images could not be loaded.",
   postGone: "This post no longer exists.",
+  noPublished: "No published posts.",
+  noDraft: "No draft posts.",
+  filterLabel: "Filter by status",
+  showAll: "Show all posts",
 };
 
 const DATE_SHAPE = /^[1-9]\d{3}-\d{2}-\d{2}$/;
@@ -193,10 +197,18 @@ export function blogPostLabel(content: BlogPostContent): string {
   return content.title.trim() === "" ? content.slug : content.title;
 }
 
+export function blogPostDateText(content: BlogPostContent): string {
+  return isRealDate(content.date) ? formatDate(content.date) : "No date";
+}
+
+export function blogPostSlugText(content: BlogPostContent): string {
+  return `Slug: ${content.slug}`;
+}
+
 export function blogPostLines(content: BlogPostContent): string[] {
   return [
-    `Slug: ${content.slug}`,
-    `Date: ${isRealDate(content.date) ? formatDate(content.date) : "No date"}`,
+    blogPostSlugText(content),
+    `Date: ${blogPostDateText(content)}`,
     `Status: ${content.status}`,
   ];
 }

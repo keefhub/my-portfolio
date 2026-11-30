@@ -26,7 +26,20 @@ export const LIST_MESSAGES = {
   deleted: "Entry deleted",
   saving: "Saving…",
   deleting: "Deleting…",
+  confirmDelete: "Confirm delete",
+  cancel: "Cancel",
+  actions: "Actions",
 };
+
+export const NONE_TEXT: string = "none";
+
+export function visibleEntries<T>(
+  entries: readonly ListEntry<T>[],
+  matches: ((content: T) => boolean) | null,
+): ListEntry<T>[] {
+  if (matches === null) return [...entries];
+  return entries.filter((e) => matches(e.content));
+}
 
 export function sortEntries<T>(entries: readonly ListEntry<T>[]): ListEntry<T>[] {
   return [...entries].sort((a, b) => {

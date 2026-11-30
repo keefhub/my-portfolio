@@ -52,3 +52,21 @@ Tier: high (large-diff)
 Review: risk reviewer PASS (review 1)
 Findings: note | logged | sheet stays open (hidden) if the window widens past 768 px; intended per Decision 28
 =====================================================================
+=====================================================================
+Task 4 — Update the sign-in and blog specs
+Completed: 2026-11-30      Commit: 0373783
+
+Summary: Earlier sign-in, blog-post and preview specs updated (locators, labels and exact owner text only) to the new shell; the phone word-wrap rule is scoped out of the post preview so wide content scrolls there again.
+Decisions: `.main section[aria-label="Post preview"] { overflow-wrap: normal; }` inside the phone media query keeps wrapping elsewhere in the panel.
+Deviations: None.
+Files changed: e2e/owner-google-sign-in.spec.ts (modified), e2e/owner-manages-blog-posts.spec.ts (modified), e2e/owner-previews-blog-post.spec.ts (modified), src/app/components/admin/panel.module.css (modified)
+E2E tests written: None new; 123 existing tests across 5 files pass with --workers=1 (equal to baseline, 0 skipped).      Passed before the change: n/a
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: Stopped once (draft PR #10): preview regression and cross-file test racing. Owner re-ran the run; intent §6 settled the regression (Decision 33, [human]); earlier specs run serially (Decision 34, [auto]).
+Mechanical gate: PASS (warnings: MANIFEST owner-publishes-blog-posts and owner-publishes-posts-to-feeds listed but untouched — cleared, they needed no edit, the Step edits failing files only)
+Tier: low
+Review: none (low tier)
+Findings: None.
+=====================================================================

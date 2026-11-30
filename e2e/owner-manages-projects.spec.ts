@@ -939,7 +939,7 @@ const MOVE_FAILED = "The entry could not be moved. Try again, and check that you
 const DELETE_FAILED = "The entry could not be deleted. Try again, and check that you are signed in as the owner.";
 const ASK_BETA = 'Delete "Beta"? This cannot be undone.';
 const TITLE_REQUIRED = "Title is required";
-const SECTION_NAMES = ["Profile", "Experience", "Projects", "Certifications", "Tech stack", "Blog posts", "Images"];
+const SECTION_NAMES = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images"];
 
 const dbTitles = (): string[] => sortedTitles(dbProjects());
 
@@ -957,6 +957,13 @@ async function ownerPage(
 type Scope = Pick<Page, "getByRole">;
 
 const menu = (page: Page) => page.getByRole("navigation", { name: "Admin sections" });
+
+// Below 768 px the side menu is hidden: open the "All sections" sheet from the bar's Menu button first.
+async function ensureMenu(page: Page): Promise<void> {
+  if ((page.viewportSize()?.width ?? 1280) >= 768) return;
+  if ((await page.getByRole("dialog", { name: "All sections" }).count()) > 0) return;
+  await page.getByRole("button", { name: "Menu", exact: true }).click({ timeout: 5000 });
+}
 const screenOf = (page: Page) => page.locator('section[aria-label="Projects editor"]');
 const listOf = (page: Page) => page.getByRole("list", { name: "Projects list" });
 const itemsOf = (page: Page) => listOf(page).getByRole("listitem");
@@ -980,6 +987,7 @@ async function openProjects(page: Page): Promise<void> {
   const choose = button(menu(page), "Projects");
   const heading = page.getByRole("heading", { name: "Projects", level: 2, exact: true });
   await expect(async () => {
+    await ensureMenu(page);
     await choose.click({ timeout: 5000 });
     await expect(heading).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 15000 });
@@ -1389,7 +1397,7 @@ test("E2E-20: an unreachable database shows one fixed load message, keeps the me
   for (const name of SECTION_NAMES) await expect(button(menu(page), name), name).toBeVisible();
   await expect(button(page, "Sign out")).toBeVisible();
 
-  await button(menu(page), "Blog posts").click();
+  await button(menu(page), "Posts").click();
   await expect(page.getByRole("alert").filter({ hasText: LOAD_FAILED })).toHaveText(LOAD_FAILED);
   await expect(page.getByText("No posts yet.")).toHaveCount(0);
   const after = await request.get("/");

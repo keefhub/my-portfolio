@@ -134,6 +134,10 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
 └── signed-in, owner: OwnerShell (in AdminPanel.tsx), root section[aria-label="Admin"] with class cmsPanelShell
     (styles in src/app/components/admin/panel.module.css, panel-only): top bar (h1 "Admin", theme toggle,
     Publish), side menu, one <main> content area; counts per list section from loadCounts() (src/lib/admin/counts.ts)
+    └── SearchBar (src/app/components/admin/SearchBar.tsx, styles in searchBar.module.css): the top bar's
+        "Search entries" combobox; matches entry titles across every section from the shell's list reads (no new
+        request), lists up to 8 results with their section, and opening one shows that section with the entry's
+        editor open
     └── SideMenu (src/app/components/admin/PanelNav.tsx, "use client"): nav "Admin sections" listing
         ADMIN_SECTIONS (src/lib/admin/sections.ts) with each list section's entry count, current item marked
         aria-current="page", then Sign out

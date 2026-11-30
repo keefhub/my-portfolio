@@ -5,8 +5,9 @@ import { Moon, Sun } from "lucide-react";
 import { useFormStatus } from "react-dom";
 import { signInAction, signOutAction } from "@/app/bright-warm-greenhouse/actions";
 import type { PanelState } from "@/lib/admin/access";
-import { loadCounts, type CountsState } from "@/lib/admin/counts";
-import { ADMIN_SECTIONS, DEFAULT_SECTION, type SectionId } from "@/lib/admin/sections";
+import { countsOf, loadLists, type CountsState } from "@/lib/admin/counts";
+import { listsFromRaw, type ListScreenHooks, type SearchIndex, type SearchItem, type SearchOpenRequest } from "@/lib/admin/search";
+import { ADMIN_SECTIONS, DEFAULT_SECTION, type CountedId, type SectionId } from "@/lib/admin/sections";
 import { useTheme } from "../ThemeProvider";
 import BlogPostsEditor from "./BlogPostsEditor";
 import CertificationsEditor from "./CertificationsEditor";
@@ -17,6 +18,7 @@ import ProjectsEditor from "./ProjectsEditor";
 import { Overview } from "./Overview";
 import { BottomBar, MenuSheet, SideMenu } from "./PanelNav";
 import PublishButton from "./PublishButton";
+import SearchBar from "./SearchBar";
 import styles from "./panel.module.css";
 import TechStackEditor from "./TechStackEditor";
 
@@ -60,7 +62,10 @@ function SignOutForm(): React.JSX.Element {
 function OwnerShell(): React.JSX.Element {
   const [selected, setSelected] = useState<SectionId>(DEFAULT_SECTION);
   const [counts, setCounts] = useState<CountsState>({ phase: "loading" });
+  const [searchIndex, setSearchIndex] = useState<SearchIndex>({ phase: "loading" });
+  const [openRequest, setOpenRequest] = useState<SearchOpenRequest | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const nonceRef = useRef(0);
   const menuRef = useRef<HTMLButtonElement>(null);
   const readId = useRef(0);
   const { theme, toggleTheme } = useTheme();
@@ -68,9 +73,10 @@ function OwnerShell(): React.JSX.Element {
   useEffect(() => {
     readId.current += 1;
     const mine = readId.current;
-    void loadCounts().then((result) => {
+    void loadLists().then((result) => {
       if (readId.current !== mine) return;
-      setCounts({ phase: "ready", counts: result });
+      setCounts({ phase: "ready", counts: countsOf(result) });
+      setSearchIndex({ phase: "ready", lists: listsFromRaw(result) });
     });
   }, [selected]);
 
@@ -85,12 +91,37 @@ function OwnerShell(): React.JSX.Element {
     menuRef.current?.focus();
   };
 
+  const selectSection = (id: SectionId): void => {
+    if (id !== selected) setOpenRequest(null);
+    setSelected(id);
+  };
+
+  const pickResult = (item: SearchItem): void => {
+    nonceRef.current += 1;
+    setOpenRequest({ section: item.section, id: item.id, nonce: nonceRef.current });
+    setSelected(item.section);
+  };
+
+  const onSearchItems = (section: CountedId, items: SearchItem[]): void => {
+    setSearchIndex((previous) =>
+      previous.phase === "ready" ? { phase: "ready", lists: { ...previous.lists, [section]: items } } : previous,
+    );
+  };
+
+  const screenKey = (section: CountedId): string =>
+    openRequest?.section === section ? `open-${openRequest.nonce}` : "list";
+  const screenProps = (section: CountedId): ListScreenHooks => ({
+    openEntryId: openRequest?.section === section ? openRequest.id : null,
+    onSearchItems,
+  });
+
   const dark = theme === "dark";
 
   return (
     <section aria-label="Admin" className={styles.cmsPanelShell}>
       <header className={styles.topBar}>
         <h1 className={styles.title}>Admin</h1>
+        <SearchBar index={searchIndex} onPick={pickResult} shortcutEnabled={!menuOpen} />
         <button
           type="button"
           className={styles.themeToggle}
@@ -105,25 +136,25 @@ function OwnerShell(): React.JSX.Element {
         sections={ADMIN_SECTIONS}
         current={selected}
         counts={counts}
-        onSelect={setSelected}
+        onSelect={selectSection}
         footer={<SignOutForm />}
       />
       <main className={styles.main}>
         {selected === "overview" && (
-          <Overview sections={ADMIN_SECTIONS} counts={counts} onOpen={setSelected} />
+          <Overview sections={ADMIN_SECTIONS} counts={counts} onOpen={selectSection} />
         )}
         {selected === "profile" && <ProfileEditor />}
         {selected === "images" && <ImageLibrary />}
-        {selected === "experience" && <ExperienceEditor />}
-        {selected === "projects" && <ProjectsEditor />}
-        {selected === "certifications" && <CertificationsEditor />}
-        {selected === "tech-stack" && <TechStackEditor />}
-        {selected === "blog-posts" && <BlogPostsEditor />}
+        {selected === "experience" && <ExperienceEditor key={screenKey("experience")} {...screenProps("experience")} />}
+        {selected === "projects" && <ProjectsEditor key={screenKey("projects")} {...screenProps("projects")} />}
+        {selected === "certifications" && <CertificationsEditor key={screenKey("certifications")} {...screenProps("certifications")} />}
+        {selected === "tech-stack" && <TechStackEditor key={screenKey("tech-stack")} {...screenProps("tech-stack")} />}
+        {selected === "blog-posts" && <BlogPostsEditor key={screenKey("blog-posts")} {...screenProps("blog-posts")} />}
       </main>
       <BottomBar
         sections={ADMIN_SECTIONS}
         current={selected}
-        onSelect={setSelected}
+        onSelect={selectSection}
         menuOpen={menuOpen}
         onMenu={() => setMenuOpen(true)}
         menuRef={menuRef}
@@ -134,7 +165,7 @@ function OwnerShell(): React.JSX.Element {
           current={selected}
           counts={counts}
           onSelect={(id) => {
-            setSelected(id);
+            selectSection(id);
             closeSheet();
           }}
           onClose={closeSheet}

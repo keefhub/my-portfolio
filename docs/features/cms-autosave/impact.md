@@ -8,7 +8,7 @@ Domain: the two editors that own a form with a Save — entry point: `src/app/co
 
 | Item | Status (`exists` / `missing`) | Evidence |
 | ---- | ----------------------------- | -------- |
-| `src/app/components/admin/ListEditor.tsx` (`draft` and `baseline` state at 154-155, `busyRef` 165, `mounted` 168, `openForm` 229, `closeForm` 238, `saveNow` 252, `saveContent` 258-306 closes the form at 292-293, `unsaved` 435, `guard.reportDirty` 440, fields get `disabled: busy` at 486) | exists | opened |
+| `src/app/components/admin/ListEditor.tsx` (`draft` and `baseline` state at 154-155, `busyRef` 165, `mounted` 168, `openForm` 229, `closeForm` 238, `saveNow` 252, `saveContent` 258-306 closes the form at 291-293, `unsaved` 435, `guard.reportDirty` 440, fields get `disabled: busy` at 486) | exists | opened |
 | `src/app/components/admin/ProfileEditor.tsx` (`load` state with `form` and `saved`, `savingRef` 74, `unsaved` 78, `handleSubmit` 140-175 replaces `form` and `saved` with the server's reply at 166, every field `disabled={saving}`) | exists | opened |
 | `src/lib/admin/saveState.ts` (`sameContent`, `saveStateOf`, `SAVE_STATE_TEXT`, `LEAVE_MESSAGES`; no timing constant) | exists | opened |
 | `src/app/components/admin/LeaveGuard.tsx`, `src/app/components/admin/SaveIndicator.tsx` (the flag and the indicator the editors already feed) | exists | opened |

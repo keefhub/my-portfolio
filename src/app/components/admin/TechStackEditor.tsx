@@ -7,6 +7,7 @@ import {
   emptyTechCategory,
   itemErrorKey,
   moveTool,
+  techCountText,
   techDeleteText,
   techItemDeleteText,
   techItemLine,
@@ -275,19 +276,27 @@ export default function TechStackEditor(): React.JSX.Element {
       addLabel={TECH_MESSAGES.addLabel}
       newPosition={bottomPosition}
       deleteText={techDeleteText}
-      rowDetails={(content) => (
-        <div role="group" aria-label={`Items of ${content.category}`}>
-          {content.tools.length === 0 ? (
-            <p style={lineStyle}>{TECH_MESSAGES.noItems}</p>
-          ) : (
-            content.tools.map((item, i) => (
-              <p key={i} style={lineStyle}>
-                {techItemLine(item, images)}
-              </p>
-            ))
-          )}
-        </div>
-      )}
+      columns={[
+        { key: "category", header: "Category", render: (content) => <span>{techLabel(content)}</span> },
+        {
+          key: "items",
+          header: "Items",
+          render: (content) => (
+            <>
+              <p style={{ margin: 0 }}>{techCountText(content)}</p>
+              {content.tools.length > 0 && (
+                <div role="group" aria-label={`Items of ${content.category}`}>
+                  {content.tools.map((item, i) => (
+                    <p key={i} style={lineStyle}>
+                      {techItemLine(item, images)}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </>
+          ),
+        },
+      ]}
     />
   );
 }

@@ -14,6 +14,32 @@
   min-width: 0;
 }
 
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-right: auto;
+  min-width: 0;
+}
+
+.badgePublished,
+.badgeDraft {
+  display: inline-block;
+  color: var(--foreground);
+  border-radius: var(--radius-md);
+  padding: 0.125rem 0.5rem;
+}
+
+.badgePublished {
+  background: var(--accent-green-subtle);
+  border: 1px solid var(--accent-green);
+}
+
+.badgeDraft {
+  background: var(--surface-alt);
+  border: 1px solid var(--border-strong);
+}
+
 .table {
   width: 100%;
   table-layout: fixed;

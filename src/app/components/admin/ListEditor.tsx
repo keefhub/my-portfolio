@@ -9,6 +9,7 @@ import {
   moveEntry,
   sortEntries,
   topPosition,
+  visibleEntries,
   type FieldErrors,
   type ListCheck,
   type ListEntry,
@@ -33,6 +34,30 @@ export type ListColumn<T> = {
   render: (content: T) => React.ReactNode;
 };
 
+export type ListFilterChoice<T> = {
+  id: string;
+  label: string;
+  matches: (content: T) => boolean;
+  noMatchText: string;
+};
+
+export type ListFilter<T> = {
+  label: string;
+  choices: readonly ListFilterChoice<T>[];
+  showAllLabel: string;
+};
+
+export function StatusBadge(props: {
+  tone: "published" | "draft";
+  text: string;
+}): React.JSX.Element {
+  return (
+    <span className={props.tone === "published" ? styles.badgePublished : styles.badgeDraft}>
+      {props.text}
+    </span>
+  );
+}
+
 export type ListEditorProps<T> = {
   heading: string;
   savingOn?: boolean;
@@ -45,8 +70,8 @@ export type ListEditorProps<T> = {
   listLabel?: string;
   addLabel?: string;
   newPosition?: (entries: readonly ListEntry<T>[]) => number;
-  columns?: readonly ListColumn<T>[];
-  rowDetails?: (content: T) => React.ReactNode;
+  columns: readonly ListColumn<T>[];
+  filter?: ListFilter<T>;
   deleteText?: (content: T) => string;
   movable?: boolean;
   order?: (entries: readonly ListEntry<T>[]) => ListEntry<T>[];
@@ -89,6 +114,7 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
   const [message, setMessage] = useState<Message>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [choiceId, setChoiceId] = useState("all");
   const busyRef = useRef(false);
   const mounted = useRef(true);
 
@@ -280,22 +306,40 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
       </>
     );
   } else {
-    const columns: readonly ListColumn<T>[] = props.columns ?? [
-      {
-        key: "entry",
-        header: "Entry",
-        render: (content: T) => (
-          <>
-            <span>{label(content)}</span>
-            {props.rowDetails ? props.rowDetails(content) : null}
-          </>
-        ),
-      },
-    ];
+    const columns = props.columns;
+    const { filter } = props;
     const [first, ...others] = columns;
+    const chosenId = entries.length === 0 ? "all" : choiceId;
+    const chosen = filter?.choices.find((c) => c.id === chosenId) ?? null;
+    const shown = visibleEntries(entries, chosen ? chosen.matches : null);
+    const pressedStyle: React.CSSProperties = {
+      background: "var(--accent-blue-subtle)",
+      boxShadow: "inset 3px 0 0 var(--accent-blue)",
+    };
+    const choiceButtons: { id: string; label: string }[] = filter
+      ? [{ id: "all", label: "All" }, ...filter.choices.map((c) => ({ id: c.id, label: c.label }))]
+      : [];
     body = (
       <div className={styles.cmsEntryList}>
         <div className={styles.toolbar}>
+          {filter && entries.length > 0 && (
+            <div role="group" aria-label={filter.label} className={styles.filter}>
+              {choiceButtons.map((choice) => {
+                const pressed = chosenId === choice.id;
+                return (
+                  <button
+                    key={choice.id}
+                    type="button"
+                    aria-pressed={pressed}
+                    style={{ ...buttonStyle, ...(pressed ? pressedStyle : {}) }}
+                    onClick={() => setChoiceId(choice.id)}
+                  >
+                    {choice.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <button
             type="button"
             style={buttonStyle}
@@ -310,6 +354,17 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
           <p role="status" style={statusStyle}>
             {emptyText}
           </p>
+        ) : shown.length === 0 && chosen !== null ? (
+          <>
+            <p role="status" style={statusStyle}>
+              {chosen.noMatchText}
+            </p>
+            <div>
+              <button type="button" style={buttonStyle} onClick={() => setChoiceId("all")}>
+                {filter?.showAllLabel}
+              </button>
+            </div>
+          </>
         ) : (
           <table aria-label={listLabel} className={styles.table}>
             <thead>
@@ -324,7 +379,7 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
               </tr>
             </thead>
             <tbody>
-              {entries.map((entry, index) => (
+              {shown.map((entry, index) => (
                 <tr key={entry.id}>
                   <th scope="row">{first.render(entry.content)}</th>
                   {others.map((column) => (
@@ -352,7 +407,7 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
                           Move up
                         </button>
                       )}
-                      {movable && index < entries.length - 1 && (
+                      {movable && index < shown.length - 1 && (
                         <button
                           type="button"
                           style={buttonStyle}

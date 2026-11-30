@@ -259,3 +259,163 @@ test("E2E-04: the profile history is capped at 20 and touches no other item", as
   expect(headlines()).not.toContain("First draft");
   expect(dbVersions("experience", x).length).toBe(1);
 });
+
+test("E2E-05: the owner lists the profile versions newest first without profile text", async () => {
+  const base = baseUrlOf();
+  await putProfile(base, "Staff engineer");
+  await plantV3(base);
+  const r = await histGet(base);
+  expect(r.status).toBe(200);
+  expect(r.json).toEqual({
+    versions: [
+      { id: "3", savedAt: "2026-03-03T23:59:59.000Z", title: "Staff engineer", status: null, current: true },
+      { id: "2", savedAt: "2026-03-02T10:30:45.000Z", title: "Full-stack engineer", status: null, current: false },
+      { id: "1", savedAt: "2026-03-01T09:15:00.000Z", title: "Frontend engineer", status: null, current: false },
+    ],
+  });
+  for (const secret of ["keith@example.com", "frontend@example.com", "Keith Lim", "Hello"]) {
+    expect(r.text).not.toContain(secret);
+  }
+  const cache = await withRequest(base, async (request) => {
+    const response = await request.get(HIST, { headers: { cookie: await cookieOf(OWNER()) }, maxRedirects: 0 });
+    return response.headers()["cache-control"] ?? "";
+  });
+  expect(cache).toContain("no-store");
+});
+
+test("E2E-06: a profile with no versions lists none", async () => {
+  const base = baseUrlOf();
+  const first = await histGet(base);
+  expect(first.status).toBe(200);
+  expect(first.json).toEqual({ versions: [] });
+  await putProfile(base, "Frontend engineer");
+  writeDbFile({ entryHistory: {} });
+  const second = await histGet(base);
+  expect(second.status).toBe(200);
+  expect(second.json).toEqual({ versions: [] });
+});
+
+test("E2E-07: restoring a version makes it the saved profile and records it", async () => {
+  const base = baseUrlOf();
+  await putProfile(base, "Staff engineer");
+  await plantV3(base);
+  writeDbFile({ updatedAt: { ...(readDbFile().updatedAt as object), profile: "2020-01-01T00:00:00.000Z" } });
+  const restored = await histPost(base, { versionId: "1" });
+  expect(restored.status).toBe(200);
+  expect(restored.json).toEqual({ restored: true });
+  const got = await apiCall(base, "get", PROFILE_URL, OWNER());
+  const profile = (got.json as { profile: { headline: string; email: string } }).profile;
+  expect(profile.headline).toBe("Frontend engineer");
+  expect(profile.email).toBe("frontend@example.com");
+  expect(pVersions().map((v) => v.id)).toEqual(["1", "2", "3", "4"]);
+  expect(pVersions()[3].data.headline).toBe("Frontend engineer");
+  const list = (await histGet(base)).json as { versions: Array<{ id: string; title: string; current: boolean }> };
+  expect(list.versions[0]).toMatchObject({ id: "4", title: "Frontend engineer", current: true });
+  expect(list.versions[list.versions.length - 1]).toMatchObject({ id: "1", title: "Frontend engineer", current: false });
+  const file = readDbFile();
+  const stamp = Date.parse((file.updatedAt as Record<string, string>).profile);
+  expect(stamp).toBeGreaterThan(Date.parse("2020-01-01T00:00:00.000Z"));
+  expect(Math.abs(Date.now() - stamp)).toBeLessThan(60000);
+  expect(Object.keys(file.profile as Record<string, unknown>).sort()).toEqual(["about", "email", "headline", "name", "photo", "resumeLink", "socialLinks"]);
+
+  dbReset();
+  await putProfile(base, "A");
+  await putProfile(base, "B");
+  await putProfile(base, "A");
+  const same = await histPost(base, { versionId: "1" });
+  expect(same.status).toBe(200);
+  expect(same.json).toEqual({ restored: true });
+  expect(pVersions().map((v) => v.id)).toEqual(["1", "2", "3"]);
+});
+
+test("E2E-08: a restore with a bad or unknown version changes nothing", async () => {
+  const base = baseUrlOf();
+  await putProfile(base, "Staff engineer");
+  await plantV3(base);
+  const missing = await histPost(base, { versionId: "99" });
+  expect(missing.status).toBe(404);
+  expect(missing.json).toEqual({ error: "not-found" });
+  for (const body of [{ versionId: "3" }, { versionId: "abc" }, {}, undefined, { versionId: 1 }]) {
+    const r = await histPost(base, body);
+    expect(r.status).toBe(400);
+    expect(r.json).toEqual({ error: "invalid" });
+  }
+  expect(pVersions().map((v) => v.id)).toEqual(["1", "2", "3"]);
+  expect((readDbFile().profile as { headline: string }).headline).toBe("Staff engineer");
+});
+
+test("E2E-09: only the owner reaches the profile history", async () => {
+  const base = baseUrlOf();
+  await putProfile(base, "Staff engineer");
+  await plantV3(base);
+  const results = [
+    await histGet(base, null),
+    await histPost(base, { versionId: "1" }, null),
+    await histGet(base, NON_OWNER),
+    await histPost(base, { versionId: "1" }, NON_OWNER),
+  ];
+  expect(results.map((r) => r.status)).toEqual([401, 401, 403, 403]);
+  expect(results.map((r) => r.json)).toEqual([
+    { error: "not-signed-in" },
+    { error: "not-signed-in" },
+    { error: "not-allowed" },
+    { error: "not-allowed" },
+  ]);
+  for (const r of results) {
+    for (const secret of ["Frontend engineer", "Staff engineer", "keith@example.com", "frontend@example.com"]) {
+      expect(r.text).not.toContain(secret);
+    }
+  }
+  expect(pVersions().length).toBe(3);
+  expect((readDbFile().profile as { headline: string }).headline).toBe("Staff engineer");
+});
+
+test("E2E-10: an unreachable database gives 503 and changes nothing", async () => {
+  const base = baseUrlOf();
+  await putProfile(base, "Staff engineer");
+  await plantV3(base);
+  dbBreak();
+  const list = await histGet(base);
+  const restore = await histPost(base, { versionId: "1" });
+  dbRepair();
+  expect(list.status).toBe(503);
+  expect(list.json).toEqual({ error: "unavailable" });
+  expect(restore.status).toBe(503);
+  expect(restore.json).toEqual({ error: "unavailable" });
+  expect(pVersions().length).toBe(3);
+  expect((readDbFile().profile as { headline: string }).headline).toBe("Staff engineer");
+});
+
+test("E2E-15: a restore does not change the public page until Publish", async () => {
+  test.setTimeout(240000);
+  const base = baseUrlOf();
+  await putProfile(base, "Frontend engineer");
+  await putProfile(base, "Full-stack engineer");
+  const pub = await apiCall(base, "post", "/api/admin/publish/", OWNER());
+  expect(pub.status).toBe(200);
+  await pollPublic(async () => (await apiCall(base, "get", "/", null)).text.includes("Full-stack engineer"));
+  const restored = await histPost(base, { versionId: "1" });
+  expect(restored.status).toBe(200);
+  const after = await apiCall(base, "get", "/", null);
+  expect(after.text).toContain("Full-stack engineer");
+  expect(after.text).not.toContain("Frontend engineer");
+  const pub2 = await apiCall(base, "post", "/api/admin/publish/", OWNER());
+  expect(pub2.status).toBe(200);
+  await pollPublic(async () => (await apiCall(base, "get", "/", null)).text.includes("Frontend engineer"));
+});
+
+test("E2E-27: the entry history route still refuses the profile", async () => {
+  const base = baseUrlOf();
+  const x = await seedExpId(base);
+  await putProfile(base, "Frontend engineer");
+  await putProfile(base, "Full-stack engineer");
+  const g = await apiCall(base, "get", "/api/admin/history/?section=profile&id=profile", OWNER());
+  const p = await apiCall(base, "post", "/api/admin/history/", OWNER(), { section: "profile", id: "profile", versionId: "1" });
+  for (const r of [g, p]) {
+    expect(r.status).toBe(400);
+    expect(r.json).toEqual({ error: "invalid" });
+  }
+  expect(dbVersions("experience", x).length).toBe(1);
+  expect(pVersions().length).toBe(2);
+  expect(Object.keys(readDbFile().entryHistory as object).sort()).toEqual(["experience", "profile"]);
+});

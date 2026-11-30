@@ -9,8 +9,15 @@ import {
   type HistoryVersion,
 } from "@/lib/admin/history";
 import { itemsFromRaw } from "@/lib/admin/search";
-import { readVersions, updateListRecord, updatePostRecord, type StoredVersion } from "@/lib/server/database";
-import type { HistoryKind } from "@/lib/server/historySql";
+import { profileFromData } from "@/lib/admin/profile";
+import {
+  readVersions,
+  updateListRecord,
+  updatePostRecord,
+  writeProfileRecord,
+  type StoredVersion,
+} from "@/lib/server/database";
+import { PROFILE_HISTORY_ITEM, type HistoryKind } from "@/lib/server/historySql";
 import type { ListTable } from "@/lib/server/listSql";
 
 export type HistoryService = {
@@ -76,6 +83,42 @@ export function createHistoryService(): HistoryService {
           ? await updatePostRecord({ slug: target.id, published: version.status === "published", data: version.data })
           : await updateListRecord(KINDS[target.section] as ListTable, target.id, version.data);
       return written ? "restored" : "not-found";
+    },
+  };
+}
+
+export type ProfileHistoryService = {
+  list(): Promise<{ versions: HistoryVersion[] }>;
+  restore(versionId: unknown): Promise<"restored" | "invalid" | "not-found">;
+};
+
+function headlineOf(data: unknown): string {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return "";
+  return profileFromData(data).headline;
+}
+
+export function createProfileHistoryService(): ProfileHistoryService {
+  return {
+    async list() {
+      const stored = await readVersions("profile", PROFILE_HISTORY_ITEM);
+      return {
+        versions: stored.map((version, index) => ({
+          id: version.id,
+          savedAt: version.savedAt,
+          title: headlineOf(version.data),
+          status: null,
+          current: index === 0,
+        })),
+      };
+    },
+    async restore(versionId) {
+      if (typeof versionId !== "string" || !VERSION_ID_PATTERN.test(versionId)) return "invalid";
+      const stored = await readVersions("profile", PROFILE_HISTORY_ITEM);
+      const index = stored.findIndex((version) => version.id === versionId);
+      if (index === -1) return "not-found";
+      if (index === 0) return "invalid";
+      await writeProfileRecord(profileFromData(stored[index].data));
+      return "restored";
     },
   };
 }

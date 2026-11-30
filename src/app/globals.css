@@ -17,6 +17,8 @@
   --accent-rose: #e8a0a0;
   --accent-rose-light: #f2c9c9;
   --accent-rose-subtle: rgba(232, 160, 160, 0.08);
+  --accent-green: #2f7d4f;
+  --accent-green-subtle: rgba(47, 125, 79, 0.1);
   --surface: #ffffff;
   --surface-alt: #f9f7f5;
   --surface-elevated: #ffffff;
@@ -48,6 +50,8 @@
   --accent-rose: #d48888;
   --accent-rose-light: #e8aaaa;
   --accent-rose-subtle: rgba(212, 136, 136, 0.1);
+  --accent-green: #6fcf97;
+  --accent-green-subtle: rgba(111, 207, 151, 0.12);
   --surface: #1a1a2e;
   --surface-alt: #1f1f35;
   --surface-elevated: #222240;

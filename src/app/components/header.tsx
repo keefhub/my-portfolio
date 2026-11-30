@@ -128,18 +128,7 @@ export default function Header({
       />
     );
 
-    if (!isHome) {
-      return (
-        <Link
-          href={`/#${id}`}
-          className={className}
-          onClick={mobile ? closeMenu : undefined}
-        >
-          {label}
-        </Link>
-      );
-    }
-
+    // Section links are rendered on the home page only (see the callers).
     return (
       <a
         href={`#${id}`}
@@ -201,9 +190,7 @@ export default function Header({
 
           {/* Desktop Nav */}
           <div className="hidden md:flex items-center gap-1">
-            {sections.map((id) => (
-              <NavLink key={id} id={id} />
-            ))}
+            {isHome && sections.map((id) => <NavLink key={id} id={id} />)}
             {/* Blog link */}
             <Link
               href="/blog"
@@ -277,9 +264,8 @@ export default function Header({
               className="fixed top-16 inset-x-4 z-50 md:hidden glass rounded-2xl shadow-lg p-4"
             >
               <div className="flex flex-col gap-1">
-                {sections.map((id) => (
-                  <NavLink key={id} id={id} mobile />
-                ))}
+                {isHome &&
+                  sections.map((id) => <NavLink key={id} id={id} mobile />)}
                 <Link
                   href="/blog"
                   className={`${linkBase} block w-full px-4 py-3 text-base text-[var(--muted)] hover:text-[var(--foreground)]`}

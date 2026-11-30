@@ -23,7 +23,6 @@ import {
   READ_VERSIONS_SQL,
   type HistoryKind,
 } from "@/lib/server/historySql";
-import { sameContent } from "@/lib/admin/saveState";
 import {
   POST_READ_ALL_SQL,
   POST_READ_ONE_PUBLISHED_SQL,
@@ -274,6 +273,30 @@ function asStandInVersion(value: unknown): StandInVersion | null {
 
 // The versions to store after a write, or null when the content is unchanged. `before` is the element as stored
 // just before the write; it is compared only when the item has no version yet.
+function sameStoredJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b)) return false;
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i += 1) {
+      if (!sameStoredJson(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  if (typeof a === "object" && a !== null && typeof b === "object" && b !== null) {
+    const x = a as Record<string, unknown>;
+    const y = b as Record<string, unknown>;
+    const keys = Object.keys(x);
+    if (keys.length !== Object.keys(y).length) return false;
+    for (const key of keys) {
+      if (!Object.prototype.hasOwnProperty.call(y, key)) return false;
+      if (!sameStoredJson(x[key], y[key])) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
 function versionsAfter(
   stored: unknown[],
   data: unknown,
@@ -282,7 +305,7 @@ function versionsAfter(
 ): unknown[] | null {
   const latest = stored.length > 0 ? asStandInVersion(stored[stored.length - 1]) : null;
   const baseline = latest !== null ? { data: latest.data, status: latest.status } : before;
-  if (baseline !== null && sameContent(baseline.data, data) && baseline.status === status) return null;
+  if (baseline !== null && sameStoredJson(baseline.data, data) && baseline.status === status) return null;
   let top = 0;
   for (const element of stored) {
     const id = Number.parseInt(asStandInVersion(element)?.id ?? "", 10);

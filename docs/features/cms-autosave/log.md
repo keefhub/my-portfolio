@@ -72,3 +72,22 @@ Tier: low
 Review: none (low tier)
 Counts (unchanged): cms-editor-save-state 26 tests/176 expect( lines; cms-panel-shell 24/160; cms-entry-lists 25/225; cms-reorder-entries 24/124; cms-global-search 36/208; owner-edits-profile 30/251; owner-google-sign-in 33/185; owner-uploads-images 35/443
 =====================================================================
+=====================================================================
+Task 5 — Update the earlier entry-editor and preview specs where autosave blocks a step
+Completed: 2026-11-30      Commit: (this log entry; no code or test change)
+
+Summary: No edit was needed. After `npm run build`, the six earlier entry-editor and preview spec files ran serially with one retry: 178 passed, 0 failed, 0 flaky (of 178; --list 178). Their steps act within the 2 s wait, so no autosave stores an edit they expect unsaved.
+Decisions: None.
+Deviations: None.
+Files changed: None.
+E2E tests written: None new.      Passed before the change: n/a
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: not run to a PASS — FAIL DIFF is expected for a verify-only Step with no edit (as Task 4)
+Tier: low
+Review: none (low tier)
+Counts (unchanged): blog-posts 34 tests/404 expect(; certifications 34/444; experience 29/340; projects 30/368; tech-stack 34/555; previews 17/186
+Findings: test-gap | note | logged | the earlier "nothing is kept after Cancel or a reload" tests pass only because they act inside the 2 s wait; the new spec's E2E rows cover what happens after it
+=====================================================================

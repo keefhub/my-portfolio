@@ -81,6 +81,7 @@ export type ListEditorProps<T> = {
 
 type LoadState = "loading" | "failed" | "ready";
 type Message = { kind: NoticeKind; text: string } | null;
+type ReorderControl = "up" | "down" | "handle";
 type FormState = { mode: "add" } | { mode: "edit"; id: string };
 
 const rowButtonsStyle: React.CSSProperties = {
@@ -115,6 +116,7 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [choiceId, setChoiceId] = useState("all");
+  const pendingFocus = useRef<{ id: string; control: ReorderControl } | null>(null);
   const busyRef = useRef(false);
   const mounted = useRef(true);
 
@@ -212,26 +214,55 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
     }
   }
 
-  async function handleMove(id: string, direction: ListMove): Promise<void> {
+  async function commitReorder(
+    next: ListEntry<T>[],
+    movedId: string,
+    control: ReorderControl,
+  ): Promise<void> {
     if (busyRef.current) return;
-    const moved = moveEntry(entries, id, direction);
-    if (moved === null) return;
+    const previous = entries;
+    const changes = changedPositions(previous, next);
+    if (changes.length === 0) return;
     busyRef.current = true;
     setBusy(true);
+    setEntries(next);
     setMessage({ kind: "status", text: LIST_MESSAGES.saving });
     try {
-      await store.reorder(changedPositions(entries, moved));
+      await store.reorder(changes);
       if (!mounted.current) return;
-      setEntries(moved);
       setMessage({ kind: "success", text: LIST_MESSAGES.moved });
     } catch {
       if (!mounted.current) return;
+      setEntries(previous);
       setMessage({ kind: "alert", text: failureMessage("move", savingOn) });
     } finally {
       busyRef.current = false;
-      if (mounted.current) setBusy(false);
+      if (mounted.current) {
+        pendingFocus.current = { id: movedId, control };
+        setBusy(false);
+      }
     }
   }
+
+  function handleMove(id: string, direction: ListMove): void {
+    const moved = moveEntry(entries, id, direction);
+    if (moved === null) return;
+    void commitReorder(moved, id, direction);
+  }
+
+  useEffect(() => {
+    const wanted = pendingFocus.current;
+    if (wanted === null || busy) return;
+    pendingFocus.current = null;
+    const row = Array.from(document.querySelectorAll<HTMLElement>("[data-entry-id]")).find(
+      (el) => el.dataset.entryId === wanted.id,
+    );
+    const find = (control: ReorderControl): HTMLButtonElement | null =>
+      row?.querySelector<HTMLButtonElement>(`[data-reorder-control="${control}"]`) ?? null;
+    const other: ReorderControl = wanted.control === "up" ? "down" : "up";
+    const target = find(wanted.control) ?? find(other);
+    if (target !== null && !target.disabled) target.focus();
+  }, [busy]);
 
   async function handleConfirmDelete(id: string): Promise<void> {
     if (busyRef.current) return;
@@ -380,7 +411,7 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
             </thead>
             <tbody>
               {shown.map((entry, index) => (
-                <tr key={entry.id}>
+                <tr key={entry.id} data-entry-id={entry.id}>
                   <th scope="row">{first.render(entry.content)}</th>
                   {others.map((column) => (
                     <td key={column.key} data-label={column.header}>
@@ -402,7 +433,8 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
                           type="button"
                           style={buttonStyle}
                           disabled={busy}
-                          onClick={() => void handleMove(entry.id, "up")}
+                          data-reorder-control="up"
+                          onClick={() => handleMove(entry.id, "up")}
                         >
                           Move up
                         </button>
@@ -412,7 +444,8 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
                           type="button"
                           style={buttonStyle}
                           disabled={busy}
-                          onClick={() => void handleMove(entry.id, "down")}
+                          data-reorder-control="down"
+                          onClick={() => handleMove(entry.id, "down")}
                         >
                           Move down
                         </button>

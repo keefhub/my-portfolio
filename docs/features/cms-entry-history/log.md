@@ -70,3 +70,19 @@ Mechanical gate: PASS (warnings: 28 MANIFEST — listed earlier specs untouched;
 Tier: low
 Review: none (low tier)
 =====================================================================
+Completion — cms-entry-history
+Completed: 2026-11-30
+
+Built: every save of an entry or post records a version (an owner-only entry_versions table with RLS, written in the same statement as the save; a top-level entryHistory key in the stand-in) only when the content or a post's status changed, keeping the last 20 per item; deleting an item drops its history; reorder records none. The owner-only /api/admin/history/ lists an item's versions (time, title, status, current — never the content) and restores one through the normal save path, so a restore records a version and counts as not live until Publish. An existing entry's form has a History toggle; Restore asks to confirm, waits for any autosave, reloads and reads "Saved". The store has room for the profile without a schema change (next slice).
+Deviations from the spec: two fix commits outside a Step's manifest — cb4d2c3 (null-safe comparisons written as not (… is distinct from …), as E2E-31 asks; same meaning), 5474488 (database.ts compares stored JSON with a private helper instead of importing @/lib/admin/saveState, which cms-editor-save-state E2E-25 forbids outside the admin folders). An implementer's attempt to loosen that earlier guard was blocked by the permission check and not applied; the guard is unchanged.
+[auto] decisions: 26 lines tagged [auto] in spec.md.
+[human: intent §4] decisions: data store (b), a version history keeping the last 20 saves of each entry, post and the profile.
+Feature review: PASS
+Findings: edge-case | note | logged | a failed restore cancels the pending autosave; the dirty draft waits for the next keystroke
+Findings: a11y | note | logged | focus falls to body when the restore confirmation closes; move it to the row's Restore button
+Findings: doc | note | logged | the "versions to store after a write" comment in database.ts sits above sameStoredJson, not versionsAfter
+Findings: weak-assert | note | logged | E2E-15's toContain("Hello") also matches the page shell; the other checks carry it
+Final verification: npm run build ok; e2e/cms-entry-history.spec.ts 32 passed, 0 failed, 0 skipped. Earlier specs (Task 4): 285/285, 178/178, 234/234 with the two pre-existing exclusions. Real SQL run on a throwaway PostgreSQL 16 in the Task 1 review.
+Manual checks pending: E2E-33 — after merge, on SIT (Supabase pooler): edit an entry twice, open History, see three versions; restore the oldest; see a fourth version and "1 change not live".
+Follow-ups: return focus after the restore confirmation closes; move the database.ts comment.
+=====================================================================

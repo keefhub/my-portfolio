@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { GripVertical } from "lucide-react";
 import {
   LIST_MESSAGES,
   changedPositions,
   deleteQuestion,
+  dragHandleLabel,
+  dropIndex,
   failureMessage,
   moveEntry,
+  reorderEntry,
   sortEntries,
   topPosition,
   visibleEntries,
@@ -16,7 +20,13 @@ import {
   type ListMove,
   type ListStore,
 } from "@/lib/admin/list";
-import { Notice, buttonStyle, errorStyle, statusStyle, type NoticeKind } from "./formParts";
+import {
+  Notice,
+  buttonStyle,
+  errorStyle,
+  statusStyle,
+  type NoticeKind,
+} from "./formParts";
 import styles from "./entryList.module.css";
 
 export type ListFieldsProps<T> = {
@@ -52,7 +62,11 @@ export function StatusBadge(props: {
   text: string;
 }): React.JSX.Element {
   return (
-    <span className={props.tone === "published" ? styles.badgePublished : styles.badgeDraft}>
+    <span
+      className={
+        props.tone === "published" ? styles.badgePublished : styles.badgeDraft
+      }
+    >
       {props.text}
     </span>
   );
@@ -84,6 +98,14 @@ type Message = { kind: NoticeKind; text: string } | null;
 type ReorderControl = "up" | "down" | "handle";
 type FormState = { mode: "add" } | { mode: "edit"; id: string };
 
+const {
+  cursor: _cursor,
+  color: _color,
+  padding: _padding,
+  background: _background,
+  ...handleStyle
+} = buttonStyle;
+
 const rowButtonsStyle: React.CSSProperties = {
   display: "flex",
   flexWrap: "wrap",
@@ -97,7 +119,9 @@ function FieldsHost<T>(props: {
   return <>{props.render(props.fields)}</>;
 }
 
-export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Element {
+export default function ListEditor<T>(
+  props: ListEditorProps<T>,
+): React.JSX.Element {
   const { heading, store, label, emptyContent, check, renderFields } = props;
   const savingOn = props.savingOn ?? true;
   const emptyText = props.emptyText ?? LIST_MESSAGES.empty;
@@ -116,8 +140,12 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [choiceId, setChoiceId] = useState("all");
-  const pendingFocus = useRef<{ id: string; control: ReorderControl } | null>(null);
+  const pendingFocus = useRef<{ id: string; control: ReorderControl } | null>(
+    null,
+  );
   const busyRef = useRef(false);
+  const [drag, setDrag] = useState<{ id: string; target: number } | null>(null);
+  const dragRef = useRef<{ id: string; target: number } | null>(null);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -197,7 +225,9 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
         await store.update(id, content);
         if (!mounted.current) return;
         setEntries((cur) => {
-          const replaced = cur.map((e) => (e.id === id ? { ...e, content } : e));
+          const replaced = cur.map((e) =>
+            e.id === id ? { ...e, content } : e,
+          );
           return order ? order(replaced) : replaced;
         });
       }
@@ -207,7 +237,10 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
     } catch (error) {
       if (!mounted.current) return;
       const custom = saveFailure ? saveFailure(error) : null;
-      setMessage({ kind: "alert", text: custom ?? failureMessage("save", savingOn) });
+      setMessage({
+        kind: "alert",
+        text: custom ?? failureMessage("save", savingOn),
+      });
     } finally {
       busyRef.current = false;
       if (mounted.current) setBusy(false);
@@ -250,15 +283,65 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
     void commitReorder(moved, id, direction);
   }
 
+  function endDrag(): void {
+    dragRef.current = null;
+    setDrag(null);
+  }
+
+  function handlePointerDown(
+    event: React.PointerEvent<HTMLButtonElement>,
+    id: string,
+  ): void {
+    if (busyRef.current || event.button !== 0) return;
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      return;
+    }
+    const started = { id, target: entries.findIndex((e) => e.id === id) };
+    dragRef.current = started;
+    setDrag(started);
+  }
+
+  function handlePointerMove(
+    event: React.PointerEvent<HTMLButtonElement>,
+  ): void {
+    const current = dragRef.current;
+    if (current === null) return;
+    const rows = Array.from(
+      document.querySelectorAll<HTMLElement>("tbody [data-entry-id]"),
+    ).filter((el) => el.dataset.entryId !== current.id);
+    const midpoints = rows.map((el) => {
+      const rect = el.getBoundingClientRect();
+      return rect.top + rect.height / 2;
+    });
+    const target = dropIndex(midpoints, event.clientY);
+    if (target === current.target) return;
+    const updated = { id: current.id, target };
+    dragRef.current = updated;
+    setDrag(updated);
+  }
+
+  function handlePointerUp(): void {
+    const current = dragRef.current;
+    endDrag();
+    if (current === null) return;
+    const next = reorderEntry(entries, current.id, current.target);
+    if (next === null) return;
+    void commitReorder(next, current.id, "handle");
+  }
+
   useEffect(() => {
     const wanted = pendingFocus.current;
     if (wanted === null || busy) return;
     pendingFocus.current = null;
-    const row = Array.from(document.querySelectorAll<HTMLElement>("[data-entry-id]")).find(
-      (el) => el.dataset.entryId === wanted.id,
-    );
+    const row = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-entry-id]"),
+    ).find((el) => el.dataset.entryId === wanted.id);
     const find = (control: ReorderControl): HTMLButtonElement | null =>
-      row?.querySelector<HTMLButtonElement>(`[data-reorder-control="${control}"]`) ?? null;
+      row?.querySelector<HTMLButtonElement>(
+        `[data-reorder-control="${control}"]`,
+      ) ?? null;
     const other: ReorderControl = wanted.control === "up" ? "down" : "up";
     const target = find(wanted.control) ?? find(other);
     if (target !== null && !target.disabled) target.focus();
@@ -284,7 +367,10 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
     }
   }
 
-  const messageLine = message === null ? null : <Notice kind={message.kind} text={message.text} />;
+  const messageLine =
+    message === null ? null : (
+      <Notice kind={message.kind} text={message.text} />
+    );
 
   let body: React.JSX.Element;
 
@@ -310,7 +396,12 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
         <form
           noValidate
           onSubmit={handleSubmit}
-          style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 16,
+            minWidth: 0,
+          }}
         >
           <FieldsHost<T>
             render={renderFields}
@@ -328,7 +419,12 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
               <button type="submit" style={buttonStyle} disabled={busy}>
                 Save
               </button>
-              <button type="button" style={buttonStyle} disabled={busy} onClick={closeForm}>
+              <button
+                type="button"
+                style={buttonStyle}
+                disabled={busy}
+                onClick={closeForm}
+              >
                 Cancel
               </button>
             </div>
@@ -343,18 +439,34 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
     const chosenId = entries.length === 0 ? "all" : choiceId;
     const chosen = filter?.choices.find((c) => c.id === chosenId) ?? null;
     const shown = visibleEntries(entries, chosen ? chosen.matches : null);
+    const showHandle = movable && shown.length >= 2;
+    const dropFeedback = (() => {
+      if (drag === null) return null;
+      if (reorderEntry(entries, drag.id, drag.target) === null) return null;
+      const others = shown.filter((e) => e.id !== drag.id);
+      if (drag.target < others.length)
+        return { id: others[drag.target].id, side: "before" };
+      return { id: others[others.length - 1].id, side: "after" };
+    })();
     const pressedStyle: React.CSSProperties = {
       background: "var(--accent-blue-subtle)",
       boxShadow: "inset 3px 0 0 var(--accent-blue)",
     };
     const choiceButtons: { id: string; label: string }[] = filter
-      ? [{ id: "all", label: "All" }, ...filter.choices.map((c) => ({ id: c.id, label: c.label }))]
+      ? [
+          { id: "all", label: "All" },
+          ...filter.choices.map((c) => ({ id: c.id, label: c.label })),
+        ]
       : [];
     body = (
       <div className={styles.cmsEntryList}>
         <div className={styles.toolbar}>
           {filter && entries.length > 0 && (
-            <div role="group" aria-label={filter.label} className={styles.filter}>
+            <div
+              role="group"
+              aria-label={filter.label}
+              className={styles.filter}
+            >
               {choiceButtons.map((choice) => {
                 const pressed = chosenId === choice.id;
                 return (
@@ -391,7 +503,11 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
               {chosen.noMatchText}
             </p>
             <div>
-              <button type="button" style={buttonStyle} onClick={() => setChoiceId("all")}>
+              <button
+                type="button"
+                style={buttonStyle}
+                onClick={() => setChoiceId("all")}
+              >
                 {filter?.showAllLabel}
               </button>
             </div>
@@ -411,7 +527,18 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
             </thead>
             <tbody>
               {shown.map((entry, index) => (
-                <tr key={entry.id} data-entry-id={entry.id}>
+                <tr
+                  key={entry.id}
+                  data-entry-id={entry.id}
+                  data-dragging={
+                    drag !== null && drag.id === entry.id ? "true" : undefined
+                  }
+                  data-drop={
+                    dropFeedback !== null && dropFeedback.id === entry.id
+                      ? dropFeedback.side
+                      : undefined
+                  }
+                >
                   <th scope="row">{first.render(entry.content)}</th>
                   {others.map((column) => (
                     <td key={column.key} data-label={column.header}>
@@ -420,11 +547,37 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
                   ))}
                   <td className={styles.actions}>
                     <div className={styles.actionButtons}>
+                      {showHandle && (
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          title="Drag to reorder"
+                          aria-label={dragHandleLabel(label(entry.content))}
+                          data-reorder-control="handle"
+                          className={styles.dragHandle}
+                          style={handleStyle}
+                          disabled={busy}
+                          onPointerDown={(event) =>
+                            handlePointerDown(event, entry.id)
+                          }
+                          onPointerMove={handlePointerMove}
+                          onPointerUp={handlePointerUp}
+                          onPointerCancel={endDrag}
+                          onLostPointerCapture={endDrag}
+                        >
+                          <GripVertical aria-hidden />
+                        </button>
+                      )}
                       <button
                         type="button"
                         style={buttonStyle}
                         disabled={busy}
-                        onClick={() => openForm({ mode: "edit", id: entry.id }, entry.content)}
+                        onClick={() =>
+                          openForm(
+                            { mode: "edit", id: entry.id },
+                            entry.content,
+                          )
+                        }
                       >
                         Edit
                       </button>
@@ -460,7 +613,11 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
                       </button>
                     </div>
                     {confirming === entry.id && (
-                      <div role="group" aria-label="Confirm delete" className={styles.confirm}>
+                      <div
+                        role="group"
+                        aria-label="Confirm delete"
+                        className={styles.confirm}
+                      >
                         <p>
                           {props.deleteText
                             ? props.deleteText(entry.content)

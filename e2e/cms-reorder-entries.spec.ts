@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
@@ -20,6 +21,12 @@ function readDbFile(): Record<string, unknown> {
 
 function dbBreak(): void {
   fs.writeFileSync(DB_FILE, JSON.stringify({ ...readDbFile(), unreachable: true }));
+}
+
+function dbFix(): void {
+  const { unreachable: _unreachable, ...rest } = readDbFile();
+  void _unreachable;
+  fs.writeFileSync(DB_FILE, JSON.stringify(rest));
 }
 
 const PANEL = "/bright-warm-greenhouse/";
@@ -261,4 +268,440 @@ test("E2E-24: Move down saves in every reorderable list", async ({ browser }) =>
     expect(await storedOrder(l.section, l.field)).toEqual(expected);
     await context.close();
   }
+});
+
+// ---- Phase C: the drag ----
+
+const handleOf = (page: Page, label: string, text: string, entryLabel?: string): Locator =>
+  btn(rowOf(page, label, text), "Drag " + (entryLabel ?? text));
+
+async function boxOf(locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error("no bounding box");
+  return box;
+}
+const topOf = async (row: Locator): Promise<number> => (await boxOf(row)).y + 4;
+const bottomOf = async (row: Locator): Promise<number> => {
+  const b = await boxOf(row);
+  return b.y + b.height - 4;
+};
+const middleOf = async (row: Locator): Promise<number> => {
+  const b = await boxOf(row);
+  return b.y + b.height / 2;
+};
+
+async function grab(page: Page, handle: Locator): Promise<number> {
+  await handle.scrollIntoViewIfNeeded({ timeout: 10000 });
+  const b = await boxOf(handle);
+  const cx = b.x + b.width / 2;
+  const cy = b.y + b.height / 2;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  return cx;
+}
+
+async function drag(page: Page, handle: Locator, targetY: number): Promise<void> {
+  const cx = await grab(page, handle);
+  await page.mouse.move(cx, targetY, { steps: 12 });
+  await page.mouse.up();
+}
+
+test("E2E-01: dragging Gamma above Alpha saves the new order", async ({ browser }) => {
+  await seedProjects(baseUrlOf());
+  const { context, page } = await ownerPage(browser);
+  await openSection(page, "Projects");
+  await expect(rowsOf(page, PROJ)).toHaveCount(3);
+  await drag(page, handleOf(page, PROJ, "Gamma"), await topOf(rowOf(page, PROJ, "Alpha")));
+  await expect.poll(() => titlesOf(page, PROJ)).toEqual(["Gamma", "Alpha", "Beta"]);
+  await expect(page.getByText("Order saved")).toBeVisible();
+  await context.close();
+});
+
+test("E2E-02: a dragged order is still there after a reload", async ({ browser }) => {
+  await seedProjects(baseUrlOf());
+  const { context, page } = await ownerPage(browser);
+  await openSection(page, "Projects");
+  await expect(rowsOf(page, PROJ)).toHaveCount(3);
+  await drag(page, handleOf(page, PROJ, "Gamma"), await topOf(rowOf(page, PROJ, "Alpha")));
+  await expect(page.getByText("Order saved")).toBeVisible();
+  await page.reload();
+  await expect(overviewHeading(page)).toBeVisible();
+  await openSection(page, "Projects");
+  await expect.poll(() => titlesOf(page, PROJ)).toEqual(["Gamma", "Alpha", "Beta"]);
+  expect(await storedOrder("projects", "title")).toEqual(["Gamma", "Alpha", "Beta"]);
+  await context.close();
+});
+
+test("E2E-07: dragging the first category to the end saves in Tech stack", async ({ browser }) => {
+  await seedTech(baseUrlOf());
+  const { context, page } = await ownerPage(browser);
+  await openSection(page, "Tech stack");
+  await expect(rowsOf(page, TECH)).toHaveCount(3);
+  await drag(page, handleOf(page, TECH, "Frontend"), await bottomOf(rowOf(page, TECH, "Tools")));
+  await expect.poll(() => titlesOf(page, TECH)).toEqual(["Backend", "Tools", "Frontend"]);
+  await expect(page.getByText("Order saved")).toBeVisible();
+  expect(await storedOrder("tech-stack", "category")).toEqual(["Backend", "Tools", "Frontend"]);
+  await context.close();
+});
+
+test("E2E-08: dragging Beta away and back to its own place changes nothing", async ({ browser }) => {
+  await seedProjects(baseUrlOf());
+  const { context, page } = await ownerPage(browser);
+  await openSection(page, "Projects");
+  await expect(rowsOf(page, PROJ)).toHaveCount(3);
+  const cx = await grab(page, handleOf(page, PROJ, "Beta"));
+  await page.mouse.move(cx, await topOf(rowOf(page, PROJ, "Alpha")), { steps: 12 });
+  await page.mouse.move(cx, await middleOf(rowOf(page, PROJ, "Beta")), { steps: 12 });
+  await page.mouse.up();
+  await expect(rowOf(page, PROJ, "Beta")).toBeVisible();
+  await expect(page.getByText("Saving…")).toHaveCount(0);
+  expect(await titlesOf(page, PROJ)).toEqual(["Alpha", "Beta", "Gamma"]);
+  await expect(page.getByText("Order saved")).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-09: a drop on the row's own place sends no save", async ({ browser }) => {
+  await seedProjects(baseUrlOf());
+  const { context, page } = await ownerPage(browser);
+  await openSection(page, "Projects");
+  await expect(rowsOf(page, PROJ)).toHaveCount(3);
+  const patches: string[] = [];
+  page.on("request", (req) => {
+    if (req.method() === "PATCH") patches.push(req.url());
+  });
+  await drag(page, handleOf(page, PROJ, "Beta"), await middleOf(rowOf(page, PROJ, "Beta")));
+  await btn(rowOf(page, PROJ, "Alpha"), "Edit").click();
+  await btn(page, "Cancel").click();
+  expect(patches).toHaveLength(0);
+  expect(await storedOrder("projects", "title")).toEqual(["Alpha", "Beta", "Gamma"]);
+  await context.close();
+});
+
+test("E2E-10: a failed drag save shows the alert", async ({ browser }) => {
+  await seedProjects(baseUrlOf());
+  const { context, page } = await ownerPage(browser);
+  await openSection(page, "Projects");
+  await expect(rowsOf(page, PROJ)).toHaveCount(3);
+  dbBreak();
+  await drag(page, handleOf(page, PROJ, "Gamma"), await topOf(rowOf(page, PROJ, "Alpha")));
+  await expect(page.getByRole("alert").filter({ hasText: "The entry could not be moved." })).toBeVisible();
+  await expect(page.getByText("Order saved")).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-11: after a failed drag the old order is back and stays stored", async ({ browser }) => {
+  await seedProjects(baseUrlOf());
+  const { context, page } = await ownerPage(browser);
+  await openSection(page, "Projects");
+  await expect(rowsOf(page, PROJ)).toHaveCount(3);
+  dbBreak();
+  await drag(page, handleOf(page, PROJ, "Gamma"), await topOf(rowOf(page, PROJ, "Alpha")));
+  await expect(page.getByRole("alert").filter({ hasText: "The entry could not be moved." })).toBeVisible();
+  await expect.poll(() => titlesOf(page, PROJ)).toEqual(["Alpha", "Beta", "Gamma"]);
+  dbFix();
+  await page.reload();
+  await expect(overviewHeading(page)).toBeVisible();
+  await openSection(page, "Projects");
+  await expect.poll(() => titlesOf(page, PROJ)).toEqual(["Alpha", "Beta", "Gamma"]);
+  expect(await storedOrder("projects", "title")).toEqual(["Alpha", "Beta", "Gamma"]);
+  await context.close();
+});
+
+// ---- Public pages (copied from e2e/owner-publishes-projects.spec.ts) ----
+
+const PUBLISH = "/api/admin/publish/";
+const PROJECTS_API = "/api/admin/projects/";
+
+async function publish(base: string): Promise<void> {
+  await withRequest(base, async (request) => {
+    const response = await request.post(PUBLISH, { headers: { cookie: await cookieOf(OWNER()) }, maxRedirects: 0 });
+    expect(response.status()).toBe(200);
+    expect(await response.json()).toEqual({ published: true });
+  });
+}
+
+async function visitorText(base: string): Promise<string> {
+  return withRequest(base, async (request) => (await request.get("/")).text());
+}
+
+async function waitFor(base: string, text: string): Promise<void> {
+  await expect.poll(() => visitorText(base), { timeout: 60000 }).toContain(text);
+}
+
+async function blank(base: string): Promise<void> {
+  dbReset();
+  await publish(base);
+  await expect.poll(async () => /<h2[^>]*>Projects<\/h2>/.test(await visitorText(base)), { timeout: 60000 }).toBe(false);
+}
+
+async function settle(base: string): Promise<void> {
+  await expect.poll(async () => (await visitorText(base)) === (await visitorText(base)), { timeout: 60000 }).toBe(true);
+}
+
+async function seedCertification(base: string): Promise<void> {
+  await withRequest(base, async (request) => {
+    const cert = await request.post("/api/admin/certifications/", {
+      headers: { cookie: await cookieOf(OWNER()), "content-type": "application/json" },
+      data: JSON.stringify({ position: 0, content: { name: "Professional Scrum Developer", icon: "/certs/scrum.png", url: "https://www.credly.com/badges/example/public_url" } }),
+      maxRedirects: 0,
+    });
+    expect(cert.status()).toBe(200);
+  });
+}
+
+type ProjectContent = { title: string; shortDesc: string; description: string[]; tech: string[]; github: string; demo: string };
+
+async function addProject(base: string, content: ProjectContent, position: number): Promise<string> {
+  return withRequest(base, async (request) => {
+    const response = await request.post(PROJECTS_API, {
+      headers: { cookie: await cookieOf(OWNER()), "content-type": "application/json" },
+      data: JSON.stringify({ position, content }),
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(200);
+    return ((await response.json()) as { id: string }).id;
+  });
+}
+
+const frontTitles = async (page: Page): Promise<string[]> =>
+  (await page.locator("section#projects .card-front h3").allInnerTexts()).map((t) => t.trim());
+
+const ALPHA: ProjectContent = { title: "Alpha", shortDesc: "Alpha summary", description: ["Alpha paragraph."], tech: ["TypeScript"], github: "https://github.com/example/alpha", demo: "" };
+const BETA: ProjectContent = { title: "Beta", shortDesc: "Beta summary", description: ["Beta paragraph."], tech: ["Go"], github: "", demo: "" };
+const GAMMA: ProjectContent = { title: "Gamma", shortDesc: "Gamma summary", description: ["Gamma one.", "Gamma two."], tech: ["Rust", "SQL"], github: "", demo: "https://gamma.example.com" };
+
+async function seedPublishedProjects(base: string): Promise<void> {
+  await blank(base);
+  await addProject(base, ALPHA, 0);
+  await addProject(base, BETA, 1);
+  await addProject(base, GAMMA, 2);
+  await seedCertification(base);
+  await publish(base);
+  await waitFor(base, "Gamma summary");
+  await settle(base);
+}
+
+async function dragGammaToTop(page: Page): Promise<void> {
+  await openSection(page, "Projects");
+  await expect(rowsOf(page, PROJ)).toHaveCount(3);
+  await drag(page, handleOf(page, PROJ, "Gamma"), await topOf(rowOf(page, PROJ, "Alpha")));
+  await expect(page.getByText("Order saved")).toBeVisible();
+}
+
+test("E2E-13: a dragged order does not reach visitors before Publish", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedPublishedProjects(base);
+  const { context, page } = await ownerPage(browser);
+  await dragGammaToTop(page);
+  for (let i = 0; i < 2; i++) {
+    const text = await visitorText(base);
+    const a = text.indexOf("Alpha summary");
+    const b = text.indexOf("Beta summary");
+    const g = text.indexOf("Gamma summary");
+    expect(a).toBeGreaterThanOrEqual(0);
+    expect(a).toBeLessThan(b);
+    expect(b).toBeLessThan(g);
+  }
+  await context.close();
+  await blank(base);
+});
+
+test("E2E-14: a dragged order reaches visitors after Publish", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedPublishedProjects(base);
+  const { context, page } = await ownerPage(browser);
+  await dragGammaToTop(page);
+  await btn(page, "Publish").click();
+  await expect
+    .poll(
+      async () => {
+        const text = await visitorText(base);
+        const g = text.indexOf("Gamma summary");
+        return g >= 0 && g < text.indexOf("Alpha summary");
+      },
+      { timeout: 60000 },
+    )
+    .toBe(true);
+  const fresh = await browser.newContext({ baseURL: base });
+  const front = await fresh.newPage();
+  await front.goto("/");
+  await expect.poll(() => frontTitles(front), { timeout: 60000 }).toEqual(["Gamma", "Alpha", "Beta"]);
+  await fresh.close();
+  await context.close();
+  await blank(base);
+});
+
+test("E2E-15: the drag shows the dragged row and the landing line", async ({ browser }) => {
+  await seedProjects(baseUrlOf());
+  const { context, page } = await ownerPage(browser);
+  await openSection(page, "Projects");
+  await expect(rowsOf(page, PROJ)).toHaveCount(3);
+  const alpha = rowOf(page, PROJ, "Alpha");
+  const beta = rowOf(page, PROJ, "Beta");
+  const gamma = rowOf(page, PROJ, "Gamma");
+  const cx = await grab(page, handleOf(page, PROJ, "Gamma"));
+  await page.mouse.move(cx, await topOf(alpha), { steps: 12 });
+  await expect(gamma).toHaveAttribute("data-dragging", "true");
+  await expect(alpha).toHaveAttribute("data-drop", "before");
+  await expect(beta).not.toHaveAttribute("data-drop", /.*/);
+  await expect(gamma).not.toHaveAttribute("data-drop", /.*/);
+  await page.mouse.move(cx, await middleOf(gamma), { steps: 12 });
+  await expect(page.locator("[data-drop]")).toHaveCount(0);
+  await expect(gamma).toHaveAttribute("data-dragging", "true");
+  await page.mouse.move(cx, await bottomOf(gamma), { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator("[data-dragging]")).toHaveCount(0);
+  await expect(page.locator("[data-drop]")).toHaveCount(0);
+  await expect(rowsOf(page, PROJ)).toHaveCount(3);
+  expect(await titlesOf(page, PROJ)).toEqual(["Alpha", "Beta", "Gamma"]);
+
+  const cx2 = await grab(page, handleOf(page, PROJ, "Alpha"));
+  await page.mouse.move(cx2, await bottomOf(gamma), { steps: 12 });
+  await expect(gamma).toHaveAttribute("data-drop", "after");
+  await page.mouse.up();
+  await expect.poll(() => titlesOf(page, PROJ)).toEqual(["Beta", "Gamma", "Alpha"]);
+  await context.close();
+});
+
+test("E2E-19: no handle and no move controls on lists that cannot be reordered", async ({ browser }) => {
+  const base = baseUrlOf();
+  const none = async (page: Page): Promise<void> => {
+    await expect(page.getByRole("button", { name: /^Drag / })).toHaveCount(0);
+    await expect(btn(page, "Move up")).toHaveCount(0);
+    await expect(btn(page, "Move down")).toHaveCount(0);
+  };
+  await add(base, "/api/admin/projects/", {
+    position: 0,
+    content: { title: "Solo", shortDesc: "", description: [], tech: [], github: "", demo: "" },
+  });
+  const { context, page } = await ownerPage(browser);
+  await openSection(page, "Projects");
+  await expect(rowOf(page, PROJ, "Solo")).toBeVisible();
+  await none(page);
+
+  dbReset();
+  await page.reload();
+  await expect(overviewHeading(page)).toBeVisible();
+  await openSection(page, "Projects");
+  await expect(page.getByText("No projects yet.")).toBeVisible();
+  await none(page);
+
+  for (const [i, [title, slug, date]] of [
+    ["Alpha Post", "alpha-post", "2026-02-10"],
+    ["Beta Post", "beta-post", "2026-02-09"],
+  ].entries()) {
+    void i;
+    await add(base, "/api/admin/blog-posts/", {
+      content: { title, excerpt: "Excerpt", date, slug, tags: [], draft: false, featured: false, coverImage: "", coverAlt: "", body: "Body" },
+    });
+  }
+  await page.reload();
+  await expect(overviewHeading(page)).toBeVisible();
+  await openSection(page, "Posts");
+  await expect(tableOf(page, "Blog posts list")).toBeVisible();
+  await expect(rowsOf(page, "Blog posts list")).toHaveCount(2);
+  await none(page);
+
+  await openSection(page, "Profile");
+  await expect(page.getByRole("heading", { level: 2, name: "Profile", exact: true })).toBeVisible();
+  await none(page);
+
+  await openSection(page, "Images");
+  await expect(page.getByRole("heading", { level: 2, name: "Images", exact: true })).toBeVisible();
+  await none(page);
+  await context.close();
+});
+
+test("E2E-20: each row has one handle outside the tab order", async ({ browser }) => {
+  await seedProjects(baseUrlOf());
+  const { context, page } = await ownerPage(browser);
+  await openSection(page, "Projects");
+  await expect(rowsOf(page, PROJ)).toHaveCount(3);
+  for (const x of ["Alpha", "Beta", "Gamma"]) {
+    await expect(handleOf(page, PROJ, x)).toHaveCount(1);
+    await expect(handleOf(page, PROJ, x)).toHaveAttribute("tabindex", "-1");
+  }
+  await btn(rowOf(page, PROJ, "Alpha"), "Delete").focus();
+  await page.keyboard.press("Tab");
+  await expect(btn(rowOf(page, PROJ, "Beta"), "Edit")).toBeFocused();
+  await context.close();
+});
+
+test("E2E-22: handles and move controls are disabled while a drag save is running", async ({ browser }) => {
+  await seedProjects(baseUrlOf());
+  const { context, page } = await ownerPage(browser);
+  await openSection(page, "Projects");
+  await expect(rowsOf(page, PROJ)).toHaveCount(3);
+  let held: (() => Promise<void>) | null = null;
+  await page.route("**/api/admin/projects/", async (route) => {
+    if (route.request().method() === "PATCH") {
+      held = () => route.continue();
+      return;
+    }
+    await route.continue();
+  });
+  await drag(page, handleOf(page, PROJ, "Gamma"), await topOf(rowOf(page, PROJ, "Alpha")));
+  await expect.poll(() => held !== null).toBe(true);
+  await expect(page.getByRole("status").filter({ hasText: "Saving…" })).toBeVisible();
+  const handles = await page.getByRole("button", { name: /^Drag / }).all();
+  expect(handles.length).toBeGreaterThan(0);
+  for (const h of handles) await expect(h).toBeDisabled();
+  for (const name of ["Move up", "Move down"]) {
+    const controls = await btn(page, name).all();
+    expect(controls.length).toBeGreaterThan(0);
+    for (const c of controls) await expect(c).toBeDisabled();
+  }
+  await (held as unknown as () => Promise<void>)();
+  await expect(page.getByText("Order saved")).toBeVisible();
+  expect(await titlesOf(page, PROJ)).toEqual(["Gamma", "Alpha", "Beta"]);
+  await context.close();
+});
+
+test("E2E-23: public pages carry no drag code and no drag library is installed", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedProjects(base);
+
+  const addresses = async (page: Page): Promise<string[]> =>
+    page.evaluate(() => {
+      const out: string[] = [];
+      document.querySelectorAll("script[src]").forEach((el) => out.push((el as HTMLScriptElement).src));
+      document.querySelectorAll('link[rel="stylesheet"][href]').forEach((el) => out.push((el as HTMLLinkElement).href));
+      return out;
+    });
+  const sameOrigin = (urls: string[]): string[] => urls.filter((u) => u.startsWith(base));
+
+  const { context, page } = await ownerPage(browser);
+  await openSection(page, "Projects");
+  await expect(rowsOf(page, PROJ)).toHaveCount(3);
+  const panelSheets = sameOrigin(await addresses(page)).filter((u) => u.endsWith(".css") || u.includes(".css"));
+  let panelCss = "";
+  await withRequest(base, async (request) => {
+    for (const u of panelSheets) panelCss += await (await request.get(u)).text();
+  });
+  expect(panelCss).toContain("dragHandle");
+  await context.close();
+
+  const pub = await browser.newContext({ baseURL: base });
+  const front = await pub.newPage();
+  const seen = new Set<string>();
+  for (const url of ["/", "/blog/"]) {
+    await front.goto(url);
+    for (const u of sameOrigin(await addresses(front))) seen.add(u);
+  }
+  await withRequest(base, async (request) => {
+    for (const u of seen) {
+      const body = await (await request.get(u)).text();
+      expect(body, u).not.toContain("dragHandle");
+      expect(body, u).not.toContain("Drag to reorder");
+      expect(body, u).not.toContain("The entry could not be moved.");
+    }
+  });
+  await pub.close();
+
+  const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8")) as {
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+  };
+  const names = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
+  expect(names.filter((n) => /dnd|drag|sortable|reorder/i.test(n))).toEqual([]);
 });

@@ -151,8 +151,9 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         errors beside fields; the form pattern the later editors reuse
     └── ExperienceEditor (src/app/components/admin/ExperienceEditor.tsx), the "Experience" menu item: the
         fields for one entry, inside the shared ListEditor<T> (ListEditor.tsx: a table of entries ordered by
-        position, one column set per section via `columns`, an Actions cell with Edit, Move up/down, Delete and
-        an inline "Confirm delete"; at 768 px and up a fixed-layout table, below it each row is a card, styles in
+        position, one column set per section via `columns`, an Actions cell with a "Drag <entry>" handle (pointer drag,
+        mouse and touch, landing line shown while dragging), Edit, Move up/down, Delete and an inline "Confirm
+        delete"; every move saves through one optimistic path that restores the order on failure and returns focus; at 768 px and up a fixed-layout table, below it each row is a card, styles in
         entryList.module.css; Add button in a toolbar above the table; one write at a time) with shared form pieces in
         formParts.tsx. Projects, certifications and tech stack reuse ListEditor with their own fields.
     └── ProjectsEditor (src/app/components/admin/ProjectsEditor.tsx), the "Projects" menu item: ListEditor with

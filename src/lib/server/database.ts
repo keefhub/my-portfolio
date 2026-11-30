@@ -10,25 +10,26 @@ import {
   INSERT_IMAGE_SQL,
   LIST_IMAGES_SQL,
 } from "@/lib/server/imageSql";
+import { LIST_TABLES, listReadSql, listReorderSql, listSchemaStatements, type ListTable } from "@/lib/server/listSql";
 import {
-  LIST_TABLES,
-  listDeleteSql,
-  listInsertSql,
-  listReadSql,
-  listReorderSql,
-  listSchemaStatements,
-  listUpdateSql,
-  type ListTable,
-} from "@/lib/server/listSql";
+  HISTORY_LIMIT,
+  HISTORY_SCHEMA_STATEMENTS,
+  listDeleteVersionedSql,
+  listInsertVersionedSql,
+  listUpdateVersionedSql,
+  POST_DELETE_VERSIONED_SQL,
+  POST_INSERT_VERSIONED_SQL,
+  POST_UPDATE_VERSIONED_SQL,
+  READ_VERSIONS_SQL,
+  type HistoryKind,
+} from "@/lib/server/historySql";
+import { sameContent } from "@/lib/admin/saveState";
 import {
-  POST_DELETE_SQL,
-  POST_INSERT_SQL,
   POST_READ_ALL_SQL,
   POST_READ_ONE_PUBLISHED_SQL,
   POST_READ_ONE_SQL,
   POST_READ_PUBLISHED_SQL,
   POST_SCHEMA_STATEMENTS,
-  POST_UPDATE_SQL,
 } from "@/lib/server/postSql";
 import {
   listChangedSql,
@@ -42,6 +43,7 @@ import {
 import {
   readStandIn,
   readStandInImages,
+  readStandInHistory,
   readStandInList,
   readStandInValue,
   standInPath,
@@ -128,6 +130,9 @@ async function ensureSchema(setting: string, sql: Client): Promise<void> {
         await runSchemaStatement(sql, statement);
       }
       for (const statement of PUBLISH_SCHEMA_STATEMENTS) {
+        await runSchemaStatement(sql, statement);
+      }
+      for (const statement of HISTORY_SCHEMA_STATEMENTS) {
         await runSchemaStatement(sql, statement);
       }
     })();
@@ -254,6 +259,64 @@ export async function deleteImageRecord(id: string): Promise<boolean> {
   });
 }
 
+export type StoredVersion = { id: string; savedAt: string; status: "draft" | "published" | null; data: unknown };
+
+type StandInVersion = { id: string; savedAt: string; status?: "draft" | "published"; data: unknown };
+
+function asStandInVersion(value: unknown): StandInVersion | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const item = value as Record<string, unknown>;
+  if (typeof item.id !== "string" || typeof item.savedAt !== "string" || !("data" in item)) return null;
+  const version: StandInVersion = { id: item.id, savedAt: item.savedAt, data: item.data };
+  if (item.status === "draft" || item.status === "published") version.status = item.status;
+  return version;
+}
+
+// The versions to store after a write, or null when the content is unchanged. `before` is the element as stored
+// just before the write; it is compared only when the item has no version yet.
+function versionsAfter(
+  stored: unknown[],
+  data: unknown,
+  status: "draft" | "published" | undefined,
+  before: { data: unknown; status?: "draft" | "published" } | null,
+): unknown[] | null {
+  const latest = stored.length > 0 ? asStandInVersion(stored[stored.length - 1]) : null;
+  const baseline = latest !== null ? { data: latest.data, status: latest.status } : before;
+  if (baseline !== null && sameContent(baseline.data, data) && baseline.status === status) return null;
+  let top = 0;
+  for (const element of stored) {
+    const id = Number.parseInt(asStandInVersion(element)?.id ?? "", 10);
+    if (Number.isFinite(id) && id > top) top = id;
+  }
+  const added: StandInVersion = { id: String(top + 1), savedAt: new Date().toISOString(), data };
+  if (status !== undefined) added.status = status;
+  return [...stored, added].slice(-HISTORY_LIMIT);
+}
+
+export async function readVersions(kind: HistoryKind, itemId: string): Promise<StoredVersion[]> {
+  return run("read", async (setting, path) => {
+    if (path !== null) {
+      const versions: StoredVersion[] = [];
+      for (const element of await readStandInHistory(path, kind, itemId)) {
+        const version = asStandInVersion(element);
+        if (version === null) continue;
+        versions.push({ id: version.id, savedAt: version.savedAt, status: version.status ?? null, data: version.data });
+      }
+      return versions.reverse();
+    }
+    const rows = await clientFor(setting).unsafe(READ_VERSIONS_SQL, [kind, itemId]);
+    return rows.map((row) => {
+      const item = row as unknown as { id: string; saved_at: string | number | Date; status: string | null; data: unknown };
+      return {
+        id: item.id,
+        savedAt: new Date(item.saved_at).toISOString(),
+        status: item.status === "draft" || item.status === "published" ? item.status : null,
+        data: item.data,
+      };
+    });
+  });
+}
+
 export type StoredListRecord = { id: string; position: number; data: unknown };
 
 function asStoredListRecord(value: unknown): StoredListRecord | null {
@@ -295,15 +358,16 @@ export async function insertListRecord(table: ListTable, record: StoredListRecor
   await run("write", async (setting, path) => {
     if (path !== null) {
       const stored = await readStandInList(path, table);
+      const versions = versionsAfter(await readStandInHistory(path, table, record.id), record.data, undefined, null);
       await writeStandInList(
         path,
         table,
         [...stored, { id: record.id, position: record.position, data: record.data }],
-        { stamp: [record.id] },
+        { stamp: [record.id], history: versions === null ? undefined : { id: record.id, versions } },
       );
       return;
     }
-    await clientFor(setting).unsafe(listInsertSql(table), [record.id, record.position, JSON.stringify(record.data)]);
+    await clientFor(setting).unsafe(listInsertVersionedSql(table), [record.id, record.position, JSON.stringify(record.data)]);
   });
 }
 
@@ -312,17 +376,23 @@ export async function updateListRecord(table: ListTable, id: string, data: unkno
     if (path !== null) {
       const stored = await readStandInList(path, table);
       let found = false;
+      let before: unknown = null;
       const next = stored.map((element) => {
         const record = asStoredListRecord(element);
         if (record === null || record.id !== id) return element;
         found = true;
+        before = record.data;
         return { ...(element as Record<string, unknown>), data };
       });
       if (!found) return false;
-      await writeStandInList(path, table, next, { stamp: [id] });
+      const versions = versionsAfter(await readStandInHistory(path, table, id), data, undefined, { data: before });
+      await writeStandInList(path, table, next, {
+        stamp: [id],
+        history: versions === null ? undefined : { id, versions },
+      });
       return true;
     }
-    const rows = await clientFor(setting).unsafe(listUpdateSql(table), [id, JSON.stringify(data)]);
+    const rows = await clientFor(setting).unsafe(listUpdateVersionedSql(table), [id, JSON.stringify(data)]);
     return rows.length > 0;
   });
 }
@@ -362,10 +432,10 @@ export async function deleteListRecord(table: ListTable, id: string): Promise<bo
       const stored = await readStandInList(path, table);
       const kept = stored.filter((element) => asStoredListRecord(element)?.id !== id);
       if (kept.length === stored.length) return false;
-      await writeStandInList(path, table, kept, { remove: [id] });
+      await writeStandInList(path, table, kept, { remove: [id], history: { id, versions: null } });
       return true;
     }
-    const rows = await clientFor(setting).unsafe(listDeleteSql(table), [id]);
+    const rows = await clientFor(setting).unsafe(listDeleteVersionedSql(table), [id]);
     return rows.length > 0;
   });
 }
@@ -444,16 +514,22 @@ export async function insertPostRecord(record: StoredPost): Promise<boolean> {
       return serialisePostWrite(async () => {
         const stored = await readStandInList(path, POSTS_KEY);
         if (stored.some((element) => asStandInPost(element)?.slug === record.slug)) return false;
+        const versions = versionsAfter(
+          await readStandInHistory(path, POSTS_KEY, record.slug),
+          record.data,
+          statusOf(record),
+          null,
+        );
         await writeStandInList(
           path,
           POSTS_KEY,
           [...stored, { slug: record.slug, status: statusOf(record), data: record.data }],
-          { stamp: [record.slug] },
+          { stamp: [record.slug], history: versions === null ? undefined : { id: record.slug, versions } },
         );
         return true;
       });
     }
-    const rows = await clientFor(setting).unsafe(POST_INSERT_SQL, [
+    const rows = await clientFor(setting).unsafe(POST_INSERT_VERSIONED_SQL, [
       record.slug,
       statusOf(record),
       JSON.stringify(record.data),
@@ -468,18 +544,29 @@ export async function updatePostRecord(record: StoredPost): Promise<boolean> {
       return serialisePostWrite(async () => {
         const stored = await readStandInList(path, POSTS_KEY);
         let found = false;
+        let before: { data: unknown; status: "draft" | "published" } | null = null;
         const next = stored.map((element) => {
           const post = asStandInPost(element);
           if (post === null || post.slug !== record.slug) return element;
           found = true;
+          before = { data: post.data, status: post.status };
           return { ...(element as Record<string, unknown>), status: statusOf(record), data: record.data };
         });
         if (!found) return false;
-        await writeStandInList(path, POSTS_KEY, next, { stamp: [record.slug] });
+        const versions = versionsAfter(
+          await readStandInHistory(path, POSTS_KEY, record.slug),
+          record.data,
+          statusOf(record),
+          before,
+        );
+        await writeStandInList(path, POSTS_KEY, next, {
+          stamp: [record.slug],
+          history: versions === null ? undefined : { id: record.slug, versions },
+        });
         return true;
       });
     }
-    const rows = await clientFor(setting).unsafe(POST_UPDATE_SQL, [
+    const rows = await clientFor(setting).unsafe(POST_UPDATE_VERSIONED_SQL, [
       record.slug,
       statusOf(record),
       JSON.stringify(record.data),
@@ -495,11 +582,11 @@ export async function deletePostRecord(slug: string): Promise<boolean> {
         const stored = await readStandInList(path, POSTS_KEY);
         const kept = stored.filter((element) => asStandInPost(element)?.slug !== slug);
         if (kept.length === stored.length) return false;
-        await writeStandInList(path, POSTS_KEY, kept, { remove: [slug] });
+        await writeStandInList(path, POSTS_KEY, kept, { remove: [slug], history: { id: slug, versions: null } });
         return true;
       });
     }
-    const rows = await clientFor(setting).unsafe(POST_DELETE_SQL, [slug]);
+    const rows = await clientFor(setting).unsafe(POST_DELETE_VERSIONED_SQL, [slug]);
     return rows.length > 0;
   });
 }

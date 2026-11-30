@@ -96,13 +96,26 @@ export async function readStandInList(filePath: string, key: string): Promise<un
   return Array.isArray(value) ? value : [];
 }
 
+function plainObject(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? { ...(value as Record<string, unknown>) }
+    : {};
+}
+
+export async function readStandInHistory(filePath: string, key: string, id: string): Promise<unknown[]> {
+  const file = await readFileObject(filePath);
+  if (file === null) return [];
+  const versions = plainObject(plainObject(file.entryHistory)[key])[id];
+  return Array.isArray(versions) ? versions : [];
+}
+
 // `edits` keeps the edit-time map (`updatedAt[key][id]`) in step with the list in the same file write:
 // `stamp` ids get the current time, `remove` ids lose their entry.
 export async function writeStandInList(
   filePath: string,
   key: string,
   list: unknown[],
-  edits?: { stamp?: string[]; remove?: string[] },
+  edits?: { stamp?: string[]; remove?: string[]; history?: { id: string; versions: unknown[] | null } },
 ): Promise<void> {
   const existing = await readFileObject(filePath);
   const next: Record<string, unknown> = { ...(existing ?? {}), [key]: list };
@@ -116,6 +129,15 @@ export async function writeStandInList(
     for (const id of edits.stamp ?? []) entries[id] = now;
     for (const id of edits.remove ?? []) delete entries[id];
     next.updatedAt = { ...map, [key]: entries };
+    if (edits.history !== undefined) {
+      const all = plainObject(existing?.entryHistory);
+      const table = plainObject(all[key]);
+      if (edits.history.versions === null) delete table[edits.history.id];
+      else table[edits.history.id] = edits.history.versions;
+      if (Object.keys(table).length === 0) delete all[key];
+      else all[key] = table;
+      next.entryHistory = all;
+    }
   }
   await writeFileObject(filePath, next);
 }

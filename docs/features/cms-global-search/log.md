@@ -91,3 +91,18 @@ Tier: high (test-passed-before-change)
 Review: risk reviewer PASS (review 1)
 Findings: None.
 =====================================================================
+=====================================================================
+Completion — cms-global-search
+Completed: 2026-11-30
+
+Built: a "Search entries" combobox in the owner top bar that matches entry titles across Experience, Projects, Certifications, Tech stack and Posts (trimmed, case-insensitive, first 8 in menu order, posts show their status), fed by the shell's existing list reads plus each screen's reports (no new request). Opening a result selects the section, opens that entry's editor and focuses its heading; a missing entry says "That entry could not be found." Keyboard: arrows, Enter on a highlight, Escape, and a "/" shortcut ignored while typing or with the Menu sheet open. Below 768 px a Search button opens a full-row field. Owner-only; signed-out and not-allowed views mount and read nothing.
+Deviations from the spec: field capped at 17rem (Step: up to ~22rem) to keep the dropdown off the Overview heading; open-by-id runs in the load callback rather than a separate effect; E2E-26 is a static stand-in for the spec's compiler row; the spec file holds 36 tests (Verify said 35).
+[auto] decisions: 25 lines tagged [auto] in spec.md.
+Feature review: PASS
+Findings: edge-case | note | logged | at 768 px+ "/" also sets the phone field open; narrowing the window then shows it open (cosmetic)
+Findings: vacuous-test | note | logged | "/" ignore conditions beyond an input (textarea, select, contenteditable, Menu sheet) are untested; code read and correct
+Findings: edge-case | note | logged | a section-change read ending after an editor's report overwrites it (accepted by Decision 24)
+Final verification: npm run build ok; e2e/cms-global-search.spec.ts 36 passed, 0 failed, 0 skipped. Earlier specs: 349 passed across 12 files (serial, one retry); 73 shell/list tests in Step 3.
+Manual checks pending: None.
+Follow-ups: tests for the remaining "/" ignore conditions, if wanted.
+=====================================================================

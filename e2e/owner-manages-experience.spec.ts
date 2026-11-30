@@ -1331,6 +1331,7 @@ test("E2E-18: a blank required field is refused next to the field with nothing s
     await expect(statusWith(page, ENTRY_SAVED)).toHaveCount(0);
     expect(dbExperience(), label).toEqual([row(ACME_ID, 0, ACME)]);
     await button(screen, "Cancel").click();
+    await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Add entry" })).toHaveCount(0);
   }
 
@@ -1435,6 +1436,7 @@ test("E2E-20: a failed save, move or delete shows one fixed message, keeps the f
   for (const leak of LEAKS) expect(failedText, "save leaks " + leak).not.toContain(leak);
 
   await button(screen, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
   await expect(labelsOf(page)).toHaveText(["Software Engineer", "Analyst"]);
 
   await button(itemsOf(page).first(), "Move down").click();
@@ -1488,6 +1490,7 @@ test("E2E-21: an entry deleted in another tab is not brought back and the stale 
   await button(screen2, "Save").click();
   await expect(screen2.getByRole("alert")).toHaveText(SAVE_FAILED);
   await button(screen2, "Cancel").click();
+  await second.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
 
   await button(itemStarting(second, "Analyst"), "Move up").click();
   await expect(screen2.getByRole("alert")).toHaveText(MOVE_FAILED);
@@ -1623,6 +1626,7 @@ test("E2E-24: nothing typed in an unsaved form is kept after Cancel or a reload"
   await button(screen, "Add entry").click();
   await fill(page, { title: "Draft" });
   await button(screen, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Add entry" })).toHaveCount(0);
   await expect(labelsOf(page)).toHaveText(["Software Engineer"]);
   expect(dbExperience()).toEqual([row(ACME_ID, 0, ACME)]);
@@ -1803,6 +1807,7 @@ test("E2E-26: the Experience screen fits a phone, follows the theme tokens and w
     expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--accent-rose"));
     await fits("form");
     await button(screen, "Cancel").click();
+    await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
 
     const first = itemsOf(page).first();
     await button(first, "Delete").focus();

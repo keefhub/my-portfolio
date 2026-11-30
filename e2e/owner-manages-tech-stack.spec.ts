@@ -1607,6 +1607,7 @@ test("E2E-14: the picker and the path field keep each other in step, the saved i
   expect(writes3.count()).toBe(0);
   expect(dbTech()).toHaveLength(2);
   await button(screen, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
   await expect(addHeading(page)).toHaveCount(0);
   await expect(listOf(page)).toBeVisible();
   await context.close();
@@ -1743,6 +1744,7 @@ test("E2E-16: the owner moves categories and items up and down, a category move 
   await button(itemGroup(page, 1), "Move down").click();
   await expect(nameBox(page, 1)).toHaveValue("Docker");
   await button(screen, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
   await expect(editHeading(page)).toHaveCount(0);
   const cloudLines = ["Vercel: path /icons/vercel.png", "Docker: path /icons/docker.png"];
   await expect(paragraphsOf(itemStarting(page, "Cloud"))).toHaveText(cloudLines);
@@ -1991,6 +1993,7 @@ test("E2E-20: a bad category name, item name or icon is refused next to the fiel
     await expect(statusWith(page, ENTRY_SAVED)).toHaveCount(0);
     expect(dbTech(), c.label).toEqual([row(FRONT_ID, 0, FRONTEND)]);
     await button(screen, "Cancel").click();
+    await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
     await expect(addHeading(page)).toHaveCount(0);
   }
   await context.close();
@@ -2122,6 +2125,7 @@ test("E2E-23: a failed save, move, delete or item removal shows one fixed messag
   for (const leak of LEAKS) expect(failedText, "save leaks " + leak).not.toContain(leak);
 
   await button(screen, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
   await expect(labelsOf(page)).toHaveText(["Frontend", "Backend"]);
 
   await button(screen, "Add category").click();
@@ -2134,6 +2138,7 @@ test("E2E-23: a failed save, move, delete or item removal shows one fixed messag
   await expect(nameBox(page, 1)).toHaveValue("Go");
   await expect(pathBox(page, 1)).toHaveValue("/icons/go.png");
   await button(screen, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
 
   await button(itemsOf(page).first(), "Move down").click();
   await expect(screen.getByRole("alert")).toHaveText(MOVE_FAILED);
@@ -2154,6 +2159,7 @@ test("E2E-23: a failed save, move, delete or item removal shows one fixed messag
   await expect(editHeading(page)).toBeVisible();
   expect(dbTech()).toEqual(seed);
   await button(screen, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
   await expect(editHeading(page)).toHaveCount(0);
 
   dbFix();
@@ -2205,6 +2211,7 @@ test("E2E-24: a category deleted in another tab is not brought back and the stal
   await button(screen2, "Save").click();
   await expect(screen2.getByRole("alert")).toHaveText(SAVE_FAILED);
   await button(screen2, "Cancel").click();
+  await second.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
 
   await button(itemStarting(second, "Backend"), "Move up").click();
   await expect(screen2.getByRole("alert")).toHaveText(MOVE_FAILED);
@@ -2363,6 +2370,7 @@ test("E2E-27: nothing typed in an unsaved form is kept after Cancel or a reload"
   await button(screen, "Add category").click();
   await categoryBox(page).fill("Draft");
   await button(screen, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
   await expect(addHeading(page)).toHaveCount(0);
   await expect(labelsOf(page)).toHaveText(["Frontend"]);
   expect(dbTech()).toEqual([row(FRONT_ID, 0, FRONTEND)]);
@@ -2583,6 +2591,7 @@ test("E2E-29: the Tech stack screen fits a phone, follows the theme tokens and w
     expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--accent-rose"));
     await fits("form with an error");
     await button(screen, "Cancel").click();
+    await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
     await expect(editHeading(page)).toHaveCount(0);
 
     await button(itemsOf(page).first(), "Edit").focus();

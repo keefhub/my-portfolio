@@ -404,6 +404,7 @@ test("E2E-04: Preview and Back to form keep every field, and Cancel after previe
   await expect(previewOf(page).getByRole("heading", { name: "Round trip", level: 2 })).toHaveCount(0);
   await button(page, "Back to form").click();
   await button(page, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
 
   await expect(page.getByText(NO_POSTS)).toBeVisible();
   expect(dbPosts()).toEqual([]);
@@ -511,6 +512,7 @@ test("E2E-07: an existing post previews only while the form is open, and Cancel 
   await expect(page.getByText("First draft")).toHaveCount(0);
   await button(page, "Back to form").click();
   await button(page, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
 
   // (d)
   await expect(postItems(page).filter({ hasText: "Why I moved to static export" })).toBeVisible();
@@ -735,8 +737,8 @@ test("E2E-12: reloading while previewing returns to the panel and loses the unsa
   const { context, page } = await ownerPage(browser, baseURL as string);
   const dialogs: string[] = [];
   page.on("dialog", (dialog) => {
-    dialogs.push(dialog.message());
-    void dialog.dismiss();
+    dialogs.push(dialog.type());
+    void dialog.accept();
   });
   await openBlog(page);
   await button(page, "New post").click();
@@ -752,7 +754,7 @@ test("E2E-12: reloading while previewing returns to the panel and loses the unsa
   await expect(button(page, "Back to form")).toHaveCount(0);
   await expect(field(page, "Title")).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText("Unsaved");
-  expect(dialogs).toEqual([]);
+  expect(dialogs).toEqual(["beforeunload"]);
 
   await openBlog(page);
   await expect(page.getByText(NO_POSTS)).toBeVisible();

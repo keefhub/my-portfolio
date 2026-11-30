@@ -1302,6 +1302,7 @@ test("E2E-18: a blank title or a link without a scheme is refused next to the fi
     await expect(statusWith(page, ENTRY_SAVED)).toHaveCount(0);
     expect(dbProjects(), c.label).toEqual([row(ALPHA_ID, 0, ALPHA)]);
     await button(screen, "Cancel").click();
+    await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
     await expect(addHeading(page)).toHaveCount(0);
   }
   await context.close();
@@ -1434,6 +1435,7 @@ test("E2E-21: a failed save, move or delete shows one fixed message, keeps the f
   for (const leak of LEAKS) expect(failedText, "save leaks " + leak).not.toContain(leak);
 
   await button(screen, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
   await expect(labelsOf(page)).toHaveText(["Alpha", "Beta"]);
 
   await button(screen, "Add entry").click();
@@ -1443,6 +1445,7 @@ test("E2E-21: a failed save, move or delete shows one fixed message, keeps the f
   await expect(addHeading(page)).toBeVisible();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Gamma");
   await button(screen, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
 
   await button(itemsOf(page).first(), "Move down").click();
   await expect(screen.getByRole("alert")).toHaveText(MOVE_FAILED);
@@ -1495,6 +1498,7 @@ test("E2E-22: a project deleted in another tab is not brought back and the stale
   await button(screen2, "Save").click();
   await expect(screen2.getByRole("alert")).toHaveText(SAVE_FAILED);
   await button(screen2, "Cancel").click();
+  await second.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
 
   await button(itemStarting(second, "Beta"), "Move up").click();
   await expect(screen2.getByRole("alert")).toHaveText(MOVE_FAILED);
@@ -1628,6 +1632,7 @@ test("E2E-25: nothing typed in an unsaved form is kept after Cancel or a reload"
   await button(screen, "Add entry").click();
   await fill(page, { title: "Draft" });
   await button(screen, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
   await expect(addHeading(page)).toHaveCount(0);
   await expect(labelsOf(page)).toHaveText(["Alpha"]);
   expect(dbProjects()).toEqual([row(ALPHA_ID, 0, ALPHA)]);
@@ -1814,6 +1819,7 @@ test("E2E-27: the Projects screen fits a phone, follows the theme tokens and wor
     expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--accent-rose"));
     await fits("form with an error");
     await button(screen, "Cancel").click();
+    await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
     await expect(editHeading(page)).toHaveCount(0);
 
     const first = itemsOf(page).first();

@@ -1682,6 +1682,7 @@ test("E2E-20: a bad name, badge or link is refused next to the field with nothin
     await expect(statusWith(page, ENTRY_SAVED)).toHaveCount(0);
     expect(dbCerts(), c.label).toEqual([row(SCRUM_ID, 0, SCRUM)]);
     await button(screen, "Cancel").click();
+    await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
     await expect(addHeading(page)).toHaveCount(0);
   }
   await context.close();
@@ -1809,6 +1810,7 @@ test("E2E-23: a failed save, move or delete shows one fixed message, keeps the f
   for (const leak of LEAKS) expect(failedText, "save leaks " + leak).not.toContain(leak);
 
   await button(screen, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
   await expect(labelsOf(page)).toHaveText(["Professional Scrum Developer", "Google IT Automation with Python"]);
 
   await button(screen, "Add certification").click();
@@ -1820,6 +1822,7 @@ test("E2E-23: a failed save, move or delete shows one fixed message, keeps the f
   await expect(pathBox(page)).toHaveValue("/certs/g.png");
   await expect(linkBox(page)).toHaveValue("https://example.com/g");
   await button(screen, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
 
   await button(itemsOf(page).first(), "Move down").click();
   await expect(screen.getByRole("alert")).toHaveText(MOVE_FAILED);
@@ -1874,6 +1877,7 @@ test("E2E-24: a certification deleted in another tab is not brought back and the
   await button(screen2, "Save").click();
   await expect(screen2.getByRole("alert")).toHaveText(SAVE_FAILED);
   await button(screen2, "Cancel").click();
+  await second.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
 
   await button(itemStarting(second, "Google IT Automation with Python"), "Move up").click();
   await expect(screen2.getByRole("alert")).toHaveText(MOVE_FAILED);
@@ -2021,6 +2025,7 @@ test("E2E-27: nothing typed in an unsaved form is kept after Cancel or a reload"
   await button(screen, "Add certification").click();
   await fillCert(page, { name: "Draft" });
   await button(screen, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
   await expect(addHeading(page)).toHaveCount(0);
   await expect(labelsOf(page)).toHaveText(["Professional Scrum Developer"]);
   expect(dbCerts()).toEqual([row(SCRUM_ID, 0, SCRUM)]);
@@ -2220,6 +2225,7 @@ test("E2E-29: the Certifications screen fits a phone, follows the theme tokens a
     expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--accent-rose"));
     await fits("form with an error");
     await button(screen, "Cancel").click();
+    await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
     await expect(editHeading(page)).toHaveCount(0);
 
     const first = itemsOf(page).first();

@@ -1443,6 +1443,7 @@ test("E2E-17: a taken slug is refused next to the form, the form stays and nothi
   expect(dbPosts()).toEqual([MOVING]);
 
   await button(screen, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
   await expect(addHeading(page)).toHaveCount(0);
   await expect(itemsOf(page)).toHaveCount(1);
   await expect(labelsOf(page)).toHaveText(["Notes on moving to Vercel"]);
@@ -1488,6 +1489,7 @@ test("E2E-18: a bad title, excerpt, date, slug or body is refused next to the fi
     await expect(statusWith(page, ENTRY_SAVED)).toHaveCount(0);
     expect(dbPosts(), c.label).toEqual([]);
     await button(screen, "Cancel").click();
+    await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
     await expect(addHeading(page)).toHaveCount(0);
     await expect(screen.getByText(NO_POSTS), c.label).toBeVisible();
   }
@@ -1669,6 +1671,7 @@ test("E2E-23: a failed save or delete shows one fixed message, keeps the form an
   await expect(statusWith(page, ENTRY_SAVED)).toHaveCount(0);
 
   await button(screen, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
   await expect(addHeading(page)).toHaveCount(0);
   await button(itemsOf(page).first(), "Delete").click();
   await button(confirmGroup(page), "Confirm delete").click();
@@ -1759,6 +1762,7 @@ test("E2E-25: a save or delete after sign-in ended or with no network shows the 
     await expect(field(page, "Title"), cause).toHaveValue("Typed while away");
 
     await button(screen, "Cancel").click();
+    await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
     await expect(editHeading(page), cause).toHaveCount(0);
     await button(itemsOf(page).first(), "Delete").click();
     await button(confirmGroup(page), "Confirm delete").click();
@@ -1910,8 +1914,8 @@ test("E2E-29: nothing typed in an unsaved form is kept after Cancel or a reload,
   const { context, page } = await ownerPage(browser, baseURL as string);
   const dialogs: string[] = [];
   page.on("dialog", (dialog) => {
-    dialogs.push(dialog.message());
-    void dialog.dismiss();
+    dialogs.push(dialog.type());
+    void dialog.accept();
   });
   await openBlog(page);
   const screen = screenOf(page);
@@ -1920,6 +1924,7 @@ test("E2E-29: nothing typed in an unsaved form is kept after Cancel or a reload,
   await expect(addHeading(page)).toBeVisible();
   await fillPost(page, { title: "Draft" });
   await button(screen, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
   await expect(addHeading(page)).toHaveCount(0);
   await expect(screen.getByText(NO_POSTS)).toBeVisible();
   expect(dbPosts()).toEqual([]);
@@ -1935,7 +1940,7 @@ test("E2E-29: nothing typed in an unsaved form is kept after Cancel or a reload,
   const text = await page.locator("body").innerText();
   expect(text).not.toContain("Draft again");
   expect(dbPosts()).toEqual([]);
-  expect(dialogs).toEqual([]);
+  expect(dialogs).toEqual(["beforeunload"]);
 
   await button(screen, "New post").click();
   await expect(addHeading(page)).toBeVisible();
@@ -2065,6 +2070,7 @@ test("E2E-30: the Blog posts screen fits a phone, follows the theme tokens and w
     expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--accent-rose"));
     await fits("form with an error");
     await button(screen, "Cancel").click();
+    await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
     await expect(editHeading(page)).toHaveCount(0);
 
     // (5) The keyboard.

@@ -16,7 +16,9 @@ export type CountsState = { phase: "loading" } | { phase: "ready"; counts: Secti
 
 const IDS = Object.keys(COUNT_URLS) as CountedId[];
 
-async function loadOne(url: string): Promise<number | null> {
+export type RawLists = Record<CountedId, unknown[] | null>;
+
+async function loadOne(url: string): Promise<unknown[] | null> {
   try {
     const response = await fetch(url, {
       cache: "no-store",
@@ -26,19 +28,32 @@ async function loadOne(url: string): Promise<number | null> {
     const body: unknown = await response.json();
     if (typeof body !== "object" || body === null) return null;
     const entries = (body as { entries?: unknown }).entries;
-    return Array.isArray(entries) ? entries.length : null;
+    return Array.isArray(entries) ? entries : null;
   } catch {
     return null;
   }
 }
 
-export async function loadCounts(): Promise<SectionCounts> {
+export async function loadLists(): Promise<RawLists> {
   const values = await Promise.all(IDS.map((id) => loadOne(COUNT_URLS[id])));
-  const counts = {} as SectionCounts;
+  const lists = {} as RawLists;
   IDS.forEach((id, index) => {
-    counts[id] = values[index];
+    lists[id] = values[index];
+  });
+  return lists;
+}
+
+export function countsOf(lists: RawLists): SectionCounts {
+  const counts = {} as SectionCounts;
+  IDS.forEach((id) => {
+    const list = lists[id];
+    counts[id] = list === null ? null : list.length;
   });
   return counts;
+}
+
+export async function loadCounts(): Promise<SectionCounts> {
+  return countsOf(await loadLists());
 }
 
 export function anyUnavailable(state: CountsState): boolean {

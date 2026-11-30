@@ -53,3 +53,20 @@ Review: none (low tier)
 Findings: regression | fixed | 95b2e8e | Task 2's src/lib/server/publishStatus.ts named @/lib/admin/sections, which cms-panel-shell E2E-24 forbids outside the admin folders; CountedId now derived from itemsFromRaw (type only)
 Expected: owner-google-sign-in and hosting-and-backend-migration-acceptance fail on the T_OWNER whole-panel text until Step 5 (spec Decision 13)
 =====================================================================
+=====================================================================
+Task 4 — The Overview list and the refresh after every write
+Completed: 2026-11-30      Commit: 5115d0b
+
+Summary: Overview lists "<Section>: <title>" (or "Profile") under "Not live" only when at least one change waits; an item opens through pickResult (leave guard shared with search). listClient send() announces after each successful write; ProfileEditor announces after each PUT whose reply holds a profile object (autosave and Save). E2E-23..29 pass; cms-panel-shell, cms-entry-lists, cms-autosave 70 pass.
+Decisions: Overview became a client component (uses usePublishStatus); the Not-live item builds a SearchItem (empty sectionLabel, status null) for pickResult; new CSS classes use tokens, 44 px min height, overflow-wrap: anywhere.
+Deviations: None.
+Files changed: src/app/components/admin/Overview.tsx, AdminPanel.tsx, ProfileEditor.tsx, panel.module.css, src/lib/admin/listClient.ts (modified), e2e/cms-publish-tracking.spec.ts (modified)
+E2E tests written: E2E-23..E2E-29.      Passed before the change: none
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS
+Tier: low
+Review: none (low tier)
+=====================================================================

@@ -614,3 +614,190 @@ test("E2E-26: ListEditor declares one entry-opening prop and every editor passes
     expect(/openEntryId=\{\s*props\.openEntryId\s*\}/.test(source), editor + " forwards its openEntryId").toBe(true);
   }
 });
+
+async function seedQuarry(base: string): Promise<void> {
+  await seedProject(base, "Quarry A", "x", [], 0);
+  await seedProject(base, "Quarry B", "x", [], 1);
+}
+
+test("E2E-16: typing, arrow keys and Escape make no request to the admin API", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedMain(base);
+  await seedPost(base, "Quarry A", "quarry-a", "2026-03-08", false);
+  await seedPost(base, "Quarry B", "quarry-b", "2026-03-07", false);
+  const { context, page } = await ownerPage(browser);
+  const urls: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/admin/")) urls.push(path);
+  });
+  await searchField(page).fill("last good");
+  await searchField(page).press("ArrowDown");
+  await searchField(page).fill("quarry");
+  await expect(options(page)).toHaveCount(2);
+  await searchField(page).press("ArrowDown");
+  await searchField(page).press("ArrowUp");
+  await searchField(page).press("Escape");
+  expect(urls).toHaveLength(0);
+  await context.close();
+});
+
+test("E2E-27: the slash key focuses the search field, also when a button has focus", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedMain(base);
+  await seedProject(base, "Quarry A", "x", [], 0);
+  const { context, page } = await ownerPage(browser);
+  await page.keyboard.press("/");
+  await expect(searchField(page)).toBeFocused();
+  await btn(menuOf(page), "Projects").click();
+  await expect(btn(menuOf(page), "Projects")).toBeFocused();
+  await page.keyboard.press("/");
+  await expect(searchField(page)).toBeFocused();
+  await context.close();
+});
+
+test("E2E-28: the slash key is typed normally inside an editor field", async ({ browser }) => {
+  const { context, page } = await ownerPage(browser);
+  await btn(menuOf(page), "Projects").click();
+  await btn(page, "Add entry").click();
+  await textbox(page, "Title").click();
+  await page.keyboard.press("a");
+  await page.keyboard.press("/");
+  await page.keyboard.press("b");
+  await expect(textbox(page, "Title")).toHaveValue("a/b");
+  await expect(searchField(page)).not.toBeFocused();
+  await context.close();
+});
+
+test("E2E-29: the arrow keys move the highlight and Enter opens the highlighted result", async ({ browser }) => {
+  await seedQuarry(baseUrlOf());
+  const { context, page } = await ownerPage(browser);
+  await page.keyboard.press("/");
+  await page.keyboard.type("quarry");
+  await expect(options(page)).toHaveCount(2);
+  const first = options(page).nth(0);
+  const second = options(page).nth(1);
+  const field = searchField(page);
+  await page.keyboard.press("ArrowDown");
+  await expect(first).toHaveAttribute("aria-selected", "true");
+  await expect(second).toHaveAttribute("aria-selected", "false");
+  const firstId = await first.getAttribute("id");
+  expect(firstId).toBeTruthy();
+  await expect(field).toHaveAttribute("aria-activedescendant", firstId ?? "");
+  await page.keyboard.press("ArrowDown");
+  await expect(second).toHaveAttribute("aria-selected", "true");
+  await expect(first).toHaveAttribute("aria-selected", "false");
+  await page.keyboard.press("ArrowDown");
+  await expect(second).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowUp");
+  await expect(first).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(second).toHaveAttribute("aria-selected", "true");
+  await expect(first).toHaveAttribute("aria-selected", "false");
+  await page.keyboard.press("Enter");
+  await expect(editHeading(page)).toBeVisible();
+  await expect(textbox(page, "Title")).toHaveValue("Quarry B");
+  await context.close();
+});
+
+test("E2E-30: Enter with nothing highlighted opens nothing, and ArrowUp from the first result clears the highlight", async ({ browser }) => {
+  await seedQuarry(baseUrlOf());
+  const { context, page } = await ownerPage(browser);
+  await page.keyboard.press("/");
+  await page.keyboard.type("quarry");
+  await expect(options(page)).toHaveCount(2);
+  await page.keyboard.press("Enter");
+  await expect(editHeading(page)).toHaveCount(0);
+  await expect(listbox(page)).toBeVisible();
+  await expect(options(page)).toHaveCount(2);
+  await expect(overviewHeading(page)).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await expect(options(page).nth(0)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowUp");
+  await expect(options(page).nth(0)).not.toHaveAttribute("aria-selected", "true");
+  await expect(options(page).nth(1)).not.toHaveAttribute("aria-selected", "true");
+  await expect(searchField(page)).not.toHaveAttribute("aria-activedescendant", /.+/);
+  await context.close();
+});
+
+test("E2E-31: a result chosen with the keyboard opens, and Escape empties the field and keeps focus there", async ({ browser }) => {
+  await seedMain(baseUrlOf());
+  const { context, page } = await ownerPage(browser);
+  await page.keyboard.press("/");
+  await page.keyboard.type("last good");
+  await expect(options(page)).toHaveCount(1);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(editHeading(page)).toBeVisible();
+  await expect(textbox(page, "Title")).toHaveValue("Keeping the last good copy");
+  await btn(menuOf(page), "Overview").click();
+  await expect(overviewHeading(page)).toBeVisible();
+  await page.keyboard.press("/");
+  await page.keyboard.type("last good");
+  await expect(listbox(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(listbox(page)).toBeHidden();
+  await expect(searchField(page)).toHaveValue("");
+  await expect(searchField(page)).toBeFocused();
+  await context.close();
+});
+
+test("E2E-32: on a phone the Search button opens a full-width field and choosing a result closes it", async ({ browser }) => {
+  await seedMain(baseUrlOf());
+  const { context, page } = await ownerPage(browser, 375);
+  await expect(searchField(page)).toBeHidden();
+  await expect(btn(page, "Search")).toBeVisible();
+  await btn(page, "Search").click();
+  await expect(searchField(page)).toBeVisible();
+  await expect(searchField(page)).toBeFocused();
+  const box = await searchField(page).boundingBox();
+  expect(box).not.toBeNull();
+  expect(box?.width ?? 0).toBeGreaterThanOrEqual(295);
+  expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(375);
+  await page.keyboard.type("last good");
+  await options(page).filter({ hasText: "Keeping the last good copy" }).click();
+  await expect(editHeading(page)).toBeVisible();
+  await expect(textbox(page, "Title")).toHaveValue("Keeping the last good copy");
+  await expect(searchField(page)).toBeHidden();
+  await expect(btn(page, "Publish")).toBeVisible();
+  await expect(btn(page, "Menu")).toBeVisible();
+  const widths = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
+  expect(widths.scroll).toBeLessThanOrEqual(widths.client);
+  await context.close();
+});
+
+test("E2E-33: a very long title wraps inside the results on a phone", async ({ browser }) => {
+  await seedProject(baseUrlOf(), "W".repeat(120));
+  const { context, page } = await ownerPage(browser, 375);
+  await btn(page, "Search").click();
+  await page.keyboard.type("WWW");
+  await expect(options(page)).toHaveCount(1);
+  const box = await options(page).first().boundingBox();
+  expect(box).not.toBeNull();
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(375);
+  const own = await options(page).first().evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+  expect(own.scroll).toBeLessThanOrEqual(own.client);
+  const widths = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
+  expect(widths.scroll).toBeLessThanOrEqual(widths.client);
+  await context.close();
+});
+
+test("E2E-34: on a phone Escape closes the field and returns focus to the Search button, and slash reopens it", async ({ browser }) => {
+  await seedMain(baseUrlOf());
+  const { context, page } = await ownerPage(browser, 375);
+  await btn(page, "Search").click();
+  await page.keyboard.type("last");
+  await page.keyboard.press("Escape");
+  await expect(searchField(page)).toBeHidden();
+  await expect(btn(page, "Search")).toBeFocused();
+  await btn(page, "Search").click();
+  await expect(searchField(page)).toBeVisible();
+  await expect(searchField(page)).toHaveValue("");
+  await overviewHeading(page).click();
+  await page.keyboard.press("/");
+  await expect(searchField(page)).toBeVisible();
+  await expect(searchField(page)).toBeFocused();
+  await context.close();
+});

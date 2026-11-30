@@ -5,6 +5,10 @@
   min-width: 0;
 }
 
+.field {
+  position: relative;
+}
+
 .input {
   box-sizing: border-box;
   width: 100%;
@@ -85,4 +89,54 @@
 
 .alert {
   color: var(--accent-rose);
+}
+
+.openButton {
+  display: none;
+}
+
+@media (max-width: 767.98px) {
+  .wrap {
+    display: contents;
+  }
+
+  .openButton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    background: var(--surface-alt);
+    color: var(--foreground);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+  }
+
+  .field {
+    display: none;
+  }
+
+  .fieldOpen {
+    display: block;
+    position: relative;
+    order: 99;
+    flex: 1 1 100%;
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .input {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .results {
+    width: 100%;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+  }
 }

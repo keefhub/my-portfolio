@@ -109,3 +109,19 @@ Tier: low
 Review: none (low tier)
 Findings: carried-rule | note | logged | a guard test must never hold the skip/fixme/only markers literally (concatenate or use a regex)
 =====================================================================
+Completion — cms-autosave
+Completed: 2026-11-30
+
+Built: an edit to an existing entry, post, tech stack category or a stored profile saves itself 2 seconds after the owner stops typing (AUTOSAVE_DELAY_MS, useAutosave). The form stays open and editable; the indicator shows "Saved" when stored. A new entry or a profile never stored waits for its first Save. A refused autosave shows the field messages, a failed one the same sentence Save shows; neither retries until the next change. Save cancels the wait, waits for an autosave in flight and skips a write whose content it already stored. Drafts stay drafts; the public site changes only after Publish.
+Deviations from the spec: None. Tasks 4 and 5 needed no edit (earlier specs pass unchanged).
+[auto] decisions: 17 lines tagged [auto] in spec.md.
+Feature review: PASS
+Findings: edge-case | note | logged | Save's identical-content skip compares content only, not entry id/mode (not realistic with one open form)
+Findings: edge-case | note | logged | ProfileEditor loadRef lag can send one redundant identical PUT (nothing lost, no loop)
+Findings: vacuous-test | note | logged | E2E-10's first half would pass without cancel() in Save; its in-flight half catches it
+Findings: test-gap | note | logged | earlier "nothing kept after Cancel or reload" tests act inside the 2 s wait, so they pass trivially; the new spec covers after the wait
+Findings: edge-case | note | logged | Leave without saving during an autosave already sending does not stop it; that edit is stored (spec wording allows it)
+Final verification: npm run build ok; e2e/cms-autosave.spec.ts 21 passed, 0 failed, 0 skipped. Earlier specs: 233 (Task 4), 178 (Task 5), 185 of 185 with the two pre-existing exclusions (Task 6), all unchanged; cms-editor-save-state 26 pass.
+Manual checks pending: None.
+Follow-ups: compare entry id in Save's skip; hold the Save in E2E-10's first half to make it bite.
+=====================================================================

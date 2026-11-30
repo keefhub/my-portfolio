@@ -106,3 +106,18 @@ Tier: low
 Review: none (low tier)
 Findings: regression | fixed | 35e6b82 | hosting E2E-ACC-37 measured the first button in the Admin section; since cms-global-search that is the search open button, display:none on a wide screen (transparent). The helper now picks the first rendered button; assertion, title and expect count unchanged. Introduced by an earlier slice (present at dfa65b5), not this one.
 =====================================================================
+Completion — cms-editor-save-state
+Completed: 2026-11-30
+
+Built: a save state for the Profile and list editors ("Unsaved changes" / "Saved", a polite live region) compared against a baseline, so putting a change back shows "Saved" and a failed or refused Save keeps "Unsaved changes". Every way out of a dirty editor (side menu, bottom bar, Menu sheet, Overview cards, search result, Cancel, Sign out) goes through one leave guard: an in-app "Leave without saving?" dialog with Stay / Leave without saving, and the browser prompt on reload or closing the tab. The section already open is a no-op. Nothing is stored and no request is made.
+Deviations from the spec: blog-posts E2E-29 and previews E2E-12 record dialog.type() instead of dialog.message() (Playwright gives a beforeunload dialog an empty message), the same form as profile E2E-25.
+[auto] decisions: 18 lines tagged [auto] in spec.md.
+[human: intent §5] decisions: profile E2E-25, blog-posts E2E-29 and previews E2E-12 asserted "no dialog" on a dirty reload; they now accept the prompt and expect ["beforeunload"]; titles unchanged; listed in spec Section 7 for the owner's audit.
+Feature review: PASS
+Findings: audit | note | logged | three earlier test titles still say "with no dialog" while expecting the prompt — owner to audit (spec §7)
+Findings: spec-defect | note | logged | E2E-25 greps LeaveGuard.tsx for the label literals; a comment would satisfy it
+Findings: regression | fixed | 35e6b82 | hosting E2E-ACC-37 measured the hidden search button (from cms-global-search); now picks the first visible button
+Final verification: npm run build ok; e2e/cms-editor-save-state.spec.ts 26 passed, 0 failed, 0 skipped. Earlier specs: 207 (Task 4) and 178 (Task 5) passed serially with one retry; Task 6's nine files 184 of 185, the one failure fixed in 35e6b82 (36 of 36 after).
+Manual checks pending: E2E-20 screen-reader announcement of the leave dialog (never run).
+Follow-ups: rename the three "with no dialog" titles in a later change, if wanted.
+=====================================================================

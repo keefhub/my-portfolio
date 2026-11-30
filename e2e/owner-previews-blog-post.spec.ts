@@ -138,7 +138,9 @@ async function openBlog(page: Page): Promise<void> {
   const heading = page.getByRole("heading", { name: "Blog posts", level: 2, exact: true });
   await expect(async () => {
     if (!(await heading.isVisible())) {
-      await button(menu(page), "Blog posts").click({ timeout: 5000 });
+      // Below 768 px the side menu is hidden, so the choice is made in the bottom bar.
+      const nav = (await menu(page).count()) > 0 ? menu(page) : page.getByRole("navigation", { name: "Main sections" });
+      await button(nav, "Posts").click({ timeout: 5000 });
     }
     await expect(heading).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 15000 });

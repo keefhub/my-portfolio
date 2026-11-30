@@ -320,7 +320,7 @@ const BODY_REQUIRED = "Enter the post body";
 const IMAGES_FAILED = "The uploaded images could not be loaded.";
 const SLUG_FIXED = "The slug cannot be changed after the first save.";
 const ASK_MOVING = 'Delete "Notes on moving to Vercel"? This cannot be undone.';
-const SECTION_NAMES = ["Profile", "Experience", "Projects", "Certifications", "Tech stack", "Blog posts", "Images"];
+const SECTION_NAMES = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images"];
 
 async function ownerPage(
   browser: Browser,
@@ -408,8 +408,13 @@ const optionTexts = async (select: Locator): Promise<string[]> =>
 
 // Click the menu button until the screen's heading is there (a click that lands before hydration is lost).
 async function chooseSection(page: Page, label: string): Promise<void> {
-  const choose = button(menu(page), label);
-  const heading = page.getByRole("heading", { name: label, level: 2, exact: true });
+  // Below 768 px the side menu is hidden, so the choice is made in the bottom bar.
+  const choose =
+    (await menu(page).count()) > 0
+      ? button(menu(page), label)
+      : button(page.getByRole("navigation", { name: "Main sections" }), label);
+  // The menu item "Posts" opens the screen headed "Blog posts".
+  const heading = page.getByRole("heading", { name: label === "Posts" ? "Blog posts" : label, level: 2, exact: true });
   await expect(async () => {
     await choose.click({ timeout: 5000 });
     await expect(heading).toBeVisible({ timeout: 2000 });
@@ -418,7 +423,7 @@ async function chooseSection(page: Page, label: string): Promise<void> {
 
 async function openBlog(page: Page): Promise<void> {
   await page.goto(PANEL);
-  await chooseSection(page, "Blog posts");
+  await chooseSection(page, "Posts");
 }
 
 type PostFields = {
@@ -1631,7 +1636,7 @@ test("E2E-22: an unreachable database shows one fixed load message, keeps the me
   dbFix();
   await button(menu(page), "Tech stack").click();
   await expect(page.getByRole("heading", { name: "Tech stack", level: 2, exact: true })).toBeVisible();
-  await button(menu(page), "Blog posts").click();
+  await button(menu(page), "Posts").click();
   await expect(itemsOf(page)).toHaveCount(2);
   await expect(labelsOf(page)).toHaveText(["Unfinished thoughts", "Notes on moving to Vercel"]);
   await context.close();
@@ -2096,7 +2101,7 @@ test("E2E-31: every menu item shows its own screen and none shows a not-availabl
   await page.goto(PANEL);
   for (const label of SECTION_NAMES) {
     await chooseSection(page, label);
-    await expect(page.getByRole("heading", { name: label, exact: true, level: 2 }), label).toBeVisible();
+    await expect(page.getByRole("heading", { name: label === "Posts" ? "Blog posts" : label, exact: true, level: 2 }), label).toBeVisible();
     await expect(page.getByRole("status").filter({ hasText: "editor is not available yet." }), label).toHaveCount(0);
     await expect(button(page, "Sign out"), label).toBeVisible();
     await expect(menu(page).getByRole("button"), label).toHaveText(SECTION_NAMES);
@@ -2173,9 +2178,9 @@ test("E2E-34: the earlier specs now skip Blog posts, expect its screen, and no s
   expect(gone.status).toBe(1);
 
   const signIn = read("e2e/owner-google-sign-in.spec.ts");
-  const loop = signIn.split("\n").filter((l) => l.includes('l !== "Blog posts"'));
+  const loop = signIn.split("\n").filter((l) => l.includes('l !== "Posts"'));
   expect(loop.length).toBeGreaterThan(0);
-  for (const label of ["Profile", "Images", "Experience", "Projects", "Certifications", "Tech stack", "Blog posts"]) {
+  for (const label of ["Overview", "Profile", "Images", "Experience", "Projects", "Certifications", "Tech stack", "Posts"]) {
     for (const line of loop) expect(line, "sign-in loop skips " + label).toContain('l !== "' + label + '"');
   }
   expect(signIn).toContain("{ name: label, exact: true, level: 2 }");

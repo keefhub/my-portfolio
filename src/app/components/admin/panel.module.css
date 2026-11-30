@@ -240,6 +240,10 @@
     overflow-wrap: anywhere;
   }
 
+  .main section[aria-label="Post preview"] {
+    overflow-wrap: normal;
+  }
+
   .cards {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -76,20 +76,20 @@ Dependency order, earliest first. Rows continue after row 29 of the `CLAUDE.md` 
 
 | # | Slug | Why here | Status |
 | --- | --- | --- | --- |
-| 30 | `cms-panel-shell` | Everything else sits inside the new shell; carries the first layout test update and the 375 px and theme rules | pending |
-| 31 | `cms-entry-lists` | The list is the way into every editor; search, reorder, save state and tracking all need it | pending |
-| 32 | `cms-reorder-entries` | Reorder acts on the list rows | pending |
-| 33 | `cms-global-search` | Opens entries from the list, needs the lists to exist | pending |
-| 34 | `cms-editor-save-state` | Autosave, the calendar and the visual editor all report through the editor's save bar | pending |
-| 35 | `cms-autosave` | Needs the save state and leave guard to show and protect what it does | pending |
-| 36 | `cms-publish-tracking` | Needs the shell's top bar and the lists' edit times; kept ahead of history, which also changes edit times | pending |
-| 37 | `cms-entry-history` | Every save path, autosave included, must exist before it records versions | pending |
-| 38 | `cms-profile-history` | Reuses the version table and history panel | pending |
-| 39 | `cms-post-date-calendar` | Introduces the picker (phone bottom sheet) that the month picker reuses | pending |
-| 40 | `cms-experience-months` | Reuses the picker; carries the only data shape change (c) | pending |
-| 41 | `cms-post-visual-editor` | Needs autosave and the save state to behave with the editor; brings the only new dependency | pending |
-| 42 | `cms-post-library-images` | Needs the editor body to insert into | pending |
-| 43 | `cms-image-gallery` | Independent of the editors; last because it only needs the shell | pending |
+| 30 | `cms-panel-shell` | Everything else sits inside the new shell; carries the first layout test update and the 375 px and theme rules | written |
+| 31 | `cms-entry-lists` | The list is the way into every editor; search, reorder, save state and tracking all need it | written |
+| 32 | `cms-reorder-entries` | Reorder acts on the list rows | written |
+| 33 | `cms-global-search` | Opens entries from the list, needs the lists to exist | written |
+| 34 | `cms-editor-save-state` | Autosave, the calendar and the visual editor all report through the editor's save bar | written |
+| 35 | `cms-autosave` | Needs the save state and leave guard to show and protect what it does | written |
+| 36 | `cms-publish-tracking` | Needs the shell's top bar and the lists' edit times; kept ahead of history, which also changes edit times | written |
+| 37 | `cms-entry-history` | Every save path, autosave included, must exist before it records versions | written |
+| 38 | `cms-profile-history` | Reuses the version table and history panel | written |
+| 39 | `cms-post-date-calendar` | Introduces the picker (phone bottom sheet) that the month picker reuses | written |
+| 40 | `cms-experience-months` | Reuses the picker; carries the only data shape change (c) | written |
+| 41 | `cms-post-visual-editor` | Needs autosave and the save state to behave with the editor; brings the only new dependency | written |
+| 42 | `cms-post-library-images` | Needs the editor body to insert into | written |
+| 43 | `cms-image-gallery` | Independent of the editors; last because it only needs the shell | written |
 
 ## Coverage of the intent
 

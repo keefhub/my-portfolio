@@ -488,3 +488,287 @@ test("E2E-11: the status route, the Publish order and the storage module follow 
   );
   expect(grep.stdout).toBe("");
 });
+
+const PUBLISH_OK = "Published. Visitors will see the changes within a minute.";
+const PUBLISH_FAIL = "The site could not be published because the database could not be reached. Try again later.";
+const PubButton = (page: Page): Locator => Top(page).getByRole("button", { name: "Publish", exact: true });
+const TopText = (page: Page, text: string): Locator => Top(page).getByText(text, { exact: true });
+
+async function openAs(browser: Browser, claims: Claims | null, extra: { timezoneId?: string } = {}): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 800 }, ...extra });
+  if (claims) {
+    const [name, ...rest] = (await cookieOf(claims)).split("=");
+    await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  }
+  const page = await context.newPage();
+  return { context, page };
+}
+
+test("E2E-12: the not-live count sits next to Publish and stays on every screen", async ({ browser }) => {
+  const base = baseUrlOf();
+  await story1(base);
+  const { context, page } = await ownerPage(browser, 1280, 800);
+  try {
+    const text = TopText(page, "2 changes not live");
+    await expect(text).toBeVisible();
+    await expect(PubButton(page)).toBeVisible();
+    const t = await text.boundingBox();
+    const b = await PubButton(page).boundingBox();
+    expect(t).not.toBeNull();
+    expect(b).not.toBeNull();
+    if (t && b) {
+      expect(t.x < b.x + b.width && b.x < t.x + t.width, "boxes overlap horizontally").toBe(true);
+      expect(Math.abs(t.y - (b.y + b.height))).toBeLessThanOrEqual(80);
+    }
+    await Go(page, "Posts");
+    await expect(TopText(page, "2 changes not live")).toBeVisible();
+    await Go(page, "Profile");
+    await expect(TopText(page, "2 changes not live")).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-13: the count wording is singular for one and says no changes when none", async ({ browser }) => {
+  const base = baseUrlOf();
+  dbReset();
+  await sExp(base);
+  await sPost(base);
+  backdate();
+  markPublished(PUBLISHED);
+  await save(base, "/api/admin/blog-posts/?id=hello-world", { content: POST });
+  const one = await ownerPage(browser, 1280, 800);
+  try {
+    await expect(TopText(one.page, "1 change not live")).toBeVisible();
+    await expect(Top(one.page).getByText("1 changes not live", { exact: true })).toHaveCount(0);
+  } finally {
+    await one.context.close();
+  }
+  dbReset();
+  await sExp(base);
+  backdate();
+  markPublished(PUBLISHED);
+  const none = await ownerPage(browser, 1280, 800);
+  try {
+    await expect(TopText(none.page, "No changes waiting")).toBeVisible();
+    await expect(TopText(none.page, "Last published 2026-01-15 10:00 UTC")).toBeVisible();
+    await expect(Top(none.page).getByText(/changes not live/)).toHaveCount(0);
+  } finally {
+    await none.context.close();
+  }
+});
+
+test("E2E-14: at 375 px the count stays next to Publish with no sideways scroll", async ({ browser }) => {
+  const base = baseUrlOf();
+  await story1(base);
+  const { context, page } = await ownerPage(browser, 375, 667);
+  try {
+    const text = TopText(page, "2 changes not live");
+    await expect(text).toBeVisible();
+    await expect(PubButton(page)).toBeVisible();
+    const t = await text.boundingBox();
+    const b = await PubButton(page).boundingBox();
+    expect(t).not.toBeNull();
+    expect(b).not.toBeNull();
+    if (t && b) {
+      expect(t.x).toBeGreaterThanOrEqual(0);
+      expect(t.x + t.width).toBeLessThanOrEqual(375);
+      expect(Math.abs(t.y - (b.y + b.height))).toBeLessThanOrEqual(80);
+    }
+    const widths = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
+    expect(widths.scroll).toBeLessThanOrEqual(widths.client);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-15: a successful Publish returns the count to zero and shows the recorded time", async ({ browser }) => {
+  const base = baseUrlOf();
+  await story1(base);
+  const { context, page } = await ownerPage(browser, 1280, 800);
+  try {
+    await expect(TopText(page, "2 changes not live")).toBeVisible();
+    const t0 = Date.now();
+    await PubButton(page).click();
+    await expect(page.getByRole("status").filter({ hasText: PUBLISH_OK })).toBeVisible();
+    const L = (await status(base)).lastPublishedAt ?? "";
+    expect(new Date(L).getTime()).toBeGreaterThan(t0 - 2000);
+    await expect(TopText(page, "No changes waiting")).toBeVisible();
+    await expect(TopText(page, "Last published " + L.slice(0, 10) + " " + L.slice(11, 16) + " UTC")).toBeVisible();
+    await expect(Top(page).getByText("Not published since this update", { exact: true })).toHaveCount(0);
+    await expect(Top(page).getByText("2 changes not live", { exact: true })).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-16: the count and the time come from the server after a reload and on another device", async ({ browser }) => {
+  const base = baseUrlOf();
+  const { expId } = await story1(base);
+  const a = await ownerPage(browser, 1280, 800);
+  let b: { context: BrowserContext; page: Page } | null = null;
+  try {
+    await expect(TopText(a.page, "2 changes not live")).toBeVisible();
+    await PubButton(a.page).click();
+    await expect(TopText(a.page, "No changes waiting")).toBeVisible();
+    const lastLine = Top(a.page).getByText(/^Last published \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/);
+    await expect(lastLine).toBeVisible();
+    const T = (await lastLine.textContent({ timeout: 5000 })) ?? "";
+    expect(T).not.toBe("");
+    await a.page.reload();
+    await expect(TopText(a.page, T)).toBeVisible();
+    await expect(TopText(a.page, "No changes waiting")).toBeVisible();
+    b = await ownerPage(browser, 1280, 800);
+    await expect(TopText(b.page, T)).toBeVisible();
+    await expect(TopText(b.page, "No changes waiting")).toBeVisible();
+    await save(base, "/api/admin/experience/?id=" + expId, { content: EXP });
+    await a.page.reload();
+    await b.page.reload();
+    for (const p of [a.page, b.page]) {
+      await expect(TopText(p, "1 change not live")).toBeVisible();
+      await expect(TopText(p, T)).toBeVisible();
+    }
+  } finally {
+    await a.context.close();
+    if (b) await b.context.close();
+  }
+});
+
+test("E2E-17: the last Publish time is shown in UTC whatever the browser time zone", async ({ browser }) => {
+  const base = baseUrlOf();
+  dbReset();
+  await sExp(base);
+  backdate();
+  markPublished("2026-01-15T23:30:00.000Z");
+  const zones = ["Asia/Tokyo", "America/Los_Angeles"];
+  const opened: BrowserContext[] = [];
+  try {
+    for (const timezoneId of zones) {
+      const { context, page } = await openAs(browser, OWNER(), { timezoneId });
+      opened.push(context);
+      await page.goto(PANEL);
+      await expect(TopText(page, "Last published 2026-01-15 23:30 UTC")).toBeVisible();
+    }
+  } finally {
+    for (const c of opened) await c.close();
+  }
+});
+
+test("E2E-18: a failed Publish keeps the old count and time and records nothing", async ({ browser }) => {
+  const base = baseUrlOf();
+  await story1(base);
+  const { context, page } = await ownerPage(browser, 1280, 800);
+  try {
+    await expect(TopText(page, "2 changes not live")).toBeVisible();
+    dbBreak();
+    await PubButton(page).click();
+    await expect(page.getByRole("alert").filter({ hasText: PUBLISH_FAIL })).toBeVisible();
+    await expect(TopText(page, "2 changes not live")).toBeVisible();
+    await expect(TopText(page, "Last published 2026-01-15 10:00 UTC")).toBeVisible();
+    await expect(Top(page).getByText("No changes waiting", { exact: true })).toHaveCount(0);
+    expect(readDbFile().publishState).toEqual({ lastPublishedAt: PUBLISHED });
+    dbRepair();
+    await page.reload();
+    await expect(TopText(page, "2 changes not live")).toBeVisible();
+    await expect(TopText(page, "Last published 2026-01-15 10:00 UTC")).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-19: with no Publish recorded every record counts and the time line says so", async ({ browser }) => {
+  const base = baseUrlOf();
+  dbReset();
+  await sExp(base);
+  await sProjP(base);
+  await sCert(base);
+  await sTech(base);
+  await sPost(base);
+  await sDraft(base);
+  const { context, page } = await ownerPage(browser, 1280, 800);
+  try {
+    await expect(TopText(page, "Not published since this update")).toBeVisible();
+    await expect(TopText(page, "6 changes not live")).toBeVisible();
+    await expect(Top(page).getByText(/Last published/)).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-20: a visitor and a non-owner see no status and never request it", async ({ browser }) => {
+  const base = baseUrlOf();
+  dbReset();
+  await sProjP(base, "Secret Project");
+  markPublished(PUBLISHED);
+  const forbidden = ["changes not live", "No changes waiting", "Last published", "Not published since this update", "Secret Project"];
+  const cases: { claims: Claims | null; expected: () => (page: Page) => Locator }[] = [
+    { claims: null, expected: () => (page) => page.getByRole("button", { name: "Sign in with Google", exact: true }) },
+    { claims: OTHER(), expected: () => (page) => page.getByText("This account is not allowed to use the admin panel.") },
+  ];
+  for (const c of cases) {
+    const { context, page } = await openAs(browser, c.claims);
+    const urls: string[] = [];
+    page.on("request", (r) => urls.push(r.url()));
+    try {
+      await page.goto(PANEL);
+      await expect(c.expected()(page).first()).toBeVisible();
+      for (const word of forbidden) await expect(page.locator("body")).not.toContainText(word);
+      expect(urls.filter((u) => u.includes("/api/admin/publish/status/"))).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
+test("E2E-21: when the status cannot be read the top bar says so and shows no count", async ({ browser }) => {
+  const base = baseUrlOf();
+  await story1(base);
+  dbBreak();
+  const { context, page } = await ownerPage(browser, 1280, 800);
+  try {
+    await expect(TopText(page, "The not-live count could not be loaded")).toBeVisible();
+    await expect(Top(page).getByText("No changes waiting", { exact: true })).toHaveCount(0);
+    await expect(Top(page).getByText("2 changes not live", { exact: true })).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-22: the status is a polite live region and uses only the theme tokens", async ({ browser }) => {
+  const base = baseUrlOf();
+  await story1(base);
+  const { context, page } = await ownerPage(browser, 1280, 800);
+  try {
+    await expect(TopText(page, "2 changes not live")).toBeVisible();
+    const region = Top(page).getByRole("status").filter({ hasText: "2 changes not live" });
+    await expect(region).toHaveCount(1);
+    await expect(region).toHaveAttribute("aria-live", "polite");
+    await expect(region).toHaveAttribute("aria-atomic", "true");
+    const colours = async (): Promise<{ own: string; probes: string[] }> =>
+      region.evaluate((el) => {
+        const probes = ["--foreground", "--foreground-soft", "--muted", "--accent-rose"].map((token) => {
+          const span = document.createElement("span");
+          span.style.color = "var(" + token + ")";
+          document.body.appendChild(span);
+          const value = getComputedStyle(span).color;
+          span.remove();
+          return value;
+        });
+        return { own: getComputedStyle(el).color, probes };
+      });
+    const light = await colours();
+    expect(light.probes).toContain(light.own);
+    await Button(page, "Switch to dark mode").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    const dark = await colours();
+    expect(dark.probes).toContain(dark.own);
+  } finally {
+    await context.close();
+  }
+  const bad = [/#[0-9a-fA-F]{3,8}\b/, /rgba?\(/, /hsla?\(/, /dark:/];
+  for (const rel of ["src/app/components/admin/PublishStatus.tsx", "src/lib/admin/publishStatus.ts", "src/app/components/admin/panel.module.css"]) {
+    const source = read(rel);
+    for (const re of bad) expect(re.test(source), rel + " matches " + re).toBe(false);
+  }
+});

@@ -19,6 +19,7 @@ import { LeaveGuardProvider, useLeaveGuard } from "./LeaveGuard";
 import { Overview } from "./Overview";
 import { BottomBar, MenuSheet, SideMenu } from "./PanelNav";
 import PublishButton from "./PublishButton";
+import { PublishStatusProvider } from "./PublishStatus";
 import SearchBar from "./SearchBar";
 import styles from "./panel.module.css";
 import TechStackEditor from "./TechStackEditor";
@@ -199,7 +200,9 @@ export default function AdminPanel(props: {
   if (state !== "signed-out" && state !== "not-allowed") {
     return (
       <LeaveGuardProvider>
-        <OwnerShell />
+        <PublishStatusProvider>
+          <OwnerShell />
+        </PublishStatusProvider>
       </LeaveGuardProvider>
     );
   }

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PUBLISH_MESSAGES, publishSite } from "@/lib/admin/publish";
 import { buttonStyle, errorStyle, statusStyle } from "./formParts";
+import { PublishStatusLines, usePublishStatus } from "./PublishStatus";
 
 type Message = { kind: "status" | "alert"; text: string } | null;
 
@@ -11,6 +12,7 @@ export default function PublishButton(): React.JSX.Element {
   const [running, setRunning] = useState(false);
   const runningRef = useRef(false);
   const mounted = useRef(true);
+  const { refresh } = usePublishStatus();
 
   useEffect(() => {
     mounted.current = true;
@@ -29,6 +31,7 @@ export default function PublishButton(): React.JSX.Element {
     if (!mounted.current) return;
     setRunning(false);
     if (outcome === "published") {
+      void refresh();
       setMessage({ kind: "status", text: PUBLISH_MESSAGES.published });
     } else if (outcome === "refused") {
       setMessage({ kind: "alert", text: PUBLISH_MESSAGES.refused });
@@ -47,6 +50,7 @@ export default function PublishButton(): React.JSX.Element {
       >
         Publish
       </button>
+      <PublishStatusLines />
       {message && (
         <p
           role={message.kind === "alert" ? "alert" : "status"}

@@ -70,3 +70,21 @@ Review: none (low tier)
 Findings: audit | note | logged | owner-edits-profile E2E-25 now expects the leave prompts; its title still says "with no dialog" — owner to audit (spec §7)
 Findings: flaky | note | logged | owner-google-sign-in E2E-09 failed once, passed on retry
 =====================================================================
+=====================================================================
+Task 5 — Update the earlier entry editor and preview specs
+Completed: 2026-11-30      Commit: 930333e
+
+Summary: Six earlier spec files (178 tests) gained 34 one-line "Leave without saving" clicks where the prompt blocks a Cancel or a menu switch. Blog-posts E2E-29 and previews E2E-12 now accept the reload prompt and expect ["beforeunload"]. 178 pass serially with one retry; the build passes.
+Decisions: titles unchanged; the click uses `second.` where the Cancel is on the second page.
+Deviations: in E2E-29 and E2E-12 the recording handler pushes dialog.type() instead of dialog.message() (Playwright gives a beforeunload dialog an empty message); the same form as profile E2E-25. One extra line per test; no test or expect count changed.
+Files changed: e2e/owner-manages-blog-posts.spec.ts, e2e/owner-manages-certifications.spec.ts, e2e/owner-manages-experience.spec.ts, e2e/owner-manages-projects.spec.ts, e2e/owner-manages-tech-stack.spec.ts, e2e/owner-previews-blog-post.spec.ts (modified)
+E2E tests written: None new.      Passed before the change: n/a
+Manual checks pending: None.
+
+Attempts: 2
+Auto-revisions: two (final) — blog-posts E2E-29 and previews E2E-12 asserted "no dialog" on a dirty reload; orchestrator ruling [human: intent §5] extended Decision 1's named exception (spec v0.3.1), listed in spec Section 7.
+Mechanical gate: PASS
+Tier: low
+Review: none (low tier)
+Findings: audit | note | logged | blog-posts E2E-29 and previews E2E-12 now expect the reload prompt; titles still say "with no dialog" / unchanged — owner to audit (spec §7)
+=====================================================================

@@ -107,3 +107,19 @@ Review: risk reviewer PASS (review 1)
 Findings: nit | note | logged | "Published." check now exact-match in owner-publishes-profile
 Findings: nit | note | logged | E2E-23 is a guard that passes before the change by design
 =====================================================================
+=====================================================================
+Completion — cms-panel-shell
+Completed: 2026-11-30
+
+Built: the owner's admin panel is a CMS shell — section[aria-label="Admin"].cmsPanelShell with a top bar (h1, theme toggle, Publish), a side menu of eight sections with live entry counts (en dash and an alert when a count cannot be read), an Overview opening screen, and below 768 px a bottom bar plus an "All sections" sheet. Signed-out and not-allowed cards unchanged. 21 earlier spec files follow the new layout (locators, labels, exact owner text only), guarded by E2E-23.
+Deviations from the spec: "Published." check made exact in owner-publishes-profile; old-backend allow-lists name this feature's guard spec; the sketch's sample post renamed rather than allow-listed.
+[auto] decisions: 35 lines tagged [auto] in spec.md, including the run-time rulings: Decision 24 (CDATA feed title), 32 (feed/sitemap polled after Publish), 34 (earlier specs run serially with one retry), 35 (two pre-existing globals.css failures excluded). [human: intent §6, §4]: Decision 33 (preview keeps scrolling wide content), earlier tests updated without weakening.
+Feature review: PASS
+Findings: nit | note | logged | MenuSheet has an extra "Close menu" button (focus target) not named in Decision 13
+Findings: edge-case | note | logged | sheet stays mounted (hidden) with Escape active if the window widens past 768 px; accepted by Decision 28
+Findings: pre-existing | note | logged | ACC-16 and retire-firebase E2E-47 fail before this feature (globals.css changed by 7ca4334); excluded by title, not edited
+Findings: pre-existing | note | logged | publish-then-view E2E-02 tests race the kept-read renewal (base 1/27 failures, with the shell 0/23); run with one retry
+Final verification: npm run build ok; e2e/cms-panel-shell.spec.ts 24 passed, 0 failed, 0 skipped (--workers=1). Earlier specs: 123 + 192 + 195 passed across Tasks 4–6 (serial).
+Manual checks pending: None.
+Follow-ups: none in scope.
+=====================================================================

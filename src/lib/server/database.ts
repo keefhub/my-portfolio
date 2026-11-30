@@ -79,22 +79,42 @@ function clientFor(setting: string): Client {
   return client;
 }
 
+// Several build workers (or server instances) can create the tables at the same
+// moment. "create table if not exists" is not safe against that race: the loser
+// fails with a duplicate error (23505 on the type catalogue, 42P07, 42710) even
+// though the table now exists. The schema statements are all idempotent DDL, so
+// the loser waits for the winner to commit and runs the statement again.
+const SCHEMA_RACE_CODES = new Set(["23505", "42P07", "42710"]);
+
+async function runSchemaStatement(sql: Client, statement: string): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await sql.unsafe(statement);
+      return;
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      if (attempt >= 4 || typeof code !== "string" || !SCHEMA_RACE_CODES.has(code)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 150 * attempt));
+    }
+  }
+}
+
 async function ensureSchema(setting: string, sql: Client): Promise<void> {
   if (schemaReady === null || schemaSetting !== setting) {
     const attempt = (async () => {
       for (const statement of SCHEMA_STATEMENTS) {
-        await sql.unsafe(statement);
+        await runSchemaStatement(sql, statement);
       }
       for (const statement of IMAGE_SCHEMA_STATEMENTS) {
-        await sql.unsafe(statement);
+        await runSchemaStatement(sql, statement);
       }
       for (const table of LIST_TABLES) {
         for (const statement of listSchemaStatements(table)) {
-          await sql.unsafe(statement);
+          await runSchemaStatement(sql, statement);
         }
       }
       for (const statement of POST_SCHEMA_STATEMENTS) {
-        await sql.unsafe(statement);
+        await runSchemaStatement(sql, statement);
       }
     })();
     schemaReady = attempt;

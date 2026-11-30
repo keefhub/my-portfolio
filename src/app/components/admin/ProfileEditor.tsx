@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { PROFILE_HISTORY_MESSAGES } from "@/lib/admin/history";
+import { restoreProfileVersion } from "@/lib/admin/historyClient";
 import type { UploadedImage } from "@/lib/admin/images";
 import { listImages } from "@/lib/admin/imagesClient";
 import {
@@ -29,6 +31,7 @@ import {
   statusStyle,
   textareaStyle,
 } from "./formParts";
+import HistoryPanel from "./HistoryPanel";
 import { useLeaveGuard } from "./LeaveGuard";
 import { EditorHeading } from "./SaveIndicator";
 import { useAutosave } from "./useAutosave";
@@ -73,6 +76,8 @@ export default function ProfileEditor(): React.JSX.Element {
   const [images, setImages] = useState<UploadedImage[]>([]);
   const [imagesFailed, setImagesFailed] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [tick, setTick] = useState(0);
   const savingRef = useRef(false);
   const mounted = useRef(true);
   const loadRef = useRef<LoadState>({ kind: "loading" });
@@ -204,6 +209,7 @@ export default function ProfileEditor(): React.JSX.Element {
       setLoad((cur) =>
         cur.kind === "ready" ? { ...cur, exists: true, saved: latest } : cur,
       );
+      setTick((n) => n + 1);
     } else {
       setMessage({ kind: "alert", text: PROFILE_MESSAGES.notSaved });
     }
@@ -231,6 +237,7 @@ export default function ProfileEditor(): React.JSX.Element {
         if (!mounted.current) return;
         if (stored && sameContent(form, inflight.sent)) {
           setMessage({ kind: "success", text: PROFILE_MESSAGES.saved });
+          setTick((n) => n + 1);
           return;
         }
       }
@@ -248,9 +255,58 @@ export default function ProfileEditor(): React.JSX.Element {
       if (!mounted.current) return;
       setLoad({ kind: "ready", exists: true, form: saved, saved });
       setMessage({ kind: "success", text: PROFILE_MESSAGES.saved });
+      setTick((n) => n + 1);
     } catch {
       if (!mounted.current) return;
       setMessage({ kind: "alert", text: PROFILE_MESSAGES.notSaved });
+    } finally {
+      savingRef.current = false;
+      if (mounted.current) setSaving(false);
+    }
+  }
+
+  async function handleRestore(versionId: string): Promise<boolean> {
+    if (savingRef.current) return false;
+    savingRef.current = true;
+    setSaving(true);
+    setMessage(null);
+    setErrors(null);
+    autosaveWait.cancel();
+    try {
+      try {
+        await inflightRef.current?.promise;
+      } catch {
+        // the result of an autosave in flight does not matter here
+      }
+      if (!mounted.current) return false;
+      try {
+        await restoreProfileVersion(versionId);
+      } catch {
+        if (!mounted.current) return false;
+        setMessage({ kind: "alert", text: PROFILE_HISTORY_MESSAGES.restoreFailed });
+        return false;
+      }
+      let reloaded: ProfileContent | null = null;
+      try {
+        const response = await fetch(PROFILE_URL, {
+          cache: "no-store",
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
+        const body = await readBody(response);
+        if (body !== null && isObject(body.profile)) reloaded = profileFromData(body.profile);
+      } catch {
+        reloaded = null;
+      }
+      if (!mounted.current) return false;
+      setTick((n) => n + 1);
+      if (reloaded === null) {
+        setMessage({ kind: "alert", text: PROFILE_HISTORY_MESSAGES.reloadFailed });
+        return false;
+      }
+      const next = reloaded;
+      setLoad({ kind: "ready", exists: true, form: next, saved: next });
+      setMessage({ kind: "success", text: PROFILE_HISTORY_MESSAGES.restored });
+      return true;
     } finally {
       savingRef.current = false;
       if (mounted.current) setSaving(false);
@@ -282,6 +338,28 @@ export default function ProfileEditor(): React.JSX.Element {
           <p role="status" style={statusStyle}>
             {PROFILE_MESSAGES.noProfile}
           </p>
+        )}
+        <button
+          type="button"
+          style={actionStyle}
+          aria-expanded={historyOpen}
+          aria-controls="profile-history-panel"
+          disabled={saving}
+          onClick={() => setHistoryOpen((open) => !open)}
+        >
+          History
+        </button>
+        {historyOpen && (
+          <div id="profile-history-panel" style={{ minWidth: 0 }}>
+            <HistoryPanel
+              section="profile"
+              entryId="profile"
+              refreshKey={tick}
+              unsaved={unsaved}
+              busy={saving}
+              onRestore={handleRestore}
+            />
+          </div>
         )}
         <form
           noValidate

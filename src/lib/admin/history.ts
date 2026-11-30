@@ -76,3 +76,19 @@ export const HISTORY_MESSAGES = {
       : "Restore this save? It replaces the current saved content.";
   },
 };
+
+export type HistoryTarget = HistorySection | "profile";
+
+export const PROFILE_HISTORY_URL: string = "/api/admin/history/profile/";
+
+export const PROFILE_HISTORY_MESSAGES = {
+  empty: "No saved versions yet",
+  restored: "Restored",
+  restoreFailed: "The version could not be restored.",
+  reloadFailed: "The version was restored, but the profile could not be reloaded. Reload the panel.",
+  restoreQuestion(unsaved: boolean): string {
+    return unsaved
+      ? "Restore this version? Your unsaved edits will be replaced."
+      : "Restore this version? It replaces the current saved profile.";
+  },
+};

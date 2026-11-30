@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import {
   HISTORY_MESSAGES,
+  PROFILE_HISTORY_MESSAGES,
   savedAtLabel,
-  type HistorySection,
+  type HistoryTarget,
   type HistoryVersion,
 } from "@/lib/admin/history";
-import { loadHistory } from "@/lib/admin/historyClient";
+import { loadHistory, loadProfileHistory } from "@/lib/admin/historyClient";
 import { buttonStyle, errorStyle, statusStyle } from "./formParts";
 
 type LoadState = "loading" | "failed" | "ready";
@@ -50,7 +51,7 @@ const tagStyle: React.CSSProperties = {
 };
 
 export default function HistoryPanel(props: {
-  section: HistorySection;
+  section: HistoryTarget;
   entryId: string;
   refreshKey: number;
   unsaved: boolean;
@@ -67,7 +68,11 @@ export default function HistoryPanel(props: {
   useEffect(() => {
     requestRef.current += 1;
     const mine = requestRef.current;
-    loadHistory(section, entryId).then(
+    const request =
+      section === "profile"
+        ? loadProfileHistory()
+        : loadHistory(section, entryId);
+    request.then(
       (loaded) => {
         if (requestRef.current !== mine) return;
         setVersions(loaded);
@@ -110,7 +115,9 @@ export default function HistoryPanel(props: {
       </p>
     );
   } else if (versions.length === 0) {
-    content = <p style={statusStyle}>{HISTORY_MESSAGES.empty}</p>;
+    content = <p style={statusStyle}>
+        {section === "profile" ? PROFILE_HISTORY_MESSAGES.empty : HISTORY_MESSAGES.empty}
+      </p>;
   } else {
     content = (
       <ul aria-label={HISTORY_MESSAGES.listLabel} style={listStyle}>
@@ -147,7 +154,9 @@ export default function HistoryPanel(props: {
                 }}
               >
                 <p style={{ ...textStyle, margin: 0 }}>
-                  {HISTORY_MESSAGES.restoreQuestion(unsaved)}
+                  {section === "profile"
+                    ? PROFILE_HISTORY_MESSAGES.restoreQuestion(unsaved)
+                    : HISTORY_MESSAGES.restoreQuestion(unsaved)}
                 </p>
                 <button
                   type="button"

@@ -419,3 +419,411 @@ test("E2E-27: the entry history route still refuses the profile", async () => {
   expect(pVersions().length).toBe(2);
   expect(Object.keys(readDbFile().entryHistory as object).sort()).toEqual(["experience", "profile"]);
 });
+
+const QUICK = 8000;
+const openHistory = async (page: Page): Promise<void> => {
+  await Button(page, "History").click({ timeout: QUICK });
+};
+const ASK_SAVED = "Restore this version? It replaces the current saved profile.";
+const ASK_UNSAVED = "Restore this version? Your unsaved edits will be replaced.";
+
+test("E2E-11: the History control lists the saved versions newest first", async ({ browser }) => {
+  const base = baseUrlOf();
+  await putProfile(base, "Staff engineer");
+  await plantV3(base);
+  const { context, page } = await ownerPageTz(browser);
+  try {
+    await Go(page, "Profile");
+    await openHistory(page);
+    await expect(Region(page)).toBeVisible({ timeout: QUICK });
+    const items = VersionItems(page);
+    await expect(items).toHaveCount(3);
+    await expect(items.nth(0)).toContainText("2026-03-03 23:59 UTC");
+    await expect(items.nth(0)).toContainText("Staff engineer");
+    await expect(items.nth(0)).toContainText("Current");
+    await expect(items.nth(1)).toContainText("2026-03-02 10:30 UTC");
+    await expect(items.nth(1)).toContainText("Full-stack engineer");
+    await expect(items.nth(2)).toContainText("2026-03-01 09:15 UTC");
+    await expect(items.nth(2)).toContainText("Frontend engineer");
+    await expect(RestoreOf(items.nth(0))).toHaveCount(0);
+    await expect(RestoreOf(items.nth(1))).toHaveCount(1);
+    await expect(RestoreOf(items.nth(2))).toHaveCount(1);
+    await expect(Button(page, "History")).toHaveAttribute("aria-expanded", "true");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-12: each version shows its saved time in UTC", async ({ browser }) => {
+  const base = baseUrlOf();
+  await putProfile(base, "Frontend engineer");
+  await putProfile(base, "Full-stack engineer");
+  await putProfile(base, "Staff engineer");
+  const { context, page } = await ownerPage(browser);
+  try {
+    await Go(page, "Profile");
+    await openHistory(page);
+    const items = VersionItems(page);
+    await expect(items).toHaveCount(3);
+    const order = ["Staff engineer", "Full-stack engineer", "Frontend engineer"];
+    const stored = pVersions().reverse();
+    for (let i = 0; i < 3; i++) {
+      await expect(items.nth(i)).toContainText(order[i]);
+      const iso = stored[i].savedAt;
+      const time = items.nth(i).locator("time");
+      await expect(time).toHaveAttribute("datetime", iso);
+      await expect(time).toHaveText(iso.slice(0, 10) + " " + iso.slice(11, 16) + " UTC");
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-13: restoring an older version makes it the saved profile", async ({ browser }) => {
+  const base = baseUrlOf();
+  await putProfile(base, "Frontend engineer");
+  await putProfile(base, "Full-stack engineer");
+  const { context, page } = await ownerPage(browser);
+  try {
+    await Go(page, "Profile");
+    await openHistory(page);
+    await RestoreOf(VersionItems(page).nth(1)).click();
+    await expect(page.getByText(ASK_SAVED)).toBeVisible();
+    await Button(page, "Confirm restore").click();
+    await expect(Headline(page)).toHaveValue("Frontend engineer");
+    await expect(Restored(page)).toBeVisible();
+    await expect(Saved(page)).toBeVisible();
+    await expect(Unsaved(page)).toHaveCount(0);
+    const items = VersionItems(page);
+    await expect(items).toHaveCount(3, { timeout: 15000 });
+    await expect(items.nth(0)).toContainText("Frontend engineer");
+    await expect(items.nth(0)).toContainText("Current");
+    await expect(items.nth(1)).toContainText("Full-stack engineer");
+    await expect(items.nth(2)).toContainText("Frontend engineer");
+    expect(headlines()).toEqual(["Frontend engineer", "Full-stack engineer", "Frontend engineer"]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-14: a restore counts as a change not live", async ({ browser }) => {
+  const base = baseUrlOf();
+  await putProfile(base, "Frontend engineer");
+  await putProfile(base, "Full-stack engineer");
+  writeDbFile({
+    publishState: { lastPublishedAt: "2020-01-01T00:00:00.000Z" },
+    updatedAt: { ...(readDbFile().updatedAt as object), profile: "2019-12-31T00:00:00.000Z" },
+  });
+  const { context, page } = await ownerPage(browser);
+  try {
+    await expect(top(page, "No changes waiting")).toBeVisible();
+    await Go(page, "Profile");
+    await openHistory(page);
+    const items = VersionItems(page);
+    await expect(items).toHaveCount(2);
+    await RestoreOf(items.filter({ hasText: "Frontend engineer" })).click();
+    await Button(page, "Confirm restore").click();
+    await expect(top(page, "1 change not live")).toBeVisible({ timeout: 15000 });
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-16: cancelling a restore changes nothing", async ({ browser }) => {
+  const base = baseUrlOf();
+  await putProfile(base, "Staff engineer");
+  await plantV3(base);
+  const { context, page } = await ownerPage(browser);
+  try {
+    const log = histRequests(page);
+    await Go(page, "Profile");
+    await openHistory(page);
+    await RestoreOf(VersionItems(page).nth(2)).click();
+    await expect(page.getByText(ASK_SAVED)).toBeVisible();
+    await Button(page, "Cancel restore").click();
+    await expect(Button(page, "Confirm restore")).toHaveCount(0);
+    await expect(Headline(page)).toHaveValue("Staff engineer");
+    await expect(VersionItems(page)).toHaveCount(3);
+    expect(log.filter((e) => e.startsWith("POST"))).toEqual([]);
+    expect(pVersions().length).toBe(3);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-17: a restore with unsaved edits replaces them", async ({ browser }) => {
+  const base = baseUrlOf();
+  await putProfile(base, "Staff engineer");
+  await plantV3(base);
+  const { context, page } = await ownerPage(browser);
+  try {
+    const log = histRequests(page);
+    await Go(page, "Profile");
+    await openHistory(page);
+    await expect(VersionItems(page)).toHaveCount(3);
+    await Headline(page).fill("Typed headline");
+    await EmailBox(page).fill("not-an-email");
+    await expect(Unsaved(page)).toBeVisible();
+    await RestoreOf(VersionItems(page).nth(2)).click();
+    await expect(page.getByText(ASK_UNSAVED)).toBeVisible();
+    await Button(page, "Cancel restore").click();
+    await expect(Headline(page)).toHaveValue("Typed headline");
+    await expect(EmailBox(page)).toHaveValue("not-an-email");
+    await expect(Unsaved(page)).toBeVisible();
+    expect(log.filter((e) => e.startsWith("POST"))).toEqual([]);
+    expect(pVersions().length).toBe(3);
+    await RestoreOf(VersionItems(page).nth(2)).click();
+    await Button(page, "Confirm restore").click();
+    await expect(Headline(page)).toHaveValue("Frontend engineer");
+    await expect(EmailBox(page)).toHaveValue("frontend@example.com");
+    await expect(Saved(page)).toBeVisible();
+    await expect(Unsaved(page)).toHaveCount(0);
+    expect(pVersions().length).toBe(4);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-18: a failed restore keeps the profile and shows the failure", async ({ browser }) => {
+  const base = baseUrlOf();
+  await putProfile(base, "Staff engineer");
+  await plantV3(base);
+  const { context, page } = await ownerPage(browser);
+  try {
+    await Go(page, "Profile");
+    await openHistory(page);
+    await expect(VersionItems(page)).toHaveCount(3);
+    dbBreak();
+    await RestoreOf(VersionItems(page).nth(1)).click();
+    await Button(page, "Confirm restore").click();
+    await expect(page.getByRole("alert").filter({ hasText: "The version could not be restored." })).toBeVisible({ timeout: 20000 });
+    await expect(Headline(page)).toHaveValue("Staff engineer");
+    await expect(Saved(page)).toBeVisible();
+    await expect(VersionItems(page)).toHaveCount(3);
+    await expect(VersionItems(page).nth(0)).toContainText("Current");
+    dbRepair();
+    expect(pVersions().length).toBe(3);
+    expect((readDbFile().profile as { headline: string }).headline).toBe("Staff engineer");
+  } finally {
+    dbRepair();
+    await context.close();
+  }
+});
+
+test("E2E-19: a history that cannot load shows the failure, not an empty list", async ({ browser }) => {
+  const base = baseUrlOf();
+  await putProfile(base, "Frontend engineer");
+  const { context, page } = await ownerPage(browser);
+  try {
+    await Go(page, "Profile");
+    await expect(Headline(page)).toHaveValue("Frontend engineer");
+    dbBreak();
+    await openHistory(page);
+    await expect(page.getByRole("alert").filter({ hasText: "The history could not be loaded." })).toBeVisible({ timeout: 20000 });
+    await expect(page.getByText("No saved versions yet")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Restore", exact: true })).toHaveCount(0);
+    dbRepair();
+  } finally {
+    dbRepair();
+    await context.close();
+  }
+});
+
+test("E2E-20: a profile with no versions says so", async ({ browser }) => {
+  const base = baseUrlOf();
+  await putProfile(base, "Frontend engineer");
+  writeDbFile({ entryHistory: {} });
+  const first = await ownerPage(browser);
+  try {
+    await Go(first.page, "Profile");
+    await openHistory(first.page);
+    await expect(first.page.getByText("No saved versions yet")).toBeVisible();
+    await expect(VersionItems(first.page)).toHaveCount(0);
+    await expect(first.page.getByRole("button", { name: "Restore", exact: true })).toHaveCount(0);
+  } finally {
+    await first.context.close();
+  }
+  dbReset();
+  const second = await ownerPage(browser);
+  try {
+    await Go(second.page, "Profile");
+    await expect(second.page.getByText("No profile has been saved yet.")).toBeVisible();
+    await openHistory(second.page);
+    await expect(second.page.getByText("No saved versions yet")).toBeVisible();
+    await expect(VersionItems(second.page)).toHaveCount(0);
+    await expect(second.page.getByRole("button", { name: "Restore", exact: true })).toHaveCount(0);
+  } finally {
+    await second.context.close();
+  }
+});
+
+test("E2E-21: autosave and Save add versions to the open history", async ({ browser }) => {
+  const base = baseUrlOf();
+  await putProfile(base, "Frontend engineer");
+  const { context, page } = await ownerPage(browser);
+  try {
+    await Go(page, "Profile");
+    await openHistory(page);
+    const items = VersionItems(page);
+    await expect(items).toHaveCount(1);
+    await expect(items.nth(0)).toContainText("Current");
+    await Headline(page).fill("Autosaved headline");
+    await expect(Saved(page)).toBeVisible({ timeout: 15000 });
+    await expect(items).toHaveCount(2, { timeout: 15000 });
+    await expect(items.nth(0)).toContainText("Autosaved headline");
+    await expect(items.nth(0)).toContainText("Current");
+    await expect(items.nth(1)).not.toContainText("Current");
+    await Button(page, "Save").click();
+    await expect(page.getByRole("status").filter({ hasText: "Profile saved" })).toBeVisible();
+    expect(pVersions().length).toBe(2);
+    await expect(items).toHaveCount(2);
+    await Headline(page).fill("Manual headline");
+    await Button(page, "Save").click();
+    await expect(items).toHaveCount(3, { timeout: 15000 });
+    await expect(items.nth(0)).toContainText("Manual headline");
+    expect(headlines()).toEqual(["Frontend engineer", "Autosaved headline", "Manual headline"]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-22: nothing is requested while the history is closed", async ({ browser }) => {
+  const base = baseUrlOf();
+  await putProfile(base, "Frontend engineer");
+  const { context, page } = await ownerPage(browser);
+  try {
+    const log = histRequests(page);
+    await Go(page, "Profile");
+    await Headline(page).fill("Closed edit");
+    await expect(Saved(page)).toBeVisible({ timeout: 15000 });
+    expect(log).toEqual([]);
+    await openHistory(page);
+    await expect.poll(() => log).toEqual(["GET /api/admin/history/profile/"]);
+    await openHistory(page);
+    await Headline(page).fill("Closed again");
+    await expect(Saved(page)).toBeVisible({ timeout: 15000 });
+    expect(log).toEqual(["GET /api/admin/history/profile/"]);
+    await expect(Region(page)).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-23: a restore works after the profile changed elsewhere", async ({ browser }) => {
+  const base = baseUrlOf();
+  await putProfile(base, "Staff engineer");
+  await plantV3(base);
+  const { context, page } = await ownerPage(browser);
+  try {
+    await Go(page, "Profile");
+    await openHistory(page);
+    await expect(VersionItems(page)).toHaveCount(3);
+    await putProfile(base, "Fourth engineer");
+    await RestoreOf(VersionItems(page).nth(2)).click();
+    await Button(page, "Confirm restore").click();
+    await expect(Headline(page)).toHaveValue("Frontend engineer");
+    await expect(Saved(page)).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "could not" })).toHaveCount(0);
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    const items = VersionItems(page);
+    await expect(items).toHaveCount(5, { timeout: 15000 });
+    await expect(items.nth(0)).toContainText("Frontend engineer");
+    await expect(items.nth(0)).toContainText("Current");
+    await expect(items.nth(1)).toContainText("Fourth engineer");
+    expect(pVersions().map((v) => v.id)).toEqual(["1", "2", "3", "4", "5"]);
+    expect((readDbFile().profile as { headline: string }).headline).toBe("Frontend engineer");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-24: a version that names a deleted photo restores as it was", async ({ browser }) => {
+  const base = baseUrlOf();
+  await putProfile(base, "Staff engineer");
+  writeDbFile({
+    entryHistory: {
+      profile: {
+        profile: [
+          { id: "1", savedAt: "2026-03-01T09:15:00.000Z", data: P("Frontend engineer", { photo: "/images/deleted-photo.png" }) },
+          { id: "2", savedAt: "2026-03-02T10:30:45.000Z", data: P("Staff engineer") },
+        ],
+      },
+    },
+  });
+  const { context, page } = await ownerPage(browser);
+  try {
+    await Go(page, "Profile");
+    await openHistory(page);
+    await RestoreOf(VersionItems(page).nth(1)).click();
+    await Button(page, "Confirm restore").click();
+    await expect(PhotoPath(page)).toHaveValue("/images/deleted-photo.png");
+    await expect(Saved(page)).toBeVisible();
+    await expect(Restored(page)).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "could not" })).toHaveCount(0);
+    expect((readDbFile().profile as { photo: string }).photo).toBe("/images/deleted-photo.png");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-25: the history fits a 375 px screen", async ({ browser }) => {
+  const base = baseUrlOf();
+  await putProfile(base, "Staff engineer");
+  await plantV3(base);
+  const { context, page } = await ownerPage(browser, 375, 800);
+  try {
+    await Go(page, "Profile");
+    await openHistory(page);
+    const items = VersionItems(page);
+    await expect(items).toHaveCount(3);
+    const dims = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
+    expect(dims.scroll).toBeLessThanOrEqual(375);
+    expect(dims.inner).toBe(375);
+    for (const i of [1, 2]) {
+      const button = RestoreOf(items.nth(i));
+      await button.scrollIntoViewIfNeeded();
+      const box = await button.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-26: the history uses the theme tokens in both themes", async ({ browser }) => {
+  const base = baseUrlOf();
+  await putProfile(base, "Staff engineer");
+  await plantV3(base);
+  const { context, page } = await ownerPage(browser);
+  try {
+    await Go(page, "Profile");
+    await openHistory(page);
+    const items = VersionItems(page);
+    await expect(items).toHaveCount(3);
+    const css = (loc: Locator, prop: string): Promise<string> => loc.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
+    const seen: Record<string, string> = {};
+    for (const theme of ["light", "dark"]) {
+      const html = page.locator("html");
+      if ((await html.getAttribute("data-theme")) !== theme) {
+        const toggle = theme === "dark" ? "Switch to dark mode" : "Switch to light mode";
+        await Button(page, toggle).click();
+      }
+      await expect(html).toHaveAttribute("data-theme", theme);
+      const restore = RestoreOf(items.nth(1));
+      const history = Button(page, "History");
+      const span = items.nth(1).locator("span").filter({ hasText: "Full-stack engineer" }).first();
+      const heading = Heading(page, 2, "Profile");
+      const rBg = await css(restore, "background-color");
+      expect(await css(history, "background-color")).toBe(rBg);
+      expect(await css(history, "color")).toBe(await css(restore, "color"));
+      expect(await css(span, "color")).toBe(await css(heading, "color"));
+      seen[theme] = rBg;
+    }
+    expect(seen.light).not.toBe(seen.dark);
+  } finally {
+    await context.close();
+  }
+});

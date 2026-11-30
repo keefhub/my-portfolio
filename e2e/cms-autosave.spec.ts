@@ -688,3 +688,106 @@ test("E2E-19: an autosave sends the same request as Save", async ({ browser }) =
   expect(a.body.split(idA).join("ID")).toBe(b.body.split(idB).join("ID"));
   await context.close();
 });
+
+const PROFILE_URL = "/api/admin/profile/";
+const seedProfile = async (base: string): Promise<void> => {
+  const result = await apiCall(base, "put", PROFILE_URL, OWNER(), {
+    name: "Keith Lim", headline: "Engineer", about: ["Hello"], photo: "", email: "keith@example.com", resumeLink: "", socialLinks: [],
+  });
+  expect(result.status).toBe(200);
+};
+const Headline = (page: Page): Locator => page.getByRole("textbox", { name: "Headline", exact: true });
+const headlineOf = (write: Write): unknown => (JSON.parse(write.body) as { headline: string }).headline;
+const ownerHeadline = async (base: string): Promise<unknown> => {
+  const result = await apiCall(base, "get", PROFILE_URL, OWNER());
+  expect(result.status).toBe(200);
+  const profile = (result.json as { profile: { headline: string } | null }).profile;
+  return profile === null ? null : profile.headline;
+};
+
+test("E2E-02: an edited stored profile is stored by itself and a reload asks nothing", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedProfile(base);
+  const { context, page } = await ownerPage(browser);
+  await Go(page, "Profile");
+  await expect(Headline(page)).toHaveValue("Engineer");
+  const writes = recordWrites(page);
+  const dialogs: string[] = [];
+  page.on("dialog", (dialog) => {
+    dialogs.push(dialog.type());
+    void dialog.accept();
+  });
+  await Headline(page).fill("Software engineer");
+  await expect(Saved(page)).toBeVisible({ timeout: 10000 });
+  expect(writes).toHaveLength(1);
+  expect(writes[0].method).toBe("PUT");
+  expect(writes[0].path).toBe(PROFILE_URL);
+  expect(headlineOf(writes[0])).toBe("Software engineer");
+  await page.reload();
+  expect(dialogs).toEqual([]);
+  await expect(Heading(page, 2, "Overview")).toBeVisible();
+  await Go(page, "Profile");
+  await expect(Headline(page)).toHaveValue("Software engineer");
+  expect(await ownerHeadline(base)).toBe("Software engineer");
+  await context.close();
+});
+
+test("E2E-12: a refused profile autosave shows the message and sends nothing; a failed one shows the failure and keeps the text", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedProfile(base);
+  const { context, page } = await ownerPage(browser);
+  await Go(page, "Profile");
+  await expect(Headline(page)).toHaveValue("Engineer");
+  const writes = recordWrites(page);
+  await Headline(page).fill("");
+  const message = page.getByText("Headline is required", { exact: true });
+  await expect(message).toBeVisible({ timeout: 10000 });
+  await expect(Unsaved(page)).toBeVisible();
+  await page.waitForTimeout(AFTER_DUE);
+  expect(writes).toHaveLength(0);
+  expect(await ownerHeadline(base)).toBe("Engineer");
+  await Headline(page).fill("Staff engineer");
+  await expect(Saved(page)).toBeVisible({ timeout: 10000 });
+  await expect(message).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0].method).toBe("PUT");
+  expect(headlineOf(writes[0])).toBe("Staff engineer");
+  dbBreak();
+  await Headline(page).fill("Principal engineer");
+  const failure = page.getByRole("alert").filter({ hasText: "The profile could not be saved" });
+  await expect(failure).toBeVisible({ timeout: 10000 });
+  await expect(Unsaved(page)).toBeVisible();
+  await expect(Headline(page)).toHaveValue("Principal engineer");
+  await Go(page, "Projects");
+  await expect(Prompt(page)).toBeVisible();
+  await Stay(page).click();
+  await expect(Headline(page)).toHaveValue("Principal engineer");
+  await context.close();
+});
+
+test("E2E-13: a profile that was never stored is not autosaved; after its first Save it is", async ({ browser }) => {
+  const base = baseUrlOf();
+  const { context, page } = await ownerPage(browser);
+  await Go(page, "Profile");
+  await expect(page.getByRole("status").filter({ hasText: "No profile has been saved yet." })).toBeVisible();
+  const writes = recordWrites(page);
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Keith Lim");
+  await Headline(page).fill("Engineer");
+  await page.waitForTimeout(AFTER_DUE);
+  await expect(Unsaved(page)).toBeVisible();
+  await expect(Saved(page)).toHaveCount(0);
+  expect(writes).toHaveLength(0);
+  expect(await ownerHeadline(base)).toBeNull();
+  await Button(page, "Save").click();
+  await expect(page.getByRole("status").filter({ hasText: "Profile saved" })).toBeVisible();
+  await Headline(page).fill("Engineer II");
+  await expect(Saved(page)).toBeVisible({ timeout: 10000 });
+  expect(writes).toHaveLength(2);
+  expect(writes[0].method).toBe("PUT");
+  expect(writes[1].method).toBe("PUT");
+  expect(writes[0].path).toBe(PROFILE_URL);
+  expect(writes[1].path).toBe(PROFILE_URL);
+  expect(headlineOf(writes[1])).toBe("Engineer II");
+  expect(await ownerHeadline(base)).toBe("Engineer II");
+  await context.close();
+});

@@ -30,6 +30,7 @@ import {
 } from "./formParts";
 import { useLeaveGuard } from "./LeaveGuard";
 import { EditorHeading } from "./SaveIndicator";
+import { useAutosave } from "./useAutosave";
 
 const PROFILE_URL = "/api/admin/profile/";
 const REQUEST_TIMEOUT_MS = 15000;
@@ -73,12 +74,28 @@ export default function ProfileEditor(): React.JSX.Element {
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const mounted = useRef(true);
+  const loadRef = useRef<LoadState>({ kind: "loading" });
+  const inflightRef = useRef<{ promise: Promise<boolean>; sent: ProfileContent } | null>(null);
   const guard = useLeaveGuard();
   const { reportDirty } = guard;
   const unsaved = load.kind === "ready" && !sameContent(load.saved, load.form);
 
   useEffect(() => {
     reportDirty(unsaved);
+  });
+
+  useEffect(() => {
+    loadRef.current = load;
+  });
+
+  const canAutosave =
+    load.kind === "ready" && load.exists && !sameContent(load.saved, load.form);
+  const autosaveWait = useAutosave({
+    enabled: canAutosave,
+    version: load.kind === "ready" ? load.form : null,
+    onDue: () => {
+      void runAutosave();
+    },
   });
 
   useEffect(() => {
@@ -137,9 +154,62 @@ export default function ProfileEditor(): React.JSX.Element {
     setLoad((cur) => (cur.kind === "ready" ? { ...cur, form: { ...cur.form, ...patch } } : cur));
   }
 
+  async function runAutosave(): Promise<void> {
+    if (savingRef.current) return;
+    let waited: { promise: Promise<boolean>; sent: ProfileContent } | null = null;
+    while (inflightRef.current !== null) {
+      const pending = inflightRef.current;
+      const ok = await pending.promise;
+      if (!mounted.current) return;
+      waited = ok ? null : pending;
+      if (inflightRef.current === pending) break;
+    }
+    if (savingRef.current) return;
+    const current = loadRef.current;
+    if (current.kind !== "ready" || !current.exists) return;
+    const latest = current.form;
+    if (sameContent(current.saved, latest)) return;
+    if (waited !== null && sameContent(waited.sent, latest)) return;
+    const result = checkProfile(latest);
+    if (!result.ok) {
+      setErrors(result.errors);
+      return;
+    }
+    setErrors(null);
+    setMessage(null);
+    const promise = (async (): Promise<boolean> => {
+      try {
+        const response = await fetch(PROFILE_URL, {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(result.content),
+          cache: "no-store",
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
+        const body = await readBody(response);
+        return body !== null && isObject(body.profile);
+      } catch {
+        return false;
+      }
+    })();
+    const mine = { promise, sent: latest };
+    inflightRef.current = mine;
+    const ok = await promise;
+    if (inflightRef.current === mine) inflightRef.current = null;
+    if (!mounted.current) return;
+    if (ok) {
+      setLoad((cur) =>
+        cur.kind === "ready" ? { ...cur, exists: true, saved: latest } : cur,
+      );
+    } else {
+      setMessage({ kind: "alert", text: PROFILE_MESSAGES.notSaved });
+    }
+  }
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if (savingRef.current || load.kind !== "ready") return;
+    autosaveWait.cancel();
     const { form } = load;
     setErrors(null);
     setMessage(null);
@@ -152,6 +222,15 @@ export default function ProfileEditor(): React.JSX.Element {
     setSaving(true);
     setMessage({ kind: "status", text: PROFILE_MESSAGES.saving });
     try {
+      const inflight = inflightRef.current;
+      if (inflight !== null) {
+        const stored = await inflight.promise;
+        if (!mounted.current) return;
+        if (stored && sameContent(form, inflight.sent)) {
+          setMessage({ kind: "success", text: PROFILE_MESSAGES.saved });
+          return;
+        }
+      }
       const response = await fetch(PROFILE_URL, {
         method: "PUT",
         headers: { "content-type": "application/json" },

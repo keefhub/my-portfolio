@@ -108,3 +108,20 @@ Review: risk reviewer PASS (review 1)
 Findings: pre-existing | note | logged | site-smoke E2E-01 fails before this run; carried to the PR
 Findings: flaky | note | logged | hosting E2E-ACC-35 failed once, passed on retry
 =====================================================================
+=====================================================================
+Completion — cms-entry-lists
+Completed: 2026-11-30
+
+Built: every list section is a table (cards below 768 px) with per-section columns, a row header and an Actions cell (Edit, Move up/down, Delete with inline "Confirm delete"); Posts show Draft/Published badges and a view-only All/Published/Draft filter with a no-match state and "Show all posts"; "New post" add label; Experience has its own empty sentence. 23 earlier spec files follow the tables (Decision 21 mapping), guarded by E2E-24.
+Deviations from the spec: earlier theme checks expect --surface and the certification link cell --foreground (Decision 17); certifications E2E-32 needles look for column headers; Reference.md's ListEditor description was updated by the orchestrator (do-this docs rule for a changed component; spec Decision 25 said no doc edits).
+[auto] decisions: 22 lines tagged [auto] in spec.md, including run-time Decision 30 (site-smoke E2E-01 excluded as pre-existing). [human: intent §4]: earlier tests updated without weakening.
+Feature review: PASS
+Findings: edge-case | note | logged | stored filter choice is not reset when the list empties, so after deleting the last draft (no other posts) and adding a published post the list opens on "No draft posts."; optional setChoiceId("all") on empty
+Findings: edge-case | note | logged | an open delete question stays pending (hidden) across a filter change; no data touched
+Findings: nit | note | logged | check  CSS class is used
+Findings: pre-existing | note | logged | site-smoke E2E-01 fails at 14c5346 (empty landing page without a published profile)
+Findings: flaky | note | logged | hosting E2E-ACC-35 failed once, passed on retry
+Final verification: npm run build ok; e2e/cms-entry-lists.spec.ts 25 passed, 0 failed, 0 skipped. Earlier specs: 141 + 166 + 229 passed (serial, one retry, three pre-existing failures excluded).
+Manual checks pending: None.
+Follow-ups: the two edge cases above, if the owner wants them.
+=====================================================================

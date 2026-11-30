@@ -14,6 +14,8 @@ import {
 } from "@/lib/admin/profile";
 import {
   FieldError,
+  Notice,
+  type NoticeKind,
   buttonStyle,
   errorStyle,
   fieldProps,
@@ -34,7 +36,7 @@ type LoadState =
   | { kind: "failed" }
   | { kind: "ready"; exists: boolean; form: ProfileContent };
 
-type Message = { kind: "status" | "alert"; text: string } | null;
+type Message = { kind: NoticeKind; text: string } | null;
 
 const rowStyle: React.CSSProperties = {
   display: "flex",
@@ -146,7 +148,7 @@ export default function ProfileEditor(): React.JSX.Element {
       const saved = profileFromData(body.profile);
       if (!mounted.current) return;
       setLoad({ kind: "ready", exists: true, form: saved });
-      setMessage({ kind: "status", text: PROFILE_MESSAGES.saved });
+      setMessage({ kind: "success", text: PROFILE_MESSAGES.saved });
     } catch {
       if (!mounted.current) return;
       setMessage({ kind: "alert", text: PROFILE_MESSAGES.notSaved });
@@ -180,14 +182,6 @@ export default function ProfileEditor(): React.JSX.Element {
         {!load.exists && (
           <p role="status" style={statusStyle}>
             {PROFILE_MESSAGES.noProfile}
-          </p>
-        )}
-        {message && (
-          <p
-            role={message.kind === "alert" ? "alert" : "status"}
-            style={message.kind === "alert" ? errorStyle : statusStyle}
-          >
-            {message.text}
           </p>
         )}
         <form
@@ -384,6 +378,7 @@ export default function ProfileEditor(): React.JSX.Element {
           <button type="submit" style={actionStyle} disabled={saving}>
             Save
           </button>
+          {message && <Notice kind={message.kind} text={message.text} />}
         </form>
       </>
     );

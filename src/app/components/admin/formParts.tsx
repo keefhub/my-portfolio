@@ -1,3 +1,7 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+
 export const buttonStyle: React.CSSProperties = {
   minHeight: 44,
   background: "var(--surface-alt)",
@@ -42,6 +46,71 @@ export const statusStyle: React.CSSProperties = {
   margin: 0,
   overflowWrap: "anywhere",
 };
+
+export const successStyle: React.CSSProperties = {
+  color: "var(--accent-green)",
+  background: "var(--accent-green-subtle)",
+  border: "1px solid var(--accent-green)",
+  borderRadius: "var(--radius-md)",
+  padding: "10px 14px",
+  margin: 0,
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  fontWeight: 600,
+  overflowWrap: "anywhere",
+};
+
+export type NoticeKind = "status" | "alert" | "success";
+
+/**
+ * One feedback line for an editor. "success" is the visible confirmation after a
+ * save: green, with a check icon, and scrolled into view so it is seen even when
+ * the Save button is far down a long form. The text stays the only text node so
+ * the message is read out and matched exactly as before.
+ */
+export function Notice(props: { kind: NoticeKind; text: string }): React.JSX.Element {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const { kind, text } = props;
+
+  useEffect(() => {
+    if (kind === "success") ref.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [kind, text]);
+
+  if (kind === "alert") {
+    return (
+      <p role="alert" style={errorStyle}>
+        {text}
+      </p>
+    );
+  }
+  if (kind === "success") {
+    return (
+      <p ref={ref} role="status" style={successStyle}>
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+          style={{ flexShrink: 0 }}
+        >
+          <path d="M20 6 9 17l-5-5" />
+        </svg>
+        {text}
+      </p>
+    );
+  }
+  return (
+    <p role="status" style={statusStyle}>
+      {text}
+    </p>
+  );
+}
 
 export const groupStyle: React.CSSProperties = {
   border: "none",

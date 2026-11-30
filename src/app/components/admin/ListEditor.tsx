@@ -15,7 +15,7 @@ import {
   type ListMove,
   type ListStore,
 } from "@/lib/admin/list";
-import { buttonStyle, errorStyle, listStyle, statusStyle } from "./formParts";
+import { Notice, buttonStyle, errorStyle, listStyle, statusStyle, type NoticeKind } from "./formParts";
 
 export type ListFieldsProps<T> = {
   value: T;
@@ -47,7 +47,7 @@ export type ListEditorProps<T> = {
 };
 
 type LoadState = "loading" | "failed" | "ready";
-type Message = { kind: "status" | "alert"; text: string } | null;
+type Message = { kind: NoticeKind; text: string } | null;
 type FormState = { mode: "add" } | { mode: "edit"; id: string };
 
 const rowButtonsStyle: React.CSSProperties = {
@@ -178,7 +178,7 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
       }
       setDraft(null);
       setForm(null);
-      setMessage({ kind: "status", text: LIST_MESSAGES.saved });
+      setMessage({ kind: "success", text: LIST_MESSAGES.saved });
     } catch (error) {
       if (!mounted.current) return;
       const custom = saveFailure ? saveFailure(error) : null;
@@ -200,7 +200,7 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
       await store.reorder(changedPositions(entries, moved));
       if (!mounted.current) return;
       setEntries(moved);
-      setMessage({ kind: "status", text: LIST_MESSAGES.moved });
+      setMessage({ kind: "success", text: LIST_MESSAGES.moved });
     } catch {
       if (!mounted.current) return;
       setMessage({ kind: "alert", text: failureMessage("move", savingOn) });
@@ -220,7 +220,7 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
       if (!mounted.current) return;
       setEntries((cur) => cur.filter((e) => e.id !== id));
       setConfirming(null);
-      setMessage({ kind: "status", text: LIST_MESSAGES.deleted });
+      setMessage({ kind: "success", text: LIST_MESSAGES.deleted });
     } catch {
       if (!mounted.current) return;
       setMessage({ kind: "alert", text: failureMessage("delete", savingOn) });
@@ -230,16 +230,7 @@ export default function ListEditor<T>(props: ListEditorProps<T>): React.JSX.Elem
     }
   }
 
-  const messageLine =
-    message === null ? null : message.kind === "alert" ? (
-      <p role="alert" style={errorStyle}>
-        {message.text}
-      </p>
-    ) : (
-      <p role="status" style={statusStyle}>
-        {message.text}
-      </p>
-    );
+  const messageLine = message === null ? null : <Notice kind={message.kind} text={message.text} />;
 
   let body: React.JSX.Element;
 

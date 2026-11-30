@@ -1326,9 +1326,9 @@ async function ensureMenu(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Menu", exact: true }).click({ timeout: 5000 });
 }
 const screenOf = (page: Page) => page.locator('section[aria-label="Tech stack editor"]');
-const listOf = (page: Page) => page.getByRole("list", { name: "Tech categories list" });
-const itemsOf = (page: Page) => listOf(page).getByRole("listitem");
-const labelsOf = (page: Page) => listOf(page).locator("li > span:first-child");
+const listOf = (page: Page) => page.getByRole("table", { name: "Tech categories list" });
+const itemsOf = (page: Page) => listOf(page).locator("tbody > tr");
+const labelsOf = (page: Page) => listOf(page).locator("th > span:first-child");
 const button = (scope: Scope, name: string) => scope.getByRole("button", { name, exact: true });
 const confirmGroup = (page: Page) => page.getByRole("group", { name: "Confirm delete", exact: true });
 const confirmItemGroup = (page: Page) => page.getByRole("group", { name: "Confirm item delete", exact: true });
@@ -1338,6 +1338,7 @@ const itemStarting = (page: Page, text: string) =>
 const statusWith = (page: Page, text: string) => screenOf(page).getByRole("status").filter({ hasText: text });
 const editHeading = (page: Page): Locator => page.getByRole("heading", { name: "Edit entry", level: 3 });
 const addHeading = (page: Page): Locator => page.getByRole("heading", { name: "Add entry", level: 3 });
+const itemsCell = (item: Locator): Locator => item.locator("td[data-label=\"Items\"]");
 const paragraphsOf = (item: Locator): Locator => item.getByRole("group", { name: /^Items of / }).locator("p");
 const categoryBox = (page: Page): Locator => page.getByRole("textbox", { name: "Category name", exact: true });
 const itemGroup = (page: Page, n: number): Locator => page.getByRole("group", { name: "Item " + n, exact: true });
@@ -1586,7 +1587,7 @@ test("E2E-14: the picker and the path field keep each other in step, the saved i
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(itemsOf(page)).toHaveCount(2);
   await expect(labelsOf(page)).toHaveText(["Frontend", "Empty"]);
-  await expect(paragraphsOf(itemStarting(page, "Empty"))).toHaveText(["No items"]);
+  await expect(itemsCell(itemStarting(page, "Empty"))).toHaveText("0 items");
   const empty = storedTech().filter((r) => r.data.category === "Empty");
   expect(empty).toHaveLength(1);
   expect(empty[0].position).toBe(1);
@@ -1806,7 +1807,7 @@ test("E2E-18: deleting a category asks first, Cancel keeps it and Confirm remove
     const group = confirmGroup(page);
     await expect(group).toBeVisible();
     await expect(group.locator("p")).toHaveText(ASK_BACKEND);
-    await expect(button(group, "Confirm")).toBeVisible();
+    await expect(button(group, "Confirm delete")).toBeVisible();
     await expect(button(group, "Cancel")).toBeVisible();
     await expect(itemsOf(page)).toHaveCount(2);
     expect(dbTech()).toEqual(seed);
@@ -1821,7 +1822,7 @@ test("E2E-18: deleting a category asks first, Cancel keeps it and Confirm remove
       await expect(labelsOf(page)).toHaveText(["Frontend", "Backend"]);
       expect(dbTech()).toEqual(seed);
     } else {
-      await button(group, "Confirm").click();
+      await button(group, "Confirm delete").click();
       await expect(statusWith(page, "Entry deleted")).toBeVisible();
       await expect(labelsOf(page)).toHaveText(["Frontend"]);
       expect(dbTech()).toEqual([row(FRONT_ID, 0, FRONTEND)]);
@@ -2140,7 +2141,7 @@ test("E2E-23: a failed save, move, delete or item removal shows one fixed messag
   await expect(statusWith(page, ORDER_SAVED)).toHaveCount(0);
 
   await button(itemsOf(page).first(), "Delete").click();
-  await button(confirmGroup(page), "Confirm").click();
+  await button(confirmGroup(page), "Confirm delete").click();
   await expect(screen.getByRole("alert")).toHaveText(DELETE_FAILED);
   await expect(itemsOf(page)).toHaveCount(2);
   await button(confirmGroup(page), "Cancel").click();
@@ -2193,7 +2194,7 @@ test("E2E-24: a category deleted in another tab is not brought back and the stal
   await expect(itemsOf(second)).toHaveCount(3);
 
   await button(itemStarting(page, "Frontend"), "Delete").click();
-  await button(confirmGroup(page), "Confirm").click();
+  await button(confirmGroup(page), "Confirm delete").click();
   await expect(statusWith(page, "Entry deleted")).toBeVisible();
   expect(storedTech().map((r) => r.id).sort()).toEqual([BACK_ID, CLOUD_ID].sort());
 
@@ -2211,7 +2212,7 @@ test("E2E-24: a category deleted in another tab is not brought back and the stal
   expect(positionsOf()).toEqual({ [BACK_ID]: 1, [CLOUD_ID]: 2 });
 
   await button(itemStarting(second, "Frontend"), "Delete").click();
-  await button(confirmGroup(second), "Confirm").click();
+  await button(confirmGroup(second), "Confirm delete").click();
   await expect(screen2.getByRole("alert")).toHaveText(DELETE_FAILED);
 
   await second.reload();
@@ -2338,9 +2339,9 @@ test("E2E-26: while a request is in flight the screen shows its state, disables 
   // Part 3: delete, held.
   const remove = await holdRoute(page, "DELETE");
   await button(itemsOf(page).first(), "Delete").click();
-  await button(confirmGroup(page), "Confirm").click();
+  await button(confirmGroup(page), "Confirm delete").click();
   await expect(screen.getByRole("status")).toHaveText("Deleting…");
-  await expect(button(confirmGroup(page), "Confirm")).toBeDisabled();
+  await expect(button(confirmGroup(page), "Confirm delete")).toBeDisabled();
   await expect(button(confirmGroup(page), "Cancel")).toBeDisabled();
   remove.release();
   await expect(screen.getByRole("status")).toHaveText("Entry deleted");
@@ -2418,7 +2419,7 @@ test("E2E-28: two categories with the same text are two categories, and the last
   expect(stored[0].id).not.toBe(stored[1].id);
 
   await button(itemsOf(first.page).first(), "Delete").click();
-  await button(confirmGroup(first.page), "Confirm").click();
+  await button(confirmGroup(first.page), "Confirm delete").click();
   await expect(itemsOf(first.page)).toHaveCount(1);
   expect(dbTech()).toHaveLength(1);
   await first.context.close();
@@ -2551,7 +2552,7 @@ test("E2E-29: the Tech stack screen fits a phone, follows the theme tokens and w
       locator.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property);
 
     const item = itemsOf(page).first();
-    const surfaceAlt = await probe("backgroundColor", "--surface-alt");
+    const surfaceAlt = await probe("backgroundColor", "--surface");
     expect(await computed(item, "background-color"), theme + " item").toBe(surfaceAlt);
     expect(await computed(labelsOf(page).first(), "color"), theme + " item text").toBe(await probe("color", "--foreground"));
     const toolLine = item.locator("p").filter({ hasText: "Tool 01a: path /icons/01-a.png" });
@@ -2626,7 +2627,7 @@ test("E2E-30: a stored category with missing or wrong-typed parts is listed as i
 
   await expect(itemsOf(page)).toHaveCount(2);
   expect(await trimmedLabels(page)).toEqual(["Only name", "Mixed"]);
-  await expect(paragraphsOf(itemsOf(page).nth(0))).toHaveText(["No items"]);
+  await expect(itemsCell(itemsOf(page).nth(0))).toHaveText("0 items");
   await expect(paragraphsOf(itemsOf(page).nth(1))).toHaveText(["Ok: path /icons/ok.png", ": path"]);
 
   await button(itemsOf(page).nth(1), "Edit").click();

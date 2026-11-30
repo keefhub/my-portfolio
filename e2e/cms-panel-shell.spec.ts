@@ -187,7 +187,7 @@ test("E2E-03: the menu item for posts is Posts and opens the Blog posts screen",
   const screen = sectionOf(page, "Blog posts editor");
   await expect(screen).toBeVisible();
   await expect(screen.getByRole("heading", { level: 2, name: "Blog posts", exact: true })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Blog posts list" }).getByRole("listitem")).toHaveCount(5);
+  await expect(page.getByRole("table", { name: "Blog posts list" }).locator("tbody > tr")).toHaveCount(5);
   await expect(menu.getByRole("button", { name: "Blog posts", exact: true })).toHaveCount(0);
   await expect(menu.getByRole("button", { name: "Posts", exact: true })).toHaveAttribute("aria-current", "page");
   await context.close();

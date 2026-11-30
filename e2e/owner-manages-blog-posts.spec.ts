@@ -380,9 +380,9 @@ type Scope = Pick<Page, "getByRole">;
 
 const menu = (page: Page) => page.getByRole("navigation", { name: "Admin sections" });
 const screenOf = (page: Page) => page.locator('section[aria-label="Blog posts editor"]');
-const listOf = (page: Page) => page.getByRole("list", { name: "Blog posts list" });
-const itemsOf = (page: Page) => listOf(page).getByRole("listitem");
-const labelsOf = (page: Page) => listOf(page).locator("li > span:first-child");
+const listOf = (page: Page) => page.getByRole("table", { name: "Blog posts list" });
+const itemsOf = (page: Page) => listOf(page).locator("tbody > tr");
+const labelsOf = (page: Page) => listOf(page).locator("th > span:first-child");
 const button = (scope: Scope, name: string) => scope.getByRole("button", { name, exact: true });
 const statusWith = (page: Page, text: string) => screenOf(page).getByRole("status").filter({ hasText: text });
 const alertWith = (page: Page, text: string) => page.getByRole("alert").filter({ hasText: text });
@@ -394,7 +394,8 @@ const field = (page: Page, name: string): Locator => page.getByRole("textbox", {
 const imageSelect = (page: Page): Locator => page.getByRole("combobox", { name: "Uploaded image", exact: true });
 const statusSelect = (page: Page): Locator => page.getByRole("combobox", { name: "Status", exact: true });
 const featuredBox = (page: Page): Locator => page.getByRole("checkbox", { name: "Featured", exact: true });
-const linesOf = (item: Locator): Locator => item.locator("p");
+// The slug line (in the row header), the Date cell and the Status cell, in that order.
+const linesOf = (item: Locator): Locator => item.locator("th p, td[data-label=\"Date\"], td[data-label=\"Status\"]");
 
 // The text of the checked option of a select.
 const selected = (select: Locator): Promise<string> =>
@@ -1308,8 +1309,8 @@ test("E2E-15: the owner adds a draft post with a typed cover path to an empty li
   const screen = screenOf(page);
 
   await expect(screen.getByText(NO_POSTS)).toBeVisible();
-  await expect(button(screen, "Add post")).toBeVisible();
-  await button(screen, "Add post").click();
+  await expect(button(screen, "New post")).toBeVisible();
+  await button(screen, "New post").click();
   await expect(addHeading(page)).toBeVisible();
   await expect.poll(() => selected(statusSelect(page))).toBe("Draft");
   await expect(featuredBox(page)).not.toBeChecked();
@@ -1321,8 +1322,8 @@ test("E2E-15: the owner adds a draft post with a typed cover path to an empty li
   await expect(labelsOf(page)).toHaveText(["Notes on moving to Vercel"]);
   await expect(linesOf(itemsOf(page).first())).toHaveText([
     "Slug: moving-to-vercel",
-    "Date: 15 May 2026",
-    "Status: Draft",
+    "15 May 2026",
+    "Draft",
   ]);
 
   await page.reload();
@@ -1331,8 +1332,8 @@ test("E2E-15: the owner adds a draft post with a typed cover path to an empty li
   await expect(labelsOf(page)).toHaveText(["Notes on moving to Vercel"]);
   await expect(linesOf(itemsOf(page).first())).toHaveText([
     "Slug: moving-to-vercel",
-    "Date: 15 May 2026",
-    "Status: Draft",
+    "15 May 2026",
+    "Draft",
   ]);
 
   await button(itemsOf(page).first(), "Edit").click();
@@ -1370,7 +1371,7 @@ test("E2E-16: the owner publishes a post with an uploaded cover and it is public
   await openBlog(page);
   const screen = screenOf(page);
 
-  await button(screen, "Add post").click();
+  await button(screen, "New post").click();
   await expect(addHeading(page)).toBeVisible();
   await fillPost(page, NEW_POST);
   await statusSelect(page).selectOption({ label: "Published" });
@@ -1380,7 +1381,7 @@ test("E2E-16: the owner publishes a post with an uploaded cover and it is public
 
   await expect(statusWith(page, ENTRY_SAVED)).toHaveText(ENTRY_SAVED);
   await expect(itemsOf(page)).toHaveCount(1);
-  await expect(linesOf(itemsOf(page).first()).nth(2)).toHaveText("Status: Published");
+  await expect(linesOf(itemsOf(page).first()).nth(2)).toHaveText("Published");
 
   await page.reload();
   await openBlog(page);
@@ -1423,7 +1424,7 @@ test("E2E-17: a taken slug is refused next to the form, the form stays and nothi
   const screen = screenOf(page);
   await expect(itemsOf(page)).toHaveCount(1);
 
-  await button(screen, "Add post").click();
+  await button(screen, "New post").click();
   await fillPost(page, {
     title: "A different post",
     excerpt: "Another",
@@ -1472,7 +1473,7 @@ test("E2E-18: a bad title, excerpt, date, slug or body is refused next to the fi
   ];
 
   for (const c of cases) {
-    await button(screen, "Add post").click();
+    await button(screen, "New post").click();
     await expect(addHeading(page)).toBeVisible();
     const values = { ...NEW_POST, [c.key]: c.value };
     await fillPost(page, values);
@@ -1525,8 +1526,8 @@ test("E2E-19: the owner edits a post, the slug stays fixed, and saving it as a d
   await expect(labelsOf(page)).toHaveText(["Notes on moving to Vercel (updated)"]);
   await expect(linesOf(itemsOf(page).first())).toHaveText([
     "Slug: moving-to-vercel",
-    "Date: 15 May 2026",
-    "Status: Draft",
+    "15 May 2026",
+    "Draft",
   ]);
   await button(itemsOf(page).first(), "Edit").click();
   await expect(editHeading(page)).toBeVisible();
@@ -1554,7 +1555,7 @@ test("E2E-20: deleting asks first and Cancel keeps the post", async ({ browser, 
   const group = confirmGroup(page);
   await expect(group).toBeVisible();
   await expect(group.locator("p")).toHaveText(ASK_MOVING);
-  await expect(button(group, "Confirm")).toBeVisible();
+  await expect(button(group, "Confirm delete")).toBeVisible();
   await expect(button(group, "Cancel")).toBeVisible();
   await expect(itemsOf(page)).toHaveCount(1);
   expect(dbPosts()).toEqual([MOVING]);
@@ -1587,7 +1588,7 @@ test("E2E-21: Confirm removes the post for good, with no undo, and it is gone fr
   await expect(itemsOf(page)).toHaveCount(1);
 
   await button(itemsOf(page).first(), "Delete").click();
-  await button(confirmGroup(page), "Confirm").click();
+  await button(confirmGroup(page), "Confirm delete").click();
   await expect(statusWith(page, ENTRY_DELETED)).toHaveText(ENTRY_DELETED);
   await expect(listOf(page)).toHaveCount(0);
   await expect(screen.getByText(NO_POSTS)).toBeVisible();
@@ -1623,7 +1624,7 @@ test("E2E-22: an unreachable database shows one fixed load message, keeps the me
 
   await expect(alertWith(page, LOAD_FAILED)).toHaveText(LOAD_FAILED);
   await expect(page.getByText(NO_POSTS)).toHaveCount(0);
-  await expect(button(screen, "Add post")).toHaveCount(0);
+  await expect(button(screen, "New post")).toHaveCount(0);
   await expect(listOf(page)).toHaveCount(0);
   const panelText = await page.locator("body").innerText();
   for (const leak of LEAKS) expect(panelText, "panel leaks " + leak).not.toContain(leak);
@@ -1656,7 +1657,7 @@ test("E2E-23: a failed save or delete shows one fixed message, keeps the form an
   const screen = screenOf(page);
   await expect(itemsOf(page)).toHaveCount(1);
 
-  await button(screen, "Add post").click();
+  await button(screen, "New post").click();
   await expect(addHeading(page)).toBeVisible();
   await fillPost(page, { ...NEW_POST, slug: "second-post" });
   dbBreak();
@@ -1670,7 +1671,7 @@ test("E2E-23: a failed save or delete shows one fixed message, keeps the form an
   await button(screen, "Cancel").click();
   await expect(addHeading(page)).toHaveCount(0);
   await button(itemsOf(page).first(), "Delete").click();
-  await button(confirmGroup(page), "Confirm").click();
+  await button(confirmGroup(page), "Confirm delete").click();
   await expect(alertWith(page, DELETE_FAILED)).toHaveText(DELETE_FAILED);
   await expect(itemsOf(page)).toHaveCount(1);
 
@@ -1680,7 +1681,7 @@ test("E2E-23: a failed save or delete shows one fixed message, keeps the form an
   await expect(itemsOf(page)).toHaveCount(1);
   expect(dbPosts()).toEqual([MOVING]);
 
-  await button(screen, "Add post").click();
+  await button(screen, "New post").click();
   await expect(addHeading(page)).toBeVisible();
   await fillPost(page, { ...NEW_POST, slug: "second-post" });
   await button(screen, "Save").click();
@@ -1706,7 +1707,7 @@ test("E2E-24: a post deleted in another tab is not brought back and the stale sc
   await expect(itemsOf(second)).toHaveCount(1);
 
   await button(itemsOf(page).first(), "Delete").click();
-  await button(confirmGroup(page), "Confirm").click();
+  await button(confirmGroup(page), "Confirm delete").click();
   await expect(statusWith(page, ENTRY_DELETED)).toHaveText(ENTRY_DELETED);
   expect(dbPosts()).toEqual([]);
 
@@ -1760,7 +1761,7 @@ test("E2E-25: a save or delete after sign-in ended or with no network shows the 
     await button(screen, "Cancel").click();
     await expect(editHeading(page), cause).toHaveCount(0);
     await button(itemsOf(page).first(), "Delete").click();
-    await button(confirmGroup(page), "Confirm").click();
+    await button(confirmGroup(page), "Confirm delete").click();
     await expect(alertWith(page, DELETE_FAILED), cause).toHaveText(DELETE_FAILED);
     await expect(itemsOf(page), cause).toHaveCount(1);
     expect(dbPosts(), cause).toEqual([MOVING]);
@@ -1781,7 +1782,7 @@ test("E2E-26: while a request is in flight the screen shows its state, disables 
   await openBlog(page);
   const screen = screenOf(page);
 
-  await button(screen, "Add post").click();
+  await button(screen, "New post").click();
   await expect(addHeading(page)).toBeVisible();
   await fillPost(page, NEW_POST);
   const post = await holdRoute(page, "POST");
@@ -1820,13 +1821,13 @@ test("E2E-27: posts are listed newest first, ties by title, with their slug, dat
   await openBlog(page);
   await expect(itemsOf(page)).toHaveCount(4);
   await expect(labelsOf(page)).toHaveText(["Gamma post", "Alpha post", "Beta post", "Old post"]);
-  await expect(linesOf(itemsOf(page).nth(0))).toHaveText(["Slug: gamma-post", "Date: 1 June 2026", "Status: Draft"]);
-  await expect(linesOf(itemsOf(page).nth(1)).nth(2)).toHaveText("Status: Published");
-  await expect(linesOf(itemsOf(page).nth(2)).nth(2)).toHaveText("Status: Draft");
+  await expect(linesOf(itemsOf(page).nth(0))).toHaveText(["Slug: gamma-post", "1 June 2026", "Draft"]);
+  await expect(linesOf(itemsOf(page).nth(1)).nth(2)).toHaveText("Published");
+  await expect(linesOf(itemsOf(page).nth(2)).nth(2)).toHaveText("Draft");
   await expect(linesOf(itemsOf(page).nth(3))).toHaveText([
     "Slug: old-post",
-    "Date: 31 December 2025",
-    "Status: Published",
+    "31 December 2025",
+    "Published",
   ]);
   for (const name of ["Move up", "Move down"]) {
     await expect(page.getByRole("button", { name }), name).toHaveCount(0);
@@ -1915,7 +1916,7 @@ test("E2E-29: nothing typed in an unsaved form is kept after Cancel or a reload,
   await openBlog(page);
   const screen = screenOf(page);
 
-  await button(screen, "Add post").click();
+  await button(screen, "New post").click();
   await expect(addHeading(page)).toBeVisible();
   await fillPost(page, { title: "Draft" });
   await button(screen, "Cancel").click();
@@ -1923,7 +1924,7 @@ test("E2E-29: nothing typed in an unsaved form is kept after Cancel or a reload,
   await expect(screen.getByText(NO_POSTS)).toBeVisible();
   expect(dbPosts()).toEqual([]);
 
-  await button(screen, "Add post").click();
+  await button(screen, "New post").click();
   await expect(addHeading(page)).toBeVisible();
   await fillPost(page, { title: "Draft again", slug: "draft-again" });
   await page.reload();
@@ -1936,7 +1937,7 @@ test("E2E-29: nothing typed in an unsaved form is kept after Cancel or a reload,
   expect(dbPosts()).toEqual([]);
   expect(dialogs).toEqual([]);
 
-  await button(screen, "Add post").click();
+  await button(screen, "New post").click();
   await expect(addHeading(page)).toBeVisible();
   await expect(button(screen, "Preview")).toBeVisible();
   await context.close();
@@ -2031,7 +2032,7 @@ test("E2E-30: the Blog posts screen fits a phone, follows the theme tokens and w
       locator.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property);
 
     const first = itemsOf(page).first();
-    const surfaceAlt = await probe("backgroundColor", "--surface-alt");
+    const surfaceAlt = await probe("backgroundColor", "--surface");
     expect(await computed(first, "background-color"), theme + " item").toBe(surfaceAlt);
     expect(await computed(labelsOf(page).first(), "color"), theme + " item text").toBe(await probe("color", "--foreground"));
     const slugLine = first.locator("p").filter({ hasText: "Slug: post-20" });
@@ -2077,7 +2078,7 @@ test("E2E-30: the Blog posts screen fits a phone, follows the theme tokens and w
     await button(top, "Delete").focus();
     await page.keyboard.press("Enter");
     await expect(confirmGroup(page)).toBeVisible();
-    await button(confirmGroup(page), "Confirm").focus();
+    await button(confirmGroup(page), "Confirm delete").focus();
     await page.keyboard.press("Tab");
     await expect(button(confirmGroup(page), "Cancel")).toBeFocused();
     await page.keyboard.press("Enter");

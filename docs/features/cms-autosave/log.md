@@ -54,3 +54,21 @@ Tier: high
 Review: PASS (pipeline-risk-reviewer)
 Findings: edge-case | note | logged | loadRef lags an uncommitted setLoad: a waiting autosave after a successful one can send one redundant identical PUT when the draft was typed away and back (nothing lost, no loop)
 =====================================================================
+=====================================================================
+Task 4 — Update the earlier editor-side specs where autosave blocks a step
+Completed: 2026-11-30      Commit: (this log entry; no code or test change)
+
+Summary: No edit was needed. After `npm run build`, the eight earlier editor-side spec files ran serially with one retry: 233 passed, 0 failed, 0 flaky (of 233; --list 233). No test there sees an edit stored that it expected unsaved, so Decision 1's page.route line was added nowhere.
+Decisions: None.
+Deviations: None.
+Files changed: None.
+E2E tests written: None new.      Passed before the change: n/a
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: FAIL DIFF (the working tree has no changes) — expected for a verify-only Step whose files needed no edit; warnings MANIFEST eight listed specs untouched — cleared, they pass unchanged (233/233)
+Tier: low
+Review: none (low tier)
+Counts (unchanged): cms-editor-save-state 26 tests/176 expect( lines; cms-panel-shell 24/160; cms-entry-lists 25/225; cms-reorder-entries 24/124; cms-global-search 36/208; owner-edits-profile 30/251; owner-google-sign-in 33/185; owner-uploads-images 35/443
+=====================================================================

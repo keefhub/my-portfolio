@@ -33,3 +33,21 @@ Tier: high (spec Risk: high)
 Review: PASS (pipeline-risk-reviewer)
 Findings: edge-case | note | logged | restore writes profileFromData(data) without a shape check; a hand-corrupted non-object version would restore an empty profile (cannot arise through the app; list already guards with headlineOf)
 =====================================================================
+=====================================================================
+Task 3 — The History control, the profile target of the panel and the restore flow
+Completed: 2026-11-30      Commit: c166db6
+
+Summary: history.ts gains HistoryTarget and the profile texts; historyClient.ts gains the profile loader and restore (relative value imports; announceContentChange after a 2xx); HistoryPanel takes a "profile" target (narrowed on section === "profile"; entry behaviour unchanged); ProfileEditor History toggle (no prop) and handleRestore (savingRef busy flag, await the in-flight autosave in try/catch, restore, reload json.profile, adopt as form and saved, "Restored" / alert notices). E2E-11..14, 16..26 pass; smoke five earlier files 143 of 144 + 1 flaky (cms-editor-save-state E2E-22 passed on retry).
+Decisions: History button above the form after the "No profile has been saved yet." status; the panel refreshes after Save, autosave, restore and a reload failure.
+Deviations: None.
+Files changed: src/lib/admin/history.ts, src/lib/admin/historyClient.ts, src/app/components/admin/HistoryPanel.tsx, src/app/components/admin/ProfileEditor.tsx (modified), e2e/cms-profile-history.spec.ts (modified)
+E2E tests written: E2E-11..14, E2E-16..26.      Passed before the change: none
+Manual checks pending: E2E-30 (after merge).
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: MANIFEST five smoke specs untouched — cleared, they pass unchanged)
+Tier: low
+Review: none (low tier)
+Findings: flaky | note | logged | cms-editor-save-state E2E-22 (contrast in both themes) failed once, passed on retry
+=====================================================================

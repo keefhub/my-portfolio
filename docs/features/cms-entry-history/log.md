@@ -15,3 +15,21 @@ Mechanical gate: PASS (warnings: MANIFEST three smoke-run specs untouched — cl
 Tier: high (spec Risk: high; large diff, 201 non-test lines)
 Review: PASS (pipeline-risk-reviewer) — ran the real statements on a throwaway local PostgreSQL 16 (prepared, typed and untyped parameters): inserts record version 1, unchanged updates add none, changed ones add one, ghost writes record nothing, cap leaves the newest 20 per item, delete drops history, post status-only change adds one, return rows match the old builders; cluster stopped and removed
 =====================================================================
+=====================================================================
+Task 2 — The history service and the owner-only route
+Completed: 2026-11-30      Commit: 509040d
+
+Summary: src/lib/server/historyStore.ts (list via itemsFromRaw wrapper; restore through updateListRecord / updatePostRecord), src/app/api/admin/history/route.ts (GET, POST; owner check first; 400/404/503 refusals; no-store), src/lib/admin/history.ts (types, messages; type-only import of ./sections). E2E-07..16 and E2E-31 pass (17 in the file).
+Decisions: HistorySection is Extract<CountedId, …>; the section→kind map is private to historyStore; a non-object POST body is sent on as undefined fields → 400.
+Deviations: E2E-31 required "is distinct from" in historySql.ts (a Step 1 file); the two null-safe comparisons were rewritten as `not (… is distinct from …)` — same meaning — in a separate commit cb4d2c3.
+Files changed: src/lib/admin/history.ts, src/lib/server/historyStore.ts, src/app/api/admin/history/route.ts (added), e2e/cms-entry-history.spec.ts (modified)
+E2E tests written: E2E-07..E2E-16, E2E-31.      Passed before the change: none
+Manual checks pending: E2E-33 (after merge).
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: DOC-CLAUDE new history route with no CLAUDE.md row — answered: Decision 23 adds it in Step 4)
+Tier: high (spec Risk: high; large diff, 214 non-test lines)
+Review: PASS (pipeline-risk-reviewer)
+Findings: weak-assert | note | logged | E2E-15's pageAfter.text toContain("Hello") would also match the page shell; the not.toContain("Hello again") and RSS checks carry the assertion
+=====================================================================

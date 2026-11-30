@@ -31,13 +31,24 @@ import {
   POST_UPDATE_SQL,
 } from "@/lib/server/postSql";
 import {
+  listChangedSql,
+  POST_CHANGED_SQL,
+  PROFILE_CHANGED_SQL,
+  PUBLISH_SCHEMA_STATEMENTS,
+  PUBLISH_STATE_ID,
+  READ_PUBLISH_TIME_SQL,
+  WRITE_PUBLISH_TIME_SQL,
+} from "@/lib/server/publishSql";
+import {
   readStandIn,
   readStandInImages,
   readStandInList,
+  readStandInValue,
   standInPath,
   writeStandIn,
   writeStandInImages,
   writeStandInList,
+  writeStandInValue,
 } from "@/lib/server/standin";
 
 export class DatabaseUnavailableError extends Error {
@@ -114,6 +125,9 @@ async function ensureSchema(setting: string, sql: Client): Promise<void> {
         }
       }
       for (const statement of POST_SCHEMA_STATEMENTS) {
+        await runSchemaStatement(sql, statement);
+      }
+      for (const statement of PUBLISH_SCHEMA_STATEMENTS) {
         await runSchemaStatement(sql, statement);
       }
     })();
@@ -281,7 +295,12 @@ export async function insertListRecord(table: ListTable, record: StoredListRecor
   await run("write", async (setting, path) => {
     if (path !== null) {
       const stored = await readStandInList(path, table);
-      await writeStandInList(path, table, [...stored, { id: record.id, position: record.position, data: record.data }]);
+      await writeStandInList(
+        path,
+        table,
+        [...stored, { id: record.id, position: record.position, data: record.data }],
+        { stamp: [record.id] },
+      );
       return;
     }
     await clientFor(setting).unsafe(listInsertSql(table), [record.id, record.position, JSON.stringify(record.data)]);
@@ -300,7 +319,7 @@ export async function updateListRecord(table: ListTable, id: string, data: unkno
         return { ...(element as Record<string, unknown>), data };
       });
       if (!found) return false;
-      await writeStandInList(path, table, next);
+      await writeStandInList(path, table, next, { stamp: [id] });
       return true;
     }
     const rows = await clientFor(setting).unsafe(listUpdateSql(table), [id, JSON.stringify(data)]);
@@ -329,7 +348,7 @@ export async function reorderListRecords(
         if (record === null || !wanted.has(record.id)) return element;
         return { ...(element as Record<string, unknown>), position: wanted.get(record.id) };
       });
-      await writeStandInList(path, table, next);
+      await writeStandInList(path, table, next, { stamp: [...wanted.keys()] });
       return true;
     }
     const rows = await clientFor(setting).unsafe(listReorderSql(table), [JSON.stringify(changes)]);
@@ -343,7 +362,7 @@ export async function deleteListRecord(table: ListTable, id: string): Promise<bo
       const stored = await readStandInList(path, table);
       const kept = stored.filter((element) => asStoredListRecord(element)?.id !== id);
       if (kept.length === stored.length) return false;
-      await writeStandInList(path, table, kept);
+      await writeStandInList(path, table, kept, { remove: [id] });
       return true;
     }
     const rows = await clientFor(setting).unsafe(listDeleteSql(table), [id]);
@@ -425,10 +444,12 @@ export async function insertPostRecord(record: StoredPost): Promise<boolean> {
       return serialisePostWrite(async () => {
         const stored = await readStandInList(path, POSTS_KEY);
         if (stored.some((element) => asStandInPost(element)?.slug === record.slug)) return false;
-        await writeStandInList(path, POSTS_KEY, [
-          ...stored,
-          { slug: record.slug, status: statusOf(record), data: record.data },
-        ]);
+        await writeStandInList(
+          path,
+          POSTS_KEY,
+          [...stored, { slug: record.slug, status: statusOf(record), data: record.data }],
+          { stamp: [record.slug] },
+        );
         return true;
       });
     }
@@ -454,7 +475,7 @@ export async function updatePostRecord(record: StoredPost): Promise<boolean> {
           return { ...(element as Record<string, unknown>), status: statusOf(record), data: record.data };
         });
         if (!found) return false;
-        await writeStandInList(path, POSTS_KEY, next);
+        await writeStandInList(path, POSTS_KEY, next, { stamp: [record.slug] });
         return true;
       });
     }
@@ -474,11 +495,123 @@ export async function deletePostRecord(slug: string): Promise<boolean> {
         const stored = await readStandInList(path, POSTS_KEY);
         const kept = stored.filter((element) => asStandInPost(element)?.slug !== slug);
         if (kept.length === stored.length) return false;
-        await writeStandInList(path, POSTS_KEY, kept);
+        await writeStandInList(path, POSTS_KEY, kept, { remove: [slug] });
         return true;
       });
     }
     const rows = await clientFor(setting).unsafe(POST_DELETE_SQL, [slug]);
+    return rows.length > 0;
+  });
+}
+
+function parsedTime(value: unknown): number | null {
+  if (typeof value !== "string") return null;
+  const time = new Date(value).getTime();
+  return Number.isNaN(time) ? null : time;
+}
+
+async function standInStamp(path: string, table: string, id: string | null): Promise<unknown> {
+  const map = await readStandInValue(path, "updatedAt");
+  if (typeof map !== "object" || map === null || Array.isArray(map)) return undefined;
+  const entry = (map as Record<string, unknown>)[table];
+  if (id === null) return entry;
+  if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return undefined;
+  return (entry as Record<string, unknown>)[id];
+}
+
+async function standInStamps(path: string, table: string): Promise<Record<string, unknown>> {
+  const entry = await standInStamp(path, table, null);
+  return typeof entry === "object" && entry !== null && !Array.isArray(entry) ? (entry as Record<string, unknown>) : {};
+}
+
+async function standInPublishTime(path: string): Promise<number | null> {
+  const state = await readStandInValue(path, "publishState");
+  if (typeof state !== "object" || state === null || Array.isArray(state)) return null;
+  return parsedTime((state as Record<string, unknown>).lastPublishedAt);
+}
+
+// Stand-in rule: changed when no Publish is recorded, or when the stamp parses and is later.
+function standInChanged(stamp: unknown, published: number | null): boolean {
+  if (published === null) return true;
+  const edited = parsedTime(stamp);
+  return edited !== null && edited > published;
+}
+
+export async function readPublishTime(): Promise<string | null> {
+  return run("read", async (setting, path) => {
+    if (path !== null) {
+      const time = await standInPublishTime(path);
+      return time === null ? null : new Date(time).toISOString();
+    }
+    const rows = await clientFor(setting).unsafe(READ_PUBLISH_TIME_SQL, [PUBLISH_STATE_ID]);
+    if (rows.length === 0) return null;
+    const value = (rows[0] as unknown as { last_published_at: unknown }).last_published_at;
+    const time = new Date(value as string | number | Date);
+    return Number.isNaN(time.getTime()) ? null : time.toISOString();
+  });
+}
+
+export async function writePublishTime(): Promise<void> {
+  await run("write", async (setting, path) => {
+    if (path !== null) {
+      await writeStandInValue(path, "publishState", { lastPublishedAt: new Date().toISOString() });
+      return;
+    }
+    await clientFor(setting).unsafe(WRITE_PUBLISH_TIME_SQL, [PUBLISH_STATE_ID]);
+  });
+}
+
+export async function readChangedListRecords(table: ListTable): Promise<StoredListRecord[]> {
+  return run("read", async (setting, path) => {
+    if (path !== null) {
+      const published = await standInPublishTime(path);
+      const stamps = await standInStamps(path, table);
+      const changed: { record: StoredListRecord; index: number }[] = [];
+      (await readStandInList(path, table)).forEach((element, index) => {
+        const record = asStoredListRecord(element);
+        if (record === null) return;
+        if (!standInChanged(stamps[record.id], published)) return;
+        changed.push({ record, index });
+      });
+      return changed
+        .sort((a, b) => a.record.position - b.record.position || a.index - b.index)
+        .map((item) => item.record);
+    }
+    const rows = await clientFor(setting).unsafe(listChangedSql(table));
+    return rows.map((row) => {
+      const item = row as unknown as { id: string; position: number | string; data: unknown };
+      return { id: item.id, position: Number(item.position), data: item.data };
+    });
+  });
+}
+
+export async function readChangedPostRecords(): Promise<StoredPost[]> {
+  return run("read", async (setting, path) => {
+    if (path !== null) {
+      const published = await standInPublishTime(path);
+      const stamps = await standInStamps(path, POSTS_KEY);
+      const records: StoredPost[] = [];
+      for (const element of await readStandInList(path, POSTS_KEY)) {
+        const post = asStandInPost(element);
+        if (post === null) continue;
+        if (!standInChanged(stamps[post.slug], published)) continue;
+        records.push(toStoredPost(post));
+      }
+      return records.sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
+    }
+    const rows = await clientFor(setting).unsafe(POST_CHANGED_SQL);
+    return rows.map((row) => toStoredPost(row as unknown as { slug: string; status: string; data: unknown }));
+  });
+}
+
+export async function readProfileChanged(): Promise<boolean> {
+  return run("read", async (setting, path) => {
+    if (path !== null) {
+      if ((await readStandIn(path)) === null) return false;
+      const published = await standInPublishTime(path);
+      return standInChanged(await standInStamp(path, "profile", null), published);
+    }
+    const rows = await clientFor(setting).unsafe(PROFILE_CHANGED_SQL, [PROFILE_DOC_ID]);
     return rows.length > 0;
   });
 }

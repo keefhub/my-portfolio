@@ -54,7 +54,27 @@ async function writeFileObject(filePath: string, next: Record<string, unknown>):
 
 export async function writeStandIn(filePath: string, content: unknown): Promise<void> {
   const existing = await readFileObject(filePath);
-  await writeFileObject(filePath, { ...(existing ?? {}), profile: content });
+  await writeFileObject(filePath, {
+    ...(existing ?? {}),
+    profile: content,
+    updatedAt: { ...updatedAtOf(existing), profile: new Date().toISOString() },
+  });
+}
+
+function updatedAtOf(file: Record<string, unknown> | null): Record<string, unknown> {
+  const map = file?.updatedAt;
+  return typeof map === "object" && map !== null && !Array.isArray(map) ? (map as Record<string, unknown>) : {};
+}
+
+export async function readStandInValue(filePath: string, key: string): Promise<unknown> {
+  const file = await readFileObject(filePath);
+  if (file === null) return undefined;
+  return file[key];
+}
+
+export async function writeStandInValue(filePath: string, key: string, value: unknown): Promise<void> {
+  const existing = await readFileObject(filePath);
+  await writeFileObject(filePath, { ...(existing ?? {}), [key]: value });
 }
 
 export async function readStandInImages(filePath: string): Promise<unknown[]> {
@@ -75,7 +95,26 @@ export async function readStandInList(filePath: string, key: string): Promise<un
   return Array.isArray(value) ? value : [];
 }
 
-export async function writeStandInList(filePath: string, key: string, list: unknown[]): Promise<void> {
+// `edits` keeps the edit-time map (`updatedAt[key][id]`) in step with the list in the same file write:
+// `stamp` ids get the current time, `remove` ids lose their entry.
+export async function writeStandInList(
+  filePath: string,
+  key: string,
+  list: unknown[],
+  edits?: { stamp?: string[]; remove?: string[] },
+): Promise<void> {
   const existing = await readFileObject(filePath);
-  await writeFileObject(filePath, { ...(existing ?? {}), [key]: list });
+  const next: Record<string, unknown> = { ...(existing ?? {}), [key]: list };
+  if (edits !== undefined) {
+    const map = updatedAtOf(existing);
+    const entries: Record<string, unknown> =
+      typeof map[key] === "object" && map[key] !== null && !Array.isArray(map[key])
+        ? { ...(map[key] as Record<string, unknown>) }
+        : {};
+    const now = new Date().toISOString();
+    for (const id of edits.stamp ?? []) entries[id] = now;
+    for (const id of edits.remove ?? []) delete entries[id];
+    next.updatedAt = { ...map, [key]: entries };
+  }
+  await writeFileObject(filePath, next);
 }

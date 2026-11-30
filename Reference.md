@@ -142,6 +142,14 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         all go through it; the browser's own prompt on reload and close shows while "Unsaved changes" shows
     └── SaveIndicator (src/app/components/admin/SaveIndicator.tsx): "Unsaved changes" / "Saved" beside an editor's
         heading, announced politely
+    └── HistoryPanel (src/app/components/admin/HistoryPanel.tsx): opened by the "History" button that ListEditor
+        shows above the form of an existing entry when it was given `search`; lists the saves of the open entry
+        (UTC time, title, a Draft/Published status for posts, "Current" on the newest) read through
+        src/lib/admin/historyClient.ts from GET /api/admin/history/; "Restore" asks inline for a confirmation, then
+        POST /api/admin/history/ writes the chosen save back through the normal update and the editor reloads the
+        entry and shows "Saved". The server keeps the last 20 saves of each entry and post in the `entry_versions`
+        table (created on first use, filled by the write functions of src/lib/server/database.ts, built in
+        src/lib/server/historySql.ts), next to `publish_state`
     └── SearchBar (src/app/components/admin/SearchBar.tsx, styles in searchBar.module.css): the top bar's
         "Search entries" combobox; matches entry titles across every section from the shell's list reads (no new
         request), lists at most 8 results with their section and status, opens with the "/" shortcut, closes with

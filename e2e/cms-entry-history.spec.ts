@@ -1064,3 +1064,13 @@ test("E2E-30: the history panel files keep tokens, no server code and the editor
   expect(/history/i.test(editor.slice(start, end))).toBe(false);
   expect(editor).toContain("HistoryPanel");
 });
+
+test("E2E-32: CLAUDE.md and Reference.md document the history route, panel and table", async () => {
+  const claude = fs.readFileSync("CLAUDE.md", "utf8");
+  const reference = fs.readFileSync("Reference.md", "utf8");
+  expect(claude).toContain("/api/admin/history/");
+  expect(claude).toContain("src/app/api/admin/history/route.ts");
+  expect(claude).toContain("entry_versions");
+  expect(reference).toContain("HistoryPanel.tsx");
+  expect(reference).toContain("entry_versions");
+});

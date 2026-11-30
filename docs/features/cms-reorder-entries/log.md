@@ -72,3 +72,19 @@ Tier: high (test-passed-before-change)
 Review: risk reviewer PASS (review 1)
 Findings: vacuous-test | note | logged | 44px height is also set inline, so that one assertion would pass without the new CSS line; the rows remain meaningful guards
 =====================================================================
+=====================================================================
+Completion — cms-reorder-entries
+Completed: 2026-11-30
+
+Built: Experience, Projects, Certifications and Tech stack rows can be reordered by Move up/down or by dragging a "Drag <entry>" handle (Pointer Events, mouse and touch, no library). Every move shows the new order at once, saves only changed positions, restores and alerts on failure, allows one save at a time, sends nothing for a no-op, and returns focus to the control used (Decision 22 fallback when it disappears). A dimmed row and a 3 px landing line show the drop. Public pages change only on Publish.
+Deviations from the spec: Reference.md's ListEditor description was updated by the orchestrator (do-this docs rule for a changed component; spec Decision 17 said no doc edits). ListEditor.tsx carries formatting-only reflows of unrelated lines.
+[auto] decisions: 17 lines tagged [auto] in spec.md, including run-time Decision 22 (same-control focus rule kept; E2E-18 corrected). [human: intent §4/§5/§8]: Decisions 1-5.
+Feature review: PASS
+Findings: doc | note | logged | Reference.md edited although Decision 17 says not
+Findings: nit | note | logged | formatting-only reflows in ListEditor.tsx
+Findings: edge-case | note | logged | no auto-scroll while dragging a list taller than the viewport (deferred in the story)
+Findings: vacuous-test | note | logged | E2E-17's 44 px height also holds from the inline style
+Final verification: npm run build ok; e2e/cms-reorder-entries.spec.ts 24 passed, 0 failed, 0 skipped. Nine earlier list specs: 234 passed (serial, one retry), equal to the recorded --list count.
+Manual checks pending: None.
+Follow-ups: auto-scroll while dragging, if wanted.
+=====================================================================

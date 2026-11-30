@@ -193,11 +193,13 @@
   align-items: center;
   justify-content: center;
   min-width: 44px;
+  min-height: 44px;
   padding: 0 0.5rem;
   background: var(--surface);
   color: var(--foreground-soft);
   cursor: grab;
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 

@@ -705,3 +705,135 @@ test("E2E-23: public pages carry no drag code and no drag library is installed",
   const names = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
   expect(names.filter((n) => /dnd|drag|sortable|reorder/i.test(n))).toEqual([]);
 });
+
+// ---- Step 4: touch and phone rules for the handle ----
+
+async function contrastOf(locator: Locator): Promise<number> {
+  return locator.first().evaluate((el): number => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+    const rgba = (c: string): [number, number, number, number] => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = "#000";
+      ctx.fillStyle = c;
+      ctx.fillRect(0, 0, 1, 1);
+      const d = ctx.getImageData(0, 0, 1, 1).data;
+      return [d[0], d[1], d[2], d[3] / 255];
+    };
+    const over = (top: number[], bottom: number[]): [number, number, number, number] => {
+      const a = top[3] + bottom[3] * (1 - top[3]);
+      if (a === 0) return [0, 0, 0, 0];
+      return [0, 1, 2].map((i) => (top[i] * top[3] + bottom[i] * bottom[3] * (1 - top[3])) / a).concat([a]) as [number, number, number, number];
+    };
+    const chain: Element[] = [];
+    for (let n: Element | null = el; n; n = n.parentElement) chain.push(n);
+    let bg: [number, number, number, number] = [255, 255, 255, 1];
+    for (const node of chain.reverse()) bg = over(rgba(getComputedStyle(node).backgroundColor), bg);
+    const fg = over(rgba(getComputedStyle(el).color), bg);
+    const lum = (c: number[]): number => {
+      const [r, g, b] = c.slice(0, 3).map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const l1 = lum(fg);
+    const l2 = lum(bg);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  });
+}
+
+test("E2E-16: a touch drag reorders entries on a phone", async ({ browser }) => {
+  await seedExperience(baseUrlOf());
+  const { context, page } = await openAs(browser, baseUrlOf(), OWNER(), 375, 1400, { hasTouch: true });
+  await expect(overviewHeading(page)).toBeVisible();
+  await openSectionPhone(page, "Experience");
+  await expect(rowsOf(page, EXP)).toHaveCount(3);
+  const handle = handleOf(page, EXP, "Third", "Third at Acme");
+  await handle.scrollIntoViewIfNeeded({ timeout: 10000 });
+  const b = await boxOf(handle);
+  const cx = b.x + b.width / 2;
+  const cy = b.y + b.height / 2;
+  const targetY = await topOf(rowOf(page, EXP, "First"));
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: cx, y: cy }] });
+  for (let i = 1; i <= 12; i++) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: cx, y: cy + ((targetY - cy) * i) / 12 }] });
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(() => titlesOf(page, EXP)).toEqual(["Third", "First", "Second"]);
+  await expect(page.getByText("Order saved")).toBeVisible();
+  expect(await storedOrder("experience", "title")).toEqual(["Third", "First", "Second"]);
+  await context.close();
+});
+
+test("E2E-17: dragging on a phone never scrolls sideways and the handle is touch-sized", async ({ browser }) => {
+  await seedProjects(baseUrlOf());
+  const { context, page } = await openAs(browser, baseUrlOf(), OWNER(), 375, 1400, { hasTouch: false });
+  await expect(overviewHeading(page)).toBeVisible();
+  await openSectionPhone(page, "Projects");
+  await expect(rowsOf(page, PROJ)).toHaveCount(3);
+  const widths = (): Promise<{ doc: number; body: number }> =>
+    page.evaluate(() => ({ doc: document.documentElement.scrollWidth, body: document.body.scrollWidth }));
+  const cx = await grab(page, handleOf(page, PROJ, "Gamma"));
+  await page.mouse.move(cx, await topOf(rowOf(page, PROJ, "Alpha")), { steps: 12 });
+  const held = await widths();
+  expect(held.doc).toBeLessThanOrEqual(375);
+  expect(held.body).toBeLessThanOrEqual(375);
+  await page.mouse.up();
+  await expect(page.getByText("Order saved")).toBeVisible();
+  const after = await widths();
+  expect(after.doc).toBeLessThanOrEqual(375);
+  expect(after.body).toBeLessThanOrEqual(375);
+  const beta = handleOf(page, PROJ, "Beta");
+  const box = await boxOf(beta);
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  const style = await beta.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { touchAction: s.touchAction, userSelect: s.userSelect };
+  });
+  expect(style.touchAction).toBe("none");
+  expect(style.userSelect).toBe("none");
+  await context.close();
+});
+
+test("E2E-21: the handle is readable in both themes and keyboard focus stays visible", async ({ browser }) => {
+  await seedProjects(baseUrlOf());
+  const base = baseUrlOf();
+  const context = await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 800 }, colorScheme: "light" });
+  const [name, ...rest] = (await cookieOf(OWNER())).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  const page = await context.newPage();
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.addInitScript(() => {
+    try {
+      localStorage.removeItem("theme");
+    } catch {
+      /* none */
+    }
+  });
+  await page.goto(PANEL);
+  await expect(overviewHeading(page)).toBeVisible();
+  await openSection(page, "Projects");
+  await expect(rowsOf(page, PROJ)).toHaveCount(3);
+  for (const theme of ["light", "dark"]) {
+    if (theme === "dark") await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+    await btn(rowOf(page, PROJ, "Alpha"), "Edit").focus();
+    await page.keyboard.press("Tab");
+    const down = btn(rowOf(page, PROJ, "Alpha"), "Move down");
+    await expect(down, theme).toBeFocused();
+    const outline = await down.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { style: s.outlineStyle, width: parseFloat(s.outlineWidth) };
+    });
+    expect(outline.style, theme).not.toBe("none");
+    expect(outline.width, theme).toBeGreaterThanOrEqual(2);
+    const handle = handleOf(page, PROJ, "Alpha");
+    expect(await contrastOf(handle), theme).toBeGreaterThanOrEqual(3);
+    expect(await handle.evaluate((el) => getComputedStyle(el).cursor), theme).toBe("grab");
+  }
+  await context.close();
+});

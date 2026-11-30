@@ -70,3 +70,21 @@ Tier: low
 Review: none (low tier)
 Findings: None.
 =====================================================================
+=====================================================================
+Task 5 — Update the editor specs
+Completed: 2026-11-30      Commit: d53d59e
+
+Summary: Six earlier editor specs updated (section labels, "Posts" menu item, an ensureMenu helper that opens the Menu sheet below 768 px); 192 tests pass with --workers=1, equal to the baseline, 0 skipped.
+Decisions: Test-only Step, so no implementer was dispatched; the test author's edits were gated directly.
+Deviations: None.
+Files changed: e2e/owner-edits-profile.spec.ts, e2e/owner-manages-experience.spec.ts, e2e/owner-manages-projects.spec.ts, e2e/owner-manages-certifications.spec.ts, e2e/owner-manages-tech-stack.spec.ts, e2e/owner-uploads-images.spec.ts (all modified)
+E2E tests written: None new.      Passed before the change: n/a
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: low
+Review: none (low tier)
+Findings: None.
+=====================================================================

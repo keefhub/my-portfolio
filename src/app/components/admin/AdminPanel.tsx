@@ -1,17 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Moon, Sun } from "lucide-react";
 import { useFormStatus } from "react-dom";
 import { signInAction, signOutAction } from "@/app/bright-warm-greenhouse/actions";
 import type { PanelState } from "@/lib/admin/access";
-import { ADMIN_SECTIONS } from "@/lib/admin/sections";
+import { loadCounts, type CountsState } from "@/lib/admin/counts";
+import { ADMIN_SECTIONS, DEFAULT_SECTION, type SectionId } from "@/lib/admin/sections";
+import { useTheme } from "../ThemeProvider";
 import BlogPostsEditor from "./BlogPostsEditor";
 import CertificationsEditor from "./CertificationsEditor";
 import ExperienceEditor from "./ExperienceEditor";
 import ImageLibrary from "./ImageLibrary";
 import ProfileEditor from "./ProfileEditor";
 import ProjectsEditor from "./ProjectsEditor";
+import { Overview } from "./Overview";
+import { SideMenu } from "./PanelNav";
 import PublishButton from "./PublishButton";
+import styles from "./panel.module.css";
 import TechStackEditor from "./TechStackEditor";
 
 const buttonStyle: React.CSSProperties = {
@@ -51,17 +57,78 @@ function SignOutForm(): React.JSX.Element {
   );
 }
 
+function OwnerShell(): React.JSX.Element {
+  const [selected, setSelected] = useState<SectionId>(DEFAULT_SECTION);
+  const [counts, setCounts] = useState<CountsState>({ phase: "loading" });
+  const readId = useRef(0);
+  const { theme, toggleTheme } = useTheme();
+
+  useEffect(() => {
+    readId.current += 1;
+    const mine = readId.current;
+    void loadCounts().then((result) => {
+      if (readId.current !== mine) return;
+      setCounts({ phase: "ready", counts: result });
+    });
+  }, [selected]);
+
+  useEffect(() => {
+    return () => {
+      readId.current += 1;
+    };
+  }, []);
+
+  const dark = theme === "dark";
+
+  return (
+    <section aria-label="Admin" className={styles.cmsPanelShell}>
+      <header className={styles.topBar}>
+        <h1 className={styles.title}>Admin</h1>
+        <button
+          type="button"
+          className={styles.themeToggle}
+          aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+          onClick={toggleTheme}
+        >
+          {dark ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
+        </button>
+        <PublishButton />
+      </header>
+      <SideMenu
+        sections={ADMIN_SECTIONS}
+        current={selected}
+        counts={counts}
+        onSelect={setSelected}
+        footer={<SignOutForm />}
+      />
+      <main className={styles.main}>
+        {selected === "overview" && (
+          <Overview sections={ADMIN_SECTIONS} counts={counts} onOpen={setSelected} />
+        )}
+        {selected === "profile" && <ProfileEditor />}
+        {selected === "images" && <ImageLibrary />}
+        {selected === "experience" && <ExperienceEditor />}
+        {selected === "projects" && <ProjectsEditor />}
+        {selected === "certifications" && <CertificationsEditor />}
+        {selected === "tech-stack" && <TechStackEditor />}
+        {selected === "blog-posts" && <BlogPostsEditor />}
+      </main>
+    </section>
+  );
+}
+
 export default function AdminPanel(props: {
   state: PanelState;
   failed: boolean;
 }): React.JSX.Element {
   const { state, failed } = props;
-  const [selected, setSelected] = useState<string | null>(null);
 
-  let body: React.JSX.Element;
+  if (state !== "signed-out" && state !== "not-allowed") {
+    return <OwnerShell />;
+  }
 
-  if (state === "signed-out") {
-    body = (
+  const body =
+    state === "signed-out" ? (
       <>
         <form action={signInAction}>
           <SubmitButton label="Sign in with Google" />
@@ -72,9 +139,7 @@ export default function AdminPanel(props: {
           </p>
         )}
       </>
-    );
-  } else if (state === "not-allowed") {
-    body = (
+    ) : (
       <>
         <p role="alert" style={messageStyle}>
           This account is not allowed to use the admin panel.
@@ -82,46 +147,6 @@ export default function AdminPanel(props: {
         <SignOutForm />
       </>
     );
-  } else {
-    const section = ADMIN_SECTIONS.find((s) => s.id === selected);
-    body = (
-      <>
-        <PublishButton />
-        <nav aria-label="Admin sections">
-          <ul
-            style={{
-              listStyle: "none",
-              margin: 0,
-              padding: 0,
-              display: "flex",
-              flexDirection: "column",
-              gap: 8,
-            }}
-          >
-            {ADMIN_SECTIONS.map((s) => (
-              <li key={s.id}>
-                <button
-                  type="button"
-                  style={buttonStyle}
-                  onClick={() => setSelected(s.id)}
-                >
-                  {s.label}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        {section && section.id === "profile" && <ProfileEditor />}
-        {section && section.id === "images" && <ImageLibrary />}
-        {section && section.id === "experience" && <ExperienceEditor />}
-        {section && section.id === "projects" && <ProjectsEditor />}
-        {section && section.id === "certifications" && <CertificationsEditor />}
-        {section && section.id === "tech-stack" && <TechStackEditor />}
-        {section && section.id === "blog-posts" && <BlogPostsEditor />}
-        <SignOutForm />
-      </>
-    );
-  }
 
   return (
     <main

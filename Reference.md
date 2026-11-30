@@ -131,9 +131,15 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
 ├── loading screen (first render, avoids hydration mismatch)
 ├── signed-out: "Sign in with Google" form (Auth.js) + failure alert
 ├── signed-in, not allowed: message, Sign out
-└── signed-in, owner: section menu, Sign out
-    └── PublishButton (src/app/components/admin/PublishButton.tsx), under the "Admin" heading above the section
-        menu: POST /api/admin/publish/ via publishSite() (src/lib/admin/publish.ts); "Publishing…" while it runs,
+└── signed-in, owner: OwnerShell (in AdminPanel.tsx), root section[aria-label="Admin"] with class cmsPanelShell
+    (styles in src/app/components/admin/panel.module.css, panel-only): top bar (h1 "Admin", theme toggle,
+    Publish), side menu, one <main> content area; counts per list section from loadCounts() (src/lib/admin/counts.ts)
+    └── SideMenu (src/app/components/admin/PanelNav.tsx, "use client"): nav "Admin sections" listing
+        ADMIN_SECTIONS (src/lib/admin/sections.ts) with each list section's entry count, current item marked
+        aria-current="page", then Sign out
+    └── Overview (src/app/components/admin/Overview.tsx), the "Overview" menu item and the opening screen: one card
+        per section with its count and an "Open <section>" button
+    └── PublishButton (src/app/components/admin/PublishButton.tsx), in the top bar: POST /api/admin/publish/ via publishSite() (src/lib/admin/publish.ts); "Publishing…" while it runs,
         then a status or an alert message; one press at a time
     └── ImageLibrary (src/app/components/admin/ImageLibrary.tsx), the "Images" menu item: upload
         (PNG/JPEG/WebP/SVG, at most 5 MB), newest-first list with size, Copy address, inline Confirm delete

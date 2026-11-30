@@ -1,0 +1,179 @@
+.cmsPanelShell {
+  background: var(--surface);
+  color: var(--foreground);
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 16rem minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "top top"
+    "side main";
+}
+
+.topBar {
+  grid-area: top;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1.5rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.topBar > * {
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  margin-right: auto;
+  color: var(--foreground);
+  font-size: 1.5rem;
+}
+
+.themeToggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: var(--surface-alt);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.side {
+  grid-area: side;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100vh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  background: var(--surface);
+  border-right: 1px solid var(--border-strong);
+}
+
+.menuList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.menuItem {
+  position: relative;
+}
+
+.menuButton {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 3rem 0 0.75rem;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-md);
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menuButtonCurrent {
+  font-weight: 600;
+  background: var(--accent-blue-subtle);
+  box-shadow: inset 3px 0 0 var(--accent-blue);
+}
+
+.menuCount {
+  position: absolute;
+  top: 0;
+  right: 0.75rem;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  color: var(--foreground-soft);
+  pointer-events: none;
+}
+
+.main {
+  grid-area: main;
+  min-width: 0;
+  padding: 1.5rem;
+  background: var(--background);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.overview {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.heading {
+  margin: 0;
+  color: var(--foreground);
+}
+
+.text {
+  margin: 0;
+  color: var(--foreground-soft);
+}
+
+.alert {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  color: var(--foreground);
+  background: var(--accent-rose-subtle);
+  border: 1px solid var(--accent-rose);
+  border-radius: var(--radius-md);
+}
+
+.cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.cardTitle {
+  margin: 0;
+  color: var(--foreground);
+}
+
+.cardButton {
+  min-height: 44px;
+  margin-top: auto;
+  padding: 0 1rem;
+  background: var(--surface-alt);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--foreground);
+  font: inherit;
+  cursor: pointer;
+}

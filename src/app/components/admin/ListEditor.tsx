@@ -35,7 +35,10 @@ import {
 } from "@/lib/admin/search";
 import type { CountedId } from "@/lib/admin/sections";
 import { sameContent, saveStateOf } from "@/lib/admin/saveState";
+import { HISTORY_MESSAGES, type HistorySection } from "@/lib/admin/history";
+import { restoreVersion } from "@/lib/admin/historyClient";
 import { EditorHeading } from "./SaveIndicator";
+import HistoryPanel from "./HistoryPanel";
 import { useAutosave } from "./useAutosave";
 import { useLeaveGuard } from "./LeaveGuard";
 import styles from "./entryList.module.css";
@@ -159,6 +162,8 @@ export default function ListEditor<T>(
   const [message, setMessage] = useState<Message>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyTick, setHistoryTick] = useState(0);
   const [choiceId, setChoiceId] = useState("all");
   const pendingFocus = useRef<{ id: string; control: ReorderControl } | null>(
     null,
@@ -254,6 +259,7 @@ export default function ListEditor<T>(
 
   function openForm(next: FormState, content: T): void {
     setConfirming(null);
+    setHistoryOpen(false);
     setMessage(null);
     setErrors({});
     setDraft(content);
@@ -262,6 +268,7 @@ export default function ListEditor<T>(
   }
 
   function closeForm(): void {
+    setHistoryOpen(false);
     setMessage(null);
     setErrors({});
     setDraft(null);
@@ -337,6 +344,7 @@ export default function ListEditor<T>(
       if (still !== null && still.mode === "edit" && still.id === id) {
         setBaseline(latest);
       }
+      setHistoryTick((n) => n + 1);
     } else {
       setMessage({ kind: "alert", text: failureText(failure) });
     }
@@ -365,6 +373,7 @@ export default function ListEditor<T>(
           setDraft(null);
           setBaseline(null);
           setForm(null);
+          setHistoryOpen(false);
           setMessage({ kind: "success", text: LIST_MESSAGES.saved });
           return;
         }
@@ -391,6 +400,7 @@ export default function ListEditor<T>(
       setDraft(null);
       setBaseline(null);
       setForm(null);
+      setHistoryOpen(false);
       setMessage({ kind: "success", text: LIST_MESSAGES.saved });
     } catch (error) {
       if (!mounted.current) return;
@@ -399,6 +409,55 @@ export default function ListEditor<T>(
         kind: "alert",
         text: custom ?? failureMessage("save", savingOn),
       });
+    } finally {
+      busyRef.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  async function handleRestore(versionId: string): Promise<boolean> {
+    const opened = formRef.current;
+    const section: HistorySection | undefined = searchRef.current?.section;
+    if (busyRef.current || opened === null || opened.mode !== "edit") return false;
+    if (section === undefined) return false;
+    const id = opened.id;
+    busyRef.current = true;
+    setBusy(true);
+    autosaveWait.cancel();
+    try {
+      while (inflightRef.current !== null) {
+        const pending = inflightRef.current;
+        await pending.promise;
+        if (!mounted.current) return false;
+        if (inflightRef.current === pending) break;
+      }
+      try {
+        await restoreVersion(section, id, versionId);
+      } catch {
+        if (!mounted.current) return false;
+        setMessage({ kind: "alert", text: HISTORY_MESSAGES.restoreFailed });
+        return false;
+      }
+      let loaded: ListEntry<T>[] | null = null;
+      try {
+        loaded = await store.load();
+      } catch {
+        loaded = null;
+      }
+      if (!mounted.current) return false;
+      const found = loaded === null ? undefined : loaded.find((e) => e.id === id);
+      if (loaded === null || found === undefined) {
+        setMessage({ kind: "alert", text: HISTORY_MESSAGES.reloadFailed });
+        setHistoryTick((n) => n + 1);
+        return false;
+      }
+      setEntries(order ? order(loaded) : loaded);
+      setDraft(found.content);
+      setBaseline(found.content);
+      setErrors({});
+      setMessage({ kind: "success", text: HISTORY_MESSAGES.restored });
+      setHistoryTick((n) => n + 1);
+      return true;
     } finally {
       busyRef.current = false;
       if (mounted.current) setBusy(false);
@@ -567,6 +626,34 @@ export default function ListEditor<T>(
           {form.mode === "add" ? "Add entry" : "Edit entry"}
         </h3>
         {messageLine}
+        {form.mode === "edit" && props.search !== undefined && (
+          <>
+            <div>
+              <button
+                type="button"
+                aria-expanded={historyOpen}
+                aria-controls="entry-history-panel"
+                style={buttonStyle}
+                disabled={busy}
+                onClick={() => setHistoryOpen((open) => !open)}
+              >
+                {HISTORY_MESSAGES.toggle}
+              </button>
+            </div>
+            {historyOpen && (
+              <div id="entry-history-panel" style={{ minWidth: 0 }}>
+                <HistoryPanel
+                  section={props.search.section}
+                  entryId={form.id}
+                  refreshKey={historyTick}
+                  unsaved={unsaved}
+                  busy={busy}
+                  onRestore={handleRestore}
+                />
+              </div>
+            )}
+          </>
+        )}
         <form
           noValidate
           onSubmit={handleSubmit}

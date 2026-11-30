@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { spawnSync } from "node:child_process";
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
@@ -616,4 +617,450 @@ test("E2E-31: the history files keep their server-only, cap and owner-check rule
   if (json >= 0) expect(guard).toBeLessThan(json);
   const methods = [...route.matchAll(/export\s+(?:async\s+)?(?:function|const)\s+(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b/g)].map((m) => m[1]).sort();
   expect(methods).toEqual(["GET", "POST"]);
+});
+
+const D = (company: string) => ({ year: "2022", title: "Senior Engineer", company, duration: "2 years", description: "Built things", details: [] });
+const writeV3 = (id: string): void => {
+  writeDbFile({
+    entryHistory: {
+      ...((readDbFile().entryHistory as Record<string, unknown> | undefined) ?? {}),
+      experience: {
+        [id]: [
+          { id: "1", savedAt: "2026-03-01T09:15:00.000Z", data: D("Acme") },
+          { id: "2", savedAt: "2026-03-02T10:30:45.000Z", data: D("Acme Pte") },
+          { id: "3", savedAt: "2026-03-03T23:59:59.000Z", data: D("Acme Pte Ltd") },
+        ],
+      },
+    },
+  });
+};
+const RestoreOf = (page: Page, item: Locator): Locator => item.getByRole("button", { name: "Restore", exact: true });
+const histRequests = (page: Page): string[] => {
+  const log: string[] = [];
+  page.on("request", (req) => {
+    const url = new URL(req.url());
+    if (url.pathname.startsWith("/api/admin/history/")) log.push(url.pathname + url.search);
+  });
+  return log;
+};
+
+test("E2E-17: the History panel lists the versions newest first with UTC times, titles and the Current mark", async ({ browser }) => {
+  const base = baseUrlOf();
+  const x = await seedExpId(base);
+  writeV3(x);
+  const { context, page } = await ownerPageTz(browser);
+  try {
+    await Go(page, "Experience");
+    await Edit(Row(page, "Senior Engineer")).click();
+    await Button(page, "History").click();
+    await expect(Region(page)).toBeVisible();
+    const items = VersionItems(page);
+    await expect(items).toHaveCount(3);
+    await expect(items.nth(0)).toContainText("2026-03-03 23:59 UTC");
+    await expect(items.nth(0)).toContainText("Senior Engineer, Acme Pte Ltd");
+    await expect(items.nth(0)).toContainText("Current");
+    await expect(items.nth(1)).toContainText("2026-03-02 10:30 UTC");
+    await expect(items.nth(1)).toContainText("Senior Engineer, Acme Pte");
+    await expect(items.nth(1)).not.toContainText("Current");
+    await expect(items.nth(2)).toContainText("2026-03-01 09:15 UTC");
+    await expect(items.nth(2)).toContainText("Senior Engineer, Acme");
+    await expect(items.nth(2)).not.toContainText("Current");
+    await expect(Region(page).getByText("Current", { exact: true })).toHaveCount(1);
+    await expect(items.nth(0).getByRole("button", { name: "Restore" })).toHaveCount(0);
+    await expect(items.nth(1).getByRole("button", { name: "Restore" })).toHaveCount(1);
+    await expect(items.nth(2).getByRole("button", { name: "Restore" })).toHaveCount(1);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-18: every editor of an existing entry has a History toggle that asks only when opened; add forms have none", async ({ browser }) => {
+  const base = baseUrlOf();
+  const ids: Record<string, string> = {
+    experience: await seedExpId(base),
+    projects: await seedProjId(base, "Portfolio"),
+    certifications: await seedCertId(base, "AWS Cloud Practitioner", "https://example.test/c1"),
+    "tech-stack": await seedTechId(base),
+  };
+  await seedPostT(base, "Hello", false);
+  ids["blog-posts"] = "hello-world";
+  const { context, page } = await ownerPage(browser);
+  const log = histRequests(page);
+  try {
+    const cases: [string, string, string][] = [
+      ["Experience", "Senior Engineer", "experience"],
+      ["Projects", "Portfolio", "projects"],
+      ["Certifications", "AWS Cloud Practitioner", "certifications"],
+      ["Tech stack", "Languages", "tech-stack"],
+      ["Posts", "Hello", "blog-posts"],
+    ];
+    for (const [section, text, key] of cases) {
+      log.length = 0;
+      await Go(page, section);
+      await Edit(Row(page, text)).click();
+      const toggle = Button(page, "History");
+      await expect(toggle).toHaveCount(1);
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(Region(page)).toHaveCount(0);
+      expect(log).toEqual([]);
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      await expect(Region(page)).toBeVisible();
+      await expect.poll(() => log.length).toBe(1);
+      expect(log[0]).toContain("section=" + key + "&id=" + ids[key]);
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(Region(page)).toHaveCount(0);
+    }
+    for (const [section, add] of [
+      ["Experience", "Add entry"],
+      ["Projects", "Add entry"],
+      ["Certifications", "Add certification"],
+      ["Tech stack", "Add category"],
+      ["Posts", "New post"],
+    ]) {
+      await Go(page, section);
+      await Button(page, add).click();
+      await expect(Button(page, "Save")).toBeVisible();
+      await expect(Button(page, "History")).toHaveCount(0);
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-19: an entry with no versions shows the empty text and no error", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedCertId(base, "AWS Cloud Practitioner", "https://example.test/c1");
+  writeDbFile({ entryHistory: {} });
+  const { context, page } = await ownerPage(browser);
+  try {
+    await Go(page, "Certifications");
+    await Edit(Row(page, "AWS Cloud Practitioner")).click();
+    await Button(page, "History").click();
+    await expect(Region(page).getByText("No earlier saves yet")).toBeVisible();
+    await expect(VersionItems(page)).toHaveCount(0);
+    await expect(Region(page).getByRole("button", { name: "Restore" })).toHaveCount(0);
+    await expect(page.getByRole("alert").filter({ hasText: "The history could not be loaded." })).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-20: a database failure shows the load error, not the empty text", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedProjId(base, "Portfolio");
+  const { context, page } = await ownerPage(browser);
+  try {
+    await Go(page, "Projects");
+    await Edit(Row(page, "Portfolio")).click();
+    dbBreak();
+    await Button(page, "History").click();
+    await expect(page.getByRole("alert").filter({ hasText: "The history could not be loaded." })).toBeVisible();
+    await expect(page.getByText("No earlier saves yet")).toHaveCount(0);
+    await expect(VersionItems(page)).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+async function seedHelloTwice(base: string): Promise<void> {
+  await seedPostT(base, "Hello", false);
+  await putPost(base, postContent("Hello again", false));
+}
+const HelloItem = (page: Page): Locator => VersionItems(page).filter({ has: page.getByText("Hello", { exact: true }) });
+
+test("E2E-21: restoring a post version asks first, cancel changes nothing, confirm makes it current", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedHelloTwice(base);
+  const { context, page } = await ownerPage(browser);
+  try {
+    await Go(page, "Posts");
+    await Edit(Row(page, "Hello again")).click();
+    await Button(page, "History").click();
+    const question = page.getByText("Restore this save? It replaces the current saved content.");
+    await RestoreOf(page, HelloItem(page)).click();
+    await expect(question).toBeVisible();
+    await expect(Button(page, "Confirm restore")).toBeVisible();
+    await expect(Button(page, "Cancel restore")).toBeVisible();
+    await Button(page, "Cancel restore").click();
+    await expect(question).toHaveCount(0);
+    await expect(Title(page)).toHaveValue("Hello again");
+    expect(dbVersions("blog_posts", "hello-world").length).toBe(2);
+    await RestoreOf(page, HelloItem(page)).click();
+    await Button(page, "Confirm restore").click();
+    await expect(Title(page)).toHaveValue("Hello");
+    await expect(Saved(page)).toBeVisible();
+    await expect(Unsaved(page)).toHaveCount(0);
+    await expect(page.getByRole("status").filter({ hasText: "Save restored" })).toBeVisible();
+    await expect(VersionItems(page)).toHaveCount(3);
+    await expect(VersionItems(page).nth(0)).toContainText("Hello");
+    await expect(VersionItems(page).nth(0)).toContainText("Current");
+    expect(dbVersions("blog_posts", "hello-world").map((v) => v.data.title)).toEqual(["Hello", "Hello again", "Hello"]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-22: restoring over unsaved changes warns, cancel keeps them, confirm replaces them", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedHelloTwice(base);
+  const { context, page } = await ownerPage(browser);
+  try {
+    await Go(page, "Posts");
+    await Edit(Row(page, "Hello again")).click();
+    await Button(page, "History").click();
+    const date = page.getByRole("textbox", { name: "Date", exact: true });
+    await Title(page).fill("Typed title");
+    await date.fill("not-a-date");
+    await expect(Unsaved(page)).toBeVisible();
+    await RestoreOf(page, HelloItem(page)).click();
+    await expect(page.getByText("Restore this save? Your unsaved changes will be lost.")).toBeVisible();
+    await Button(page, "Cancel restore").click();
+    await expect(Title(page)).toHaveValue("Typed title");
+    await expect(date).toHaveValue("not-a-date");
+    await expect(Unsaved(page)).toBeVisible();
+    expect(dbVersions("blog_posts", "hello-world").length).toBe(2);
+    const current = await apiCall(base, "get", "/api/admin/blog-posts/?slug=hello-world", OWNER());
+    expect((current.json as { entry: { content: { title: string } } }).entry.content.title).toBe("Hello again");
+    await RestoreOf(page, HelloItem(page)).click();
+    await Button(page, "Confirm restore").click();
+    await expect(Title(page)).toHaveValue("Hello");
+    await expect(date).toHaveValue("2026-03-01");
+    await expect(Saved(page)).toBeVisible();
+    await expect(Unsaved(page)).toHaveCount(0);
+    expect(dbVersions("blog_posts", "hello-world").length).toBe(3);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-23: an unchanged Save adds no version, autosave and Save keep the open panel current", async ({ browser }) => {
+  const base = baseUrlOf();
+  const c = await seedCertId(base, "AWS Cloud Practitioner", "https://example.test/c1");
+  for (const url of ["https://example.test/c2", "https://example.test/c3", "https://example.test/c4"]) {
+    await putList(base, "certifications", c, certContent("AWS Cloud Practitioner", url));
+  }
+  const { context, page } = await ownerPage(browser);
+  const nameBox = page.getByRole("textbox", { name: "Name", exact: true });
+  const openHistory = async (): Promise<void> => {
+    await Go(page, "Certifications");
+    if ((await Button(page, "History").count()) === 0) await Edit(Row(page, "AWS Cloud Practitioner")).click();
+    if ((await Button(page, "History").getAttribute("aria-expanded")) !== "true") await Button(page, "History").click();
+    await expect(Region(page)).toBeVisible();
+  };
+  try {
+    await openHistory();
+    await expect(VersionItems(page)).toHaveCount(4);
+    await Button(page, "Save").click();
+    await expect(page.getByText("Entry saved").first()).toBeVisible();
+    expect(dbVersions("certifications", c).length).toBe(4);
+    await openHistory();
+    await nameBox.fill("AWS Cloud Practitioner 2");
+    await expect(Unsaved(page)).toBeVisible();
+    await expect(Saved(page)).toBeVisible({ timeout: 15000 });
+    await expect.poll(() => dbVersions("certifications", c).length, { timeout: 15000 }).toBe(5);
+    await expect(VersionItems(page)).toHaveCount(5);
+    await Button(page, "Save").click();
+    await expect(page.getByText("Entry saved").first()).toBeVisible();
+    const versions = dbVersions("certifications", c);
+    expect(versions.length).toBe(5);
+    expect(versions[versions.length - 1].data.name).toBe("AWS Cloud Practitioner 2");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-24: a failed restore keeps the draft and shows the failure notice", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedHelloTwice(base);
+  const { context, page } = await ownerPage(browser);
+  try {
+    await Go(page, "Posts");
+    await Edit(Row(page, "Hello again")).click();
+    await Button(page, "History").click();
+    await RestoreOf(page, HelloItem(page)).click();
+    dbBreak();
+    await Button(page, "Confirm restore").click();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "The save could not be restored. Try again, and check that you are signed in as the owner." }),
+    ).toBeVisible();
+    await expect(Title(page)).toHaveValue("Hello again");
+    dbRepair();
+    expect(dbVersions("blog_posts", "hello-world").length).toBe(2);
+    const current = await apiCall(base, "get", "/api/admin/blog-posts/?slug=hello-world", OWNER());
+    expect((current.json as { entry: { content: { title: string } } }).entry.content.title).toBe("Hello again");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-25: at 375 px the panel fits without sideways scroll and Restore is a 44 px target", async ({ browser }) => {
+  const base = baseUrlOf();
+  const x = await seedExpId(base);
+  writeV3(x);
+  const { context, page } = await ownerPage(browser, 375, 800);
+  try {
+    await Go(page, "Experience");
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await Button(page, "History").click();
+    const items = VersionItems(page);
+    await expect(items).toHaveCount(3);
+    await expect(items.nth(0)).toContainText("2026-03-03 23:59 UTC");
+    await expect(items.nth(1)).toContainText("2026-03-02 10:30 UTC");
+    await expect(items.nth(2)).toContainText("2026-03-01 09:15 UTC");
+    const fit = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
+    expect(fit.inner).toBe(375);
+    expect(fit.scroll).toBeLessThanOrEqual(fit.inner);
+    for (const i of [1, 2]) {
+      const restore = RestoreOf(page, items.nth(i));
+      await restore.scrollIntoViewIfNeeded();
+      const box = await restore.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-26: the panel uses the same colours as the editor controls in both themes", async ({ browser }) => {
+  const base = baseUrlOf();
+  const x = await seedExpId(base);
+  writeV3(x);
+  const { context, page } = await ownerPage(browser);
+  try {
+    await Go(page, "Experience");
+    await Edit(Row(page, "Senior Engineer")).click();
+    await Button(page, "History").click();
+    await expect(VersionItems(page)).toHaveCount(3);
+    const restoreBgs: string[] = [];
+    for (const theme of ["light", "dark"]) {
+      for (let i = 0; i < 2; i += 1) {
+        const current = await page.locator("html").getAttribute("data-theme");
+        if (current === theme) break;
+        await page.getByRole("button", { name: theme === "dark" ? "Switch to dark mode" : "Switch to light mode", exact: true }).click();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      }
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      const item = VersionItems(page).nth(1);
+      const css = (loc: Locator, prop: string): Promise<string> => loc.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
+      const restore = RestoreOf(page, item);
+      const history = Button(page, "History");
+      const titleSpan = item.locator("span").filter({ hasText: "Senior Engineer, Acme Pte" }).first();
+      const heading = Heading(page, 2, "Experience");
+      expect(await css(restore, "background-color")).toBe(await css(history, "background-color"));
+      expect(await css(restore, "color")).toBe(await css(history, "color"));
+      expect(await css(titleSpan, "color")).toBe(await css(heading, "color"));
+      restoreBgs.push(await css(restore, "background-color"));
+    }
+    expect(restoreBgs[0]).not.toBe(restoreBgs[1]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-27: the open panel refreshes after an autosave", async ({ browser }) => {
+  const base = baseUrlOf();
+  const p = await seedProjId(base, "Portfolio");
+  const { context, page } = await ownerPage(browser);
+  try {
+    await Go(page, "Projects");
+    await Edit(Row(page, "Portfolio")).click();
+    await Button(page, "History").click();
+    await expect(VersionItems(page)).toHaveCount(1);
+    await expect(VersionItems(page).nth(0)).toContainText("Current");
+    await Title(page).fill("Portfolio 2");
+    await expect(Unsaved(page)).toBeVisible();
+    await expect(Saved(page)).toBeVisible({ timeout: 15000 });
+    await expect(VersionItems(page)).toHaveCount(2, { timeout: 15000 });
+    await expect(VersionItems(page).nth(0)).toContainText("Portfolio 2");
+    await expect(VersionItems(page).nth(0)).toContainText("Current");
+    await expect(VersionItems(page).nth(1)).not.toContainText("Current");
+    expect(dbVersions("projects", p).length).toBe(2);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-28: a restore counts as a change not yet live", async ({ browser }) => {
+  const base = baseUrlOf();
+  const p = await seedProjId(base, "Portfolio");
+  await putList(base, "projects", p, projContent("Portfolio 2"));
+  const file = readDbFile();
+  const updatedAt = { ...((file.updatedAt as Record<string, Record<string, string>> | undefined) ?? {}) };
+  updatedAt.projects = { ...(updatedAt.projects ?? {}), [p]: "2019-12-31T00:00:00.000Z" };
+  writeDbFile({ publishState: { lastPublishedAt: "2020-01-01T00:00:00.000Z" }, updatedAt });
+  const { context, page } = await ownerPage(browser);
+  const top = (text: string): Locator => page.locator('section[aria-label="Admin"] > header').getByRole("status").filter({ hasText: text });
+  try {
+    await expect(top("No changes waiting")).toBeVisible();
+    await Go(page, "Projects");
+    await Edit(Row(page, "Portfolio 2")).click();
+    await Button(page, "History").click();
+    await RestoreOf(page, VersionItems(page).filter({ has: page.getByText("Portfolio", { exact: true }) })).click();
+    await Button(page, "Confirm restore").click();
+    await expect(top("1 change not live")).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-29: no file outside the panel's folders imports the history modules", async () => {
+  const read = (rel: string): string => fs.readFileSync(rel, "utf8");
+  const found = spawnSync("git", ["grep", "-l", "-E", "admin/history|HistoryPanel|historyClient|historyStore|historySql|entry_versions|readVersions", "--", "src"], {
+    cwd: process.cwd(),
+    encoding: "utf8",
+  });
+  const files = found.stdout.split("\n").map((line) => line.trim()).filter(Boolean);
+  expect(files.length).toBeGreaterThan(0);
+  const allowed = ["src/app/components/admin/", "src/lib/admin/", "src/lib/server/", "src/app/api/admin/"];
+  for (const file of files) {
+    expect(allowed.some((prefix) => file.startsWith(prefix)), `${file} sits in an allowed folder`).toBe(true);
+  }
+  const panelFolders = ["src/app/components/admin/", "src/lib/admin/"];
+  const allowedImporters = [...panelFolders, "src/app/bright-warm-greenhouse/", "src/app/api/", "src/lib/server/"];
+  const listed = spawnSync("git", ["ls-files", "--", "src"], { cwd: process.cwd(), encoding: "utf8" });
+  const outside = listed.stdout
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((file) => /\.(ts|tsx)$/.test(file) && !allowedImporters.some((prefix) => file.startsWith(prefix)));
+  for (const file of files.filter((f) => panelFolders.some((prefix) => f.startsWith(prefix)))) {
+    const name = file.split("/").pop()!.replace(/\.(ts|tsx)$/, "");
+    const importLine = new RegExp(`(from\\s+|import\\s*\\(\\s*|require\\(\\s*)["'][^"']*/${name}["']`);
+    for (const other of outside) {
+      expect(importLine.test(read(other)), `${other} must not import ${file}`).toBe(false);
+    }
+  }
+});
+
+test("E2E-30: the history panel files keep tokens, no server code and the editor props unchanged", async () => {
+  const read = (rel: string): string => fs.readFileSync(rel, "utf8");
+  const panel = read("src/app/components/admin/HistoryPanel.tsx");
+  const client = read("src/lib/admin/historyClient.ts");
+  const history = read("src/lib/admin/history.ts");
+  const editor = read("src/app/components/admin/ListEditor.tsx");
+  const forbidden = [/#[0-9a-fA-F]{3,8}\b/, /\b(rgb|rgba|hsl|hsla|oklch)\(/, /dark:/, /<img/, /console\./, /process\.env/, /localStorage/, /sessionStorage/];
+  for (const [name, text] of [["HistoryPanel", panel], ["historyClient", client], ["history", history], ["ListEditor", editor]] as const) {
+    for (const pattern of forbidden) expect(pattern.test(text), `${name} matches ${String(pattern)}`).toBe(false);
+  }
+  for (const [name, text] of [["HistoryPanel", panel], ["historyClient", client], ["history", history]] as const) {
+    const lower = text.toLowerCase();
+    for (const word of ["lib/server", "lib/auth", "next-auth", "postgres", "server-only"]) expect(lower, `${name} ${word}`).not.toContain(word);
+  }
+  for (const [name, text] of [["historyClient", client], ["history", history]] as const) {
+    expect(text, name).not.toContain('from "react"');
+    for (const line of text.split("\n")) {
+      if (/^import\s/.test(line) && !/^import type\b/.test(line)) expect(line, `${name} value import`).not.toContain('from "@/lib/admin/');
+    }
+  }
+  expect(panel.startsWith('"use client";')).toBe(true);
+  const start = editor.indexOf("export type ListEditorProps");
+  expect(start).toBeGreaterThanOrEqual(0);
+  const end = editor.indexOf("\n};", start);
+  expect(end).toBeGreaterThan(start);
+  expect(/history/i.test(editor.slice(start, end))).toBe(false);
+  expect(editor).toContain("HistoryPanel");
 });

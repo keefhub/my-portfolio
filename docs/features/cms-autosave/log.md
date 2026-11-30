@@ -36,3 +36,21 @@ Findings: edge-case | note | logged | Save's identical-content skip compares con
 Findings: edge-case | note | logged | Leave without saving during a flight cannot cancel the flight; the content is still stored (matches the spec's wording)
 Findings: edge-case | note | logged | an edit during a busy Save that then fails waits for the next edit before autosaving (fails safe)
 =====================================================================
+=====================================================================
+Task 3 — The Profile editor autosaves a stored profile
+Completed: 2026-11-30      Commit: 6ceb600
+
+Summary: ProfileEditor autosaves after AUTOSAVE_DELAY_MS only when the profile exists; success sets saved to the sent form and keeps the form; refusals and failures never re-arm; Save cancels the wait, waits for a flight and skips an identical write. E2E-02, 12, 13 pass; cms-autosave + cms-editor-save-state 45 pass.
+Decisions: loadRef (kept current by an effect) and inflightRef { promise, sent } mirror ListEditor; Save cancels the wait right after its savingRef guard and waits for a flight after setting saving.
+Deviations: None.
+Files changed: src/app/components/admin/ProfileEditor.tsx (modified), e2e/cms-autosave.spec.ts (modified)
+E2E tests written: E2E-02, E2E-12, E2E-13.      Passed before the change: none
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS
+Tier: high
+Review: PASS (pipeline-risk-reviewer)
+Findings: edge-case | note | logged | loadRef lags an uncommitted setLoad: a waiting autosave after a successful one can send one redundant identical PUT when the draft was typed away and back (nothing lost, no loop)
+=====================================================================

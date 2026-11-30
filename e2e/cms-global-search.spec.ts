@@ -801,3 +801,79 @@ test("E2E-34: on a phone Escape closes the field and returns focus to the Search
   await expect(searchField(page)).toBeFocused();
   await context.close();
 });
+
+test("E2E-35: the new search files hold no raw colour, storage, request or server import, and no other app file imports them", () => {
+  const files = ["src/lib/admin/search.ts", "src/app/components/admin/SearchBar.tsx", "src/app/components/admin/searchBar.module.css"];
+  const forbidden: Array<[string, RegExp]> = [
+    ["hex colour", /#[0-9a-fA-F]{3,8}\b/],
+    ["rgb colour", /\brgba?\(/],
+    ["hsl colour", /\bhsla?\(/],
+    ["dark variant", /dark:/],
+    ["localStorage", /localStorage/],
+    ["sessionStorage", /sessionStorage/],
+    ["indexedDB", /indexedDB/],
+    ["cookie", /document\.cookie/],
+    ["fetch call", /fetch\(/],
+    ["process.env", /process\.env/],
+    ["console", /console\./],
+    ["server import", /from "@\/lib\/server/],
+    ["auth import", /from "@\/lib\/auth/],
+  ];
+  for (const file of files) {
+    const source = fs.readFileSync(file, "utf8");
+    for (const [label, pattern] of forbidden) {
+      expect(pattern.test(source), `${file} has no ${label}`).toBe(false);
+    }
+  }
+
+  const excluded = ["src/app/components/admin", "src/app/bright-warm-greenhouse", "src/app/api"];
+  const walk = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = dir + "/" + entry.name;
+      if (entry.isDirectory()) return excluded.includes(full) ? [] : walk(full);
+      return /\.(ts|tsx)$/.test(entry.name) ? [full] : [];
+    });
+  const others = walk("src/app");
+  expect(others.length).toBeGreaterThan(0);
+  for (const file of others) {
+    const source = fs.readFileSync(file, "utf8");
+    expect(source.includes("lib/admin/search"), `${file} does not import lib/admin/search`).toBe(false);
+    expect(source.includes("components/admin"), `${file} does not import components/admin`).toBe(false);
+  }
+});
+
+test("E2E-36: no earlier admin spec lost a test or gained a skip", () => {
+  const baselines: Record<string, number> = {
+    "cms-entry-lists": 25,
+    "cms-panel-shell": 24,
+    "cms-reorder-entries": 24,
+    "hosting-and-backend-migration-acceptance": 33,
+    "owner-edits-profile": 30,
+    "owner-google-sign-in": 33,
+    "owner-manages-blog-posts": 34,
+    "owner-manages-certifications": 34,
+    "owner-manages-experience": 29,
+    "owner-manages-projects": 30,
+    "owner-manages-tech-stack": 34,
+    "owner-previews-blog-post": 17,
+    "owner-publishes-blog-posts": 22,
+    "owner-publishes-certifications": 15,
+    "owner-publishes-experience": 17,
+    "owner-publishes-posts-to-feeds": 17,
+    "owner-publishes-profile": 22,
+    "owner-publishes-projects": 16,
+    "owner-publishes-tech-stack": 14,
+    "owner-uploads-images": 35,
+    "public-site-reads-database-acceptance": 20,
+    "retire-repo-content": 18,
+    "site-smoke": 3,
+    "site-survives-database-outage": 11,
+  };
+  const skipPattern = /test\.(skip|fixme|only)\(|\.skip\(|\.fixme\(/;
+  for (const [name, baseline] of Object.entries(baselines)) {
+    const source = fs.readFileSync(`e2e/${name}.spec.ts`, "utf8");
+    const count = source.split("\n").filter((line) => /^\s*test\(/.test(line)).length;
+    expect(count, `${name} keeps at least ${baseline} tests`).toBeGreaterThanOrEqual(baseline);
+    expect(skipPattern.test(source), `${name} has no skip, fixme or only`).toBe(false);
+  }
+});

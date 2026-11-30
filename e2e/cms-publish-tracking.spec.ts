@@ -944,3 +944,50 @@ test("E2E-29: a reorder updates the count without a reload", async ({ browser })
     await context.close();
   }
 });
+
+test("E2E-30: the earlier owner specs keep their tests and expect the status text, and the status code stays in the panel's folders", async () => {
+  const countTests = (rel: string): number => read(rel).split("\n").filter((line) => /^test\(/.test(line)).length;
+  const ownerText = (rel: string): string => {
+    const match = /const T_OWNER =\s*"([^"]*)"/.exec(read(rel));
+    expect(match, `${rel} holds a T_OWNER constant`).not.toBeNull();
+    return match![1];
+  };
+  const signIn = "e2e/owner-google-sign-in.spec.ts";
+  const hosting = "e2e/hosting-and-backend-migration-acceptance.spec.ts";
+  expect(countTests(signIn)).toBeGreaterThanOrEqual(33);
+  expect(countTests(hosting)).toBeGreaterThanOrEqual(32);
+  for (const rel of [signIn, hosting]) {
+    expect(ownerText(rel)).toContain("Admin Publish No changes waiting Not published since this update Overview Profile");
+  }
+  const found = spawnSync("git", ["grep", "-l", "publishStatus\\|PublishStatus", "--", "src"], { cwd: ROOT, encoding: "utf8" });
+  const files = found.stdout.split("\n").map((line) => line.trim()).filter(Boolean);
+  expect(files.length).toBeGreaterThan(0);
+  const allowed = ["src/app/components/admin/", "src/lib/admin/", "src/lib/server/", "src/app/api/admin/"];
+  for (const file of files) {
+    expect(allowed.some((prefix) => file.startsWith(prefix)), `${file} sits in an allowed folder`).toBe(true);
+  }
+  const panelFolders = ["src/app/components/admin/", "src/lib/admin/"];
+  const allowedImporters = [...panelFolders, "src/app/bright-warm-greenhouse/", "src/app/api/", "src/lib/server/"];
+  const listed = spawnSync("git", ["ls-files", "--", "src"], { cwd: ROOT, encoding: "utf8" });
+  const outside = listed.stdout
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((file) => /\.(ts|tsx)$/.test(file) && !allowedImporters.some((prefix) => file.startsWith(prefix)));
+  for (const file of files.filter((f) => panelFolders.some((prefix) => f.startsWith(prefix)))) {
+    const base = path.basename(file).replace(/\.(ts|tsx)$/, "");
+    const importLine = new RegExp(`(from\\s+|import\\s*\\(\\s*|require\\(\\s*)["'][^"']*/${base}["']`);
+    for (const other of outside) {
+      expect(importLine.test(read(other)), `${other} must not import ${file}`).toBe(false);
+    }
+  }
+});
+
+test("E2E-31: the documents describe the status route and the Publish table", async () => {
+  const claude = read("CLAUDE.md");
+  expect(claude).toContain("/api/admin/publish/status/");
+  expect(claude).toContain("src/app/api/admin/publish/status/route.ts");
+  expect(claude).toContain("publish_state");
+  const reference = read("Reference.md");
+  expect(reference).toContain("PublishStatus.tsx");
+  expect(reference).toContain("publish_state");
+});

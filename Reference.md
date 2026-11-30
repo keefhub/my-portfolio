@@ -157,9 +157,17 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         Profile, Posts, Images, Menu) and a "All sections" dialog sheet with every section, its count and Sign out;
         the sheet closes on a choice, Escape or a tap outside, and focus returns to Menu
     └── Overview (src/app/components/admin/Overview.tsx), the "Overview" menu item and the opening screen: one card
-        per section with its count and an "Open <section>" button
+        per section with its count and an "Open <section>" button; when changes are not live it also shows a
+        "Not live" list (labelled "Not live changes", items "<Section>: <title>" or "Profile") whose items open
+        their editors through the same open request as a search result
     └── PublishButton (src/app/components/admin/PublishButton.tsx), in the top bar: POST /api/admin/publish/ via publishSite() (src/lib/admin/publish.ts); "Publishing…" while it runs,
-        then a status or an alert message; one press at a time
+        then a status or an alert message; one press at a time; under the button sit the two status lines
+        (the not-live count and the last Publish time in UTC) from PublishStatus
+    └── PublishStatus (src/app/components/admin/PublishStatus.tsx): the provider reads GET /api/admin/publish/status/
+        on load, after every successful save, reorder or delete (the window event admin-content-changed) and
+        after a successful Publish, and shows the count and the UTC time in a polite live region under Publish;
+        the time of the last successful Publish is kept in the `publish_state` table (created on first use,
+        written by the Publish route), and the status route compares it with each table's `updated_at`
     └── ImageLibrary (src/app/components/admin/ImageLibrary.tsx), the "Images" menu item: upload
         (PNG/JPEG/WebP/SVG, at most 5 MB), newest-first list with size, Copy address, inline Confirm delete
     └── ProfileEditor (src/app/components/admin/ProfileEditor.tsx), the "Profile" menu item: one form for

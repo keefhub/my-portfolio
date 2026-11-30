@@ -1,4 +1,4 @@
-import { ADMIN_SECTIONS, type CountedId } from "@/lib/admin/sections";
+import { ADMIN_SECTIONS, type CountedId } from "./sections";
 
 export type NotLiveSection = "profile" | CountedId;
 export type NotLiveChange = { section: NotLiveSection; id: string; title: string };

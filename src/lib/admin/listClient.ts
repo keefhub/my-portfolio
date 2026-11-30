@@ -1,4 +1,4 @@
-import { announceContentChange } from "@/lib/admin/publishStatus";
+import { announceContentChange } from "./publishStatus";
 import type { ListEntry, ListStore } from "@/lib/admin/list";
 
 const FAILED = "The request failed.";

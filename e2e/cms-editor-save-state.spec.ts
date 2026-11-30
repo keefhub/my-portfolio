@@ -88,6 +88,14 @@ const seedProjA = (base: string) => seedProj(base, "Alpha", "First", 0);
 const seedProjB = (base: string) => seedProj(base, "Beta", "Second", 1);
 const seedCert = (base: string) =>
   add(base, "/api/admin/certifications/", { position: 0, content: { name: "Cloud Practitioner", icon: "/badges/cloud.png", url: "https://example.test/cloud" } });
+const seedTech = (base: string) =>
+  add(base, "/api/admin/tech-stack/", { position: 0, content: { category: "Languages", tools: [{ name: "Go", icon: "/icons/go.svg" }] } });
+async function seedProfile(base: string): Promise<void> {
+  const result = await apiCall(base, "put", "/api/admin/profile/", OWNER(), {
+    name: "Keith Lim", headline: "Engineer", about: ["Hello"], photo: "", email: "keith@example.com", resumeLink: "", socialLinks: [],
+  });
+  expect(result.status).toBe(200);
+}
 const seedPost = (base: string) =>
   add(base, "/api/admin/blog-posts/", {
     content: { title: "Hello world", excerpt: "Excerpt", date: "2026-03-01", slug: "hello-world", tags: [], draft: false, featured: false, coverImage: "", coverAlt: "", body: "Body" },
@@ -676,5 +684,79 @@ test("E2E-20: the browser's leave prompt appears for a dirty editor and not for 
   expect(dialog.type()).toBe("beforeunload");
   await expect(Heading(page, 2, "Overview")).toBeVisible();
   expect(seen).toEqual(["beforeunload"]);
+  await context.close();
+});
+
+const NameField = (page: Page): Locator => page.getByRole("textbox", { name: "Name", exact: true });
+
+test("E2E-07: the Profile opens reading Saved and leaves without asking", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedProfile(base);
+  await seedProjA(base);
+  const { context, page } = await ownerPage(browser);
+  await Go(page, "Profile");
+  await expect(Heading(page, 2, "Profile")).toBeVisible();
+  await expect(NameField(page)).toHaveValue("Keith Lim");
+  await expect(Saved(page)).toBeVisible();
+  await Go(page, "Projects");
+  await expect(Heading(page, 2, "Projects")).toBeVisible();
+  await expect(Row(page, "Alpha")).toHaveCount(1);
+  await expect(Prompt(page)).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-11: every editor opened untouched reads Saved and leaves without asking", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedProfile(base);
+  await seedExp(base);
+  await seedProjA(base);
+  await seedCert(base);
+  await seedTech(base);
+  await seedPost(base);
+  const { context, page } = await ownerPage(browser);
+  const cases: { section: string; row: string | null }[] = [
+    { section: "Profile", row: null },
+    { section: "Experience", row: "Acme" },
+    { section: "Projects", row: "Alpha" },
+    { section: "Certifications", row: "Cloud Practitioner" },
+    { section: "Tech stack", row: "Languages" },
+    { section: "Posts", row: "Hello world" },
+  ];
+  for (const c of cases) {
+    await Go(page, c.section);
+    if (c.row !== null) {
+      await Edit(Row(page, c.row)).click();
+      await expect(Heading(page, 3, "Edit entry")).toBeVisible();
+    }
+    await expect(Saved(page)).toBeVisible();
+    await expect(Unsaved(page)).toHaveCount(0);
+    await Go(page, "Overview");
+    await expect(Heading(page, 2, "Overview")).toBeVisible();
+    await expect(Prompt(page)).toHaveCount(0);
+  }
+  await context.close();
+});
+
+test("E2E-12: a saved Profile reads Saved and a later edit back reads Unsaved changes and guards the exit", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedProfile(base);
+  await seedProjA(base);
+  const { context, page } = await ownerPage(browser);
+  await Go(page, "Profile");
+  await NameField(page).fill("Keith L");
+  await expect(Unsaved(page)).toBeVisible();
+  await Button(page, "Save").click();
+  await expect(page.getByRole("status").filter({ hasText: "Profile saved" })).toBeVisible();
+  await expect(Saved(page)).toBeVisible();
+  await expect(Unsaved(page)).toHaveCount(0);
+  await expect(NameField(page)).toHaveValue("Keith L");
+  await NameField(page).fill("Keith Lim");
+  await expect(Unsaved(page)).toBeVisible();
+  await Go(page, "Projects");
+  await expect(Prompt(page)).toBeVisible();
+  await Stay(page).click();
+  await expect(NameField(page)).toHaveValue("Keith Lim");
+  await expect(Heading(page, 2, "Profile")).toBeVisible();
+  await expect(Unsaved(page)).toBeVisible();
   await context.close();
 });

@@ -12,6 +12,7 @@ import {
   type ProfileContent,
   type ProfileErrors,
 } from "@/lib/admin/profile";
+import { sameContent, saveStateOf } from "@/lib/admin/saveState";
 import {
   FieldError,
   Notice,
@@ -27,6 +28,8 @@ import {
   statusStyle,
   textareaStyle,
 } from "./formParts";
+import { useLeaveGuard } from "./LeaveGuard";
+import { EditorHeading } from "./SaveIndicator";
 
 const PROFILE_URL = "/api/admin/profile/";
 const REQUEST_TIMEOUT_MS = 15000;
@@ -34,7 +37,7 @@ const REQUEST_TIMEOUT_MS = 15000;
 type LoadState =
   | { kind: "loading" }
   | { kind: "failed" }
-  | { kind: "ready"; exists: boolean; form: ProfileContent };
+  | { kind: "ready"; exists: boolean; form: ProfileContent; saved: ProfileContent };
 
 type Message = { kind: NoticeKind; text: string } | null;
 
@@ -70,6 +73,17 @@ export default function ProfileEditor(): React.JSX.Element {
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const mounted = useRef(true);
+  const guard = useLeaveGuard();
+  const { reportDirty } = guard;
+  const unsaved = load.kind === "ready" && !sameContent(load.saved, load.form);
+
+  useEffect(() => {
+    reportDirty(unsaved);
+  });
+
+  useEffect(() => {
+    return () => reportDirty(false);
+  }, [reportDirty]);
 
   useEffect(() => {
     mounted.current = true;
@@ -92,9 +106,11 @@ export default function ProfileEditor(): React.JSX.Element {
         if (body !== null && "profile" in body) {
           const stored = body.profile;
           if (stored === null) {
-            next = { kind: "ready", exists: false, form: emptyProfile() };
+            const blank = emptyProfile();
+            next = { kind: "ready", exists: false, form: blank, saved: blank };
           } else if (isObject(stored)) {
-            next = { kind: "ready", exists: true, form: profileFromData(stored) };
+            const loaded = profileFromData(stored);
+            next = { kind: "ready", exists: true, form: loaded, saved: loaded };
           }
         }
       } catch {
@@ -147,7 +163,7 @@ export default function ProfileEditor(): React.JSX.Element {
       if (body === null || !isObject(body.profile)) throw new Error("save failed");
       const saved = profileFromData(body.profile);
       if (!mounted.current) return;
-      setLoad({ kind: "ready", exists: true, form: saved });
+      setLoad({ kind: "ready", exists: true, form: saved, saved });
       setMessage({ kind: "success", text: PROFILE_MESSAGES.saved });
     } catch {
       if (!mounted.current) return;
@@ -389,7 +405,10 @@ export default function ProfileEditor(): React.JSX.Element {
       aria-label="Profile editor"
       style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}
     >
-      <h2 style={{ margin: 0, color: "var(--foreground)" }}>Profile</h2>
+      <EditorHeading
+        heading="Profile"
+        state={load.kind === "ready" ? saveStateOf(load.saved, load.form) : null}
+      />
       {content}
     </section>
   );

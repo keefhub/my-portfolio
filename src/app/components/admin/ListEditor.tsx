@@ -27,6 +27,13 @@ import {
   statusStyle,
   type NoticeKind,
 } from "./formParts";
+import {
+  SEARCH_MESSAGES,
+  itemsFromEntries,
+  type SearchItem,
+  type SearchStatus,
+} from "@/lib/admin/search";
+import type { CountedId } from "@/lib/admin/sections";
 import styles from "./entryList.module.css";
 
 export type ListFieldsProps<T> = {
@@ -91,6 +98,13 @@ export type ListEditorProps<T> = {
   order?: (entries: readonly ListEntry<T>[]) => ListEntry<T>[];
   saveFailure?: (error: unknown) => string | null;
   hideFormActions?: boolean;
+  openEntryId?: string | null;
+  search?: {
+    section: CountedId;
+    title: (content: T) => string;
+    status?: (content: T) => SearchStatus;
+    report: (section: CountedId, items: SearchItem[]) => void;
+  };
 };
 
 type LoadState = "loading" | "failed" | "ready";
@@ -147,6 +161,32 @@ export default function ListEditor<T>(
   const [drag, setDrag] = useState<{ id: string; target: number } | null>(null);
   const dragRef = useRef<{ id: string; target: number } | null>(null);
   const mounted = useRef(true);
+  const searchRef = useRef(props.search);
+  searchRef.current = props.search;
+  const focusHeadingRef = useRef(false);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const openIdRef = useRef(props.openEntryId);
+  const openFormRef = useRef<(next: FormState, content: T) => void>(() => {});
+
+  useEffect(() => {
+    openFormRef.current = openForm;
+  });
+
+  useEffect(() => {
+    if (loadState !== "ready") return;
+    const current = searchRef.current;
+    if (current === undefined) return;
+    current.report(
+      current.section,
+      itemsFromEntries(current.section, entries, current.title, current.status),
+    );
+  }, [entries, loadState]);
+
+  useEffect(() => {
+    if (form === null || !focusHeadingRef.current) return;
+    focusHeadingRef.current = false;
+    headingRef.current?.focus();
+  }, [form]);
 
   useEffect(() => {
     mounted.current = true;
@@ -163,6 +203,16 @@ export default function ListEditor<T>(
       } else {
         setEntries(loaded);
         setLoadState("ready");
+        const wantedId = openIdRef.current;
+        if (typeof wantedId === "string") {
+          const found = loaded.find((e) => e.id === wantedId);
+          if (found === undefined) {
+            setMessage({ kind: "alert", text: SEARCH_MESSAGES.notFound });
+          } else {
+            focusHeadingRef.current = true;
+            openFormRef.current({ mode: "edit", id: found.id }, found.content);
+          }
+        }
       }
     }
     void initialLoad();
@@ -389,7 +439,11 @@ export default function ListEditor<T>(
   } else if (form !== null && draft !== null) {
     body = (
       <>
-        <h3 style={{ margin: 0, color: "var(--foreground)" }}>
+        <h3
+          ref={headingRef}
+          tabIndex={-1}
+          style={{ margin: 0, color: "var(--foreground)" }}
+        >
           {form.mode === "add" ? "Add entry" : "Edit entry"}
         </h3>
         {messageLine}

@@ -11,6 +11,7 @@ import {
   type ExperienceContent,
 } from "@/lib/admin/experience";
 import { createHttpListStore } from "@/lib/admin/listClient";
+import { experienceSearchTitle, type ListScreenHooks } from "@/lib/admin/search";
 import ListEditor, { type ListFieldsProps } from "./ListEditor";
 import {
   FieldError,
@@ -124,9 +125,15 @@ function renderFields(props: ListFieldsProps<ExperienceContent>): React.ReactNod
   );
 }
 
-export default function ExperienceEditor(): React.JSX.Element {
+export default function ExperienceEditor(props: ListScreenHooks): React.JSX.Element {
   return (
     <ListEditor<ExperienceContent>
+      openEntryId={props.openEntryId}
+      search={
+        props.onSearchItems
+          ? { section: "experience", title: experienceSearchTitle, report: props.onSearchItems }
+          : undefined
+      }
       heading="Experience"
       store={store}
       label={experienceLabel}

@@ -17,6 +17,7 @@ import { createHttpListStore } from "@/lib/admin/listClient";
 import { photoSelection } from "@/lib/admin/profile";
 import type { UploadedImage } from "@/lib/admin/images";
 import { listImages } from "@/lib/admin/imagesClient";
+import type { ListScreenHooks } from "@/lib/admin/search";
 import ListEditor, { type ListFieldsProps } from "./ListEditor";
 import {
   FieldError,
@@ -36,7 +37,7 @@ const store = createHttpListStore<CertificationContent>(
   certificationToData,
 );
 
-export default function CertificationsEditor(): React.JSX.Element {
+export default function CertificationsEditor(props: ListScreenHooks): React.JSX.Element {
   const [loaded, setLoaded] = useState<ImagesState>({ images: [], failed: false });
 
   useEffect(() => {
@@ -137,6 +138,12 @@ export default function CertificationsEditor(): React.JSX.Element {
 
   return (
     <ListEditor<CertificationContent>
+      openEntryId={props.openEntryId}
+      search={
+        props.onSearchItems
+          ? { section: "certifications", title: certificationLabel, report: props.onSearchItems }
+          : undefined
+      }
       heading="Certifications"
       store={store}
       label={certificationLabel}

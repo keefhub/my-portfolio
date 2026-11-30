@@ -23,6 +23,7 @@ import {
 } from "@/lib/admin/listClient";
 import { listImages } from "@/lib/admin/imagesClient";
 import PostPreview from "./PostPreview";
+import type { ListScreenHooks } from "@/lib/admin/search";
 import ListEditor, { StatusBadge, type ListFieldsProps } from "./ListEditor";
 import {
   FieldError,
@@ -54,7 +55,7 @@ function saveFailure(error: unknown): string | null {
   return null;
 }
 
-export default function BlogPostsEditor(): React.JSX.Element {
+export default function BlogPostsEditor(props: ListScreenHooks): React.JSX.Element {
   const [loaded, setLoaded] = useState<ImagesState>({ images: [], failed: false });
 
   useEffect(() => {
@@ -259,6 +260,12 @@ export default function BlogPostsEditor(): React.JSX.Element {
 
   return (
     <ListEditor<BlogPostContent>
+      openEntryId={props.openEntryId}
+      search={
+        props.onSearchItems
+          ? { section: "blog-posts", title: blogPostLabel, status: (content) => content.status, report: props.onSearchItems }
+          : undefined
+      }
       heading="Blog posts"
       store={store}
       label={blogPostLabel}

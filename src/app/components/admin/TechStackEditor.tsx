@@ -21,6 +21,7 @@ import { photoSelection } from "@/lib/admin/profile";
 import type { UploadedImage } from "@/lib/admin/images";
 import { listImages } from "@/lib/admin/imagesClient";
 import { createHttpListStore } from "@/lib/admin/listClient";
+import type { ListScreenHooks } from "@/lib/admin/search";
 import ListEditor, { type ListFieldsProps } from "./ListEditor";
 import {
   FieldError,
@@ -240,7 +241,7 @@ function TechFields({ fields, images, failed }: FieldsProps): React.JSX.Element 
   );
 }
 
-export default function TechStackEditor(): React.JSX.Element {
+export default function TechStackEditor(props: ListScreenHooks): React.JSX.Element {
   const [loaded, setLoaded] = useState<ImagesState>({ images: [], failed: false });
 
   useEffect(() => {
@@ -265,6 +266,12 @@ export default function TechStackEditor(): React.JSX.Element {
 
   return (
     <ListEditor<TechCategoryContent>
+      openEntryId={props.openEntryId}
+      search={
+        props.onSearchItems
+          ? { section: "tech-stack", title: techLabel, report: props.onSearchItems }
+          : undefined
+      }
       heading="Tech stack"
       store={store}
       label={techLabel}

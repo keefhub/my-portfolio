@@ -137,7 +137,9 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
     └── LeaveGuard (src/app/components/admin/LeaveGuard.tsx): a context provider around the owner shell; every exit
         from an editor with unsaved changes asks "Leave without saving?" (Stay / Leave without saving) in an
         alertdialog, and the browser's own prompt covers reload and closing the tab; state rules in
-        src/lib/admin/saveState.ts
+        src/lib/admin/saveState.ts. It holds one in-memory flag for the panel page (nothing is stored); the
+        shell's menu, bottom bar, sheet, Overview cards, search results and Sign out, and the list's Cancel,
+        all go through it; the browser's own prompt on reload and close shows while "Unsaved changes" shows
     └── SaveIndicator (src/app/components/admin/SaveIndicator.tsx): "Unsaved changes" / "Saved" beside an editor's
         heading, announced politely
     └── SearchBar (src/app/components/admin/SearchBar.tsx, styles in searchBar.module.css): the top bar's
@@ -162,13 +164,14 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         (PNG/JPEG/WebP/SVG, at most 5 MB), newest-first list with size, Copy address, inline Confirm delete
     └── ProfileEditor (src/app/components/admin/ProfileEditor.tsx), the "Profile" menu item: one form for
         name, headline, about paragraphs, photo (uploaded image or repo path), email, resume link, social links;
-        errors beside fields; the form pattern the later editors reuse
+        errors beside fields; the form pattern the later editors reuse; it shows the "Saved" / "Unsaved changes"
+        indicator in its heading row and reports its state to the leave guard
     └── ExperienceEditor (src/app/components/admin/ExperienceEditor.tsx), the "Experience" menu item: the
         fields for one entry, inside the shared ListEditor<T> (ListEditor.tsx: a table of entries ordered by
         position, one column set per section via `columns`, an Actions cell with a "Drag <entry>" handle (pointer drag,
         mouse and touch, landing line shown while dragging), Edit, Move up/down, Delete and an inline "Confirm
         delete"; every move saves through one optimistic path that restores the order on failure and returns focus; at 768 px and up a fixed-layout table, below it each row is a card, styles in
-        entryList.module.css; Add button in a toolbar above the table; one write at a time) with shared form pieces in
+        entryList.module.css; Add button in a toolbar above the table; one write at a time; it shows the "Saved" / "Unsaved changes" indicator in its heading row and reports its state to the leave guard) with shared form pieces in
         formParts.tsx. Projects, certifications and tech stack reuse ListEditor with their own fields.
     └── ProjectsEditor (src/app/components/admin/ProjectsEditor.tsx), the "Projects" menu item: ListEditor with
         title, short description, paragraphs, tech names, GitHub and demo links; new projects are added last

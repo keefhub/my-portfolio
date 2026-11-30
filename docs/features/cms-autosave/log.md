@@ -15,3 +15,24 @@ Mechanical gate: PASS
 Tier: low
 Review: none (low tier)
 =====================================================================
+=====================================================================
+Task 2 — List editors autosave an existing entry
+Completed: 2026-11-30      Commit: 8d92f04
+
+Summary: ListEditor autosaves an edit-mode form after AUTOSAVE_DELAY_MS through store.update, keeping the form open; refused autosaves set only field messages, failed ones show the Save sentence; neither re-arms until the next change; Save cancels the wait, waits for a flight and skips a write whose content the flight already stored; saveNow follows the same rule. 15 tests (plus E2E-18) pass; cms-editor-save-state 26 pass.
+Decisions: draft, baseline and form mirrored into refs by the existing openFormRef effect; may-autosave = ready, edit form, draft and baseline present, content differs; Save cancels the wait even when its own check then refuses.
+Deviations: None.
+Files changed: src/app/components/admin/ListEditor.tsx (modified), e2e/cms-autosave.spec.ts (modified)
+E2E tests written: E2E-01, 03–11, 14–17, 19.      Passed before the change: E2E-09, E2E-15 (negative: nothing sent)
+Manual checks pending: None.
+
+Attempts: 2
+Auto-revisions: None.
+Mechanical gate: FAIL then PASS — E2E-07 setup poll hung: projectsSection() read textContent of an absent (hidden-when-empty) section with no timeout; test author fixed the helper only (returns "" when absent); E2E-07 3/3, file 16/16
+Tier: high
+Review: PASS (pipeline-risk-reviewer)
+Findings: vacuous-test | note | logged | E2E-10's first half would pass without autosaveWait.cancel() in saveContent (a successful Save closes the form, which clears the wait anyway); the in-flight half does catch it
+Findings: edge-case | note | logged | Save's identical-content skip compares content only, not entry id/mode; a different form with identical content during a sub-second flight would skip its write (not realistic)
+Findings: edge-case | note | logged | Leave without saving during a flight cannot cancel the flight; the content is still stored (matches the spec's wording)
+Findings: edge-case | note | logged | an edit during a busy Save that then fails waits for the next edit before autosaving (fails safe)
+=====================================================================

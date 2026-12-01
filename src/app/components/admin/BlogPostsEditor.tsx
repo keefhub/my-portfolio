@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BLOG_MESSAGES,
   blogPostLabel,
@@ -24,6 +24,7 @@ import {
 import { listImages } from "@/lib/admin/imagesClient";
 import PostPreview from "./PostPreview";
 import DatePicker from "./DatePicker";
+import PostBodyField, { type BodyMemory } from "./PostBodyField";
 import type { ListScreenHooks } from "@/lib/admin/search";
 import ListEditor, { StatusBadge, type ListFieldsProps } from "./ListEditor";
 import {
@@ -77,6 +78,7 @@ export default function BlogPostsEditor(props: ListScreenHooks): React.JSX.Eleme
     };
   }, []);
 
+  const bodyMemory = useRef<BodyMemory>({ view: null, failedBody: null });
   const [previewing, setPreviewing] = useState<boolean>(false);
   const { images, failed } = loaded;
 
@@ -200,18 +202,13 @@ export default function BlogPostsEditor(props: ListScreenHooks): React.JSX.Eleme
             onChange={(e) => onChange({ ...value, coverAlt: e.target.value })}
           />
         </div>
-        <div style={labelStyle}>
-          <label htmlFor="blog-body">Body</label>
-          <textarea
-            id="blog-body"
-            style={{ ...textareaStyle, minHeight: 240, resize: "vertical" }}
-            value={value.body}
-            disabled={disabled}
-            onChange={(e) => onChange({ ...value, body: e.target.value })}
-            {...fieldProps("blog-body-error", errors.body)}
-          />
-          <FieldError id="blog-body-error" text={errors.body} />
-        </div>
+        <PostBodyField
+          value={value.body}
+          onChange={(body) => onChange({ ...value, body })}
+          disabled={disabled}
+          error={errors.body}
+          memory={bodyMemory.current}
+        />
         <button
           type="button"
           style={{ ...buttonStyle, alignSelf: "flex-start" }}

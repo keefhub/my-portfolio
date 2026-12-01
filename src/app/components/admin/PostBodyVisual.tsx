@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import {
   Editor,
   commandsCtx,
@@ -13,8 +13,10 @@ import {
 import {
   commonmark,
   isMarkSelectedCommand,
+  imageSchema,
   inlineCodeSchema,
   linkSchema,
+  paragraphSchema,
   toggleEmphasisCommand,
   toggleInlineCodeCommand,
   toggleLinkCommand,
@@ -25,12 +27,18 @@ import {
 } from "@milkdown/preset-commonmark";
 import { history } from "@milkdown/plugin-history";
 import { $prose, callCommand } from "@milkdown/utils";
-import { Plugin } from "@milkdown/prose/state";
+import { Plugin, Selection, TextSelection } from "@milkdown/prose/state";
 import { POST_BODY_MESSAGES, isSafeLinkAddress } from "@/lib/admin/postBody";
+import type { VisualImageTarget } from "@/lib/admin/postImages";
 import { buttonStyle, inputStyle } from "./formParts";
 import styles from "./postEditor.module.css";
 
+export type VisualHandle = {
+  insertImage: (image: VisualImageTarget) => boolean;
+};
+
 type Props = {
+  ref?: React.Ref<VisualHandle>;
   markdown: string;
   onChange: (markdown: string) => void;
   onReady: (writtenBack: string, loaded: string) => void;
@@ -52,14 +60,25 @@ const TOOLBAR = [
 ];
 
 export default function PostBodyVisual(props: Props): React.JSX.Element {
-  const { markdown, disabled, invalid, describedBy, reloadKey } = props;
+  const {
+    ref: handleRef,
+    markdown,
+    disabled,
+    invalid,
+    describedBy,
+    reloadKey,
+    onChange,
+    onReady,
+    onFail,
+  } = props;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<Editor | null>(null);
   const markdownRef = useRef<string>(markdown);
-  const onChangeRef = useRef(props.onChange);
-  const onReadyRef = useRef(props.onReady);
-  const onFailRef = useRef(props.onFail);
+  const onChangeRef = useRef(onChange);
+  const onReadyRef = useRef(onReady);
+  const onFailRef = useRef(onFail);
   const disabledRef = useRef<boolean>(disabled);
+  const touchedRef = useRef<boolean>(false);
   const [created, setCreated] = useState<boolean>(false);
   const [linkOpen, setLinkOpen] = useState<boolean>(false);
   const [address, setAddress] = useState<string>("");
@@ -67,9 +86,9 @@ export default function PostBodyVisual(props: Props): React.JSX.Element {
 
   useEffect(() => {
     markdownRef.current = markdown;
-    onChangeRef.current = props.onChange;
-    onReadyRef.current = props.onReady;
-    onFailRef.current = props.onFail;
+    onChangeRef.current = onChange;
+    onReadyRef.current = onReady;
+    onFailRef.current = onFail;
     disabledRef.current = disabled;
   });
 
@@ -78,11 +97,18 @@ export default function PostBodyVisual(props: Props): React.JSX.Element {
     if (!container) return;
     let cancelled = false;
     let live = false;
+    touchedRef.current = false;
     const loaded = markdownRef.current;
 
     const emitter = $prose((ctx) => {
       return new Plugin({
         props: {
+          handleDOMEvents: {
+            focus: () => {
+              touchedRef.current = true;
+              return false;
+            },
+          },
           handleTextInput: (view, from, to, text) => {
             const code = inlineCodeSchema.type(ctx);
             const stored = view.state.storedMarks;
@@ -167,6 +193,59 @@ export default function PostBodyVisual(props: Props): React.JSX.Element {
     if (describedBy) dom.setAttribute("aria-describedby", describedBy);
     else dom.removeAttribute("aria-describedby");
   }, [created, invalid, describedBy, disabled]);
+
+  useImperativeHandle(
+    handleRef,
+    () => ({
+      insertImage(image: VisualImageTarget): boolean {
+        const editor = editorRef.current;
+        if (!editor || disabledRef.current) return false;
+        return editor.action((ctx) => {
+          const view = ctx.get(editorViewCtx);
+          const { state } = view;
+          const target = touchedRef.current
+            ? state.selection.to
+            : Selection.atEnd(state.doc).to;
+          const $t = state.doc.resolve(target);
+          const imageNode = imageSchema
+            .type(ctx)
+            .create({ src: image.src, alt: image.alt, title: "" });
+          const block = paragraphSchema.type(ctx).create(null, imageNode);
+          const tr = state.tr;
+          let at: number;
+          if ($t.depth === 0) {
+            at = target;
+            tr.insert(at, block);
+          } else if ($t.depth === 1 && $t.parent.type === block.type) {
+            if ($t.parent.content.size === 0) {
+              at = $t.before(1);
+              tr.replaceWith(at, $t.after(1), block);
+            } else if ($t.parentOffset === 0) {
+              at = $t.before(1);
+              tr.insert(at, block);
+            } else if ($t.parentOffset === $t.parent.content.size) {
+              at = $t.after(1);
+              tr.insert(at, block);
+            } else {
+              tr.split(target);
+              at = target + 1;
+              tr.insert(at, block);
+            }
+          } else {
+            at = $t.after(1);
+            tr.insert(at, block);
+          }
+          tr.setSelection(
+            TextSelection.near(tr.doc.resolve(at + block.nodeSize - 1)),
+          );
+          view.dispatch(tr.scrollIntoView());
+          view.focus();
+          return true;
+        });
+      },
+    }),
+    [],
+  );
 
   function focusSurface(): void {
     editorRef.current?.action((ctx) => ctx.get(editorViewCtx).focus());

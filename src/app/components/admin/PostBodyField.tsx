@@ -16,12 +16,13 @@ import {
   statusStyle,
   textareaStyle,
 } from "./formParts";
-import { imageMarkdown, insertImageBlock } from "@/lib/admin/postImages";
+import { imageMarkdown, insertImageBlock, visualImage } from "@/lib/admin/postImages";
 import PostImagePicker from "./PostImagePicker";
 import pickerStyles from "./picker.module.css";
 import styles from "./postEditor.module.css";
 
 type VisualModule = typeof import("./PostBodyVisual");
+type VisualHandle = import("./PostBodyVisual").VisualHandle;
 
 export type BodyMemory = {
   view: BodyView | null;
@@ -68,6 +69,7 @@ export default function PostBodyField(props: Props): React.JSX.Element {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const focusMarkdown = useRef<boolean>(false);
   const insertRef = useRef<HTMLButtonElement | null>(null);
+  const visualRef = useRef<VisualHandle | null>(null);
   const caretRef = useRef<number | null>(null);
   const pendingCaret = useRef<number | null>(null);
   const [pickerOpen, setPickerOpen] = useState<boolean>(false);
@@ -129,6 +131,13 @@ export default function PostBodyField(props: Props): React.JSX.Element {
   }, [value, view]);
 
   function pickImage(image: { name: string; url: string }): void {
+    if (view === "visual") {
+      const done = visualRef.current?.insertImage(
+        visualImage({ name: image.name, url: image.url }),
+      );
+      if (done) setPickerOpen(false);
+      return;
+    }
     const result = insertImageBlock(
       value,
       caretRef.current,
@@ -240,28 +249,24 @@ export default function PostBodyField(props: Props): React.JSX.Element {
             Markdown
           </button>
         </div>
-        {view === "markdown" && (
-          <>
-            <button
-              type="button"
-              ref={insertRef}
-              style={buttonStyle}
-              aria-haspopup="dialog"
-              aria-expanded={pickerOpen}
-              disabled={disabled}
-              onClick={() => setPickerOpen((open) => !open)}
-            >
-              Insert image
-            </button>
-            <PostImagePicker
-              open={pickerOpen}
-              anchorRef={insertRef}
-              disabled={disabled}
-              onPick={pickImage}
-              onClose={closePicker}
-            />
-          </>
-        )}
+        <button
+          type="button"
+          ref={insertRef}
+          style={buttonStyle}
+          aria-haspopup="dialog"
+          aria-expanded={pickerOpen}
+          disabled={disabled || (view === "visual" && !ready)}
+          onClick={() => setPickerOpen((open) => !open)}
+        >
+          Insert image
+        </button>
+        <PostImagePicker
+          open={pickerOpen}
+          anchorRef={insertRef}
+          disabled={disabled}
+          onPick={pickImage}
+          onClose={closePicker}
+        />
       </div>
       {visualBlocked && (
         <p role="status" style={statusStyle}>
@@ -303,6 +308,7 @@ export default function PostBodyField(props: Props): React.JSX.Element {
             <span>Body</span>
             {visual && (
               <visual.Component
+                ref={visualRef}
                 markdown={loadText}
                 onChange={handleChange}
                 onReady={handleReady}

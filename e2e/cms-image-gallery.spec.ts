@@ -893,9 +893,9 @@ test("E2E-10: Browse takes the keyboard, opens the file chooser and uploads the 
   await openImages(page);
   await expect(itemsOf(page)).toHaveCount(1);
   const browse = browseButton(page);
+  const chooserPending = page.waitForEvent("filechooser");
   await browse.focus();
   await expect(browse).toBeFocused();
-  const chooserPending = page.waitForEvent("filechooser");
   await page.keyboard.press("Enter");
   const chooser = await chooserPending;
   await chooser.setFiles({ name: "photo.jpg", mimeType: "image/jpeg", buffer: jpeg });
@@ -1444,7 +1444,15 @@ test("E2E-19: the public pages answer the same before and after an upload and a 
     return out;
   };
 
-  const before = await readAll();
+  // A page marked stale by an earlier Publish is served once more from its old copy while it renews in the
+  // background, so the baseline is the first read that two consecutive full reads agree on.
+  let before = await readAll();
+  await expect(async () => {
+    const next = await readAll();
+    const settled = next.every((reply, index) => reply.status === before[index].status && reply.text === before[index].text);
+    before = next;
+    expect(settled, "the four addresses stopped renewing").toBe(true);
+  }).toPass({ timeout: 30000 });
   before.forEach((reply, index) => expect(reply.status, addresses[index] + " before").toBe(200));
 
   const { context, page } = await ownerPage(browser, baseURL as string, { viewport: { width: 1280, height: 800 } });

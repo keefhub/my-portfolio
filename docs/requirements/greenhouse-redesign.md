@@ -57,11 +57,11 @@ Dependency order, earliest first. Status is one of `pending`, `written`, `BLOCKE
 | # | Slug | Why here | Status |
 | --- | --- | --- | --- |
 | 30 | `golden-pothos-site-frame` | First: carries the tokens, rename, fonts, admin-scoped tokens and doc amendments that every later slice builds on | written |
-| 31 | `hero-polaroid-and-about` | Top of the page, the most visible change; needs only the new tokens | pending |
-| 32 | `experience-rail-timeline` | Replaces the first fixed-size flip cards; needs only the new tokens | pending |
-| 33 | `project-cards-that-grow` | Same hazard as Experience, separate section | pending |
-| 34 | `certifications-and-tech-stack-readable` | Last landing sections; small | pending |
-| 35 | `blog-featured-and-readable-posts` | Separate route family; also checks the admin preview still renders posts | pending |
+| 31 | `hero-polaroid-and-about` | Top of the page, the most visible change; needs only the new tokens | written |
+| 32 | `experience-rail-timeline` | Replaces the first fixed-size flip cards; needs only the new tokens | written |
+| 33 | `project-cards-that-grow` | Same hazard as Experience, separate section | written |
+| 34 | `certifications-and-tech-stack-readable` | Last landing sections; small | written |
+| 35 | `blog-featured-and-readable-posts` | Separate route family; also checks the admin preview still renders posts | written |
 
 ## Coverage of the intent
 

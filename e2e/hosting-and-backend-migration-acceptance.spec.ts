@@ -1007,7 +1007,6 @@ test("E2E-ACC-11: on Images the owner uploads an image and, after confirming, de
   await openImages(page);
   await expect(page.getByText(READY.Images, { exact: true })).toBeVisible();
   await page.getByLabel("Image file", { exact: true }).setInputFiles(file);
-  await library.getByRole("button", { name: "Upload", exact: true }).click();
   await expect(items).toHaveCount(1);
   await expect(items.first()).toContainText("headshot.png");
   await expect(items.first()).toContainText("300 KB");
@@ -1120,8 +1119,7 @@ test("E2E-ACC-13: the owner uploads a PNG, JPEG, WebP and SVG of at most 5 MB, p
   await openImages(page);
   for (const [index, file] of files.entries()) {
     await page.getByLabel("Image file", { exact: true }).setInputFiles({ name: file.name, mimeType: file.mimeType, buffer: file.buffer });
-    await library.getByRole("button", { name: "Upload", exact: true }).click();
-    await expect(items).toHaveCount(index + 1);
+      await expect(items).toHaveCount(index + 1);
     const row = items.filter({ hasText: file.name });
     await expect(row).toHaveCount(1);
     await expect(row).toContainText(file.size);
@@ -1229,8 +1227,7 @@ test("E2E-ACC-14: a 6 MB file and a non-image file are each refused with a messa
   await openImages(page);
   const refuse = async (file: UploadFile, message: string): Promise<void> => {
     await page.getByLabel("Image file", { exact: true }).setInputFiles(file);
-    await library.getByRole("button", { name: "Upload", exact: true }).click();
-    await expect(library.getByRole("alert")).toHaveText(message);
+      await expect(library.getByRole("alert")).toHaveText(message);
     await expect(page.getByText(READY.Images, { exact: true })).toBeVisible();
   };
   await refuse({ name: "big.png", mimeType: "image/png", buffer: png(6 * 1024 * 1024) }, "That image is over 5 MB");
@@ -1271,7 +1268,7 @@ test("E2E-ACC-15: a signed-out request to create, change or delete content, or t
   const { context, page } = await newContext(browser, baseURL as string);
   await page.goto(PANEL);
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Upload", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Browse", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0);
   await context.close();
 

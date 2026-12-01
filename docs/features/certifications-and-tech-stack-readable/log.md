@@ -16,3 +16,21 @@ Tier: high (test-passed-before-change)
 Review: risk reviewer PASS (review 1)
 Findings: None.
 =====================================================================
+=====================================================================
+Task 2 — Tech stack as solid cards of always-visible chips, with the tech stack and two-section rows
+Completed: 2026-12-01      Commit: 1bd4ce7
+
+Summary: The tech stack is a list of solid surface category cards, each with a Fraunces title and mono chips whose icon and name are visible at load; no animation, glass or hover lift; one column then two from 640 px. techstack.tsx is a server component.
+Decisions: Decision 7 class strings verbatim; index keys; tool li as inline-flex chips; ids tech-category-<i>.
+Deviations: None.
+Files changed: src/app/components/techstack.tsx (modified), e2e/certifications-and-tech-stack-readable.spec.ts (modified)
+E2E tests written: E2E-05, 06, 07, 10, 11, 13, 14, 15      Passed before the change: E2E-14, E2E-15
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: E2E-07's computed-overflow walk failed on img (UA stylesheet gives img overflow: clip) while the Step bans overflow-* classes; decided as Decision 18: the walk skips img elements — commit "docs(certifications-and-tech-stack-readable): revise the spec after a blocked task".
+Mechanical gate: PASS (warnings: none)
+Tier: high (test-passed-before-change)
+Review: risk reviewer PASS (review 1)
+Findings: None.
+=====================================================================

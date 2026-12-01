@@ -54,3 +54,21 @@ Tier: high (test-passed-before-change)
 Review: risk reviewer PASS (review 1)
 Findings: None.
 =====================================================================
+=====================================================================
+Task 4 — Blog components, then retire the aliases and gradient text
+Completed: 2026-12-01      Commit: 6795d93
+
+Summary: The blog components read the renamed tokens with mono dates and tag chips, the gradient text and its rule are gone, the legacy aliases are deleted, and eight existing specs probe the renamed token.
+Decisions: The Featured chip has no font-mono (the Step names tag chips only); the gradient-shift keyframe stays (still used by .animate-gradient-shift); the "Legacy aliases" comment was removed with the aliases.
+Deviations: None.
+Files changed: src/app/components/blog/BlogArticle.tsx, BlogCard.tsx, BlogIndex.tsx, src/app/globals.css (modified); e2e/golden-pothos-site-frame.spec.ts and 8 existing e2e specs (modified, one token line each)
+E2E tests written: E2E-20, E2E-21      Passed before the change: E2E-21
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: high (test-passed-before-change)
+Review: risk reviewer PASS (review 1)
+Findings: nit | note | logged | CLAUDE.md:128, repo-profile.md:114 and Reference.md:324-339 still name the old tokens — Step 5 owns these docs
+=====================================================================

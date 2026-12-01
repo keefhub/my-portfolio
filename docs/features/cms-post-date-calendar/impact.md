@@ -8,8 +8,8 @@ Domain: the Blog posts editor's Date field — entry point: `src/lib/admin/blogp
 
 | Item | Status (`exists` / `missing`) | Evidence |
 | ---- | ----------------------------- | -------- |
-| `src/lib/admin/blogposts.ts` (`emptyBlogPost` line 44, `isRealDate` line 65, `checkBlogPost` line 76, `blogPostToData` line 134, `blogPostDateText` line 200) | exists | opened; `git ls-files` lists it |
-| `src/app/components/admin/BlogPostsEditor.tsx` (the typed Date input, lines 112 to 125; `emptyContent={emptyBlogPost}` line 272) | exists | opened |
+| `src/lib/admin/blogposts.ts` (`emptyBlogPost` line 43, `isRealDate` line 65, `checkBlogPost` line 76, `blogPostToData` line 134, `blogPostDateText` line 200) | exists | opened; `git ls-files` lists it |
+| `src/app/components/admin/BlogPostsEditor.tsx` (the typed Date input, lines 115 to 128; `emptyContent={emptyBlogPost}` line 272) | exists | opened |
 | `src/app/components/admin/ListEditor.tsx` (`emptyContent: () => T` line 94, called as `emptyContent()` line 751; baseline and `sameContent` lines 159, 202, 594) | exists | opened via `grep -n` |
 | `src/app/components/admin/formParts.tsx` (`FieldError`, `fieldProps` lines 140 to 155) | exists | opened |
 | `src/lib/blog/types.ts` (`formatDate`, `timeZone: "UTC"`, line 36) | exists | opened |

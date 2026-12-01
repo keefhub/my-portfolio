@@ -37,3 +37,21 @@ Findings: a11y | note | logged | Escape is handled on the dialog only; a documen
 Findings: a11y | note | logged | no prefers-reduced-motion guard on the 0.2 s fade
 Expected: four earlier specs (owner-manages-blog-posts, owner-previews-blog-post, hosting-and-backend-migration-acceptance, cms-entry-history) fail on the date field until Step 3
 =====================================================================
+=====================================================================
+Task 3 — Update the four earlier specs that type or read the post date
+Completed: 2026-12-01      Commit: 6e04d0e
+
+Summary: owner-manages-blog-posts, owner-previews-blog-post, hosting-and-backend-migration-acceptance and cms-entry-history choose the date through a copied chooseDay helper. Counts (test( / expect(): blog-posts 34/404 → 34/414; previews 17/186 → 17/186; hosting 33/420 → 33/420; entry-history 32/242 → 32/242. Eleven files that open the post editor: 304 passed, 0 failed (ACC-16 excluded); typecheck, lint clean.
+Decisions: owner-manages-blog-posts gets a DateButton locator; the refusal test's closing pass seeds each bad date with dbSeedWith, reloads, opens the only row and checks the control reads "Choose a date", expectInvalid with DATE_INVALID, the six other fields kept, the Edit heading, no "Entry saved", dbPosts() unchanged, then Cancel.
+Deviations: None.
+Files changed: e2e/owner-manages-blog-posts.spec.ts, e2e/owner-previews-blog-post.spec.ts, e2e/hosting-and-backend-migration-acceptance.spec.ts, e2e/cms-entry-history.spec.ts (modified)
+E2E tests written: None new.      Passed before the change: n/a
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS
+Tier: low
+Review: none (low tier)
+Findings: audit | note | logged | owner-manages-blog-posts refusal test: typed-invalid cases (3) and (4) moved to a stored-bad-date pass (a typed bad date can no longer be entered); cms-entry-history E2E-22 now blanks the excerpt after choosing a date so autosave still refuses — owner to audit (spec Decisions 1, 2)
+=====================================================================

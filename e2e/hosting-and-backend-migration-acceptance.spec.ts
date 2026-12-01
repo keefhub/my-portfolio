@@ -769,25 +769,38 @@ async function chooseDay(page: Page, iso: string): Promise<void> {
   await dialog.getByRole("button", { name: `${d} ${months[m - 1]} ${y}`, exact: true }).click();
 }
 
+// Chooses a month through the month picker: steps to its year, then presses the month.
+async function chooseMonth(page: Page, which: "start" | "end", iso: string): Promise<void> {
+  const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  await page.getByRole("button", { name: which === "start" ? /^Start month\b/ : /^End month\b/ }).click();
+  const dialog = page.getByRole("dialog", { name: which === "start" ? "Choose a start month" : "Choose an end month", exact: true });
+  const [year, month] = iso.split("-").map(Number);
+  const shown = Number(await dialog.getByText(/^\d{4}$/).innerText());
+  const step = year > shown ? "Next year" : "Previous year";
+  for (let i = 0; i < Math.abs(year - shown); i += 1) await dialog.getByRole("button", { name: step, exact: true }).click();
+  await dialog.getByRole("button", { name: `${names[month - 1]} ${year}`, exact: true }).click();
+}
+
 const FLOWS: Record<string, Flow> = {
   experience: {
     heading: "Experience",
     list: "Experience entries",
     addButton: "Add entry",
     fill: async (page) => {
-      await byLabel(page, "Year").fill("2024");
       await byLabel(page, "Title").fill("Software Engineer");
       await byLabel(page, "Company").fill("Acme");
-      await byLabel(page, "Duration").fill("Jan 2024 - Present");
+      await chooseMonth(page, "start", "2024-01");
+      await page.getByRole("checkbox", { name: "I still work here", exact: true }).check();
       await byLabel(page, "Description").fill("Built the billing service.");
       await page.getByRole("button", { name: "Add detail line", exact: true }).click();
       await page.getByRole("textbox", { name: "Detail line 1", exact: true }).fill("Cut invoice errors by 40%");
     },
     created: "Software Engineer",
     verifyCreated: async (page) => {
-      await expect(byLabel(page, "Year")).toHaveValue("2024");
+      await expect(page.getByRole("button", { name: /^Start month\b/ })).toHaveText("Jan 2024");
+      await expect(page.getByRole("checkbox", { name: "I still work here", exact: true })).toBeChecked();
+      await expect(page.getByRole("button", { name: /^End month\b/ })).toHaveCount(0);
       await expect(byLabel(page, "Company")).toHaveValue("Acme");
-      await expect(byLabel(page, "Duration")).toHaveValue("Jan 2024 - Present");
       await expect(byLabel(page, "Description")).toHaveValue("Built the billing service.");
       await expect(page.getByRole("textbox", { name: "Detail line 1", exact: true })).toHaveValue("Cut invoice errors by 40%");
     },

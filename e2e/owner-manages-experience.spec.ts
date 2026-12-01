@@ -1081,27 +1081,42 @@ async function openExperience(page: Page): Promise<void> {
   }).toPass({ timeout: 15000 });
 }
 
-type Fields = { year?: string; title?: string; company?: string; duration?: string; description?: string };
+type Fields = { title?: string; company?: string; description?: string };
 const FIELD_LABELS: [keyof Fields, string][] = [
-  ["year", "Year"],
   ["title", "Title"],
   ["company", "Company"],
-  ["duration", "Duration"],
   ["description", "Description"],
 ];
 const ACME_FIELDS = {
-  year: "2024",
   title: "Software Engineer",
   company: "Acme",
-  duration: "Jan 2024 - Present",
   description: "Built the billing service.",
 };
+const ACME_BY_MONTHS = { ...ACME, duration: "Jan 2024 – present", startMonth: "2024-01", endMonth: "", current: true };
 
 async function fill(page: Page, values: Fields): Promise<void> {
   for (const [key, label] of FIELD_LABELS) {
     const value = values[key];
     if (value !== undefined) await page.getByLabel(label, { exact: true }).fill(value);
   }
+}
+
+const MONTH_ABBREVIATIONS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+async function chooseMonth(page: Page, which: "start" | "end", iso: string): Promise<void> {
+  await page.getByRole("button", { name: which === "start" ? /^Start month\b/ : /^End month\b/ }).click();
+  const dialog = page.getByRole("dialog", { name: which === "start" ? "Choose a start month" : "Choose an end month", exact: true });
+  const [targetYear, targetMonth] = iso.split("-").map(Number);
+  const shownYear = Number(await dialog.getByText(/^\d{4}$/).innerText());
+  const step = targetYear > shownYear ? "Next year" : "Previous year";
+  for (let i = 0; i < Math.abs(targetYear - shownYear); i += 1) await dialog.getByRole("button", { name: step, exact: true }).click();
+  await dialog.getByRole("button", { name: MONTH_ABBREVIATIONS[targetMonth - 1] + " " + targetYear, exact: true }).click();
+}
+
+async function fillAcme(page: Page): Promise<void> {
+  await fill(page, ACME_FIELDS);
+  await chooseMonth(page, "start", "2024-01");
+  await page.getByRole("checkbox", { name: "I still work here", exact: true }).check();
 }
 
 // Holds every request of one method to the route until release() is called, then lets it through.
@@ -1146,7 +1161,7 @@ test("E2E-14: the owner adds an entry to an empty list and it is stored and list
   await expect(button(screen, "Add entry")).toBeVisible();
 
   await button(screen, "Add entry").click();
-  await fill(page, ACME_FIELDS);
+  await fillAcme(page);
   await button(screen, "Add detail line").click();
   await page.getByLabel("Detail line 1", { exact: true }).fill("Cut invoice errors by 40%");
   await button(screen, "Save").click();
@@ -1159,7 +1174,7 @@ test("E2E-14: the owner adds an entry to an empty list and it is stored and list
   expect(stored).toHaveLength(1);
   expect(stored[0].id).toMatch(UUID);
   expect(stored[0].position).toBe(0);
-  expect(stored[0].data).toEqual(ACME);
+  expect(stored[0].data).toEqual(ACME_BY_MONTHS);
 
   await page.reload();
   await openExperience(page);
@@ -1183,10 +1198,11 @@ test("E2E-15: the owner edits an entry and the change is stored and kept after a
 
   await button(itemStarting(page, "Software Engineer"), "Edit").click();
   await expect(page.getByRole("heading", { name: "Edit entry" })).toBeVisible();
-  await expect(page.getByLabel("Year", { exact: true })).toHaveValue("2024");
+  await expect(page.getByRole("button", { name: /^Start month\b/ })).toHaveText("Jan 2024");
+  await expect(page.getByRole("checkbox", { name: "I still work here", exact: true })).toBeChecked();
+  await expect(page.getByRole("button", { name: /^End month\b/ })).toHaveCount(0);
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Software Engineer");
   await expect(page.getByLabel("Company", { exact: true })).toHaveValue("Acme");
-  await expect(page.getByLabel("Duration", { exact: true })).toHaveValue("Jan 2024 - Present");
   await expect(page.getByLabel("Description", { exact: true })).toHaveValue("Built the billing service.");
   await expect(page.getByRole("textbox", { name: "Detail line 1", exact: true })).toHaveValue("Cut invoice errors by 40%");
 
@@ -1197,7 +1213,7 @@ test("E2E-15: the owner edits an entry and the change is stored and kept after a
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(labelsOf(page)).toHaveText(["Senior Software Engineer", "Analyst"]);
   expect(dbExperience()).toEqual([
-    row(ACME_ID, 0, { ...ACME, title: "Senior Software Engineer", details: [] }),
+    row(ACME_ID, 0, { ...ACME_BY_MONTHS, title: "Senior Software Engineer", details: [] }),
     row(BETA_ID, 1, BETA),
   ]);
 
@@ -1305,31 +1321,44 @@ test("E2E-18: a blank required field is refused next to the field with nothing s
   const screen = screenOf(page);
   await expect(itemsOf(page)).toHaveCount(1);
 
-  const cases: [keyof Fields, string, string, string][] = [
-    ["year", "", "Year", "Year is required"],
-    ["title", "   ", "Title", "Title is required"],
-    ["company", "", "Company", "Company is required"],
-    ["duration", "   ", "Duration", "Duration is required"],
-    ["description", "", "Description", "Description is required"],
+  const cases = [
+    { name: "Start month", blank: {} as Fields, months: "none", control: "Start month", message: "Start month is required", start: "Choose a month", end: "Choose a month" },
+    { name: "Title", blank: { title: "   " } as Fields, months: "current", control: "Title", message: "Title is required", start: "Jan 2024", end: null },
+    { name: "Company", blank: { company: "" } as Fields, months: "current", control: "Company", message: "Company is required", start: "Jan 2024", end: null },
+    { name: "End month", blank: {} as Fields, months: "start", control: "End month", message: "End month is required", start: "Jan 2024", end: "Choose a month" },
+    { name: "Description", blank: { description: "" } as Fields, months: "current", control: "Description", message: "Description is required", start: "Jan 2024", end: null },
   ];
-  for (const [key, bad, label, message] of cases) {
+  for (const { name, blank, months, control, message, start, end } of cases) {
     await button(screen, "Add entry").click();
     await fill(page, ACME_FIELDS);
-    await fill(page, { [key]: bad } as Fields);
+    await fill(page, blank);
+    if (months === "start" || months === "current") await chooseMonth(page, "start", "2024-01");
+    if (months === "current") await page.getByRole("checkbox", { name: "I still work here", exact: true }).check();
     await button(screen, "Save").click();
 
-    const field = page.getByLabel(label, { exact: true });
-    await expect(field, label + " invalid").toHaveAttribute("aria-invalid", "true");
+    const field =
+      control === "Start month"
+        ? page.getByRole("button", { name: /^Start month\b/ })
+        : control === "End month"
+          ? page.getByRole("button", { name: /^End month\b/ })
+          : page.getByLabel(control, { exact: true });
+    await expect(field, name + " invalid").toHaveAttribute("aria-invalid", "true");
     const describedBy = await field.getAttribute("aria-describedby");
-    expect(describedBy, label + " describedby").not.toBeNull();
-    await expect(page.locator("#" + describedBy), label + " message").toHaveText(message);
+    expect(describedBy, name + " describedby").not.toBeNull();
+    await expect(page.locator("#" + describedBy), name + " message").toHaveText(message);
     for (const [otherKey, otherLabel] of FIELD_LABELS) {
-      if (otherKey === key) continue;
-      await expect(page.getByLabel(otherLabel, { exact: true }), otherLabel + " kept").toHaveValue(ACME_FIELDS[otherKey as keyof typeof ACME_FIELDS]);
+      if (otherKey in blank) continue;
+      await expect(page.getByLabel(otherLabel, { exact: true }), otherLabel + " kept").toHaveValue(ACME_FIELDS[otherKey]);
+    }
+    await expect(page.getByRole("button", { name: /^Start month\b/ }), name + " start kept").toHaveText(start);
+    if (end === null) {
+      await expect(page.getByRole("button", { name: /^End month\b/ }), name + " end absent").toHaveCount(0);
+    } else {
+      await expect(page.getByRole("button", { name: /^End month\b/ }), name + " end kept").toHaveText(end);
     }
     await expect(page.getByRole("heading", { name: "Add entry" })).toBeVisible();
     await expect(statusWith(page, ENTRY_SAVED)).toHaveCount(0);
-    expect(dbExperience(), label).toEqual([row(ACME_ID, 0, ACME)]);
+    expect(dbExperience(), name).toEqual([row(ACME_ID, 0, ACME)]);
     await button(screen, "Cancel").click();
     await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Add entry" })).toHaveCount(0);
@@ -1349,12 +1378,12 @@ test("E2E-18: a blank required field is refused next to the field with nothing s
 
   await button(screen, "Add entry").click();
   await fill(page, {
-    year: "  2023  ",
     title: "  Analyst ",
     company: " Beta  ",
-    duration: "2023 - 2024 ",
     description: "  Reported on sales. ",
   });
+  await chooseMonth(page, "start", "2023-01");
+  await chooseMonth(page, "end", "2024-12");
   for (let i = 0; i < 3; i += 1) await button(screen, "Add detail line").click();
   await page.getByLabel("Detail line 1", { exact: true }).fill("  First  ");
   await page.getByLabel("Detail line 2", { exact: true }).fill("   ");
@@ -1368,9 +1397,12 @@ test("E2E-18: a blank required field is refused next to the field with nothing s
     year: "2023",
     title: "Analyst",
     company: "Beta",
-    duration: "2023 - 2024",
+    duration: "Jan 2023 – Dec 2024",
     description: "Reported on sales.",
     details: ["First", "Second"],
+    startMonth: "2023-01",
+    endMonth: "2024-12",
+    current: false,
   });
   expect(stored[0].position).toBe(-1);
   await context.close();
@@ -1574,12 +1606,14 @@ test("E2E-23: while a request is in flight the screen shows its state, disables 
   // Part 1: add, held.
   const post = await holdRoute(page, "POST");
   await button(screen, "Add entry").click();
-  await fill(page, ACME_FIELDS);
+  await fillAcme(page);
   await button(screen, "Save").dblclick();
   await expect(screen.getByRole("status")).toHaveText("Saving…");
   await expect(button(screen, "Save")).toBeDisabled();
   await expect(button(screen, "Cancel")).toBeDisabled();
   for (const [, label] of FIELD_LABELS) await expect(page.getByLabel(label, { exact: true }), label).toBeDisabled();
+  await expect(page.getByRole("button", { name: /^Start month\b/ })).toBeDisabled();
+  await expect(page.getByRole("checkbox", { name: "I still work here", exact: true })).toBeDisabled();
   expect(post.count()).toBe(1);
   post.release();
   await expect(itemsOf(page)).toHaveCount(1);
@@ -1632,7 +1666,8 @@ test("E2E-24: nothing typed in an unsaved form is kept after Cancel or a reload"
   expect(dbExperience()).toEqual([row(ACME_ID, 0, ACME)]);
 
   await button(screen, "Add entry").click();
-  await fill(page, { title: "Draft again", year: "1999" });
+  await fill(page, { title: "Draft again" });
+  await chooseMonth(page, "start", "1999-01");
   await page.reload();
   await openExperience(page);
   await expect(itemsOf(page)).toHaveCount(1);
@@ -1663,7 +1698,7 @@ test("E2E-25: two entries with the same text are two entries, and the last save 
   const screen = screenOf(first.page);
   for (let i = 0; i < 2; i += 1) {
     await button(screen, "Add entry").click();
-    await fill(first.page, ACME_FIELDS);
+    await fillAcme(first.page);
     await button(screen, "Save").click();
     await expect(itemsOf(first.page)).toHaveCount(i + 1);
     await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);

@@ -32,6 +32,9 @@
   --shadow-lg: 0 12px 40px rgba(31, 61, 40, 0.12);
   --shadow-glow-primary: 0 0 30px rgba(53, 107, 68, 0.18);
   --shadow-glow-secondary: 0 0 30px rgba(138, 109, 18, 0.18);
+  --polaroid-paper: #fffdf8;
+  --polaroid-ink: #1f2a22;
+  --shadow-polaroid: 0 1px 2px rgba(31, 61, 40, 0.18), 0 18px 30px -16px rgba(31, 61, 40, 0.5);
   --radius-sm: 0.5rem;
   --radius-md: 0.75rem;
   --radius-lg: 1rem;
@@ -75,6 +78,9 @@
   --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.5);
   --shadow-glow-primary: 0 0 30px rgba(143, 199, 156, 0.2);
   --shadow-glow-secondary: 0 0 30px rgba(227, 201, 107, 0.2);
+  --polaroid-paper: #ebe6d8;
+  --polaroid-ink: #1f2a22;
+  --shadow-polaroid: 0 1px 2px rgba(0, 0, 0, 0.4), 0 18px 30px -16px rgba(5, 18, 10, 0.75);
   --code-keyword: #c39bf5;
   --code-string: #7ee2b8;
   --code-comment: #8a9a8e;
@@ -439,6 +445,15 @@ html {
 
 .animate-float {
   animation: float 4s ease-in-out infinite;
+}
+
+.polaroid {
+  background: var(--polaroid-paper);
+  color: var(--polaroid-ink);
+  box-shadow: var(--shadow-polaroid);
+  transform: rotate(-3deg);
+  border-radius: 0.25rem;
+  padding: 5% 5% 0;
 }
 
 .animate-gradient-shift {

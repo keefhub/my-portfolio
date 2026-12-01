@@ -16,3 +16,21 @@ Tier: high (large-diff 176 non-test lines, test-passed-before-change)
 Review: risk reviewer PASS (review 1)
 Findings: None.
 =====================================================================
+=====================================================================
+Task 2 — Posts stay readable: tables scroll in a box on public pages, the preview keeps today's look, Reference.md updated
+Completed: 2026-12-01      Commit: 02d20b1
+
+Summary: A rehype plugin wraps every post table in div.table-scroll; on public pages the wrapper scrolls sideways and pre keeps scrolling; in the admin panel the wrapper is display: contents and no new rule reaches .prose, so the preview renders as today. Reference.md updated.
+Decisions: Plugin rehypeWrapTables with local structural types, element variable el (no "node:" text), skips a table already inside div.table-scroll, inserted right after rehypeRaw; CSS rules placed after .prose thead, existing rules unchanged.
+Deviations: None.
+Files changed: src/lib/markdown.ts, src/app/globals.css, Reference.md (modified); e2e/blog-featured-and-readable-posts.spec.ts (modified)
+E2E tests written: E2E-08..E2E-14, E2E-17, E2E-18      Passed before the change: E2E-08, E2E-09, E2E-12
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: E2E-11's no-wrap check compared height with 1.5x font size, but prose-lg's line-height makes one line taller; decided as Decision 17 (compare with 1.5x the computed line-height) — commit "docs(blog-featured-and-readable-posts): revise the spec after a blocked task".
+Mechanical gate: PASS (warnings: none)
+Tier: high (test-passed-before-change; spec Risk: high)
+Review: risk reviewer PASS (review 1)
+Findings: edge-case | note | logged | a table that is the first or last child of a public post gets 2em margin where Typography used to zero it; per Decision 9, optional polish later
+=====================================================================

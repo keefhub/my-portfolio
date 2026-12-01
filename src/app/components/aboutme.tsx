@@ -41,11 +41,11 @@ export default function AboutMe({ profile }: { profile: PublicProfile }) {
             <div className="relative">
               {/* Decorative rings */}
               <div
-                className="absolute -inset-4 rounded-[2rem] bg-[var(--accent-blue-subtle)] -rotate-6"
+                className="absolute -inset-4 rounded-[2rem] bg-[var(--accent-primary-subtle)] -rotate-6"
                 aria-hidden="true"
               />
               <div
-                className="absolute -inset-2 rounded-[2rem] bg-[var(--accent-rose-subtle)] rotate-3"
+                className="absolute -inset-2 rounded-[2rem] bg-[var(--accent-secondary-subtle)] rotate-3"
                 aria-hidden="true"
               />
               {/* Image frame */}
@@ -61,11 +61,11 @@ export default function AboutMe({ profile }: { profile: PublicProfile }) {
               </div>
               {/* Accent dots */}
               <div
-                className="absolute -top-2 -right-2 w-4 h-4 rounded-full bg-[var(--accent-blue)] shadow-[var(--shadow-glow-blue)]"
+                className="absolute -top-2 -right-2 w-4 h-4 rounded-full bg-[var(--accent-primary)] shadow-[var(--shadow-glow-primary)]"
                 aria-hidden="true"
               />
               <div
-                className="absolute -bottom-3 -left-3 w-3 h-3 rounded-full bg-[var(--accent-rose)] shadow-[var(--shadow-glow-rose)]"
+                className="absolute -bottom-3 -left-3 w-3 h-3 rounded-full bg-[var(--accent-secondary)] shadow-[var(--shadow-glow-secondary)]"
                 aria-hidden="true"
               />
             </div>

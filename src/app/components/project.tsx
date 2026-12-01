@@ -97,14 +97,14 @@ export default function ProjectCards({
                     {project.tech.map((t, i) => (
                       <span
                         key={i}
-                        className="min-w-0 max-w-full break-words px-2.5 py-1 text-xs font-medium rounded-full bg-[var(--accent-blue-subtle)] text-[var(--accent-blue)] border border-[var(--accent-blue)]/15"
+                        className="min-w-0 max-w-full break-words px-2.5 py-1 text-xs font-medium rounded-full bg-[var(--accent-primary-subtle)] text-[var(--accent-primary)] border border-[var(--accent-primary)]/15"
                       >
                         {t}
                       </span>
                     ))}
                   </div>
                 )}
-                <p className="mt-4 text-xs text-[var(--accent-blue)] font-medium">
+                <p className="mt-4 text-xs text-[var(--accent-primary)] font-medium">
                   Click to see details →
                 </p>
               </div>
@@ -120,7 +120,7 @@ export default function ProjectCards({
                       <li key={i} className="flex gap-2">
                         <span
                           aria-hidden="true"
-                          className="text-[var(--accent-rose)] mt-1 shrink-0 before:content-['•']"
+                          className="text-[var(--accent-secondary-ink)] mt-1 shrink-0 before:content-['•']"
                         />
                         <span className="min-w-0 break-words">{line}</span>
                       </li>
@@ -135,7 +135,7 @@ export default function ProjectCards({
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={(e) => e.stopPropagation()}
-                        className="text-[var(--accent-blue)] hover:underline"
+                        className="text-[var(--accent-primary)] hover:underline"
                       >
                         GitHub ↗
                       </a>
@@ -146,14 +146,14 @@ export default function ProjectCards({
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={(e) => e.stopPropagation()}
-                        className="text-[var(--accent-blue)] hover:underline"
+                        className="text-[var(--accent-primary)] hover:underline"
                       >
                         Live Demo ↗
                       </a>
                     )}
                   </div>
                 )}
-                <p className="mt-2 text-xs text-[var(--accent-rose)] font-medium">
+                <p className="mt-2 text-xs text-[var(--accent-secondary-ink)] font-medium">
                   ← Click to go back
                 </p>
               </div>

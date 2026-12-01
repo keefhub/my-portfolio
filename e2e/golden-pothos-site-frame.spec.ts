@@ -716,3 +716,71 @@ test("E2E-25: the About link turns the accent colour once About is in view", asy
     }
   }
 });
+
+// E2E-18 and E2E-19: the landing page's text on its effective background.
+async function colorsOf(locator: ReturnType<Page["locator"]>): Promise<{ color: string; background: string }> {
+  return locator.evaluate((el) => {
+    const alphaOf = (css: string): number => {
+      const m = css.match(/rgba?\(([^)]*)\)/);
+      if (!m) return 0;
+      const parts = m[1].split(/[,\s/]+/).filter(Boolean);
+      return parts.length > 3 ? Number(parts[3]) : 1;
+    };
+    let node: Element | null = el;
+    let background = "";
+    while (node) {
+      const value = getComputedStyle(node).backgroundColor;
+      if (alphaOf(value) === 1) {
+        background = value;
+        break;
+      }
+      node = node.parentElement;
+    }
+    if (background === "") background = getComputedStyle(document.body).backgroundColor;
+    return { color: getComputedStyle(el).color, background };
+  });
+}
+
+async function checkLandingContrast(browser: Browser, base: string, scheme: Scheme): Promise<void> {
+  await seedProfile(base);
+  const context = await newContext(browser, base, scheme, scheme);
+  const page = await context.newPage();
+  try {
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", scheme);
+    const nav = page.locator('nav[aria-label="Main navigation"]');
+    const hero = page.locator("section#hero");
+    const footer = page.getByRole("contentinfo");
+    const elements: Array<[string, ReturnType<Page["locator"]>]> = [
+      ["brand link", page.getByRole("link", { name: "thegoldenpothos — Back to top" })],
+      ["nav Blog link", nav.getByRole("link", { name: "Blog" })],
+      ["nav About link", nav.getByRole("link", { name: "About" })],
+      ["View My Work link", page.getByRole("link", { name: "View My Work" })],
+      ["hero About Me link", hero.getByRole("link", { name: "About Me" })],
+      ["hero headline", hero.locator("p", { hasText: /^Software Engineer$/ })],
+      ["hero greeting", hero.locator("p", { hasText: "👋 Hi there, I'm" })],
+      ["about first paragraph", page.locator("section#about p").first()],
+      ["About Me heading", page.getByRole("heading", { name: "About Me" })],
+      ["footer copyright", footer.locator("p", { hasText: /^©/ })],
+      ["footer GitHub link", footer.getByRole("link", { name: "GitHub" })],
+    ];
+    expect(elements.length).toBe(11);
+    const failures: string[] = [];
+    for (const [label, locator] of elements) {
+      const { color, background } = await colorsOf(locator.first());
+      const ratio = contrast(color, background);
+      if (!(ratio >= 4.5)) failures.push(label + " = " + ratio + " (" + color + " on " + background + ")");
+    }
+    expect(failures, "elements below 4.5:1").toEqual([]);
+  } finally {
+    await context.close();
+  }
+}
+
+test("E2E-18: landing page text has contrast of at least 4.5 in light mode", async ({ baseURL, browser }) => {
+  await checkLandingContrast(browser, String(baseURL), "light");
+});
+
+test("E2E-19: landing page text has contrast of at least 4.5 in dark mode", async ({ baseURL, browser }) => {
+  await checkLandingContrast(browser, String(baseURL), "dark");
+});

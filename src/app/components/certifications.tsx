@@ -3,7 +3,7 @@ import type { PublicCertification } from "@/lib/publicCertifications";
 
 const CARD = "group flex flex-col items-center p-6 glass rounded-2xl min-w-0";
 const LIFT =
-  " hover:shadow-md transition-all duration-300 hover:-translate-y-1 focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] outline-none";
+  " hover:shadow-md transition-all duration-300 hover:-translate-y-1 focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] outline-none";
 
 export default function Certifications({
   entries,
@@ -22,7 +22,7 @@ export default function Certifications({
             <>
               {cert.icon !== "" && (
                 <div className="relative mb-4 transition-transform duration-300 group-hover:scale-110">
-                  <div className="absolute inset-0 rounded-full bg-[var(--accent-blue-subtle)] blur-md opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                  <div className="absolute inset-0 rounded-full bg-[var(--accent-primary-subtle)] blur-md opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
                   <Image
                     src={cert.icon}
                     alt={`${cert.name} certification badge`}
@@ -36,7 +36,7 @@ export default function Certifications({
                 {cert.name}
               </p>
               {cert.url !== "" && (
-                <span className="text-xs text-[var(--accent-blue)] font-medium opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                <span className="text-xs text-[var(--accent-primary)] font-medium opacity-0 group-hover:opacity-100 transition-opacity duration-300">
                   View Credential ↗
                 </span>
               )}

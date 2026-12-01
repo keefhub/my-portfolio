@@ -38,7 +38,7 @@ function TimelineCard({
 
         {/* Year badge — sits on timeline between spacer and card */}
         <div className="hidden md:flex shrink-0 z-20 pt-2 px-2">
-          <span className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-[var(--surface)] border-2 border-[var(--accent-blue)] shadow-md text-sm font-bold text-[var(--accent-blue)]">
+          <span className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-[var(--surface)] border-2 border-[var(--accent-primary)] shadow-md text-sm font-bold text-[var(--accent-primary)]">
             {item.year}
           </span>
         </div>
@@ -66,7 +66,7 @@ function TimelineCard({
             {/* Front */}
             <div className="card-front justify-center">
               <div className="flex items-center gap-2 mb-1 md:hidden">
-                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-[var(--accent-blue-subtle)] text-[var(--accent-blue)]">
+                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-[var(--accent-primary-subtle)] text-[var(--accent-primary)]">
                   {item.year}
                 </span>
               </div>
@@ -76,13 +76,13 @@ function TimelineCard({
               <h3 className="text-xl font-bold text-[var(--foreground)] mb-1 break-words">
                 {item.title}
               </h3>
-              <p className="text-sm text-[var(--accent-blue)] font-medium break-words">
+              <p className="text-sm text-[var(--accent-primary)] font-medium break-words">
                 {item.company}
               </p>
               <p className="mt-3 text-[var(--foreground-soft)] text-sm leading-relaxed break-words">
                 {item.description}
               </p>
-              <p className="mt-3 text-xs text-[var(--accent-blue)] font-medium">
+              <p className="mt-3 text-xs text-[var(--accent-primary)] font-medium">
                 Click to learn more →
               </p>
             </div>
@@ -98,7 +98,7 @@ function TimelineCard({
                     {item.details.map((point, i) => (
                       <li
                         key={i}
-                        className="flex gap-2 before:content-['•'] before:text-[var(--accent-rose)] before:mt-1 before:shrink-0"
+                        className="flex gap-2 before:content-['•'] before:text-[var(--accent-secondary-ink)] before:mt-1 before:shrink-0"
                       >
                         <span className="break-words min-w-0">{point}</span>
                       </li>
@@ -115,7 +115,7 @@ function TimelineCard({
                   </p>
                 </>
               )}
-              <p className="mt-4 text-xs text-[var(--accent-rose)] font-medium break-words">
+              <p className="mt-4 text-xs text-[var(--accent-secondary-ink)] font-medium break-words">
                 ← Click to go back
               </p>
             </div>
@@ -143,7 +143,7 @@ export default function ExperienceTimeline({
           className="absolute left-4 md:left-1/2 md:-translate-x-1/2 top-0 bottom-0 w-0.5"
           style={{
             background:
-              "linear-gradient(180deg, var(--accent-blue), var(--accent-rose), var(--accent-blue))",
+              "linear-gradient(180deg, var(--accent-primary), var(--accent-secondary), var(--accent-primary))",
           }}
           aria-hidden="true"
         />

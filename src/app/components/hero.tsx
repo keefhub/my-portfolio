@@ -43,13 +43,13 @@ export default function Hero({
     >
       {/* Animated background orbs */}
       <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
-        <div className="absolute top-1/4 -left-20 w-[500px] h-[500px] bg-[var(--accent-blue)]/8 rounded-full blur-[120px] animate-float" />
+        <div className="absolute top-1/4 -left-20 w-[500px] h-[500px] bg-[var(--accent-primary)]/8 rounded-full blur-[120px] animate-float" />
         <div
-          className="absolute bottom-1/4 -right-20 w-[400px] h-[400px] bg-[var(--accent-rose)]/8 rounded-full blur-[100px] animate-float"
+          className="absolute bottom-1/4 -right-20 w-[400px] h-[400px] bg-[var(--accent-secondary)]/8 rounded-full blur-[100px] animate-float"
           style={{ animationDelay: "-3s" }}
         />
         <div
-          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] bg-[var(--accent-blue-light)]/6 rounded-full blur-[80px] animate-float"
+          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] bg-[var(--accent-primary-light)]/6 rounded-full blur-[80px] animate-float"
           style={{ animationDelay: "-1.5s" }}
         />
       </div>
@@ -59,7 +59,7 @@ export default function Hero({
         className="absolute inset-0 opacity-[0.03] pointer-events-none"
         style={{
           backgroundImage:
-            "radial-gradient(circle at 20% 30%, var(--accent-blue) 1px, transparent 1px), radial-gradient(circle at 80% 70%, var(--accent-rose) 1px, transparent 1px)",
+            "radial-gradient(circle at 20% 30%, var(--accent-primary) 1px, transparent 1px), radial-gradient(circle at 80% 70%, var(--accent-secondary) 1px, transparent 1px)",
           backgroundSize: "60px 60px",
         }}
         aria-hidden="true"
@@ -71,7 +71,7 @@ export default function Hero({
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-          className="text-lg sm:text-xl text-[var(--accent-blue)] font-medium mb-4 tracking-wide"
+          className="text-lg sm:text-xl text-[var(--accent-primary)] font-medium mb-4 tracking-wide"
         >
           👋 Hi there, I&apos;m
         </motion.p>
@@ -81,7 +81,7 @@ export default function Hero({
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
-          className="text-5xl sm:text-6xl md:text-8xl font-extrabold mb-6 leading-[1.05] tracking-tight gradient-text wrap-anywhere"
+          className="text-5xl sm:text-6xl md:text-8xl font-extrabold mb-6 leading-[1.05] tracking-tight text-[var(--foreground)] wrap-anywhere"
         >
           {profile.name}
         </motion.h1>
@@ -105,7 +105,7 @@ export default function Hero({
         >
           <a
             href="#projects"
-            className="group inline-flex items-center gap-2 px-7 py-3.5 bg-[var(--accent-blue)] text-white font-semibold rounded-full transition-all duration-300 hover:shadow-[var(--shadow-glow-blue)] hover:-translate-y-0.5"
+            className="group inline-flex items-center gap-2 px-7 py-3.5 bg-[var(--accent-primary)] text-[var(--on-accent-primary)] font-semibold rounded-full transition-all duration-300 hover:shadow-[var(--shadow-glow-primary)] hover:-translate-y-0.5"
           >
             View My Work
             <ArrowDown
@@ -116,7 +116,7 @@ export default function Hero({
           {hasAbout && (
             <a
               href="#about"
-              className="inline-flex items-center gap-2 px-7 py-3.5 border-2 border-[var(--border-strong)] text-[var(--foreground)] font-semibold rounded-full hover:border-[var(--accent-blue)] hover:text-[var(--accent-blue)] transition-all duration-300 hover:-translate-y-0.5"
+              className="inline-flex items-center gap-2 px-7 py-3.5 border-2 border-[var(--border-strong)] text-[var(--foreground)] font-semibold rounded-full hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] transition-all duration-300 hover:-translate-y-0.5"
             >
               About Me
             </a>
@@ -145,7 +145,7 @@ export default function Hero({
                   rel={
                     href.startsWith("http") ? "noopener noreferrer" : undefined
                   }
-                  className="p-3 text-[var(--muted)] hover:text-[var(--accent-blue)] transition-all duration-300 rounded-full hover:bg-[var(--accent-blue-subtle)] hover:scale-110"
+                  className="p-3 text-[var(--muted)] hover:text-[var(--accent-primary)] transition-all duration-300 rounded-full hover:bg-[var(--accent-primary-subtle)] hover:scale-110"
                   aria-label={label}
                   initial={{ opacity: 0, scale: 0.8 }}
                   animate={{ opacity: 1, scale: 1 }}
@@ -175,7 +175,7 @@ export default function Hero({
           <motion.span
             animate={{ y: [0, 6, 0] }}
             transition={{ repeat: Infinity, duration: 2, ease: "easeInOut" }}
-            className="text-[var(--muted)] group-hover:text-[var(--accent-blue)] transition-colors"
+            className="text-[var(--muted)] group-hover:text-[var(--accent-primary)] transition-colors"
           >
             <ArrowDown size={22} />
           </motion.span>

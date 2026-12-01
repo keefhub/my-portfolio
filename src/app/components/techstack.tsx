@@ -62,7 +62,7 @@ export default function TechStack({
                 <motion.div
                   key={toolIndex}
                   variants={toolVariants}
-                  className="flex flex-col items-center w-18 min-w-0 p-2 rounded-xl hover:bg-[var(--accent-blue-subtle)] transition-colors duration-300"
+                  className="flex flex-col items-center w-18 min-w-0 p-2 rounded-xl hover:bg-[var(--accent-primary-subtle)] transition-colors duration-300"
                   whileHover={{ y: -4, scale: 1.08 }}
                   transition={{ duration: 0.25 }}
                 >

@@ -450,3 +450,280 @@ test("E2E-12: only a link card lifts, and only on a device that can hover", asyn
   }
   await ctxB.close();
 });
+
+const LONG = "W".repeat(40) + "M".repeat(40);
+const CERT_LONG: Cert = { name: LONG, icon: "/certs/scrum.png", url: "https://example.com/credentials/long" };
+const TECH_LONG: Category = { category: "M".repeat(80), tools: [{ name: LONG, icon: "/icons/react.png" }] };
+const TECH3: Category[] = [
+  {
+    category: "Frontend",
+    tools: [
+      { name: "React", icon: "/icons/react.png" },
+      { name: "Angular", icon: "/icons/angular.png" },
+      { name: "TypeScript", icon: "/icons/typescript.png" },
+    ],
+  },
+  {
+    category: "Backend",
+    tools: [
+      { name: "Node.js", icon: "/icons/node.png" },
+      { name: "C#", icon: "/icons/csharp.png" },
+      { name: ".NET", icon: "/icons/dotnet.png" },
+    ],
+  },
+  {
+    category: "Data",
+    tools: [
+      { name: "MySQL", icon: "/icons/mysql.png" },
+      { name: "SQL Server", icon: "/icons/sqlserver.png" },
+    ],
+  },
+];
+
+const techSection = (page: Page) => page.locator("section#tech");
+const techCards = (page: Page) => techSection(page).getByRole("list", { name: "Tech stack categories" }).locator(":scope > li");
+
+test("E2E-05: every tool name and icon shows at once on a phone, with nothing to tap", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedStored(base, [], TECH3, "SQL Server icon");
+  const ctx = await phone(browser, base, 360);
+  const page = await open(ctx);
+  const section = techSection(page);
+  await section.scrollIntoViewIfNeeded();
+  await expect(section.getByRole("heading", { level: 2, name: "Tech Stack", exact: true })).toBeVisible();
+  const cards = techCards(page);
+  await expect(cards).toHaveCount(3);
+  await expect(cards.locator(":scope > h3")).toHaveText(["Frontend", "Backend", "Data"]);
+  const expected = [["React", "Angular", "TypeScript"], ["Node.js", "C#", ".NET"], ["MySQL", "SQL Server"]];
+  for (let i = 0; i < 3; i++) {
+    const chips = cards.nth(i).locator("ul > li p");
+    await expect(chips).toHaveText(expected[i]);
+    for (let j = 0; j < expected[i].length; j++) await expect(chips.nth(j)).toBeVisible();
+  }
+  const imgs = section.locator("img");
+  await expect(imgs).toHaveCount(8);
+  const tools = TECH3.flatMap((c) => c.tools);
+  for (let i = 0; i < tools.length; i++) {
+    await expect(imgs.nth(i)).toHaveAttribute("alt", tools[i].name + " icon");
+    await expect(imgs.nth(i)).toHaveAttribute("src", tools[i].icon);
+  }
+  await expect(section.getByRole("button")).toHaveCount(0);
+  await expect(section.locator("[aria-expanded]")).toHaveCount(0);
+  await expect(section.locator("[hidden]")).toHaveCount(0);
+  await expect(section.locator("details")).toHaveCount(0);
+  for (let i = 0; i < 3; i++) {
+    const card = cards.nth(i);
+    const cardBox = await boxOf(card);
+    const ps = card.locator("ul > li p");
+    const n = await ps.count();
+    for (let j = 0; j < n; j++) {
+      const p = ps.nth(j);
+      const fit = await p.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight }));
+      expect(fit.sw).toBeLessThanOrEqual(fit.cw + 1);
+      expect(fit.sh).toBeLessThanOrEqual(fit.ch + 1);
+      const b = await boxOf(p);
+      expect(b.x).toBeGreaterThanOrEqual(cardBox.x - 1);
+      expect(b.x + b.width).toBeLessThanOrEqual(cardBox.x + cardBox.width + 1);
+      expect(b.y).toBeGreaterThanOrEqual(cardBox.y - 1);
+      expect(b.y + b.height).toBeLessThanOrEqual(cardBox.y + cardBox.height + 1);
+    }
+  }
+  await ctx.close();
+});
+
+test("E2E-06: two categories and two tools with the same name stay separate", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedStored(
+    base,
+    [],
+    [
+      { category: "Same Title", tools: [{ name: "Twin", icon: "/icons/react.png" }, { name: "Twin", icon: "/icons/react.png" }] },
+      { category: "Same Title", tools: [{ name: "Solo", icon: "/icons/node.png" }] },
+    ],
+    "Solo icon",
+  );
+  const ctx = await newContext(browser, base, "light");
+  const page = await open(ctx);
+  const cards = techCards(page);
+  await expect(cards).toHaveCount(2);
+  await expect(cards.locator(":scope > h3")).toHaveText(["Same Title", "Same Title"]);
+  await expect(cards.nth(0).locator("ul > li p")).toHaveText(["Twin", "Twin"]);
+  await expect(cards.nth(1).locator("ul > li p")).toHaveText(["Solo"]);
+  await ctx.close();
+});
+
+test("E2E-07: an 80-character word wraps inside its card at every phone width", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedStored(base, [CERT_LONG], [TECH_LONG], LONG);
+  for (const W of [360, 390, 430]) {
+    const ctx = await phone(browser, base, W);
+    const page = await open(ctx);
+    const certCard = certCards(page).first();
+    const techCard = techCards(page).first();
+    await certCard.scrollIntoViewIfNeeded();
+    const certP = certCard.locator("p");
+    const techH3 = techCard.locator(":scope > h3");
+    const chip = techCard.locator("ul > li").first();
+    expect(await certP.textContent()).toBe(LONG);
+    expect(await techH3.textContent()).toBe("M".repeat(80));
+    expect(await chip.locator("p").textContent()).toBe(LONG);
+    for (const card of [certCard, techCard]) {
+      const bad = await card.evaluate((root) => {
+        const out: string[] = [];
+        for (const el of [root, ...Array.from(root.querySelectorAll("*"))]) {
+          if (el.tagName === "IMG") continue;
+          const s = getComputedStyle(el);
+          if (s.overflowX !== "visible" || s.overflowY !== "visible") out.push(el.tagName + " overflow " + s.overflowX + "/" + s.overflowY);
+          if (el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1) out.push(el.tagName + " scrollWidth");
+          if (el.clientWidth > 0 && el.scrollHeight > el.clientHeight + 1) out.push(el.tagName + " scrollHeight");
+        }
+        return out;
+      });
+      expect(bad, "W=" + W).toEqual([]);
+    }
+    const inside = async (parts: Locator[], card: Locator) => {
+      const c = await boxOf(card);
+      for (const part of parts) {
+        const b = await boxOf(part);
+        expect(b.x).toBeGreaterThanOrEqual(c.x - 1);
+        expect(b.x + b.width).toBeLessThanOrEqual(c.x + c.width + 1);
+        expect(b.y + b.height).toBeLessThanOrEqual(c.y + c.height + 1);
+        expect(b.x).toBeGreaterThanOrEqual(0);
+        expect(b.x + b.width).toBeLessThanOrEqual(W);
+      }
+      expect(c.x).toBeGreaterThanOrEqual(0);
+      expect(c.x + c.width).toBeLessThanOrEqual(W);
+    };
+    await inside([certP, certCard.locator(":scope > span"), certCard.locator("img")], certCard);
+    await inside([techH3, chip, chip.locator("p"), chip.locator("img")], techCard);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(W);
+    await ctx.close();
+  }
+});
+
+test("E2E-10: titles, tool names and link text keep a 4.5 contrast in both themes", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedStored(base, CERTS3, TECH3, "SQL Server icon");
+  for (const scheme of ["light", "dark"] as const) {
+    const ctx = await newContext(browser, base, scheme, scheme, { width: 390, height: 800 });
+    const page = await open(ctx);
+    await expect(page.locator('html[data-theme="' + scheme + '"]')).toHaveCount(1);
+    const parts: [string, Locator][] = [
+      ["tech category title", techCards(page).first().locator(":scope > h3")],
+      ["tool name", techCards(page).first().locator("ul > li p").first()],
+      ["certification name", certCards(page).first().locator("p")],
+      ["link text", certCards(page).first().locator(":scope > span")],
+    ];
+    for (const [label, locator] of parts) {
+      const { color, background } = await colorsOf(locator);
+      expect(contrast(color, background), scheme + " " + label).toBeGreaterThanOrEqual(4.5);
+    }
+    await ctx.close();
+  }
+});
+
+test("E2E-11: titles are serif, tool names mono, certification text sans", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedStored(base, CERTS3, TECH3, "SQL Server icon");
+  const ctx = await newContext(browser, base, "light");
+  const page = await open(ctx);
+  const family = (locator: Locator) => locator.evaluate((el) => getComputedStyle(el).fontFamily).then(firstFamily);
+  expect(await family(techCards(page).first().locator(":scope > h3"))).toBe("Fraunces");
+  expect(await family(techCards(page).first().locator("ul > li p").first())).toBe("Geist Mono");
+  expect(await family(certCards(page).first().locator("p"))).toBe("Geist");
+  expect(await family(certCards(page).first().locator(":scope > span"))).toBe("Geist");
+  await ctx.close();
+});
+
+test("E2E-13: nothing waits for a scroll or an entrance animation, and reduced motion stops the transitions", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedStored(base, CERTS3, TECH3, "SQL Server icon");
+  for (const reduced of [false, true]) {
+    const ctx = await phone(browser, base, 390, 500, reduced ? "reduce" : undefined);
+    const page = await open(ctx);
+    const lastTech = await boxOf(techCards(page).last());
+    const lastCert = await boxOf(certCards(page).last());
+    expect(lastTech.y).toBeGreaterThan(500);
+    expect(lastCert.y).toBeGreaterThan(500);
+    const bad = await page.evaluate(() => {
+      const out: string[] = [];
+      const roots = [document.querySelector("section#tech"), document.querySelector("section#certifications")];
+      for (const root of roots) {
+        if (!root) {
+          out.push("missing section");
+          continue;
+        }
+        for (const el of [root, ...Array.from(root.querySelectorAll("*"))]) {
+          const s = getComputedStyle(el);
+          if (s.opacity !== "1") out.push(el.tagName + " opacity " + s.opacity);
+          if (s.transform !== "none") out.push(el.tagName + " transform " + s.transform);
+          if (s.translate !== "none") out.push(el.tagName + " translate " + s.translate);
+          if (s.scale !== "none") out.push(el.tagName + " scale " + s.scale);
+        }
+      }
+      const animated = document.getAnimations().filter((a) => {
+        const target = (a.effect as KeyframeEffect | null)?.target;
+        return !!target && !!target.closest("section#tech, section#certifications");
+      });
+      if (animated.length > 0) out.push("animations " + animated.length);
+      return out;
+    });
+    expect(bad, "reduced=" + reduced).toEqual([]);
+    if (reduced) expect(await page.evaluate(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(true);
+    await ctx.close();
+
+    const laptop = await newContext(browser, base, "light", undefined, { width: 1280, height: 800 }, { reducedMotion: reduced ? "reduce" : "no-preference" });
+    const lp = await open(laptop);
+    const duration = await certLinks(lp).first().evaluate((el) => parseFloat(getComputedStyle(el).transitionDuration));
+    if (reduced) expect(duration).toBeLessThanOrEqual(0.001);
+    else expect(duration).toBeGreaterThan(0.1);
+    await laptop.close();
+  }
+});
+
+test("E2E-14: with no certifications and no tech stack, neither section nor its heading appears", async ({ browser }) => {
+  const base = baseUrlOf();
+  await blank(base);
+  await addExperience(
+    base,
+    { year: "2027", title: "Senior Engineer", company: "Acme Pte Ltd", duration: "Jan 2027 - Present", description: "Leads the platform team.", details: [] },
+    0,
+  );
+  await publish(base);
+  await waitFor(base, "/", "Acme Pte Ltd");
+  const ctx = await newContext(browser, base, "light");
+  const page = await open(ctx);
+  await expect(page.locator("section#certifications")).toHaveCount(0);
+  await expect(page.locator("section#tech")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2, name: "Certifications" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2, name: "Tech Stack" })).toHaveCount(0);
+  expect(await page.locator("body").innerText()).not.toContain("View Credential");
+  await expect(page.locator("section#experience")).toHaveCount(1);
+  await ctx.close();
+});
+
+test("E2E-15: one section on its own shows alone, and the menu follows the certifications", async ({ browser }) => {
+  const base = baseUrlOf();
+  const empty = /no certifications|no tech stack|coming soon|nothing to show/i;
+  const menuLink = (page: Page) => page.locator('nav[aria-label="Main navigation"]').getByRole("link", { name: "Certifications" });
+
+  await seedStored(base, [], TECH3, "SQL Server icon");
+  const ctxA = await newContext(browser, base, "light");
+  const pageA = await open(ctxA);
+  await expect(pageA.locator("section#tech")).toHaveCount(1);
+  await expect(pageA.locator("section#certifications")).toHaveCount(0);
+  await expect(pageA.getByRole("heading", { level: 2, name: "Certifications" })).toHaveCount(0);
+  await expect(menuLink(pageA)).toHaveCount(0);
+  expect(await pageA.locator("body").innerText()).not.toMatch(empty);
+  await ctxA.close();
+
+  await seedStored(base, CERTS3, [], "Python Automation");
+  const ctxB = await newContext(browser, base, "light");
+  const pageB = await open(ctxB);
+  await expect(pageB.locator("section#certifications")).toHaveCount(1);
+  await expect(pageB.locator("section#tech")).toHaveCount(0);
+  await expect(pageB.getByRole("heading", { level: 2, name: "Tech Stack" })).toHaveCount(0);
+  await expect(menuLink(pageB)).toHaveCount(1);
+  expect(await pageB.locator("body").innerText()).not.toMatch(empty);
+  await ctxB.close();
+});

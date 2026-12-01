@@ -13,7 +13,7 @@
 | **Styling**   | Tailwind CSS v4 + CSS custom properties (design tokens) |
 | **Animation** | Framer Motion 12.7                                      |
 | **Icons**     | lucide-react 0.503                                      |
-| **Fonts**     | Geist (sans), Geist Mono (via `next/font`)              |
+| **Fonts**     | Geist (sans), Geist Mono, Fraunces (headings), via `next/font` |
 | **Content**   | Blog posts saved in the panel (Supabase), rendered by unified/remark/rehype |
 | **Deploy**    | Vercel (Git integration; public pages are static kept copies, sign-in, the panel and Publish on the server) |
 | **Output**    | `trailingSlash: true`; public pages static (kept copy), no separate export folder |
@@ -102,7 +102,7 @@ RootLayout
     │   └── Mobile hamburger → AnimatePresence drawer
     ├── Hero
     │   ├── Animated background orbs (CSS blur + float animation)
-    │   ├── Greeting, Name (gradient text), Tagline
+    │   ├── Greeting, Name, Tagline
     │   ├── CTAs ["View My Work" → #projects, "About Me" → #about]
     │   └── Social links [GitHub, LinkedIn, Email, Resume PDF]
     ├── AboutMe
@@ -110,7 +110,7 @@ RootLayout
     │   └── Profile image with decorative rings + accent dots (right)
     ├── ExperienceTimeline
     │   ├── Alternating left/right cards (desktop), linear (mobile)
-    │   ├── Vertical gradient line (blue→rose→blue)
+    │   ├── Vertical gradient line (primary→secondary→primary)
     │   └── Each card: front (summary) / back (details) via flip
     ├── TechStack
     │   └── Category cards from the published tech stack (hidden when empty)
@@ -321,12 +321,17 @@ interface PublicCertification {  // src/lib/publicCertifications.ts
 | --------------- | -------------------------------------------------------------- | -------------------------------- |
 | **Background**  | `--background`, `--background-alt`                             | Page, sections                   |
 | **Foreground**  | `--foreground`, `--foreground-soft`, `--muted`, `--muted-soft` | Text hierarchy                   |
-| **Accent Blue** | `--accent-blue`, `--accent-blue-light`, `--accent-blue-subtle` | Primary UI, links, active states |
-| **Accent Rose** | `--accent-rose`, `--accent-rose-light`, `--accent-rose-subtle` | Secondary accent, bullets        |
+| **Accent Primary** | `--accent-primary`, `--accent-primary-light`, `--accent-primary-subtle` | Links, buttons, active states |
+| **Accent Secondary** | `--accent-secondary`, `--accent-secondary-ink`, `--accent-secondary-light`, `--accent-secondary-subtle` | Second accent; gold text uses `-ink` |
+| **On accent / wash** | `--on-accent-primary`, `--wash-blush` | Label on a primary fill; blush wash (text on it uses `--foreground`) |
 | **Surfaces**    | `--surface`, `--surface-alt`, `--surface-elevated`             | Cards, glass elements            |
 | **Borders**     | `--border`, `--border-strong`                                  | Dividers, card borders           |
-| **Shadows**     | `--shadow-sm/md/lg`, `--shadow-glow-blue/rose`                 | Elevation, hover glows           |
+| **Shadows**     | `--shadow-sm/md/lg`, `--shadow-glow-primary/secondary`                 | Elevation, hover glows           |
 | **Radii**       | `--radius-sm/md/lg/xl/2xl`                                     | Card and button rounding         |
+
+### Admin scope
+
+The admin panel's tokens are re-declared with their pre-redesign values under `html:has([data-admin-root])` (and `html[data-theme="dark"]:has([data-admin-root])`), so the panel keeps its look.
 
 ### Utility Classes (in `globals.css`)
 
@@ -336,7 +341,6 @@ interface PublicCertification {  // src/lib/publicCertifications.ts
 | `.card-flip` / `.card-flip-container`                                    | 3D flip card wrapper                     |
 | `.card-front` / `.card-back`                                             | Flip card faces                          |
 | `.preserve-3d`, `.perspective-1000`, `.backface-hidden`, `.rotate-y-180` | 3D transform helpers                     |
-| `.gradient-text`                                                         | Animated blue→rose gradient on text      |
 | `.animate-fade-in-up`, `.animate-fade-in`, `.animate-float`              | Pre-defined keyframe classes             |
 | `.stagger-children > *`                                                  | Staggered child animation (up to 8)      |
 | `.section-divider`                                                       | Gradient line separator between sections |

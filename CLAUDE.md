@@ -125,8 +125,8 @@ are server components — keep them that way.
 **Theming is CSS custom properties, not Tailwind dark variants.** Tokens are
 defined on `:root` and overridden under `[data-theme="dark"]` in
 [src/app/globals.css](src/app/globals.css) — `--background`, `--foreground`,
-`--surface`, `--accent-blue`, `--accent-rose`, `--border`, `--shadow-*`. Style
-against these tokens. An inline script in
+`--surface`, `--accent-primary`, `--accent-secondary`, `--border`, `--shadow-*`. Style
+against these tokens. Gold text uses `--accent-secondary-ink`; `--accent-secondary` is for fills and borders. A label on an `--accent-primary` fill uses `--on-accent-primary`. The admin panel keeps its own look through the token block keyed on `html:has([data-admin-root])` in `globals.css`; do not delete or edit it without checking the panel's look. The fonts are Geist, Geist Mono and Fraunces (headings), loaded by `next/font/google` with their variables on `<html>`. An inline script in
 [src/app/layout.tsx](src/app/layout.tsx) sets `data-theme` before paint to
 prevent FOUC; `<html>` carries `suppressHydrationWarning` for that reason.
 

@@ -111,7 +111,7 @@ and stay as they are. The pipeline never reads or writes them.
 - **Orientation map:** `CLAUDE.md` (invariants, commands, routes, conventions), with `Reference.md`
   for the component tree, token catalog and extension points on demand.
 - **Design system:** the CSS custom properties in `src/app/globals.css` (`--background`,
-  `--foreground`, `--surface`, `--accent-blue`, `--accent-rose`, `--border`, `--shadow-*`), described
+  `--foreground`, `--surface`, `--accent-primary`, `--accent-secondary`, `--border`, `--shadow-*`), described
   in `Reference.md`. Read it before specifying or touching UI. It never overrides a story's
   functional scenarios. New UI design direction goes through `design-taste-frontend`; reworking
   existing UI goes through `redesign-existing-projects`.

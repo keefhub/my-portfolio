@@ -872,3 +872,55 @@ test("E2E-21: blog text has contrast of at least 4.5 in light and dark mode", as
   await checkBlogContrast(browser, base, "light");
   await checkBlogContrast(browser, base, "dark");
 });
+
+// E2E-22 and E2E-23: file-reading rows (no browser).
+const ROOT = process.cwd();
+
+function filesUnder(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+    const rel = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...filesUnder(rel));
+    else out.push(rel);
+  }
+  return out;
+}
+
+function tsxDirectlyIn(dir: string): string[] {
+  return fs
+    .readdirSync(path.join(ROOT, dir), { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".tsx"))
+    .map((entry) => path.join(dir, entry.name));
+}
+
+test("E2E-22: no old token name, no gradient-text and no raw colour is left in the feature's files", async () => {
+  const OWN_SPEC = path.join("e2e", "golden-pothos-site-frame.spec.ts");
+  const oldNames = [...filesUnder("src"), ...filesUnder("e2e")].filter((file) => file !== OWN_SPEC);
+  oldNames.push("CLAUDE.md", "Reference.md", path.join(".claude", "repo-profile.md"));
+  const OLD = /accent-blue|accent-rose|glow-blue|glow-rose|gradient-text/;
+  const oldHits = oldNames.filter((file) => OLD.test(fs.readFileSync(path.join(ROOT, file), "utf8")));
+  expect(oldHits, "files that still name an old token or gradient-text").toEqual([]);
+
+  const componentFiles = [
+    ...tsxDirectlyIn(path.join("src", "app", "components")),
+    ...tsxDirectlyIn(path.join("src", "app", "components", "blog")),
+    path.join("src", "app", "not-found.tsx"),
+  ];
+  expect(componentFiles.length).toBeGreaterThan(0);
+  const RAW = /#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|\b(text|bg|border)-(white|black)\b|\bdark:/;
+  const rawHits = componentFiles.filter((file) => RAW.test(fs.readFileSync(path.join(ROOT, file), "utf8")));
+  expect(rawHits, "component files that hold a raw colour or a dark: variant").toEqual([]);
+});
+
+test("E2E-23: the standing docs name the new tokens and fonts", async () => {
+  const claude = fs.readFileSync(path.join(ROOT, "CLAUDE.md"), "utf8");
+  const reference = fs.readFileSync(path.join(ROOT, "Reference.md"), "utf8");
+  expect(claude).toContain("--accent-primary");
+  expect(claude).toContain("--accent-secondary");
+  expect(reference).toContain("Fraunces");
+  expect(reference).toContain("--accent-primary");
+  expect(reference).toContain("--accent-secondary-ink");
+  expect(claude).not.toContain("--accent-blue");
+  expect(reference).not.toContain("--accent-blue");
+  expect(reference).not.toContain("blue→rose");
+});

@@ -51,3 +51,20 @@ Tier: low
 Review: none (low tier)
 Findings: audit | note | logged | owner-manages-experience refusal test: blank-Year and blank-Duration cases became Start month and End month cases; the lost browser checks (blank Year/Duration shown with nothing sent, typed text trimmed through the form, "other fields kept" on those values) stay proven by unedited tests no. 2, 5, 9 and route tests — owner to audit (spec Decision 5)
 =====================================================================
+=====================================================================
+Task 4 — The static guards and the documentation
+Completed: 2026-12-01      Commit: b3b1fd2
+
+Summary: Reference.md: Experience form prose under ExperienceEditor; MonthPicker beside DatePicker. E2E-16..18 written. cms-experience-months 18/18; retire-firebase named tests 2/2; hosting old-backend search 1/1; cms-post-date-calendar guards 3/3; typecheck, lint, build clean.
+Decisions: None beyond the Step.
+Deviations: None.
+Files changed: Reference.md (modified), e2e/cms-experience-months.spec.ts (modified)
+E2E tests written: E2E-16..E2E-18.      Passed before the change: E2E-16, E2E-17 (static guards over Steps 1–3's work)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS
+Tier: low
+Review: none (low tier)
+=====================================================================

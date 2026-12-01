@@ -71,3 +71,20 @@ Review: none (low tier)
 Findings: regression | fixed | 9e18807 | owner-manages-blog-posts E2E-26 found the Visual/Markdown buttons enabled while a save was in flight; they now take the field's disabled prop
 Findings: audit | note | logged | seven dependency-pinning earlier specs edited under [human: intent §4] (Decision 23); listed in spec Section 7 for the owner's audit
 =====================================================================
+Completion — cms-post-visual-editor
+Completed: 2026-12-01
+
+Built: a blog post's body has a Visual/Markdown switch. The Visual view is a Milkdown editor (the five pre-approved @milkdown packages at 7.23.1, loaded on demand only in the panel) with Heading, Bold, Italic, lists, Link and Code; the Markdown view is the same textbox as before. Posts stay stored as Markdown; nothing is emitted at load or a view switch, so an unedited post saves byte-for-byte. A post with raw HTML, or one that would not render the same, opens in Markdown with Visual disabled. The chosen view survives Preview; a restore reloads the editor through the same safety decision; the editor and its buttons are locked while saving; a failed editor load falls back to Markdown with a message. Autosave, the leave guard, history and the not-live count work with it. No editor code reaches a public page.
+Deviations from the spec: Step 1 order — the implementer installed and recorded the lock keys first, then the test author wrote them into the test (the Step had the implementer edit a test). E2E-02 runs postBody.ts through the existing tsx in a child process (the Playwright process cannot load the ESM-only Markdown packages). Two fix commits: 6efcfe6 (disguised script link addresses refused), 9e18807 (view buttons disabled while saving).
+[auto] decisions: 22 lines tagged [auto] in spec.md (including Decision 25: E2E-17 expected-text typo corrected).
+[human: intent §4] decisions: the Milkdown dependency; Decision 23 — the seven dependency-pinning earlier specs allow only the five packages at 7.23.1 and the 28 lock keys the install added.
+Earlier-test changes for the owner's audit: owner-manages-blog-posts, owner-previews-blog-post, cms-post-date-calendar, hosting-and-backend-migration-acceptance reach Body through showMarkdownBody; owner-manages-blog-posts/-experience/-projects/-certifications/-tech-stack add the five names; public-site-reads-database-acceptance E2E-ACC-19 and retire-repo-content E2E-07 allow only the approved names and MILKDOWN_LOCK_KEYS.
+Feature review: PASS
+Findings: edge-case | note | logged | bodyMemory.previewing is cleared only by "Back to form"; another exit while Preview is open could leave the next post inheriting the previous view choice (safety unaffected — the raw-HTML and failed-body checks still run on mount)
+Findings: security | fixed | 6efcfe6 | disguised script link addresses
+Findings: regression | fixed | 9e18807 | view buttons enabled while saving
+Findings: nit | note | logged | onBack JSX indentation
+Final verification: npm run build ok; e2e/cms-post-visual-editor.spec.ts 22 passed, 0 failed, 0 skipped. Earlier specs (Task 4): 70/70, 36/36, 127/127, 38/38, 258/258.
+Manual checks pending: None.
+Follow-ups: clear bodyMemory.previewing on every fresh open.
+=====================================================================

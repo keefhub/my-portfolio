@@ -451,7 +451,9 @@ const FIELD_NAMES: [keyof PostFields, string][] = [
 async function fillPost(page: Page, v: PostFields): Promise<void> {
   for (const [key, name] of FIELD_NAMES) {
     const value = v[key];
-    if (value !== undefined) await field(page, name).fill(value);
+    if (value === undefined) continue;
+    if (key === "date") await chooseDay(page, value);
+    else await field(page, name).fill(value);
   }
 }
 
@@ -495,6 +497,28 @@ async function expectInvalid(page: Page, target: Locator, message: string, label
   const describedBy = await target.getAttribute("aria-describedby");
   expect(describedBy, label + " describedby").not.toBeNull();
   await expect(page.locator('[id="' + describedBy + '"]'), label + " message").toHaveText(message);
+}
+
+const DateButton = (page: Page): Locator => page.getByRole("button", { name: /^Date\b/ });
+
+// Chooses a day through the calendar: steps to its month, then presses the day.
+async function chooseDay(page: Page, iso: string): Promise<void> {
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  await page.getByRole("button", { name: /^Date\b/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a date", exact: true });
+  const title = ((await dialog.getByText(/^[A-Z][a-z]{2} \d{4}$/).textContent()) ?? "").trim();
+  const shown = Number(title.slice(4)) * 12 + months.indexOf(title.slice(0, 3));
+  const [y, m, d] = iso.split("-").map(Number);
+  const diff = y * 12 + m - 1 - shown;
+  const years = Math.floor(Math.abs(diff) / 12);
+  const rest = Math.abs(diff) % 12;
+  for (let i = 0; i < years; i += 1) {
+    await dialog.getByRole("button", { name: diff > 0 ? "Next year" : "Previous year", exact: true }).click();
+  }
+  for (let i = 0; i < rest; i += 1) {
+    await dialog.getByRole("button", { name: diff > 0 ? "Next month" : "Previous month", exact: true }).click();
+  }
+  await dialog.getByRole("button", { name: `${d} ${months[m - 1]} ${y}`, exact: true }).click();
 }
 
 test("E2E-01: no dependency or setting name was added", async () => {
@@ -1340,7 +1364,7 @@ test("E2E-15: the owner adds a draft post with a typed cover path to an empty li
   await expect(editHeading(page)).toBeVisible();
   await expect(field(page, "Title")).toHaveValue("Notes on moving to Vercel");
   await expect(field(page, "Excerpt")).toHaveValue("What changed and why");
-  await expect(field(page, "Date")).toHaveValue("2026-05-15");
+  await expect(DateButton(page)).toHaveText("15 May 2026");
   await expect(field(page, "Slug")).toHaveValue("moving-to-vercel");
   await expect(field(page, "Tags")).toHaveValue("nextjs, vercel");
   await expect(field(page, "Cover image path")).toHaveValue("/images/blog/vercel.png");
@@ -1466,8 +1490,6 @@ test("E2E-18: a bad title, excerpt, date, slug or body is refused next to the fi
   const cases: Case[] = [
     { label: "(1)", key: "title", value: "", name: "Title", message: TITLE_REQUIRED },
     { label: "(2)", key: "excerpt", value: "   ", name: "Excerpt", message: EXCERPT_REQUIRED },
-    { label: "(3)", key: "date", value: "15 May 2026", name: "Date", message: DATE_INVALID },
-    { label: "(4)", key: "date", value: "2026-02-30", name: "Date", message: DATE_INVALID },
     { label: "(5)", key: "slug", value: "Moving To Vercel", name: "Slug", message: SLUG_INVALID },
     { label: "(6)", key: "slug", value: "", name: "Slug", message: SLUG_INVALID },
     { label: "(7)", key: "body", value: "   ", name: "Body", message: BODY_REQUIRED },
@@ -1483,7 +1505,8 @@ test("E2E-18: a bad title, excerpt, date, slug or body is refused next to the fi
     await expectInvalid(page, field(page, c.name), c.message, c.label + " " + c.name);
     for (const [key, name] of FIELD_NAMES) {
       if (key === "coverImage") continue;
-      await expect(field(page, name), c.label + " " + name + " kept").toHaveValue(values[key as keyof typeof NEW_POST]);
+      if (key === "date") await expect(DateButton(page), c.label + " " + name + " kept").toHaveText("15 May 2026");
+      else await expect(field(page, name), c.label + " " + name + " kept").toHaveValue(values[key as keyof typeof NEW_POST]);
     }
     await expect(addHeading(page)).toBeVisible();
     await expect(statusWith(page, ENTRY_SAVED)).toHaveCount(0);
@@ -1492,6 +1515,42 @@ test("E2E-18: a bad title, excerpt, date, slug or body is refused next to the fi
     await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
     await expect(addHeading(page)).toHaveCount(0);
     await expect(screen.getByText(NO_POSTS), c.label).toBeVisible();
+  }
+
+  // A date can no longer be typed, so a bad date is reachable only as a stored one: seed it and try to save.
+  const keptValues: Record<string, string> = {
+    title: MOVING_DATA.title,
+    excerpt: MOVING_DATA.excerpt,
+    slug: MOVING.slug,
+    tags: "nextjs, vercel",
+    coverAlt: MOVING_DATA.coverAlt,
+    body: MOVING_DATA.body,
+  };
+  for (const bad of [
+    { label: "(3)", date: "15 May 2026" },
+    { label: "(4)", date: "2026-02-30" },
+  ]) {
+    const seeded = { ...MOVING, data: { ...MOVING_DATA, date: bad.date } };
+    dbSeedWith([], [seeded]);
+    await page.reload();
+    await openBlog(page);
+    await button(itemsOf(page).first(), "Edit").click();
+    await expect(editHeading(page), bad.label).toBeVisible();
+    await expect(DateButton(page), bad.label + " Date shown").toHaveText("Choose a date");
+    await button(screen, "Save").click();
+
+    await expectInvalid(page, DateButton(page), DATE_INVALID, bad.label + " Date");
+    for (const [key, name] of FIELD_NAMES) {
+      if (key === "date" || key === "coverImage") continue;
+      await expect(field(page, name), bad.label + " " + name + " kept").toHaveValue(keptValues[key]);
+    }
+    await expect(DateButton(page), bad.label + " Date still").toHaveText("Choose a date");
+    await expect(editHeading(page), bad.label).toBeVisible();
+    await expect(statusWith(page, ENTRY_SAVED), bad.label).toHaveCount(0);
+    expect(dbPosts(), bad.label).toEqual([seeded]);
+    await button(screen, "Cancel").click();
+    await expect(editHeading(page), bad.label).toHaveCount(0);
+    await expect(labelsOf(page), bad.label).toHaveText(["Notes on moving to Vercel"]);
   }
   await context.close();
 });

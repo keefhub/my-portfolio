@@ -749,6 +749,26 @@ type Flow = {
 
 const byLabel = (page: Page, label: string) => page.getByLabel(label, { exact: true });
 
+// Chooses a day through the calendar: steps to its month, then presses the day.
+async function chooseDay(page: Page, iso: string): Promise<void> {
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  await page.getByRole("button", { name: /^Date\b/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a date", exact: true });
+  const title = ((await dialog.getByText(/^[A-Z][a-z]{2} \d{4}$/).textContent()) ?? "").trim();
+  const shown = Number(title.slice(4)) * 12 + months.indexOf(title.slice(0, 3));
+  const [y, m, d] = iso.split("-").map(Number);
+  const diff = y * 12 + m - 1 - shown;
+  const years = Math.floor(Math.abs(diff) / 12);
+  const rest = Math.abs(diff) % 12;
+  for (let i = 0; i < years; i += 1) {
+    await dialog.getByRole("button", { name: diff > 0 ? "Next year" : "Previous year", exact: true }).click();
+  }
+  for (let i = 0; i < rest; i += 1) {
+    await dialog.getByRole("button", { name: diff > 0 ? "Next month" : "Previous month", exact: true }).click();
+  }
+  await dialog.getByRole("button", { name: `${d} ${months[m - 1]} ${y}`, exact: true }).click();
+}
+
 const FLOWS: Record<string, Flow> = {
   experience: {
     heading: "Experience",
@@ -848,7 +868,7 @@ const FLOWS: Record<string, Flow> = {
     fill: async (page) => {
       await byLabel(page, "Title").fill("Notes on moving to Vercel");
       await byLabel(page, "Excerpt").fill("What changed and why");
-      await byLabel(page, "Date").fill("2026-05-15");
+      await chooseDay(page, "2026-05-15");
       await byLabel(page, "Slug").fill("moving-to-vercel");
       await byLabel(page, "Tags").fill("nextjs, vercel");
       await byLabel(page, "Body").fill("# Heading\n\nThe body of the post.");
@@ -856,7 +876,7 @@ const FLOWS: Record<string, Flow> = {
     created: "Notes on moving to Vercel",
     verifyCreated: async (page) => {
       await expect(byLabel(page, "Excerpt")).toHaveValue("What changed and why");
-      await expect(byLabel(page, "Date")).toHaveValue("2026-05-15");
+      await expect(page.getByRole("button", { name: /^Date\b/ })).toHaveText("15 May 2026");
       await expect(byLabel(page, "Slug")).toHaveValue("moving-to-vercel");
       await expect(byLabel(page, "Tags")).toHaveValue("nextjs, vercel");
       await expect(byLabel(page, "Body")).toHaveValue("# Heading\n\nThe body of the post.");
@@ -1007,7 +1027,7 @@ test("E2E-ACC-12: a post saved as a draft is readable by the owner and refused t
   await screen.getByRole("button", { name: "New post", exact: true }).click();
   await byLabel(page, "Title").fill("A careful draft");
   await byLabel(page, "Excerpt").fill("Not ready yet");
-  await byLabel(page, "Date").fill("2026-06-01");
+  await chooseDay(page, "2026-06-01");
   await byLabel(page, "Slug").fill("a-careful-draft");
   await byLabel(page, "Body").fill("Body " + MARK);
   await expect(byLabel(page, "Status")).toHaveValue("Draft");
@@ -1157,7 +1177,7 @@ test("E2E-ACC-13: the owner uploads a PNG, JPEG, WebP and SVG of at most 5 MB, p
   await blog.getByRole("button", { name: "New post", exact: true }).click();
   await byLabel(page, "Title").fill("With a cover");
   await byLabel(page, "Excerpt").fill("Has a cover");
-  await byLabel(page, "Date").fill("2026-06-01");
+  await chooseDay(page, "2026-06-01");
   await byLabel(page, "Slug").fill("with-a-cover");
   await byLabel(page, "Body").fill("Body text");
   await byLabel(page, "Uploaded image").selectOption({ label: "headshot.png" });

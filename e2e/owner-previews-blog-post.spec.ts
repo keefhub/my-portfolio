@@ -113,6 +113,26 @@ type Scope = Pick<Page, "getByRole">;
 
 const button = (scope: Scope, name: string): Locator => scope.getByRole("button", { name, exact: true });
 const field = (page: Page, name: string): Locator => page.getByRole("textbox", { name, exact: true });
+
+// Chooses a day through the calendar: steps to its month, then presses the day.
+async function chooseDay(page: Page, iso: string): Promise<void> {
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  await page.getByRole("button", { name: /^Date\b/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a date", exact: true });
+  const title = ((await dialog.getByText(/^[A-Z][a-z]{2} \d{4}$/).textContent()) ?? "").trim();
+  const shown = Number(title.slice(4)) * 12 + months.indexOf(title.slice(0, 3));
+  const [y, m, d] = iso.split("-").map(Number);
+  const diff = y * 12 + m - 1 - shown;
+  const years = Math.floor(Math.abs(diff) / 12);
+  const rest = Math.abs(diff) % 12;
+  for (let i = 0; i < years; i += 1) {
+    await dialog.getByRole("button", { name: diff > 0 ? "Next year" : "Previous year", exact: true }).click();
+  }
+  for (let i = 0; i < rest; i += 1) {
+    await dialog.getByRole("button", { name: diff > 0 ? "Next month" : "Previous month", exact: true }).click();
+  }
+  await dialog.getByRole("button", { name: `${d} ${months[m - 1]} ${y}`, exact: true }).click();
+}
 const previewOf = (page: Page): Locator => page.locator('section[aria-label="Post preview"]');
 const screenOf = (page: Page): Locator => page.locator('section[aria-label="Blog posts editor"]');
 const alertWith = (page: Page, text: string): Locator => page.getByRole("alert").filter({ hasText: text });
@@ -207,7 +227,7 @@ test("E2E-01: the preview shows the body as the blog would, and nothing else", a
   await button(page, "New post").click();
   await field(page, "Title").fill("Why I moved to static export");
   await field(page, "Excerpt").fill("Notes on the trade-offs");
-  await field(page, "Date").fill("2026-05-15");
+  await chooseDay(page, "2026-05-15");
   await field(page, "Slug").fill("why-i-moved-to-static-export");
   const body = [
     "## Preview heading",
@@ -363,7 +383,7 @@ test("E2E-04: Preview and Back to form keep every field, and Cancel after previe
   const typedBody = "## Round trip\n\n  indented line\n\ttab line\n";
   await field(page, "Title").fill("Why I moved to static export");
   await field(page, "Excerpt").fill("Notes on the trade-offs");
-  await field(page, "Date").fill("2026-05-15");
+  await chooseDay(page, "2026-05-15");
   await field(page, "Slug").fill("why-i-moved-to-static-export");
   await field(page, "Tags").fill("nextjs, vercel");
   await field(page, "Cover image path").fill("/images/blog/static.png");
@@ -384,7 +404,7 @@ test("E2E-04: Preview and Back to form keep every field, and Cancel after previe
   await button(page, "Back to form").click();
   await expect(field(page, "Title")).toHaveValue("Why I moved to static export");
   await expect(field(page, "Excerpt")).toHaveValue("Notes on the trade-offs");
-  await expect(field(page, "Date")).toHaveValue("2026-05-15");
+  await expect(page.getByRole("button", { name: /^Date\b/ })).toHaveText("15 May 2026");
   await expect(field(page, "Slug")).toHaveValue("why-i-moved-to-static-export");
   await expect(field(page, "Tags")).toHaveValue("nextjs, vercel");
   await expect(field(page, "Cover image path")).toHaveValue("/images/blog/static.png");
@@ -461,7 +481,7 @@ test("E2E-06: a signed-out session does not stop the preview, and the later save
   await button(page, "New post").click();
   await field(page, "Title").fill("Session test");
   await field(page, "Excerpt").fill("Short");
-  await field(page, "Date").fill("2026-05-15");
+  await chooseDay(page, "2026-05-15");
   await field(page, "Slug").fill("session-test");
   await field(page, "Body").fill("Still here");
   await button(page, "Preview").click();

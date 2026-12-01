@@ -117,6 +117,26 @@ const Title = (page: Page): Locator => page.getByRole("textbox", { name: "Title"
 const Heading = (page: Page, level: number, name: string): Locator => page.getByRole("heading", { level, name, exact: true });
 const Button = (page: Page, name: string): Locator => page.getByRole("button", { name, exact: true });
 
+// Chooses a day through the calendar: steps to its month, then presses the day.
+async function chooseDay(page: Page, iso: string): Promise<void> {
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  await page.getByRole("button", { name: /^Date\b/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a date", exact: true });
+  const title = ((await dialog.getByText(/^[A-Z][a-z]{2} \d{4}$/).textContent()) ?? "").trim();
+  const shown = Number(title.slice(4)) * 12 + months.indexOf(title.slice(0, 3));
+  const [y, m, d] = iso.split("-").map(Number);
+  const diff = y * 12 + m - 1 - shown;
+  const years = Math.floor(Math.abs(diff) / 12);
+  const rest = Math.abs(diff) % 12;
+  for (let i = 0; i < years; i += 1) {
+    await dialog.getByRole("button", { name: diff > 0 ? "Next year" : "Previous year", exact: true }).click();
+  }
+  for (let i = 0; i < rest; i += 1) {
+    await dialog.getByRole("button", { name: diff > 0 ? "Next month" : "Previous month", exact: true }).click();
+  }
+  await dialog.getByRole("button", { name: `${d} ${months[m - 1]} ${y}`, exact: true }).click();
+}
+
 async function Go(page: Page, name: string): Promise<void> {
   const width = page.viewportSize()?.width ?? 1280;
   if (width >= 1000) {
@@ -810,15 +830,16 @@ test("E2E-22: restoring over unsaved changes warns, cancel keeps them, confirm r
     await Go(page, "Posts");
     await Edit(Row(page, "Hello again")).click();
     await Button(page, "History").click();
-    const date = page.getByRole("textbox", { name: "Date", exact: true });
+    const date = page.getByRole("button", { name: /^Date\b/ });
     await Title(page).fill("Typed title");
-    await date.fill("not-a-date");
+    await chooseDay(page, "2026-03-02");
+    await page.getByRole("textbox", { name: "Excerpt", exact: true }).fill("");
     await expect(Unsaved(page)).toBeVisible();
     await RestoreOf(page, HelloItem(page)).click();
     await expect(page.getByText("Restore this save? Your unsaved changes will be lost.")).toBeVisible();
     await Button(page, "Cancel restore").click();
     await expect(Title(page)).toHaveValue("Typed title");
-    await expect(date).toHaveValue("not-a-date");
+    await expect(date).toHaveText("2 Mar 2026");
     await expect(Unsaved(page)).toBeVisible();
     expect(dbVersions("blog_posts", "hello-world").length).toBe(2);
     const current = await apiCall(base, "get", "/api/admin/blog-posts/?slug=hello-world", OWNER());
@@ -826,7 +847,7 @@ test("E2E-22: restoring over unsaved changes warns, cancel keeps them, confirm r
     await RestoreOf(page, HelloItem(page)).click();
     await Button(page, "Confirm restore").click();
     await expect(Title(page)).toHaveValue("Hello");
-    await expect(date).toHaveValue("2026-03-01");
+    await expect(date).toHaveText("1 Mar 2026");
     await expect(Saved(page)).toBeVisible();
     await expect(Unsaved(page)).toHaveCount(0);
     expect(dbVersions("blog_posts", "hello-world").length).toBe(3);

@@ -52,3 +52,22 @@ Mechanical gate: PASS
 Tier: low
 Review: none (low tier)
 =====================================================================
+=====================================================================
+Task 4 — Earlier specs: Body through the Markdown view, and the dependency allowance
+Completed: 2026-12-01      Commit: 21fde39
+
+Summary: owner-manages-blog-posts, owner-previews-blog-post, cms-post-date-calendar, hosting-and-backend-migration-acceptance call showMarkdownBody before the first Body use (inside fillPost and after each Edit that reads Body); owner-manages-experience/-projects/-certifications/-tech-stack add the five @milkdown names; public-site-reads-database-acceptance E2E-ACC-19 and retire-repo-content E2E-07 allow only the five names at "7.23.1" and MILKDOWN_LOCK_KEYS. The ten other post-form files were green unchanged. E2E-21 written. Runs: 70/70 (after 9e18807), hosting 36/36, owner-manages-* 127/127, the two baseline guards 38/38, ten other files 258/258, cms-post-visual-editor 22/22; typecheck, lint clean.
+Decisions: in the baseline guards the approved names are skipped only when new, in "dependencies", and at "7.23.1".
+Deviations: None.
+Files changed: e2e/owner-manages-blog-posts.spec.ts, owner-previews-blog-post.spec.ts, cms-post-date-calendar.spec.ts, hosting-and-backend-migration-acceptance.spec.ts, owner-manages-experience.spec.ts, owner-manages-projects.spec.ts, owner-manages-certifications.spec.ts, owner-manages-tech-stack.spec.ts, public-site-reads-database-acceptance.spec.ts, retire-repo-content.spec.ts, cms-post-visual-editor.spec.ts (modified)
+E2E tests written: E2E-21.      Passed before the change: none
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: MANIFEST ten listed post-form specs untouched — cleared, they pass unchanged)
+Tier: low
+Review: none (low tier)
+Findings: regression | fixed | 9e18807 | owner-manages-blog-posts E2E-26 found the Visual/Markdown buttons enabled while a save was in flight; they now take the field's disabled prop
+Findings: audit | note | logged | seven dependency-pinning earlier specs edited under [human: intent §4] (Decision 23); listed in spec Section 7 for the owner's audit
+=====================================================================

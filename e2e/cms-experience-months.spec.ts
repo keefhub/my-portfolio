@@ -1025,3 +1025,121 @@ test("E2E-15: the month picker is a popover under the control and follows the th
     await context.close();
   }
 });
+
+// ---------------------------------------------------------------------------
+// Static guards (no browser): E2E-16 to E2E-18.
+// ---------------------------------------------------------------------------
+
+const ROOT = process.cwd();
+const readText = (rel: string): string => fs.readFileSync(path.join(ROOT, rel), "utf8");
+
+function walkSrc(dir: string, out: string[] = []): string[] {
+  for (const entry of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+    const rel = dir + "/" + entry.name;
+    if (entry.isDirectory()) walkSrc(rel, out);
+    else if (/\.(ts|tsx|css)$/.test(entry.name)) out.push(rel);
+  }
+  return out;
+}
+
+const underAny = (rel: string, folders: string[]): boolean => folders.some((folder) => rel.startsWith(folder + "/"));
+
+test("E2E-16: the month picker follows the token, dependency and folder rules", async () => {
+  const files = ["src/lib/admin/months.ts", "src/lib/admin/experience.ts", "src/app/components/admin/MonthPicker.tsx", "src/app/components/admin/ExperienceEditor.tsx", "src/app/components/admin/picker.module.css"];
+  for (const rel of files) {
+    const text = readText(rel);
+    expect(text, rel).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(text, rel).not.toMatch(/\b(rgba?|hsla?|oklch|oklab|color-mix)\(/);
+    expect(text, rel).not.toMatch(/\bdark:/);
+  }
+
+  const css = readText("src/app/components/admin/picker.module.css");
+  for (const needle of ["var(--surface)", "var(--foreground)", "var(--background)", "var(--accent-blue)", "aria-disabled", "position: fixed"]) {
+    expect(css, needle).toContain(needle);
+  }
+
+  const picker = readText("src/app/components/admin/MonthPicker.tsx");
+  expect(picker).toMatch(/import\s+PickerSurface\b[^;]*\bfrom\s*"\.\/PickerSurface"/);
+  expect(picker).toMatch(/import[^;]*\bPickerHeader\b[^;]*\bfrom\s*"\.\/PickerSurface"/);
+  expect(picker).toMatch(/import\s+styles\s+from\s*"\.\/picker\.module\.css"/);
+  expect(picker).toMatch(/import\s*\{[^}]*\bCalendarDays\b[^}]*\}\s*from\s*"lucide-react"/);
+  expect(picker).not.toMatch(/DatePicker/);
+
+  const BANNED = /^(react-day-picker|react-datepicker|react-month-picker|react-calendar|date-fns|dayjs|moment|luxon|flatpickr|pikaday|@internationalized\/date|@mui\/x-date-pickers|rc-picker)$/;
+  const pkg = JSON.parse(readText("package.json")) as Record<string, Record<string, string> | undefined>;
+  for (const group of ["dependencies", "devDependencies"]) {
+    for (const name of Object.keys(pkg[group] ?? {})) expect(name, group).not.toMatch(BANNED);
+  }
+  const lock = JSON.parse(readText("package-lock.json")) as { packages?: Record<string, unknown> };
+  for (const key of Object.keys(lock.packages ?? {})) {
+    if (!key.includes("node_modules/")) continue;
+    const name = key.slice(key.lastIndexOf("node_modules/") + "node_modules/".length);
+    expect(name, key).not.toMatch(BANNED);
+  }
+
+  const all = walkSrc("src");
+  expect(all.length).toBeGreaterThan(50);
+  const OUTSIDE_PATTERN = /MonthPicker|admin\/months|startMonth|endMonth|experienceEditorFromData/;
+  for (const rel of all) {
+    if (underAny(rel, ["src/app/components/admin", "src/lib/admin", "src/app/bright-warm-greenhouse"])) continue;
+    expect(readText(rel), rel).not.toMatch(OUTSIDE_PATTERN);
+  }
+  const SERVER_PATTERN = /MonthPicker|PickerSurface|picker\.module|admin\/months|admin\/calendar/;
+  for (const rel of all) {
+    if (!underAny(rel, ["src/lib/server", "src/app/api"])) continue;
+    expect(readText(rel), rel).not.toMatch(SERVER_PATTERN);
+  }
+
+  const surface = readText("src/app/components/admin/PickerSurface.tsx");
+  expect(surface).toMatch(/export default function PickerSurface\b/);
+  expect(surface).toMatch(/export function PickerHeader\b/);
+  expect(surface).toMatch(/export type PickerStep\b/);
+  const sources = [...surface.matchAll(/\bfrom\s*"([^"]+)"/g)].map((m) => m[1]);
+  expect(sources.length).toBeGreaterThan(0);
+  for (const source of sources) expect(["react", "lucide-react", "./picker.module.css"], source).toContain(source);
+  expect(surface).not.toMatch(/calendar/i);
+  expect(surface).not.toMatch(/month/i);
+  expect(surface).not.toMatch(/formatDay|todayUtc|shiftMonth/);
+
+  const calendar = readText("src/lib/admin/calendar.ts");
+  for (const name of ["todayUtc", "MONTH_NAMES_SHORT", "monthCells"]) {
+    expect(calendar, name).toMatch(new RegExp("export (const|function) " + name + "\\b"));
+  }
+
+  const route = readText("src/app/api/admin/experience/route.ts");
+  for (const name of ["checkExperience", "experienceFromData", "experienceShape", "experienceToData"]) expect(route, name).toContain(name);
+  expect(route).toContain("@/lib/admin/experience");
+  expect(route).not.toMatch(/month/i);
+
+  for (const rel of ["src/lib/publicExperience.ts", "src/lib/server/publicExperience.ts", "src/app/components/experienceTimeLine.tsx"]) {
+    expect(readText(rel), rel).not.toMatch(/startMonth|endMonth/);
+  }
+});
+
+test("E2E-17: the two earlier specs keep their tests and no longer type a Year or a Duration", async () => {
+  const baselines = [
+    { file: "e2e/owner-manages-experience.spec.ts", tests: 29, expects: 340 },
+    { file: "e2e/hosting-and-backend-migration-acceptance.spec.ts", tests: 33, expects: 420 },
+  ];
+  for (const { file, tests, expects } of baselines) {
+    const text = readText(file);
+    const testLines = text.split("\n").filter((line) => /^\s*test\(/.test(line)).length;
+    const expectCount = text.split("expect(").length - 1;
+    expect(testLines, file + " test count").toBeGreaterThanOrEqual(tests);
+    expect(expectCount, file + " expect count").toBeGreaterThanOrEqual(expects);
+    expect(text, file).not.toMatch(/test\.(skip|fixme|only)\(|\.skip\(|\.fixme\(/);
+    expect(text, file).not.toMatch(/(getByLabel|byLabel)\([^)]*"(Year|Duration)"[^)]*\)\.fill\(/);
+    expect(text, file).not.toMatch(/\["(year|duration)", "(Year|Duration)"\]/);
+    expect(text, file).not.toMatch(/getByLabel\("Year"/);
+  }
+});
+
+test("E2E-18: Reference.md describes the month picker and CLAUDE.md is untouched by it", async () => {
+  const reference = readText("Reference.md");
+  for (const needle of ["MonthPicker", "src/lib/admin/months.ts", "startMonth", "endMonth", "current", "I still work here", "PickerSurface", "Vercel", "Auth.js", "Supabase", "/api/admin/", "trailingSlash: true"]) {
+    expect(reference, needle).toContain(needle);
+  }
+  expect(reference).not.toContain("meant for the month picker of the next slice");
+  const claude = readText("CLAUDE.md");
+  for (const needle of ["MonthPicker", "startMonth", "months.ts"]) expect(claude, needle).not.toContain(needle);
+});

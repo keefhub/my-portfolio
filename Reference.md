@@ -203,6 +203,16 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         form stays open and the owner's text is untouched, "Saved" is the only signal, a refused or failed autosave
         does not repeat until the owner types, a new entry is created only by Save, and the public site changes
         only on Publish.
+        The form holds Title, Company, a "Dates" group (the Start month control, the checkbox "I still work here"
+        and the End month control, which is absent while the box is ticked), Description and Details; a line
+        "Current wording: ..." shows only when the old year and duration text could not be recognised as months.
+        An entry's stored `data` carries `startMonth`, `endMonth` and `current` only when it has a start month; the
+        generated `year` and `duration` are written on Save; the recognition of old text lives in
+        `experienceEditorFromData` in src/lib/admin/experience.ts.
+        └── MonthPicker (src/app/components/admin/MonthPicker.tsx): the month control of an entry, a button that
+            opens a 3 by 4 month grid on PickerSurface with PickerHeader for the year; unavailable months are
+            `aria-disabled` and say why; keyboard: arrows, Home, End, Page keys, Enter, Escape; today and every
+            month are UTC through src/lib/admin/months.ts
     └── ProjectsEditor (src/app/components/admin/ProjectsEditor.tsx), the "Projects" menu item: ListEditor with
         title, short description, paragraphs, tech names, GitHub and demo links; new projects are added last
         (ListEditor's optional emptyText, listLabel and newPosition props)
@@ -224,8 +234,8 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
             and every shown date are UTC through src/lib/admin/calendar.ts; the stored text stays YYYY-MM-DD. A new
             post starts on today's UTC date (newBlogPost in src/lib/admin/blogposts.ts)
             └── PickerSurface (src/app/components/admin/PickerSurface.tsx): the generic popover from 768 px and
-                bottom sheet below it, with PickerHeader; no date logic, meant for the month picker of the next
-                slice; styles in picker.module.css
+                bottom sheet below it, with PickerHeader; no date logic, used by both DatePicker and MonthPicker;
+                styles in picker.module.css
 ```
 
 Styled with inline `var(--token)` values only; the panel code imports `src/lib/admin` (the server modules in

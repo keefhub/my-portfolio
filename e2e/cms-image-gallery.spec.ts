@@ -1277,3 +1277,193 @@ test("E2E-15: the Images count is 0 with no images, a dash when unreadable, and 
     await context.close();
   }
 });
+
+// ---- E2E-18: the repository guards (no browser) ----
+
+const BASELINE = "986f4b4";
+
+function gitOut(args: string[]): string {
+  const run = spawnSync("git", args, { encoding: "utf8", cwd: ROOT, maxBuffer: 64 * 1024 * 1024 });
+  expect(run.status, "git " + args.join(" ") + ": " + run.stderr).toBe(0);
+  return run.stdout;
+}
+
+const readText = (file: string): string => fs.readFileSync(path.join(ROOT, file), "utf8");
+
+// The silencing markers are assembled from pieces so this file never holds them literally (carried rule 20).
+const MARKERS = ["skip", "fixme", "only"];
+const P7 = new RegExp("test\\.(" + MARKERS.join("|") + ")\\(|\\.(" + MARKERS.slice(0, 2).join("|") + ")\\(");
+
+// Every title of a `test(` call site: the source text from the opening quote or backtick through the closing one.
+function titlesOf(source: string): string[] {
+  const titles: string[] = [];
+  const pattern = /^\s*test\(\s*(["'`])((?:\\[\s\S]|(?!\1)[^\\])*)\1/gm;
+  for (const match of source.matchAll(pattern)) titles.push(match[1] + match[2] + match[1]);
+  return titles;
+}
+
+const testCount = (source: string): number => source.split("\n").filter((line) => /^\s*test\(/.test(line)).length;
+const expectCount = (source: string): number => source.split("expect(").length - 1;
+
+test("E2E-18: the gallery stays client-only and token-styled, the usage read stays server-side and read-only, nothing is added to routes or dependencies, earlier specs lose nothing, and the docs name it", () => {
+  // (1) the client files
+  const clientFiles = [
+    "src/app/components/admin/ImageLibrary.tsx",
+    "src/app/components/admin/imageGallery.module.css",
+    "src/lib/admin/imageUsage.ts",
+    "src/lib/admin/images.ts",
+  ];
+  const forbidden: Array<[string, RegExp]> = [
+    ["P1", /#[0-9a-fA-F]{3,8}\b/],
+    ["P2", /\b(rgb|rgba|hsl|hsla|oklch)\(/],
+    ["P3", /dark:/],
+    ["P4", /console\./],
+    ["P5", /process\.env/],
+    ["P6", /localStorage|sessionStorage|indexedDB|document\.cookie/],
+  ];
+  expect(clientFiles.length).toBeGreaterThan(0);
+  const client: Record<string, string> = {};
+  for (const file of clientFiles) {
+    const text = readText(file);
+    client[file] = text;
+    expect(text.length, file + " is not empty").toBeGreaterThan(0);
+    for (const [name, pattern] of forbidden) {
+      expect(pattern.test(text), file + " matches " + name).toBe(false);
+    }
+    const lower = text.toLowerCase();
+    for (const word of ["lib/server", "lib/auth", "next-auth", "postgres", "server-only"]) {
+      expect(lower.includes(word), file + " names " + word).toBe(false);
+    }
+  }
+  expect(client["src/app/components/admin/imageGallery.module.css"]).toContain("var(--");
+  for (const text of ["Drop area", "Browse", "Image file", "Uploaded images"]) {
+    expect(client["src/app/components/admin/ImageLibrary.tsx"], text).toContain(text);
+  }
+
+  // (2) the server module
+  const store = readText("src/lib/server/imageUsageStore.ts");
+  const firstLine = store.split("\n").find((line) => line.trim() !== "");
+  expect(firstLine?.trim()).toBe('import "server-only";');
+  for (const word of [
+    "writeProfileRecord",
+    "insertListRecord",
+    "updateListRecord",
+    "deleteListRecord",
+    "reorderListRecords",
+    "insertPostRecord",
+    "updatePostRecord",
+    "deletePostRecord",
+    "insertImageRecord",
+    "deleteImageRecord",
+    "writePublishTime",
+    "fetch(",
+    "admin/sections",
+    "admin/counts",
+    "PanelNav",
+    "Overview",
+    "panel.module",
+  ]) {
+    expect(store.includes(word), "imageUsageStore.ts names " + word).toBe(false);
+  }
+
+  // (3) no new route file
+  const routes = gitOut(["ls-files", "src/app/api/admin/images"]).split("\n").filter((line) => line !== "").sort();
+  expect(routes).toEqual(["src/app/api/admin/images/route.ts", "src/app/api/admin/images/upload/route.ts"]);
+
+  // (4) where the name appears
+  const named = gitOut(["grep", "-l", "imageUsage", "--", "src"]).split("\n").filter((line) => line !== "");
+  expect(named.length).toBeGreaterThan(0);
+  expect(named).toContain("src/lib/server/imageUsageStore.ts");
+  expect(fs.existsSync(path.resolve("src/lib/admin/imageUsage.ts")), "src/lib/admin/imageUsage.ts exists").toBe(true);
+  for (const file of named) {
+    expect(
+      ["src/app/components/admin/", "src/lib/admin/", "src/lib/server/", "src/app/api/admin/"].some((prefix) =>
+        file.startsWith(prefix),
+      ),
+      file + " is outside the admin and server folders",
+    ).toBe(true);
+  }
+
+  // (5) no dependency change
+  expect(gitOut(["diff", BASELINE, "--", "package.json", "package-lock.json"])).toBe("");
+
+  // (6) the six earlier specs keep every title and do not lose a test or an assertion
+  const earlier = [
+    "e2e/owner-uploads-images.spec.ts",
+    "e2e/hosting-and-backend-migration-acceptance.spec.ts",
+    "e2e/owner-google-sign-in.spec.ts",
+    "e2e/cms-panel-shell.spec.ts",
+    "e2e/owner-manages-certifications.spec.ts",
+    "e2e/owner-manages-tech-stack.spec.ts",
+  ];
+  expect(earlier.length).toBeGreaterThan(0);
+  for (const file of earlier) {
+    const before = gitOut(["show", BASELINE + ":" + file]);
+    const now = readText(file);
+    const oldTitles = titlesOf(before);
+    const newTitles = new Set(titlesOf(now));
+    expect(oldTitles.length, file + " has titles at the baseline").toBeGreaterThan(0);
+    expect(
+      oldTitles.filter((title) => !newTitles.has(title)),
+      file + " lost a title",
+    ).toEqual([]);
+    expect(testCount(now), file + " test count").toBeGreaterThanOrEqual(testCount(before));
+    expect(expectCount(now), file + " expect( count").toBeGreaterThanOrEqual(expectCount(before));
+    expect(P7.test(now), file + " holds a silencing marker").toBe(false);
+  }
+
+  // (7) the documents
+  const reference = readText("Reference.md");
+  for (const text of ["imageUsage", "Drop area", "usage=1"]) {
+    expect(reference, "Reference.md names " + text).toContain(text);
+  }
+  const claude = readText("CLAUDE.md");
+  expect(claude.split("?usage=1").length - 1, "CLAUDE.md ?usage=1 once").toBe(1);
+  expect(claude).toContain("/api/admin/images/upload/");
+  const usageRows = claude.split("\n").filter((line) => line.includes("?usage=1"));
+  expect(usageRows.length).toBe(1);
+  expect(usageRows[0].startsWith("| `/api/admin/images/` ")).toBe(true);
+});
+
+// ---- E2E-19: the public pages are untouched by the gallery ----
+
+test("E2E-19: the public pages answer the same before and after an upload and a revisit of the screens", async ({
+  browser,
+  baseURL,
+  request,
+}) => {
+  test.setTimeout(120000);
+  fresh([SPARE]);
+  const addresses = ["/", "/blog/", "/rss.xml", "/sitemap.xml"];
+  const readAll = async (): Promise<Array<{ status: number; text: string }>> => {
+    const out: Array<{ status: number; text: string }> = [];
+    for (const address of addresses) {
+      const response = await request.get((baseURL as string) + address, { maxRedirects: 0 });
+      out.push({ status: response.status(), text: await response.text() });
+    }
+    return out;
+  };
+
+  const before = await readAll();
+  before.forEach((reply, index) => expect(reply.status, addresses[index] + " before").toBe(200));
+
+  const { context, page } = await ownerPage(browser, baseURL as string, { viewport: { width: 1280, height: 800 } });
+  await openImages(page);
+  await expect(itemsOf(page)).toHaveCount(1);
+  await dropOn(page, [{ name: "small.png", type: "image/png", base64: pngSized(10, 10, 2048).toString("base64") }]);
+  await expect(cardOf(page, "small.png")).toBeVisible();
+  await openScreen(page, "Overview", page.getByRole("heading", { name: "Overview", exact: true }).first());
+  await openScreen(page, "Images", imagesHeading(page));
+  await expect(cardOf(page, "small.png")).toBeVisible();
+  await context.close();
+
+  const after = await readAll();
+  after.forEach((reply, index) => expect(reply.status, addresses[index] + " after").toBe(200));
+  for (let index = 0; index < addresses.length; index += 1) {
+    expect(after[index].text, addresses[index] + " text").toBe(before[index].text);
+  }
+  for (const index of [0, 1]) {
+    expect(after[index].text.includes("small.png"), addresses[index] + " names the upload").toBe(false);
+    expect(after[index].text.includes("Used in"), addresses[index] + " shows usage").toBe(false);
+  }
+});

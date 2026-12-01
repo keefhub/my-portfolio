@@ -180,8 +180,14 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         after a successful Publish, and shows the count and the UTC time in a polite live region under Publish;
         the time of the last successful Publish is kept in the `publish_state` table (created on first use,
         written by the Publish route), and the status route compares it with each table's `updated_at`
-    └── ImageLibrary (src/app/components/admin/ImageLibrary.tsx), the "Images" menu item: upload
-        (PNG/JPEG/WebP/SVG, at most 5 MB), newest-first list with size, Copy address, inline Confirm delete
+    └── ImageLibrary (src/app/components/admin/ImageLibrary.tsx), the "Images" menu item: a grid of cards
+        (preview, name, size, dimensions measured in the browser, and where the image is used), Copy address,
+        inline Confirm delete; a `Drop area` and its `Browse` button upload at once (PNG/JPEG/WebP/SVG, at most
+        5 MB, one image at a time, same limits as before); where an image is used comes from
+        GET /api/admin/images/?usage=1, answered by src/lib/server/imageUsageStore.ts over the pure
+        src/lib/admin/imageUsage.ts (owner-only, read-only, matched by image id, requested after the list so a
+        failure never hides it); the side menu and the "All sections" sheet show the image count, read once at
+        page load and refreshed by the screen after each of its loads
     └── ProfileEditor (src/app/components/admin/ProfileEditor.tsx), the "Profile" menu item: one form for
         name, headline, about paragraphs, photo (uploaded image or repo path), email, resume link, social links;
         errors beside fields; the form pattern the later editors reuse; it shows the "Saved" / "Unsaved changes"

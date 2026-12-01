@@ -68,3 +68,17 @@ Mechanical gate: PASS
 Tier: low
 Review: none (low tier)
 =====================================================================
+Completion — cms-experience-months
+Completed: 2026-12-01
+
+Built: an Experience entry can carry startMonth, endMonth and current inside its own data (only when a start month is set); the Experience form replaces the typed Year and Duration with Start month, End month and "I still work here" month pickers (MonthPicker on PickerSurface); on save the public year and duration text are generated ("Mon YYYY – Mon YYYY" / "Mon YYYY – present"), so the public site keeps reading the same text and changes only at Publish. The server refuses future, out-of-order or missing months with the same rules as the browser. Existing entries are pre-filled by recognising their text, with no write on open; an unrecognisable entry keeps its wording, shown in the form, until months are picked. UTC only.
+Deviations from the spec: None.
+[auto] decisions: 17 lines tagged [auto] in spec.md.
+[human: intent §4] decisions: data store (c), start month, end month and "still there" stored on each Experience entry beside its year and duration text.
+Earlier-test changes for the owner's audit: owner-manages-experience refusal test — blank-Year and blank-Duration cases became Start month and End month cases (Decision 5); the lost browser checks stay proven by unedited tests no. 2, 5, 9 and the route tests. Counts 340 → 346 and 420 → 421 expect(.
+Feature review: PASS
+Findings: nit | note | logged | MonthPicker imports ../../../lib/admin/months relatively where other components use @/
+Final verification: npm run build ok; e2e/cms-experience-months.spec.ts 18 passed, 0 failed, 0 skipped. Eleven files that open the Experience editor: 306 passed (Task 3).
+Manual checks pending: None.
+Follow-ups: use the @/ alias in MonthPicker.
+=====================================================================

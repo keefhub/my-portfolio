@@ -44,8 +44,8 @@ The public routes are static pages kept by Vercel (the landing page reads the pu
 ```
 page.tsx            ← multi-section scroll, anchor-linked (not routed)
 ├── Header          ← sticky nav + scrollspy + mobile drawer + theme toggle
-├── Hero            ← fullscreen landing; reads the published profile
-├── AboutMe         ← bio text + photo from the published profile
+├── Hero            ← left-aligned text column and a tilted polaroid photo; reads the published profile
+├── AboutMe         ← bio text only from the published profile
 ├── ExperienceTimeline ← alternating timeline with flip cards, showing the published Experience entries
 ├── TechStack       ← category grid of tool icons
 ├── Projects        ← project grid with flip cards, showing the published projects
@@ -101,13 +101,13 @@ RootLayout
     │   ├── Dark mode toggle button (Sun/Moon icon)
     │   └── Mobile hamburger → AnimatePresence drawer
     ├── Hero
-    │   ├── Animated background orbs (CSS blur + float animation)
+    │   ├── Left-aligned text column, no background orbs
     │   ├── Greeting, Name, Tagline
     │   ├── CTAs ["View My Work" → #projects, "About Me" → #about]
-    │   └── Social links [GitHub, LinkedIn, Email, Resume PDF]
+    │   ├── Social links [GitHub, LinkedIn, Email, Resume PDF]
+    │   └── Polaroid (tilted, square photo, caption with the name; right from 768 px, below the text on a phone; shown only when a photo is published)
     ├── AboutMe
-    │   ├── Bio paragraph (left)
-    │   └── Profile image with decorative rings + accent dots (right)
+    │   └── Bio paragraphs, text only, at most 65 characters wide; shown only when there is About text
     ├── ExperienceTimeline
     │   ├── Alternating left/right cards (desktop), linear (mobile)
     │   ├── Vertical gradient line (primary→secondary→primary)
@@ -327,6 +327,7 @@ interface PublicCertification {  // src/lib/publicCertifications.ts
 | **Surfaces**    | `--surface`, `--surface-alt`, `--surface-elevated`             | Cards, glass elements            |
 | **Borders**     | `--border`, `--border-strong`                                  | Dividers, card borders           |
 | **Shadows**     | `--shadow-sm/md/lg`, `--shadow-glow-primary/secondary`                 | Elevation, hover glows           |
+| **Polaroid** | `--polaroid-paper`, `--polaroid-ink`, `--shadow-polaroid` | Hero photo frame: paper (stays a light off-white in dark mode), caption ink and shadow |
 | **Radii**       | `--radius-sm/md/lg/xl/2xl`                                     | Card and button rounding         |
 
 ### Admin scope
@@ -343,6 +344,7 @@ The admin panel's tokens are re-declared with their pre-redesign values under `h
 | `.preserve-3d`, `.perspective-1000`, `.backface-hidden`, `.rotate-y-180` | 3D transform helpers                     |
 | `.animate-fade-in-up`, `.animate-fade-in`, `.animate-float`              | Pre-defined keyframe classes             |
 | `.stagger-children > *`                                                  | Staggered child animation (up to 8)      |
+| `.polaroid` | The tilted paper frame around the hero photo (fixed −3°, paper, ink and shadow from the polaroid tokens) |
 | `.section-divider`                                                       | Gradient line separator between sections |
 | `.skip-link`                                                             | Accessibility skip-to-content            |
 | `.animate-gradient-shift`                                                | Animated background gradient             |

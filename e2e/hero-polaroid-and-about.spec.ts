@@ -602,3 +602,13 @@ test("E2E-17: a photo with no About text still shows the polaroid", async ({ bro
   await expect(page.locator('section#hero img[alt="Portrait of Keith Lim"]')).toHaveCount(1);
   await context.close();
 });
+
+test("E2E-16: the detail doc names the polaroid tokens and drops the old hero wording", async () => {
+  const reference = fs.readFileSync(`${process.cwd()}/Reference.md`, "utf8");
+  expect(reference).toContain("--polaroid-paper");
+  expect(reference).toContain("--polaroid-ink");
+  expect(reference).toContain("--shadow-polaroid");
+  expect(reference).toContain(".polaroid");
+  expect(reference).not.toContain("Animated background orbs");
+  expect(reference).not.toContain("decorative rings");
+});

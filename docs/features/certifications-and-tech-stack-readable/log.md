@@ -34,3 +34,21 @@ Tier: high (test-passed-before-change)
 Review: risk reviewer PASS (review 1)
 Findings: None.
 =====================================================================
+=====================================================================
+Task 3 — Reference.md describes the sections, with the two file-read rows
+Completed: 2026-12-01      Commit: a9b9266
+
+Summary: Reference.md describes the tech stack category cards with chips and the certification cards with an always-visible "View Credential" link; the hover-only rows are gone.
+Decisions: The "Hover cert badge" row is reworded and the "Hover tech icon" row deleted, as Decision 16 says.
+Deviations: None.
+Files changed: Reference.md (modified), e2e/certifications-and-tech-stack-readable.spec.ts (modified)
+E2E tests written: E2E-16, E2E-17      Passed before the change: E2E-16
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: high (test-passed-before-change)
+Review: risk reviewer PASS (review 1)
+Findings: None.
+=====================================================================

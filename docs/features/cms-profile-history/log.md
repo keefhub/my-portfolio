@@ -68,3 +68,18 @@ Mechanical gate: PASS (warnings: MANIFEST listed earlier specs untouched — cle
 Tier: low
 Review: none (low tier)
 =====================================================================
+Completion — cms-profile-history
+Completed: 2026-12-01
+
+Built: every profile save records a version in the existing entry_versions store (kind and item "profile"; stand-in entryHistory.profile.profile) in the same statement / file write, only when the content changed, keeping the last 20; a first save of a never-stored profile records version 1. The owner-only /api/admin/history/profile/ lists the versions (time, headline, current — no other profile text) and restores one through the normal profile save, so a restore records a version and counts as not live until Publish; restoring content equal to the newest adds no version. The Profile editor has a History toggle; Restore asks to confirm, waits for any autosave, reloads and shows "Restored". The entry history route is unchanged and still refuses the profile.
+Deviations from the spec: None.
+[auto] decisions: 20 lines tagged [auto] in spec.md.
+[human: intent §4] decisions: data store (b), the last 20 saves of the profile.
+Feature review: PASS
+Findings: edge-case | note | logged | restore writes profileFromData(data) without a shape check; a hand-corrupted non-object version would restore an empty profile (cannot arise through the app)
+Findings: flaky | note | logged | cms-editor-save-state E2E-22 failed once, passed on retry
+Findings: concurrency | note | logged | concurrent profile writes are not serialised (last writer wins; acceptable for one owner)
+Final verification: npm run build ok; e2e/cms-profile-history.spec.ts 29 passed, 0 failed, 0 skipped. Earlier specs (Task 4): 285/285, 178/178, 234/234 with the two pre-existing exclusions; cms-entry-history 32/32. Real statement run on a throwaway PostgreSQL 16 in the Task 1 review.
+Manual checks pending: E2E-30 — after merge, on SIT (Supabase pooler): save the profile twice with different headlines, open History, see the versions; restore the older; see "Restored", a new version and "1 change not live".
+Follow-ups: refuse a restore whose stored data is not a plain object.
+=====================================================================

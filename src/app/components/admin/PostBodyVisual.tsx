@@ -34,6 +34,7 @@ type Props = {
   markdown: string;
   onChange: (markdown: string) => void;
   onReady: (writtenBack: string, loaded: string) => void;
+  onFail: () => void;
   disabled: boolean;
   invalid: boolean;
   describedBy: string | undefined;
@@ -57,6 +58,8 @@ export default function PostBodyVisual(props: Props): React.JSX.Element {
   const markdownRef = useRef<string>(markdown);
   const onChangeRef = useRef(props.onChange);
   const onReadyRef = useRef(props.onReady);
+  const onFailRef = useRef(props.onFail);
+  const disabledRef = useRef<boolean>(disabled);
   const [created, setCreated] = useState<boolean>(false);
   const [linkOpen, setLinkOpen] = useState<boolean>(false);
   const [address, setAddress] = useState<string>("");
@@ -66,6 +69,8 @@ export default function PostBodyVisual(props: Props): React.JSX.Element {
     markdownRef.current = markdown;
     onChangeRef.current = props.onChange;
     onReadyRef.current = props.onReady;
+    onFailRef.current = props.onFail;
+    disabledRef.current = disabled;
   });
 
   useEffect(() => {
@@ -104,6 +109,7 @@ export default function PostBodyVisual(props: Props): React.JSX.Element {
         ctx.set(defaultValueCtx, loaded);
         ctx.update(editorViewOptionsCtx, (prev) => ({
           ...prev,
+          editable: () => !disabledRef.current,
           attributes: {
             role: "textbox",
             "aria-multiline": "true",
@@ -117,7 +123,12 @@ export default function PostBodyVisual(props: Props): React.JSX.Element {
       .use(emitter);
 
     async function start(): Promise<void> {
-      await editor.create();
+      try {
+        await editor.create();
+      } catch {
+        if (!cancelled) onFailRef.current();
+        return;
+      }
       if (cancelled) {
         await editor.destroy();
         return;
@@ -146,12 +157,16 @@ export default function PostBodyVisual(props: Props): React.JSX.Element {
   useEffect(() => {
     const editor = editorRef.current;
     if (!created || !editor) return;
-    const dom = editor.action((ctx) => ctx.get(editorViewCtx).dom);
+    const view = editor.action((ctx) => ctx.get(editorViewCtx));
+    const dom = view.dom;
+    if (disabled) dom.setAttribute("aria-disabled", "true");
+    else dom.removeAttribute("aria-disabled");
+    view.setProps({ editable: () => !disabledRef.current });
     if (invalid) dom.setAttribute("aria-invalid", "true");
     else dom.removeAttribute("aria-invalid");
     if (describedBy) dom.setAttribute("aria-describedby", describedBy);
     else dom.removeAttribute("aria-describedby");
-  }, [created, invalid, describedBy]);
+  }, [created, invalid, describedBy, disabled]);
 
   function focusSurface(): void {
     editorRef.current?.action((ctx) => ctx.get(editorViewCtx).focus());

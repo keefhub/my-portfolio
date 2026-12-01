@@ -712,3 +712,284 @@ test("E2E-13: a draft stays out of the public site after a visual edit and Publi
     await context.close();
   }
 });
+
+// ---- Step 3: memory, outside changes, busy, paste, load failure, phone and themes ----
+
+test("E2E-14: at 375 px the controls are 44 px targets and long text never widens the page", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await ownerPage(browser, 375, 800);
+  try {
+    await openNewPost(page);
+    await expect(Surface(page)).toBeVisible();
+    const controls: Locator[] = [...(await Toolbar(page).getByRole("button").all()), ViewButton(page, "Visual"), ViewButton(page, "Markdown")];
+    expect(controls.length).toBe(9);
+    for (const control of controls) {
+      const box = await control.boundingBox();
+      expect(box, "control box").not.toBeNull();
+      const b = box as { x: number; y: number; width: number; height: number };
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(375);
+      expect(b.height).toBeGreaterThanOrEqual(44);
+    }
+    const widths = async (): Promise<{ root: number; body: number }> =>
+      page.evaluate(() => ({ root: document.documentElement.scrollWidth, body: document.body.scrollWidth }));
+    const before = await widths();
+    expect(before.root).toBeLessThanOrEqual(375);
+    expect(before.body).toBeLessThanOrEqual(375);
+    await Surface(page).click();
+    await page.keyboard.type("A".repeat(120));
+    const after = await widths();
+    expect(after.root).toBeLessThanOrEqual(375);
+    expect(after.body).toBeLessThanOrEqual(375);
+    const surfaceBox = await Surface(page).boundingBox();
+    expect(surfaceBox).not.toBeNull();
+    const sb = surfaceBox as { x: number; width: number };
+    expect(sb.x + sb.width).toBeLessThanOrEqual(375);
+    const inner = await Surface(page).evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+    expect(inner.scroll).toBeLessThanOrEqual(inner.client + 1);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-15: the view survives Preview, a fresh open starts visual and nothing is sent", async ({ browser }) => {
+  const base = baseUrlOf();
+  dbReset();
+  await seedPost(base, P_PLAIN);
+  await publish(base);
+  const sent: string[] = [];
+  const { context, page } = await ownerPage(browser, 1280, 800, (p) => {
+    p.on("request", (r) => {
+      if (r.url().includes("/api/admin/blog-posts/") && (r.method() === "POST" || r.method() === "PUT")) sent.push(r.method() + " " + r.url());
+    });
+  });
+  try {
+    await openPost(page, "Hello world");
+    await expect(Surface(page)).toBeVisible();
+    await ViewButton(page, "Markdown").click();
+    await expect(BodyBox(page)).toBeVisible();
+    await FormButton(page, "Preview").click();
+    await expect(page.getByRole("region", { name: "Post preview" })).toBeVisible();
+    await FormButton(page, "Back to form").click();
+    await expect(BodyBox(page)).toBeVisible();
+    await expect(BodyBox(page)).toHaveValue(P_PLAIN.body);
+    await expect(Surface(page)).toHaveCount(0);
+    await expect(Unsaved(page)).toHaveCount(0);
+    await expect(Top(page)).toContainText("No changes waiting");
+    await page.waitForTimeout(AFTER_DUE);
+    expect(sent).toEqual([]);
+    await expect(Unsaved(page)).toHaveCount(0);
+    await expect(Top(page)).toContainText("No changes waiting");
+
+    await FormButton(page, "Cancel").click();
+    await expect(Prompt(page)).toHaveCount(0);
+    await Edit(Row(page, "Hello world")).click();
+    await expect(Surface(page)).toBeVisible({ timeout: 8000 });
+    await expect(BodyBox(page)).toHaveCount(0);
+
+    await Surface(page).click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" extra");
+    await FormButton(page, "Preview").click();
+    const region = page.getByRole("region", { name: "Post preview" });
+    await expect(region).toBeVisible();
+    await expect(region).toContainText("extra");
+    await FormButton(page, "Back to form").click();
+    await expect(Surface(page)).toBeVisible({ timeout: 8000 });
+    await expect(Surface(page)).toContainText("extra");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-16: restoring a saved version reloads the visual editor with its text", async ({ browser }) => {
+  const base = baseUrlOf();
+  dbReset();
+  const content = (body: string): unknown => ({
+    title: "History post", excerpt: "Excerpt", date: "2026-03-05", slug: "history-post", tags: [], draft: true, featured: false, coverImage: "", coverAlt: "", body,
+  });
+  const created = await apiCall(base, "post", "/api/admin/blog-posts/", OWNER(), { content: content("Version one") });
+  expect(created.status, created.text).toBeLessThan(300);
+  const json = created.json as { id?: string; entry?: { id?: string } };
+  const id = json.id ?? json.entry?.id ?? "history-post";
+  const updated = await apiCall(base, "put", "/api/admin/blog-posts/?id=" + encodeURIComponent(id), OWNER(), { content: content("Version two") });
+  expect(updated.status, updated.text).toBe(200);
+  const { context, page } = await ownerPage(browser);
+  try {
+    await openPost(page, "History post");
+    await expect(Surface(page)).toHaveText("Version two");
+    await FormButton(page, "History").click();
+    const region = page.getByRole("region", { name: "Entry history" });
+    const items = region.getByRole("list", { name: "Saved versions" }).getByRole("listitem");
+    await expect.poll(async () => await items.count(), { timeout: 15000 }).toBeGreaterThanOrEqual(2);
+    await items.last().getByRole("button", { name: "Restore", exact: true }).click();
+    await FormButton(page, "Confirm restore").click();
+    await expect(Status(page, "Save restored")).toBeVisible();
+    await expect(Surface(page)).toHaveText("Version one");
+    expect(((readDbFile().blog_posts ?? []) as { data: { body: string } }[])[0].data.body).toBe("Version one");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-17: a visual edit autosaves the exact Markdown and keeps the leave guard", async ({ browser }) => {
+  const base = baseUrlOf();
+  dbReset();
+  await seedPost(base, P_PLAIN);
+  await publish(base);
+  const { context, page } = await ownerPage(browser);
+  try {
+    await expect(Top(page)).toContainText("No changes waiting");
+    await openPost(page, "Hello world");
+    await expect(Surface(page)).toBeVisible();
+    await Surface(page).click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" more");
+    await expect(Unsaved(page)).toBeVisible();
+    await expect(Saved(page)).toBeVisible({ timeout: 10000 });
+    await expect(Top(page)).toContainText("1 change not live", { timeout: 15000 });
+    expect(stored()[0].data.body).toBe("# Hello\n\n* one\n* two\n\nSome **bold** text. more\n");
+
+    await Surface(page).click();
+    await page.keyboard.type(" again");
+    await FormButton(page, "Cancel").click();
+    await expect(Prompt(page)).toBeVisible();
+    await Stay(page).click();
+    await expect(Prompt(page)).toHaveCount(0);
+    await expect(Surface(page)).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-18: when the editor cannot load the Markdown view keeps the owner writing", async ({ browser }) => {
+  const base = baseUrlOf();
+  dbReset();
+  await seedPost(base, P_PLAIN);
+  const { context, page } = await ownerPage(browser, 1280, 800, (p) => {
+    void p.route("**/_next/static/**/*.js", async (route) => {
+      const response = await route.fetch();
+      const text = await response.text();
+      if (text.includes(MARKER)) await route.abort();
+      else await route.fulfill({ response, body: text });
+    });
+  });
+  try {
+    await Go(page, "Posts");
+    await Edit(Row(page, "Hello world")).click();
+    const failure = Alert(page, "The visual editor could not be loaded");
+    await expect(failure).toBeVisible({ timeout: 15000 });
+    await expect(failure).toHaveText("The visual editor could not be loaded. You can keep writing in the Markdown view.");
+    await expect(BodyBox(page)).toBeVisible();
+    await expect(BodyBox(page)).toHaveValue(P_PLAIN.body);
+    await BodyBox(page).fill("Typed in Markdown");
+    await expect(Unsaved(page)).toBeVisible();
+    await expect(ViewButton(page, "Visual")).toBeEnabled();
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-19: pasted formatted text keeps supported formatting and drops the rest", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await ownerPage(browser);
+  try {
+    await openNewPost(page);
+    await Surface(page).click();
+    await Surface(page).evaluate((el) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/html", '<h1>Pasted heading</h1><p>Plain <b>bold</b> words</p><div class="x"><script>1</script>raw block</div>');
+      clipboardData.setData("text/plain", "Pasted heading Plain bold words raw block");
+      el.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+    });
+    await ViewButton(page, "Markdown").click();
+    const box = BodyBox(page);
+    await expect(box).toBeVisible();
+    const value = await box.inputValue();
+    expect(value).toContain("# Pasted heading");
+    expect(value).toContain("**bold**");
+    expect(value).toContain("raw block");
+    for (const banned of ["<div", "<script", "class=", "<h1"]) expect(value).not.toContain(banned);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-20: the surface and its styles use theme tokens only, in light and dark", async ({ browser }) => {
+  const dir = path.join(ROOT, "src/app/components/admin");
+  const sources = ["PostBodyVisual.tsx", "PostBodyField.tsx", "postEditor.module.css"].map((f) => fs.readFileSync(path.join(dir, f), "utf8"));
+  for (const text of sources) {
+    expect(text).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(text).not.toMatch(/\brgba?\(/);
+    expect(text).not.toMatch(/\bhsla?\(/);
+    expect(text).not.toMatch(/\bdark:/);
+  }
+  expect(sources[2]).toMatch(/var\(--surface-alt\)/);
+  expect(sources[2]).toMatch(/var\(--border-strong\)/);
+
+  const backgrounds: string[] = [];
+  for (const theme of ["light", "dark"]) {
+    dbReset();
+    const { context, page } = await ownerPage(browser, 1280, 800, (p) => {
+      void p.addInitScript((t) => {
+        try {
+          localStorage.setItem("theme", t);
+        } catch {
+          // storage unavailable: the page falls back to its default theme
+        }
+      }, theme);
+    });
+    try {
+      await openNewPost(page);
+      await expect(Surface(page)).toBeVisible();
+      const seen = await Surface(page).evaluate((el) => {
+        const probe = (property: "backgroundColor" | "color", value: string): string => {
+          const div = document.createElement("div");
+          div.style[property] = value;
+          document.body.appendChild(div);
+          const computed = getComputedStyle(div)[property];
+          div.remove();
+          return computed;
+        };
+        const style = getComputedStyle(el);
+        return {
+          background: style.backgroundColor,
+          color: style.color,
+          wantBackground: probe("backgroundColor", "var(--surface-alt)"),
+          wantColor: probe("color", "var(--foreground)"),
+          theme: document.documentElement.getAttribute("data-theme"),
+        };
+      });
+      expect(seen.background, theme + " background").toBe(seen.wantBackground);
+      expect(seen.color, theme + " colour").toBe(seen.wantColor);
+      if (theme === "dark") expect(seen.theme).toBe("dark");
+      backgrounds.push(seen.background);
+    } finally {
+      await context.close();
+    }
+  }
+  expect(backgrounds[0]).not.toBe(backgrounds[1]);
+});
+
+test("E2E-22: while a save is in flight the surface and toolbar are locked", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await ownerPage(browser);
+  try {
+    await openNewPost(page, "Slow save", "Slow", "slow-save");
+    await Surface(page).click();
+    await page.keyboard.type("Body text");
+    await page.route("**/api/admin/blog-posts/**", async (route) => {
+      if (route.request().method() === "POST") await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.continue();
+    });
+    await FormButton(page, "Save").click();
+    await expect(Surface(page)).toHaveAttribute("aria-disabled", "true", { timeout: 1000 });
+    await expect(Surface(page)).toHaveAttribute("contenteditable", "false", { timeout: 1000 });
+    const buttons = await Toolbar(page).getByRole("button").all();
+    expect(buttons.length).toBe(7);
+    for (const button of buttons) await expect(button).toBeDisabled({ timeout: 1000 });
+    await expect(page.getByText(ENTRY_SAVED)).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});

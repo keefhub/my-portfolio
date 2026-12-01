@@ -223,9 +223,19 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         categories (rowDetails lists each item), each with items {name, icon} edited in the form; item moves are
         stored on Save, a confirmed item removal in an edit form saves at once (ListEditor's saveNow)
     └── BlogPostsEditor (src/app/components/admin/BlogPostsEditor.tsx), the "Blog posts" menu item: ListEditor
-        (not movable; ordered by date, newest first) over a slug-keyed create-only store; markdown body, title,
-        excerpt, date, tags, Draft/Published, featured, cover image (uploaded or path) and alt text; a taken slug
-        is refused and nothing is overwritten
+        (not movable; ordered by date, newest first) over a slug-keyed create-only store; a Visual or Markdown
+        body, stored as Markdown, title, excerpt, date, tags, Draft/Published, featured, cover image (uploaded
+        or path) and alt text; a taken slug is refused and nothing is overwritten
+        └── PostBodyField (src/app/components/admin/PostBodyField.tsx): the Body field with a Visual/Markdown
+            switch (only one view mounted); a post opens Visual only when it has no raw HTML and its text written
+            back renders the same, otherwise Markdown with a note; the chosen view is kept across Preview and reset
+            on every other open; an outside body change (history restore) reloads the editor; a load failure falls
+            back to Markdown with a message
+            └── PostBodyVisual (src/app/components/admin/PostBodyVisual.tsx): the Milkdown editor (commonmark,
+                history) with a formatting toolbar and link form; the only importer of `@milkdown/*`, loaded through
+                a dynamic import() only when a post form is opened, so no public page and no other panel screen
+                downloads it; not editable while a save is in flight
+            └── src/lib/admin/postBody.ts: the raw-HTML scan, the render-equality check and the link-address rule
         └── PostPreview (src/app/components/admin/PostPreview.tsx): "Preview" in the post form swaps the fields
             for the body rendered by @/lib/markdown inside PostBody (the same converter the blog uses through
             src/lib/blog/markdown.ts); "Back to form" returns with nothing lost or saved (ListEditor's hideFormActions)

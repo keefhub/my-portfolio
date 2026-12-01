@@ -11,6 +11,12 @@
   gap: 8px;
 }
 
+.toolbar button,
+.linkForm button {
+  min-height: 44px;
+  max-width: 100%;
+}
+
 .linkForm {
   display: flex;
   flex-wrap: wrap;
@@ -49,8 +55,17 @@
   font-variant-ligatures: none;
 }
 
-.surface pre,
-.surface code {
+.surface pre {
   max-width: 100%;
   overflow-x: auto;
+  white-space: pre;
+}
+
+.surface code {
+  overflow-wrap: anywhere;
+}
+
+.surface[aria-disabled="true"] {
+  opacity: 0.7;
+  cursor: not-allowed;
 }

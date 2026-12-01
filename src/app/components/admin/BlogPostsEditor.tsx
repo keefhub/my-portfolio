@@ -78,14 +78,18 @@ export default function BlogPostsEditor(props: ListScreenHooks): React.JSX.Eleme
     };
   }, []);
 
-  const bodyMemory = useRef<BodyMemory>({ view: null, failedBody: null });
+  const bodyMemory = useRef<BodyMemory>({ view: null, failedBody: null, previewing: false });
   const [previewing, setPreviewing] = useState<boolean>(false);
   const { images, failed } = loaded;
 
   function renderFields(fields: ListFieldsProps<BlogPostContent>): React.ReactNode {
     const { value, onChange, errors, disabled, mode } = fields;
     if (previewing) {
-      return <PostPreview body={value.body} onBack={() => setPreviewing(false)} />;
+      return <PostPreview body={value.body} onBack={() => {
+            bodyMemory.current.previewing = false;
+            setPreviewing(false);
+          }}
+        />;
     }
     const selection = photoSelection(value.coverImage, images);
     return (
@@ -213,7 +217,10 @@ export default function BlogPostsEditor(props: ListScreenHooks): React.JSX.Eleme
           type="button"
           style={{ ...buttonStyle, alignSelf: "flex-start" }}
           disabled={disabled}
-          onClick={() => setPreviewing(true)}
+          onClick={() => {
+            bodyMemory.current.previewing = true;
+            setPreviewing(true);
+          }}
         >
           Preview
         </button>

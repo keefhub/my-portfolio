@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   POST_BODY_MESSAGES,
   bodyHasRawHtml,
@@ -10,6 +10,7 @@ import {
 import {
   FieldError,
   buttonStyle,
+  errorStyle,
   fieldProps,
   labelStyle,
   statusStyle,
@@ -17,9 +18,13 @@ import {
 } from "./formParts";
 import styles from "./postEditor.module.css";
 
-const PostBodyVisual = lazy(() => import("./PostBodyVisual"));
+type VisualModule = typeof import("./PostBodyVisual");
 
-export type BodyMemory = { view: BodyView | null; failedBody: string | null };
+export type BodyMemory = {
+  view: BodyView | null;
+  failedBody: string | null;
+  previewing: boolean;
+};
 
 // Keeps the chosen view and the body that failed to round-trip across entries
 // within one editor, because this component remounts for each opened post.
@@ -45,6 +50,10 @@ export default function PostBodyField(props: Props): React.JSX.Element {
   );
   const [ready, setReady] = useState<boolean>(false);
   const [loadText, setLoadText] = useState<string>(value);
+  const [reloadKey, setReloadKey] = useState<number>(0);
+  const [visual, setVisual] = useState<{ Component: VisualModule["default"] } | null>(null);
+  const [loadFailed, setLoadFailed] = useState<boolean>(false);
+  const [syncedValue, setSyncedValue] = useState<string>(value);
   const [failedBody, setFailedBody] = useState<string | null>(memory.failedBody);
   const loadCounter = useRef<number>(0);
   const loadTextRef = useRef<string>(value);
@@ -55,6 +64,40 @@ export default function PostBodyField(props: Props): React.JSX.Element {
   useEffect(() => {
     remember(memory, { view });
   }, [memory, view]);
+
+  // The view memory survives only a trip through Preview; any other unmount resets it.
+  useEffect(() => {
+    return () => {
+      if (!memory.previewing) remember(memory, { view: null, failedBody: null });
+    };
+  }, [memory]);
+
+  useEffect(() => {
+    if (view !== "visual" || visual) return;
+    let cancelled = false;
+    import("./PostBodyVisual").then(
+      (module) => {
+        if (!cancelled) setVisual({ Component: module.default });
+      },
+      () => {
+        if (cancelled) return;
+        setLoadFailed(true);
+        setReady(false);
+        setView("markdown");
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [view, visual]);
+
+  // A reload (an outside change) starts a new load: the editor reports it back through onReady.
+  useEffect(() => {
+    if (reloadKey === 0) return;
+    loadCounter.current += 1;
+    loadTextRef.current = loadText;
+    decided.current = false;
+  }, [reloadKey, loadText]);
 
   useEffect(() => {
     const box = textareaRef.current;
@@ -74,9 +117,23 @@ export default function PostBodyField(props: Props): React.JSX.Element {
     loadCounter.current += 1;
     loadTextRef.current = value;
     decided.current = false;
+    setSyncedValue(value);
+    setLoadFailed(false);
     setLoadText(value);
     setReady(false);
     setView("visual");
+  }
+
+  function handleChange(body: string): void {
+    setSyncedValue(body);
+    onChange(body);
+  }
+
+  function handleFail(): void {
+    loadCounter.current += 1;
+    setLoadFailed(true);
+    setReady(false);
+    setView("markdown");
   }
 
   function handleReady(writtenBack: string, loaded: string): void {
@@ -104,6 +161,19 @@ export default function PostBodyField(props: Props): React.JSX.Element {
 
   const visualBlocked = rawHtml || value === failedBody;
 
+  // An outside change (a history restore) reloads the editor from the new text;
+  // a value the editor itself reported never does.
+  if (view === "visual" && value !== syncedValue) {
+    setSyncedValue(value);
+    setReady(false);
+    if (visualBlocked) {
+      setView("markdown");
+    } else {
+      setLoadText(value);
+      setReloadKey(reloadKey + 1);
+    }
+  }
+
   return (
     <div style={labelStyle}>
       <div role="group" aria-label="Body view" className={styles.toolbar}>
@@ -130,6 +200,11 @@ export default function PostBodyField(props: Props): React.JSX.Element {
           {POST_BODY_MESSAGES.markdownOnly}
         </p>
       )}
+      {view === "markdown" && loadFailed && (
+        <p role="alert" style={errorStyle}>
+          {POST_BODY_MESSAGES.loadFailed}
+        </p>
+      )}
       {view === "markdown" ? (
         <>
           <label htmlFor="blog-body">Body</label>
@@ -152,17 +227,18 @@ export default function PostBodyField(props: Props): React.JSX.Element {
           )}
           <div style={ready ? undefined : { display: "none" }}>
             <span>Body</span>
-            <Suspense fallback={null}>
-              <PostBodyVisual
+            {visual && (
+              <visual.Component
                 markdown={loadText}
-                onChange={onChange}
+                onChange={handleChange}
                 onReady={handleReady}
-                reloadKey={0}
+                onFail={handleFail}
+                reloadKey={reloadKey}
                 disabled={disabled}
                 invalid={Boolean(error)}
                 describedBy={error ? "blog-body-error" : undefined}
               />
-            </Suspense>
+            )}
           </div>
         </>
       )}

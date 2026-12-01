@@ -16,3 +16,21 @@ Tier: high (large-diff 223 non-test lines, test-passed-before-change)
 Review: risk reviewer PASS (review 1)
 Findings: nit | note | logged | LINK_CLASS has both min-w-11 and min-w-0; harmless (labels wider than 44 px) but redundant
 =====================================================================
+=====================================================================
+Task 2 — The flip rules are deleted and Reference.md describes the cards
+Completed: 2026-12-01      Commit: d24ea83
+
+Summary: The flip-card and 3D utility block is deleted from globals.css, and Reference.md describes project cards that grow with their content.
+Decisions: Playwright commands run directly with npx because verify mangled the quoted -g alternation; Reference.md line 185 rewritten without column padding.
+Deviations: None. Note: in the implementer's first run E2E-01 failed once and passed alone and on rerun (cause not found) — a possible flake; the Completion run is the check.
+Files changed: src/app/globals.css (modified), Reference.md (modified), e2e/project-cards-that-grow.spec.ts (modified)
+E2E tests written: E2E-15, E2E-16      Passed before the change: None.
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: low
+Review: none (low tier)
+Findings: None.
+=====================================================================

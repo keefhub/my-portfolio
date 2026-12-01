@@ -37,3 +37,21 @@ Findings: vacuous-test | note | logged | E2E-13's second drop arrives after the 
 Findings: edge-case | note | logged | an SVG whose <svg> tag starts after 4 KB of preamble, or served without CORS, shows "—"
 Findings: nit | note | logged | two lines in the hosting spec left over-indented after the Upload clicks were removed
 =====================================================================
+=====================================================================
+Task 3 — The count beside "Images"
+Completed: 2026-12-01      Commit: a15b1e5
+
+Summary: counts.ts/sections.ts (hasMenuCount for the images row), PanelNav.tsx (count beside Images in the side menu and sheet), AdminPanel.tsx (mount-only images read with an alive flag; the Images screen's report merged through an imageReported ref; one shownCounts passed to SideMenu, MenuSheet and Overview; only AdminPanel builds { phase: "ready", counts }). Earlier specs: T_OWNER in hosting and sign-in gains the count; cms-panel-shell seededRows ends with Images0. E2E-14, E2E-15 pass; owner-uploads-images 35; hosting 36 (ACC-16 excluded); sign-in 33; panel-shell 24; owner-manages-certifications + -tech-stack 68 (twice, unedited).
+Decisions: Decision 13 (e) was not applied — the image picker exists only in an open editor, so waiting for it in openLoaded timed out (6 tests); with the helpers left exactly as at HEAD both files pass 68/68 on two runs, so they need no edit.
+Deviations: as above (orchestrator ruling: revert the two openLoaded edits).
+Files changed: src/lib/admin/counts.ts, src/lib/admin/sections.ts, src/app/components/admin/PanelNav.tsx, src/app/components/admin/AdminPanel.tsx (modified), e2e/cms-image-gallery.spec.ts, e2e/hosting-and-backend-migration-acceptance.spec.ts, e2e/owner-google-sign-in.spec.ts, e2e/cms-panel-shell.spec.ts (modified)
+E2E tests written: E2E-14, E2E-15.      Passed before the change: none
+Manual checks pending: None.
+
+Attempts: 2
+Auto-revisions: None (the openLoaded edit was the orchestrator's own [auto] ruling, withdrawn).
+Mechanical gate: PASS (warnings: MANIFEST owner-manages-certifications and -tech-stack untouched — cleared, they pass unchanged 68/68 twice)
+Tier: low
+Review: none (low tier)
+Findings: risk | note | logged | the certifications/tech-stack openLoaded helpers' first-images-response wait may now resolve on the panel's count read; both files passed 68/68 on two runs, but a future flake there points here
+=====================================================================

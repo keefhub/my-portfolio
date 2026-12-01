@@ -73,3 +73,21 @@ Tier: low
 Review: none (low tier)
 Findings: flaky | note | logged | one test among save-state/publish-tracking/post-library-images passed on retry
 =====================================================================
+Completion — cms-image-gallery
+Completed: 2026-12-01
+
+Built: the image library is a gallery. Each card shows the file size, the dimensions (from the loaded image; SVG from its declared size, read capped at 4 KB) and where the image is used — profile, entries and posts, drafts flagged — through an owner-only, read-only GET /api/admin/images/?usage=1 that returns titles only. A file dropped on the drop area or chosen with Browse uploads at once, one at a time, with the same type and size limits; the Upload button is retired. The side menu and phone sheet show the image count. No new dependency, route file, table or stored field; the public site is unchanged.
+Deviations from the spec: Decision 13(e) (the certifications and tech-stack openLoaded edit) was withdrawn by the orchestrator — the image picker exists only in an open editor; both files are unchanged and pass 68/68 twice. A post with no title shows its slug in the usage text where Decision 5 says "Untitled".
+[auto] decisions: 17 lines tagged [auto] in spec.md.
+Earlier-test changes for the owner's audit: owner-uploads-images — clickUpload became an empty drop (same "Choose an image first." refusal), the busy test's double click became two drops while busy (same one-request guarantee); hosting-and-backend-migration-acceptance — the Upload clicks removed and the non-owner check looks for Browse; T_OWNER in hosting and owner-google-sign-in and cms-panel-shell seededRows gain the image count. Titles and expect( counts unchanged or higher.
+Feature review: PASS
+Findings: conformance | note | logged | usage text shows a post's slug when it has no title (Decision 5 says "Untitled")
+Findings: doc | note | logged | spec Decision 13(e) is withdrawn; the risk that the certifications/tech-stack openLoaded wait resolves on the panel's count read is logged
+Findings: nit | note | logged | two over-indented lines in the hosting spec
+Findings: edge-case | note | logged | an SVG whose <svg> tag starts after 4 KB of preamble, or served without CORS, shows "—"
+Findings: vacuous-test | note | logged | E2E-13 does not prove the same-tick busy guard (the busy check itself is proven)
+Findings: flaky | note | logged | E2E-10 (Enter on Browse) timed out once; passed alone and on re-run
+Final verification: npm run build ok; e2e/cms-image-gallery.spec.ts 19 passed, 0 failed, 0 skipped. Earlier specs (Task 4): owner-uploads-images 35, hosting 36, sign-in 33, panel-shell 24, certifications + tech-stack 68, save-state + publish-tracking + post-library-images 73 (one on retry).
+Manual checks pending: SVG dimensions against the real Supabase storage (CORS) — open question 2, falls back to "—".
+Follow-ups: decide "Untitled" vs slug; re-indent the hosting lines.
+=====================================================================

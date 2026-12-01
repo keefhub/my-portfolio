@@ -18,3 +18,21 @@ Findings: nit | note | logged | top-[4px]/left-[-31px] warnings are the Decision
 Findings: nit | note | logged | chevron inline overflow: visible and no transition are allowed choices
 Findings: nit | note | logged | E2E-18 adds a detail to its own fixture so the button exists; small justified deviation from Decision 12
 =====================================================================
+=====================================================================
+Task 2 — Reference.md describes the new timeline
+Completed: 2026-12-01      Commit: ba5b078
+
+Summary: Reference.md describes the left-rail timeline and its Show/Hide details button; flip cards are described as Projects only.
+Decisions: Line 71 data-flow line reworded to "User flips a project card".
+Deviations: None.
+Files changed: Reference.md (modified), e2e/experience-rail-timeline.spec.ts (modified)
+E2E tests written: E2E-14      Passed before the change: None.
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: low
+Review: none (low tier)
+Findings: None.
+=====================================================================

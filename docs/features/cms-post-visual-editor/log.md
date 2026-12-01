@@ -35,3 +35,20 @@ Review: FAIL then fixed — (1) blocking: clicking "Visual" while active left th
 Findings: security | fixed separately | next commit | isSafeLinkAddress accepted "\u0001javascript:" and "java\tscript:"
 Expected: earlier specs that fill Body, and the seven dependency-pinning specs, fail until Step 4 (Decision 24)
 =====================================================================
+=====================================================================
+Task 3 — View memory, outside changes, busy, paste, load failure, phone and themes
+Completed: 2026-12-01      Commit: 8bb0509
+
+Summary: BodyMemory gains previewing (Preview sets it; Back clears it before setPreviewing(false); unmount resets view and failedBody only when off); the editor is loaded by import() in an effect (a rejected import → Markdown view, role=alert loadFailed, Visual kept for a retry); PostBodyVisual onFail; outside change detected by comparing value with syncedValue during render → reloadKey bump and the safety decision again (raw HTML / failed body → Markdown); disabled via an editable() view option and aria-disabled, no re-creation; default paste; 44 px toolbar buttons, pre scrolls, disabled surface dimmed (tokens only); Reference.md entries. E2E-14..20, E2E-22 pass; the file 21/21.
+Decisions: import() in an effect replaced React.lazy/Suspense so a rejected import can be caught; syncedValue compared during render (a setState in an effect fails lint:new).
+Deviations: None.
+Files changed: src/app/components/admin/PostBodyField.tsx, PostBodyVisual.tsx, postEditor.module.css, BlogPostsEditor.tsx, Reference.md (modified), e2e/cms-post-visual-editor.spec.ts (modified)
+E2E tests written: E2E-14..E2E-20, E2E-22.      Passed before the change: E2E-14, E2E-17 (after the spec typo fix), E2E-19, E2E-20 (Step 2 already met them)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: one — E2E-17's expected stored body dropped the fixture's period ("text more" vs "text. more"); [auto] Decision 25 corrected it (spec v0.2.1); E2E-15 publishes the seeded post first.
+Mechanical gate: PASS
+Tier: low
+Review: none (low tier)
+=====================================================================

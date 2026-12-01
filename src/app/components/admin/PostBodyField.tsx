@@ -181,7 +181,7 @@ export default function PostBodyField(props: Props): React.JSX.Element {
           type="button"
           style={buttonStyle}
           aria-pressed={view === "visual"}
-          disabled={visualBlocked}
+          disabled={disabled || visualBlocked}
           onClick={chooseVisual}
         >
           Visual
@@ -190,6 +190,7 @@ export default function PostBodyField(props: Props): React.JSX.Element {
           type="button"
           style={buttonStyle}
           aria-pressed={view === "markdown"}
+          disabled={disabled}
           onClick={chooseMarkdown}
         >
           Markdown

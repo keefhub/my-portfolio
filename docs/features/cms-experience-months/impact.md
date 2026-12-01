@@ -8,8 +8,8 @@ Domain: the Experience editor's Year and Duration fields — entry point: `src/l
 
 | Item | Status (`exists` / `missing`) | Evidence |
 | ---- | ----------------------------- | -------- |
-| `src/lib/admin/experience.ts` (`ExperienceContent` line 5, `EXPERIENCE_MESSAGES` line 14, `experienceYearText` line 23, `emptyExperience` line 27, `checkExperience` line 31, `experienceShape` line 52, `experienceFromData` line 82, `experienceToData` line 100) | exists | opened; `git ls-files` lists it |
-| `src/app/components/admin/ExperienceEditor.tsx` (the typed Year and Duration inputs, `TEXT_FIELDS` lines 35 to 40; `emptyContent={emptyExperience}` line 140; the list column "Year" line 147) | exists | opened |
+| `src/lib/admin/experience.ts` (`ExperienceContent` line 5, `EXPERIENCE_MESSAGES` line 14, `experienceYearText` line 23, `emptyExperience` line 27, `checkExperience` line 31, `experienceShape` line 50, `experienceFromData` line 79, `experienceToData` line 95) | exists | opened; `git ls-files` lists it |
+| `src/app/components/admin/ExperienceEditor.tsx` (the typed Year and Duration inputs, `TEXT_FIELDS` lines 36 to 41; `emptyContent={emptyExperience}` line 140; the list column "Year" line 147) | exists | opened |
 | `src/app/api/admin/experience/route.ts` (builds `createListService` from `experienceShape`, `checkExperience`, `experienceFromData`, `experienceToData`, lines 14 to 21) | exists | opened |
 | `src/lib/server/listStore.ts` (`checkedContent` runs `shape` then `check`, `add`/`update` store `toData(content)`, `list` returns `fromData(record.data)`, lines 52 to 80) | exists | opened |
 | `src/lib/admin/listClient.ts` (`createHttpListStore(url, fromData, toData)`; `load` maps each entry's `content` through `fromData`, line 81; `add` and `update` send `toData(content)`, lines 85 and 91) | exists | opened |

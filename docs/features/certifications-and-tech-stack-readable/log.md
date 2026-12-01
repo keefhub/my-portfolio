@@ -52,3 +52,16 @@ Tier: high (test-passed-before-change)
 Review: risk reviewer PASS (review 1)
 Findings: None.
 =====================================================================
+=====================================================================
+Completion
+Completed: 2026-12-01
+
+Built: Certifications are solid cards in a 2/3/4-column grid; a linked card is the whole link with "View Credential ↗" always visible and at least 44 px tall, and an unlinked card is plain with no hover. The tech stack is solid category cards with mono chips whose icon and name show at load, one column then two from 640 px. Both components are server components without glass, glow or animation library. Reference.md describes both.
+Deviations from the spec: None.
+[auto] decisions: 19 in spec.md, including Decision 18 (E2E-07's overflow walk skips img) added by the one auto-revision.
+Feature review: PASS
+Findings: None.
+Final verification: npm run build ok; npx playwright test e2e/certifications-and-tech-stack-readable.spec.ts 17 passed, 0 failed (of 17).
+Manual checks pending: None. Owner SIT check: whether dark-glyph tool icons stay visible on the dark chips (spec §7).
+Follow-ups: Reference.md:78, :475 and CLAUDE.md:120 component counts are stale (accepted in Decision 16).
+=====================================================================

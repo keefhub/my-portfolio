@@ -16,6 +16,9 @@ import {
   statusStyle,
   textareaStyle,
 } from "./formParts";
+import { imageMarkdown, insertImageBlock } from "@/lib/admin/postImages";
+import PostImagePicker from "./PostImagePicker";
+import pickerStyles from "./picker.module.css";
 import styles from "./postEditor.module.css";
 
 type VisualModule = typeof import("./PostBodyVisual");
@@ -51,15 +54,23 @@ export default function PostBodyField(props: Props): React.JSX.Element {
   const [ready, setReady] = useState<boolean>(false);
   const [loadText, setLoadText] = useState<string>(value);
   const [reloadKey, setReloadKey] = useState<number>(0);
-  const [visual, setVisual] = useState<{ Component: VisualModule["default"] } | null>(null);
+  const [visual, setVisual] = useState<{
+    Component: VisualModule["default"];
+  } | null>(null);
   const [loadFailed, setLoadFailed] = useState<boolean>(false);
   const [syncedValue, setSyncedValue] = useState<string>(value);
-  const [failedBody, setFailedBody] = useState<string | null>(memory.failedBody);
+  const [failedBody, setFailedBody] = useState<string | null>(
+    memory.failedBody,
+  );
   const loadCounter = useRef<number>(0);
   const loadTextRef = useRef<string>(value);
   const decided = useRef<boolean>(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const focusMarkdown = useRef<boolean>(false);
+  const insertRef = useRef<HTMLButtonElement | null>(null);
+  const caretRef = useRef<number | null>(null);
+  const pendingCaret = useRef<number | null>(null);
+  const [pickerOpen, setPickerOpen] = useState<boolean>(false);
 
   useEffect(() => {
     remember(memory, { view });
@@ -68,7 +79,8 @@ export default function PostBodyField(props: Props): React.JSX.Element {
   // The view memory survives only a trip through Preview; any other unmount resets it.
   useEffect(() => {
     return () => {
-      if (!memory.previewing) remember(memory, { view: null, failedBody: null });
+      if (!memory.previewing)
+        remember(memory, { view: null, failedBody: null });
     };
   }, [memory]);
 
@@ -107,13 +119,44 @@ export default function PostBodyField(props: Props): React.JSX.Element {
     box.setSelectionRange(box.value.length, box.value.length);
   }, [view]);
 
+  useEffect(() => {
+    const box = textareaRef.current;
+    const at = pendingCaret.current;
+    if (view !== "markdown" || at === null || !box) return;
+    pendingCaret.current = null;
+    box.focus();
+    box.setSelectionRange(at, at);
+  }, [value, view]);
+
+  function pickImage(image: { name: string; url: string }): void {
+    const result = insertImageBlock(
+      value,
+      caretRef.current,
+      imageMarkdown({ name: image.name, url: image.url }),
+    );
+    caretRef.current = result.caret;
+    pendingCaret.current = result.caret;
+    setPickerOpen(false);
+    onChange(result.text);
+  }
+
+  function closePicker(
+    reason: "escape" | "outside" | "scrim" | "button",
+  ): void {
+    setPickerOpen(false);
+    if (reason === "escape" || reason === "button") insertRef.current?.focus();
+  }
+
   function chooseMarkdown(): void {
+    setPickerOpen(false);
+    caretRef.current = null;
     focusMarkdown.current = true;
     setView("markdown");
   }
 
   function chooseVisual(): void {
     if (view === "visual") return;
+    setPickerOpen(false);
     loadCounter.current += 1;
     loadTextRef.current = value;
     decided.current = false;
@@ -176,25 +219,49 @@ export default function PostBodyField(props: Props): React.JSX.Element {
 
   return (
     <div style={labelStyle}>
-      <div role="group" aria-label="Body view" className={styles.toolbar}>
-        <button
-          type="button"
-          style={buttonStyle}
-          aria-pressed={view === "visual"}
-          disabled={disabled || visualBlocked}
-          onClick={chooseVisual}
-        >
-          Visual
-        </button>
-        <button
-          type="button"
-          style={buttonStyle}
-          aria-pressed={view === "markdown"}
-          disabled={disabled}
-          onClick={chooseMarkdown}
-        >
-          Markdown
-        </button>
+      <div className={`${styles.bodyBar} ${pickerStyles.wrap}`}>
+        <div role="group" aria-label="Body view" className={styles.toolbar}>
+          <button
+            type="button"
+            style={buttonStyle}
+            aria-pressed={view === "visual"}
+            disabled={disabled || visualBlocked}
+            onClick={chooseVisual}
+          >
+            Visual
+          </button>
+          <button
+            type="button"
+            style={buttonStyle}
+            aria-pressed={view === "markdown"}
+            disabled={disabled}
+            onClick={chooseMarkdown}
+          >
+            Markdown
+          </button>
+        </div>
+        {view === "markdown" && (
+          <>
+            <button
+              type="button"
+              ref={insertRef}
+              style={buttonStyle}
+              aria-haspopup="dialog"
+              aria-expanded={pickerOpen}
+              disabled={disabled}
+              onClick={() => setPickerOpen((open) => !open)}
+            >
+              Insert image
+            </button>
+            <PostImagePicker
+              open={pickerOpen}
+              anchorRef={insertRef}
+              disabled={disabled}
+              onPick={pickImage}
+              onClose={closePicker}
+            />
+          </>
+        )}
       </div>
       {visualBlocked && (
         <p role="status" style={statusStyle}>
@@ -216,6 +283,12 @@ export default function PostBodyField(props: Props): React.JSX.Element {
             value={value}
             disabled={disabled}
             onChange={(e) => onChange(e.target.value)}
+            onSelect={(e) => {
+              caretRef.current = e.currentTarget.selectionEnd;
+            }}
+            onBlur={(e) => {
+              caretRef.current = e.currentTarget.selectionEnd;
+            }}
             {...fieldProps("blog-body-error", error)}
           />
         </>

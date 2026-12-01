@@ -153,10 +153,9 @@ async function openProjects(page: Page): Promise<void> {
 
 const panelItem = (page: Page, text: string) =>
   page.getByRole("list", { name: "Projects list" }).getByRole("listitem").filter({ hasText: text });
-const CARDS = 'section#projects [role="button"][aria-expanded]';
+const CARDS = 'section#projects ul[aria-label="Project cards"] > li';
 const frontTitles = async (page: Page): Promise<string[]> =>
-  (await page.locator("section#projects .card-front h3").allInnerTexts()).map((t) => t.trim());
-const cardOf = (page: Page, label: string) => page.getByRole("button", { name: label });
+  (await page.locator(CARDS + " h3").allInnerTexts()).map((t) => t.trim());
 const projectsHeading = (page: Page) => page.getByRole("heading", { level: 2, name: "Projects", exact: true });
 const mainMenuProjects = (page: Page) =>
   page.locator('nav[aria-label="Main navigation"]').getByRole("link", { name: "Projects", exact: true });
@@ -343,7 +342,7 @@ test("E2E-03: a new order stays hidden until Publish, then visitors see it", asy
   try {
     await freshPage.goto("/");
     expect(await frontTitles(freshPage)).toEqual(["Alpha", "Gamma", "Beta"]);
-    const fronts = freshPage.locator("section#projects .card-front");
+    const fronts = freshPage.locator(CARDS);
     const expected: string[][] = [
       ["Alpha summary", "TypeScript"],
       ["Gamma summary", "Rust", "SQL"],
@@ -613,7 +612,6 @@ test("E2E-10: links appear only when valid, text stays literal and empty parts a
     await page.goto("/");
     expect(await frontTitles(page)).toEqual(["Only Code", "Only Demo", "No Links <b>Bold</b> & Co", "Only Code", "Bare Minimum"]);
     const card = (i: number) => page.locator(CARDS).nth(i);
-    for (let i = 0; i < 5; i++) await card(i).click();
 
     const zero = card(0);
     await expect(zero.locator("a")).toHaveCount(1);
@@ -629,14 +627,14 @@ test("E2E-10: links appear only when valid, text stays literal and empty parts a
 
     const two = card(2);
     await expect(two.locator("a")).toHaveCount(0);
-    await expect(two.locator(".card-back .border-t")).toHaveCount(0);
+    await expect(two.locator(":scope > *")).toHaveCount(4);
     expect((await two.locator("h3").innerText()).trim()).toBe("No Links <b>Bold</b> & Co");
     await expect(two.locator("b")).toHaveCount(0);
     await expect(two.locator("i")).toHaveCount(0);
     await expect(two.locator("u")).toHaveCount(0);
-    expect((await two.locator(".card-front p").first().innerText()).trim()).toBe("Owns <i>everything</i>.");
-    await expect(two.locator(".card-back li")).toHaveCount(1);
-    expect((await two.locator(".card-back li").innerText()).trim()).toBe("Para with <u>markup</u>.");
+    expect((await two.locator(":scope > p").first().innerText()).trim()).toBe("Owns <i>everything</i>.");
+    await expect(two.locator("ul:not([aria-label]) > li")).toHaveCount(1);
+    expect((await two.locator("ul:not([aria-label]) > li").innerText()).trim()).toBe("Para with <u>markup</u>.");
 
     const three = card(3);
     await expect(three.locator("a")).toHaveCount(1);
@@ -644,15 +642,13 @@ test("E2E-10: links appear only when valid, text stays literal and empty parts a
     await expect(three.locator("a")).toHaveAttribute("href", "https://github.com/example/only-code");
 
     const four = card(4);
-    await expect(four.locator(".card-front p")).toHaveCount(1);
-    expect((await four.locator(".card-front p").innerText()).trim()).toBe("Click to see details →");
-    await expect(four.locator(".card-front span")).toHaveCount(0);
-    expect((await four.locator(".card-back h4").innerText()).trim()).toBe("Bare Minimum");
-    await expect(four.locator(".card-back ul")).toHaveCount(0);
-    await expect(four.locator(".card-back a")).toHaveCount(0);
-    await expect(four.locator(".card-back .border-t")).toHaveCount(0);
-    await expect(four.locator(".card-back p")).toHaveCount(1);
-    expect((await four.locator(".card-back p").innerText()).trim()).toBe("← Click to go back");
+    await expect(four.locator("p")).toHaveCount(0);
+    await expect(four.locator('ul[aria-label="Technologies"]')).toHaveCount(0);
+    expect((await four.locator("h3").innerText()).trim()).toBe("Bare Minimum");
+    await expect(four.locator("ul")).toHaveCount(0);
+    await expect(four.locator("a")).toHaveCount(0);
+    await expect(four.locator(":scope > *")).toHaveCount(1);
+    expect(await page.locator("section#projects").innerText()).not.toContain("Click to");
   } finally {
     await context.close();
   }
@@ -706,23 +702,20 @@ test("E2E-11: odd stored records are skipped or tolerated and only http(s) links
 
     const analyst = page.locator(CARDS).nth(0);
     const real = page.locator(CARDS).nth(1);
-    await analyst.click();
-    await real.click();
 
-    await expect(analyst.locator(".card-front p")).toHaveCount(1);
-    expect((await analyst.locator(".card-front p").innerText()).trim()).toBe("Click to see details →");
-    await expect(analyst.locator(".card-front span")).toHaveCount(1);
-    await expect(analyst.locator(".card-front span")).toHaveText("Zig");
-    await expect(analyst.locator(".card-back li")).toHaveCount(1);
-    await expect(analyst.locator(".card-back li")).toHaveText("ok");
-    await expect(analyst.locator(".card-back a")).toHaveCount(1);
-    await expect(analyst.locator(".card-back a")).toHaveText("Live Demo ↗");
-    await expect(analyst.locator(".card-back a")).toHaveAttribute("href", "https://ok.example.com/");
+    await expect(analyst.locator(":scope > p")).toHaveCount(0);
+    await expect(analyst.locator('ul[aria-label="Technologies"] > li')).toHaveCount(1);
+    await expect(analyst.locator('ul[aria-label="Technologies"] > li')).toHaveText("Zig");
+    await expect(analyst.locator("ul:not([aria-label]) > li")).toHaveCount(1);
+    await expect(analyst.locator("ul:not([aria-label]) > li")).toHaveText("ok");
+    await expect(analyst.locator("a")).toHaveCount(1);
+    await expect(analyst.locator("a")).toHaveText("Live Demo ↗");
+    await expect(analyst.locator("a")).toHaveAttribute("href", "https://ok.example.com/");
     await expect(page.locator('a[href^="javascript"]')).toHaveCount(0);
 
-    await expect(real.locator(".card-back a")).toHaveCount(1);
-    await expect(real.locator(".card-back a")).toHaveText("GitHub ↗");
-    expect(await real.locator(".card-back a").getAttribute("href")).toBe("HTTP://UPPER.example.com/x");
+    await expect(real.locator("a")).toHaveCount(1);
+    await expect(real.locator("a")).toHaveText("GitHub ↗");
+    expect(await real.locator("a").getAttribute("href")).toBe("HTTP://UPPER.example.com/x");
   } finally {
     await context.close();
   }
@@ -752,24 +745,23 @@ test("E2E-12: long unbroken words stay inside the card on a 375 pixel screen", a
     await page.goto("/");
     const card = page.locator(CARDS).first();
     await expect(card).toBeVisible();
-    const frontOverflow = await card.locator(".card-front").evaluate((front) =>
-      Array.from(front.querySelectorAll("h3, p, span"))
+    const frontOverflow = await card.evaluate((root) =>
+      Array.from(root.querySelectorAll("h3, p, li, a"))
         .filter((el) => el.scrollWidth > el.clientWidth)
         .map((el) => el.tagName + ":" + (el.textContent ?? "").slice(0, 20)),
     );
     expect(frontOverflow).toEqual([]);
-    expect(await card.locator(".card-front h3").count()).toBeGreaterThan(0);
+    expect(await card.locator("h3").count()).toBe(1);
 
-    await card.click();
-    const backOverflows = await card.locator(".card-back").evaluate((back) => back.scrollWidth > back.clientWidth);
-    expect(backOverflows).toBe(false);
+    const cardOverflows = await card.evaluate((root) => root.scrollWidth > root.clientWidth);
+    expect(cardOverflows).toBe(false);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   } finally {
     await context.close();
   }
 });
 
-test("E2E-13: a card opens and closes from the keyboard", async ({ baseURL, browser }) => {
+test("E2E-13: a card has nothing to open and its links are reached with the keyboard", async ({ baseURL, browser }) => {
   const base = String(baseURL);
   await blank(base);
   await addProject(base, QUANTUM, 0);
@@ -780,12 +772,18 @@ test("E2E-13: a card opens and closes from the keyboard", async ({ baseURL, brow
   const page = await context.newPage();
   try {
     await page.goto("/");
-    const card = cardOf(page, "Quantum Notes");
-    await card.focus();
-    await page.keyboard.press("Enter");
-    await expect(card).toHaveAttribute("aria-expanded", "true");
-    await page.keyboard.press("Space");
-    await expect(card).toHaveAttribute("aria-expanded", "false");
+    const section = page.locator("section#projects");
+    await expect(section.locator('[role="button"]')).toHaveCount(0);
+    await expect(section.locator("[aria-expanded]")).toHaveCount(0);
+    const github = section.getByRole("link", { name: "GitHub", exact: true });
+    const demo = section.getByRole("link", { name: "Live Demo", exact: true });
+    for (let i = 0; i < 80; i++) {
+      if (await github.evaluate((el) => el === document.activeElement)) break;
+      await page.keyboard.press("Tab");
+    }
+    await expect(github).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(demo).toBeFocused();
   } finally {
     await context.close();
   }

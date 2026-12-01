@@ -211,7 +211,7 @@ const bodyText = (page: Page): Promise<string> => page.locator("body").innerText
 const mainText = (page: Page): Promise<string> => page.locator("main#main-content").innerText();
 
 async function projectTitles(page: Page): Promise<string[]> {
-  return (await page.locator("section#projects .card-front h3").allTextContents()).map((t) => t.trim());
+  return (await page.locator("section#projects h3").allTextContents()).map((t) => t.trim());
 }
 
 test.afterAll(async () => {

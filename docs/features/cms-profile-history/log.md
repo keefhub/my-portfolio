@@ -51,3 +51,20 @@ Tier: low
 Review: none (low tier)
 Findings: flaky | note | logged | cms-editor-save-state E2E-22 (contrast in both themes) failed once, passed on retry
 =====================================================================
+=====================================================================
+Task 4 — The guards, the documents and the whole feature run
+Completed: 2026-12-01      Commit: 7bcce6e
+
+Summary: CLAUDE.md route row (after /api/admin/history/) and storage sentence (after the entry_versions sentence); Reference.md profile target in the HistoryPanel entry. E2E-28, E2E-29 written. Runs: cms-profile-history 29/29; cms-entry-history 32/32; ten editor-side files 285/285 (--list 285); six entry-editor files 178/178 (--list 178); twelve publish/hosting/migration files 234/234 with the two exclusions (--list 234); typecheck, lint, build clean. No earlier spec needed an edit.
+Decisions: None beyond the Step.
+Deviations: None.
+Files changed: CLAUDE.md, Reference.md (modified), e2e/cms-profile-history.spec.ts (modified)
+E2E tests written: E2E-28, E2E-29.      Passed before the change: E2E-28 (folder guard over files Steps 1–3 placed correctly)
+Manual checks pending: E2E-30 (real Supabase pooler, after merge).
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: MANIFEST listed earlier specs untouched — cleared, they pass unchanged)
+Tier: low
+Review: none (low tier)
+=====================================================================

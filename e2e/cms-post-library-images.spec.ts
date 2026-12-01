@@ -200,13 +200,19 @@ const U_GREEN = "https://stand-in.invalid/storage/v1/object/public/images/222222
 const LINE_GREEN = "![greenhouse.png](" + U_GREEN + ")";
 const PLAIN_BODY = "# Hello\n\n- one\n- two\n\nSome **bold** text.";
 
+function writeDbAtomic(value: unknown): void {
+  const tmp = `${DB_FILE}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(value));
+  fs.renameSync(tmp, DB_FILE);
+}
+
 function seedImages(images: Img[]): void {
   dbReset();
-  fs.writeFileSync(DB_FILE, JSON.stringify({ images }));
+  writeDbAtomic({ images });
 }
 
 function setLibrary(images: Img[]): void {
-  fs.writeFileSync(DB_FILE, JSON.stringify({ ...readDbFile(), images }));
+  writeDbAtomic({ ...readDbFile(), images });
 }
 
 const IMAGES_ROUTE = "**/api/admin/images/";
@@ -724,6 +730,7 @@ test("E2E-14: an image in a draft stays private and a post outside the picker is
     expect(draft?.data.body).toContain(LINE_GREEN);
 
     // Part 2: the library is empty later, the saved image is still in the body.
+    await page.waitForLoadState("networkidle");
     setLibrary([]);
     await page.reload();
     await Go(page, "Posts");
@@ -736,7 +743,8 @@ test("E2E-14: an image in a draft stays private and a post outside the picker is
     if (await Prompt(page).isVisible({ timeout: 1500 }).catch(() => false)) await Leave(page).click();
     await expect(Row(page, "Outside picture")).toBeVisible();
     await openPost(page, "Outside picture");
-    await FormButton(page, "Save").click();
+    await expectSaved(page);
+    await expect(page.getByText(/could not be saved/i)).toHaveCount(0);
     setLibrary([IMG_GREEN]);
     expect(stored().find((p) => p.slug === "outside-picture")?.data.body).toBe(OUTSIDE_BODY);
     await openPost(page, "Outside picture");

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
 test.setTimeout(150000);
@@ -138,5 +139,558 @@ test("E2E-02: a new post starts on today in UTC and one date rule serves the cal
   } finally {
     if (oldTz === undefined) delete process.env.TZ;
     else process.env.TZ = oldTz;
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Browser vocabulary (copied from e2e/cms-entry-history.spec.ts, never imported).
+// ---------------------------------------------------------------------------
+
+const STAND_IN_PREFIX = "stand-in:";
+const DB_URL = process.env.POSTGRES_URL ?? "";
+const DB_FILE = DB_URL.startsWith(STAND_IN_PREFIX) ? DB_URL.slice(STAND_IN_PREFIX.length) : "";
+
+function dbReset(): void {
+  if (DB_FILE !== "" && fs.existsSync(DB_FILE)) fs.rmSync(DB_FILE, { force: true });
+}
+
+function readDbFile(): Record<string, unknown> {
+  if (DB_FILE === "" || !fs.existsSync(DB_FILE)) return {};
+  return JSON.parse(fs.readFileSync(DB_FILE, "utf8")) as Record<string, unknown>;
+}
+
+function writeDbFile(patch: Record<string, unknown>): void {
+  fs.writeFileSync(DB_FILE, JSON.stringify({ ...readDbFile(), ...patch }));
+}
+
+const PANEL = "/bright-warm-greenhouse/";
+const SESSION_COOKIE = "authjs.session-token";
+type Claims = { sub: string; email: string; name: string; emailVerified: boolean };
+const setting = (name: string): string => process.env[name] ?? "";
+const OWNER = (): Claims => ({ sub: "owner-1", email: setting("ADMIN_EMAIL"), name: "Owner Test", emailVerified: true });
+
+async function cookieOf(claims: Claims): Promise<string> {
+  const value = await encode({ token: { ...claims }, secret: setting("AUTH_SECRET"), salt: SESSION_COOKIE, maxAge: 3600 });
+  return SESSION_COOKIE + "=" + value;
+}
+
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+
+async function withRequest<T>(base: string, run: (request: APIRequestContext) => Promise<T>): Promise<T> {
+  const request = await playwrightRequest.newContext({ baseURL: base });
+  try {
+    return await run(request);
+  } finally {
+    await request.dispose();
+  }
+}
+
+async function apiCall(base: string, method: "get" | "post" | "put" | "patch" | "delete", url: string, claims: Claims | null, body?: unknown): Promise<{ status: number; text: string; json: unknown }> {
+  return withRequest(base, async (request) => {
+    const headers: Record<string, string> = {};
+    if (claims) headers.cookie = await cookieOf(claims);
+    const options: { headers: Record<string, string>; maxRedirects: number; data?: string } = { headers, maxRedirects: 0 };
+    if (body !== undefined) {
+      headers["content-type"] = "application/json";
+      options.data = JSON.stringify(body);
+    }
+    const response = await request[method](url, options);
+    const text = await response.text();
+    let json: unknown = {};
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = {};
+    }
+    return { status: response.status(), text, json };
+  });
+}
+
+async function ownerPage(browser: Browser, width = 1280, height = 800): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({ baseURL: base, viewport: { width, height } });
+  const [name, ...rest] = (await cookieOf(OWNER())).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  const page = await context.newPage();
+  await page.goto(PANEL);
+  await expect(page.getByRole("heading", { level: 2, name: "Overview", exact: true })).toBeVisible();
+  return { context, page };
+}
+
+async function ownerPageAt(
+  browser: Browser,
+  opts: { width: number; height: number; timezoneId: string; now: string },
+): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({ baseURL: base, viewport: { width: opts.width, height: opts.height }, timezoneId: opts.timezoneId });
+  const [name, ...rest] = (await cookieOf(OWNER())).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  const page = await context.newPage();
+  await page.clock.setFixedTime(new Date(opts.now));
+  await page.goto(PANEL);
+  await expect(page.getByRole("heading", { level: 2, name: "Overview", exact: true })).toBeVisible();
+  return { context, page };
+}
+
+const Nav = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+const Bar = (page: Page): Locator => page.getByRole("navigation", { name: "Main sections" });
+const Sheet = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
+const Saved = (page: Page): Locator => page.getByText("Saved", { exact: true });
+const Unsaved = (page: Page): Locator => page.getByText("Unsaved changes", { exact: true });
+const Row = (page: Page, text: string): Locator => page.locator("tbody > tr").filter({ hasText: text });
+const Edit = (row: Locator): Locator => row.getByRole("button", { name: "Edit", exact: true });
+const Title = (page: Page): Locator => page.getByRole("textbox", { name: "Title", exact: true });
+const Button = (page: Page, name: string): Locator => page.getByRole("button", { name, exact: true });
+
+async function Go(page: Page, name: string): Promise<void> {
+  const width = page.viewportSize()?.width ?? 1280;
+  if (width >= 1000) {
+    await Nav(page).getByRole("button", { name, exact: true }).click();
+  } else {
+    await Bar(page).getByRole("button", { name: "Menu", exact: true }).click();
+    await Sheet(page).getByRole("button", { name, exact: true }).click();
+  }
+}
+void [Title, writeDbFile];
+
+// ---------------------------------------------------------------------------
+// New helpers.
+// ---------------------------------------------------------------------------
+
+const SHORT = { timeout: 5000 };
+
+const postBody = (title: string, slug: string, date: string) => ({
+  content: { title, excerpt: "What changed and why", date, slug, tags: [], draft: true, featured: false, coverImage: "", coverAlt: "", body: "Body" },
+});
+
+async function seedPostOn(base: string, slug: string, title: string, date: string): Promise<void> {
+  const result = await apiCall(base, "post", "/api/admin/blog-posts/", OWNER(), postBody(title, slug, date));
+  expect(result.status).toBe(200);
+}
+
+const seedMoving = (base: string) => seedPostOn(base, "moving-to-vercel", "Notes on moving to Vercel", "2026-05-15");
+
+async function storedDate(base: string, slug: string): Promise<string> {
+  const result = await apiCall(base, "get", "/api/admin/blog-posts/?slug=" + encodeURIComponent(slug), OWNER());
+  const entry = (result.json as { entry?: { content?: { date?: unknown } } }).entry;
+  return String(entry?.content?.date ?? "");
+}
+
+const DateButton = (page: Page): Locator => page.getByRole("button", { name: /^Date\b/ });
+const Calendar = (page: Page): Locator => page.getByRole("dialog", { name: "Choose a date", exact: true });
+const Day = (page: Page, text: string): Locator => Calendar(page).getByRole("button", { name: text, exact: true });
+const MonthTitle = (page: Page): Locator => Calendar(page).getByText(/^[A-Z][a-z]{2} \d{4}$/);
+const Step = (page: Page, name: string): Locator => Calendar(page).getByRole("button", { name, exact: true });
+const EntrySaved = (page: Page): Locator => page.getByRole("status").filter({ hasText: "Entry saved" });
+
+async function OpenMoving(page: Page): Promise<void> {
+  await Go(page, "Posts");
+  await Edit(Row(page, "Notes on moving to Vercel")).click();
+  // A short first wait so a missing date control fails fast.
+  await expect(DateButton(page)).toBeVisible(SHORT);
+}
+
+function probe(page: Page, property: "backgroundColor" | "color", token: string): Promise<string> {
+  return page.evaluate(
+    ([prop, value]) => {
+      const div = document.createElement("div");
+      (div.style as unknown as Record<string, string>)[prop] = value;
+      document.body.appendChild(div);
+      const computed = (getComputedStyle(div) as unknown as Record<string, string>)[prop];
+      div.remove();
+      return computed;
+    },
+    [property, "var(" + token + ")"] as const,
+  );
+}
+
+const css = (locator: Locator, property: "background-color" | "color"): Promise<string> =>
+  locator.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property);
+
+// ---------------------------------------------------------------------------
+// Browser rows.
+// ---------------------------------------------------------------------------
+
+test("E2E-03: the calendar opens on the stored day, steps a month and chooses a day that autosaves", async ({ browser }) => {
+  dbReset();
+  const base = baseUrlOf();
+  await seedMoving(base);
+  const { context, page } = await ownerPage(browser);
+  try {
+    await OpenMoving(page);
+    await expect(DateButton(page)).toHaveText("15 May 2026");
+    await expect(Unsaved(page)).toHaveCount(0);
+    await DateButton(page).click();
+    await expect(Calendar(page)).toBeVisible();
+    await expect(MonthTitle(page)).toHaveText("May 2026");
+    await expect(Day(page, "15 May 2026")).toHaveAttribute("aria-pressed", "true");
+    await expect(Calendar(page).locator('button[aria-pressed="true"]')).toHaveCount(1);
+    await Step(page, "Next month").click();
+    await expect(MonthTitle(page)).toHaveText("Jun 2026");
+    await Day(page, "20 Jun 2026").click();
+    await expect(Calendar(page)).toHaveCount(0);
+    await expect(DateButton(page)).toHaveText("20 Jun 2026");
+    await expect(Unsaved(page)).toBeVisible();
+    await expect.poll(() => storedDate(base, "moving-to-vercel"), { timeout: 20000 }).toBe("2026-06-20");
+    await expect(Saved(page)).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-04: the keyboard opens the calendar, moves a week and chooses a day", async ({ browser }) => {
+  dbReset();
+  const base = baseUrlOf();
+  await seedMoving(base);
+  const { context, page } = await ownerPage(browser);
+  try {
+    await OpenMoving(page);
+    await DateButton(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(Calendar(page)).toBeVisible();
+    await expect(Day(page, "15 May 2026")).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(Day(page, "22 May 2026")).toBeFocused();
+    await expect(MonthTitle(page)).toHaveText("May 2026");
+    await page.keyboard.press("Enter");
+    await expect(Calendar(page)).toHaveCount(0);
+    await expect(DateButton(page)).toHaveText("22 May 2026");
+    await expect(DateButton(page)).toBeFocused();
+    await expect(Unsaved(page)).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-05: a new post starts on today in UTC and saves it", async ({ browser }) => {
+  dbReset();
+  const base = baseUrlOf();
+  const { context, page } = await ownerPageAt(browser, { width: 1280, height: 800, timezoneId: "UTC", now: "2026-11-30T10:00:00Z" });
+  try {
+    await Go(page, "Posts");
+    await Button(page, "New post").click();
+    await expect(DateButton(page)).toHaveText("30 Nov 2026", SHORT);
+    await expect(page.getByRole("textbox", { name: "Date" })).toHaveCount(0);
+    await expect(Unsaved(page)).toHaveCount(0);
+    await page.getByRole("textbox", { name: "Title", exact: true }).fill("Fresh post");
+    await page.getByRole("textbox", { name: "Excerpt", exact: true }).fill("Just written");
+    await page.getByRole("textbox", { name: "Slug", exact: true }).fill("fresh-post");
+    await page.getByRole("textbox", { name: "Body", exact: true }).fill("Hello");
+    await Button(page, "Save").click();
+    await expect(EntrySaved(page)).toBeVisible();
+    expect(await storedDate(base, "fresh-post")).toBe("2026-11-30");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-06: the step buttons move by month and year, clamping the day", async ({ browser }) => {
+  dbReset();
+  const base = baseUrlOf();
+  await seedPostOn(base, "year-end", "Year end post", "2027-12-31");
+  const { context, page } = await ownerPage(browser);
+  try {
+    await Go(page, "Posts");
+    await Edit(Row(page, "Year end post")).click();
+    await expect(DateButton(page)).toBeVisible(SHORT);
+    await DateButton(page).click();
+    await expect(MonthTitle(page)).toHaveText("Dec 2027");
+    const steps: Array<[string, string]> = [
+      ["Next month", "Jan 2028"],
+      ["Previous month", "Dec 2027"],
+      ["Next year", "Dec 2028"],
+      ["Previous year", "Dec 2027"],
+      ["Previous month", "Nov 2027"],
+      ["Previous year", "Nov 2026"],
+    ];
+    for (const [name, title] of steps) {
+      await Step(page, name).click();
+      await expect(MonthTitle(page), name).toHaveText(title);
+    }
+    await expect(Day(page, "30 Nov 2026")).toBeVisible();
+    await Day(page, "30 Nov 2026").click();
+    await expect(Calendar(page)).toHaveCount(0);
+    await expect(DateButton(page)).toHaveText("30 Nov 2026");
+    await expect.poll(() => storedDate(base, "year-end"), { timeout: 20000 }).toBe("2026-11-30");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-07: today is the UTC day whatever the browser zone", async ({ browser }) => {
+  dbReset();
+  const base = baseUrlOf();
+  const { context, page } = await ownerPageAt(browser, { width: 1280, height: 800, timezoneId: "Pacific/Tongatapu", now: "2026-11-30T22:00:00Z" });
+  try {
+    await Go(page, "Posts");
+    await Button(page, "New post").click();
+    await expect(DateButton(page)).toHaveText("30 Nov 2026", SHORT);
+    await DateButton(page).click();
+    await expect(MonthTitle(page)).toHaveText("Nov 2026");
+    await expect(Day(page, "30 Nov 2026")).toHaveAttribute("aria-current", "date");
+    await expect(Day(page, "1 Dec 2026")).not.toHaveAttribute("aria-current", /.*/);
+    await expect(Calendar(page).locator('[aria-current="date"]')).toHaveCount(1);
+    for (let i = 0; i < 6; i++) await Step(page, "Previous month").click();
+    await expect(MonthTitle(page)).toHaveText("May 2026");
+    await Day(page, "15 May 2026").click();
+    await expect(DateButton(page)).toHaveText("15 May 2026");
+    await page.getByRole("textbox", { name: "Title", exact: true }).fill("Zone post");
+    await page.getByRole("textbox", { name: "Excerpt", exact: true }).fill("Zone");
+    await page.getByRole("textbox", { name: "Slug", exact: true }).fill("zone-post");
+    await page.getByRole("textbox", { name: "Body", exact: true }).fill("Zone body");
+    await Button(page, "Save").click();
+    await expect(EntrySaved(page)).toBeVisible();
+    expect(await storedDate(base, "zone-post")).toBe("2026-05-15");
+    await page.reload();
+    await Go(page, "Posts");
+    await Edit(Row(page, "Zone post")).click();
+    await expect(DateButton(page)).toHaveText("15 May 2026");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-08: Escape closes the calendar without a change and without leaving the editor", async ({ browser }) => {
+  dbReset();
+  const base = baseUrlOf();
+  await seedMoving(base);
+  const { context, page } = await ownerPage(browser);
+  try {
+    await OpenMoving(page);
+    await DateButton(page).click();
+    await Step(page, "Next month").click();
+    await expect(MonthTitle(page)).toHaveText("Jun 2026");
+    await page.keyboard.press("Escape");
+    await expect(Calendar(page)).toHaveCount(0);
+    await expect(DateButton(page)).toHaveText("15 May 2026");
+    await expect(DateButton(page)).toBeFocused();
+    await expect(Unsaved(page)).toHaveCount(0);
+    await expect(Saved(page)).toBeVisible();
+    expect(await storedDate(base, "moving-to-vercel")).toBe("2026-05-15");
+    await expect(Button(page, "Cancel")).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-09: on a phone the calendar is a bottom sheet over a dimmed screen", async ({ browser }) => {
+  dbReset();
+  const base = baseUrlOf();
+  await seedMoving(base);
+  const { context, page } = await ownerPage(browser, 375, 667);
+  try {
+    await OpenMoving(page);
+    await DateButton(page).click();
+    await expect(Calendar(page)).toBeVisible();
+    const box = await Calendar(page).boundingBox();
+    expect(box).not.toBeNull();
+    if (!box) return;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(375);
+    expect(box.width).toBeGreaterThanOrEqual(374);
+    expect(box.y + box.height).toBeGreaterThanOrEqual(666);
+    expect(box.y + box.height).toBeLessThanOrEqual(667.5);
+    expect(box.y).toBeGreaterThan(100);
+    const widths = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
+    expect(widths.scroll).toBeLessThanOrEqual(widths.client);
+    await expect(page.locator("[data-picker-scrim]")).toBeVisible();
+    const day = await Day(page, "15 May 2026").boundingBox();
+    expect(day).not.toBeNull();
+    if (!day) return;
+    expect(day.width).toBeGreaterThanOrEqual(40);
+    expect(day.height).toBeGreaterThanOrEqual(40);
+    await Step(page, "Next month").click();
+    await Day(page, "20 Jun 2026").click();
+    await expect(Calendar(page)).toHaveCount(0);
+    await expect(DateButton(page)).toHaveText("20 Jun 2026");
+    await DateButton(page).click();
+    await expect(Calendar(page)).toBeVisible();
+    await page.mouse.click(10, 10);
+    await expect(Calendar(page)).toHaveCount(0);
+    await expect(DateButton(page)).toHaveText("20 Jun 2026");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-10: the date cannot be typed", async ({ browser }) => {
+  dbReset();
+  const base = baseUrlOf();
+  await seedMoving(base);
+  const { context, page } = await ownerPage(browser);
+  try {
+    await OpenMoving(page);
+    await expect(page.getByRole("textbox", { name: "Date" })).toHaveCount(0);
+    const info = await DateButton(page).evaluate((el) => ({
+      tag: el.tagName,
+      haspopup: el.getAttribute("aria-haspopup"),
+      expanded: el.getAttribute("aria-expanded"),
+    }));
+    expect(info).toEqual({ tag: "BUTTON", haspopup: "dialog", expanded: "false" });
+    await DateButton(page).focus();
+    await page.keyboard.type("2026-06-01");
+    await expect(Calendar(page)).toHaveCount(0);
+    await expect(DateButton(page)).toHaveText("15 May 2026");
+    await expect(Unsaved(page)).toHaveCount(0);
+    expect(await storedDate(base, "moving-to-vercel")).toBe("2026-05-15");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-11: a stored bad date shows Choose a date, is refused on save and is replaced by a chosen day", async ({ browser }) => {
+  dbReset();
+  const base = baseUrlOf();
+  await seedPostOn(base, "odd-date", "Odd date post", "2026-05-15");
+  const db = readDbFile();
+  const posts = (db.blog_posts as Array<{ slug: string; data: Record<string, unknown> }>).map((p) =>
+    p.slug === "odd-date" ? { ...p, data: { ...p.data, date: "2026-02-30" } } : p,
+  );
+  writeDbFile({ blog_posts: posts });
+  const { context, page } = await ownerPageAt(browser, { width: 1280, height: 800, timezoneId: "UTC", now: "2026-11-30T10:00:00Z" });
+  try {
+    await Go(page, "Posts");
+    await expect(Row(page, "Odd date post")).toContainText("No date");
+    await Edit(Row(page, "Odd date post")).click();
+    await expect(DateButton(page)).toHaveText("Choose a date", SHORT);
+    await DateButton(page).click();
+    await expect(MonthTitle(page)).toHaveText("Nov 2026");
+    await expect(Calendar(page).locator('button[aria-pressed="true"]')).toHaveCount(0);
+    await expect(Day(page, "30 Nov 2026")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await Button(page, "Save").click();
+    await expect(page.getByRole("alert").filter({ hasText: "Enter a date as YYYY-MM-DD that is a real day" })).toBeVisible();
+    await expect(DateButton(page)).toHaveAttribute("aria-invalid", "true");
+    const describedBy = await DateButton(page).getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    await expect(page.locator("[id='" + describedBy + "']")).toHaveText("Enter a date as YYYY-MM-DD that is a real day");
+    await expect(page.getByRole("heading", { name: "Edit entry" })).toBeVisible();
+    expect(await storedDate(base, "odd-date")).toBe("2026-02-30");
+    await DateButton(page).click();
+    await Day(page, "30 Nov 2026").click();
+    await expect(DateButton(page)).toHaveText("30 Nov 2026");
+    await expect.poll(() => storedDate(base, "odd-date"), { timeout: 20000 }).toBe("2026-11-30");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-12: the day keys move by day, week, month and year, clamping the day", async ({ browser }) => {
+  dbReset();
+  const base = baseUrlOf();
+  await seedMoving(base);
+  const { context, page } = await ownerPage(browser);
+  try {
+    await OpenMoving(page);
+    await DateButton(page).focus();
+    await page.keyboard.press("Space");
+    await expect(Day(page, "15 May 2026")).toBeFocused();
+    const check = async (key: string, day: string, title: string) => {
+      await page.keyboard.press(key);
+      await expect(Day(page, day), key).toBeFocused();
+      await expect(MonthTitle(page), key).toHaveText(title);
+    };
+    await check("End", "17 May 2026", "May 2026");
+    await check("Home", "11 May 2026", "May 2026");
+    await check("PageDown", "11 Jun 2026", "Jun 2026");
+    await check("PageUp", "11 May 2026", "May 2026");
+    await check("Shift+PageUp", "11 May 2025", "May 2025");
+    await check("Shift+PageDown", "11 May 2026", "May 2026");
+    for (let i = 0; i < 20; i++) await page.keyboard.press("ArrowRight");
+    await expect(Day(page, "31 May 2026")).toBeFocused();
+    await expect(MonthTitle(page)).toHaveText("May 2026");
+    await check("ArrowRight", "1 Jun 2026", "Jun 2026");
+    await check("ArrowLeft", "31 May 2026", "May 2026");
+    await check("PageDown", "30 Jun 2026", "Jun 2026");
+    await page.keyboard.press("Enter");
+    await expect(Calendar(page)).toHaveCount(0);
+    await expect(DateButton(page)).toHaveText("30 Jun 2026");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-13: choosing the stored day changes nothing", async ({ browser }) => {
+  dbReset();
+  const base = baseUrlOf();
+  await seedMoving(base);
+  const { context, page } = await ownerPage(browser);
+  try {
+    await OpenMoving(page);
+    await DateButton(page).click();
+    await Day(page, "15 May 2026").click();
+    await expect(Calendar(page)).toHaveCount(0);
+    await expect(DateButton(page)).toHaveText("15 May 2026");
+    await expect(Unsaved(page)).toHaveCount(0);
+    await expect(Saved(page)).toBeVisible();
+    expect(await storedDate(base, "moving-to-vercel")).toBe("2026-05-15");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-14: on a desktop the calendar is a popover that keeps the focus and closes on an outside press", async ({ browser }) => {
+  dbReset();
+  const base = baseUrlOf();
+  await seedMoving(base);
+  const { context, page } = await ownerPage(browser, 1280, 800);
+  try {
+    await OpenMoving(page);
+    const trigger = await DateButton(page).boundingBox();
+    expect(trigger).not.toBeNull();
+    await DateButton(page).click();
+    await expect(Calendar(page)).toBeVisible();
+    const box = await Calendar(page).boundingBox();
+    expect(box).not.toBeNull();
+    if (!box || !trigger) return;
+    expect(box.width).toBeLessThanOrEqual(360);
+    expect(box.width).toBeGreaterThanOrEqual(250);
+    expect(box.y).toBeGreaterThanOrEqual(trigger.y + trigger.height - 1);
+    await expect(page.locator("[data-picker-scrim]")).toBeHidden();
+    const inside = () => page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null);
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press("Tab");
+      expect(await inside(), "Tab " + (i + 1)).toBe(true);
+    }
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press("Shift+Tab");
+      expect(await inside(), "Shift+Tab " + (i + 1)).toBe(true);
+    }
+    await page.getByRole("heading", { name: "Edit entry" }).click();
+    await expect(Calendar(page)).toHaveCount(0);
+    await expect(DateButton(page)).toHaveText("15 May 2026");
+    await expect(Unsaved(page)).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-15: the calendar follows the light and dark theme tokens", async ({ browser }) => {
+  dbReset();
+  const base = baseUrlOf();
+  await seedMoving(base);
+  const { context, page } = await ownerPage(browser);
+  try {
+    await OpenMoving(page);
+    const dialogBg: string[] = [];
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+      if ((await Calendar(page).count()) === 0) await DateButton(page).click();
+      await expect(Calendar(page)).toBeVisible();
+      const bg = await css(Calendar(page), "background-color");
+      const chosenBg = await css(Day(page, "15 May 2026"), "background-color");
+      const chosenColor = await css(Day(page, "15 May 2026"), "color");
+      const otherColor = await css(Day(page, "16 May 2026"), "color");
+      expect(bg, theme + " dialog").toBe(await probe(page, "backgroundColor", "--surface"));
+      expect(chosenBg, theme + " chosen background").toBe(await probe(page, "backgroundColor", "--foreground"));
+      expect(chosenColor, theme + " chosen color").toBe(await probe(page, "color", "--background"));
+      expect(otherColor, theme + " other day").toBe(await probe(page, "color", "--foreground"));
+      dialogBg.push(bg);
+      await page.keyboard.press("Escape");
+      await expect(Calendar(page)).toHaveCount(0);
+    }
+    expect(dialogBg[0]).not.toBe(dialogBg[1]);
+  } finally {
+    await context.close();
   }
 });

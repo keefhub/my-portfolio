@@ -9,7 +9,7 @@ import {
   blogPostFromData,
   blogPostToData,
   checkBlogPost,
-  emptyBlogPost,
+  newBlogPost,
   sortBlogPosts,
   type BlogPostContent,
   type BlogStatus,
@@ -23,6 +23,7 @@ import {
 } from "@/lib/admin/listClient";
 import { listImages } from "@/lib/admin/imagesClient";
 import PostPreview from "./PostPreview";
+import DatePicker from "./DatePicker";
 import type { ListScreenHooks } from "@/lib/admin/search";
 import ListEditor, { StatusBadge, type ListFieldsProps } from "./ListEditor";
 import {
@@ -112,20 +113,15 @@ export default function BlogPostsEditor(props: ListScreenHooks): React.JSX.Eleme
           />
           <FieldError id="blog-excerpt-error" text={errors.excerpt} />
         </div>
-        <div style={labelStyle}>
-          <label htmlFor="blog-date">Date</label>
-          <input
-            id="blog-date"
-            type="text"
-            placeholder="YYYY-MM-DD"
-            style={inputStyle}
-            value={value.date}
-            disabled={disabled}
-            onChange={(e) => onChange({ ...value, date: e.target.value })}
-            {...fieldProps("blog-date-error", errors.date)}
-          />
-          <FieldError id="blog-date-error" text={errors.date} />
-        </div>
+        <DatePicker
+          id="blog-date"
+          label="Date"
+          value={value.date}
+          onChange={(date) => onChange({ ...value, date })}
+          disabled={disabled}
+          error={errors.date}
+          errorId="blog-date-error"
+        />
         <div style={labelStyle}>
           <label htmlFor="blog-slug">Slug</label>
           <input
@@ -269,7 +265,7 @@ export default function BlogPostsEditor(props: ListScreenHooks): React.JSX.Eleme
       heading="Blog posts"
       store={store}
       label={blogPostLabel}
-      emptyContent={emptyBlogPost}
+      emptyContent={() => newBlogPost()}
       check={checkBlogPost}
       renderFields={renderFields}
       emptyText={BLOG_MESSAGES.emptyList}

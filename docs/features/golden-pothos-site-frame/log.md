@@ -90,3 +90,18 @@ Tier: high (implementer-deviation)
 Review: risk reviewer PASS (review 1)
 Findings: None.
 =====================================================================
+=====================================================================
+Completion
+Completed: 2026-12-01
+
+Built: the golden-pothos palette in light and dark mode, Fraunces/Geist/Geist Mono actually applied, a storage-safe theme provider, an admin scope that keeps the panel's look, a rebuilt header/footer/404 with 44/48 px targets and a working ScrollSpy, the landing and blog components on the renamed tokens, the old aliases and gradient text retired, and the standing docs amended.
+Deviations from the spec: Step 2 removed the scale part of the phone menu and back-to-top animations (needed for the size minimums).
+[auto] decisions: 18 in spec.md, including Decisions 18 (the active-link check moved to Step 2 as E2E-25 with the ScrollSpy fix) and 19 (seed helper waits on the published About text) added by the one auto-revision.
+Feature review: PASS
+Findings: nit | note | logged | header.tsx:251 overlay bg-[var(--foreground)]/30 is a pale veil in dark mode; consider a scrim token in a later slice
+Findings: nit | note | logged | E2E-25 checks the active link colour but not its contrast on the header glass; covered at token level by E2E-03/04
+Findings: nit | note | logged | scale removed from menu/back-to-top animations (logged deviation), acceptable
+Final verification: npm run build ok; npx playwright test e2e/golden-pothos-site-frame.spec.ts 24 passed, 0 failed (of 24).
+Manual checks pending: None.
+Follow-ups: E2E-14 measured a phone menu row at 47.999996 px once (sub-pixel, during a full-file run in Step 5) and passed on the Completion run; a flake risk worth hardening (e.g. min-h-12 plus a tolerance or measuring after the animation settles). Pre-existing baseline-diff specs (retire-firebase E2E-47, hosting acceptance) already differ from their base commit and are not run by the gate (spec Open question 7).
+=====================================================================

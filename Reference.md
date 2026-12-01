@@ -47,7 +47,7 @@ page.tsx            ← multi-section scroll, anchor-linked (not routed)
 ├── Hero            ← left-aligned text column and a tilted polaroid photo; reads the published profile
 ├── AboutMe         ← bio text only from the published profile
 ├── ExperienceTimeline ← left rail with in-place "Show details", showing the published Experience entries
-├── TechStack       ← category grid of tool icons
+├── TechStack       ← category cards with a chip for each tool (icon and name), always visible
 ├── Projects        ← cards that grow with their content, showing the published projects
 ├── Certifications  ← published certifications as link badges; hidden when there are none
 └── Footer          ← published profile's links + back-to-top FAB
@@ -113,11 +113,11 @@ RootLayout
     │   ├── Entries with detail points have a native button, "Show details" / "Hide details"
     │   └── The button opens the detail points in place, each entry independently, closed on every load
     ├── TechStack
-    │   └── Category cards from the published tech stack (hidden when empty)
+    │   └── Category cards with a chip for each tool (icon and name), always visible; one column on a phone, two from 640 px (hidden when empty)
     ├── Projects
     │   └── Grid of cards that grow with their content (1→2→3 cols), each with its title, short description, description lines, tags and links
     ├── Certifications
-    │   └── 3-column badge grid (glass effect, hover scale, link to credential)
+    │   └── Badge grid (2 columns on a phone, 3 from 640 px, 4 from 1024 px); each card with a link is the link and shows "View Credential" always visible; hover lift and scale only on devices that can hover
     └── Footer
         ├── Brand + copyright
         ├── Social links
@@ -183,8 +183,7 @@ Styled with inline `var(--token)` values only; the panel code imports `src/lib/a
 | Click nav link                | Scroll spy updates active pill                      | Spring animation on pill   |
 | Click theme toggle            | `localStorage.setItem("theme")` + `data-theme` attr | 180° rotate icon           |
 | Hover project card (hover devices only) | Card lifts | 300ms transition |
-| Hover tech icon               | Icon lifts + scales up                              | 250ms transition           |
-| Hover cert badge              | Badge scales up, "View Credential" fades in         | 300ms transition           |
+| Hover certification link (hover devices only) | Card lifts and badge scales up; "View Credential" is always visible | 300ms transition |
 | Scroll past 400px             | Back-to-top FAB appears                             | AnimatePresence Fade+Scale |
 | Resize < 768px                | Desktop nav → hamburger menu                        | 250ms slide-down drawer    |
 

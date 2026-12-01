@@ -727,3 +727,33 @@ test("E2E-15: one section on its own shows alone, and the menu follows the certi
   expect(await pageB.locator("body").innerText()).not.toMatch(empty);
   await ctxB.close();
 });
+
+test("E2E-16: both component files hold no raw colour, no clipping and no entrance code", async () => {
+  const certs = readText("src/app/components/certifications.tsx");
+  const tech = readText("src/app/components/techstack.tsx");
+  const colour = /#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|\b(text|bg|border)-(white|black)\b|\bdark:/;
+  const banned = [
+    "https://", "http://", "/icons/", "/certs/", "glass", "opacity-0", "outline-none", "h-72", "max-h-",
+    "overflow-", "truncate", "line-clamp", "dangerouslySetInnerHTML", "@/lib/server", "@/lib/admin", "fetch(", "process.env",
+  ];
+  for (const [name, text] of [["certifications.tsx", certs], ["techstack.tsx", tech]] as const) {
+    expect(text, `${name} raw colour`).not.toMatch(colour);
+    for (const s of banned) expect(text.includes(s), `${name} contains ${s}`).toBe(false);
+  }
+  expect(certs).toContain("View Credential");
+  const firstLine = tech.split("\n").find((l) => l.trim() !== "") ?? "";
+  expect(firstLine).not.toMatch(/["']use client["']/);
+  for (const s of ["framer-motion", "useState", "onClick", "whileInView", "whileHover", "initial=", 'role="button"', "aria-expanded"]) {
+    expect(tech.includes(s), `techstack.tsx contains ${s}`).toBe(false);
+  }
+});
+
+test("E2E-17: Reference.md describes the readable certifications and tech stack", async () => {
+  const ref = readText("Reference.md");
+  expect(ref.toLowerCase()).toContain("category cards with a chip for each tool");
+  expect(ref).toContain('"View Credential" always visible');
+  for (const s of ["Hover tech icon", "3-column badge grid", "category grid of tool icons", "fades in"]) {
+    expect(ref.includes(s), `Reference.md contains ${s}`).toBe(false);
+  }
+  for (const s of ["Show details", "Fraunces", "publicProjects"]) expect(ref).toContain(s);
+});

@@ -68,3 +68,9 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Owner publishes posts to RSS and the sitemap | [owner-publishes-posts-to-feeds](owner-publishes-posts-to-feeds/story.md) |
 | Visitors keep seeing published content during a database outage | [site-survives-database-outage](site-survives-database-outage/story.md) |
 | Retire the repo copy of the content and amend the standing docs | [retire-repo-content](retire-repo-content/story.md) |
+| Golden-pothos palette, fonts and page frame | [golden-pothos-site-frame](golden-pothos-site-frame/story.md) |
+| Hero with tilted polaroid and About | [hero-polaroid-and-about](hero-polaroid-and-about/story.md) |
+| Experience as a timeline with a left rail | [experience-rail-timeline](experience-rail-timeline/story.md) |
+| Projects as cards that grow | [project-cards-that-grow](project-cards-that-grow/story.md) |
+| Certification links and tech stack readable on the phone | [certifications-and-tech-stack-readable](certifications-and-tech-stack-readable/story.md) |
+| Blog list with a featured post and readable posts | [blog-featured-and-readable-posts](blog-featured-and-readable-posts/story.md) |

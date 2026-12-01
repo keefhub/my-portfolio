@@ -319,6 +319,12 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 27 | [owner-publishes-posts-to-feeds](docs/features/owner-publishes-posts-to-feeds/story.md) | Needs published posts to read; small and separately demonstrable |
 | 28 | [site-survives-database-outage](docs/features/site-survives-database-outage/story.md) | Needs every public page to read the database first; hardens and proves the kept copy across all of them |
 | 29 | [retire-repo-content](docs/features/retire-repo-content/story.md) | Last, because every other slice removes only what it replaces; this one checks that nothing is left and amends the remaining docs |
+| 30 | [golden-pothos-site-frame](docs/features/golden-pothos-site-frame/story.md) | First: carries the tokens, rename, fonts, admin-scoped tokens and doc amendments that every later slice builds on |
+| 31 | [hero-polaroid-and-about](docs/features/hero-polaroid-and-about/story.md) | Top of the page, the most visible change; needs only the new tokens |
+| 32 | [experience-rail-timeline](docs/features/experience-rail-timeline/story.md) | Replaces the first fixed-size flip cards; needs only the new tokens |
+| 33 | [project-cards-that-grow](docs/features/project-cards-that-grow/story.md) | Same hazard as Experience, separate section |
+| 34 | [certifications-and-tech-stack-readable](docs/features/certifications-and-tech-stack-readable/story.md) | Last landing sections; small |
+| 35 | [blog-featured-and-readable-posts](docs/features/blog-featured-and-readable-posts/story.md) | Separate route family; also checks the admin preview still renders posts |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

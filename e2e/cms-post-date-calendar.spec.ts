@@ -242,6 +242,17 @@ const Edit = (row: Locator): Locator => row.getByRole("button", { name: "Edit", 
 const Title = (page: Page): Locator => page.getByRole("textbox", { name: "Title", exact: true });
 const Button = (page: Page, name: string): Locator => page.getByRole("button", { name, exact: true });
 
+// Shows the Markdown view of the post form and waits for the textbox "Body".
+async function showMarkdownBody(page: Page): Promise<void> {
+  const surface = page.getByRole("textbox", { name: "Post text", exact: true });
+  const bodyBox = page.getByRole("textbox", { name: "Body", exact: true });
+  await expect(surface.or(bodyBox)).toBeVisible();
+  if (await surface.isVisible()) {
+    await page.getByRole("button", { name: "Markdown", exact: true }).click();
+  }
+  await expect(bodyBox).toBeVisible();
+}
+
 async function Go(page: Page, name: string): Promise<void> {
   const width = page.viewportSize()?.width ?? 1280;
   if (width >= 1000) {
@@ -375,6 +386,7 @@ test("E2E-05: a new post starts on today in UTC and saves it", async ({ browser 
     await page.getByRole("textbox", { name: "Title", exact: true }).fill("Fresh post");
     await page.getByRole("textbox", { name: "Excerpt", exact: true }).fill("Just written");
     await page.getByRole("textbox", { name: "Slug", exact: true }).fill("fresh-post");
+    await showMarkdownBody(page);
     await page.getByRole("textbox", { name: "Body", exact: true }).fill("Hello");
     await Button(page, "Save").click();
     await expect(EntrySaved(page)).toBeVisible();
@@ -437,6 +449,7 @@ test("E2E-07: today is the UTC day whatever the browser zone", async ({ browser 
     await page.getByRole("textbox", { name: "Title", exact: true }).fill("Zone post");
     await page.getByRole("textbox", { name: "Excerpt", exact: true }).fill("Zone");
     await page.getByRole("textbox", { name: "Slug", exact: true }).fill("zone-post");
+    await showMarkdownBody(page);
     await page.getByRole("textbox", { name: "Body", exact: true }).fill("Zone body");
     await Button(page, "Save").click();
     await expect(EntrySaved(page)).toBeVisible();

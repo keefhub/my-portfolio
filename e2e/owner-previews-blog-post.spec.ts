@@ -114,6 +114,17 @@ type Scope = Pick<Page, "getByRole">;
 const button = (scope: Scope, name: string): Locator => scope.getByRole("button", { name, exact: true });
 const field = (page: Page, name: string): Locator => page.getByRole("textbox", { name, exact: true });
 
+// Shows the Markdown view of the post form and waits for the textbox "Body".
+async function showMarkdownBody(page: Page): Promise<void> {
+  const surface = page.getByRole("textbox", { name: "Post text", exact: true });
+  const bodyBox = page.getByRole("textbox", { name: "Body", exact: true });
+  await expect(surface.or(bodyBox)).toBeVisible();
+  if (await surface.isVisible()) {
+    await page.getByRole("button", { name: "Markdown", exact: true }).click();
+  }
+  await expect(bodyBox).toBeVisible();
+}
+
 // Chooses a day through the calendar: steps to its month, then presses the day.
 async function chooseDay(page: Page, iso: string): Promise<void> {
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -246,6 +257,7 @@ test("E2E-01: the preview shows the body as the blog would, and nothing else", a
     "```",
     "",
   ].join("\n");
+  await showMarkdownBody(page);
   await field(page, "Body").fill(body);
   await button(page, "Preview").click();
 
@@ -292,6 +304,7 @@ test("E2E-02: the preview has the blog's markup details and its code colours", a
     "```",
     "",
   ].join("\n");
+  await showMarkdownBody(page);
   await field(page, "Body").fill(body);
   await button(page, "Preview").click();
 
@@ -344,6 +357,7 @@ test("E2E-03: the preview's markup equals the public article's for both reposito
     const text = bodies[slug];
     await openBlog(page);
     await button(page, "New post").click();
+    await showMarkdownBody(page);
     await field(page, "Body").fill(text);
     await button(page, "Preview").click();
 
@@ -388,6 +402,7 @@ test("E2E-04: Preview and Back to form keep every field, and Cancel after previe
   await field(page, "Tags").fill("nextjs, vercel");
   await field(page, "Cover image path").fill("/images/blog/static.png");
   await field(page, "Cover alt text").fill("A diagram of the build");
+  await showMarkdownBody(page);
   await field(page, "Body").fill(typedBody);
   await featuredBox(page).check();
   await statusSelect(page).selectOption({ label: "Published" });
@@ -444,6 +459,7 @@ test("E2E-05: the preview shows the body only and sends no request, even with a 
   await button(page, "New post").click();
   await field(page, "Title").fill("Cover check");
   await field(page, "Cover alt text").fill("A diagram of the build");
+  await showMarkdownBody(page);
   await field(page, "Body").fill("Only the body shows");
   await imageSelect(page).selectOption({ label: "diagram.png" });
   await expect(statusSelect(page)).toHaveValue("Draft");
@@ -483,6 +499,7 @@ test("E2E-06: a signed-out session does not stop the preview, and the later save
   await field(page, "Excerpt").fill("Short");
   await chooseDay(page, "2026-05-15");
   await field(page, "Slug").fill("session-test");
+  await showMarkdownBody(page);
   await field(page, "Body").fill("Still here");
   await button(page, "Preview").click();
   await expect(previewOf(page).locator("p").filter({ hasText: "Still here" })).toBeVisible();
@@ -524,6 +541,7 @@ test("E2E-07: an existing post previews only while the form is open, and Cancel 
   await expect(page.getByRole("heading", { name: "Edit entry", level: 3 })).toBeVisible();
   await expect(button(page, "Preview")).toBeVisible();
 
+  await showMarkdownBody(page);
   await field(page, "Body").fill("Second draft");
   await button(page, "Preview").click();
 
@@ -542,6 +560,7 @@ test("E2E-07: an existing post previews only while the form is open, and Cancel 
   await page.reload();
   await openBlog(page);
   await button(postItems(page).filter({ hasText: "Why I moved to static export" }), "Edit").click();
+  await showMarkdownBody(page);
   await expect(field(page, "Body")).toHaveValue("First draft");
   await context.close();
 });
@@ -557,6 +576,7 @@ test("E2E-08: an empty or blank body shows a calm notice and no refusal, and the
   await openBlog(page);
   await button(page, "New post").click();
 
+  await showMarkdownBody(page);
   for (const typed of ["", "   \n\n\t  \n"]) {
     await field(page, "Body").fill(typed);
     await button(page, "Preview").click();
@@ -618,6 +638,7 @@ test("E2E-09: on a phone the buttons are reachable and wide content scrolls insi
     "```",
     "",
   ].join("\n");
+  await showMarkdownBody(page);
   await field(page, "Body").fill(body);
   await button(page, "Preview").click();
   await expect(previewOf(page).locator("table")).toBeVisible();
@@ -690,6 +711,7 @@ test("E2E-10: the preview text follows the theme tokens in light and dark", asyn
   const { context, page } = await ownerPage(browser, baseURL as string);
   await openBlog(page);
   await button(page, "New post").click();
+  await showMarkdownBody(page);
   await field(page, "Body").fill("A plain paragraph");
   await button(page, "Preview").click();
   const paragraph = previewOf(page).locator("p").filter({ hasText: /^A plain paragraph$/ });
@@ -763,6 +785,7 @@ test("E2E-12: reloading while previewing returns to the panel and loses the unsa
   await openBlog(page);
   await button(page, "New post").click();
   await field(page, "Title").fill("Unsaved title");
+  await showMarkdownBody(page);
   await field(page, "Body").fill("Unsaved body");
   await button(page, "Preview").click();
   await expect(previewOf(page)).toBeVisible();
@@ -792,6 +815,7 @@ test("E2E-13: a double activation previews once, and the keyboard works without 
   const { context, page } = await ownerPage(browser, baseURL as string);
   await openBlog(page);
   await button(page, "New post").click();
+  await showMarkdownBody(page);
   await field(page, "Body").fill("Keyboard check");
 
   // Part 1
@@ -834,6 +858,7 @@ test("E2E-14: a long body is shown whole and comes back unchanged", async ({ bro
   await openBlog(page);
   await button(page, "New post").click();
   const long = Array.from({ length: 200 }, (_, i) => "Paragraph " + String(i + 1).padStart(3, "0")).join("\n\n");
+  await showMarkdownBody(page);
   await field(page, "Body").fill(long);
   await button(page, "Preview").click();
 

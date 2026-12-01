@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
@@ -969,6 +970,35 @@ test("E2E-20: the surface and its styles use theme tokens only, in light and dar
     }
   }
   expect(backgrounds[0]).not.toBe(backgrounds[1]);
+});
+
+test("E2E-21: the ten earlier spec files keep their tests, gain only the allowed edits and hold no silencing marker", async () => {
+  const files = [
+    "owner-manages-blog-posts", "owner-previews-blog-post", "cms-post-date-calendar", "hosting-and-backend-migration-acceptance",
+    "owner-manages-experience", "owner-manages-projects", "owner-manages-certifications", "owner-manages-tech-stack",
+    "public-site-reads-database-acceptance", "retire-repo-content",
+  ].map((name) => `e2e/${name}.spec.ts`);
+  const hashes = ["92ca80e4c9857ec8", "1e70bfb71d370ab5", "349fe185a3f330e6", "3993e7c0f7f43145", "7eaf9b4f6506b776", "777c01517b125245", "3602d1a8e561aa6a", "9ccfbd6beaaf2c38", "3de9dcb2ff8d9572", "9424f2b40aaca56e"];
+  const testCounts = [34, 17, 19, 33, 29, 30, 34, 34, 20, 18];
+  const expectFloors = [415, 187, 208, 422, 346, 368, 444, 555, 117, 80];
+  const names = ["@milkdown/core", "@milkdown/plugin-history", "@milkdown/preset-commonmark", "@milkdown/prose", "@milkdown/utils"];
+  const exactListFiles = new Set(files.slice(0, 1).concat(files.slice(4, 8)));
+  const baselineFiles = new Set(files.slice(8));
+  const markers = new RegExp("\\b(?:test|it|describe)(?:\\.\\w+)*\\.(?:" + ["sk", "ip"].join("") + "|" + ["fix", "me"].join("") + "|" + ["on", "ly"].join("") + ")\\b");
+  files.forEach((file, index) => {
+    const text = fs.readFileSync(path.join(ROOT, file), "utf8");
+    const titles = (text.match(/^test\("[^"]*"/gm) ?? []).join("\n") + "\n";
+    expect(createHash("sha256").update(titles).digest("hex").slice(0, 16), `${file} titles`).toBe(hashes[index]);
+    expect((text.match(/^\s*test\(/gm) ?? []).length, `${file} test( lines`).toBe(testCounts[index]);
+    expect(text.split("expect(").length - 1, `${file} expect( count`).toBeGreaterThanOrEqual(expectFloors[index]);
+    if (index < 4) expect(text, `${file} Markdown button`).toMatch(/getByRole\("button", \{ name: "Markdown", exact: true \}\)/);
+    if (exactListFiles.has(file)) for (const name of names) expect(text, `${file} ${name}`).toContain(`"${name}"`);
+    if (baselineFiles.has(file)) {
+      expect(text, `${file} lock keys`).toContain("MILKDOWN_LOCK_KEYS");
+      expect(text, `${file} version`).toContain('"7.23.1"');
+    }
+    expect(markers.test(text), `${file} silencing marker`).toBe(false);
+  });
 });
 
 test("E2E-22: while a save is in flight the surface and toolbar are locked", async ({ browser }) => {

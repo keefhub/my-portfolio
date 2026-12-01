@@ -391,6 +391,17 @@ const coverGroup = (page: Page) => page.getByRole("group", { name: "Cover image"
 const editHeading = (page: Page): Locator => page.getByRole("heading", { name: "Edit entry", level: 3 });
 const addHeading = (page: Page): Locator => page.getByRole("heading", { name: "Add entry", level: 3 });
 const field = (page: Page, name: string): Locator => page.getByRole("textbox", { name, exact: true });
+
+// Shows the Markdown view of the post form and waits for the textbox "Body".
+async function showMarkdownBody(page: Page): Promise<void> {
+  const surface = page.getByRole("textbox", { name: "Post text", exact: true });
+  const bodyBox = page.getByRole("textbox", { name: "Body", exact: true });
+  await expect(surface.or(bodyBox)).toBeVisible();
+  if (await surface.isVisible()) {
+    await page.getByRole("button", { name: "Markdown", exact: true }).click();
+  }
+  await expect(bodyBox).toBeVisible();
+}
 const imageSelect = (page: Page): Locator => page.getByRole("combobox", { name: "Uploaded image", exact: true });
 const statusSelect = (page: Page): Locator => page.getByRole("combobox", { name: "Status", exact: true });
 const featuredBox = (page: Page): Locator => page.getByRole("checkbox", { name: "Featured", exact: true });
@@ -453,7 +464,10 @@ async function fillPost(page: Page, v: PostFields): Promise<void> {
     const value = v[key];
     if (value === undefined) continue;
     if (key === "date") await chooseDay(page, value);
-    else await field(page, name).fill(value);
+    else {
+      if (key === "body") await showMarkdownBody(page);
+      await field(page, name).fill(value);
+    }
   }
 }
 
@@ -530,6 +544,11 @@ test("E2E-01: no dependency or setting name was added", async () => {
   };
 
   expect(Object.keys(pkg.dependencies ?? {}).sort()).toEqual([
+    "@milkdown/core",
+    "@milkdown/plugin-history",
+    "@milkdown/preset-commonmark",
+    "@milkdown/prose",
+    "@milkdown/utils",
     "framer-motion",
     "gray-matter",
     "lucide-react",
@@ -1370,6 +1389,7 @@ test("E2E-15: the owner adds a draft post with a typed cover path to an empty li
   await expect(field(page, "Cover image path")).toHaveValue("/images/blog/vercel.png");
   await expect.poll(() => selected(imageSelect(page))).toBe("None");
   await expect(field(page, "Cover alt text")).toHaveValue("A diagram of the hosting move");
+  await showMarkdownBody(page);
   await expect(field(page, "Body")).toHaveValue("# Moving\n\nWe moved the site to Vercel.");
   await expect(featuredBox(page)).not.toBeChecked();
   await expect.poll(() => selected(statusSelect(page))).toBe("Draft");
@@ -1536,6 +1556,7 @@ test("E2E-18: a bad title, excerpt, date, slug or body is refused next to the fi
     await openBlog(page);
     await button(itemsOf(page).first(), "Edit").click();
     await expect(editHeading(page), bad.label).toBeVisible();
+    await showMarkdownBody(page);
     await expect(DateButton(page), bad.label + " Date shown").toHaveText("Choose a date");
     await button(screen, "Save").click();
 
@@ -1596,6 +1617,7 @@ test("E2E-19: the owner edits a post, the slug stays fixed, and saving it as a d
   await expect(field(page, "Slug")).toHaveValue("moving-to-vercel");
   await expect(field(page, "Slug")).toHaveAttribute("readonly", "");
   await expect.poll(() => selected(statusSelect(page))).toBe("Draft");
+  await showMarkdownBody(page);
   await expect(field(page, "Body")).toHaveValue("Updated body");
 
   await expectAnswer(await apiGet(request, undefined, PUB), 200, { posts: [] }, "GET PUB after the draft save");
@@ -2108,6 +2130,7 @@ test("E2E-30: the Blog posts screen fits a phone, follows the theme tokens and w
     // (3) The form of the long post.
     await button(longItem, "Edit").click();
     await expect(editHeading(page)).toBeVisible();
+    await showMarkdownBody(page);
     await fits("form of the long post");
     for (const name of ["Title", "Slug", "Body"]) {
       const box = await field(page, name).boundingBox();

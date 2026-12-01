@@ -351,6 +351,47 @@ function addedOrChanged(base: Manifest, current: Manifest): string[] {
   return out;
 }
 
+// The five approved direct dependencies of cms-post-visual-editor, each allowed only at this version.
+const MILKDOWN_VERSION = "7.23.1";
+const MILKDOWN_NAMES = [
+  "@milkdown/core",
+  "@milkdown/plugin-history",
+  "@milkdown/preset-commonmark",
+  "@milkdown/prose",
+  "@milkdown/utils",
+];
+// The lock keys the install of those five adds (copied from e2e/cms-post-visual-editor.spec.ts).
+const MILKDOWN_LOCK_KEYS: string[] = [
+  "node_modules/@milkdown/core",
+  "node_modules/@milkdown/ctx",
+  "node_modules/@milkdown/exception",
+  "node_modules/@milkdown/plugin-history",
+  "node_modules/@milkdown/preset-commonmark",
+  "node_modules/@milkdown/prose",
+  "node_modules/@milkdown/transformer",
+  "node_modules/@milkdown/utils",
+  "node_modules/@milkdown/utils/node_modules/nanoid",
+  "node_modules/mdast-util-definitions",
+  "node_modules/orderedmap",
+  "node_modules/prosemirror-changeset",
+  "node_modules/prosemirror-commands",
+  "node_modules/prosemirror-dropcursor",
+  "node_modules/prosemirror-gapcursor",
+  "node_modules/prosemirror-history",
+  "node_modules/prosemirror-inputrules",
+  "node_modules/prosemirror-keymap",
+  "node_modules/prosemirror-model",
+  "node_modules/prosemirror-schema-list",
+  "node_modules/prosemirror-state",
+  "node_modules/prosemirror-tables",
+  "node_modules/prosemirror-transform",
+  "node_modules/prosemirror-view",
+  "node_modules/remark",
+  "node_modules/remark-inline-links",
+  "node_modules/rope-sequence",
+  "node_modules/w3c-keyname",
+];
+
 test("E2E-07: no dependency or lock package was added since the baseline", () => {
   expect(
     addedOrChanged(
@@ -366,14 +407,17 @@ test("E2E-07: no dependency or lock package was added since the baseline", () =>
   };
   const basePkg = show("package.json") as Manifest;
   const curPkg = JSON.parse(fs.readFileSync("package.json", "utf8")) as Manifest;
-  expect(addedOrChanged(basePkg, curPkg), "dependencies added or changed").toEqual([]);
+  const approved = (group: "dependencies" | "devDependencies", name: string): boolean =>
+    group === "dependencies" && MILKDOWN_NAMES.includes(name) && curPkg[group]?.[name] === MILKDOWN_VERSION && !(name in (basePkg[group] ?? {}));
+  const changedNames = addedOrChanged(basePkg, curPkg).filter((n) => !approved("dependencies", n));
+  expect(changedNames, "dependencies added or changed").toEqual([]);
 
   const baseLock = show("package-lock.json") as { packages?: Record<string, unknown> };
   const curLock = JSON.parse(fs.readFileSync("package-lock.json", "utf8")) as {
     packages?: Record<string, unknown>;
   };
   const baseKeys = new Set(Object.keys(baseLock.packages ?? {}));
-  const added = Object.keys(curLock.packages ?? {}).filter((k) => !baseKeys.has(k));
+  const added = Object.keys(curLock.packages ?? {}).filter((k) => !baseKeys.has(k) && !MILKDOWN_LOCK_KEYS.includes(k));
   expect(added, "lock packages added").toEqual([]);
 });
 

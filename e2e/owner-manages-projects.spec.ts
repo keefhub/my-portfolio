@@ -219,6 +219,11 @@ test("E2E-01: no dependency or setting name was added", async () => {
   };
 
   expect(Object.keys(pkg.dependencies ?? {}).sort()).toEqual([
+    "@milkdown/core",
+    "@milkdown/plugin-history",
+    "@milkdown/preset-commonmark",
+    "@milkdown/prose",
+    "@milkdown/utils",
     "framer-motion",
     "gray-matter",
     "lucide-react",

@@ -749,6 +749,17 @@ type Flow = {
 
 const byLabel = (page: Page, label: string) => page.getByLabel(label, { exact: true });
 
+// Shows the Markdown view of the post form and waits for the textbox "Body".
+async function showMarkdownBody(page: Page): Promise<void> {
+  const surface = page.getByRole("textbox", { name: "Post text", exact: true });
+  const bodyBox = page.getByRole("textbox", { name: "Body", exact: true });
+  await expect(surface.or(bodyBox)).toBeVisible();
+  if (await surface.isVisible()) {
+    await page.getByRole("button", { name: "Markdown", exact: true }).click();
+  }
+  await expect(bodyBox).toBeVisible();
+}
+
 // Chooses a day through the calendar: steps to its month, then presses the day.
 async function chooseDay(page: Page, iso: string): Promise<void> {
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -884,6 +895,7 @@ const FLOWS: Record<string, Flow> = {
       await chooseDay(page, "2026-05-15");
       await byLabel(page, "Slug").fill("moving-to-vercel");
       await byLabel(page, "Tags").fill("nextjs, vercel");
+      await showMarkdownBody(page);
       await byLabel(page, "Body").fill("# Heading\n\nThe body of the post.");
     },
     created: "Notes on moving to Vercel",
@@ -892,6 +904,7 @@ const FLOWS: Record<string, Flow> = {
       await expect(page.getByRole("button", { name: /^Date\b/ })).toHaveText("15 May 2026");
       await expect(byLabel(page, "Slug")).toHaveValue("moving-to-vercel");
       await expect(byLabel(page, "Tags")).toHaveValue("nextjs, vercel");
+      await showMarkdownBody(page);
       await expect(byLabel(page, "Body")).toHaveValue("# Heading\n\nThe body of the post.");
       await expect(byLabel(page, "Status")).toHaveValue("Draft");
     },
@@ -1042,6 +1055,7 @@ test("E2E-ACC-12: a post saved as a draft is readable by the owner and refused t
   await byLabel(page, "Excerpt").fill("Not ready yet");
   await chooseDay(page, "2026-06-01");
   await byLabel(page, "Slug").fill("a-careful-draft");
+  await showMarkdownBody(page);
   await byLabel(page, "Body").fill("Body " + MARK);
   await expect(byLabel(page, "Status")).toHaveValue("Draft");
   await saveButton(screen).click();
@@ -1192,6 +1206,7 @@ test("E2E-ACC-13: the owner uploads a PNG, JPEG, WebP and SVG of at most 5 MB, p
   await byLabel(page, "Excerpt").fill("Has a cover");
   await chooseDay(page, "2026-06-01");
   await byLabel(page, "Slug").fill("with-a-cover");
+  await showMarkdownBody(page);
   await byLabel(page, "Body").fill("Body text");
   await byLabel(page, "Uploaded image").selectOption({ label: "headshot.png" });
   await saveButton(blog).click();

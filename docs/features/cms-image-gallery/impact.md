@@ -40,10 +40,12 @@ Unbuilt dependencies: none. Built and relied on: `cms-panel-shell` (menu, counts
 | `src/app/components/admin/AdminPanel.tsx` | change | `git ls-files` | Rendered by `src/app/bright-warm-greenhouse/page.tsx`; `e2e/cms-editor-save-state.spec.ts` reads it as text | in-memory image count | none | Reads the count once, receives it from `ImageLibrary` after each load |
 | `src/app/components/admin/Overview.tsx` | read-only | opened | Receives `CountsState`; `anyUnavailable` and `entriesLabel` unchanged, so the Images card still shows no "Entries" line | none | none | Confirms the Overview text of `T_OWNER` stays |
 | `e2e/cms-image-gallery.spec.ts` | add | path free | none | stand-in files (rule 34) | none | The feature's own spec |
-| `e2e/owner-uploads-images.spec.ts` | change | `git ls-files` | The Images screen texts and controls (helpers `uploadButton`, `clickUpload`, `upload`; tests 19, 24, 27, 29) | stand-in files | none | Updated within Decision 1 |
-| `e2e/hosting-and-backend-migration-acceptance.spec.ts` | change | `git ls-files` | Images upload steps (three `Upload` clicks, one `Upload` count) and `T_OWNER` | stand-in files | none | Updated within Decision 1 |
-| `e2e/owner-google-sign-in.spec.ts` | change | `git ls-files` | `T_OWNER` | none | none | Menu text gains "Images 0" |
-| `e2e/cms-panel-shell.spec.ts` | change | `git ls-files` | `seededRows` | none | none | The Images row gains its count |
+| `e2e/owner-uploads-images.spec.ts` | change | `git ls-files` | The Images screen texts and controls (helpers `uploadButton`, `clickUpload`, `upload`; tests 19, 24, 27, 29) | stand-in files | none | Updated within Decision 1, in Step 2 (the step that retires the button) |
+| `e2e/hosting-and-backend-migration-acceptance.spec.ts` | change | `git ls-files` | Images upload steps (three `Upload` clicks, one `Upload` count: Step 2) and `T_OWNER` (Step 3) | stand-in files | none | Updated within Decision 1, in the Step that breaks each part |
+| `e2e/owner-google-sign-in.spec.ts` | change | `git ls-files` | `T_OWNER` | none | none | Menu text gains "Images 0" (Step 3) |
+| `e2e/cms-panel-shell.spec.ts` | change | `git ls-files` | `seededRows` (used at :127, :150, :157, :180, :513, :635) | none | none | The Images row gains its count (Step 3) |
+| `e2e/owner-manages-certifications.spec.ts` | change | `git ls-files` | Helper `openLoaded` (:1205): one `waitForResponse` on `/api/admin/images/` replaced by a wait for the editor's own image picker | stand-in files | low — one line replaced, no assertion removed | The panel's mount-time count read is a second response from that address (Step 3) |
+| `e2e/owner-manages-tech-stack.spec.ts` | change | `git ls-files` | Helper `openLoaded` (:1383): same edit | stand-in files | low — as above | Same reason (Step 3) |
 | `Reference.md` | change | `git ls-files` | Read by `e2e/owner-publishes-*.spec.ts` and others as text guards (prose must avoid their `mustLack` strings) | none | none | Documents the gallery |
 | `CLAUDE.md` | change | `git ls-files` | Read by `e2e/owner-uploads-images.spec.ts` (needles) | none | none | One clause in the `/api/admin/images/` row |
 | `src/app/api/admin/images/upload/route.ts`, `src/lib/server/imageStore.ts`, `imageSql.ts`, `storage.ts`, `storageStandin.ts`, `database.ts`, `standin.ts` | don't-touch | opened | — | — | — | Upload, limits and storage stay as tested |
@@ -67,7 +69,7 @@ Skipped entries: `imageGallery.module.css` (pure add, nothing reads it but its c
 
 **Risks**
 
-1. Two earlier specs wait for the first response from `/api/admin/images/` before they look at their own editor (`e2e/owner-manages-certifications.spec.ts:1205`, `e2e/owner-manages-tech-stack.spec.ts:1383`). The panel's count read is one more such response at page load, so the wait can end on it. Likelihood medium, cost low: the next line of each helper waits for the editor's own list to show (`expect(itemsOf(page).first()).toBeVisible()`, retried up to the expect timeout). Carried: Step 3 Verify re-runs both specs; Decision 7 keeps the count read to one per page load. No edit to those two specs is planned.
+1. Two earlier specs wait for the first response from `/api/admin/images/` before they look at their own editor (`e2e/owner-manages-certifications.spec.ts:1205`, `e2e/owner-manages-tech-stack.spec.ts:1383`). The panel's count read is one more such response (it also matches `?usage=1`), so the wait could end on it. Likelihood medium, cost low. Decided [auto] (orchestrator ruling): Decision 13 (e) replaces that wait in both helpers by a wait for the editor's own image picker (`Uploaded image` / `Item 1 uploaded image`) to be enabled, with no assertion removed and no title changed; Step 3 carries the edit and re-runs both specs (68 passed). Residual: the picker is enabled before its options arrive; every test that reads the options already polls them.
 2. Counts and usage add reads to every panel open. One owner, a few visits a month (OVERVIEW scale): accepted. Carried: Decision 7.
 3. A hidden test that seeds an image address into a field the match does not scan. Carried: Decision 4 scans the whole saved record (profile: the `photo` field).
 4. The SVG size read uses a cross-origin `fetch` of the public image address. The public bucket answers with `access-control-allow-origin`; if a response ever lacks it the dash shows instead of a size. Carried: Decision 6 (the dash is the failure value); `unproven` against the real storage, so no Step depends on it and the real check is the owner's SIT look (not an e2e row, because the stand-in replies are written by the tests).
@@ -84,4 +86,4 @@ Skipped entries: `imageGallery.module.css` (pure add, nothing reads it but its c
 **Before merge**
 
 - E2E-02 (the read is read-only and exact), E2E-03 (refusals), E2E-08 (the SVG boundary), E2E-14 and E2E-15 (the count), E2E-18 (guards, earlier titles and counts), E2E-19 (public pages unchanged).
-- The four earlier spec files that this feature edits, run whole with `--workers=1 --retries=1`, and the specs that read the Images screen or the menu text.
+- The six earlier spec files that this feature edits, run whole with `--workers=1 --retries=1`, and the specs that read the Images screen or the menu text.

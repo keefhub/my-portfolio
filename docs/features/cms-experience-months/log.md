@@ -33,3 +33,21 @@ Tier: high (large diff, 302 non-test lines)
 Review: PASS (pipeline-risk-reviewer)
 Expected: owner-manages-experience and hosting-and-backend-migration-acceptance fail on Year/Duration until Step 3
 =====================================================================
+=====================================================================
+Task 3 — Update the two earlier specs that type or read Year and Duration
+Completed: 2026-12-01      Commit: c68181c
+
+Summary: owner-manages-experience (29/340 → 29/346) and hosting-and-backend-migration-acceptance (33/420 → 33/421) choose months via a copied chooseMonth helper; the refusal test (no. 18) runs the five literal cases Start month, Title, Company, End month, Description. Tests no. 2, 5 and 9 unedited. Eleven files that open the Experience editor: 306 passed, 0 failed (ACC-16 excluded); typecheck, lint clean.
+Decisions: test no. 18 keeps expect(dbExperience(), name); "other fields kept" skips the blanked key; the two month-line expects use if/else (+3 expect( lines, so 346 vs the stated ≥345).
+Deviations: None.
+Files changed: e2e/owner-manages-experience.spec.ts, e2e/hosting-and-backend-migration-acceptance.spec.ts (modified)
+E2E tests written: None new.      Passed before the change: n/a
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS
+Tier: low
+Review: none (low tier)
+Findings: audit | note | logged | owner-manages-experience refusal test: blank-Year and blank-Duration cases became Start month and End month cases; the lost browser checks (blank Year/Duration shown with nothing sent, typed text trimmed through the form, "other fields kept" on those values) stay proven by unedited tests no. 2, 5, 9 and route tests — owner to audit (spec Decision 5)
+=====================================================================

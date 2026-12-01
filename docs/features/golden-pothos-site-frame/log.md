@@ -72,3 +72,21 @@ Tier: high (test-passed-before-change)
 Review: risk reviewer PASS (review 1)
 Findings: nit | note | logged | CLAUDE.md:128, repo-profile.md:114 and Reference.md:324-339 still name the old tokens — Step 5 owns these docs
 =====================================================================
+=====================================================================
+Task 5 — Standing docs and the whole-tree check
+Completed: 2026-12-01      Commit: bde24ac
+
+Summary: CLAUDE.md, Reference.md and the repo profile name the new tokens and fonts, and document the admin scope. A whole-tree check guards against old tokens, gradient text and raw colours.
+Decisions: New Reference.md rows Accent Primary, Accent Secondary and "On accent / wash"; the Admin scope subsection sits before Utility Classes; the Fonts row re-padded.
+Deviations: The implementer reported FAILED because a full-file run of the feature spec had E2E-14 (Step 2, phone menu row height) at 47.999996 px against the 48 px minimum, a sub-pixel miss in header.tsx, which is outside this Step's files. Step 5's own rows passed. The orchestrator ran the gate (MECH: PASS) and the risk review; the E2E-14 miss goes to the Completion run's fix.
+Files changed: CLAUDE.md, Reference.md, .claude/repo-profile.md (modified), e2e/golden-pothos-site-frame.spec.ts (modified)
+E2E tests written: E2E-22, E2E-23      Passed before the change: None.
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: high (implementer-deviation)
+Review: risk reviewer PASS (review 1)
+Findings: None.
+=====================================================================

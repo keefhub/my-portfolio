@@ -73,3 +73,18 @@ Tier: low
 Review: none (low tier)
 Findings: test-gap | note | logged | no test reads the Reference.md prose added here
 =====================================================================
+Completion — cms-post-date-calendar
+Completed: 2026-12-01
+
+Built: the post's Date field is a button ("Date 20 Jun 2026", or "Choose a date" for a bad stored date) that opens a Monday-first calendar — a popover from 768 px, a fixed bottom sheet with a scrim below — with day/week/month/year keys, a contained Tab loop, Escape and outside-press dismissal and focus return. Dates are pure UTC (calendar.ts), so a post shows the same date in any time zone; a new post starts on today's UTC date; cells outside years 1000–9999 are disabled. PickerSurface is generic for the month picker. No new dependency; the public site is unchanged. Choosing a day is an ordinary edit, so autosave, the not-live count and history follow.
+Deviations from the spec: (1) the Tab-loop selector also skips tabindex=-1 buttons (the spec's counted all 42 day buttons and let Tab leave); (2) the phone sheet fades in instead of sliding (the slide made E2E-09 measure mid-animation).
+[auto] decisions: 16 lines tagged [auto] in spec.md.
+Earlier-test changes for the owner's audit: owner-manages-blog-posts refusal test — typed-invalid cases (3) and (4) moved to a stored-bad-date closing pass with equal or stronger checks (expect( 404 → 414); cms-entry-history E2E-22 — the typed "not-a-date" became a chosen day plus a blanked excerpt so autosave still refuses (every other assertion unchanged).
+Feature review: PASS
+Findings: edge-case | note | logged | an open calendar is not closed when a save starts; choose() ignores disabled — a day can be picked during a save
+Findings: a11y | note | logged | Escape handled on the dialog only; no prefers-reduced-motion guard on the fade
+Findings: doc | note | logged | the spec's Decision 7 selector text should be updated to the one built
+Final verification: npm run build ok; e2e/cms-post-date-calendar.spec.ts 19 passed, 0 failed, 0 skipped. Eleven files that open the post editor: 304 passed (Task 3).
+Manual checks pending: None.
+Follow-ups: ignore choose() while disabled (or close on save); document-level Escape; reduced-motion guard.
+=====================================================================

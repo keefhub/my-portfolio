@@ -827,3 +827,85 @@ test("E2E-26: the history uses the theme tokens in both themes", async ({ browse
     await context.close();
   }
 });
+
+function readSrc(rel: string): string {
+  return fs.readFileSync(rel, "utf8");
+}
+
+test("E2E-28: the profile history guards hold for the server, client and import rules", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const sql = readSrc("src/lib/server/historySql.ts");
+  expect(sql.startsWith('import "server-only";')).toBe(true);
+  expect(sql).toMatch(/HISTORY_LIMIT[^=\n]*=\s*20\b/);
+  expect(sql).toContain("kind = 'profile'");
+  expect(sql).toContain("PROFILE_HISTORY_ITEM");
+  expect(sql).toContain("on conflict (id) do update");
+  expect(sql).toContain("is distinct from");
+  expect(sql).not.toContain("check (kind");
+
+  const store = readSrc("src/lib/server/historyStore.ts");
+  const route = readSrc("src/app/api/admin/history/profile/route.ts");
+  expect(store.startsWith('import "server-only";')).toBe(true);
+  expect(store).toContain("createProfileHistoryService");
+  for (const text of [store, route]) {
+    for (const word of ["admin/sections", "admin/counts", "PanelNav", "Overview", "panel.module", "revalidate"]) {
+      expect(text).not.toContain(word);
+    }
+  }
+
+  expect(route.indexOf("getPanelState")).toBeGreaterThanOrEqual(0);
+  expect(route.indexOf("getPanelState")).toBeLessThan(route.indexOf("request.json"));
+  const methods = [...route.matchAll(/export\s+(?:async\s+function|function|const)\s+([A-Z]+)\b/g)].map((m) => m[1]).sort();
+  expect(methods).toEqual(["GET", "POST"]);
+  expect(route).toContain("force-dynamic");
+  expect(route).toContain("no-store");
+
+  const clientFiles = [
+    "src/lib/admin/history.ts",
+    "src/lib/admin/historyClient.ts",
+    "src/app/components/admin/HistoryPanel.tsx",
+    "src/app/components/admin/ProfileEditor.tsx",
+  ];
+  const banned = [/#[0-9a-fA-F]{3,8}\b/, /\b(rgb|rgba|hsl|hsla|oklch)\(/, /dark:/, /<img/, /console\./, /process\.env/, /localStorage/, /sessionStorage/];
+  for (const file of clientFiles) {
+    const text = readSrc(file);
+    for (const pattern of banned) expect(pattern.test(text), `${file} ${pattern}`).toBe(false);
+    const lower = text.toLowerCase();
+    for (const word of ["lib/server", "lib/auth", "next-auth", "postgres", "server-only"]) {
+      expect(lower.includes(word), `${file} ${word}`).toBe(false);
+    }
+  }
+  for (const file of ["src/lib/admin/history.ts", "src/lib/admin/historyClient.ts"]) {
+    const bad = readSrc(file)
+      .split("\n")
+      .filter((line) => /^\s*(import|export)\b/.test(line) && !/^\s*(import|export)\s+type\b/.test(line) && line.includes('from "@/lib/admin/'));
+    expect(bad, file).toEqual([]);
+  }
+
+  expect(readSrc("src/app/components/admin/ProfileEditor.tsx")).toContain("HistoryPanel");
+  expect(readSrc("src/app/components/admin/ProfileEditor.tsx")).toContain("useAutosave");
+  expect(readSrc("src/app/components/admin/HistoryPanel.tsx")).toContain("profile");
+
+  const listed = execFileSync(
+    "git",
+    ["grep", "-l", "-E", "history/profile|createProfileHistoryService|loadProfileHistory|restoreProfileVersion|PROFILE_HISTORY", "--", "src"],
+    { encoding: "utf8" },
+  )
+    .split("\n")
+    .filter(Boolean);
+  expect(listed.length).toBeGreaterThan(0);
+  const allowed = ["src/app/components/admin/", "src/lib/admin/", "src/lib/server/", "src/app/api/admin/", "src/app/bright-warm-greenhouse/"];
+  for (const file of listed) {
+    expect(allowed.some((prefix) => file.startsWith(prefix)), file).toBe(true);
+  }
+});
+
+test("E2E-29: the documents describe the profile history route", async () => {
+  const claude = readSrc("CLAUDE.md");
+  expect(claude).toContain("/api/admin/history/profile/");
+  expect(claude).toContain("src/app/api/admin/history/profile/route.ts");
+  expect(claude).toContain("last 20 saves of the profile");
+  const reference = readSrc("Reference.md");
+  expect(reference).toContain("/api/admin/history/profile/");
+  expect(reference).toContain("No saved versions yet");
+});

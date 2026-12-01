@@ -150,6 +150,10 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         entry and shows "Saved". The server keeps the last 20 saves of each entry and post in the `entry_versions`
         table (created on first use, filled by the write functions of src/lib/server/database.ts, built in
         src/lib/server/historySql.ts), next to `publish_state`
+        `ProfileEditor` also opens it through its History button; it then reads /api/admin/history/profile/
+        (the profile's saves, titled by headline), shows "No saved versions yet" when there are none, and a
+        restore writes back through the normal profile save; the profile's saves are kept in `entry_versions`
+        too (kind `profile`)
     └── SearchBar (src/app/components/admin/SearchBar.tsx, styles in searchBar.module.css): the top bar's
         "Search entries" combobox; matches entry titles across every section from the shell's list reads (no new
         request), lists at most 8 results with their section and status, opens with the "/" shortcut, closes with

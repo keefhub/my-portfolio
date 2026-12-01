@@ -34,3 +34,16 @@ Tier: high (test-passed-before-change; spec Risk: high)
 Review: risk reviewer PASS (review 1)
 Findings: edge-case | note | logged | a table that is the first or last child of a public post gets 2em margin where Typography used to zero it; per Decision 9, optional polish later
 =====================================================================
+=====================================================================
+Completion
+Completed: 2026-12-01
+
+Built: The blog list shows the newest featured post as one large card and every other post as a row with excerpt, meta and a square thumbnail; "All Posts" and the empty message appear only when they apply; nothing is clamped. Post tables are wrapped in div.table-scroll and scroll in their own box on public pages; code blocks keep scrolling; the admin preview keeps today's rendering (intent §5 ruling). Reference.md updated.
+Deviations from the spec: None.
+[auto] decisions: 16 in spec.md, including Decision 17 (E2E-11 no-wrap threshold) added by the one auto-revision; Decision 9 is [human: intent §5] (admin preview unchanged).
+Feature review: PASS
+Findings: edge-case | note | logged | a table first or last in a public post gets 2em margin (spec TS-09); optional polish
+Final verification: npm run build ok; npx playwright test e2e/blog-featured-and-readable-posts.spec.ts 21 passed, 0 failed (of 21).
+Manual checks pending: None.
+Follow-ups: optional first/last-child margin polish for public tables.
+=====================================================================

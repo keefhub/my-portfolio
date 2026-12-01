@@ -36,3 +36,21 @@ Findings: conformance | note | logged | scale removed from menu/button animation
 Findings: nit | note | logged | top-[3.75rem] is the spec-mandated value
 Findings: nit | note | logged | mobile row min-h-11/min-h-12 conflict resolves by Tailwind ordering; E2E-14 measures 48 px
 =====================================================================
+=====================================================================
+Task 3 — Landing components on the new tokens
+Completed: 2026-12-01      Commit: 8299817
+
+Summary: The six landing components read the renamed tokens. Text uses of the old rose accent read the secondary ink, fills read the secondary accent, the hero name is solid foreground text, and the hero button label uses the on-primary token.
+Decisions: Token map applied with sed across the six files; 4 text uses of --accent-rose (bullets and date/meta lines in experienceTimeLine and project) became --accent-secondary-ink.
+Deviations: None.
+Files changed: src/app/components/hero.tsx, aboutme.tsx, experienceTimeLine.tsx, project.tsx, certifications.tsx, techstack.tsx (modified), e2e/golden-pothos-site-frame.spec.ts (modified)
+E2E tests written: E2E-18, E2E-19      Passed before the change: E2E-18
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: 5 TAILWIND arbitrary sizes, aboutme.tsx [2rem] x2 and hero.tsx [500px]/[400px]/[300px] — cleared: pre-existing decorative ring/orb sizes on lines this task only re-tokenised; hero-polaroid-and-about replaces both blocks)
+Tier: high (test-passed-before-change)
+Review: risk reviewer PASS (review 1)
+Findings: None.
+=====================================================================

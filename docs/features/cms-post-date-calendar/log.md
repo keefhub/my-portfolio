@@ -55,3 +55,21 @@ Tier: low
 Review: none (low tier)
 Findings: audit | note | logged | owner-manages-blog-posts refusal test: typed-invalid cases (3) and (4) moved to a stored-bad-date pass (a typed bad date can no longer be entered); cms-entry-history E2E-22 now blanks the excerpt after choosing a date so autosave still refuses — owner to audit (spec Decisions 1, 2)
 =====================================================================
+=====================================================================
+Task 4 — The static guards and the documentation
+Completed: 2026-12-01      Commit: 26f65fc
+
+Summary: Reference.md: DatePicker under BlogPostsEditor, PickerSurface under DatePicker (reusable by the month picker), calendar.ts, the new-post date. E2E-16..19 written. cms-post-date-calendar 19/19; retire-firebase allow-list test passes; typecheck, lint, build clean.
+Decisions: None beyond the Step.
+Deviations: None.
+Files changed: Reference.md (modified), e2e/cms-post-date-calendar.spec.ts (modified)
+E2E tests written: E2E-16..E2E-19.      Passed before the change: all four (static guards over Steps 1–3's work; none reads Reference.md)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS
+Tier: low
+Review: none (low tier)
+Findings: test-gap | note | logged | no test reads the Reference.md prose added here
+=====================================================================

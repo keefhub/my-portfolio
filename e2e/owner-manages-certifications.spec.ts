@@ -2208,7 +2208,7 @@ test("E2E-29: the Certifications screen fits a phone, follows the theme tokens a
     await button(screen, "Save").click();
     const alert = page.getByRole("alert").filter({ hasText: NAME_REQUIRED });
     await expect(alert).toHaveText(NAME_REQUIRED);
-    expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--accent-rose"));
+    expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--accent-secondary-ink"));
     await fits("form with an error");
     await button(screen, "Cancel").click();
     await expect(editHeading(page)).toHaveCount(0);

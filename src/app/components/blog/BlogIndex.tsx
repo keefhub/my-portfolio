@@ -16,7 +16,7 @@ export default function BlogIndex({ posts, featuredPosts }: BlogIndexProps) {
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-16 md:py-24">
       {/* Page header */}
       <div className="mb-12">
-        <h1 className="text-4xl sm:text-5xl font-extrabold text-[var(--foreground)] mb-4 gradient-text">
+        <h1 className="text-4xl sm:text-5xl font-extrabold text-[var(--foreground)] mb-4">
           Blog
         </h1>
         <p className="text-lg text-[var(--muted)] max-w-2xl">
@@ -29,7 +29,7 @@ export default function BlogIndex({ posts, featuredPosts }: BlogIndexProps) {
         <section className="mb-16" aria-labelledby="featured-heading">
           <h2
             id="featured-heading"
-            className="text-sm font-semibold uppercase tracking-widest text-[var(--accent-blue)] mb-6"
+            className="text-sm font-semibold uppercase tracking-widest text-[var(--accent-primary)] mb-6"
           >
             Featured
           </h2>
@@ -66,7 +66,7 @@ export default function BlogIndex({ posts, featuredPosts }: BlogIndexProps) {
       <div className="mt-16 pt-8 border-t border-[var(--border)]">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-sm text-[var(--muted)] hover:text-[var(--accent-blue)] transition-colors duration-300"
+          className="inline-flex items-center gap-2 text-sm text-[var(--muted)] hover:text-[var(--accent-primary)] transition-colors duration-300"
         >
           <svg
             className="w-4 h-4"

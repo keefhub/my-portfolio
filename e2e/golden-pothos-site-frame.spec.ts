@@ -784,3 +784,91 @@ test("E2E-18: landing page text has contrast of at least 4.5 in light mode", asy
 test("E2E-19: landing page text has contrast of at least 4.5 in dark mode", async ({ baseURL, browser }) => {
   await checkLandingContrast(browser, String(baseURL), "dark");
 });
+
+// E2E-20 and E2E-21: the blog's fonts and contrast.
+const POST_TITLE = "Notes on moving to Vercel";
+const POST_PATH = "/blog/moving-to-vercel/";
+
+async function seedBlog(base: string): Promise<void> {
+  await seedProfileAndPost(base);
+  await waitFor(base, "/blog/", POST_TITLE);
+}
+
+const familyOf = (locator: ReturnType<Page["locator"]>): Promise<string> =>
+  locator.evaluate((el) => getComputedStyle(el).fontFamily).then(firstFamily);
+
+test("E2E-20: blog headings use Fraunces, dates, tags and code use Geist Mono, prose uses Geist", async ({ baseURL, browser }) => {
+  const base = String(baseURL);
+  await seedBlog(base);
+  const context = await newContext(browser, base, "light");
+  const page = await context.newPage();
+  try {
+    await page.goto("/blog/");
+    const card = page.locator("article").filter({ has: page.getByRole("heading", { level: 2, name: POST_TITLE }) }).first();
+    expect(await familyOf(page.getByRole("heading", { level: 1, name: "Blog" }))).toBe("Fraunces");
+    expect(await familyOf(card.getByRole("heading", { level: 2, name: POST_TITLE }))).toBe("Fraunces");
+    expect(await familyOf(card.locator("time").first())).toBe("Geist Mono");
+    expect(await familyOf(card.getByText("nextjs", { exact: true }))).toBe("Geist Mono");
+
+    await page.goto(POST_PATH);
+    const article = page.locator("article").first();
+    expect(await familyOf(page.getByRole("heading", { level: 1, name: POST_TITLE }))).toBe("Fraunces");
+    expect(await familyOf(article.locator("time").first())).toBe("Geist Mono");
+    expect(await familyOf(article.locator("header").getByText("nextjs", { exact: true }))).toBe("Geist Mono");
+    expect(await familyOf(page.locator(".prose p").first())).toBe("Geist");
+    expect(await familyOf(page.locator(".prose p code", { hasText: "npm run build" }).first())).toBe("Geist Mono");
+    expect(await familyOf(page.locator(".prose pre code").first())).toBe("Geist Mono");
+  } finally {
+    await context.close();
+  }
+});
+
+async function checkBlogContrast(browser: Browser, base: string, scheme: Scheme): Promise<void> {
+  await seedBlog(base);
+  const context = await newContext(browser, base, scheme, scheme);
+  const page = await context.newPage();
+  try {
+    const failures: string[] = [];
+    let count = 0;
+    const measure = async (label: string, locator: ReturnType<Page["locator"]>): Promise<void> => {
+      const { color, background } = await colorsOf(locator.first());
+      const ratio = contrast(color, background);
+      count += 1;
+      if (!(ratio >= 4.5)) failures.push(label + " = " + ratio + " (" + color + " on " + background + ")");
+    };
+
+    await page.goto("/blog/");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", scheme);
+    const card = page.locator("article").filter({ has: page.getByRole("heading", { level: 2, name: POST_TITLE }) }).first();
+    await measure("card h2", card.getByRole("heading", { level: 2, name: POST_TITLE }));
+    await measure("card excerpt", card.getByText("What changed and why"));
+    await measure("card time", card.locator("time"));
+    await measure("card chip nextjs", card.getByText("nextjs", { exact: true }));
+    await measure("Back to portfolio link", page.getByRole("link", { name: "Back to portfolio" }));
+
+    await page.goto(POST_PATH);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", scheme);
+    const article = page.locator("article").first();
+    await measure("post h1", page.getByRole("heading", { level: 1, name: POST_TITLE }));
+    await measure("post time", article.locator("header time"));
+    await measure("post chip nextjs", article.locator("header").getByText("nextjs", { exact: true }));
+    await measure("All posts link", page.getByRole("link", { name: "All posts", exact: true }));
+    await measure("prose p", page.locator(".prose p"));
+    await measure("prose docs link", page.locator(".prose").getByRole("link", { name: "docs" }));
+    await measure("inline code", page.locator(".prose p code", { hasText: "npm run build" }));
+    await measure("hljs-comment", page.locator(".prose pre .hljs-comment"));
+    await measure("hljs-keyword", page.locator(".prose pre .hljs-keyword"));
+    await measure("hljs-number", page.locator(".prose pre .hljs-number"));
+
+    expect(count).toBe(15);
+    expect(failures, "elements below 4.5:1").toEqual([]);
+  } finally {
+    await context.close();
+  }
+}
+
+test("E2E-21: blog text has contrast of at least 4.5 in light and dark mode", async ({ baseURL, browser }) => {
+  const base = String(baseURL);
+  await checkBlogContrast(browser, base, "light");
+  await checkBlogContrast(browser, base, "dark");
+});

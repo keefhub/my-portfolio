@@ -44,16 +44,6 @@
   --code-title: #1a5fd0;
   --code-attr: #953800;
   --code-meta: #5c6b60;
-
-  /* Legacy aliases, removed in a later Step once every reference is renamed. */
-  --accent-blue: var(--accent-primary);
-  --accent-blue-light: var(--accent-primary-light);
-  --accent-blue-subtle: var(--accent-primary-subtle);
-  --accent-rose: var(--accent-secondary);
-  --accent-rose-light: var(--accent-secondary-light);
-  --accent-rose-subtle: var(--accent-secondary-subtle);
-  --shadow-glow-blue: var(--shadow-glow-primary);
-  --shadow-glow-rose: var(--shadow-glow-secondary);
 }
 
 /* Dark mode */
@@ -508,23 +498,6 @@ html {
     var(--border-strong) 80%,
     transparent
   );
-}
-
-/* ===========================
-   Gradient Text
-   =========================== */
-.gradient-text {
-  background: linear-gradient(
-    135deg,
-    var(--accent-primary) 0%,
-    var(--accent-secondary) 50%,
-    var(--accent-primary) 100%
-  );
-  background-size: 200% auto;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: gradient-shift 5s ease infinite;
 }
 
 /* ===========================

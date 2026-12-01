@@ -12,7 +12,7 @@ export default function BlogCard({ post, featured }: BlogCardProps) {
   return (
     <article
       className={`group relative min-w-0 [overflow-wrap:anywhere] rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--surface)] transition-all duration-300 hover:shadow-[var(--shadow-md)] hover:-translate-y-0.5 ${
-        featured ? "ring-2 ring-[var(--accent-blue)]/30" : ""
+        featured ? "ring-2 ring-[var(--accent-primary)]/30" : ""
       }`}
     >
       <Link
@@ -35,13 +35,13 @@ export default function BlogCard({ post, featured }: BlogCardProps) {
             {post.tags.map((tag) => (
               <span
                 key={tag}
-                className="min-w-0 [overflow-wrap:anywhere] text-xs font-medium px-2.5 py-1 rounded-full bg-[var(--accent-blue-subtle)] text-[var(--accent-blue)]"
+                className="min-w-0 [overflow-wrap:anywhere] font-mono text-xs font-medium px-2.5 py-1 rounded-full bg-[var(--accent-primary-subtle)] text-[var(--accent-primary)]"
               >
                 {tag}
               </span>
             ))}
             {featured && (
-              <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-[var(--accent-rose-subtle)] text-[var(--accent-rose)]">
+              <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-[var(--accent-secondary-subtle)] text-[var(--accent-secondary-ink)]">
                 Featured
               </span>
             )}
@@ -49,7 +49,7 @@ export default function BlogCard({ post, featured }: BlogCardProps) {
         )}
 
         {/* Title */}
-        <h2 className="min-w-0 [overflow-wrap:anywhere] text-xl sm:text-2xl font-bold text-[var(--foreground)] mb-2 group-hover:text-[var(--accent-blue)] transition-colors duration-300">
+        <h2 className="min-w-0 [overflow-wrap:anywhere] text-xl sm:text-2xl font-bold text-[var(--foreground)] mb-2 group-hover:text-[var(--accent-primary)] transition-colors duration-300">
           {post.title}
         </h2>
 

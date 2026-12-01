@@ -96,6 +96,87 @@ async function boxOf(locator: Locator) {
 }
 
 
+function channels(css: string): [number, number, number] {
+  const m = css.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/);
+  if (!m) throw new Error("not an rgb colour: " + css);
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
+function luminance(css: string): number {
+  const [r, g, b] = channels(css).map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string): number {
+  const la = luminance(a);
+  const lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+function firstFamily(fontFamily: string): string {
+  return fontFamily.split(",")[0].trim().replace(/^["']|["']$/g, "");
+}
+
+async function colorsOf(locator: Locator): Promise<{ color: string; background: string }> {
+  return locator.evaluate((el) => {
+    const alphaOf = (css: string): number => {
+      const m = css.match(/rgba?\(([^)]*)\)/);
+      if (!m) return 0;
+      const parts = m[1].split(/[,\s/]+/).filter(Boolean);
+      return parts.length > 3 ? Number(parts[3]) : 1;
+    };
+    let node: Element | null = el;
+    let background = "";
+    while (node) {
+      const value = getComputedStyle(node).backgroundColor;
+      if (alphaOf(value) === 1) {
+        background = value;
+        break;
+      }
+      node = node.parentElement;
+    }
+    if (background === "") background = getComputedStyle(document.body).backgroundColor;
+    return { color: getComputedStyle(el).color, background };
+  });
+}
+
+const familyOf = (locator: Locator): Promise<string> =>
+  locator.evaluate((el) => getComputedStyle(el).fontFamily).then(firstFamily);
+
+const PANEL = "/bright-warm-greenhouse/";
+type Scope = Pick<Page, "getByRole">;
+const button = (scope: Scope, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const field = (page: Page, name: string): Locator => page.getByRole("textbox", { name, exact: true });
+const previewOf = (page: Page): Locator => page.locator('section[aria-label="Post preview"]');
+const menu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+
+async function openBlog(page: Page): Promise<void> {
+  await page.goto(PANEL);
+  const heading = page.getByRole("heading", { name: "Blog posts", level: 2, exact: true });
+  await expect(async () => {
+    if (!(await heading.isVisible())) {
+      await button(menu(page), "Blog posts").click({ timeout: 5000 });
+    }
+    await expect(heading).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15000 });
+  await expect(button(page, "Add post")).toBeVisible();
+}
+
+async function ownerPage(
+  browser: Browser,
+  baseURL: string,
+  options: Parameters<Browser["newContext"]>[0] = {},
+): Promise<{ context: BrowserContext; page: Page }> {
+  const context = await browser.newContext({ baseURL, ...options });
+  await context.addCookies([{ name: SESSION_COOKIE, value: await cookieValue(OWNER()), url: baseURL }]);
+  const page = await context.newPage();
+  return { context, page };
+}
+
+
 type Post = {
   slug: string;
   title: string;
@@ -409,4 +490,404 @@ test("E2E-16: the featured card's transition runs normally and is removed under 
   }
   expect(durations["no-preference"]).toBeGreaterThan(0.1);
   expect(durations["reduce"]).toBeLessThanOrEqual(0.001);
+});
+
+
+const plainPost = (slug: string, title: string, excerpt: string, body: string): Post => ({
+  slug,
+  title,
+  excerpt,
+  date: "2026-05-01",
+  tags: [],
+  featured: false,
+  coverImage: "",
+  coverAlt: "",
+  body,
+});
+
+for (const width of [360, 390, 430]) {
+  test(`E2E-08: a post with very long words does not scroll sideways at ${width} px`, async ({ browser }) => {
+    const base = baseUrlOf();
+    const longPost: Post = {
+      ...plainPost("long-post", rep("W", 120), "Long post excerpt.", rep("Y", 200) + "\n\n"),
+      tags: [rep("T", 60)],
+    };
+    await seedPosts(base, [longPost]);
+    await waitFor(base, "/blog/long-post/", longPost.title);
+    const context = await phone(browser, base, width);
+    const page = await context.newPage();
+    await page.goto("/blog/long-post/");
+    const side = await sideways(page);
+    expect(side.scrollWidth).toBeLessThanOrEqual(width);
+    expect(side.scrollX).toBe(0);
+    const h1 = page.getByRole("heading", { level: 1, name: longPost.title, exact: true });
+    await expect(h1).toBeVisible();
+    const hm = await h1.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { right: r.right, height: r.height, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, fontSize: parseFloat(getComputedStyle(el).fontSize) };
+    });
+    expect(hm.right).toBeLessThanOrEqual(width);
+    expect(hm.scrollWidth).toBeLessThanOrEqual(hm.clientWidth + 1);
+    expect(hm.height).toBeGreaterThan(1.5 * hm.fontSize);
+    const parts: Array<[Locator, number]> = [
+      [page.getByText(rep("T", 60), { exact: true }).first(), 60],
+      [page.locator(".prose p").first(), 200],
+    ];
+    for (const [el, length] of parts) {
+      await expect(el).toBeVisible();
+      const m = await el.evaluate((node) => {
+        const r = node.getBoundingClientRect();
+        return { length: (node.textContent ?? "").length, left: r.left, right: r.right, scrollWidth: node.scrollWidth, clientWidth: node.clientWidth };
+      });
+      expect(m.length).toBe(length);
+      expect(m.left).toBeGreaterThanOrEqual(0);
+      expect(m.right).toBeLessThanOrEqual(width);
+      expect(m.scrollWidth).toBeLessThanOrEqual(m.clientWidth + 1);
+    }
+    await context.close();
+  });
+}
+
+test("E2E-09: a wide code block scrolls inside its own box on a phone", async ({ browser }) => {
+  const base = baseUrlOf();
+  const post = plainPost("wide-code", "Wide code", "A wide code block.", "Intro line.\n\n```\n" + rep("x", 300) + "\n```\n");
+  await seedPosts(base, [post]);
+  await waitFor(base, "/blog/wide-code/", post.title);
+  const context = await phone(browser, base, 360);
+  const page = await context.newPage();
+  await page.goto("/blog/wide-code/");
+  const pre = page.locator(".prose pre");
+  await expect(pre).toHaveCount(1);
+  const before = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(before).toBeLessThanOrEqual(360);
+  const m = await pre.evaluate((el) => {
+    const node = el as HTMLElement;
+    const overflowX = getComputedStyle(node).overflowX;
+    const wider = node.scrollWidth > node.clientWidth;
+    const right = node.getBoundingClientRect().right;
+    node.scrollLeft = node.scrollWidth;
+    const atEnd = node.scrollLeft + node.clientWidth >= node.scrollWidth - 1;
+    return { overflowX, wider, right, atEnd };
+  });
+  expect(m.overflowX).toBe("auto");
+  expect(m.wider).toBe(true);
+  expect(m.right).toBeLessThanOrEqual(360);
+  expect(m.atEnd).toBe(true);
+  const side = await sideways(page);
+  expect(side.scrollWidth).toBeLessThanOrEqual(360);
+  expect(side.scrollX).toBe(0);
+  await context.close();
+});
+
+const CELLS_H = ["Column_alpha_01", "Column_beta_002", "Column_gamma_03", "Column_delta_04", "Column_theta_05", "Column_kappa_06"];
+const CELLS_V = ["value_alpha_001", "value_beta_0002", "value_gamma_003", "value_delta_004", "value_theta_005", "value_kappa_006"];
+const RAW_CELLS = ["Raw_cell_alpha_0001", "Raw_cell_beta_00002", "Raw_cell_gamma_0003", "Raw_cell_delta_0004", "Raw_cell_theta_0005", "Raw_cell_kappa_0006"];
+const BODY_TABLE =
+  "| " + CELLS_H.join(" | ") + " |\n| " + CELLS_H.map(() => "---").join(" | ") + " |\n| " + CELLS_V.join(" | ") + " |\n\n" +
+  "<table><tr>" + RAW_CELLS.map((c) => "<td>" + c + "</td>").join("") + "</tr></table>\n";
+
+test("E2E-10: every table, Markdown or raw, scrolls inside its own box on a phone", async ({ browser }) => {
+  const base = baseUrlOf();
+  const post = plainPost("wide-table", "Wide table", "A wide table.", BODY_TABLE);
+  await seedPosts(base, [post]);
+  await waitFor(base, "/blog/wide-table/", post.title);
+  const context = await phone(browser, base, 360);
+  const page = await context.newPage();
+  await page.goto("/blog/wide-table/");
+  await expect(page.locator(".prose div.table-scroll")).toHaveCount(2);
+  const parentsOk = await page.evaluate(() =>
+    Array.from(document.querySelectorAll(".prose table")).every((t) => t.parentElement?.matches("div.table-scroll") === true),
+  );
+  expect(parentsOk).toBe(true);
+  const before = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(before).toBeLessThanOrEqual(360);
+  const wrappers = page.locator(".prose div.table-scroll");
+  for (let i = 0; i < 2; i += 1) {
+    const m = await wrappers.nth(i).evaluate((el) => {
+      const node = el as HTMLElement;
+      const overflowX = getComputedStyle(node).overflowX;
+      const wider = node.scrollWidth > node.clientWidth;
+      const right = node.getBoundingClientRect().right;
+      node.scrollLeft = node.scrollWidth;
+      const cells = node.querySelectorAll("table td");
+      const lastRight = cells[cells.length - 1].getBoundingClientRect().right;
+      return { overflowX, wider, right, lastRight };
+    });
+    expect(m.overflowX, "wrapper " + i).toBe("auto");
+    expect(m.wider, "wrapper " + i).toBe(true);
+    expect(m.right, "wrapper " + i).toBeLessThanOrEqual(360);
+    expect(m.lastRight, "wrapper " + i).toBeGreaterThan(0);
+    expect(m.lastRight, "wrapper " + i).toBeLessThanOrEqual(360);
+  }
+  const side = await sideways(page);
+  expect(side.scrollWidth).toBeLessThanOrEqual(360);
+  expect(side.scrollX).toBe(0);
+  await context.close();
+});
+
+const BODY_PREVIEW =
+  "## Wide\n\n| Column one | Column two | Column three |\n| --- | --- | --- |\n| " +
+  rep("a", 40) + " | " + rep("b", 40) + " | " + rep("c", 40) + " |\n\n```\n" + rep("x", 200) + "\n```\n\n" + rep("Q", 200) + "\n";
+
+test("E2E-11: the panel's preview keeps today's look: its own box scrolls, long words do not wrap", async ({ browser }) => {
+  const base = baseUrlOf();
+  dbReset();
+  const { context, page } = await ownerPage(browser, base, { viewport: { width: 375, height: 667 } });
+  await openBlog(page);
+  await button(page, "Add post").click();
+  await field(page, "Body").fill(BODY_PREVIEW);
+  await button(page, "Preview").click();
+  const preview = previewOf(page);
+  const prose = preview.locator("div.prose");
+  await expect(prose).toHaveCount(1);
+  expect(await prose.evaluate((el) => getComputedStyle(el).overflowWrap)).toBe("normal");
+  const wrapper = preview.locator("div.table-scroll");
+  await expect(wrapper).toHaveCount(1);
+  expect(await wrapper.evaluate((el) => getComputedStyle(el).display)).toBe("contents");
+  const table = preview.locator("table");
+  const tm = await table.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { border: cs.borderTopWidth, overflow: cs.overflow };
+  });
+  expect(tm.border).toBe("1px");
+  expect(tm.overflow).toBe("hidden");
+  const measured = await table.evaluate((tableEl) => {
+    let scroller: HTMLElement | null = tableEl.parentElement;
+    while (scroller !== null) {
+      const o = getComputedStyle(scroller).overflowX;
+      if (o === "auto" || o === "scroll") break;
+      scroller = scroller.parentElement;
+    }
+    if (scroller === null) return { found: false as const };
+    const isWrapper = scroller.classList.contains("table-scroll");
+    const border = getComputedStyle(scroller).borderTopWidth;
+    const wider = scroller.scrollWidth > scroller.clientWidth;
+    const right = scroller.getBoundingClientRect().right;
+    scroller.scrollLeft = scroller.scrollWidth;
+    const cells = Array.from(tableEl.querySelectorAll("td"));
+    const lastRight = cells[cells.length - 1].getBoundingClientRect().right;
+    return { found: true as const, isWrapper, border, wider, right, lastRight };
+  });
+  expect(measured.found).toBe(true);
+  if (!measured.found) throw new Error("no scroller");
+  expect(measured.isWrapper).toBe(false);
+  expect(measured.border).toBe("1px");
+  expect(measured.wider).toBe(true);
+  expect(measured.right).toBeLessThanOrEqual(375);
+  expect(measured.lastRight).toBeLessThanOrEqual(375);
+  const pm = await preview.locator("pre").evaluate((el) => {
+    const node = el as HTMLElement;
+    const wider = node.scrollWidth > node.clientWidth;
+    const overflowX = getComputedStyle(node).overflowX;
+    node.scrollLeft = node.scrollWidth;
+    return { wider, overflowX, atEnd: node.scrollLeft + node.clientWidth >= node.scrollWidth - 1 };
+  });
+  expect(pm.wider).toBe(true);
+  expect(pm.overflowX).toBe("auto");
+  expect(pm.atEnd).toBe(true);
+  const q = preview.locator("p").filter({ hasText: rep("Q", 200) });
+  const qm = await q.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return {
+      overflowWrap: cs.overflowWrap,
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+      height: el.getBoundingClientRect().height,
+      lineHeight: parseFloat(cs.lineHeight),
+    };
+  });
+  expect(qm.overflowWrap).toBe("normal");
+  expect(qm.scrollWidth).toBeGreaterThan(qm.clientWidth + 1);
+  expect(qm.height).toBeLessThanOrEqual(1.5 * qm.lineHeight);
+  const side = await sideways(page);
+  expect(side.scrollWidth).toBeLessThanOrEqual(375);
+  expect(side.scrollX).toBe(0);
+
+  await button(page, "Back to form").click();
+  await field(page, "Body").fill("| a | b |\n| - | - |\n| 1 | 2 |");
+  await button(page, "Preview").click();
+  const only = previewOf(page).locator("table");
+  await expect(only).toHaveCount(1);
+  expect(await only.evaluate((el) => getComputedStyle(el).marginTop)).toBe("0px");
+  await context.close();
+});
+
+test("E2E-12: the panel's preview keeps its own colours and font in light and dark", async ({ browser }) => {
+  const base = baseUrlOf();
+  const publicPalette = ["rgb(247, 245, 239)", "rgb(31, 42, 34)", "rgb(18, 23, 20)", "rgb(231, 236, 230)", "rgb(255, 253, 248)", "rgb(28, 36, 31)"];
+  const expected = {
+    light: { main: "rgb(250, 248, 246)", wrapper: "rgb(255, 255, 255)", p: "rgb(74, 74, 74)" },
+    dark: { main: "rgb(15, 15, 26)", wrapper: "rgb(26, 26, 46)", p: "rgb(200, 200, 212)" },
+  };
+  for (const mode of ["light", "dark"] as const) {
+    dbReset();
+    const { context, page } = await ownerPage(browser, base, { viewport: { width: 1280, height: 800 }, colorScheme: mode });
+    await context.addInitScript((value) => {
+      try {
+        window.localStorage.setItem("theme", value);
+      } catch {
+        // storage blocked
+      }
+    }, mode);
+    await openBlog(page);
+    await expect(page.locator('html[data-theme="' + mode + '"]')).toHaveCount(1);
+    await button(page, "Add post").click();
+    await field(page, "Body").fill("A plain paragraph");
+    await button(page, "Preview").click();
+    const prose = previewOf(page).locator("div.prose");
+    await expect(prose).toHaveCount(1);
+    const mainBg = await page.locator("main").first().evaluate((el) => getComputedStyle(el).backgroundColor);
+    const wrapperBg = await prose.locator("xpath=..").evaluate((el) => getComputedStyle(el).backgroundColor);
+    const pEl = prose.locator("p").first();
+    const pColor = await pEl.evaluate((el) => getComputedStyle(el).color);
+    expect(mainBg, mode + " main").toBe(expected[mode].main);
+    expect(wrapperBg, mode + " wrapper").toBe(expected[mode].wrapper);
+    expect(pColor, mode + " p").toBe(expected[mode].p);
+    expect(await familyOf(pEl), mode + " family").toBe("ui-sans-serif");
+    for (const value of [mainBg, wrapperBg, pColor]) expect(publicPalette).not.toContain(value);
+    await expect(button(page, "Back to form")).toBeVisible();
+    await button(page, "Back to form").click();
+    await expect(field(page, "Body")).toHaveValue("A plain paragraph");
+    await context.close();
+  }
+});
+
+test("E2E-13: the list and the post page use the serif, sans and mono faces", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedPosts(base, FX_LIST);
+  await waitFor(base, "/blog/growing-pothos-from-cuttings/", FX_A.title);
+  const context = await newContext(browser, base, "light");
+  const page = await context.newPage();
+  await page.goto("/blog/");
+  const featured = featuredRegion(page).locator("article").first();
+  const row = allPostsRegion(page).locator("article").filter({ hasText: FX_B.title }).first();
+  expect(await familyOf(page.getByRole("heading", { level: 1, name: "Blog", exact: true }))).toBe("Fraunces");
+  expect(await familyOf(titleOf(featured))).toBe("Fraunces");
+  expect(await familyOf(titleOf(row))).toBe("Fraunces");
+  expect(await familyOf(featured.locator("time"))).toBe("Geist Mono");
+  expect(await familyOf(row.locator("time"))).toBe("Geist Mono");
+  expect(await familyOf(featured.getByText("plants", { exact: true }))).toBe("Geist Mono");
+  expect(await familyOf(row.getByText("care", { exact: true }))).toBe("Geist Mono");
+  expect(await familyOf(featured.getByText(/min read/).first())).toBe("Geist Mono");
+  expect(await familyOf(featured.getByText(FX_A.excerpt, { exact: true }))).toBe("Geist");
+  expect(await familyOf(row.getByText(FX_B.excerpt, { exact: true }))).toBe("Geist");
+
+  await page.goto("/blog/growing-pothos-from-cuttings/");
+  expect(await familyOf(page.getByRole("heading", { level: 1 }).first())).toBe("Fraunces");
+  expect(await familyOf(page.locator("article header time").first())).toBe("Geist Mono");
+  expect(await familyOf(page.locator("article header").getByText("plants", { exact: true }).first())).toBe("Geist Mono");
+  expect(await familyOf(page.locator(".prose p").first())).toBe("Geist");
+  expect(await familyOf(page.locator(".prose p code", { hasText: "npm run build" }).first())).toBe("Geist Mono");
+  expect(await familyOf(page.locator(".prose pre code").first())).toBe("Geist Mono");
+  expect(await familyOf(page.locator(".prose .table-scroll th").first())).toBe("Geist");
+  expect(await familyOf(page.locator(".prose .table-scroll td").first())).toBe("Geist");
+  await context.close();
+});
+
+test("E2E-14: text on the list and the post page has contrast of at least 4.5 in light and dark", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seedPosts(base, FX_LIST);
+  await waitFor(base, "/blog/growing-pothos-from-cuttings/", FX_A.title);
+  for (const mode of ["light", "dark"] as const) {
+    const context = await newContext(browser, base, mode, mode);
+    const page = await context.newPage();
+    const measured: Array<{ label: string; color: string; background: string; ratio: number }> = [];
+    const measure = async (label: string, locator: Locator): Promise<void> => {
+      const { color, background } = await colorsOf(locator.first());
+      measured.push({ label, color, background, ratio: contrast(color, background) });
+    };
+    await page.goto("/blog/");
+    await expect(page.locator('html[data-theme="' + mode + '"]')).toHaveCount(1);
+    const featured = featuredRegion(page).locator("article").first();
+    const row = allPostsRegion(page).locator("article").filter({ hasText: FX_B.title }).first();
+    await measure("list h1", page.getByRole("heading", { level: 1, name: "Blog", exact: true }));
+    await measure("list Featured label", page.getByRole("heading", { level: 2, name: "Featured", exact: true }));
+    await measure("list All Posts label", page.getByRole("heading", { level: 2, name: "All Posts", exact: true }));
+    await measure("featured title", titleOf(featured));
+    await measure("featured excerpt", featured.getByText(FX_A.excerpt, { exact: true }));
+    await measure("featured time", featured.locator("time"));
+    await measure("featured tag", featured.getByText("plants", { exact: true }));
+    await measure("row title", titleOf(row));
+    await measure("row excerpt", row.getByText(FX_B.excerpt, { exact: true }));
+    await measure("row time", row.locator("time"));
+    await measure("row tag", row.getByText("care", { exact: true }));
+    await measure("back to portfolio", page.getByRole("link", { name: /Back to portfolio/ }));
+    await page.goto("/blog/growing-pothos-from-cuttings/");
+    await expect(page.locator('html[data-theme="' + mode + '"]')).toHaveCount(1);
+    await measure("post h1", page.getByRole("heading", { level: 1 }));
+    await measure("post time", page.locator("article header time"));
+    await measure("post tag", page.locator("article header").getByText("plants", { exact: true }));
+    await measure("post all posts link", page.getByRole("link", { name: /all posts/i }));
+    await measure("post paragraph", page.locator(".prose p"));
+    await measure("post link", page.locator(".prose a", { hasText: "docs" }));
+    await measure("post inline code", page.locator(".prose p code", { hasText: "npm run build" }));
+    await measure("post hljs comment", page.locator(".prose pre .hljs-comment"));
+    await measure("post hljs keyword", page.locator(".prose pre .hljs-keyword"));
+    await measure("post hljs number", page.locator(".prose pre .hljs-number"));
+    await measure("post th", page.locator(".prose .table-scroll th"));
+    await measure("post td", page.locator(".prose .table-scroll td"));
+    const failures = measured
+      .filter((m) => !(m.ratio >= 4.5))
+      .map((m) => mode + " " + m.label + ": " + m.color + " on " + m.background + " = " + m.ratio.toFixed(2));
+    expect(measured.length, mode + " measurements").toBe(24);
+    expect(failures, failures.join("\n")).toEqual([]);
+    await context.close();
+  }
+});
+
+test("E2E-17: the list, converter and styles follow the build rules", async () => {
+  const page = readText("src/app/blog/page.tsx");
+  const index = readText("src/app/components/blog/BlogIndex.tsx");
+  const card = readText("src/app/components/blog/BlogCard.tsx");
+  const markdown = readText("src/lib/markdown.ts");
+  const css = readText("src/app/globals.css");
+  for (const [name, src] of [["BlogIndex.tsx", index], ["BlogCard.tsx", card]] as const) {
+    for (const bad of ['"use client"', "framer-motion", "line-clamp", "truncate", "overflow-hidden", "@/lib/server", "@/lib/admin", "@/lib/auth", "dark:"]) {
+      expect(src.includes(bad), name + " has " + bad).toBe(false);
+    }
+    for (const re of [/#[0-9a-fA-F]{3,8}\b/, /\brgba?\(/, /\bhsla?\(/, /from\s+["']@\/lib\/blog["']/]) {
+      expect(re.test(src), name + " matches " + re).toBe(false);
+    }
+  }
+  expect(index.includes("featuredPosts")).toBe(false);
+  expect(page.includes("featuredPosts")).toBe(false);
+  expect(page.includes("export const revalidate = false")).toBe(true);
+  for (const bad of ["auth(", "cookies(", "headers("]) expect(page.includes(bad), "page.tsx has " + bad).toBe(false);
+  expect(markdown.includes("table-scroll")).toBe(true);
+  for (const bad of ["server-only", "node:", "@/lib/blog"]) expect(markdown.includes(bad), "markdown.ts has " + bad).toBe(false);
+
+  expect(css.includes(".prose .table-scroll")).toBe(true);
+  const stripped = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = Array.from(stripped.matchAll(/([^{}]+)\{([^{}]*)\}/g)).map((m) => ({ selector: m[1].trim(), body: m[2] }));
+  const scrollRules = rules.filter((r) => r.selector.includes(".table-scroll"));
+  expect(scrollRules.length).toBeGreaterThan(0);
+  for (const r of scrollRules) {
+    for (const part of r.selector.split(",").map((x) => x.trim())) {
+      if (!part.includes(".table-scroll")) continue;
+      const ok = part.startsWith("html:has([data-admin-root])") || part.startsWith("html:not(:has([data-admin-root]))");
+      expect(ok, "unscoped selector: " + part).toBe(true);
+    }
+  }
+  const blockStart = css.indexOf("Blog — Prose Theming");
+  expect(blockStart).toBeGreaterThan(-1);
+  const block = css.slice(blockStart).replace(/\/\*[\s\S]*?\*\//g, "");
+  const blockRules = Array.from(block.matchAll(/([^{}]+)\{([^{}]*)\}/g)).map((m) => ({ selector: m[1].trim(), body: m[2] }));
+  for (const r of blockRules) {
+    if (r.selector === ".prose") expect(/overflow-wrap/.test(r.body), ".prose sets overflow-wrap").toBe(false);
+  }
+  for (const r of rules.filter((x) => x.selector.includes(".prose .table-scroll"))) {
+    expect(/#[0-9a-fA-F]{3,8}\b/.test(r.body), r.selector + " hex").toBe(false);
+    expect(/rgba?\(/.test(r.body), r.selector + " rgb").toBe(false);
+  }
+});
+
+test("E2E-18: Reference.md describes the new list and the table box", async () => {
+  const OLD_TOKEN = ["accent", "blue"].join("-");
+  const reference = readText("Reference.md");
+  for (const want of ["one featured card, then rows", "table-scroll", "Fraunces", "--accent-primary", "--accent-secondary-ink"]) {
+    expect(reference.includes(want), "Reference.md lacks " + want).toBe(true);
+  }
+  for (const bad of ["BlogCard[]", "blue→rose", OLD_TOKEN]) {
+    expect(reference.includes(bad), "Reference.md still has " + bad).toBe(false);
+  }
 });

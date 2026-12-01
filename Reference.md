@@ -57,7 +57,7 @@ page.tsx            ← multi-section scroll, anchor-linked (not routed)
 
 ```
 blog/layout.tsx     ← shared blog chrome
-├── blog/page.tsx        → BlogIndex → BlogCard[]   (server components)
+├── blog/page.tsx        → BlogIndex → BlogCard   (one featured card, then rows; server components)
 └── blog/[slug]/page.tsx → BlogArticle              (server component)
     └── PostBody (blog/PostBody.tsx, hookless; the .prose wrapper, also used by the admin preview)
         ↑ published posts read from the database through src/lib/server/publicPosts.ts
@@ -220,7 +220,7 @@ posts saved in the panel (Supabase table, one record per slug)
   ↓ Publish expires the tag and renews the /blog layout
   ↓ publicPosts.ts: one cached read of the published set  (src/lib/server/publicPosts.ts)
   ↓ pure mapper: published only, tolerant, sorted, reading time  (src/lib/publicPosts.ts)
-  ↓ unified pipeline                       (src/lib/blog/markdown.ts)
+  ↓ unified pipeline; every table is wrapped in div.table-scroll, a scroll box  (src/lib/blog/markdown.ts)
   →  HTML rendered into BlogArticle, kept until the next Publish
 ```
 

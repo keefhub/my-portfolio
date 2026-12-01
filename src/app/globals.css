@@ -538,6 +538,37 @@ html {
   background: var(--background-alt);
 }
 
+/* Public pages only: code blocks and tables scroll sideways in their own box.
+   The panel (data-admin-root) keeps its own rendering. */
+html:not(:has([data-admin-root])) .prose pre {
+  overflow-x: auto;
+  max-width: 100%;
+  overflow-wrap: normal;
+}
+html:not(:has([data-admin-root])) .prose .table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  overflow-wrap: normal;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  margin: 2em 0;
+}
+html:not(:has([data-admin-root])) .prose .table-scroll > table {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+html:has([data-admin-root]) .prose .table-scroll {
+  display: contents;
+}
+html:has([data-admin-root]) .prose > .table-scroll:first-child > table {
+  margin-top: 0;
+}
+html:has([data-admin-root]) .prose > .table-scroll:last-child > table {
+  margin-bottom: 0;
+}
+
 .prose blockquote {
   background: var(--accent-primary-subtle);
   padding: 0.25rem 1rem;

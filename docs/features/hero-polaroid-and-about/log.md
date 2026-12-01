@@ -16,3 +16,22 @@ Tier: high (spec Risk: high)
 Review: risk reviewer PASS (review 1)
 Findings: None.
 =====================================================================
+=====================================================================
+Task 2 — Tilted polaroid in the hero, About as text
+Completed: 2026-12-01      Commit: 997de89
+
+Summary: The hero shows the profile photo as a square polaroid tilted -3 deg with the owner's name as caption, left-aligned, one column on a phone and 7fr/5fr from 768 px, with no orbs or overlay and reduced-motion respected. About is text only. New --polaroid-paper/--polaroid-ink/--shadow-polaroid tokens.
+Decisions: Social anchors are plain <a> with min 44 px and an inner motion.span for the entrance (a scaling anchor measured 35 px mid-animation); h1 has pb-[0.12em] because Fraunces' line box overflowed leading-[1.05] by 3 px; polaroid sizing classes sit on the motion.div wrapper, not the figure; the scroll cue sits in a centred mt-12 wrapper after the grid.
+Deviations: None. Test author note: E2E-05's "no alert" assertion was narrowed to alerts with visible text, because Next's route announcer is an empty role="alert" on every page.
+Files changed: src/app/globals.css, src/app/components/hero.tsx, src/app/components/aboutme.tsx (modified); e2e/hero-polaroid-and-about.spec.ts (modified); e2e/owner-publishes-profile.spec.ts (one selector, Decision 12)
+E2E tests written: E2E-01..E2E-10, E2E-12..E2E-15, E2E-17      Passed before the change: E2E-05, E2E-10, E2E-15
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: TAILWIND arbitrary sizes in hero.tsx — [78%], [1.125rem], [42rem] cleared as values prescribed by Decisions 6, 14 and 8; [0.12em] cleared as the h1 descender padding E2E-13 needs)
+Tier: high (large-diff 396 non-test lines, test-passed-before-change)
+Review: risk reviewer PASS (review 1)
+Findings: nit | note | logged | h1 pb-[0.12em] not named in the Step's class list; harmless, prevents descender clipping
+Findings: nit | note | logged | icon anchors plain <a> with inner motion.span; matches the Step's hover-utilities-only rule
+=====================================================================

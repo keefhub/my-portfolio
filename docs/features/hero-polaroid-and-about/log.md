@@ -35,3 +35,21 @@ Review: risk reviewer PASS (review 1)
 Findings: nit | note | logged | h1 pb-[0.12em] not named in the Step's class list; harmless, prevents descender clipping
 Findings: nit | note | logged | icon anchors plain <a> with inner motion.span; matches the Step's hover-utilities-only rule
 =====================================================================
+=====================================================================
+Task 3 — The detail doc describes the new hero
+Completed: 2026-12-01      Commit: 918359c
+
+Summary: Reference.md describes the polaroid hero and the text-only About, drops the orbs and decorative rings, and documents the polaroid tokens and the .polaroid class.
+Decisions: Both the component-tree line and the block entries for Hero and AboutMe were rewritten.
+Deviations: None.
+Files changed: Reference.md (modified), e2e/hero-polaroid-and-about.spec.ts (modified)
+E2E tests written: E2E-16      Passed before the change: None.
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: low
+Review: none (low tier)
+Findings: None.
+=====================================================================

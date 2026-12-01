@@ -36,3 +36,16 @@ Tier: low
 Review: none (low tier)
 Findings: None.
 =====================================================================
+=====================================================================
+Completion
+Completed: 2026-12-01
+
+Built: Experience is a left-rail timeline at every width, one entry per job with dates, title, company and description; a native Show/Hide details button opens the bullet points in place; no fixed heights, flip or slide-in; the older experience, certifications and tech-stack specs read the new markup; Reference.md describes the timeline.
+Deviations from the spec: None (E2E-18 of the older experience spec adds a detail to its own fixture so a button exists).
+[auto] decisions: 14 in spec.md; no auto-revision.
+Feature review: PASS
+Findings: nit | note | logged | chevron rotates without a transition; allowed by Decision 5 ("may")
+Final verification: npm run build ok; npx playwright test e2e/experience-rail-timeline.spec.ts 17 passed, 0 failed (of 17).
+Manual checks pending: None.
+Follow-ups: None.
+=====================================================================

@@ -34,3 +34,17 @@ Tier: low
 Review: none (low tier)
 Findings: None.
 =====================================================================
+=====================================================================
+Completion
+Completed: 2026-12-01
+
+Built: Projects are cards that show title, short description, bullet lines, technologies and visible 44 px links at once, growing with their content; one column on a phone, two from 640 px, three from 1024 px; project.tsx is a server component with no animation library; the flip-card CSS is deleted; the older projects and outage specs read the new markup; Reference.md describes the cards.
+Deviations from the spec: None.
+[auto] decisions: 15 in spec.md; no auto-revision.
+Feature review: PASS
+Findings: nit | note | logged | LINK_CLASS has min-w-11 and min-w-0; min-w-0 is redundant (optional fix)
+Findings: nit | note | logged | E2E-01 failed once during Task 2 and passed on rerun; if it flakes again, check the seed helper's Publish and marker wait
+Final verification: npm run build ok; npx playwright test e2e/project-cards-that-grow.spec.ts 17 passed, 0 failed (of 17).
+Manual checks pending: None.
+Follow-ups: Possible E2E-01 flake (see above).
+=====================================================================

@@ -124,7 +124,7 @@ async function openAs(browser: Browser, base: string, claims: Claims | null, wid
 
 const menuOf = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
 const rowTexts = (menu: Locator): Promise<string[]> => menu.getByRole("listitem").evaluateAll((els) => els.map((e) => (e.textContent ?? "").trim()));
-const seededRows = ["Overview", "Profile", "Experience3", "Projects2", "Certifications0", "Tech stack4", "Posts5", "Images"];
+const seededRows = ["Overview", "Profile", "Experience3", "Projects2", "Certifications0", "Tech stack4", "Posts5", "Images0"];
 const sectionOf = (page: Page, label: string): Locator => page.locator(`section[aria-label="${label}"]`);
 const overviewHeading = (page: Page): Locator => page.getByRole("heading", { level: 2, name: "Overview", exact: true });
 

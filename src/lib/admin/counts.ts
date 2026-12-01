@@ -1,4 +1,4 @@
-import type { CountedId } from "./sections";
+import type { CountedId, MenuCountId } from "./sections";
 
 export const COUNT_URLS: Record<CountedId, string> = {
   experience: "/api/admin/experience/",
@@ -12,7 +12,11 @@ export const COUNT_MESSAGES = { unavailable: "The counts could not be loaded." }
 
 export type SectionCounts = Record<CountedId, number | null>;
 
-export type CountsState = { phase: "loading" } | { phase: "ready"; counts: SectionCounts };
+export type ImageCount = number | null | "loading";
+
+export type CountsState =
+  | { phase: "loading" }
+  | { phase: "ready"; counts: SectionCounts; images: ImageCount };
 
 const IDS = Object.keys(COUNT_URLS) as CountedId[];
 
@@ -43,6 +47,22 @@ export async function loadLists(): Promise<RawLists> {
   return lists;
 }
 
+export async function loadImageCount(): Promise<number | null> {
+  try {
+    const response = await fetch("/api/admin/images/", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
+    });
+    if (response.status !== 200) return null;
+    const body: unknown = await response.json();
+    if (typeof body !== "object" || body === null) return null;
+    const images = (body as { images?: unknown }).images;
+    return Array.isArray(images) ? images.length : null;
+  } catch {
+    return null;
+  }
+}
+
 export function countsOf(lists: RawLists): SectionCounts {
   const counts = {} as SectionCounts;
   IDS.forEach((id) => {
@@ -60,8 +80,12 @@ export function anyUnavailable(state: CountsState): boolean {
   return state.phase === "ready" && IDS.some((id) => state.counts[id] === null);
 }
 
-export function countLabel(state: CountsState, id: CountedId): string {
+export function countLabel(state: CountsState, id: MenuCountId): string {
   if (state.phase === "loading") return "…";
+  if (id === "images") {
+    if (state.images === "loading") return "…";
+    return state.images === null ? "–" : String(state.images);
+  }
   const value = state.counts[id];
   return value === null ? "–" : String(value);
 }

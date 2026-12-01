@@ -5,7 +5,7 @@ import { Moon, Sun } from "lucide-react";
 import { useFormStatus } from "react-dom";
 import { signInAction, signOutAction } from "@/app/bright-warm-greenhouse/actions";
 import type { PanelState } from "@/lib/admin/access";
-import { countsOf, loadLists, type CountsState } from "@/lib/admin/counts";
+import { countsOf, loadImageCount, loadLists, type CountsState, type ImageCount } from "@/lib/admin/counts";
 import { listsFromRaw, type ListScreenHooks, type SearchIndex, type SearchItem, type SearchOpenRequest } from "@/lib/admin/search";
 import { ADMIN_SECTIONS, DEFAULT_SECTION, type CountedId, type SectionId } from "@/lib/admin/sections";
 import type { NotLiveChange } from "@/lib/admin/publishStatus";
@@ -73,6 +73,8 @@ function OwnerShell(): React.JSX.Element {
   const guard = useLeaveGuard();
   const [selected, setSelected] = useState<SectionId>(DEFAULT_SECTION);
   const [counts, setCounts] = useState<CountsState>({ phase: "loading" });
+  const [imageCount, setImageCount] = useState<ImageCount>("loading");
+  const imageReported = useRef(false);
   const [searchIndex, setSearchIndex] = useState<SearchIndex>({ phase: "loading" });
   const [openRequest, setOpenRequest] = useState<SearchOpenRequest | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -86,7 +88,7 @@ function OwnerShell(): React.JSX.Element {
     const mine = readId.current;
     void loadLists().then((result) => {
       if (readId.current !== mine) return;
-      setCounts({ phase: "ready", counts: countsOf(result) });
+      setCounts({ phase: "ready", counts: countsOf(result), images: "loading" });
       setSearchIndex({ phase: "ready", lists: listsFromRaw(result) });
     });
   }, [selected]);
@@ -96,6 +98,24 @@ function OwnerShell(): React.JSX.Element {
       readId.current += 1;
     };
   }, []);
+
+  useEffect(() => {
+    let alive = true;
+    void loadImageCount().then((count) => {
+      if (alive && !imageReported.current) setImageCount(count);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const onImageCount = (count: number): void => {
+    imageReported.current = true;
+    setImageCount(count);
+  };
+
+  const shownCounts: CountsState =
+    counts.phase === "ready" ? { ...counts, images: imageCount } : counts;
 
   const closeSheet = (): void => {
     setMenuOpen(false);
@@ -159,16 +179,16 @@ function OwnerShell(): React.JSX.Element {
       <SideMenu
         sections={ADMIN_SECTIONS}
         current={selected}
-        counts={counts}
+        counts={shownCounts}
         onSelect={selectSection}
         footer={<SignOutForm />}
       />
       <main className={styles.main}>
         {selected === "overview" && (
-          <Overview sections={ADMIN_SECTIONS} counts={counts} onOpen={selectSection} onOpenChange={openChange} />
+          <Overview sections={ADMIN_SECTIONS} counts={shownCounts} onOpen={selectSection} onOpenChange={openChange} />
         )}
         {selected === "profile" && <ProfileEditor />}
-        {selected === "images" && <ImageLibrary />}
+        {selected === "images" && <ImageLibrary onCount={onImageCount} />}
         {selected === "experience" && <ExperienceEditor key={screenKey("experience")} {...screenProps("experience")} />}
         {selected === "projects" && <ProjectsEditor key={screenKey("projects")} {...screenProps("projects")} />}
         {selected === "certifications" && <CertificationsEditor key={screenKey("certifications")} {...screenProps("certifications")} />}
@@ -187,7 +207,7 @@ function OwnerShell(): React.JSX.Element {
         <MenuSheet
           sections={ADMIN_SECTIONS}
           current={selected}
-          counts={counts}
+          counts={shownCounts}
           onSelect={(id) => {
             selectSection(id);
             closeSheet();

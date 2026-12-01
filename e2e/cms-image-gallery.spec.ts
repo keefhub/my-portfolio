@@ -1191,3 +1191,89 @@ test("E2E-17: Copy address, the delete confirmation, Cancel and Confirm work on 
   expect(storedIds()).toEqual([]);
   await context.close();
 });
+
+// ---- E2E-14 / E2E-15: the count beside "Images" in the menu ----
+
+const menuImagesRow = (page: Page) =>
+  menu(page)
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: /^Images/ }) });
+
+test("E2E-14: the Images count follows an upload and a confirmed delete without a reload and survives one", async ({
+  browser,
+  baseURL,
+}) => {
+  fresh([SHOT, COVER, BADGE]);
+  const { context, page } = await ownerPage(browser, baseURL as string, { viewport: { width: 1280, height: 800 } });
+  await page.goto(PANEL);
+  await expect.poll(async () => (await menuImagesRow(page).first().textContent())?.replace(/\s+/g, "")).toBe("Images3");
+
+  await openScreen(page, "Images", imagesHeading(page));
+  await expect(itemsOf(page)).toHaveCount(3);
+  await fileField(page).setInputFiles({ name: "d.png", mimeType: "image/png", buffer: pngSized(10, 10, 2048) });
+  await expect(itemsOf(page)).toHaveCount(4);
+  await expect.poll(async () => (await menuImagesRow(page).first().textContent())?.replace(/\s+/g, "")).toBe("Images4");
+  await expect(itemsOf(page)).toHaveCount(4);
+
+  const card = cardOf(page, "d.png");
+  await card.getByRole("button", { name: "Delete", exact: true }).click();
+  await confirmGroup(page).getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(itemsOf(page)).toHaveCount(3);
+  await expect.poll(async () => (await menuImagesRow(page).first().textContent())?.replace(/\s+/g, "")).toBe("Images3");
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Overview", exact: true }).first()).toBeVisible();
+  await expect.poll(async () => (await menuImagesRow(page).first().textContent())?.replace(/\s+/g, "")).toBe("Images3");
+  await context.close();
+});
+
+test("E2E-15: the Images count is 0 with no images, a dash when unreadable, and shows in the phone sheet", async ({
+  browser,
+  baseURL,
+}) => {
+  const rowText = async (page: Page): Promise<string | undefined> =>
+    (await menuImagesRow(page).first().textContent())?.replace(/\s+/g, "");
+
+  // (a) no images
+  dbReset();
+  storeReset();
+  {
+    const { context, page } = await ownerPage(browser, baseURL as string, { viewport: { width: 1280, height: 800 } });
+    await page.goto(PANEL);
+    await expect.poll(() => rowText(page)).toBe("Images0");
+    await context.close();
+  }
+
+  // (b) unreadable, then readable after a reload
+  fresh([SHOT, COVER]);
+  const stored = readDb();
+  writeDbAtomic({ ...stored, unreachable: true });
+  {
+    const { context, page } = await ownerPage(browser, baseURL as string, { viewport: { width: 1280, height: 800 } });
+    await page.goto(PANEL);
+    await expect.poll(() => rowText(page)).toBe("Images–");
+    expect(await rowText(page)).not.toMatch(/\d/);
+    const { unreachable: _removed, ...rest } = readDb();
+    void _removed;
+    writeDbAtomic(rest);
+    await page.reload();
+    await expect.poll(() => rowText(page)).toBe("Images2");
+    await context.close();
+  }
+
+  // (c) the phone sheet
+  fresh([SHOT, COVER]);
+  {
+    const { context, page } = await ownerPage(browser, baseURL as string, { viewport: { width: 375, height: 800 } });
+    await page.goto(PANEL);
+    await page.getByRole("navigation", { name: "Main sections" }).getByRole("button", { name: "Menu", exact: true }).click();
+    const sheetRow = page
+      .getByRole("dialog", { name: "All sections" })
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("button", { name: /^Images/ }) });
+    await expect
+      .poll(async () => (await sheetRow.first().textContent())?.replace(/\s+/g, ""))
+      .toBe("Images2");
+    await context.close();
+  }
+});

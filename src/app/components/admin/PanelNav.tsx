@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { FileText, Image as ImageIcon, LayoutDashboard, Menu as MenuIcon, User } from "lucide-react";
 import { countLabel, type CountsState } from "@/lib/admin/counts";
-import { isCounted, type AdminSection, type SectionId } from "@/lib/admin/sections";
+import { hasMenuCount, type AdminSection, type SectionId } from "@/lib/admin/sections";
 import styles from "./panel.module.css";
 
 function SectionList(props: {
@@ -26,12 +26,12 @@ function SectionList(props: {
                 type="button"
                 className={isCurrent ? `${styles.menuButton} ${styles.menuButtonCurrent}` : styles.menuButton}
                 aria-current={isCurrent ? "page" : undefined}
-                aria-describedby={isCounted(s.id) ? countId : undefined}
+                aria-describedby={hasMenuCount(s.id) ? countId : undefined}
                 onClick={() => onSelect(s.id)}
               >
                 {s.label}
               </button>
-              {isCounted(s.id) && (
+              {hasMenuCount(s.id) && (
                 <span id={countId} className={styles.menuCount}>
                   {countLabel(counts, s.id)}
                 </span>

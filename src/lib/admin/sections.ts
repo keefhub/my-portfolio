@@ -31,6 +31,12 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
 
 export const DEFAULT_SECTION: SectionId = "overview";
 
+export type MenuCountId = CountedId | "images";
+
+export function hasMenuCount(id: SectionId): id is MenuCountId {
+  return id === "images" || isCounted(id);
+}
+
 export function isCounted(id: SectionId): id is CountedId {
   return ADMIN_SECTIONS.some((section) => section.id === id && section.counted);
 }

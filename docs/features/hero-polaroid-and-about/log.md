@@ -53,3 +53,16 @@ Tier: low
 Review: none (low tier)
 Findings: None.
 =====================================================================
+=====================================================================
+Completion
+Completed: 2026-12-01
+
+Built: About shows only when there is About text; the hero shows the profile photo as a square polaroid tilted -3 deg, captioned with the owner's name only, left-aligned, one column on a phone and 7fr/5fr from 768 px, with no orbs, reduced-motion respected and 44 px controls; About is a text-only column of at most 65ch; polaroid tokens in both themes; Reference.md updated.
+Deviations from the spec: None. E2E-05's "no alert" assertion counts only alerts with visible text (Next's route announcer is an empty role="alert").
+[auto] decisions: 17 in spec.md (Decisions 2–18); no auto-revision.
+Feature review: PASS
+Findings: None.
+Final verification: npm run build ok; npx playwright test e2e/hero-polaroid-and-about.spec.ts 17 passed, 0 failed (of 17).
+Manual checks pending: None.
+Follow-ups: Owner may want to publish a square-friendly photo if the current one crops badly to 1:1 (intent §7).
+=====================================================================

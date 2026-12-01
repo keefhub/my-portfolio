@@ -44,5 +44,8 @@ export async function bodyRenderMatches(
 export function isSafeLinkAddress(address: string): boolean {
   const trimmed = address.trim();
   if (trimmed === "") return false;
-  return !/^(javascript|data|vbscript):/i.test(trimmed);
+  // Browsers drop C0 controls and whitespace inside a URL before reading its
+  // scheme, so test a copy with them removed.
+  const forScheme = trimmed.replace(/[\u0000- \u007f]/g, "");
+  return !/^(javascript|data|vbscript):/i.test(forScheme);
 }

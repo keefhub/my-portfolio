@@ -1,4 +1,5 @@
 import { getPanelState } from "@/lib/auth";
+import { readImageUsage } from "@/lib/server/imageUsageStore";
 import { deleteUploadedImage, listUploadedImages, registerUpload } from "@/lib/server/imageStore";
 
 export const dynamic = "force-dynamic";
@@ -16,10 +17,13 @@ async function refusal(): Promise<Response | null> {
   return null;
 }
 
-export async function GET(): Promise<Response> {
+export async function GET(request: Request): Promise<Response> {
   const refused = await refusal();
   if (refused) return refused;
   try {
+    if (new URL(request.url).searchParams.get("usage") === "1") {
+      return reply({ usage: await readImageUsage() }, 200);
+    }
     return reply({ images: await listUploadedImages() }, 200);
   } catch {
     return reply({ error: "unavailable" }, 503);

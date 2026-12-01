@@ -739,10 +739,121 @@ test("E2E-14: an image in a draft stays private and a post outside the picker is
     await FormButton(page, "Save").click();
     setLibrary([IMG_GREEN]);
     expect(stored().find((p) => p.slug === "outside-picture")?.data.body).toBe(OUTSIDE_BODY);
+    await openPost(page, "Outside picture");
     await openPicker(page);
     await expect(Picker(page).getByRole("listitem")).toHaveCount(1);
     await expect(PickImage(page, "greenhouse.png")).toBeVisible();
   } finally {
     await context.close();
   }
+});
+
+// ---- E2E-15: static guards ----
+
+function walkFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkFiles(full));
+    else out.push(full);
+  }
+  return out;
+}
+
+test("E2E-15: no dependency, route or public file changes and the new files hold the boundaries", async () => {
+  const diff = spawnSync("git", ["diff", "0f6cfb9", "--", "package.json", "package-lock.json"], { encoding: "utf8", cwd: ROOT });
+  expect(diff.status, diff.stderr).toBe(0);
+  expect(diff.stdout).toBe("");
+
+  const grep = spawnSync("git", ["grep", "-l", "@milkdown", "--", "src"], { encoding: "utf8", cwd: ROOT });
+  expect(grep.stdout.split("\n").filter((l) => l !== "")).toEqual(["src/app/components/admin/PostBodyVisual.tsx"]);
+
+  const read = (rel: string): string => fs.readFileSync(path.join(ROOT, rel), "utf8");
+  const rules = read("src/lib/admin/postImages.ts");
+  const picker = read("src/app/components/admin/PostImagePicker.tsx");
+  const css = read("src/app/components/admin/imagePicker.module.css");
+  const field = read("src/app/components/admin/PostBodyField.tsx");
+  for (const text of [rules, picker, css, field]) {
+    expect(text).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(text).not.toMatch(/\b(rgba?|hsla?|oklch|oklab|color-mix)\(/);
+    expect(text).not.toMatch(/\bdark:/);
+  }
+  expect(rules.split("\n").filter((l) => /^import/.test(l))).toEqual([]);
+  expect(picker).toMatch(/from\s+["']\.\/PickerSurface["']/);
+  expect(picker).toMatch(/from\s+["']@\/lib\/admin\/imagesClient["']/);
+  expect(picker).toMatch(/from\s+["']@\/lib\/admin\/postImages["']/);
+  expect(picker).not.toContain("@milkdown");
+  expect(picker).not.toContain("PostBodyVisual");
+  expect(field).toContain('import("./PostBodyVisual")');
+  const staticImports = field.split("\n").filter((l) => /^import\b.*from\s+["']\.\/PostBodyVisual["']/.test(l) && !/^import type\b/.test(l));
+  expect(staticImports).toEqual([]);
+
+  const allowed = ["src/app/components/admin/", "src/lib/admin/", "src/app/bright-warm-greenhouse/"];
+  const names = ["postImages", "PostImagePicker", "imagePicker.module"];
+  const offenders: string[] = [];
+  for (const file of walkFiles(path.join(ROOT, "src"))) {
+    const rel = path.relative(ROOT, file).split(path.sep).join("/");
+    if (allowed.some((a) => rel.startsWith(a))) continue;
+    if (!/\.(tsx?|css|mjs|js|json)$/.test(rel)) continue;
+    const text = fs.readFileSync(file, "utf8");
+    if (names.some((n) => text.includes(n))) offenders.push(rel);
+  }
+  expect(offenders).toEqual([]);
+
+  expect(css).toMatch(/var\(--surface-alt\)/);
+  expect(css).toMatch(/var\(--border-strong\)/);
+  expect(css).toMatch(/var\(--foreground\)/);
+  const reference = read("Reference.md");
+  expect(reference).toContain("PostImagePicker");
+  expect(reference).toContain("postImages.ts");
+});
+
+// ---- E2E-16: theme tokens in the open picker ----
+
+test("E2E-16: the picker uses theme tokens in light and dark", async ({ browser }) => {
+  const backgrounds: string[] = [];
+  for (const theme of ["light", "dark"]) {
+    seedImages([IMG_GREEN]);
+    const { context, page } = await ownerPage(browser, 1280, 800, (p) => {
+      void p.addInitScript((t) => {
+        try {
+          localStorage.setItem("theme", t);
+        } catch {
+          // storage unavailable: the page falls back to its default theme
+        }
+      }, theme);
+    });
+    try {
+      await openNewPost(page);
+      await showMarkdownBody(page);
+      await openPicker(page);
+      await expect(PickImage(page, "greenhouse.png")).toBeVisible();
+      const seen = await page.evaluate(() => {
+        const probeStyle = (property: "backgroundColor" | "color", value: string): string => {
+          const div = document.createElement("div");
+          div.style[property] = value;
+          document.body.appendChild(div);
+          const computed = getComputedStyle(div)[property];
+          div.remove();
+          return computed;
+        };
+        const dialog = Array.from(document.querySelectorAll('[role="dialog"]')).find((d) => d.getAttribute("aria-label") === "Choose an image" || d.textContent?.includes("Choose an image"));
+        const button = dialog ? Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent?.trim() === "greenhouse.png" || b.getAttribute("aria-label") === "greenhouse.png") : undefined;
+        return {
+          background: dialog ? getComputedStyle(dialog).backgroundColor : "missing",
+          color: button ? getComputedStyle(button).color : "missing",
+          wantBackground: probeStyle("backgroundColor", "var(--surface)"),
+          wantColor: probeStyle("color", "var(--foreground)"),
+          theme: document.documentElement.getAttribute("data-theme"),
+        };
+      });
+      expect(seen.background, theme + " background").toBe(seen.wantBackground);
+      expect(seen.color, theme + " colour").toBe(seen.wantColor);
+      if (theme === "dark") expect(seen.theme).toBe("dark");
+      backgrounds.push(seen.background);
+    } finally {
+      await context.close();
+    }
+  }
+  expect(backgrounds[0]).not.toBe(backgrounds[1]);
 });

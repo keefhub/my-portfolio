@@ -231,10 +231,17 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
             back renders the same, otherwise Markdown with a note; the chosen view is kept across Preview and reset
             on every other open; an outside body change (history restore) reloads the editor; a load failure falls
             back to Markdown with a message
+            back to Markdown with a message; an "Insert image" button beside the view switch (outside the
+            "Formatting" toolbar, in both views, disabled while saving) opens the picker; the stored form is the
+            ordinary Markdown image, so nothing public changes
+            └── PostImagePicker (src/app/components/admin/PostImagePicker.tsx): a dialog over PickerSurface that
+                lists listImages() on every opening and inserts one Markdown image per opening
+            └── src/lib/admin/postImages.ts: the pure image-line and placement rules (Markdown view)
             └── PostBodyVisual (src/app/components/admin/PostBodyVisual.tsx): the Milkdown editor (commonmark,
                 history) with a formatting toolbar and link form; the only importer of `@milkdown/*`, loaded through
                 a dynamic import() only when a post form is opened, so no public page and no other panel screen
-                downloads it; not editable while a save is in flight
+                downloads it; not editable while a save is in flight; exposes an `insertImage` handle that adds an
+                image paragraph in one transaction
             └── src/lib/admin/postBody.ts: the raw-HTML scan, the render-equality check and the link-address rule
         └── PostPreview (src/app/components/admin/PostPreview.tsx): "Preview" in the post form swaps the fields
             for the body rendered by @/lib/markdown inside PostBody (the same converter the blog uses through

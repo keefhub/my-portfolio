@@ -289,62 +289,6 @@ html {
 }
 
 /* ===========================
-   Flip Card Utilities
-   =========================== */
-
-.perspective-1000 {
-  perspective: 1200px;
-}
-
-.backface-hidden {
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.rotate-y-180 {
-  transform: rotateY(180deg);
-}
-
-.preserve-3d {
-  transform-style: preserve-3d;
-}
-
-.card-flip {
-  transform-style: preserve-3d;
-  transition: transform 0.7s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.card-flip-container {
-  perspective: 1200px;
-}
-
-.card-front,
-.card-back {
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  position: absolute;
-  inset: 0;
-  border-radius: var(--radius-xl);
-  padding: 1.5rem;
-  display: flex;
-  flex-direction: column;
-}
-
-.card-front {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-md);
-}
-
-.card-back {
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-md);
-  transform: rotateY(180deg);
-  overflow-y: auto;
-}
-
-/* ===========================
    Keyframes
    =========================== */
 

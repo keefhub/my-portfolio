@@ -48,7 +48,7 @@ page.tsx            ← multi-section scroll, anchor-linked (not routed)
 ├── AboutMe         ← bio text only from the published profile
 ├── ExperienceTimeline ← left rail with in-place "Show details", showing the published Experience entries
 ├── TechStack       ← category grid of tool icons
-├── Projects        ← project grid with flip cards, showing the published projects
+├── Projects        ← cards that grow with their content, showing the published projects
 ├── Certifications  ← published certifications as link badges; hidden when there are none
 └── Footer          ← published profile's links + back-to-top FAB
 ```
@@ -68,7 +68,7 @@ blog/layout.tsx     ← shared blog chrome
 ```
 User scrolls → IntersectionObserver (ScrollSpy) → Header activeSection state
 User clicks nav link → scrollIntoView({ behavior: "smooth" })
-User flips a project card → useState<Set<number>>(flippedCards) → toggle via rotateY(180deg)
+Project cards show every text and link at once; there is no per-card state
 User toggles theme → ThemeContext → localStorage + data-theme attr on <html>
 ```
 
@@ -81,7 +81,7 @@ User toggles theme → ThemeContext → localStorage + data-theme attr on <html>
 - **`trailingSlash: true`**: Each route is emitted as a directory (`blog/<slug>/`) and the host redirects the unslashed form to the slashed one. Coupled to `vercel.json` and `absoluteUrl()` in `src/lib/site.ts` — change all three together
 - **Published-posts pipeline**: posts are saved in the panel, stored in Supabase, and read by `src/lib/server/publicPosts.ts`; the Markdown is rendered on the server and kept until Publish
 - **CSS variables for theming**: Light/dark tokens in `:root` / `[data-theme="dark"]`
-- **Flip cards**: used in Projects for progressive disclosure
+- **Project cards**: grow with their content; nothing is hidden behind a tap or hover
 
 ---
 
@@ -115,7 +115,7 @@ RootLayout
     ├── TechStack
     │   └── Category cards from the published tech stack (hidden when empty)
     ├── Projects
-    │   └── 3-column flip-card grid (responsive: 1→2→3 cols)
+    │   └── Grid of cards that grow with their content (1→2→3 cols), each with its title, short description, description lines, tags and links
     ├── Certifications
     │   └── 3-column badge grid (glass effect, hover scale, link to credential)
     └── Footer
@@ -182,7 +182,7 @@ Styled with inline `var(--token)` values only; the panel code imports `src/lib/a
 | Scroll past 20px              | Header gets `glass` + shadow                        | 400ms transition           |
 | Click nav link                | Scroll spy updates active pill                      | Spring animation on pill   |
 | Click theme toggle            | `localStorage.setItem("theme")` + `data-theme` attr | 180° rotate icon           |
-| Click project card | Card flips (front↔back)                             | 3D rotateY(700ms)          |
+| Hover project card (hover devices only) | Card lifts | 300ms transition |
 | Hover tech icon               | Icon lifts + scales up                              | 250ms transition           |
 | Hover cert badge              | Badge scales up, "View Credential" fades in         | 300ms transition           |
 | Scroll past 400px             | Back-to-top FAB appears                             | AnimatePresence Fade+Scale |
@@ -263,7 +263,6 @@ posts saved in the panel (Supabase table, one record per slug)
 | `Header`             | `activeSection` | `string`            | Current section from ScrollSpy  |
 | `Header`             | `isOpen`        | `boolean`           | Mobile menu open/closed         |
 | `Header`             | `scrolled`      | `boolean`           | Scroll > 20px (glass effect)    |
-| `Projects`           | `flippedCards`  | `Set<number>`       | Which cards are flipped         |
 | ExperienceTimeline | open entries | per-entry boolean | Which entries show their details |
 | `Footer`             | `showFab`       | `boolean`           | Scroll > 400px (FAB visibility) |
 | `ThemeProvider`      | `theme`         | `"light" \| "dark"` | Current theme                   |
@@ -339,9 +338,6 @@ The admin panel's tokens are re-declared with their pre-redesign values under `h
 | Class                                                                    | Purpose                                  |
 | ------------------------------------------------------------------------ | ---------------------------------------- |
 | `.glass`                                                                 | Backdrop blur + translucent surface      |
-| `.card-flip` / `.card-flip-container`                                    | 3D flip card wrapper                     |
-| `.card-front` / `.card-back`                                             | Flip card faces                          |
-| `.preserve-3d`, `.perspective-1000`, `.backface-hidden`, `.rotate-y-180` | 3D transform helpers                     |
 | `.animate-fade-in-up`, `.animate-fade-in`, `.animate-float`              | Pre-defined keyframe classes             |
 | `.stagger-children > *`                                                  | Staggered child animation (up to 8)      |
 | `.polaroid` | The tilted paper frame around the hero photo (fixed −3°, paper, ink and shadow from the polaroid tokens) |
@@ -359,9 +355,9 @@ The admin panel's tokens are re-declared with their pre-redesign values under `h
 
 - Skip-to-content link (`page.tsx`)
 - `aria-label` on all interactive elements
-- `aria-expanded` on the Experience timeline's native `Show details` button, the Projects flip cards and the mobile menu
+- `aria-expanded` on the Experience timeline's native `Show details` button and the mobile menu
 - `aria-controls="mobile-menu"` on hamburger
-- Keyboard navigation: Enter/Space come from the Experience timeline's native `Show details` button; the flip cards (Projects) keep theirs
+- Keyboard navigation: Enter/Space come from the Experience timeline's native `Show details` button; the project links are plain links in the tab order
 - `Esc` closes mobile menu
 - `prefers-reduced-motion` media query disables all animations
 - `*:focus-visible` global focus ring

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
@@ -744,6 +745,50 @@ test("E2E-14: nothing waits to scroll in or moves, and the lift follows reduced 
     else expect(duration, label).toBeGreaterThan(0.1);
     await large.close();
   }
+});
+
+const FLIP_WORDS = ["card-flip", "card-front", "card-back", "rotate-y-180", "preserve-3d", "perspective-1000", "backface-hidden"];
+
+test("E2E-15: the component and the stylesheet carry no flip rule, raw colour or address", async () => {
+  const component = readText("src/app/components/project.tsx");
+  const css = readText("src/app/globals.css");
+
+  const firstLine = component.split("\n").find((line) => line.trim() !== "") ?? "";
+  expect(firstLine.trim()).not.toMatch(/^["']use client["']/);
+  expect(component).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|\b(text|bg|border)-(white|black)\b|\bdark:/);
+  for (const banned of [
+    "https://", "http://", "framer-motion", "useState", "onClick", "onKeyDown", 'role="button"', "aria-expanded", "Click to",
+    ...FLIP_WORDS, "h-72", "h-[", "max-h-", "overflow-", "truncate", "line-clamp", "dangerouslySetInnerHTML", "@/lib/server", "@/lib/admin",
+  ]) {
+    expect(component, "project.tsx must not contain " + banned).not.toContain(banned);
+  }
+
+  for (const banned of [...FLIP_WORDS, "Flip Card"]) {
+    expect(css, "globals.css must not contain " + banned).not.toContain(banned);
+  }
+  for (const kept of [".glass {", "@keyframes fadeInUp", "html:has([data-admin-root])"]) {
+    expect(css, "globals.css must still contain " + kept).toContain(kept);
+  }
+
+  const files = execFileSync("git", ["ls-files", "src"], { encoding: "utf8" })
+    .split("\n")
+    .filter((file) => /\.(ts|tsx|css)$/.test(file) && file !== "src/app/globals.css");
+  const offenders: string[] = [];
+  for (const file of files) {
+    if (!fs.existsSync(path.join(process.cwd(), file))) continue;
+    const text = readText(file);
+    for (const word of ["card-flip", "card-front", "card-back", "rotate-y-180", "preserve-3d", "perspective-1000", "backface-hidden"]) {
+      if (text.includes(word)) offenders.push(file + " has " + word);
+    }
+  }
+  expect(offenders).toEqual([]);
+});
+
+test("E2E-16: Reference.md describes cards that grow and no longer mentions a flip", async () => {
+  const reference = readText("Reference.md");
+  expect(reference).toContain("cards that grow with their content");
+  expect(reference.toLowerCase()).not.toContain("flip");
+  expect(reference).not.toContain("flippedCards");
 });
 
 test("E2E-17: the older specs no longer read the flip cards", async () => {

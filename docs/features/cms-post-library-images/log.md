@@ -54,3 +54,18 @@ Tier: low
 Review: none (low tier)
 Findings: flaky | note | logged | one full run of the file failed E2E-14 at context.close() twice (5.3 min, slow environment); a second run passed 16/16
 =====================================================================
+Completion — cms-post-library-images
+Completed: 2026-12-01
+
+Built: an "Insert image" button beside the post body's Visual/Markdown switch opens a picker of the image library (loading, failed, empty and list states). Choosing an image puts ![name](address) into the post as its own block: in the Markdown view at the caret (or the end when no caret was placed), in the visual view as its own paragraph at the caret (splitting a paragraph when needed, or the end when the editor was never focused). One insertion per opening; the button is disabled while saving (and in the visual view until the editor is ready). An insertion is an ordinary edit, so autosave, history and the not-live count follow. Posts stay Markdown; no new dependency; no earlier test edited.
+Deviations from the spec: the button sits beside the view switch, not inside the Formatting toolbar ([auto] Decision 2: earlier tests pin that toolbar's buttons). Fix commit 16abae7: E2E-14 raced its own stand-in file writes against the server's save; it now waits for the save, waits for idle, and writes atomically (no assertion changed).
+[auto] decisions: 20 lines tagged [auto] in spec.md (including Decision 19: test-construction fixes — separator images excluded from image counts, "enabled again" checked on the reopened post, caret placed with the DOM Selection API).
+Feature review: PASS
+Findings: edge-case | note | logged | imageSource leaves a trailing backslash raw (library addresses are percent-encoded, so unreachable today)
+Findings: doc | note | logged | Reference.md PostBodyField entry repeats "back to Markdown with a message"
+Findings: edge-case | note | logged | a false insertImage leaves the picker open silently (nearly unreachable)
+Findings: nit | note | logged | unrelated reformatting in PostBodyField
+Final verification: npm run build ok; e2e/cms-post-library-images.spec.ts 16 passed, 0 failed, 0 skipped; E2E-14 10 of 10 repeats after the race fix. Earlier specs: cms-post-visual-editor 22/22, owner-manages-blog-posts 34/34.
+Manual checks pending: None.
+Follow-ups: encode "\" in image addresses; remove the duplicate Reference.md line.
+=====================================================================

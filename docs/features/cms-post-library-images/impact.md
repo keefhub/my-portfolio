@@ -67,7 +67,7 @@ Per `references/blast-radius.md`. Skipped entries: `imagePicker.module.css`, `po
 
 - Public rendering: nothing under `src/app/blog/**`, `src/lib/markdown.ts` or the feeds changes; the proof above shows the converter already renders the line.
 - Dependencies: no package is added; `@milkdown/preset-commonmark` already holds the image node and `@milkdown/prose` the `Selection` class.
-- Earlier tests that count controls: the "Formatting" toolbar (seven buttons), the "Body view" group (two) and the nine-control count of `e2e/cms-post-visual-editor.spec.ts` E2E-14 are not touched because the new button sits in its own wrapper beside the group.
+- Earlier tests that count controls: the "Formatting" toolbar (seven buttons), the "Body view" group (two) and the nine-control count of `e2e/cms-post-visual-editor.spec.ts` E2E-14 are not touched because the new button sits in the full-width body bar row beside the group, outside both.
 - Unoptimised images: the picker previews use `next/image` with `unoptimized`, as `ImageLibrary.tsx` does; no `next.config.ts` change.
 - Stored data: no key, column, table or item shape changes, so there is no migration decision.
 

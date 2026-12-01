@@ -1,9 +1,10 @@
 "use client";
 
 import {
-  emptyExperience,
+  newExperience,
   checkExperience,
-  experienceFromData,
+  experienceEditorFromData,
+  experienceMonthReason,
   experienceLabel,
   experienceYearText,
   EXPERIENCE_MESSAGES,
@@ -11,8 +12,10 @@ import {
   type ExperienceContent,
 } from "@/lib/admin/experience";
 import { createHttpListStore } from "@/lib/admin/listClient";
+import { currentMonthUtc, isMonthText } from "@/lib/admin/months";
 import { experienceSearchTitle, type ListScreenHooks } from "@/lib/admin/search";
 import ListEditor, { type ListFieldsProps } from "./ListEditor";
+import MonthPicker from "./MonthPicker";
 import {
   FieldError,
   buttonStyle,
@@ -22,22 +25,21 @@ import {
   labelStyle,
   legendStyle,
   listStyle,
+  statusStyle,
   textareaStyle,
 } from "./formParts";
 
 const store = createHttpListStore<ExperienceContent>(
   "/api/admin/experience/",
-  experienceFromData,
+  (data) => experienceEditorFromData(data),
   experienceToData,
 );
 
-type TextKey = "year" | "title" | "company" | "duration";
+type TextKey = "title" | "company";
 
 const TEXT_FIELDS: { key: TextKey; label: string }[] = [
-  { key: "year", label: "Year" },
   { key: "title", label: "Title" },
   { key: "company", label: "Company" },
-  { key: "duration", label: "Duration" },
 ];
 
 function renderFields(props: ListFieldsProps<ExperienceContent>): React.ReactNode {
@@ -68,6 +70,68 @@ function renderFields(props: ListFieldsProps<ExperienceContent>): React.ReactNod
           </div>
         );
       })}
+      <fieldset style={groupStyle}>
+        <legend style={legendStyle}>Dates</legend>
+        {(value.startMonth ?? "") === "" && (value.year !== "" || value.duration !== "") ? (
+          <p id="experience-current-wording" style={statusStyle}>
+            Current wording: {experienceYearText(value)}
+          </p>
+        ) : null}
+        <MonthPicker
+          id="experience-start-month"
+          label="Start month"
+          dialogLabel="Choose a start month"
+          value={value.startMonth ?? ""}
+          onChange={(m) =>
+            onChange({
+              ...value,
+              startMonth: m,
+              endMonth: value.endMonth ?? "",
+              current: value.current === true,
+            })
+          }
+          disabled={disabled}
+          error={errors.startMonth}
+          errorId="experience-startMonth-error"
+          reasonFor={(m) => experienceMonthReason("start", m, value)}
+          opensOn={() => currentMonthUtc()}
+        />
+        <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <input
+            id="experience-current"
+            type="checkbox"
+            checked={value.current === true}
+            disabled={disabled}
+            onChange={(e) =>
+              onChange({
+                ...value,
+                startMonth: value.startMonth ?? "",
+                endMonth: "",
+                current: e.target.checked,
+              })
+            }
+          />
+          I still work here
+        </label>
+        {value.current === true ? null : (
+          <MonthPicker
+            id="experience-end-month"
+            label="End month"
+            dialogLabel="Choose an end month"
+            value={value.endMonth ?? ""}
+            onChange={(m) =>
+              onChange({ ...value, startMonth: value.startMonth ?? "", endMonth: m, current: false })
+            }
+            disabled={disabled}
+            error={errors.endMonth}
+            errorId="experience-endMonth-error"
+            reasonFor={(m) => experienceMonthReason("end", m, value)}
+            opensOn={() =>
+              isMonthText(value.startMonth ?? "") ? (value.startMonth ?? "") : currentMonthUtc()
+            }
+          />
+        )}
+      </fieldset>
       <div style={labelStyle}>
         <label htmlFor="experience-description">Description</label>
         <textarea
@@ -137,7 +201,7 @@ export default function ExperienceEditor(props: ListScreenHooks): React.JSX.Elem
       heading="Experience"
       store={store}
       label={experienceLabel}
-      emptyContent={emptyExperience}
+      emptyContent={newExperience}
       check={checkExperience}
       renderFields={renderFields}
       emptyText={EXPERIENCE_MESSAGES.emptyList}

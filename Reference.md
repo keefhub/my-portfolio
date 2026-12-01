@@ -219,6 +219,13 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         └── PostPreview (src/app/components/admin/PostPreview.tsx): "Preview" in the post form swaps the fields
             for the body rendered by @/lib/markdown inside PostBody (the same converter the blog uses through
             src/lib/blog/markdown.ts); "Back to form" returns with nothing lost or saved (ListEditor's hideFormActions)
+        └── DatePicker (src/app/components/admin/DatePicker.tsx): the Date control of a post, a button that opens
+            a calendar; Monday-first six-week grid; keyboard: arrows, Home, End, Page keys, Enter, Escape; today
+            and every shown date are UTC through src/lib/admin/calendar.ts; the stored text stays YYYY-MM-DD. A new
+            post starts on today's UTC date (newBlogPost in src/lib/admin/blogposts.ts)
+            └── PickerSurface (src/app/components/admin/PickerSurface.tsx): the generic popover from 768 px and
+                bottom sheet below it, with PickerHeader; no date logic, meant for the month picker of the next
+                slice; styles in picker.module.css
 ```
 
 Styled with inline `var(--token)` values only; the panel code imports `src/lib/admin` (the server modules in

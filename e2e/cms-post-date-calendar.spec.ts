@@ -694,3 +694,99 @@ test("E2E-15: the calendar follows the light and dark theme tokens", async ({ br
     await context.close();
   }
 });
+
+function readText(rel: string): string {
+  return fs.readFileSync(path.join(process.cwd(), rel), "utf8");
+}
+
+test("E2E-16: the picker styles use tokens only and the phone sheet and the icon are in place", async () => {
+  const files = ["src/app/components/admin/picker.module.css", "src/app/components/admin/DatePicker.tsx", "src/app/components/admin/PickerSurface.tsx"];
+  for (const rel of files) {
+    const text = readText(rel);
+    expect(text, `${rel} has no hex colour`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(text, `${rel} has no colour function`).not.toMatch(/\b(rgba?|hsla?|oklch|oklab|color-mix)\(/);
+    expect(text, `${rel} has no dark: variant`).not.toMatch(/\bdark:/);
+  }
+  const css = readText("src/app/components/admin/picker.module.css");
+  for (const needle of ["var(--surface)", "var(--foreground)", "var(--background)", "var(--accent-blue)", "var(--border-strong)", "@media (max-width: 767.98px)", "position: fixed"]) {
+    expect(css, needle).toContain(needle);
+  }
+  expect(readText("src/app/components/admin/DatePicker.tsx")).toMatch(/import\s*\{[^}]*\bCalendarDays\b[^}]*\}\s*from\s*["']lucide-react["']/);
+});
+
+function walk(dir: string, out: string[] = []): string[] {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walk(full, out);
+    else if (/\.(ts|tsx|css)$/.test(entry.name)) out.push(full);
+  }
+  return out;
+}
+
+test("E2E-17: no date library is added and the picker stays inside the admin folders", async () => {
+  const banned = /^(react-day-picker|react-datepicker|date-fns|dayjs|moment|luxon|flatpickr|pikaday|@internationalized\/date|@mui\/x-date-pickers|rc-picker|react-calendar)$/;
+  const pkg = JSON.parse(readText("package.json"));
+  const names = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
+  expect(names.length).toBeGreaterThan(0);
+  expect(names.filter((n) => banned.test(n))).toEqual([]);
+  const lock = JSON.parse(readText("package-lock.json"));
+  const lockNames = Object.keys(lock.packages ?? {})
+    .filter((k) => /^node_modules\/[^/]+$|^node_modules\/@[^/]+\/[^/]+$/.test(k))
+    .map((k) => k.slice("node_modules/".length));
+  expect(lockNames.length).toBeGreaterThan(0);
+  expect(lockNames.filter((n) => banned.test(n))).toEqual([]);
+
+  const srcRoot = path.join(process.cwd(), "src");
+  const allowed = ["src/app/components/admin/", "src/lib/admin/", "src/app/bright-warm-greenhouse/"];
+  const names2 = /DatePicker|PickerSurface|picker\.module|admin\/calendar/;
+  const offenders: string[] = [];
+  for (const file of walk(srcRoot)) {
+    const rel = path.relative(process.cwd(), file).split(path.sep).join("/");
+    if (allowed.some((a) => rel.startsWith(a))) continue;
+    if (names2.test(fs.readFileSync(file, "utf8"))) offenders.push(rel);
+  }
+  expect(offenders).toEqual([]);
+  for (const dir of ["src/lib/server", "src/app/api"]) {
+    const bad = walk(path.join(process.cwd(), dir)).filter((f) => names2.test(fs.readFileSync(f, "utf8")));
+    expect(bad, dir).toEqual([]);
+  }
+  expect(readText("src/lib/blog/types.ts")).toContain('timeZone: "UTC"');
+});
+
+test("E2E-18: the surface is generic and the calendar module exports its functions", async () => {
+  const surface = readText("src/app/components/admin/PickerSurface.tsx");
+  expect(surface).toMatch(/export default function PickerSurface\b/);
+  expect(surface).toMatch(/export function PickerHeader\b/);
+  expect(surface).toMatch(/export type PickerStep\b/);
+  const sources = [...surface.matchAll(/(?:from\s*|import\s*)["']([^"']+)["']/g)].map((m) => m[1]);
+  expect(sources.length).toBeGreaterThan(0);
+  for (const s of sources) expect(["react", "lucide-react", "./picker.module.css"], s).toContain(s);
+  expect(surface).not.toMatch(/calendar/i);
+  expect(surface).not.toMatch(/blogposts/i);
+  expect(surface).not.toMatch(/formatDay|todayUtc|shiftMonth/);
+  expect(surface).not.toMatch(/DatePicker/);
+  expect(readText("src/app/components/admin/DatePicker.tsx")).toMatch(/from\s*["']\.\/PickerSurface["']/);
+  const cal = readText("src/lib/admin/calendar.ts");
+  for (const name of ["todayUtc", "isDayText", "formatDay", "monthTitle", "shiftDay", "shiftMonth", "shiftYear", "monthCells", "MONTH_NAMES_SHORT", "WEEKDAYS_MONDAY_FIRST"]) {
+    expect(cal, name).toMatch(new RegExp("export (function|const) " + name + "\\b"));
+  }
+});
+
+test("E2E-19: the four earlier specs keep every test and expectation and no longer type the date", async () => {
+  const baselines: Record<string, [number, number]> = {
+    "owner-manages-blog-posts": [34, 404],
+    "owner-previews-blog-post": [17, 186],
+    "hosting-and-backend-migration-acceptance": [33, 420],
+    "cms-entry-history": [32, 242],
+  };
+  for (const [name, [tests, expects]] of Object.entries(baselines)) {
+    const text = readText(`e2e/${name}.spec.ts`);
+    const testCount = text.split("\n").filter((l) => /^\s*test\(/.test(l)).length;
+    const expectCount = text.split("expect(").length - 1;
+    expect(testCount, `${name} tests`).toBeGreaterThanOrEqual(tests);
+    expect(expectCount, `${name} expect(`).toBeGreaterThanOrEqual(expects);
+    expect(text, `${name} skip markers`).not.toMatch(/test\.(skip|fixme|only)\(|\.skip\(|\.fixme\(/);
+    expect(text, `${name} field fill`).not.toMatch(/(field|byLabel)\(page, "Date"\)\.fill\(/);
+    expect(text, `${name} date.fill`).not.toMatch(/\bdate\.fill\(/);
+  }
+});

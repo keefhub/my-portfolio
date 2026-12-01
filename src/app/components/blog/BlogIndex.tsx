@@ -4,13 +4,13 @@ import BlogCard from "./BlogCard";
 
 interface BlogIndexProps {
   posts: BlogPostLite[];
-  featuredPosts: BlogPostLite[];
 }
 
-export default function BlogIndex({ posts, featuredPosts }: BlogIndexProps) {
-  // Separate featured from regular
-  const featuredSlugs = new Set(featuredPosts.map((p) => p.slug));
-  const regularPosts = posts.filter((p) => !featuredSlugs.has(p.slug));
+export default function BlogIndex({ posts }: BlogIndexProps) {
+  // The list is already sorted newest first; the first marked post is featured.
+  const featured = posts.find((p) => p.featured);
+  const rows = featured ? posts.filter((p) => p.slug !== featured.slug) : posts;
+  const noPosts = posts.length === 0;
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-16 md:py-24">
@@ -24,8 +24,8 @@ export default function BlogIndex({ posts, featuredPosts }: BlogIndexProps) {
         </p>
       </div>
 
-      {/* Featured posts */}
-      {featuredPosts.length > 0 && (
+      {/* Featured post */}
+      {featured && (
         <section className="mb-16" aria-labelledby="featured-heading">
           <h2
             id="featured-heading"
@@ -33,34 +33,32 @@ export default function BlogIndex({ posts, featuredPosts }: BlogIndexProps) {
           >
             Featured
           </h2>
-          <div className="grid gap-6 sm:grid-cols-2">
-            {featuredPosts.map((post) => (
-              <BlogCard key={post.slug} post={post} featured />
-            ))}
-          </div>
+          <BlogCard post={featured} featured />
         </section>
       )}
 
       {/* All posts */}
-      <section aria-labelledby="all-posts-heading">
-        <h2
-          id="all-posts-heading"
-          className="text-sm font-semibold uppercase tracking-widest text-[var(--muted-soft)] mb-6"
-        >
-          All Posts
-        </h2>
-        {regularPosts.length > 0 ? (
-          <div className="grid gap-6 sm:grid-cols-2">
-            {regularPosts.map((post) => (
-              <BlogCard key={post.slug} post={post} />
-            ))}
-          </div>
-        ) : (
-          <p className="text-[var(--muted)] italic">
-            No posts yet — check back soon!
-          </p>
-        )}
-      </section>
+      {(rows.length > 0 || noPosts) && (
+        <section aria-labelledby="all-posts-heading">
+          <h2
+            id="all-posts-heading"
+            className="text-sm font-semibold uppercase tracking-widest text-[var(--muted-soft)] mb-6"
+          >
+            All Posts
+          </h2>
+          {noPosts ? (
+            <p className="text-[var(--muted)] italic">
+              No posts yet — check back soon!
+            </p>
+          ) : (
+            <div className="border-t border-[var(--border)]">
+              {rows.map((post) => (
+                <BlogCard key={post.slug} post={post} />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Back link */}
       <div className="mt-16 pt-8 border-t border-[var(--border)]">

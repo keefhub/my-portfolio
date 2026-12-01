@@ -368,7 +368,7 @@ test("E2E-05: deleting every category and publishing removes the block but keeps
     await expect(page.locator("section#tech")).toHaveCount(0);
     await expect(page.locator("section#tech img")).toHaveCount(0);
     await expect(experienceHeading(page)).toBeVisible();
-    await expect(page.locator("section#experience").getByRole("button", { name: /^Senior Engineer at Acme Pte Ltd/ })).toHaveCount(1);
+    await expect(page.locator("section#experience").getByRole("heading", { level: 3, name: "Senior Engineer", exact: true })).toHaveCount(1);
     await expect(experienceLink(page)).toHaveCount(1);
     await expect(page.getByRole("heading", { level: 2, name: "Projects" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "Certifications" })).toBeVisible();

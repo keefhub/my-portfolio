@@ -46,7 +46,7 @@ page.tsx            ← multi-section scroll, anchor-linked (not routed)
 ├── Header          ← sticky nav + scrollspy + mobile drawer + theme toggle
 ├── Hero            ← left-aligned text column and a tilted polaroid photo; reads the published profile
 ├── AboutMe         ← bio text only from the published profile
-├── ExperienceTimeline ← alternating timeline with flip cards, showing the published Experience entries
+├── ExperienceTimeline ← left rail with in-place "Show details", showing the published Experience entries
 ├── TechStack       ← category grid of tool icons
 ├── Projects        ← project grid with flip cards, showing the published projects
 ├── Certifications  ← published certifications as link badges; hidden when there are none
@@ -68,7 +68,7 @@ blog/layout.tsx     ← shared blog chrome
 ```
 User scrolls → IntersectionObserver (ScrollSpy) → Header activeSection state
 User clicks nav link → scrollIntoView({ behavior: "smooth" })
-User flips card → useState<Set<number>>(flippedCards) → toggle via rotateY(180deg)
+User flips a project card → useState<Set<number>>(flippedCards) → toggle via rotateY(180deg)
 User toggles theme → ThemeContext → localStorage + data-theme attr on <html>
 ```
 
@@ -81,7 +81,7 @@ User toggles theme → ThemeContext → localStorage + data-theme attr on <html>
 - **`trailingSlash: true`**: Each route is emitted as a directory (`blog/<slug>/`) and the host redirects the unslashed form to the slashed one. Coupled to `vercel.json` and `absoluteUrl()` in `src/lib/site.ts` — change all three together
 - **Published-posts pipeline**: posts are saved in the panel, stored in Supabase, and read by `src/lib/server/publicPosts.ts`; the Markdown is rendered on the server and kept until Publish
 - **CSS variables for theming**: Light/dark tokens in `:root` / `[data-theme="dark"]`
-- **Flip cards**: Used in both Experience and Projects for progressive disclosure
+- **Flip cards**: used in Projects for progressive disclosure
 
 ---
 
@@ -109,9 +109,9 @@ RootLayout
     ├── AboutMe
     │   └── Bio paragraphs, text only, at most 65 characters wide; shown only when there is About text
     ├── ExperienceTimeline
-    │   ├── Alternating left/right cards (desktop), linear (mobile)
-    │   ├── Vertical gradient line (primary→secondary→primary)
-    │   └── Each card: front (summary) / back (details) via flip
+    │   ├── Left rail at every width; each entry shows its year, duration, title, company and description
+    │   ├── Entries with detail points have a native button, "Show details" / "Hide details"
+    │   └── The button opens the detail points in place, each entry independently, closed on every load
     ├── TechStack
     │   └── Category cards from the published tech stack (hidden when empty)
     ├── Projects
@@ -182,7 +182,7 @@ Styled with inline `var(--token)` values only; the panel code imports `src/lib/a
 | Scroll past 20px              | Header gets `glass` + shadow                        | 400ms transition           |
 | Click nav link                | Scroll spy updates active pill                      | Spring animation on pill   |
 | Click theme toggle            | `localStorage.setItem("theme")` + `data-theme` attr | 180° rotate icon           |
-| Click project/experience card | Card flips (front↔back)                             | 3D rotateY(700ms)          |
+| Click project card | Card flips (front↔back)                             | 3D rotateY(700ms)          |
 | Hover tech icon               | Icon lifts + scales up                              | 250ms transition           |
 | Hover cert badge              | Badge scales up, "View Credential" fades in         | 300ms transition           |
 | Scroll past 400px             | Back-to-top FAB appears                             | AnimatePresence Fade+Scale |
@@ -264,7 +264,7 @@ posts saved in the panel (Supabase table, one record per slug)
 | `Header`             | `isOpen`        | `boolean`           | Mobile menu open/closed         |
 | `Header`             | `scrolled`      | `boolean`           | Scroll > 20px (glass effect)    |
 | `Projects`           | `flippedCards`  | `Set<number>`       | Which cards are flipped         |
-| `ExperienceTimeline` | `flipped`       | `boolean`           | Per-card flip state             |
+| ExperienceTimeline | open entries | per-entry boolean | Which entries show their details |
 | `Footer`             | `showFab`       | `boolean`           | Scroll > 400px (FAB visibility) |
 | `ThemeProvider`      | `theme`         | `"light" \| "dark"` | Current theme                   |
 
@@ -359,9 +359,9 @@ The admin panel's tokens are re-declared with their pre-redesign values under `h
 
 - Skip-to-content link (`page.tsx`)
 - `aria-label` on all interactive elements
-- `aria-expanded` on flip cards and mobile menu
+- `aria-expanded` on the Experience timeline's native `Show details` button, the Projects flip cards and the mobile menu
 - `aria-controls="mobile-menu"` on hamburger
-- Keyboard navigation on cards (`Enter`/`Space` to flip)
+- Keyboard navigation: Enter/Space come from the Experience timeline's native `Show details` button; the flip cards (Projects) keep theirs
 - `Esc` closes mobile menu
 - `prefers-reduced-motion` media query disables all animations
 - `*:focus-visible` global focus ring

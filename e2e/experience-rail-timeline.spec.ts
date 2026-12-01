@@ -641,6 +641,18 @@ test("E2E-15: two identical entries open independently", async ({ browser }) => 
   await context.close();
 });
 
+test("E2E-14: Reference.md describes the left rail and the Show details control", async () => {
+  const text = readText("Reference.md");
+  expect(text).toContain("Show details");
+  expect(text).toContain("Hide details");
+  expect(text).toMatch(/left rail/i);
+  for (const phrase of ["Used in both Experience and Projects", "alternating timeline with flip cards", "Alternating left/right cards", "Each card: front (summary) / back (details) via flip"]) {
+    expect(text, "must not contain " + phrase).not.toContain(phrase);
+  }
+  expect(text).not.toMatch(/ExperienceTimeline`?\s*\|\s*`flipped`/);
+  expect(text).toContain("publicExperience");
+});
+
 test("E2E-16: the component file holds no raw colour, address or flip class and no motion library", async () => {
   const source = readText("src/app/components/experienceTimeLine.tsx");
   expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|\b(text|bg|border)-(white|black)\b|\bdark:/);

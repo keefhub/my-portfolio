@@ -69,6 +69,11 @@ test("E2E-01: no dependency or setting name was added", async () => {
   };
 
   expect(Object.keys(pkg.dependencies ?? {}).sort()).toEqual([
+    "@milkdown/core",
+    "@milkdown/plugin-history",
+    "@milkdown/preset-commonmark",
+    "@milkdown/prose",
+    "@milkdown/utils",
     "framer-motion",
     "gray-matter",
     "lucide-react",
@@ -1029,13 +1034,13 @@ const PANEL = "/bright-warm-greenhouse/";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const ENTRY_SAVED = "Entry saved";
 const ORDER_SAVED = "Order saved";
-const NO_ENTRIES = "No entries yet.";
+const NO_ENTRIES = "No experience entries yet.";
 const LOAD_FAILED = "The entries could not be loaded.";
 const SAVE_FAILED = "The entry could not be saved. Try again, and check that you are signed in as the owner.";
 const MOVE_FAILED = "The entry could not be moved. Try again, and check that you are signed in as the owner.";
 const DELETE_FAILED = "The entry could not be deleted. Try again, and check that you are signed in as the owner.";
 const ASK_ACME = 'Delete "Software Engineer at Acme"? This cannot be undone.';
-const SECTION_NAMES = ["Profile", "Experience", "Projects", "Certifications", "Tech stack", "Blog posts", "Images"];
+const SECTION_NAMES = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images"];
 
 async function ownerPage(
   browser: Browser,
@@ -1051,10 +1056,17 @@ async function ownerPage(
 type Scope = Pick<Page, "getByRole">;
 
 const menu = (page: Page) => page.getByRole("navigation", { name: "Admin sections" });
+
+// Below 768 px the side menu is hidden: open the "All sections" sheet from the bar's Menu button first.
+async function ensureMenu(page: Page): Promise<void> {
+  if ((page.viewportSize()?.width ?? 1280) >= 768) return;
+  if ((await page.getByRole("dialog", { name: "All sections" }).count()) > 0) return;
+  await page.getByRole("button", { name: "Menu", exact: true }).click({ timeout: 5000 });
+}
 const screenOf = (page: Page) => page.locator('section[aria-label="Experience editor"]');
-const listOf = (page: Page) => page.getByRole("list", { name: "Experience entries" });
-const itemsOf = (page: Page) => listOf(page).getByRole("listitem");
-const labelsOf = (page: Page) => listOf(page).locator("li > span:first-child");
+const listOf = (page: Page) => page.getByRole("table", { name: "Experience entries" });
+const itemsOf = (page: Page) => listOf(page).locator("tbody > tr");
+const labelsOf = (page: Page) => listOf(page).locator("th > span:first-child");
 const button = (scope: Scope, name: string) => scope.getByRole("button", { name, exact: true });
 const confirmGroup = (page: Page) => page.getByRole("group", { name: "Confirm delete" });
 const escapeRe = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -1068,32 +1080,48 @@ async function openExperience(page: Page): Promise<void> {
   const choose = button(menu(page), "Experience");
   const heading = page.getByRole("heading", { name: "Experience", level: 2, exact: true });
   await expect(async () => {
+    await ensureMenu(page);
     await choose.click({ timeout: 5000 });
     await expect(heading).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 15000 });
 }
 
-type Fields = { year?: string; title?: string; company?: string; duration?: string; description?: string };
+type Fields = { title?: string; company?: string; description?: string };
 const FIELD_LABELS: [keyof Fields, string][] = [
-  ["year", "Year"],
   ["title", "Title"],
   ["company", "Company"],
-  ["duration", "Duration"],
   ["description", "Description"],
 ];
 const ACME_FIELDS = {
-  year: "2024",
   title: "Software Engineer",
   company: "Acme",
-  duration: "Jan 2024 - Present",
   description: "Built the billing service.",
 };
+const ACME_BY_MONTHS = { ...ACME, duration: "Jan 2024 – present", startMonth: "2024-01", endMonth: "", current: true };
 
 async function fill(page: Page, values: Fields): Promise<void> {
   for (const [key, label] of FIELD_LABELS) {
     const value = values[key];
     if (value !== undefined) await page.getByLabel(label, { exact: true }).fill(value);
   }
+}
+
+const MONTH_ABBREVIATIONS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+async function chooseMonth(page: Page, which: "start" | "end", iso: string): Promise<void> {
+  await page.getByRole("button", { name: which === "start" ? /^Start month\b/ : /^End month\b/ }).click();
+  const dialog = page.getByRole("dialog", { name: which === "start" ? "Choose a start month" : "Choose an end month", exact: true });
+  const [targetYear, targetMonth] = iso.split("-").map(Number);
+  const shownYear = Number(await dialog.getByText(/^\d{4}$/).innerText());
+  const step = targetYear > shownYear ? "Next year" : "Previous year";
+  for (let i = 0; i < Math.abs(targetYear - shownYear); i += 1) await dialog.getByRole("button", { name: step, exact: true }).click();
+  await dialog.getByRole("button", { name: MONTH_ABBREVIATIONS[targetMonth - 1] + " " + targetYear, exact: true }).click();
+}
+
+async function fillAcme(page: Page): Promise<void> {
+  await fill(page, ACME_FIELDS);
+  await chooseMonth(page, "start", "2024-01");
+  await page.getByRole("checkbox", { name: "I still work here", exact: true }).check();
 }
 
 // Holds every request of one method to the route until release() is called, then lets it through.
@@ -1138,25 +1166,25 @@ test("E2E-14: the owner adds an entry to an empty list and it is stored and list
   await expect(button(screen, "Add entry")).toBeVisible();
 
   await button(screen, "Add entry").click();
-  await fill(page, ACME_FIELDS);
+  await fillAcme(page);
   await button(screen, "Add detail line").click();
   await page.getByLabel("Detail line 1", { exact: true }).fill("Cut invoice errors by 40%");
   await button(screen, "Save").click();
 
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(itemsOf(page)).toHaveCount(1);
-  await expect(labelsOf(page)).toHaveText(["Software Engineer at Acme"]);
+  await expect(labelsOf(page)).toHaveText(["Software Engineer"]);
   await expect(page.getByRole("heading", { name: "Add entry" })).toHaveCount(0);
   const stored = dbExperience() as { id: string; position: number; data: unknown }[];
   expect(stored).toHaveLength(1);
   expect(stored[0].id).toMatch(UUID);
   expect(stored[0].position).toBe(0);
-  expect(stored[0].data).toEqual(ACME);
+  expect(stored[0].data).toEqual(ACME_BY_MONTHS);
 
   await page.reload();
   await openExperience(page);
   await expect(itemsOf(page)).toHaveCount(1);
-  await expect(labelsOf(page)).toHaveText(["Software Engineer at Acme"]);
+  await expect(labelsOf(page)).toHaveText(["Software Engineer"]);
   await expect(screen.getByText(NO_ENTRIES)).toHaveCount(0);
 
   const after = await request.get("/");
@@ -1173,12 +1201,13 @@ test("E2E-15: the owner edits an entry and the change is stored and kept after a
   await openExperience(page);
   const screen = screenOf(page);
 
-  await button(itemStarting(page, "Software Engineer at Acme"), "Edit").click();
+  await button(itemStarting(page, "Software Engineer"), "Edit").click();
   await expect(page.getByRole("heading", { name: "Edit entry" })).toBeVisible();
-  await expect(page.getByLabel("Year", { exact: true })).toHaveValue("2024");
+  await expect(page.getByRole("button", { name: /^Start month\b/ })).toHaveText("Jan 2024");
+  await expect(page.getByRole("checkbox", { name: "I still work here", exact: true })).toBeChecked();
+  await expect(page.getByRole("button", { name: /^End month\b/ })).toHaveCount(0);
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Software Engineer");
   await expect(page.getByLabel("Company", { exact: true })).toHaveValue("Acme");
-  await expect(page.getByLabel("Duration", { exact: true })).toHaveValue("Jan 2024 - Present");
   await expect(page.getByLabel("Description", { exact: true })).toHaveValue("Built the billing service.");
   await expect(page.getByRole("textbox", { name: "Detail line 1", exact: true })).toHaveValue("Cut invoice errors by 40%");
 
@@ -1187,15 +1216,15 @@ test("E2E-15: the owner edits an entry and the change is stored and kept after a
   await button(screen, "Save").click();
 
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
-  await expect(labelsOf(page)).toHaveText(["Senior Software Engineer at Acme", "Analyst at Beta"]);
+  await expect(labelsOf(page)).toHaveText(["Senior Software Engineer", "Analyst"]);
   expect(dbExperience()).toEqual([
-    row(ACME_ID, 0, { ...ACME, title: "Senior Software Engineer", details: [] }),
+    row(ACME_ID, 0, { ...ACME_BY_MONTHS, title: "Senior Software Engineer", details: [] }),
     row(BETA_ID, 1, BETA),
   ]);
 
   await page.reload();
   await openExperience(page);
-  await expect(labelsOf(page).first()).toHaveText("Senior Software Engineer at Acme");
+  await expect(labelsOf(page).first()).toHaveText("Senior Software Engineer");
   await button(itemsOf(page).first(), "Edit").click();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Senior Software Engineer");
   await expect(page.getByRole("textbox", { name: "Detail line 1", exact: true })).toHaveCount(0);
@@ -1222,21 +1251,21 @@ test("E2E-16: the owner moves entries up and down, the order is stored and the e
   expect(await counts(1)).toEqual([1, 1]);
   expect(await counts(2)).toEqual([1, 0]);
 
-  await button(itemStarting(page, "Software Engineer at Acme"), "Move down").click();
+  await button(itemStarting(page, "Software Engineer"), "Move down").click();
   await expect(screen.getByRole("status")).toHaveText(ORDER_SAVED);
-  await expect(labelsOf(page)).toHaveText(["Analyst at Beta", "Software Engineer at Acme", "Intern at Gamma"]);
+  await expect(labelsOf(page)).toHaveText(["Analyst", "Software Engineer", "Intern"]);
   expect(positionsOf()).toEqual({ [BETA_ID]: 0, [ACME_ID]: 1, [GAMMA_ID]: 2 });
 
-  await button(itemStarting(page, "Software Engineer at Acme"), "Move up").click();
-  await expect(labelsOf(page)).toHaveText(["Software Engineer at Acme", "Analyst at Beta", "Intern at Gamma"]);
+  await button(itemStarting(page, "Software Engineer"), "Move up").click();
+  await expect(labelsOf(page)).toHaveText(["Software Engineer", "Analyst", "Intern"]);
   await expect(screen.getByRole("status")).toHaveText(ORDER_SAVED);
 
-  await button(itemStarting(page, "Software Engineer at Acme"), "Move down").click();
-  await expect(labelsOf(page)).toHaveText(["Analyst at Beta", "Software Engineer at Acme", "Intern at Gamma"]);
+  await button(itemStarting(page, "Software Engineer"), "Move down").click();
+  await expect(labelsOf(page)).toHaveText(["Analyst", "Software Engineer", "Intern"]);
   await expect(screen.getByRole("status")).toHaveText(ORDER_SAVED);
   await page.reload();
   await openExperience(page);
-  await expect(labelsOf(page)).toHaveText(["Analyst at Beta", "Software Engineer at Acme", "Intern at Gamma"]);
+  await expect(labelsOf(page)).toHaveText(["Analyst", "Software Engineer", "Intern"]);
   expect(dbTitles()).toEqual(["Analyst", "Software Engineer", "Intern"]);
   await context.close();
 });
@@ -1254,31 +1283,31 @@ test("E2E-17: deleting asks first, Cancel keeps the entry and Confirm removes it
     await openExperience(page);
     await expect(itemsOf(page)).toHaveCount(2);
 
-    await button(itemStarting(page, "Software Engineer at Acme"), "Delete").click();
+    await button(itemStarting(page, "Software Engineer"), "Delete").click();
     const group = confirmGroup(page);
     await expect(group).toBeVisible();
     await expect(group.locator("p")).toHaveText(ASK_ACME);
-    await expect(button(group, "Confirm")).toBeVisible();
+    await expect(button(group, "Confirm delete")).toBeVisible();
     await expect(button(group, "Cancel")).toBeVisible();
     expect(dbExperience()).toEqual(seed);
 
     if (!confirm) {
       await button(group, "Cancel").click();
       await expect(group).toHaveCount(0);
-      await expect(labelsOf(page)).toHaveText(["Software Engineer at Acme", "Analyst at Beta"]);
+      await expect(labelsOf(page)).toHaveText(["Software Engineer", "Analyst"]);
       expect(dbExperience()).toEqual(seed);
       await page.reload();
       await openExperience(page);
-      await expect(labelsOf(page)).toHaveText(["Software Engineer at Acme", "Analyst at Beta"]);
+      await expect(labelsOf(page)).toHaveText(["Software Engineer", "Analyst"]);
       expect(dbExperience()).toEqual(seed);
     } else {
-      await button(group, "Confirm").click();
+      await button(group, "Confirm delete").click();
       await expect(statusWith(page, "Entry deleted")).toBeVisible();
-      await expect(labelsOf(page)).toHaveText(["Analyst at Beta"]);
+      await expect(labelsOf(page)).toHaveText(["Analyst"]);
       expect(dbExperience()).toEqual([row(BETA_ID, 1, BETA)]);
       await page.reload();
       await openExperience(page);
-      await expect(labelsOf(page)).toHaveText(["Analyst at Beta"]);
+      await expect(labelsOf(page)).toHaveText(["Analyst"]);
       expect(dbExperience()).toEqual([row(BETA_ID, 1, BETA)]);
     }
     await context.close();
@@ -1297,36 +1326,50 @@ test("E2E-18: a blank required field is refused next to the field with nothing s
   const screen = screenOf(page);
   await expect(itemsOf(page)).toHaveCount(1);
 
-  const cases: [keyof Fields, string, string, string][] = [
-    ["year", "", "Year", "Year is required"],
-    ["title", "   ", "Title", "Title is required"],
-    ["company", "", "Company", "Company is required"],
-    ["duration", "   ", "Duration", "Duration is required"],
-    ["description", "", "Description", "Description is required"],
+  const cases = [
+    { name: "Start month", blank: {} as Fields, months: "none", control: "Start month", message: "Start month is required", start: "Choose a month", end: "Choose a month" },
+    { name: "Title", blank: { title: "   " } as Fields, months: "current", control: "Title", message: "Title is required", start: "Jan 2024", end: null },
+    { name: "Company", blank: { company: "" } as Fields, months: "current", control: "Company", message: "Company is required", start: "Jan 2024", end: null },
+    { name: "End month", blank: {} as Fields, months: "start", control: "End month", message: "End month is required", start: "Jan 2024", end: "Choose a month" },
+    { name: "Description", blank: { description: "" } as Fields, months: "current", control: "Description", message: "Description is required", start: "Jan 2024", end: null },
   ];
-  for (const [key, bad, label, message] of cases) {
+  for (const { name, blank, months, control, message, start, end } of cases) {
     await button(screen, "Add entry").click();
     await fill(page, ACME_FIELDS);
-    await fill(page, { [key]: bad } as Fields);
+    await fill(page, blank);
+    if (months === "start" || months === "current") await chooseMonth(page, "start", "2024-01");
+    if (months === "current") await page.getByRole("checkbox", { name: "I still work here", exact: true }).check();
     await button(screen, "Save").click();
 
-    const field = page.getByLabel(label, { exact: true });
-    await expect(field, label + " invalid").toHaveAttribute("aria-invalid", "true");
+    const field =
+      control === "Start month"
+        ? page.getByRole("button", { name: /^Start month\b/ })
+        : control === "End month"
+          ? page.getByRole("button", { name: /^End month\b/ })
+          : page.getByLabel(control, { exact: true });
+    await expect(field, name + " invalid").toHaveAttribute("aria-invalid", "true");
     const describedBy = await field.getAttribute("aria-describedby");
-    expect(describedBy, label + " describedby").not.toBeNull();
-    await expect(page.locator("#" + describedBy), label + " message").toHaveText(message);
+    expect(describedBy, name + " describedby").not.toBeNull();
+    await expect(page.locator("#" + describedBy), name + " message").toHaveText(message);
     for (const [otherKey, otherLabel] of FIELD_LABELS) {
-      if (otherKey === key) continue;
-      await expect(page.getByLabel(otherLabel, { exact: true }), otherLabel + " kept").toHaveValue(ACME_FIELDS[otherKey as keyof typeof ACME_FIELDS]);
+      if (otherKey in blank) continue;
+      await expect(page.getByLabel(otherLabel, { exact: true }), otherLabel + " kept").toHaveValue(ACME_FIELDS[otherKey]);
+    }
+    await expect(page.getByRole("button", { name: /^Start month\b/ }), name + " start kept").toHaveText(start);
+    if (end === null) {
+      await expect(page.getByRole("button", { name: /^End month\b/ }), name + " end absent").toHaveCount(0);
+    } else {
+      await expect(page.getByRole("button", { name: /^End month\b/ }), name + " end kept").toHaveText(end);
     }
     await expect(page.getByRole("heading", { name: "Add entry" })).toBeVisible();
     await expect(statusWith(page, ENTRY_SAVED)).toHaveCount(0);
-    expect(dbExperience(), label).toEqual([row(ACME_ID, 0, ACME)]);
+    expect(dbExperience(), name).toEqual([row(ACME_ID, 0, ACME)]);
     await button(screen, "Cancel").click();
+    await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Add entry" })).toHaveCount(0);
   }
 
-  await button(itemStarting(page, "Software Engineer at Acme"), "Edit").click();
+  await button(itemStarting(page, "Software Engineer"), "Edit").click();
   await fill(page, { title: "   " });
   await button(screen, "Save").click();
   const title = page.getByLabel("Title", { exact: true });
@@ -1336,32 +1379,35 @@ test("E2E-18: a blank required field is refused next to the field with nothing s
   await button(screen, "Cancel").click();
   await page.reload();
   await openExperience(page);
-  await expect(labelsOf(page)).toHaveText(["Software Engineer at Acme"]);
+  await expect(labelsOf(page)).toHaveText(["Software Engineer"]);
 
   await button(screen, "Add entry").click();
   await fill(page, {
-    year: "  2023  ",
     title: "  Analyst ",
     company: " Beta  ",
-    duration: "2023 - 2024 ",
     description: "  Reported on sales. ",
   });
+  await chooseMonth(page, "start", "2023-01");
+  await chooseMonth(page, "end", "2024-12");
   for (let i = 0; i < 3; i += 1) await button(screen, "Add detail line").click();
   await page.getByLabel("Detail line 1", { exact: true }).fill("  First  ");
   await page.getByLabel("Detail line 2", { exact: true }).fill("   ");
   await page.getByLabel("Detail line 3", { exact: true }).fill("Second");
   await button(screen, "Save").click();
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
-  await expect(labelsOf(page).first()).toHaveText("Analyst at Beta");
+  await expect(labelsOf(page).first()).toHaveText("Analyst");
   const stored = (dbExperience() as { id: string; position: number; data: unknown }[]).filter((r) => r.id !== ACME_ID);
   expect(stored).toHaveLength(1);
   expect(stored[0].data).toEqual({
     year: "2023",
     title: "Analyst",
     company: "Beta",
-    duration: "2023 - 2024",
+    duration: "Jan 2023 – Dec 2024",
     description: "Reported on sales.",
     details: ["First", "Second"],
+    startMonth: "2023-01",
+    endMonth: "2024-12",
+    current: false,
   });
   expect(stored[0].position).toBe(-1);
   await context.close();
@@ -1390,7 +1436,7 @@ test("E2E-19: an unreachable database shows one fixed load message, keeps the me
   for (const name of SECTION_NAMES) await expect(button(menu(page), name), name).toBeVisible();
   await expect(button(page, "Sign out")).toBeVisible();
 
-  await button(menu(page), "Blog posts").click();
+  await button(menu(page), "Posts").click();
   await expect(page.getByRole("alert").filter({ hasText: LOAD_FAILED })).toHaveText(LOAD_FAILED);
   await expect(page.getByText("No posts yet.")).toHaveCount(0);
   const after = await request.get("/");
@@ -1399,7 +1445,7 @@ test("E2E-19: an unreachable database shows one fixed load message, keeps the me
 
   dbFix();
   await button(menu(page), "Experience").click();
-  await expect(labelsOf(page)).toHaveText(["Software Engineer at Acme", "Analyst at Beta"]);
+  await expect(labelsOf(page)).toHaveText(["Software Engineer", "Analyst"]);
   await context.close();
 });
 
@@ -1427,15 +1473,16 @@ test("E2E-20: a failed save, move or delete shows one fixed message, keeps the f
   for (const leak of LEAKS) expect(failedText, "save leaks " + leak).not.toContain(leak);
 
   await button(screen, "Cancel").click();
-  await expect(labelsOf(page)).toHaveText(["Software Engineer at Acme", "Analyst at Beta"]);
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
+  await expect(labelsOf(page)).toHaveText(["Software Engineer", "Analyst"]);
 
   await button(itemsOf(page).first(), "Move down").click();
   await expect(screen.getByRole("alert")).toHaveText(MOVE_FAILED);
-  await expect(labelsOf(page)).toHaveText(["Software Engineer at Acme", "Analyst at Beta"]);
+  await expect(labelsOf(page)).toHaveText(["Software Engineer", "Analyst"]);
   await expect(statusWith(page, ORDER_SAVED)).toHaveCount(0);
 
   await button(itemsOf(page).first(), "Delete").click();
-  await button(confirmGroup(page), "Confirm").click();
+  await button(confirmGroup(page), "Confirm delete").click();
   await expect(screen.getByRole("alert")).toHaveText(DELETE_FAILED);
   await expect(itemsOf(page)).toHaveCount(2);
 
@@ -1445,7 +1492,7 @@ test("E2E-20: a failed save, move or delete shows one fixed message, keeps the f
   await fill(page, { title: "Staff Engineer" });
   await button(screen, "Save").click();
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
-  await expect(labelsOf(page).first()).toHaveText("Staff Engineer at Acme");
+  await expect(labelsOf(page).first()).toHaveText("Staff Engineer");
   const stored = dbExperience() as { id: string; position: number; data: { title: string } }[];
   expect(stored.find((r) => r.id === ACME_ID)?.data.title).toBe("Staff Engineer");
   const beta = stored.find((r) => r.id === BETA_ID);
@@ -1468,31 +1515,32 @@ test("E2E-21: an entry deleted in another tab is not brought back and the stale 
   await expect(itemsOf(page)).toHaveCount(3);
   await expect(itemsOf(second)).toHaveCount(3);
 
-  await button(itemStarting(page, "Software Engineer at Acme"), "Delete").click();
-  await button(confirmGroup(page), "Confirm").click();
+  await button(itemStarting(page, "Software Engineer"), "Delete").click();
+  await button(confirmGroup(page), "Confirm delete").click();
   await expect(statusWith(page, "Entry deleted")).toBeVisible();
   const afterDelete = dbExperience() as { id: string }[];
   expect(afterDelete.map((r) => r.id).sort()).toEqual([BETA_ID, GAMMA_ID]);
 
   const screen2 = screenOf(second);
-  await button(itemStarting(second, "Software Engineer at Acme"), "Edit").click();
+  await button(itemStarting(second, "Software Engineer"), "Edit").click();
   await fill(second, { title: "Resurrected" });
   await button(screen2, "Save").click();
   await expect(screen2.getByRole("alert")).toHaveText(SAVE_FAILED);
   await button(screen2, "Cancel").click();
+  await second.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
 
-  await button(itemStarting(second, "Analyst at Beta"), "Move up").click();
+  await button(itemStarting(second, "Analyst"), "Move up").click();
   await expect(screen2.getByRole("alert")).toHaveText(MOVE_FAILED);
   expect((dbExperience() as { id: string }[]).map((r) => r.id).sort()).toEqual([BETA_ID, GAMMA_ID]);
   expect(positionsOf()).toEqual({ [BETA_ID]: 1, [GAMMA_ID]: 2 });
 
-  await button(itemStarting(second, "Software Engineer at Acme"), "Delete").click();
-  await button(confirmGroup(second), "Confirm").click();
+  await button(itemStarting(second, "Software Engineer"), "Delete").click();
+  await button(confirmGroup(second), "Confirm delete").click();
   await expect(screen2.getByRole("alert")).toHaveText(DELETE_FAILED);
 
   await second.reload();
   await openExperience(second);
-  await expect(labelsOf(second)).toHaveText(["Analyst at Beta", "Intern at Gamma"]);
+  await expect(labelsOf(second)).toHaveText(["Analyst", "Intern"]);
   expect((dbExperience() as { data: { title: string } }[]).some((r) => r.data.title === "Resurrected")).toBe(false);
   await context.close();
 });
@@ -1542,7 +1590,7 @@ test("E2E-22: a move or save after sign-in ended or with no network shows the fi
   await two.context.setOffline(false);
   await button(screen2, "Save").click();
   await expect(screen2.getByRole("status")).toHaveText(ENTRY_SAVED);
-  await expect(labelsOf(two.page).first()).toHaveText("Offline Title at Acme");
+  await expect(labelsOf(two.page).first()).toHaveText("Offline Title");
   await two.context.close();
 });
 
@@ -1563,16 +1611,18 @@ test("E2E-23: while a request is in flight the screen shows its state, disables 
   // Part 1: add, held.
   const post = await holdRoute(page, "POST");
   await button(screen, "Add entry").click();
-  await fill(page, ACME_FIELDS);
+  await fillAcme(page);
   await button(screen, "Save").dblclick();
   await expect(screen.getByRole("status")).toHaveText("Saving…");
   await expect(button(screen, "Save")).toBeDisabled();
   await expect(button(screen, "Cancel")).toBeDisabled();
   for (const [, label] of FIELD_LABELS) await expect(page.getByLabel(label, { exact: true }), label).toBeDisabled();
+  await expect(page.getByRole("button", { name: /^Start month\b/ })).toBeDisabled();
+  await expect(page.getByRole("checkbox", { name: "I still work here", exact: true })).toBeDisabled();
   expect(post.count()).toBe(1);
   post.release();
   await expect(itemsOf(page)).toHaveCount(1);
-  await expect(labelsOf(page)).toHaveText(["Software Engineer at Acme"]);
+  await expect(labelsOf(page)).toHaveText(["Software Engineer"]);
   expect(post.count()).toBe(1);
   expect(dbExperience()).toHaveLength(1);
 
@@ -1593,9 +1643,9 @@ test("E2E-23: while a request is in flight the screen shows its state, disables 
   // Part 3: delete, held.
   const remove = await holdRoute(page, "DELETE");
   await button(itemsOf(page).first(), "Delete").click();
-  await button(confirmGroup(page), "Confirm").click();
+  await button(confirmGroup(page), "Confirm delete").click();
   await expect(screen.getByRole("status")).toHaveText("Deleting…");
-  await expect(button(confirmGroup(page), "Confirm")).toBeDisabled();
+  await expect(button(confirmGroup(page), "Confirm delete")).toBeDisabled();
   await expect(button(confirmGroup(page), "Cancel")).toBeDisabled();
   remove.release();
   await expect(screen.getByRole("status")).toHaveText("Entry deleted");
@@ -1615,12 +1665,14 @@ test("E2E-24: nothing typed in an unsaved form is kept after Cancel or a reload"
   await button(screen, "Add entry").click();
   await fill(page, { title: "Draft" });
   await button(screen, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Add entry" })).toHaveCount(0);
-  await expect(labelsOf(page)).toHaveText(["Software Engineer at Acme"]);
+  await expect(labelsOf(page)).toHaveText(["Software Engineer"]);
   expect(dbExperience()).toEqual([row(ACME_ID, 0, ACME)]);
 
   await button(screen, "Add entry").click();
-  await fill(page, { title: "Draft again", year: "1999" });
+  await fill(page, { title: "Draft again" });
+  await chooseMonth(page, "start", "1999-01");
   await page.reload();
   await openExperience(page);
   await expect(itemsOf(page)).toHaveCount(1);
@@ -1651,18 +1703,18 @@ test("E2E-25: two entries with the same text are two entries, and the last save 
   const screen = screenOf(first.page);
   for (let i = 0; i < 2; i += 1) {
     await button(screen, "Add entry").click();
-    await fill(first.page, ACME_FIELDS);
+    await fillAcme(first.page);
     await button(screen, "Save").click();
     await expect(itemsOf(first.page)).toHaveCount(i + 1);
     await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   }
-  await expect(labelsOf(first.page)).toHaveText(["Software Engineer at Acme", "Software Engineer at Acme"]);
+  await expect(labelsOf(first.page)).toHaveText(["Software Engineer", "Software Engineer"]);
   const stored = dbExperience() as { id: string }[];
   expect(stored).toHaveLength(2);
   expect(stored[0].id).not.toBe(stored[1].id);
 
   await button(itemsOf(first.page).first(), "Delete").click();
-  await button(confirmGroup(first.page), "Confirm").click();
+  await button(confirmGroup(first.page), "Confirm delete").click();
   await expect(itemsOf(first.page)).toHaveCount(1);
   expect(dbExperience()).toHaveLength(1);
   await first.context.close();
@@ -1689,7 +1741,7 @@ test("E2E-25: two entries with the same text are two entries, and the last save 
 
   await one.page.reload();
   await openExperience(one.page);
-  await expect(labelsOf(one.page).first()).toHaveText("Second at Acme");
+  await expect(labelsOf(one.page).first()).toHaveText("Second");
   const final = dbExperience() as { data: { title: string } }[];
   expect(final).toHaveLength(1);
   expect(final[0].data.title).toBe("Second");
@@ -1781,7 +1833,7 @@ test("E2E-26: the Experience screen fits a phone, follows the theme tokens and w
       locator.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property);
 
     const item = itemsOf(page).first();
-    const surfaceAlt = await probe("backgroundColor", "--surface-alt");
+    const surfaceAlt = await probe("backgroundColor", "--surface");
     expect(await computed(item, "background-color"), theme + " item").toBe(surfaceAlt);
     expect(await computed(labelsOf(page).first(), "color"), theme + " item text").toBe(await probe("color", "--foreground"));
     surfaceByTheme[theme] = surfaceAlt;
@@ -1795,12 +1847,13 @@ test("E2E-26: the Experience screen fits a phone, follows the theme tokens and w
     expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--accent-rose"));
     await fits("form");
     await button(screen, "Cancel").click();
+    await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
 
     const first = itemsOf(page).first();
     await button(first, "Delete").focus();
     await page.keyboard.press("Enter");
     await expect(confirmGroup(page)).toBeVisible();
-    await button(confirmGroup(page), "Confirm").focus();
+    await button(confirmGroup(page), "Confirm delete").focus();
     await page.keyboard.press("Tab");
     await expect(button(confirmGroup(page), "Cancel")).toBeFocused();
     await page.keyboard.press("Enter");

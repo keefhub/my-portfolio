@@ -6,11 +6,14 @@ import {
   emptyProject,
   projectFromData,
   projectLabel,
+  projectDescriptionText,
+  projectTechText,
   projectToData,
   type ProjectContent,
 } from "@/lib/admin/projects";
 import { bottomPosition } from "@/lib/admin/list";
 import { createHttpListStore } from "@/lib/admin/listClient";
+import type { ListScreenHooks } from "@/lib/admin/search";
 import ListEditor, { type ListFieldsProps } from "./ListEditor";
 import {
   FieldError,
@@ -158,9 +161,15 @@ function renderFields(props: ListFieldsProps<ProjectContent>): React.ReactNode {
   );
 }
 
-export default function ProjectsEditor(): React.JSX.Element {
+export default function ProjectsEditor(props: ListScreenHooks): React.JSX.Element {
   return (
     <ListEditor<ProjectContent>
+      openEntryId={props.openEntryId}
+      search={
+        props.onSearchItems
+          ? { section: "projects", title: projectLabel, report: props.onSearchItems }
+          : undefined
+      }
       heading="Projects"
       store={store}
       label={projectLabel}
@@ -170,6 +179,15 @@ export default function ProjectsEditor(): React.JSX.Element {
       emptyText={PROJECT_MESSAGES.emptyList}
       listLabel={PROJECT_MESSAGES.listLabel}
       newPosition={bottomPosition}
+      columns={[
+        { key: "title", header: "Title", render: (content) => <span>{projectLabel(content)}</span> },
+        {
+          key: "description",
+          header: "Short description",
+          render: (content) => projectDescriptionText(content),
+        },
+        { key: "tech", header: "Tech", render: (content) => projectTechText(content) },
+      ]}
     />
   );
 }

@@ -54,7 +54,11 @@ const PER_RUN = ["AUTH_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "ADMIN_E
 const LABELS = ["Profile", "Experience", "Projects", "Certifications", "Tech stack", "Blog posts", "Images"];
 const T_OUT = "Admin Sign in with Google";
 const T_DENY = "Admin This account is not allowed to use the admin panel. Sign out";
-const T_OWNER = "Admin Publish Profile Experience Projects Certifications Tech stack Blog posts Images Sign out";
+const MENU = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images"];
+const T_OWNER =
+  "Admin Publish No changes waiting Not published since this update Overview Profile Experience 0 Projects 0 Certifications 0 Tech stack 0 Posts 0 Images 0 Sign out Overview Welcome back. Pick a section to edit your site. Profile Your name, photo, about text and links. Open Profile Experience Roles on your timeline. Entries: 0 Open Experience Projects Projects shown on your home page. Entries: 0 Open Projects Certifications Badges and credentials. Entries: 0 Open Certifications Tech stack Tools grouped by category. Entries: 0 Open Tech stack Posts Blog posts, drafts and published. Entries: 0 Open Posts Images Uploaded pictures for your content. Open Images";
+// the menu names the posts section "Posts"; its screen keeps the heading "Blog posts"
+const menuName = (label: string) => (label === "Blog posts" ? "Posts" : label);
 const DENY_TEXT = "This account is not allowed to use the admin panel.";
 
 // ---- state: the database stand-in file and the storage stand-in directory ---------------------------------------
@@ -410,7 +414,7 @@ const signOutButton = (page: Page) => page.getByRole("button", { name: "Sign out
 
 // Click a menu button until its screen is there (a click that lands before hydration is lost).
 async function openScreen(page: Page, label: string, shown: Locator): Promise<void> {
-  const button = menu(page).getByRole("button", { name: label, exact: true });
+  const button = menu(page).getByRole("button", { name: menuName(label), exact: true });
   await expect(async () => {
     await button.click({ timeout: 5000 });
     await expect(shown).toBeVisible({ timeout: 2000 });
@@ -434,7 +438,7 @@ async function openImages(page: Page): Promise<void> {
 
 const READY: Record<string, string> = {
   Profile: "No profile has been saved yet.",
-  Experience: "No entries yet.",
+  Experience: "No experience entries yet.",
   Projects: "No projects yet.",
   Certifications: "No certifications yet.",
   "Tech stack": "No tech categories yet.",
@@ -596,14 +600,14 @@ test("E2E-ACC-02: signed in as the owner the panel shows the menu with all seven
   await signInButton(page).click();
   await expect(page).toHaveURL(base + PANEL);
   await expect(region(page)).toHaveText(T_OWNER, { useInnerText: true });
-  await expect(menu(page).getByRole("button")).toHaveText(LABELS);
+  await expect(menu(page).getByRole("button")).toHaveText(MENU);
   await expect(signOutButton(page)).toBeVisible();
   expect(google.calls()).toBe(1);
 
   for (const label of LABELS) {
     await openScreen(page, label, headingOf(page, label));
     await expect(page.getByText(READY[label], { exact: true }), `${label} is loaded from the empty database`).toBeVisible();
-    await expect(menu(page).getByRole("button")).toHaveText(LABELS);
+    await expect(menu(page).getByRole("button")).toHaveText(MENU);
   }
   await context.close();
 });
@@ -745,32 +749,76 @@ type Flow = {
 
 const byLabel = (page: Page, label: string) => page.getByLabel(label, { exact: true });
 
+// Shows the Markdown view of the post form and waits for the textbox "Body".
+async function showMarkdownBody(page: Page): Promise<void> {
+  const surface = page.getByRole("textbox", { name: "Post text", exact: true });
+  const bodyBox = page.getByRole("textbox", { name: "Body", exact: true });
+  await expect(surface.or(bodyBox)).toBeVisible();
+  if (await surface.isVisible()) {
+    await page.getByRole("button", { name: "Markdown", exact: true }).click();
+  }
+  await expect(bodyBox).toBeVisible();
+}
+
+// Chooses a day through the calendar: steps to its month, then presses the day.
+async function chooseDay(page: Page, iso: string): Promise<void> {
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  await page.getByRole("button", { name: /^Date\b/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a date", exact: true });
+  const title = ((await dialog.getByText(/^[A-Z][a-z]{2} \d{4}$/).textContent()) ?? "").trim();
+  const shown = Number(title.slice(4)) * 12 + months.indexOf(title.slice(0, 3));
+  const [y, m, d] = iso.split("-").map(Number);
+  const diff = y * 12 + m - 1 - shown;
+  const years = Math.floor(Math.abs(diff) / 12);
+  const rest = Math.abs(diff) % 12;
+  for (let i = 0; i < years; i += 1) {
+    await dialog.getByRole("button", { name: diff > 0 ? "Next year" : "Previous year", exact: true }).click();
+  }
+  for (let i = 0; i < rest; i += 1) {
+    await dialog.getByRole("button", { name: diff > 0 ? "Next month" : "Previous month", exact: true }).click();
+  }
+  await dialog.getByRole("button", { name: `${d} ${months[m - 1]} ${y}`, exact: true }).click();
+}
+
+// Chooses a month through the month picker: steps to its year, then presses the month.
+async function chooseMonth(page: Page, which: "start" | "end", iso: string): Promise<void> {
+  const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  await page.getByRole("button", { name: which === "start" ? /^Start month\b/ : /^End month\b/ }).click();
+  const dialog = page.getByRole("dialog", { name: which === "start" ? "Choose a start month" : "Choose an end month", exact: true });
+  const [year, month] = iso.split("-").map(Number);
+  const shown = Number(await dialog.getByText(/^\d{4}$/).innerText());
+  const step = year > shown ? "Next year" : "Previous year";
+  for (let i = 0; i < Math.abs(year - shown); i += 1) await dialog.getByRole("button", { name: step, exact: true }).click();
+  await dialog.getByRole("button", { name: `${names[month - 1]} ${year}`, exact: true }).click();
+}
+
 const FLOWS: Record<string, Flow> = {
   experience: {
     heading: "Experience",
     list: "Experience entries",
     addButton: "Add entry",
     fill: async (page) => {
-      await byLabel(page, "Year").fill("2024");
       await byLabel(page, "Title").fill("Software Engineer");
       await byLabel(page, "Company").fill("Acme");
-      await byLabel(page, "Duration").fill("Jan 2024 - Present");
+      await chooseMonth(page, "start", "2024-01");
+      await page.getByRole("checkbox", { name: "I still work here", exact: true }).check();
       await byLabel(page, "Description").fill("Built the billing service.");
       await page.getByRole("button", { name: "Add detail line", exact: true }).click();
       await page.getByRole("textbox", { name: "Detail line 1", exact: true }).fill("Cut invoice errors by 40%");
     },
-    created: "Software Engineer at Acme",
+    created: "Software Engineer",
     verifyCreated: async (page) => {
-      await expect(byLabel(page, "Year")).toHaveValue("2024");
+      await expect(page.getByRole("button", { name: /^Start month\b/ })).toHaveText("Jan 2024");
+      await expect(page.getByRole("checkbox", { name: "I still work here", exact: true })).toBeChecked();
+      await expect(page.getByRole("button", { name: /^End month\b/ })).toHaveCount(0);
       await expect(byLabel(page, "Company")).toHaveValue("Acme");
-      await expect(byLabel(page, "Duration")).toHaveValue("Jan 2024 - Present");
       await expect(byLabel(page, "Description")).toHaveValue("Built the billing service.");
       await expect(page.getByRole("textbox", { name: "Detail line 1", exact: true })).toHaveValue("Cut invoice errors by 40%");
     },
     change: async (page) => {
       await byLabel(page, "Title").fill("Staff Engineer");
     },
-    changed: "Staff Engineer at Acme",
+    changed: "Staff Engineer",
   },
   projects: {
     heading: "Projects",
@@ -840,21 +888,23 @@ const FLOWS: Record<string, Flow> = {
   "blog-posts": {
     heading: "Blog posts",
     list: "Blog posts list",
-    addButton: "Add post",
+    addButton: "New post",
     fill: async (page) => {
       await byLabel(page, "Title").fill("Notes on moving to Vercel");
       await byLabel(page, "Excerpt").fill("What changed and why");
-      await byLabel(page, "Date").fill("2026-05-15");
+      await chooseDay(page, "2026-05-15");
       await byLabel(page, "Slug").fill("moving-to-vercel");
       await byLabel(page, "Tags").fill("nextjs, vercel");
+      await showMarkdownBody(page);
       await byLabel(page, "Body").fill("# Heading\n\nThe body of the post.");
     },
     created: "Notes on moving to Vercel",
     verifyCreated: async (page) => {
       await expect(byLabel(page, "Excerpt")).toHaveValue("What changed and why");
-      await expect(byLabel(page, "Date")).toHaveValue("2026-05-15");
+      await expect(page.getByRole("button", { name: /^Date\b/ })).toHaveText("15 May 2026");
       await expect(byLabel(page, "Slug")).toHaveValue("moving-to-vercel");
       await expect(byLabel(page, "Tags")).toHaveValue("nextjs, vercel");
+      await showMarkdownBody(page);
       await expect(byLabel(page, "Body")).toHaveValue("# Heading\n\nThe body of the post.");
       await expect(byLabel(page, "Status")).toHaveValue("Draft");
     },
@@ -864,14 +914,14 @@ const FLOWS: Record<string, Flow> = {
     },
     changed: "Notes on moving hosts",
     verifyChanged: async (page) => {
-      await expect(page.getByRole("list", { name: "Blog posts list" })).toContainText("Status: Published");
+      await expect(page.getByRole("table", { name: "Blog posts list" })).toContainText("Published");
     },
   },
 };
 
 async function runFlow(page: Page, flow: Flow): Promise<void> {
   const screen = section(page, `${flow.heading} editor`);
-  const items = page.getByRole("list", { name: flow.list }).getByRole("listitem");
+  const items = page.getByRole("table", { name: flow.list }).locator("tbody > tr");
   const saved = screen.getByRole("status").filter({ hasText: "Entry saved" });
 
   await page.goto(PANEL);
@@ -912,7 +962,7 @@ async function runFlow(page: Page, flow: Flow): Promise<void> {
   const confirm = page.getByRole("group", { name: "Confirm delete" });
   await expect(confirm).toBeVisible();
   await expect(items, "nothing is deleted before the confirmation").toHaveCount(1);
-  await confirm.getByRole("button", { name: "Confirm", exact: true }).click();
+  await confirm.getByRole("button", { name: "Confirm delete", exact: true }).click();
   await expect(screen.getByRole("status").filter({ hasText: "Entry deleted" })).toBeVisible();
   await expect(items).toHaveCount(0);
   await expect(page.getByText(READY[flow.heading], { exact: true })).toBeVisible();
@@ -957,7 +1007,6 @@ test("E2E-ACC-11: on Images the owner uploads an image and, after confirming, de
   await openImages(page);
   await expect(page.getByText(READY.Images, { exact: true })).toBeVisible();
   await page.getByLabel("Image file", { exact: true }).setInputFiles(file);
-  await library.getByRole("button", { name: "Upload", exact: true }).click();
   await expect(items).toHaveCount(1);
   await expect(items.first()).toContainText("headshot.png");
   await expect(items.first()).toContainText("300 KB");
@@ -1000,11 +1049,12 @@ test("E2E-ACC-12: a post saved as a draft is readable by the owner and refused t
 
   await page.goto(PANEL);
   await openList(page, "Blog posts");
-  await screen.getByRole("button", { name: "Add post", exact: true }).click();
+  await screen.getByRole("button", { name: "New post", exact: true }).click();
   await byLabel(page, "Title").fill("A careful draft");
   await byLabel(page, "Excerpt").fill("Not ready yet");
-  await byLabel(page, "Date").fill("2026-06-01");
+  await chooseDay(page, "2026-06-01");
   await byLabel(page, "Slug").fill("a-careful-draft");
+  await showMarkdownBody(page);
   await byLabel(page, "Body").fill("Body " + MARK);
   await expect(byLabel(page, "Status")).toHaveValue("Draft");
   await saveButton(screen).click();
@@ -1027,7 +1077,7 @@ test("E2E-ACC-12: a post saved as a draft is readable by the owner and refused t
   // publish it from the panel
   await page.reload();
   await openList(page, "Blog posts");
-  await page.getByRole("list", { name: "Blog posts list" }).getByRole("listitem").first().getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("table", { name: "Blog posts list" }).locator("tbody > tr").first().getByRole("button", { name: "Edit", exact: true }).click();
   await byLabel(page, "Status").selectOption("Published");
   await saveButton(screen).click();
   await expect(screen.getByRole("status").filter({ hasText: "Entry saved" })).toBeVisible();
@@ -1069,8 +1119,7 @@ test("E2E-ACC-13: the owner uploads a PNG, JPEG, WebP and SVG of at most 5 MB, p
   await openImages(page);
   for (const [index, file] of files.entries()) {
     await page.getByLabel("Image file", { exact: true }).setInputFiles({ name: file.name, mimeType: file.mimeType, buffer: file.buffer });
-    await library.getByRole("button", { name: "Upload", exact: true }).click();
-    await expect(items).toHaveCount(index + 1);
+      await expect(items).toHaveCount(index + 1);
     const row = items.filter({ hasText: file.name });
     await expect(row).toHaveCount(1);
     await expect(row).toContainText(file.size);
@@ -1129,7 +1178,7 @@ test("E2E-ACC-13: the owner uploads a PNG, JPEG, WebP and SVG of at most 5 MB, p
   await expect(certs.getByRole("status").filter({ hasText: "Entry saved" })).toBeVisible();
   await page.reload();
   await openList(page, "Certifications");
-  await expect(page.getByRole("list", { name: "Certifications list" })).toContainText("Badge image: headshot.png");
+  await expect(page.getByRole("table", { name: "Certifications list" })).toContainText("headshot.png");
   const certList = await call(request, "GET", "/api/admin/certifications/", { cookie: owner });
   expect(JSON.stringify(certList.json)).toContain(headshot.url);
 
@@ -1144,17 +1193,18 @@ test("E2E-ACC-13: the owner uploads a PNG, JPEG, WebP and SVG of at most 5 MB, p
   await expect(tech.getByRole("status").filter({ hasText: "Entry saved" })).toBeVisible();
   await page.reload();
   await openList(page, "Tech stack");
-  await expect(page.getByRole("list", { name: "Tech categories list" })).toContainText("React: image headshot.png");
+  await expect(page.getByRole("table", { name: "Tech categories list" })).toContainText("React: image headshot.png");
   expect(JSON.stringify((await call(request, "GET", "/api/admin/tech-stack/", { cookie: owner })).json)).toContain(headshot.url);
 
   // pick it as a blog cover
   const blog = section(page, "Blog posts editor");
   await openList(page, "Blog posts");
-  await blog.getByRole("button", { name: "Add post", exact: true }).click();
+  await blog.getByRole("button", { name: "New post", exact: true }).click();
   await byLabel(page, "Title").fill("With a cover");
   await byLabel(page, "Excerpt").fill("Has a cover");
-  await byLabel(page, "Date").fill("2026-06-01");
+  await chooseDay(page, "2026-06-01");
   await byLabel(page, "Slug").fill("with-a-cover");
+  await showMarkdownBody(page);
   await byLabel(page, "Body").fill("Body text");
   await byLabel(page, "Uploaded image").selectOption({ label: "headshot.png" });
   await saveButton(blog).click();
@@ -1177,8 +1227,7 @@ test("E2E-ACC-14: a 6 MB file and a non-image file are each refused with a messa
   await openImages(page);
   const refuse = async (file: UploadFile, message: string): Promise<void> => {
     await page.getByLabel("Image file", { exact: true }).setInputFiles(file);
-    await library.getByRole("button", { name: "Upload", exact: true }).click();
-    await expect(library.getByRole("alert")).toHaveText(message);
+      await expect(library.getByRole("alert")).toHaveText(message);
     await expect(page.getByText(READY.Images, { exact: true })).toBeVisible();
   };
   await refuse({ name: "big.png", mimeType: "image/png", buffer: png(6 * 1024 * 1024) }, "That image is over 5 MB");
@@ -1219,7 +1268,7 @@ test("E2E-ACC-15: a signed-out request to create, change or delete content, or t
   const { context, page } = await newContext(browser, baseURL as string);
   await page.goto(PANEL);
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Upload", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Browse", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0);
   await context.close();
 
@@ -1373,7 +1422,7 @@ test("E2E-ACC-19: the panel address is absent from the sitemap, robots.txt, the 
 // =====================================================================================================================
 
 const ALLOWED_RECORD_PATHS = [/^docs\/features\/[a-z0-9-]+\/(story|spec|impact|log)\.md$/, /^docs\/requirements\/[A-Za-z0-9._-]+\.md$/];
-const ALLOWED_PUBLIC_PATHS = ["e2e/owner-publishes-experience.spec.ts", "e2e/owner-publishes-profile.spec.ts", "e2e/owner-publishes-projects.spec.ts", "e2e/owner-publishes-tech-stack.spec.ts"];
+const ALLOWED_PUBLIC_PATHS = ["e2e/owner-publishes-experience.spec.ts", "e2e/owner-publishes-profile.spec.ts", "e2e/owner-publishes-projects.spec.ts", "e2e/owner-publishes-tech-stack.spec.ts", "e2e/cms-panel-shell.spec.ts", "e2e/cms-entry-lists.spec.ts"];
 
 // Content matches of either product name, minus the earlier pipeline records and the public content (decomposition
 // decision 12), plus any file whose path names them.
@@ -1735,7 +1784,7 @@ test("E2E-ACC-26: no delete happens until the owner accepts the confirmation, on
   await page.goto(PANEL);
   for (const entry of lists) {
     await openList(page, entry.heading);
-    const items = page.getByRole("list", { name: entry.list }).getByRole("listitem");
+    const items = page.getByRole("table", { name: entry.list }).locator("tbody > tr");
     await expect(items, entry.heading).toHaveCount(1);
     const del = items.first().getByRole("button", { name: "Delete", exact: true });
 
@@ -1759,14 +1808,14 @@ test("E2E-ACC-26: no delete happens until the owner accepts the confirmation, on
 
   // an item inside a tech category asks too, and saves nothing until confirmed
   await openList(page, "Tech stack");
-  await page.getByRole("list", { name: "Tech categories list" }).getByRole("listitem").first().getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("table", { name: "Tech categories list" }).locator("tbody > tr").first().getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("button", { name: "Add item", exact: true }).click();
   await byLabel(page, "Item 2 name").fill("Vue");
   await byLabel(page, "Item 2 icon path").fill("/images/tech/vue.png");
   await saveButton(section(page, "Tech stack editor")).click();
   await expect(section(page, "Tech stack editor").getByRole("status").filter({ hasText: "Entry saved" })).toBeVisible();
   const afterSave = writes().length;
-  await page.getByRole("list", { name: "Tech categories list" }).getByRole("listitem").first().getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("table", { name: "Tech categories list" }).locator("tbody > tr").first().getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("button", { name: "Delete", exact: true }).first().click();
   await expect(page.getByRole("group", { name: "Confirm item delete" })).toBeVisible();
   expect(writes().length, "an item was removed before the confirmation").toBe(afterSave);
@@ -1791,10 +1840,10 @@ test("E2E-ACC-26: no delete happens until the owner accepts the confirmation, on
 
   // control: a confirmed delete does go out, once, and removes the record
   await openList(page, "Experience");
-  const experience = page.getByRole("list", { name: "Experience entries" }).getByRole("listitem");
+  const experience = page.getByRole("table", { name: "Experience entries" }).locator("tbody > tr");
   const sent = writes().length;
   await experience.first().getByRole("button", { name: "Delete", exact: true }).click();
-  await confirm.getByRole("button", { name: "Confirm", exact: true }).click();
+  await confirm.getByRole("button", { name: "Confirm delete", exact: true }).click();
   await expect(experience).toHaveCount(0);
   const newest = writes().slice(sent);
   expect(newest.map((w) => w.method)).toEqual(["DELETE"]);
@@ -2254,7 +2303,9 @@ test("E2E-ACC-37: the panel is painted from the site's colour tokens in the ligh
       };
       const box = document.querySelector('section[aria-label="Admin"]') as HTMLElement;
       const alert = box.querySelector('[role="alert"]');
-      const button = box.querySelector("button");
+      // the first button that is on screen: the search button is display:none on a wide screen
+      const button =
+        Array.from(box.querySelectorAll("button")).find((b) => b.getClientRects().length > 0) ?? null;
       return {
         surface: resolved("background-color:var(--surface)", "backgroundColor"),
         background: resolved("background-color:var(--background)", "backgroundColor"),

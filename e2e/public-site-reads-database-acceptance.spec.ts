@@ -774,6 +774,47 @@ test("E2E-ACC-18: publishing never names another environment, and the code reads
   expect(route.includes("fetch(")).toBe(false);
 });
 
+// The five approved direct dependencies of cms-post-visual-editor, each allowed only at this version.
+const MILKDOWN_VERSION = "7.23.1";
+const MILKDOWN_NAMES = [
+  "@milkdown/core",
+  "@milkdown/plugin-history",
+  "@milkdown/preset-commonmark",
+  "@milkdown/prose",
+  "@milkdown/utils",
+];
+// The lock keys the install of those five adds (copied from e2e/cms-post-visual-editor.spec.ts).
+const MILKDOWN_LOCK_KEYS: string[] = [
+  "node_modules/@milkdown/core",
+  "node_modules/@milkdown/ctx",
+  "node_modules/@milkdown/exception",
+  "node_modules/@milkdown/plugin-history",
+  "node_modules/@milkdown/preset-commonmark",
+  "node_modules/@milkdown/prose",
+  "node_modules/@milkdown/transformer",
+  "node_modules/@milkdown/utils",
+  "node_modules/@milkdown/utils/node_modules/nanoid",
+  "node_modules/mdast-util-definitions",
+  "node_modules/orderedmap",
+  "node_modules/prosemirror-changeset",
+  "node_modules/prosemirror-commands",
+  "node_modules/prosemirror-dropcursor",
+  "node_modules/prosemirror-gapcursor",
+  "node_modules/prosemirror-history",
+  "node_modules/prosemirror-inputrules",
+  "node_modules/prosemirror-keymap",
+  "node_modules/prosemirror-model",
+  "node_modules/prosemirror-schema-list",
+  "node_modules/prosemirror-state",
+  "node_modules/prosemirror-tables",
+  "node_modules/prosemirror-transform",
+  "node_modules/prosemirror-view",
+  "node_modules/remark",
+  "node_modules/remark-inline-links",
+  "node_modules/rope-sequence",
+  "node_modules/w3c-keyname",
+];
+
 test("E2E-ACC-19: no dependency, setting, workflow or service was added since the baseline (§5.11)", async () => {
   type Manifest = { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
   const base = JSON.parse(git(["show", BASELINE + ":package.json"]).out) as Manifest;
@@ -781,6 +822,7 @@ test("E2E-ACC-19: no dependency, setting, workflow or service was added since th
   const changed: string[] = [];
   for (const group of ["dependencies", "devDependencies"] as const) {
     for (const [name, version] of Object.entries(current[group] ?? {})) {
+      if (MILKDOWN_NAMES.includes(name) && version === MILKDOWN_VERSION && !(name in (base[group] ?? {}))) continue;
       if ((base[group] ?? {})[name] !== version) changed.push(name);
     }
   }
@@ -788,7 +830,7 @@ test("E2E-ACC-19: no dependency, setting, workflow or service was added since th
   const baseLock = JSON.parse(git(["show", BASELINE + ":package-lock.json"]).out) as { packages?: Record<string, unknown> };
   const curLock = JSON.parse(read("package-lock.json")) as { packages?: Record<string, unknown> };
   const known = new Set(Object.keys(baseLock.packages ?? {}));
-  expect(Object.keys(curLock.packages ?? {}).filter((k) => !known.has(k)), "lock packages added").toEqual([]);
+  expect(Object.keys(curLock.packages ?? {}).filter((k) => !known.has(k) && !MILKDOWN_LOCK_KEYS.includes(k)), "lock packages added").toEqual([]);
   const diff = git(["diff", "--quiet", BASELINE, "--", "vercel.json", "next.config.ts", ".github/workflows"]);
   expect(diff.status, "build or workflow files changed").toBe(0);
   const settings = git(["grep", "-o", "-h", "-E", "process\\.env\\.[A-Z_]+", "--", "src"]).out.split("\n").filter(Boolean);

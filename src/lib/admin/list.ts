@@ -26,7 +26,20 @@ export const LIST_MESSAGES = {
   deleted: "Entry deleted",
   saving: "Saving…",
   deleting: "Deleting…",
+  confirmDelete: "Confirm delete",
+  cancel: "Cancel",
+  actions: "Actions",
 };
+
+export const NONE_TEXT: string = "none";
+
+export function visibleEntries<T>(
+  entries: readonly ListEntry<T>[],
+  matches: ((content: T) => boolean) | null,
+): ListEntry<T>[] {
+  if (matches === null) return [...entries];
+  return entries.filter((e) => matches(e.content));
+}
 
 export function sortEntries<T>(entries: readonly ListEntry<T>[]): ListEntry<T>[] {
   return [...entries].sort((a, b) => {
@@ -91,4 +104,29 @@ export function failureMessage(action: ListFailure, savingOn: boolean): string {
 
 export function deleteQuestion(label: string): string {
   return `Delete "${label}"? This cannot be undone.`;
+}
+
+export function dropIndex(midpoints: readonly number[], pointerY: number): number {
+  let count = 0;
+  for (const m of midpoints) if (m < pointerY) count += 1;
+  return count;
+}
+
+export function reorderEntry<T>(
+  entries: readonly ListEntry<T>[],
+  id: string,
+  toIndex: number,
+): ListEntry<T>[] | null {
+  const from = entries.findIndex((e) => e.id === id);
+  if (from < 0) return null;
+  if (!Number.isInteger(toIndex) || toIndex < 0 || toIndex >= entries.length) return null;
+  if (from === toIndex) return null;
+  const next = [...entries];
+  const [moved] = next.splice(from, 1);
+  next.splice(toIndex, 0, moved);
+  return next.map((e, i) => ({ ...e, position: i }));
+}
+
+export function dragHandleLabel(label: string): string {
+  return `Drag ${label}`;
 }

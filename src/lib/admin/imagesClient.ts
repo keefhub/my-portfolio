@@ -1,4 +1,6 @@
 import type { UploadedImage } from "@/lib/admin/images";
+import type { ImageUsage } from "@/lib/admin/imageUsage";
+import { isImageUsage } from "./imageUsage";
 
 const FAILED = "The request failed.";
 const API = "/api/admin/images/";
@@ -51,6 +53,14 @@ export async function listImages(): Promise<UploadedImage[]> {
   const body = await readJson(response);
   if (!isObject(body) || !Array.isArray(body.images) || !body.images.every(isImage)) throw failure();
   return body.images;
+}
+
+export async function loadImageUsage(): Promise<ImageUsage> {
+  const response = await send(API + "?usage=1", { method: "GET" });
+  if (!response.ok) throw failure();
+  const body = await readJson(response);
+  if (!isObject(body) || !isImageUsage(body.usage)) throw failure();
+  return body.usage;
 }
 
 export async function uploadImage(file: File): Promise<UploadedImage> {

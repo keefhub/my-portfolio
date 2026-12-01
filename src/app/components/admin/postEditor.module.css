@@ -1,0 +1,79 @@
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.toolbar button,
+.linkForm button {
+  min-height: 44px;
+  max-width: 100%;
+}
+
+.linkForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.linkInput {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.linkError {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--accent-rose);
+  overflow-wrap: anywhere;
+}
+
+.surface {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 240px;
+  padding: 12px;
+  background: var(--surface-alt);
+  color: var(--foreground);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-variant-ligatures: none;
+}
+
+.surface pre {
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.surface code {
+  overflow-wrap: anywhere;
+}
+
+.surface[aria-disabled="true"] {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.bodyBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}

@@ -25,6 +25,7 @@ sweep confirms a decision that later features would otherwise reopen.
 6. Owner ruling, 2026-11-27 (`docs/requirements/hosting-and-backend-migration-intent.md`): hosting is Vercel (free plan), the owner signs in with Auth.js using their own Google account, and editable content and uploaded images move to Supabase (free plan); the earlier backend is removed. The static-export ruling is lifted for sign-in and the panel only, and public pages stay prebuilt; `trailingSlash: true` stays consistent across `next.config.ts`, `vercel.json` and `absoluteUrl()`. This supersedes the panel parts of items 1, 4 and 5. Only the owner's verified Google email (held in a setting, never committed) is allowed, and no secret value or owner email is committed. [human: intent §2.4, §4, §5]
 7. Owner ruling, 2026-11-27 (`docs/requirements/hosting-and-backend-migration-intent.md`): uploaded images are PNG, JPEG, WebP or SVG, at most 5 MB each, and live in Supabase Storage. Anyone may open an uploaded image by its address. Only the owner may upload or delete one, and the server refuses any other request, including one sent without the panel. A delete asks for confirmation and is permanent. [human: intent §2.4, §5]
 8. Owner ruling (`docs/requirements/public-site-reads-database-intent.md`): public pages read their content from Supabase on the server and Vercel keeps the last good copy, renewed only when the owner presses Publish in the panel or at a code deploy; content lives only in Supabase. This supersedes the prerender-at-build part of item 1 and the repo-content parts of items 2 and 5. No deploy hook, dependency or setting is added. [human: intent §4]
+9. Owner ruling (`docs/requirements/cms-admin-redesign-intent.md`): the admin panel is a CMS with the sections Overview, Profile, Experience, Projects, Certifications, Tech stack, Posts and Images; every panel screen works at 375 pixels wide with no sideways scrolling, reads correctly in the light and the dark theme using only the tokens in `globals.css`, and public pages load no admin, editor or sign-in code. Visitors see no change. [human: intent §5, §6]
 
 ## 3. Assumptions to Confirm
 
@@ -68,3 +69,17 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Owner publishes posts to RSS and the sitemap | [owner-publishes-posts-to-feeds](owner-publishes-posts-to-feeds/story.md) |
 | Visitors keep seeing published content during a database outage | [site-survives-database-outage](site-survives-database-outage/story.md) |
 | Retire the repo copy of the content and amend the standing docs | [retire-repo-content](retire-repo-content/story.md) |
+| CMS panel shell: side menu, phone bottom bar and Overview | [cms-panel-shell](cms-panel-shell/story.md) |
+| CMS entry lists: tables and cards for every section | [cms-entry-lists](cms-entry-lists/story.md) |
+| CMS reorder entries: drag and move controls | [cms-reorder-entries](cms-reorder-entries/story.md) |
+| CMS global search: find any entry from the top bar | [cms-global-search](cms-global-search/story.md) |
+| CMS editor save state: saved or unsaved indicator and leave guard | [cms-editor-save-state](cms-editor-save-state/story.md) |
+| CMS autosave: existing entries save themselves | [cms-autosave](cms-autosave/story.md) |
+| CMS publish tracking: not-live count, overview list and last publish time | [cms-publish-tracking](cms-publish-tracking/story.md) |
+| CMS entry history: open an entry's last saves and restore one | [cms-entry-history](cms-entry-history/story.md) |
+| CMS profile history: open the profile's last saves and restore one | [cms-profile-history](cms-profile-history/story.md) |
+| CMS post date calendar: choose a post date from a calendar | [cms-post-date-calendar](cms-post-date-calendar/story.md) |
+| CMS experience months: choose an entry's start and end as months | [cms-experience-months](cms-experience-months/story.md) |
+| CMS post visual editor: write a post body visually, stored as Markdown | [cms-post-visual-editor](cms-post-visual-editor/story.md) |
+| CMS post library images: insert a library image into a post | [cms-post-library-images](cms-post-library-images/story.md) |
+| CMS image gallery: details, usage and drag-and-drop upload | [cms-image-gallery](cms-image-gallery/story.md) |

@@ -1462,7 +1462,7 @@ const LOAD_FAILED = "The images could not be loaded.";
 const DELETE_FAILED = "That image could not be deleted.";
 const ALREADY_GONE = "That image was already deleted.";
 const EMPTY_LIST = "No images uploaded yet";
-const SECTION_LABELS = ["Profile", "Experience", "Projects", "Certifications", "Tech stack", "Blog posts", "Images"];
+const SECTION_LABELS = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images"];
 const PHOTO = {
   id: "22222222-2222-4222-8222-222222222222.jpg",
   name: "photo.jpg",
@@ -1549,12 +1549,19 @@ async function visitorPage(browser: Browser): Promise<{ context: BrowserContext;
 }
 
 const menu = (page: Page) => page.getByRole("navigation", { name: "Admin sections" });
+
+// Below 768 px the side menu is hidden: open the "All sections" sheet from the bar's Menu button first.
+async function ensureMenu(page: Page): Promise<void> {
+  if ((page.viewportSize()?.width ?? 1280) >= 768) return;
+  if ((await page.getByRole("dialog", { name: "All sections" }).count()) > 0) return;
+  await page.getByRole("button", { name: "Menu", exact: true }).click({ timeout: 5000 });
+}
 const library = (page: Page) => page.locator('section[aria-label="Image library"]');
 const itemsOf = (page: Page) => page.getByRole("list", { name: "Uploaded images" }).getByRole("listitem");
 const itemNamed = (page: Page, name: string) => itemsOf(page).filter({ hasText: name });
 const libraryAlert = (page: Page) => library(page).getByRole("alert");
 const libraryStatus = (page: Page, text: string) => library(page).getByRole("status").filter({ hasText: text });
-const uploadButton = (page: Page) => library(page).getByRole("button", { name: "Upload", exact: true });
+const uploadButton = (page: Page) => library(page).getByRole("button", { name: "Browse", exact: true });
 const fileField = (page: Page) => page.getByLabel("Image file", { exact: true });
 const confirmGroup = (page: Page) => page.getByRole("group", { name: "Confirm delete" });
 
@@ -1562,6 +1569,7 @@ const confirmGroup = (page: Page) => page.getByRole("group", { name: "Confirm de
 async function openScreen(page: Page, label: string, shown: Locator): Promise<void> {
   const button = menu(page).getByRole("button", { name: label, exact: true });
   await expect(async () => {
+    await ensureMenu(page);
     await button.click({ timeout: 5000 });
     await expect(shown).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 15000 });
@@ -1590,12 +1598,28 @@ async function reopenProfile(page: Page): Promise<void> {
 }
 
 async function clickUpload(page: Page): Promise<void> {
-  await uploadButton(page).click();
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+  await page.getByRole("group", { name: "Drop area" }).dispatchEvent("drop", { dataTransfer });
+}
+
+async function dropFile(page: Page, file: UploadFile): Promise<void> {
+  const base64 = Buffer.from(file.buffer).toString("base64");
+  const dataTransfer = await page.evaluateHandle(
+    ({ name, type, data }) => {
+      const transfer = new DataTransfer();
+      const binary = atob(data);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      transfer.items.add(new File([bytes], name, { type }));
+      return transfer;
+    },
+    { name: file.name, type: file.mimeType, data: base64 },
+  );
+  await page.getByRole("group", { name: "Drop area" }).dispatchEvent("drop", { dataTransfer });
 }
 
 async function upload(page: Page, file: UploadFile): Promise<void> {
   await fileField(page).setInputFiles(file);
-  await clickUpload(page);
 }
 
 const HEADSHOT_FILE = (): UploadFile => ({ name: "headshot.png", mimeType: "image/png", buffer: png(307200) });
@@ -1997,7 +2021,7 @@ test("E2E-25: when the list cannot be loaded the screen says so, the panel stays
     await expect(menu(page).getByRole("button"), mode).toHaveText(SECTION_LABELS);
     await expect(page.getByRole("button", { name: "Sign out", exact: true }), mode).toBeVisible();
 
-    await menu(page).getByRole("button", { name: "Blog posts", exact: true }).click();
+    await menu(page).getByRole("button", { name: "Posts", exact: true }).click();
     if (mode === "storage") {
       await expect(page.getByText("No posts yet."), mode).toBeVisible();
     } else {
@@ -2070,7 +2094,8 @@ test("E2E-27: while an upload or a delete is running the controls are off and a 
   const uploadHold = holdRoute(page, (url) => url.pathname === UPLOAD_API, "POST");
   await uploadHold.ready;
   await fileField(page).setInputFiles(HEADSHOT_FILE());
-  await uploadButton(page).dblclick();
+  await dropFile(page, HEADSHOT_FILE());
+  await dropFile(page, HEADSHOT_FILE());
   await expect(libraryStatus(page, "Uploading…")).toHaveText("Uploading…");
   await expect(uploadButton(page)).toBeDisabled();
   await expect(fileField(page)).toBeDisabled();
@@ -2105,7 +2130,6 @@ test("E2E-27: while an upload or a delete is running the controls are off and a 
   const lastHold = holdRoute(page, (url) => url.pathname === UPLOAD_API, "POST");
   await lastHold.ready;
   await fileField(page).setInputFiles(HEADSHOT_FILE());
-  await uploadButton(page).click();
   await expect.poll(() => lastHold.count()).toBe(1);
   await reopenImages(page);
   const stored = dbImages().length;

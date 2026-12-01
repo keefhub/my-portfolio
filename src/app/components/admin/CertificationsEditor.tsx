@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import {
   CERT_MESSAGES,
   certificationFromData,
+  certificationBadgeText,
   certificationLabel,
+  certificationLinkText,
   certificationToData,
   checkCertification,
   emptyCertification,
@@ -15,6 +17,7 @@ import { createHttpListStore } from "@/lib/admin/listClient";
 import { photoSelection } from "@/lib/admin/profile";
 import type { UploadedImage } from "@/lib/admin/images";
 import { listImages } from "@/lib/admin/imagesClient";
+import type { ListScreenHooks } from "@/lib/admin/search";
 import ListEditor, { type ListFieldsProps } from "./ListEditor";
 import {
   FieldError,
@@ -34,7 +37,7 @@ const store = createHttpListStore<CertificationContent>(
   certificationToData,
 );
 
-export default function CertificationsEditor(): React.JSX.Element {
+export default function CertificationsEditor(props: ListScreenHooks): React.JSX.Element {
   const [loaded, setLoaded] = useState<ImagesState>({ images: [], failed: false });
 
   useEffect(() => {
@@ -56,23 +59,6 @@ export default function CertificationsEditor(): React.JSX.Element {
   }, []);
 
   const { images, failed } = loaded;
-
-  function rowDetails(content: CertificationContent): React.ReactNode {
-    const match = images.find((image) => image.url === content.icon);
-    const badge = match ? match.name : content.icon === "" ? "none" : content.icon;
-    const link = content.url === "" ? "none" : content.url;
-    const lineStyle: React.CSSProperties = {
-      margin: 0,
-      color: "var(--muted)",
-      overflowWrap: "anywhere",
-    };
-    return (
-      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <p style={lineStyle}>{`Badge image: ${badge}`}</p>
-        <p style={lineStyle}>{`Credential link: ${link}`}</p>
-      </div>
-    );
-  }
 
   function renderFields(fields: ListFieldsProps<CertificationContent>): React.ReactNode {
     const { value, onChange, errors, disabled } = fields;
@@ -152,6 +138,12 @@ export default function CertificationsEditor(): React.JSX.Element {
 
   return (
     <ListEditor<CertificationContent>
+      openEntryId={props.openEntryId}
+      search={
+        props.onSearchItems
+          ? { section: "certifications", title: certificationLabel, report: props.onSearchItems }
+          : undefined
+      }
       heading="Certifications"
       store={store}
       label={certificationLabel}
@@ -162,7 +154,19 @@ export default function CertificationsEditor(): React.JSX.Element {
       listLabel={CERT_MESSAGES.listLabel}
       addLabel={CERT_MESSAGES.addLabel}
       newPosition={bottomPosition}
-      rowDetails={rowDetails}
+      columns={[
+        { key: "name", header: "Name", render: (content) => <span>{certificationLabel(content)}</span> },
+        {
+          key: "badge",
+          header: "Badge",
+          render: (content) =>
+            certificationBadgeText(
+              content,
+              images.find((image) => image.url === content.icon)?.name ?? null,
+            ),
+        },
+        { key: "link", header: "Credential link", render: (content) => certificationLinkText(content) },
+      ]}
     />
   );
 }

@@ -131,19 +131,94 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
 ├── loading screen (first render, avoids hydration mismatch)
 ├── signed-out: "Sign in with Google" form (Auth.js) + failure alert
 ├── signed-in, not allowed: message, Sign out
-└── signed-in, owner: section menu, Sign out
-    └── PublishButton (src/app/components/admin/PublishButton.tsx), under the "Admin" heading above the section
-        menu: POST /api/admin/publish/ via publishSite() (src/lib/admin/publish.ts); "Publishing…" while it runs,
-        then a status or an alert message; one press at a time
-    └── ImageLibrary (src/app/components/admin/ImageLibrary.tsx), the "Images" menu item: upload
-        (PNG/JPEG/WebP/SVG, at most 5 MB), newest-first list with size, Copy address, inline Confirm delete
+└── signed-in, owner: OwnerShell (in AdminPanel.tsx), root section[aria-label="Admin"] with class cmsPanelShell
+    (styles in src/app/components/admin/panel.module.css, panel-only): top bar (h1 "Admin", theme toggle,
+    Publish), side menu, one <main> content area; the shell reads the five lists through loadLists() (src/lib/admin/counts.ts) and derives both the per-section counts and the search index from it
+    └── LeaveGuard (src/app/components/admin/LeaveGuard.tsx): a context provider around the owner shell; every exit
+        from an editor with unsaved changes asks "Leave without saving?" (Stay / Leave without saving) in an
+        alertdialog, and the browser's own prompt covers reload and closing the tab; state rules in
+        src/lib/admin/saveState.ts. It holds one in-memory flag for the panel page (nothing is stored); the
+        shell's menu, bottom bar, sheet, Overview cards, search results and Sign out, and the list's Cancel,
+        all go through it; the browser's own prompt on reload and close shows while "Unsaved changes" shows
+    └── SaveIndicator (src/app/components/admin/SaveIndicator.tsx): "Unsaved changes" / "Saved" beside an editor's
+        heading, announced politely
+    └── HistoryPanel (src/app/components/admin/HistoryPanel.tsx): opened by the "History" button that ListEditor
+        shows above the form of an existing entry when it was given `search`; lists the saves of the open entry
+        (UTC time, title, a Draft/Published status for posts, "Current" on the newest) read through
+        src/lib/admin/historyClient.ts from GET /api/admin/history/; "Restore" asks inline for a confirmation, then
+        POST /api/admin/history/ writes the chosen save back through the normal update and the editor reloads the
+        entry and shows "Saved". The server keeps the last 20 saves of each entry and post in the `entry_versions`
+        table (created on first use, filled by the write functions of src/lib/server/database.ts, built in
+        src/lib/server/historySql.ts), next to `publish_state`
+        `ProfileEditor` also opens it through its History button; it then reads /api/admin/history/profile/
+        (the profile's saves, titled by headline), shows "No saved versions yet" when there are none, and a
+        restore writes back through the normal profile save; the profile's saves are kept in `entry_versions`
+        too (kind `profile`)
+    └── SearchBar (src/app/components/admin/SearchBar.tsx, styles in searchBar.module.css): the top bar's
+        "Search entries" combobox; matches entry titles across every section from the shell's list reads (no new
+        request), lists at most 8 results with their section and status, opens with the "/" shortcut, closes with
+        Escape, and shows a "Search" button below 768 px; opening a result shows that section with the entry's
+        editor open
+        src/lib/admin/search.ts: pure matching (case-insensitive substring of the title) and the index types;
+        the section editors pass ListEditor two optional props, `search` (reports the section's entries to the
+        shell after each load and change) and `openEntryId` (opens that entry's editor once the list has loaded)
+    └── SideMenu (src/app/components/admin/PanelNav.tsx, "use client"): nav "Admin sections" listing
+        ADMIN_SECTIONS (src/lib/admin/sections.ts) with each list section's entry count, current item marked
+        aria-current="page", then Sign out
+    └── BottomBar and MenuSheet (PanelNav.tsx), below 768 px only: a bottom bar (nav "Main sections": Overview,
+        Profile, Posts, Images, Menu) and a "All sections" dialog sheet with every section, its count and Sign out;
+        the sheet closes on a choice, Escape or a tap outside, and focus returns to Menu
+    └── Overview (src/app/components/admin/Overview.tsx), the "Overview" menu item and the opening screen: one card
+        per section with its count and an "Open <section>" button; when changes are not live it also shows a
+        "Not live" list (labelled "Not live changes", items "<Section>: <title>" or "Profile") whose items open
+        their editors through the same open request as a search result
+    └── PublishButton (src/app/components/admin/PublishButton.tsx), in the top bar: POST /api/admin/publish/ via publishSite() (src/lib/admin/publish.ts); "Publishing…" while it runs,
+        then a status or an alert message; one press at a time; under the button sit the two status lines
+        (the not-live count and the last Publish time in UTC) from PublishStatus
+    └── PublishStatus (src/app/components/admin/PublishStatus.tsx): the provider reads GET /api/admin/publish/status/
+        on load, after every successful save, reorder or delete (the window event admin-content-changed) and
+        after a successful Publish, and shows the count and the UTC time in a polite live region under Publish;
+        the time of the last successful Publish is kept in the `publish_state` table (created on first use,
+        written by the Publish route), and the status route compares it with each table's `updated_at`
+    └── ImageLibrary (src/app/components/admin/ImageLibrary.tsx), the "Images" menu item: a grid of cards
+        (preview, name, size, dimensions measured in the browser, and where the image is used), Copy address,
+        inline Confirm delete; a `Drop area` and its `Browse` button upload at once (PNG/JPEG/WebP/SVG, at most
+        5 MB, one image at a time, same limits as before); where an image is used comes from
+        GET /api/admin/images/?usage=1, answered by src/lib/server/imageUsageStore.ts over the pure
+        src/lib/admin/imageUsage.ts (owner-only, read-only, matched by image id, requested after the list so a
+        failure never hides it); the side menu and the "All sections" sheet show the image count, read once at
+        page load and refreshed by the screen after each of its loads
     └── ProfileEditor (src/app/components/admin/ProfileEditor.tsx), the "Profile" menu item: one form for
         name, headline, about paragraphs, photo (uploaded image or repo path), email, resume link, social links;
-        errors beside fields; the form pattern the later editors reuse
+        errors beside fields; the form pattern the later editors reuse; it shows the "Saved" / "Unsaved changes"
+        indicator in its heading row and reports its state to the leave guard; once a profile is stored it
+        autosaves through useAutosave (the same checks and the same request as Save, the form stays open, "Saved"
+        is the only signal, a refused or failed autosave does not repeat until the owner types); a profile that
+        was never stored is created only by Save, and the public site changes only on Publish
+    └── useAutosave (src/app/components/admin/useAutosave.ts, "use client" hook): Autosave timer; waits
+        AUTOSAVE_DELAY_MS (src/lib/admin/saveState.ts), two seconds, after the owner's last change, then runs the
+        editor's own routine once; cleared by any change, by `cancel()` and by unmount
     └── ExperienceEditor (src/app/components/admin/ExperienceEditor.tsx), the "Experience" menu item: the
-        fields for one entry, inside the shared ListEditor<T> (ListEditor.tsx: list ordered by position, Add
-        entry, Edit, Move up/down, inline Confirm delete, one write at a time) with shared form pieces in
+        fields for one entry, inside the shared ListEditor<T> (ListEditor.tsx: a table of entries ordered by
+        position, one column set per section via `columns`, an Actions cell with a "Drag <entry>" handle (pointer drag,
+        mouse and touch, landing line shown while dragging), Edit, Move up/down, Delete and an inline "Confirm
+        delete"; every move saves through one optimistic path that restores the order on failure and returns focus; at 768 px and up a fixed-layout table, below it each row is a card, styles in
+        entryList.module.css; Add button in a toolbar above the table; one write at a time; it shows the "Saved" / "Unsaved changes" indicator in its heading row and reports its state to the leave guard) with shared form pieces in
         formParts.tsx. Projects, certifications and tech stack reuse ListEditor with their own fields.
+        An existing entry or post autosaves through useAutosave: the same checks and the same request as Save, the
+        form stays open and the owner's text is untouched, "Saved" is the only signal, a refused or failed autosave
+        does not repeat until the owner types, a new entry is created only by Save, and the public site changes
+        only on Publish.
+        The form holds Title, Company, a "Dates" group (the Start month control, the checkbox "I still work here"
+        and the End month control, which is absent while the box is ticked), Description and Details; a line
+        "Current wording: ..." shows only when the old year and duration text could not be recognised as months.
+        An entry's stored `data` carries `startMonth`, `endMonth` and `current` only when it has a start month; the
+        generated `year` and `duration` are written on Save; the recognition of old text lives in
+        `experienceEditorFromData` in src/lib/admin/experience.ts.
+        └── MonthPicker (src/app/components/admin/MonthPicker.tsx): the month control of an entry, a button that
+            opens a 3 by 4 month grid on PickerSurface with PickerHeader for the year; unavailable months are
+            `aria-disabled` and say why; keyboard: arrows, Home, End, Page keys, Enter, Escape; today and every
+            month are UTC through src/lib/admin/months.ts
     └── ProjectsEditor (src/app/components/admin/ProjectsEditor.tsx), the "Projects" menu item: ListEditor with
         title, short description, paragraphs, tech names, GitHub and demo links; new projects are added last
         (ListEditor's optional emptyText, listLabel and newPosition props)
@@ -154,12 +229,36 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         categories (rowDetails lists each item), each with items {name, icon} edited in the form; item moves are
         stored on Save, a confirmed item removal in an edit form saves at once (ListEditor's saveNow)
     └── BlogPostsEditor (src/app/components/admin/BlogPostsEditor.tsx), the "Blog posts" menu item: ListEditor
-        (not movable; ordered by date, newest first) over a slug-keyed create-only store; markdown body, title,
-        excerpt, date, tags, Draft/Published, featured, cover image (uploaded or path) and alt text; a taken slug
-        is refused and nothing is overwritten
+        (not movable; ordered by date, newest first) over a slug-keyed create-only store; a Visual or Markdown
+        body, stored as Markdown, title, excerpt, date, tags, Draft/Published, featured, cover image (uploaded
+        or path) and alt text; a taken slug is refused and nothing is overwritten
+        └── PostBodyField (src/app/components/admin/PostBodyField.tsx): the Body field with a Visual/Markdown
+            switch (only one view mounted); a post opens Visual only when it has no raw HTML and its text written
+            back renders the same, otherwise Markdown with a note; the chosen view is kept across Preview and reset
+            on every other open; an outside body change (history restore) reloads the editor; a load failure falls
+            back to Markdown with a message
+            back to Markdown with a message; an "Insert image" button beside the view switch (outside the
+            "Formatting" toolbar, in both views, disabled while saving) opens the picker; the stored form is the
+            ordinary Markdown image, so nothing public changes
+            └── PostImagePicker (src/app/components/admin/PostImagePicker.tsx): a dialog over PickerSurface that
+                lists listImages() on every opening and inserts one Markdown image per opening
+            └── src/lib/admin/postImages.ts: the pure image-line and placement rules (Markdown view)
+            └── PostBodyVisual (src/app/components/admin/PostBodyVisual.tsx): the Milkdown editor (commonmark,
+                history) with a formatting toolbar and link form; the only importer of `@milkdown/*`, loaded through
+                a dynamic import() only when a post form is opened, so no public page and no other panel screen
+                downloads it; not editable while a save is in flight; exposes an `insertImage` handle that adds an
+                image paragraph in one transaction
+            └── src/lib/admin/postBody.ts: the raw-HTML scan, the render-equality check and the link-address rule
         └── PostPreview (src/app/components/admin/PostPreview.tsx): "Preview" in the post form swaps the fields
             for the body rendered by @/lib/markdown inside PostBody (the same converter the blog uses through
             src/lib/blog/markdown.ts); "Back to form" returns with nothing lost or saved (ListEditor's hideFormActions)
+        └── DatePicker (src/app/components/admin/DatePicker.tsx): the Date control of a post, a button that opens
+            a calendar; Monday-first six-week grid; keyboard: arrows, Home, End, Page keys, Enter, Escape; today
+            and every shown date are UTC through src/lib/admin/calendar.ts; the stored text stays YYYY-MM-DD. A new
+            post starts on today's UTC date (newBlogPost in src/lib/admin/blogposts.ts)
+            └── PickerSurface (src/app/components/admin/PickerSurface.tsx): the generic popover from 768 px and
+                bottom sheet below it, with PickerHeader; no date logic, used by both DatePicker and MonthPicker;
+                styles in picker.module.css
 ```
 
 Styled with inline `var(--token)` values only; the panel code imports `src/lib/admin` (the server modules in

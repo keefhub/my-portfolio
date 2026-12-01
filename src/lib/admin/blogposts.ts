@@ -1,5 +1,6 @@
 import type { ListCheck, ListEntry } from "./list";
 import { formatDate } from "../blog/types";
+import { isDayText, todayUtc } from "./calendar";
 
 export const BLOG_POSTS_COLLECTION: string = "blogPosts";
 
@@ -28,12 +29,15 @@ export const BLOG_MESSAGES = {
   slugFixed: "The slug cannot be changed after the first save.",
   emptyList: "No posts yet.",
   listLabel: "Blog posts list",
-  addLabel: "Add post",
+  addLabel: "New post",
   imagesFailed: "The uploaded images could not be loaded.",
   postGone: "This post no longer exists.",
+  noPublished: "No published posts.",
+  noDraft: "No draft posts.",
+  filterLabel: "Filter by status",
+  showAll: "Show all posts",
 };
 
-const DATE_SHAPE = /^[1-9]\d{3}-\d{2}-\d{2}$/;
 const SLUG_SHAPE = /^[a-z0-9-]+$/;
 
 export function emptyBlogPost(): BlogPostContent {
@@ -51,6 +55,10 @@ export function emptyBlogPost(): BlogPostContent {
   };
 }
 
+export function newBlogPost(now?: Date): BlogPostContent {
+  return { ...emptyBlogPost(), date: todayUtc(now) };
+}
+
 export function parseTags(text: string): string[] {
   return text
     .split(",")
@@ -59,14 +67,7 @@ export function parseTags(text: string): string[] {
 }
 
 export function isRealDate(text: string): boolean {
-  if (!DATE_SHAPE.test(text)) return false;
-  const year = Number(text.slice(0, 4));
-  const month = Number(text.slice(5, 7));
-  const day = Number(text.slice(8, 10));
-  if (month < 1 || month > 12 || day < 1) return false;
-  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-  const lengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  return day <= lengths[month - 1];
+  return isDayText(text);
 }
 
 export function checkBlogPost(input: BlogPostContent): ListCheck<BlogPostContent> {
@@ -193,10 +194,18 @@ export function blogPostLabel(content: BlogPostContent): string {
   return content.title.trim() === "" ? content.slug : content.title;
 }
 
+export function blogPostDateText(content: BlogPostContent): string {
+  return isRealDate(content.date) ? formatDate(content.date) : "No date";
+}
+
+export function blogPostSlugText(content: BlogPostContent): string {
+  return `Slug: ${content.slug}`;
+}
+
 export function blogPostLines(content: BlogPostContent): string[] {
   return [
-    `Slug: ${content.slug}`,
-    `Date: ${isRealDate(content.date) ? formatDate(content.date) : "No date"}`,
+    blogPostSlugText(content),
+    `Date: ${blogPostDateText(content)}`,
     `Status: ${content.status}`,
   ];
 }

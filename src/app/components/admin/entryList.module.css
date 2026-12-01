@@ -1,0 +1,236 @@
+.cmsEntryList {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-right: auto;
+  min-width: 0;
+}
+
+.badgePublished,
+.badgeDraft {
+  display: inline-block;
+  color: var(--foreground);
+  border-radius: var(--radius-md);
+  padding: 0.125rem 0.5rem;
+}
+
+.badgePublished {
+  background: var(--accent-green-subtle);
+  border: 1px solid var(--accent-green);
+}
+
+.badgeDraft {
+  background: var(--surface-alt);
+  border: 1px solid var(--border-strong);
+}
+
+.table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.table thead th {
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--border-strong);
+  font-weight: 600;
+  color: var(--foreground-soft);
+  padding: 0.75rem;
+  text-align: left;
+}
+
+.table thead th:last-child {
+  width: 17rem;
+}
+
+.table tbody th,
+.table tbody td {
+  padding: 0.75rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--foreground);
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+  min-width: 0;
+}
+
+.table tbody th > span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.table tbody th {
+  font-weight: 400;
+}
+
+.secondary {
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.table tbody td.actions {
+  display: table-cell;
+}
+
+.actionButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  min-width: 0;
+}
+
+.confirm p {
+  margin: 0;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767.98px) {
+  .table,
+  .table thead,
+  .table tbody,
+  .table tr,
+  .table th,
+  .table td {
+    display: block;
+  }
+
+  .table {
+    border: 0;
+    background: transparent;
+  }
+
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .table tbody tr {
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    padding: 0.75rem 1rem;
+    margin-bottom: 0.75rem;
+    min-width: 0;
+  }
+
+  .table tbody th,
+  .table tbody td {
+    border-bottom: 0;
+    padding: 0.25rem 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .table tbody th {
+    font-weight: 600;
+  }
+
+  .table tbody td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+  }
+
+  .table tbody td.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding-top: 0.5rem;
+  }
+
+  .actions {
+    min-width: 0;
+  }
+}
+
+.dragHandle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.5rem;
+  background: var(--surface);
+  color: var(--foreground-soft);
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.table tbody tr[data-dragging="true"] {
+  opacity: 0.55;
+  outline: 1px dashed var(--border-strong);
+}
+
+.table tbody tr[data-drop="before"] > th,
+.table tbody tr[data-drop="before"] > td {
+  box-shadow: inset 0 3px 0 var(--accent-blue);
+}
+
+.table tbody tr[data-drop="after"] > th,
+.table tbody tr[data-drop="after"] > td {
+  box-shadow: inset 0 -3px 0 var(--accent-blue);
+}
+
+@media (max-width: 767.98px) {
+  .table tbody tr[data-drop="before"] > th,
+  .table tbody tr[data-drop="before"] > td,
+  .table tbody tr[data-drop="after"] > th,
+  .table tbody tr[data-drop="after"] > td {
+    box-shadow: none;
+  }
+
+  .table tbody tr[data-drop="before"] {
+    box-shadow: inset 0 3px 0 var(--accent-blue);
+  }
+
+  .table tbody tr[data-drop="after"] {
+    box-shadow: inset 0 -3px 0 var(--accent-blue);
+  }
+}

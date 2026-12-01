@@ -1,4 +1,4 @@
-import type { ListCheck } from "./list";
+import { NONE_TEXT, type ListCheck } from "./list";
 
 export const PROJECTS_COLLECTION: string = "projects";
 
@@ -107,4 +107,12 @@ export function projectToData(content: ProjectContent): Record<string, unknown> 
 
 export function projectLabel(content: ProjectContent): string {
   return content.title;
+}
+
+export function projectDescriptionText(content: ProjectContent): string {
+  return content.shortDesc.trim() === "" ? NONE_TEXT : content.shortDesc;
+}
+
+export function projectTechText(content: ProjectContent): string {
+  return content.tech.length === 0 ? NONE_TEXT : content.tech.join(", ");
 }

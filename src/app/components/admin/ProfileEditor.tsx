@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { PROFILE_HISTORY_MESSAGES } from "@/lib/admin/history";
+import { restoreProfileVersion } from "@/lib/admin/historyClient";
 import type { UploadedImage } from "@/lib/admin/images";
 import { listImages } from "@/lib/admin/imagesClient";
 import {
@@ -12,6 +14,8 @@ import {
   type ProfileContent,
   type ProfileErrors,
 } from "@/lib/admin/profile";
+import { announceContentChange } from "@/lib/admin/publishStatus";
+import { sameContent, saveStateOf } from "@/lib/admin/saveState";
 import {
   FieldError,
   Notice,
@@ -27,6 +31,10 @@ import {
   statusStyle,
   textareaStyle,
 } from "./formParts";
+import HistoryPanel from "./HistoryPanel";
+import { useLeaveGuard } from "./LeaveGuard";
+import { EditorHeading } from "./SaveIndicator";
+import { useAutosave } from "./useAutosave";
 
 const PROFILE_URL = "/api/admin/profile/";
 const REQUEST_TIMEOUT_MS = 15000;
@@ -34,7 +42,7 @@ const REQUEST_TIMEOUT_MS = 15000;
 type LoadState =
   | { kind: "loading" }
   | { kind: "failed" }
-  | { kind: "ready"; exists: boolean; form: ProfileContent };
+  | { kind: "ready"; exists: boolean; form: ProfileContent; saved: ProfileContent };
 
 type Message = { kind: NoticeKind; text: string } | null;
 
@@ -68,8 +76,37 @@ export default function ProfileEditor(): React.JSX.Element {
   const [images, setImages] = useState<UploadedImage[]>([]);
   const [imagesFailed, setImagesFailed] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [tick, setTick] = useState(0);
   const savingRef = useRef(false);
   const mounted = useRef(true);
+  const loadRef = useRef<LoadState>({ kind: "loading" });
+  const inflightRef = useRef<{ promise: Promise<boolean>; sent: ProfileContent } | null>(null);
+  const guard = useLeaveGuard();
+  const { reportDirty } = guard;
+  const unsaved = load.kind === "ready" && !sameContent(load.saved, load.form);
+
+  useEffect(() => {
+    reportDirty(unsaved);
+  });
+
+  useEffect(() => {
+    loadRef.current = load;
+  });
+
+  const canAutosave =
+    load.kind === "ready" && load.exists && !sameContent(load.saved, load.form);
+  const autosaveWait = useAutosave({
+    enabled: canAutosave,
+    version: load.kind === "ready" ? load.form : null,
+    onDue: () => {
+      void runAutosave();
+    },
+  });
+
+  useEffect(() => {
+    return () => reportDirty(false);
+  }, [reportDirty]);
 
   useEffect(() => {
     mounted.current = true;
@@ -92,9 +129,11 @@ export default function ProfileEditor(): React.JSX.Element {
         if (body !== null && "profile" in body) {
           const stored = body.profile;
           if (stored === null) {
-            next = { kind: "ready", exists: false, form: emptyProfile() };
+            const blank = emptyProfile();
+            next = { kind: "ready", exists: false, form: blank, saved: blank };
           } else if (isObject(stored)) {
-            next = { kind: "ready", exists: true, form: profileFromData(stored) };
+            const loaded = profileFromData(stored);
+            next = { kind: "ready", exists: true, form: loaded, saved: loaded };
           }
         }
       } catch {
@@ -121,9 +160,65 @@ export default function ProfileEditor(): React.JSX.Element {
     setLoad((cur) => (cur.kind === "ready" ? { ...cur, form: { ...cur.form, ...patch } } : cur));
   }
 
+  async function runAutosave(): Promise<void> {
+    if (savingRef.current) return;
+    let waited: { promise: Promise<boolean>; sent: ProfileContent } | null = null;
+    while (inflightRef.current !== null) {
+      const pending = inflightRef.current;
+      const ok = await pending.promise;
+      if (!mounted.current) return;
+      waited = ok ? null : pending;
+      if (inflightRef.current === pending) break;
+    }
+    if (savingRef.current) return;
+    const current = loadRef.current;
+    if (current.kind !== "ready" || !current.exists) return;
+    const latest = current.form;
+    if (sameContent(current.saved, latest)) return;
+    if (waited !== null && sameContent(waited.sent, latest)) return;
+    const result = checkProfile(latest);
+    if (!result.ok) {
+      setErrors(result.errors);
+      return;
+    }
+    setErrors(null);
+    setMessage(null);
+    const promise = (async (): Promise<boolean> => {
+      try {
+        const response = await fetch(PROFILE_URL, {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(result.content),
+          cache: "no-store",
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
+        const body = await readBody(response);
+        const stored = body !== null && isObject(body.profile);
+        if (stored) announceContentChange();
+        return stored;
+      } catch {
+        return false;
+      }
+    })();
+    const mine = { promise, sent: latest };
+    inflightRef.current = mine;
+    const ok = await promise;
+    if (inflightRef.current === mine) inflightRef.current = null;
+    if (!mounted.current) return;
+    if (ok) {
+      setLoad((cur) =>
+        cur.kind === "ready" ? { ...cur, exists: true, saved: latest } : cur,
+      );
+      setTick((n) => n + 1);
+    } else {
+      setMessage({ kind: "alert", text: PROFILE_MESSAGES.notSaved });
+    }
+  }
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if (savingRef.current || load.kind !== "ready") return;
+    autosaveWait.cancel();
     const { form } = load;
     setErrors(null);
     setMessage(null);
@@ -136,6 +231,16 @@ export default function ProfileEditor(): React.JSX.Element {
     setSaving(true);
     setMessage({ kind: "status", text: PROFILE_MESSAGES.saving });
     try {
+      const inflight = inflightRef.current;
+      if (inflight !== null) {
+        const stored = await inflight.promise;
+        if (!mounted.current) return;
+        if (stored && sameContent(form, inflight.sent)) {
+          setMessage({ kind: "success", text: PROFILE_MESSAGES.saved });
+          setTick((n) => n + 1);
+          return;
+        }
+      }
       const response = await fetch(PROFILE_URL, {
         method: "PUT",
         headers: { "content-type": "application/json" },
@@ -145,13 +250,63 @@ export default function ProfileEditor(): React.JSX.Element {
       });
       const body = await readBody(response);
       if (body === null || !isObject(body.profile)) throw new Error("save failed");
+      announceContentChange();
       const saved = profileFromData(body.profile);
       if (!mounted.current) return;
-      setLoad({ kind: "ready", exists: true, form: saved });
+      setLoad({ kind: "ready", exists: true, form: saved, saved });
       setMessage({ kind: "success", text: PROFILE_MESSAGES.saved });
+      setTick((n) => n + 1);
     } catch {
       if (!mounted.current) return;
       setMessage({ kind: "alert", text: PROFILE_MESSAGES.notSaved });
+    } finally {
+      savingRef.current = false;
+      if (mounted.current) setSaving(false);
+    }
+  }
+
+  async function handleRestore(versionId: string): Promise<boolean> {
+    if (savingRef.current) return false;
+    savingRef.current = true;
+    setSaving(true);
+    setMessage(null);
+    setErrors(null);
+    autosaveWait.cancel();
+    try {
+      try {
+        await inflightRef.current?.promise;
+      } catch {
+        // the result of an autosave in flight does not matter here
+      }
+      if (!mounted.current) return false;
+      try {
+        await restoreProfileVersion(versionId);
+      } catch {
+        if (!mounted.current) return false;
+        setMessage({ kind: "alert", text: PROFILE_HISTORY_MESSAGES.restoreFailed });
+        return false;
+      }
+      let reloaded: ProfileContent | null = null;
+      try {
+        const response = await fetch(PROFILE_URL, {
+          cache: "no-store",
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
+        const body = await readBody(response);
+        if (body !== null && isObject(body.profile)) reloaded = profileFromData(body.profile);
+      } catch {
+        reloaded = null;
+      }
+      if (!mounted.current) return false;
+      setTick((n) => n + 1);
+      if (reloaded === null) {
+        setMessage({ kind: "alert", text: PROFILE_HISTORY_MESSAGES.reloadFailed });
+        return false;
+      }
+      const next = reloaded;
+      setLoad({ kind: "ready", exists: true, form: next, saved: next });
+      setMessage({ kind: "success", text: PROFILE_HISTORY_MESSAGES.restored });
+      return true;
     } finally {
       savingRef.current = false;
       if (mounted.current) setSaving(false);
@@ -183,6 +338,28 @@ export default function ProfileEditor(): React.JSX.Element {
           <p role="status" style={statusStyle}>
             {PROFILE_MESSAGES.noProfile}
           </p>
+        )}
+        <button
+          type="button"
+          style={actionStyle}
+          aria-expanded={historyOpen}
+          aria-controls="profile-history-panel"
+          disabled={saving}
+          onClick={() => setHistoryOpen((open) => !open)}
+        >
+          History
+        </button>
+        {historyOpen && (
+          <div id="profile-history-panel" style={{ minWidth: 0 }}>
+            <HistoryPanel
+              section="profile"
+              entryId="profile"
+              refreshKey={tick}
+              unsaved={unsaved}
+              busy={saving}
+              onRestore={handleRestore}
+            />
+          </div>
         )}
         <form
           noValidate
@@ -389,7 +566,10 @@ export default function ProfileEditor(): React.JSX.Element {
       aria-label="Profile editor"
       style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}
     >
-      <h2 style={{ margin: 0, color: "var(--foreground)" }}>Profile</h2>
+      <EditorHeading
+        heading="Profile"
+        state={load.kind === "ready" ? saveStateOf(load.saved, load.form) : null}
+      />
       {content}
     </section>
   );

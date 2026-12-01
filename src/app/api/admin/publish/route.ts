@@ -1,5 +1,6 @@
 import { getPanelState } from "@/lib/auth";
 import { refreshPublishedSite } from "@/lib/server/keptRead";
+import { recordPublish } from "@/lib/server/publishStatus";
 import { loadProfile } from "@/lib/server/profile";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +16,7 @@ export async function POST(): Promise<Response> {
   try {
     await loadProfile();
     refreshPublishedSite();
+    await recordPublish();
     return reply({ published: true }, 200);
   } catch {
     return reply({ error: "unavailable" }, 503);

@@ -16,6 +16,11 @@
     "verify": "tsx scripts/verify/run.ts"
   },
   "dependencies": {
+    "@milkdown/core": "7.23.1",
+    "@milkdown/plugin-history": "7.23.1",
+    "@milkdown/preset-commonmark": "7.23.1",
+    "@milkdown/prose": "7.23.1",
+    "@milkdown/utils": "7.23.1",
     "framer-motion": "^12.7.4",
     "gray-matter": "^4.0.3",
     "lucide-react": "^0.503.0",

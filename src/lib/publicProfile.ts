@@ -60,7 +60,7 @@ export function publicProfileFrom(content: {
 }
 
 export function showsAbout(profile: PublicProfile): boolean {
-  return profile.about.length > 0 || profile.photo !== "";
+  return profile.about.length > 0;
 }
 
 export function contactLinks(profile: PublicProfile, includeResume: boolean): ContactLink[] {

@@ -55,3 +55,21 @@ Tier: low
 Review: none (low tier)
 Findings: risk | note | logged | the certifications/tech-stack openLoaded helpers' first-images-response wait may now resolve on the panel's count read; both files passed 68/68 on two runs, but a future flake there points here
 =====================================================================
+=====================================================================
+Task 4 — Document the gallery, guard it
+Completed: 2026-12-01      Commit: c9f3c88
+
+Summary: Reference.md ImageLibrary entry rewritten as prose (cards, Drop area and Browse, ?usage=1 through imageUsageStore.ts over imageUsage.ts, menu count); CLAUDE.md /api/admin/images/ row gains "; GET ?usage=1 answers where each image is used (owner-only, read-only)" (row start unchanged). E2E-18, E2E-19 written. Runs: cms-image-gallery 19/19; owner-uploads-images 35; hosting 36 (ACC-16 excluded); sign-in 33; panel-shell 24; certifications + tech-stack 68; save-state + publish-tracking + post-library-images 72 + 1 flaky; typecheck, lint, build clean. No ALLOWED_PUBLIC_PATHS edit needed; no earlier spec edited.
+Decisions: E2E-18 part (4) checks that src/lib/admin/imageUsage.ts exists instead of expecting git grep to list it (a module never names itself) — [auto], spec v0.2.1 Decision 16.
+Deviations: None.
+Files changed: Reference.md, CLAUDE.md (modified), e2e/cms-image-gallery.spec.ts (modified)
+E2E tests written: E2E-18, E2E-19.      Passed before the change: E2E-19 (public pages already free of admin code)
+Manual checks pending: None.
+
+Attempts: 2
+Auto-revisions: one — the gate read another spec's E2E-64 named in Step 4 as this spec's id; Step 4 now names other specs' tests by file and subject (spec v0.2.1).
+Mechanical gate: FAIL (E2E-64 named) then PASS
+Tier: low
+Review: none (low tier)
+Findings: flaky | note | logged | one test among save-state/publish-tracking/post-library-images passed on retry
+=====================================================================

@@ -17,3 +17,22 @@ Review: PASS (pipeline-risk-reviewer) — no raw-HTML injection through the name
 Findings: edge-case | note | logged | imageSource leaves a trailing backslash and C0 controls raw; an address ending in "\" would escape the closing paren (storage addresses are percent-encoded, so unlikely)
 Findings: nit | note | logged | a few lines of PostBodyField reformatted without behaviour change
 =====================================================================
+=====================================================================
+Task 2 — "Insert image" in the visual editor
+Completed: 2026-12-01      Commit: 85f3498
+
+Summary: PostBodyVisual gains an insertImage handle (VisualHandle; touchedRef set on first focus and reset per editor; untouched → Selection.atEnd, else selection.to; empty paragraph replaced, paragraph start/end before/after, mid-paragraph tr.split then insert, deeper blocks after the top-level block; caret TextSelection.near after the image paragraph; only view.dispatch, so the existing plugin reports the change). PostBodyField shows Insert image in both views (visual: disabled until ready and while saving). Serializer stores ![greenhouse.png](U_GREEN) exactly. E2E-08..14 pass (14 in the file); cms-post-visual-editor 22 pass.
+Decisions: the React 19 ref is destructured with the props (react-hooks/refs lint); the visual pick closes the picker only when insertImage returns true.
+Deviations: None.
+Files changed: src/app/components/admin/PostBodyVisual.tsx, PostBodyField.tsx (modified), e2e/cms-post-library-images.spec.ts (modified)
+E2E tests written: E2E-08..E2E-14.      Passed before the change: none
+Manual checks pending: None.
+
+Attempts: 2
+Auto-revisions: one — three test-construction defects ([auto] Decision 19, spec v0.2.1): E2E-08/09/11 counted ProseMirror's separator <img>s (now img:not(.ProseMirror-separator)); E2E-12 looked for the button after a new post's save closed the form (now on the reopened post); E2E-10's keyboard caret moves did nothing headless (now the DOM Selection API). Expected texts unchanged.
+Mechanical gate: PASS
+Tier: high (spec Risk: high)
+Review: PASS (pipeline-risk-reviewer)
+Findings: nit | note | logged | a false insertImage leaves the picker open silently (nearly unreachable: the button is disabled until ready and while saving)
+Findings: test-gap | note | logged | E2E-10's "none" case clicks the surface first; the never-focused path is covered by E2E-09 only
+=====================================================================

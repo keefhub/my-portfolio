@@ -511,3 +511,208 @@ test("E2E-11: the stylesheet holds one skip-link block and one focus-visible blo
   expect((css.match(/^\.skip-link \{/gm) ?? []).length).toBe(1);
   expect((css.match(/^\*:focus-visible \{/gm) ?? []).length).toBe(1);
 });
+
+const PHONE_WIDTHS = [360, 390, 430];
+const FRAME_PATHS = ["/", "/blog/", "/blog/moving-to-vercel/"];
+
+async function seedFrame(base: string): Promise<void> {
+  await seedProfileAndPost(base);
+  await waitFor(base, "/", "First paragraph.");
+  await waitFor(base, "/blog/moving-to-vercel/", "Notes on moving to Vercel");
+}
+
+async function phoneContext(browser: Browser, base: string, width: number): Promise<BrowserContext> {
+  return browser.newContext({ baseURL: base, viewport: { width, height: 800 }, colorScheme: "light" });
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+
+async function boxOf(locator: ReturnType<Page["locator"]>, label: string): Promise<Box> {
+  await expect(locator, label + " visible").toBeVisible();
+  const box = await locator.boundingBox();
+  if (!box) throw new Error(label + " has no box");
+  return box;
+}
+
+test("E2E-12: the brand link, theme switch and menu button are at least 44 by 44 on phones", async ({ baseURL, browser }) => {
+  const base = String(baseURL);
+  await seedFrame(base);
+  let measured = 0;
+  for (const width of PHONE_WIDTHS) {
+    for (const url of FRAME_PATHS) {
+      const context = await phoneContext(browser, base, width);
+      const page = await context.newPage();
+      try {
+        await page.goto(url);
+        const controls: Array<[string, ReturnType<Page["locator"]>]> = [
+          ["brand link", page.getByRole("link", { name: /^thegoldenpothos — Back to (top|home)$/ })],
+          ["theme switch", page.getByRole("button", { name: /^Switch to (dark|light) mode$/ })],
+          ["menu button", page.getByRole("button", { name: "Open navigation menu" })],
+        ];
+        for (const [name, locator] of controls) {
+          const label = name + " at " + width + " on " + url;
+          const box = await boxOf(locator, label);
+          expect(box.width, label + " width").toBeGreaterThanOrEqual(44);
+          expect(box.height, label + " height").toBeGreaterThanOrEqual(44);
+          measured += 1;
+        }
+      } finally {
+        await context.close();
+      }
+    }
+  }
+  expect(measured).toBe(27);
+});
+
+test("E2E-13: no page scrolls sideways at 360, 390 and 430", async ({ baseURL, browser }) => {
+  const base = String(baseURL);
+  await seedFrame(base);
+  for (const width of PHONE_WIDTHS) {
+    for (const url of FRAME_PATHS) {
+      const context = await phoneContext(browser, base, width);
+      const page = await context.newPage();
+      try {
+        await page.goto(url, { waitUntil: "load" });
+        const sizes = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth }));
+        expect(sizes.innerWidth, "inner width at " + width).toBe(width);
+        expect(sizes.scrollWidth, "scroll width at " + width + " on " + url).toBe(width);
+      } finally {
+        await context.close();
+      }
+    }
+  }
+});
+
+test("E2E-14: the phone menu rows are at least 48 tall and choosing one closes the menu", async ({ baseURL, browser }) => {
+  const base = String(baseURL);
+  await seedProfile(base);
+  const context = await phoneContext(browser, base, 360);
+  const page = await context.newPage();
+  try {
+    await page.goto("/");
+    const open = page.getByRole("button", { name: "Open navigation menu" });
+    await open.click();
+    const links = page.locator("#mobile-menu a");
+    await expect(links.first()).toBeVisible();
+    const count = await links.count();
+    expect(count).toBeGreaterThan(0);
+    for (let i = 0; i < count; i += 1) {
+      const box = await links.nth(i).boundingBox();
+      if (!box) throw new Error("menu link " + i + " has no box");
+      expect(box.height, "menu link " + i + " height").toBeGreaterThanOrEqual(48);
+    }
+    await page.locator("#mobile-menu").getByRole("link", { name: "Blog" }).click();
+    await expect(page).toHaveURL(/\/blog\/$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Blog");
+    await expect(page.locator("#mobile-menu")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Open navigation menu" })).toHaveAttribute("aria-expanded", "false");
+    await page.goBack();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.locator("#mobile-menu")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Open navigation menu" })).toHaveAttribute("aria-expanded", "false");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-15: desktop nav links, footer links and the scroll button are at least 44 by 44", async ({ baseURL, browser }) => {
+  const base = String(baseURL);
+  await seedProfile(base);
+  const context = await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 800 }, colorScheme: "light" });
+  const page = await context.newPage();
+  try {
+    await page.goto("/");
+    const nav = page.locator('nav[aria-label="Main navigation"] a');
+    await expect(nav.first()).toBeVisible();
+    const navCount = await nav.count();
+    expect(navCount).toBeGreaterThan(0);
+    const check = (label: string, box: Box | null) => {
+      if (!box) throw new Error(label + " has no box");
+      expect(box.width, label + " width").toBeGreaterThanOrEqual(44);
+      expect(box.height, label + " height").toBeGreaterThanOrEqual(44);
+    };
+    for (let i = 0; i < navCount; i += 1) check("nav link " + i, await nav.nth(i).boundingBox());
+    await page.evaluate(() => window.scrollTo(0, 600));
+    const footerLinks = page.getByRole("contentinfo").getByRole("link");
+    await expect(footerLinks).toHaveCount(2);
+    for (let i = 0; i < 2; i += 1) {
+      await footerLinks.nth(i).scrollIntoViewIfNeeded();
+      check("footer link " + i, await footerLinks.nth(i).boundingBox());
+    }
+    await page.evaluate(() => window.scrollTo(0, 600));
+    const top = page.getByRole("button", { name: "Scroll to top" });
+    await expect(top).toBeVisible();
+    check("scroll to top", await top.boundingBox());
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-16: with nothing published the phone header has three controls and the menu lists only Blog", async ({ baseURL, browser }) => {
+  const base = String(baseURL);
+  dbReset();
+  await publish(base);
+  await waitFor(base, "/blog/", "No posts yet");
+  await expect.poll(() => pageText(base, "/"), { timeout: 60000 }).not.toContain("First paragraph.");
+  const context = await phoneContext(browser, base, 360);
+  const page = await context.newPage();
+  try {
+    await page.goto("/");
+    await expect(page.getByRole("link", { name: "thegoldenpothos — Back to top" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Switch to dark mode" })).toBeVisible();
+    await page.getByRole("button", { name: "Open navigation menu" }).click();
+    await expect(page.locator("#mobile-menu a").first()).toBeVisible();
+    const texts = (await page.locator("#mobile-menu a").allTextContents()).map((t) => t.trim());
+    expect(texts).toEqual(["Blog"]);
+    await page.goto("/blog/");
+    await expect(page.getByText("No posts yet — check back soon!")).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-17: a 120-letter name does not make the phone page scroll sideways", async ({ baseURL, browser }) => {
+  const base = String(baseURL);
+  dbReset();
+  await publish(base);
+  await withOwner(base, async (request) => {
+    const response = await request.put(PROFILE, {
+      headers: { cookie: await cookieOf(OWNER()), "content-type": "application/json" },
+      data: JSON.stringify({ ...F1, name: "N".repeat(120) }),
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(200);
+  });
+  await publish(base);
+  await waitFor(base, "/", "NNNNNNNNNN");
+  const context = await phoneContext(browser, base, 360);
+  const page = await context.newPage();
+  try {
+    await page.goto("/");
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const sizes = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth }));
+    expect(sizes.innerWidth).toBe(360);
+    expect(sizes.scrollWidth).toBe(360);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-25: the About link turns the accent colour once About is in view", async ({ baseURL, browser }) => {
+  const base = String(baseURL);
+  await seedProfile(base);
+  const expected: Record<Scheme, string> = { light: "rgb(53, 107, 68)", dark: "rgb(143, 199, 156)" };
+  for (const scheme of ["light", "dark"] as const) {
+    const context = await newContext(browser, base, scheme, scheme);
+    const page = await context.newPage();
+    try {
+      await page.goto("/");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", scheme);
+      await page.locator("section#about").scrollIntoViewIfNeeded();
+      const link = page.locator('nav[aria-label="Main navigation"]').getByRole("link", { name: "About" });
+      await expect(link, scheme + " About link").toHaveCSS("color", expected[scheme], { timeout: 15000 });
+    } finally {
+      await context.close();
+    }
+  }
+});

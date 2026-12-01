@@ -36,7 +36,7 @@ export const labelStyle: React.CSSProperties = {
 };
 
 export const errorStyle: React.CSSProperties = {
-  color: "var(--accent-rose)",
+  color: "var(--accent-secondary-ink)",
   margin: 0,
   overflowWrap: "anywhere",
 };

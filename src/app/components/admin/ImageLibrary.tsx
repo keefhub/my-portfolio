@@ -150,7 +150,7 @@ export default function ImageLibrary(): React.JSX.Element {
     );
   } else if (list.kind === "failed") {
     area = (
-      <p role="alert" style={{ margin: 0, color: "var(--accent-rose)" }}>
+      <p role="alert" style={{ margin: 0, color: "var(--accent-secondary-ink)" }}>
         {IMAGE_MESSAGES.loadFailed}
       </p>
     );
@@ -265,7 +265,7 @@ export default function ImageLibrary(): React.JSX.Element {
       </button>
       {message ? (
         message.kind === "error" ? (
-          <p role="alert" style={{ margin: 0, color: "var(--accent-rose)", overflowWrap: "anywhere" }}>
+          <p role="alert" style={{ margin: 0, color: "var(--accent-secondary-ink)", overflowWrap: "anywhere" }}>
             {message.text}
           </p>
         ) : (

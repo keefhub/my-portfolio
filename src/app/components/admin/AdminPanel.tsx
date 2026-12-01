@@ -26,7 +26,7 @@ const buttonStyle: React.CSSProperties = {
 };
 
 const messageStyle: React.CSSProperties = {
-  color: "var(--accent-rose)",
+  color: "var(--accent-secondary-ink)",
   margin: 0,
 };
 
@@ -125,6 +125,7 @@ export default function AdminPanel(props: {
 
   return (
     <main
+      data-admin-root="true"
       style={{
         minHeight: "100vh",
         display: "flex",

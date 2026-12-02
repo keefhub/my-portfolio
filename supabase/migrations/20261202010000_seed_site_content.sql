@@ -1,18 +1,13 @@
--- Content: the site content production showed while it was still a static site.
+-- Seed: the site content production showed while it was still a static site.
 --
 -- Source: the content written into the components on the master branch (hero, about, experience, tech
 -- stack, projects, certifications). The blog is not included.
 --
--- This MERGES, so it works on an empty database and on one that already holds content:
---   * An entry that already exists (same title and company for experience, same category for tech
---     stack, same title for projects, same name for certifications, compared ignoring case and
---     surrounding spaces) is brought to this content and keeps its id and the id-based links to it.
---   * An entry that does not exist is added.
---   * The profile is replaced by this content, its photo included.
---   * Nothing is ever deleted. Entries that are not listed here are left exactly as they are.
--- Entries changed by this are marked "not live" and show on the public site after the next Publish.
--- Running it twice gives the same result.
+-- Safe to run anywhere, and safe to run twice. Each section is added only when its table is empty
+-- (the profile only when it has no "main" row), so it fills a new environment such as SIT and never
+-- overwrites, duplicates or reorders content someone has already entered through the admin panel.
 --
+-- Nothing becomes public by itself: press Publish in the admin panel to show it on the site.
 -- Images are the files in public/ (/icons, /certs, /profile), so no upload to Storage is needed.
 
 -- Profile (hero, about, contact links). The footer on master carried a placeholder email
@@ -40,12 +35,12 @@ values ('main', $json${
     }
   ]
 }$json$::jsonb)
-on conflict (id) do update set data = excluded.data, updated_at = now();
+on conflict (id) do nothing;
 
 -- Experience, newest first.
-with seed as (
-  select v.id, v.position, v.data::jsonb as data
-  from (values
+insert into experience (id, position, data)
+select v.id, v.position, v.data::jsonb
+from (values
   ('10e87600-3274-4a73-8602-7ecdd4c43c30', 0, $json${
   "year": "2024",
   "title": "Software Engineer",
@@ -96,25 +91,13 @@ with seed as (
     "Had fun as well :)"
   ]
 }$json$)
-  ) as v(id, position, data)
-),
-refreshed as (
-  update experience t
-  set position = s.position, data = s.data, updated_at = now()
-  from seed s
-  where lower(btrim(t.data->>'title')) = lower(btrim(s.data->>'title')) and lower(btrim(t.data->>'company')) = lower(btrim(s.data->>'company'))
-  returning t.id
-)
-insert into experience (id, position, data)
-select s.id, s.position, s.data
-from seed s
-where not exists (select 1 from experience t where lower(btrim(t.data->>'title')) = lower(btrim(s.data->>'title')) and lower(btrim(t.data->>'company')) = lower(btrim(s.data->>'company')))
-on conflict (id) do update set position = excluded.position, data = excluded.data, updated_at = now();
+) as v(id, position, data)
+where not exists (select 1 from experience);
 
 -- Tech stack.
-with seed as (
-  select v.id, v.position, v.data::jsonb as data
-  from (values
+insert into tech_categories (id, position, data)
+select v.id, v.position, v.data::jsonb
+from (values
   ('719ca2b6-59f6-478f-883f-91f2b100a98a', 0, $json${
   "category": "Frontend",
   "tools": [
@@ -171,25 +154,13 @@ with seed as (
     }
   ]
 }$json$)
-  ) as v(id, position, data)
-),
-refreshed as (
-  update tech_categories t
-  set position = s.position, data = s.data, updated_at = now()
-  from seed s
-  where lower(btrim(t.data->>'category')) = lower(btrim(s.data->>'category'))
-  returning t.id
-)
-insert into tech_categories (id, position, data)
-select s.id, s.position, s.data
-from seed s
-where not exists (select 1 from tech_categories t where lower(btrim(t.data->>'category')) = lower(btrim(s.data->>'category')))
-on conflict (id) do update set position = excluded.position, data = excluded.data, updated_at = now();
+) as v(id, position, data)
+where not exists (select 1 from tech_categories);
 
 -- Projects.
-with seed as (
-  select v.id, v.position, v.data::jsonb as data
-  from (values
+insert into projects (id, position, data)
+select v.id, v.position, v.data::jsonb
+from (values
   ('59abc10b-cdd7-4386-8f30-78292b6336f8', 0, $json${
   "title": "Prime Unity Electronics Pte Ltd",
   "shortDesc": "Responsive corporate site for a semiconductor supplier, built and deployed with Next.js SSR.",
@@ -288,25 +259,13 @@ with seed as (
   "github": "https://github.com/keefhub/CloudHacks-Team11",
   "demo": ""
 }$json$)
-  ) as v(id, position, data)
-),
-refreshed as (
-  update projects t
-  set position = s.position, data = s.data, updated_at = now()
-  from seed s
-  where lower(btrim(t.data->>'title')) = lower(btrim(s.data->>'title'))
-  returning t.id
-)
-insert into projects (id, position, data)
-select s.id, s.position, s.data
-from seed s
-where not exists (select 1 from projects t where lower(btrim(t.data->>'title')) = lower(btrim(s.data->>'title')))
-on conflict (id) do update set position = excluded.position, data = excluded.data, updated_at = now();
+) as v(id, position, data)
+where not exists (select 1 from projects);
 
 -- Certifications.
-with seed as (
-  select v.id, v.position, v.data::jsonb as data
-  from (values
+insert into certifications (id, position, data)
+select v.id, v.position, v.data::jsonb
+from (values
   ('44b65c43-9bae-4f1d-8970-4dd13b4af7be', 0, $json${
   "name": "Professional Scrum Developer",
   "icon": "/certs/scrum.png",
@@ -322,17 +281,5 @@ with seed as (
   "icon": "/certs/blockchain.png",
   "url": "https://www.credential.net/04477db6-317c-456a-8894-ca7793d41df1#acc.pvAY1jq4"
 }$json$)
-  ) as v(id, position, data)
-),
-refreshed as (
-  update certifications t
-  set position = s.position, data = s.data, updated_at = now()
-  from seed s
-  where lower(btrim(t.data->>'name')) = lower(btrim(s.data->>'name'))
-  returning t.id
-)
-insert into certifications (id, position, data)
-select s.id, s.position, s.data
-from seed s
-where not exists (select 1 from certifications t where lower(btrim(t.data->>'name')) = lower(btrim(s.data->>'name')))
-on conflict (id) do update set position = excluded.position, data = excluded.data, updated_at = now();
+) as v(id, position, data)
+where not exists (select 1 from certifications);

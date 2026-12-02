@@ -97,7 +97,7 @@ RootLayout
     ├── Skip-to-content link (<a href="#main-content">)
     ├── Header
     │   ├── Brand logo (🌿 thegoldenpothos)
-    │   ├── Desktop nav links [About, Experience, Projects, Certifications] (About and Experience each shown only when it has published content)
+    │   ├── Desktop nav links [About, Experience, Projects, Certifications] (About and Experience each shown only when it has published content), then Blog. Those section links render on the home page only (their anchors exist only there); on the blog pages the same header shows Home (to `/`) and Blog instead, in the desktop bar and the phone drawer
     │   ├── Dark mode toggle button (Sun/Moon icon)
     │   └── Mobile hamburger → AnimatePresence drawer
     ├── Hero

@@ -191,6 +191,15 @@ export default function Header({
           {/* Desktop Nav */}
           <div className="hidden md:flex items-center gap-1">
             {isHome && sections.map((id) => <NavLink key={id} id={id} />)}
+            {/* The section anchors exist only on the home page; elsewhere the way back is a visible Home link. */}
+            {!isHome && (
+              <Link
+                href="/"
+                className={`${linkBase} text-[var(--muted)] hover:text-[var(--foreground)]`}
+              >
+                Home
+              </Link>
+            )}
             {/* Blog link */}
             <Link
               href="/blog"
@@ -266,6 +275,15 @@ export default function Header({
               <div className="flex flex-col gap-1">
                 {isHome &&
                   sections.map((id) => <NavLink key={id} id={id} mobile />)}
+                {!isHome && (
+                  <Link
+                    href="/"
+                    className={`${linkBase} min-h-12 w-full justify-start px-4 py-3 text-base text-[var(--muted)] hover:text-[var(--foreground)]`}
+                    onClick={closeMenu}
+                  >
+                    Home
+                  </Link>
+                )}
                 <Link
                   href="/blog"
                   className={`${linkBase} min-h-12 w-full justify-start px-4 py-3 text-base text-[var(--muted)] hover:text-[var(--foreground)]`}

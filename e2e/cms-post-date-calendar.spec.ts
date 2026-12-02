@@ -721,7 +721,7 @@ test("E2E-16: the picker styles use tokens only and the phone sheet and the icon
     expect(text, `${rel} has no dark: variant`).not.toMatch(/\bdark:/);
   }
   const css = readText("src/app/components/admin/picker.module.css");
-  for (const needle of ["var(--surface)", "var(--foreground)", "var(--background)", "var(--accent-blue)", "var(--border-strong)", "@media (max-width: 767.98px)", "position: fixed"]) {
+  for (const needle of ["var(--surface)", "var(--foreground)", "var(--background)", "var(--accent-primary)", "var(--border-strong)", "@media (max-width: 767.98px)", "position: fixed"]) {
     expect(css, needle).toContain(needle);
   }
   expect(readText("src/app/components/admin/DatePicker.tsx")).toMatch(/import\s*\{[^}]*\bCalendarDays\b[^}]*\}\s*from\s*["']lucide-react["']/);

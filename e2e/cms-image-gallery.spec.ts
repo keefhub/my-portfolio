@@ -1150,8 +1150,8 @@ test("E2E-16: a long name fits a phone and the cards and drop area follow the th
     expect(await computed(area, "background-color"), theme + " area before").toBe(surfaceAlt);
     const dataTransfer = await dataTransferOf(page, [{ name: "a.png", type: "image/png", size: 10 }]);
     await area.dispatchEvent("dragenter", { dataTransfer });
-    const subtle = await probe("backgroundColor", "--accent-blue-subtle");
-    const blue = await probe("backgroundColor", "--accent-blue");
+    const subtle = await probe("backgroundColor", "--accent-primary-subtle");
+    const blue = await probe("backgroundColor", "--accent-primary");
     await expect.poll(() => computed(area, "background-color"), { message: theme + " area after" }).toBe(subtle);
     await expect.poll(() => computed(area, "border-top-color"), { message: theme + " area border" }).toBe(blue);
 

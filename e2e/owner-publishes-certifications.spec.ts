@@ -400,7 +400,7 @@ test("E2E-05: deleting every certification and publishing removes the section an
     await expect(landing.locator(SECTION)).toHaveCount(0);
     await expect(mainMenu(landing).getByRole("link", { name: "Certifications" })).toHaveCount(0);
     await expect(mainMenu(landing).getByRole("link", { name: "Experience" })).toHaveCount(1);
-    await expect(landing.locator("section#experience").getByRole("button", { name: "Engineer at Acme Pte Ltd" })).toHaveCount(1);
+    await expect(landing.locator("section#experience").getByRole("heading", { level: 3, name: "Engineer", exact: true })).toHaveCount(1);
     await expect(landing.getByRole("contentinfo")).toBeVisible();
     const body = await landing.evaluate(() => document.body.innerText);
     expect(body).not.toContain("Professional Scrum Developer");

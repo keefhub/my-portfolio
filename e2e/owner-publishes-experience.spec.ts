@@ -135,8 +135,10 @@ async function openExperience(page: Page): Promise<void> {
 
 const panelItem = (page: Page, text: string) =>
   page.getByRole("table", { name: "Experience entries" }).locator("tbody > tr").filter({ hasText: text });
-const cardOf = (page: Page, label: string) => page.getByRole("button", { name: label });
-const CARDS = 'section#experience [role="button"][aria-expanded]';
+const CARDS = "section#experience ol > li";
+const entryOf = (page: Page, title: string) =>
+  page.locator("section#experience ol > li").filter({ has: page.getByRole("heading", { level: 3, name: title, exact: true }) });
+const toggleOf = (page: Page, title: string) => entryOf(page, title).getByRole("button", { name: /^(Show|Hide) details$/ });
 const timelineHeading = (page: Page) => page.getByRole("heading", { level: 2, name: "Experience", exact: true });
 
 const SENIOR: Content = { year: "2027", title: "Senior Engineer", company: "Acme Pte Ltd", duration: "Jan 2027 - Present", description: "Leads the platform team.", details: [] };
@@ -182,7 +184,7 @@ test("E2E-01: a saved entry stays hidden until Publish, then the landing page sh
     await landing.goto("/");
     const section = landing.locator("section#experience");
     await expect(section.getByRole("heading", { level: 2, name: "Experience", exact: true })).toBeVisible();
-    await expect(section.getByRole("button", { name: /^Senior Engineer at Acme Pte Ltd/ })).toHaveCount(1);
+    await expect(section.getByRole("heading", { level: 3, name: "Senior Engineer", exact: true })).toHaveCount(1);
     await expect(section).toContainText("Jan 2027 - Present");
     await expect(section).toContainText("Leads the platform team.");
     await expect(section).toContainText("2027");
@@ -201,15 +203,15 @@ test("E2E-02: an edited entry changes for visitors only after Publish", async ({
 
   for (let i = 0; i < 2; i++) {
     const text = await visitorText(base);
-    expect(text).toContain("Software Engineer at Acme Pte Ltd");
+    expect(text).toContain(">Software Engineer</h3>");
     expect(text).not.toContain("Staff Engineer");
   }
   const first = await browser.newContext({ baseURL: base });
   const firstPage = await first.newPage();
   try {
     await firstPage.goto("/");
-    await expect(cardOf(firstPage, "Software Engineer at Acme Pte Ltd")).toHaveCount(1);
-    await expect(cardOf(firstPage, "Staff Engineer")).toHaveCount(0);
+    await expect(entryOf(firstPage, "Software Engineer")).toHaveCount(1);
+    await expect(entryOf(firstPage, "Staff Engineer")).toHaveCount(0);
   } finally {
     await first.close();
   }
@@ -217,14 +219,14 @@ test("E2E-02: an edited entry changes for visitors only after Publish", async ({
   await publish(base);
   await waitFor(base, "Staff Engineer");
   const after = await visitorText(base);
-  expect(after).toContain("Staff Engineer at Acme Pte Ltd");
-  expect(after).not.toContain("Software Engineer at Acme Pte Ltd");
+  expect(after).toContain(">Staff Engineer</h3>");
+  expect(after).not.toContain(">Software Engineer</h3>");
 
   const second = await browser.newContext({ baseURL: base });
   const secondPage = await second.newPage();
   try {
     await secondPage.goto("/");
-    await expect(cardOf(secondPage, "Staff Engineer at Acme Pte Ltd")).toHaveCount(1);
+    await expect(entryOf(secondPage, "Staff Engineer")).toHaveCount(1);
   } finally {
     await second.close();
   }
@@ -236,7 +238,7 @@ test("E2E-03: a new order stays hidden until Publish, then visitors see it", asy
   await addEntry(base, INTERN, 0);
   await addEntry(base, ENGINEER, 1);
   await publish(base);
-  await waitFor(base, "Engineer at Acme Pte Ltd");
+  await waitFor(base, ">Engineer</h3>");
 
   const { context, page } = await openPanel(browser, base);
   try {
@@ -246,16 +248,16 @@ test("E2E-03: a new order stays hidden until Publish, then visitors see it", asy
 
     for (let i = 0; i < 2; i++) {
       const text = await visitorText(base);
-      expect(text.indexOf("Intern at Acme Pte Ltd")).toBeGreaterThanOrEqual(0);
-      expect(text.indexOf("Intern at Acme Pte Ltd")).toBeLessThan(text.indexOf("Engineer at Acme Pte Ltd"));
+      expect(text.indexOf(">Intern</h3>")).toBeGreaterThanOrEqual(0);
+      expect(text.indexOf(">Intern</h3>")).toBeLessThan(text.indexOf(">Engineer</h3>"));
     }
     await publishButton(page).click();
     await expect
       .poll(
         async () => {
           const text = await visitorText(base);
-          const engineer = text.indexOf("Engineer at Acme Pte Ltd");
-          return engineer >= 0 && engineer < text.indexOf("Intern at Acme Pte Ltd");
+          const engineer = text.indexOf(">Engineer</h3>");
+          return engineer >= 0 && engineer < text.indexOf(">Intern</h3>");
         },
         { timeout: 60000 },
       )
@@ -268,16 +270,14 @@ test("E2E-03: a new order stays hidden until Publish, then visitors see it", asy
   const landing = await visitor.newPage();
   try {
     await landing.goto("/");
-    const labels = await landing.locator(CARDS).evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? ""));
-    expect(labels).toHaveLength(2);
-    expect(labels[0].startsWith("Engineer at Acme Pte Ltd")).toBe(true);
-    expect(labels[1].startsWith("Intern at Acme Pte Ltd")).toBe(true);
+    const labels = await landing.locator(CARDS).locator("h3").allInnerTexts();
+    expect(labels).toEqual(["Engineer", "Intern"]);
   } finally {
     await visitor.close();
   }
 });
 
-test("E2E-04: an entry with no detail lines shows its duration and description on the back", async ({ baseURL, browser }) => {
+test("E2E-04: an entry with no detail lines shows its duration and description with no button", async ({ baseURL, browser }) => {
   const base = String(baseURL);
   await blank(base);
   await addEntry(
@@ -286,29 +286,24 @@ test("E2E-04: an entry with no detail lines shows its duration and description o
     0,
   );
   await publish(base);
-  await waitFor(base, "Engineer at Acme Pte Ltd");
+  await waitFor(base, ">Engineer</h3>");
 
   const context = await browser.newContext({ baseURL: base });
   const page = await context.newPage();
   try {
     await page.goto("/");
-    const card = cardOf(page, "Engineer at Acme Pte Ltd");
-    await expect(card).toHaveAttribute("aria-expanded", "false");
-    await card.click();
-    await expect(card).toHaveAttribute("aria-expanded", "true");
-    await expect(card.locator(".card-back")).toContainText("Jan 2025 - Dec 2025");
-    await expect(card.locator(".card-back")).toContainText("Maintained the billing service.");
-    await expect(card.locator("ul")).toHaveCount(0);
-    await expect(card.locator("li")).toHaveCount(0);
-    await expect(card.locator(".card-back").getByText("What I Did")).toHaveCount(0);
-    await card.click();
-    await expect(card).toHaveAttribute("aria-expanded", "false");
+    const entry = entryOf(page, "Engineer");
+    await expect(entry.getByText("Jan 2025 - Dec 2025", { exact: true })).toBeVisible();
+    await expect(entry.getByText("Maintained the billing service.", { exact: true })).toBeVisible();
+    await expect(entry.getByRole("button")).toHaveCount(0);
+    await expect(entry.locator("ul")).toHaveCount(0);
+    await expect(entry.locator("li")).toHaveCount(0);
   } finally {
     await context.close();
   }
 });
 
-test("E2E-05: an entry with detail lines shows them under What I Did", async ({ baseURL, browser }) => {
+test("E2E-05: an entry with detail lines shows them when opened", async ({ baseURL, browser }) => {
   const base = String(baseURL);
   await blank(base);
   await addEntry(
@@ -324,17 +319,17 @@ test("E2E-05: an entry with detail lines shows them under What I Did", async ({ 
     0,
   );
   await publish(base);
-  await waitFor(base, "Engineer at Acme Pte Ltd");
+  await waitFor(base, ">Engineer</h3>");
 
   const context = await browser.newContext({ baseURL: base });
   const page = await context.newPage();
   try {
     await page.goto("/");
-    const card = cardOf(page, "Engineer at Acme Pte Ltd");
-    await card.click();
-    await expect(card.locator(".card-back h4")).toHaveText("What I Did");
-    await expect(card.locator(".card-back li")).toHaveCount(2);
-    await expect(card.locator(".card-back li")).toHaveText(["Cut invoice errors by 40%", "Led a team of 4"]);
+    const entry = entryOf(page, "Engineer");
+    await entry.getByRole("button", { name: "Show details" }).click();
+    await expect(entry.getByRole("listitem")).toHaveCount(2);
+    await expect(entry.getByRole("listitem")).toHaveText(["Cut invoice errors by 40%", "Led a team of 4"]);
+    await expect(page.getByText(/What I D[i]d/)).toHaveCount(0);
   } finally {
     await context.close();
   }
@@ -355,7 +350,7 @@ test("E2E-06: with no entries the timeline is gone, nothing replaces it and the 
     await page.goto("/");
     await expect(page.getByRole("contentinfo")).toBeVisible();
     await expect(timelineHeading(page)).toHaveCount(0);
-    await expect(page.locator("section#experience [aria-expanded]")).toHaveCount(0);
+    await expect(page.locator(CARDS)).toHaveCount(0);
     await expect(page.locator("section#experience")).toHaveCount(0);
     const body = await page.evaluate(() => document.body.innerText);
     expect(body).not.toMatch(/Resorts World Sentosa|\bNCS\b|ST Engineering|Dimerco|Nanyang/);
@@ -388,7 +383,7 @@ test("E2E-08: deleting every entry and publishing removes the timeline but keeps
   await addEntry(base, ENGINEER, 0);
   await addEntry(base, INTERN, 1);
   await publish(base);
-  await waitFor(base, "Intern at Acme Pte Ltd");
+  await waitFor(base, ">Intern</h3>");
 
   const { context, page } = await openPanel(browser, base);
   try {
@@ -400,8 +395,8 @@ test("E2E-08: deleting every entry and publishing removes the timeline but keeps
     }
     for (let i = 0; i < 2; i++) {
       const text = await visitorText(base);
-      expect(text).toContain("Engineer at Acme Pte Ltd");
-      expect(text).toContain("Intern at Acme Pte Ltd");
+      expect(text).toContain(">Engineer</h3>");
+      expect(text).toContain(">Intern</h3>");
     }
     await publishButton(page).click();
     await expect.poll(async () => /<h2[^>]*>Experience<\/h2>/.test(await visitorText(base)), { timeout: 60000 }).toBe(false);
@@ -414,14 +409,14 @@ test("E2E-08: deleting every entry and publishing removes the timeline but keeps
   try {
     await landing.goto("/");
     await expect(timelineHeading(landing)).toHaveCount(0);
-    await expect(landing.locator("section#experience [aria-expanded]")).toHaveCount(0);
+    await expect(landing.locator(CARDS)).toHaveCount(0);
     await expect(landing.getByRole("heading", { level: 2, name: "Tech Stack" })).toHaveCount(0);
     await expect(landing.locator("section#experience")).toHaveCount(0);
     await expect(landing.getByRole("contentinfo")).toBeVisible();
     await expect(landing.locator('nav[aria-label="Main navigation"]').getByRole("link", { name: "Experience" })).toHaveCount(0);
     const text = await visitorText(base);
-    expect(text).not.toContain("Engineer at Acme Pte Ltd");
-    expect(text).not.toContain("Intern at Acme Pte Ltd");
+    expect(text).not.toContain(">Engineer</h3>");
+    expect(text).not.toContain(">Intern</h3>");
   } finally {
     await visitor.close();
   }
@@ -445,8 +440,8 @@ test("E2E-09: entry text is shown literally and the saved order is kept", async 
   try {
     await page.goto("/");
     await expect(page.locator(CARDS)).toHaveCount(3);
-    const lead = cardOf(page, "Lead <b>Engineer</b> & Co at Acme Pte Ltd");
-    await lead.click();
+    const lead = entryOf(page, "Lead <b>Engineer</b> & Co");
+    await lead.getByRole("button", { name: "Show details" }).click();
     await expect(lead.locator("h3")).toHaveText("Lead <b>Engineer</b> & Co", { useInnerText: true });
     expect((await lead.locator("h3").innerText()).trim()).toBe("Lead <b>Engineer</b> & Co");
     await expect(lead.locator("b")).toHaveCount(0);
@@ -454,8 +449,8 @@ test("E2E-09: entry text is shown literally and the saved order is kept", async 
     await expect(lead).toContainText("FY27");
     await expect(lead).toContainText("Q1 – Q2 2027 (approx.)");
     await expect(lead).toContainText("Owns <i>everything</i>.");
-    await expect(lead.locator(".card-back li")).toHaveText(["Saved 50% & more"]);
-    await expect(page.getByRole("button", { name: "Developer at Acme Pte Ltd" })).toHaveCount(2);
+    await expect(lead.getByRole("listitem")).toHaveText(["Saved 50% & more"]);
+    await expect(page.getByRole("heading", { level: 3, name: "Developer", exact: true })).toHaveCount(2);
   } finally {
     await context.close();
   }
@@ -485,13 +480,13 @@ test("E2E-10: long unbroken words stay inside the card on a 375 pixel screen", a
     await page.goto("/");
     const card = page.locator(CARDS).first();
     await expect(card).toBeVisible();
-    const overflowing = await card.locator(".card-front").evaluate((front) =>
+    const overflowing = await card.evaluate((front) =>
       Array.from(front.querySelectorAll("h3, p"))
         .filter((el) => el.scrollWidth > el.clientWidth)
         .map((el) => el.tagName + ":" + (el.textContent ?? "").slice(0, 20)),
     );
     expect(overflowing).toEqual([]);
-    expect(await card.locator(".card-front h3").count()).toBeGreaterThan(0);
+    expect(await card.locator("h3").count()).toBeGreaterThan(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   } finally {
     await context.close();
@@ -519,7 +514,7 @@ test("E2E-11: a failed publish keeps the old entries and leaks nothing", async (
   }
   for (let i = 0; i < 2; i++) {
     const text = await visitorText(base);
-    expect(text).toContain("Software Engineer at Acme Pte Ltd");
+    expect(text).toContain(">Software Engineer</h3>");
     expect(text).not.toContain("Staff Engineer");
   }
 });
@@ -546,20 +541,18 @@ test("E2E-13: odd stored records are skipped or tolerated", async ({ baseURL, br
     }),
   );
   await publish(base);
-  await waitFor(base, "Analyst at Beta");
+  await waitFor(base, ">Analyst</h3>");
 
   const context = await browser.newContext({ baseURL: base });
   const page = await context.newPage();
   try {
     await page.goto("/");
-    const labels = await page.locator(CARDS).evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? ""));
-    expect(labels).toHaveLength(2);
-    expect(labels[0].startsWith("Analyst at Beta")).toBe(true);
-    expect(labels[1].startsWith("Engineer at Acme Pte Ltd")).toBe(true);
-    const analyst = cardOf(page, "Analyst at Beta");
-    await analyst.click();
-    await expect(analyst.locator(".card-back li")).toHaveCount(1);
-    await expect(analyst.locator(".card-back li")).toHaveText("ok");
+    const labels = await page.locator(CARDS).locator("h3").allInnerTexts();
+    expect(labels).toEqual(["Analyst", "Engineer"]);
+    const analyst = entryOf(page, "Analyst");
+    await analyst.getByRole("button", { name: "Show details" }).click();
+    await expect(analyst.getByRole("listitem")).toHaveCount(1);
+    await expect(analyst.getByRole("listitem")).toHaveText("ok");
   } finally {
     await context.close();
   }
@@ -590,7 +583,7 @@ test("E2E-17: the new files keep the server and browser boundaries", async () =>
 test("E2E-18: a card opens and closes from the keyboard", async ({ baseURL, browser }) => {
   const base = String(baseURL);
   await blank(base);
-  await addEntry(base, SENIOR, 0);
+  await addEntry(base, { ...SENIOR, details: ["Led the platform team"] }, 0);
   await publish(base);
   await waitFor(base, "Senior Engineer");
 
@@ -598,12 +591,12 @@ test("E2E-18: a card opens and closes from the keyboard", async ({ baseURL, brow
   const page = await context.newPage();
   try {
     await page.goto("/");
-    const card = cardOf(page, "Senior Engineer at Acme Pte Ltd");
+    const card = entryOf(page, "Senior Engineer").getByRole("button", { name: "Show details" });
     await card.focus();
     await page.keyboard.press("Enter");
-    await expect(card).toHaveAttribute("aria-expanded", "true");
+    await expect(toggleOf(page, "Senior Engineer")).toHaveAttribute("aria-expanded", "true");
     await page.keyboard.press("Space");
-    await expect(card).toHaveAttribute("aria-expanded", "false");
+    await expect(toggleOf(page, "Senior Engineer")).toHaveAttribute("aria-expanded", "false");
   } finally {
     await context.close();
   }

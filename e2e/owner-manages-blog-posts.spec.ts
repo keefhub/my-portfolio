@@ -2149,7 +2149,7 @@ test("E2E-30: the Blog posts screen fits a phone, follows the theme tokens and w
     await button(screen, "Save").click();
     const alert = alertWith(page, TITLE_REQUIRED);
     await expect(alert).toHaveText(TITLE_REQUIRED);
-    expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--accent-rose"));
+    expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--accent-secondary-ink"));
     await fits("form with an error");
     await button(screen, "Cancel").click();
     await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();

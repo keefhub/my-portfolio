@@ -346,7 +346,7 @@ export default function ImageLibrary(props: { onCount?: (count: number) => void 
     );
   } else if (list.kind === "failed") {
     area = (
-      <p role="alert" style={{ margin: 0, color: "var(--accent-rose)" }}>
+      <p role="alert" style={{ margin: 0, color: "var(--accent-secondary-ink)" }}>
         {IMAGE_MESSAGES.loadFailed}
       </p>
     );
@@ -417,7 +417,7 @@ export default function ImageLibrary(props: { onCount?: (count: number) => void 
       </div>
       {message ? (
         message.kind === "error" ? (
-          <p role="alert" style={{ margin: 0, color: "var(--accent-rose)", overflowWrap: "anywhere" }}>
+          <p role="alert" style={{ margin: 0, color: "var(--accent-secondary-ink)", overflowWrap: "anywhere" }}>
             {message.text}
           </p>
         ) : (

@@ -128,8 +128,8 @@ are server components — keep them that way.
 **Theming is CSS custom properties, not Tailwind dark variants.** Tokens are
 defined on `:root` and overridden under `[data-theme="dark"]` in
 [src/app/globals.css](src/app/globals.css) — `--background`, `--foreground`,
-`--surface`, `--accent-blue`, `--accent-rose`, `--border`, `--shadow-*`. Style
-against these tokens. An inline script in
+`--surface`, `--accent-primary`, `--accent-secondary`, `--border`, `--shadow-*`. Style
+against these tokens. Gold text uses `--accent-secondary-ink`; `--accent-secondary` is for fills and borders. A label on an `--accent-primary` fill uses `--on-accent-primary`. The admin panel keeps its own look through the token block keyed on `html:has([data-admin-root])` in `globals.css`; do not delete or edit it without checking the panel's look. The fonts are Geist, Geist Mono and Fraunces (headings), loaded by `next/font/google` with their variables on `<html>`. An inline script in
 [src/app/layout.tsx](src/app/layout.tsx) sets `data-theme` before paint to
 prevent FOUC; `<html>` carries `suppressHydrationWarning` for that reason.
 
@@ -336,6 +336,12 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 41 | [cms-post-visual-editor](docs/features/cms-post-visual-editor/story.md) | Needs autosave and the save state to behave with the editor; brings the only new dependency |
 | 42 | [cms-post-library-images](docs/features/cms-post-library-images/story.md) | Needs the editor body to insert into |
 | 43 | [cms-image-gallery](docs/features/cms-image-gallery/story.md) | Independent of the editors; last because it only needs the shell |
+| 44 | [golden-pothos-site-frame](docs/features/golden-pothos-site-frame/story.md) | First: carries the tokens, rename, fonts, admin-scoped tokens and doc amendments that every later slice builds on |
+| 45 | [hero-polaroid-and-about](docs/features/hero-polaroid-and-about/story.md) | Top of the page, the most visible change; needs only the new tokens |
+| 46 | [experience-rail-timeline](docs/features/experience-rail-timeline/story.md) | Replaces the first fixed-size flip cards; needs only the new tokens |
+| 47 | [project-cards-that-grow](docs/features/project-cards-that-grow/story.md) | Same hazard as Experience, separate section |
+| 48 | [certifications-and-tech-stack-readable](docs/features/certifications-and-tech-stack-readable/story.md) | Last landing sections; small |
+| 49 | [blog-featured-and-readable-posts](docs/features/blog-featured-and-readable-posts/story.md) | Separate route family; also checks the admin preview still renders posts |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

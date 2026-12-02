@@ -1054,7 +1054,7 @@ test("E2E-16: the month picker follows the token, dependency and folder rules", 
   }
 
   const css = readText("src/app/components/admin/picker.module.css");
-  for (const needle of ["var(--surface)", "var(--foreground)", "var(--background)", "var(--accent-blue)", "aria-disabled", "position: fixed"]) {
+  for (const needle of ["var(--surface)", "var(--foreground)", "var(--background)", "var(--accent-primary)", "aria-disabled", "position: fixed"]) {
     expect(css, needle).toContain(needle);
   }
 

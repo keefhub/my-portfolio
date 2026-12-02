@@ -83,3 +83,9 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | CMS post visual editor: write a post body visually, stored as Markdown | [cms-post-visual-editor](cms-post-visual-editor/story.md) |
 | CMS post library images: insert a library image into a post | [cms-post-library-images](cms-post-library-images/story.md) |
 | CMS image gallery: details, usage and drag-and-drop upload | [cms-image-gallery](cms-image-gallery/story.md) |
+| Golden-pothos palette, fonts and page frame | [golden-pothos-site-frame](golden-pothos-site-frame/story.md) |
+| Hero with tilted polaroid and About | [hero-polaroid-and-about](hero-polaroid-and-about/story.md) |
+| Experience as a timeline with a left rail | [experience-rail-timeline](experience-rail-timeline/story.md) |
+| Projects as cards that grow | [project-cards-that-grow](project-cards-that-grow/story.md) |
+| Certification links and tech stack readable on the phone | [certifications-and-tech-stack-readable](certifications-and-tech-stack-readable/story.md) |
+| Blog list with a featured post and readable posts | [blog-featured-and-readable-posts](blog-featured-and-readable-posts/story.md) |

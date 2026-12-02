@@ -1844,7 +1844,7 @@ test("E2E-26: the Experience screen fits a phone, follows the theme tokens and w
     await button(screen, "Save").click();
     const alert = page.getByRole("alert").filter({ hasText: "Title is required" });
     await expect(alert).toHaveText("Title is required");
-    expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--accent-rose"));
+    expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--accent-secondary-ink"));
     await fits("form");
     await button(screen, "Cancel").click();
     await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();

@@ -59,8 +59,8 @@
 }
 
 .option[aria-selected="true"] {
-  background: var(--accent-blue-subtle);
-  box-shadow: inset 3px 0 0 var(--accent-blue);
+  background: var(--accent-primary-subtle);
+  box-shadow: inset 3px 0 0 var(--accent-primary);
 }
 
 .optionTitle {
@@ -88,7 +88,7 @@
 }
 
 .alert {
-  color: var(--accent-rose);
+  color: var(--accent-secondary-ink);
 }
 
 .openButton {

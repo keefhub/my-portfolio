@@ -15,8 +15,8 @@
 }
 
 .dropActive {
-  border-color: var(--accent-blue);
-  background: var(--accent-blue-subtle);
+  border-color: var(--accent-primary);
+  background: var(--accent-primary-subtle);
 }
 
 .hiddenField {

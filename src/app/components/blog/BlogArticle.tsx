@@ -15,7 +15,7 @@ export default function BlogArticle({ post, htmlContent }: BlogArticleProps) {
       {/* Back link */}
       <Link
         href="/blog"
-        className="inline-flex items-center gap-2 text-sm text-[var(--muted)] hover:text-[var(--accent-blue)] transition-colors duration-300 mb-8"
+        className="inline-flex items-center gap-2 text-sm text-[var(--muted)] hover:text-[var(--accent-primary)] transition-colors duration-300 mb-8"
       >
         <svg
           className="w-4 h-4"
@@ -42,7 +42,7 @@ export default function BlogArticle({ post, htmlContent }: BlogArticleProps) {
             {post.tags.map((tag) => (
               <span
                 key={tag}
-                className="min-w-0 [overflow-wrap:anywhere] text-xs font-medium px-2.5 py-1 rounded-full bg-[var(--accent-blue-subtle)] text-[var(--accent-blue)]"
+                className="min-w-0 [overflow-wrap:anywhere] font-mono text-xs font-medium px-2.5 py-1 rounded-full bg-[var(--accent-primary-subtle)] text-[var(--accent-primary)]"
               >
                 {tag}
               </span>
@@ -50,7 +50,7 @@ export default function BlogArticle({ post, htmlContent }: BlogArticleProps) {
           </div>
         )}
 
-        <h1 className="min-w-0 [overflow-wrap:anywhere] text-3xl sm:text-4xl md:text-5xl font-extrabold text-[var(--foreground)] mb-4 leading-tight gradient-text">
+        <h1 className="min-w-0 [overflow-wrap:anywhere] text-3xl sm:text-4xl md:text-5xl font-extrabold text-[var(--foreground)] mb-4 leading-tight">
           {post.title}
         </h1>
 
@@ -91,7 +91,7 @@ export default function BlogArticle({ post, htmlContent }: BlogArticleProps) {
       <footer className="mt-16 pt-8 border-t border-[var(--border)]">
         <Link
           href="/blog"
-          className="inline-flex items-center gap-2 text-sm text-[var(--muted)] hover:text-[var(--accent-blue)] transition-colors duration-300"
+          className="inline-flex items-center gap-2 text-sm text-[var(--muted)] hover:text-[var(--accent-primary)] transition-colors duration-300"
         >
           <svg
             className="w-4 h-4"

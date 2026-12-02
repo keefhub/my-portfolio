@@ -2310,7 +2310,7 @@ test("E2E-ACC-37: the panel is painted from the site's colour tokens in the ligh
         surface: resolved("background-color:var(--surface)", "backgroundColor"),
         background: resolved("background-color:var(--background)", "backgroundColor"),
         foreground: resolved("color:var(--foreground)", "color"),
-        rose: resolved("color:var(--accent-rose)", "color"),
+        rose: resolved("color:var(--accent-secondary-ink)", "color"),
         altSurface: resolved("background-color:var(--surface-alt)", "backgroundColor"),
         section: getComputedStyle(box).backgroundColor,
         main: getComputedStyle(document.querySelector("main") as HTMLElement).backgroundColor,
@@ -2344,7 +2344,7 @@ test("E2E-ACC-37: the panel is painted from the site's colour tokens in the ligh
       expect(p.section, `${key}: the panel box is not --surface`).toBe(p.surface);
       expect(p.main, `${key}: the page behind the panel is not --background`).toBe(p.background);
       expect(p.h1, `${key}: the title is not --foreground`).toBe(p.foreground);
-      if (p.alert !== null) expect(p.alert, `${key}: the alert is not --accent-rose`).toBe(p.rose);
+      if (p.alert !== null) expect(p.alert, `${key}: the alert is not --accent-secondary-ink`).toBe(p.rose);
       if (p.button !== null) expect(p.button, `${key}: a button is not --surface-alt`).toBe(p.altSurface);
       await visit.context.close();
     }

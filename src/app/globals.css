@@ -5,20 +5,107 @@
    Design Tokens
    =========================== */
 :root {
+  --background: #f7f5ef;
+  --background-alt: #eeebe1;
+  --foreground: #1f2a22;
+  --foreground-soft: #3b473e;
+  --muted: #5c6b60;
+  --muted-soft: #5c6b60;
+  --accent-primary: #356b44;
+  --accent-primary-light: #d6e7d3;
+  --accent-primary-subtle: #d6e7d3;
+  --accent-secondary: #8a6d12;
+  --accent-secondary-ink: #735a0e;
+  --accent-secondary-light: #f3e6b3;
+  --accent-secondary-subtle: #f3e6b3;
+  --wash-blush: #f4dcd4;
+  --on-accent-primary: #ffffff;
+  --accent-green: #2f7d4f;
+  --accent-green-subtle: rgba(47, 125, 79, 0.1);
+  --surface: #fffdf8;
+  --surface-alt: #eeebe1;
+  --surface-elevated: #fffdf8;
+  --border: #dcd8cb;
+  --border-strong: #c8c3b2;
+  --shadow-sm: 0 1px 2px rgba(31, 61, 40, 0.06);
+  --shadow-md: 0 4px 16px rgba(31, 61, 40, 0.08);
+  --shadow-lg: 0 12px 40px rgba(31, 61, 40, 0.12);
+  --shadow-glow-primary: 0 0 30px rgba(53, 107, 68, 0.18);
+  --shadow-glow-secondary: 0 0 30px rgba(138, 109, 18, 0.18);
+  --polaroid-paper: #fffdf8;
+  --polaroid-ink: #1f2a22;
+  --shadow-polaroid: 0 1px 2px rgba(31, 61, 40, 0.18), 0 18px 30px -16px rgba(31, 61, 40, 0.5);
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+  --radius-2xl: 1.5rem;
+  --code-keyword: #7a3fd0;
+  --code-string: #0c6b4e;
+  --code-comment: #5c6b60;
+  --code-number: #a04d17;
+  --code-title: #1a5fd0;
+  --code-attr: #953800;
+  --code-meta: #5c6b60;
+}
+
+/* Dark mode */
+[data-theme="dark"] {
+  --background: #121714;
+  --background-alt: #18201b;
+  --foreground: #e7ece6;
+  --foreground-soft: #c6cfc6;
+  --muted: #9aa79d;
+  --muted-soft: #9aa79d;
+  --accent-primary: #8fc79c;
+  --accent-primary-light: #23382a;
+  --accent-primary-subtle: #23382a;
+  --accent-secondary: #e3c96b;
+  --accent-secondary-ink: #e3c96b;
+  --accent-secondary-light: #3a3320;
+  --accent-secondary-subtle: #3a3320;
+  --wash-blush: #3a2622;
+  --on-accent-primary: #0f1a12;
+  --accent-green: #6fcf97;
+  --accent-green-subtle: rgba(111, 207, 151, 0.12);
+  --surface: #1c241f;
+  --surface-alt: #18201b;
+  --surface-elevated: #222c26;
+  --border: #2a352d;
+  --border-strong: #3b4a3f;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.5);
+  --shadow-glow-primary: 0 0 30px rgba(143, 199, 156, 0.2);
+  --shadow-glow-secondary: 0 0 30px rgba(227, 201, 107, 0.2);
+  --polaroid-paper: #ebe6d8;
+  --polaroid-ink: #1f2a22;
+  --shadow-polaroid: 0 1px 2px rgba(0, 0, 0, 0.4), 0 18px 30px -16px rgba(5, 18, 10, 0.75);
+  --code-keyword: #c39bf5;
+  --code-string: #7ee2b8;
+  --code-comment: #8a9a8e;
+  --code-number: #f0a878;
+  --code-title: #79b8ff;
+  --code-attr: #f0b98a;
+  --code-meta: #9e9eb0;
+}
+
+/* Admin panel scope: the panel keeps its previous look. */
+html:has([data-admin-root]) {
   --background: #faf8f6;
   --background-alt: #f3efeb;
   --foreground: #2d2d2d;
   --foreground-soft: #4a4a4a;
   --muted: #6b6b6b;
   --muted-soft: #9a9a9a;
-  --accent-blue: #7eb8da;
-  --accent-blue-light: #b8d9f0;
-  --accent-blue-subtle: rgba(126, 184, 218, 0.08);
-  --accent-rose: #e8a0a0;
-  --accent-rose-light: #f2c9c9;
-  --accent-rose-subtle: rgba(232, 160, 160, 0.08);
-  --accent-green: #2f7d4f;
-  --accent-green-subtle: rgba(47, 125, 79, 0.1);
+  --accent-primary: #7eb8da;
+  --accent-primary-light: #b8d9f0;
+  --accent-primary-subtle: rgba(126, 184, 218, 0.08);
+  --accent-secondary: #e8a0a0;
+  --accent-secondary-ink: #e8a0a0;
+  --accent-secondary-light: #f2c9c9;
+  --accent-secondary-subtle: rgba(232, 160, 160, 0.08);
+  --on-accent-primary: #ffffff;
   --surface: #ffffff;
   --surface-alt: #f9f7f5;
   --surface-elevated: #ffffff;
@@ -27,31 +114,32 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.06);
   --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.08);
-  --shadow-glow-blue: 0 0 30px rgba(126, 184, 218, 0.15);
-  --shadow-glow-rose: 0 0 30px rgba(232, 160, 160, 0.15);
-  --radius-sm: 0.5rem;
-  --radius-md: 0.75rem;
-  --radius-lg: 1rem;
-  --radius-xl: 1.25rem;
-  --radius-2xl: 1.5rem;
+  --shadow-glow-primary: 0 0 30px rgba(126, 184, 218, 0.15);
+  --shadow-glow-secondary: 0 0 30px rgba(232, 160, 160, 0.15);
+  --code-keyword: #8250df;
+  --code-string: #0a7c5a;
+  --code-comment: #8b8b8b;
+  --code-number: #b5561c;
+  --code-title: #1f6feb;
+  --code-attr: #953800;
+  --code-meta: #6b6b6b;
 }
 
-/* Dark mode */
-[data-theme="dark"] {
+html[data-theme="dark"]:has([data-admin-root]) {
   --background: #0f0f1a;
   --background-alt: #151528;
   --foreground: #e4e4ec;
   --foreground-soft: #c8c8d4;
   --muted: #9e9eb0;
   --muted-soft: #707088;
-  --accent-blue: #6498c7;
-  --accent-blue-light: #8abcd8;
-  --accent-blue-subtle: rgba(100, 152, 199, 0.1);
-  --accent-rose: #d48888;
-  --accent-rose-light: #e8aaaa;
-  --accent-rose-subtle: rgba(212, 136, 136, 0.1);
-  --accent-green: #6fcf97;
-  --accent-green-subtle: rgba(111, 207, 151, 0.12);
+  --accent-primary: #6498c7;
+  --accent-primary-light: #8abcd8;
+  --accent-primary-subtle: rgba(100, 152, 199, 0.1);
+  --accent-secondary: #d48888;
+  --accent-secondary-ink: #d48888;
+  --accent-secondary-light: #e8aaaa;
+  --accent-secondary-subtle: rgba(212, 136, 136, 0.1);
+  --on-accent-primary: #ffffff;
   --surface: #1a1a2e;
   --surface-alt: #1f1f35;
   --surface-elevated: #222240;
@@ -60,8 +148,29 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.4);
-  --shadow-glow-blue: 0 0 30px rgba(100, 152, 199, 0.2);
-  --shadow-glow-rose: 0 0 30px rgba(212, 136, 136, 0.2);
+  --shadow-glow-primary: 0 0 30px rgba(100, 152, 199, 0.2);
+  --shadow-glow-secondary: 0 0 30px rgba(212, 136, 136, 0.2);
+  --code-keyword: #c39bf5;
+  --code-string: #7ee2b8;
+  --code-comment: #7c7c95;
+  --code-number: #f0a878;
+  --code-title: #79b8ff;
+  --code-attr: #f0b98a;
+  --code-meta: #9e9eb0;
+}
+
+html:has([data-admin-root]) body {
+  font-family:
+    ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+}
+html:has([data-admin-root]) :is(h1, h2, h3, h4, h5, h6, time) {
+  font-family: inherit;
+}
+html:has([data-admin-root]) :is(code, kbd, samp, pre) {
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+    "Courier New", monospace;
 }
 
 @theme inline {
@@ -69,6 +178,7 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-fraunces), Georgia, "Times New Roman", serif;
 }
 
 /* ===========================
@@ -94,9 +204,27 @@ html {
   scroll-padding-top: 6rem;
 }
 
+@layer base {
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-heading);
+  }
+  time {
+    font-family: var(--font-mono);
+  }
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
+  }
+}
+
 /* Selection */
 ::selection {
-  background: var(--accent-blue-light);
+  background: var(--accent-primary-light);
   color: var(--foreground);
 }
 
@@ -110,8 +238,8 @@ html {
   left: 1rem;
   z-index: 9999;
   padding: 0.75rem 1.5rem;
-  background: var(--accent-blue);
-  color: #fff;
+  background: var(--accent-primary);
+  color: var(--on-accent-primary);
   font-weight: 600;
   font-size: 0.875rem;
   text-decoration: none;
@@ -121,44 +249,13 @@ html {
 }
 .skip-link:focus {
   top: 0;
-  outline: 2px solid var(--accent-blue-light);
+  outline: 2px solid var(--accent-primary-light);
   outline-offset: 2px;
 }
 
 /* Global focus ring — visible only to keyboard */
 *:focus-visible {
-  outline: 2.5px solid var(--accent-blue);
-  outline-offset: 3px;
-  border-radius: 4px;
-}
-*:focus:not(:focus-visible) {
-  outline: none;
-}
-
-.skip-link {
-  position: fixed;
-  top: -100%;
-  left: 1rem;
-  z-index: 9999;
-  padding: 0.75rem 1.5rem;
-  background: var(--accent-blue);
-  color: #fff;
-  font-weight: 600;
-  font-size: 0.875rem;
-  text-decoration: none;
-  border-radius: 0 0 var(--radius-md) var(--radius-md);
-  transition: top 0.25s ease;
-  box-shadow: var(--shadow-lg);
-}
-.skip-link:focus {
-  top: 0;
-  outline: 2px solid var(--accent-blue-light);
-  outline-offset: 2px;
-}
-
-/* Global focus ring — visible only to keyboard */
-*:focus-visible {
-  outline: 2.5px solid var(--accent-blue);
+  outline: 2.5px solid var(--accent-primary);
   outline-offset: 3px;
   border-radius: 4px;
 }
@@ -189,62 +286,6 @@ html {
 }
 [data-theme="dark"] .glass {
   background: color-mix(in srgb, var(--surface) 60%, transparent);
-}
-
-/* ===========================
-   Flip Card Utilities
-   =========================== */
-
-.perspective-1000 {
-  perspective: 1200px;
-}
-
-.backface-hidden {
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.rotate-y-180 {
-  transform: rotateY(180deg);
-}
-
-.preserve-3d {
-  transform-style: preserve-3d;
-}
-
-.card-flip {
-  transform-style: preserve-3d;
-  transition: transform 0.7s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.card-flip-container {
-  perspective: 1200px;
-}
-
-.card-front,
-.card-back {
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  position: absolute;
-  inset: 0;
-  border-radius: var(--radius-xl);
-  padding: 1.5rem;
-  display: flex;
-  flex-direction: column;
-}
-
-.card-front {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-md);
-}
-
-.card-back {
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-md);
-  transform: rotateY(180deg);
-  overflow-y: auto;
 }
 
 /* ===========================
@@ -295,10 +336,10 @@ html {
 @keyframes pulse-glow {
   0%,
   100% {
-    box-shadow: var(--shadow-glow-blue);
+    box-shadow: var(--shadow-glow-primary);
   }
   50% {
-    box-shadow: 0 0 40px rgba(126, 184, 218, 0.25);
+    box-shadow: 0 0 40px var(--accent-primary-light);
   }
 }
 
@@ -348,6 +389,15 @@ html {
 
 .animate-float {
   animation: float 4s ease-in-out infinite;
+}
+
+.polaroid {
+  background: var(--polaroid-paper);
+  color: var(--polaroid-ink);
+  box-shadow: var(--shadow-polaroid);
+  transform: rotate(-3deg);
+  border-radius: 0.25rem;
+  padding: 5% 5% 0;
 }
 
 .animate-gradient-shift {
@@ -403,27 +453,10 @@ html {
     90deg,
     transparent,
     var(--border-strong) 20%,
-    var(--accent-blue-light) 50%,
+    var(--accent-primary-light) 50%,
     var(--border-strong) 80%,
     transparent
   );
-}
-
-/* ===========================
-   Gradient Text
-   =========================== */
-.gradient-text {
-  background: linear-gradient(
-    135deg,
-    var(--accent-blue) 0%,
-    var(--accent-rose) 50%,
-    var(--accent-blue) 100%
-  );
-  background-size: 200% auto;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: gradient-shift 5s ease infinite;
 }
 
 /* ===========================
@@ -437,44 +470,21 @@ html {
   background: var(--background);
 }
 ::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, var(--accent-blue), var(--accent-rose));
+  background: linear-gradient(180deg, var(--accent-primary), var(--accent-secondary));
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: linear-gradient(
     180deg,
-    var(--accent-blue-light),
-    var(--accent-rose-light)
+    var(--accent-primary-light),
+    var(--accent-secondary-light)
   );
 }
 
 /* Firefox */
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--accent-blue-light) var(--background);
-}
-
-/* ===========================
-   Blog — Syntax Highlighting Tokens
-   =========================== */
-:root {
-  --code-keyword: #8250df;
-  --code-string: #0a7c5a;
-  --code-comment: #8b8b8b;
-  --code-number: #b5561c;
-  --code-title: #1f6feb;
-  --code-attr: #953800;
-  --code-meta: #6b6b6b;
-}
-
-[data-theme="dark"] {
-  --code-keyword: #c39bf5;
-  --code-string: #7ee2b8;
-  --code-comment: #7c7c95;
-  --code-number: #f0a878;
-  --code-title: #79b8ff;
-  --code-attr: #f0b98a;
-  --code-meta: #9e9eb0;
+  scrollbar-color: var(--accent-primary-light) var(--background);
 }
 
 /* ===========================
@@ -486,15 +496,15 @@ html {
   --tw-prose-body: var(--foreground-soft);
   --tw-prose-headings: var(--foreground);
   --tw-prose-lead: var(--muted);
-  --tw-prose-links: var(--accent-blue);
+  --tw-prose-links: var(--accent-primary);
   --tw-prose-bold: var(--foreground);
   --tw-prose-counters: var(--muted);
-  --tw-prose-bullets: var(--accent-blue);
+  --tw-prose-bullets: var(--accent-primary);
   --tw-prose-hr: var(--border);
   --tw-prose-quotes: var(--foreground);
-  --tw-prose-quote-borders: var(--accent-blue);
+  --tw-prose-quote-borders: var(--accent-primary);
   --tw-prose-captions: var(--muted-soft);
-  --tw-prose-code: var(--accent-rose);
+  --tw-prose-code: var(--accent-secondary-ink);
   --tw-prose-pre-code: var(--foreground-soft);
   --tw-prose-pre-bg: var(--surface-alt);
   --tw-prose-th-borders: var(--border-strong);
@@ -503,7 +513,7 @@ html {
 
 /* Inline code — pill styling, but not inside fenced blocks */
 .prose :not(pre) > code {
-  background: var(--accent-rose-subtle);
+  background: var(--accent-secondary-subtle);
   padding: 0.15em 0.4em;
   border-radius: var(--radius-sm);
   font-weight: 500;
@@ -528,8 +538,39 @@ html {
   background: var(--background-alt);
 }
 
+/* Public pages only: code blocks and tables scroll sideways in their own box.
+   The panel (data-admin-root) keeps its own rendering. */
+html:not(:has([data-admin-root])) .prose pre {
+  overflow-x: auto;
+  max-width: 100%;
+  overflow-wrap: normal;
+}
+html:not(:has([data-admin-root])) .prose .table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  overflow-wrap: normal;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  margin: 2em 0;
+}
+html:not(:has([data-admin-root])) .prose .table-scroll > table {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+html:has([data-admin-root]) .prose .table-scroll {
+  display: contents;
+}
+html:has([data-admin-root]) .prose > .table-scroll:first-child > table {
+  margin-top: 0;
+}
+html:has([data-admin-root]) .prose > .table-scroll:last-child > table {
+  margin-bottom: 0;
+}
+
 .prose blockquote {
-  background: var(--accent-blue-subtle);
+  background: var(--accent-primary-subtle);
   padding: 0.25rem 1rem;
   border-radius: 0 var(--radius-md) var(--radius-md) 0;
   font-style: normal;
@@ -551,7 +592,11 @@ html {
   opacity: 0;
   transition: opacity 0.2s ease;
 }
-.prose :is(h1, h2, h3, h4):hover .heading-anchor,
+@media (hover: hover) {
+  .prose :is(h1, h2, h3, h4):hover .heading-anchor {
+    opacity: 1;
+  }
+}
 .prose .heading-anchor:focus-visible {
   opacity: 1;
 }

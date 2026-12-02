@@ -26,5 +26,5 @@ export const revalidate = false;
 export default async function BlogPage() {
   const posts = await loadPublishedPosts();
 
-  return <BlogIndex posts={posts} featuredPosts={posts.filter((p) => p.featured)} />;
+  return <BlogIndex posts={posts} />;
 }

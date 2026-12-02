@@ -710,8 +710,8 @@ export default function ListEditor<T>(
       return { id: others[others.length - 1].id, side: "after" };
     })();
     const pressedStyle: React.CSSProperties = {
-      background: "var(--accent-blue-subtle)",
-      boxShadow: "inset 3px 0 0 var(--accent-blue)",
+      background: "var(--accent-primary-subtle)",
+      boxShadow: "inset 3px 0 0 var(--accent-primary)",
     };
     const choiceButtons: { id: string; label: string }[] = filter
       ? [

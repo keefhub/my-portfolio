@@ -747,7 +747,7 @@ test("E2E-22: the status is a polite live region and uses only the theme tokens"
     await expect(region).toHaveAttribute("aria-atomic", "true");
     const colours = async (): Promise<{ own: string; probes: string[] }> =>
       region.evaluate((el) => {
-        const probes = ["--foreground", "--foreground-soft", "--muted", "--accent-rose"].map((token) => {
+        const probes = ["--foreground", "--foreground-soft", "--muted", "--accent-secondary"].map((token) => {
           const span = document.createElement("span");
           span.style.color = "var(" + token + ")";
           document.body.appendChild(span);

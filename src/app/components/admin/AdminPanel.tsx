@@ -37,7 +37,7 @@ const buttonStyle: React.CSSProperties = {
 };
 
 const messageStyle: React.CSSProperties = {
-  color: "var(--accent-rose)",
+  color: "var(--accent-secondary-ink)",
   margin: 0,
 };
 
@@ -162,7 +162,7 @@ function OwnerShell(): React.JSX.Element {
   const dark = theme === "dark";
 
   return (
-    <section aria-label="Admin" className={styles.cmsPanelShell}>
+    <section aria-label="Admin" data-admin-root="true" className={styles.cmsPanelShell}>
       <header className={styles.topBar}>
         <h1 className={styles.title}>Admin</h1>
         <SearchBar index={searchIndex} onPick={pickResult} shortcutEnabled={!menuOpen && !guard.promptOpen} />
@@ -259,6 +259,7 @@ export default function AdminPanel(props: {
 
   return (
     <main
+      data-admin-root="true"
       style={{
         minHeight: "100vh",
         display: "flex",

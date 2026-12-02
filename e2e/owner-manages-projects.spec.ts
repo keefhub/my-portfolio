@@ -1821,7 +1821,7 @@ test("E2E-27: the Projects screen fits a phone, follows the theme tokens and wor
     await button(screen, "Save").click();
     const alert = page.getByRole("alert").filter({ hasText: TITLE_REQUIRED });
     await expect(alert).toHaveText(TITLE_REQUIRED);
-    expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--accent-rose"));
+    expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--accent-secondary-ink"));
     await fits("form with an error");
     await button(screen, "Cancel").click();
     await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();

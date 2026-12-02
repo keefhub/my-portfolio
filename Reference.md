@@ -13,7 +13,7 @@
 | **Styling**   | Tailwind CSS v4 + CSS custom properties (design tokens) |
 | **Animation** | Framer Motion 12.7                                      |
 | **Icons**     | lucide-react 0.503                                      |
-| **Fonts**     | Geist (sans), Geist Mono (via `next/font`)              |
+| **Fonts**     | Geist (sans), Geist Mono, Fraunces (headings), via `next/font` |
 | **Content**   | Blog posts saved in the panel (Supabase), rendered by unified/remark/rehype |
 | **Deploy**    | Vercel (Git integration; public pages are static kept copies, sign-in, the panel and Publish on the server) |
 | **Output**    | `trailingSlash: true`; public pages static (kept copy), no separate export folder |
@@ -44,11 +44,11 @@ The public routes are static pages kept by Vercel (the landing page reads the pu
 ```
 page.tsx            ← multi-section scroll, anchor-linked (not routed)
 ├── Header          ← sticky nav + scrollspy + mobile drawer + theme toggle
-├── Hero            ← fullscreen landing; reads the published profile
-├── AboutMe         ← bio text + photo from the published profile
-├── ExperienceTimeline ← alternating timeline with flip cards, showing the published Experience entries
-├── TechStack       ← category grid of tool icons
-├── Projects        ← project grid with flip cards, showing the published projects
+├── Hero            ← left-aligned text column and a tilted polaroid photo; reads the published profile
+├── AboutMe         ← bio text only from the published profile
+├── ExperienceTimeline ← left rail with in-place "Show details", showing the published Experience entries
+├── TechStack       ← category cards with a chip for each tool (icon and name), always visible
+├── Projects        ← cards that grow with their content, showing the published projects
 ├── Certifications  ← published certifications as link badges; hidden when there are none
 └── Footer          ← published profile's links + back-to-top FAB
 ```
@@ -57,7 +57,7 @@ page.tsx            ← multi-section scroll, anchor-linked (not routed)
 
 ```
 blog/layout.tsx     ← shared blog chrome
-├── blog/page.tsx        → BlogIndex → BlogCard[]   (server components)
+├── blog/page.tsx        → BlogIndex → BlogCard   (one featured card, then rows; server components)
 └── blog/[slug]/page.tsx → BlogArticle              (server component)
     └── PostBody (blog/PostBody.tsx, hookless; the .prose wrapper, also used by the admin preview)
         ↑ published posts read from the database through src/lib/server/publicPosts.ts
@@ -68,7 +68,7 @@ blog/layout.tsx     ← shared blog chrome
 ```
 User scrolls → IntersectionObserver (ScrollSpy) → Header activeSection state
 User clicks nav link → scrollIntoView({ behavior: "smooth" })
-User flips card → useState<Set<number>>(flippedCards) → toggle via rotateY(180deg)
+Project cards show every text and link at once; there is no per-card state
 User toggles theme → ThemeContext → localStorage + data-theme attr on <html>
 ```
 
@@ -81,7 +81,7 @@ User toggles theme → ThemeContext → localStorage + data-theme attr on <html>
 - **`trailingSlash: true`**: Each route is emitted as a directory (`blog/<slug>/`) and the host redirects the unslashed form to the slashed one. Coupled to `vercel.json` and `absoluteUrl()` in `src/lib/site.ts` — change all three together
 - **Published-posts pipeline**: posts are saved in the panel, stored in Supabase, and read by `src/lib/server/publicPosts.ts`; the Markdown is rendered on the server and kept until Publish
 - **CSS variables for theming**: Light/dark tokens in `:root` / `[data-theme="dark"]`
-- **Flip cards**: Used in both Experience and Projects for progressive disclosure
+- **Project cards**: grow with their content; nothing is hidden behind a tap or hover
 
 ---
 
@@ -101,23 +101,23 @@ RootLayout
     │   ├── Dark mode toggle button (Sun/Moon icon)
     │   └── Mobile hamburger → AnimatePresence drawer
     ├── Hero
-    │   ├── Animated background orbs (CSS blur + float animation)
-    │   ├── Greeting, Name (gradient text), Tagline
+    │   ├── Left-aligned text column, no background orbs
+    │   ├── Greeting, Name, Tagline
     │   ├── CTAs ["View My Work" → #projects, "About Me" → #about]
-    │   └── Social links [GitHub, LinkedIn, Email, Resume PDF]
+    │   ├── Social links [GitHub, LinkedIn, Email, Resume PDF]
+    │   └── Polaroid (tilted, square photo, caption with the name; right from 768 px, below the text on a phone; shown only when a photo is published)
     ├── AboutMe
-    │   ├── Bio paragraph (left)
-    │   └── Profile image with decorative rings + accent dots (right)
+    │   └── Bio paragraphs, text only, at most 65 characters wide; shown only when there is About text
     ├── ExperienceTimeline
-    │   ├── Alternating left/right cards (desktop), linear (mobile)
-    │   ├── Vertical gradient line (blue→rose→blue)
-    │   └── Each card: front (summary) / back (details) via flip
+    │   ├── Left rail at every width; each entry shows its year, duration, title, company and description
+    │   ├── Entries with detail points have a native button, "Show details" / "Hide details"
+    │   └── The button opens the detail points in place, each entry independently, closed on every load
     ├── TechStack
-    │   └── Category cards from the published tech stack (hidden when empty)
+    │   └── Category cards with a chip for each tool (icon and name), always visible; one column on a phone, two from 640 px (hidden when empty)
     ├── Projects
-    │   └── 3-column flip-card grid (responsive: 1→2→3 cols)
+    │   └── Grid of cards that grow with their content (1→2→3 cols), each with its title, short description, description lines, tags and links
     ├── Certifications
-    │   └── 3-column badge grid (glass effect, hover scale, link to credential)
+    │   └── Badge grid (2 columns on a phone, 3 from 640 px, 4 from 1024 px); each card with a link is the link and shows "View Credential" always visible; hover lift and scale only on devices that can hover
     └── Footer
         ├── Brand + copyright
         ├── Social links
@@ -281,9 +281,8 @@ Styled with inline `var(--token)` values only; the panel code imports `src/lib/a
 | Scroll past 20px              | Header gets `glass` + shadow                        | 400ms transition           |
 | Click nav link                | Scroll spy updates active pill                      | Spring animation on pill   |
 | Click theme toggle            | `localStorage.setItem("theme")` + `data-theme` attr | 180° rotate icon           |
-| Click project/experience card | Card flips (front↔back)                             | 3D rotateY(700ms)          |
-| Hover tech icon               | Icon lifts + scales up                              | 250ms transition           |
-| Hover cert badge              | Badge scales up, "View Credential" fades in         | 300ms transition           |
+| Hover project card (hover devices only) | Card lifts | 300ms transition |
+| Hover certification link (hover devices only) | Card lifts and badge scales up; "View Credential" is always visible | 300ms transition |
 | Scroll past 400px             | Back-to-top FAB appears                             | AnimatePresence Fade+Scale |
 | Resize < 768px                | Desktop nav → hamburger menu                        | 250ms slide-down drawer    |
 
@@ -320,7 +319,7 @@ posts saved in the panel (Supabase table, one record per slug)
   ↓ Publish expires the tag and renews the /blog layout
   ↓ publicPosts.ts: one cached read of the published set  (src/lib/server/publicPosts.ts)
   ↓ pure mapper: published only, tolerant, sorted, reading time  (src/lib/publicPosts.ts)
-  ↓ unified pipeline                       (src/lib/blog/markdown.ts)
+  ↓ unified pipeline; every table is wrapped in div.table-scroll, a scroll box  (src/lib/blog/markdown.ts)
   →  HTML rendered into BlogArticle, kept until the next Publish
 ```
 
@@ -362,8 +361,7 @@ posts saved in the panel (Supabase table, one record per slug)
 | `Header`             | `activeSection` | `string`            | Current section from ScrollSpy  |
 | `Header`             | `isOpen`        | `boolean`           | Mobile menu open/closed         |
 | `Header`             | `scrolled`      | `boolean`           | Scroll > 20px (glass effect)    |
-| `Projects`           | `flippedCards`  | `Set<number>`       | Which cards are flipped         |
-| `ExperienceTimeline` | `flipped`       | `boolean`           | Per-card flip state             |
+| ExperienceTimeline | open entries | per-entry boolean | Which entries show their details |
 | `Footer`             | `showFab`       | `boolean`           | Scroll > 400px (FAB visibility) |
 | `ThemeProvider`      | `theme`         | `"light" \| "dark"` | Current theme                   |
 
@@ -420,24 +418,27 @@ interface PublicCertification {  // src/lib/publicCertifications.ts
 | --------------- | -------------------------------------------------------------- | -------------------------------- |
 | **Background**  | `--background`, `--background-alt`                             | Page, sections                   |
 | **Foreground**  | `--foreground`, `--foreground-soft`, `--muted`, `--muted-soft` | Text hierarchy                   |
-| **Accent Blue** | `--accent-blue`, `--accent-blue-light`, `--accent-blue-subtle` | Primary UI, links, active states |
-| **Accent Rose** | `--accent-rose`, `--accent-rose-light`, `--accent-rose-subtle` | Secondary accent, bullets        |
+| **Accent Primary** | `--accent-primary`, `--accent-primary-light`, `--accent-primary-subtle` | Links, buttons, active states |
+| **Accent Secondary** | `--accent-secondary`, `--accent-secondary-ink`, `--accent-secondary-light`, `--accent-secondary-subtle` | Second accent; gold text uses `-ink` |
+| **On accent / wash** | `--on-accent-primary`, `--wash-blush` | Label on a primary fill; blush wash (text on it uses `--foreground`) |
 | **Surfaces**    | `--surface`, `--surface-alt`, `--surface-elevated`             | Cards, glass elements            |
 | **Borders**     | `--border`, `--border-strong`                                  | Dividers, card borders           |
-| **Shadows**     | `--shadow-sm/md/lg`, `--shadow-glow-blue/rose`                 | Elevation, hover glows           |
+| **Shadows**     | `--shadow-sm/md/lg`, `--shadow-glow-primary/secondary`                 | Elevation, hover glows           |
+| **Polaroid** | `--polaroid-paper`, `--polaroid-ink`, `--shadow-polaroid` | Hero photo frame: paper (stays a light off-white in dark mode), caption ink and shadow |
 | **Radii**       | `--radius-sm/md/lg/xl/2xl`                                     | Card and button rounding         |
+
+### Admin scope
+
+The admin panel's tokens are re-declared with their pre-redesign values under `html:has([data-admin-root])` (and `html[data-theme="dark"]:has([data-admin-root])`), so the panel keeps its look.
 
 ### Utility Classes (in `globals.css`)
 
 | Class                                                                    | Purpose                                  |
 | ------------------------------------------------------------------------ | ---------------------------------------- |
 | `.glass`                                                                 | Backdrop blur + translucent surface      |
-| `.card-flip` / `.card-flip-container`                                    | 3D flip card wrapper                     |
-| `.card-front` / `.card-back`                                             | Flip card faces                          |
-| `.preserve-3d`, `.perspective-1000`, `.backface-hidden`, `.rotate-y-180` | 3D transform helpers                     |
-| `.gradient-text`                                                         | Animated blue→rose gradient on text      |
 | `.animate-fade-in-up`, `.animate-fade-in`, `.animate-float`              | Pre-defined keyframe classes             |
 | `.stagger-children > *`                                                  | Staggered child animation (up to 8)      |
+| `.polaroid` | The tilted paper frame around the hero photo (fixed −3°, paper, ink and shadow from the polaroid tokens) |
 | `.section-divider`                                                       | Gradient line separator between sections |
 | `.skip-link`                                                             | Accessibility skip-to-content            |
 | `.animate-gradient-shift`                                                | Animated background gradient             |
@@ -452,9 +453,9 @@ interface PublicCertification {  // src/lib/publicCertifications.ts
 
 - Skip-to-content link (`page.tsx`)
 - `aria-label` on all interactive elements
-- `aria-expanded` on flip cards and mobile menu
+- `aria-expanded` on the Experience timeline's native `Show details` button and the mobile menu
 - `aria-controls="mobile-menu"` on hamburger
-- Keyboard navigation on cards (`Enter`/`Space` to flip)
+- Keyboard navigation: Enter/Space come from the Experience timeline's native `Show details` button; the project links are plain links in the tab order
 - `Esc` closes mobile menu
 - `prefers-reduced-motion` media query disables all animations
 - `*:focus-visible` global focus ring

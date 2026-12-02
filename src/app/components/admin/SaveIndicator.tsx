@@ -16,7 +16,7 @@ const base: React.CSSProperties = {
 
 const byState: Record<SaveState, React.CSSProperties> = {
   saved: { color: "var(--foreground-soft)", border: "1px solid var(--border-strong)" },
-  unsaved: { color: "var(--foreground)", fontWeight: 600, border: "1px solid var(--accent-rose)" },
+  unsaved: { color: "var(--foreground)", fontWeight: 600, border: "1px solid var(--accent-secondary)" },
 };
 
 export function SaveIndicator(props: { state: SaveState }): React.JSX.Element {

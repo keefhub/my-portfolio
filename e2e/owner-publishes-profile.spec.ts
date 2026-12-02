@@ -360,7 +360,7 @@ test("E2E-12: the photo, paragraph order and contact row follow what was saved",
   const page = await context.newPage();
   try {
     await page.goto("/");
-    await expect(page.locator('section#about img[alt="Portrait of Keith Lim"]')).toHaveAttribute("src", /\/images\/keith\.jpg/);
+    await expect(page.locator('section#hero img[alt="Portrait of Keith Lim"]')).toHaveAttribute("src", /\/images\/keith\.jpg/);
     expect(await page.locator("section#about p").allTextContents()).toEqual(["Zeta first.", "Alpha second.", "Mid third."]);
     const hero = page.locator("section#hero");
     const labels = await hero.locator("a[aria-label]").evaluateAll((links) => links.map((a) => a.getAttribute("aria-label")));

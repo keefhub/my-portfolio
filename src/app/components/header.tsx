@@ -70,7 +70,7 @@ export default function Header({
           }
         }
       },
-      { rootMargin: "-45% 0px -55% 0px", threshold: 0.1 },
+      { rootMargin: "-45% 0px -54% 0px", threshold: 0 },
     );
 
     sections.forEach((id) => {
@@ -104,8 +104,8 @@ export default function Header({
   const closeMenu = useCallback(() => setIsOpen(false), []);
 
   const linkBase =
-    "relative px-1 py-2 text-sm font-medium transition-colors duration-300";
-  const linkActive = "text-[var(--accent-blue)]";
+    "relative inline-flex min-h-11 min-w-11 items-center justify-center px-2 py-2 text-sm font-medium transition-colors duration-300";
+  const linkActive = "text-[var(--accent-primary)]";
   const linkInactive = "text-[var(--muted)] hover:text-[var(--foreground)]";
 
   const NavLink = ({
@@ -118,12 +118,12 @@ export default function Header({
     const isActive = isHome && activeSection === id;
     const label = id.charAt(0).toUpperCase() + id.slice(1);
     const className = `${linkBase} ${isActive ? linkActive : linkInactive} ${
-      mobile ? "block w-full px-4 py-3 text-base" : ""
+      mobile ? "min-h-12 w-full justify-start px-4 py-3 text-base" : ""
     }`;
     const pill = isActive && !mobile && (
       <motion.span
         layoutId="active-pill"
-        className="absolute -bottom-1 left-1/2 -translate-x-1/2 h-0.5 w-5 rounded-full bg-[var(--accent-blue)]"
+        className="absolute -bottom-1 left-1/2 -translate-x-1/2 h-0.5 w-5 rounded-full bg-[var(--accent-primary)]"
         transition={{ type: "spring", stiffness: 400, damping: 30 }}
       />
     );
@@ -157,7 +157,7 @@ export default function Header({
         role="banner"
       >
         <nav
-          className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between"
+          className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex items-center justify-between"
           role="navigation"
           aria-label="Main navigation"
         >
@@ -165,26 +165,26 @@ export default function Header({
           {isHome ? (
             <a
               href="#"
-              className="flex items-center gap-2 text-lg font-bold text-[var(--foreground)] hover:opacity-80 transition-opacity shrink-0"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 text-lg font-bold text-[var(--foreground)] hover:opacity-80 transition-opacity shrink-0"
               aria-label="thegoldenpothos — Back to top"
             >
               <span className="text-xl">🌿</span>
-              <span className="hidden sm:inline gradient-text">
+              <span className="hidden sm:inline font-heading text-[var(--foreground)]">
                 thegoldenpothos
               </span>
-              <span className="sm:hidden gradient-text">tgp</span>
+              <span className="sm:hidden font-heading text-[var(--foreground)]">tgp</span>
             </a>
           ) : (
             <Link
               href="/"
-              className="flex items-center gap-2 text-lg font-bold text-[var(--foreground)] hover:opacity-80 transition-opacity shrink-0"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 text-lg font-bold text-[var(--foreground)] hover:opacity-80 transition-opacity shrink-0"
               aria-label="thegoldenpothos — Back to home"
             >
               <span className="text-xl">🌿</span>
-              <span className="hidden sm:inline gradient-text">
+              <span className="hidden sm:inline font-heading text-[var(--foreground)]">
                 thegoldenpothos
               </span>
-              <span className="sm:hidden gradient-text">tgp</span>
+              <span className="sm:hidden font-heading text-[var(--foreground)]">tgp</span>
             </Link>
           )}
 
@@ -201,7 +201,7 @@ export default function Header({
             <div className="w-px h-5 bg-[var(--border)] mx-3" />
             <button
               onClick={toggleTheme}
-              className="p-2 rounded-full hover:bg-[var(--accent-blue-subtle)] transition-colors"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center p-2 rounded-full hover:bg-[var(--accent-primary-subtle)] transition-colors"
               aria-label={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
             >
               <motion.div
@@ -218,7 +218,7 @@ export default function Header({
           <div className="md:hidden flex items-center gap-1">
             <button
               onClick={toggleTheme}
-              className="p-2 rounded-full hover:bg-[var(--accent-blue-subtle)] transition-colors"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center p-2 rounded-full hover:bg-[var(--accent-primary-subtle)] transition-colors"
               aria-label={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
             >
               {theme === "light" ? <Moon size={18} /> : <Sun size={18} />}
@@ -226,7 +226,7 @@ export default function Header({
             <button
               ref={buttonRef}
               onClick={() => setIsOpen(!isOpen)}
-              className="p-2 rounded-lg hover:bg-[var(--accent-blue-subtle)] transition-colors"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center p-2 rounded-lg hover:bg-[var(--accent-primary-subtle)] transition-colors"
               aria-label={
                 isOpen ? "Close navigation menu" : "Open navigation menu"
               }
@@ -248,7 +248,7 @@ export default function Header({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.25 }}
-              className="fixed inset-0 z-40 bg-black/30 backdrop-blur-sm md:hidden"
+              className="fixed inset-0 z-40 bg-[var(--foreground)]/30 backdrop-blur-sm md:hidden"
               onClick={closeMenu}
               aria-hidden="true"
             />
@@ -257,18 +257,18 @@ export default function Header({
               ref={menuRef}
               role="menu"
               aria-label="Mobile navigation"
-              initial={{ opacity: 0, y: -16, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -16, scale: 0.98 }}
+              initial={{ opacity: 0, y: -16 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -16 }}
               transition={{ duration: 0.25, ease: "easeOut" }}
-              className="fixed top-16 inset-x-4 z-50 md:hidden glass rounded-2xl shadow-lg p-4"
+              className="fixed top-[3.75rem] inset-x-0 z-50 md:hidden glass rounded-b-2xl shadow-lg p-2"
             >
               <div className="flex flex-col gap-1">
                 {isHome &&
                   sections.map((id) => <NavLink key={id} id={id} mobile />)}
                 <Link
                   href="/blog"
-                  className={`${linkBase} block w-full px-4 py-3 text-base text-[var(--muted)] hover:text-[var(--foreground)]`}
+                  className={`${linkBase} min-h-12 w-full justify-start px-4 py-3 text-base text-[var(--muted)] hover:text-[var(--foreground)]`}
                   onClick={closeMenu}
                 >
                   Blog

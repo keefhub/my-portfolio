@@ -23,6 +23,11 @@ on:
   pull_request:
     branches: [develop, master]
 
+defaults:
+  run:
+    # "bash" (not the default) turns on pipefail, so a failure on the left of a pipe fails the step.
+    shell: bash
+
 env:
   # Pinned. Bump on purpose, and re-run a dry run, because the CLI's flags change between majors.
   SUPABASE_CLI_VERSION: "3.5.0"
@@ -74,15 +79,17 @@ jobs:
 
       # Each file runs in its own transaction, so a failing file leaves nothing half applied.
       - name: Apply every migration to an empty Postgres
-        run: npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --yes --remote "postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable"
+        run: npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --yes --agent no --remote "postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable"
 
       # A migration must be safe to run again against a database that already has its objects, because
       # the production database held these tables before this workflow existed.
+      # The CLI changes its output format when it detects an AI agent (--agent auto), so the format is
+      # pinned: JSON on stdout (read here), the human text on stderr (shown in the log).
       - name: Apply them again (must change nothing)
         run: |
-          out="$(npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --dry-run --remote "postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable" 2>&1)"
+          out="$(npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --dry-run --agent no --output-format json --remote "postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable")" || { echo "$out"; exit 1; }
           echo "$out"
-          if ! grep -q '"upToDate":true' <<<"$out"; then
+          if ! jq -e '.upToDate == true' <<<"$out" >/dev/null; then
             echo "::error::Migrations were still pending after they were applied."
             exit 1
           fi
@@ -126,6 +133,6 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           # Pending list first, so the run shows what is about to change.
-          npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --dry-run --remote "$SUPABASE_DB_URL" 2>&1 | grep -v '^{' | tee -a "$GITHUB_STEP_SUMMARY"
+          npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --dry-run --agent no --remote "$SUPABASE_DB_URL" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
-          npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --yes --remote "$SUPABASE_DB_URL"
+          npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --yes --agent no --remote "$SUPABASE_DB_URL"

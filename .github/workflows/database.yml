@@ -1,0 +1,138 @@
+name: Database migrations
+
+# The SQL in supabase/migrations/ is applied to Supabase by this workflow, never by hand.
+#
+#   develop -> the SIT database          (GitHub environment "sit")
+#   master  -> the production database   (GitHub environment "production")
+#
+# Pull request into develop or master: only "Validate migrations" runs. It applies every migration
+# to a throwaway Postgres and holds no secret, so a pull request from a fork can run it.
+#
+# Push to develop or master: validate, then deploy. Deploy runs on EVERY push, not only on a push
+# that touches the folder. The Supabase CLI skips migrations a database already has, so a push with
+# nothing new is a no-op, and a deploy that failed earlier is retried by the next push instead of
+# being forgotten.
+#
+# The one secret is SUPABASE_DB_URL, stored per GitHub environment (never in the repo). It is the
+# Supabase "Session pooler" connection string (host ...pooler.supabase.com, port 5432, user
+# postgres.<project-ref>). A GitHub runner has no IPv6, so the direct db.<ref>.supabase.co address does
+# not work. pipeline.yml stays free of secrets and environments; the database ones live only here.
+on:
+  push:
+    branches: [develop, master]
+  pull_request:
+    branches: [develop, master]
+
+defaults:
+  run:
+    # "bash" (not the default) turns on pipefail, so a failure on the left of a pipe fails the step.
+    shell: bash
+
+env:
+  # Pinned. Bump on purpose, and re-run a dry run, because the CLI's flags change between majors.
+  SUPABASE_CLI_VERSION: "3.5.0"
+
+jobs:
+  validate:
+    name: Validate migrations
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The CLI skips a file whose name does not match <14-digit timestamp>_<name>.sql, logs a line,
+      # and still exits 0. That file would never reach any environment, so refuse it here.
+      - name: Check migration file names
+        run: |
+          shopt -s nullglob
+          files=(supabase/migrations/*)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::supabase/migrations/ is empty."
+            exit 1
+          fi
+          bad=0
+          for f in "${files[@]}"; do
+            name="${f##*/}"
+            if ! [[ "$name" =~ ^[0-9]{14}_[a-z0-9_]+\.sql$ ]]; then
+              echo "::error file=$f::'$name' must be named <YYYYMMDDHHMMSS>_<snake_case_name>.sql, or the Supabase CLI skips it without failing."
+              bad=1
+            fi
+          done
+          exit $bad
+
+      # Each file runs in its own transaction, so a failing file leaves nothing half applied.
+      - name: Apply every migration to an empty Postgres
+        run: npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --yes --agent no --remote "postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable"
+
+      # A migration must be safe to run again against a database that already has its objects, because
+      # the production database held these tables before this workflow existed.
+      # The CLI changes its output format when it detects an AI agent (--agent auto), so the format is
+      # pinned: JSON on stdout (read here), the human text on stderr (shown in the log).
+      - name: Apply them again (must change nothing)
+        run: |
+          out="$(npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --dry-run --agent no --output-format json --remote "postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable")" || { echo "$out"; exit 1; }
+          echo "$out"
+          if ! jq -e '.upToDate == true' <<<"$out" >/dev/null; then
+            echo "::error::Migrations were still pending after they were applied."
+            exit 1
+          fi
+
+  deploy:
+    name: Deploy to ${{ github.ref_name == 'master' && 'production' || 'sit' }}
+    needs: validate
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    # develop -> sit, master -> production. A required-reviewer rule on "production" is set in
+    # GitHub (Settings > Environments), not here.
+    environment: ${{ github.ref_name == 'master' && 'production' || 'sit' }}
+    permissions:
+      contents: read
+    # One deploy per branch at a time, and never cancelled halfway through a migration.
+    concurrency:
+      group: database-${{ github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check the database setting exists
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::SUPABASE_DB_URL is not set on the '${{ github.ref_name == 'master' && 'production' || 'sit' }}' GitHub environment, so nothing was deployed."
+            exit 1
+          fi
+
+      - name: Apply pending migrations
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          {
+            echo "### Database: ${{ github.ref_name == 'master' && 'production' || 'sit' }} (\`${GITHUB_SHA::7}\`)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # Pending list first, so the run shows what is about to change.
+          npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --dry-run --agent no --remote "$SUPABASE_DB_URL" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --yes --agent no --remote "$SUPABASE_DB_URL"

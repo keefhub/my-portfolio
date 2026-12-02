@@ -49,3 +49,6 @@ docs/features/*/PROGRESS.md
 
 # pipeline run logs (step packets, gate output, failure digests)
 .run-logs/
+
+# Supabase CLI local state (written next to the migrations when the CLI runs)
+supabase/.temp/

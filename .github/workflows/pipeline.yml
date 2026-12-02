@@ -8,6 +8,7 @@ name: CI/CD Pipeline
 # Vercel's Git integration publishes the site: master is production (thegoldenpothos.xyz) and
 # develop is served at sit.thegoldenpothos.xyz (vercel.json holds the build settings).
 # This workflow holds no secret, no GitHub environment and no hosting token.
+# (The database migrations are deployed by database.yml, which does hold a per-environment secret.)
 # A workflow cannot stop a direct push to master; the branch ruleset on GitHub does that.
 on:
   push:

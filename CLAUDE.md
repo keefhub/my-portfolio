@@ -159,6 +159,19 @@ temporary directory and the key is unset (`playwright.config.ts`). The Google
 sign-in app lists three return addresses: `https://thegoldenpothos.xyz/api/auth/callback/google`,
 `https://sit.thegoldenpothos.xyz/api/auth/callback/google` and `http://localhost:3000/api/auth/callback/google`.
 
+**Database migrations.** Schema SQL lives in [supabase/migrations/](supabase/migrations/) and reaches Supabase only through
+[.github/workflows/database.yml](.github/workflows/database.yml), never by hand: a merge into `develop` applies it to the SIT database
+(GitHub environment `sit`) and a merge into `master` applies it to production (environment `production`). The workflow runs on every
+push, so a deploy that failed is retried by the next one. Rules:
+- A schema change is a **new** file named `<YYYYMMDDHHMMSS>_<snake_case>.sql` (the Supabase CLI skips any other name without failing; the
+  workflow rejects it). Never edit a migration once it is merged, because environments that already ran it will not run it again.
+- Keep every statement safe to run twice (`if not exists`), because the app still creates its tables on first use
+  (`src/lib/server/*Sql.ts`). A change to a table's shape goes in both places until that runtime step is retired.
+- The one secret, `SUPABASE_DB_URL` (Supabase's Session pooler string, port 5432), is set per GitHub environment by the owner, never in the
+  repo and never read by the site. `pipeline.yml` stays free of secrets and environments.
+- To try a migration before merging: `npx supabase@3.5.0 db push --remote "<url of a scratch Postgres>"`; the workflow's Validate job
+  does the same on a throwaway Postgres for every pull request.
+
 **Metadata** is centralized in [src/app/layout.tsx](src/app/layout.tsx) with a
 `%s | thegoldenpothos` title template. Blog posts add their own via
 `generateMetadata`.

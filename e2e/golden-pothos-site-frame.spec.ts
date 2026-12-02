@@ -466,18 +466,17 @@ async function checkAdmin(browser: Browser, base: string, scheme: Scheme): Promi
 
       await expect(main, label + " main").toHaveCSS("background-color", expected.main);
       await expect(section, label + " section").toHaveCSS("background-color", expected.section);
-      await expect(section, label + " border").toHaveCSS("border-top-color", expected.border);
-      await expect(section, label + " shadow").toHaveCSS("box-shadow", expected.shadow);
+      // The signed-out view is still the bordered card; the owner view is the CMS shell
+      // (cms-panel-shell, merged from develop), which has no card border or shadow.
+      if (state === "A") {
+        await expect(section, label + " border").toHaveCSS("border-top-color", expected.border);
+        await expect(section, label + " shadow").toHaveCSS("box-shadow", expected.shadow);
+      }
       await expect(h1, label + " h1").toHaveCSS("color", expected.h1);
       const family = await css(h1, "font-family");
       expect(family, label + " h1 font-family").toBe(ADMIN_FAMILY);
-      reads.push(
-        await css(main, "background-color"),
-        await css(section, "background-color"),
-        await css(section, "border-top-color"),
-        await css(section, "box-shadow"),
-        await css(h1, "color"),
-      );
+      reads.push(await css(main, "background-color"), await css(section, "background-color"), await css(h1, "color"));
+      if (state === "A") reads.push(await css(section, "border-top-color"), await css(section, "box-shadow"));
       if (state === "A") {
         const alert = page.getByText("Sign-in was not completed.");
         await expect(alert, label + " alert").toHaveCSS("color", expected.alert);
@@ -708,7 +707,10 @@ test("E2E-25: the About link turns the accent colour once About is in view", asy
     try {
       await page.goto("/");
       await expect(page.locator("html")).toHaveAttribute("data-theme", scheme);
-      await page.locator("section#about").scrollIntoViewIfNeeded();
+      // Bring About to the top of the view, as following the "About" link does. Since the
+      // hero is content-height (hero-polaroid-and-about), About can already be partly visible
+      // at load, and scrollIntoViewIfNeeded would leave it at the bottom, below the spy band.
+      await page.locator("section#about").evaluate((el) => el.scrollIntoView({ block: "start" }));
       const link = page.locator('nav[aria-label="Main navigation"]').getByRole("link", { name: "About" });
       await expect(link, scheme + " About link").toHaveCSS("color", expected[scheme], { timeout: 15000 });
     } finally {

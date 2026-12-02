@@ -162,7 +162,7 @@ function OwnerShell(): React.JSX.Element {
   const dark = theme === "dark";
 
   return (
-    <section aria-label="Admin" className={styles.cmsPanelShell}>
+    <section aria-label="Admin" data-admin-root="true" className={styles.cmsPanelShell}>
       <header className={styles.topBar}>
         <h1 className={styles.title}>Admin</h1>
         <SearchBar index={searchIndex} onPick={pickResult} shortcutEnabled={!menuOpen && !guard.promptOpen} />

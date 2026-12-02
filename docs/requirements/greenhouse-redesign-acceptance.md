@@ -62,3 +62,7 @@ None.
 ## Open findings
 
 None.
+
+## Changes after merging develop (2026-12-02)
+
+- E2E-ACC-22: the signed-in (owner) view no longer asserts the old card's border and shadow. Develop's `cms-panel-shell` replaced the owner card with a full-screen shell, so "the panel as it is today" no longer has them. The owner view still asserts the page and section backgrounds, the heading colour and font, the `--accent-primary` value and that no public-palette colour appears. The signed-out view keeps every check.

@@ -1289,8 +1289,12 @@ for (const scheme of ["light", "dark"] as const) {
         const css = (locator: Locator, property: string) => locator.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property);
         await expect(main, label + " main").toHaveCSS("background-color", expected.main);
         await expect(section, label + " section").toHaveCSS("background-color", expected.section);
-        await expect(section, label + " border").toHaveCSS("border-top-color", expected.border);
-        await expect(section, label + " shadow").toHaveCSS("box-shadow", expected.shadow);
+        // The signed-out view is still the bordered card; the owner view is the CMS shell
+        // (cms-panel-shell, merged from develop), which has no card border or shadow.
+        if (state === "signed-out") {
+          await expect(section, label + " border").toHaveCSS("border-top-color", expected.border);
+          await expect(section, label + " shadow").toHaveCSS("box-shadow", expected.shadow);
+        }
         await expect(h1, label + " h1").toHaveCSS("color", expected.h1);
         expect(await css(h1, "font-family"), label + " font").toBe(ADMIN_FAMILY);
         const reads = [await css(main, "background-color"), await css(section, "background-color"), await css(h1, "color")];

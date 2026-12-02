@@ -149,7 +149,7 @@ async function openCertifications(page: Page): Promise<void> {
 }
 
 const panelItem = (page: Page, text: string) =>
-  page.getByRole("list", { name: "Certifications list" }).getByRole("listitem").filter({ hasText: text });
+  page.getByRole("table", { name: "Certifications list" }).locator("tbody > tr").filter({ hasText: text });
 
 const nameHtml = (name: string): string => ">" + name + "</p>";
 
@@ -378,7 +378,7 @@ test("E2E-05: deleting every certification and publishing removes the section an
     await openCertifications(page);
     for (const name of ["Professional Scrum Developer", "Certified Blockchain Developer"]) {
       await panelItem(page, name).getByRole("button", { name: "Delete" }).click();
-      await page.getByRole("group", { name: "Confirm delete" }).getByRole("button", { name: "Confirm" }).click();
+      await page.getByRole("group", { name: "Confirm delete" }).getByRole("button", { name: "Confirm delete", exact: true }).click();
       await expect(page.getByRole("status").filter({ hasText: "Entry deleted" })).toBeVisible();
     }
     for (let i = 0; i < 2; i++) {

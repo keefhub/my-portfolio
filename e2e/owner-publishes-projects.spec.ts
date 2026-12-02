@@ -152,7 +152,7 @@ async function openProjects(page: Page): Promise<void> {
 }
 
 const panelItem = (page: Page, text: string) =>
-  page.getByRole("list", { name: "Projects list" }).getByRole("listitem").filter({ hasText: text });
+  page.getByRole("table", { name: "Projects list" }).locator("tbody > tr").filter({ hasText: text });
 const CARDS = 'section#projects ul[aria-label="Project cards"] > li';
 const frontTitles = async (page: Page): Promise<string[]> =>
   (await page.locator(CARDS + " h3").allInnerTexts()).map((t) => t.trim());
@@ -373,7 +373,7 @@ test("E2E-04: deleting every project and publishing removes the section and the 
     await openProjects(page);
     for (const label of ["Alpha", "Beta"]) {
       await panelItem(page, label).getByRole("button", { name: "Delete" }).click();
-      await page.getByRole("group", { name: "Confirm delete" }).getByRole("button", { name: "Confirm" }).click();
+      await page.getByRole("group", { name: "Confirm delete" }).getByRole("button", { name: "Confirm delete", exact: true }).click();
       await expect(page.getByRole("status").filter({ hasText: "Entry deleted" })).toBeVisible();
     }
     for (let i = 0; i < 2; i++) {

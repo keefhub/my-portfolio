@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BLOG_MESSAGES,
   blogPostLabel,
-  blogPostLines,
+  blogPostDateText,
+  blogPostSlugText,
   blogPostFromData,
   blogPostToData,
   checkBlogPost,
-  emptyBlogPost,
+  newBlogPost,
   sortBlogPosts,
   type BlogPostContent,
   type BlogStatus,
@@ -22,7 +23,10 @@ import {
 } from "@/lib/admin/listClient";
 import { listImages } from "@/lib/admin/imagesClient";
 import PostPreview from "./PostPreview";
-import ListEditor, { type ListFieldsProps } from "./ListEditor";
+import DatePicker from "./DatePicker";
+import PostBodyField, { type BodyMemory } from "./PostBodyField";
+import type { ListScreenHooks } from "@/lib/admin/search";
+import ListEditor, { StatusBadge, type ListFieldsProps } from "./ListEditor";
 import {
   FieldError,
   buttonStyle,
@@ -36,21 +40,6 @@ import {
 } from "./formParts";
 
 type ImagesState = { images: UploadedImage[]; failed: boolean };
-
-function rowDetails(content: BlogPostContent): React.ReactNode {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-      {blogPostLines(content).map((line) => (
-        <p
-          key={line}
-          style={{ margin: 0, color: "var(--muted)", overflowWrap: "anywhere" }}
-        >
-          {line}
-        </p>
-      ))}
-    </div>
-  );
-}
 
 function newPosition(): number {
   return 0;
@@ -68,7 +57,7 @@ function saveFailure(error: unknown): string | null {
   return null;
 }
 
-export default function BlogPostsEditor(): React.JSX.Element {
+export default function BlogPostsEditor(props: ListScreenHooks): React.JSX.Element {
   const [loaded, setLoaded] = useState<ImagesState>({ images: [], failed: false });
 
   useEffect(() => {
@@ -89,13 +78,18 @@ export default function BlogPostsEditor(): React.JSX.Element {
     };
   }, []);
 
+  const bodyMemory = useRef<BodyMemory>({ view: null, failedBody: null, previewing: false });
   const [previewing, setPreviewing] = useState<boolean>(false);
   const { images, failed } = loaded;
 
   function renderFields(fields: ListFieldsProps<BlogPostContent>): React.ReactNode {
     const { value, onChange, errors, disabled, mode } = fields;
     if (previewing) {
-      return <PostPreview body={value.body} onBack={() => setPreviewing(false)} />;
+      return <PostPreview body={value.body} onBack={() => {
+            bodyMemory.current.previewing = false;
+            setPreviewing(false);
+          }}
+        />;
     }
     const selection = photoSelection(value.coverImage, images);
     return (
@@ -125,20 +119,15 @@ export default function BlogPostsEditor(): React.JSX.Element {
           />
           <FieldError id="blog-excerpt-error" text={errors.excerpt} />
         </div>
-        <div style={labelStyle}>
-          <label htmlFor="blog-date">Date</label>
-          <input
-            id="blog-date"
-            type="text"
-            placeholder="YYYY-MM-DD"
-            style={inputStyle}
-            value={value.date}
-            disabled={disabled}
-            onChange={(e) => onChange({ ...value, date: e.target.value })}
-            {...fieldProps("blog-date-error", errors.date)}
-          />
-          <FieldError id="blog-date-error" text={errors.date} />
-        </div>
+        <DatePicker
+          id="blog-date"
+          label="Date"
+          value={value.date}
+          onChange={(date) => onChange({ ...value, date })}
+          disabled={disabled}
+          error={errors.date}
+          errorId="blog-date-error"
+        />
         <div style={labelStyle}>
           <label htmlFor="blog-slug">Slug</label>
           <input
@@ -217,23 +206,21 @@ export default function BlogPostsEditor(): React.JSX.Element {
             onChange={(e) => onChange({ ...value, coverAlt: e.target.value })}
           />
         </div>
-        <div style={labelStyle}>
-          <label htmlFor="blog-body">Body</label>
-          <textarea
-            id="blog-body"
-            style={{ ...textareaStyle, minHeight: 240, resize: "vertical" }}
-            value={value.body}
-            disabled={disabled}
-            onChange={(e) => onChange({ ...value, body: e.target.value })}
-            {...fieldProps("blog-body-error", errors.body)}
-          />
-          <FieldError id="blog-body-error" text={errors.body} />
-        </div>
+        <PostBodyField
+          value={value.body}
+          onChange={(body) => onChange({ ...value, body })}
+          disabled={disabled}
+          error={errors.body}
+          memory={bodyMemory.current}
+        />
         <button
           type="button"
           style={{ ...buttonStyle, alignSelf: "flex-start" }}
           disabled={disabled}
-          onClick={() => setPreviewing(true)}
+          onClick={() => {
+            bodyMemory.current.previewing = true;
+            setPreviewing(true);
+          }}
         >
           Preview
         </button>
@@ -273,17 +260,65 @@ export default function BlogPostsEditor(): React.JSX.Element {
 
   return (
     <ListEditor<BlogPostContent>
+      openEntryId={props.openEntryId}
+      search={
+        props.onSearchItems
+          ? { section: "blog-posts", title: blogPostLabel, status: (content) => content.status, report: props.onSearchItems }
+          : undefined
+      }
       heading="Blog posts"
       store={store}
       label={blogPostLabel}
-      emptyContent={emptyBlogPost}
+      emptyContent={() => newBlogPost()}
       check={checkBlogPost}
       renderFields={renderFields}
       emptyText={BLOG_MESSAGES.emptyList}
       listLabel={BLOG_MESSAGES.listLabel}
       addLabel={BLOG_MESSAGES.addLabel}
       newPosition={newPosition}
-      rowDetails={rowDetails}
+      columns={[
+        {
+          key: "title",
+          header: "Title",
+          render: (content) => (
+            <>
+              <span>{blogPostLabel(content)}</span>
+              <p style={{ margin: 0, color: "var(--muted)", overflowWrap: "anywhere" }}>
+                {blogPostSlugText(content)}
+              </p>
+            </>
+          ),
+        },
+        { key: "date", header: "Date", render: (content) => blogPostDateText(content) },
+        {
+          key: "status",
+          header: "Status",
+          render: (content) => (
+            <StatusBadge
+              tone={content.status === "Published" ? "published" : "draft"}
+              text={content.status}
+            />
+          ),
+        },
+      ]}
+      filter={{
+        label: BLOG_MESSAGES.filterLabel,
+        showAllLabel: BLOG_MESSAGES.showAll,
+        choices: [
+          {
+            id: "published",
+            label: "Published",
+            matches: (content) => content.status === "Published",
+            noMatchText: BLOG_MESSAGES.noPublished,
+          },
+          {
+            id: "draft",
+            label: "Draft",
+            matches: (content) => content.status === "Draft",
+            noMatchText: BLOG_MESSAGES.noDraft,
+          },
+        ],
+      }}
       movable={false}
       order={sortBlogPosts}
       saveFailure={saveFailure}

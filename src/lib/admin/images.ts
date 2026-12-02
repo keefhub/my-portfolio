@@ -12,6 +12,7 @@ export const IMAGE_MESSAGES = {
   wrongType: "Only PNG, JPEG, WebP or SVG images can be uploaded",
   empty: "That file is empty",
   noFile: "Choose an image first.",
+  oneAtATime: "Drop one image at a time",
   uploadFailed: "The image could not be uploaded.",
   loadFailed: "The images could not be loaded.",
   deleteFailed: "That image could not be deleted.",
@@ -87,4 +88,38 @@ export function checkImageInput(input: unknown): ImageInputCheck {
   if (!ALLOWED_IMAGE_TYPES.includes(type)) return { ok: false, reason: "wrong-type" };
   if (size > MAX_IMAGE_BYTES) return { ok: false, reason: "too-big" };
   return { ok: true, value: { name: trimmedName, type, size } };
+}
+
+export const IMAGE_DASH = "\u2014";
+
+export function formatDimensions(width: number, height: number): string {
+  const valid = (n: number) => typeof n === "number" && Number.isFinite(n) && n > 0;
+  if (!valid(width) || !valid(height)) return IMAGE_DASH;
+  return `${Math.round(width)} \u00d7 ${Math.round(height)}`;
+}
+
+const SVG_TAG = /<svg\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/;
+const SVG_ATTRIBUTE = /([^\s"'=\/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+const SVG_NUMBER = /^\s*(\d+(?:\.\d+)?)(?:px)?\s*$/;
+
+export function svgDimensions(markup: string): { width: number; height: number } | null {
+  const tag = SVG_TAG.exec(String(markup));
+  if (!tag) return null;
+  const found: Record<string, string> = {};
+  for (const match of tag[1].matchAll(SVG_ATTRIBUTE)) {
+    const name = match[1];
+    if ((name === "width" || name === "height") && !(name in found)) {
+      found[name] = match[2] ?? match[3] ?? "";
+    }
+  }
+  const read = (value: string | undefined): number | null => {
+    if (value === undefined) return null;
+    const parsed = SVG_NUMBER.exec(value);
+    if (!parsed) return null;
+    const n = Number(parsed[1]);
+    return n > 0 ? n : null;
+  };
+  const width = read(found.width);
+  const height = read(found.height);
+  return width === null || height === null ? null : { width, height };
 }

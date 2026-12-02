@@ -320,7 +320,7 @@ const BODY_REQUIRED = "Enter the post body";
 const IMAGES_FAILED = "The uploaded images could not be loaded.";
 const SLUG_FIXED = "The slug cannot be changed after the first save.";
 const ASK_MOVING = 'Delete "Notes on moving to Vercel"? This cannot be undone.';
-const SECTION_NAMES = ["Profile", "Experience", "Projects", "Certifications", "Tech stack", "Blog posts", "Images"];
+const SECTION_NAMES = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images"];
 
 async function ownerPage(
   browser: Browser,
@@ -380,9 +380,9 @@ type Scope = Pick<Page, "getByRole">;
 
 const menu = (page: Page) => page.getByRole("navigation", { name: "Admin sections" });
 const screenOf = (page: Page) => page.locator('section[aria-label="Blog posts editor"]');
-const listOf = (page: Page) => page.getByRole("list", { name: "Blog posts list" });
-const itemsOf = (page: Page) => listOf(page).getByRole("listitem");
-const labelsOf = (page: Page) => listOf(page).locator("li > span:first-child");
+const listOf = (page: Page) => page.getByRole("table", { name: "Blog posts list" });
+const itemsOf = (page: Page) => listOf(page).locator("tbody > tr");
+const labelsOf = (page: Page) => listOf(page).locator("th > span:first-child");
 const button = (scope: Scope, name: string) => scope.getByRole("button", { name, exact: true });
 const statusWith = (page: Page, text: string) => screenOf(page).getByRole("status").filter({ hasText: text });
 const alertWith = (page: Page, text: string) => page.getByRole("alert").filter({ hasText: text });
@@ -391,10 +391,22 @@ const coverGroup = (page: Page) => page.getByRole("group", { name: "Cover image"
 const editHeading = (page: Page): Locator => page.getByRole("heading", { name: "Edit entry", level: 3 });
 const addHeading = (page: Page): Locator => page.getByRole("heading", { name: "Add entry", level: 3 });
 const field = (page: Page, name: string): Locator => page.getByRole("textbox", { name, exact: true });
+
+// Shows the Markdown view of the post form and waits for the textbox "Body".
+async function showMarkdownBody(page: Page): Promise<void> {
+  const surface = page.getByRole("textbox", { name: "Post text", exact: true });
+  const bodyBox = page.getByRole("textbox", { name: "Body", exact: true });
+  await expect(surface.or(bodyBox)).toBeVisible();
+  if (await surface.isVisible()) {
+    await page.getByRole("button", { name: "Markdown", exact: true }).click();
+  }
+  await expect(bodyBox).toBeVisible();
+}
 const imageSelect = (page: Page): Locator => page.getByRole("combobox", { name: "Uploaded image", exact: true });
 const statusSelect = (page: Page): Locator => page.getByRole("combobox", { name: "Status", exact: true });
 const featuredBox = (page: Page): Locator => page.getByRole("checkbox", { name: "Featured", exact: true });
-const linesOf = (item: Locator): Locator => item.locator("p");
+// The slug line (in the row header), the Date cell and the Status cell, in that order.
+const linesOf = (item: Locator): Locator => item.locator("th p, td[data-label=\"Date\"], td[data-label=\"Status\"]");
 
 // The text of the checked option of a select.
 const selected = (select: Locator): Promise<string> =>
@@ -408,8 +420,13 @@ const optionTexts = async (select: Locator): Promise<string[]> =>
 
 // Click the menu button until the screen's heading is there (a click that lands before hydration is lost).
 async function chooseSection(page: Page, label: string): Promise<void> {
-  const choose = button(menu(page), label);
-  const heading = page.getByRole("heading", { name: label, level: 2, exact: true });
+  // Below 768 px the side menu is hidden, so the choice is made in the bottom bar.
+  const choose =
+    (await menu(page).count()) > 0
+      ? button(menu(page), label)
+      : button(page.getByRole("navigation", { name: "Main sections" }), label);
+  // The menu item "Posts" opens the screen headed "Blog posts".
+  const heading = page.getByRole("heading", { name: label === "Posts" ? "Blog posts" : label, level: 2, exact: true });
   await expect(async () => {
     await choose.click({ timeout: 5000 });
     await expect(heading).toBeVisible({ timeout: 2000 });
@@ -418,7 +435,7 @@ async function chooseSection(page: Page, label: string): Promise<void> {
 
 async function openBlog(page: Page): Promise<void> {
   await page.goto(PANEL);
-  await chooseSection(page, "Blog posts");
+  await chooseSection(page, "Posts");
 }
 
 type PostFields = {
@@ -445,7 +462,12 @@ const FIELD_NAMES: [keyof PostFields, string][] = [
 async function fillPost(page: Page, v: PostFields): Promise<void> {
   for (const [key, name] of FIELD_NAMES) {
     const value = v[key];
-    if (value !== undefined) await field(page, name).fill(value);
+    if (value === undefined) continue;
+    if (key === "date") await chooseDay(page, value);
+    else {
+      if (key === "body") await showMarkdownBody(page);
+      await field(page, name).fill(value);
+    }
   }
 }
 
@@ -491,6 +513,28 @@ async function expectInvalid(page: Page, target: Locator, message: string, label
   await expect(page.locator('[id="' + describedBy + '"]'), label + " message").toHaveText(message);
 }
 
+const DateButton = (page: Page): Locator => page.getByRole("button", { name: /^Date\b/ });
+
+// Chooses a day through the calendar: steps to its month, then presses the day.
+async function chooseDay(page: Page, iso: string): Promise<void> {
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  await page.getByRole("button", { name: /^Date\b/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a date", exact: true });
+  const title = ((await dialog.getByText(/^[A-Z][a-z]{2} \d{4}$/).textContent()) ?? "").trim();
+  const shown = Number(title.slice(4)) * 12 + months.indexOf(title.slice(0, 3));
+  const [y, m, d] = iso.split("-").map(Number);
+  const diff = y * 12 + m - 1 - shown;
+  const years = Math.floor(Math.abs(diff) / 12);
+  const rest = Math.abs(diff) % 12;
+  for (let i = 0; i < years; i += 1) {
+    await dialog.getByRole("button", { name: diff > 0 ? "Next year" : "Previous year", exact: true }).click();
+  }
+  for (let i = 0; i < rest; i += 1) {
+    await dialog.getByRole("button", { name: diff > 0 ? "Next month" : "Previous month", exact: true }).click();
+  }
+  await dialog.getByRole("button", { name: `${d} ${months[m - 1]} ${y}`, exact: true }).click();
+}
+
 test("E2E-01: no dependency or setting name was added", async () => {
   dbReset();
   storeReset();
@@ -500,6 +544,11 @@ test("E2E-01: no dependency or setting name was added", async () => {
   };
 
   expect(Object.keys(pkg.dependencies ?? {}).sort()).toEqual([
+    "@milkdown/core",
+    "@milkdown/plugin-history",
+    "@milkdown/preset-commonmark",
+    "@milkdown/prose",
+    "@milkdown/utils",
     "framer-motion",
     "gray-matter",
     "lucide-react",
@@ -1303,8 +1352,8 @@ test("E2E-15: the owner adds a draft post with a typed cover path to an empty li
   const screen = screenOf(page);
 
   await expect(screen.getByText(NO_POSTS)).toBeVisible();
-  await expect(button(screen, "Add post")).toBeVisible();
-  await button(screen, "Add post").click();
+  await expect(button(screen, "New post")).toBeVisible();
+  await button(screen, "New post").click();
   await expect(addHeading(page)).toBeVisible();
   await expect.poll(() => selected(statusSelect(page))).toBe("Draft");
   await expect(featuredBox(page)).not.toBeChecked();
@@ -1316,8 +1365,8 @@ test("E2E-15: the owner adds a draft post with a typed cover path to an empty li
   await expect(labelsOf(page)).toHaveText(["Notes on moving to Vercel"]);
   await expect(linesOf(itemsOf(page).first())).toHaveText([
     "Slug: moving-to-vercel",
-    "Date: 15 May 2026",
-    "Status: Draft",
+    "15 May 2026",
+    "Draft",
   ]);
 
   await page.reload();
@@ -1326,20 +1375,21 @@ test("E2E-15: the owner adds a draft post with a typed cover path to an empty li
   await expect(labelsOf(page)).toHaveText(["Notes on moving to Vercel"]);
   await expect(linesOf(itemsOf(page).first())).toHaveText([
     "Slug: moving-to-vercel",
-    "Date: 15 May 2026",
-    "Status: Draft",
+    "15 May 2026",
+    "Draft",
   ]);
 
   await button(itemsOf(page).first(), "Edit").click();
   await expect(editHeading(page)).toBeVisible();
   await expect(field(page, "Title")).toHaveValue("Notes on moving to Vercel");
   await expect(field(page, "Excerpt")).toHaveValue("What changed and why");
-  await expect(field(page, "Date")).toHaveValue("2026-05-15");
+  await expect(DateButton(page)).toHaveText("15 May 2026");
   await expect(field(page, "Slug")).toHaveValue("moving-to-vercel");
   await expect(field(page, "Tags")).toHaveValue("nextjs, vercel");
   await expect(field(page, "Cover image path")).toHaveValue("/images/blog/vercel.png");
   await expect.poll(() => selected(imageSelect(page))).toBe("None");
   await expect(field(page, "Cover alt text")).toHaveValue("A diagram of the hosting move");
+  await showMarkdownBody(page);
   await expect(field(page, "Body")).toHaveValue("# Moving\n\nWe moved the site to Vercel.");
   await expect(featuredBox(page)).not.toBeChecked();
   await expect.poll(() => selected(statusSelect(page))).toBe("Draft");
@@ -1365,7 +1415,7 @@ test("E2E-16: the owner publishes a post with an uploaded cover and it is public
   await openBlog(page);
   const screen = screenOf(page);
 
-  await button(screen, "Add post").click();
+  await button(screen, "New post").click();
   await expect(addHeading(page)).toBeVisible();
   await fillPost(page, NEW_POST);
   await statusSelect(page).selectOption({ label: "Published" });
@@ -1375,7 +1425,7 @@ test("E2E-16: the owner publishes a post with an uploaded cover and it is public
 
   await expect(statusWith(page, ENTRY_SAVED)).toHaveText(ENTRY_SAVED);
   await expect(itemsOf(page)).toHaveCount(1);
-  await expect(linesOf(itemsOf(page).first()).nth(2)).toHaveText("Status: Published");
+  await expect(linesOf(itemsOf(page).first()).nth(2)).toHaveText("Published");
 
   await page.reload();
   await openBlog(page);
@@ -1418,7 +1468,7 @@ test("E2E-17: a taken slug is refused next to the form, the form stays and nothi
   const screen = screenOf(page);
   await expect(itemsOf(page)).toHaveCount(1);
 
-  await button(screen, "Add post").click();
+  await button(screen, "New post").click();
   await fillPost(page, {
     title: "A different post",
     excerpt: "Another",
@@ -1437,6 +1487,7 @@ test("E2E-17: a taken slug is refused next to the form, the form stays and nothi
   expect(dbPosts()).toEqual([MOVING]);
 
   await button(screen, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
   await expect(addHeading(page)).toHaveCount(0);
   await expect(itemsOf(page)).toHaveCount(1);
   await expect(labelsOf(page)).toHaveText(["Notes on moving to Vercel"]);
@@ -1459,15 +1510,13 @@ test("E2E-18: a bad title, excerpt, date, slug or body is refused next to the fi
   const cases: Case[] = [
     { label: "(1)", key: "title", value: "", name: "Title", message: TITLE_REQUIRED },
     { label: "(2)", key: "excerpt", value: "   ", name: "Excerpt", message: EXCERPT_REQUIRED },
-    { label: "(3)", key: "date", value: "15 May 2026", name: "Date", message: DATE_INVALID },
-    { label: "(4)", key: "date", value: "2026-02-30", name: "Date", message: DATE_INVALID },
     { label: "(5)", key: "slug", value: "Moving To Vercel", name: "Slug", message: SLUG_INVALID },
     { label: "(6)", key: "slug", value: "", name: "Slug", message: SLUG_INVALID },
     { label: "(7)", key: "body", value: "   ", name: "Body", message: BODY_REQUIRED },
   ];
 
   for (const c of cases) {
-    await button(screen, "Add post").click();
+    await button(screen, "New post").click();
     await expect(addHeading(page)).toBeVisible();
     const values = { ...NEW_POST, [c.key]: c.value };
     await fillPost(page, values);
@@ -1476,14 +1525,53 @@ test("E2E-18: a bad title, excerpt, date, slug or body is refused next to the fi
     await expectInvalid(page, field(page, c.name), c.message, c.label + " " + c.name);
     for (const [key, name] of FIELD_NAMES) {
       if (key === "coverImage") continue;
-      await expect(field(page, name), c.label + " " + name + " kept").toHaveValue(values[key as keyof typeof NEW_POST]);
+      if (key === "date") await expect(DateButton(page), c.label + " " + name + " kept").toHaveText("15 May 2026");
+      else await expect(field(page, name), c.label + " " + name + " kept").toHaveValue(values[key as keyof typeof NEW_POST]);
     }
     await expect(addHeading(page)).toBeVisible();
     await expect(statusWith(page, ENTRY_SAVED)).toHaveCount(0);
     expect(dbPosts(), c.label).toEqual([]);
     await button(screen, "Cancel").click();
+    await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
     await expect(addHeading(page)).toHaveCount(0);
     await expect(screen.getByText(NO_POSTS), c.label).toBeVisible();
+  }
+
+  // A date can no longer be typed, so a bad date is reachable only as a stored one: seed it and try to save.
+  const keptValues: Record<string, string> = {
+    title: MOVING_DATA.title,
+    excerpt: MOVING_DATA.excerpt,
+    slug: MOVING.slug,
+    tags: "nextjs, vercel",
+    coverAlt: MOVING_DATA.coverAlt,
+    body: MOVING_DATA.body,
+  };
+  for (const bad of [
+    { label: "(3)", date: "15 May 2026" },
+    { label: "(4)", date: "2026-02-30" },
+  ]) {
+    const seeded = { ...MOVING, data: { ...MOVING_DATA, date: bad.date } };
+    dbSeedWith([], [seeded]);
+    await page.reload();
+    await openBlog(page);
+    await button(itemsOf(page).first(), "Edit").click();
+    await expect(editHeading(page), bad.label).toBeVisible();
+    await showMarkdownBody(page);
+    await expect(DateButton(page), bad.label + " Date shown").toHaveText("Choose a date");
+    await button(screen, "Save").click();
+
+    await expectInvalid(page, DateButton(page), DATE_INVALID, bad.label + " Date");
+    for (const [key, name] of FIELD_NAMES) {
+      if (key === "date" || key === "coverImage") continue;
+      await expect(field(page, name), bad.label + " " + name + " kept").toHaveValue(keptValues[key]);
+    }
+    await expect(DateButton(page), bad.label + " Date still").toHaveText("Choose a date");
+    await expect(editHeading(page), bad.label).toBeVisible();
+    await expect(statusWith(page, ENTRY_SAVED), bad.label).toHaveCount(0);
+    expect(dbPosts(), bad.label).toEqual([seeded]);
+    await button(screen, "Cancel").click();
+    await expect(editHeading(page), bad.label).toHaveCount(0);
+    await expect(labelsOf(page), bad.label).toHaveText(["Notes on moving to Vercel"]);
   }
   await context.close();
 });
@@ -1520,8 +1608,8 @@ test("E2E-19: the owner edits a post, the slug stays fixed, and saving it as a d
   await expect(labelsOf(page)).toHaveText(["Notes on moving to Vercel (updated)"]);
   await expect(linesOf(itemsOf(page).first())).toHaveText([
     "Slug: moving-to-vercel",
-    "Date: 15 May 2026",
-    "Status: Draft",
+    "15 May 2026",
+    "Draft",
   ]);
   await button(itemsOf(page).first(), "Edit").click();
   await expect(editHeading(page)).toBeVisible();
@@ -1529,6 +1617,7 @@ test("E2E-19: the owner edits a post, the slug stays fixed, and saving it as a d
   await expect(field(page, "Slug")).toHaveValue("moving-to-vercel");
   await expect(field(page, "Slug")).toHaveAttribute("readonly", "");
   await expect.poll(() => selected(statusSelect(page))).toBe("Draft");
+  await showMarkdownBody(page);
   await expect(field(page, "Body")).toHaveValue("Updated body");
 
   await expectAnswer(await apiGet(request, undefined, PUB), 200, { posts: [] }, "GET PUB after the draft save");
@@ -1549,7 +1638,7 @@ test("E2E-20: deleting asks first and Cancel keeps the post", async ({ browser, 
   const group = confirmGroup(page);
   await expect(group).toBeVisible();
   await expect(group.locator("p")).toHaveText(ASK_MOVING);
-  await expect(button(group, "Confirm")).toBeVisible();
+  await expect(button(group, "Confirm delete")).toBeVisible();
   await expect(button(group, "Cancel")).toBeVisible();
   await expect(itemsOf(page)).toHaveCount(1);
   expect(dbPosts()).toEqual([MOVING]);
@@ -1582,7 +1671,7 @@ test("E2E-21: Confirm removes the post for good, with no undo, and it is gone fr
   await expect(itemsOf(page)).toHaveCount(1);
 
   await button(itemsOf(page).first(), "Delete").click();
-  await button(confirmGroup(page), "Confirm").click();
+  await button(confirmGroup(page), "Confirm delete").click();
   await expect(statusWith(page, ENTRY_DELETED)).toHaveText(ENTRY_DELETED);
   await expect(listOf(page)).toHaveCount(0);
   await expect(screen.getByText(NO_POSTS)).toBeVisible();
@@ -1618,7 +1707,7 @@ test("E2E-22: an unreachable database shows one fixed load message, keeps the me
 
   await expect(alertWith(page, LOAD_FAILED)).toHaveText(LOAD_FAILED);
   await expect(page.getByText(NO_POSTS)).toHaveCount(0);
-  await expect(button(screen, "Add post")).toHaveCount(0);
+  await expect(button(screen, "New post")).toHaveCount(0);
   await expect(listOf(page)).toHaveCount(0);
   const panelText = await page.locator("body").innerText();
   for (const leak of LEAKS) expect(panelText, "panel leaks " + leak).not.toContain(leak);
@@ -1631,7 +1720,7 @@ test("E2E-22: an unreachable database shows one fixed load message, keeps the me
   dbFix();
   await button(menu(page), "Tech stack").click();
   await expect(page.getByRole("heading", { name: "Tech stack", level: 2, exact: true })).toBeVisible();
-  await button(menu(page), "Blog posts").click();
+  await button(menu(page), "Posts").click();
   await expect(itemsOf(page)).toHaveCount(2);
   await expect(labelsOf(page)).toHaveText(["Unfinished thoughts", "Notes on moving to Vercel"]);
   await context.close();
@@ -1651,7 +1740,7 @@ test("E2E-23: a failed save or delete shows one fixed message, keeps the form an
   const screen = screenOf(page);
   await expect(itemsOf(page)).toHaveCount(1);
 
-  await button(screen, "Add post").click();
+  await button(screen, "New post").click();
   await expect(addHeading(page)).toBeVisible();
   await fillPost(page, { ...NEW_POST, slug: "second-post" });
   dbBreak();
@@ -1663,9 +1752,10 @@ test("E2E-23: a failed save or delete shows one fixed message, keeps the form an
   await expect(statusWith(page, ENTRY_SAVED)).toHaveCount(0);
 
   await button(screen, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
   await expect(addHeading(page)).toHaveCount(0);
   await button(itemsOf(page).first(), "Delete").click();
-  await button(confirmGroup(page), "Confirm").click();
+  await button(confirmGroup(page), "Confirm delete").click();
   await expect(alertWith(page, DELETE_FAILED)).toHaveText(DELETE_FAILED);
   await expect(itemsOf(page)).toHaveCount(1);
 
@@ -1675,7 +1765,7 @@ test("E2E-23: a failed save or delete shows one fixed message, keeps the form an
   await expect(itemsOf(page)).toHaveCount(1);
   expect(dbPosts()).toEqual([MOVING]);
 
-  await button(screen, "Add post").click();
+  await button(screen, "New post").click();
   await expect(addHeading(page)).toBeVisible();
   await fillPost(page, { ...NEW_POST, slug: "second-post" });
   await button(screen, "Save").click();
@@ -1701,7 +1791,7 @@ test("E2E-24: a post deleted in another tab is not brought back and the stale sc
   await expect(itemsOf(second)).toHaveCount(1);
 
   await button(itemsOf(page).first(), "Delete").click();
-  await button(confirmGroup(page), "Confirm").click();
+  await button(confirmGroup(page), "Confirm delete").click();
   await expect(statusWith(page, ENTRY_DELETED)).toHaveText(ENTRY_DELETED);
   expect(dbPosts()).toEqual([]);
 
@@ -1753,9 +1843,10 @@ test("E2E-25: a save or delete after sign-in ended or with no network shows the 
     await expect(field(page, "Title"), cause).toHaveValue("Typed while away");
 
     await button(screen, "Cancel").click();
+    await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
     await expect(editHeading(page), cause).toHaveCount(0);
     await button(itemsOf(page).first(), "Delete").click();
-    await button(confirmGroup(page), "Confirm").click();
+    await button(confirmGroup(page), "Confirm delete").click();
     await expect(alertWith(page, DELETE_FAILED), cause).toHaveText(DELETE_FAILED);
     await expect(itemsOf(page), cause).toHaveCount(1);
     expect(dbPosts(), cause).toEqual([MOVING]);
@@ -1776,7 +1867,7 @@ test("E2E-26: while a request is in flight the screen shows its state, disables 
   await openBlog(page);
   const screen = screenOf(page);
 
-  await button(screen, "Add post").click();
+  await button(screen, "New post").click();
   await expect(addHeading(page)).toBeVisible();
   await fillPost(page, NEW_POST);
   const post = await holdRoute(page, "POST");
@@ -1815,13 +1906,13 @@ test("E2E-27: posts are listed newest first, ties by title, with their slug, dat
   await openBlog(page);
   await expect(itemsOf(page)).toHaveCount(4);
   await expect(labelsOf(page)).toHaveText(["Gamma post", "Alpha post", "Beta post", "Old post"]);
-  await expect(linesOf(itemsOf(page).nth(0))).toHaveText(["Slug: gamma-post", "Date: 1 June 2026", "Status: Draft"]);
-  await expect(linesOf(itemsOf(page).nth(1)).nth(2)).toHaveText("Status: Published");
-  await expect(linesOf(itemsOf(page).nth(2)).nth(2)).toHaveText("Status: Draft");
+  await expect(linesOf(itemsOf(page).nth(0))).toHaveText(["Slug: gamma-post", "1 June 2026", "Draft"]);
+  await expect(linesOf(itemsOf(page).nth(1)).nth(2)).toHaveText("Published");
+  await expect(linesOf(itemsOf(page).nth(2)).nth(2)).toHaveText("Draft");
   await expect(linesOf(itemsOf(page).nth(3))).toHaveText([
     "Slug: old-post",
-    "Date: 31 December 2025",
-    "Status: Published",
+    "31 December 2025",
+    "Published",
   ]);
   for (const name of ["Move up", "Move down"]) {
     await expect(page.getByRole("button", { name }), name).toHaveCount(0);
@@ -1904,21 +1995,22 @@ test("E2E-29: nothing typed in an unsaved form is kept after Cancel or a reload,
   const { context, page } = await ownerPage(browser, baseURL as string);
   const dialogs: string[] = [];
   page.on("dialog", (dialog) => {
-    dialogs.push(dialog.message());
-    void dialog.dismiss();
+    dialogs.push(dialog.type());
+    void dialog.accept();
   });
   await openBlog(page);
   const screen = screenOf(page);
 
-  await button(screen, "Add post").click();
+  await button(screen, "New post").click();
   await expect(addHeading(page)).toBeVisible();
   await fillPost(page, { title: "Draft" });
   await button(screen, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
   await expect(addHeading(page)).toHaveCount(0);
   await expect(screen.getByText(NO_POSTS)).toBeVisible();
   expect(dbPosts()).toEqual([]);
 
-  await button(screen, "Add post").click();
+  await button(screen, "New post").click();
   await expect(addHeading(page)).toBeVisible();
   await fillPost(page, { title: "Draft again", slug: "draft-again" });
   await page.reload();
@@ -1929,9 +2021,9 @@ test("E2E-29: nothing typed in an unsaved form is kept after Cancel or a reload,
   const text = await page.locator("body").innerText();
   expect(text).not.toContain("Draft again");
   expect(dbPosts()).toEqual([]);
-  expect(dialogs).toEqual([]);
+  expect(dialogs).toEqual(["beforeunload"]);
 
-  await button(screen, "Add post").click();
+  await button(screen, "New post").click();
   await expect(addHeading(page)).toBeVisible();
   await expect(button(screen, "Preview")).toBeVisible();
   await context.close();
@@ -2026,7 +2118,7 @@ test("E2E-30: the Blog posts screen fits a phone, follows the theme tokens and w
       locator.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property);
 
     const first = itemsOf(page).first();
-    const surfaceAlt = await probe("backgroundColor", "--surface-alt");
+    const surfaceAlt = await probe("backgroundColor", "--surface");
     expect(await computed(first, "background-color"), theme + " item").toBe(surfaceAlt);
     expect(await computed(labelsOf(page).first(), "color"), theme + " item text").toBe(await probe("color", "--foreground"));
     const slugLine = first.locator("p").filter({ hasText: "Slug: post-20" });
@@ -2038,6 +2130,7 @@ test("E2E-30: the Blog posts screen fits a phone, follows the theme tokens and w
     // (3) The form of the long post.
     await button(longItem, "Edit").click();
     await expect(editHeading(page)).toBeVisible();
+    await showMarkdownBody(page);
     await fits("form of the long post");
     for (const name of ["Title", "Slug", "Body"]) {
       const box = await field(page, name).boundingBox();
@@ -2059,6 +2152,7 @@ test("E2E-30: the Blog posts screen fits a phone, follows the theme tokens and w
     expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--accent-secondary-ink"));
     await fits("form with an error");
     await button(screen, "Cancel").click();
+    await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
     await expect(editHeading(page)).toHaveCount(0);
 
     // (5) The keyboard.
@@ -2072,7 +2166,7 @@ test("E2E-30: the Blog posts screen fits a phone, follows the theme tokens and w
     await button(top, "Delete").focus();
     await page.keyboard.press("Enter");
     await expect(confirmGroup(page)).toBeVisible();
-    await button(confirmGroup(page), "Confirm").focus();
+    await button(confirmGroup(page), "Confirm delete").focus();
     await page.keyboard.press("Tab");
     await expect(button(confirmGroup(page), "Cancel")).toBeFocused();
     await page.keyboard.press("Enter");
@@ -2096,7 +2190,7 @@ test("E2E-31: every menu item shows its own screen and none shows a not-availabl
   await page.goto(PANEL);
   for (const label of SECTION_NAMES) {
     await chooseSection(page, label);
-    await expect(page.getByRole("heading", { name: label, exact: true, level: 2 }), label).toBeVisible();
+    await expect(page.getByRole("heading", { name: label === "Posts" ? "Blog posts" : label, exact: true, level: 2 }), label).toBeVisible();
     await expect(page.getByRole("status").filter({ hasText: "editor is not available yet." }), label).toHaveCount(0);
     await expect(button(page, "Sign out"), label).toBeVisible();
     await expect(menu(page).getByRole("button"), label).toHaveText(SECTION_NAMES);
@@ -2173,9 +2267,9 @@ test("E2E-34: the earlier specs now skip Blog posts, expect its screen, and no s
   expect(gone.status).toBe(1);
 
   const signIn = read("e2e/owner-google-sign-in.spec.ts");
-  const loop = signIn.split("\n").filter((l) => l.includes('l !== "Blog posts"'));
+  const loop = signIn.split("\n").filter((l) => l.includes('l !== "Posts"'));
   expect(loop.length).toBeGreaterThan(0);
-  for (const label of ["Profile", "Images", "Experience", "Projects", "Certifications", "Tech stack", "Blog posts"]) {
+  for (const label of ["Overview", "Profile", "Images", "Experience", "Projects", "Certifications", "Tech stack", "Posts"]) {
     for (const line of loop) expect(line, "sign-in loop skips " + label).toContain('l !== "' + label + '"');
   }
   expect(signIn).toContain("{ name: label, exact: true, level: 2 }");

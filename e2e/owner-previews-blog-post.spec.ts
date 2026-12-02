@@ -113,6 +113,37 @@ type Scope = Pick<Page, "getByRole">;
 
 const button = (scope: Scope, name: string): Locator => scope.getByRole("button", { name, exact: true });
 const field = (page: Page, name: string): Locator => page.getByRole("textbox", { name, exact: true });
+
+// Shows the Markdown view of the post form and waits for the textbox "Body".
+async function showMarkdownBody(page: Page): Promise<void> {
+  const surface = page.getByRole("textbox", { name: "Post text", exact: true });
+  const bodyBox = page.getByRole("textbox", { name: "Body", exact: true });
+  await expect(surface.or(bodyBox)).toBeVisible();
+  if (await surface.isVisible()) {
+    await page.getByRole("button", { name: "Markdown", exact: true }).click();
+  }
+  await expect(bodyBox).toBeVisible();
+}
+
+// Chooses a day through the calendar: steps to its month, then presses the day.
+async function chooseDay(page: Page, iso: string): Promise<void> {
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  await page.getByRole("button", { name: /^Date\b/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a date", exact: true });
+  const title = ((await dialog.getByText(/^[A-Z][a-z]{2} \d{4}$/).textContent()) ?? "").trim();
+  const shown = Number(title.slice(4)) * 12 + months.indexOf(title.slice(0, 3));
+  const [y, m, d] = iso.split("-").map(Number);
+  const diff = y * 12 + m - 1 - shown;
+  const years = Math.floor(Math.abs(diff) / 12);
+  const rest = Math.abs(diff) % 12;
+  for (let i = 0; i < years; i += 1) {
+    await dialog.getByRole("button", { name: diff > 0 ? "Next year" : "Previous year", exact: true }).click();
+  }
+  for (let i = 0; i < rest; i += 1) {
+    await dialog.getByRole("button", { name: diff > 0 ? "Next month" : "Previous month", exact: true }).click();
+  }
+  await dialog.getByRole("button", { name: `${d} ${months[m - 1]} ${y}`, exact: true }).click();
+}
 const previewOf = (page: Page): Locator => page.locator('section[aria-label="Post preview"]');
 const screenOf = (page: Page): Locator => page.locator('section[aria-label="Blog posts editor"]');
 const alertWith = (page: Page, text: string): Locator => page.getByRole("alert").filter({ hasText: text });
@@ -121,7 +152,7 @@ const statusSelect = (page: Page): Locator => page.getByRole("combobox", { name:
 const featuredBox = (page: Page): Locator => page.getByRole("checkbox", { name: "Featured", exact: true });
 const menu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
 const postItems = (page: Page): Locator =>
-  page.getByRole("list", { name: "Blog posts list" }).getByRole("listitem");
+  page.getByRole("table", { name: "Blog posts list" }).locator("tbody > tr");
 
 // The text of the checked option of a select.
 const selected = (select: Locator): Promise<string> =>
@@ -138,11 +169,13 @@ async function openBlog(page: Page): Promise<void> {
   const heading = page.getByRole("heading", { name: "Blog posts", level: 2, exact: true });
   await expect(async () => {
     if (!(await heading.isVisible())) {
-      await button(menu(page), "Blog posts").click({ timeout: 5000 });
+      // Below 768 px the side menu is hidden, so the choice is made in the bottom bar.
+      const nav = (await menu(page).count()) > 0 ? menu(page) : page.getByRole("navigation", { name: "Main sections" });
+      await button(nav, "Posts").click({ timeout: 5000 });
     }
     await expect(heading).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 15000 });
-  await expect(button(page, "Add post")).toBeVisible();
+  await expect(button(page, "New post")).toBeVisible();
 }
 
 function gitGrep(args: string[]): { stdout: string; status: number | null } {
@@ -202,10 +235,10 @@ test("E2E-01: the preview shows the body as the blog would, and nothing else", a
   dbSeedWith([], []);
   const { context, page } = await ownerPage(browser, baseURL as string);
   await openBlog(page);
-  await button(page, "Add post").click();
+  await button(page, "New post").click();
   await field(page, "Title").fill("Why I moved to static export");
   await field(page, "Excerpt").fill("Notes on the trade-offs");
-  await field(page, "Date").fill("2026-05-15");
+  await chooseDay(page, "2026-05-15");
   await field(page, "Slug").fill("why-i-moved-to-static-export");
   const body = [
     "## Preview heading",
@@ -224,6 +257,7 @@ test("E2E-01: the preview shows the body as the blog would, and nothing else", a
     "```",
     "",
   ].join("\n");
+  await showMarkdownBody(page);
   await field(page, "Body").fill(body);
   await button(page, "Preview").click();
 
@@ -259,7 +293,7 @@ test("E2E-02: the preview has the blog's markup details and its code colours", a
   const { context, page } = await ownerPage(browser, baseURL as string);
   await publishAs(context);
   await openBlog(page);
-  await button(page, "Add post").click();
+  await button(page, "New post").click();
   const body = [
     "## Second heading",
     "",
@@ -270,6 +304,7 @@ test("E2E-02: the preview has the blog's markup details and its code colours", a
     "```",
     "",
   ].join("\n");
+  await showMarkdownBody(page);
   await field(page, "Body").fill(body);
   await button(page, "Preview").click();
 
@@ -321,7 +356,8 @@ test("E2E-03: the preview's markup equals the public article's for both reposito
   for (const slug of ["markup-one", "markup-two"]) {
     const text = bodies[slug];
     await openBlog(page);
-    await button(page, "Add post").click();
+    await button(page, "New post").click();
+    await showMarkdownBody(page);
     await field(page, "Body").fill(text);
     await button(page, "Preview").click();
 
@@ -357,15 +393,16 @@ test("E2E-04: Preview and Back to form keep every field, and Cancel after previe
   dbSeedWith([], []);
   const { context, page } = await ownerPage(browser, baseURL as string);
   await openBlog(page);
-  await button(page, "Add post").click();
+  await button(page, "New post").click();
   const typedBody = "## Round trip\n\n  indented line\n\ttab line\n";
   await field(page, "Title").fill("Why I moved to static export");
   await field(page, "Excerpt").fill("Notes on the trade-offs");
-  await field(page, "Date").fill("2026-05-15");
+  await chooseDay(page, "2026-05-15");
   await field(page, "Slug").fill("why-i-moved-to-static-export");
   await field(page, "Tags").fill("nextjs, vercel");
   await field(page, "Cover image path").fill("/images/blog/static.png");
   await field(page, "Cover alt text").fill("A diagram of the build");
+  await showMarkdownBody(page);
   await field(page, "Body").fill(typedBody);
   await featuredBox(page).check();
   await statusSelect(page).selectOption({ label: "Published" });
@@ -382,7 +419,7 @@ test("E2E-04: Preview and Back to form keep every field, and Cancel after previe
   await button(page, "Back to form").click();
   await expect(field(page, "Title")).toHaveValue("Why I moved to static export");
   await expect(field(page, "Excerpt")).toHaveValue("Notes on the trade-offs");
-  await expect(field(page, "Date")).toHaveValue("2026-05-15");
+  await expect(page.getByRole("button", { name: /^Date\b/ })).toHaveText("15 May 2026");
   await expect(field(page, "Slug")).toHaveValue("why-i-moved-to-static-export");
   await expect(field(page, "Tags")).toHaveValue("nextjs, vercel");
   await expect(field(page, "Cover image path")).toHaveValue("/images/blog/static.png");
@@ -402,6 +439,7 @@ test("E2E-04: Preview and Back to form keep every field, and Cancel after previe
   await expect(previewOf(page).getByRole("heading", { name: "Round trip", level: 2 })).toHaveCount(0);
   await button(page, "Back to form").click();
   await button(page, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
 
   await expect(page.getByText(NO_POSTS)).toBeVisible();
   expect(dbPosts()).toEqual([]);
@@ -418,9 +456,10 @@ test("E2E-05: the preview shows the body only and sends no request, even with a 
   dbSeedWith([DIAGRAM_IMAGE], []);
   const { context, page } = await ownerPage(browser, baseURL as string);
   await openBlog(page);
-  await button(page, "Add post").click();
+  await button(page, "New post").click();
   await field(page, "Title").fill("Cover check");
   await field(page, "Cover alt text").fill("A diagram of the build");
+  await showMarkdownBody(page);
   await field(page, "Body").fill("Only the body shows");
   await imageSelect(page).selectOption({ label: "diagram.png" });
   await expect(statusSelect(page)).toHaveValue("Draft");
@@ -455,11 +494,12 @@ test("E2E-06: a signed-out session does not stop the preview, and the later save
   dbSeedWith([], []);
   const { context, page } = await ownerPage(browser, baseURL as string);
   await openBlog(page);
-  await button(page, "Add post").click();
+  await button(page, "New post").click();
   await field(page, "Title").fill("Session test");
   await field(page, "Excerpt").fill("Short");
-  await field(page, "Date").fill("2026-05-15");
+  await chooseDay(page, "2026-05-15");
   await field(page, "Slug").fill("session-test");
+  await showMarkdownBody(page);
   await field(page, "Body").fill("Still here");
   await button(page, "Preview").click();
   await expect(previewOf(page).locator("p").filter({ hasText: "Still here" })).toBeVisible();
@@ -501,6 +541,7 @@ test("E2E-07: an existing post previews only while the form is open, and Cancel 
   await expect(page.getByRole("heading", { name: "Edit entry", level: 3 })).toBeVisible();
   await expect(button(page, "Preview")).toBeVisible();
 
+  await showMarkdownBody(page);
   await field(page, "Body").fill("Second draft");
   await button(page, "Preview").click();
 
@@ -509,6 +550,7 @@ test("E2E-07: an existing post previews only while the form is open, and Cancel 
   await expect(page.getByText("First draft")).toHaveCount(0);
   await button(page, "Back to form").click();
   await button(page, "Cancel").click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
 
   // (d)
   await expect(postItems(page).filter({ hasText: "Why I moved to static export" })).toBeVisible();
@@ -518,6 +560,7 @@ test("E2E-07: an existing post previews only while the form is open, and Cancel 
   await page.reload();
   await openBlog(page);
   await button(postItems(page).filter({ hasText: "Why I moved to static export" }), "Edit").click();
+  await showMarkdownBody(page);
   await expect(field(page, "Body")).toHaveValue("First draft");
   await context.close();
 });
@@ -531,8 +574,9 @@ test("E2E-08: an empty or blank body shows a calm notice and no refusal, and the
   dbSeedWith([], []);
   const { context, page } = await ownerPage(browser, baseURL as string);
   await openBlog(page);
-  await button(page, "Add post").click();
+  await button(page, "New post").click();
 
+  await showMarkdownBody(page);
   for (const typed of ["", "   \n\n\t  \n"]) {
     await field(page, "Body").fill(typed);
     await button(page, "Preview").click();
@@ -573,7 +617,7 @@ test("E2E-09: on a phone the buttons are reachable and wide content scrolls insi
     viewport: { width: 375, height: 667 },
   });
   await openBlog(page);
-  await button(page, "Add post").click();
+  await button(page, "New post").click();
 
   const previewBox = await button(page, "Preview").boundingBox();
   expect(previewBox, "Preview button box").not.toBeNull();
@@ -594,6 +638,7 @@ test("E2E-09: on a phone the buttons are reachable and wide content scrolls insi
     "```",
     "",
   ].join("\n");
+  await showMarkdownBody(page);
   await field(page, "Body").fill(body);
   await button(page, "Preview").click();
   await expect(previewOf(page).locator("table")).toBeVisible();
@@ -665,7 +710,8 @@ test("E2E-10: the preview text follows the theme tokens in light and dark", asyn
   dbSeedWith([], []);
   const { context, page } = await ownerPage(browser, baseURL as string);
   await openBlog(page);
-  await button(page, "Add post").click();
+  await button(page, "New post").click();
+  await showMarkdownBody(page);
   await field(page, "Body").fill("A plain paragraph");
   await button(page, "Preview").click();
   const paragraph = previewOf(page).locator("p").filter({ hasText: /^A plain paragraph$/ });
@@ -700,7 +746,7 @@ test("E2E-11: a visitor and another account never reach the preview", async ({ b
 
   const outsiders = async (page: Page): Promise<void> => {
     await expect(button(page, "Preview")).toHaveCount(0);
-    await expect(button(page, "Add post")).toHaveCount(0);
+    await expect(button(page, "New post")).toHaveCount(0);
     await expect(field(page, "Body")).toHaveCount(0);
     await expect(menu(page)).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Blog posts", level: 2 })).toHaveCount(0);
@@ -733,12 +779,13 @@ test("E2E-12: reloading while previewing returns to the panel and loses the unsa
   const { context, page } = await ownerPage(browser, baseURL as string);
   const dialogs: string[] = [];
   page.on("dialog", (dialog) => {
-    dialogs.push(dialog.message());
-    void dialog.dismiss();
+    dialogs.push(dialog.type());
+    void dialog.accept();
   });
   await openBlog(page);
-  await button(page, "Add post").click();
+  await button(page, "New post").click();
   await field(page, "Title").fill("Unsaved title");
+  await showMarkdownBody(page);
   await field(page, "Body").fill("Unsaved body");
   await button(page, "Preview").click();
   await expect(previewOf(page)).toBeVisible();
@@ -750,7 +797,7 @@ test("E2E-12: reloading while previewing returns to the panel and loses the unsa
   await expect(button(page, "Back to form")).toHaveCount(0);
   await expect(field(page, "Title")).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText("Unsaved");
-  expect(dialogs).toEqual([]);
+  expect(dialogs).toEqual(["beforeunload"]);
 
   await openBlog(page);
   await expect(page.getByText(NO_POSTS)).toBeVisible();
@@ -767,7 +814,8 @@ test("E2E-13: a double activation previews once, and the keyboard works without 
   dbSeedWith([], []);
   const { context, page } = await ownerPage(browser, baseURL as string);
   await openBlog(page);
-  await button(page, "Add post").click();
+  await button(page, "New post").click();
+  await showMarkdownBody(page);
   await field(page, "Body").fill("Keyboard check");
 
   // Part 1
@@ -808,8 +856,9 @@ test("E2E-14: a long body is shown whole and comes back unchanged", async ({ bro
   dbSeedWith([], []);
   const { context, page } = await ownerPage(browser, baseURL as string);
   await openBlog(page);
-  await button(page, "Add post").click();
+  await button(page, "New post").click();
   const long = Array.from({ length: 200 }, (_, i) => "Paragraph " + String(i + 1).padStart(3, "0")).join("\n\n");
+  await showMarkdownBody(page);
   await field(page, "Body").fill(long);
   await button(page, "Preview").click();
 

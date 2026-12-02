@@ -7,6 +7,7 @@ import {
   emptyTechCategory,
   itemErrorKey,
   moveTool,
+  techCountText,
   techDeleteText,
   techItemDeleteText,
   techItemLine,
@@ -20,6 +21,7 @@ import { photoSelection } from "@/lib/admin/profile";
 import type { UploadedImage } from "@/lib/admin/images";
 import { listImages } from "@/lib/admin/imagesClient";
 import { createHttpListStore } from "@/lib/admin/listClient";
+import type { ListScreenHooks } from "@/lib/admin/search";
 import ListEditor, { type ListFieldsProps } from "./ListEditor";
 import {
   FieldError,
@@ -239,7 +241,7 @@ function TechFields({ fields, images, failed }: FieldsProps): React.JSX.Element 
   );
 }
 
-export default function TechStackEditor(): React.JSX.Element {
+export default function TechStackEditor(props: ListScreenHooks): React.JSX.Element {
   const [loaded, setLoaded] = useState<ImagesState>({ images: [], failed: false });
 
   useEffect(() => {
@@ -264,6 +266,12 @@ export default function TechStackEditor(): React.JSX.Element {
 
   return (
     <ListEditor<TechCategoryContent>
+      openEntryId={props.openEntryId}
+      search={
+        props.onSearchItems
+          ? { section: "tech-stack", title: techLabel, report: props.onSearchItems }
+          : undefined
+      }
       heading="Tech stack"
       store={store}
       label={techLabel}
@@ -275,19 +283,27 @@ export default function TechStackEditor(): React.JSX.Element {
       addLabel={TECH_MESSAGES.addLabel}
       newPosition={bottomPosition}
       deleteText={techDeleteText}
-      rowDetails={(content) => (
-        <div role="group" aria-label={`Items of ${content.category}`}>
-          {content.tools.length === 0 ? (
-            <p style={lineStyle}>{TECH_MESSAGES.noItems}</p>
-          ) : (
-            content.tools.map((item, i) => (
-              <p key={i} style={lineStyle}>
-                {techItemLine(item, images)}
-              </p>
-            ))
-          )}
-        </div>
-      )}
+      columns={[
+        { key: "category", header: "Category", render: (content) => <span>{techLabel(content)}</span> },
+        {
+          key: "items",
+          header: "Items",
+          render: (content) => (
+            <>
+              <p style={{ margin: 0 }}>{techCountText(content)}</p>
+              {content.tools.length > 0 && (
+                <div role="group" aria-label={`Items of ${content.category}`}>
+                  {content.tools.map((item, i) => (
+                    <p key={i} style={lineStyle}>
+                      {techItemLine(item, images)}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </>
+          ),
+        },
+      ]}
     />
   );
 }

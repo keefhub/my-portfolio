@@ -1,17 +1,28 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Moon, Sun } from "lucide-react";
 import { useFormStatus } from "react-dom";
 import { signInAction, signOutAction } from "@/app/bright-warm-greenhouse/actions";
 import type { PanelState } from "@/lib/admin/access";
-import { ADMIN_SECTIONS } from "@/lib/admin/sections";
+import { countsOf, loadImageCount, loadLists, type CountsState, type ImageCount } from "@/lib/admin/counts";
+import { listsFromRaw, type ListScreenHooks, type SearchIndex, type SearchItem, type SearchOpenRequest } from "@/lib/admin/search";
+import { ADMIN_SECTIONS, DEFAULT_SECTION, type CountedId, type SectionId } from "@/lib/admin/sections";
+import type { NotLiveChange } from "@/lib/admin/publishStatus";
+import { useTheme } from "../ThemeProvider";
 import BlogPostsEditor from "./BlogPostsEditor";
 import CertificationsEditor from "./CertificationsEditor";
 import ExperienceEditor from "./ExperienceEditor";
 import ImageLibrary from "./ImageLibrary";
 import ProfileEditor from "./ProfileEditor";
 import ProjectsEditor from "./ProjectsEditor";
+import { LeaveGuardProvider, useLeaveGuard } from "./LeaveGuard";
+import { Overview } from "./Overview";
+import { BottomBar, MenuSheet, SideMenu } from "./PanelNav";
 import PublishButton from "./PublishButton";
+import { PublishStatusProvider } from "./PublishStatus";
+import SearchBar from "./SearchBar";
+import styles from "./panel.module.css";
 import TechStackEditor from "./TechStackEditor";
 
 const buttonStyle: React.CSSProperties = {
@@ -44,10 +55,168 @@ function SubmitButton({ label }: { label: string }): React.JSX.Element {
 }
 
 function SignOutForm(): React.JSX.Element {
+  const guard = useLeaveGuard();
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
+    if (!guard.isDirty()) return;
+    const form = event.currentTarget;
+    event.preventDefault();
+    guard.confirmLeave(() => form.requestSubmit());
+  };
   return (
-    <form action={signOutAction}>
+    <form action={signOutAction} onSubmit={onSubmit}>
       <SubmitButton label="Sign out" />
     </form>
+  );
+}
+
+function OwnerShell(): React.JSX.Element {
+  const guard = useLeaveGuard();
+  const [selected, setSelected] = useState<SectionId>(DEFAULT_SECTION);
+  const [counts, setCounts] = useState<CountsState>({ phase: "loading" });
+  const [imageCount, setImageCount] = useState<ImageCount>("loading");
+  const imageReported = useRef(false);
+  const [searchIndex, setSearchIndex] = useState<SearchIndex>({ phase: "loading" });
+  const [openRequest, setOpenRequest] = useState<SearchOpenRequest | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const nonceRef = useRef(0);
+  const menuRef = useRef<HTMLButtonElement>(null);
+  const readId = useRef(0);
+  const { theme, toggleTheme } = useTheme();
+
+  useEffect(() => {
+    readId.current += 1;
+    const mine = readId.current;
+    void loadLists().then((result) => {
+      if (readId.current !== mine) return;
+      setCounts({ phase: "ready", counts: countsOf(result), images: "loading" });
+      setSearchIndex({ phase: "ready", lists: listsFromRaw(result) });
+    });
+  }, [selected]);
+
+  useEffect(() => {
+    return () => {
+      readId.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    void loadImageCount().then((count) => {
+      if (alive && !imageReported.current) setImageCount(count);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const onImageCount = (count: number): void => {
+    imageReported.current = true;
+    setImageCount(count);
+  };
+
+  const shownCounts: CountsState =
+    counts.phase === "ready" ? { ...counts, images: imageCount } : counts;
+
+  const closeSheet = (): void => {
+    setMenuOpen(false);
+    menuRef.current?.focus();
+  };
+
+  const selectSection = (id: SectionId): void => {
+    if (id === selected) return;
+    guard.confirmLeave(() => {
+      setOpenRequest(null);
+      setSelected(id);
+    });
+  };
+
+  const pickResult = (item: SearchItem): void => {
+    guard.confirmLeave(() => {
+      nonceRef.current += 1;
+      setOpenRequest({ section: item.section, id: item.id, nonce: nonceRef.current });
+      setSelected(item.section);
+    });
+  };
+
+  const openChange = (change: NotLiveChange): void => {
+    if (change.section === "profile") {
+      selectSection("profile");
+      return;
+    }
+    pickResult({ section: change.section, sectionLabel: "", id: change.id, title: change.title, status: null });
+  };
+
+  const onSearchItems = (section: CountedId, items: SearchItem[]): void => {
+    setSearchIndex((previous) =>
+      previous.phase === "ready" ? { phase: "ready", lists: { ...previous.lists, [section]: items } } : previous,
+    );
+  };
+
+  const screenKey = (section: CountedId): string =>
+    openRequest?.section === section ? `open-${openRequest.nonce}` : "list";
+  const screenProps = (section: CountedId): ListScreenHooks => ({
+    openEntryId: openRequest?.section === section ? openRequest.id : null,
+    onSearchItems,
+  });
+
+  const dark = theme === "dark";
+
+  return (
+    <section aria-label="Admin" className={styles.cmsPanelShell}>
+      <header className={styles.topBar}>
+        <h1 className={styles.title}>Admin</h1>
+        <SearchBar index={searchIndex} onPick={pickResult} shortcutEnabled={!menuOpen && !guard.promptOpen} />
+        <button
+          type="button"
+          className={styles.themeToggle}
+          aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+          onClick={toggleTheme}
+        >
+          {dark ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
+        </button>
+        <PublishButton />
+      </header>
+      <SideMenu
+        sections={ADMIN_SECTIONS}
+        current={selected}
+        counts={shownCounts}
+        onSelect={selectSection}
+        footer={<SignOutForm />}
+      />
+      <main className={styles.main}>
+        {selected === "overview" && (
+          <Overview sections={ADMIN_SECTIONS} counts={shownCounts} onOpen={selectSection} onOpenChange={openChange} />
+        )}
+        {selected === "profile" && <ProfileEditor />}
+        {selected === "images" && <ImageLibrary onCount={onImageCount} />}
+        {selected === "experience" && <ExperienceEditor key={screenKey("experience")} {...screenProps("experience")} />}
+        {selected === "projects" && <ProjectsEditor key={screenKey("projects")} {...screenProps("projects")} />}
+        {selected === "certifications" && <CertificationsEditor key={screenKey("certifications")} {...screenProps("certifications")} />}
+        {selected === "tech-stack" && <TechStackEditor key={screenKey("tech-stack")} {...screenProps("tech-stack")} />}
+        {selected === "blog-posts" && <BlogPostsEditor key={screenKey("blog-posts")} {...screenProps("blog-posts")} />}
+      </main>
+      <BottomBar
+        sections={ADMIN_SECTIONS}
+        current={selected}
+        onSelect={selectSection}
+        menuOpen={menuOpen}
+        onMenu={() => setMenuOpen(true)}
+        menuRef={menuRef}
+      />
+      {menuOpen && (
+        <MenuSheet
+          sections={ADMIN_SECTIONS}
+          current={selected}
+          counts={shownCounts}
+          onSelect={(id) => {
+            selectSection(id);
+            closeSheet();
+          }}
+          onClose={closeSheet}
+          footer={<SignOutForm />}
+        />
+      )}
+    </section>
   );
 }
 
@@ -56,12 +225,19 @@ export default function AdminPanel(props: {
   failed: boolean;
 }): React.JSX.Element {
   const { state, failed } = props;
-  const [selected, setSelected] = useState<string | null>(null);
 
-  let body: React.JSX.Element;
+  if (state !== "signed-out" && state !== "not-allowed") {
+    return (
+      <LeaveGuardProvider>
+        <PublishStatusProvider>
+          <OwnerShell />
+        </PublishStatusProvider>
+      </LeaveGuardProvider>
+    );
+  }
 
-  if (state === "signed-out") {
-    body = (
+  const body =
+    state === "signed-out" ? (
       <>
         <form action={signInAction}>
           <SubmitButton label="Sign in with Google" />
@@ -72,9 +248,7 @@ export default function AdminPanel(props: {
           </p>
         )}
       </>
-    );
-  } else if (state === "not-allowed") {
-    body = (
+    ) : (
       <>
         <p role="alert" style={messageStyle}>
           This account is not allowed to use the admin panel.
@@ -82,46 +256,6 @@ export default function AdminPanel(props: {
         <SignOutForm />
       </>
     );
-  } else {
-    const section = ADMIN_SECTIONS.find((s) => s.id === selected);
-    body = (
-      <>
-        <PublishButton />
-        <nav aria-label="Admin sections">
-          <ul
-            style={{
-              listStyle: "none",
-              margin: 0,
-              padding: 0,
-              display: "flex",
-              flexDirection: "column",
-              gap: 8,
-            }}
-          >
-            {ADMIN_SECTIONS.map((s) => (
-              <li key={s.id}>
-                <button
-                  type="button"
-                  style={buttonStyle}
-                  onClick={() => setSelected(s.id)}
-                >
-                  {s.label}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        {section && section.id === "profile" && <ProfileEditor />}
-        {section && section.id === "images" && <ImageLibrary />}
-        {section && section.id === "experience" && <ExperienceEditor />}
-        {section && section.id === "projects" && <ProjectsEditor />}
-        {section && section.id === "certifications" && <CertificationsEditor />}
-        {section && section.id === "tech-stack" && <TechStackEditor />}
-        {section && section.id === "blog-posts" && <BlogPostsEditor />}
-        <SignOutForm />
-      </>
-    );
-  }
 
   return (
     <main

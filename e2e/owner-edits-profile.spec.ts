@@ -674,7 +674,7 @@ test("E2E-13: no public page or script carries the database setting, the stand-i
 const SAVE_FAILED = "The profile could not be saved. Try again, and check that you are signed in as the owner.";
 const LOAD_FAILED = "The profile could not be loaded.";
 const NO_PROFILE = "No profile has been saved yet.";
-const SECTION_LABELS = ["Profile", "Experience", "Projects", "Certifications", "Tech stack", "Blog posts", "Images"];
+const SECTION_LABELS = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images"];
 
 async function ownerContext(
   browser: Browser,
@@ -687,6 +687,13 @@ async function ownerContext(
 }
 
 const menu = (page: Page) => page.getByRole("navigation", { name: "Admin sections" });
+
+// Below 768 px the side menu is hidden: open the "All sections" sheet from the bar's Menu button first.
+async function ensureMenu(page: Page): Promise<void> {
+  if ((page.viewportSize()?.width ?? 1280) >= 768) return;
+  if ((await page.getByRole("dialog", { name: "All sections" }).count()) > 0) return;
+  await page.getByRole("button", { name: "Menu", exact: true }).click({ timeout: 5000 });
+}
 const editor = (page: Page) => page.locator('section[aria-label="Profile editor"]');
 const field = (page: Page, label: string) => page.getByLabel(label, { exact: true });
 const buttonNamed = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -699,6 +706,7 @@ const socialItems = (page: Page) => page.getByRole("list", { name: "Social links
 async function openProfile(page: Page): Promise<void> {
   const button = menu(page).getByRole("button", { name: "Profile", exact: true });
   await expect(async () => {
+    await ensureMenu(page);
     await button.click({ timeout: 5000 });
     await expect(editor(page)).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 15000 });
@@ -934,7 +942,7 @@ test("E2E-17: an unreachable database shows only the load message, no form and n
   await expect(menu(page).getByRole("button")).toHaveText(SECTION_LABELS);
   await expect(buttonNamed(page, "Sign out")).toBeVisible();
 
-  await menu(page).getByRole("button", { name: "Blog posts", exact: true }).click();
+  await menu(page).getByRole("button", { name: "Posts", exact: true }).click();
   await expect(alertWith(page, "The entries could not be loaded.")).toHaveText("The entries could not be loaded.");
   await expect(page.getByText("No posts yet.")).toHaveCount(0);
   await expect(alertWith(page, LOAD_FAILED)).toHaveCount(0);
@@ -1181,7 +1189,8 @@ test("E2E-25: unsaved typing is dropped on a menu switch or a reload, with no di
   await expect(field(page, "Name")).toHaveValue("Keith Lim");
   await field(page, "Name").fill("Draft Name");
 
-  await menu(page).getByRole("button", { name: "Blog posts", exact: true }).click();
+  await menu(page).getByRole("button", { name: "Posts", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving" }).click();
   await expect(page.getByText("No posts yet.")).toBeVisible();
   await openProfile(page);
   await expect(field(page, "Name")).toHaveValue("Keith Lim");
@@ -1189,7 +1198,7 @@ test("E2E-25: unsaved typing is dropped on a menu switch or a reload, with no di
 
   await reloadAndOpen(page);
   await expect(field(page, "Name")).toHaveValue("Keith Lim");
-  expect(dialogs).toEqual([]);
+  expect(dialogs).toEqual(["beforeunload"]);
   expect(dbStored()).toEqual(KEITH);
   await context.close();
 });

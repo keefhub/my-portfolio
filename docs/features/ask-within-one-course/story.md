@@ -90,6 +90,7 @@ Feature: Ask about one course only
 11. A question with a course goes through the same owner-only request as any question. A signed-out request, or one from another Google account, is refused before anything is read or sent, whatever the course. [human: intent §5]
 12. The choice has no limit on the number of courses. It is a labelled control that works with the keyboard and announces the selected course to a screen reader. [auto]
 13. When the list of courses cannot be read, the Ask area shows the plain "could not be loaded" message of the notes list and sends no question. Outside-service outages and missing keys keep the messages of `ask-notes-with-sources`. [auto]
+14. Offline and time: when the owner has no connection, the course choice and the question cannot be sent, and the Ask area shows the same plain message that `ask-notes-with-sources` shows when a question cannot reach the site. The typed question and the chosen course stay on screen so the owner can send them again. This story shows no date or time, so time zones do not apply. [auto]
 
 ## Out of Scope
 

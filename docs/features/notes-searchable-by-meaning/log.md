@@ -58,3 +58,22 @@ Findings: doc | note | logged | The DOC-CLAUDE warning is expected; the docs edi
 Findings: edge-case | note | logged | On a not-set-up stop in a rebuild, failed counts notes skipped earlier in the same run; in practice it can only happen on the first note (noteSearchStore.ts:99)
 Findings: behaviour | note | logged | An empty split is a refused failure, so a rebuild continues past it; the Step is silent on this (noteSearchStore.ts:31)
 =====================================================================
+
+=====================================================================
+Task 4 — Status, summary and Rebuild searching on the notes screen
+Completed: 2026-12-05      Commit: 3e6dbed
+
+Summary: The notes screen now shows each note's searching state and a summary count, sets up searching after a save, never shows an edited note as searchable on its old text, and has a Rebuild searching button; the browser store for the searching route was added.
+Decisions: A set-up failure replaces the notice with a functional updater, only when the text is still "Note saved" and the save-number ref matches. Delete also drops the note's entry from the search-state map. A "changed" re-read that does not list the note marks it "not". send in notesClient.ts gained an optional timeout parameter (the existing 15 s default is unchanged). The rebuild button has a .rebuildButton class (min-width 0, wrapping text).
+Deviations: None.
+Files changed: src/lib/admin/noteSearch.ts (modified), src/lib/admin/notesClient.ts (modified), src/app/components/admin/NotesEditor.tsx (modified), src/app/components/admin/notes.module.css (modified), e2e/notes-searchable-by-meaning.spec.ts (modified)
+E2E tests written: E2E-01, E2E-02, E2E-03, E2E-04, E2E-05, E2E-06, E2E-11, E2E-13, E2E-14, E2E-23, E2E-25      Passed before the change: E2E-25 (the client files already held none of the banned strings; it guards the Step's edits against regression)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: high (large-diff, 229 non-test lines; test-passed-before-change)
+Review: risk reviewer PASS (review 1)
+Findings: spec-defect | note | logged | A rebuild that runs out of its time budget returns complete false with failed 0, so the owner sees "Searching was rebuilt for N notes." while some notes are still not searchable; the summary line shows the true count and a second press finishes the job. A later revision could add a "press again" line for an incomplete run.
+=====================================================================

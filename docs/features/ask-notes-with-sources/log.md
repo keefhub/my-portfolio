@@ -18,3 +18,22 @@ Findings: nit | note | logged | the answer call follows redirects, and a custom 
 Findings: nit | note | logged | stand-in mode does not reject a time limit of 0 or less as real mode does; the caller never calls under 1000 ms (answer.ts:134-149)
 =====================================================================
 
+=====================================================================
+Task 2 — The question embedding, the retrieval read, the ask flow and the owner-only route
+Completed: 2026-12-05      Commit: cba2261
+
+Summary: The owner-only POST /api/admin/study-notes/ask/ route checks the owner first, validates the question, embeds it with the question-side instruction, reads the best matching note parts (only parts whose stored fingerprint matches the note's current text), keeps at most 5 notes and 16,000 characters of parts, asks the answer service under one 10-second deadline, and replies with the answer and the notes it used, or says the notes do not cover the question with no sources. A provider or database failure replies as unavailable with no partial answer.
+Decisions: The stand-in read skips stored parts with malformed fields. An embedding result without exactly one vector, or an empty answer text, is treated as unavailable. A body that does not parse gives 400 without calling the service; a throw from the service gives 503. The retrieval statement is written on several lines with the same newline escape as the search-states statement; its text is unchanged.
+Deviations: None.
+Files changed: src/lib/admin/ask.ts (created), src/lib/server/askStore.ts (created), src/app/api/admin/study-notes/ask/route.ts (created), src/lib/server/embedding.ts (modified), src/lib/server/noteSearchSql.ts (modified), src/lib/server/database.ts (modified), e2e/ask-notes-with-sources.spec.ts (modified)
+E2E tests written: E2E-03, E2E-08, E2E-09, E2E-10, E2E-11, E2E-12, E2E-13, E2E-14, E2E-15, E2E-17, E2E-22, E2E-23, E2E-24, E2E-27      Passed before the change: None.
+Manual checks pending: E2E-37 (real-provider check, later).
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: 1, answered: DOC-CLAUDE for the new route; the CLAUDE.md route row lands in Step 4 as the spec's Expected warning line says)
+Tier: high (spec Risk: high; large-diff, 306 non-test lines)
+Review: risk reviewer PASS (review 1)
+Findings: nit | note | logged | request.json() reads the whole body before the length check; only the owner gets that far (route.ts:25)
+=====================================================================
+

@@ -26,6 +26,14 @@ import {
   type HistoryKind,
 } from "@/lib/server/historySql";
 import {
+  NOTE_DELETE_SQL,
+  NOTE_INSERT_SQL,
+  NOTE_LIST_SQL,
+  NOTE_READ_ONE_SQL,
+  NOTE_SCHEMA_STATEMENTS,
+  NOTE_UPDATE_SQL,
+} from "@/lib/server/noteSql";
+import {
   POST_READ_ALL_SQL,
   POST_READ_ONE_PUBLISHED_SQL,
   POST_READ_ONE_SQL,
@@ -134,6 +142,9 @@ async function ensureSchema(setting: string, sql: Client): Promise<void> {
         await runSchemaStatement(sql, statement);
       }
       for (const statement of HISTORY_SCHEMA_STATEMENTS) {
+        await runSchemaStatement(sql, statement);
+      }
+      for (const statement of NOTE_SCHEMA_STATEMENTS) {
         await runSchemaStatement(sql, statement);
       }
     })();
@@ -619,6 +630,160 @@ export async function deletePostRecord(slug: string): Promise<boolean> {
       });
     }
     const rows = await clientFor(setting).unsafe(POST_DELETE_VERSIONED_SQL, [slug]);
+    return rows.length > 0;
+  });
+}
+
+export type StoredNote = { id: string; title: string; course: string; body: string };
+export type StoredNoteSummary = { id: string; title: string; course: string };
+
+type StandInNote = StoredNote & { savedAt: string };
+
+const NOTES_KEY = "study_notes";
+
+function asStandInNote(value: unknown): StandInNote | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const item = value as Record<string, unknown>;
+  if (
+    typeof item.id !== "string" ||
+    typeof item.title !== "string" ||
+    typeof item.course !== "string" ||
+    typeof item.body !== "string"
+  ) {
+    return null;
+  }
+  return {
+    id: item.id,
+    title: item.title,
+    course: item.course,
+    body: item.body,
+    savedAt: typeof item.savedAt === "string" ? item.savedAt : "",
+  };
+}
+
+function noteTime(savedAt: string): number {
+  const time = Date.parse(savedAt);
+  return Number.isNaN(time) ? 0 : time;
+}
+
+// The ISO time to store on a save: the later of now and one millisecond after the highest stored time,
+// so two saves in the same millisecond keep their order.
+function nextNoteTime(stored: unknown[]): string {
+  let top = 0;
+  for (const element of stored) {
+    const note = asStandInNote(element);
+    if (note !== null) top = Math.max(top, noteTime(note.savedAt));
+  }
+  return new Date(Math.max(Date.now(), top + 1)).toISOString();
+}
+
+let standInNoteWrites: Promise<unknown> = Promise.resolve();
+
+function serialiseNoteWrite<T>(work: () => Promise<T>): Promise<T> {
+  const next = standInNoteWrites.then(work, work);
+  standInNoteWrites = next.catch(() => undefined);
+  return next;
+}
+
+export async function readNoteSummaries(): Promise<StoredNoteSummary[]> {
+  return run("read", async (setting, path) => {
+    if (path !== null) {
+      const notes: { note: StandInNote; index: number }[] = [];
+      (await readStandInList(path, NOTES_KEY)).forEach((element, index) => {
+        const note = asStandInNote(element);
+        if (note !== null) notes.push({ note, index });
+      });
+      return notes
+        .sort((a, b) => noteTime(b.note.savedAt) - noteTime(a.note.savedAt) || b.index - a.index)
+        .map(({ note }) => ({ id: note.id, title: note.title, course: note.course }));
+    }
+    const rows = await clientFor(setting).unsafe(NOTE_LIST_SQL);
+    return rows.map((row) => {
+      const item = row as unknown as StoredNoteSummary;
+      return { id: item.id, title: item.title, course: item.course };
+    });
+  });
+}
+
+export async function readNoteRecord(id: string): Promise<StoredNote | null> {
+  return run("read", async (setting, path) => {
+    if (path !== null) {
+      for (const element of await readStandInList(path, NOTES_KEY)) {
+        const note = asStandInNote(element);
+        if (note !== null && note.id === id) {
+          return { id: note.id, title: note.title, course: note.course, body: note.body };
+        }
+      }
+      return null;
+    }
+    const rows = await clientFor(setting).unsafe(NOTE_READ_ONE_SQL, [id]);
+    if (rows.length === 0) return null;
+    const item = rows[0] as unknown as StoredNote;
+    return { id: item.id, title: item.title, course: item.course, body: item.body };
+  });
+}
+
+export async function insertNoteRecord(record: StoredNote): Promise<void> {
+  await run("write", async (setting, path) => {
+    if (path !== null) {
+      await serialiseNoteWrite(async () => {
+        const stored = await readStandInList(path, NOTES_KEY);
+        const added = {
+          id: record.id,
+          title: record.title,
+          course: record.course,
+          body: record.body,
+          savedAt: nextNoteTime(stored),
+        };
+        await writeStandInList(path, NOTES_KEY, [...stored, added]);
+      });
+      return;
+    }
+    await clientFor(setting).unsafe(NOTE_INSERT_SQL, [record.id, record.title, record.course, record.body]);
+  });
+}
+
+export async function updateNoteRecord(record: StoredNote): Promise<boolean> {
+  return run("write", async (setting, path) => {
+    if (path !== null) {
+      return serialiseNoteWrite(async () => {
+        const stored = await readStandInList(path, NOTES_KEY);
+        const savedAt = nextNoteTime(stored);
+        let found = false;
+        const next = stored.map((element) => {
+          const note = asStandInNote(element);
+          if (note === null || note.id !== record.id) return element;
+          found = true;
+          return {
+            ...(element as Record<string, unknown>),
+            title: record.title,
+            course: record.course,
+            body: record.body,
+            savedAt,
+          };
+        });
+        if (!found) return false;
+        await writeStandInList(path, NOTES_KEY, next);
+        return true;
+      });
+    }
+    const rows = await clientFor(setting).unsafe(NOTE_UPDATE_SQL, [record.id, record.title, record.course, record.body]);
+    return rows.length > 0;
+  });
+}
+
+export async function deleteNoteRecord(id: string): Promise<boolean> {
+  return run("write", async (setting, path) => {
+    if (path !== null) {
+      return serialiseNoteWrite(async () => {
+        const stored = await readStandInList(path, NOTES_KEY);
+        const kept = stored.filter((element) => asStandInNote(element)?.id !== id);
+        if (kept.length === stored.length) return false;
+        await writeStandInList(path, NOTES_KEY, kept);
+        return true;
+      });
+    }
+    const rows = await clientFor(setting).unsafe(NOTE_DELETE_SQL, [id]);
     return rows.length > 0;
   });
 }

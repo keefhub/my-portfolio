@@ -376,6 +376,7 @@ test("E2E-01: no dependency or setting name was added", async () => {
     "AUTH_GOOGLE_SECRET",
     "AUTH_SECRET",
     "CI",
+    "DEEPINFRA_API_KEY",
     "NEXT_PHASE",
     "POSTGRES_URL",
     "SUPABASE_SERVICE_ROLE_KEY",

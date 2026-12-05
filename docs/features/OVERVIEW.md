@@ -97,3 +97,4 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Restore an earlier version of a note | [study-note-history](study-note-history/story.md) |
 | Ask a question of my notes | [ask-notes-with-sources](ask-notes-with-sources/story.md) |
 | Ask about one course only | [ask-within-one-course](ask-within-one-course/story.md) |
+| Ask about my blog posts too | [ask-about-blog-posts](ask-about-blog-posts/story.md) |

@@ -365,6 +365,7 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 53 | [ask-notes-with-sources](docs/features/ask-notes-with-sources/story.md) | The core of the goal; needs searchable notes; carries the Claude service and the "not covered" rule |
 | 54 | [ask-within-one-course](docs/features/ask-within-one-course/story.md) | Narrows the question the previous slice answers |
 | 55 | [ask-about-blog-posts](docs/features/ask-about-blog-posts/story.md) | Adds posts to the same search; the course scope must already exist so a one-course question can exclude posts |
+| 56 | [question-usage-counts](docs/features/question-usage-counts/story.md) | Needs a question to count; study requests then record their use through it |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

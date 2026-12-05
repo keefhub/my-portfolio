@@ -320,7 +320,7 @@ const BODY_REQUIRED = "Enter the post body";
 const IMAGES_FAILED = "The uploaded images could not be loaded.";
 const SLUG_FIXED = "The slug cannot be changed after the first save.";
 const ASK_MOVING = 'Delete "Notes on moving to Vercel"? This cannot be undone.';
-const SECTION_NAMES = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images"];
+const SECTION_NAMES = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images", "Knowledge base"];
 
 async function ownerPage(
   browser: Browser,

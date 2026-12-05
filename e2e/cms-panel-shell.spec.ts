@@ -124,7 +124,7 @@ async function openAs(browser: Browser, base: string, claims: Claims | null, wid
 
 const menuOf = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
 const rowTexts = (menu: Locator): Promise<string[]> => menu.getByRole("listitem").evaluateAll((els) => els.map((e) => (e.textContent ?? "").trim()));
-const seededRows = ["Overview", "Profile", "Experience3", "Projects2", "Certifications0", "Tech stack4", "Posts5", "Images0"];
+const seededRows = ["Overview", "Profile", "Experience3", "Projects2", "Certifications0", "Tech stack4", "Posts5", "Images0", "Knowledge base"];
 const sectionOf = (page: Page, label: string): Locator => page.locator(`section[aria-label="${label}"]`);
 const overviewHeading = (page: Page): Locator => page.getByRole("heading", { level: 2, name: "Overview", exact: true });
 
@@ -146,7 +146,7 @@ test("E2E-01: the owner sees the Overview and a menu with counts", async ({ brow
   await expect(overviewHeading(page)).toBeVisible();
   await expect(page.locator('section[aria-label$=" editor"]')).toHaveCount(0);
   await expect(page.locator('section[aria-label="Image library"]')).toHaveCount(0);
-  await expect(menu.getByRole("listitem")).toHaveCount(8);
+  await expect(menu.getByRole("listitem")).toHaveCount(9);
   await expect.poll(() => rowTexts(menu)).toEqual(seededRows);
   await expect(menu.getByRole("button", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
   await context.close();
@@ -156,7 +156,7 @@ test("E2E-02: choosing a section moves the marker and leaves the menu still", as
   const { context, page, menu } = await ownerPanel(browser);
   await expect.poll(() => rowTexts(menu)).toEqual(seededRows);
   const buttons = menu.getByRole("button");
-  await expect(buttons).toHaveCount(8);
+  await expect(buttons).toHaveCount(9);
   const before = await Promise.all((await buttons.all()).map((b) => b.boundingBox()));
   await menu.getByRole("button", { name: "Experience", exact: true }).click();
   await expect(sectionOf(page, "Experience editor")).toBeVisible();
@@ -168,8 +168,8 @@ test("E2E-02: choosing a section moves the marker and leaves the menu still", as
     else await expect(button).not.toHaveAttribute("aria-current", /.*/);
   }
   const after = await Promise.all((await buttons.all()).map((b) => b.boundingBox()));
-  expect(after.length).toBe(8);
-  for (let i = 0; i < 8; i += 1) {
+  expect(after.length).toBe(9);
+  for (let i = 0; i < 9; i += 1) {
     const a = after[i];
     const b = before[i];
     expect(a && b).toBeTruthy();
@@ -207,8 +207,8 @@ test("E2E-04: choosing the current section again keeps it open", async ({ browse
 test("E2E-05: the Overview lists seven cards with counts and opens a section", async ({ browser }) => {
   const { context, page, menu } = await ownerPanel(browser);
   const list = page.getByRole("list", { name: "Section overview" });
-  await expect(list.getByRole("listitem")).toHaveCount(7);
-  await expect(list.getByRole("heading", { level: 3 })).toHaveText(["Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images"]);
+  await expect(list.getByRole("listitem")).toHaveCount(8);
+  await expect(list.getByRole("heading", { level: 3 })).toHaveText(["Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images", "Knowledge base"]);
   const card = (name: string): Locator => list.getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name, exact: true }) });
   const entries: Record<string, string> = { Experience: "Entries: 3", Projects: "Entries: 2", Certifications: "Entries: 0", "Tech stack": "Entries: 4", Posts: "Entries: 5" };
   for (const [name, text] of Object.entries(entries)) await expect(card(name)).toContainText(text);
@@ -303,7 +303,7 @@ test("E2E-10: unreadable counts show an en dash and an alert, then recover", asy
   const menu = menuOf(page);
   const alert = page.getByRole("alert").filter({ hasText: "The counts could not be loaded." });
   await expect(alert).toBeVisible();
-  await expect(menu.getByRole("listitem")).toHaveCount(8);
+  await expect(menu.getByRole("listitem")).toHaveCount(9);
   await expect.poll(async () => (await rowTexts(menu)).slice(2, 7)).toEqual(["Experience–", "Projects–", "Certifications–", "Tech stack–", "Posts–"]);
   expect((await rowTexts(menu)).some((t) => /\d/.test(t))).toBe(false);
   const cards = page.getByRole("list", { name: "Section overview" }).getByRole("listitem");
@@ -631,7 +631,7 @@ test("E2E-17: the Menu sheet lists every section and closes on a choice", async 
   await menuButton.click();
   await expect(sheet).toBeVisible();
   const list = sheet.getByRole("navigation", { name: "Admin sections" });
-  await expect(list.getByRole("listitem")).toHaveCount(8);
+  await expect(list.getByRole("listitem")).toHaveCount(9);
   await expect.poll(() => rowTexts(list)).toEqual(seededRows);
   await expect(sheet.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
   await expect(menuButton).toHaveAttribute("aria-expanded", "true");

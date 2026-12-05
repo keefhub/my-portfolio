@@ -18,6 +18,7 @@ Feature: Summarise a course or topic from my notes
     And the summary should list <cited> as its sources
     And the summary should not list <not cited>
     And opening each listed source should show that note
+    And the outside services should have received only the topic, if one was asked for, and the text of the matching notes
 
     Examples:
       | request                  | cited                                         | not cited                          |
@@ -92,7 +93,7 @@ Feature: Summarise a course or topic from my notes
 7. A note shown as "not yet searchable" is not used in a summary, the same as in answers (OVERVIEW §2 item 11). An edited note is used with its new text only, and a deleted note is never used or listed. [human: intent §5]
 8. A summary request counts once on the study line of the usage counts, not on the questions line, and only when it reached Anthropic. A request refused, a "not covered" result and a failure before reaching Anthropic are not counted (decomposition Decision 17). The two lines belong to `question-usage-counts`, which has no spec yet. [auto]
 9. The summary text, the course or topic asked about and the sources are never stored. Only the count of use is kept. [human: intent §5]
-10. Only the text of the matching notes and the owner's course or topic are sent to Anthropic. Nothing from posts, the profile, images or any other section, and no email address, is sent. [human: intent §5]
+10. Only the topic (when the owner asked for a topic) and the text of the matching notes are sent to the outside services. The course only chooses which notes are read and is not sent. Nothing from posts, the profile, images or any other section, and no email address, is sent. [human: intent §5]
 11. The 3-second limit assumes the outside services answer at once, as the stand-ins do in the test run. With real services the target is about 10 seconds (intent §2.2). The server waits for the whole summary and shows it once, so a failure partway shows only the plain message (decomposition Decision 10). [auto]
 12. An outage or a missing key never touches the notes: they stay saved and unchanged. The exact wording of the plain message is left to the spec. [human: intent §5]
 13. A summary that is several lines long wraps inside its container, and a long note title in the sources list wraps instead of widening the page. [auto]

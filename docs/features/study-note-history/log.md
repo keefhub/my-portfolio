@@ -55,3 +55,19 @@ Review: risk reviewer PASS (review 1)
 Findings: edge-case | note | logged | If the owner leaves the screen before the status read answers, the restored note stays "Not yet searchable" until "Rebuild searching"; the data is correct and D-06 accepts it (NotesEditor.tsx:321-334)
 Findings: nit | note | logged | holdSearchRequests takes one argument where the packet wording had two; the behaviour is right (study-note-history.spec.ts:1100)
 =====================================================================
+
+=====================================================================
+Completion — study-note-history
+Completed: 2026-12-05
+
+Built: every note save is recorded with its version in the existing history table (last 20 per note, nothing for an unchanged save); the owner-only /api/admin/history/study-notes/ route lists a note's saves and restores one through the normal note write; the notes screen has a History button, a confirmed restore and a restored note that is set up for searching again only when its stored pieces no longer match.
+Deviations: None.
+Auto decisions: 25 [auto] lines in spec.md; one review round (spec 0.2.0) and one auto-revision (D-25, spec 0.3.0: status words asserted inside the restored note's row). D-05 reads story assumption 20 ("restoring again records a new save") as restoring a save whose content now differs from the current content; restoring identical content records nothing, so a double tap records one save; no story scenario restores identical content.
+Feature review: PASS
+Findings: edge-case | note | logged | If the owner leaves the screen before the status read answers, the restored note stays "Not yet searchable" until "Rebuild searching"; the data is correct and D-06 accepts it (NotesEditor.tsx:321-334)
+Findings: nit | note | logged | In the stand-in update branch, before is assigned inside a map callback and read after it; it typechecks (database.ts:830)
+Findings: spec-defect | note | logged | The versioned SQL was proved on PostgreSQL 16, not on Supabase's transaction pooler (OQ-1); the owner's SIT check after merging into develop settles it
+Verification: build ok; study-note-history spec 24 passed, 0 failed; study-notes-by-course 29 passed and notes-searchable-by-meaning 27 passed in Task 3's checks
+Manual checks pending: None.
+Follow-ups: the notes above; E2E-57 and E2E-61 of retire-firebase and the baseline-diff tests stay red as before this run.
+=====================================================================

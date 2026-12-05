@@ -77,3 +77,22 @@ Tier: high (large-diff, 229 non-test lines; test-passed-before-change)
 Review: risk reviewer PASS (review 1)
 Findings: spec-defect | note | logged | A rebuild that runs out of its time budget returns complete false with failed 0, so the owner sees "Searching was rebuilt for N notes." while some notes are still not searchable; the summary line shows the true count and a second press finishes the job. A later revision could add a "press again" line for an incomplete run.
 =====================================================================
+
+=====================================================================
+Task 5 — Say eight settings in the docs, and keep the older specs true
+Completed: 2026-12-05      Commit: 87b38e9
+
+Summary: CLAUDE.md, README.md, the pull request template, Reference.md and OVERVIEW.md now name DEEPINFRA_API_KEY and describe the searching route, the search table and the provider; the older specs' setting lists and "seven settings" sentence were updated to eight.
+Decisions: Reference.md changes are additive (a "Study note parts" row in the Persistence table and a createHttpSearchStore sentence in the new route paragraph). The CLAUDE.md sentence "nothing sends them outside the site" was reworded as the Step asked. The pgvector image sentence is the last line of the Database migrations list.
+Deviations: None.
+Files changed: CLAUDE.md, Reference.md, docs/features/OVERVIEW.md, README.md, .github/pull_request_template.md (modified), e2e/notes-searchable-by-meaning.spec.ts, e2e/retire-firebase.spec.ts, e2e/hosting-and-backend-migration-acceptance.spec.ts, e2e/owner-uploads-images.spec.ts, e2e/owner-manages-certifications.spec.ts, e2e/owner-manages-experience.spec.ts, e2e/owner-manages-tech-stack.spec.ts, e2e/owner-manages-blog-posts.spec.ts, e2e/owner-manages-projects.spec.ts, e2e/owner-publishes-profile.spec.ts (modified)
+E2E tests written: E2E-26      Passed before the change: None.
+Manual checks pending: None.
+
+Attempts: 1 (after an auto-revision)
+Auto-revisions: 1 (E2E-57 of retire-firebase is red before this slice, so it is in no Verify; D-39, spec 0.3.0; the orchestrator reworded one line of the decomposition that added a match)
+Mechanical gate: PASS (warnings: none)
+Tier: low
+Review: none (low tier)
+Findings: None.
+=====================================================================

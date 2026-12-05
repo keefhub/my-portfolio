@@ -21,11 +21,25 @@ function failure(): Error {
   return new Error(FAILED);
 }
 
+/** The route answered 404: the note is not there any more. */
+export class NoteGoneError extends Error {
+  constructor() {
+    super(FAILED);
+    this.name = "NoteGoneError";
+  }
+}
+
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-async function send(url: string, method: string, body?: unknown, timeoutMs: number = TIMEOUT_MS): Promise<unknown> {
+async function send(
+  url: string,
+  method: string,
+  body?: unknown,
+  timeoutMs: number = TIMEOUT_MS,
+  notFound?: () => Error,
+): Promise<unknown> {
   const init: RequestInit = {
     method,
     cache: "no-store",
@@ -41,6 +55,7 @@ async function send(url: string, method: string, body?: unknown, timeoutMs: numb
   } catch {
     throw failure();
   }
+  if (response.status === 404 && notFound !== undefined) throw notFound();
   if (response.status !== 200) throw failure();
   try {
     return await response.json();
@@ -70,7 +85,7 @@ export function createHttpNotesStore(url: string = DEFAULT_URL): NotesStore {
       return notes;
     },
     async get(id) {
-      const body = await send(withId(id), "GET");
+      const body = await send(withId(id), "GET", undefined, TIMEOUT_MS, () => new NoteGoneError());
       const note = isObject(body) ? body.note : undefined;
       if (
         !isObject(note) ||

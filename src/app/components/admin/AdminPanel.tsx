@@ -14,7 +14,7 @@ import BlogPostsEditor from "./BlogPostsEditor";
 import CertificationsEditor from "./CertificationsEditor";
 import ExperienceEditor from "./ExperienceEditor";
 import ImageLibrary from "./ImageLibrary";
-import NotesEditor from "./NotesEditor";
+import KnowledgeBase from "./KnowledgeBase";
 import ProfileEditor from "./ProfileEditor";
 import ProjectsEditor from "./ProjectsEditor";
 import { LeaveGuardProvider, useLeaveGuard } from "./LeaveGuard";
@@ -190,7 +190,7 @@ function OwnerShell(): React.JSX.Element {
         )}
         {selected === "profile" && <ProfileEditor />}
         {selected === "images" && <ImageLibrary onCount={onImageCount} />}
-        {selected === "knowledge-base" && <NotesEditor />}
+        {selected === "knowledge-base" && <KnowledgeBase />}
         {selected === "experience" && <ExperienceEditor key={screenKey("experience")} {...screenProps("experience")} />}
         {selected === "projects" && <ProjectsEditor key={screenKey("projects")} {...screenProps("projects")} />}
         {selected === "certifications" && <CertificationsEditor key={screenKey("certifications")} {...screenProps("certifications")} />}

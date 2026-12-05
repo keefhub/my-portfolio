@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
@@ -722,4 +722,579 @@ test("E2E-27: the answer key and provider names stay in their one file each, and
 
   const maxDuration = spawnSync("git", ["grep", "--untracked", "-n", "maxDuration", "--", "src"], { encoding: "utf8" });
   expect(maxDuration.stdout.trim()).toBe("");
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Step 3: the Ask screen, the Knowledge base areas and opening a source in Notes.
+// ---------------------------------------------------------------------------------------------------------------
+
+// The stand-in providers keep their marker files between tests; leave them clean for the next spec file.
+test.afterEach(() => {
+  for (const dir of [EMBED_DIR, ANSWER_DIR]) {
+    if (dir === "") continue;
+    for (const name of ["unset", "down", "delay-ms", "reply-text", "stop-reason"]) unmark(dir, name);
+  }
+});
+
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+const notesSection = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"]');
+const areasGroup = (page: Page): Locator => page.getByRole("group", { name: "Knowledge base areas", exact: true });
+const questionBox = (page: Page): Locator => askScreen(page).getByRole("textbox", { name: "Your question", exact: true });
+const askButton = (page: Page): Locator => button(askScreen(page), "Ask");
+const answerRegion = (page: Page): Locator => askScreen(page).getByRole("region", { name: "Answer", exact: true });
+const sourcesHeading = (page: Page): Locator => askScreen(page).getByRole("heading", { level: 4, name: "Sources", exact: true });
+const sourcesList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Sources", exact: true });
+const screenAlert = (page: Page): Locator => askScreen(page).getByRole("alert");
+const noteField = (page: Page, name: "Title" | "Course" | "Text"): Locator => page.getByRole("textbox", { name, exact: true });
+
+async function ownerPage(
+  browser: Browser,
+  width = 1280,
+  options: { light?: boolean } = {},
+): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({
+    baseURL: base,
+    viewport: { width, height: 800 },
+    colorScheme: options.light ? "light" : undefined,
+  });
+  const [name, ...rest] = (await ownerCookie()).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  const page = await context.newPage();
+  if (options.light) {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(() => {
+      try {
+        localStorage.removeItem("theme");
+      } catch {
+        /* none */
+      }
+    });
+  }
+  await page.goto(PANEL);
+  return { context, page };
+}
+
+// From the loaded panel open "Knowledge base" (the side menu on a desktop, the Menu sheet on a phone).
+async function openKnowledge(page: Page, width = 1280): Promise<void> {
+  await expect(page.getByRole("heading", { level: 2, name: "Overview", exact: true })).toBeVisible();
+  if (width >= 768) {
+    await button(page.getByRole("navigation", { name: "Admin sections" }), "Knowledge base").click();
+  } else {
+    await button(page.getByRole("navigation", { name: "Main sections" }), "Menu").click();
+    await button(page.getByRole("dialog", { name: "All sections" }), "Knowledge base").click();
+  }
+  await expect(notesSection(page)).toBeVisible();
+}
+
+async function typeAndAsk(page: Page, question: string): Promise<void> {
+  await questionBox(page).fill(question);
+  await askButton(page).click();
+}
+
+async function setTheme(page: Page, theme: "light" | "dark"): Promise<void> {
+  const html = page.locator("html");
+  if ((await html.getAttribute("data-theme")) !== theme) {
+    await button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
+  }
+  if (theme === "dark") await expect(html).toHaveAttribute("data-theme", "dark");
+  else await expect.poll(async () => (await html.getAttribute("data-theme")) ?? "light").toBe("light");
+}
+
+function countAskRequests(page: Page): () => number {
+  let count = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith(ASK_API)) count += 1;
+  });
+  return () => count;
+}
+
+test("E2E-01: a question typed in the Ask area is answered from the matching note in a region, and the question stays", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, NOTE_RR);
+  const { context, page } = await ownerPage(browser);
+  await page.reload();
+  await openAsk(page);
+
+  await typeAndAsk(page, Q1);
+  await expect(answerRegion(page)).toBeVisible({ timeout: 3000 });
+  await expect(answerRegion(page)).toContainText("time slice of 10 ms");
+  await expect(questionBox(page)).toHaveValue(Q1);
+  await expect(askButton(page)).toBeEnabled();
+  await context.close();
+});
+
+test("E2E-02: the answer names only the notes it came from, as a list of sources", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, NOTE_RR);
+  await seedNote(request, NOTE_TRI);
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await typeAndAsk(page, Q1);
+  await expect(sourcesHeading(page)).toBeVisible();
+  const items = sourcesList(page).getByRole("listitem");
+  await expect(items).toHaveCount(1);
+  await expect(button(items.first(), "Process scheduling")).toBeVisible();
+  await expect(items.first()).toContainText("Operating Systems");
+  await expect(askScreen(page)).not.toContainText("Triangles");
+  await context.close();
+});
+
+test("E2E-04: no key, key directory or provider header reaches the page, the response or the browser storage", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, NOTE_RR);
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await questionBox(page).fill(Q1);
+  const [response] = await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith(ASK_API) && r.request().method() === "POST"),
+    askButton(page).click(),
+  ]);
+  await expect(answerRegion(page)).toBeVisible();
+  const responseText = await response.text();
+  const html = await page.content();
+  const storage = await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }));
+
+  const answerKey = setting("ANTHROPIC_API_KEY");
+  const searchKey = setting("DEEPINFRA_API_KEY");
+  const needles = [answerKey, ANSWER_DIR, searchKey, EMBED_DIR, "x-api-key", "sk-ant"];
+  for (const needle of needles) expect(needle, "a value to look for").not.toBe("");
+  for (const needle of needles) {
+    expect(responseText, `the response does not hold ${needle}`).not.toContain(needle);
+    expect(html, `the page does not hold ${needle}`).not.toContain(needle);
+    expect(storage, `the storage does not hold ${needle}`).not.toContain(needle);
+  }
+  await context.close();
+});
+
+test("E2E-05: nothing of a question or its answer is kept after a reload", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, NOTE_RR);
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await typeAndAsk(page, Q1);
+  await expect(answerRegion(page)).toBeVisible();
+  const lengths = await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }));
+
+  await page.reload();
+  await openAsk(page);
+  await expect(questionBox(page)).toHaveValue("");
+  await expect(answerRegion(page)).toHaveCount(0);
+  await expect(sourcesHeading(page)).toHaveCount(0);
+  await expect(screenAlert(page)).toHaveCount(0);
+  const after = await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }));
+  expect(after).toEqual(lengths);
+  const stored = fs.readFileSync(DB_FILE, "utf8");
+  expect(stored).not.toContain("How long is a round robin time slice?");
+  expect(stored).not.toContain("From your notes");
+  await context.close();
+});
+
+test("E2E-06: choosing a source opens that note in Notes with its saved text, in both themes on a phone", async ({ browser, request }) => {
+  for (const theme of ["light", "dark"] as const) {
+    freshState();
+    await seedNote(request, NOTE_RR);
+    const { context, page } = await ownerPage(browser, 375, { light: true });
+    await openAsk(page, 375);
+    await setTheme(page, theme);
+
+    await typeAndAsk(page, Q1);
+    await expect(answerRegion(page), theme).toBeVisible();
+    await button(sourcesList(page), "Process scheduling").click();
+
+    await expect(askScreen(page), theme).toHaveCount(0);
+    await expect(notesSection(page), theme).toBeVisible();
+    await expect(notesSection(page).getByRole("heading", { level: 3, name: "Edit note", exact: true }), theme).toBeVisible();
+    await expect(noteField(page, "Title"), theme).toHaveValue("Process scheduling");
+    await expect(noteField(page, "Course"), theme).toHaveValue("Operating Systems");
+    await expect(noteField(page, "Text"), theme).toHaveValue("Round robin gives each process a time slice of 10 ms");
+    expect((await page.locator("html").getAttribute("data-theme")) ?? "light", theme).toBe(theme);
+    await context.close();
+  }
+});
+
+test("E2E-07: a long title, course, word and question stay inside a 375 px screen, in both themes", async ({ browser, request }) => {
+  for (const theme of ["light", "dark"] as const) {
+    freshState();
+    await seedNote(request, {
+      title: "Supercalifragilistic".repeat(6),
+      course: "Interdisciplinary".repeat(5),
+      text: "Round robin gives each process a time slice of 10 ms " + "w".repeat(250),
+    });
+    const { context, page } = await ownerPage(browser, 375, { light: true });
+    await openAsk(page, 375);
+    await setTheme(page, theme);
+
+    await typeAndAsk(page, Q1 + " " + "q".repeat(200));
+    await expect(answerRegion(page), theme).toBeVisible();
+    await expect(sourcesList(page), theme).toBeVisible();
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), theme + ": page width").toBeLessThanOrEqual(375);
+    const targets: [string, Locator][] = [
+      ["question box", questionBox(page)],
+      ["answer region", answerRegion(page)],
+      ["sources list", sourcesList(page)],
+      ["source button", sourcesList(page).getByRole("button").first()],
+    ];
+    for (const [name, locator] of targets) {
+      const box = await locator.boundingBox();
+      expect(box, `${theme}: ${name} has a box`).not.toBeNull();
+      const b = box as { x: number; width: number };
+      expect(b.x, `${theme}: ${name} left edge`).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width, `${theme}: ${name} right edge`).toBeLessThanOrEqual(375);
+    }
+    expect((await answerRegion(page).innerText()).includes("w".repeat(250)), `${theme}: the long word is shown`).toBe(true);
+    await context.close();
+  }
+});
+
+test("E2E-16: the Ask button is disabled while the question is empty or blank, and nothing is sent", async ({ browser }) => {
+  freshState();
+  const { context, page } = await ownerPage(browser);
+  const sent = countAskRequests(page);
+  await openAsk(page);
+
+  await expect(askButton(page)).toBeDisabled();
+  await questionBox(page).fill("   ");
+  await expect(askButton(page)).toBeDisabled();
+  await questionBox(page).fill("x");
+  await expect(askButton(page)).toBeEnabled();
+  await questionBox(page).fill("");
+  await expect(askButton(page)).toBeDisabled();
+  expect(sent()).toBe(0);
+  await context.close();
+});
+
+test("E2E-18: while an answer is written the screen says so, the controls are locked, and a double click sends one question", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, NOTE_RR);
+  forget();
+  mark(ANSWER_DIR, "delay-ms", "1500");
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await questionBox(page).fill(Q1);
+  await askButton(page).dblclick();
+  await expect(askScreen(page).getByText("Looking through your notes…", { exact: true })).toBeVisible();
+  await expect(askButton(page)).toBeDisabled();
+  await expect(askScreen(page)).not.toContainText("From your notes");
+
+  await expect(answerRegion(page)).toBeVisible({ timeout: 10_000 });
+  expect(embedLines()).toHaveLength(1);
+  expect(answerLines()).toHaveLength(1);
+  await context.close();
+});
+
+test("E2E-19: a new question clears the earlier answer and shows only its own", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, NOTE_RR);
+  await seedNote(request, NOTE_TRI);
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await typeAndAsk(page, Q1);
+  await expect(answerRegion(page)).toContainText("time slice of 10 ms");
+  mark(ANSWER_DIR, "delay-ms", "1000");
+  await typeAndAsk(page, "How many sides has a triangle?");
+
+  await expect(answerRegion(page)).toHaveCount(0);
+  await expect(askScreen(page)).not.toContainText("time slice of 10 ms");
+  await expect(answerRegion(page)).toBeVisible({ timeout: 10_000 });
+  await expect(answerRegion(page)).toContainText("A triangle has three sides");
+  await expect(answerRegion(page)).toContainText("How many sides has a triangle?");
+  await expect(answerRegion(page)).not.toContainText("Round robin");
+  const items = sourcesList(page).getByRole("listitem");
+  await expect(items).toHaveCount(1);
+  await expect(button(items.first(), "Triangles")).toBeVisible();
+  await context.close();
+});
+
+test("E2E-20: a source whose note was deleted opens the Notes list with a plain message", async ({ browser, request }) => {
+  freshState();
+  const id = await seedNote(request, NOTE_RR);
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await typeAndAsk(page, Q1);
+  await expect(sourcesList(page)).toBeVisible();
+  const removed = await ownerSend(request, "DELETE", API + "?id=" + id);
+  expect(removed.status).toBe(200);
+  await button(sourcesList(page), "Process scheduling").click();
+
+  await expect(askScreen(page)).toHaveCount(0);
+  await expect(notesSection(page).getByRole("heading", { level: 3, name: "Notes", exact: true })).toBeVisible();
+  await expect(notesSection(page).getByRole("alert").filter({ hasText: "That note no longer exists." })).toBeVisible();
+  await expect(notesSection(page).getByText("No notes yet.", { exact: true })).toBeVisible();
+  await context.close();
+});
+
+test("E2E-21: two notes with the same title are two sources, told apart by course", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, NOTE_RR);
+  await seedNote(request, {
+    title: "Process scheduling",
+    course: "Study Skills",
+    text: "Round robin is also a way of taking turns at a whiteboard",
+  });
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await typeAndAsk(page, Q1);
+  const items = sourcesList(page).getByRole("listitem");
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(0)).toContainText("Process scheduling");
+  await expect(items.nth(0)).toContainText("Operating Systems");
+  await expect(items.nth(1)).toContainText("Process scheduling");
+  await expect(items.nth(1)).toContainText("Study Skills");
+  for (const index of [0, 1]) await expect(button(items.nth(index), "Process scheduling")).toHaveCount(1);
+  await context.close();
+});
+
+test("E2E-25: the Knowledge base opens on Notes, Ask replaces it under one heading, and the round trip leaves Ask empty", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, NOTE_RR);
+  const { context, page } = await ownerPage(browser);
+  await openKnowledge(page);
+
+  const group = areasGroup(page);
+  await expect(button(group, "Notes")).toHaveAttribute("aria-pressed", "true");
+  await expect(button(group, "Ask")).toHaveAttribute("aria-pressed", "false");
+  const mainH2 = page.locator("main").getByRole("heading", { level: 2 });
+  await expect(mainH2).toHaveCount(1);
+  await expect(mainH2).toHaveText("Knowledge base");
+
+  await button(group, "Ask").click();
+  await expect(askScreen(page)).toBeVisible();
+  await expect(notesSection(page)).toHaveCount(0);
+  await expect(mainH2).toHaveCount(1);
+  await expect(mainH2).toHaveText("Knowledge base");
+
+  await typeAndAsk(page, Q1);
+  await expect(answerRegion(page)).toBeVisible();
+  await button(group, "Notes").click();
+  await expect(notesSection(page)).toBeVisible();
+  await button(group, "Ask").click();
+  await expect(askScreen(page)).toBeVisible();
+  await expect(questionBox(page)).toHaveValue("");
+  await expect(answerRegion(page)).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-26: leaving a Notes form with unsaved changes for Ask asks first, and Stay keeps the form", async ({ browser }) => {
+  freshState();
+  const { context, page } = await ownerPage(browser);
+  await openKnowledge(page);
+
+  await button(page, "Add note").click();
+  await noteField(page, "Title").fill("Draft");
+  await button(areasGroup(page), "Ask").click();
+  await expect(button(page, "Stay")).toBeVisible();
+  await expect(button(page, "Leave without saving")).toBeVisible();
+
+  await button(page, "Stay").click();
+  await expect(noteField(page, "Title")).toBeVisible();
+  await expect(noteField(page, "Title")).toHaveValue("Draft");
+  await expect(askScreen(page)).toHaveCount(0);
+
+  await button(areasGroup(page), "Ask").click();
+  await button(page, "Leave without saving").click();
+  await expect(askScreen(page)).toBeVisible();
+  await expect(noteField(page, "Title")).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-28: the new files obey the source rules and no key or provider name reaches the browser files", () => {
+  const read = (file: string): string => {
+    expect(fs.existsSync(file), `${file} exists`).toBe(true);
+    return fs.readFileSync(file, "utf8");
+  };
+  const none = (source: string, name: string, needles: string[]): void => {
+    for (const needle of needles) expect(source, `${name} does not contain ${needle}`).not.toContain(needle);
+  };
+  const askClient = read("src/lib/admin/askClient.ts");
+  const askPanel = read("src/app/components/admin/AskPanel.tsx");
+  const knowledgeBase = read("src/app/components/admin/KnowledgeBase.tsx");
+  const notesEditor = read("src/app/components/admin/NotesEditor.tsx");
+  const notesClient = read("src/lib/admin/notesClient.ts");
+  const adminPanel = read("src/app/components/admin/AdminPanel.tsx");
+
+  expect(askClient).toContain("fetch(");
+  expect(askClient).toContain("/api/admin/study-notes/ask/");
+  const banned = [
+    "localStorage",
+    "sessionStorage",
+    "indexedDB",
+    "document.cookie",
+    "console.",
+    "lib/server",
+    "server-only",
+    "https://",
+    "rgb(",
+    "hsl(",
+    "dark:",
+    "maxLength",
+    "dangerouslySetInnerHTML",
+  ];
+  for (const [name, source] of [
+    ["askClient.ts", askClient],
+    ["AskPanel.tsx", askPanel],
+    ["KnowledgeBase.tsx", knowledgeBase],
+  ] as const) {
+    none(source, name, banned);
+    expect(source, `${name} holds no hex colour`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    none(source.toLowerCase(), name, ["anthropic", "deepinfra"]);
+  }
+  none(askPanel, "AskPanel.tsx", ["fetch("]);
+  none(knowledgeBase, "KnowledgeBase.tsx", ["fetch("]);
+  none(notesEditor, "NotesEditor.tsx", ["fetch(", "maxLength"]);
+  for (const [name, source] of [
+    ["NotesEditor.tsx", notesEditor],
+    ["notesClient.ts", notesClient],
+  ] as const) {
+    none(source, name, ["https://"]);
+    none(source.toLowerCase(), name, ["anthropic", "deepinfra"]);
+  }
+  expect(adminPanel).toContain("KnowledgeBase");
+
+  const walk = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      return entry.isDirectory() ? walk(full) : [full];
+    });
+  expect(fs.existsSync(".next/static"), "the site is built").toBe(true);
+  for (const file of walk(".next/static")) {
+    const content = fs.readFileSync(file, "latin1");
+    for (const needle of ["ANTHROPIC_API_KEY", "api.anthropic.com", "claude-haiku", "x-api-key"]) {
+      expect(content.includes(needle), `${file} does not contain ${needle}`).toBe(false);
+    }
+  }
+
+  const pkg = JSON.parse(read("package.json")) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+  const names = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
+  for (const name of names) {
+    expect(name, `${name} is not an Anthropic package`).not.toMatch(/anthropic/i);
+    expect(name, `${name} is not an AI SDK package`).not.toMatch(/^@ai-sdk/);
+  }
+});
+
+test("E2E-31: a question the notes do not cover shows one plain line, with no sources and no alert", async ({ browser, request }) => {
+  for (const withNotes of [true, false]) {
+    freshState();
+    if (withNotes) {
+      await seedNote(request, NOTE_TRI);
+      await seedNote(request, NOTE_PHO);
+    }
+    const { context, page } = await ownerPage(browser);
+    await openAsk(page);
+
+    await typeAndAsk(page, QCAP);
+    const line = askScreen(page).getByText(NOT_COVERED, { exact: true });
+    await expect(line, `notes: ${withNotes}`).toBeVisible({ timeout: 3000 });
+    await expect(sourcesHeading(page), `notes: ${withNotes}`).toHaveCount(0);
+    await expect(answerRegion(page), `notes: ${withNotes}`).toHaveCount(0);
+    await expect(screenAlert(page), `notes: ${withNotes}`).toHaveCount(0);
+    await context.close();
+  }
+});
+
+test("E2E-32: after a note is edited and set up again, the answer comes from its new text", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, NOTE_RR);
+  const { context, page } = await ownerPage(browser);
+  await openKnowledge(page);
+
+  await button(notesSection(page), "Process scheduling").click();
+  await noteField(page, "Text").fill("Round robin gives each process a time slice of 20 ms");
+  await button(page, "Save").click();
+  await expect(notesSection(page).getByRole("heading", { level: 3, name: "Notes", exact: true })).toBeVisible();
+  const row = notesSection(page)
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: "Process scheduling", exact: true }) });
+  await expect(row.getByText("Searchable", { exact: true })).toBeVisible({ timeout: 30_000 });
+
+  await button(areasGroup(page), "Ask").click();
+  await expect(askScreen(page)).toBeVisible();
+  await typeAndAsk(page, Q1);
+  await expect(answerRegion(page)).toBeVisible();
+  await expect(answerRegion(page)).toContainText("20 ms");
+  await expect(answerRegion(page)).not.toContainText("10 ms");
+  const items = sourcesList(page).getByRole("listitem");
+  await expect(items).toHaveCount(1);
+  await expect(items.first()).toContainText("Process scheduling");
+  await context.close();
+});
+
+test("E2E-33: when a service is down or unset the screen says so plainly, keeps the question, and recovers", async ({ browser, request }) => {
+  const cases: { name: string; dir: () => string; marker: string }[] = [
+    { name: "answer service down", dir: () => ANSWER_DIR, marker: "down" },
+    { name: "answer key unset", dir: () => ANSWER_DIR, marker: "unset" },
+    { name: "search service down", dir: () => EMBED_DIR, marker: "down" },
+  ];
+  for (const c of cases) {
+    freshState();
+    await seedNote(request, NOTE_RR);
+    const { context, page } = await ownerPage(browser);
+    await openAsk(page);
+
+    mark(c.dir(), c.marker, "");
+    await typeAndAsk(page, Q1);
+    await expect(screenAlert(page), c.name).toHaveCount(1);
+    await expect(screenAlert(page), c.name).toHaveText(UNAVAILABLE);
+    await expect(answerRegion(page), c.name).toHaveCount(0);
+    await expect(sourcesHeading(page), c.name).toHaveCount(0);
+    await expect(questionBox(page), c.name).toHaveValue(Q1);
+    await expect(askButton(page), c.name).toBeEnabled();
+
+    unmark(c.dir(), c.marker);
+    await askButton(page).click();
+    await expect(answerRegion(page), c.name).toBeVisible();
+    await expect(answerRegion(page), c.name).toContainText("10 ms");
+
+    await button(areasGroup(page), "Notes").click();
+    await button(notesSection(page), "Process scheduling").click();
+    await expect(noteField(page, "Text"), c.name).toHaveValue("Round robin gives each process a time slice of 10 ms");
+    await context.close();
+  }
+});
+
+test("E2E-34: with no connection the screen shows the same plain message, and asking again online answers", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, NOTE_RR);
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await questionBox(page).fill(Q1);
+  await context.setOffline(true);
+  await askButton(page).click();
+  await expect(screenAlert(page)).toHaveText(UNAVAILABLE, { timeout: 5000 });
+  await expect(questionBox(page)).toHaveValue(Q1);
+
+  await context.setOffline(false);
+  await askButton(page).click();
+  await expect(answerRegion(page)).toBeVisible();
+  await expect(answerRegion(page)).toContainText("10 ms");
+  await context.close();
+});
+
+test("E2E-35: a question of more than 1000 characters is refused on the screen without a request, and 1000 is sent", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, NOTE_RR);
+  const { context, page } = await ownerPage(browser);
+  const sent = countAskRequests(page);
+  await openAsk(page);
+
+  const q1000 = Q1 + " " + "a".repeat(1000 - Q1.length - 1);
+  const q1001 = q1000 + "a";
+  await typeAndAsk(page, q1001);
+  await expect(screenAlert(page)).toHaveText(TOO_LONG);
+  expect(sent()).toBe(0);
+  expect(await questionBox(page).evaluate((el) => el.hasAttribute("maxlength"))).toBe(false);
+
+  await typeAndAsk(page, q1000);
+  await expect(answerRegion(page)).toBeVisible();
+  expect(sent()).toBe(1);
+  await context.close();
 });

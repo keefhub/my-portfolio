@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { ASK_MESSAGES } from "@/lib/admin/ask";
 import { HISTORY_MESSAGES } from "@/lib/admin/history";
 import { restoreNoteVersion } from "@/lib/admin/historyClient";
 import { deleteQuestion, LIST_MESSAGES, type FieldErrors } from "@/lib/admin/list";
 import { checkNote, emptyNote, groupNotes, NOTE_MESSAGES, type NoteContent, type NoteSummary } from "@/lib/admin/notes";
-import { createHttpNotesStore, createHttpSearchStore } from "@/lib/admin/notesClient";
+import { createHttpNotesStore, createHttpSearchStore, NoteGoneError } from "@/lib/admin/notesClient";
 import {
   rebuildDoneMessage,
   rebuildFailedMessage,
@@ -53,7 +54,8 @@ const textareaBase: React.CSSProperties = {
   resize: "none",
 };
 
-export default function NotesEditor(): React.JSX.Element {
+export default function NotesEditor(props: { openNoteId?: string | null } = {}): React.JSX.Element {
+  const { openNoteId = null } = props;
   const { reportDirty, confirmLeave } = useLeaveGuard();
   const [phase, setPhase] = useState<Phase>("loading");
   const [notes, setNotes] = useState<NoteSummary[]>([]);
@@ -146,12 +148,20 @@ export default function NotesEditor(): React.JSX.Element {
       setFields(content);
       setHistoryOpen(false);
       setView({ mode: "form", id: note.id, opened: content });
-    } catch {
-      setNotice({ kind: "alert", text: NOTE_MESSAGES.openFailed });
+    } catch (error) {
+      setNotice({ kind: "alert", text: error instanceof NoteGoneError ? ASK_MESSAGES.noteGone : NOTE_MESSAGES.openFailed });
     } finally {
       endBusy();
     }
   };
+
+  // A note handed in by the Ask area opens once per mount, after the list is first ready.
+  const handedInRef = useRef(false);
+  useEffect(() => {
+    if (phase !== "ready" || handedInRef.current || typeof openNoteId !== "string") return;
+    handedInRef.current = true;
+    void openNote(openNoteId);
+  });
 
   const askDelete = (id: string): void => {
     if (busyRef.current) return;

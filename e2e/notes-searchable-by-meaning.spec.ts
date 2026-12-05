@@ -308,3 +308,452 @@ test("E2E-19: the migration, the first-use schema step and the validate image ag
   expect(shared).not.toContain("NOTE_SEARCH");
   expect(shared).not.toContain("study_note_parts");
 });
+
+// ---- Step 3: the service and the owner-only route ----
+
+type Sent = { status: number; text: string; json: unknown };
+
+/** One request with `maxRedirects: 0`; `cookie` undefined sends none. */
+async function send(
+  request: APIRequestContext,
+  method: string,
+  url: string,
+  cookie?: string,
+  extra: { data?: string; contentType?: string } = {},
+): Promise<Sent> {
+  const headers: Record<string, string> = {};
+  if (cookie !== undefined) headers.cookie = cookie;
+  if (extra.contentType !== undefined) headers["content-type"] = extra.contentType;
+  const res = await request.fetch(url, { method, headers, data: extra.data, maxRedirects: 0 });
+  const text = await res.text();
+  let json: unknown = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = null;
+  }
+  return { status: res.status(), text, json };
+}
+
+async function putNote(request: APIRequestContext, id: string, note: NoteContent): Promise<number> {
+  const res = await send(request, "PUT", API + "?id=" + id, await ownerCookie(), {
+    data: JSON.stringify({ note }),
+    contentType: "application/json",
+  });
+  return res.status;
+}
+
+test("E2E-07: a visitor who is not the owner cannot read the status, set up a note or rebuild, and nothing is stored or sent", async ({ request }) => {
+  dbReset();
+  searchReset();
+  const id = await seed(request, { title: "Networks week 1", course: "COMP2310", text: "Secret " + MARK });
+
+  const bodies: string[] = [];
+  const visitors: { cookie: () => Promise<string | undefined>; status: number; body: unknown }[] = [
+    { cookie: async () => undefined, status: 401, body: { error: "not-signed-in" } },
+    { cookie: otherCookie, status: 403, body: { error: "not-allowed" } },
+  ];
+  for (const visitor of visitors) {
+    const cookie = await visitor.cookie();
+    const sends: Sent[] = [
+      await send(request, "GET", SEARCH_API, cookie),
+      await send(request, "POST", SEARCH_API, cookie),
+      await send(request, "POST", SEARCH_API + "?id=" + id, cookie),
+      await send(request, "POST", SEARCH_API + "?id=not-an-id", cookie, { data: "{not json", contentType: "application/json" }),
+    ];
+    for (const sent of sends) {
+      expect(sent.status).toBe(visitor.status);
+      expect(sent.json).toEqual(visitor.body);
+      bodies.push(sent.text);
+    }
+  }
+
+  dbBreak();
+  const brokenNoCookie = await send(request, "GET", SEARCH_API);
+  expect(brokenNoCookie.status).toBe(401);
+  expect(brokenNoCookie.json).toEqual({ error: "not-signed-in" });
+  const brokenOther = await send(request, "POST", SEARCH_API, await otherCookie());
+  expect(brokenOther.status).toBe(403);
+  expect(brokenOther.json).toEqual({ error: "not-allowed" });
+  bodies.push(brokenNoCookie.text, brokenOther.text);
+  dbFix();
+
+  for (const body of bodies) expect(body).not.toContain(MARK);
+  expect(received()).toEqual([]);
+  expect(partsOf(id)).toEqual([]);
+  expect(await states(request)).toEqual([{ id, searchable: false }]);
+});
+
+test("E2E-08: only the note's own words are sent to the provider, and the setting never appears in an answer", async ({ request }) => {
+  dbReset();
+  searchReset();
+  writeDbFile({
+    profile: { name: "Zed Profilename" },
+    images: [{ id: "img1", name: "Zed Imagename.png", contentType: "image/png", size: 1 }],
+    zedposts: [{ title: "Zed Postname" }],
+  });
+  const id = await seed(request, N1);
+  const done = await setUp(request, id);
+  expect(done.status).toBe(200);
+  expect(done.json).toEqual({ searchable: true });
+
+  expect(received()).toEqual([{ input: ["Networks week 1\n\nTCP uses a three-way handshake"] }]);
+  const sentText = JSON.stringify(received());
+  for (const forbidden of ["COMP2310", "Zed", "Instruct", setting("ADMIN_EMAIL"), "mallory"]) {
+    expect(sentText).not.toContain(forbidden);
+  }
+
+  const read = await send(request, "GET", SEARCH_API, await ownerCookie());
+  const key = setting("DEEPINFRA_API_KEY");
+  expect(key).not.toBe("");
+  expect(JSON.stringify(done.json)).not.toContain(key);
+  expect(read.text).not.toContain(key);
+});
+
+test("E2E-09: an edit hides old parts at once, a course-only change does not, and the stored parts keep the old fingerprint until the next set-up", async ({ request }) => {
+  dbReset();
+  searchReset();
+  const id = await seed(request, N1);
+  expect((await setUp(request, id)).json).toEqual({ searchable: true });
+  expect(await states(request)).toEqual([{ id, searchable: true }]);
+
+  expect(await putNote(request, id, { title: "Networks week 1", course: "COMP2311", text: "TCP uses a three-way handshake" })).toBe(200);
+  expect(await states(request)).toEqual([{ id, searchable: true }]);
+  expect(received().length).toBe(1);
+
+  expect(
+    await putNote(request, id, {
+      title: "Networks week 1",
+      course: "COMP2310",
+      text: "TCP uses a three-way handshake and a four-way close",
+    }),
+  ).toBe(200);
+  expect(await states(request)).toEqual([{ id, searchable: false }]);
+  expect(received().length).toBe(1);
+  const parts = partsOf(id);
+  expect(parts).toHaveLength(1);
+  expect(parts[0].noteHash).toBe(hashOf("Networks week 1", "TCP uses a three-way handshake"));
+
+  expect(await putNote(request, id, { title: "Networks week 1b", course: "COMP2310", text: "TCP uses a three-way handshake" })).toBe(200);
+  expect(await states(request)).toEqual([{ id, searchable: false }]);
+});
+
+test("E2E-10: deleting a note removes its searchable parts and no other note's", async ({ request }) => {
+  dbReset();
+  searchReset();
+  const a = await seed(request, N1);
+  const b = await seed(request, N2);
+  expect((await setUp(request, a)).json).toEqual({ searchable: true });
+  expect((await setUp(request, b)).json).toEqual({ searchable: true });
+
+  const del = await send(request, "DELETE", API + "?id=" + a, await ownerCookie());
+  expect(del.status).toBe(200);
+  expect(partsOf(a)).toEqual([]);
+  expect(partsOf(b)).toHaveLength(1);
+  expect(await states(request)).toEqual([{ id: b, searchable: true }]);
+});
+
+test("E2E-12: a rebuild reports an unreachable service, a missing setting, a full success and an empty database", async ({ request }) => {
+  dbReset();
+  searchReset();
+  const a = await seed(request, N1);
+  expect((await setUp(request, a)).json).toEqual({ searchable: true });
+  const b = await seed(request, N2);
+  const cookie = await ownerCookie();
+
+  mark("down");
+  const first = await send(request, "POST", SEARCH_API, cookie);
+  expect(first.status).toBe(200);
+  expect(first.json).toEqual({
+    rebuilt: 0,
+    failed: 1,
+    complete: false,
+    cause: "unreachable",
+    states: [
+      { id: b, searchable: false },
+      { id: a, searchable: true },
+    ],
+  });
+
+  unmark("down");
+  mark("unset");
+  const second = await send(request, "POST", SEARCH_API, cookie);
+  expect(second.status).toBe(200);
+  expect(second.json).toEqual({
+    rebuilt: 0,
+    failed: 2,
+    complete: true,
+    cause: "not-set-up",
+    states: [
+      { id: b, searchable: false },
+      { id: a, searchable: true },
+    ],
+  });
+  expect(received().length).toBe(2);
+
+  unmark("unset");
+  const third = await send(request, "POST", SEARCH_API, cookie);
+  expect(third.status).toBe(200);
+  expect(third.json).toEqual({
+    rebuilt: 2,
+    failed: 0,
+    complete: true,
+    states: [
+      { id: b, searchable: true },
+      { id: a, searchable: true },
+    ],
+  });
+  expect(Object.keys(third.json as Record<string, unknown>)).not.toContain("cause");
+
+  dbReset();
+  const empty = await send(request, "POST", SEARCH_API, cookie);
+  expect(empty.status).toBe(200);
+  expect(empty.json).toEqual({ rebuilt: 0, failed: 0, complete: true, states: [] });
+});
+
+test("E2E-15: a rebuild past its time budget stops cleanly with the not-yet-searchable notes done first, and a second run finishes", async ({ request }) => {
+  dbReset();
+  searchReset();
+  const a = await seed(request, N1);
+  const b = await seed(request, N2);
+  const c = await seed(request, { title: "Networks week 3", course: "COMP2310", text: "ICMP carries errors" });
+  mark("delay-ms", "400");
+  mark("rebuild-budget-ms", "700");
+  const cookie = await ownerCookie();
+
+  const first = await send(request, "POST", SEARCH_API, cookie);
+  expect(first.status).toBe(200);
+  const afterFirst = [
+    { id: c, searchable: true },
+    { id: b, searchable: true },
+    { id: a, searchable: false },
+  ];
+  expect(first.json).toEqual({ rebuilt: 2, failed: 0, complete: false, states: afterFirst });
+  expect(Object.keys(first.json as Record<string, unknown>)).not.toContain("cause");
+  expect(await states(request)).toEqual(afterFirst);
+
+  const second = await send(request, "POST", SEARCH_API, cookie);
+  expect(second.status).toBe(200);
+  expect((await states(request)).every((state) => state.searchable)).toBe(true);
+});
+
+test("E2E-16: a note is cut along its headings, fences, size and part limits as specified", async ({ request }) => {
+  const fence = "```";
+  const cases: { note: NoteContent; check: (id: string) => void }[] = [
+    {
+      note: {
+        title: "Guide",
+        course: "COMP2310",
+        text: "Intro line\n\n# Layers\nphysical\n\n## Link\nethernet frames\n\n# Transport\nTCP and UDP\n",
+      },
+      check: (id) => {
+        expect(received()).toHaveLength(1);
+        expect(received()[0].input).toEqual([
+          "Guide\n\nIntro line",
+          "Guide > Layers\n\nphysical",
+          "Guide > Layers > Link\n\nethernet frames",
+          "Guide > Transport\n\nTCP and UDP",
+        ]);
+        const parts = partsOf(id);
+        expect(parts.map((p) => p.ordinal)).toEqual([0, 1, 2, 3]);
+        expect(parts.map((p) => p.headingPath)).toEqual(["Guide", "Guide > Layers", "Guide > Layers > Link", "Guide > Transport"]);
+        expect(parts.map((p) => p.content)).toEqual(["Intro line", "physical", "ethernet frames", "TCP and UDP"]);
+      },
+    },
+    {
+      note: { title: "T2", course: "COMP2310", text: `# Real\nbody\n${fence}\n# not a heading\n${fence}\n` },
+      check: (id) => {
+        const content = `body\n${fence}\n# not a heading\n${fence}`;
+        const parts = partsOf(id);
+        expect(parts).toHaveLength(1);
+        expect(parts[0].headingPath).toBe("T2 > Real");
+        expect(parts[0].content).toBe(content);
+        expect(received()[0].input).toEqual(["T2 > Real\n\n" + content]);
+      },
+    },
+    {
+      note: { title: "H", course: "COMP2310", text: "# Only heading" },
+      check: (id) => {
+        const parts = partsOf(id);
+        expect(parts).toHaveLength(1);
+        expect(parts[0].headingPath).toBe("H");
+        expect(parts[0].content).toBe("# Only heading");
+        expect(received()[0].input).toEqual(["H\n\n# Only heading"]);
+      },
+    },
+    {
+      note: { title: "S", course: "COMP2310", text: "x".repeat(2000) },
+      check: (id) => {
+        expect(partsOf(id).map((p) => p.content.length)).toEqual([2000]);
+      },
+    },
+    {
+      note: { title: "S", course: "COMP2310", text: "x".repeat(2001) },
+      check: (id) => {
+        expect(partsOf(id).map((p) => p.content.length)).toEqual([2000, 1]);
+      },
+    },
+    {
+      note: { title: "P", course: "COMP2310", text: "a".repeat(1500) + "\n\n" + "b".repeat(1500) },
+      check: (id) => {
+        expect(partsOf(id).map((p) => p.content)).toEqual(["a".repeat(1500), "b".repeat(1500)]);
+      },
+    },
+    {
+      note: { title: "P", course: "COMP2310", text: "a".repeat(900) + "\n\n" + "b".repeat(900) },
+      check: (id) => {
+        expect(partsOf(id).map((p) => p.content)).toEqual(["a".repeat(900) + "\n\n" + "b".repeat(900)]);
+      },
+    },
+    {
+      note: { title: "B", course: "COMP2310", text: "x".repeat(64001) },
+      check: (id) => {
+        const parts = partsOf(id);
+        expect(parts).toHaveLength(33);
+        expect(parts.map((p) => p.ordinal)).toEqual(Array.from({ length: 33 }, (_, index) => index));
+        expect(received().map((call) => call.input.length)).toEqual([32, 1]);
+      },
+    },
+  ];
+
+  dbReset();
+  for (const { note, check } of cases) {
+    searchReset();
+    const id = await seed(request, note);
+    const done = await setUp(request, id);
+    expect(done.status, "set-up status of " + note.title).toBe(200);
+    expect(done.json).toEqual({ searchable: true });
+    check(id);
+  }
+});
+
+test("E2E-17: a note edited while it is being set up ends with the new text only, and twin notes keep their own parts", async ({ request }) => {
+  dbReset();
+  searchReset();
+  const id = await seed(request, N1);
+  mark("delay-ms", "800");
+  const cookie = await ownerCookie();
+
+  const firstPost = send(request, "POST", SEARCH_API + "?id=" + id, cookie);
+  await expect.poll(() => received().length).toBe(1);
+  const newText = "TCP uses a three-way handshake and a four-way close";
+  expect(await putNote(request, id, { title: "Networks week 1", course: "COMP2310", text: newText })).toBe(200);
+  const first = await firstPost;
+  expect(first.status).toBe(200);
+  expect(first.json).toEqual({ searchable: true });
+
+  expect(received()).toHaveLength(2);
+  expect(received()[1].input[0]).toBe("Networks week 1\n\n" + newText);
+  let parts = partsOf(id);
+  expect(parts).toHaveLength(1);
+  expect(parts[0].content).toBe(newText);
+  expect(parts[0].noteHash).toBe(hashOf("Networks week 1", newText));
+
+  unmark("delay-ms");
+  await setUp(request, id);
+  await setUp(request, id);
+  parts = partsOf(id);
+  expect(parts).toHaveLength(1);
+
+  const t1 = await seed(request, { title: "Twin 1", course: "COMP2310", text: "same words" });
+  const t2 = await seed(request, { title: "Twin 2", course: "COMP2310", text: "same words" });
+  await setUp(request, t1);
+  await setUp(request, t2);
+  expect(partsOf(t1).map((p) => p.headingPath)).toEqual(["Twin 1"]);
+  expect(partsOf(t2).map((p) => p.headingPath)).toEqual(["Twin 2"]);
+});
+
+test("E2E-18: an answer with the wrong number of numbers stores nothing, and a later set-up succeeds", async ({ request }) => {
+  dbReset();
+  searchReset();
+  mark("wrong-size");
+  const id = await seed(request, N1);
+  const first = await setUp(request, id);
+  expect(first.status).toBe(200);
+  expect(first.json).toEqual({ searchable: false, cause: "unreachable" });
+  expect(partsOf(id)).toEqual([]);
+  expect(await states(request)).toEqual([{ id, searchable: false }]);
+
+  unmark("wrong-size");
+  const second = await setUp(request, id);
+  expect(second.status).toBe(200);
+  expect(second.json).toEqual({ searchable: true });
+  expect(partsOf(id)).toHaveLength(1);
+});
+
+test("E2E-21: the public pages answer the same and never carry the note, and the owner-only routes refuse a visitor", async ({ request }) => {
+  dbReset();
+  searchReset();
+  const pages = ["/", "/blog/", "/rss.xml", "/sitemap.xml"];
+  const before: number[] = [];
+  for (const page of pages) before.push((await send(request, "GET", page)).status);
+
+  const id = await seed(request, { title: "Networks week 1", course: "COMP2310", text: "Secret " + MARK });
+  expect((await setUp(request, id)).json).toEqual({ searchable: true });
+
+  const after: Sent[] = [];
+  for (const page of pages) after.push(await send(request, "GET", page));
+  const published = await send(request, "GET", "/api/admin/blog-posts/published/");
+  const panel = await send(request, "GET", "/bright-warm-greenhouse/");
+  const searching = await send(request, "GET", SEARCH_API);
+  const notes = await send(request, "GET", API);
+
+  expect(before).toEqual([200, 200, 200, 200]);
+  expect(after.map((sent) => sent.status)).toEqual(before);
+  for (const sent of [...after, published, panel, searching, notes]) expect(sent.text).not.toContain(MARK);
+  expect(searching.status).toBe(401);
+  expect(searching.json).toEqual({ error: "not-signed-in" });
+  expect(notes.status).toBe(401);
+  expect(notes.json).toEqual({ error: "not-signed-in" });
+});
+
+test("E2E-22: when only the search tables fail, the notes, the other sections and the public pages keep working", async ({ request }) => {
+  dbReset();
+  searchReset();
+  const id = await seed(request, N1);
+  searchDown();
+  const cookie = await ownerCookie();
+
+  const list = await send(request, "GET", API, cookie);
+  expect(list.status).toBe(200);
+  expect((list.json as { notes: unknown[] }).notes).toHaveLength(1);
+  const created = await send(request, "POST", API, cookie, { data: JSON.stringify({ note: N2 }), contentType: "application/json" });
+  expect(created.status).toBe(200);
+  expect(await putNote(request, id, N1)).toBe(200);
+  expect((await send(request, "GET", "/api/admin/experience/", cookie)).status).toBe(200);
+
+  const failing: Sent[] = [
+    await send(request, "GET", SEARCH_API, cookie),
+    await send(request, "POST", SEARCH_API + "?id=" + id, cookie),
+    await send(request, "POST", SEARCH_API, cookie),
+  ];
+  for (const sent of failing) {
+    expect(sent.status).toBe(503);
+    expect(sent.json).toEqual({ error: "unavailable" });
+    for (const leak of ["ECONNREFUSED", "10.1.2.3", "password-marker-standin", "study_note_parts"]) {
+      expect(sent.text).not.toContain(leak);
+    }
+  }
+  expect((await send(request, "GET", "/")).status).toBe(200);
+  expect((await send(request, "GET", "/blog/")).status).toBe(200);
+
+  searchUp();
+  expect(await states(request)).toHaveLength(2);
+});
+
+test("E2E-24: a bad id, an unknown note and an unsupported method are answered plainly and nothing is sent", async ({ request }) => {
+  dbReset();
+  searchReset();
+  const cookie = await ownerCookie();
+
+  const bad = await send(request, "POST", SEARCH_API + "?id=not-an-id", cookie);
+  expect([bad.status, bad.json]).toEqual([400, { error: "invalid" }]);
+  const empty = await send(request, "POST", SEARCH_API + "?id=", cookie);
+  expect([empty.status, empty.json]).toEqual([400, { error: "invalid" }]);
+  const gone = await send(request, "POST", SEARCH_API + "?id=" + GONE, cookie);
+  expect([gone.status, gone.json]).toEqual([404, { error: "not-found" }]);
+  for (const method of ["PUT", "DELETE", "PATCH"]) {
+    expect((await send(request, method, SEARCH_API, cookie)).status, method).toBe(405);
+  }
+  expect(received()).toEqual([]);
+});

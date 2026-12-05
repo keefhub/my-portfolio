@@ -35,3 +35,23 @@ Tier: low
 Review: none (low tier)
 Findings: None.
 =====================================================================
+
+=====================================================================
+Task 3 — Searching is set up again after a restore; the docs say it
+Completed: 2026-12-05      Commit: 1f41a15
+
+Summary: After a restore the screen reads the note's search status (without waiting) and sets the note up again only when the stored pieces no longer match the restored text; a course-only restore sends nothing. "Save restored" stays on screen if a set-up fails and the row shows "Not yet searchable". Reference.md describes the history route and the restore flow.
+Decisions: After a successful restore the code advances the save counter, records the saved-notice number, takes a set-up call number and marks the note pending. The status read is not awaited; a late answer is ignored unless the editor is still mounted and the call number is unchanged. A searchable answer marks the row searchable; a not-searchable, missing or failed read starts the set-up. The notice stays "Save restored" because set-up replaces only "Note saved".
+Deviations: None.
+Files changed: src/app/components/admin/NotesEditor.tsx (modified), Reference.md (modified), e2e/study-note-history.spec.ts (modified)
+E2E tests written: E2E-07, E2E-16, E2E-17, E2E-22, E2E-23, E2E-24      Passed before the change: E2E-23, E2E-24 (E2E-23 is a source check that Steps 1 and 2 already satisfy; E2E-24 guards against an over-eager set-up on a course-only restore)
+Manual checks pending: None.
+
+Attempts: 1 (after an auto-revision)
+Auto-revisions: 1 (E2E-24 counted a status word across the whole screen while the second seeded note was never set up; D-25, spec 0.3.0; E2E-16 and E2E-17 were row-scoped the same way)
+Mechanical gate: PASS (warnings: none)
+Tier: high (spec Risk: high; test-passed-before-change)
+Review: risk reviewer PASS (review 1)
+Findings: edge-case | note | logged | If the owner leaves the screen before the status read answers, the restored note stays "Not yet searchable" until "Rebuild searching"; the data is correct and D-06 accepts it (NotesEditor.tsx:321-334)
+Findings: nit | note | logged | holdSearchRequests takes one argument where the packet wording had two; the behaviour is right (study-note-history.spec.ts:1100)
+=====================================================================

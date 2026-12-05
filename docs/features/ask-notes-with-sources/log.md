@@ -1,0 +1,20 @@
+=====================================================================
+Task 1 — The answer service module, its stand-in, and the new setting in the test run, the older tests and the docs
+Completed: 2026-12-05      Commit: a3eb5d0
+
+Summary: A server-only answer module (src/lib/server/answer.ts) turns a question and its source parts into a typed outcome (answered, not-set-up, unreachable, refused), reads the new ANTHROPIC_API_KEY setting in that one file only, and has a file-based stand-in for the test run. The setting is added to the test run config, the standing docs (nine settings), the README and the pull request template, and to the older specs' name lists.
+Decisions: Real mode also returns unreachable, with no request, when the call's time limit is 0 or less. Stand-in mode runs inside one try/catch, so a filesystem error returns unreachable. The unset check comes first, then empty parts, then the marker reads, then the received.jsonl append. An answer item with a non-text type is skipped; a text item whose text is not a string makes the whole answer unreachable.
+Deviations: None.
+Files changed: src/lib/server/answer.ts (created), playwright.config.ts (modified), CLAUDE.md (modified), README.md (modified), .github/pull_request_template.md (modified), e2e/ask-notes-with-sources.spec.ts (created), twelve older e2e specs (name lists and sentences only)
+E2E tests written: E2E-29, E2E-30      Passed before the change: public-site-reads-database-acceptance E2E-ACC-18, retire-repo-content E2E-01 and E2E-11, study-notes-by-course E2E-29, notes-searchable-by-meaning E2E-20 (guards; they cannot go red from a name list).
+Manual checks pending: E2E-37 (real-provider check, later). The hosting acceptance SETTINGS edit is verified by reading only (E2E-ACC-21 is red at base).
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: high (spec Risk: high; large-diff, 193 non-test lines)
+Review: risk reviewer PASS (review 1)
+Findings: nit | note | logged | the answer call follows redirects, and a custom key header could be forwarded on a cross-origin redirect; the spec lists the fetch options literally, so left (answer.ts:71)
+Findings: nit | note | logged | stand-in mode does not reject a time limit of 0 or less as real mode does; the caller never calls under 1000 ms (answer.ts:134-149)
+=====================================================================
+

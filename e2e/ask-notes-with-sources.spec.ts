@@ -1298,3 +1298,33 @@ test("E2E-35: a question of more than 1000 characters is refused on the screen w
   expect(sent()).toBe(1);
   await context.close();
 });
+
+test("E2E-36: the standing documents describe the ask route, the new files and the ruling, without the retired phrases", () => {
+  const readDoc = (file: string): string => {
+    expect(fs.existsSync(file), `${file} exists`).toBe(true);
+    return fs.readFileSync(file, "utf8");
+  };
+  const claude = readDoc("CLAUDE.md");
+  const routeLines = claude
+    .split("\n")
+    .filter((line) => line.includes("/api/admin/study-notes/ask/") && line.includes("src/app/api/admin/study-notes/ask/route.ts"));
+  expect(routeLines.length, "CLAUDE.md has a line naming the ask route and its file").toBeGreaterThanOrEqual(1);
+  expect(claude, "CLAUDE.md says answers are never stored").toContain("never stored");
+
+  const reference = readDoc("Reference.md");
+  for (const text of ["/api/admin/study-notes/ask/", "answer.ts", "askStore.ts", "AskPanel", "KnowledgeBase", "ANTHROPIC_API_KEY"]) {
+    expect(reference, `Reference.md contains ${text}`).toContain(text);
+  }
+
+  const overview = readDoc("docs/features/OVERVIEW.md");
+  const item = overview.split("\n").filter((line) => line.startsWith("14."));
+  expect(item.length, "OVERVIEW.md has an item 14.").toBeGreaterThanOrEqual(1);
+  const holds = item.some(
+    (line) => line.includes("ANTHROPIC_API_KEY") && line.includes("Haiku") && line.includes("[human: intent §4]"),
+  );
+  expect(holds, "item 14. holds ANTHROPIC_API_KEY, Haiku and [human: intent §4]").toBe(true);
+
+  for (const phrase of ["prerendered", "at build time", "build-time", "content/blog", "only API route", "five settings", "four settings"]) {
+    expect(claude, `CLAUDE.md does not contain ${phrase}`).not.toContain(phrase);
+  }
+});

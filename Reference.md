@@ -264,12 +264,18 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
             └── PickerSurface (src/app/components/admin/PickerSurface.tsx): the generic popover from 768 px and
                 bottom sheet below it, with PickerHeader; no date logic, used by both DatePicker and MonthPicker;
                 styles in picker.module.css
-    └── NotesEditor (src/app/components/admin/NotesEditor.tsx), the "Knowledge base" menu item: the study notes
-        screen, a list grouped by course, an add and edit form with an explicit Save (no autosave) and the leave
-        guard, and an inline delete question; a dedicated screen, not ListEditor; styles in notes.module.css; each row shows a status word
-        ("Searchable", "Not yet searchable" or "Setting up searching"), a summary line ("N of M notes searchable") and the "Rebuild searching" button
-        an existing note's form also has a "History" button that opens the HistoryPanel above it; the open editor shows no searching
-        status (the list row does, after Cancel)
+    └── KnowledgeBase (src/app/components/admin/KnowledgeBase.tsx), the "Knowledge base" menu item: holds the Notes and
+        Ask areas behind a group of two buttons, "Notes" (the default) and "Ask"; choosing a source in an answer switches to Notes
+        and opens that note
+        └── NotesEditor (src/app/components/admin/NotesEditor.tsx), the Notes area: the study notes
+            screen, a list grouped by course, an add and edit form with an explicit Save (no autosave) and the leave
+            guard, and an inline delete question; a dedicated screen, not ListEditor; styles in notes.module.css; each row shows a status word
+            ("Searchable", "Not yet searchable" or "Setting up searching"), a summary line ("N of M notes searchable") and the "Rebuild searching" button
+            an existing note's form also has a "History" button that opens the HistoryPanel above it; the open editor shows no searching
+            status (the list row does, after Cancel); its openNoteId prop opens that note on mount, as a click on its title would
+        └── AskPanel (src/app/components/admin/AskPanel.tsx): the Ask area: a question box, the answer written from the
+            notes, its sources (each opens the note in the Notes area), and the plain messages for a failure, a question
+            too long and a question the notes do not cover; nothing is stored
 ```
 
 Styled with inline `var(--token)` values only; the panel code imports `src/lib/admin` (the server modules in
@@ -309,6 +315,7 @@ Blog Subsystem section for the blog data layer. The server pieces serve the owne
 - Content is stored in Supabase PostgreSQL, reached with `postgres`; uploaded images live in Supabase Storage, reached with `fetch`.
 - The test run uses stand-ins for Google and for Supabase.
 - `DEEPINFRA_API_KEY` is the search service's key (DeepInfra), read in `src/lib/server/embedding.ts` only; in the test run it is `stand-in:` followed by a directory.
+- `ANTHROPIC_API_KEY` is the answer service's key (Anthropic's Claude API), read in `src/lib/server/answer.ts` only; in the test run it is `stand-in:` followed by a directory.
 
 Portfolio data is embedded as TypeScript constants in each component file:
 
@@ -335,6 +342,14 @@ one note, POST without it rebuilds all; dynamic; the owner check runs first). It
 along its headings with `src/lib/server/noteParts.ts` and asks DeepInfra for the numbers through `src/lib/server/embedding.ts`; the panel
 reaches it through `createHttpSearchStore` in `src/lib/admin/notesClient.ts`. A note's title, text and heading paths are the one data flow to
 DeepInfra. The browser saves a note first and asks for the set-up after, so a search failure never costs a note.
+
+Questions have their own owner-only route `/api/admin/study-notes/ask/` (POST only; dynamic; the owner check runs first, before the body is read
+or anything is sent). Its logic is `src/lib/server/askStore.ts`: it embeds the question through `src/lib/server/embedding.ts` (the question
+side sends a short search instruction in front of the question, notes are embedded without one), reads the matching pieces of searchable
+notes with one hybrid statement (words and meaning together; `readNoteMatches` in `src/lib/server/database.ts`, the SQL in `src/lib/server/noteSearchSql.ts`), keeps the pieces of at most 5 notes and asks the
+answer service, Anthropic's Claude API reached with `fetch` from `src/lib/server/answer.ts`, to write an answer from those pieces alone. The panel
+reaches it through the Ask area. The one data flow: the question goes to the search service; the question and the matching pieces (heading path
+and text only) go to the answer service; nothing is stored or logged, so a question and its answer live only in the open page.
 
 ---
 

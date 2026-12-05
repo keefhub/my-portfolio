@@ -30,6 +30,7 @@ sweep confirms a decision that later features would otherwise reopen.
 11. Owner ruling (`docs/requirements/knowledge-base-intent.md`): a note is saved first and set up for searching after; if searching cannot be set up, the note is still saved and shown as not yet searchable, and an edited note never stays searchable on its old text. [human: intent §5]
 12. Owner ruling (`docs/requirements/knowledge-base-intent.md`): an answer, quiz, flashcard set or summary is written only from the owner's own notes and posts and lists the notes or posts it used, each opening the original; when they do not cover the question it says so and lists no sources; questions and answers are never stored, and the owner is never refused a question because of cost. [human: intent §2.4, §3, §5]
 13. Owner ruling (`docs/requirements/knowledge-base-intent.md` §4): the search service is DeepInfra, model `Qwen/Qwen3-Embedding-8B`, reached with plain web requests and the setting `DEEPINFRA_API_KEY` (the site reads eight settings); each part of a note is stored as 1024 numbers with its model name and size; only a note's title, text and heading paths are sent. [human: intent §4]
+14. Owner ruling (`docs/requirements/knowledge-base-intent.md` §4): the answer service is Anthropic's Claude API with the model Haiku (`claude-haiku-5-5`), reached with plain web requests and the setting `ANTHROPIC_API_KEY` (the site reads nine settings); only the question and the text of the matching notes are sent; questions and answers are never stored. [human: intent §4]
 
 ## 3. Assumptions to Confirm
 

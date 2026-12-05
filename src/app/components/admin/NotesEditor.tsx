@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { HISTORY_MESSAGES } from "@/lib/admin/history";
+import { restoreNoteVersion } from "@/lib/admin/historyClient";
 import { deleteQuestion, LIST_MESSAGES, type FieldErrors } from "@/lib/admin/list";
 import { checkNote, emptyNote, groupNotes, NOTE_MESSAGES, type NoteContent, type NoteSummary } from "@/lib/admin/notes";
 import { createHttpNotesStore, createHttpSearchStore } from "@/lib/admin/notesClient";
@@ -14,6 +16,7 @@ import {
 } from "@/lib/admin/noteSearch";
 import { sameContent, saveStateOf, type SaveState } from "@/lib/admin/saveState";
 import { buttonStyle, FieldError, fieldProps, inputStyle, labelStyle, Notice, statusStyle, type NoticeKind } from "./formParts";
+import HistoryPanel from "./HistoryPanel";
 import { useLeaveGuard } from "./LeaveGuard";
 import styles from "./notes.module.css";
 import { EditorHeading } from "./SaveIndicator";
@@ -61,6 +64,8 @@ export default function NotesEditor(): React.JSX.Element {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [searchStates, setSearchStates] = useState<SearchMap>({});
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyTick, setHistoryTick] = useState(0);
   const busyRef = useRef(false);
   const mountedRef = useRef(false);
   const saveCountRef = useRef(0);
@@ -124,6 +129,7 @@ export default function NotesEditor(): React.JSX.Element {
     if (busyRef.current) return;
     setNotice(null);
     setConfirmId(null);
+    setHistoryOpen(false);
     setErrors({});
     setFields(emptyNote());
     setView({ mode: "form", id: null, opened: emptyNote() });
@@ -138,6 +144,7 @@ export default function NotesEditor(): React.JSX.Element {
       const content: NoteContent = { title: note.title, course: note.course, text: note.text };
       setErrors({});
       setFields(content);
+      setHistoryOpen(false);
       setView({ mode: "form", id: note.id, opened: content });
     } catch {
       setNotice({ kind: "alert", text: NOTE_MESSAGES.openFailed });
@@ -270,6 +277,7 @@ export default function NotesEditor(): React.JSX.Element {
         content.title === view.opened.title &&
         content.text === view.opened.text;
       if (!unchangedSearchText) setSearchStates((previous) => ({ ...previous, [id]: "pending" }));
+      setHistoryOpen(false);
       setView({ mode: "list" });
       setNotice({ kind: "success", text: NOTE_MESSAGES.saved });
       if (!unchangedSearchText) void startSetUp(id, saveNumber);
@@ -285,8 +293,45 @@ export default function NotesEditor(): React.JSX.Element {
     setNotice(null);
     confirmLeave(() => {
       setErrors({});
+      setHistoryOpen(false);
       setView({ mode: "list" });
     });
+  };
+
+  const restoreVersion = async (versionId: string): Promise<boolean> => {
+    if (view.mode !== "form" || view.id === null) return false;
+    const id = view.id;
+    if (!startBusy()) return false;
+    setNotice(null);
+    try {
+      try {
+        await restoreNoteVersion(id, versionId);
+      } catch {
+        if (mountedRef.current) setNotice({ kind: "alert", text: HISTORY_MESSAGES.restoreFailed });
+        return false;
+      }
+      let note;
+      try {
+        note = await store.get(id);
+      } catch {
+        if (mountedRef.current) {
+          setNotice({ kind: "alert", text: HISTORY_MESSAGES.reloadFailed });
+          setHistoryTick((n) => n + 1);
+        }
+        return false;
+      }
+      if (!mountedRef.current) return false;
+      const content: NoteContent = { title: note.title, course: note.course, text: note.text };
+      setErrors({});
+      setFields(content);
+      setView({ mode: "form", id, opened: content });
+      setNotes((previous) => [{ id, title: content.title, course: content.course }, ...previous.filter((item) => item.id !== id)]);
+      setNotice({ kind: "success", text: HISTORY_MESSAGES.restored });
+      setHistoryTick((n) => n + 1);
+      return true;
+    } finally {
+      endBusy();
+    }
   };
 
   const change = (name: keyof NoteContent, value: string): void => {
@@ -393,6 +438,34 @@ export default function NotesEditor(): React.JSX.Element {
       <>
         <h3 className={styles.heading}>{view.id === null ? "Add note" : "Edit note"}</h3>
         {noticeLine}
+        {view.id !== null ? (
+          <>
+            <div>
+              <button
+                type="button"
+                aria-expanded={historyOpen}
+                aria-controls="entry-history-panel"
+                style={buttonStyle}
+                disabled={busy}
+                onClick={() => setHistoryOpen((open) => !open)}
+              >
+                {HISTORY_MESSAGES.toggle}
+              </button>
+            </div>
+            {historyOpen ? (
+              <div id="entry-history-panel" style={{ minWidth: 0 }}>
+                <HistoryPanel
+                  section="study-notes"
+                  entryId={view.id}
+                  refreshKey={historyTick}
+                  unsaved={dirty}
+                  busy={busy}
+                  onRestore={restoreVersion}
+                />
+              </div>
+            ) : null}
+          </>
+        ) : null}
         <form noValidate className={styles.form} onSubmit={(event) => void save(event)}>
           <div className={styles.field}>
             <label htmlFor="note-title" className={styles.label} style={labelStyle}>

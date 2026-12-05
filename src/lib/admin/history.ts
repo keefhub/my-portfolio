@@ -77,9 +77,11 @@ export const HISTORY_MESSAGES = {
   },
 };
 
-export type HistoryTarget = HistorySection | "profile";
+export type HistoryTarget = HistorySection | "profile" | "study-notes";
 
 export const PROFILE_HISTORY_URL: string = "/api/admin/history/profile/";
+
+export const NOTE_HISTORY_URL: string = "/api/admin/history/study-notes/";
 
 export const PROFILE_HISTORY_MESSAGES = {
   empty: "No saved versions yet",

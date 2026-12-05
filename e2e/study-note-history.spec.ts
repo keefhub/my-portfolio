@@ -1,8 +1,11 @@
 import fs from "node:fs";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import path from "node:path";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
+// A missing control fails after 15 s instead of waiting for the whole test timeout.
+test.use({ actionTimeout: 15_000 });
 
 // Shared fixtures. The tests of this file share one stand-in database file with the two older note specs
 // (e2e/study-notes-by-course.spec.ts, e2e/notes-searchable-by-meaning.spec.ts), so every test starts with dbReset()
@@ -431,4 +434,601 @@ test("E2E-05: only the owner can list or restore a note's saves, and nothing lea
     dbFix();
   }
   expect((await historyOf(request, n)).versions).toHaveLength(3);
+});
+
+// ---- Step 2: the History control and the restore flow on the notes screen ----
+
+const SEARCH_SETTING = process.env.DEEPINFRA_API_KEY ?? "";
+const SEARCH_DIR = SEARCH_SETTING.startsWith(STAND_IN_PREFIX) ? SEARCH_SETTING.slice(STAND_IN_PREFIX.length) : "";
+
+// The stand-in search directory (the setting DEEPINFRA_API_KEY without its `stand-in:` prefix).
+function searchReset(): void {
+  expect(SEARCH_DIR, "the test run sets DEEPINFRA_API_KEY to a stand-in").not.toBe("");
+  fs.rmSync(SEARCH_DIR, { recursive: true, force: true });
+  fs.mkdirSync(path.resolve(SEARCH_DIR), { recursive: true });
+}
+
+const PANEL = "/bright-warm-greenhouse/";
+const LOAD_FAILED = "The notes could not be loaded.";
+const QUESTION_CLEAN = "Restore this save? It replaces the current saved content.";
+const QUESTION_DIRTY = "Restore this save? Your unsaved changes will be lost.";
+const RESTORE_FAILED = "The save could not be restored. Try again, and check that you are signed in as the owner.";
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+
+const screenOf = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"]');
+const adminMenu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "Main sections" });
+const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
+const h2 = (page: Page, name: string): Locator => page.getByRole("heading", { level: 2, name, exact: true });
+const h3 = (page: Page, name: string): Locator => page.getByRole("heading", { level: 3, name, exact: true });
+const field = (page: Page, name: "Title" | "Course" | "Text"): Locator => page.getByRole("textbox", { name, exact: true });
+const button = (scope: Page | Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const reEscape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const alertOf = (page: Page, text: string): Locator =>
+  page.getByRole("alert").filter({ hasText: new RegExp("^" + reEscape(text) + "$") });
+const top = (page: Page, text: string | RegExp): Locator =>
+  page.locator('section[aria-label="Admin"] > header').getByRole("status").filter({ hasText: text });
+
+const historyRegion = (page: Page): Locator => page.getByRole("region", { name: "Entry history", exact: true });
+const savedList = (page: Page): Locator => historyRegion(page).getByRole("list", { name: "Saved versions", exact: true });
+const savedItems = (page: Page): Locator => savedList(page).getByRole("listitem");
+const savedItem = (page: Page, title: string): Locator =>
+  savedItems(page).filter({ has: page.getByText(title, { exact: true }) });
+const historyButton = (page: Page): Locator => button(screenOf(page), "History");
+const questionOf = (page: Page): Locator => historyRegion(page).getByText(/^Restore this save\?/);
+
+/** The saved titles in list order: the text right after each item's `time`. */
+async function savedTitles(page: Page): Promise<string[]> {
+  return savedItems(page).locator("time").evaluateAll((els) => els.map((el) => el.nextElementSibling?.textContent ?? ""));
+}
+
+async function chooseKnowledgeBase(page: Page, width: number): Promise<void> {
+  await expect(h2(page, "Overview")).toBeVisible();
+  if (width >= 768) {
+    const item = button(adminMenu(page), "Knowledge base");
+    await expect(item).toBeVisible();
+    await item.click();
+  } else {
+    await button(mainBar(page), "Menu").click();
+    const item = button(sheetOf(page), "Knowledge base");
+    await expect(item).toBeVisible();
+    await item.click();
+  }
+}
+
+async function waitForNotesScreen(page: Page): Promise<void> {
+  await expect(screenOf(page)).toBeVisible();
+  await expect(h3(page, "Notes").or(page.getByRole("alert").filter({ hasText: LOAD_FAILED }))).toBeVisible();
+}
+
+async function newOwnerContext(
+  browser: Browser,
+  width: number,
+  options: { light?: boolean } = {},
+): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({
+    baseURL: base,
+    viewport: { width, height: 800 },
+    colorScheme: options.light ? "light" : undefined,
+  });
+  const [name, ...rest] = (await ownerCookie()).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  const page = await context.newPage();
+  if (options.light) {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(() => {
+      try {
+        localStorage.removeItem("theme");
+      } catch {
+        /* none */
+      }
+    });
+  }
+  return { context, page };
+}
+
+async function openKnowledgeBase(
+  browser: Browser,
+  width = 1280,
+  options: { light?: boolean } = {},
+): Promise<{ context: BrowserContext; page: Page }> {
+  const { context, page } = await newOwnerContext(browser, width, options);
+  await page.goto(PANEL);
+  await chooseKnowledgeBase(page, width);
+  await waitForNotesScreen(page);
+  return { context, page };
+}
+
+/** Opens the note with this title from the list and waits for its form. */
+async function openNote(page: Page, title: string): Promise<void> {
+  await button(screenOf(page), title).click();
+  await expect(h3(page, "Edit note")).toBeVisible();
+  await expect(field(page, "Title")).toHaveValue(title);
+}
+
+/** Leaves the form with Cancel, going through the leave prompt when it is asked. */
+async function leaveEditor(page: Page): Promise<void> {
+  await button(screenOf(page), "Cancel").click();
+  const leave = button(page, "Leave without saving");
+  await expect(h3(page, "Notes").or(leave)).toBeVisible();
+  if (await leave.isVisible()) await leave.click();
+  await expect(h3(page, "Notes")).toBeVisible();
+}
+
+/** Clicks Restore on the save with this title and confirms. */
+async function restoreSave(page: Page, title: string): Promise<void> {
+  await button(savedItem(page, title), "Restore").click();
+  await button(historyRegion(page), "Confirm restore").click();
+}
+
+// A copy of `contrastOf` in e2e/notes-searchable-by-meaning.spec.ts (it is not exported there).
+async function contrastOf(locator: Locator): Promise<number> {
+  return locator.first().evaluate((el): number => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+    const rgba = (c: string): [number, number, number, number] => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = "#000";
+      ctx.fillStyle = c;
+      ctx.fillRect(0, 0, 1, 1);
+      const d = ctx.getImageData(0, 0, 1, 1).data;
+      return [d[0], d[1], d[2], d[3] / 255];
+    };
+    const over = (top: number[], bottom: number[]): [number, number, number, number] => {
+      const a = top[3] + bottom[3] * (1 - top[3]);
+      if (a === 0) return [0, 0, 0, 0];
+      return [0, 1, 2].map((i) => (top[i] * top[3] + bottom[i] * bottom[3] * (1 - top[3])) / a).concat([a]) as [
+        number,
+        number,
+        number,
+        number,
+      ];
+    };
+    const chain: Element[] = [];
+    for (let n: Element | null = el; n; n = n.parentElement) chain.push(n);
+    let bg: [number, number, number, number] = [255, 255, 255, 1];
+    for (const node of chain.reverse()) bg = over(rgba(getComputedStyle(node).backgroundColor), bg);
+    const fg = over(rgba(getComputedStyle(el).color), bg);
+    const lum = (c: number[]): number => {
+      const [r, g, b] = c.slice(0, 3).map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const l1 = lum(fg);
+    const l2 = lum(bg);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  });
+}
+
+/** Counts the requests of one method to the history route. */
+function countRequests(page: Page, method: string): () => number {
+  let count = 0;
+  page.on("request", (req) => {
+    if (req.method() === method && new URL(req.url()).pathname === ROUTE) count += 1;
+  });
+  return () => count;
+}
+
+test("E2E-06: the owner opens a note's saves, restores the oldest, and the editor, the saves list and the API agree", async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  dbReset();
+  searchReset();
+  const { n, sorting } = await threeSaves(request);
+  const { context, page } = await openKnowledgeBase(browser, 1280);
+
+  await openNote(page, "Trees, heaps and graphs");
+  await historyButton(page).click();
+  await expect(savedItems(page)).toHaveCount(3);
+  expect(await savedTitles(page)).toEqual(["Trees, heaps and graphs", "Binary trees and heaps", "Binary trees"]);
+  const items = savedItems(page);
+  await expect(items.nth(0).getByText("Current", { exact: true })).toBeVisible();
+  await expect(button(items.nth(0), "Restore")).toHaveCount(0);
+  await expect(button(items.nth(1), "Restore")).toHaveCount(1);
+  await expect(button(items.nth(2), "Restore")).toHaveCount(1);
+
+  await button(savedItem(page, "Binary trees"), "Restore").click();
+  await expect(historyRegion(page).getByText(QUESTION_CLEAN, { exact: true })).toBeVisible();
+  await button(historyRegion(page), "Confirm restore").click();
+
+  const restored = screenOf(page).getByText("Save restored", { exact: true });
+  await expect(restored).toBeVisible();
+  await expect(field(page, "Title")).toHaveValue("Binary trees");
+  await expect(field(page, "Course")).toHaveValue("COMP2521");
+  await expect(field(page, "Text")).toHaveValue(A1.text);
+  await expect(savedItems(page)).toHaveCount(4);
+  expect(await savedTitles(page)).toEqual(["Binary trees", "Trees, heaps and graphs", "Binary trees and heaps", "Binary trees"]);
+  await expect(savedList(page).getByText("Current", { exact: true })).toHaveCount(1);
+  await expect(savedItems(page).nth(0).getByText("Current", { exact: true })).toBeVisible();
+  await expect(questionOf(page)).toHaveCount(0);
+  await expect(restored).toBeVisible();
+
+  expectNote(await readNote(request, n), n, A1);
+  expect((await historyOf(request, n)).versions).toHaveLength(4);
+  expectNote(await readNote(request, sorting), sorting, SORT);
+  expect((await historyOf(request, sorting)).versions).toHaveLength(1);
+  await context.close();
+});
+
+test("E2E-08: a restore that changes the course moves the note back under its earlier course", async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  dbReset();
+  await create(request, SORT);
+  const n = await create(request, A1);
+  expect(await save(request, n, { ...A1, course: "COMP2522" })).toBe(200);
+  const { context, page } = await openKnowledgeBase(browser, 1280);
+
+  await openNote(page, "Binary trees");
+  await historyButton(page).click();
+  await expect(savedItems(page)).toHaveCount(2);
+  await button(savedItems(page).filter({ has: button(page, "Restore") }), "Restore").click();
+  await button(historyRegion(page), "Confirm restore").click();
+  await expect(field(page, "Course")).toHaveValue("COMP2521");
+
+  await leaveEditor(page);
+  const screen = screenOf(page);
+  await expect(screen.getByRole("heading", { level: 4, name: "COMP2521", exact: true })).toHaveCount(1);
+  await expect(screen.getByRole("heading", { level: 4, name: "COMP2522", exact: true })).toHaveCount(0);
+  const group = screen.getByRole("list", { name: "Notes in COMP2521", exact: true });
+  await expect(button(group, "Binary trees")).toBeVisible();
+  await expect(button(group, "Sorting")).toBeVisible();
+  await context.close();
+});
+
+test("E2E-09: a note with 22 saves lists the newest 20, the newest marked Current", async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  dbReset();
+  await create(request, { title: "Other 1", course: "COMP2521", text: "Other text 1" });
+  const n = await create(request, { title: "Save 1", course: "COMP2521", text: "Text 1" });
+  for (let i = 2; i <= 22; i++) {
+    expect(await save(request, n, { title: "Save " + i, course: "COMP2521", text: "Text " + i }), "save " + i).toBe(200);
+  }
+  const { context, page } = await openKnowledgeBase(browser, 1280);
+
+  await openNote(page, "Save 22");
+  await historyButton(page).click();
+  await expect(savedItems(page)).toHaveCount(20);
+  expect(await savedTitles(page)).toEqual(Array.from({ length: 20 }, (_, k) => "Save " + (22 - k)));
+  await expect(savedItems(page).nth(0).getByText("Current", { exact: true })).toBeVisible();
+  await expect(button(savedList(page), "Restore")).toHaveCount(19);
+  await expect(savedItem(page, "Save 1")).toHaveCount(0);
+  await expect(savedItem(page, "Save 2")).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-10: a note stored before saves were kept lists no saves and offers no restore", async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  dbReset();
+  await create(request, { title: "Old note", course: "COMP2521", text: "Stored before saves were kept." });
+  const { entryHistory: _entryHistory, ...withoutHistory } = readDbFile();
+  void _entryHistory;
+  writeDbFile(withoutHistory);
+  const { context, page } = await openKnowledgeBase(browser, 1280);
+
+  await openNote(page, "Old note");
+  await historyButton(page).click();
+  await expect(screenOf(page).getByText("No earlier saves yet", { exact: true })).toBeVisible();
+  await expect(savedList(page)).toHaveCount(0);
+  await expect(button(screenOf(page), "Restore")).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-11: the add form has no History button, and a note with one save lists it as Current with no Restore", async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  dbReset();
+  await create(request, SORT);
+  const { context, page } = await openKnowledgeBase(browser, 1280);
+
+  await button(screenOf(page), "Add note").click();
+  await expect(h3(page, "Add note")).toBeVisible();
+  await expect(field(page, "Title")).toBeVisible();
+  await expect(historyButton(page)).toHaveCount(0);
+  await leaveEditor(page);
+
+  await openNote(page, "Sorting");
+  await historyButton(page).click();
+  await expect(savedItems(page)).toHaveCount(1);
+  expect(await savedTitles(page)).toEqual(["Sorting"]);
+  await expect(savedItems(page).nth(0).getByText("Current", { exact: true })).toBeVisible();
+  await expect(button(savedList(page), "Restore")).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-12: History toggles, and the panel closes when another note is opened, the form is left or a save succeeds", async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  dbReset();
+  searchReset();
+  await threeSaves(request);
+  const { context, page } = await openKnowledgeBase(browser, 1280);
+
+  await openNote(page, "Trees, heaps and graphs");
+  await historyButton(page).click();
+  await expect(historyRegion(page)).toBeVisible();
+  await historyButton(page).click();
+  await expect(historyRegion(page)).toHaveCount(0);
+  await expect(historyButton(page)).toHaveAttribute("aria-expanded", "false");
+  await historyButton(page).click();
+  await expect(historyRegion(page)).toBeVisible();
+  await expect(historyButton(page)).toHaveAttribute("aria-expanded", "true");
+
+  await leaveEditor(page);
+  await openNote(page, "Sorting");
+  await expect(historyButton(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(historyRegion(page)).toHaveCount(0);
+
+  await historyButton(page).click();
+  await expect(historyRegion(page)).toBeVisible();
+  await field(page, "Text").fill("Merge sort splits the list in half.");
+  await button(screenOf(page), "Save").click();
+  await expect(screenOf(page).getByText("Note saved", { exact: true })).toBeVisible();
+  await openNote(page, "Sorting");
+  await expect(historyButton(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(historyRegion(page)).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-13: at 375 px the saves list and the question fit and stay readable in both themes", async ({ browser, request }) => {
+  test.setTimeout(150_000);
+  dbReset();
+  await threeSaves(request);
+  const { context, page } = await openKnowledgeBase(browser, 375, { light: true });
+  const html = page.locator("html");
+
+  for (const theme of ["light", "dark"] as const) {
+    if ((await html.getAttribute("data-theme")) !== theme) {
+      await button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
+    }
+    await expect(html).toHaveAttribute("data-theme", theme);
+
+    await openNote(page, "Trees, heaps and graphs");
+    await historyButton(page).click();
+    await expect(savedItems(page)).toHaveCount(3);
+    const items = savedItems(page);
+    const titles = ["Trees, heaps and graphs", "Binary trees and heaps", "Binary trees"];
+    for (let i = 0; i < 3; i++) {
+      const item = items.nth(i);
+      expect(await item.locator("time").innerText(), theme + ": time " + i).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/);
+      await expect(item.getByText(titles[i], { exact: true })).toBeVisible();
+      if (i === 0) {
+        await expect(item.getByText("Current", { exact: true })).toBeVisible();
+        await expect(button(item, "Restore")).toHaveCount(0);
+      } else {
+        await expect(button(item, "Restore")).toHaveCount(1);
+      }
+      expect(await contrastOf(item.locator("time")), theme + ": time contrast " + i).toBeGreaterThanOrEqual(4.5);
+      expect(await contrastOf(item.getByText(titles[i], { exact: true })), theme + ": title contrast " + i).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(await contrastOf(button(items.nth(1), "Restore")), theme + ": button contrast").toBeGreaterThanOrEqual(4.5);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), theme + ": page width").toBeLessThanOrEqual(375);
+
+    await button(savedItem(page, "Binary trees"), "Restore").click();
+    await expect(historyRegion(page).getByText(QUESTION_CLEAN, { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), theme + ": page width with the question").toBeLessThanOrEqual(375);
+    await button(historyRegion(page), "Cancel restore").click();
+    await expect(questionOf(page)).toHaveCount(0);
+    await leaveEditor(page);
+  }
+  await context.close();
+});
+
+test("E2E-14: at 375 px a 200-character title in the saves list wraps inside the screen", async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  dbReset();
+  const n = await create(request, { title: "Q".repeat(200), course: "COMP2521", text: "t" });
+  expect(await save(request, n, { title: "R".repeat(200), course: "COMP2521", text: "t" })).toBe(200);
+  const { context, page } = await openKnowledgeBase(browser, 375);
+
+  await button(screenOf(page), "R".repeat(200)).click();
+  await expect(h3(page, "Edit note")).toBeVisible();
+  await historyButton(page).click();
+  await expect(savedItems(page)).toHaveCount(2);
+  for (let i = 0; i < 2; i++) {
+    const item = savedItems(page).nth(i);
+    const size = await item.evaluate((el) => ({ w: el.scrollWidth, cw: el.clientWidth }));
+    expect(size.w, "item " + i + " scrollWidth").toBeLessThanOrEqual(size.cw);
+    const right = await item.locator("time").evaluate((el) => el.nextElementSibling?.getBoundingClientRect().right ?? Number.MAX_VALUE);
+    expect(right, "title " + i + " right edge").toBeLessThanOrEqual(375);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await context.close();
+});
+
+test("E2E-15: cancelling a restore or reloading with the question open changes nothing, and unsaved edits are named in the question", async ({ browser, request }) => {
+  test.setTimeout(150_000);
+  dbReset();
+  searchReset();
+  const { n } = await threeSaves(request);
+  const first = await openKnowledgeBase(browser, 1280);
+  const posts = countRequests(first.page, "POST");
+  const page = first.page;
+
+  await openNote(page, "Trees, heaps and graphs");
+  await historyButton(page).click();
+  await expect(savedItems(page)).toHaveCount(3);
+
+  // (1) cancel
+  await button(savedItem(page, "Binary trees"), "Restore").click();
+  await expect(historyRegion(page).getByText(QUESTION_CLEAN, { exact: true })).toBeVisible();
+  await button(historyRegion(page), "Cancel restore").click();
+  await expect(questionOf(page)).toHaveCount(0);
+  await expect(field(page, "Title")).toHaveValue("Trees, heaps and graphs");
+  expect(posts(), "cancel sends no POST").toBe(0);
+
+  // (2) reload with the question open
+  await button(savedItem(page, "Binary trees"), "Restore").click();
+  await expect(questionOf(page)).toBeVisible();
+  await page.reload();
+  expect(posts(), "reload sends no POST").toBe(0);
+  expectNote(await readNote(request, n), n, A3);
+  expect((await historyOf(request, n)).versions).toHaveLength(3);
+  await first.context.close();
+
+  // (3) unsaved edits
+  const second = await openKnowledgeBase(browser, 1280);
+  const next = second.page;
+  await openNote(next, "Trees, heaps and graphs");
+  await historyButton(next).click();
+  await expect(savedItems(next)).toHaveCount(3);
+  await field(next, "Text").fill(A3.text + " Extra.");
+  await button(savedItem(next, "Binary trees and heaps"), "Restore").click();
+  await expect(historyRegion(next).getByText(QUESTION_DIRTY, { exact: true })).toBeVisible();
+  await button(historyRegion(next), "Cancel restore").click();
+  await expect(questionOf(next)).toHaveCount(0);
+  await expect(field(next, "Text")).toHaveValue(A3.text + " Extra.");
+  await button(savedItem(next, "Binary trees and heaps"), "Restore").click();
+  await button(historyRegion(next), "Confirm restore").click();
+  await expect(field(next, "Text")).toHaveValue(A2.text);
+  await expect(field(next, "Title")).toHaveValue("Binary trees and heaps");
+  await expect(screenOf(next).getByText("Save restored", { exact: true })).toBeVisible();
+  await second.context.close();
+});
+
+test("E2E-18: restoring a note deleted elsewhere shows the failure, closes the question and brings nothing back", async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  dbReset();
+  const { n } = await threeSaves(request);
+  const { context, page } = await openKnowledgeBase(browser, 1280);
+
+  await openNote(page, "Trees, heaps and graphs");
+  await historyButton(page).click();
+  await expect(savedItems(page)).toHaveCount(3);
+  const deleted = await ownerSend(request, "DELETE", NOTES + "?id=" + n);
+  expect(deleted.status).toBe(200);
+
+  await restoreSave(page, "Binary trees");
+  await expect(alertOf(page, RESTORE_FAILED)).toBeVisible();
+  await expect(questionOf(page)).toHaveCount(0);
+
+  const list = await ownerSend(request, "GET", NOTES);
+  const notes = (list.json as { notes: { id: string; title: string }[] }).notes;
+  expect(notes.map((note) => note.title)).toEqual(["Sorting"]);
+  expect(notes.some((note) => note.id === n)).toBe(false);
+  expect((await historyOf(request, n)).json).toEqual({ versions: [] });
+
+  await leaveEditor(page);
+  await page.reload();
+  await chooseKnowledgeBase(page, 1280);
+  await waitForNotesScreen(page);
+  await expect(button(screenOf(page), "Sorting")).toBeVisible();
+  for (const title of ["Binary trees", "Trees, heaps and graphs", "Binary trees and heaps"]) {
+    await expect(button(screenOf(page), title)).toHaveCount(0);
+  }
+  await context.close();
+});
+
+test("E2E-19: a history that cannot load and a restore that cannot be sent each show their message and change nothing", async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  dbReset();
+  const { n } = await threeSaves(request);
+  const { context, page } = await openKnowledgeBase(browser, 1280);
+
+  // (a) the list cannot be loaded
+  let gets = 0;
+  const failGets = async (route: import("@playwright/test").Route): Promise<void> => {
+    if (route.request().method() === "GET") {
+      gets += 1;
+      await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) });
+      return;
+    }
+    await route.continue();
+  };
+  const onRoute = (url: URL): boolean => url.pathname === ROUTE;
+  await page.route(onRoute, failGets);
+  await openNote(page, "Trees, heaps and graphs");
+  await historyButton(page).click();
+  await expect(alertOf(page, "The history could not be loaded.")).toBeVisible();
+  await page.waitForTimeout(1500);
+  await expect(screenOf(page).getByText("No earlier saves yet", { exact: true })).toHaveCount(0);
+  expect(gets, "one load request").toBe(1);
+
+  // (b) the restore cannot be sent
+  await page.unroute(onRoute, failGets);
+  await historyButton(page).click();
+  await historyButton(page).click();
+  await expect(savedItems(page)).toHaveCount(3);
+  await field(page, "Text").fill(A3.text + " Extra.");
+  await button(savedItem(page, "Binary trees"), "Restore").click();
+  const abortPosts = async (route: import("@playwright/test").Route): Promise<void> => {
+    if (route.request().method() === "POST") {
+      await route.abort();
+      return;
+    }
+    await route.continue();
+  };
+  await page.route(onRoute, abortPosts);
+  await button(historyRegion(page), "Confirm restore").click();
+  await expect(alertOf(page, RESTORE_FAILED)).toBeVisible();
+  await expect(field(page, "Text")).toHaveValue(A3.text + " Extra.");
+  await expect(field(page, "Title")).toHaveValue("Trees, heaps and graphs");
+  await expect(savedItems(page)).toHaveCount(3);
+  expectNote(await readNote(request, n), n, A3);
+  expect((await historyOf(request, n)).versions).toHaveLength(3);
+  await context.close();
+});
+
+test("E2E-20: a double tap on Confirm restore sends one request, and a later restore of another save sends a second", async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  dbReset();
+  searchReset();
+  await threeSaves(request);
+  const { context, page } = await openKnowledgeBase(browser, 1280);
+  const posts = countRequests(page, "POST");
+
+  await openNote(page, "Trees, heaps and graphs");
+  await historyButton(page).click();
+  await expect(savedItems(page)).toHaveCount(3);
+  await button(savedItem(page, "Binary trees"), "Restore").click();
+  await button(historyRegion(page), "Confirm restore").dblclick();
+  await expect(savedItems(page)).toHaveCount(4);
+  await expect(button(historyRegion(page), "Confirm restore")).toHaveCount(0);
+  expect(posts(), "one POST after the double tap").toBe(1);
+
+  await restoreSave(page, "Binary trees and heaps");
+  await expect(savedItems(page)).toHaveCount(5);
+  expect((await savedTitles(page))[0]).toBe("Binary trees and heaps");
+  expect(posts(), "two POSTs in all").toBe(2);
+  await context.close();
+});
+
+test("E2E-21: a restore leaves the top bar and the public pages as they were", async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  dbReset();
+  searchReset();
+  await threeSaves(request);
+  const addresses = ["/", "/blog/", "/rss.xml", "/sitemap.xml"];
+  async function fetchPublic(): Promise<{ status: number; text: string }[]> {
+    const out: { status: number; text: string }[] = [];
+    for (const address of addresses) {
+      const res = await request.get(address);
+      out.push({ status: res.status(), text: await res.text() });
+    }
+    return out;
+  }
+  const before = await fetchPublic();
+  const { context, page } = await openKnowledgeBase(browser, 1280);
+  await expect(top(page, "No changes waiting")).toBeVisible();
+
+  await openNote(page, "Trees, heaps and graphs");
+  await historyButton(page).click();
+  await expect(savedItems(page)).toHaveCount(3);
+  await restoreSave(page, "Binary trees");
+  await expect(screenOf(page).getByText("Save restored", { exact: true })).toBeVisible();
+  await expect(field(page, "Title")).toHaveValue("Binary trees");
+  await expect(top(page, "No changes waiting")).toBeVisible();
+
+  const after = await fetchPublic();
+  for (let i = 0; i < addresses.length; i++) {
+    expect(before[i].status, addresses[i] + " before").toBe(200);
+    expect(after[i].status, addresses[i] + " after").toBe(200);
+    expect(after[i].text, addresses[i] + " is unchanged").toBe(before[i].text);
+    for (const word of ["A binary tree has at most", "A heap keeps", "Binary trees"]) {
+      expect(before[i].text, addresses[i] + " before has no " + word).not.toContain(word);
+      expect(after[i].text, addresses[i] + " after has no " + word).not.toContain(word);
+    }
+  }
+  await context.close();
 });

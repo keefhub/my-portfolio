@@ -8,7 +8,7 @@ import {
   type HistoryTarget,
   type HistoryVersion,
 } from "@/lib/admin/history";
-import { loadHistory, loadProfileHistory } from "@/lib/admin/historyClient";
+import { loadHistory, loadNoteHistory, loadProfileHistory } from "@/lib/admin/historyClient";
 import { buttonStyle, errorStyle, statusStyle } from "./formParts";
 
 type LoadState = "loading" | "failed" | "ready";
@@ -71,7 +71,9 @@ export default function HistoryPanel(props: {
     const request =
       section === "profile"
         ? loadProfileHistory()
-        : loadHistory(section, entryId);
+        : section === "study-notes"
+          ? loadNoteHistory(entryId)
+          : loadHistory(section, entryId);
     request.then(
       (loaded) => {
         if (requestRef.current !== mine) return;

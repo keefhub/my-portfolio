@@ -360,6 +360,7 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 48 | [certifications-and-tech-stack-readable](docs/features/certifications-and-tech-stack-readable/story.md) | Last landing sections; small |
 | 49 | [blog-featured-and-readable-posts](docs/features/blog-featured-and-readable-posts/story.md) | Separate route family; also checks the admin preview still renders posts |
 | 50 | [study-notes-by-course](docs/features/study-notes-by-course/story.md) | Everything else in the knowledge base needs notes to exist; first use of the new section, the owner-only note route and the notes table |
+| 51 | [notes-searchable-by-meaning](docs/features/notes-searchable-by-meaning/story.md) | Notes must be searchable before any question; carries the vector extension, the embedding service and the migration risk early, and the save-first-then-search rule |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

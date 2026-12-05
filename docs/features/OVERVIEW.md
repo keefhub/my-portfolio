@@ -27,6 +27,7 @@ sweep confirms a decision that later features would otherwise reopen.
 8. Owner ruling (`docs/requirements/public-site-reads-database-intent.md`): public pages read their content from Supabase on the server and Vercel keeps the last good copy, renewed only when the owner presses Publish in the panel or at a code deploy; content lives only in Supabase. This supersedes the prerender-at-build part of item 1 and the repo-content parts of items 2 and 5. No deploy hook, dependency or setting is added. [human: intent §4]
 9. Owner ruling (`docs/requirements/cms-admin-redesign-intent.md`): the admin panel is a CMS with the sections Overview, Profile, Experience, Projects, Certifications, Tech stack, Posts and Images; every panel screen works at 375 pixels wide with no sideways scrolling, reads correctly in the light and the dark theme using only the tokens in `globals.css`, and public pages load no admin, editor or sign-in code. Visitors see no change. [human: intent §5, §6]
 10. Owner ruling (`docs/requirements/knowledge-base-intent.md`): the panel holds a private study knowledge base, the owner's notes grouped by course, that no visitor and no other Google account can read or change and that no public page, feed or sitemap contains; notes come only from typing or pasting. Only note text, post text and the owner's question may leave the site, and only to Anthropic and DeepInfra (later slices). [human: intent §2.4, §3, §5]
+11. Owner ruling (`docs/requirements/knowledge-base-intent.md`): a note is saved first and set up for searching after; if searching cannot be set up, the note is still saved and shown as not yet searchable, and an edited note never stays searchable on its old text. [human: intent §5]
 
 ## 3. Assumptions to Confirm
 
@@ -91,3 +92,4 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Certification links and tech stack readable on the phone | [certifications-and-tech-stack-readable](certifications-and-tech-stack-readable/story.md) |
 | Blog list with a featured post and readable posts | [blog-featured-and-readable-posts](blog-featured-and-readable-posts/story.md) |
 | Keep study notes by course | [study-notes-by-course](study-notes-by-course/story.md) |
+| Notes become searchable | [notes-searchable-by-meaning](notes-searchable-by-meaning/story.md) |

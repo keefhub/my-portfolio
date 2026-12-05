@@ -16,3 +16,22 @@ Tier: high (spec Risk: high; large-diff, 165 non-test lines)
 Review: risk reviewer PASS (review 1)
 Findings: nit | note | logged | In the stand-in update branch, before is assigned inside the map callback and read after it; TypeScript narrows it to null but the typecheck passes (database.ts:830)
 =====================================================================
+
+=====================================================================
+Task 2 — The History control and the restore flow on the notes screen
+Completed: 2026-12-05      Commit: 1a98783
+
+Summary: An open note has a History button that lists its saved versions with their times; a chosen save is restored after a confirmation, the form stays open on the restored content, the list is refreshed and the note moves first. The browser functions for the history route were added and never announce a Publish change.
+Decisions: The notes screen owns the history open and refresh state and closes the history when a note is added or opened, on leaving the form and after a successful save. The restore flow is a local function named after the list editor's handler. The History button is disabled while busy. No set-up or status read is started after a restore: that is Step 3.
+Deviations: None.
+Files changed: src/lib/admin/history.ts (modified), src/lib/admin/historyClient.ts (modified), src/app/components/admin/HistoryPanel.tsx (modified), src/app/components/admin/NotesEditor.tsx (modified), e2e/study-note-history.spec.ts (modified)
+E2E tests written: E2E-06, E2E-08, E2E-09, E2E-10, E2E-11, E2E-12, E2E-13, E2E-14, E2E-15, E2E-18, E2E-19, E2E-20, E2E-21      Passed before the change: None.
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: low
+Review: none (low tier)
+Findings: None.
+=====================================================================

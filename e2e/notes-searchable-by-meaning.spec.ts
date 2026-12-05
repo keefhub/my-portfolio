@@ -1254,6 +1254,54 @@ test("E2E-23: with only the search tables down the notes cannot be loaded and th
   await context.close();
 });
 
+test("E2E-27: a save that changes only the course leaves the note Searchable, shows the normal notice with no alert, and sends nothing to the provider", async ({ browser, request }) => {
+  dbReset();
+  searchReset();
+  const id = await seed(request, N1);
+  expect((await setUp(request, id)).json).toEqual({ searchable: true });
+  const { context, page } = await openKnowledgeBase(browser);
+  await expect(statusOf(page, "Networks week 1", "Searchable")).toBeVisible();
+  await expect(summaryOf(page, 1, 1)).toBeVisible();
+
+  // From here the provider is down: any attempt to set the note up again would fail and be counted.
+  mark("down");
+  try {
+    const providerCallsBefore = received().length;
+    let searchPosts = 0;
+    page.on("request", (req) => {
+      if (req.method() === "POST" && new URL(req.url()).pathname === SEARCH_API) searchPosts += 1;
+    });
+
+    await button(page, "Networks week 1").click();
+    await expect(h3(page, "Edit note")).toBeVisible();
+    await field(page, "Course").fill("COMP2311");
+    await button(page, "Save").click();
+
+    await expect(h3(page, "Notes")).toBeVisible();
+    await expect(button(regionOf(page, "COMP2311"), "Networks week 1")).toBeVisible();
+    await expect(textOf(page, "Note saved")).toBeVisible();
+    await expect(statusOf(page, "Networks week 1", "Searchable")).toBeVisible();
+    await expect(textOf(page, "Setting up searching")).toHaveCount(0);
+    await expect(summaryOf(page, 1, 1)).toBeVisible();
+
+    // Give a wrongly started set-up time to fail, then check nothing changed and nothing was sent.
+    await page.waitForTimeout(1500);
+    // Scoped to the editor region: Next.js's route announcer is an empty role=alert on every page.
+    await expect(screenOf(page).getByRole("alert")).toHaveCount(0);
+    await expect(textOf(page, "Note saved")).toBeVisible();
+    await expect(statusOf(page, "Networks week 1", "Searchable")).toBeVisible();
+    await expect(textOf(page, "Not yet searchable")).toHaveCount(0);
+    await expect(summaryOf(page, 1, 1)).toBeVisible();
+    expect(searchPosts, "no set-up request left the browser").toBe(0);
+    expect(received().length, "nothing reached the provider").toBe(providerCallsBefore);
+    expect(await states(request)).toEqual([{ id, searchable: true }]);
+  } finally {
+    // Restore the provider so later tests (and other specs in the same run) do not see it down.
+    unmark("down");
+    await context.close();
+  }
+});
+
 test("E2E-25: the screen's files stay in their layers, name no secret, no colour value and no server code, and the route is owner-first", () => {
   const CLIENT = [
     "src/lib/admin/noteSearch.ts",

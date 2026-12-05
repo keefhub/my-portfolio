@@ -263,10 +263,16 @@ export default function NotesEditor(): React.JSX.Element {
       const saveNumber = saveCountRef.current;
       savedNoticeRef.current = saveNumber;
       setNotes((previous) => [saved, ...previous.filter((note) => note.id !== id)]);
-      setSearchStates((previous) => ({ ...previous, [id]: "pending" }));
+      // A save that changed only the course leaves a searchable note searchable: the course is not part of what is set up.
+      const unchangedSearchText =
+        view.id !== null &&
+        searchStates[id] === "searchable" &&
+        content.title === view.opened.title &&
+        content.text === view.opened.text;
+      if (!unchangedSearchText) setSearchStates((previous) => ({ ...previous, [id]: "pending" }));
       setView({ mode: "list" });
       setNotice({ kind: "success", text: NOTE_MESSAGES.saved });
-      void startSetUp(id, saveNumber);
+      if (!unchangedSearchText) void startSetUp(id, saveNumber);
     } catch {
       setNotice({ kind: "alert", text: NOTE_MESSAGES.saveFailed });
     } finally {

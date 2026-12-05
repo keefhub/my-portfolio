@@ -12,6 +12,7 @@ Feature: See how many questions I have asked
     When the owner asks three questions and each one is answered, two of them worded exactly alike
     Then the usage line shows "Questions today (UTC): 3" and "Questions this month (UTC): 3" straight after the third answer
     And the usage line shows the same two figures after the owner reloads the panel
+    And the separate study line shows "Study requests today (UTC): 0" and "Study requests this month (UTC): 0", unchanged by the questions
 
   Scenario Outline: The two counts follow the UTC calendar
     Given the current UTC date is 2 December 2026
@@ -46,6 +47,7 @@ Feature: See how many questions I have asked
     When the owner opens the "Knowledge base" section
     Then the usage line shows "Usage could not be loaded."
     And the usage line does not show "Questions today (UTC): 0"
+    And the usage line does not show "Study requests today (UTC): 0"
     And the owner can still open the notes and ask a question
 
   Scenario: No question or answer wording is kept, only the counts
@@ -81,7 +83,7 @@ Feature: See how many questions I have asked
 ## Assumptions
 
 1. This slice depends on `ask-notes-with-sources`, which has no spec yet. It assumes that slice supplies the Ask area, an answer that lists its sources, the "not covered" answer and a plain message when a question cannot be answered, and this slice only adds counting to them and the usage line. [auto]
-2. The usage line sits at the top of the Knowledge base section whichever area is open, so the figures stay visible when later slices add the Study area. It has two parts, "Questions today (UTC)" and "Questions this month (UTC)". The exact wording is this story's own and the spec may refine it. [auto]
+2. The usage line sits at the top of the Knowledge base section whichever area is open, so the figures stay visible when later slices add the Study area. It has two lines (decomposition Decision 17): a questions line with "Questions today (UTC)" and "Questions this month (UTC)", and a separate study line with "Study requests today (UTC)" and "Study requests this month (UTC)". The exact wording is this story's own and the spec may refine it; the study slices reuse these labels. [auto]
 3. Days and months are UTC dates, taken when the answer is delivered, and the labels say "UTC" so the figures do not look wrong near local midnight (OVERVIEW §2 and invariant 4 of `CLAUDE.md`). [auto]
 4. A question counts once, when its answer is delivered, including the answer that the notes do not cover it. A question that ends in the plain failure message is not counted. This follows the rule of the decomposition that a request which fails before reaching Anthropic is not counted, and applies it to every failure the owner can see. [auto]
 5. Each answered question adds one, so the same question asked twice counts twice, and two questions answered at the same moment are both counted. [auto]
@@ -91,7 +93,7 @@ Feature: See how many questions I have asked
 9. The usage line is read when the section opens and refreshed after each answer on the same screen. A second tab shows the new figures after a reload. [auto]
 10. Only a count per day and per kind of request is stored; no question or answer wording is stored anywhere. [human: intent §2.4, §5]
 11. Only the owner's verified Google account may read the counts; any other request is refused before any count is read. [human: intent §5]
-12. This slice counts questions only. How a quiz, flashcard or summary request is counted is decided by the study slices, which add to the same two figures. [auto]
+12. This slice builds both lines and the kept count for each kind of request (a question, a study request), but only a question is counted here. The study line is shown from this slice and reads 0 until a study slice exists; it is never added into the two question figures, and a question never moves it. The study slices (`quiz-and-flashcards-from-notes`, `summaries-from-notes`) only record each request they send to Anthropic against the study line, in the same UTC day and month, and decide which of their outcomes count. This keeps the owner's view of how many questions were asked today and this month (intent §6) separate from study use. [auto]
 13. A failure to read the counts shows "Usage could not be loaded.", in the same style as the panel's other load messages, and does not block the rest of the section. [auto]
 
 14. The usage line takes no input, so there is nothing to refuse as invalid. If the browser is offline, a question cannot be asked at all, so no count changes and the last figures shown stay on screen. [auto]
@@ -101,7 +103,7 @@ Feature: See how many questions I have asked
 - A spending cap, a warning level or refusing a question because of how much has been used (intent §3).
 - Cost in money, tokens or per model; only the number of questions.
 - Counts per course, per day history or a chart.
-- Counting quiz, flashcard or summary requests; the study slices do that.
+- Counting quiz, flashcard or summary requests; the study slices record those against the study line this slice shows.
 - Saving, listing or showing past questions or answers (intent §3).
 - Any usage figure on a public page, feed or sitemap.
 - Resetting or editing a count by hand.

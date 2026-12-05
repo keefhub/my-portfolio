@@ -17,3 +17,23 @@ Review: risk reviewer PASS (review 1)
 Findings: behaviour | note | logged | The stand-in's delay-ms wait is capped at the request timeout, going beyond the Step; no current row is affected (embedding.ts:169-172)
 Findings: spec-defect | note | logged | Transient statuses such as 408 and 425 count as refused rather than unreachable, per the Step's table; the owner's real-key check (OQ-1) can settle it (embedding.ts:77-80)
 =====================================================================
+
+=====================================================================
+Task 2 — The cutting rules, the table and the search storage
+Completed: 2026-12-05      Commit: 9b6898f
+
+Summary: Added the note cutting rules (splitNote, hash and part limits), the search SQL texts, the note_search_parts migration, the guarded part write and search state read after run<T> in database.ts (with a stand-in branch), the parts delete with a note, and the validation database image change.
+Decisions: A closing code fence must start the line (the opening fence allows up to three spaces). A failure of the search schema step is logged by run under the operation's stage (read or write), because run's stage variable is private. database.ts imports noteHashOf from noteParts.ts for the stand-in state check.
+Deviations: None. The test file was not edited because E2E-19 was already written and staged.
+Files changed: src/lib/server/noteParts.ts (created), src/lib/server/noteSearchSql.ts (created), supabase/migrations/20261206000000_note_search_parts.sql (created), .github/workflows/database.yml (modified), src/lib/server/database.ts (modified), e2e/notes-searchable-by-meaning.spec.ts (modified)
+E2E tests written: E2E-19      Passed before the change: None.
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: high (spec Risk: high; large-diff, 288 non-test lines)
+Review: risk reviewer PASS (review 1)
+Findings: edge-case | note | logged | A heading-only note over 2,000 characters becomes one oversized part, because the Step's fallback is not cut (noteParts.ts:106)
+Findings: behaviour | note | logged | A closing code fence indented one to three spaces does not close the block, matching the Step's literal wording (noteParts.ts:84)
+=====================================================================

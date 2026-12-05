@@ -38,3 +38,22 @@ Findings: ux | note | logged | A pasted line break in the title box can move the
 Findings: ux | note | logged | Enter is blocked in the title box without an isComposing check (NotesEditor.tsx:295-297)
 Findings: docs | note | logged | The DOC-DESIGN warning is expected; the docs edit is in Task 3
 =====================================================================
+
+=====================================================================
+Task 3 — Name the feature in the docs and prove the public site is clean
+Completed: 2026-12-05      Commit: 86eedc1
+
+Summary: Added the study notes route row and a storage sentence to CLAUDE.md, and the NotesEditor node, a Backend / API paragraph and the study_notes row to Reference.md. Added the public-site and layering checks.
+Decisions: The Routes row sits directly after the /api/admin/history/profile/ row; the NotesEditor node is the last top-level child of the Component Tree.
+Deviations: None. The implementer left the spec file's tests untouched because the test author had already written E2E-27 to E2E-29.
+Files changed: CLAUDE.md (modified), Reference.md (modified), e2e/study-notes-by-course.spec.ts (modified)
+E2E tests written: E2E-27, E2E-28, E2E-29      Passed before the change: E2E-27, E2E-28 (they check the public site and layers, which Step 2 already kept clean; E2E-29 failed until the docs edit)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (no warnings)
+Tier: low
+Review: none (low tier)
+Findings: none
+=====================================================================

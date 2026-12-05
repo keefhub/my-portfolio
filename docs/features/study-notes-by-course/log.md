@@ -22,7 +22,7 @@ Findings: docs | note | logged | The DOC-CLAUDE warning is expected; the docs ed
 Task 2 — The section, the browser store, the notes screen and the older specs
 Completed: 2026-12-05      Commit: a337cef
 
-Summary: Added the Knowledge base section (last, not counted, not on the bar), the browser store for notes, and the notes screen (course filter, title and text boxes, confirm-before-delete), rendered by the panel. Older specs that list the panel's sections were updated.
+Summary: Added the Knowledge base section (last, not counted, not on the bar), the browser store for notes, and the notes screen (notes grouped by course, title and text boxes, confirm-before-delete), rendered by the panel. Older specs that list the panel's sections were updated.
 Decisions: Title and text boxes grow to scrollHeight plus the border width. A field error clears when that field is edited. A failed delete keeps the delete question open. The title button's padding and the Delete colour are set inline, because the inline button style would beat the CSS-module class. A busy ref guards a second submit (D-29).
 Deviations: None.
 Files changed: src/lib/admin/sections.ts (modified), src/lib/admin/notesClient.ts (created), src/app/components/admin/NotesEditor.tsx (created), src/app/components/admin/notes.module.css (created), src/app/components/admin/AdminPanel.tsx (modified), e2e/study-notes-by-course.spec.ts (modified), e2e/cms-panel-shell.spec.ts, e2e/cms-admin-redesign-acceptance.spec.ts, e2e/hosting-and-backend-migration-acceptance.spec.ts, e2e/owner-google-sign-in.spec.ts, e2e/owner-edits-profile.spec.ts, e2e/owner-manages-blog-posts.spec.ts, e2e/owner-uploads-images.spec.ts (modified)
@@ -56,4 +56,21 @@ Mechanical gate: PASS (no warnings)
 Tier: low
 Review: none (low tier)
 Findings: none
+=====================================================================
+
+=====================================================================
+Completion — study-notes-by-course
+Completed: 2026-12-05
+
+Built: the owner-only study notes store and route (/api/admin/study-notes/), the study_notes table and migration, the Knowledge base section and notes screen (create, edit, confirm-before-delete, grouped by course), and the docs entries.
+Deviations: None.
+Auto decisions: 33 [auto] lines in spec.md; one auto-revision (D-34, the top bar locator for E2E-23).
+Feature review: PASS
+Findings: ux | note | logged | A pasted line break in the title box can move the caret (NotesEditor.tsx:294)
+Findings: ux | note | logged | Enter is blocked in the title box during IME composition (NotesEditor.tsx:295)
+Findings: edge-case | note | logged | Deleting a note already deleted in another tab keeps the delete question open with an error until reload (NotesEditor.tsx:134)
+Findings: doc | note | fixed | Task 2 log wording said "course filter"; corrected
+Verification: build ok; study-notes-by-course spec 29 passed, 0 failed
+Manual checks pending: None.
+Follow-ups: the three notes above.
 =====================================================================

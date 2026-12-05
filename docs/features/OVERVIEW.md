@@ -93,3 +93,4 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Blog list with a featured post and readable posts | [blog-featured-and-readable-posts](blog-featured-and-readable-posts/story.md) |
 | Keep study notes by course | [study-notes-by-course](study-notes-by-course/story.md) |
 | Notes become searchable | [notes-searchable-by-meaning](notes-searchable-by-meaning/story.md) |
+| Restore an earlier version of a note | [study-note-history](study-note-history/story.md) |

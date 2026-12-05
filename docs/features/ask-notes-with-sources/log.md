@@ -37,3 +37,24 @@ Review: risk reviewer PASS (review 1)
 Findings: nit | note | logged | request.json() reads the whole body before the length check; only the owner gets that far (route.ts:25)
 =====================================================================
 
+=====================================================================
+Task 3 — The Ask screen, the Knowledge base areas and opening a source in Notes
+Completed: 2026-12-05      Commit: 2b5a39a
+
+Summary: The Knowledge base section now has two areas, Notes and Ask. The Ask screen takes a question, shows a waiting state, then the answer with the notes it used (each opens that note in Notes), or says the notes do not cover it, or shows a plain message when the service is unavailable or not set up; no partial answer is ever shown, and nothing is stored in the browser. Opening a source whose note was deleted shows a plain message. The Notes screen behaves as before.
+Decisions: The answer region holds only the question and answer paragraphs; the Sources heading and list follow it as siblings. The field error clears only on the next valid submit. NotesEditor opens the handed-in note once per mount through a ref-guarded effect, and KnowledgeBase remounts it with a new key on every source open and on every switch back to Notes. notesClient get gained an optional not-found factory that only get passes. The browser client treats a reply with an extra or missing key as a failure. The area buttons wrap on narrow screens.
+Deviations: None.
+Files changed: src/lib/admin/askClient.ts (created), src/app/components/admin/AskPanel.tsx (created), src/app/components/admin/KnowledgeBase.tsx (created), src/app/components/admin/AdminPanel.tsx (modified), src/app/components/admin/NotesEditor.tsx (modified), src/lib/admin/notesClient.ts (modified), e2e/ask-notes-with-sources.spec.ts (modified)
+E2E tests written: E2E-01, E2E-02, E2E-04, E2E-05, E2E-06, E2E-07, E2E-16, E2E-18, E2E-19, E2E-20, E2E-21, E2E-25, E2E-26, E2E-28, E2E-31, E2E-32, E2E-33, E2E-34, E2E-35      Passed before the change: None.
+Manual checks pending: E2E-37 (real search provider and the answer model id, the owner's SIT check).
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: 2, answered: DOC-DESIGN for AskPanel and KnowledgeBase; Reference.md names them in Step 4 as the spec's Expected warning line says)
+Tier: high (spec Risk: high; large-diff, 309 non-test lines)
+Review: risk reviewer PASS (review 1)
+Findings: nit | note | logged | the waiting status paragraph is removed when the answer arrives and the Answer region is not live, so a screen reader may not announce it (AskPanel.tsx:73-100)
+Findings: edge-case | note | logged | an answered reply with an empty sources list is accepted by the browser client; the server contract is the guard (askClient.ts:44-50)
+Findings: edge-case | note | logged | a question with a NUL character is silently ignored with no message, as the spec says (AskPanel.tsx:40-44)
+=====================================================================
+

@@ -91,6 +91,8 @@ Feature: Restore an earlier version of a note
 16. The restore needs a working server, so with no connection a restore fails with the notice above; the note and the editor stay as they were. [auto]
 17. The notes list, the Notes editor with their save, and the not-yet-searchable status with its rebuild, come from the two earlier slices of this feature, whose specs do not exist yet; this story uses their names ("Knowledge base", "Notes", "searchable", "not yet searchable"). [auto]
 18. The panel screens added here read correctly in the light and dark themes using only the colour tokens, and the public site, the blog, the feeds and the sitemap are untouched and never carry a note's text or saves. [human: intent §5]
+19. Invalid and malformed input: N/A — History has no field the owner types into; the owner only chooses a save from the list, and what a restore writes back was already accepted when that save was made. [auto]
+20. A double tap on "Confirm restore", or a second tap while the restore is still running, records one save and one restore, not two; once the restore finishes the confirmation is closed. Restoring again afterwards is a new, separate restore and records a new save. [auto]
 
 ## Out of Scope
 

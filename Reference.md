@@ -154,6 +154,11 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         (the profile's saves, titled by headline), shows "No saved versions yet" when there are none, and a
         restore writes back through the normal profile save; the profile's saves are kept in `entry_versions`
         too (kind `profile`)
+        `NotesEditor` also opens it through its History button on an existing note; it then reads
+        /api/admin/history/study-notes/ (the note's saves, titled by their title), shows "No earlier saves yet"
+        when there are none, and a restore writes back through the normal note save, shows "Save restored", and
+        starts the same searching set-up as a save; the note's saves are kept in `entry_versions` too (kind
+        `study_notes`)
     └── SearchBar (src/app/components/admin/SearchBar.tsx, styles in searchBar.module.css): the top bar's
         "Search entries" combobox; matches entry titles across every section from the shell's list reads (no new
         request), lists at most 8 results with their section and status, opens with the "/" shortcut, closes with
@@ -263,6 +268,8 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         screen, a list grouped by course, an add and edit form with an explicit Save (no autosave) and the leave
         guard, and an inline delete question; a dedicated screen, not ListEditor; styles in notes.module.css; each row shows a status word
         ("Searchable", "Not yet searchable" or "Setting up searching"), a summary line ("N of M notes searchable") and the "Rebuild searching" button
+        an existing note's form also has a "History" button that opens the HistoryPanel above it; the open editor shows no searching
+        status (the list row does, after Cancel)
 ```
 
 Styled with inline `var(--token)` values only; the panel code imports `src/lib/admin` (the server modules in
@@ -317,6 +324,11 @@ The study notes are served by the owner-only route `/api/admin/study-notes/` (GE
 dynamic; the owner check runs first, before the body or any database call; the list answer carries id, title and course
 only). Its logic is `src/lib/server/noteStore.ts` (with the SQL in `noteSql.ts`), and the panel reaches it through
 `src/lib/admin/notesClient.ts`; no public page reads notes.
+
+A note's saves have their own owner-only route `/api/admin/history/study-notes/` (GET with `?id=`, POST; dynamic; the owner check runs first,
+before the query or body is read and before any database call). Its logic is `createNoteHistoryService` in `src/lib/server/historyStore.ts`;
+the note write statements record each changed save in `entry_versions` (kind `study_notes`) in the same statement as the note, and a restore
+writes back through the normal note save. The screen then sets searching up again from the restored text, as after a save.
 
 Searching has its own owner-only route `/api/admin/study-notes/searching/` (GET answers each note's status; POST with `?id=` sets up
 one note, POST without it rebuilds all; dynamic; the owner check runs first). Its logic is `src/lib/server/noteSearchStore.ts`, which cuts a note

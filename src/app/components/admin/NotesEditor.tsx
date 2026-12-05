@@ -310,6 +310,28 @@ export default function NotesEditor(): React.JSX.Element {
         if (mountedRef.current) setNotice({ kind: "alert", text: HISTORY_MESSAGES.restoreFailed });
         return false;
       }
+      // The restored text is not what the stored pieces were cut from, so the note is set up again unless the
+      // server already reports it searchable (a course-only change). The status read is not awaited.
+      saveCountRef.current += 1;
+      const saveNumber = saveCountRef.current;
+      savedNoticeRef.current = saveNumber;
+      const call = (setUpCallsRef.current[id] ?? 0) + 1;
+      setUpCallsRef.current[id] = call;
+      setSearchStates((previous) => ({ ...previous, [id]: "pending" }));
+      void searchStore.states().then(
+        (latest) => {
+          if (!mountedRef.current || setUpCallsRef.current[id] !== call) return;
+          if (latest.some((item) => item.id === id && item.searchable)) {
+            setSearchStates((previous) => ({ ...previous, [id]: "searchable" }));
+          } else {
+            void startSetUp(id, saveNumber);
+          }
+        },
+        () => {
+          if (!mountedRef.current || setUpCallsRef.current[id] !== call) return;
+          void startSetUp(id, saveNumber);
+        },
+      );
       let note;
       try {
         note = await store.get(id);

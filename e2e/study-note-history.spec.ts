@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
@@ -1030,5 +1032,367 @@ test("E2E-21: a restore leaves the top bar and the public pages as they were", a
       expect(after[i].text, addresses[i] + " after has no " + word).not.toContain(word);
     }
   }
+  await context.close();
+});
+
+// ---- Step 3: searching is set up again after a restore; the docs say it ----
+
+const SEARCH_API = "/api/admin/study-notes/searching/";
+
+// Helpers copied from e2e/notes-searchable-by-meaning.spec.ts (they are not exported there).
+function mark(name: string, content = ""): void {
+  fs.mkdirSync(SEARCH_DIR, { recursive: true });
+  fs.writeFileSync(path.join(SEARCH_DIR, name), content);
+}
+
+function unmark(name: string): void {
+  fs.rmSync(path.join(SEARCH_DIR, name), { force: true });
+}
+
+/** What the stand-in search service received, one entry per request. */
+function received(): { input: string[] }[] {
+  const file = path.join(SEARCH_DIR, "received.jsonl");
+  if (!fs.existsSync(file)) return [];
+  return fs
+    .readFileSync(file, "utf8")
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) => JSON.parse(line) as { input: string[] });
+}
+
+function hashOf(title: string, text: string): string {
+  return createHash("sha256").update(title + "\n" + text, "utf8").digest("hex");
+}
+
+/** The owner set-up of one note. */
+async function setUp(request: APIRequestContext, id: string): Promise<{ status: number; json: unknown }> {
+  const res = await request.fetch(SEARCH_API + "?id=" + id, {
+    method: "POST",
+    headers: { cookie: await ownerCookie() },
+    maxRedirects: 0,
+  });
+  return { status: res.status(), json: await res.json() };
+}
+
+/** The owner read of every note's status. */
+async function states(request: APIRequestContext): Promise<{ id: string; searchable: boolean }[]> {
+  const res = await request.fetch(SEARCH_API, {
+    method: "GET",
+    headers: { cookie: await ownerCookie() },
+    maxRedirects: 0,
+  });
+  expect(res.status(), "states status").toBe(200);
+  return ((await res.json()) as { states: { id: string; searchable: boolean }[] }).states;
+}
+
+type StoredPart = { noteId: string; ordinal: number; noteHash: string };
+
+function partsOf(id: string): StoredPart[] {
+  const parts = (readDbFile().study_note_parts ?? []) as StoredPart[];
+  return parts.filter((p) => p.noteId === id).sort((a, b) => a.ordinal - b.ordinal);
+}
+
+/** git grep (untracked files included, because the implementer never stages); returns the sorted matching file names. */
+function gitGrepFiles(pattern: string, flags: string[], paths: string[]): string[] {
+  const r = spawnSync("git", ["grep", "--untracked", "-l", ...flags, "-e", pattern, "--", ...paths], { encoding: "utf8" });
+  if (r.status !== 0 && r.status !== 1) throw new Error(`git grep failed with status ${r.status}: ${r.stderr}`);
+  return r.stdout
+    .split("\n")
+    .filter((line) => line !== "")
+    .sort();
+}
+
+const rowOf = (page: Page, title: string): Locator =>
+  screenOf(page)
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: title, exact: true }) });
+const statusOf = (page: Page, title: string, status: string): Locator => rowOf(page, title).getByText(status, { exact: true });
+const summaryOf = (page: Page, searchable: number, total: number): Locator =>
+  screenOf(page).getByText(`${searchable} of ${total} notes searchable`, { exact: true });
+const regionOf = (page: Page, label: string): Locator => screenOf(page).getByRole("region", { name: label, exact: true });
+
+/** Holds every set-up request that carries an id (the status read has none) until `release()` is called. */
+function holdSearchRequests(page: Page): { release: () => void; install: () => Promise<void> } {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return {
+    release: () => release(),
+    install: async () => {
+      await page.route(
+        (url) => url.pathname === SEARCH_API,
+        async (route) => {
+          const request = route.request();
+          if (request.method() === "POST" && new URL(request.url()).searchParams.has("id")) await gate;
+          await route.continue();
+        },
+      );
+    },
+  };
+}
+
+test("E2E-07: restoring a save sets the note up again from the restored text only, and the list row follows", async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  dbReset();
+  searchReset();
+  const { n } = await threeSaves(request);
+  expect((await setUp(request, n)).json).toEqual({ searchable: true });
+  const before = received().length;
+  const { context, page } = await openKnowledgeBase(browser, 1280);
+
+  await openNote(page, "Trees, heaps and graphs");
+  await historyButton(page).click();
+  await expect(savedItems(page)).toHaveCount(3);
+  await restoreSave(page, "Binary trees");
+  await expect(screenOf(page).getByText("Save restored", { exact: true })).toBeVisible();
+  await leaveEditor(page);
+
+  await expect(statusOf(page, "Binary trees", "Searchable")).toBeVisible({ timeout: 60_000 });
+  await expect(summaryOf(page, 1, 2)).toBeVisible();
+  const parts = partsOf(n);
+  expect(parts.length).toBeGreaterThanOrEqual(1);
+  for (const part of parts) {
+    expect(part.noteHash).toBe(hashOf(A1.title, A1.text));
+    expect(part.noteHash).not.toBe(hashOf(A3.title, A3.text));
+  }
+  const sent = received();
+  expect(sent.length, "one request to the search service").toBe(before + 1);
+  const inputs = sent[sent.length - 1].input.join("\n");
+  expect(inputs).toContain("A binary tree has at most two children per node.");
+  expect(inputs).not.toContain("A graph has vertices and edges.");
+  expect(inputs).not.toContain("Merge sort");
+  await context.close();
+});
+
+test("E2E-16: a restore whose set-up fails keeps Save restored, shows Not yet searchable, and Rebuild searching recovers", async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  dbReset();
+  searchReset();
+  const { n, sorting } = await threeSaves(request);
+  expect((await setUp(request, n)).json).toEqual({ searchable: true });
+  mark("down");
+  const { context, page } = await openKnowledgeBase(browser, 1280);
+
+  await openNote(page, "Trees, heaps and graphs");
+  await historyButton(page).click();
+  await expect(savedItems(page)).toHaveCount(3);
+  await restoreSave(page, "Binary trees");
+  await expect(screenOf(page).getByText("Save restored", { exact: true })).toBeVisible();
+  await page.waitForTimeout(1500);
+
+  await expect(screenOf(page).getByText("Save restored", { exact: true })).toBeVisible();
+  await expect(field(page, "Title")).toHaveValue("Binary trees");
+  await expect(field(page, "Text")).toHaveValue(A1.text);
+  await expect(screenOf(page).getByRole("alert")).toHaveCount(0);
+
+  await leaveEditor(page);
+  await expect(statusOf(page, "Binary trees", "Not yet searchable")).toBeVisible();
+  await expect(statusOf(page, "Binary trees", "Searchable")).toHaveCount(0);
+  await expect(summaryOf(page, 0, 2)).toBeVisible();
+
+  const read = await states(request);
+  expect([...read].sort((a, b) => a.id.localeCompare(b.id))).toEqual(
+    [
+      { id: sorting, searchable: false },
+      { id: n, searchable: false },
+    ].sort((a, b) => a.id.localeCompare(b.id)),
+  );
+  const parts = partsOf(n);
+  expect(parts.length).toBeGreaterThanOrEqual(1);
+  for (const part of parts) expect(part.noteHash).toBe(hashOf(A3.title, A3.text));
+
+  unmark("down");
+  await button(page, "Rebuild searching").click();
+  await expect(screenOf(page).getByText("Searching was rebuilt for 2 notes.", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(statusOf(page, "Binary trees", "Searchable")).toBeVisible({ timeout: 60_000 });
+  await context.close();
+});
+
+test("E2E-17: while the set-up after a restore is held the row reads Setting up searching, never Searchable", async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  dbReset();
+  searchReset();
+  const { n } = await threeSaves(request);
+  await setUp(request, n);
+  const { context, page } = await openKnowledgeBase(browser, 1280);
+  const hold = holdSearchRequests(page);
+  await hold.install();
+
+  try {
+    await openNote(page, "Trees, heaps and graphs");
+    await historyButton(page).click();
+    await expect(savedItems(page)).toHaveCount(3);
+    await restoreSave(page, "Binary trees");
+    await expect(screenOf(page).getByText("Save restored", { exact: true })).toBeVisible();
+    await leaveEditor(page);
+
+    await expect(statusOf(page, "Binary trees", "Setting up searching")).toBeVisible();
+    await expect(statusOf(page, "Binary trees", "Searchable")).toHaveCount(0);
+    const held = (await states(request)).find((s) => s.id === n);
+    expect(held, "the restored note is listed").toBeDefined();
+    expect(held?.searchable).toBe(false);
+  } finally {
+    hold.release();
+  }
+
+  await expect(statusOf(page, "Binary trees", "Searchable")).toBeVisible({ timeout: 60_000 });
+  const parts = partsOf(n);
+  expect(parts.length).toBeGreaterThanOrEqual(1);
+  for (const part of parts) expect(part.noteHash).toBe(hashOf(A1.title, A1.text));
+  await context.close();
+});
+
+test("E2E-22: the standing docs name the history route and the restore, and no line holds a setting set to a value", () => {
+  const read = (file: string): string => fs.readFileSync(file, "utf8");
+  const claude = read("CLAUDE.md");
+  const reference = read("Reference.md");
+  const spec = read("docs/features/study-note-history/spec.md");
+  const impact = read("docs/features/study-note-history/impact.md");
+
+  for (const needle of [
+    "/api/admin/history/study-notes/",
+    "src/app/api/admin/history/study-notes/route.ts",
+    "study_notes",
+    "entry_versions",
+  ]) {
+    expect(claude, "CLAUDE.md contains " + needle).toContain(needle);
+  }
+  expect(claude).not.toContain("not saved in versions yet");
+  for (const needle of ["history/study-notes", "NotesEditor.tsx", "entry_versions", "Save restored"]) {
+    expect(reference, "Reference.md contains " + needle).toContain(needle);
+  }
+
+  const assignment =
+    /(AUTH_SECRET|AUTH_GOOGLE_ID|AUTH_GOOGLE_SECRET|ADMIN_EMAIL|POSTGRES_URL|SUPABASE_URL|SUPABASE_SERVICE_ROLE_KEY|DEEPINFRA_API_KEY)=\S/;
+  for (const [name, content] of [
+    ["CLAUDE.md", claude],
+    ["Reference.md", reference],
+    ["spec.md", spec],
+    ["impact.md", impact],
+  ] as const) {
+    const bad = content.split("\n").filter((line) => assignment.test(line));
+    expect(bad, name + " has no setting set to a value").toEqual([]);
+  }
+});
+
+test("E2E-23: the new route, store, SQL and screen code keep the boundaries, and nothing is added or shipped", () => {
+  const read = (file: string): string => fs.readFileSync(file, "utf8");
+  const banned = ["admin/sections", "admin/counts", "PanelNav", "Overview", "panel.module", "revalidate"];
+
+  // (1) the route
+  const routeSource = read("src/app/api/admin/history/study-notes/route.ts");
+  expect(routeSource).toContain("getPanelState");
+  expect(routeSource).toContain('export const dynamic = "force-dynamic"');
+  expect(routeSource).not.toContain("fetch(");
+  expect(routeSource).not.toContain("maxDuration");
+  const exported = new Set<string>();
+  for (const m of routeSource.matchAll(/export\s+(?:async\s+)?(?:function|const|let|var|class)\s+(\w+)/g)) exported.add(m[1]);
+  for (const m of routeSource.matchAll(/export\s*\{([^}]*)\}/g)) {
+    for (const piece of m[1].split(",")) {
+      const name = piece.trim().split(/\s+as\s+/).pop() ?? "";
+      if (name !== "") exported.add(name);
+    }
+  }
+  exported.delete("dynamic");
+  expect([...exported].sort()).toEqual(["GET", "POST"]);
+  const guard = routeSource.indexOf("getPanelState(");
+  const url = routeSource.indexOf("new URL(");
+  const json = routeSource.indexOf("request.json");
+  expect(guard, "getPanelState( is called").toBeGreaterThanOrEqual(0);
+  expect(url, "new URL( is used").toBeGreaterThan(guard);
+  expect(json, "request.json is used").toBeGreaterThan(guard);
+  for (const word of banned) expect(routeSource, "route has no " + word).not.toContain(word);
+
+  // (2) the store
+  const storeSource = read("src/lib/server/historyStore.ts");
+  expect(storeSource.startsWith('import "server-only";')).toBe(true);
+  expect(storeSource).toContain("createNoteHistoryService");
+  expect(storeSource).not.toContain("embedding");
+  expect(storeSource).not.toContain("noteSearchStore");
+  for (const word of banned) expect(storeSource, "store has no " + word).not.toContain(word);
+
+  // (3) where the kind is named
+  const allowed = ["src/app/api/admin/", "src/app/components/admin/", "src/lib/admin/", "src/lib/server/"];
+  for (const file of gitGrepFiles("study_notes", [], ["src"])) {
+    expect(
+      allowed.some((prefix) => file.startsWith(prefix)),
+      file + " is in an allowed folder",
+    ).toBe(true);
+  }
+  expect(gitGrepFiles("'study_notes'", [], ["supabase/migrations"])).toEqual([]);
+
+  // (4) the SQL
+  const sqlSource = read("src/lib/server/historySql.ts");
+  expect(sqlSource).toContain("'study_notes'");
+  expect(sqlSource).toContain("is distinct from");
+  expect(sqlSource).toMatch(/HISTORY_LIMIT\s*(?::\s*\w+)?\s*=\s*20\b/);
+
+  // (5) the browser files
+  const hex = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/;
+  for (const file of [
+    "src/lib/admin/history.ts",
+    "src/lib/admin/historyClient.ts",
+    "src/app/components/admin/HistoryPanel.tsx",
+    "src/app/components/admin/NotesEditor.tsx",
+  ]) {
+    const source = read(file);
+    for (const word of ["lib/server", "postgres", "server-only", "console.", "process.env", "rgb(", "hsl(", "dark:"]) {
+      expect(source, file + " has no " + word).not.toContain(word);
+    }
+    expect(hex.test(source), file + " has no hex colour").toBe(false);
+  }
+  const notesEditor = read("src/app/components/admin/NotesEditor.tsx");
+  expect(notesEditor).not.toContain("fetch(");
+  expect(notesEditor).not.toContain("announceContentChange");
+  const client = read("src/lib/admin/historyClient.ts");
+  const start = client.indexOf("export async function restoreNoteVersion");
+  expect(start, "restoreNoteVersion exists").toBeGreaterThanOrEqual(0);
+  const next = client.indexOf("export", start + "export".length);
+  const restoreText = client.slice(start, next === -1 ? undefined : next);
+  expect(restoreText).not.toContain("announceContentChange");
+
+  // (6) no package change
+  const diff = spawnSync("git", ["diff", "--quiet", "HEAD", "--", "package.json", "package-lock.json"]);
+  expect(diff.status, "package files are unchanged").toBe(0);
+
+  // (7) console lines and maxDuration
+  expect(gitGrepFiles("console\\.", [], ["src"])).toEqual(["src/lib/auth.ts", "src/lib/server/database.ts", "src/lib/server/storage.ts"]);
+  expect(gitGrepFiles("maxDuration", [], ["src"])).toEqual([]);
+
+  // (8) the search key is named in one file only
+  expect(gitGrepFiles("DEEPINFRA_API_KEY", [], ["src"])).toEqual(["src/lib/server/embedding.ts"]);
+});
+
+test("E2E-24: restoring a save that differs only by course moves the note and sends nothing to the search service", async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  dbReset();
+  searchReset();
+  await create(request, SORT);
+  const n = await create(request, A1);
+  expect(await save(request, n, { ...A1, course: "COMP2522" })).toBe(200);
+  expect((await setUp(request, n)).json).toEqual({ searchable: true });
+  const before = received().length;
+  const { context, page } = await openKnowledgeBase(browser, 1280);
+
+  await openNote(page, "Binary trees");
+  await historyButton(page).click();
+  await expect(savedItems(page)).toHaveCount(2);
+  const restorable = savedItems(page).filter({ has: button(page, "Restore") });
+  await expect(restorable).toHaveCount(1);
+  await button(restorable, "Restore").click();
+  await button(historyRegion(page), "Confirm restore").click();
+  await expect(screenOf(page).getByText("Save restored", { exact: true })).toBeVisible();
+  await page.waitForTimeout(1500);
+
+  await expect(screenOf(page).getByRole("alert")).toHaveCount(0);
+  await expect(screenOf(page).getByText("Save restored", { exact: true })).toBeVisible();
+  await leaveEditor(page);
+
+  await expect(statusOf(page, "Binary trees", "Searchable")).toBeVisible();
+  await expect(statusOf(page, "Binary trees", "Not yet searchable")).toHaveCount(0);
+  await expect(button(regionOf(page, "COMP2521"), "Binary trees")).toBeVisible();
+  await expect(button(regionOf(page, "COMP2521"), "Sorting")).toBeVisible();
+  expect(received().length, "nothing was sent to the search service").toBe(before);
   await context.close();
 });

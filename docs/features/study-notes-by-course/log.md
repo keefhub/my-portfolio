@@ -17,3 +17,24 @@ Review: risk reviewer PASS (review 1)
 Findings: test-coverage | note | logged | E2E-02 probes only the over-limit side (201, 101, 100001); an off-by-one from > to >= in fieldError would still pass; the Step's rows do not ask for the exact-limit case
 Findings: docs | note | logged | The DOC-CLAUDE warning is expected; the docs edit is in Task 3
 =====================================================================
+
+=====================================================================
+Task 2 — The section, the browser store, the notes screen and the older specs
+Completed: 2026-12-05      Commit: a337cef
+
+Summary: Added the Knowledge base section (last, not counted, not on the bar), the browser store for notes, and the notes screen (course filter, title and text boxes, confirm-before-delete), rendered by the panel. Older specs that list the panel's sections were updated.
+Decisions: Title and text boxes grow to scrollHeight plus the border width. A field error clears when that field is edited. A failed delete keeps the delete question open. The title button's padding and the Delete colour are set inline, because the inline button style would beat the CSS-module class. A busy ref guards a second submit (D-29).
+Deviations: None.
+Files changed: src/lib/admin/sections.ts (modified), src/lib/admin/notesClient.ts (created), src/app/components/admin/NotesEditor.tsx (created), src/app/components/admin/notes.module.css (created), src/app/components/admin/AdminPanel.tsx (modified), e2e/study-notes-by-course.spec.ts (modified), e2e/cms-panel-shell.spec.ts, e2e/cms-admin-redesign-acceptance.spec.ts, e2e/hosting-and-backend-migration-acceptance.spec.ts, e2e/owner-google-sign-in.spec.ts, e2e/owner-edits-profile.spec.ts, e2e/owner-manages-blog-posts.spec.ts, e2e/owner-uploads-images.spec.ts (modified)
+E2E tests written: E2E-07 to E2E-26      Passed before the change: None.
+Manual checks pending: None.
+
+Attempts: 1 (after an auto-revision)
+Auto-revisions: 1 (E2E-23 banner locator, D-34)
+Mechanical gate: PASS (warnings: DOC-DESIGN, NotesEditor not in Reference.md; answered: Task 3 adds it to Reference.md's Component Tree)
+Tier: high (large-diff, 587 non-test lines)
+Review: risk reviewer PASS (review 1)
+Findings: ux | note | logged | A pasted line break in the title box can move the caret (NotesEditor.tsx:294)
+Findings: ux | note | logged | Enter is blocked in the title box without an isComposing check (NotesEditor.tsx:295-297)
+Findings: docs | note | logged | The DOC-DESIGN warning is expected; the docs edit is in Task 3
+=====================================================================

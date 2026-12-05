@@ -8,11 +8,13 @@ import {
   type HistorySection,
   type HistoryVersion,
 } from "@/lib/admin/history";
+import { checkNote, noteShape } from "@/lib/admin/notes";
 import { itemsFromRaw } from "@/lib/admin/search";
 import { profileFromData } from "@/lib/admin/profile";
 import {
   readVersions,
   updateListRecord,
+  updateNoteRecord,
   updatePostRecord,
   writeProfileRecord,
   type StoredVersion,
@@ -119,6 +121,50 @@ export function createProfileHistoryService(): ProfileHistoryService {
       if (index === 0) return "invalid";
       await writeProfileRecord(profileFromData(stored[index].data));
       return "restored";
+    },
+  };
+}
+
+export type NoteHistoryService = {
+  list(id: unknown): Promise<{ versions: HistoryVersion[] } | "invalid">;
+  restore(id: unknown, versionId: unknown): Promise<"restored" | "invalid" | "not-found">;
+};
+
+function noteTitleOf(data: unknown): string {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return "";
+  const title = (data as Record<string, unknown>).title;
+  return typeof title === "string" ? title : "";
+}
+
+export function createNoteHistoryService(): NoteHistoryService {
+  return {
+    async list(id) {
+      if (typeof id !== "string" || !LIST_ID_PATTERN.test(id)) return "invalid";
+      const stored = await readVersions("study_notes", id);
+      return {
+        versions: stored.map((version, index) => ({
+          id: version.id,
+          savedAt: version.savedAt,
+          title: noteTitleOf(version.data),
+          status: null,
+          current: index === 0,
+        })),
+      };
+    },
+    async restore(id, versionId) {
+      if (typeof id !== "string" || !LIST_ID_PATTERN.test(id)) return "invalid";
+      if (typeof versionId !== "string" || !VERSION_ID_PATTERN.test(versionId)) return "invalid";
+      const stored = await readVersions("study_notes", id);
+      const index = stored.findIndex((version) => version.id === versionId);
+      if (index === -1) return "not-found";
+      if (index === 0) return "invalid";
+      const shaped = noteShape(stored[index].data);
+      if (shaped === null) return "invalid";
+      const checked = checkNote(shaped);
+      if (!checked.ok) return "invalid";
+      const content = checked.content;
+      const written = await updateNoteRecord({ id, title: content.title, course: content.course, body: content.text });
+      return written ? "restored" : "not-found";
     },
   };
 }

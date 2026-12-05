@@ -17,6 +17,9 @@ import {
   listDeleteVersionedSql,
   listInsertVersionedSql,
   listUpdateVersionedSql,
+  NOTE_DELETE_VERSIONED_SQL,
+  NOTE_INSERT_VERSIONED_SQL,
+  NOTE_UPDATE_VERSIONED_SQL,
   POST_DELETE_VERSIONED_SQL,
   POST_INSERT_VERSIONED_SQL,
   POST_UPDATE_VERSIONED_SQL,
@@ -25,14 +28,7 @@ import {
   READ_VERSIONS_SQL,
   type HistoryKind,
 } from "@/lib/server/historySql";
-import {
-  NOTE_DELETE_SQL,
-  NOTE_INSERT_SQL,
-  NOTE_LIST_SQL,
-  NOTE_READ_ONE_SQL,
-  NOTE_SCHEMA_STATEMENTS,
-  NOTE_UPDATE_SQL,
-} from "@/lib/server/noteSql";
+import { NOTE_LIST_SQL, NOTE_READ_ONE_SQL, NOTE_SCHEMA_STATEMENTS } from "@/lib/server/noteSql";
 import {
   NOTE_PARTS_DELETE_SQL,
   NOTE_PARTS_GUARD_SQL,
@@ -790,11 +786,22 @@ export async function insertNoteRecord(record: StoredNote): Promise<void> {
           body: record.body,
           savedAt: nextNoteTime(stored),
         };
-        await writeStandInList(path, NOTES_KEY, [...stored, added]);
+        const versions = versionsAfter(
+          await readStandInHistory(path, NOTES_KEY, record.id),
+          { title: record.title, course: record.course, text: record.body },
+          undefined,
+          null,
+        );
+        await writeStandInList(
+          path,
+          NOTES_KEY,
+          [...stored, added],
+          versions === null ? undefined : { history: { id: record.id, versions } },
+        );
       });
       return;
     }
-    await clientFor(setting).unsafe(NOTE_INSERT_SQL, [record.id, record.title, record.course, record.body]);
+    await clientFor(setting).unsafe(NOTE_INSERT_VERSIONED_SQL, [record.id, record.title, record.course, record.body]);
   });
 }
 
@@ -805,10 +812,12 @@ export async function updateNoteRecord(record: StoredNote): Promise<boolean> {
         const stored = await readStandInList(path, NOTES_KEY);
         const savedAt = nextNoteTime(stored);
         let found = false;
+        let before: { title: string; course: string; text: string } | null = null;
         const next = stored.map((element) => {
           const note = asStandInNote(element);
           if (note === null || note.id !== record.id) return element;
           found = true;
+          before = { title: note.title, course: note.course, text: note.body };
           return {
             ...(element as Record<string, unknown>),
             title: record.title,
@@ -818,11 +827,27 @@ export async function updateNoteRecord(record: StoredNote): Promise<boolean> {
           };
         });
         if (!found) return false;
-        await writeStandInList(path, NOTES_KEY, next);
+        const versions = versionsAfter(
+          await readStandInHistory(path, NOTES_KEY, record.id),
+          { title: record.title, course: record.course, text: record.body },
+          undefined,
+          { data: before },
+        );
+        await writeStandInList(
+          path,
+          NOTES_KEY,
+          next,
+          versions === null ? undefined : { history: { id: record.id, versions } },
+        );
         return true;
       });
     }
-    const rows = await clientFor(setting).unsafe(NOTE_UPDATE_SQL, [record.id, record.title, record.course, record.body]);
+    const rows = await clientFor(setting).unsafe(NOTE_UPDATE_VERSIONED_SQL, [
+      record.id,
+      record.title,
+      record.course,
+      record.body,
+    ]);
     return rows.length > 0;
   });
 }
@@ -834,14 +859,14 @@ export async function deleteNoteRecord(id: string): Promise<boolean> {
         const stored = await readStandInList(path, NOTES_KEY);
         const kept = stored.filter((element) => asStandInNote(element)?.id !== id);
         if (kept.length === stored.length) return false;
-        await writeStandInList(path, NOTES_KEY, kept);
+        await writeStandInList(path, NOTES_KEY, kept, { history: { id, versions: null } });
         const parts = await readStandInList(path, NOTE_PARTS_KEY);
         const keptParts = parts.filter((element) => asStandInPartNoteId(element) !== id);
         if (keptParts.length !== parts.length) await writeStandInList(path, NOTE_PARTS_KEY, keptParts);
         return true;
       });
     }
-    const rows = await clientFor(setting).unsafe(NOTE_DELETE_SQL, [id]);
+    const rows = await clientFor(setting).unsafe(NOTE_DELETE_VERSIONED_SQL, [id]);
     return rows.length > 0;
   });
 }

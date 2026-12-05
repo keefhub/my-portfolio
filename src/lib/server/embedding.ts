@@ -219,6 +219,15 @@ export async function embedTexts(inputs: string[], budgetMs: number = DEFAULT_BU
   return { ok: true, vectors };
 }
 
+export const QUESTION_INSTRUCTION = "Given a question about the owner's study notes, retrieve the note passages that answer it";
+
+const QUESTION_BUDGET_MS = 2500;
+
+// One vector for a question; the instruction goes in front of the question only, never in front of a note part.
+export function embedQuestion(question: string, budgetMs: number = QUESTION_BUDGET_MS): Promise<EmbedResult> {
+  return embedTexts(["Instruct: " + QUESTION_INSTRUCTION + "\nQuery:" + question], budgetMs);
+}
+
 export async function rebuildBudgetMs(): Promise<number> {
   const directory = standInPath(process.env.DEEPINFRA_API_KEY);
   if (directory === null) return REBUILD_BUDGET_MS;

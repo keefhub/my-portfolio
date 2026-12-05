@@ -32,6 +32,7 @@ import { NOTE_LIST_SQL, NOTE_READ_ONE_SQL, NOTE_SCHEMA_STATEMENTS } from "@/lib/
 import {
   NOTE_PARTS_DELETE_SQL,
   NOTE_PARTS_GUARD_SQL,
+  NOTE_MATCHES_SQL,
   NOTE_PARTS_INSERT_SQL,
   NOTE_SEARCH_SCHEMA_STATEMENTS,
   NOTE_SEARCH_STATES_SQL,
@@ -902,6 +903,134 @@ export async function readNoteSearchStates(model: string, dimensions: number): P
     return rows.map((row) => {
       const item = row as unknown as { id: string; searchable: unknown };
       return { id: item.id, searchable: item.searchable === true };
+    });
+  });
+}
+
+export type NoteMatch = {
+  id: string;
+  title: string;
+  course: string;
+  ordinal: number;
+  headingPath: string;
+  content: string;
+};
+
+const MATCH_STOP_WORDS = new Set(
+  "a an and are as at be by do does for from how in is it of on or the to was what when where which who with".split(" "),
+);
+
+function matchWords(text: string): Set<string> {
+  return new Set(
+    text
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((word) => word !== "" && !MATCH_STOP_WORDS.has(word)),
+  );
+}
+
+function cosineOf(a: unknown, b: number[]): number {
+  if (!Array.isArray(a) || a.length === 0 || b.length === 0) return 0;
+  const size = Math.min(a.length, b.length);
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let index = 0; index < size; index += 1) {
+    const x = typeof a[index] === "number" ? (a[index] as number) : 0;
+    const y = b[index];
+    dot += x * y;
+    normA += x * x;
+    normB += y * y;
+  }
+  return normA === 0 || normB === 0 ? 0 : dot / (Math.sqrt(normA) * Math.sqrt(normB));
+}
+
+// The pieces of current, searchable notes that match a question by words or by meaning, best first.
+export async function readNoteMatches(input: {
+  vector: number[];
+  question: string;
+  model: string;
+  dimensions: number;
+  threshold: number;
+  limit: number;
+}): Promise<NoteMatch[]> {
+  return runSearch("read", async (setting, path) => {
+    if (path !== null) {
+      const notes = new Map<string, StandInNote>();
+      for (const element of await readStandInList(path, NOTES_KEY)) {
+        const note = asStandInNote(element);
+        if (note !== null) notes.set(note.id, note);
+      }
+      const questionWords = matchWords(input.question);
+      const found: { match: NoteMatch; words: number; similarity: number }[] = [];
+      for (const element of await readStandInList(path, NOTE_PARTS_KEY)) {
+        if (typeof element !== "object" || element === null || Array.isArray(element)) continue;
+        const part = element as Record<string, unknown>;
+        if (typeof part.noteId !== "string") continue;
+        const note = notes.get(part.noteId);
+        if (note === undefined) continue;
+        if (
+          part.model !== input.model ||
+          part.dimensions !== input.dimensions ||
+          part.noteHash !== noteHashOf(note.title, note.body) ||
+          typeof part.ordinal !== "number" ||
+          typeof part.headingPath !== "string" ||
+          typeof part.content !== "string"
+        ) {
+          continue;
+        }
+        const held = matchWords(part.headingPath + " " + part.content);
+        let words = 0;
+        for (const word of questionWords) if (held.has(word)) words += 1;
+        const similarity = cosineOf(part.embedding, input.vector);
+        if (words === 0 && similarity < input.threshold) continue;
+        found.push({
+          match: {
+            id: note.id,
+            title: note.title,
+            course: note.course,
+            ordinal: part.ordinal,
+            headingPath: part.headingPath,
+            content: part.content,
+          },
+          words,
+          similarity,
+        });
+      }
+      found.sort(
+        (a, b) =>
+          b.words - a.words ||
+          b.similarity - a.similarity ||
+          (a.match.id < b.match.id ? -1 : a.match.id > b.match.id ? 1 : 0) ||
+          a.match.ordinal - b.match.ordinal,
+      );
+      return found.slice(0, input.limit).map((entry) => entry.match);
+    }
+    const rows = await clientFor(setting).unsafe(NOTE_MATCHES_SQL, [
+      "[" + input.vector.join(",") + "]",
+      input.question,
+      input.model,
+      input.dimensions,
+      input.threshold,
+      input.limit,
+    ]);
+    return rows.map((row) => {
+      const item = row as unknown as {
+        id: string;
+        title: string;
+        course: string;
+        ordinal: number | string;
+        heading_path: string;
+        content: string;
+      };
+      return {
+        id: item.id,
+        title: item.title,
+        course: item.course,
+        ordinal: Number(item.ordinal),
+        headingPath: item.heading_path,
+        content: item.content,
+      };
     });
   });
 }

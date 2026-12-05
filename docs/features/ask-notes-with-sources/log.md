@@ -58,3 +58,22 @@ Findings: edge-case | note | logged | an answered reply with an empty sources li
 Findings: edge-case | note | logged | a question with a NUL character is silently ignored with no message, as the spec says (AskPanel.tsx:40-44)
 =====================================================================
 
+=====================================================================
+Task 4 — Describe the route, the files and what leaves the site in the standing docs
+Completed: 2026-12-05      Commit: 9a35b45
+
+Summary: CLAUDE.md has the row for the owner-only ask route and a sentence that questions and answers are never stored; Reference.md describes the answer service, the ask flow, the Knowledge base areas and the new setting; OVERVIEW.md item 14 records the owner's approval of the answer service and the ninth setting, and item 13 stays as the historical ruling.
+Decisions: Reference.md shows KnowledgeBase as the parent of the NotesEditor node. No OVERVIEW.md index row was added beyond what the packet asked.
+Deviations: None.
+Files changed: CLAUDE.md (modified), Reference.md (modified), docs/features/OVERVIEW.md (modified), e2e/ask-notes-with-sources.spec.ts (modified)
+E2E tests written: E2E-36      Passed before the change: None.
+Manual checks pending: E2E-37 (the owner's SIT check with real keys; never run).
+
+Attempts: 1
+Auto-revisions: 1 (spec 0.2.1: the Step's wording named the manual row E2E-37 in a test-file line, so the gate demanded a test for it; reworded, no row or decision changed; the docs work was kept as it was)
+Mechanical gate: PASS (warnings: none)
+Tier: low
+Review: none (tier low)
+Findings: none
+=====================================================================
+

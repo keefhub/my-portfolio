@@ -32,6 +32,7 @@ export async function POST(request: Request): Promise<Response> {
     if (outcome === "invalid") return reply({ error: "invalid" }, 400);
     if (outcome.kind === "answered") return reply({ status: "answered", answer: outcome.answer, sources: outcome.sources }, 200);
     if (outcome.kind === "not-covered") return reply({ status: "not-covered" }, 200);
+    if (outcome.kind === "course-empty") return reply({ status: "course-empty" }, 200);
     return reply({ error: "unavailable" }, 503);
   } catch {
     return reply({ error: "unavailable" }, 503);

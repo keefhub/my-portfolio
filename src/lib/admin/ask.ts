@@ -1,5 +1,7 @@
 // Client-safe types, messages and the question rule of the Ask area.
 
+import { NOTE_LIMITS } from "@/lib/admin/notes";
+
 export const ASK_LIMIT = 1000;
 
 export const ASK_MESSAGES = {
@@ -8,10 +10,14 @@ export const ASK_MESSAGES = {
   tooLong: "Enter a question of 1000 characters or fewer",
   waiting: "Looking through your notes…",
   noteGone: "That note no longer exists.",
+  allCourses: "All courses",
 } as const;
 
 export type AskSource = { id: string; title: string; course: string };
-export type AskAnswer = { kind: "answered"; answer: string; sources: AskSource[] } | { kind: "not-covered" };
+export type AskAnswer =
+  | { kind: "answered"; answer: string; sources: AskSource[] }
+  | { kind: "not-covered" }
+  | { kind: "course-empty" };
 export type QuestionCheck =
   | { ok: true; question: string }
   | { ok: false; reason: "blank" | "too-long" | "invalid" };
@@ -22,4 +28,23 @@ export function checkQuestion(input: unknown): QuestionCheck {
   if (trimmed === "") return { ok: false, reason: "blank" };
   if (Array.from(trimmed).length > ASK_LIMIT) return { ok: false, reason: "too-long" };
   return { ok: true, question: trimmed };
+}
+
+export type CourseCheck = { ok: true; course: string | null } | { ok: false };
+
+export function checkCourse(input: unknown): CourseCheck {
+  if (input === undefined || input === null) return { ok: true, course: null };
+  if (typeof input !== "string" || input.includes("\u0000")) return { ok: false };
+  const trimmed = input.trim();
+  if (trimmed === "") return { ok: false };
+  if (Array.from(trimmed).length > NOTE_LIMITS.course) return { ok: false };
+  return { ok: true, course: trimmed };
+}
+
+export function courseEmptyMessage(course: string): string {
+  return course + " has no notes now. Choose another course.";
+}
+
+export function askedAboutLine(course: string): string {
+  return "Asked about: " + course;
 }

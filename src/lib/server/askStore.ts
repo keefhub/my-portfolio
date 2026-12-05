@@ -1,7 +1,8 @@
 import "server-only";
-import { checkQuestion, type AskAnswer, type AskSource } from "@/lib/admin/ask";
+import { checkCourse, checkQuestion, type AskAnswer, type AskSource } from "@/lib/admin/ask";
+import { courseKey } from "@/lib/admin/notes";
 import { NOT_COVERED_SENTINEL, answerFromParts, type AnswerPart } from "@/lib/server/answer";
-import { readNoteMatches } from "@/lib/server/database";
+import { readNoteMatches, readNoteSummaries } from "@/lib/server/database";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, embedQuestion } from "@/lib/server/embedding";
 
 // One question, answered from the owner's searchable notes. Nothing is stored. The question goes to the search
@@ -59,7 +60,17 @@ export function createAskService(): AskService {
       const checked = checkQuestion((body as Record<string, unknown>).question);
       if (!checked.ok) return "invalid";
       const question = checked.question;
+      const checkedCourse = checkCourse((body as Record<string, unknown>).course);
+      if (!checkedCourse.ok) return "invalid";
+      const course = checkedCourse.course;
       try {
+        let noteIds: string[] | null = null;
+        if (course !== null) {
+          const wanted = courseKey(course);
+          const summaries = await readNoteSummaries();
+          noteIds = summaries.filter((note) => courseKey(note.course) === wanted).map((note) => note.id);
+          if (noteIds.length === 0) return { kind: "course-empty" };
+        }
         const embedded = await embedQuestion(question);
         if (!embedded.ok || embedded.vectors.length !== 1) return UNAVAILABLE;
         const matches = await readNoteMatches({
@@ -69,6 +80,7 @@ export function createAskService(): AskService {
           dimensions: EMBEDDING_DIMENSIONS,
           threshold: THRESHOLD,
           limit: MATCH_LIMIT,
+          noteIds,
         });
         if (matches.length === 0) return { kind: "not-covered" };
         const taken = takePieces(matches);

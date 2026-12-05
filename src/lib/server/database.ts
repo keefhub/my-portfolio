@@ -953,7 +953,9 @@ export async function readNoteMatches(input: {
   dimensions: number;
   threshold: number;
   limit: number;
+  noteIds?: string[] | null;
 }): Promise<NoteMatch[]> {
+  const wanted = input.noteIds === undefined || input.noteIds === null ? null : new Set(input.noteIds);
   return runSearch("read", async (setting, path) => {
     if (path !== null) {
       const notes = new Map<string, StandInNote>();
@@ -967,6 +969,7 @@ export async function readNoteMatches(input: {
         if (typeof element !== "object" || element === null || Array.isArray(element)) continue;
         const part = element as Record<string, unknown>;
         if (typeof part.noteId !== "string") continue;
+        if (wanted !== null && !wanted.has(part.noteId)) continue;
         const note = notes.get(part.noteId);
         if (note === undefined) continue;
         if (
@@ -1013,6 +1016,7 @@ export async function readNoteMatches(input: {
       input.dimensions,
       input.threshold,
       input.limit,
+      input.noteIds === undefined || input.noteIds === null ? null : JSON.stringify(input.noteIds),
     ]);
     return rows.map((row) => {
       const item = row as unknown as {

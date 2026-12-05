@@ -34,6 +34,14 @@ import {
   NOTE_UPDATE_SQL,
 } from "@/lib/server/noteSql";
 import {
+  NOTE_PARTS_DELETE_SQL,
+  NOTE_PARTS_GUARD_SQL,
+  NOTE_PARTS_INSERT_SQL,
+  NOTE_SEARCH_SCHEMA_STATEMENTS,
+  NOTE_SEARCH_STATES_SQL,
+} from "@/lib/server/noteSearchSql";
+import { noteHashOf } from "@/lib/server/noteParts";
+import {
   POST_READ_ALL_SQL,
   POST_READ_ONE_PUBLISHED_SQL,
   POST_READ_ONE_SQL,
@@ -179,6 +187,46 @@ async function run<T>(operation: "read" | "write", work: (setting: string, path:
     console.error(line);
     throw new DatabaseUnavailableError();
   }
+}
+
+// The vector extension and the parts table have their own first-use step, run only by the two search record
+// functions below, so a failure here cannot reach any other database call.
+let searchSchemaSetting: string | null = null;
+let searchSchemaReady: Promise<void> | null = null;
+
+async function ensureNoteSearchSchema(setting: string, sql: Client): Promise<void> {
+  if (searchSchemaReady === null || searchSchemaSetting !== setting) {
+    const attempt = (async () => {
+      for (const statement of NOTE_SEARCH_SCHEMA_STATEMENTS) {
+        await runSchemaStatement(sql, statement);
+      }
+    })();
+    searchSchemaReady = attempt;
+    searchSchemaSetting = setting;
+    attempt.catch(() => {
+      if (searchSchemaReady === attempt) {
+        searchSchemaReady = null;
+        searchSchemaSetting = null;
+      }
+    });
+  }
+  return searchSchemaReady;
+}
+
+async function runSearch<T>(
+  operation: "read" | "write",
+  work: (setting: string, path: string | null) => Promise<T>,
+): Promise<T> {
+  return run(operation, async (setting, path) => {
+    if (path !== null) {
+      if ((await readStandInValue(path, "searchUnreachable")) === true) {
+        throw Object.assign(new Error("The search storage is unavailable."), { code: "SEARCH" });
+      }
+      return work(setting, path);
+    }
+    await ensureNoteSearchSchema(setting, clientFor(setting));
+    return work(setting, null);
+  });
 }
 
 export async function readProfileRecord(): Promise<unknown | null> {
@@ -640,6 +688,13 @@ export type StoredNoteSummary = { id: string; title: string; course: string };
 type StandInNote = StoredNote & { savedAt: string };
 
 const NOTES_KEY = "study_notes";
+const NOTE_PARTS_KEY = "study_note_parts";
+
+function asStandInPartNoteId(value: unknown): string | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const noteId = (value as Record<string, unknown>).noteId;
+  return typeof noteId === "string" ? noteId : null;
+}
 
 function asStandInNote(value: unknown): StandInNote | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
@@ -780,11 +835,111 @@ export async function deleteNoteRecord(id: string): Promise<boolean> {
         const kept = stored.filter((element) => asStandInNote(element)?.id !== id);
         if (kept.length === stored.length) return false;
         await writeStandInList(path, NOTES_KEY, kept);
+        const parts = await readStandInList(path, NOTE_PARTS_KEY);
+        const keptParts = parts.filter((element) => asStandInPartNoteId(element) !== id);
+        if (keptParts.length !== parts.length) await writeStandInList(path, NOTE_PARTS_KEY, keptParts);
         return true;
       });
     }
     const rows = await clientFor(setting).unsafe(NOTE_DELETE_SQL, [id]);
     return rows.length > 0;
+  });
+}
+
+export type NotePartInput = { ordinal: number; headingPath: string; content: string; embedding: number[] };
+export type NoteSearchRow = { id: string; searchable: boolean };
+
+// A note is searchable only when stored parts exist for its current title and text with the current model and size.
+export async function readNoteSearchStates(model: string, dimensions: number): Promise<NoteSearchRow[]> {
+  return runSearch("read", async (setting, path) => {
+    if (path !== null) {
+      const notes: { note: StandInNote; index: number }[] = [];
+      (await readStandInList(path, NOTES_KEY)).forEach((element, index) => {
+        const note = asStandInNote(element);
+        if (note !== null) notes.push({ note, index });
+      });
+      const parts = await readStandInList(path, NOTE_PARTS_KEY);
+      return notes
+        .sort((a, b) => noteTime(b.note.savedAt) - noteTime(a.note.savedAt) || b.index - a.index)
+        .map(({ note }) => {
+          const hash = noteHashOf(note.title, note.body);
+          const searchable = parts.some((element) => {
+            if (typeof element !== "object" || element === null || Array.isArray(element)) return false;
+            const part = element as Record<string, unknown>;
+            return (
+              part.noteId === note.id && part.model === model && part.dimensions === dimensions && part.noteHash === hash
+            );
+          });
+          return { id: note.id, searchable };
+        });
+    }
+    const rows = await clientFor(setting).unsafe(NOTE_SEARCH_STATES_SQL, [model, dimensions]);
+    return rows.map((row) => {
+      const item = row as unknown as { id: string; searchable: unknown };
+      return { id: item.id, searchable: item.searchable === true };
+    });
+  });
+}
+
+// Replaces a note's parts, only while the note still has the title and text the parts were made from.
+export async function writeNoteParts(input: {
+  id: string;
+  title: string;
+  body: string;
+  hash: string;
+  model: string;
+  dimensions: number;
+  parts: NotePartInput[];
+}): Promise<"written" | "gone"> {
+  return runSearch("write", async (setting, path) => {
+    if (path !== null) {
+      return serialiseNoteWrite(async () => {
+        const notes = await readStandInList(path, NOTES_KEY);
+        const current = notes.some((element) => {
+          const note = asStandInNote(element);
+          return note !== null && note.id === input.id && note.title === input.title && note.body === input.body;
+        });
+        if (!current) return "gone" as const;
+        const stored = await readStandInList(path, NOTE_PARTS_KEY);
+        const createdAt = new Date().toISOString();
+        const next = [
+          ...stored.filter((element) => asStandInPartNoteId(element) !== input.id),
+          ...input.parts.map((part) => ({
+            noteId: input.id,
+            ordinal: part.ordinal,
+            headingPath: part.headingPath,
+            content: part.content,
+            noteHash: input.hash,
+            model: input.model,
+            dimensions: input.dimensions,
+            embedding: part.embedding,
+            createdAt,
+          })),
+        ];
+        await writeStandInList(path, NOTE_PARTS_KEY, next);
+        return "written" as const;
+      });
+    }
+    return clientFor(setting).begin(async (tx) => {
+      const found = await tx.unsafe(NOTE_PARTS_GUARD_SQL, [input.id, input.title, input.body]);
+      if (found.length === 0) return "gone" as const;
+      await tx.unsafe(NOTE_PARTS_DELETE_SQL, [input.id]);
+      await tx.unsafe(NOTE_PARTS_INSERT_SQL, [
+        input.id,
+        input.hash,
+        input.model,
+        input.dimensions,
+        JSON.stringify(
+          input.parts.map((part) => ({
+            ordinal: part.ordinal,
+            headingPath: part.headingPath,
+            content: part.content,
+            embedding: part.embedding,
+          })),
+        ),
+      ]);
+      return "written" as const;
+    });
   });
 }
 

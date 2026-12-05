@@ -251,3 +251,60 @@ test("E2E-20: only one server file names the setting and the provider, the setti
   // (5) No package was added.
   expect(() => execFileSync("git", ["diff", "--quiet", "HEAD", "--", "package.json", "package-lock.json"])).not.toThrow();
 });
+
+test("E2E-19: the migration, the first-use schema step and the validate image agree, and the shared schema step is untouched", () => {
+  // (1) Exactly one migration file ends `_note_search_parts.sql`, named correctly and sorted after the notes migration.
+  const names = fs.readdirSync("supabase/migrations").filter((name) => name.endsWith("_note_search_parts.sql"));
+  expect(names, "migration files ending _note_search_parts.sql").toHaveLength(1);
+  const migrationName = names[0];
+  expect(migrationName).toMatch(/^[0-9]{14}_[a-z0-9_]+\.sql$/);
+  expect(migrationName > "20261205000000_study_notes.sql", "sorts after the notes migration").toBe(true);
+
+  // (2) The migration's text.
+  const migration = fs.readFileSync(path.join("supabase/migrations", migrationName), "utf8");
+  const migrationLower = migration.toLowerCase();
+  for (const needle of [
+    "create extension if not exists vector;",
+    "create table if not exists study_note_parts",
+    "references study_notes(id) on delete cascade",
+    "embedding vector(1024) not null",
+    "primary key (note_id, ordinal)",
+    "alter table study_note_parts enable row level security",
+  ]) {
+    expect(migrationLower, `migration contains ${needle}`).toContain(needle);
+  }
+  for (const banned of ["drop ", "truncate", "delete from", "create index", "hnsw", "ivfflat", "https://"]) {
+    expect(migrationLower, `migration does not contain ${banned}`).not.toContain(banned);
+  }
+
+  // (3) The create table statement is the same word for word in the migration and in the first-use step.
+  const squash = (text: string): string => text.replace(/\s+/g, " ").trim();
+  const migrationTable = /create table if not exists study_note_parts \([^;]*\)/i.exec(migration);
+  expect(migrationTable, "the migration holds the create table statement").not.toBeNull();
+  const sqlPath = "src/lib/server/noteSearchSql.ts";
+  expect(fs.existsSync(sqlPath), `${sqlPath} exists`).toBe(true);
+  const sqlSource = fs.readFileSync(sqlPath, "utf8");
+  const sourceTable = /create table if not exists study_note_parts \([^"'`]*\)/i.exec(sqlSource);
+  expect(sourceTable, "noteSearchSql.ts holds the create table statement").not.toBeNull();
+  expect(squash((sourceTable as RegExpExecArray)[0]).toLowerCase()).toBe(squash((migrationTable as RegExpExecArray)[0]).toLowerCase());
+
+  // (4) noteSearchSql.ts starts with the server-only import and exports the schema statements.
+  const firstLine = sqlSource.split("\n").find((line) => line.trim() !== "") ?? "";
+  expect(firstLine.trim()).toBe('import "server-only";');
+  expect(sqlSource, "noteSearchSql.ts exports NOTE_SEARCH_SCHEMA_STATEMENTS").toMatch(/export\s+const\s+NOTE_SEARCH_SCHEMA_STATEMENTS\b/);
+
+  // (5) The validate job runs on the image that carries the vector extension.
+  const workflow = fs.readFileSync(".github/workflows/database.yml", "utf8");
+  expect(workflow).toContain("image: pgvector/pgvector:pg17");
+  expect(workflow).not.toContain("image: postgres:17");
+
+  // (6) The shared schema step does not mention the search table.
+  const database = fs.readFileSync("src/lib/server/database.ts", "utf8");
+  const from = database.indexOf("async function ensureSchema");
+  const to = database.indexOf("async function run<T>");
+  expect(from, "ensureSchema is in database.ts").toBeGreaterThanOrEqual(0);
+  expect(to, "run<T> is in database.ts").toBeGreaterThan(from);
+  const shared = database.slice(from, to);
+  expect(shared).not.toContain("NOTE_SEARCH");
+  expect(shared).not.toContain("study_note_parts");
+});

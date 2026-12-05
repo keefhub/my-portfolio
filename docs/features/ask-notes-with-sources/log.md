@@ -77,3 +77,19 @@ Review: none (tier low)
 Findings: none
 =====================================================================
 
+=====================================================================
+Completion — ask-notes-with-sources
+Completed: 2026-12-05
+
+Built: the owner can open Knowledge base then Ask, type a question, and get an answer written from their own notes (Claude Haiku via a server-only module with a file-based stand-in) with the notes it used listed and each opening in Notes; a question the notes do not cover gets "Your notes do not cover this question." with no sources; a provider or database failure or a missing key gives a plain message and no partial answer. The route is owner-only, checks the owner before reading the body, uses only notes whose stored fingerprint matches their current text, never stores or logs a question or answer, and keeps the key in one server file. A ninth setting, ANTHROPIC_API_KEY, is named in the test run config and the standing docs (never valued).
+Deviations from the spec: None in the build. One wording-only spec revision (0.2.1) after Task 4's gate counted the manual row E2E-37 as a test to write.
+[auto] decisions: 21 in spec.md (D-02, D-04 split, D-09, D-19 among the revised ones); the revision added none.
+Feature review: PASS (review 1)
+Findings: edge-case | note | logged | the 12-piece and 16,000-character caps and the 40-match limit of D-08 have no test of their own; only the 5-note cap and multi-piece inclusion do (askStore.ts:27-41)
+Findings: edge-case | note | logged | the real hybrid read (NOTE_MATCHES_SQL) is never run by the test run; the owner's SIT check is the only real test of it (noteSearchSql.ts:15-27)
+Findings: edge-case | note | logged | the model id, the version header and the effort setting are used literally and are unverified; a wrong value fails safe with the plain message (answer.ts:11,19,40)
+Final verification: npm run build ok; e2e/ask-notes-with-sources.spec.ts 36 passed, 0 failed, 0 flaky, 0 skipped (of 36); the older Verify commands passed in each task.
+Manual checks still pending: E2E-37 (SIT, real keys: a question the note answers names 10 ms and lists the note; an uncovered question says so with no sources). Never run.
+Follow-ups not in scope: a test for the piece and character caps; the owner's SIT check of the real search read and the answer service format.
+=====================================================================
+

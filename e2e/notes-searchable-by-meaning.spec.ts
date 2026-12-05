@@ -1327,3 +1327,65 @@ test("E2E-25: the screen's files stay in their layers, name no secret, no colour
 
   expect(gitGrepFiles('from "postgres"', [], ["src"]), "only database.ts names the database library").toEqual(["src/lib/server/database.ts"]);
 });
+
+test("E2E-26: the standing documents say eight settings, name the new route, table and files, and the profile is left for the owner", () => {
+  const readDoc = (file: string): string => {
+    expect(fs.existsSync(file), `${file} exists`).toBe(true);
+    return fs.readFileSync(file, "utf8");
+  };
+  const claude = readDoc("CLAUDE.md");
+  for (const text of [
+    "The site reads eight settings by name",
+    "DEEPINFRA_API_KEY",
+    "/api/admin/study-notes/searching/",
+    "src/app/api/admin/study-notes/searching/route.ts",
+    "study_note_parts",
+    "src/lib/server/embedding.ts",
+  ]) {
+    expect(claude, `CLAUDE.md contains ${text}`).toContain(text);
+  }
+  for (const text of ["The site reads seven settings by name", "nothing sends them outside the site"]) {
+    expect(claude, `CLAUDE.md no longer contains ${text}`).not.toContain(text);
+  }
+
+  const readme = readDoc("README.md");
+  for (const text of ["The site reads eight settings by name", "DEEPINFRA_API_KEY"]) {
+    expect(readme, `README.md contains ${text}`).toContain(text);
+  }
+  expect(readme, "README.md no longer says seven settings").not.toContain("seven settings");
+
+  const reference = readDoc("Reference.md");
+  for (const text of ["DEEPINFRA_API_KEY", "study_note_parts", "embedding.ts", "noteSearchStore.ts"]) {
+    expect(reference, `Reference.md contains ${text}`).toContain(text);
+  }
+
+  const overview = readDoc("docs/features/OVERVIEW.md");
+  for (const text of ["DEEPINFRA_API_KEY", "Qwen/Qwen3-Embedding-8B"]) {
+    expect(overview, `OVERVIEW.md contains ${text}`).toContain(text);
+  }
+
+  const template = readDoc(".github/pull_request_template.md").split("\n");
+  const heading = template.indexOf("## Settings to set in Vercel");
+  expect(heading, "the template has the settings heading").toBeGreaterThanOrEqual(0);
+  const block: string[] = [];
+  for (const line of template.slice(heading + 1)) {
+    if (line.startsWith("## ")) break;
+    block.push(line);
+  }
+  const names = [
+    "AUTH_SECRET",
+    "AUTH_GOOGLE_ID",
+    "AUTH_GOOGLE_SECRET",
+    "ADMIN_EMAIL",
+    "POSTGRES_URL",
+    "SUPABASE_URL",
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "DEEPINFRA_API_KEY",
+  ];
+  expect(block.filter((line) => line.startsWith("- "))).toEqual(names.map((name) => `- \`${name}\``));
+  for (const line of block) expect(line, "no line of the settings block holds =").not.toContain("=");
+
+  const profile = readDoc(".claude/repo-profile.md");
+  expect(profile, "the profile still says seven settings").toContain("The site reads seven settings by name");
+  expect(profile, "the profile is left for the owner").not.toContain("DEEPINFRA_API_KEY");
+});

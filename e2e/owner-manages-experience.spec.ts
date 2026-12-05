@@ -1936,7 +1936,7 @@ test("E2E-30: CLAUDE.md lists the route, the shared list pattern and the setting
     "POSTGRES_URL",
     "AUTH_SECRET",
     "/api/auth/callback/google",
-    "The site reads seven settings by name",
+    "The site reads eight settings by name",
   ]) {
     expect(doc, text).toContain(text);
   }

@@ -261,7 +261,8 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
                 styles in picker.module.css
     └── NotesEditor (src/app/components/admin/NotesEditor.tsx), the "Knowledge base" menu item: the study notes
         screen, a list grouped by course, an add and edit form with an explicit Save (no autosave) and the leave
-        guard, and an inline delete question; a dedicated screen, not ListEditor; styles in notes.module.css
+        guard, and an inline delete question; a dedicated screen, not ListEditor; styles in notes.module.css; each row shows a status word
+        ("Searchable", "Not yet searchable" or "Setting up searching"), a summary line ("N of M notes searchable") and the "Rebuild searching" button
 ```
 
 Styled with inline `var(--token)` values only; the panel code imports `src/lib/admin` (the server modules in
@@ -300,6 +301,7 @@ Blog Subsystem section for the blog data layer. The server pieces serve the owne
 - The owner-only routes under `/api/admin/` check the owner before any database or storage call.
 - Content is stored in Supabase PostgreSQL, reached with `postgres`; uploaded images live in Supabase Storage, reached with `fetch`.
 - The test run uses stand-ins for Google and for Supabase.
+- `DEEPINFRA_API_KEY` is the search service's key (DeepInfra), read in `src/lib/server/embedding.ts` only; in the test run it is `stand-in:` followed by a directory.
 
 Portfolio data is embedded as TypeScript constants in each component file:
 
@@ -315,6 +317,12 @@ The study notes are served by the owner-only route `/api/admin/study-notes/` (GE
 dynamic; the owner check runs first, before the body or any database call; the list answer carries id, title and course
 only). Its logic is `src/lib/server/noteStore.ts` (with the SQL in `noteSql.ts`), and the panel reaches it through
 `src/lib/admin/notesClient.ts`; no public page reads notes.
+
+Searching has its own owner-only route `/api/admin/study-notes/searching/` (GET answers each note's status; POST with `?id=` sets up
+one note, POST without it rebuilds all; dynamic; the owner check runs first). Its logic is `src/lib/server/noteSearchStore.ts`, which cuts a note
+along its headings with `src/lib/server/noteParts.ts` and asks DeepInfra for the numbers through `src/lib/server/embedding.ts`; the panel
+reaches it through `createHttpSearchStore` in `src/lib/admin/notesClient.ts`. A note's title, text and heading paths are the one data flow to
+DeepInfra. The browser saves a note first and asks for the set-up after, so a search failure never costs a note.
 
 ---
 
@@ -379,6 +387,7 @@ posts saved in the panel (Supabase table, one record per slug)
 | ---------------- | -------------- | --------- |
 | Theme preference | `localStorage` | `"theme"` |
 | Study notes      | Supabase PostgreSQL | `study_notes` table (created by a migration and on first use; the stand-in file keeps them under the key `study_notes`) |
+| Study note parts | Supabase PostgreSQL | `study_note_parts` table (created by a migration and by its own first-use step; the stand-in file keeps them under the key `study_note_parts`) |
 
 ### Data Models
 

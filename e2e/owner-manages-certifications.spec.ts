@@ -2475,7 +2475,7 @@ test("E2E-35: CLAUDE.md lists the certifications route once, keeps the shared pa
     "POSTGRES_URL",
     "AUTH_SECRET",
     "/api/auth/callback/google",
-    "The site reads seven settings by name",
+    "The site reads eight settings by name",
     "the experience entries and the projects",
     "The certifications are stored in Supabase",
   ]) {

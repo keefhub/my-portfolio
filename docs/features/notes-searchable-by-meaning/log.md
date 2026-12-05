@@ -37,3 +37,24 @@ Review: risk reviewer PASS (review 1)
 Findings: edge-case | note | logged | A heading-only note over 2,000 characters becomes one oversized part, because the Step's fallback is not cut (noteParts.ts:106)
 Findings: behaviour | note | logged | A closing code fence indented one to three spaces does not close the block, matching the Step's literal wording (noteParts.ts:84)
 =====================================================================
+
+=====================================================================
+Task 3 — The service and the route
+Completed: 2026-12-05      Commit: ff7cd3e
+
+Summary: Added the search rules and messages (noteSearch.ts), the search service (set up one note with up to three attempts; rebuild all within a time budget) and the owner-only /api/admin/study-notes/searching/ route (GET states, POST set up or rebuild) that refuses before reading the URL, body or database.
+Decisions: One internal single-attempt function serves both set-up (up to 3 attempts) and rebuild (1 attempt). A note whose text cuts to no parts is a "refused" failure: set-up answers cause unreachable with no provider call, and rebuild continues past it (notes cannot have empty text, so this is a safeguard). In rebuild, failed for not-set-up is ordered.length minus rebuilt. The GET handler takes no request argument because it never reads the URL.
+Deviations: None.
+Files changed: src/lib/admin/noteSearch.ts (created), src/lib/server/noteSearchStore.ts (created), src/app/api/admin/study-notes/searching/route.ts (created), e2e/notes-searchable-by-meaning.spec.ts (modified)
+E2E tests written: E2E-07, E2E-08, E2E-09, E2E-10, E2E-12, E2E-15, E2E-16, E2E-17, E2E-18, E2E-21, E2E-22, E2E-24      Passed before the change: None.
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: DOC-CLAUDE, new route with no CLAUDE.md Routes row; answered: deferred to Step 5 by D-04 and D-33, which also change the "seven settings" sentence)
+Tier: high (spec Risk: high; large-diff, 166 non-test lines)
+Review: risk reviewer PASS (review 1)
+Findings: doc | note | logged | The DOC-CLAUDE warning is expected; the docs edit is in Step 5
+Findings: edge-case | note | logged | On a not-set-up stop in a rebuild, failed counts notes skipped earlier in the same run; in practice it can only happen on the first note (noteSearchStore.ts:99)
+Findings: behaviour | note | logged | An empty split is a refused failure, so a rebuild continues past it; the Step is silent on this (noteSearchStore.ts:31)
+=====================================================================

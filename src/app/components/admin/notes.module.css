@@ -133,3 +133,24 @@
   gap: 8px;
   min-width: 0;
 }
+
+.status {
+  flex: 0 1 auto;
+  align-self: center;
+  min-width: 0;
+  color: var(--foreground-soft);
+  overflow-wrap: anywhere;
+}
+
+.summary {
+  margin: 0;
+  min-width: 0;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.rebuildButton {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

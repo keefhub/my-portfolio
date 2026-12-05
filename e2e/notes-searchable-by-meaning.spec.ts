@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
@@ -756,4 +756,574 @@ test("E2E-24: a bad id, an unknown note and an unsupported method are answered p
     expect((await send(request, method, SEARCH_API, cookie)).status, method).toBe(405);
   }
   expect(received()).toEqual([]);
+});
+
+// ---- Step 4: the notes screen ----
+
+const PANEL = "/bright-warm-greenhouse/";
+const LOAD_FAILED = "The notes could not be loaded.";
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+
+const screenOf = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"]');
+const adminMenu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "Main sections" });
+const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
+const h2 = (page: Page, name: string): Locator => page.getByRole("heading", { level: 2, name, exact: true });
+const h3 = (page: Page, name: string): Locator => page.getByRole("heading", { level: 3, name, exact: true });
+const textOf = (page: Page, text: string): Locator => page.getByText(text, { exact: true });
+const regionOf = (page: Page, label: string): Locator => screenOf(page).getByRole("region", { name: label, exact: true });
+const rowOf = (page: Page, title: string): Locator =>
+  screenOf(page)
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: title, exact: true }) });
+const field = (page: Page, name: "Title" | "Course" | "Text"): Locator => page.getByRole("textbox", { name, exact: true });
+const button = (scope: Page | Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const reEscape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const alertOf = (page: Page, text: string): Locator =>
+  page.getByRole("alert").filter({ hasText: new RegExp("^" + reEscape(text) + "$") });
+const statusOf = (page: Page, title: string, status: string): Locator => rowOf(page, title).getByText(status, { exact: true });
+const summaryOf = (page: Page, searchable: number, total: number): Locator =>
+  screenOf(page).getByText(`${searchable} of ${total} notes searchable`, { exact: true });
+
+async function chooseKnowledgeBase(page: Page, width: number): Promise<void> {
+  await expect(h2(page, "Overview")).toBeVisible();
+  if (width >= 768) {
+    const item = button(adminMenu(page), "Knowledge base");
+    await expect(item).toBeVisible();
+    await item.click();
+  } else {
+    await button(mainBar(page), "Menu").click();
+    const item = button(sheetOf(page), "Knowledge base");
+    await expect(item).toBeVisible();
+    await item.click();
+  }
+}
+
+async function waitForNotesScreen(page: Page): Promise<void> {
+  await expect(screenOf(page)).toBeVisible();
+  await expect(h3(page, "Notes").or(page.getByRole("alert").filter({ hasText: LOAD_FAILED }))).toBeVisible();
+}
+
+async function newOwnerContext(
+  browser: Browser,
+  width: number,
+  options: { light?: boolean } = {},
+): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({
+    baseURL: base,
+    viewport: { width, height: 800 },
+    colorScheme: options.light ? "light" : undefined,
+  });
+  const [name, ...rest] = (await ownerCookie()).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  const page = await context.newPage();
+  if (options.light) {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(() => {
+      try {
+        localStorage.removeItem("theme");
+      } catch {
+        /* none */
+      }
+    });
+  }
+  return { context, page };
+}
+
+async function openKnowledgeBase(
+  browser: Browser,
+  width = 1280,
+  options: { light?: boolean } = {},
+): Promise<{ context: BrowserContext; page: Page }> {
+  const { context, page } = await newOwnerContext(browser, width, options);
+  await page.goto(PANEL);
+  await chooseKnowledgeBase(page, width);
+  await waitForNotesScreen(page);
+  return { context, page };
+}
+
+async function fillNote(page: Page, note: NoteContent): Promise<void> {
+  await field(page, "Title").fill(note.title);
+  await field(page, "Course").fill(note.course);
+  await field(page, "Text").fill(note.text);
+}
+
+async function addNote(page: Page, note: NoteContent): Promise<void> {
+  await button(page, "Add note").click();
+  await expect(h3(page, "Add note")).toBeVisible();
+  await fillNote(page, note);
+  await button(page, "Save").click();
+}
+
+async function deleteRow(page: Page, title: string): Promise<void> {
+  await button(rowOf(page, title), "Delete").click();
+  await button(page.getByRole("group", { name: "Confirm delete", exact: true }), "Confirm delete").click();
+}
+
+async function ownerNoteId(request: APIRequestContext, title: string): Promise<string> {
+  const res = await request.fetch(API, { method: "GET", headers: { cookie: await ownerCookie() }, maxRedirects: 0 });
+  expect(res.status()).toBe(200);
+  const json = (await res.json()) as { notes: { id: string; title: string }[] };
+  const found = json.notes.find((note) => note.title === title);
+  expect(found, "owner list has " + title).toBeDefined();
+  return (found as { id: string }).id;
+}
+
+// A copy of `contrastOf` in e2e/cms-panel-shell.spec.ts (it is not exported there).
+async function contrastOf(locator: Locator): Promise<number> {
+  return locator.first().evaluate((el): number => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+    const rgba = (c: string): [number, number, number, number] => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = "#000";
+      ctx.fillStyle = c;
+      ctx.fillRect(0, 0, 1, 1);
+      const d = ctx.getImageData(0, 0, 1, 1).data;
+      return [d[0], d[1], d[2], d[3] / 255];
+    };
+    const over = (top: number[], bottom: number[]): [number, number, number, number] => {
+      const a = top[3] + bottom[3] * (1 - top[3]);
+      if (a === 0) return [0, 0, 0, 0];
+      return [0, 1, 2].map((i) => (top[i] * top[3] + bottom[i] * bottom[3] * (1 - top[3])) / a).concat([a]) as [
+        number,
+        number,
+        number,
+        number,
+      ];
+    };
+    const chain: Element[] = [];
+    for (let n: Element | null = el; n; n = n.parentElement) chain.push(n);
+    let bg: [number, number, number, number] = [255, 255, 255, 1];
+    for (const node of chain.reverse()) bg = over(rgba(getComputedStyle(node).backgroundColor), bg);
+    const fg = over(rgba(getComputedStyle(el).color), bg);
+    const lum = (c: number[]): number => {
+      const [r, g, b] = c.slice(0, 3).map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const l1 = lum(fg);
+    const l2 = lum(bg);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  });
+}
+
+/** Holds every matching search request until `release()` is called; counts them. */
+function holdSearchRequests(page: Page, withId: boolean): { release: () => void; seen: () => number; install: () => Promise<void> } {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let count = 0;
+  return {
+    release: () => release(),
+    seen: () => count,
+    install: async () => {
+      await page.route(
+        (url) => url.pathname === SEARCH_API,
+        async (route) => {
+          const request = route.request();
+          const hasId = new URL(request.url()).searchParams.has("id");
+          if (request.method() === "POST" && hasId === withId) {
+            count += 1;
+            await gate;
+          }
+          await route.continue();
+        },
+      );
+    },
+  };
+}
+
+test("E2E-01: a saved note becomes Searchable on its own, the summary follows, and the parts are stored", async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  dbReset();
+  searchReset();
+  const { context, page } = await openKnowledgeBase(browser);
+
+  await addNote(page, N1);
+  await expect(button(regionOf(page, "COMP2310"), "Networks week 1")).toBeVisible({ timeout: 60_000 });
+  await expect(statusOf(page, "Networks week 1", "Searchable")).toBeVisible({ timeout: 60_000 });
+  await expect(textOf(page, "1 of 1 notes searchable")).toBeVisible({ timeout: 60_000 });
+  await expect(textOf(page, "Note saved")).toBeVisible();
+  await expect(textOf(page, "Not yet searchable")).toHaveCount(0);
+
+  const html = await page.content();
+  expect(html).not.toContain(SEARCH_DIR);
+  expect(html).not.toContain("DEEPINFRA");
+
+  const id = await ownerNoteId(request, "Networks week 1");
+  const parts = partsOf(id);
+  expect(parts).toHaveLength(1);
+  const part = parts[0];
+  expect(part.ordinal).toBe(0);
+  expect(part.headingPath).toBe("Networks week 1");
+  expect(part.content).toBe("TCP uses a three-way handshake");
+  expect(part.noteHash).toBe(hashOf("Networks week 1", "TCP uses a three-way handshake"));
+  expect(part.model).toBe(MODEL);
+  expect(part.dimensions).toBe(1024);
+  expect(part.noteId).toBe(id);
+  expect(part.embedding).toHaveLength(1024);
+  expect(part.embedding.every((n) => typeof n === "number" && Number.isFinite(n))).toBe(true);
+  await context.close();
+});
+
+test("E2E-02: with no key set, the save stands, the note is Not yet searchable, and the owner can read and leave", async ({ browser }) => {
+  dbReset();
+  searchReset();
+  mark("unset");
+  const { context, page } = await openKnowledgeBase(browser);
+
+  await addNote(page, N2);
+  await expect(alertOf(page, NO_KEY)).toBeVisible();
+  await expect(statusOf(page, "Networks week 2", "Not yet searchable")).toBeVisible();
+  await expect(textOf(page, "0 of 1 notes searchable")).toBeVisible();
+
+  await button(page, "Networks week 2").click();
+  await expect(h3(page, "Edit note")).toBeVisible();
+  await expect(field(page, "Text")).toHaveValue("UDP has no handshake");
+  await button(page, "Cancel").click();
+  await button(adminMenu(page), "Projects").click();
+  await expect(page.locator('section[aria-label="Projects editor"]')).toBeVisible();
+  expect(received()).toEqual([]);
+  await context.close();
+});
+
+test("E2E-03: with the service unreachable, the save stands, the note is Not yet searchable, and the owner can read and leave", async ({ browser }) => {
+  dbReset();
+  searchReset();
+  mark("down");
+  const { context, page } = await openKnowledgeBase(browser);
+
+  await addNote(page, N2);
+  await expect(alertOf(page, DOWN)).toBeVisible();
+  await expect(statusOf(page, "Networks week 2", "Not yet searchable")).toBeVisible();
+
+  await button(page, "Networks week 2").click();
+  await expect(h3(page, "Edit note")).toBeVisible();
+  await expect(field(page, "Text")).toHaveValue("UDP has no handshake");
+  await button(page, "Cancel").click();
+  await button(adminMenu(page), "Projects").click();
+  await expect(page.locator('section[aria-label="Projects editor"]')).toBeVisible();
+  expect(received()).toHaveLength(1);
+  await context.close();
+});
+
+test("E2E-04: an edited note is never shown Searchable, not while its set-up runs, not after it fails, not after a reload", async ({ browser, request }) => {
+  dbReset();
+  searchReset();
+  const id = await seed(request, N1);
+  expect((await setUp(request, id)).json).toEqual({ searchable: true });
+  const { context, page } = await openKnowledgeBase(browser);
+  await expect(statusOf(page, "Networks week 1", "Searchable")).toBeVisible();
+
+  mark("down");
+  const hold = holdSearchRequests(page, true);
+  await hold.install();
+  await button(page, "Networks week 1").click();
+  await expect(h3(page, "Edit note")).toBeVisible();
+  await field(page, "Text").fill("TCP uses a three-way handshake and a four-way close");
+  await button(page, "Save").click();
+
+  await expect(h3(page, "Notes")).toBeVisible();
+  await expect(statusOf(page, "Networks week 1", "Setting up searching")).toBeVisible();
+  await expect(textOf(page, "Searchable")).toHaveCount(0);
+  expect(await states(request)).toEqual([{ id, searchable: false }]);
+
+  hold.release();
+  await expect(statusOf(page, "Networks week 1", "Not yet searchable")).toBeVisible();
+  await expect(alertOf(page, DOWN)).toBeVisible();
+  await expect(textOf(page, "0 of 1 notes searchable")).toBeVisible();
+  await expect(textOf(page, "Searchable")).toHaveCount(0);
+
+  await button(page, "Networks week 1").click();
+  await expect(field(page, "Text")).toHaveValue("TCP uses a three-way handshake and a four-way close");
+  const parts = partsOf(id);
+  expect(parts).toHaveLength(1);
+  expect(parts[0].noteHash).toBe(hashOf("Networks week 1", "TCP uses a three-way handshake"));
+
+  await page.reload();
+  await chooseKnowledgeBase(page, 1280);
+  await waitForNotesScreen(page);
+  await expect(statusOf(page, "Networks week 1", "Not yet searchable")).toBeVisible();
+  await expect(textOf(page, "Searchable")).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-05: the list shows each note's status and the summary, a delete updates them, and Rebuild searching makes every note Searchable", async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  dbReset();
+  searchReset();
+  const a = await seed(request, N1);
+  expect((await setUp(request, a)).json).toEqual({ searchable: true });
+  mark("down");
+  const b = await seed(request, N2);
+  const o = await seed(request, OLD);
+  expect((await setUp(request, b)).json).toEqual({ searchable: false, cause: "unreachable" });
+  expect((await setUp(request, o)).json).toEqual({ searchable: false, cause: "unreachable" });
+  const { context, page } = await openKnowledgeBase(browser);
+
+  await expect(statusOf(page, "Networks week 1", "Searchable")).toBeVisible();
+  await expect(statusOf(page, "Networks week 2", "Not yet searchable")).toBeVisible();
+  await expect(statusOf(page, "Old draft", "Not yet searchable")).toBeVisible();
+  await expect(summaryOf(page, 1, 3)).toBeVisible();
+
+  await deleteRow(page, "Old draft");
+  await expect(textOf(page, "Note deleted")).toBeVisible();
+  await expect(summaryOf(page, 1, 2)).toBeVisible();
+
+  unmark("down");
+  await button(page, "Rebuild searching").click();
+  await expect(textOf(page, "Searching was rebuilt for 2 notes.")).toBeVisible({ timeout: 60_000 });
+  await expect(statusOf(page, "Networks week 1", "Searchable")).toBeVisible();
+  await expect(statusOf(page, "Networks week 2", "Searchable")).toBeVisible();
+  await expect(textOf(page, "Not yet searchable")).toHaveCount(0);
+  await expect(summaryOf(page, 2, 2)).toBeVisible();
+  expect(partsOf(o)).toEqual([]);
+  expect(partsOf(a)).toHaveLength(1);
+  expect(partsOf(b)).toHaveLength(1);
+  await context.close();
+});
+
+test("E2E-06: at 375 px the status, the summary and the button fit and stay readable in both themes", async ({ browser, request }) => {
+  dbReset();
+  searchReset();
+  mark("unset");
+  const longTitle = "Q".repeat(120);
+  const a = await seed(request, N2);
+  const b = await seed(request, { title: longTitle, course: "COMP2310", text: "z" });
+  expect((await setUp(request, a)).json).toEqual({ searchable: false, cause: "not-set-up" });
+  expect((await setUp(request, b)).json).toEqual({ searchable: false, cause: "not-set-up" });
+  const { context, page } = await openKnowledgeBase(browser, 375, { light: true });
+  const html = page.locator("html");
+
+  for (const theme of ["light", "dark"] as const) {
+    if ((await html.getAttribute("data-theme")) !== theme) {
+      await button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
+    }
+    await expect(html).toHaveAttribute("data-theme", theme);
+
+    const status = statusOf(page, "Networks week 2", "Not yet searchable");
+    await expect(status).toBeVisible();
+    await expect(summaryOf(page, 0, 2)).toBeVisible();
+    await expect(button(page, "Rebuild searching")).toBeVisible();
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), theme + ": page width").toBeLessThanOrEqual(375);
+    const row = await rowOf(page, "Networks week 2").evaluate((el) => ({ w: el.scrollWidth, cw: el.clientWidth }));
+    expect(row.w, theme + ": row scrollWidth").toBeLessThanOrEqual(row.cw);
+    const longStatus = rowOf(page, longTitle).getByText("Not yet searchable", { exact: true });
+    await expect(longStatus).toBeVisible();
+    const right = await longStatus.evaluate((el) => el.getBoundingClientRect().right);
+    expect(right, theme + ": long row status right edge").toBeLessThanOrEqual(375);
+
+    expect(await contrastOf(screenOf(page).getByText("Not yet searchable", { exact: true })), theme + ": status").toBeGreaterThanOrEqual(4.5);
+    expect(await contrastOf(summaryOf(page, 0, 2)), theme + ": summary").toBeGreaterThanOrEqual(4.5);
+    expect(await contrastOf(button(page, "Rebuild searching")), theme + ": button").toBeGreaterThanOrEqual(4.5);
+  }
+  await context.close();
+});
+
+test("E2E-11: with no notes the screen shows only the empty line, with no summary and no button, and again after the last note is deleted", async ({ browser, request }) => {
+  dbReset();
+  searchReset();
+  const { context, page } = await openKnowledgeBase(browser);
+
+  const expectEmpty = async (when: string): Promise<void> => {
+    await expect(textOf(page, "No notes yet."), when).toHaveCount(1);
+    await expect(button(page, "Rebuild searching"), when).toHaveCount(0);
+    await expect(screenOf(page).getByText(/notes searchable/), when).toHaveCount(0);
+  };
+  await expectEmpty("empty database");
+
+  const id = await seed(request, N1);
+  expect((await setUp(request, id)).json).toEqual({ searchable: true });
+  await page.reload();
+  await chooseKnowledgeBase(page, 1280);
+  await waitForNotesScreen(page);
+  await expect(statusOf(page, "Networks week 1", "Searchable")).toBeVisible();
+  await deleteRow(page, "Networks week 1");
+  await expect(textOf(page, "Note deleted")).toBeVisible();
+  await expectEmpty("after the delete");
+  await context.close();
+});
+
+test("E2E-13: Rebuild searching reports an unreachable service, a missing setting and a refused note, and a failed set-up after a save is reported", async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  dbReset();
+  searchReset();
+  const a = await seed(request, N1);
+  expect((await setUp(request, a)).json).toEqual({ searchable: true });
+  await seed(request, N2);
+  mark("down");
+  const { context, page } = await openKnowledgeBase(browser);
+  const rebuild = button(page, "Rebuild searching");
+
+  // (a) the service is unreachable
+  await rebuild.click();
+  await expect(alertOf(page, "Some notes could not be made searchable. The search service could not be reached.")).toBeVisible({ timeout: 60_000 });
+  await expect(statusOf(page, "Networks week 1", "Searchable")).toBeVisible();
+  await expect(statusOf(page, "Networks week 2", "Not yet searchable")).toBeVisible();
+  await expect(summaryOf(page, 1, 2)).toBeVisible();
+  await expect(rebuild).toBeEnabled();
+
+  // (b) the setting is missing
+  unmark("down");
+  mark("unset");
+  await rebuild.click();
+  await expect(alertOf(page, "Some notes could not be made searchable. Searching is not set up yet.")).toBeVisible({ timeout: 60_000 });
+  await expect(statusOf(page, "Networks week 1", "Searchable")).toBeVisible();
+  await expect(statusOf(page, "Networks week 2", "Not yet searchable")).toBeVisible();
+  await expect(summaryOf(page, 1, 2)).toBeVisible();
+
+  // (c) one note is refused by the provider, the others are done
+  unmark("unset");
+  mark("refuse-text", "BLOCKME");
+  const r = await seed(request, { title: "Networks week 3", course: "COMP2310", text: "BLOCKME is refused" });
+  await page.reload();
+  await chooseKnowledgeBase(page, 1280);
+  await waitForNotesScreen(page);
+  await button(page, "Rebuild searching").click();
+  await expect(alertOf(page, "Some notes could not be made searchable. The search service could not be reached.")).toBeVisible({ timeout: 60_000 });
+  await expect(statusOf(page, "Networks week 1", "Searchable")).toBeVisible();
+  await expect(statusOf(page, "Networks week 2", "Searchable")).toBeVisible();
+  await expect(statusOf(page, "Networks week 3", "Not yet searchable")).toBeVisible();
+  await expect(summaryOf(page, 2, 3)).toBeVisible();
+  expect(partsOf(r)).toEqual([]);
+
+  // (d) a save whose set-up is refused
+  await addNote(page, { title: "Networks week 4", course: "COMP2310", text: "BLOCKME again" });
+  await expect(alertOf(page, DOWN)).toBeVisible({ timeout: 60_000 });
+  await expect(statusOf(page, "Networks week 4", "Not yet searchable")).toBeVisible();
+  await button(page, "Networks week 4").click();
+  await expect(field(page, "Text")).toHaveValue("BLOCKME again");
+  await context.close();
+});
+
+test("E2E-14: a second press during a rebuild does nothing, and the screen recovers when it ends", async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  dbReset();
+  searchReset();
+  await seed(request, N1);
+  const { context, page } = await openKnowledgeBase(browser);
+  const hold = holdSearchRequests(page, false);
+  await hold.install();
+  const rebuild = button(page, "Rebuild searching");
+
+  await rebuild.click();
+  await expect(rebuild).toBeDisabled();
+  await expect(textOf(page, "Rebuilding searching…")).toBeVisible();
+  await rebuild.click({ force: true });
+  await expect.poll(() => hold.seen()).toBe(1);
+  expect(hold.seen()).toBe(1);
+
+  hold.release();
+  await expect(textOf(page, "Searching was rebuilt for 1 note.")).toBeVisible({ timeout: 60_000 });
+  await expect(rebuild).toBeEnabled();
+  await expect(statusOf(page, "Networks week 1", "Searchable")).toBeVisible();
+  expect(hold.seen()).toBe(1);
+  await context.close();
+});
+
+test("E2E-23: with only the search tables down the notes cannot be loaded and the owner can leave, and with only searching down a save still stands", async ({ browser, request }) => {
+  dbReset();
+  searchReset();
+  await seed(request, N1);
+  searchDown();
+  const first = await openKnowledgeBase(browser);
+  await expect(alertOf(first.page, LOAD_FAILED)).toBeVisible();
+  await expect(button(first.page, "Add note")).toHaveCount(0);
+  await button(adminMenu(first.page), "Projects").click();
+  await expect(first.page.locator('section[aria-label="Projects editor"]')).toBeVisible();
+  await first.context.close();
+
+  searchUp();
+  const { context, page } = await openKnowledgeBase(browser);
+  await button(page, "Add note").click();
+  await expect(h3(page, "Add note")).toBeVisible();
+  await fillNote(page, { title: "Networks week 3", course: "COMP2310", text: "ARP maps addresses" });
+  searchDown();
+  await button(page, "Save").click();
+  await expect(alertOf(page, DOWN)).toBeVisible();
+  await expect(statusOf(page, "Networks week 3", "Not yet searchable")).toBeVisible();
+  expect(await ownerNoteId(request, "Networks week 3")).not.toBe("");
+  await context.close();
+});
+
+test("E2E-25: the screen's files stay in their layers, name no secret, no colour value and no server code, and the route is owner-first", () => {
+  const CLIENT = [
+    "src/lib/admin/noteSearch.ts",
+    "src/lib/admin/notesClient.ts",
+    "src/app/components/admin/NotesEditor.tsx",
+    "src/app/components/admin/notes.module.css",
+  ];
+  const SERVER = [
+    "src/lib/server/noteParts.ts",
+    "src/lib/server/noteSearchSql.ts",
+    "src/lib/server/noteSearchStore.ts",
+    "src/lib/server/embedding.ts",
+  ];
+  const ROUTE = "src/app/api/admin/study-notes/searching/route.ts";
+
+  const listed = gitGrepFiles("noteSearch|study_note_parts|embedding\\.ts|noteParts|searching/", ["-E"], ["src"]);
+  const allowed = ["src/app/api/admin/", "src/app/components/admin/", "src/lib/admin/", "src/lib/server/"];
+  for (const file of listed) {
+    expect(
+      allowed.some((prefix) => file.startsWith(prefix)),
+      `${file} sits in an allowed layer`,
+    ).toBe(true);
+  }
+  for (const file of ["src/app/page.tsx", "src/app/layout.tsx", "src/app/rss.xml/route.ts", "src/app/sitemap.ts"]) {
+    expect(listed, `${file} is not listed`).not.toContain(file);
+  }
+  expect(listed.filter((file) => file.startsWith("src/app/blog/")), "nothing under src/app/blog/").toEqual([]);
+
+  const read = (file: string): string => {
+    expect(fs.existsSync(file), `${file} exists`).toBe(true);
+    return fs.readFileSync(file, "utf8");
+  };
+
+  const banned = ["lib/server", "lib/auth", "postgres", "server-only", "deepinfra", "https://", "announcecontentchange", "rgb(", "hsl(", "dark:"];
+  const hexColour = /#[0-9a-fA-F]{3,8}\b/;
+  for (const file of CLIENT) {
+    const text = read(file);
+    const lower = text.toLowerCase();
+    for (const needle of banned) expect(lower, `${file} does not contain ${needle}`).not.toContain(needle);
+    expect(hexColour.test(text), `${file} has no hex colour`).toBe(false);
+  }
+  expect(read(CLIENT[0]), "noteSearch.ts has no fetch(").not.toContain("fetch(");
+  expect(read(CLIENT[1]), "notesClient.ts has fetch(").toContain("fetch(");
+  expect(read(CLIENT[2]), "NotesEditor.tsx has no fetch(").not.toContain("fetch(");
+  expect(read(CLIENT[2]), "NotesEditor.tsx has no maxLength").not.toContain("maxLength");
+
+  for (const file of SERVER) {
+    const text = read(file);
+    const firstLine = text.split("\n").find((line) => line.trim() !== "") ?? "";
+    expect(firstLine.trim(), `${file} starts with the server-only import`).toBe('import "server-only";');
+    if (file === "src/lib/server/embedding.ts") expect(text, `${file} has fetch(`).toContain("fetch(");
+    else expect(text, `${file} has no fetch(`).not.toContain("fetch(");
+  }
+
+  const route = read(ROUTE);
+  expect(route).not.toContain("fetch(");
+  expect(route).toContain("getPanelState");
+  expect(route).toContain('export const dynamic = "force-dynamic"');
+  expect(route).toMatch(/export\s+(?:async\s+)?function\s+GET\b/);
+  expect(route).toMatch(/export\s+(?:async\s+)?function\s+POST\b/);
+  for (const method of ["PUT", "DELETE", "PATCH"]) {
+    expect(route, `route exports no ${method}`).not.toMatch(new RegExp(`export\\s+(?:async\\s+)?(?:function|const)\\s+${method}\\b`));
+  }
+  expect(route).not.toContain("maxDuration");
+  expect(route).not.toContain("preferredRegion");
+  const ownerCheck = route.indexOf("getPanelState(");
+  const urlRead = route.indexOf("new URL(request.url)");
+  expect(ownerCheck, "the route calls getPanelState(").toBeGreaterThanOrEqual(0);
+  expect(urlRead, "the route reads the request url").toBeGreaterThanOrEqual(0);
+  expect(ownerCheck, "the owner check comes before the url is read").toBeLessThan(urlRead);
+
+  expect(gitGrepFiles('from "postgres"', [], ["src"]), "only database.ts names the database library").toEqual(["src/lib/server/database.ts"]);
 });

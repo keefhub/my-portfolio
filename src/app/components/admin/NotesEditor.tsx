@@ -3,7 +3,15 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { deleteQuestion, LIST_MESSAGES, type FieldErrors } from "@/lib/admin/list";
 import { checkNote, emptyNote, groupNotes, NOTE_MESSAGES, type NoteContent, type NoteSummary } from "@/lib/admin/notes";
-import { createHttpNotesStore } from "@/lib/admin/notesClient";
+import { createHttpNotesStore, createHttpSearchStore } from "@/lib/admin/notesClient";
+import {
+  rebuildDoneMessage,
+  rebuildFailedMessage,
+  savedFailureMessage,
+  SEARCH_MESSAGES,
+  summaryText,
+  type SearchCause,
+} from "@/lib/admin/noteSearch";
 import { sameContent, saveStateOf, type SaveState } from "@/lib/admin/saveState";
 import { buttonStyle, FieldError, fieldProps, inputStyle, labelStyle, Notice, statusStyle, type NoticeKind } from "./formParts";
 import { useLeaveGuard } from "./LeaveGuard";
@@ -11,10 +19,19 @@ import styles from "./notes.module.css";
 import { EditorHeading } from "./SaveIndicator";
 
 const store = createHttpNotesStore();
+const searchStore = createHttpSearchStore();
 
 type Phase = "loading" | "failed" | "ready";
 type View = { mode: "list" } | { mode: "form"; id: string | null; opened: NoteContent };
 type NoticeState = { kind: NoticeKind; text: string };
+type SearchState = "searchable" | "not" | "pending";
+type SearchMap = Record<string, SearchState>;
+
+const SEARCH_WORDS: Record<SearchState, string> = {
+  searchable: SEARCH_MESSAGES.searchable,
+  not: SEARCH_MESSAGES.notYet,
+  pending: SEARCH_MESSAGES.settingUp,
+};
 
 const LINE_BREAKS = /\r\n|\r|\n/g;
 
@@ -43,17 +60,26 @@ export default function NotesEditor(): React.JSX.Element {
   const [notice, setNotice] = useState<NoticeState | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [searchStates, setSearchStates] = useState<SearchMap>({});
   const busyRef = useRef(false);
+  const mountedRef = useRef(false);
+  const saveCountRef = useRef(0);
+  const savedNoticeRef = useRef(0);
+  const setUpCallsRef = useRef<Record<string, number>>({});
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const groupPrefix = useId();
 
   useEffect(() => {
     let alive = true;
-    store.list().then(
-      (loaded) => {
+    mountedRef.current = true;
+    Promise.all([store.list(), searchStore.states()]).then(
+      ([loaded, loadedStates]) => {
         if (!alive) return;
+        const map: SearchMap = {};
+        for (const item of loadedStates) map[item.id] = item.searchable ? "searchable" : "not";
         setNotes(loaded);
+        setSearchStates(map);
         setPhase("ready");
       },
       () => {
@@ -62,6 +88,7 @@ export default function NotesEditor(): React.JSX.Element {
     );
     return () => {
       alive = false;
+      mountedRef.current = false;
     };
   }, []);
 
@@ -137,10 +164,74 @@ export default function NotesEditor(): React.JSX.Element {
     try {
       await store.remove(id);
       setNotes((previous) => previous.filter((note) => note.id !== id));
+      setSearchStates((previous) => {
+        const { [id]: _removed, ...rest } = previous;
+        return rest;
+      });
       setConfirmId(null);
       setNotice({ kind: "success", text: NOTE_MESSAGES.deleted });
     } catch {
       setNotice({ kind: "alert", text: NOTE_MESSAGES.deleteFailed });
+    } finally {
+      endBusy();
+    }
+  };
+
+  const startSetUp = async (id: string, saveNumber: number): Promise<void> => {
+    const call = (setUpCallsRef.current[id] ?? 0) + 1;
+    setUpCallsRef.current[id] = call;
+    const current = (): boolean => mountedRef.current && setUpCallsRef.current[id] === call;
+    const mark = (value: SearchState): void => setSearchStates((previous) => ({ ...previous, [id]: value }));
+    const fail = (cause: SearchCause): void => {
+      mark("not");
+      const mayReplace = savedNoticeRef.current === saveNumber;
+      setNotice((previous) =>
+        mayReplace && previous !== null && previous.text === NOTE_MESSAGES.saved
+          ? { kind: "alert", text: savedFailureMessage(cause) }
+          : previous,
+      );
+    };
+    let outcome;
+    try {
+      outcome = await searchStore.setUp(id);
+    } catch {
+      if (current()) fail("unreachable");
+      return;
+    }
+    if (!current()) return;
+    if (outcome.searchable) {
+      mark("searchable");
+    } else if (outcome.cause === "changed") {
+      try {
+        const latest = await searchStore.states();
+        if (current()) mark(latest.some((item) => item.id === id && item.searchable) ? "searchable" : "not");
+      } catch {
+        if (current()) mark("not");
+      }
+    } else {
+      fail(outcome.cause);
+    }
+  };
+
+  const rebuild = async (): Promise<void> => {
+    if (!startBusy()) return;
+    setNotice({ kind: "status", text: SEARCH_MESSAGES.rebuilding });
+    try {
+      const outcome = await searchStore.rebuild();
+      setSearchStates((previous) => {
+        const next: SearchMap = { ...previous };
+        for (const item of outcome.states) {
+          if (previous[item.id] !== "pending") next[item.id] = item.searchable ? "searchable" : "not";
+        }
+        return next;
+      });
+      setNotice(
+        outcome.failed === 0
+          ? { kind: "success", text: rebuildDoneMessage(outcome.rebuilt) }
+          : { kind: "alert", text: rebuildFailedMessage(outcome.cause) },
+      );
+    } catch {
+      setNotice({ kind: "alert", text: rebuildFailedMessage("unreachable") });
     } finally {
       endBusy();
     }
@@ -168,9 +259,14 @@ export default function NotesEditor(): React.JSX.Element {
         id = view.id;
       }
       const saved: NoteSummary = { id, title: content.title, course: content.course };
+      saveCountRef.current += 1;
+      const saveNumber = saveCountRef.current;
+      savedNoticeRef.current = saveNumber;
       setNotes((previous) => [saved, ...previous.filter((note) => note.id !== id)]);
+      setSearchStates((previous) => ({ ...previous, [id]: "pending" }));
       setView({ mode: "list" });
       setNotice({ kind: "success", text: NOTE_MESSAGES.saved });
+      void startSetUp(id, saveNumber);
     } catch {
       setNotice({ kind: "alert", text: NOTE_MESSAGES.saveFailed });
     } finally {
@@ -208,6 +304,7 @@ export default function NotesEditor(): React.JSX.Element {
     body = <Notice kind="alert" text={NOTE_MESSAGES.loadFailed} />;
   } else if (view.mode === "list") {
     const groups = groupNotes(notes);
+    const searchableCount = notes.filter((note) => searchStates[note.id] === "searchable").length;
     body = (
       <>
         <h3 className={styles.heading}>Notes</h3>
@@ -215,8 +312,18 @@ export default function NotesEditor(): React.JSX.Element {
           <button type="button" style={buttonStyle} disabled={busy} onClick={addNote}>
             Add note
           </button>
+          {notes.length > 0 ? (
+            <button type="button" className={styles.rebuildButton} style={buttonStyle} disabled={busy} onClick={() => void rebuild()}>
+              {SEARCH_MESSAGES.rebuildButton}
+            </button>
+          ) : null}
         </div>
         {noticeLine}
+        {notes.length > 0 ? (
+          <p role="status" className={styles.summary}>
+            {summaryText(searchableCount, notes.length)}
+          </p>
+        ) : null}
         {groups.length === 0 ? (
           <p role="status" style={statusStyle}>
             {NOTE_MESSAGES.empty}
@@ -251,6 +358,7 @@ export default function NotesEditor(): React.JSX.Element {
                         >
                           Delete
                         </button>
+                        <span className={styles.status}>{SEARCH_WORDS[searchStates[note.id] ?? "not"]}</span>
                         {confirmId === note.id ? (
                           <div role="group" aria-label="Confirm delete" className={styles.confirm}>
                             <p className={styles.confirmText}>{deleteQuestion(note.title)}</p>

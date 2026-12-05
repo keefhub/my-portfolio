@@ -1,4 +1,5 @@
 import type { Note, NoteContent, NoteSummary } from "@/lib/admin/notes";
+import type { NoteSearchState, RebuildOutcome, SearchCause, SetUpOutcome } from "@/lib/admin/noteSearch";
 
 export type NotesStore = {
   list(): Promise<NoteSummary[]>;
@@ -11,6 +12,10 @@ export type NotesStore = {
 const DEFAULT_URL = "/api/admin/study-notes/";
 const FAILED = "The request failed.";
 const TIMEOUT_MS = 15000;
+const SEARCH_URL = "/api/admin/study-notes/searching/";
+const STATES_TIMEOUT_MS = 15000;
+const SET_UP_TIMEOUT_MS = 60000;
+const REBUILD_TIMEOUT_MS = 65000;
 
 function failure(): Error {
   return new Error(FAILED);
@@ -20,11 +25,11 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-async function send(url: string, method: string, body?: unknown): Promise<unknown> {
+async function send(url: string, method: string, body?: unknown, timeoutMs: number = TIMEOUT_MS): Promise<unknown> {
   const init: RequestInit = {
     method,
     cache: "no-store",
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   };
   if (body !== undefined) {
     init.headers = { "content-type": "application/json" };
@@ -90,6 +95,59 @@ export function createHttpNotesStore(url: string = DEFAULT_URL): NotesStore {
     async remove(id) {
       const body = await send(withId(id), "DELETE");
       if (!isObject(body) || body.deleted !== true) throw failure();
+    },
+  };
+}
+
+export type SearchStore = {
+  states(): Promise<NoteSearchState[]>;
+  setUp(id: string): Promise<SetUpOutcome>;
+  rebuild(): Promise<RebuildOutcome>;
+};
+
+function readStates(value: unknown): NoteSearchState[] {
+  if (!Array.isArray(value)) throw failure();
+  const states: NoteSearchState[] = [];
+  for (const item of value as unknown[]) {
+    if (!isObject(item) || typeof item.id !== "string" || typeof item.searchable !== "boolean") throw failure();
+    states.push({ id: item.id, searchable: item.searchable });
+  }
+  return states;
+}
+
+export function createHttpSearchStore(url: string = SEARCH_URL): SearchStore {
+  return {
+    async states() {
+      const body = await send(url, "GET", undefined, STATES_TIMEOUT_MS);
+      if (!isObject(body)) throw failure();
+      return readStates(body.states);
+    },
+    async setUp(id) {
+      const body = await send(`${url}?id=${encodeURIComponent(id)}`, "POST", undefined, SET_UP_TIMEOUT_MS);
+      if (!isObject(body)) throw failure();
+      if (body.searchable === true) return { searchable: true };
+      if (body.searchable === false && (body.cause === "not-set-up" || body.cause === "unreachable" || body.cause === "changed")) {
+        return { searchable: false, cause: body.cause };
+      }
+      throw failure();
+    },
+    async rebuild() {
+      const body = await send(url, "POST", undefined, REBUILD_TIMEOUT_MS);
+      if (
+        !isObject(body) ||
+        typeof body.rebuilt !== "number" ||
+        typeof body.failed !== "number" ||
+        typeof body.complete !== "boolean"
+      ) {
+        throw failure();
+      }
+      const states = readStates(body.states);
+      const outcome: RebuildOutcome = { rebuilt: body.rebuilt, failed: body.failed, complete: body.complete, states };
+      if (body.cause !== undefined) {
+        if (body.cause !== "not-set-up" && body.cause !== "unreachable") throw failure();
+        outcome.cause = body.cause as SearchCause;
+      }
+      return outcome;
     },
   };
 }

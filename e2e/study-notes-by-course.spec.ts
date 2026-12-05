@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import {
   expect,
@@ -1126,4 +1127,119 @@ test("E2E-26: a delete that fails says so and the note stays", async ({ browser,
   await expect(textOf(page, "Note deleted")).toHaveCount(0);
   expect(((await ownerList(request)) as { notes: unknown[] }).notes).toHaveLength(1);
   await context.close();
+});
+
+test("E2E-27: the public pages answer the same before and after a note is saved and show nothing of it", async ({
+  request,
+}) => {
+  dbReset();
+  const pages = ["/", "/blog/", "/rss.xml", "/sitemap.xml"];
+  const before: number[] = [];
+  for (const path of pages) before.push((await request.get(path)).status());
+
+  await seed(request, { title: "Week 1 - Big O", course: "COMP101", text: "Secret " + MARK });
+
+  const after: number[] = [];
+  const bodies: [string, string][] = [];
+  for (const path of pages) {
+    const res = await request.get(path);
+    after.push(res.status());
+    bodies.push([path, await res.text()]);
+  }
+  expect(after).toEqual(before);
+  expect(after).toEqual([200, 200, 200, 200]);
+
+  for (const path of ["/api/admin/blog-posts/published/", "/bright-warm-greenhouse/", API]) {
+    const res = await request.get(path);
+    bodies.push([path, await res.text()]);
+  }
+  expect(bodies).toHaveLength(7);
+  for (const [path, body] of bodies) {
+    expect(body, "body of " + path + " contains the saved text").not.toContain(MARK);
+  }
+});
+
+test("E2E-28: nothing public imports the notes code, the server files are server-only and the files keep to their layer", async () => {
+  const listed = execFileSync(
+    "git",
+    ["grep", "-l", "-E", "study-notes|study_notes|NotesEditor|notesClient|admin/notes|noteStore|noteSql", "--", "src"],
+    { encoding: "utf8" },
+  )
+    .split("\n")
+    .filter((line) => line !== "");
+  expect(listed.length).toBeGreaterThan(0);
+  const allowed = ["src/app/api/admin/", "src/app/components/admin/", "src/lib/admin/", "src/lib/server/"];
+  for (const file of listed) {
+    expect(
+      allowed.some((prefix) => file.startsWith(prefix)),
+      "listed file " + file + " is under an allowed folder",
+    ).toBe(true);
+  }
+  for (const banned of ["src/app/page.tsx", "src/app/layout.tsx", "src/app/rss.xml/route.ts", "src/app/sitemap.ts"]) {
+    expect(listed, banned + " is not listed").not.toContain(banned);
+  }
+  expect(listed.filter((file) => file.startsWith("src/app/blog/"))).toEqual([]);
+
+  const paths = {
+    notes: "src/lib/admin/notes.ts",
+    client: "src/lib/admin/notesClient.ts",
+    sql: "src/lib/server/noteSql.ts",
+    store: "src/lib/server/noteStore.ts",
+    route: "src/app/api/admin/study-notes/route.ts",
+    editor: "src/app/components/admin/NotesEditor.tsx",
+    css: "src/app/components/admin/notes.module.css",
+  };
+  const text: Record<string, string> = {};
+  for (const [key, path] of Object.entries(paths)) text[key] = fs.readFileSync(path, "utf8");
+
+  for (const key of ["sql", "store"]) {
+    expect(text[key], key + " starts with the server-only import").toMatch(/^\s*import "server-only";/);
+  }
+
+  const forbidden: [string, (value: string) => boolean][] = [
+    ["https://", (v) => v.includes("https://")],
+    ["anthropic", (v) => v.toLowerCase().includes("anthropic")],
+    ["deepinfra", (v) => v.toLowerCase().includes("deepinfra")],
+    ["a hex colour", (v) => /#[0-9a-fA-F]{3,8}\b/.test(v)],
+    ["rgb(", (v) => v.includes("rgb(")],
+    ["hsl(", (v) => v.includes("hsl(")],
+    ["dark:", (v) => v.includes("dark:")],
+  ];
+  for (const [key, value] of Object.entries(text)) {
+    for (const [label, found] of forbidden) {
+      expect(found(value), paths[key as keyof typeof paths] + " contains " + label).toBe(false);
+    }
+    expect(value.includes("fetch("), paths[key as keyof typeof paths] + " contains fetch(").toBe(key === "client");
+  }
+
+  for (const key of ["notes", "client", "editor", "css"]) {
+    for (const needle of ["lib/server", "lib/auth", "postgres", "server-only"]) {
+      expect(text[key].includes(needle), paths[key as keyof typeof paths] + " contains " + needle).toBe(false);
+    }
+  }
+  for (const key of ["client", "editor"]) {
+    for (const needle of ["announceContentChange", "useAutosave"]) {
+      expect(text[key].includes(needle), paths[key as keyof typeof paths] + " contains " + needle).toBe(false);
+    }
+  }
+  expect(text.editor).not.toContain("maxLength");
+
+  expect(text.route).toContain("getPanelState");
+  expect(text.route).toContain('export const dynamic = "force-dynamic"');
+  for (const method of ["GET", "POST", "PUT", "DELETE"]) {
+    expect(text.route, "route exports " + method).toMatch(
+      new RegExp("export\\s+(async\\s+function\\s+" + method + "\\b|const\\s+" + method + "\\b|\\{[^}]*\\b" + method + "\\b[^}]*\\})"),
+    );
+  }
+  expect(text.route).not.toMatch(/\bPATCH\b/);
+});
+
+test("E2E-29: CLAUDE.md and Reference.md name the notes route, component and table", async () => {
+  const claude = fs.readFileSync("CLAUDE.md", "utf8");
+  const reference = fs.readFileSync("Reference.md", "utf8");
+  expect(claude).toContain("/api/admin/study-notes/");
+  expect(claude).toContain("src/app/api/admin/study-notes/route.ts");
+  expect(claude).toContain("study_notes");
+  expect(reference).toContain("NotesEditor.tsx");
+  expect(reference).toContain("study_notes");
 });

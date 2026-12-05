@@ -259,6 +259,9 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
             └── PickerSurface (src/app/components/admin/PickerSurface.tsx): the generic popover from 768 px and
                 bottom sheet below it, with PickerHeader; no date logic, used by both DatePicker and MonthPicker;
                 styles in picker.module.css
+    └── NotesEditor (src/app/components/admin/NotesEditor.tsx), the "Knowledge base" menu item: the study notes
+        screen, a list grouped by course, an add and edit form with an explicit Save (no autosave) and the leave
+        guard, and an inline delete question; a dedicated screen, not ListEditor; styles in notes.module.css
 ```
 
 Styled with inline `var(--token)` values only; the panel code imports `src/lib/admin` (the server modules in
@@ -307,6 +310,11 @@ Portfolio data is embedded as TypeScript constants in each component file:
 - the social links in `hero.tsx` and `footer.tsx` come from the saved profile (`publicProfile.ts`)
 
 Blog data comes from the published posts saved in the panel, read through `src/lib/server/publicPosts.ts`.
+
+The study notes are served by the owner-only route `/api/admin/study-notes/` (GET, GET?id=, POST, PUT?id=, DELETE?id=;
+dynamic; the owner check runs first, before the body or any database call; the list answer carries id, title and course
+only). Its logic is `src/lib/server/noteStore.ts` (with the SQL in `noteSql.ts`), and the panel reaches it through
+`src/lib/admin/notesClient.ts`; no public page reads notes.
 
 ---
 
@@ -370,6 +378,7 @@ posts saved in the panel (Supabase table, one record per slug)
 | Data             | Storage        | Key       |
 | ---------------- | -------------- | --------- |
 | Theme preference | `localStorage` | `"theme"` |
+| Study notes      | Supabase PostgreSQL | `study_notes` table (created by a migration and on first use; the stand-in file keeps them under the key `study_notes`) |
 
 ### Data Models
 

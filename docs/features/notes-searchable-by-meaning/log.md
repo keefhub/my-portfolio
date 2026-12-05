@@ -96,3 +96,23 @@ Tier: low
 Review: none (low tier)
 Findings: None.
 =====================================================================
+
+=====================================================================
+Completion — notes-searchable-by-meaning
+Completed: 2026-12-05
+
+Built: the embedding provider module with a file stand-in (the one place that names DEEPINFRA_API_KEY, the provider and the model), the note cutting rules, the note_search_parts table (migration and first-use schema, kept out of the shared schema step) with a guarded part write, the search service and the owner-only /api/admin/study-notes/searching/ route (set up one note, rebuild all), the notes screen status, summary and Rebuild searching button, the docs and the older specs updated from seven to eight settings, and the validation database image changed to the vector image.
+Deviations: None from the spec. After the first feature review a fix (1848a78) stopped a course-only save from restarting searching.
+Auto decisions: 28 [auto] lines in spec.md; two review-round revisions (spec 0.2.0) and one auto-revision (D-39, spec 0.3.0: E2E-57 of retire-firebase is red before this slice and is in no Verify).
+Feature review: FAIL on the first run (one blocking finding, fixed in 1848a78 with the new E2E-27), PASS on the second run
+Findings: edge-case | blocking | fixed | A save that changed only the course restarted searching, re-sending the note text and showing a false failure when the provider was down (NotesEditor.tsx)
+Findings: edge-case | note | logged | A rebuild reply is applied to every row that is not pending, so a set-up that finished during the rebuild can be shown as not searchable until the screen is reopened (NotesEditor.tsx:221)
+Findings: edge-case | note | logged | A rebuild stopped by the time limit shows the plain success line while some notes are still not searchable; the summary shows the true count (NotesEditor.tsx:228)
+Findings: edge-case | note | logged | A heading-only note longer than 2,000 characters becomes one oversized part (noteParts.ts:102)
+Findings: edge-case | note | logged | A closing code fence with trailing text closes the block, which CommonMark does not allow (noteParts.ts:77)
+Findings: vacuous-test | note | logged | The real PostgreSQL paths (search state SQL, guarded write, search schema step) are never run by a test; all 27 tests use the file stand-in; proved by hand on a scratch PostgreSQL 16 with pgvector 0.6.0, and the owner's SIT check is the only proof on Supabase
+Findings: spec-defect | note | logged | The provider's wire format and the 408/425 mapping are unproven from this session (OQ-1, D-21); the owner's real-key check settles it
+Verification: build ok; notes-searchable-by-meaning spec 27 passed, 0 failed; study-notes-by-course spec 29 passed with E2E-27 repaired
+Manual checks pending: None (the owner's real-key SIT check is a human-only item, intent §7).
+Follow-ups: the notes above; OQ-1 to OQ-3 and OQ-7 in the spec.
+=====================================================================

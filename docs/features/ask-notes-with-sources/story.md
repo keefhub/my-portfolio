@@ -15,6 +15,7 @@ Feature: Ask a question of my notes and get an answer that names them
     Then the owner should see an answer that says the time slice is 10 ms within 3 seconds
     And the owner should see "Sources" listing "Process scheduling" with the course "Operating Systems"
     And the outside services should have received only the question and text from the matching notes
+    And no key for the answer service should appear anywhere in the panel or in the reply
     And reloading the page should show an empty "Ask" screen with no earlier question or answer
 
   Scenario Outline: Owner opens a listed source from an answer on a phone
@@ -89,7 +90,7 @@ Feature: Ask a question of my notes and get an answer that names them
 1. Notes exist with a title, a course and text, and are saved, listed, edited and deleted as `study-notes-by-course` builds them; each saved note is made searchable within the save as `notes-searchable-by-meaning` builds it. Neither has a spec yet, so this slice relies on their stories only. [auto]
 2. The Ask area is a new area of the "Knowledge base" section, next to Notes. It has one question box and an "Ask" button. [auto]
 3. This slice searches all of the owner's notes. It does not search blog posts and has no course limit; those come in `ask-within-one-course` and `ask-about-blog-posts`. [auto]
-4. Each answer shows its text, then a "Sources" list. Each source shows the note title and course. Choosing a source opens that note in the Notes area. A note that supplied several pieces is listed once, and at most 5 sources are listed, most relevant first. [auto]
+4. Each answer shows its text, then a "Sources" list. Each source shows the note title and course. Choosing a source opens that note in the Notes area. A note that supplied several pieces is listed once, and at most 5 sources are listed, most relevant first. The cap of 5 applies to the notes whose text is sent to the answer service, so every source listed is a note the answer was written from and no note the answer used is left out of the list. [auto]
 5. The server replies once the answer and its sources are complete and shows a waiting message while it works; it never shows text that arrives partway, so no partial or garbled answer can appear. [auto]
 6. When the search finds nothing relevant, the answer is "Your notes do not cover this question." with no sources, and the answer service is not called. When it finds pieces, the answer service is told to answer only from them and to say they do not cover the question if they do not. [auto]
 7. A note shown as not yet searchable is not used in answers. An edited note whose new text could not be set up for searching is also not used, so the old text never comes back. [human: intent §5]
@@ -112,6 +113,8 @@ Feature: Ask a question of my notes and get an answer that names them
 24. Edge-case sweep, offline and time: N/A for dates, because the feature shows no date. An offline browser is covered by assumption 8. [auto]
 25. Edge-case sweep, presentation and scale: the phone and theme scenario and assumption 15. [auto]
 26. Edge-case sweep, multi-actor and permissions: the signed-out and other-account scenario covers who may ask. Two browser tabs each ask and answer from the notes as saved at that moment, so there is no shared state to conflict. [auto]
+
+27. This slice adds the answer service setting `ANTHROPIC_API_KEY` and the ask route, so it updates `CLAUDE.md` (Settings and Routes) and `Reference.md` to name them; `.claude/repo-profile.md` is left unchanged, and its stale settings count is recorded as an open finding in `docs/requirements/knowledge-base.md`; the key is never in the repo, the browser, a page, a reply or a log, and the first scenario checks it is not in the panel or the reply. [human: intent §4]
 
 ## Out of Scope
 

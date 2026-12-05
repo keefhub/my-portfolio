@@ -99,3 +99,4 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Ask about one course only | [ask-within-one-course](ask-within-one-course/story.md) |
 | Ask about my blog posts too | [ask-about-blog-posts](ask-about-blog-posts/story.md) |
 | See how much I have asked | [question-usage-counts](question-usage-counts/story.md) |
+| Practice questions from my notes | [quiz-and-flashcards-from-notes](quiz-and-flashcards-from-notes/story.md) |

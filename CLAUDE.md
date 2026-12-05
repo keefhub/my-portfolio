@@ -367,6 +367,7 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 55 | [ask-about-blog-posts](docs/features/ask-about-blog-posts/story.md) | Adds posts to the same search; the course scope must already exist so a one-course question can exclude posts |
 | 56 | [question-usage-counts](docs/features/question-usage-counts/story.md) | Needs a question to count; study requests then record their use through it |
 | 57 | [quiz-and-flashcards-from-notes](docs/features/quiz-and-flashcards-from-notes/story.md) | Reuses the search, the scope and the usage count |
+| 58 | [summaries-from-notes](docs/features/summaries-from-notes/story.md) | Reuses the study route from the previous slice |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

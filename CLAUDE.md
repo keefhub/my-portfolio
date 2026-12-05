@@ -363,6 +363,7 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 51 | [notes-searchable-by-meaning](docs/features/notes-searchable-by-meaning/story.md) | Notes must be searchable before any question; carries the vector extension, the embedding service and the migration risk early, and the save-first-then-search rule |
 | 52 | [study-note-history](docs/features/study-note-history/story.md) | Needs notes, and its restore must make the restored note searchable again |
 | 53 | [ask-notes-with-sources](docs/features/ask-notes-with-sources/story.md) | The core of the goal; needs searchable notes; carries the Claude service and the "not covered" rule |
+| 54 | [ask-within-one-course](docs/features/ask-within-one-course/story.md) | Narrows the question the previous slice answers |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

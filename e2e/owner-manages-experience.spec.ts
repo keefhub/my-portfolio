@@ -113,6 +113,7 @@ test("E2E-01: no dependency or setting name was added", async () => {
   ].sort();
   expect(names).toEqual([
     "ADMIN_EMAIL",
+    "ANTHROPIC_API_KEY",
     "AUTH_GOOGLE_ID",
     "AUTH_GOOGLE_SECRET",
     "AUTH_SECRET",
@@ -1936,7 +1937,7 @@ test("E2E-30: CLAUDE.md lists the route, the shared list pattern and the setting
     "POSTGRES_URL",
     "AUTH_SECRET",
     "/api/auth/callback/google",
-    "The site reads eight settings by name",
+    "The site reads nine settings by name",
   ]) {
     expect(doc, text).toContain(text);
   }

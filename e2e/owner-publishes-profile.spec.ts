@@ -740,7 +740,7 @@ test("E2E-22: the standing documents describe the kept-copy rule", async () => {
     "the experience entries and the projects",
     "The certifications are stored in Supabase",
     "The tech stack is stored in Supabase",
-    "The site reads eight settings by name",
+    "The site reads nine settings by name",
     "/api/auth/callback/google",
     "stand-in:",
     "src/lib/server/",

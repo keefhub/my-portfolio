@@ -50,6 +50,7 @@ const SETTINGS = [
   "SUPABASE_URL",
   "SUPABASE_SERVICE_ROLE_KEY",
   "DEEPINFRA_API_KEY",
+  "ANTHROPIC_API_KEY",
 ];
 const PER_RUN = ["AUTH_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "ADMIN_EMAIL", "POSTGRES_URL", "SUPABASE_URL"];
 const LABELS = ["Profile", "Experience", "Projects", "Certifications", "Tech stack", "Blog posts", "Images"];

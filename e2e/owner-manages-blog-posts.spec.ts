@@ -594,6 +594,7 @@ test("E2E-01: no dependency or setting name was added", async () => {
   ].sort();
   expect(names).toEqual([
     "ADMIN_EMAIL",
+    "ANTHROPIC_API_KEY",
     "AUTH_GOOGLE_ID",
     "AUTH_GOOGLE_SECRET",
     "AUTH_SECRET",
@@ -2324,7 +2325,7 @@ test("E2E-35: CLAUDE.md lists the blog posts routes once each, keeps the shared 
     "src/lib/server/",
     "src/app/api/admin/**",
     "stand-in:",
-    "The site reads eight settings by name",
+    "The site reads nine settings by name",
     "the experience entries and the projects",
     "The certifications are stored in Supabase",
     "The tech stack is stored in Supabase",

@@ -2443,7 +2443,7 @@ test("E2E-35: the standing docs name the storage settings, the image routes and 
     "/api/admin/profile/",
     "AUTH_SECRET",
     "/api/auth/callback/google",
-    "The site reads eight settings by name",
+    "The site reads nine settings by name",
   ]) {
     expect(claude, "CLAUDE.md contains " + text).toContain(text);
   }

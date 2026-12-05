@@ -31,6 +31,7 @@ Set each one in Vercel, once for Production and once for SIT. Names only: never 
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `DEEPINFRA_API_KEY`
+- `ANTHROPIC_API_KEY`
 
 ## Screenshots
 

@@ -1,8 +1,8 @@
 // Client-safe types, messages and checks of the saved Ask chats.
 
 import {
-  ASK_ANSWER_LIMIT,
   ASK_MESSAGES,
+  checkAnswerText,
   checkCourses,
   checkQuestion,
   type AskSource,
@@ -67,13 +67,6 @@ function boundedText(input: unknown, limit: number): string | null {
   return input;
 }
 
-function checkAnswer(input: unknown): string | null {
-  if (typeof input !== "string" || input.includes("\u0000")) return null;
-  const trimmed = input.trim();
-  if (trimmed === "" || codePoints(trimmed) > ASK_ANSWER_LIMIT) return null;
-  return trimmed;
-}
-
 function checkSource(input: unknown): AskSource | null {
   if (!isObject(input)) return null;
   const id = boundedText(input.id, SOURCE_ID_LIMIT);
@@ -90,7 +83,26 @@ function checkSource(input: unknown): AskSource | null {
   return null;
 }
 
+// A source of a shown turn: a saved source plus whether the note or post it names still exists.
+export function checkShownSource(input: unknown): ShownSource | null {
+  if (!isObject(input) || typeof input.available !== "boolean") return null;
+  const { available, ...rest } = input;
+  const source = checkSource(rest);
+  return source === null ? null : { ...source, available };
+}
+
 export function checkSavedTurn(input: unknown): SavedTurn | null {
+  return checkTurnWith(input, checkSource);
+}
+
+export function checkShownTurn(input: unknown): ShownTurn | null {
+  return checkTurnWith(input, checkShownSource);
+}
+
+function checkTurnWith<S>(input: unknown, checkOne: (source: unknown) => S | null):
+  | { question: string; courses: string[]; status: "answered"; answer: string; sources: S[] }
+  | { question: string; courses: string[]; status: "not-covered" }
+  | null {
   if (!isObject(input)) return null;
   const status = input.status;
   if (status === "answered") {
@@ -108,12 +120,12 @@ export function checkSavedTurn(input: unknown): SavedTurn | null {
   if (status === "not-covered") {
     return { question: question.question, courses: courses.courses, status: "not-covered" };
   }
-  const answer = checkAnswer(input.answer);
+  const answer = checkAnswerText(input.answer);
   if (answer === null) return null;
   if (!Array.isArray(input.sources) || input.sources.length > CHAT_SOURCE_LIMIT) return null;
-  const sources: AskSource[] = [];
+  const sources: S[] = [];
   for (const item of input.sources) {
-    const source = checkSource(item);
+    const source = checkOne(item);
     if (source === null) return null;
     sources.push(source);
   }

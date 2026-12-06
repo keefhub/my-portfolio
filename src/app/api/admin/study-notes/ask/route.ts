@@ -88,10 +88,10 @@ export async function POST(request: Request): Promise<Response> {
       return reply({ error: "unavailable" }, 503);
     }
   }
-  if (record.stream === true) return streamedReply(turns ? { ...input, turns } : input);
+  const asked: AskInput = turns ? { ...input, turns } : input;
+  if (record.stream === true) return streamedReply(asked);
   try {
-    const outcome = await service.ask(turns ? { ...record, turns, chatId: undefined } : body);
-    if (outcome === "invalid") return reply({ error: "invalid" }, 400);
+    const outcome = await service.ask(asked);
     if (outcome.kind === "answered") return reply({ status: "answered", answer: outcome.answer, sources: outcome.sources }, 200);
     if (outcome.kind === "not-covered") return reply({ status: "not-covered" }, 200);
     if (outcome.kind === "course-empty") return reply({ status: "course-empty" }, 200);

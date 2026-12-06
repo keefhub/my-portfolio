@@ -1,7 +1,6 @@
 import {
-  CHAT_SOURCE_LIMIT,
   ChatNotFoundError,
-  checkSavedTurn,
+  checkShownTurn,
   type ChatSummary,
   type SavedChat,
   type SavedTurn,
@@ -47,25 +46,9 @@ function readSummary(value: unknown): ChatSummary {
 }
 
 function readShownTurn(value: unknown): ShownTurn {
-  if (!isObject(value)) throw requestFailure();
-  const flags: boolean[] = [];
-  let plain: unknown = value;
-  if (value.status === "answered") {
-    if (!Array.isArray(value.sources) || value.sources.length > CHAT_SOURCE_LIMIT) throw requestFailure();
-    const sources: unknown[] = [];
-    for (const item of value.sources as unknown[]) {
-      if (!isObject(item) || typeof item.available !== "boolean") throw requestFailure();
-      flags.push(item.available);
-      const rest: Record<string, unknown> = { ...item };
-      delete rest.available;
-      sources.push(rest);
-    }
-    plain = { ...value, sources };
-  }
-  const turn = checkSavedTurn(plain);
+  const turn = checkShownTurn(value);
   if (turn === null) throw requestFailure();
-  if (turn.status === "not-covered") return turn;
-  return { ...turn, sources: turn.sources.map((source, index) => ({ ...source, available: flags[index] })) };
+  return turn;
 }
 
 export function createHttpChatsStore(url: string = DEFAULT_URL): ChatsStore {

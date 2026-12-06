@@ -1,7 +1,7 @@
 import "server-only";
 import { checkCourse, checkCourses, checkQuestion, checkTurns, type AskAnswer, type AskSource, type AskTurn } from "@/lib/admin/ask";
 import { courseKey } from "@/lib/admin/notes";
-import { NOT_COVERED_SENTINEL, answerFromParts, streamAnswerFromParts, type AnswerPart, type AnswerResult } from "@/lib/server/answer";
+import { answerFromParts, couldBecomeNotCovered, isNotCovered, streamAnswerFromParts, type AnswerPart, type AnswerResult } from "@/lib/server/answer";
 import { readNoteMatches, readNoteSummaries } from "@/lib/server/noteDatabase";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, embedQuestion } from "@/lib/server/embedding";
 import { MATCH_LIMIT, MIN_ANSWER_MS, THRESHOLD, TOTAL_MS, takeWithinBudget } from "@/lib/server/passages";
@@ -15,7 +15,7 @@ import { recordUse } from "@/lib/server/usageStore";
 export type AskOutcome = AskAnswer | { kind: "unavailable" };
 export type AskInput = { question: string; courses: string[]; turns: AskTurn[] };
 export type AskService = {
-  ask(body: unknown): Promise<AskOutcome | "invalid">;
+  ask(input: AskInput): Promise<AskOutcome>;
   stream(input: AskInput, onText: (text: string) => void): Promise<AskOutcome>;
 };
 
@@ -121,8 +121,7 @@ async function answerQuestion(input: AskInput, deadline: number, answer: Answere
     if (!answered.ok) return UNAVAILABLE;
     const text = answered.text.trim();
     if (text === "") return UNAVAILABLE;
-    const bare = text.endsWith(".") ? text.slice(0, -1) : text;
-    if (bare === NOT_COVERED_SENTINEL) return { kind: "not-covered" };
+    if (isNotCovered(text)) return { kind: "not-covered" };
     return { kind: "answered", answer: text, sources: sourcesOf(taken) };
   } catch {
     return UNAVAILABLE;
@@ -140,7 +139,6 @@ async function counted(outcome: AskOutcome): Promise<AskOutcome> {
 // Forwards nothing while the text so far could still be the bare not-covered reply; then everything held at once,
 // then each piece as it arrives.
 function holdBack(onText: (text: string) => void): (piece: string) => void {
-  const sentinel = NOT_COVERED_SENTINEL + ".";
   let received = "";
   let open = false;
   return (piece) => {
@@ -149,8 +147,7 @@ function holdBack(onText: (text: string) => void): (piece: string) => void {
       return;
     }
     received += piece;
-    const trimmed = received.trim();
-    if (trimmed === "" || sentinel.startsWith(trimmed)) return;
+    if (couldBecomeNotCovered(received)) return;
     open = true;
     onText(received);
   };
@@ -158,10 +155,8 @@ function holdBack(onText: (text: string) => void): (piece: string) => void {
 
 export function createAskService(): AskService {
   return {
-    async ask(body) {
+    async ask(input) {
       const deadline = Date.now() + TOTAL_MS;
-      const input = readAskInput(body);
-      if (input === "invalid") return "invalid";
       return counted(
         await answerQuestion(input, deadline, (parts, left) =>
           answerFromParts(input.question, parts, Math.min(ANSWER_MS, left), input.turns),

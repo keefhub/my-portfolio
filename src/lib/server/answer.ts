@@ -10,6 +10,18 @@ import { createReceivedLog, failureOfStatus, integerOf, keyMode, readMarker, wai
 export const ANSWER_MODEL = "claude-haiku-5-5";
 export const NOT_COVERED_SENTINEL = "NOT_COVERED";
 
+// True when the reply is the bare not-covered sentinel (a trailing full stop is allowed).
+export function isNotCovered(text: string): boolean {
+  const trimmed = text.trim();
+  return (trimmed.endsWith(".") ? trimmed.slice(0, -1) : trimmed) === NOT_COVERED_SENTINEL;
+}
+
+// True while the text so far (blank included) could still turn out to be the bare not-covered reply.
+export function couldBecomeNotCovered(prefix: string): boolean {
+  const trimmed = prefix.trim();
+  return trimmed === "" || (NOT_COVERED_SENTINEL + ".").startsWith(trimmed);
+}
+
 export type AnswerPart = { headingPath: string; content: string };
 export type AnswerFailure = "not-set-up" | "unreachable" | "refused";
 export type AnswerResult = { ok: true; text: string } | { ok: false; kind: AnswerFailure };

@@ -67,14 +67,10 @@ async function readChat(id: string): Promise<{ head: ChatHead; turns: unknown[] 
       return null;
     }
     const sql = clientFor(setting);
-    const heads = await sql.unsafe(CHAT_READ_ONE_SQL, [id]);
+    const heads = await sql.unsafe<ChatHead[]>(CHAT_READ_ONE_SQL, [id]);
     if (heads.length === 0) return null;
-    const head = heads[0] as unknown as ChatHead;
-    const rows = await sql.unsafe(CHAT_TURNS_SQL, [id]);
-    return {
-      head: { id: head.id, title: head.title },
-      turns: rows.map((row) => (row as unknown as { turn: unknown }).turn),
-    };
+    const rows = await sql.unsafe<{ turn: unknown }[]>(CHAT_TURNS_SQL, [id]);
+    return { head: { id: heads[0].id, title: heads[0].title }, turns: rows.map((row) => row.turn) };
   });
 }
 
@@ -97,8 +93,10 @@ async function shownTurns(turns: SavedTurn[]): Promise<ShownTurn[]> {
       else hasNote = true;
     }
   }
-  const noteIds = hasNote ? new Set((await readNoteSummaries()).map((note) => note.id)) : new Set<string>();
-  const postSlugs = hasPost ? new Set((await readPostRecords(false)).map((post) => post.slug)) : new Set<string>();
+  const [noteIds, postSlugs] = await Promise.all([
+    hasNote ? readNoteSummaries().then((notes) => new Set(notes.map((note) => note.id))) : new Set<string>(),
+    hasPost ? readPostRecords(false).then((posts) => new Set(posts.map((post) => post.slug))) : new Set<string>(),
+  ]);
   return turns.map((turn): ShownTurn => {
     if (turn.status !== "answered") return turn;
     return {
@@ -108,6 +106,21 @@ async function shownTurns(turns: SavedTurn[]): Promise<ShownTurn[]> {
         available: isPostSource(source) ? postSlugs.has(source.id) : noteIds.has(source.id),
       })),
     };
+  });
+}
+
+// One serialised read-modify-write of the stand-in chat list: `change` gets the stored list and returns the list to
+// write back and the answer, or null to write nothing.
+function changeStandIn<T>(
+  path: string,
+  change: (stored: unknown[]) => { next: unknown[]; result: T } | null,
+  unchanged: T,
+): Promise<T> {
+  return serialiseChatWrite(async () => {
+    const changed = change(await readStandInList(path, CHATS_KEY));
+    if (changed === null) return unchanged;
+    await writeStandInList(path, CHATS_KEY, changed.next);
+    return changed.result;
   });
 }
 
@@ -131,11 +144,8 @@ async function createChat(turn: SavedTurn): Promise<string> {
   const title = chatTitleOf(turn.question);
   await runChats("write", async (setting, path) => {
     if (path !== null) {
-      await serialiseChatWrite(async () => {
-        const stored = await readStandInList(path, CHATS_KEY);
-        const chat: StandInChat = { id, title, createdAt: new Date().toISOString(), turns: [turn] };
-        await writeStandInList(path, CHATS_KEY, [...stored, chat]);
-      });
+      const chat: StandInChat = { id, title, createdAt: new Date().toISOString(), turns: [turn] };
+      await changeStandIn(path, (stored) => ({ next: [...stored, chat], result: undefined }), undefined);
       return;
     }
     await clientFor(setting).unsafe(CHAT_CREATE_SQL, [id, title, JSON.stringify(turn)]);
@@ -146,16 +156,17 @@ async function createChat(turn: SavedTurn): Promise<string> {
 async function appendTurn(id: string, turn: SavedTurn): Promise<boolean> {
   return runChats("write", async (setting, path) => {
     if (path !== null) {
-      return serialiseChatWrite(async () => {
-        const stored = await readStandInList(path, CHATS_KEY);
-        const index = stored.findIndex((element) => asStandInChat(element)?.id === id);
-        if (index === -1) return false;
-        const chat = asStandInChat(stored[index]) as StandInChat;
-        const next = [...stored];
-        next[index] = { ...(stored[index] as Record<string, unknown>), turns: [...chat.turns, turn] };
-        await writeStandInList(path, CHATS_KEY, next);
-        return true;
-      });
+      return changeStandIn(
+        path,
+        (stored) => {
+          const index = stored.findIndex((element) => asStandInChat(element)?.id === id);
+          if (index === -1) return null;
+          const next = [...stored];
+          next[index] = { ...(stored[index] as Record<string, unknown>), turns: [...(asStandInChat(stored[index])?.turns ?? []), turn] };
+          return { next, result: true };
+        },
+        false,
+      );
     }
     const rows = await clientFor(setting).unsafe(CHAT_APPEND_SQL, [id, JSON.stringify(turn)]);
     return rows.length > 0;
@@ -165,13 +176,14 @@ async function appendTurn(id: string, turn: SavedTurn): Promise<boolean> {
 async function deleteChat(id: string): Promise<boolean> {
   return runChats("write", async (setting, path) => {
     if (path !== null) {
-      return serialiseChatWrite(async () => {
-        const stored = await readStandInList(path, CHATS_KEY);
-        const next = stored.filter((element) => asStandInChat(element)?.id !== id);
-        if (next.length === stored.length) return false;
-        await writeStandInList(path, CHATS_KEY, next);
-        return true;
-      });
+      return changeStandIn(
+        path,
+        (stored) => {
+          const next = stored.filter((element) => asStandInChat(element)?.id !== id);
+          return next.length === stored.length ? null : { next, result: true };
+        },
+        false,
+      );
     }
     const rows = await clientFor(setting).unsafe(CHAT_DELETE_SQL, [id]);
     return rows.length > 0;
@@ -192,11 +204,8 @@ export function createChatService(): ChatService {
             .sort((a, b) => chatTime(b.chat.createdAt) - chatTime(a.chat.createdAt) || b.index - a.index)
             .map(({ chat }) => ({ id: chat.id, title: chat.title }));
         }
-        const rows = await clientFor(setting).unsafe(CHAT_LIST_SQL);
-        return rows.map((row) => {
-          const item = row as unknown as ChatSummary;
-          return { id: item.id, title: item.title };
-        });
+        const rows = await clientFor(setting).unsafe<ChatSummary[]>(CHAT_LIST_SQL);
+        return rows.map((row) => ({ id: row.id, title: row.title }));
       });
     },
 

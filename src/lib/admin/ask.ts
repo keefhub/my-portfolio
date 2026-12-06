@@ -44,7 +44,7 @@ export function checkQuestion(input: unknown): QuestionCheck {
 export type AskTurn = { question: string; answer: string };
 export type TurnsCheck = { ok: true; turns: AskTurn[] } | { ok: false };
 
-function checkAnswerText(input: unknown): string | null {
+export function checkAnswerText(input: unknown): string | null {
   if (typeof input !== "string" || input.includes("\u0000")) return null;
   const trimmed = input.trim();
   if (trimmed === "" || Array.from(trimmed).length > ASK_ANSWER_LIMIT) return null;

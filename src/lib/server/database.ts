@@ -12,7 +12,6 @@ import {
 } from "@/lib/server/imageSql";
 import { LIST_TABLES, listReadSql, listReorderSql, listSchemaStatements, type ListTable } from "@/lib/server/listSql";
 import {
-  HISTORY_LIMIT,
   HISTORY_SCHEMA_STATEMENTS,
   listDeleteVersionedSql,
   listInsertVersionedSql,
@@ -25,6 +24,16 @@ import {
   READ_VERSIONS_SQL,
   type HistoryKind,
 } from "@/lib/server/historySql";
+import { NOTE_SCHEMA_STATEMENTS } from "@/lib/server/noteSql";
+import {
+  NOTE_SEARCH_SCHEMA_STATEMENTS,
+  POST_PARTS_DELETE_SQL,
+  POST_PARTS_INSERT_SQL,
+  POST_PARTS_ORPHANS_SQL,
+  POST_SEARCH_SCHEMA_STATEMENTS,
+  POST_SEARCH_STATES_SQL,
+} from "@/lib/server/noteSearchSql";
+import { noteHashOf, postTextOf } from "@/lib/server/noteParts";
 import {
   POST_READ_ALL_SQL,
   POST_READ_ONE_PUBLISHED_SQL,
@@ -53,6 +62,8 @@ import {
   writeStandInList,
   writeStandInValue,
 } from "@/lib/server/standin";
+import { asStandInVersion, versionsAfter } from "@/lib/server/standInVersions";
+import { USAGE_READ_SQL, USAGE_RECORD_SQL, USAGE_SCHEMA_STATEMENTS } from "@/lib/server/usageSql";
 
 export class DatabaseUnavailableError extends Error {
   constructor() {
@@ -65,8 +76,6 @@ type Client = ReturnType<typeof postgres>;
 
 let clientSetting: string | null = null;
 let client: Client | null = null;
-let schemaSetting: string | null = null;
-let schemaReady: Promise<void> | null = null;
 
 // The Vercel Supabase integration's POSTGRES_URL ends in options such as
 // "?sslmode=require&supa=base-pooler.x"; the driver would send unknown ones to
@@ -76,7 +85,7 @@ function withoutQuery(setting: string): string {
   return query === -1 ? setting : setting.slice(0, query);
 }
 
-function clientFor(setting: string): Client {
+export function clientFor(setting: string): Client {
   if (client === null || clientSetting !== setting) {
     client = postgres(withoutQuery(setting), {
       max: 1,
@@ -113,43 +122,44 @@ async function runSchemaStatement(sql: Client, statement: string): Promise<void>
   }
 }
 
-async function ensureSchema(setting: string, sql: Client): Promise<void> {
-  if (schemaReady === null || schemaSetting !== setting) {
-    const attempt = (async () => {
-      for (const statement of SCHEMA_STATEMENTS) {
-        await runSchemaStatement(sql, statement);
-      }
-      for (const statement of IMAGE_SCHEMA_STATEMENTS) {
-        await runSchemaStatement(sql, statement);
-      }
-      for (const table of LIST_TABLES) {
-        for (const statement of listSchemaStatements(table)) {
-          await runSchemaStatement(sql, statement);
-        }
-      }
-      for (const statement of POST_SCHEMA_STATEMENTS) {
-        await runSchemaStatement(sql, statement);
-      }
-      for (const statement of PUBLISH_SCHEMA_STATEMENTS) {
-        await runSchemaStatement(sql, statement);
-      }
-      for (const statement of HISTORY_SCHEMA_STATEMENTS) {
-        await runSchemaStatement(sql, statement);
-      }
-    })();
-    schemaReady = attempt;
-    schemaSetting = setting;
-    attempt.catch(() => {
-      if (schemaReady === attempt) {
-        schemaReady = null;
-        schemaSetting = null;
-      }
-    });
-  }
-  return schemaReady;
+// One first-use step per name, run once for a setting. A failed attempt is forgotten, so the next call tries again.
+const onceSteps = new Map<string, { setting: string; ready: Promise<void> }>();
+
+function ensureOnce(step: string, setting: string, create: () => Promise<void>): Promise<void> {
+  const held = onceSteps.get(step);
+  if (held !== undefined && held.setting === setting) return held.ready;
+  const attempt = create();
+  onceSteps.set(step, { setting, ready: attempt });
+  attempt.catch(() => {
+    if (onceSteps.get(step)?.ready === attempt) onceSteps.delete(step);
+  });
+  return attempt;
 }
 
-async function run<T>(operation: "read" | "write", work: (setting: string, path: string | null) => Promise<T>): Promise<T> {
+async function runSchemaStatements(sql: Client, statements: readonly string[]): Promise<void> {
+  for (const statement of statements) {
+    await runSchemaStatement(sql, statement);
+  }
+}
+
+async function ensureSchema(setting: string, sql: Client): Promise<void> {
+  return ensureOnce("schema", setting, async () => {
+    await runSchemaStatements(sql, SCHEMA_STATEMENTS);
+    await runSchemaStatements(sql, IMAGE_SCHEMA_STATEMENTS);
+    for (const table of LIST_TABLES) {
+      await runSchemaStatements(sql, listSchemaStatements(table));
+    }
+    await runSchemaStatements(sql, POST_SCHEMA_STATEMENTS);
+    await runSchemaStatements(sql, PUBLISH_SCHEMA_STATEMENTS);
+    await runSchemaStatements(sql, HISTORY_SCHEMA_STATEMENTS);
+    await runSchemaStatements(sql, NOTE_SCHEMA_STATEMENTS);
+  });
+}
+
+type Work<T> = (setting: string, path: string | null) => Promise<T>;
+
+
+export async function run<T>(operation: "read" | "write", work: Work<T>): Promise<T> {
   let stage: DatabaseOperation = operation;
   try {
     const setting = process.env.POSTGRES_URL;
@@ -168,6 +178,157 @@ async function run<T>(operation: "read" | "write", work: (setting: string, path:
     console.error(line);
     throw new DatabaseUnavailableError();
   }
+}
+
+// A table family with its own first-use step, run only by the functions that use it, so a failure there cannot
+// reach any other database call. In the test run a marker in the stand-in file makes the family unreachable.
+function ownSchemaRunner(own: { step: string; statements: readonly string[]; marker: string; message: string; code: string }) {
+  return <T>(operation: "read" | "write", work: Work<T>): Promise<T> =>
+    run(operation, async (setting, path) => {
+      if (path !== null) {
+        if ((await readStandInValue(path, own.marker)) === true) {
+          throw Object.assign(new Error(own.message), { code: own.code });
+        }
+        return work(setting, path);
+      }
+      await ensureOnce(own.step, setting, () => runSchemaStatements(clientFor(setting), own.statements));
+      return work(setting, null);
+    });
+}
+
+// The vector extension and the parts tables: run only by the search record functions.
+export const runSearch = ownSchemaRunner({
+  step: "search",
+  statements: [...NOTE_SEARCH_SCHEMA_STATEMENTS, ...POST_SEARCH_SCHEMA_STATEMENTS],
+  marker: "searchUnreachable",
+  message: "The search storage is unavailable.",
+  code: "SEARCH",
+});
+
+// The usage counts table: run only by the two usage functions below.
+const runUsage = ownSchemaRunner({
+  step: "usage",
+  statements: USAGE_SCHEMA_STATEMENTS,
+  marker: "usageUnreachable",
+  message: "The usage storage is unavailable.",
+  code: "USAGE",
+});
+
+// One queue of stand-in writes: each write waits for the one before it, and a failed write does not stop the next.
+export function standInWriteQueue(): <T>(work: () => Promise<T>) => Promise<T> {
+  let tail: Promise<unknown> = Promise.resolve();
+  return <T>(work: () => Promise<T>): Promise<T> => {
+    const next = tail.then(work, work);
+    tail = next.catch(() => undefined);
+    return next;
+  };
+}
+
+export type UsageKind = "question" | "study";
+export type UsageSums = Record<UsageKind, { today: number; month: number }>;
+
+const USAGE_KEY = "usage_counts";
+const USAGE_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const USAGE_DELAY_CAP_MS = 30000;
+
+function isUsageKind(value: unknown): value is UsageKind {
+  return value === "question" || value === "study";
+}
+
+function usageDays(now: Date): { day: string; monthStart: string } {
+  const day = now.toISOString().slice(0, 10);
+  return { day, monthStart: day.slice(0, 8) + "01" };
+}
+
+type UsageElement = { day: string; kind: UsageKind; uses: number };
+
+function validUsageElement(element: unknown): UsageElement | null {
+  if (typeof element !== "object" || element === null || Array.isArray(element)) return null;
+  const { day, kind, uses } = element as Record<string, unknown>;
+  if (typeof day !== "string" || !USAGE_DAY_PATTERN.test(day)) return null;
+  if (!isUsageKind(kind)) return null;
+  if (typeof uses !== "number" || !Number.isSafeInteger(uses) || uses < 0) return null;
+  return { day, kind, uses };
+}
+
+async function standInUsageNow(path: string): Promise<Date> {
+  const value = await readStandInValue(path, "usageNow");
+  if (typeof value === "string") {
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return new Date(parsed);
+  }
+  return new Date();
+}
+
+const serialiseUsageWrite = standInWriteQueue();
+
+export async function recordUsage(kind: UsageKind): Promise<void> {
+  await runUsage("write", async (setting, path) => {
+    if (path !== null) {
+      const delay = await readStandInValue(path, "usageDelayMs");
+      if (typeof delay === "number" && Number.isFinite(delay) && delay > 0) {
+        await new Promise((resolve) => setTimeout(resolve, Math.min(delay, USAGE_DELAY_CAP_MS)));
+      }
+      const usageFile = path + ".usage.json";
+      await serialiseUsageWrite(async () => {
+        const { day } = usageDays(await standInUsageNow(path));
+        const stored = await readStandInList(usageFile, USAGE_KEY);
+        const index = stored.findIndex((element) => {
+          const valid = validUsageElement(element);
+          return valid !== null && valid.day === day && valid.kind === kind;
+        });
+        if (index === -1) {
+          await writeStandInList(usageFile, USAGE_KEY, [...stored, { day, kind, uses: 1 }]);
+          return;
+        }
+        const current = validUsageElement(stored[index]) as UsageElement;
+        const uses = current.uses + 1;
+        if (!Number.isSafeInteger(uses)) throw new Error("The usage count is out of range.");
+        const next = [...stored];
+        next[index] = { ...(stored[index] as Record<string, unknown>), uses };
+        await writeStandInList(usageFile, USAGE_KEY, next);
+      });
+      return;
+    }
+    const { day } = usageDays(new Date());
+    await clientFor(setting).unsafe(USAGE_RECORD_SQL, [day, kind]);
+  });
+}
+
+function usageNumber(value: unknown): number {
+  if (typeof value !== "string" || !/^\d+$/.test(value)) throw new Error("The usage count is not a whole number.");
+  const number = Number(value);
+  if (!Number.isSafeInteger(number)) throw new Error("The usage count is out of range.");
+  return number;
+}
+
+export async function readUsageSums(): Promise<UsageSums> {
+  return runUsage("read", async (setting, path) => {
+    const sums: UsageSums = { question: { today: 0, month: 0 }, study: { today: 0, month: 0 } };
+    if (path !== null) {
+      const { day: today, monthStart } = usageDays(await standInUsageNow(path));
+      for (const element of await readStandInList(path + ".usage.json", USAGE_KEY)) {
+        const valid = validUsageElement(element);
+        if (valid === null || valid.day < monthStart || valid.day > today) continue;
+        sums[valid.kind].month += valid.uses;
+        if (valid.day === today) sums[valid.kind].today += valid.uses;
+      }
+      for (const kind of ["question", "study"] as const) {
+        if (!Number.isSafeInteger(sums[kind].today) || !Number.isSafeInteger(sums[kind].month)) {
+          throw new Error("The usage count is out of range.");
+        }
+      }
+      return sums;
+    }
+    const { day, monthStart } = usageDays(new Date());
+    const rows = await clientFor(setting).unsafe(USAGE_READ_SQL, [day, monthStart]);
+    for (const row of rows) {
+      const { kind, today, month } = row as unknown as { kind: unknown; today: unknown; month: unknown };
+      if (!isUsageKind(kind)) continue;
+      sums[kind] = { today: usageNumber(today), month: usageNumber(month) };
+    }
+    return sums;
+  });
 }
 
 export async function readProfileRecord(): Promise<unknown | null> {
@@ -268,62 +429,6 @@ export async function deleteImageRecord(id: string): Promise<boolean> {
 }
 
 export type StoredVersion = { id: string; savedAt: string; status: "draft" | "published" | null; data: unknown };
-
-type StandInVersion = { id: string; savedAt: string; status?: "draft" | "published"; data: unknown };
-
-function asStandInVersion(value: unknown): StandInVersion | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  const item = value as Record<string, unknown>;
-  if (typeof item.id !== "string" || typeof item.savedAt !== "string" || !("data" in item)) return null;
-  const version: StandInVersion = { id: item.id, savedAt: item.savedAt, data: item.data };
-  if (item.status === "draft" || item.status === "published") version.status = item.status;
-  return version;
-}
-
-// The versions to store after a write, or null when the content is unchanged. `before` is the element as stored
-// just before the write; it is compared only when the item has no version yet.
-function sameStoredJson(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (Array.isArray(a) || Array.isArray(b)) {
-    if (!Array.isArray(a) || !Array.isArray(b)) return false;
-    if (a.length !== b.length) return false;
-    for (let i = 0; i < a.length; i += 1) {
-      if (!sameStoredJson(a[i], b[i])) return false;
-    }
-    return true;
-  }
-  if (typeof a === "object" && a !== null && typeof b === "object" && b !== null) {
-    const x = a as Record<string, unknown>;
-    const y = b as Record<string, unknown>;
-    const keys = Object.keys(x);
-    if (keys.length !== Object.keys(y).length) return false;
-    for (const key of keys) {
-      if (!Object.prototype.hasOwnProperty.call(y, key)) return false;
-      if (!sameStoredJson(x[key], y[key])) return false;
-    }
-    return true;
-  }
-  return false;
-}
-
-function versionsAfter(
-  stored: unknown[],
-  data: unknown,
-  status: "draft" | "published" | undefined,
-  before: { data: unknown; status?: "draft" | "published" } | null,
-): unknown[] | null {
-  const latest = stored.length > 0 ? asStandInVersion(stored[stored.length - 1]) : null;
-  const baseline = latest !== null ? { data: latest.data, status: latest.status } : before;
-  if (baseline !== null && sameStoredJson(baseline.data, data) && baseline.status === status) return null;
-  let top = 0;
-  for (const element of stored) {
-    const id = Number.parseInt(asStandInVersion(element)?.id ?? "", 10);
-    if (Number.isFinite(id) && id > top) top = id;
-  }
-  const added: StandInVersion = { id: String(top + 1), savedAt: new Date().toISOString(), data };
-  if (status !== undefined) added.status = status;
-  return [...stored, added].slice(-HISTORY_LIMIT);
-}
 
 export async function readVersions(kind: HistoryKind, itemId: string): Promise<StoredVersion[]> {
   return run("read", async (setting, path) => {
@@ -476,9 +581,9 @@ export type StoredPost = { slug: string; published: boolean; data: unknown };
 
 type StandInPost = { slug: string; status: "draft" | "published"; data: unknown };
 
-const POSTS_KEY = "blog_posts";
+export const POSTS_KEY = "blog_posts";
 
-function asStandInPost(value: unknown): StandInPost | null {
+export function asStandInPost(value: unknown): StandInPost | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const item = value as Record<string, unknown>;
   if (typeof item.slug !== "string") return null;
@@ -486,13 +591,7 @@ function asStandInPost(value: unknown): StandInPost | null {
   return { slug: item.slug, status: item.status, data: item.data };
 }
 
-let standInPostWrites: Promise<unknown> = Promise.resolve();
-
-function serialisePostWrite<T>(work: () => Promise<T>): Promise<T> {
-  const next = standInPostWrites.then(work, work);
-  standInPostWrites = next.catch(() => undefined);
-  return next;
-}
+const serialisePostWrite = standInWriteQueue();
 
 function toStoredPost(record: { slug: string; status: string; data: unknown }): StoredPost {
   return { slug: record.slug, published: record.status === "published", data: record.data };
@@ -620,6 +719,137 @@ export async function deletePostRecord(slug: string): Promise<boolean> {
     }
     const rows = await clientFor(setting).unsafe(POST_DELETE_VERSIONED_SQL, [slug]);
     return rows.length > 0;
+  });
+}
+
+export type NotePartInput = { ordinal: number; headingPath: string; content: string; embedding: number[] };
+
+// The input of the hybrid statement that reads the pieces of notes (and, when asked, posts) matching a question.
+export type NoteMatchQuery = {
+  vector: number[];
+  question: string;
+  model: string;
+  dimensions: number;
+  threshold: number;
+  limit: number;
+  noteIds?: string[] | null;
+  includePosts?: boolean;
+};
+
+export const POST_PARTS_KEY = "post_search_parts";
+
+
+// One element per post, ascending slug; a post is searchable when stored pieces exist for its current title and text.
+export async function readPostSearchStates(
+  model: string,
+  dimensions: number,
+): Promise<{ slug: string; searchable: boolean }[]> {
+  return runSearch("read", async (setting, path) => {
+    if (path !== null) {
+      const posts: { slug: string; hash: string }[] = [];
+      for (const element of await readStandInList(path, POSTS_KEY)) {
+        const post = asStandInPost(element);
+        if (post === null) continue;
+        const text = postTextOf(post.data);
+        posts.push({ slug: post.slug, hash: noteHashOf(text.title, text.body) });
+      }
+      const parts = await readStandInList(path, POST_PARTS_KEY);
+      return posts
+        .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0))
+        .map(({ slug, hash }) => ({
+          slug,
+          searchable: parts.some((element) => {
+            if (typeof element !== "object" || element === null || Array.isArray(element)) return false;
+            const part = element as Record<string, unknown>;
+            return part.postSlug === slug && part.model === model && part.dimensions === dimensions && part.postHash === hash;
+          }),
+        }));
+    }
+    const rows = await clientFor(setting).unsafe(POST_SEARCH_STATES_SQL, [model, dimensions]);
+    return rows.map((row) => {
+      const item = row as unknown as { slug: string; searchable: unknown };
+      return { slug: item.slug, searchable: item.searchable === true };
+    });
+  });
+}
+
+function asStandInPartSlug(value: unknown): string | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const slug = (value as Record<string, unknown>).postSlug;
+  return typeof slug === "string" ? slug : null;
+}
+
+// Removes the stored pieces of posts that no longer exist.
+export async function deleteOrphanPostParts(): Promise<void> {
+  await runSearch("write", async (setting, path) => {
+    if (path !== null) {
+      await serialisePostWrite(async () => {
+        const slugs = new Set<string>();
+        for (const element of await readStandInList(path, POSTS_KEY)) {
+          const post = asStandInPost(element);
+          if (post !== null) slugs.add(post.slug);
+        }
+        const stored = await readStandInList(path, POST_PARTS_KEY);
+        const kept = stored.filter((element) => {
+          const slug = asStandInPartSlug(element);
+          return slug !== null && slugs.has(slug);
+        });
+        if (kept.length !== stored.length) await writeStandInList(path, POST_PARTS_KEY, kept);
+      });
+      return;
+    }
+    await clientFor(setting).unsafe(POST_PARTS_ORPHANS_SQL);
+  });
+}
+
+// Replaces a post's pieces. No lock and no guard on the post: pieces of text that no longer matches are hidden by the fingerprint.
+export async function writePostParts(input: {
+  slug: string;
+  hash: string;
+  model: string;
+  dimensions: number;
+  parts: NotePartInput[];
+}): Promise<void> {
+  await runSearch("write", async (setting, path) => {
+    if (path !== null) {
+      await serialisePostWrite(async () => {
+        const stored = await readStandInList(path, POST_PARTS_KEY);
+        const createdAt = new Date().toISOString();
+        const next = [
+          ...stored.filter((element) => asStandInPartSlug(element) !== input.slug),
+          ...input.parts.map((part) => ({
+            postSlug: input.slug,
+            ordinal: part.ordinal,
+            headingPath: part.headingPath,
+            content: part.content,
+            postHash: input.hash,
+            model: input.model,
+            dimensions: input.dimensions,
+            embedding: part.embedding,
+            createdAt,
+          })),
+        ];
+        await writeStandInList(path, POST_PARTS_KEY, next);
+      });
+      return;
+    }
+    await clientFor(setting).begin(async (tx) => {
+      await tx.unsafe(POST_PARTS_DELETE_SQL, [input.slug]);
+      await tx.unsafe(POST_PARTS_INSERT_SQL, [
+        input.slug,
+        input.hash,
+        input.model,
+        input.dimensions,
+        JSON.stringify(
+          input.parts.map((part) => ({
+            ordinal: part.ordinal,
+            headingPath: part.headingPath,
+            content: part.content,
+            embedding: part.embedding,
+          })),
+        ),
+      ]);
+    });
   });
 }
 

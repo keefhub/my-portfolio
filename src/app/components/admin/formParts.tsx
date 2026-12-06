@@ -128,6 +128,27 @@ export const legendStyle: React.CSSProperties = {
   marginBottom: 8,
 };
 
+export const optionStyle: React.CSSProperties = {
+  display: "flex",
+  alignItems: "flex-start",
+  gap: 8,
+  minWidth: 0,
+  minHeight: 44,
+  overflowWrap: "anywhere",
+  color: "var(--foreground)",
+};
+
+export const radioStyle: React.CSSProperties = { flex: "none" };
+
+export const optionTextStyle: React.CSSProperties = { minWidth: 0, overflowWrap: "anywhere" };
+
+export const plainTextStyle: React.CSSProperties = {
+  minWidth: 0,
+  overflowWrap: "anywhere",
+  margin: 0,
+  color: "var(--foreground)",
+};
+
 export const listStyle: React.CSSProperties = {
   listStyle: "none",
   margin: 0,

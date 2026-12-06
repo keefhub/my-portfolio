@@ -148,12 +148,17 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         src/lib/admin/historyClient.ts from GET /api/admin/history/; "Restore" asks inline for a confirmation, then
         POST /api/admin/history/ writes the chosen save back through the normal update and the editor reloads the
         entry and shows "Saved". The server keeps the last 20 saves of each entry and post in the `entry_versions`
-        table (created on first use, filled by the write functions of src/lib/server/database.ts, built in
+        table (created on first use, filled by the write functions of src/lib/server/database.ts and noteDatabase.ts, built in
         src/lib/server/historySql.ts), next to `publish_state`
         `ProfileEditor` also opens it through its History button; it then reads /api/admin/history/profile/
         (the profile's saves, titled by headline), shows "No saved versions yet" when there are none, and a
         restore writes back through the normal profile save; the profile's saves are kept in `entry_versions`
         too (kind `profile`)
+        `NotesEditor` also opens it through its History button on an existing note; it then reads
+        /api/admin/history/study-notes/ (the note's saves, titled by their title), shows "No earlier saves yet"
+        when there are none, and a restore writes back through the normal note save, shows "Save restored", and
+        starts the same searching set-up as a save; the note's saves are kept in `entry_versions` too (kind
+        `study_notes`)
     └── SearchBar (src/app/components/admin/SearchBar.tsx, styles in searchBar.module.css): the top bar's
         "Search entries" combobox; matches entry titles across every section from the shell's list reads (no new
         request), lists at most 8 results with their section and status, opens with the "/" shortcut, closes with
@@ -259,6 +264,21 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
             └── PickerSurface (src/app/components/admin/PickerSurface.tsx): the generic popover from 768 px and
                 bottom sheet below it, with PickerHeader; no date logic, used by both DatePicker and MonthPicker;
                 styles in picker.module.css
+    └── KnowledgeBase (src/app/components/admin/KnowledgeBase.tsx), the "Knowledge base" menu item: holds the Notes, Ask and
+        Study areas behind a group of three buttons, "Notes" (the default), "Ask" and "Study"; choosing a source in an answer switches to Notes
+        and opens that note; above the areas it shows UsageLine (src/app/components/admin/UsageLine.tsx), the usage region with the lines Questions today (UTC), Questions this month (UTC), Study requests today (UTC) and Study requests this month (UTC), read when the section opens and again after each answered or not-covered question; when the counts cannot be read it shows Usage could not be loaded. instead of any figure; the Study button opens StudyPanel (src/app/components/admin/StudyPanel.tsx) behind the same leave guard, and the usage line is read again after each study result through onGenerated
+        └── NotesEditor (src/app/components/admin/NotesEditor.tsx), the Notes area: the study notes
+            screen, a list grouped by course, an add and edit form with an explicit Save (no autosave) and the leave
+            guard, and an inline delete question; a dedicated screen, not ListEditor; styles in notes.module.css; each row shows a status word
+            ("Searchable", "Not yet searchable" or "Setting up searching"), a summary line ("N of M notes searchable") and the "Rebuild searching" button
+            an existing note's form also has a "History" button that opens the HistoryPanel above it; the open editor shows no searching
+            status (the list row does, after Cancel); its openNoteId prop opens that note on mount, as a click on its title would
+        └── AskPanel (src/app/components/admin/AskPanel.tsx): the Ask area: a question box, the answer written from the
+            notes, its sources (each opens the note in the Notes area), and the plain messages for a failure, a question
+            too long and a question the notes do not cover; nothing is stored; a Course choice above the question box (radio buttons: All courses,
+            then each course the notes use, read when the area opens) and, in the answer, the line Asked about with the course the question was
+            asked about; the choice is not stored; a source that is a post shows Post: Published or Post: Draft beside its title and opens that post in the Posts section through onOpenPost; it calls onAnswered after an answered or not-covered result so that the usage line is read again
+        └── StudyPanel (src/app/components/admin/StudyPanel.tsx): the Study area: a choice of Quiz questions or Flashcards, a Course choice (radio buttons: All courses, then each course the notes use), a Topic field and a Generate button (disabled and reading Generating while a request runs); the set of up to 10 items, each with its prompt, a Show answer button that reveals that item's answer, and its source note, which opens in the Notes area through onOpenNote; the plain messages Choose a course or type a topic., Keep the topic to 200 characters or fewer., Your notes do not cover this., Study material is not set up yet. and Study material could not be generated. Try again in a moment.; nothing is stored and a set is gone after a reload or after leaving Study; a second section with a Summarise button writes a summary of the same course or topic (the Kind choice is ignored) and shows it through SummaryView (src/app/components/admin/SummaryView.tsx): the summary as plain text and a Sources list whose notes open in the Notes area through onOpenNote; its plain messages are Your notes do not cover this., The summary could not be written. Summaries are not set up yet. and The summary could not be written. Try again in a moment.; nothing is stored
 ```
 
 Styled with inline `var(--token)` values only; the panel code imports `src/lib/admin` (the server modules in
@@ -297,6 +317,8 @@ Blog Subsystem section for the blog data layer. The server pieces serve the owne
 - The owner-only routes under `/api/admin/` check the owner before any database or storage call.
 - Content is stored in Supabase PostgreSQL, reached with `postgres`; uploaded images live in Supabase Storage, reached with `fetch`.
 - The test run uses stand-ins for Google and for Supabase.
+- `DEEPINFRA_API_KEY` is the search service's key (DeepInfra), read in `src/lib/server/embedding.ts` only; in the test run it is `stand-in:` followed by a directory.
+- `ANTHROPIC_API_KEY` is the answer service's key (Anthropic's Claude API), read in `src/lib/server/answer.ts` only; in the test run it is `stand-in:` followed by a directory.
 
 Portfolio data is embedded as TypeScript constants in each component file:
 
@@ -307,6 +329,36 @@ Portfolio data is embedded as TypeScript constants in each component file:
 - the social links in `hero.tsx` and `footer.tsx` come from the saved profile (`publicProfile.ts`)
 
 Blog data comes from the published posts saved in the panel, read through `src/lib/server/publicPosts.ts`.
+
+The study notes are served by the owner-only route `/api/admin/study-notes/` (GET, GET?id=, POST, PUT?id=, DELETE?id=;
+dynamic; the owner check runs first, before the body or any database call; the list answer carries id, title and course
+only). Its logic is `src/lib/server/noteStore.ts` (with the SQL in `noteSql.ts`), and the panel reaches it through
+`src/lib/admin/notesClient.ts`; no public page reads notes.
+
+A note's saves have their own owner-only route `/api/admin/history/study-notes/` (GET with `?id=`, POST; dynamic; the owner check runs first,
+before the query or body is read and before any database call). Its logic is `createNoteHistoryService` in `src/lib/server/historyStore.ts`;
+the note write statements record each changed save in `entry_versions` (kind `study_notes`) in the same statement as the note, and a restore
+writes back through the normal note save. The screen then sets searching up again from the restored text, as after a save.
+
+Searching has its own owner-only route `/api/admin/study-notes/searching/` (GET answers each note's status; POST with `?id=` sets up
+one note, POST without it rebuilds all; dynamic; the owner check runs first). Its logic is `src/lib/server/noteSearchStore.ts`, which cuts a note
+along its headings with `src/lib/server/noteParts.ts` and asks DeepInfra for the numbers through `src/lib/server/embedding.ts`; the panel
+reaches it through `createHttpSearchStore` in `src/lib/admin/notesClient.ts`. A note's title, text and heading paths are the one data flow to
+DeepInfra. The browser saves a note first and asks for the set-up after, so a search failure never costs a note.
+
+Questions have their own owner-only route `/api/admin/study-notes/ask/` (POST only; dynamic; the owner check runs first, before the body is read
+or anything is sent). Its logic is `src/lib/server/askStore.ts`: it embeds the question through `src/lib/server/embedding.ts` (the question
+side sends a short search instruction in front of the question, notes are embedded without one), reads the matching pieces of searchable
+notes with one hybrid statement (words and meaning together; `readNoteMatches` in `src/lib/server/noteDatabase.ts`, the SQL in `src/lib/server/noteSearchSql.ts`), keeps the pieces of at most 5 notes and asks the
+answer service, Anthropic's Claude API reached with `fetch` from `src/lib/server/answer.ts`, to write an answer from those pieces alone. The panel
+reaches it through the Ask area. The one data flow: the question goes to the search service; the question and the matching pieces (heading path
+and text only) go to the answer service; nothing is stored or logged, so a question and its answer live only in the open page. A question may name one course (course in the body, a label compared as the notes list compares courses). askStore.ts then reads the notes list, keeps the ids of that course's notes and passes them to readNoteMatches as noteIds, which the statement applies before it ranks and limits; a course with no notes answers course-empty before the search service is called; the course label is never sent to either outside service and is never stored. With no course the blog posts, drafts included, are searched too: before the question is embedded, postSearchStore.ts (readyPostSearch) sets up every post whose stored fingerprint no longer matches its current title and text, cutting it like a note and storing its pieces in the post_search_parts table; readNoteMatches is then called with includePosts, so one statement ranks notes and posts together; a post that cannot be set up makes the whole question unavailable; a post's source carries its slug, title and status (Published or Draft) and no course; a question that names a course reads no post.
+
+Usage counts have their own owner-only route /api/admin/study-notes/usage/ (GET only; dynamic; the owner check runs first, before any count is read; no-store). The server counts a question when its answer is delivered: askStore.ts awaits recordUse("question") (usageStore.ts) after an answered or not-covered outcome, waiting at most one second for the write and never failing the answer; recordUse accepts the kinds question and study so that a study slice only calls it. The counts are kept in the usage_counts table, one row for each UTC day and kind, created by a migration and by a first-use step of its own in database.ts; the stand-in keeps them in a file next to the stand-in database file. The route returns the four figures and the browser reads them through usageClient.ts. Only a count is kept, never the wording of a question or an answer.
+
+Study material has its own owner-only route /api/admin/study-notes/study/ (POST only; dynamic; the owner check runs first, before the body is read or anything is sent; no-store). Its logic is src/lib/server/studyStore.ts: it reads the notes list and keeps the ids of the chosen course's notes; with a topic it embeds the topic through embedding.ts (the same short search instruction as a question) and reads the matching pieces with readNoteMatches (never posts), with a course and no topic it takes that course's newest searchable notes (readNoteSearchStates, readNoteRecord, splitNote); it keeps at most 5 notes, 12 pieces and 16000 characters and asks studyFromParts in answer.ts to write at most 10 items, each citing a piece number that the store maps back to its note. The reply is read strictly: any reply that is not of the agreed shape is a plain failure and no part of a set is shown. Study requests are counted with recordUse("study") once the reply was read; nothing is stored or logged. The browser reads the reply through studyClient.ts.
+
+Summaries have their own owner-only route /api/admin/study-notes/summary/ (POST only; dynamic; the owner check runs first, before the body is read or anything is sent; no-store). Its logic is src/lib/server/summaryStore.ts, which keeps its own copy of the note choice, the search and the piece budget of studyStore.ts: it reads the notes list and keeps the ids of the chosen course's notes; with a topic it embeds the topic through embedding.ts (the same short search instruction as a question) and reads the matching pieces with readNoteMatches (never posts), with a course and no topic it takes that course's newest searchable notes (readNoteSearchStates, readNoteRecord, splitNote); it keeps at most 5 notes, 12 pieces and 16000 characters and asks summaryFromParts in answer.ts to write one summary that cites the numbers of the pieces it used, which the store maps back to the notes it lists, each once. The reply is read strictly: any reply that is not of the agreed shape, a summary with no sources included, is a plain failure and no part of a summary is shown. Summary requests are counted with recordUse("study") once the reply was read; nothing is stored or logged. The browser reads the reply through summaryClient.ts.
 
 ---
 
@@ -370,6 +422,10 @@ posts saved in the panel (Supabase table, one record per slug)
 | Data             | Storage        | Key       |
 | ---------------- | -------------- | --------- |
 | Theme preference | `localStorage` | `"theme"` |
+| Study notes      | Supabase PostgreSQL | `study_notes` table (created by a migration and on first use; the stand-in file keeps them under the key `study_notes`) |
+| Study note parts | Supabase PostgreSQL | `study_note_parts` table (created by a migration and by its own first-use step; the stand-in file keeps them under the key `study_note_parts`) |
+| Post search parts | Supabase PostgreSQL | `post_search_parts` table (created by a migration and by its own first-use step; the stand-in file keeps them under the key `post_search_parts`) |
+| Usage counts | Supabase PostgreSQL | `usage_counts` table (created by a migration and by its own first-use step; the stand-in keeps the rows in the `.usage.json` file next to the database file) |
 
 ### Data Models
 

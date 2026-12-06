@@ -320,7 +320,7 @@ const BODY_REQUIRED = "Enter the post body";
 const IMAGES_FAILED = "The uploaded images could not be loaded.";
 const SLUG_FIXED = "The slug cannot be changed after the first save.";
 const ASK_MOVING = 'Delete "Notes on moving to Vercel"? This cannot be undone.';
-const SECTION_NAMES = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images"];
+const SECTION_NAMES = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images", "Knowledge base"];
 
 async function ownerPage(
   browser: Browser,
@@ -594,10 +594,12 @@ test("E2E-01: no dependency or setting name was added", async () => {
   ].sort();
   expect(names).toEqual([
     "ADMIN_EMAIL",
+    "ANTHROPIC_API_KEY",
     "AUTH_GOOGLE_ID",
     "AUTH_GOOGLE_SECRET",
     "AUTH_SECRET",
     "CI",
+    "DEEPINFRA_API_KEY",
     "NEXT_PHASE",
     "POSTGRES_URL",
     "SUPABASE_SERVICE_ROLE_KEY",
@@ -2323,7 +2325,7 @@ test("E2E-35: CLAUDE.md lists the blog posts routes once each, keeps the shared 
     "src/lib/server/",
     "src/app/api/admin/**",
     "stand-in:",
-    "The site reads seven settings by name",
+    "The site reads nine settings by name",
     "the experience entries and the projects",
     "The certifications are stored in Supabase",
     "The tech stack is stored in Supabase",

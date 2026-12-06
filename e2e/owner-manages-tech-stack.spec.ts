@@ -372,10 +372,12 @@ test("E2E-01: no dependency or setting name was added", async () => {
   ].sort();
   expect(names).toEqual([
     "ADMIN_EMAIL",
+    "ANTHROPIC_API_KEY",
     "AUTH_GOOGLE_ID",
     "AUTH_GOOGLE_SECRET",
     "AUTH_SECRET",
     "CI",
+    "DEEPINFRA_API_KEY",
     "NEXT_PHASE",
     "POSTGRES_URL",
     "SUPABASE_SERVICE_ROLE_KEY",
@@ -2862,7 +2864,7 @@ test("E2E-35: CLAUDE.md lists the tech stack route once, keeps the shared patter
     "POSTGRES_URL",
     "AUTH_SECRET",
     "/api/auth/callback/google",
-    "The site reads seven settings by name",
+    "The site reads nine settings by name",
     "the experience entries and the projects",
     "The certifications are stored in Supabase",
     "The tech stack is stored in Supabase",

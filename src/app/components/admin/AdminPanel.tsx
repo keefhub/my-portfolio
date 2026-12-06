@@ -14,6 +14,7 @@ import BlogPostsEditor from "./BlogPostsEditor";
 import CertificationsEditor from "./CertificationsEditor";
 import ExperienceEditor from "./ExperienceEditor";
 import ImageLibrary from "./ImageLibrary";
+import KnowledgeBase from "./KnowledgeBase";
 import ProfileEditor from "./ProfileEditor";
 import ProjectsEditor from "./ProjectsEditor";
 import { LeaveGuardProvider, useLeaveGuard } from "./LeaveGuard";
@@ -146,6 +147,10 @@ function OwnerShell(): React.JSX.Element {
     pickResult({ section: change.section, sectionLabel: "", id: change.id, title: change.title, status: null });
   };
 
+  const onOpenPost = (slug: string): void => {
+    pickResult({ section: "blog-posts", sectionLabel: "", id: slug, title: "", status: null });
+  };
+
   const onSearchItems = (section: CountedId, items: SearchItem[]): void => {
     setSearchIndex((previous) =>
       previous.phase === "ready" ? { phase: "ready", lists: { ...previous.lists, [section]: items } } : previous,
@@ -189,6 +194,7 @@ function OwnerShell(): React.JSX.Element {
         )}
         {selected === "profile" && <ProfileEditor />}
         {selected === "images" && <ImageLibrary onCount={onImageCount} />}
+        {selected === "knowledge-base" && <KnowledgeBase onOpenPost={onOpenPost} />}
         {selected === "experience" && <ExperienceEditor key={screenKey("experience")} {...screenProps("experience")} />}
         {selected === "projects" && <ProjectsEditor key={screenKey("projects")} {...screenProps("projects")} />}
         {selected === "certifications" && <CertificationsEditor key={screenKey("certifications")} {...screenProps("certifications")} />}

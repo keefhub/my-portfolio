@@ -38,9 +38,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    # The image carries the vector extension the notes migration needs.
     services:
       postgres:
-        image: postgres:17
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_PASSWORD: postgres
         ports:

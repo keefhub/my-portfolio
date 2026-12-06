@@ -1,7 +1,7 @@
 import "server-only";
 import { LIST_TABLES, type ListTable } from "@/lib/server/listSql";
 
-export type HistoryKind = ListTable | "blog_posts" | "profile";
+export type HistoryKind = ListTable | "blog_posts" | "profile" | "study_notes";
 
 export const HISTORY_LIMIT: number = 20;
 
@@ -54,5 +54,11 @@ export const POST_INSERT_VERSIONED_SQL = `with inserted as (insert into blog_pos
 export const POST_UPDATE_VERSIONED_SQL = `with before as (select status, data from blog_posts where slug = $1), updated as (update blog_posts set status = $2, data = $3::text::jsonb, updated_at = now() where slug = $1 returning slug, status, data), latest as (select status, data from entry_versions where kind = 'blog_posts' and item_id = $1 order by seq desc limit 1), compared as (select status, data from latest union all select status, data from before where not exists (select 1 from latest)), added as (insert into entry_versions (kind, item_id, status, data) select 'blog_posts', u.slug, u.status, u.data from updated u where not exists (select 1 from compared c where not (c.status is distinct from u.status or c.data is distinct from u.data)) returning seq), pruned as (delete from entry_versions where kind = 'blog_posts' and item_id = $1 and exists (select 1 from added) and seq not in (select seq from entry_versions where kind = 'blog_posts' and item_id = $1 order by seq desc limit ${KEEP}) returning seq) select slug from updated`;
 
 export const POST_DELETE_VERSIONED_SQL = `with deleted as (delete from blog_posts where slug = $1 returning slug), dropped as (delete from entry_versions where kind = 'blog_posts' and item_id = $1 and exists (select 1 from deleted) returning seq) select slug from deleted`;
+
+export const NOTE_INSERT_VERSIONED_SQL = `with inserted as (insert into study_notes (id, title, course, body) values ($1, $2, $3, $4) returning id, title, course, body), added as (insert into entry_versions (kind, item_id, status, data) select 'study_notes', i.id, null, jsonb_build_object('title', i.title, 'course', i.course, 'text', i.body) from inserted i returning seq) select id from inserted`;
+
+export const NOTE_UPDATE_VERSIONED_SQL = `with before as (select jsonb_build_object('title', title, 'course', course, 'text', body) as data from study_notes where id = $1), updated as (update study_notes set title = $2, course = $3, body = $4, saved_at = now() where id = $1 returning id, title, course, body), latest as (select data from entry_versions where kind = 'study_notes' and item_id = $1 order by seq desc limit 1), compared as (select data from latest union all select data from before where not exists (select 1 from latest)), added as (insert into entry_versions (kind, item_id, status, data) select 'study_notes', u.id, null, jsonb_build_object('title', u.title, 'course', u.course, 'text', u.body) from updated u where not exists (select 1 from compared c where not (c.data is distinct from jsonb_build_object('title', u.title, 'course', u.course, 'text', u.body))) returning seq), pruned as (delete from entry_versions where kind = 'study_notes' and item_id = $1 and exists (select 1 from added) and seq not in (select seq from entry_versions where kind = 'study_notes' and item_id = $1 order by seq desc limit ${KEEP}) returning seq) select id from updated`;
+
+export const NOTE_DELETE_VERSIONED_SQL = `with deleted as (delete from study_notes where id = $1 returning id), dropped as (delete from entry_versions where kind = 'study_notes' and item_id = $1 and exists (select 1 from deleted) returning seq) select id from deleted`;
 
 export const READ_VERSIONS_SQL = `select seq::text as id, saved_at, status, data from entry_versions where kind = $1 and item_id = $2 order by seq desc`;

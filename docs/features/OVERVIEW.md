@@ -26,6 +26,11 @@ sweep confirms a decision that later features would otherwise reopen.
 7. Owner ruling, 2026-11-27 (`docs/requirements/hosting-and-backend-migration-intent.md`): uploaded images are PNG, JPEG, WebP or SVG, at most 5 MB each, and live in Supabase Storage. Anyone may open an uploaded image by its address. Only the owner may upload or delete one, and the server refuses any other request, including one sent without the panel. A delete asks for confirmation and is permanent. [human: intent §2.4, §5]
 8. Owner ruling (`docs/requirements/public-site-reads-database-intent.md`): public pages read their content from Supabase on the server and Vercel keeps the last good copy, renewed only when the owner presses Publish in the panel or at a code deploy; content lives only in Supabase. This supersedes the prerender-at-build part of item 1 and the repo-content parts of items 2 and 5. No deploy hook, dependency or setting is added. [human: intent §4]
 9. Owner ruling (`docs/requirements/cms-admin-redesign-intent.md`): the admin panel is a CMS with the sections Overview, Profile, Experience, Projects, Certifications, Tech stack, Posts and Images; every panel screen works at 375 pixels wide with no sideways scrolling, reads correctly in the light and the dark theme using only the tokens in `globals.css`, and public pages load no admin, editor or sign-in code. Visitors see no change. [human: intent §5, §6]
+10. Owner ruling (`docs/requirements/knowledge-base-intent.md`): the panel holds a private study knowledge base, the owner's notes grouped by course, that no visitor and no other Google account can read or change and that no public page, feed or sitemap contains; notes come only from typing or pasting. Only note text, post text and the owner's question may leave the site, and only to Anthropic and DeepInfra (later slices). [human: intent §2.4, §3, §5]
+11. Owner ruling (`docs/requirements/knowledge-base-intent.md`): a note is saved first and set up for searching after; if searching cannot be set up, the note is still saved and shown as not yet searchable, and an edited note never stays searchable on its old text. [human: intent §5]
+12. Owner ruling (`docs/requirements/knowledge-base-intent.md`): an answer, quiz, flashcard set or summary is written only from the owner's own notes and posts and lists the notes or posts it used, each opening the original; when they do not cover the question it says so and lists no sources; questions and answers are never stored, and the owner is never refused a question because of cost. [human: intent §2.4, §3, §5]
+13. Owner ruling (`docs/requirements/knowledge-base-intent.md` §4): the search service is DeepInfra, model `Qwen/Qwen3-Embedding-8B`, reached with plain web requests and the setting `DEEPINFRA_API_KEY` (the site reads eight settings); each part of a note is stored as 1024 numbers with its model name and size; only a note's title, text and heading paths are sent. [human: intent §4]
+14. Owner ruling (`docs/requirements/knowledge-base-intent.md` §4): the answer service is Anthropic's Claude API with the model Haiku (`claude-haiku-5-5`), reached with plain web requests and the setting `ANTHROPIC_API_KEY` (the site reads nine settings); only the question and the text of the matching notes are sent; questions and answers are never stored. [human: intent §4]
 
 ## 3. Assumptions to Confirm
 
@@ -89,3 +94,12 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Projects as cards that grow | [project-cards-that-grow](project-cards-that-grow/story.md) |
 | Certification links and tech stack readable on the phone | [certifications-and-tech-stack-readable](certifications-and-tech-stack-readable/story.md) |
 | Blog list with a featured post and readable posts | [blog-featured-and-readable-posts](blog-featured-and-readable-posts/story.md) |
+| Keep study notes by course | [study-notes-by-course](study-notes-by-course/story.md) |
+| Notes become searchable | [notes-searchable-by-meaning](notes-searchable-by-meaning/story.md) |
+| Restore an earlier version of a note | [study-note-history](study-note-history/story.md) |
+| Ask a question of my notes | [ask-notes-with-sources](ask-notes-with-sources/story.md) |
+| Ask about one course only | [ask-within-one-course](ask-within-one-course/story.md) |
+| Ask about my blog posts too | [ask-about-blog-posts](ask-about-blog-posts/story.md) |
+| See how much I have asked | [question-usage-counts](question-usage-counts/story.md) |
+| Practice questions from my notes | [quiz-and-flashcards-from-notes](quiz-and-flashcards-from-notes/story.md) |
+| Summarise a course or topic | [summaries-from-notes](summaries-from-notes/story.md) |

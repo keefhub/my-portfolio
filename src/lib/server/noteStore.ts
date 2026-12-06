@@ -1,0 +1,67 @@
+import "server-only";
+import { LIST_ID_PATTERN } from "@/lib/admin/list";
+import { checkNote, noteShape, type Note, type NoteContent, type NoteSummary } from "@/lib/admin/notes";
+import {
+  deleteNoteRecord,
+  insertNoteRecord,
+  readNoteRecord,
+  readNoteSummaries,
+  updateNoteRecord,
+} from "@/lib/server/noteDatabase";
+
+export type NoteService = {
+  list(): Promise<NoteSummary[]>;
+  get(id: unknown): Promise<Note | "invalid" | "not-found">;
+  add(body: unknown): Promise<{ ok: true; id: string } | { ok: false }>;
+  update(id: unknown, body: unknown): Promise<"updated" | "not-found" | "invalid">;
+  remove(id: unknown): Promise<"deleted" | "not-found" | "invalid">;
+};
+
+function validId(value: unknown): value is string {
+  return typeof value === "string" && LIST_ID_PATTERN.test(value);
+}
+
+function checkedContent(body: unknown): NoteContent | null {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
+  const shaped = noteShape((body as Record<string, unknown>).note);
+  if (shaped === null) return null;
+  const checked = checkNote(shaped);
+  return checked.ok ? checked.content : null;
+}
+
+export function createNoteService(): NoteService {
+  return {
+    async list() {
+      return readNoteSummaries();
+    },
+
+    async get(id) {
+      if (!validId(id)) return "invalid";
+      const record = await readNoteRecord(id);
+      if (record === null) return "not-found";
+      return { id: record.id, title: record.title, course: record.course, text: record.body };
+    },
+
+    async add(body) {
+      const content = checkedContent(body);
+      if (content === null) return { ok: false };
+      const id = crypto.randomUUID();
+      await insertNoteRecord({ id, title: content.title, course: content.course, body: content.text });
+      return { ok: true, id };
+    },
+
+    async update(id, body) {
+      if (!validId(id)) return "invalid";
+      const content = checkedContent(body);
+      if (content === null) return "invalid";
+      const updated = await updateNoteRecord({ id, title: content.title, course: content.course, body: content.text });
+      return updated ? "updated" : "not-found";
+    },
+
+    async remove(id) {
+      if (!validId(id)) return "invalid";
+      const deleted = await deleteNoteRecord(id);
+      return deleted ? "deleted" : "not-found";
+    },
+  };
+}

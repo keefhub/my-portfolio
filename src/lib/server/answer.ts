@@ -269,3 +269,77 @@ export async function studyFromParts(
   if (parts.length === 0 || !(timeoutMs > 0)) return FAILED_UNREACHABLE;
   return requestAnswer(current.key, body, timeoutMs);
 }
+
+// ---- summaries: one plain-text summary written from the numbered passages, with the numbers of the passages it used ----
+
+const SUMMARY_BUDGET_MS = 8000;
+const SUMMARY_MAX_TOKENS = 2048;
+const SUMMARY_BUILT_IN_PARTS = 12;
+
+const SUMMARY_SYSTEM_TEXT =
+  "You write one summary for a student, using only the numbered note passages supplied in the message. Use nothing else: no general knowledge and no guessing. Write one summary of the main points as plain text, with no Markdown, of at most 300 words. Reply with JSON only, in exactly this shape: {\"summary\":\"…\",\"sources\":[1,2]} where sources lists the numbers of the passages the summary actually used. If the passages support no summary, reply with exactly NOT_COVERED and nothing else. Do not name sources in the summary text; the app shows them.";
+
+function summaryUserText(topic: string | null, parts: AnswerPart[]): string {
+  const notes = parts.map((part, index) => "[" + (index + 1) + "] " + part.headingPath + "\n" + part.content).join("\n\n");
+  return "Task: summary\n" + (topic !== null ? "Topic: " + topic + "\n" : "") + "\nNotes:\n\n" + notes;
+}
+
+function summaryRequestBody(topic: string | null, parts: AnswerPart[]) {
+  return {
+    model: ANSWER_MODEL,
+    max_tokens: SUMMARY_MAX_TOKENS,
+    output_config: { effort: "low" },
+    system: SUMMARY_SYSTEM_TEXT,
+    messages: [{ role: "user", content: summaryUserText(topic, parts) }],
+  };
+}
+
+function builtInSummaryReply(parts: AnswerPart[]): string {
+  const used = parts.slice(0, SUMMARY_BUILT_IN_PARTS);
+  const summary = used.map((part) => Array.from(part.content).slice(0, BUILT_IN_REPLY_CODE_POINTS).join("")).join("\n");
+  return JSON.stringify({ summary, sources: used.map((_, index) => index + 1) });
+}
+
+async function standInSummary(
+  directory: string,
+  request: ReturnType<typeof summaryRequestBody>,
+  parts: AnswerPart[],
+  timeoutMs: number,
+): Promise<AnswerResult> {
+  try {
+    if ((await readMarker(directory, "unset")) !== null) return FAILED_NOT_SET_UP;
+    if (parts.length === 0) return FAILED_UNREACHABLE;
+    const replyText = await readMarker(directory, "reply-text");
+    const stopReasonText = await readMarker(directory, "stop-reason");
+    const delay = integerOf(await readMarker(directory, "delay-ms"));
+    await appendReceived(directory, request);
+    if (delay !== null) {
+      await wait(Math.min(delay, timeoutMs));
+      if (delay >= timeoutMs) return FAILED_UNREACHABLE;
+    }
+    if ((await readMarker(directory, "down")) !== null) return FAILED_UNREACHABLE;
+    const text = replyText !== null ? replyText : builtInSummaryReply(parts);
+    const reply = {
+      stop_reason: stopReasonText !== null ? stopReasonText.trim() : "end_turn",
+      content: [{ type: "text", text }],
+    };
+    const read = readAnswer(reply);
+    return read === null ? FAILED_UNREACHABLE : { ok: true, text: read };
+  } catch {
+    return FAILED_UNREACHABLE;
+  }
+}
+
+export async function summaryFromParts(
+  topic: string | null,
+  parts: AnswerPart[],
+  budgetMs: number = SUMMARY_BUDGET_MS,
+): Promise<AnswerResult> {
+  const current = mode();
+  if (current.kind === "not-set-up") return FAILED_NOT_SET_UP;
+  const timeoutMs = Math.min(SUMMARY_BUDGET_MS, budgetMs);
+  const body = summaryRequestBody(topic, parts);
+  if (current.kind === "stand-in") return standInSummary(current.directory, body, parts, timeoutMs);
+  if (parts.length === 0 || !(timeoutMs > 0)) return FAILED_UNREACHABLE;
+  return requestAnswer(current.key, body, timeoutMs);
+}

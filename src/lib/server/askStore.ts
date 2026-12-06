@@ -4,6 +4,7 @@ import { courseKey } from "@/lib/admin/notes";
 import { NOT_COVERED_SENTINEL, answerFromParts, type AnswerPart } from "@/lib/server/answer";
 import { readNoteMatches, readNoteSummaries } from "@/lib/server/database";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, embedQuestion } from "@/lib/server/embedding";
+import { readyPostSearch } from "@/lib/server/postSearchStore";
 
 // One question, answered from the owner's searchable notes. Nothing is stored. The question goes to the search
 // service, then the matching pieces go to the answer service with the question; a failure anywhere is "unavailable",
@@ -23,19 +24,27 @@ const MAX_CHARACTERS = 16000;
 
 const UNAVAILABLE: AskOutcome = { kind: "unavailable" };
 
-type Taken = { id: string; title: string; course: string; headingPath: string; content: string };
+type Taken = {
+  key: string;
+  id: string;
+  title: string;
+  course: string;
+  headingPath: string;
+  content: string;
+  status?: "Published" | "Draft";
+};
 
 function takePieces(matches: Taken[]): Taken[] {
   const taken: Taken[] = [];
-  const notes = new Set<string>();
+  const kept = new Set<string>();
   let total = 0;
   for (const match of matches) {
     if (taken.length >= MAX_PIECES) break;
-    if (!notes.has(match.id) && notes.size >= MAX_NOTES) continue;
+    if (!kept.has(match.key) && kept.size >= MAX_NOTES) continue;
     const size = match.headingPath.length + match.content.length;
     if (taken.length > 0 && total + size > MAX_CHARACTERS) continue;
     taken.push(match);
-    notes.add(match.id);
+    kept.add(match.key);
     total += size;
   }
   return taken;
@@ -45,9 +54,10 @@ function sourcesOf(taken: Taken[]): AskSource[] {
   const seen = new Set<string>();
   const sources: AskSource[] = [];
   for (const piece of taken) {
-    if (seen.has(piece.id)) continue;
-    seen.add(piece.id);
-    sources.push({ id: piece.id, title: piece.title, course: piece.course });
+    if (seen.has(piece.key)) continue;
+    seen.add(piece.key);
+    if (piece.status !== undefined) sources.push({ id: piece.id, title: piece.title, status: piece.status });
+    else sources.push({ id: piece.id, title: piece.title, course: piece.course });
   }
   return sources;
 }
@@ -70,6 +80,8 @@ export function createAskService(): AskService {
           const summaries = await readNoteSummaries();
           noteIds = summaries.filter((note) => courseKey(note.course) === wanted).map((note) => note.id);
           if (noteIds.length === 0) return { kind: "course-empty" };
+        } else if (!(await readyPostSearch(deadline))) {
+          return UNAVAILABLE;
         }
         const embedded = await embedQuestion(question);
         if (!embedded.ok || embedded.vectors.length !== 1) return UNAVAILABLE;
@@ -81,9 +93,20 @@ export function createAskService(): AskService {
           threshold: THRESHOLD,
           limit: MATCH_LIMIT,
           noteIds,
+          includePosts: course === null,
         });
         if (matches.length === 0) return { kind: "not-covered" };
-        const taken = takePieces(matches);
+        const taken = takePieces(
+          matches.map((match) => ({
+            key: (match.post === undefined ? "n:" : "p:") + match.id,
+            id: match.id,
+            title: match.title,
+            course: match.course,
+            headingPath: match.headingPath,
+            content: match.content,
+            status: match.post?.status,
+          })),
+        );
         const left = deadline - Date.now();
         if (left < MIN_ANSWER_MS) return UNAVAILABLE;
         const parts: AnswerPart[] = taken.map((piece) => ({ headingPath: piece.headingPath, content: piece.content }));

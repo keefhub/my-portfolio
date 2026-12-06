@@ -36,6 +36,11 @@ import {
   NOTE_PARTS_INSERT_SQL,
   NOTE_SEARCH_SCHEMA_STATEMENTS,
   NOTE_SEARCH_STATES_SQL,
+  POST_PARTS_DELETE_SQL,
+  POST_PARTS_INSERT_SQL,
+  POST_PARTS_ORPHANS_SQL,
+  POST_SEARCH_SCHEMA_STATEMENTS,
+  POST_SEARCH_STATES_SQL,
 } from "@/lib/server/noteSearchSql";
 import { noteHashOf } from "@/lib/server/noteParts";
 import {
@@ -195,6 +200,9 @@ async function ensureNoteSearchSchema(setting: string, sql: Client): Promise<voi
   if (searchSchemaReady === null || searchSchemaSetting !== setting) {
     const attempt = (async () => {
       for (const statement of NOTE_SEARCH_SCHEMA_STATEMENTS) {
+        await runSchemaStatement(sql, statement);
+      }
+      for (const statement of POST_SEARCH_SCHEMA_STATEMENTS) {
         await runSchemaStatement(sql, statement);
       }
     })();
@@ -914,6 +922,7 @@ export type NoteMatch = {
   ordinal: number;
   headingPath: string;
   content: string;
+  post?: { status: "Published" | "Draft" };
 };
 
 const MATCH_STOP_WORDS = new Set(
@@ -954,6 +963,7 @@ export async function readNoteMatches(input: {
   threshold: number;
   limit: number;
   noteIds?: string[] | null;
+  includePosts?: boolean;
 }): Promise<NoteMatch[]> {
   const wanted = input.noteIds === undefined || input.noteIds === null ? null : new Set(input.noteIds);
   return runSearch("read", async (setting, path) => {
@@ -964,7 +974,7 @@ export async function readNoteMatches(input: {
         if (note !== null) notes.set(note.id, note);
       }
       const questionWords = matchWords(input.question);
-      const found: { match: NoteMatch; words: number; similarity: number }[] = [];
+      const found: { match: NoteMatch; words: number; similarity: number; isPost: boolean }[] = [];
       for (const element of await readStandInList(path, NOTE_PARTS_KEY)) {
         if (typeof element !== "object" || element === null || Array.isArray(element)) continue;
         const part = element as Record<string, unknown>;
@@ -998,12 +1008,66 @@ export async function readNoteMatches(input: {
           },
           words,
           similarity,
+          isPost: false,
         });
+      }
+      if (input.includePosts === true) {
+        const posts = new Map<string, { status: "Published" | "Draft"; title: string; body: string }>();
+        for (const element of await readStandInList(path, POSTS_KEY)) {
+          const post = asStandInPost(element);
+          if (post === null) continue;
+          const data =
+            typeof post.data === "object" && post.data !== null && !Array.isArray(post.data)
+              ? (post.data as Record<string, unknown>)
+              : {};
+          posts.set(post.slug, {
+            status: post.status === "published" ? "Published" : "Draft",
+            title: typeof data.title === "string" ? data.title : "",
+            body: typeof data.body === "string" ? data.body : "",
+          });
+        }
+        for (const element of await readStandInList(path, POST_PARTS_KEY)) {
+          if (typeof element !== "object" || element === null || Array.isArray(element)) continue;
+          const part = element as Record<string, unknown>;
+          if (typeof part.postSlug !== "string") continue;
+          const post = posts.get(part.postSlug);
+          if (post === undefined) continue;
+          if (
+            part.model !== input.model ||
+            part.dimensions !== input.dimensions ||
+            part.postHash !== noteHashOf(post.title, post.body) ||
+            typeof part.ordinal !== "number" ||
+            typeof part.headingPath !== "string" ||
+            typeof part.content !== "string"
+          ) {
+            continue;
+          }
+          const held = matchWords(part.headingPath + " " + part.content);
+          let words = 0;
+          for (const word of questionWords) if (held.has(word)) words += 1;
+          const similarity = cosineOf(part.embedding, input.vector);
+          if (words === 0 && similarity < input.threshold) continue;
+          found.push({
+            match: {
+              id: part.postSlug,
+              title: post.title,
+              course: "",
+              ordinal: part.ordinal,
+              headingPath: part.headingPath,
+              content: part.content,
+              post: { status: post.status },
+            },
+            words,
+            similarity,
+            isPost: true,
+          });
+        }
       }
       found.sort(
         (a, b) =>
           b.words - a.words ||
           b.similarity - a.similarity ||
+          Number(a.isPost) - Number(b.isPost) ||
           (a.match.id < b.match.id ? -1 : a.match.id > b.match.id ? 1 : 0) ||
           a.match.ordinal - b.match.ordinal,
       );
@@ -1017,17 +1081,20 @@ export async function readNoteMatches(input: {
       input.threshold,
       input.limit,
       input.noteIds === undefined || input.noteIds === null ? null : JSON.stringify(input.noteIds),
+      input.includePosts === true,
     ]);
     return rows.map((row) => {
       const item = row as unknown as {
+        kind: string;
         id: string;
         title: string;
         course: string;
+        status: string;
         ordinal: number | string;
         heading_path: string;
         content: string;
       };
-      return {
+      const match: NoteMatch = {
         id: item.id,
         title: item.title,
         course: item.course,
@@ -1035,6 +1102,11 @@ export async function readNoteMatches(input: {
         headingPath: item.heading_path,
         content: item.content,
       };
+      if (item.kind === "p") {
+        match.course = "";
+        match.post = { status: item.status === "published" ? "Published" : "Draft" };
+      }
+      return match;
     });
   });
 }
@@ -1097,6 +1169,130 @@ export async function writeNoteParts(input: {
         ),
       ]);
       return "written" as const;
+    });
+  });
+}
+
+const POST_PARTS_KEY = "post_search_parts";
+
+function postTextOf(data: unknown): { title: string; body: string } {
+  const record = typeof data === "object" && data !== null && !Array.isArray(data) ? (data as Record<string, unknown>) : {};
+  return {
+    title: typeof record.title === "string" ? record.title : "",
+    body: typeof record.body === "string" ? record.body : "",
+  };
+}
+
+// One element per post, ascending slug; a post is searchable when stored pieces exist for its current title and text.
+export async function readPostSearchStates(
+  model: string,
+  dimensions: number,
+): Promise<{ slug: string; searchable: boolean }[]> {
+  return runSearch("read", async (setting, path) => {
+    if (path !== null) {
+      const posts: { slug: string; hash: string }[] = [];
+      for (const element of await readStandInList(path, POSTS_KEY)) {
+        const post = asStandInPost(element);
+        if (post === null) continue;
+        const text = postTextOf(post.data);
+        posts.push({ slug: post.slug, hash: noteHashOf(text.title, text.body) });
+      }
+      const parts = await readStandInList(path, POST_PARTS_KEY);
+      return posts
+        .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0))
+        .map(({ slug, hash }) => ({
+          slug,
+          searchable: parts.some((element) => {
+            if (typeof element !== "object" || element === null || Array.isArray(element)) return false;
+            const part = element as Record<string, unknown>;
+            return part.postSlug === slug && part.model === model && part.dimensions === dimensions && part.postHash === hash;
+          }),
+        }));
+    }
+    const rows = await clientFor(setting).unsafe(POST_SEARCH_STATES_SQL, [model, dimensions]);
+    return rows.map((row) => {
+      const item = row as unknown as { slug: string; searchable: unknown };
+      return { slug: item.slug, searchable: item.searchable === true };
+    });
+  });
+}
+
+function asStandInPartSlug(value: unknown): string | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const slug = (value as Record<string, unknown>).postSlug;
+  return typeof slug === "string" ? slug : null;
+}
+
+// Removes the stored pieces of posts that no longer exist.
+export async function deleteOrphanPostParts(): Promise<void> {
+  await runSearch("write", async (setting, path) => {
+    if (path !== null) {
+      await serialisePostWrite(async () => {
+        const slugs = new Set<string>();
+        for (const element of await readStandInList(path, POSTS_KEY)) {
+          const post = asStandInPost(element);
+          if (post !== null) slugs.add(post.slug);
+        }
+        const stored = await readStandInList(path, POST_PARTS_KEY);
+        const kept = stored.filter((element) => {
+          const slug = asStandInPartSlug(element);
+          return slug !== null && slugs.has(slug);
+        });
+        if (kept.length !== stored.length) await writeStandInList(path, POST_PARTS_KEY, kept);
+      });
+      return;
+    }
+    await clientFor(setting).unsafe(POST_PARTS_ORPHANS_SQL);
+  });
+}
+
+// Replaces a post's pieces. No lock and no guard on the post: pieces of text that no longer matches are hidden by the fingerprint.
+export async function writePostParts(input: {
+  slug: string;
+  hash: string;
+  model: string;
+  dimensions: number;
+  parts: NotePartInput[];
+}): Promise<void> {
+  await runSearch("write", async (setting, path) => {
+    if (path !== null) {
+      await serialisePostWrite(async () => {
+        const stored = await readStandInList(path, POST_PARTS_KEY);
+        const createdAt = new Date().toISOString();
+        const next = [
+          ...stored.filter((element) => asStandInPartSlug(element) !== input.slug),
+          ...input.parts.map((part) => ({
+            postSlug: input.slug,
+            ordinal: part.ordinal,
+            headingPath: part.headingPath,
+            content: part.content,
+            postHash: input.hash,
+            model: input.model,
+            dimensions: input.dimensions,
+            embedding: part.embedding,
+            createdAt,
+          })),
+        ];
+        await writeStandInList(path, POST_PARTS_KEY, next);
+      });
+      return;
+    }
+    await clientFor(setting).begin(async (tx) => {
+      await tx.unsafe(POST_PARTS_DELETE_SQL, [input.slug]);
+      await tx.unsafe(POST_PARTS_INSERT_SQL, [
+        input.slug,
+        input.hash,
+        input.model,
+        input.dimensions,
+        JSON.stringify(
+          input.parts.map((part) => ({
+            ordinal: part.ordinal,
+            headingPath: part.headingPath,
+            content: part.content,
+            embedding: part.embedding,
+          })),
+        ),
+      ]);
     });
   });
 }

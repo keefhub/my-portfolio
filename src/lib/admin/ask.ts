@@ -13,7 +13,15 @@ export const ASK_MESSAGES = {
   allCourses: "All courses",
 } as const;
 
-export type AskSource = { id: string; title: string; course: string };
+export type AskNoteSource = { id: string; title: string; course: string };
+// `course` never exists on a post source; the optional `never` only lets code that reads `source.course` still compile.
+export type AskPostSource = { id: string; title: string; status: "Published" | "Draft"; course?: never };
+export type AskSource = AskNoteSource | AskPostSource;
+
+export function isPostSource(source: AskSource): source is AskPostSource {
+  return "status" in source;
+}
+
 export type AskAnswer =
   | { kind: "answered"; answer: string; sources: AskSource[] }
   | { kind: "not-covered" }

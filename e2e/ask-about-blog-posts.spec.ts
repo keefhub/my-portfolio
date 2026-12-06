@@ -1211,9 +1211,8 @@ test("E2E-25: the browser files for post sources hold the new names and none of 
   has("AskPanel.tsx", panel, [
     "onOpenPost",
     "Post: ",
-    "<fieldset",
-    "<legend",
-    'type="checkbox"',
+    'role="listbox"',
+    'role="option"',
     "createHttpNotesStore",
     "groupNotes",
     "askedAboutLine",

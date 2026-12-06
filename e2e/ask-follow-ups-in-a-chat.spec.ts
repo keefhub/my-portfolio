@@ -4,6 +4,7 @@ import { askPanelFiles, askPanelSource } from "./support/askPanelSource";
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { courseTrigger, openCourses, closeCourses, pickCourses, pickedNames } from "./support/coursePicker";
 
 test.describe.configure({ mode: "default" });
 
@@ -519,8 +520,6 @@ const writingRegion = (page: Page): Locator => askScreen(page).getByRole("region
 const sourcesListIn = (scope: Locator): Locator => scope.getByRole("list", { name: "Sources", exact: true });
 const sourcesHeadingIn = (scope: Locator): Locator => scope.getByRole("heading", { name: "Sources", exact: true });
 const screenAlert = (page: Page): Locator => askScreen(page).getByRole("alert");
-const courseBox = (page: Page, name: string): Locator =>
-  askScreen(page).getByRole("group", { name: "Courses", exact: true }).getByRole("checkbox", { name, exact: true });
 const usageFigure = (page: Page, text: string): Locator =>
   page.getByRole("region", { name: "Usage", exact: true }).getByText(text, { exact: true });
 
@@ -773,9 +772,10 @@ test("E2E-11: New chat empties the chat without sending anything, keeps the type
   expect(searches[0].input).toEqual([PREFIXED(QF)]);
   expect(answerLines()).toEqual([]);
 
-  await courseBox(page, "Physics 101").check();
+  await pickCourses(askScreen(page), "Physics 101");
   await newChatButton(page).click();
-  await expect(courseBox(page, "Physics 101")).toBeChecked();
+  await expect(courseTrigger(askScreen(page))).toHaveAccessibleName("Courses: Courses (1)");
+  expect(await pickedNames(askScreen(page))).toEqual(["Physics 101"]);
   await context.close();
 });
 
@@ -869,7 +869,7 @@ test("E2E-14: each turn keeps its own course line and sources while the course c
   await openAsk(page);
   const asks = recordAsks(page);
 
-  await courseBox(page, "Physics 101").check();
+  await pickCourses(askScreen(page), "Physics 101");
   await askAndWait(page, QE, 1);
   await askAndWait(page, QX, 2);
   const item1 = chatItems(page).nth(0);
@@ -887,7 +887,9 @@ test("E2E-14: each turn keeps its own course line and sources while the course c
     JSON.stringify({ question: QX, courses: ["Physics 101"], chatId: ((await ownerSend(request, "GET", "/api/admin/study-notes/chats/")).json as { chats: { id: string }[] }).chats[0].id, stream: true }),
   );
 
+  await openCourses(askScreen(page));
   await button(askScreen(page), "Clear").click();
+  await closeCourses(askScreen(page));
   await askAndWait(page, QX, 3);
   const item3 = chatItems(page).nth(2);
   await expect(item3).toContainText("Asked about: All courses");
@@ -992,7 +994,7 @@ test("E2E-16: while an answer is on its way the controls are locked and a double
   await expect(questionBox(page)).toBeDisabled();
   await expect(askButton(page)).toBeDisabled();
   await expect(newChatButton(page)).toBeDisabled();
-  await expect(courseBox(page, "Physics 101")).toBeDisabled();
+  await expect(courseTrigger(askScreen(page))).toBeDisabled();
 
   await expect(answerRegion(chatList(page))).toBeVisible({ timeout: 15_000 });
   await expect(writingRegion(page)).toHaveCount(0);
@@ -1119,7 +1121,7 @@ test("E2E-20: a follow-up limited to a course that lost its notes shows the cour
   const { context, page } = await ownerPage(browser);
   await openAsk(page);
   await askAndWait(page, QE, 1);
-  await courseBox(page, "Physics 101").check();
+  await pickCourses(askScreen(page), "Physics 101");
   const deleted = await ownerSend(request, "DELETE", API + "?id=" + id);
   expect(deleted.status, "note delete").toBe(200);
   forget();
@@ -1207,9 +1209,12 @@ test("E2E-22: the browser store and the chat screen keep their boundaries (strea
     "aria-busy",
     "scrollIntoView",
     "ASK_MESSAGES.unfinished",
-    "<fieldset",
-    "<legend",
-    'type="checkbox"',
+    'role="listbox"',
+    'role="option"',
+    "aria-multiselectable",
+    "Filter courses",
+    "Picked courses",
+    "Clear",
     "createHttpNotesStore",
     "groupNotes",
     "askedAboutLine",
@@ -1222,6 +1227,9 @@ test("E2E-22: the browser store and the chat screen keep their boundaries (strea
   }
   for (const banned of [
     "fetch(",
+    "<fieldset",
+    "<legend",
+    'type="checkbox"',
     "<select",
     "maxLength",
     "localStorage",

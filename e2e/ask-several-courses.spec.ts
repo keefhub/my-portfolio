@@ -1,6 +1,19 @@
 import fs from "node:fs";
 import path from "node:path";
 import { askPanelFiles, askPanelSource } from "./support/askPanelSource";
+import {
+  closeCourses,
+  courseFilter,
+  courseGroup,
+  courseOption,
+  courseOptions,
+  courseTrigger,
+  openCourses,
+  pickCourses,
+  pickedList,
+  pickedNames,
+  unpickCourse,
+} from "./support/coursePicker";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page, type Route } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
@@ -222,14 +235,24 @@ test("E2E-02: picked courses that do not cover the question give not-covered wit
   await seedPost(request);
   forget();
 
+  // The search finds no match in the picked courses, so their own searchable notes (and only those) go to the answer
+  // service, which says the question is not covered.
+  mark(ANSWER_DIR, "reply-text", "NOT_COVERED");
   const reply = await ask(request, { question: Q_ENT, courses: ["Physics 101", "Chemistry 201"] });
+  unmark(ANSWER_DIR, "reply-text");
   expect(reply.status).toBe(200);
   expect(reply.json).toEqual({ status: "not-covered" });
   expect(reply.json as object).not.toHaveProperty("sources");
   expect(reply.text).not.toContain("Entropy named");
   expect(reply.text).not.toContain("Entropy in engines");
   expect(embedLines()).toHaveLength(1);
-  expect(answerLines()).toHaveLength(0);
+  expect(answerLines()).toHaveLength(1);
+  const sent = lastContent();
+  expect(sent).toContain("Velocity is displacement divided by time");
+  expect(sent).toContain("A titration finds the concentration of an acid");
+  expect(sent).not.toContain("Entropy was named by Clausius");
+  expect(sent).not.toContain("Entropy limits how well an engine");
+  forget();
 
   const control = await ask(request, { question: Q_ENT });
   expect(control.status).toBe(200);
@@ -413,7 +436,6 @@ test("E2E-08: a multi-course question is counted once when answered, and not whe
 const PANEL = "/bright-warm-greenhouse/";
 const NOT_COVERED = "Your notes do not cover this question.";
 const UNAVAILABLE = "Answers are not available right now. Your notes are saved.";
-const HINT = "No course picked: every note and post is searched.";
 const LONG = "Introduction to Computational Neuroscience and Cognitive Modelling";
 
 const button = (scope: Page | Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
@@ -427,11 +449,9 @@ const answerRegion = (page: Page): Locator => askScreen(page).getByRole("region"
 const sourcesHeading = (page: Page): Locator => askScreen(page).getByRole("heading", { level: 4, name: "Sources", exact: true }).last();
 const sourcesList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Sources", exact: true }).last();
 const screenAlert = (page: Page): Locator => askScreen(page).getByRole("alert");
-const courseGroup = (page: Page): Locator => askScreen(page).getByRole("group", { name: "Courses", exact: true });
-const courseBox = (page: Page, name: string): Locator => courseGroup(page).getByRole("checkbox", { name, exact: true });
-const pickedList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Picked courses", exact: true });
-const filterBox = (page: Page): Locator => askScreen(page).getByRole("textbox", { name: "Filter courses", exact: true });
-const hint = (page: Page): Locator => askScreen(page).getByText(HINT, { exact: true });
+// The newest turn of the chat: its question, the "Asked about" line and (inside the Answer region) the answer.
+const lastTurn = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Chat", exact: true }).locator("> li").last();
+const triggerName = (count: number): string => "Courses: " + (count === 0 ? "All courses" : "Courses (" + count + ")");
 
 const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
 
@@ -482,11 +502,6 @@ async function typeAndAsk(page: Page, question: string): Promise<void> {
   await askButton(page).click();
 }
 
-async function check(page: Page, name: string): Promise<void> {
-  await expect(courseBox(page, name)).toBeVisible();
-  await courseBox(page, name).check();
-}
-
 async function setTheme(page: Page, theme: "light" | "dark"): Promise<void> {
   const html = page.locator("html");
   if ((await html.getAttribute("data-theme")) !== theme) {
@@ -515,11 +530,10 @@ test("E2E-09: two picked courses are asked about in the order picked, from those
   await openAsk(page);
   const asks = recordAsks(page);
 
-  await check(page, "Physics 101");
-  await check(page, "Chemistry 201");
+  await pickCourses(page, "Physics 101", "Chemistry 201");
   await typeAndAsk(page, Q_ENT);
   await expect(answerRegion(page)).toBeVisible({ timeout: 5000 });
-  await expect(answerRegion(page)).toContainText("Asked about: Physics 101, Chemistry 201");
+  await expect(lastTurn(page)).toContainText("Asked about: Physics 101, Chemistry 201");
   const items = sourcesList(page).getByRole("listitem");
   await expect(items).toHaveCount(2);
   await expect(button(sourcesList(page), "Entropy basics")).toBeVisible();
@@ -528,14 +542,14 @@ test("E2E-09: two picked courses are asked about in the order picked, from those
   expect(asks()).toHaveLength(1);
   expect(asks()[0].body).toBe('{"question":"What is entropy?","courses":["Physics 101","Chemistry 201"],"stream":true}');
 
-  await courseBox(page, "Physics 101").uncheck();
-  await courseBox(page, "Chemistry 201").uncheck();
-  await check(page, "Chemistry 201");
-  await check(page, "Physics 101");
+  await unpickCourse(askScreen(page), "Physics 101");
+  await unpickCourse(askScreen(page), "Chemistry 201");
+  await expect(pickedList(askScreen(page))).toHaveCount(0);
+  await pickCourses(page, "Chemistry 201", "Physics 101");
   await button(askScreen(page), "New chat").click();
   await questionBox(page).fill(Q_ENT);
   await askButton(page).click();
-  await expect(answerRegion(page)).toContainText("Asked about: Chemistry 201, Physics 101");
+  await expect(lastTurn(page)).toContainText("Asked about: Chemistry 201, Physics 101");
   await expect.poll(() => asks().length).toBe(2);
   expect(asks()[1].body).toMatch(/"courses":\["Chemistry 201","Physics 101"\],"stream":true\}$/);
   await context.close();
@@ -550,37 +564,38 @@ test("E2E-10: the filter narrows the options by trimmed, case-insensitive text a
   const { context, page } = await ownerPage(browser);
   await openAsk(page);
 
-  const boxes = courseGroup(page).getByRole("checkbox");
+  await openCourses(page);
+  const boxes = courseOptions(page).getByRole("option");
   await expect(boxes).toHaveCount(3);
   const names = ["Chemistry", "Physical Education", "Physics"];
-  for (let i = 0; i < names.length; i++) await expect(boxes.nth(i), "checkbox " + i).toHaveAccessibleName(names[i]);
-  await expect(courseBox(page, "Physics")).toHaveCount(1);
+  for (let i = 0; i < names.length; i++) await expect(boxes.nth(i), "option " + i).toHaveAccessibleName(names[i]);
+  await expect(courseOption(page, "Physics")).toHaveCount(1);
 
   for (const typed of ["phys", " PHYS "]) {
-    await filterBox(page).fill(typed);
+    await courseFilter(page).fill(typed);
     await expect(boxes).toHaveCount(2);
     await expect(boxes.nth(0)).toHaveAccessibleName("Physical Education");
     await expect(boxes.nth(1)).toHaveAccessibleName("Physics");
-    await expect(courseBox(page, "Chemistry")).toHaveCount(0);
+    await expect(courseOption(page, "Chemistry")).toHaveCount(0);
   }
 
-  await courseBox(page, "Physics").check();
-  await expect(courseBox(page, "Physics")).toBeChecked();
-  await expect(courseBox(page, "Physical Education")).not.toBeChecked();
+  await courseOption(page, "Physics").click();
+  await expect(courseOption(page, "Physics")).toHaveAttribute("aria-selected", "true");
+  await expect(courseOption(page, "Physical Education")).toHaveAttribute("aria-selected", "false");
   const rows = pickedList(page).getByRole("listitem");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Physics");
   await expect(button(pickedList(page), "Remove Physics")).toBeVisible();
 
-  await filterBox(page).fill("zzz");
+  await courseFilter(page).fill("zzz");
   await expect(askScreen(page).getByText("No course matches", { exact: true })).toBeVisible();
   await expect(boxes).toHaveCount(0);
   await expect(pickedList(page).getByRole("listitem")).toHaveCount(1);
   await expect(button(pickedList(page), "Remove Physics")).toBeVisible();
 
-  await filterBox(page).fill("");
+  await courseFilter(page).fill("");
   await expect(boxes).toHaveCount(3);
-  await expect(courseBox(page, "Physics")).toBeChecked();
+  await expect(courseOption(page, "Physics")).toHaveAttribute("aria-selected", "true");
   await context.close();
 });
 
@@ -594,39 +609,47 @@ test("E2E-11: courses are picked, unpicked, removed and cleared, and a cleared p
   await openAsk(page);
   const asks = recordAsks(page);
 
-  await check(page, "Physics 101");
-  await check(page, "Chemistry 201");
-  await courseBox(page, "Physics 101").uncheck();
-  await expect(courseBox(page, "Physics 101")).not.toBeChecked();
+  await openCourses(page);
+  await courseOption(page, "Physics 101").click();
+  await courseOption(page, "Chemistry 201").click();
+  await courseOption(page, "Physics 101").click();
+  await expect(courseOption(page, "Physics 101")).toHaveAttribute("aria-selected", "false");
   await expect(pickedList(page).getByRole("listitem")).toHaveCount(1);
   await expect(pickedList(page)).toContainText("Chemistry 201");
   await expect(pickedList(page)).not.toContainText("Physics 101");
+  await closeCourses(page);
 
   await button(askScreen(page), "Remove Chemistry 201").click();
   await expect(pickedList(page)).toHaveCount(0);
-  await expect(courseBox(page, "Physics 101")).not.toBeChecked();
-  await expect(courseBox(page, "Chemistry 201")).not.toBeChecked();
-  await expect(hint(page)).toBeVisible();
+  await expect(courseTrigger(page)).toHaveAccessibleName(triggerName(0));
+  await openCourses(page);
+  await expect(courseOption(page, "Physics 101")).toHaveAttribute("aria-selected", "false");
+  await expect(courseOption(page, "Chemistry 201")).toHaveAttribute("aria-selected", "false");
+  await closeCourses(page);
 
-  await check(page, "Physics 101");
-  await check(page, "Chemistry 201");
+  await pickCourses(page, "Physics 101", "Chemistry 201");
+  await expect(courseTrigger(page)).toHaveAccessibleName(triggerName(2));
+  await openCourses(page);
   await button(askScreen(page), "Clear").click();
   await expect(pickedList(page)).toHaveCount(0);
-  await expect(courseBox(page, "Physics 101")).not.toBeChecked();
-  await expect(courseBox(page, "Chemistry 201")).not.toBeChecked();
-  await expect(hint(page)).toBeVisible();
+  await expect(courseOption(page, "Physics 101")).toHaveAttribute("aria-selected", "false");
+  await expect(courseOption(page, "Chemistry 201")).toHaveAttribute("aria-selected", "false");
+  await closeCourses(page);
+  await expect(courseTrigger(page)).toHaveAccessibleName(triggerName(0));
 
-  await check(page, "Physics 101");
+  await pickCourses(page, "Physics 101");
   await typeAndAsk(page, Q_ENT);
-  await expect(answerRegion(page)).toContainText("Asked about: Physics 101");
+  await expect(lastTurn(page)).toContainText("Asked about: Physics 101");
   await expect(sourcesList(page).getByRole("listitem")).toHaveCount(1);
   await expect(button(sourcesList(page), "Entropy basics")).toBeVisible();
 
+  await openCourses(page);
   await button(askScreen(page), "Clear").click();
+  await closeCourses(page);
   await button(askScreen(page), "New chat").click();
   await questionBox(page).fill(QENG);
   await askButton(page).click();
-  await expect(answerRegion(page)).toContainText("Asked about: All courses");
+  await expect(lastTurn(page)).toContainText("Asked about: All courses");
   const postItem = sourcesList(page).getByRole("listitem").filter({ has: page.getByRole("button", { name: POST_TITLE, exact: true }) });
   await expect(postItem).toHaveCount(1);
   await expect(postItem).toContainText("Post: Published");
@@ -646,14 +669,14 @@ test("E2E-12: picked courses that lost their notes are course-empty before any c
   forget();
   const usage = async (): Promise<unknown> => (await ownerSend(request, "GET", USAGE_API)).json;
 
-  await check(page, "Astronomy");
+  await pickCourses(page, "Astronomy");
   await typeAndAsk(page, Q_ENT);
   await expect(askScreen(page).getByText("Astronomy has no notes now. Choose another course.", { exact: true })).toBeVisible({ timeout: 5000 });
   await expect(answerRegion(page)).toHaveCount(0);
   await expect(sourcesHeading(page)).toHaveCount(0);
   await expect(screenAlert(page)).toHaveCount(0);
 
-  await check(page, "Geology");
+  await pickCourses(page, "Geology");
   await askButton(page).click();
   await expect(askScreen(page).getByText("Astronomy, Geology have no notes now. Choose other courses.", { exact: true })).toBeVisible({ timeout: 5000 });
   await expect(answerRegion(page)).toHaveCount(0);
@@ -663,10 +686,10 @@ test("E2E-12: picked courses that lost their notes are course-empty before any c
   expect(answerLines()).toHaveLength(0);
   expect(await usage()).toEqual(ZERO_USAGE);
 
-  await check(page, "Physics 101");
+  await pickCourses(page, "Physics 101");
   await askButton(page).click();
   await expect(answerRegion(page)).toBeVisible({ timeout: 5000 });
-  await expect(answerRegion(page)).toContainText("Asked about: Astronomy, Geology, Physics 101");
+  await expect(lastTurn(page)).toContainText("Asked about: Astronomy, Geology, Physics 101");
   await expect(answerRegion(page)).toContainText("Entropy measures how spread out energy is");
   const items = sourcesList(page).getByRole("listitem");
   await expect(items).toHaveCount(1);
@@ -684,15 +707,13 @@ test("E2E-13: a failed multi-course question shows only the plain alert and keep
   await openAsk(page);
   const usage = async (): Promise<unknown> => (await ownerSend(request, "GET", USAGE_API)).json;
 
-  await check(page, "Physics 101");
-  await check(page, "Chemistry 201");
+  await pickCourses(page, "Physics 101", "Chemistry 201");
   await questionBox(page).fill(Q_ENT);
   const expectKept = async (): Promise<void> => {
     await expect(screenAlert(page)).toHaveText(UNAVAILABLE, { timeout: 5000 });
     await expect(questionBox(page)).toHaveValue(Q_ENT);
-    await expect(courseBox(page, "Physics 101")).toBeChecked();
-    await expect(courseBox(page, "Chemistry 201")).toBeChecked();
-    await expect(pickedList(page).getByRole("listitem")).toHaveCount(2);
+    await expect(courseTrigger(page)).toHaveAccessibleName(triggerName(2));
+    expect(await pickedNames(page)).toEqual(["Physics 101", "Chemistry 201"]);
     await expect(answerRegion(page)).toHaveCount(0);
     expect(await usage()).toEqual(ZERO_USAGE);
   };
@@ -714,7 +735,7 @@ test("E2E-13: a failed multi-course question shows only the plain alert and keep
   }
 
   await askButton(page).click();
-  await expect(answerRegion(page)).toContainText("Asked about: Physics 101, Chemistry 201");
+  await expect(lastTurn(page)).toContainText("Asked about: Physics 101, Chemistry 201");
   await expect.poll(usage).toEqual({ ...ZERO_USAGE, questions: { today: 1, month: 1 } });
   await context.close();
 });
@@ -727,8 +748,7 @@ test("E2E-14: the Study area keeps its single Course choice and the Ask pick is 
   const { context, page } = await ownerPage(browser);
   await openAsk(page);
 
-  await check(page, "Physics 101");
-  await check(page, "Chemistry 201");
+  await pickCourses(page, "Physics 101", "Chemistry 201");
   await button(areasGroup(page), "Study").click();
   const study = page.locator('section[aria-label="Study from your notes"]');
   await expect(study).toBeVisible();
@@ -742,7 +762,7 @@ test("E2E-14: the Study area keeps its single Course choice and the Ask pick is 
 
   await button(areasGroup(page), "Ask").click();
   await expect(askScreen(page)).toBeVisible();
-  await expect(courseGroup(page).getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await expect(courseTrigger(page)).toHaveAccessibleName(triggerName(0));
   await expect(pickedList(page)).toHaveCount(0);
   await context.close();
 });
@@ -756,15 +776,17 @@ test("E2E-15: a long course name wraps inside a 375 px screen in the picker and 
     await openAsk(page, 375);
     await setTheme(page, theme);
 
-    await check(page, LONG);
-    await expect(courseBox(page, LONG)).toBeVisible();
+    await openCourses(page);
+    await courseOption(page, LONG).click();
+    await expect(courseOption(page, LONG)).toHaveAttribute("aria-selected", "true");
     expect(await page.evaluate(() => document.documentElement.scrollWidth), "page width").toBeLessThanOrEqual(375);
 
-    const label = courseGroup(page).locator("label").filter({ hasText: LONG });
+    const optionRow = courseOption(page, LONG);
     const row = pickedList(page).getByRole("listitem").filter({ hasText: LONG });
     await expect(row).toHaveCount(1);
     for (const [name, locator] of [
-      ["label", label],
+      ["option", optionRow],
+      ["trigger", courseTrigger(page)],
       ["picked row", row],
     ] as [string, Locator][]) {
       const box = await locator.boundingBox();
@@ -775,10 +797,14 @@ test("E2E-15: a long course name wraps inside a 375 px screen in the picker and 
       const widths = await locator.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
       expect(widths.scroll, `${name} does not overflow`).toBeLessThanOrEqual(widths.client);
     }
+    await expect(courseOption(page, "Physics 101")).toHaveAttribute("aria-selected", "false");
+    // At 375 px the list opens under the fixed bottom bar, which covers its Done button, so the list is closed by key.
+    await page.keyboard.press("Escape");
+    await expect(courseOptions(page)).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), "page width").toBeLessThanOrEqual(375);
     await expect(row).toContainText(LONG);
     await expect(button(pickedList(page), "Remove " + LONG)).toBeVisible();
-    await expect(courseBox(page, LONG)).toBeChecked();
-    await expect(courseBox(page, "Physics 101")).not.toBeChecked();
+    await expect(courseTrigger(page)).toHaveAccessibleName(triggerName(1));
     await expect(pickedList(page)).not.toContainText("Physics 101");
     expect((await page.locator("html").getAttribute("data-theme")) ?? "light").toBe(theme);
     await context.close();
@@ -793,28 +819,28 @@ test("E2E-16: changing the pick after an answer changes nothing shown, and the p
   const { context, page } = await ownerPage(browser);
   await openAsk(page);
 
-  await check(page, "Physics 101");
+  await pickCourses(page, "Physics 101");
   await typeAndAsk(page, Q_ENT);
-  await expect(answerRegion(page)).toContainText("Asked about: Physics 101");
+  await expect(lastTurn(page)).toContainText("Asked about: Physics 101");
   const before = await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }));
 
-  await check(page, "Chemistry 201");
-  await expect(answerRegion(page)).toContainText("Asked about: Physics 101");
+  await pickCourses(page, "Chemistry 201");
+  await expect(lastTurn(page)).toContainText("Asked about: Physics 101");
   await expect(answerRegion(page)).toContainText("Entropy measures how spread out energy is");
   await expect(sourcesList(page).getByRole("listitem")).toHaveCount(1);
 
   await button(askScreen(page), "New chat").click();
   await questionBox(page).fill(Q_ENT);
   await askButton(page).click();
-  await expect(answerRegion(page)).toContainText("Asked about: Physics 101, Chemistry 201");
+  await expect(lastTurn(page)).toContainText("Asked about: Physics 101, Chemistry 201");
   await expect(sourcesList(page).getByRole("listitem")).toHaveCount(2);
 
   await button(areasGroup(page), "Notes").click();
   await button(areasGroup(page), "Ask").click();
   await expect(askScreen(page)).toBeVisible();
   const clean = async (): Promise<void> => {
-    await expect(courseBox(page, "Physics 101")).toBeVisible();
-    await expect(courseGroup(page).getByRole("checkbox", { checked: true })).toHaveCount(0);
+    await expect(courseTrigger(page)).toBeEnabled();
+    await expect(courseTrigger(page)).toHaveAccessibleName(triggerName(0));
     await expect(pickedList(page)).toHaveCount(0);
     await expect(questionBox(page)).toHaveValue("");
     await expect(answerRegion(page)).toHaveCount(0);
@@ -834,7 +860,7 @@ test("E2E-16: changing the pick after an answer changes nothing shown, and the p
   await context.close();
 });
 
-test("E2E-17: Enter in the filter does nothing, and the picker is reached and set by keyboard with named roles", async ({ browser, request }) => {
+test("E2E-17: Enter in the filter never asks, and the dropdown is opened, moved through and set by keyboard with named roles", async ({ browser, request }) => {
   freshState();
   await seedNote(request, N_CHE);
   await seedNote(request, N_PHY);
@@ -843,16 +869,33 @@ test("E2E-17: Enter in the filter does nothing, and the picker is reached and se
   const asks = recordAsks(page);
 
   await expect(courseGroup(page)).toBeVisible();
-  await filterBox(page).click();
-  await filterBox(page).fill("chem");
+  await questionBox(page).fill(Q_ENT);
+  await courseTrigger(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(courseOptions(page)).toBeVisible();
+  await expect(courseFilter(page)).toBeFocused();
+  await courseFilter(page).fill("chem");
+  await expect(courseOptions(page).getByRole("option")).toHaveCount(1);
   await page.keyboard.press("Enter");
   expect(asks()).toHaveLength(0);
-  await expect(answerRegion(page)).toHaveCount(0);
-  await page.keyboard.press("Tab");
-  await expect(courseBox(page, "Chemistry 201")).toBeFocused();
-  await page.keyboard.press("Space");
-  await expect(courseBox(page, "Chemistry 201")).toBeChecked();
+  await expect(lastTurn(page)).toHaveCount(0);
+  await expect(courseOption(page, "Chemistry 201")).toHaveAttribute("aria-selected", "true");
   await expect(pickedList(page)).toContainText("Chemistry 201");
+
+  await courseFilter(page).fill("");
+  await expect(courseOptions(page).getByRole("option")).toHaveCount(2);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  expect(asks()).toHaveLength(0);
+  await expect(courseOption(page, "Physics 101")).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(courseOption(page, "Physics 101")).toHaveAttribute("aria-selected", "false");
+
+  await page.keyboard.press("Escape");
+  await expect(courseOptions(page)).toHaveCount(0);
+  await expect(courseTrigger(page)).toBeFocused();
+  expect(await pickedNames(page)).toEqual(["Chemistry 201"]);
+  expect(asks()).toHaveLength(0);
   await context.close();
 });
 
@@ -888,20 +931,24 @@ test("E2E-18: when the notes list cannot be read there is a plain alert and no p
   await button(areasGroup(page), "Notes").click();
   await button(areasGroup(page), "Ask").click();
   await expect(courseGroup(page)).toBeVisible();
-  await expect(courseBox(page, "Physics 101")).toBeVisible();
+  await openCourses(page);
+  await expect(courseOption(page, "Physics 101")).toBeVisible();
+  await closeCourses(page);
   await expect(screenAlert(page)).toHaveCount(0);
   await context.close();
 });
 
-test("E2E-19: with no notes there is no filter and no option, the hint shows, and asking still works", async ({ browser }) => {
+test("E2E-19: with no notes the course button is disabled with no filter and no option, and asking still works", async ({ browser }) => {
   freshState();
   const { context, page } = await ownerPage(browser);
   await openAsk(page);
 
   await questionBox(page).fill(Q_ENT);
-  await expect(hint(page)).toBeVisible();
-  await expect(filterBox(page)).toHaveCount(0);
-  await expect(courseGroup(page).getByRole("checkbox")).toHaveCount(0);
+  await expect(courseTrigger(page)).toHaveAccessibleName(triggerName(0));
+  await expect(courseTrigger(page)).toBeDisabled();
+  await expect(pickedList(page)).toHaveCount(0);
+  await expect(courseFilter(page)).toHaveCount(0);
+  await expect(courseOptions(page)).toHaveCount(0);
   await expect(askButton(page)).toBeEnabled();
 
   await askButton(page).click();
@@ -953,9 +1000,9 @@ test("E2E-20: the rules, the browser store and the screen hold the several-cours
   expect(store.split("await recordUse(").length - 1, "askStore.ts has exactly one await recordUse(").toBe(1);
 
   for (const text of [
-    "<fieldset",
-    "<legend",
-    'type="checkbox"',
+    'role="listbox"',
+    'role="option"',
+    "aria-multiselectable",
     "createHttpNotesStore",
     "groupNotes",
     "askedAboutLine",
@@ -969,6 +1016,9 @@ test("E2E-20: the rules, the browser store and the screen hold the several-cours
   }
   for (const text of [
     "<select",
+    "<fieldset",
+    "<legend",
+    'type="checkbox"',
     'type="radio"',
     "localStorage",
     "sessionStorage",

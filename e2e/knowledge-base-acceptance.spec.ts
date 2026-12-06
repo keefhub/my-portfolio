@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { askPanelFiles } from "./support/askPanelSource";
+import * as cp from "./support/coursePicker";
 import {
   expect,
   request as playwrightRequest,
@@ -424,8 +425,6 @@ const sourcesHeading = (page: Page): Locator => askScreen(page).getByRole("headi
 const sourcesList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Sources", exact: true }).last();
 const newChat = (page: Page): Promise<void> => button(askScreen(page), "New chat").click();
 const askAlert = (page: Page): Locator => askScreen(page).getByRole("alert");
-const askCourseBox = (page: Page, name: string): Locator =>
-  askScreen(page).getByRole("group", { name: "Courses", exact: true }).getByRole("checkbox", { name, exact: true });
 
 const kindRadio = (page: Page, name: string): Locator =>
   studyScreen(page).getByRole("group", { name: "Kind", exact: true }).getByRole("radio", { name, exact: true });
@@ -741,11 +740,15 @@ test("E2E-ACC-05: I can ask about one course only or about everything, and a one
   await openAsk(page);
 
   await expect(askScreen(page).getByRole("list", { name: "Picked courses", exact: true })).toHaveCount(0);
-  await expect(askScreen(page).getByText("No course picked: every note and post is searched.", { exact: true })).toBeVisible();
-  await expect(askCourseBox(page, "Physics 101")).toBeVisible();
-  await askCourseBox(page, "Physics 101").check();
+  await expect(cp.courseTrigger(askScreen(page))).toHaveAccessibleName("Courses: All courses");
+  await cp.openCourses(askScreen(page));
+  await expect(cp.courseOption(askScreen(page), "Physics 101")).toBeVisible();
+  await cp.closeCourses(askScreen(page));
+  await cp.pickCourses(askScreen(page), "Physics 101");
   await typeAndAsk(page, Q_ENT);
-  await expect(answerRegion(page)).toContainText("Asked about: Physics 101", { timeout: 10_000 });
+  await expect(answerRegion(page)).toBeVisible({ timeout: 10_000 });
+  // The "Asked about" line sits with the question, outside the Answer region.
+  await expect(askScreen(page).getByRole("list", { name: "Chat", exact: true }).locator(":scope > li").last()).toContainText("Asked about: Physics 101");
   await expect(answerRegion(page)).toContainText("Entropy measures how spread out energy is");
   await expect(answerRegion(page)).not.toContainText("reaction releases heat");
   const scoped = sourcesList(page).getByRole("listitem");
@@ -754,10 +757,13 @@ test("E2E-ACC-05: I can ask about one course only or about everything, and a one
   await expect(askScreen(page)).not.toContainText(N_CHE.title);
   expect(JSON.stringify(answerLines().map((line) => line.body)), "no other course reaches the answer service").not.toMatch(/Chemistry|reaction/);
 
-  await button(askScreen(page), "Clear").click();
+  await cp.openCourses(askScreen(page));
+  await cp.courseGroup(askScreen(page)).getByRole("button", { name: "Clear", exact: true }).click();
+  await cp.closeCourses(askScreen(page));
   await newChat(page);
   await typeAndAsk(page, Q_ENT);
-  await expect(answerRegion(page)).toContainText("Asked about: All courses", { timeout: 10_000 });
+  await expect(answerRegion(page)).toBeVisible({ timeout: 10_000 });
+  await expect(askScreen(page).getByRole("list", { name: "Chat", exact: true }).locator(":scope > li").last()).toContainText("Asked about: All courses");
   await expect(sourcesList(page).getByRole("listitem")).toHaveCount(2);
   await expect(button(sourcesList(page), N_PHY.title)).toBeVisible();
   await expect(button(sourcesList(page), N_CHE.title)).toBeVisible();

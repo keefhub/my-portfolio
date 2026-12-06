@@ -3,7 +3,7 @@ import path from "node:path";
 
 // The Ask panel's source files: AskPanel.tsx plus whichever of its extracted parts exist.
 const DIR = "src/app/components/admin";
-const FILES = ["AskPanel.tsx", "CoursePicker.tsx", "ChatThread.tsx", "useAskChat.ts"];
+const FILES = ["AskPanel.tsx", "CoursePicker.tsx", "ChatThread.tsx", "useAskChat.ts", "ask.module.css"];
 
 export type AskPanelFile = { file: string; text: string };
 

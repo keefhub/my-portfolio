@@ -2,45 +2,12 @@
 
 import { ASK_MESSAGES, askedAboutLine, isPostSource } from "@/lib/admin/ask";
 import { CHAT_MESSAGES } from "@/lib/admin/chats";
-import {
-  buttonStyle,
-  mutedTextStyle,
-  plainTextStyle,
-  rowStyle,
-  softTextStyle,
-  tightListStyle,
-} from "./formParts";
+import styles from "./ask.module.css";
 import type { Outcome, Turn, Writing } from "./useAskChat";
-
-const replyTextStyle: React.CSSProperties = {
-  ...plainTextStyle,
-  whiteSpace: "pre-wrap",
-  minWidth: 0,
-  overflowWrap: "anywhere",
-};
-
-const boxStyle: React.CSSProperties = {
-  ...plainTextStyle,
-  display: "flex",
-  flexDirection: "column",
-  gap: 12,
-  border: "1px solid var(--border)",
-  borderRadius: "var(--radius-md)",
-  padding: 16,
-  background: "var(--surface)",
-  minWidth: 0,
-};
-
-const columnStyle: React.CSSProperties = {
-  display: "flex",
-  flexDirection: "column",
-  gap: 16,
-  minWidth: 0,
-};
 
 type Source = Extract<Outcome, { kind: "answered" }>["sources"][number];
 
-// One row of a turn's Sources list: a button that opens the note or post, or plain text when it is gone.
+// One source chip: a button that opens the note or post, or plain text when it is gone.
 function SourceRow(props: {
   source: Source;
   onOpenNote: (id: string) => void;
@@ -51,37 +18,34 @@ function SourceRow(props: {
   const label = post ? "Post: " + source.status : source.course;
   if (source.available === false) {
     return (
-      <li style={rowStyle}>
-        <span style={softTextStyle}>{source.title}</span>
-        <span style={plainTextStyle}>{label}</span>
-        <span style={mutedTextStyle}>
-          {CHAT_MESSAGES.sourceGone}
-        </span>
+      <li className={styles.source}>
+        <span className={styles.sourceGone}>{source.title}</span>
+        <span className={styles.sourceLabel}>{label}</span>
+        <span className={styles.sourceLabel}>{CHAT_MESSAGES.sourceGone}</span>
       </li>
     );
   }
   return (
-    <li style={rowStyle}>
+    <li className={styles.source}>
       <button
         type="button"
-        style={{
-          ...buttonStyle,
-          textAlign: "left",
-          minWidth: 0,
-          overflowWrap: "anywhere",
-        }}
-        onClick={() =>
-          post
-            ? props.onOpenPost(source.id)
-            : props.onOpenNote(source.id)
-        }
+        className={styles.sourceButton}
+        onClick={() => (post ? props.onOpenPost(source.id) : props.onOpenNote(source.id))}
       >
         {source.title}
       </button>
-      <span style={plainTextStyle}>
-        {label}
-      </span>
+      <span className={styles.sourceLabel}>{label}</span>
     </li>
+  );
+}
+
+// The asker's side of a turn: the question and the courses it was asked about.
+function Question(props: { question: string; courses: string[] }): React.JSX.Element {
+  return (
+    <div className={styles.question}>
+      <p className={styles.questionText}>{props.question}</p>
+      <p className={styles.meta}>{askedAboutLine(props.courses)}</p>
+    </div>
   );
 }
 
@@ -92,36 +56,32 @@ export default function ChatThread(props: {
   newestRef: React.RefObject<HTMLLIElement | null>;
   onOpenNote: (id: string) => void;
   onOpenPost: (slug: string) => void;
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const { turns, writing, newestRef } = props;
-  if (turns.length === 0 && writing === null) return null;
+  if (turns.length === 0 && writing === null) {
+    return (
+      <div className={styles.empty}>
+        <p className={styles.emptyTitle}>Ask anything about your notes</p>
+        <p className={styles.emptyText}>
+          Every note and post is searched. Pick courses below to keep the answer to those notes.
+        </p>
+      </div>
+    );
+  }
   return (
-    <ol
-      aria-label="Chat"
-      style={{ ...columnStyle, listStyle: "none", padding: 0, margin: 0 }}
-    >
+    <ol aria-label="Chat" className={styles.thread}>
       {turns.map((turn, index) => (
         <li
           key={turn.id}
-          ref={
-            writing === null && index === turns.length - 1
-              ? newestRef
-              : undefined
-          }
-          style={columnStyle}
+          ref={writing === null && index === turns.length - 1 ? newestRef : undefined}
+          className={styles.turn}
         >
+          <Question question={turn.question} courses={turn.courses} />
           {turn.outcome.kind === "answered" ? (
-            <>
-              <div role="region" aria-label="Answer" style={boxStyle}>
-                <p style={softTextStyle}>{turn.question}</p>
-                <p style={softTextStyle}>{askedAboutLine(turn.courses)}</p>
-                <p style={replyTextStyle}>{turn.outcome.answer}</p>
-              </div>
-              <h4 style={plainTextStyle}>Sources</h4>
-              <ul
-                aria-label="Sources"
-                style={tightListStyle}
-              >
+            <div role="region" aria-label="Answer" className={styles.answer}>
+              <p className={styles.answerText}>{turn.outcome.answer}</p>
+              <h4 className={styles.sourcesHeading}>Sources</h4>
+              <ul aria-label="Sources" className={styles.sources}>
                 {turn.outcome.sources.map((source) => (
                   <SourceRow
                     key={(isPostSource(source) ? "post:" : "note:") + source.id}
@@ -131,30 +91,20 @@ export default function ChatThread(props: {
                   />
                 ))}
               </ul>
-            </>
+            </div>
           ) : (
-            <>
-              <p style={softTextStyle}>{turn.question}</p>
-              <p style={softTextStyle}>{askedAboutLine(turn.courses)}</p>
-              <p role="status" style={mutedTextStyle}>
-                {ASK_MESSAGES.notCovered}
-              </p>
-            </>
+            <p role="status" className={styles.notCovered}>
+              {ASK_MESSAGES.notCovered}
+            </p>
           )}
         </li>
       ))}
       {writing !== null ? (
-        <li ref={newestRef} style={columnStyle}>
-          <p style={softTextStyle}>{writing.question}</p>
-          <p style={softTextStyle}>{askedAboutLine(writing.courses)}</p>
+        <li ref={newestRef} className={styles.turn}>
+          <Question question={writing.question} courses={writing.courses} />
           {writing.text !== "" ? (
-            <div
-              role="region"
-              aria-label="Reply being written"
-              aria-busy="true"
-              style={boxStyle}
-            >
-              <p style={replyTextStyle}>{writing.text}</p>
+            <div role="region" aria-label="Reply being written" aria-busy="true" className={styles.answer}>
+              <p className={styles.answerText}>{writing.text}</p>
             </div>
           ) : null}
         </li>

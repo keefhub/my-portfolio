@@ -873,7 +873,7 @@ test("E2E-04: no key, key directory or provider header reaches the page, the res
   await context.close();
 });
 
-test("E2E-05: nothing of a question or its answer is kept after a reload", async ({ browser, request }) => {
+test("E2E-05: after a reload the Ask area opens empty, and nothing of a question or its answer is kept outside its saved chat", async ({ browser, request }) => {
   freshState();
   await seedNote(request, NOTE_RR);
   const { context, page } = await ownerPage(browser);
@@ -891,7 +891,10 @@ test("E2E-05: nothing of a question or its answer is kept after a reload", async
   await expect(screenAlert(page)).toHaveCount(0);
   const after = await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }));
   expect(after).toEqual(lengths);
-  const stored = fs.readFileSync(DB_FILE, "utf8");
+  await expect(questionBox(page)).toBeEnabled();
+  const storedFile = JSON.parse(fs.readFileSync(DB_FILE, "utf8")) as Record<string, unknown>;
+  delete storedFile.ask_chats;
+  const stored = JSON.stringify(storedFile);
   expect(stored).not.toContain("How long is a round robin time slice?");
   expect(stored).not.toContain("From your notes");
   await context.close();

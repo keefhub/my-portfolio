@@ -1091,7 +1091,7 @@ test("E2E-ACC-11: the panel shows how many questions I asked today and this mont
   await context.close();
 });
 
-test("E2E-ACC-12: after I ask questions and study, no question or answer text is stored anywhere, only the counts (§6.12)", async ({ browser }) => {
+test("E2E-ACC-12: after I ask questions and study, no question or answer text is stored anywhere but the saved Ask chat, only the counts (§6.12)", async ({ browser }) => {
   freshState();
   setClock(T1);
   await seedNote(NOTE_RR);
@@ -1108,6 +1108,7 @@ test("E2E-ACC-12: after I ask questions and study, no question or answer text is
   mark(ANSWER_DIR, "reply-text", ANSWER);
   await typeAndAsk(page, question);
   await expect(answerRegion(page)).toContainText("ANSWERTOKEN-4412", { timeout: 10_000 });
+  await expect(questionBox(page)).toBeEnabled();
   mark(ANSWER_DIR, "reply-text", JSON.stringify({ items: [{ prompt: ITEM_Q, answer: ITEM_A, source: 1 }] }));
   await openStudy(page);
   await studyCourseRadio(page, "Operating Systems").click();
@@ -1118,7 +1119,9 @@ test("E2E-ACC-12: after I ask questions and study, no question or answer text is
   await expect(summaryBox(page)).toContainText(SUMMARY, { timeout: 10_000 });
 
   const needles = [question, QTOKEN, "ANSWERTOKEN-4412", ITEM_Q, ITEM_A, SUMMARY];
-  const files: { where: string; text: string }[] = [{ where: "the database file", text: fs.readFileSync(DB_FILE, "utf8") }];
+  const dbWithoutChats = JSON.parse(fs.readFileSync(DB_FILE, "utf8")) as Record<string, unknown>;
+  delete dbWithoutChats.ask_chats;
+  const files: { where: string; text: string }[] = [{ where: "the database file", text: JSON.stringify(dbWithoutChats) }];
   files.push({ where: "the usage file", text: fs.readFileSync(USAGE_FILE, "utf8") });
   const folder = path.dirname(DB_FILE);
   const prefix = path.basename(DB_FILE);

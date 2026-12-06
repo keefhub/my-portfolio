@@ -11,6 +11,13 @@ import {
 } from "@/lib/admin/ask";
 import { createHttpAskStore } from "@/lib/admin/askClient";
 import {
+  CHAT_MESSAGES,
+  ChatNotFoundError,
+  type SavedTurn,
+  type ShownTurn,
+} from "@/lib/admin/chats";
+import { createHttpChatsStore } from "@/lib/admin/chatsClient";
+import {
   courseKey,
   groupNotes,
   NOTE_MESSAGES,
@@ -31,10 +38,12 @@ import {
   plainTextStyle,
   radioStyle,
 } from "./formParts";
+import ChatList from "./ChatList";
 import { EditorHeading } from "./SaveIndicator";
 
 const store = createHttpAskStore();
 const notesStore = createHttpNotesStore();
+const chatsStore = createHttpChatsStore();
 
 type Courses =
   | { kind: "loading" }
@@ -42,7 +51,7 @@ type Courses =
   | { kind: "failed" };
 
 type Outcome =
-  | { kind: "answered"; answer: string; sources: AskSource[] }
+  | { kind: "answered"; answer: string; sources: (AskSource & { available?: boolean })[] }
   | { kind: "not-covered" };
 
 // A finished turn of the chat; it lives in this component's state only.
@@ -56,7 +65,8 @@ type Shown =
   | { kind: "waiting" }
   | { kind: "course-empty"; courses: string[] }
   | { kind: "unavailable" }
-  | { kind: "unfinished" };
+  | { kind: "unfinished" }
+  | { kind: "alert"; text: string };
 
 const mutedTextStyle: React.CSSProperties = {
   ...plainTextStyle,
@@ -111,6 +121,8 @@ export default function AskPanel(props: {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [writing, setWriting] = useState<Writing | null>(null);
   const [busy, setBusy] = useState(false);
+  const [chatId, setChatId] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
   const busyRef = useRef(false);
   const mountedRef = useRef(false);
   const nextIdRef = useRef(0);
@@ -150,7 +162,42 @@ export default function AskPanel(props: {
     if (busyRef.current) return;
     setTurns([]);
     setWriting(null);
+    setChatId(null);
     setShown({ kind: "none" });
+  };
+
+  const goneChat = (): void => {
+    setTurns([]);
+    setWriting(null);
+    setChatId(null);
+    setShown({ kind: "alert", text: CHAT_MESSAGES.notFound });
+    setRefreshKey((key) => key + 1);
+  };
+
+  const openChat = async (id: string): Promise<void> => {
+    if (busyRef.current) return;
+    try {
+      const chat = await chatsStore.get(id);
+      if (!mountedRef.current) return;
+      setTurns(
+        chat.turns.map((turn: ShownTurn): Turn => {
+          const turnId = nextIdRef.current;
+          nextIdRef.current += 1;
+          const outcome: Outcome =
+            turn.status === "answered"
+              ? { kind: "answered", answer: turn.answer, sources: turn.sources }
+              : { kind: "not-covered" };
+          return { id: turnId, question: turn.question, courses: turn.courses, outcome };
+        }),
+      );
+      setWriting(null);
+      setChatId(chat.id);
+      setShown({ kind: "none" });
+    } catch (error) {
+      if (!mountedRef.current) return;
+      if (error instanceof ChatNotFoundError) goneChat();
+      else setShown({ kind: "alert", text: CHAT_MESSAGES.loadFailed });
+    }
   };
 
   const submit = async (
@@ -177,9 +224,12 @@ export default function AskPanel(props: {
     busyRef.current = true;
     setBusy(true);
     let textArrived = false;
+    let clearText = false;
+    let keepText = false;
     try {
       const result = await store.ask(question, {
         courses: labels,
+        chatId,
         turns: turns.map((turn) => ({
           question: turn.question,
           answer: asTurnAnswer(turn.outcome),
@@ -214,15 +264,43 @@ export default function AskPanel(props: {
         { id, question, courses: labels, outcome },
       ]);
       setShown({ kind: "none" });
-      setText("");
-    } catch {
+      const saved: SavedTurn =
+        result.kind === "answered"
+          ? {
+              question,
+              courses: labels,
+              status: "answered",
+              answer: result.answer,
+              sources: result.sources,
+            }
+          : { question, courses: labels, status: "not-covered" };
+      try {
+        const savedId = await chatsStore.save(chatId, saved);
+        if (mountedRef.current) {
+          setChatId(savedId);
+          setRefreshKey((key) => key + 1);
+        }
+      } catch (error) {
+        if (mountedRef.current) {
+          if (error instanceof ChatNotFoundError) {
+            keepText = true;
+            goneChat();
+          } else setShown({ kind: "alert", text: CHAT_MESSAGES.saveFailed });
+        }
+      }
+      clearText = !keepText;
+    } catch (error) {
       if (mountedRef.current) {
         setWriting(null);
-        setShown({ kind: textArrived ? "unfinished" : "unavailable" });
+        if (error instanceof ChatNotFoundError) goneChat();
+        else setShown({ kind: textArrived ? "unfinished" : "unavailable" });
       }
     } finally {
       busyRef.current = false;
-      if (mountedRef.current) setBusy(false);
+      if (mountedRef.current) {
+        if (clearText) setText("");
+        setBusy(false);
+      }
     }
   };
 
@@ -246,6 +324,19 @@ export default function AskPanel(props: {
         >
           New chat
         </button>
+        <ChatList
+          store={chatsStore}
+          disabled={busy}
+          refreshKey={refreshKey}
+          onOpen={(id) => void openChat(id)}
+          onDeleted={(id) => {
+            if (id === chatId) {
+              setTurns([]);
+              setWriting(null);
+              setChatId(null);
+            }
+          }}
+        />
       </div>
       {turns.length > 0 || writing !== null ? (
         <ol
@@ -284,6 +375,27 @@ export default function AskPanel(props: {
                   >
                     {turn.outcome.sources.map((source) => {
                       const post = isPostSource(source);
+                      const label = post ? "Post: " + source.status : source.course;
+                      if (source.available === false) {
+                        return (
+                          <li
+                            key={(post ? "post:" : "note:") + source.id}
+                            style={{
+                              display: "flex",
+                              flexWrap: "wrap",
+                              gap: 8,
+                              alignItems: "center",
+                              minWidth: 0,
+                            }}
+                          >
+                            <span style={softTextStyle}>{source.title}</span>
+                            <span style={plainTextStyle}>{label}</span>
+                            <span style={mutedTextStyle}>
+                              {CHAT_MESSAGES.sourceGone}
+                            </span>
+                          </li>
+                        );
+                      }
                       return (
                         <li
                           key={(post ? "post:" : "note:") + source.id}
@@ -312,7 +424,7 @@ export default function AskPanel(props: {
                             {source.title}
                           </button>
                           <span style={plainTextStyle}>
-                            {post ? "Post: " + source.status : source.course}
+                            {label}
                           </span>
                         </li>
                       );
@@ -363,6 +475,9 @@ export default function AskPanel(props: {
       ) : null}
       {shown.kind === "unfinished" ? (
         <Notice kind="alert" text={ASK_MESSAGES.unfinished} />
+      ) : null}
+      {shown.kind === "alert" ? (
+        <Notice kind="alert" text={shown.text} />
       ) : null}
       <form
         noValidate

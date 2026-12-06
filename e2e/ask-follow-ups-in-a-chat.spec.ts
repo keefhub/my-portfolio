@@ -814,7 +814,7 @@ test("E2E-12: a reply cut off while it is written leaves the earlier chat, shows
   await context.close();
 });
 
-test("E2E-13: only the newest ten finished turns leave the browser, so the oldest falls out of the answer service's messages", async ({ browser, request }) => {
+test("E2E-13: only the newest ten saved turns of the chat are sent, so the oldest falls out of the answer service's messages", async ({ browser, request }) => {
   test.setTimeout(120_000);
   freshState();
   await seedNote(request, NE);
@@ -846,9 +846,12 @@ test("E2E-13: only the newest ten finished turns leave the browser, so the oldes
   expect(lastOf(embedLines()).input).toEqual([
     PREFIXED("What is entropy, part 8?\nWhat is entropy, part 9?\nWhat is entropy, part 10?\nTell me more about that first topic"),
   ]);
-  const lastBody = JSON.parse(lastOf(asks()) ?? "{}") as { turns: AskTurnShape[] };
-  expect(lastBody.turns).toHaveLength(10);
-  expect(lastBody.turns[0].question).toBe("What is entropy, part 1?");
+  const lastBody = JSON.parse(lastOf(asks()) ?? "{}") as { chatId: string };
+  expect(Object.keys(lastBody)).toEqual(["question", "chatId", "stream"]);
+  const listed = await ownerSend(request, "GET", "/api/admin/study-notes/chats/");
+  const titration = (listed.json as { chats: { id: string; title: string }[] }).chats.find((chat) => chat.title === QT);
+  expect(titration, "the chat titled What is a titration?").toBeDefined();
+  expect(lastBody.chatId).toBe((titration as { id: string }).id);
 
   await expect(newestItem(page).getByText(NOT_COVERED_TEXT, { exact: true })).toBeVisible();
   await expect(sourcesListIn(newestItem(page))).toHaveCount(0);
@@ -880,7 +883,7 @@ test("E2E-14: each turn keeps its own course line and sources while the course c
   await expect(item2).not.toContainText("Entropy for beginners");
   await expect.poll(() => asks().length).toBe(2);
   expect(asks()[1]).toBe(
-    JSON.stringify({ question: QX, courses: ["Physics 101"], turns: [{ question: QE, answer: BUILT_E }], stream: true }),
+    JSON.stringify({ question: QX, courses: ["Physics 101"], chatId: ((await ownerSend(request, "GET", "/api/admin/study-notes/chats/")).json as { chats: { id: string }[] }).chats[0].id, stream: true }),
   );
 
   await button(askScreen(page), "Clear").click();
@@ -1030,13 +1033,14 @@ test("E2E-17: a reply that fails before any text leaves the chat as it was and s
   await context.close();
 });
 
-test("E2E-18: the chat is kept nowhere: not in the browser, not in the database files, and gone after leaving the area or reloading", async ({ browser, request }) => {
+test("E2E-18: the chat is kept only as its saved chat: not in the browser, nowhere else in the database files, and the Ask area opens empty after leaving it or reloading", async ({ browser, request }) => {
   freshState();
   await seedNote(request, NE);
   const { context, page } = await ownerPage(browser);
   await openAsk(page);
   await askAndWait(page, QE, 1);
   await askAndWait(page, QF, 2);
+  await expect(questionBox(page)).toBeEnabled();
 
   const stored = await page.evaluate(async () => {
     const dump = (s: Storage): string => {
@@ -1062,7 +1066,12 @@ test("E2E-18: the chat is kept nowhere: not in the browser, not in the database 
   expect(files).toContain(DB_FILE + ".usage.json");
   for (const file of files) {
     if (!fs.statSync(file).isFile()) continue;
-    const text = fs.readFileSync(file, "utf8");
+    let text = fs.readFileSync(file, "utf8");
+    if (file === DB_FILE) {
+      const parsed = JSON.parse(text) as Record<string, unknown>;
+      delete parsed.ask_chats;
+      text = JSON.stringify(parsed);
+    }
     for (const needle of ["Explain the second point", "What is entropy?", "From your notes"]) {
       expect(text, `${file} holds no ${needle}`).not.toContain(needle);
     }

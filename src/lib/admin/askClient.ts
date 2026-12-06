@@ -1,9 +1,11 @@
 import { ASK_TURN_CAP, type AskAnswer, type AskSource, type AskTurn } from "@/lib/admin/ask";
+import { ChatNotFoundError } from "@/lib/admin/chats";
 import { hasOnlyKeys, isObject, requestFailure } from "@/lib/admin/wire";
 
 export type AskOptions = {
   courses?: readonly string[];
   turns?: readonly AskTurn[];
+  chatId?: string | null;
   onText?: (text: string) => void;
 };
 
@@ -105,7 +107,9 @@ export function createHttpAskStore(url: string = DEFAULT_URL): AskStore {
     async ask(question, options = {}) {
       const body: Record<string, unknown> = { question };
       if (options.courses !== undefined && options.courses.length > 0) body.courses = [...options.courses];
-      if (options.turns !== undefined && options.turns.length > 0) {
+      if (typeof options.chatId === "string") {
+        body.chatId = options.chatId;
+      } else if (options.turns !== undefined && options.turns.length > 0) {
         body.turns = options.turns.slice(-ASK_TURN_CAP).map((turn) => ({ question: turn.question, answer: turn.answer }));
       }
       body.stream = true;
@@ -121,6 +125,7 @@ export function createHttpAskStore(url: string = DEFAULT_URL): AskStore {
       } catch {
         throw requestFailure();
       }
+      if (response.status === 404 && typeof options.chatId === "string") throw new ChatNotFoundError();
       if (response.status !== 200) throw requestFailure();
       const type = response.headers.get("content-type") ?? "";
       if (type.toLowerCase().startsWith(STREAM_TYPE)) return readStream(response, options.onText);

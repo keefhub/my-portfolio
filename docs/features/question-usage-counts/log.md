@@ -55,3 +55,19 @@ Tier: low
 Review: none (tier low)
 Findings: none
 =====================================================================
+
+=====================================================================
+Completion — question-usage-counts
+Completed: 2026-12-06
+
+Built: the owner now sees how much they have asked. A usage_counts table (new migration plus first-use step) keeps a count per UTC day; each answered or not-covered question adds one, counted after the answer is known, waiting at most one second and never failing or delaying the answer further. A new owner-only GET route reads the day and month figures; the Knowledge base section shows "Questions asked today (UTC)", "Questions asked this month (UTC)" and the study-request figures, refreshed after each question, with a loading state and an alert when the figures cannot be read (never a made-up 0). No wording of a question or an answer is stored. Study requests are stored and read here but counted only by the later study slice. The standing docs describe it.
+Deviations from the spec: None.
+[auto] decisions: see spec.md; no auto-revision was needed (one review round, spec 0.1.1).
+Feature review: PASS (review 1)
+Findings: nit | note | logged | the header comment of askStore.ts still says "Nothing is stored." (askStore.ts:11)
+Findings: edge-case | note | logged | the stand-in branch of readUsageSums has no safe-integer check on the running sum (database.ts:366-372); test run only
+Findings: edge-case | note | logged | on a cold start the shared schema step can use up the one-second cap so the first question may go uncounted (accepted under-counting, D-06 and OQ-3)
+Final verification: npm run build ok; e2e/question-usage-counts.spec.ts 23 passed, 0 failed, 0 flaky, 0 skipped (of 23); the older Verify commands passed in each task.
+Manual checks still pending: E2E-24 (SIT, real keys: ask two questions and see the figures rise by two; also proves the real SQL and the migration on the owner's Supabase). Never run.
+Follow-ups not in scope: fix the askStore.ts header comment; the host function-limit risk (OQ-7).
+=====================================================================

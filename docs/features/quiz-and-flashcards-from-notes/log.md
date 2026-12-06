@@ -54,3 +54,19 @@ Tier: low
 Review: none (tier low)
 Findings: none
 =====================================================================
+
+=====================================================================
+Completion — quiz-and-flashcards-from-notes
+Completed: 2026-12-06
+
+Built: the Knowledge base section has a third area, Study. The owner picks Quiz or Flashcards, a course (All courses by default) and an optional topic, and gets up to 10 items written only from their own notes (never posts), each with a Show answer button and the source note, which opens that note. A topic request searches the notes and sends only the matching pieces and the topic; a course-only request uses the course's newest searchable notes; no notes or no match says "Your notes do not cover this." with no service call. The reply is read strictly and any failure shows a plain message and keeps the choices. One study request is counted in the study usage figures when the answer service's reply was read; refused, blank, search-decided not-covered and failed requests add nothing, and the question figures never move. Nothing is stored. The standing docs describe it.
+Deviations from the spec: None.
+[auto] decisions: 24 in spec.md (D-01 to D-24; D-01 to D-05 are [human: intent §N]); no auto-revision was needed (one review round, spec 0.1.1).
+Feature review: PASS (review 1)
+Findings: nit | note | logged | the 10-item cap is defined three times (studyStore.ts, answer.ts, studyClient.ts); a shared constant in study.ts would keep them in step
+Findings: nit | note | logged | busyRef in StudyPanel is redundant with the disabled button, so E2E-14 would pass without it
+Findings: nit | note | logged | onGenerated also refreshes the usage line for a search-decided not-covered result that is not counted (harmless re-read, D-19)
+Final verification: npm run build ok; e2e/quiz-and-flashcards-from-notes.spec.ts 23 passed, 0 failed, 0 flaky, 0 skipped (of 23); the older Verify commands passed in each task.
+Manual checks still pending: E2E-24 (SIT, real keys: generate a quiz and a flashcard set from a real note; also proves the real study reply format, OQ-1, and the 8 s answer cap, OQ-2). Never run.
+Follow-ups not in scope: the host function-limit risk (OQ-3); summaries-from-notes reuses the route and generation function (OQ-7).
+=====================================================================

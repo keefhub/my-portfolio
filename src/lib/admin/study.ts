@@ -1,6 +1,7 @@
 // Client-safe kinds, messages and the topic rule of the Study area.
 
 export const STUDY_TOPIC_LIMIT = 200;
+export const STUDY_MAX_ITEMS = 10;
 
 export type StudyKind = "quiz" | "flashcards";
 

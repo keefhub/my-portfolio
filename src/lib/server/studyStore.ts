@@ -1,11 +1,22 @@
 import "server-only";
 import { checkCourse } from "@/lib/admin/ask";
 import { courseKey } from "@/lib/admin/notes";
-import { checkTopic, isStudyKind, type StudyItem, type StudyKind } from "@/lib/admin/study";
+import { STUDY_MAX_ITEMS, checkTopic, isStudyKind, type StudyItem, type StudyKind } from "@/lib/admin/study";
 import { NOT_COVERED_SENTINEL, studyFromParts, type AnswerPart } from "@/lib/server/answer";
 import { readNoteMatches, readNoteRecord, readNoteSearchStates, readNoteSummaries } from "@/lib/server/database";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, embedQuestion } from "@/lib/server/embedding";
 import { splitNote } from "@/lib/server/noteParts";
+import {
+  MATCH_LIMIT,
+  MAX_NOTES,
+  MIN_ANSWER_MS,
+  THRESHOLD,
+  TOTAL_MS,
+  isPlainObject,
+  parseModelJson,
+  takeWithinBudget,
+  type Passage,
+} from "@/lib/server/passages";
 import { recordUse } from "@/lib/server/usageStore";
 
 // One set of quiz questions or flashcards, written from the owner's notes. No question, answer or note text is stored; only a per-day count is kept. The topic (when there is
@@ -19,50 +30,11 @@ export type StudyOutcome =
   | { kind: "unavailable" };
 export type StudyService = { study(body: unknown): Promise<StudyOutcome | "invalid"> };
 
-const TOTAL_MS = 10000;
-const MIN_ANSWER_MS = 1000;
-const THRESHOLD = 0.45;
-const MATCH_LIMIT = 40;
-const MAX_PIECES = 12;
-const MAX_NOTES = 5;
-const MAX_CHARACTERS = 16000;
-const MAX_ITEMS = 10;
 const MAX_ITEM_CODE_POINTS = 2000;
 
 const UNAVAILABLE: StudyOutcome = { kind: "unavailable" };
 const NOT_COVERED: StudyOutcome = { kind: "not-covered" };
 const NOT_SET_UP: StudyOutcome = { kind: "not-set-up" };
-
-const FENCE = /^```[A-Za-z0-9_-]*\r?\n([\s\S]*)\r?\n```$/;
-
-type Passage = {
-  key: string;
-  id: string;
-  title: string;
-  course: string;
-  headingPath: string;
-  content: string;
-};
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function takePassages(candidates: Passage[]): Passage[] {
-  const taken: Passage[] = [];
-  const kept = new Set<string>();
-  let total = 0;
-  for (const candidate of candidates) {
-    if (taken.length >= MAX_PIECES) break;
-    if (!kept.has(candidate.key) && kept.size >= MAX_NOTES) continue;
-    const size = candidate.headingPath.length + candidate.content.length;
-    if (taken.length > 0 && total + size > MAX_CHARACTERS) continue;
-    taken.push(candidate);
-    kept.add(candidate.key);
-    total += size;
-  }
-  return taken;
-}
 
 function validText(value: unknown): string | null {
   if (typeof value !== "string") return null;
@@ -74,17 +46,9 @@ function validText(value: unknown): string | null {
 // Reads the reply text strictly. `unavailable` for a reply that cannot be read; `not-covered` for the service's own
 // "nothing to write" reply; otherwise the items, each tied to the note of the passage it cites.
 function readReply(replyText: string, passages: Passage[]): StudyItem[] | "not-covered" | "unavailable" {
-  let text = replyText.trim();
-  if (text === "") return "unavailable";
-  if (text === NOT_COVERED_SENTINEL || text === NOT_COVERED_SENTINEL + ".") return "not-covered";
-  const fenced = FENCE.exec(text);
-  if (fenced !== null) text = fenced[1];
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return "unavailable";
-  }
+  const reply = parseModelJson(replyText, NOT_COVERED_SENTINEL);
+  if (reply.kind !== "json") return reply.kind;
+  const parsed = reply.value;
   if (!isPlainObject(parsed) || !Array.isArray(parsed.items)) return "unavailable";
   const raw: unknown[] = parsed.items;
   if (raw.length === 0) return "not-covered";
@@ -99,7 +63,7 @@ function readReply(replyText: string, passages: Passage[]): StudyItem[] | "not-c
     const passage = passages[source - 1];
     items.push({ prompt, answer, source: { id: passage.id, title: passage.title, course: passage.course } });
   }
-  return items.slice(0, MAX_ITEMS);
+  return items.slice(0, STUDY_MAX_ITEMS);
 }
 
 async function generate(body: unknown): Promise<{ outcome: StudyOutcome | "invalid"; counted: boolean }> {
@@ -165,7 +129,7 @@ async function generate(body: unknown): Promise<{ outcome: StudyOutcome | "inval
       }
     }
 
-    const passages = takePassages(candidates);
+    const passages = takeWithinBudget(candidates);
     if (passages.length === 0) return decided(NOT_COVERED);
     const left = deadline - Date.now();
     if (left < MIN_ANSWER_MS) return decided(UNAVAILABLE);

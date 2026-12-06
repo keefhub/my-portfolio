@@ -15,6 +15,16 @@ export function noteHashOf(title: string, text: string): string {
   return createHash("sha256").update(title + "\n" + text, "utf8").digest("hex");
 }
 
+// The title and text of a post, as the search service sees them: anything that is not a string counts as empty. It must
+// match the search statements, which read `coalesce(b.data->>'title','')` and the same for the body.
+export function postTextOf(data: unknown): { title: string; body: string } {
+  const record = typeof data === "object" && data !== null && !Array.isArray(data) ? (data as Record<string, unknown>) : {};
+  return {
+    title: typeof record.title === "string" ? record.title : "",
+    body: typeof record.body === "string" ? record.body : "",
+  };
+}
+
 export function partInput(part: NotePart): string {
   return part.headingPath + "\n\n" + part.content;
 }

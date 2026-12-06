@@ -7,6 +7,17 @@ import { NOT_COVERED_SENTINEL, summaryFromParts, type AnswerPart } from "@/lib/s
 import { readNoteMatches, readNoteRecord, readNoteSearchStates, readNoteSummaries } from "@/lib/server/database";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, embedQuestion } from "@/lib/server/embedding";
 import { splitNote } from "@/lib/server/noteParts";
+import {
+  MATCH_LIMIT,
+  MAX_NOTES,
+  MIN_ANSWER_MS,
+  THRESHOLD,
+  TOTAL_MS,
+  isPlainObject,
+  parseModelJson,
+  takeWithinBudget,
+  type Passage,
+} from "@/lib/server/passages";
 import { recordUse } from "@/lib/server/usageStore";
 
 // One summary of a course or topic, written from the owner's notes. No question, answer or note text is stored; only a per-day count is kept. The topic (when there is one)
@@ -20,48 +31,9 @@ export type SummaryOutcome =
   | { kind: "unavailable" };
 export type SummaryService = { summarise(body: unknown): Promise<SummaryOutcome | "invalid"> };
 
-const TOTAL_MS = 10000;
-const MIN_ANSWER_MS = 1000;
-const THRESHOLD = 0.45;
-const MATCH_LIMIT = 40;
-const MAX_PIECES = 12;
-const MAX_NOTES = 5;
-const MAX_CHARACTERS = 16000;
-
 const UNAVAILABLE: SummaryOutcome = { kind: "unavailable" };
 const NOT_COVERED: SummaryOutcome = { kind: "not-covered" };
 const NOT_SET_UP: SummaryOutcome = { kind: "not-set-up" };
-
-const FENCE = /^```[A-Za-z0-9_-]*\r?\n([\s\S]*)\r?\n```$/;
-
-type Passage = {
-  key: string;
-  id: string;
-  title: string;
-  course: string;
-  headingPath: string;
-  content: string;
-};
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function takePassages(candidates: Passage[]): Passage[] {
-  const taken: Passage[] = [];
-  const kept = new Set<string>();
-  let total = 0;
-  for (const candidate of candidates) {
-    if (taken.length >= MAX_PIECES) break;
-    if (!kept.has(candidate.key) && kept.size >= MAX_NOTES) continue;
-    const size = candidate.headingPath.length + candidate.content.length;
-    if (taken.length > 0 && total + size > MAX_CHARACTERS) continue;
-    taken.push(candidate);
-    kept.add(candidate.key);
-    total += size;
-  }
-  return taken;
-}
 
 // Reads the reply text strictly. `unavailable` for a reply that cannot be read; `not-covered` for the service's own
 // "nothing to write" reply; otherwise the summary and the notes of the passages it cites, each once, in order of citation.
@@ -69,17 +41,9 @@ function readReply(
   replyText: string,
   passages: Passage[],
 ): { text: string; sources: StudySource[] } | "not-covered" | "unavailable" {
-  let text = replyText.trim();
-  if (text === "") return "unavailable";
-  if (text === NOT_COVERED_SENTINEL || text === NOT_COVERED_SENTINEL + ".") return "not-covered";
-  const fenced = FENCE.exec(text);
-  if (fenced !== null) text = fenced[1];
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return "unavailable";
-  }
+  const reply = parseModelJson(replyText, NOT_COVERED_SENTINEL);
+  if (reply.kind !== "json") return reply.kind;
+  const parsed = reply.value;
   if (!isPlainObject(parsed)) return "unavailable";
   if (typeof parsed.summary !== "string") return "unavailable";
   const summary = parsed.summary.trim();
@@ -159,7 +123,7 @@ async function write(body: unknown): Promise<{ outcome: SummaryOutcome | "invali
       }
     }
 
-    const passages = takePassages(candidates);
+    const passages = takeWithinBudget(candidates);
     if (passages.length === 0) return decided(NOT_COVERED);
     const left = deadline - Date.now();
     if (left < MIN_ANSWER_MS) return decided(UNAVAILABLE);

@@ -1,7 +1,7 @@
 import "server-only";
 import { deleteOrphanPostParts, readPostRecord, readPostSearchStates, writePostParts } from "@/lib/server/database";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, embedTexts } from "@/lib/server/embedding";
-import { noteHashOf, partInput, splitNote } from "@/lib/server/noteParts";
+import { noteHashOf, partInput, postTextOf, splitNote } from "@/lib/server/noteParts";
 
 // Sets the posts up for searching at question time: only a post's title and text are cut, sent and kept. True when
 // every post that needs it is now searchable; false when one could not be set up in time or the service refused.
@@ -19,12 +19,7 @@ export async function readyPostSearch(deadline: number): Promise<boolean> {
     if (until - Date.now() <= 0) return false;
     const record = await readPostRecord(slug, false);
     if (record === null) continue;
-    const data =
-      typeof record.data === "object" && record.data !== null && !Array.isArray(record.data)
-        ? (record.data as Record<string, unknown>)
-        : {};
-    const title = typeof data.title === "string" ? data.title : "";
-    const body = typeof data.body === "string" ? data.body : "";
+    const { title, body } = postTextOf(record.data);
     const parts = splitNote(title, body);
     if (parts.length === 0) continue;
     if (until - Date.now() <= 0) return false;

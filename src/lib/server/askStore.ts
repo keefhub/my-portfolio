@@ -4,6 +4,7 @@ import { courseKey } from "@/lib/admin/notes";
 import { NOT_COVERED_SENTINEL, answerFromParts, type AnswerPart } from "@/lib/server/answer";
 import { readNoteMatches, readNoteSummaries } from "@/lib/server/database";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, embedQuestion } from "@/lib/server/embedding";
+import { MATCH_LIMIT, MIN_ANSWER_MS, THRESHOLD, TOTAL_MS, takeWithinBudget } from "@/lib/server/passages";
 import { readyPostSearch } from "@/lib/server/postSearchStore";
 import { recordUse } from "@/lib/server/usageStore";
 
@@ -14,14 +15,7 @@ import { recordUse } from "@/lib/server/usageStore";
 export type AskOutcome = AskAnswer | { kind: "unavailable" };
 export type AskService = { ask(body: unknown): Promise<AskOutcome | "invalid"> };
 
-const TOTAL_MS = 10000;
 const ANSWER_MS = 6500;
-const MIN_ANSWER_MS = 1000;
-const THRESHOLD = 0.45;
-const MATCH_LIMIT = 40;
-const MAX_PIECES = 12;
-const MAX_NOTES = 5;
-const MAX_CHARACTERS = 16000;
 
 const UNAVAILABLE: AskOutcome = { kind: "unavailable" };
 
@@ -34,22 +28,6 @@ type Taken = {
   content: string;
   status?: "Published" | "Draft";
 };
-
-function takePieces(matches: Taken[]): Taken[] {
-  const taken: Taken[] = [];
-  const kept = new Set<string>();
-  let total = 0;
-  for (const match of matches) {
-    if (taken.length >= MAX_PIECES) break;
-    if (!kept.has(match.key) && kept.size >= MAX_NOTES) continue;
-    const size = match.headingPath.length + match.content.length;
-    if (taken.length > 0 && total + size > MAX_CHARACTERS) continue;
-    taken.push(match);
-    kept.add(match.key);
-    total += size;
-  }
-  return taken;
-}
 
 function sourcesOf(taken: Taken[]): AskSource[] {
   const seen = new Set<string>();
@@ -95,7 +73,7 @@ async function answerQuestion(body: unknown): Promise<AskOutcome | "invalid"> {
       includePosts: course === null,
     });
     if (matches.length === 0) return { kind: "not-covered" };
-    const taken = takePieces(
+    const taken = takeWithinBudget(
       matches.map((match) => ({
         key: (match.post === undefined ? "n:" : "p:") + match.id,
         id: match.id,

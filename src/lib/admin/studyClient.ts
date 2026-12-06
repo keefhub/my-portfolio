@@ -1,4 +1,4 @@
-import { isStudyKind, type StudyItem, type StudyKind, type StudyResult } from "@/lib/admin/study";
+import { STUDY_MAX_ITEMS, isStudyKind, type StudyItem, type StudyKind, type StudyResult } from "@/lib/admin/study";
 
 export type StudyStore = { generate(request: { kind: StudyKind; course?: string; topic?: string }): Promise<StudyResult> };
 
@@ -6,7 +6,6 @@ export class StudyNotSetUpError extends Error {}
 
 const DEFAULT_URL = "/api/admin/study-notes/study/";
 const FAILED = "The request failed.";
-const MAX_ITEMS = 10;
 
 function failure(): Error {
   return new Error(FAILED);
@@ -51,7 +50,7 @@ function readResult(body: unknown): StudyResult {
     isStudyKind(body.kind) &&
     Array.isArray(body.items) &&
     body.items.length >= 1 &&
-    body.items.length <= MAX_ITEMS
+    body.items.length <= STUDY_MAX_ITEMS
   ) {
     return { kind: "generated", mode: body.kind, items: (body.items as unknown[]).map(readItem) };
   }

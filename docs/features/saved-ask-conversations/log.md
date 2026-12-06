@@ -58,3 +58,19 @@ Findings: vacuous-test | note | logged | ask-notes-with-sources E2E-05 R5 wait s
 Findings: doc | note | task 4 | Reference.md AskPanel line still says "nothing is stored"
 Findings: pre-existing | note | logged | site-smoke E2E-01 fails on the base: the landing page's main is empty with an empty stand-in database
 =====================================================================
+Task 4 — The standing docs say that Ask chats are kept until deleted
+Completed: 2026-12-06      Commit: 09767db
+
+Summary: CLAUDE.md's ask row and Content storage now say finished turns are saved as a chat until the owner deletes it and a follow-up in a saved chat carries chatId; Reference.md's AskPanel entry no longer says nothing is stored, and its ChatList entry and ask data flow name the chats store and tables; OVERVIEW items 12 and 14 amended.
+Decisions: The implementer added a second chats route row after the ask row; the orchestrator merged it with the Task 1 row into one row in the ask row's place.
+Deviations: None.
+Files changed: CLAUDE.md, Reference.md, docs/features/OVERVIEW.md (modified), e2e/saved-ask-conversations.spec.ts (modified)
+E2E tests written: E2E-60      Passed before the change: none
+Manual checks pending: E2E-61 (on SIT, with the real database).
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: low
+Review: none (low tier)
+=====================================================================

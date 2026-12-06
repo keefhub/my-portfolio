@@ -37,3 +37,24 @@ Review: risk reviewer PASS (review 1, Opus; mutation check: removing the 404 gua
 Findings: vacuous-test | note | logged | E2E-44 (f) does not also check that no search request was made for a gone chat
 Findings: vacuous-test | note | logged | E2E-47 migration check matches only create table/index/extension, not every create
 =====================================================================
+Task 3 — The Ask screen saves finished turns and lists, reopens, continues and deletes chats
+Completed: 2026-12-06      Commit: bfc9146
+
+Summary: askClient sends chatId and throws ChatNotFoundError on a 404 only when one was sent; chatsClient.ts is the browser store for the chats route; ChatList.tsx is the Past chats button and list with a confirm-step delete; AskPanel saves a finished (answered or not-covered) turn into the open chat or a new one, reopens and continues saved chats, empties the thread for a gone chat, and shows a plain alert when a save, load or delete fails.
+Decisions: ChatList renders a fragment so the open list sits full width under the New chat row and above the thread; an alert variant of Shown carries save, load and gone-chat messages; the box is emptied in the same update as unlocking after the save attempt (Decision 13); a save starts only if the panel is still mounted when the answer finishes and is not aborted on leaving.
+Deviations: None.
+Files changed: src/lib/admin/askClient.ts (modified), src/lib/admin/chatsClient.ts (created), src/app/components/admin/ChatList.tsx (created), src/app/components/admin/AskPanel.tsx (modified), Reference.md (orchestrator's ChatList line), e2e/saved-ask-conversations.spec.ts, e2e/ask-follow-ups-in-a-chat.spec.ts, e2e/ask-notes-with-sources.spec.ts, e2e/knowledge-base-acceptance.spec.ts (modified)
+E2E tests written: E2E-48..E2E-59; rewritten by R1-R5: ask-follow-ups-in-a-chat E2E-13, E2E-14, E2E-18; ask-notes-with-sources E2E-05; knowledge-base-acceptance E2E-ACC-12      Passed before the change: E2E-54 (absence checks)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: FAIL RUN only on site-smoke E2E-01, which fails identically on a clean checkout of the task 2 commit (.run-logs/saved-ask-conversations/baseline-site-smoke.md) and was reproduced independently by the reviewer; every other check passed. WARN DOCS answered: the Reference.md ChatList line is the orchestrator's update (WARN DOC-DESIGN cleared by it).
+Tier: high (Risk: high; large-diff)
+Review: risk reviewer dispatch 1 returned without reviewing (re-dispatched, not counted); risk reviewer PASS (Opus; mutation: saving on the failure path fails E2E-50)
+Findings: edge-case | note | logged | AskPanel.tsx:177 openChat does not lock Ask while a chat loads; an ask started then can save into a new chat while A's turns show
+Findings: spec-defect | note | logged | AskPanel.tsx:283 after a failed append the turn stays on screen but is missing from the next follow-up's server-side context
+Findings: vacuous-test | note | logged | ask-notes-with-sources E2E-05 R5 wait sits after the reload, so it does not wait for the save (locked test)
+Findings: doc | note | task 4 | Reference.md AskPanel line still says "nothing is stored"
+Findings: pre-existing | note | logged | site-smoke E2E-01 fails on the base: the landing page's main is empty with an empty stand-in database
+=====================================================================

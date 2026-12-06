@@ -1,7 +1,7 @@
 import type { AskAnswer, AskSource } from "@/lib/admin/ask";
 import { hasOnlyKeys, isObject, requestFailure } from "@/lib/admin/wire";
 
-export type AskStore = { ask(question: string, course?: string): Promise<AskAnswer> };
+export type AskStore = { ask(question: string, courses?: readonly string[]): Promise<AskAnswer> };
 
 const DEFAULT_URL = "/api/admin/study-notes/ask/";
 const TIMEOUT_MS = 12000;
@@ -34,13 +34,13 @@ function readAnswer(body: unknown): AskAnswer {
 
 export function createHttpAskStore(url: string = DEFAULT_URL): AskStore {
   return {
-    async ask(question, course) {
+    async ask(question, courses) {
       let response: Response;
       try {
         response = await fetch(url, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify(course === undefined ? { question } : { question, course }),
+          body: JSON.stringify(courses === undefined || courses.length === 0 ? { question } : { question, courses }),
           cache: "no-store",
           signal: AbortSignal.timeout(TIMEOUT_MS),
         });

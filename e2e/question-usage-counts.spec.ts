@@ -1237,7 +1237,7 @@ test("E2E-22: the new browser files stay client-safe and token-styled, and the s
 
   const ask = text["src/app/components/admin/AskPanel.tsx"];
   expect(ask).toContain("onAnswered");
-  for (const pinned of ["<fieldset", "<legend", 'type="radio"', "createHttpNotesStore", "groupNotes", "askedAboutLine", "courseEmptyMessage", "onOpenPost"]) {
+  for (const pinned of ["<fieldset", "<legend", 'type="checkbox"', "createHttpNotesStore", "groupNotes", "askedAboutLine", "courseEmptyMessage", "onOpenPost"]) {
     expect(ask, `AskPanel.tsx holds ${pinned}`).toContain(pinned);
   }
   for (const forbidden of ["<select", "maxLength"]) {

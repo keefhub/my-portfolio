@@ -419,8 +419,8 @@ const answerRegion = (page: Page): Locator => askScreen(page).getByRole("region"
 const sourcesHeading = (page: Page): Locator => askScreen(page).getByRole("heading", { level: 4, name: "Sources", exact: true });
 const sourcesList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Sources", exact: true });
 const askAlert = (page: Page): Locator => askScreen(page).getByRole("alert");
-const askCourseRadio = (page: Page, name: string): Locator =>
-  askScreen(page).getByRole("group", { name: "Course", exact: true }).getByRole("radio", { name, exact: true });
+const askCourseBox = (page: Page, name: string): Locator =>
+  askScreen(page).getByRole("group", { name: "Courses", exact: true }).getByRole("checkbox", { name, exact: true });
 
 const kindRadio = (page: Page, name: string): Locator =>
   studyScreen(page).getByRole("group", { name: "Kind", exact: true }).getByRole("radio", { name, exact: true });
@@ -733,9 +733,10 @@ test("E2E-ACC-05: I can ask about one course only or about everything, and a one
   await openKnowledgeBase(page);
   await openAsk(page);
 
-  await expect(askCourseRadio(page, "All courses")).toBeChecked();
-  await expect(askCourseRadio(page, "Physics 101")).toBeVisible();
-  await askCourseRadio(page, "Physics 101").click();
+  await expect(askScreen(page).getByRole("list", { name: "Picked courses", exact: true })).toHaveCount(0);
+  await expect(askScreen(page).getByText("No course picked: every note and post is searched.", { exact: true })).toBeVisible();
+  await expect(askCourseBox(page, "Physics 101")).toBeVisible();
+  await askCourseBox(page, "Physics 101").check();
   await typeAndAsk(page, Q_ENT);
   await expect(answerRegion(page)).toContainText("Asked about: Physics 101", { timeout: 10_000 });
   await expect(answerRegion(page)).toContainText("Entropy measures how spread out energy is");
@@ -746,7 +747,7 @@ test("E2E-ACC-05: I can ask about one course only or about everything, and a one
   await expect(askScreen(page)).not.toContainText(N_CHE.title);
   expect(JSON.stringify(answerLines().map((line) => line.body)), "no other course reaches the answer service").not.toMatch(/Chemistry|reaction/);
 
-  await askCourseRadio(page, "All courses").click();
+  await button(askScreen(page), "Clear").click();
   await typeAndAsk(page, Q_ENT);
   await expect(answerRegion(page)).toContainText("Asked about: All courses", { timeout: 10_000 });
   await expect(sourcesList(page).getByRole("listitem")).toHaveCount(2);

@@ -72,6 +72,7 @@ const otherCookie = (): Promise<string> => cookieOf(OTHER());
 
 function dbReset(): void {
   if (DB_FILE !== "" && fs.existsSync(DB_FILE)) fs.rmSync(DB_FILE, { force: true });
+  if (DB_FILE !== "") fs.rmSync(DB_FILE + ".usage.json", { force: true });
 }
 
 // Empties and recreates the search and answer stand-in directories.
@@ -1210,7 +1211,7 @@ test("E2E-25: the browser files for post sources hold the new names and none of 
     "Post: ",
     "<fieldset",
     "<legend",
-    'type="radio"',
+    'type="checkbox"',
     "createHttpNotesStore",
     "groupNotes",
     "askedAboutLine",

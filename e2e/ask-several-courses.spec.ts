@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page, type Route } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
@@ -23,6 +23,7 @@ const POSTS_API = "/api/admin/blog-posts/";
 
 type NoteContent = { title: string; course: string; text: string };
 const Q_ENT = "What is entropy?";
+const QENG = "What limits how well an engine turns heat into work?";
 const N_PHY: NoteContent = { title: "Entropy basics", course: "Physics 101", text: "Entropy measures how spread out energy is" };
 const N_CHE: NoteContent = { title: "Entropy in reactions", course: "Chemistry 201", text: "Entropy changes when a reaction releases heat" };
 const N_HIS: NoteContent = { title: "Entropy named", course: "History 301", text: "Entropy was named by Clausius in 1865" };
@@ -402,4 +403,504 @@ test("E2E-08: a multi-course question is counted once when answered, and not whe
   expect(down.status).toBe(503);
   expect(down.json).toEqual({ error: "unavailable" });
   expect(await usage()).toEqual({ ...ZERO_USAGE, questions: { today: 1, month: 1 } });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Step 2: the Ask screen picks several courses from a searchable list.
+// ---------------------------------------------------------------------------------------------------------------
+
+const PANEL = "/bright-warm-greenhouse/";
+const NOT_COVERED = "Your notes do not cover this question.";
+const UNAVAILABLE = "Answers are not available right now. Your notes are saved.";
+const HINT = "No course picked: every note and post is searched.";
+const LONG = "Introduction to Computational Neuroscience and Cognitive Modelling";
+
+const button = (scope: Page | Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const askScreen = (page: Page): Locator => page.locator('section[aria-label="Ask your notes"]');
+const notesSection = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"]');
+const areasGroup = (page: Page): Locator => page.getByRole("group", { name: "Knowledge base areas", exact: true });
+const questionBox = (page: Page): Locator => askScreen(page).getByRole("textbox", { name: "Your question", exact: true });
+const askButton = (page: Page): Locator => button(askScreen(page), "Ask");
+const answerRegion = (page: Page): Locator => askScreen(page).getByRole("region", { name: "Answer", exact: true });
+const sourcesHeading = (page: Page): Locator => askScreen(page).getByRole("heading", { level: 4, name: "Sources", exact: true });
+const sourcesList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Sources", exact: true });
+const screenAlert = (page: Page): Locator => askScreen(page).getByRole("alert");
+const courseGroup = (page: Page): Locator => askScreen(page).getByRole("group", { name: "Courses", exact: true });
+const courseBox = (page: Page, name: string): Locator => courseGroup(page).getByRole("checkbox", { name, exact: true });
+const pickedList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Picked courses", exact: true });
+const filterBox = (page: Page): Locator => askScreen(page).getByRole("textbox", { name: "Filter courses", exact: true });
+const hint = (page: Page): Locator => askScreen(page).getByText(HINT, { exact: true });
+
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+
+async function ownerPage(browser: Browser, width = 1280, options: { light?: boolean } = {}): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({
+    baseURL: base,
+    viewport: { width, height: 800 },
+    colorScheme: options.light ? "light" : undefined,
+  });
+  const [name, ...rest] = (await ownerCookie()).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  const page = await context.newPage();
+  if (options.light) {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(() => {
+      try {
+        localStorage.removeItem("theme");
+      } catch {
+        /* none */
+      }
+    });
+  }
+  await page.goto(PANEL);
+  return { context, page };
+}
+
+async function openAsk(page: Page, width = 1280): Promise<void> {
+  await expect(page.getByRole("heading", { level: 2, name: "Overview", exact: true })).toBeVisible();
+  if (width >= 768) {
+    await button(page.getByRole("navigation", { name: "Admin sections" }), "Knowledge base").click();
+  } else {
+    await button(page.getByRole("navigation", { name: "Main sections" }), "Menu").click();
+    await button(page.getByRole("dialog", { name: "All sections" }), "Knowledge base").click();
+  }
+  await button(areasGroup(page), "Ask").click();
+  await expect(askScreen(page)).toBeVisible();
+}
+
+async function openKnowledge(page: Page): Promise<void> {
+  await expect(page.getByRole("heading", { level: 2, name: "Overview", exact: true })).toBeVisible();
+  await button(page.getByRole("navigation", { name: "Admin sections" }), "Knowledge base").click();
+  await expect(notesSection(page)).toBeVisible();
+}
+
+async function typeAndAsk(page: Page, question: string): Promise<void> {
+  await questionBox(page).fill(question);
+  await askButton(page).click();
+}
+
+async function check(page: Page, name: string): Promise<void> {
+  await expect(courseBox(page, name)).toBeVisible();
+  await courseBox(page, name).check();
+}
+
+async function setTheme(page: Page, theme: "light" | "dark"): Promise<void> {
+  const html = page.locator("html");
+  if ((await html.getAttribute("data-theme")) !== theme) {
+    await button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
+  }
+  if (theme === "dark") await expect(html).toHaveAttribute("data-theme", "dark");
+  else await expect.poll(async () => (await html.getAttribute("data-theme")) ?? "light").toBe("light");
+}
+
+function recordAsks(page: Page): () => { url: string; body: string | null }[] {
+  const seen: { url: string; body: string | null }[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith(ASK_API)) seen.push({ url: request.url(), body: request.postData() });
+  });
+  return () => seen;
+}
+
+test("E2E-09: two picked courses are asked about in the order picked, from those courses' notes alone", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, N_PHY);
+  await seedNote(request, N_CHE);
+  await seedNote(request, N_HIS);
+  await seedPost(request);
+  forget();
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+  const asks = recordAsks(page);
+
+  await check(page, "Physics 101");
+  await check(page, "Chemistry 201");
+  await typeAndAsk(page, Q_ENT);
+  await expect(answerRegion(page)).toBeVisible({ timeout: 5000 });
+  await expect(answerRegion(page)).toContainText("Asked about: Physics 101, Chemistry 201");
+  const items = sourcesList(page).getByRole("listitem");
+  await expect(items).toHaveCount(2);
+  await expect(button(sourcesList(page), "Entropy basics")).toBeVisible();
+  await expect(button(sourcesList(page), "Entropy in reactions")).toBeVisible();
+  for (const text of ["Entropy named", "Entropy in engines", "Post: "]) await expect(askScreen(page)).not.toContainText(text);
+  expect(asks()).toHaveLength(1);
+  expect(asks()[0].body).toBe('{"question":"What is entropy?","courses":["Physics 101","Chemistry 201"]}');
+
+  await courseBox(page, "Physics 101").uncheck();
+  await courseBox(page, "Chemistry 201").uncheck();
+  await check(page, "Chemistry 201");
+  await check(page, "Physics 101");
+  await askButton(page).click();
+  await expect(answerRegion(page)).toContainText("Asked about: Chemistry 201, Physics 101");
+  await expect.poll(() => asks().length).toBe(2);
+  expect(asks()[1].body).toMatch(/"courses":\["Chemistry 201","Physics 101"\]\}$/);
+  await context.close();
+});
+
+test("E2E-10: the filter narrows the options by trimmed, case-insensitive text and leaves the picked list alone", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, { title: "Waves", course: "Physics", text: "Light is a wave" });
+  await seedNote(request, { title: "Optics", course: "Physics", text: "Light is a wave" });
+  await seedNote(request, { title: "Bonds", course: "Chemistry", text: "Atoms share electrons" });
+  await seedNote(request, { title: "Fitness", course: "Physical Education", text: "Stamina grows with training" });
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  const boxes = courseGroup(page).getByRole("checkbox");
+  await expect(boxes).toHaveCount(3);
+  const names = ["Chemistry", "Physical Education", "Physics"];
+  for (let i = 0; i < names.length; i++) await expect(boxes.nth(i), "checkbox " + i).toHaveAccessibleName(names[i]);
+  await expect(courseBox(page, "Physics")).toHaveCount(1);
+
+  for (const typed of ["phys", " PHYS "]) {
+    await filterBox(page).fill(typed);
+    await expect(boxes).toHaveCount(2);
+    await expect(boxes.nth(0)).toHaveAccessibleName("Physical Education");
+    await expect(boxes.nth(1)).toHaveAccessibleName("Physics");
+    await expect(courseBox(page, "Chemistry")).toHaveCount(0);
+  }
+
+  await courseBox(page, "Physics").check();
+  await expect(courseBox(page, "Physics")).toBeChecked();
+  await expect(courseBox(page, "Physical Education")).not.toBeChecked();
+  const rows = pickedList(page).getByRole("listitem");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Physics");
+  await expect(button(pickedList(page), "Remove Physics")).toBeVisible();
+
+  await filterBox(page).fill("zzz");
+  await expect(askScreen(page).getByText("No course matches", { exact: true })).toBeVisible();
+  await expect(boxes).toHaveCount(0);
+  await expect(pickedList(page).getByRole("listitem")).toHaveCount(1);
+  await expect(button(pickedList(page), "Remove Physics")).toBeVisible();
+
+  await filterBox(page).fill("");
+  await expect(boxes).toHaveCount(3);
+  await expect(courseBox(page, "Physics")).toBeChecked();
+  await context.close();
+});
+
+test("E2E-11: courses are picked, unpicked, removed and cleared, and a cleared pick asks about everything", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, N_PHY);
+  await seedNote(request, N_CHE);
+  await seedPost(request);
+  forget();
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+  const asks = recordAsks(page);
+
+  await check(page, "Physics 101");
+  await check(page, "Chemistry 201");
+  await courseBox(page, "Physics 101").uncheck();
+  await expect(courseBox(page, "Physics 101")).not.toBeChecked();
+  await expect(pickedList(page).getByRole("listitem")).toHaveCount(1);
+  await expect(pickedList(page)).toContainText("Chemistry 201");
+  await expect(pickedList(page)).not.toContainText("Physics 101");
+
+  await button(askScreen(page), "Remove Chemistry 201").click();
+  await expect(pickedList(page)).toHaveCount(0);
+  await expect(courseBox(page, "Physics 101")).not.toBeChecked();
+  await expect(courseBox(page, "Chemistry 201")).not.toBeChecked();
+  await expect(hint(page)).toBeVisible();
+
+  await check(page, "Physics 101");
+  await check(page, "Chemistry 201");
+  await button(askScreen(page), "Clear").click();
+  await expect(pickedList(page)).toHaveCount(0);
+  await expect(courseBox(page, "Physics 101")).not.toBeChecked();
+  await expect(courseBox(page, "Chemistry 201")).not.toBeChecked();
+  await expect(hint(page)).toBeVisible();
+
+  await check(page, "Physics 101");
+  await typeAndAsk(page, Q_ENT);
+  await expect(answerRegion(page)).toContainText("Asked about: Physics 101");
+  await expect(sourcesList(page).getByRole("listitem")).toHaveCount(1);
+  await expect(button(sourcesList(page), "Entropy basics")).toBeVisible();
+
+  await button(askScreen(page), "Clear").click();
+  await questionBox(page).fill(QENG);
+  await askButton(page).click();
+  await expect(answerRegion(page)).toContainText("Asked about: All courses");
+  const postItem = sourcesList(page).getByRole("listitem").filter({ has: page.getByRole("button", { name: POST_TITLE, exact: true }) });
+  await expect(postItem).toHaveCount(1);
+  await expect(postItem).toContainText("Post: Published");
+  await expect.poll(() => asks().length).toBe(2);
+  expect(JSON.parse(asks()[1].body ?? "{}")).not.toHaveProperty("courses");
+  await context.close();
+});
+
+test("E2E-12: picked courses that lost their notes are course-empty before any call, and a covering course still answers", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, N_PHY);
+  const idAst = await seedNote(request, N_AST);
+  const idGeo = await seedNote(request, N_GEO);
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+  for (const id of [idAst, idGeo]) expect((await ownerSend(request, "DELETE", API + "?id=" + id)).status).toBe(200);
+  forget();
+  const usage = async (): Promise<unknown> => (await ownerSend(request, "GET", USAGE_API)).json;
+
+  await check(page, "Astronomy");
+  await typeAndAsk(page, Q_ENT);
+  await expect(askScreen(page).getByText("Astronomy has no notes now. Choose another course.", { exact: true })).toBeVisible({ timeout: 5000 });
+  await expect(answerRegion(page)).toHaveCount(0);
+  await expect(sourcesHeading(page)).toHaveCount(0);
+  await expect(screenAlert(page)).toHaveCount(0);
+
+  await check(page, "Geology");
+  await askButton(page).click();
+  await expect(askScreen(page).getByText("Astronomy, Geology have no notes now. Choose other courses.", { exact: true })).toBeVisible({ timeout: 5000 });
+  await expect(answerRegion(page)).toHaveCount(0);
+  await expect(sourcesHeading(page)).toHaveCount(0);
+  await expect(screenAlert(page)).toHaveCount(0);
+  expect(embedLines()).toHaveLength(0);
+  expect(answerLines()).toHaveLength(0);
+  expect(await usage()).toEqual(ZERO_USAGE);
+
+  await check(page, "Physics 101");
+  await askButton(page).click();
+  await expect(answerRegion(page)).toBeVisible({ timeout: 5000 });
+  await expect(answerRegion(page)).toContainText("Asked about: Astronomy, Geology, Physics 101");
+  await expect(answerRegion(page)).toContainText("Entropy measures how spread out energy is");
+  const items = sourcesList(page).getByRole("listitem");
+  await expect(items).toHaveCount(1);
+  await expect(button(items.first(), "Entropy basics")).toBeVisible();
+  await expect.poll(usage).toEqual({ ...ZERO_USAGE, questions: { today: 1, month: 1 } });
+  await context.close();
+});
+
+test("E2E-13: a failed multi-course question shows only the plain alert and keeps the box and the picks (service down, then offline)", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, N_PHY);
+  await seedNote(request, N_CHE);
+  forget();
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+  const usage = async (): Promise<unknown> => (await ownerSend(request, "GET", USAGE_API)).json;
+
+  await check(page, "Physics 101");
+  await check(page, "Chemistry 201");
+  await questionBox(page).fill(Q_ENT);
+  const expectKept = async (): Promise<void> => {
+    await expect(screenAlert(page)).toHaveText(UNAVAILABLE, { timeout: 5000 });
+    await expect(questionBox(page)).toHaveValue(Q_ENT);
+    await expect(courseBox(page, "Physics 101")).toBeChecked();
+    await expect(courseBox(page, "Chemistry 201")).toBeChecked();
+    await expect(pickedList(page).getByRole("listitem")).toHaveCount(2);
+    await expect(answerRegion(page)).toHaveCount(0);
+    expect(await usage()).toEqual(ZERO_USAGE);
+  };
+
+  mark(ANSWER_DIR, "down", "1");
+  try {
+    await askButton(page).click();
+    await expectKept();
+  } finally {
+    unmark(ANSWER_DIR, "down");
+  }
+
+  await context.setOffline(true);
+  try {
+    await askButton(page).click();
+    await expectKept();
+  } finally {
+    await context.setOffline(false);
+  }
+
+  await askButton(page).click();
+  await expect(answerRegion(page)).toContainText("Asked about: Physics 101, Chemistry 201");
+  await expect.poll(usage).toEqual({ ...ZERO_USAGE, questions: { today: 1, month: 1 } });
+  await context.close();
+});
+
+test("E2E-14: the Study area keeps its single Course choice and the Ask pick is not carried over", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, N_PHY);
+  await seedNote(request, N_CHE);
+  await seedNote(request, N_HIS);
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await check(page, "Physics 101");
+  await check(page, "Chemistry 201");
+  await button(areasGroup(page), "Study").click();
+  const study = page.locator('section[aria-label="Study from your notes"]');
+  await expect(study).toBeVisible();
+  const group = study.getByRole("group", { name: "Course", exact: true });
+  const radios = group.getByRole("radio");
+  await expect(radios).toHaveCount(4);
+  const names = ["All courses", "Chemistry 201", "History 301", "Physics 101"];
+  for (let i = 0; i < names.length; i++) await expect(radios.nth(i), "radio " + i).toHaveAccessibleName(names[i]);
+  await expect(group.getByRole("radio", { name: "All courses", exact: true })).toBeChecked();
+  await expect(study.getByRole("checkbox")).toHaveCount(0);
+
+  await button(areasGroup(page), "Ask").click();
+  await expect(askScreen(page)).toBeVisible();
+  await expect(courseGroup(page).getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await expect(pickedList(page)).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-15: a long course name wraps inside a 375 px screen in the picker and the picked list, in both themes", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, { title: "Neurons", course: LONG, text: "Neurons fire" });
+  await seedNote(request, N_PHY);
+  for (const theme of ["light", "dark"] as const) {
+    const { context, page } = await ownerPage(browser, 375, { light: true });
+    await openAsk(page, 375);
+    await setTheme(page, theme);
+
+    await check(page, LONG);
+    await expect(courseBox(page, LONG)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), "page width").toBeLessThanOrEqual(375);
+
+    const label = courseGroup(page).locator("label").filter({ hasText: LONG });
+    const row = pickedList(page).getByRole("listitem").filter({ hasText: LONG });
+    await expect(row).toHaveCount(1);
+    for (const [name, locator] of [
+      ["label", label],
+      ["picked row", row],
+    ] as [string, Locator][]) {
+      const box = await locator.boundingBox();
+      expect(box, `${name} has a box`).not.toBeNull();
+      const b = box as { x: number; width: number };
+      expect(b.x, `${name} left edge`).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width, `${name} right edge`).toBeLessThanOrEqual(375);
+      const widths = await locator.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+      expect(widths.scroll, `${name} does not overflow`).toBeLessThanOrEqual(widths.client);
+    }
+    await expect(row).toContainText(LONG);
+    await expect(button(pickedList(page), "Remove " + LONG)).toBeVisible();
+    await expect(courseBox(page, LONG)).toBeChecked();
+    await expect(courseBox(page, "Physics 101")).not.toBeChecked();
+    await expect(pickedList(page)).not.toContainText("Physics 101");
+    expect((await page.locator("html").getAttribute("data-theme")) ?? "light").toBe(theme);
+    await context.close();
+  }
+});
+
+test("E2E-16: changing the pick after an answer changes nothing shown, and the pick is kept nowhere", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, N_PHY);
+  await seedNote(request, N_CHE);
+  forget();
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await check(page, "Physics 101");
+  await typeAndAsk(page, Q_ENT);
+  await expect(answerRegion(page)).toContainText("Asked about: Physics 101");
+  const before = await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }));
+
+  await check(page, "Chemistry 201");
+  await expect(answerRegion(page)).toContainText("Asked about: Physics 101");
+  await expect(answerRegion(page)).toContainText("Entropy measures how spread out energy is");
+  await expect(sourcesList(page).getByRole("listitem")).toHaveCount(1);
+
+  await askButton(page).click();
+  await expect(answerRegion(page)).toContainText("Asked about: Physics 101, Chemistry 201");
+  await expect(sourcesList(page).getByRole("listitem")).toHaveCount(2);
+
+  await button(areasGroup(page), "Notes").click();
+  await button(areasGroup(page), "Ask").click();
+  await expect(askScreen(page)).toBeVisible();
+  const clean = async (): Promise<void> => {
+    await expect(courseBox(page, "Physics 101")).toBeVisible();
+    await expect(courseGroup(page).getByRole("checkbox", { checked: true })).toHaveCount(0);
+    await expect(pickedList(page)).toHaveCount(0);
+    await expect(questionBox(page)).toHaveValue("");
+    await expect(answerRegion(page)).toHaveCount(0);
+  };
+  await clean();
+  await page.reload();
+  await openAsk(page);
+  await clean();
+  const after = await page.evaluate(() => ({
+    local: localStorage.length,
+    session: sessionStorage.length,
+    text: JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }),
+  }));
+  expect({ local: after.local, session: after.session }).toEqual(before);
+  expect(after.text).not.toContain("Physics 101");
+  expect(after.text).not.toContain("Chemistry 201");
+  await context.close();
+});
+
+test("E2E-17: Enter in the filter does nothing, and the picker is reached and set by keyboard with named roles", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, N_CHE);
+  await seedNote(request, N_PHY);
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+  const asks = recordAsks(page);
+
+  await expect(courseGroup(page)).toBeVisible();
+  await filterBox(page).click();
+  await filterBox(page).fill("chem");
+  await page.keyboard.press("Enter");
+  expect(asks()).toHaveLength(0);
+  await expect(answerRegion(page)).toHaveCount(0);
+  await page.keyboard.press("Tab");
+  await expect(courseBox(page, "Chemistry 201")).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(courseBox(page, "Chemistry 201")).toBeChecked();
+  await expect(pickedList(page)).toContainText("Chemistry 201");
+  await context.close();
+});
+
+test("E2E-18: when the notes list cannot be read there is a plain alert and no picker, and reopening reads it again", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, N_PHY);
+  forget();
+  const { context, page } = await ownerPage(browser);
+  await openKnowledge(page);
+
+  const matchApi = (url: URL) => url.pathname === API;
+  const failList = async (route: Route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"unavailable"}' });
+    } else {
+      await route.fallback();
+    }
+  };
+  await page.route(matchApi, failList);
+  const asks = recordAsks(page);
+
+  await button(areasGroup(page), "Ask").click();
+  await expect(askScreen(page)).toBeVisible();
+  await questionBox(page).fill(Q_ENT);
+  await expect(screenAlert(page)).toHaveText("The notes could not be loaded.");
+  await expect(courseGroup(page)).toHaveCount(0);
+  await expect(askButton(page)).toBeDisabled();
+  expect(asks()).toHaveLength(0);
+  expect(embedLines()).toHaveLength(0);
+  expect(answerLines()).toHaveLength(0);
+
+  await page.unroute(matchApi, failList);
+  await button(areasGroup(page), "Notes").click();
+  await button(areasGroup(page), "Ask").click();
+  await expect(courseGroup(page)).toBeVisible();
+  await expect(courseBox(page, "Physics 101")).toBeVisible();
+  await expect(screenAlert(page)).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-19: with no notes there is no filter and no option, the hint shows, and asking still works", async ({ browser }) => {
+  freshState();
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await questionBox(page).fill(Q_ENT);
+  await expect(hint(page)).toBeVisible();
+  await expect(filterBox(page)).toHaveCount(0);
+  await expect(courseGroup(page).getByRole("checkbox")).toHaveCount(0);
+  await expect(askButton(page)).toBeEnabled();
+
+  await askButton(page).click();
+  await expect(askScreen(page).getByText(NOT_COVERED, { exact: true })).toBeVisible({ timeout: 5000 });
+  await expect(screenAlert(page)).toHaveCount(0);
+  expect(embedLines()).toHaveLength(1);
+  expect(answerLines()).toHaveLength(0);
+  await context.close();
 });

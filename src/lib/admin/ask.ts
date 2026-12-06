@@ -66,10 +66,11 @@ export function checkCourses(input: unknown): CoursesCheck {
   return { ok: true, courses };
 }
 
-export function courseEmptyMessage(course: string): string {
-  return course + " has no notes now. Choose another course.";
+export function courseEmptyMessage(courses: readonly string[]): string {
+  if (courses.length >= 2) return courses.join(", ") + " have no notes now. Choose other courses.";
+  return (courses[0] ?? "") + " has no notes now. Choose another course.";
 }
 
-export function askedAboutLine(course: string): string {
-  return "Asked about: " + course;
+export function askedAboutLine(courses: readonly string[]): string {
+  return "Asked about: " + (courses.length === 0 ? ASK_MESSAGES.allCourses : courses.join(", "));
 }

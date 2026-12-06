@@ -85,7 +85,7 @@ Per `references/blast-radius.md`. Skipped entries: the six earlier spec files (t
 - The hosting plan's function time limit could cut a long streamed answer. `answer.ts` budgets the answer to the 10 s deadline `askStore.ts` already uses (`TOTAL_MS`), and `maxDuration` stays banned (`e2e/ask-notes-with-sources.spec.ts` E2E-27), so the limit is the platform default. Likelihood low (answers are capped at 1024 tokens), cost: the owner sees "The answer could not be finished. Your notes are saved." Carried: spec §7 Open Question 1, the owner's real-key check (E2E-25).
 - The real event format differs from the documented one. Likelihood low, cost: every streamed answer fails with the plain message. Carried: Decision 9 (the JSON mode stays as a fallback in the route), E2E-25 manual, Open Question 2.
 - The chat is lost when the owner leaves the Ask area or reloads. Intended for this slice (story Assumption 2); carried: §7 Open Question 3, `saved-ask-conversations`.
-- Earlier specs break on the screen change. Likelihood high without care, cost: a red earlier suite. Carried: Step 2 rewrite rules R1–R9 and a whole-file Verify per earlier spec.
+- Earlier specs break on the screen change. Likelihood high without care, cost: a red earlier suite. Carried: Step 2 rewrite rules R1–R10 and a whole-file Verify per earlier spec.
 
 **Cleared**
 

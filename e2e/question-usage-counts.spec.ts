@@ -1,0 +1,735 @@
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { expect, request as playwrightRequest, test, type APIRequestContext } from "@playwright/test";
+import { encode } from "next-auth/jwt";
+
+test.describe.configure({ mode: "default" });
+
+// Shared fixtures. The tests of this file share one stand-in database file, its sibling usage file, one stand-in search
+// directory, one stand-in answer directory and one stand-in storage directory, so every test that uses them starts with
+// freshState(). Never run this file in the same command as an older ask spec (e2e/ask-notes-with-sources.spec.ts,
+// e2e/ask-within-one-course.spec.ts, e2e/ask-about-blog-posts.spec.ts), which share the same stand-in state.
+
+const STAND_IN_PREFIX = "stand-in:";
+const afterPrefix = (value: string): string => (value.startsWith(STAND_IN_PREFIX) ? value.slice(STAND_IN_PREFIX.length) : "");
+const DB_FILE = afterPrefix(process.env.POSTGRES_URL ?? "");
+const EMBED_DIR = afterPrefix(process.env.DEEPINFRA_API_KEY ?? "");
+const ANSWER_DIR = afterPrefix(process.env.ANTHROPIC_API_KEY ?? "");
+const STORE_DIR = afterPrefix(process.env.SUPABASE_URL ?? "");
+const USAGE_FILE = DB_FILE + ".usage.json";
+
+const API = "/api/admin/study-notes/";
+const SEARCH_API = "/api/admin/study-notes/searching/";
+const ASK_API = "/api/admin/study-notes/ask/";
+const USAGE_API = "/api/admin/study-notes/usage/";
+const POSTS_API = "/api/admin/blog-posts/";
+const HISTORY_API = "/api/admin/history/study-notes/";
+
+type NoteContent = { title: string; course: string; text: string };
+type UsageRow = { day: string; kind: string; uses: number };
+
+const T1 = "2026-12-02T12:00:00.000Z";
+const NOTE_RR: NoteContent = {
+  title: "Process scheduling",
+  course: "Operating Systems",
+  text: "Round robin gives each process a time slice of 10 ms",
+};
+const Q1 = "How long is a round robin time slice?";
+const QCAP = "What is the capital of Australia?";
+const BUILT_10 = "From your notes: Round robin gives each process a time slice of 10 ms";
+
+const SESSION_COOKIE = "authjs.session-token";
+type Claims = { sub: string; email: string; name: string; emailVerified: boolean };
+const setting = (name: string): string => process.env[name] ?? "";
+const OWNER = (): Claims => ({ sub: "owner-1", email: setting("ADMIN_EMAIL"), name: "Owner Test", emailVerified: true });
+const OTHER = (): Claims => ({ sub: "other-1", email: "mallory@example.test", name: "Mallory Intruder", emailVerified: true });
+
+async function cookieOf(claims: Claims): Promise<string> {
+  const token = await encode({
+    token: { ...claims },
+    secret: setting("AUTH_SECRET"),
+    salt: SESSION_COOKIE,
+    maxAge: 3600,
+  });
+  return SESSION_COOKIE + "=" + token;
+}
+const ownerCookie = (): Promise<string> => cookieOf(OWNER());
+const otherCookie = (): Promise<string> => cookieOf(OTHER());
+
+// One request context for every API helper of this file.
+let api: APIRequestContext;
+
+test.beforeAll(async () => {
+  const baseURL = String(test.info().project.use.baseURL ?? "http://localhost:3100");
+  api = await playwrightRequest.newContext({ baseURL });
+});
+
+test.afterAll(async () => {
+  await api.dispose();
+});
+
+function mark(dir: string, name: string, content = ""): void {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, name), content);
+}
+
+function unmark(dir: string, name: string): void {
+  fs.rmSync(path.join(dir, name), { force: true });
+}
+
+// Removes the database file and its usage file, and empties and recreates the three stand-in directories.
+function freshState(): void {
+  expect(DB_FILE, "the test run sets POSTGRES_URL to a stand-in").not.toBe("");
+  expect(EMBED_DIR, "the test run sets DEEPINFRA_API_KEY to a stand-in").not.toBe("");
+  expect(ANSWER_DIR, "the test run sets ANTHROPIC_API_KEY to a stand-in").not.toBe("");
+  expect(STORE_DIR, "the test run sets SUPABASE_URL to a stand-in").not.toBe("");
+  fs.rmSync(DB_FILE, { force: true });
+  fs.rmSync(USAGE_FILE, { force: true });
+  for (const dir of [EMBED_DIR, ANSWER_DIR, STORE_DIR]) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
+  }
+}
+
+function readDbFile(): Record<string, unknown> {
+  if (DB_FILE === "" || !fs.existsSync(DB_FILE)) return {};
+  const text = fs.readFileSync(DB_FILE, "utf8");
+  return text === "" ? {} : (JSON.parse(text) as Record<string, unknown>);
+}
+
+function writeDbFile(content: Record<string, unknown>): void {
+  fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
+  fs.writeFileSync(DB_FILE, JSON.stringify(content));
+}
+
+function dbSet(key: string, value: unknown): void {
+  writeDbFile({ ...readDbFile(), [key]: value });
+}
+
+function dbUnset(key: string): void {
+  const content = readDbFile();
+  delete content[key];
+  writeDbFile(content);
+}
+
+const setClock = (iso: string): void => dbSet("usageNow", iso);
+const dbBreak = (): void => dbSet("unreachable", true);
+const dbFix = (): void => dbUnset("unreachable");
+
+function seedUsage(rows: unknown[]): void {
+  fs.mkdirSync(path.dirname(USAGE_FILE), { recursive: true });
+  fs.writeFileSync(USAGE_FILE, JSON.stringify({ usage_counts: rows }));
+}
+
+function usageRows(): unknown[] {
+  if (!fs.existsSync(USAGE_FILE)) return [];
+  const parsed = JSON.parse(fs.readFileSync(USAGE_FILE, "utf8")) as { usage_counts?: unknown[] };
+  return parsed.usage_counts ?? [];
+}
+
+// Leave no switch behind: the markers of both stand-in directories and the flags of the stand-in database.
+test.afterEach(() => {
+  for (const dir of [EMBED_DIR, ANSWER_DIR]) {
+    if (dir === "") continue;
+    for (const name of ["unset", "down", "delay-ms", "reply-text", "stop-reason", "refuse-text"]) unmark(dir, name);
+  }
+  if (DB_FILE !== "" && fs.existsSync(DB_FILE)) {
+    for (const key of ["unreachable", "searchUnreachable", "usageUnreachable", "usageNow", "usageDelayMs"]) dbUnset(key);
+  }
+});
+
+type Reply = { status: number; text: string; json: unknown };
+type UsageReply = Reply & { headers: Record<string, string> };
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+async function ownerSend(method: string, url: string, data?: unknown): Promise<Reply> {
+  const res = await api.fetch(url, {
+    method,
+    headers: { cookie: await ownerCookie(), ...(data === undefined ? {} : { "content-type": "application/json" }) },
+    data: data === undefined ? undefined : JSON.stringify(data),
+    maxRedirects: 0,
+  });
+  const text = await res.text();
+  return { status: res.status(), text, json: parseJson(text) };
+}
+
+/** The owner `GET` of the usage route; a cookie text replaces the owner's, and null sends none. */
+async function usageGet(cookie?: string | null, query = ""): Promise<UsageReply> {
+  const headers: Record<string, string> = {};
+  if (cookie === undefined) headers.cookie = await ownerCookie();
+  else if (cookie !== null) headers.cookie = cookie;
+  const res = await api.fetch(USAGE_API + query, { method: "GET", headers, maxRedirects: 0 });
+  const text = await res.text();
+  return { status: res.status(), text, json: parseJson(text), headers: res.headers() };
+}
+
+/** The owner `POST` of one note, then its set-up for searching; returns the note id. */
+async function seedNote(note: NoteContent): Promise<string> {
+  const saved = await ownerSend("POST", API, { note });
+  expect(saved.status, "note save status").toBe(200);
+  const id = (saved.json as { id: string }).id;
+  expect(id, "note id").toBeTruthy();
+  const searching = await ownerSend("POST", SEARCH_API + "?id=" + id);
+  expect(searching.status, "set-up status").toBe(200);
+  expect(searching.json).toEqual(expect.objectContaining({ searchable: true }));
+  return id;
+}
+
+/** One request to the ask route with a raw body; `cookie` null sends none. */
+async function rawAsk(cookie: string | null, raw: string): Promise<Reply> {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (cookie !== null) headers.cookie = cookie;
+  const res = await api.fetch(ASK_API, { method: "POST", headers, data: raw, maxRedirects: 0 });
+  const text = await res.text();
+  return { status: res.status(), text, json: parseJson(text) };
+}
+
+const askAll = async (question: string): Promise<Reply> => rawAsk(await ownerCookie(), JSON.stringify({ question }));
+const askAbout = async (question: string, course: string): Promise<Reply> =>
+  rawAsk(await ownerCookie(), JSON.stringify({ question, course }));
+
+const answeredJson = (id: string): unknown => ({
+  status: "answered",
+  answer: BUILT_10,
+  sources: [{ id, title: "Process scheduling", course: "Operating Systems" }],
+});
+
+const read = (file: string): string => fs.readFileSync(path.join(process.cwd(), file), "utf8");
+
+function gitGrep(args: string[]): string[] {
+  const result = spawnSync("git", ["grep", "--untracked", ...args], { cwd: process.cwd(), encoding: "utf8" });
+  return result.stdout
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "")
+    .sort();
+}
+
+test("E2E-03: the figures are the sums of today and of this UTC month, per kind, from valid rows only, and none before anything is counted", async () => {
+  freshState();
+  setClock(T1);
+  const empty = await usageGet();
+  expect(empty.status).toBe(200);
+  expect(empty.json).toEqual({ questions: { today: 0, month: 0 }, study: { today: 0, month: 0 } });
+
+  seedUsage([
+    { day: "2026-11-30", kind: "question", uses: 11 },
+    { day: "2026-12-01", kind: "question", uses: 2 },
+    { day: "2026-12-02", kind: "question", uses: 5 },
+    { day: "2026-12-03", kind: "question", uses: 7 },
+    { day: "2027-01-01", kind: "question", uses: 9 },
+    { day: "2026-12-02", kind: "study", uses: 4 },
+    { day: "2026-12-01", kind: "study", uses: 6 },
+    { day: "2026-12-02", kind: "other", uses: 99 },
+    { day: "2026-12-02", kind: "question", uses: -3 },
+    { day: "2026-12-02", kind: "question", uses: 1.5 },
+    { day: "2026-12-02", kind: "question", uses: "7" },
+    { day: "12/02/2026", kind: "question", uses: 100 },
+    "junk",
+    null,
+    42,
+  ]);
+
+  const cases: { clock: string; expected: unknown }[] = [
+    {
+      clock: "2026-12-02T23:59:59.999Z",
+      expected: { questions: { today: 5, month: 7 }, study: { today: 4, month: 10 } },
+    },
+    {
+      clock: "2026-12-01T00:00:00.000Z",
+      expected: { questions: { today: 2, month: 2 }, study: { today: 6, month: 6 } },
+    },
+    {
+      clock: "2026-12-01T20:00:00-05:00",
+      expected: { questions: { today: 5, month: 7 }, study: { today: 4, month: 10 } },
+    },
+    {
+      clock: "2027-01-01T00:00:00.000Z",
+      expected: { questions: { today: 9, month: 9 }, study: { today: 0, month: 0 } },
+    },
+    {
+      clock: "2026-11-30T12:00:00.000Z",
+      expected: { questions: { today: 11, month: 11 }, study: { today: 0, month: 0 } },
+    },
+  ];
+  for (const one of cases) {
+    setClock(one.clock);
+    const got = await usageGet();
+    expect(got.status, `status at ${one.clock}`).toBe(200);
+    expect(got.json, `figures at ${one.clock}`).toEqual(one.expected);
+  }
+});
+
+test("E2E-05: exactly one count is saved for each answered or not covered question, and none for any other outcome", async () => {
+  freshState();
+  setClock(T1);
+  const id = await seedNote(NOTE_RR);
+  const expectUses = (n: number): void => {
+    expect(usageRows()).toEqual([{ day: "2026-12-02", kind: "question", uses: n }]);
+  };
+
+  // Counted.
+  const first = await askAll(Q1);
+  expect(first.status).toBe(200);
+  expect(first.json).toEqual(answeredJson(id));
+  expectUses(1);
+
+  const second = await askAll(Q1);
+  expect(second.status).toBe(200);
+  expect(second.json).toEqual(answeredJson(id));
+  expectUses(2);
+
+  const notCovered = await askAll(QCAP);
+  expect(notCovered.status).toBe(200);
+  expect(notCovered.json).toEqual({ status: "not-covered" });
+  expectUses(3);
+
+  mark(ANSWER_DIR, "reply-text", "NOT_COVERED");
+  const answerSaysNo = await askAll(Q1);
+  unmark(ANSWER_DIR, "reply-text");
+  expect(answerSaysNo.status).toBe(200);
+  expect(answerSaysNo.json).toEqual({ status: "not-covered" });
+  expectUses(4);
+
+  const inCourse = await askAbout(Q1, "Operating Systems");
+  expect(inCourse.status).toBe(200);
+  expect(inCourse.json).toEqual(answeredJson(id));
+  expectUses(5);
+
+  // Not counted.
+  const courseEmpty = await askAbout(Q1, "Biology");
+  expect(courseEmpty.status).toBe(200);
+  expect(courseEmpty.json).toEqual({ status: "course-empty" });
+  expectUses(5);
+
+  const failures: { name: string; dir: string; marker: string; content: string }[] = [
+    { name: "search service down", dir: EMBED_DIR, marker: "down", content: "1" },
+    { name: "answer service down", dir: ANSWER_DIR, marker: "down", content: "1" },
+    { name: "answer service unset", dir: ANSWER_DIR, marker: "unset", content: "1" },
+    { name: "answer service empty reply", dir: ANSWER_DIR, marker: "reply-text", content: "" },
+  ];
+  for (const failure of failures) {
+    mark(failure.dir, failure.marker, failure.content);
+    const failed = await askAll(Q1);
+    unmark(failure.dir, failure.marker);
+    expect(failed.status, failure.name).toBe(503);
+    expect(failed.json, failure.name).toEqual({ error: "unavailable" });
+    expectUses(5);
+  }
+
+  const owner = await ownerCookie();
+  const invalid: string[] = [
+    '{"question":"   "}',
+    '{"question":5}',
+    JSON.stringify({ question: "q".repeat(1001) }),
+    '{"question":"What?","course":"  "}',
+    "not json",
+  ];
+  for (const raw of invalid) {
+    const refused = await rawAsk(owner, raw);
+    expect(refused.status, `invalid body ${raw.slice(0, 30)}`).toBe(400);
+    expect(refused.json).toEqual({ error: "invalid" });
+    expectUses(5);
+  }
+
+  const signedOut = await rawAsk(null, '{"question":"What?"}');
+  expect(signedOut.status).toBe(401);
+  expectUses(5);
+  const stranger = await rawAsk(await otherCookie(), '{"question":"What?"}');
+  expect(stranger.status).toBe(403);
+  expectUses(5);
+
+  const last = await askAll(Q1);
+  expect(last.status).toBe(200);
+  expect(last.json).toEqual(answeredJson(id));
+  expectUses(6);
+});
+
+test("E2E-08: only a count per day and kind is stored, and no question or answer wording is kept anywhere", async () => {
+  freshState();
+  setClock(T1);
+  await seedNote({
+    title: "Zorblat locks",
+    course: "Operating Systems",
+    text: "A zorblat mutex protects the shared run queue",
+  });
+  const question = "What does a zorblat mutex protect?";
+  const answered = await askAll(question);
+  expect(answered.status).toBe(200);
+  expect((answered.json as { status: string }).status).toBe("answered");
+  expect((answered.json as { answer: string }).answer).toBe("From your notes: A zorblat mutex protects the shared run queue");
+
+  const reduced = readDbFile();
+  for (const key of ["study_notes", "study_note_parts", "entryHistory", "blog_posts", "post_search_parts"]) delete reduced[key];
+  const texts: { where: string; text: string }[] = [{ where: "database file without the note and post keys", text: JSON.stringify(reduced) }];
+
+  const folder = path.dirname(DB_FILE);
+  const prefix = path.basename(DB_FILE);
+  for (const name of fs.readdirSync(folder)) {
+    if (!name.startsWith(prefix) || name === prefix) continue;
+    const full = path.join(folder, name);
+    if (fs.statSync(full).isFile()) texts.push({ where: name, text: fs.readFileSync(full, "utf8") });
+  }
+  const walk = (dir: string): void => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else texts.push({ where: full, text: fs.readFileSync(full, "utf8") });
+    }
+  };
+  if (fs.existsSync(STORE_DIR)) walk(STORE_DIR);
+
+  for (const one of texts) {
+    expect(one.text, `${one.where} holds no question`).not.toContain(question);
+    expect(one.text, `${one.where} holds no answer wording`).not.toContain("From your notes");
+  }
+  expect(fs.existsSync(USAGE_FILE), "the usage file exists").toBe(true);
+  expect(JSON.parse(fs.readFileSync(USAGE_FILE, "utf8"))).toEqual({
+    usage_counts: [{ day: "2026-12-02", kind: "question", uses: 1 }],
+  });
+});
+
+test("E2E-09: only the owner reads the figures, and a refusal holds no figure whether or not the database is up", async () => {
+  freshState();
+  setClock(T1);
+  seedUsage([{ day: "2026-12-02", kind: "question", uses: 5 }]);
+  const stranger = await otherCookie();
+
+  for (const state of ["up", "down"]) {
+    if (state === "down") dbBreak();
+    const signedOut = await usageGet(null);
+    expect(signedOut.status, `signed out, database ${state}`).toBe(401);
+    expect(signedOut.json).toEqual({ error: "not-signed-in" });
+    const other = await usageGet(stranger);
+    expect(other.status, `another account, database ${state}`).toBe(403);
+    expect(other.json).toEqual({ error: "not-allowed" });
+    for (const reply of [signedOut, other]) {
+      expect(reply.text).not.toContain("today");
+      expect(reply.text).not.toContain("month");
+      expect(reply.text).not.toContain("5");
+    }
+  }
+  const ownerDown = await usageGet();
+  dbFix();
+  expect(ownerDown.status).toBe(503);
+  expect(ownerDown.json).toEqual({ error: "unavailable" });
+});
+
+test("E2E-10: the usage route only reads, is not cached, ignores the query and refuses every other method", async () => {
+  freshState();
+  setClock(T1);
+  seedUsage([
+    { day: "2026-12-02", kind: "question", uses: 3 },
+    { day: "2026-12-02", kind: "study", uses: 2 },
+  ]);
+  const before = fs.readFileSync(USAGE_FILE, "utf8");
+  const expected = { questions: { today: 3, month: 3 }, study: { today: 2, month: 2 } };
+
+  const plain = await usageGet();
+  expect(plain.status).toBe(200);
+  expect(plain.headers["cache-control"]).toBe("no-store");
+  expect(plain.headers["content-type"]).toContain("application/json");
+  expect(plain.json).toEqual(expected);
+
+  const withQuery = await usageGet(undefined, "?kind=study&day=2026-12-01");
+  expect(withQuery.status).toBe(200);
+  expect(withQuery.json).toEqual(expected);
+
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+    const withBody = await ownerSend(method, USAGE_API, {});
+    expect(withBody.status, `${method} with a body`).toBe(405);
+    const withoutBody = await ownerSend(method, USAGE_API);
+    expect(withoutBody.status, `${method} without a body`).toBe(405);
+  }
+  expect(fs.readFileSync(USAGE_FILE, "utf8")).toBe(before);
+  expect(JSON.parse(fs.readFileSync(USAGE_FILE, "utf8"))).toEqual(JSON.parse(before));
+});
+
+test("E2E-15: a count that fails is skipped and a slow one is cut off after a second, and neither changes the answer", async () => {
+  test.setTimeout(90000);
+  freshState();
+  setClock(T1);
+  const id = await seedNote(NOTE_RR);
+
+  // (a) the usage storage is down: the answer is the same, nothing is counted.
+  dbSet("usageUnreachable", true);
+  const withoutCount = await askAll(Q1);
+  const fileExistedDuring = fs.existsSync(USAGE_FILE);
+  dbUnset("usageUnreachable");
+  expect(withoutCount.status).toBe(200);
+  expect(withoutCount.json).toEqual(answeredJson(id));
+  expect(fileExistedDuring, "nothing was counted").toBe(false);
+  const withCount = await askAll(Q1);
+  expect(withCount.status).toBe(200);
+  expect(withCount.json).toEqual(answeredJson(id));
+  expect(usageRows()).toEqual([{ day: "2026-12-02", kind: "question", uses: 1 }]);
+
+  // (b) the write is slow: the answer waits one second at most, and the write still lands later.
+  dbSet("usageDelayMs", 6000);
+  let reached = false;
+  try {
+    const t0 = Date.now();
+    const slow = await askAll(Q1);
+    const elapsed = Date.now() - t0;
+    const rowsAtOnce = usageRows();
+    expect(slow.status).toBe(200);
+    expect(slow.json).toEqual(answeredJson(id));
+    expect(elapsed, "the count is cut off after a second").toBeLessThan(4000);
+    expect(rowsAtOnce).not.toEqual([{ day: "2026-12-02", kind: "question", uses: 2 }]);
+  } finally {
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const rows = usageRows() as UsageRow[];
+      if (rows.length === 1 && rows[0].uses === 2) {
+        reached = true;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    dbUnset("usageDelayMs");
+  }
+  expect(reached, "a write past its cap still lands").toBe(true);
+  expect(usageRows()).toEqual([{ day: "2026-12-02", kind: "question", uses: 2 }]);
+});
+
+test("E2E-16: five questions at once are all counted", async () => {
+  freshState();
+  setClock(T1);
+  const id = await seedNote(NOTE_RR);
+  const replies = await Promise.all([askAll(Q1), askAll(Q1), askAll(Q1), askAll(Q1), askAll(Q1)]);
+  for (const reply of replies) {
+    expect(reply.status).toBe(200);
+    expect(reply.json).toEqual(answeredJson(id));
+  }
+  expect(usageRows()).toEqual([{ day: "2026-12-02", kind: "question", uses: 5 }]);
+  const figures = await usageGet();
+  expect(figures.json).toEqual({ questions: { today: 5, month: 5 }, study: { today: 0, month: 0 } });
+});
+
+test("E2E-17: saving, restoring or deleting notes and posts never changes a count", async () => {
+  freshState();
+  setClock(T1);
+  seedUsage([{ day: "2026-12-02", kind: "question", uses: 2 }]);
+  const unchanged = async (what: string): Promise<void> => {
+    expect(usageRows(), `rows after ${what}`).toEqual([{ day: "2026-12-02", kind: "question", uses: 2 }]);
+    const figures = await usageGet();
+    expect(figures.json, `figures after ${what}`).toEqual({
+      questions: { today: 2, month: 2 },
+      study: { today: 0, month: 0 },
+    });
+  };
+  const ok = async (what: string, reply: Reply): Promise<Reply> => {
+    expect(reply.status, what).toBe(200);
+    await unchanged(what);
+    return reply;
+  };
+
+  const saved = await ok("note save", await ownerSend("POST", API, { note: NOTE_RR }));
+  const id = (saved.json as { id: string }).id;
+  expect(id, "note id").toBeTruthy();
+  await ok("note set-up", await ownerSend("POST", SEARCH_API + "?id=" + id));
+  await ok("note read", await ownerSend("GET", API + "?id=" + id));
+  await ok(
+    "note edit",
+    await ownerSend("PUT", API + "?id=" + id, {
+      note: {
+        title: "Process scheduling v2",
+        course: "Operating Systems",
+        text: "Round robin gives each process a time slice of 20 ms",
+      },
+    }),
+  );
+  const history = await ok("history list", await ownerSend("GET", HISTORY_API + "?id=" + id));
+  const versions = (history.json as { versions: { id: string; current: boolean }[] }).versions;
+  const older = versions.find((version) => !version.current);
+  expect(older, "an older saved version").toBeDefined();
+  await ok("note restore", await ownerSend("POST", HISTORY_API, { id, versionId: (older as { id: string }).id }));
+  await ok("note delete", await ownerSend("DELETE", API + "?id=" + id));
+
+  const post = {
+    title: "Usage post",
+    excerpt: "Excerpt",
+    date: "2026-03-01",
+    slug: "usage-post",
+    tags: [] as string[],
+    draft: true,
+    featured: false,
+    coverImage: "",
+    coverAlt: "",
+    body: "A post body",
+  };
+  await ok("post save", await ownerSend("POST", POSTS_API, { content: post }));
+  await ok(
+    "post edit",
+    await ownerSend("PUT", POSTS_API + "?id=usage-post", { content: { ...post, body: "A post body, edited" } }),
+  );
+  await ok("post delete", await ownerSend("DELETE", POSTS_API + "?id=usage-post"));
+});
+
+test("E2E-18: a count past ten billion is kept and added to exactly", async () => {
+  freshState();
+  setClock(T1);
+  const id = await seedNote(NOTE_RR);
+  seedUsage([{ day: "2026-12-02", kind: "question", uses: 12345678901 }]);
+  const before = await usageGet();
+  expect(before.json).toEqual({
+    questions: { today: 12345678901, month: 12345678901 },
+    study: { today: 0, month: 0 },
+  });
+  const answered = await askAll(Q1);
+  expect(answered.status).toBe(200);
+  expect(answered.json).toEqual(answeredJson(id));
+  expect(usageRows()).toEqual([{ day: "2026-12-02", kind: "question", uses: 12345678902 }]);
+  const after = await usageGet();
+  expect(after.json).toEqual({
+    questions: { today: 12345678902, month: 12345678902 },
+    study: { today: 0, month: 0 },
+  });
+});
+
+test("E2E-19: the real clock counts on the UTC day, never a local one", async () => {
+  freshState();
+  await seedNote(NOTE_RR);
+  const utc = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+  const before = Date.now();
+  const answered = await askAll(Q1);
+  const after = Date.now();
+  expect((answered.json as { status: string }).status).toBe("answered");
+  const rows = usageRows() as UsageRow[];
+  expect(rows).toHaveLength(1);
+  expect(rows[0].kind).toBe("question");
+  expect(rows[0].uses).toBe(1);
+  expect([utc(before), utc(after)]).toContain(rows[0].day);
+  const figures = await usageGet();
+  expect(figures.status).toBe(200);
+  const json = figures.json as Record<string, Record<string, number>>;
+  for (const group of ["questions", "study"]) {
+    for (const key of ["today", "month"]) {
+      expect(Number.isInteger(json[group][key]), `${group}.${key} is a whole number`).toBe(true);
+      expect(json[group][key], `${group}.${key} is not negative`).toBeGreaterThanOrEqual(0);
+    }
+  }
+});
+
+test("E2E-20: the usage code sits in the named files, with the owner check first and nothing else reaching the table", async () => {
+  const sql = read("src/lib/server/usageSql.ts");
+  expect(sql.trimStart().startsWith('import "server-only";')).toBe(true);
+  for (const needed of ["export const USAGE_SCHEMA_STATEMENTS", "export const USAGE_RECORD_SQL", "export const USAGE_READ_SQL"]) {
+    expect(sql, `usageSql.ts holds ${needed}`).toContain(needed);
+  }
+  for (const forbidden of ["current_date", "now()", "references", "foreign key"]) {
+    expect(sql, `usageSql.ts holds no ${forbidden}`).not.toContain(forbidden);
+  }
+
+  const store = read("src/lib/server/usageStore.ts");
+  expect(store.trimStart().startsWith('import "server-only";')).toBe(true);
+  expect(store).toMatch(/export\s+(?:async\s+)?function\s+recordUse\b/);
+  expect(store).toMatch(/export\s+(?:async\s+)?function\s+readUsage\b/);
+  for (const forbidden of ["fetch(", "process.env", "console.", "maxDuration", "localStorage"]) {
+    expect(store, `usageStore.ts holds no ${forbidden}`).not.toContain(forbidden);
+  }
+  for (const forbidden of ["anthropic", "deepinfra"]) {
+    expect(store.toLowerCase(), `usageStore.ts names no ${forbidden}`).not.toContain(forbidden);
+  }
+
+  const ask = read("src/lib/server/askStore.ts");
+  expect(ask.trimStart().startsWith('import "server-only";')).toBe(true);
+  expect(ask.split("await recordUse(").length - 1, "askStore.ts counts in one place").toBe(1);
+  for (const needed of ["readyPostSearch(", "courseKey(", "checkCourse(", "noteIds", "course-empty"]) {
+    expect(ask, `askStore.ts holds ${needed}`).toContain(needed);
+  }
+  for (const forbidden of ["fetch(", "process.env", "console.", "writeFile", "appendFile", "Anthropic"]) {
+    expect(ask, `askStore.ts holds no ${forbidden}`).not.toContain(forbidden);
+  }
+
+  const route = read("src/app/api/admin/study-notes/usage/route.ts");
+  expect(route).toContain('export const dynamic = "force-dynamic"');
+  expect(route).toMatch(/export\s+async\s+function\s+GET\b/);
+  expect(route.indexOf("getPanelState(")).toBeGreaterThan(-1);
+  expect(route.indexOf("readUsage(")).toBeGreaterThan(-1);
+  expect(route.indexOf("getPanelState(")).toBeLessThan(route.indexOf("readUsage("));
+  for (const forbidden of ["POST", "PUT", "PATCH", "DELETE", "request.json", "fetch(", "console.", "maxDuration", "preferredRegion", "cookies(", "headers("]) {
+    expect(route, `the usage route holds no ${forbidden}`).not.toContain(forbidden);
+  }
+
+  const askRoute = read("src/app/api/admin/study-notes/ask/route.ts");
+  expect(askRoute).toMatch(/export\s+(?:async\s+)?function\s+POST\b/);
+  expect(askRoute.indexOf("getPanelState(")).toBeGreaterThan(-1);
+  expect(askRoute.indexOf("getPanelState(")).toBeLessThan(askRoute.indexOf("request.json("));
+  for (const forbidden of ["GET", "PUT", "PATCH", "DELETE"]) {
+    expect(askRoute, `the ask route holds no ${forbidden}`).not.toContain(forbidden);
+  }
+
+  const database = read("src/lib/server/database.ts");
+  const from = database.indexOf("async function ensureSchema");
+  const to = database.indexOf("async function run<T>");
+  expect(from).toBeGreaterThan(-1);
+  expect(to).toBeGreaterThan(from);
+  const schemaPart = database.slice(from, to);
+  for (const forbidden of ["USAGE_", "usage_counts"]) {
+    expect(schemaPart, `ensureSchema holds no ${forbidden}`).not.toContain(forbidden);
+  }
+  const importMatch = /import\s*\{[^}]*USAGE_SCHEMA_STATEMENTS[^}]*\}\s*from\s*"@\/lib\/server\/usageSql"/.exec(database);
+  expect(importMatch, "database.ts imports USAGE_SCHEMA_STATEMENTS from usageSql").not.toBeNull();
+  expect((importMatch as RegExpExecArray).index).toBeLessThan(from);
+  const uses: number[] = [];
+  for (let at = database.indexOf("USAGE_SCHEMA_STATEMENTS"); at !== -1; at = database.indexOf("USAGE_SCHEMA_STATEMENTS", at + 1)) uses.push(at);
+  expect(uses.length).toBeGreaterThan(1);
+  for (const at of uses.slice(1)) expect(at, "USAGE_SCHEMA_STATEMENTS is used after run<T>").toBeGreaterThan(to);
+  for (const needed of ["usageUnreachable", "usageNow", "usageDelayMs", ".usage.json"]) {
+    expect(database, `database.ts holds ${needed}`).toContain(needed);
+  }
+
+  expect(gitGrep(["-l", "usage_counts", "--", "src"])).toEqual(["src/lib/server/database.ts", "src/lib/server/usageSql.ts"]);
+});
+
+test("E2E-21: one new migration creates the counts table, safe to run twice, with no link to notes or posts", async () => {
+  const dir = path.join(process.cwd(), "supabase/migrations");
+  const names = fs.readdirSync(dir);
+  const file = "20261206020000_usage_counts.sql";
+  expect(names.filter((name) => name === file)).toHaveLength(1);
+  expect(file).toMatch(/^\d{14}_[a-z0-9_]+\.sql$/);
+  expect(file > "20261206010000_post_search_parts.sql").toBe(true);
+  for (const suffix of ["_note_search_parts.sql", "_post_search_parts.sql", "_study_notes.sql"]) {
+    expect(file.endsWith(suffix), `the name does not end with ${suffix}`).toBe(false);
+  }
+
+  const migration = fs.readFileSync(path.join(dir, file), "utf8");
+  const code = migration
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith("--"))
+    .join("\n");
+  const lower = code.toLowerCase();
+  for (const forbidden of ["references", "foreign key", "drop", "delete", "create index", "create extension", "blog_posts", "study_notes"]) {
+    expect(lower, `the migration holds no ${forbidden}`).not.toContain(forbidden);
+  }
+
+  const collapse = (text: string): string => text.replace(/\s+/g, " ").trim();
+  const trimmed = code.trim();
+  expect(trimmed.endsWith(";"), "every statement ends with a semicolon").toBe(true);
+  const parts = trimmed.split(";");
+  expect(parts.pop()?.trim(), "nothing follows the last semicolon").toBe("");
+  const statements = parts.map(collapse);
+  expect(statements).toHaveLength(2);
+
+  const sqlText = read("src/lib/server/usageSql.ts");
+  const start = sqlText.indexOf("create table if not exists usage_counts");
+  expect(start).toBeGreaterThan(-1);
+  const end = sqlText.slice(start).search(/["'`]/);
+  expect(end).toBeGreaterThan(-1);
+  const createStatement = collapse(sqlText.slice(start, start + end));
+  expect(statements[0]).toBe(createStatement);
+  expect(statements[1]).toBe("alter table usage_counts enable row level security");
+  expect(sqlText).toContain("alter table usage_counts enable row level security");
+
+  const workflow = read(".github/workflows/database.yml");
+  expect(workflow).toContain("pgvector/pgvector:pg17");
+});

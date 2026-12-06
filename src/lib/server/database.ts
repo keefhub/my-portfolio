@@ -71,6 +71,7 @@ import {
   writeStandInList,
   writeStandInValue,
 } from "@/lib/server/standin";
+import { USAGE_READ_SQL, USAGE_RECORD_SQL, USAGE_SCHEMA_STATEMENTS } from "@/lib/server/usageSql";
 
 export class DatabaseUnavailableError extends Error {
   constructor() {
@@ -231,6 +232,154 @@ async function runSearch<T>(
     }
     await ensureNoteSearchSchema(setting, clientFor(setting));
     return work(setting, null);
+  });
+}
+
+// The usage counts table has its own first-use step, run only by the two usage functions below, so a failure here
+// cannot reach any other database call.
+let usageSchemaSetting: string | null = null;
+let usageSchemaReady: Promise<void> | null = null;
+
+async function ensureUsageSchema(setting: string, sql: Client): Promise<void> {
+  if (usageSchemaReady === null || usageSchemaSetting !== setting) {
+    const attempt = (async () => {
+      for (const statement of USAGE_SCHEMA_STATEMENTS) {
+        await runSchemaStatement(sql, statement);
+      }
+    })();
+    usageSchemaReady = attempt;
+    usageSchemaSetting = setting;
+    attempt.catch(() => {
+      if (usageSchemaReady === attempt) {
+        usageSchemaReady = null;
+        usageSchemaSetting = null;
+      }
+    });
+  }
+  return usageSchemaReady;
+}
+
+async function runUsage<T>(
+  operation: "read" | "write",
+  work: (setting: string, path: string | null) => Promise<T>,
+): Promise<T> {
+  return run(operation, async (setting, path) => {
+    if (path !== null) {
+      if ((await readStandInValue(path, "usageUnreachable")) === true) {
+        throw Object.assign(new Error("The usage storage is unavailable."), { code: "USAGE" });
+      }
+      return work(setting, path);
+    }
+    await ensureUsageSchema(setting, clientFor(setting));
+    return work(setting, null);
+  });
+}
+
+export type UsageKind = "question" | "study";
+export type UsageSums = Record<UsageKind, { today: number; month: number }>;
+
+const USAGE_KEY = "usage_counts";
+const USAGE_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const USAGE_DELAY_CAP_MS = 30000;
+
+function isUsageKind(value: unknown): value is UsageKind {
+  return value === "question" || value === "study";
+}
+
+function usageDays(now: Date): { day: string; monthStart: string } {
+  const day = now.toISOString().slice(0, 10);
+  return { day, monthStart: day.slice(0, 8) + "01" };
+}
+
+type UsageElement = { day: string; kind: UsageKind; uses: number };
+
+function validUsageElement(element: unknown): UsageElement | null {
+  if (typeof element !== "object" || element === null || Array.isArray(element)) return null;
+  const { day, kind, uses } = element as Record<string, unknown>;
+  if (typeof day !== "string" || !USAGE_DAY_PATTERN.test(day)) return null;
+  if (!isUsageKind(kind)) return null;
+  if (typeof uses !== "number" || !Number.isSafeInteger(uses) || uses < 0) return null;
+  return { day, kind, uses };
+}
+
+async function standInUsageNow(path: string): Promise<Date> {
+  const value = await readStandInValue(path, "usageNow");
+  if (typeof value === "string") {
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return new Date(parsed);
+  }
+  return new Date();
+}
+
+let standInUsageWrites: Promise<unknown> = Promise.resolve();
+
+function serialiseUsageWrite<T>(work: () => Promise<T>): Promise<T> {
+  const next = standInUsageWrites.then(work, work);
+  standInUsageWrites = next.catch(() => undefined);
+  return next;
+}
+
+export async function recordUsage(kind: UsageKind): Promise<void> {
+  await runUsage("write", async (setting, path) => {
+    if (path !== null) {
+      const delay = await readStandInValue(path, "usageDelayMs");
+      if (typeof delay === "number" && Number.isFinite(delay) && delay > 0) {
+        await new Promise((resolve) => setTimeout(resolve, Math.min(delay, USAGE_DELAY_CAP_MS)));
+      }
+      const usageFile = path + ".usage.json";
+      await serialiseUsageWrite(async () => {
+        const { day } = usageDays(await standInUsageNow(path));
+        const stored = await readStandInList(usageFile, USAGE_KEY);
+        const index = stored.findIndex((element) => {
+          const valid = validUsageElement(element);
+          return valid !== null && valid.day === day && valid.kind === kind;
+        });
+        if (index === -1) {
+          await writeStandInList(usageFile, USAGE_KEY, [...stored, { day, kind, uses: 1 }]);
+          return;
+        }
+        const current = validUsageElement(stored[index]) as UsageElement;
+        const uses = current.uses + 1;
+        if (!Number.isSafeInteger(uses)) throw new Error("The usage count is out of range.");
+        const next = [...stored];
+        next[index] = { ...(stored[index] as Record<string, unknown>), uses };
+        await writeStandInList(usageFile, USAGE_KEY, next);
+      });
+      return;
+    }
+    const { day } = usageDays(new Date());
+    await clientFor(setting).unsafe(USAGE_RECORD_SQL, [day, kind]);
+  });
+}
+
+function usageNumber(value: unknown): number {
+  if (typeof value !== "string" || !/^\d+$/.test(value)) throw new Error("The usage count is not a whole number.");
+  const number = Number(value);
+  if (!Number.isSafeInteger(number)) throw new Error("The usage count is out of range.");
+  return number;
+}
+
+export async function readUsageSums(): Promise<UsageSums> {
+  return runUsage("read", async (setting, path) => {
+    const sums: UsageSums = { question: { today: 0, month: 0 }, study: { today: 0, month: 0 } };
+    if (path !== null) {
+      const { day: today, monthStart } = usageDays(await standInUsageNow(path));
+      for (const element of await readStandInList(path + ".usage.json", USAGE_KEY)) {
+        const valid = validUsageElement(element);
+        if (valid === null || valid.day < monthStart || valid.day > today) continue;
+        sums[valid.kind].month += valid.uses;
+        if (valid.day === today) sums[valid.kind].today += valid.uses;
+      }
+      return sums;
+    }
+    const { day, monthStart } = usageDays(new Date());
+    const rows = await clientFor(setting).unsafe(USAGE_READ_SQL, [day, monthStart]);
+    for (const row of rows) {
+      const { kind, today, month } = row as unknown as { kind: unknown; today: unknown; month: unknown };
+      if (!isUsageKind(kind)) continue;
+      sums[kind] = { today: usageNumber(today), month: usageNumber(month) };
+    }
+    return sums;
   });
 }
 

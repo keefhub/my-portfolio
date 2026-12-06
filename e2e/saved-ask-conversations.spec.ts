@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { askPanelFiles, askPanelSource } from "./support/askPanelSource";
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
@@ -1311,9 +1312,9 @@ test("E2E-59: the Ask screen's files keep the browser store, the list and the pa
   has(list, ["aria-expanded", "deleteQuestion(", "LIST_MESSAGES.confirmDelete", "CHAT_MESSAGES.empty"], "ChatList");
   none(list, ["fetch(", "localStorage", "sessionStorage", "console.", "dangerouslySetInnerHTML", "rgb(", "hsl(", "dark:"], "ChatList");
   expect(/#[0-9a-fA-F]{3,8}\b/.test(list), "ChatList has no hex colour").toBe(false);
-  const panel = read("src/app/components/admin/AskPanel.tsx");
+  const panel = askPanelSource();
   has(panel, ["ChatList", "createHttpChatsStore", "CHAT_MESSAGES.sourceGone", "CHAT_MESSAGES.saveFailed", "CHAT_MESSAGES.notFound"], "AskPanel");
-  none(panel, ["fetch(", "localStorage", "sessionStorage", "indexedDB"], "AskPanel");
+  for (const part of askPanelFiles()) none(part.text, ["fetch(", "localStorage", "sessionStorage", "indexedDB"], part.file);
   const found = execFileSync("git", ["grep", "--untracked", "-lE", "lib/admin/chats|chatsClient|chatStore|ChatList", "--", "src/app"], { cwd: root, encoding: "utf8" })
     .split("\n")
     .filter((l) => l !== "");

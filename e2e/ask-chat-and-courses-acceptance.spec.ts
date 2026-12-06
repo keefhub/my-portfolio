@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { askPanelFiles } from "./support/askPanelSource";
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
@@ -1178,7 +1179,7 @@ test("E2E-ACC-24: the course list, the chat, the past-chats list and the delete 
   }
   const css = read("src/app/globals.css");
   expect(css).toContain("--background");
-  for (const file of ["src/app/components/admin/AskPanel.tsx", "src/app/components/admin/ChatList.tsx"]) {
+  for (const file of [...askPanelFiles().map((part) => part.file), "src/app/components/admin/ChatList.tsx"]) {
     const text = read(file);
     expect(text, file + " has no hex colour").not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     for (const banned of ["rgb(", "hsl(", "dark:"]) expect(text, file + " " + banned).not.toContain(banned);

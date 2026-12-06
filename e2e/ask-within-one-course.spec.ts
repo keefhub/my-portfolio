@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { askPanelFiles, askPanelSource } from "./support/askPanelSource";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page, type Route } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
@@ -1102,7 +1103,7 @@ test("E2E-26: the browser store and the screen hold the course rules, with no st
     return fs.readFileSync(file, "utf8");
   };
   const client = read("src/lib/admin/askClient.ts");
-  const panel = read("src/app/components/admin/AskPanel.tsx");
+  const panel = askPanelSource();
 
   for (const text of ["fetch(", "/api/admin/study-notes/ask/", "course"]) {
     expect(client, `askClient.ts contains ${text}`).toContain(text);
@@ -1128,14 +1129,14 @@ test("E2E-26: the browser store and the screen hold the course rules, with no st
   ];
   for (const [name, source] of [
     ["askClient.ts", client],
-    ["AskPanel.tsx", panel],
+    ...askPanelFiles().map((part) => [part.file, part.text] as const),
   ] as const) {
     for (const text of forbidden) expect(source, `${name} does not contain ${text}`).not.toContain(text);
     expect(source, `${name} holds no hex colour`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(source.toLowerCase(), `${name} does not name the answer service`).not.toContain("anthropic");
     expect(source.toLowerCase(), `${name} does not name the search service`).not.toContain("deepinfra");
   }
-  expect(panel, "AskPanel.tsx does not call fetch").not.toContain("fetch(");
+  for (const part of askPanelFiles()) expect(part.text, `${part.file} does not call fetch`).not.toContain("fetch(");
 
   const walk = (dir: string): string[] =>
     fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

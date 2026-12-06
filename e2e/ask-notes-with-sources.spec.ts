@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { askPanelFiles, askPanelSource } from "./support/askPanelSource";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
@@ -1142,7 +1143,7 @@ test("E2E-28: the new files obey the source rules and no key or provider name re
     for (const needle of needles) expect(source, `${name} does not contain ${needle}`).not.toContain(needle);
   };
   const askClient = read("src/lib/admin/askClient.ts");
-  const askPanel = read("src/app/components/admin/AskPanel.tsx");
+  const askPanel = askPanelSource();
   const knowledgeBase = read("src/app/components/admin/KnowledgeBase.tsx");
   const notesEditor = read("src/app/components/admin/NotesEditor.tsx");
   const notesClient = read("src/lib/admin/notesClient.ts");
@@ -1167,14 +1168,14 @@ test("E2E-28: the new files obey the source rules and no key or provider name re
   ];
   for (const [name, source] of [
     ["askClient.ts", askClient],
-    ["AskPanel.tsx", askPanel],
+    ...askPanelFiles().map((part) => [part.file, part.text] as const),
     ["KnowledgeBase.tsx", knowledgeBase],
   ] as const) {
     none(source, name, banned);
     expect(source, `${name} holds no hex colour`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     none(source.toLowerCase(), name, ["anthropic", "deepinfra"]);
   }
-  none(askPanel, "AskPanel.tsx", ["fetch("]);
+  for (const part of askPanelFiles()) none(part.text, part.file, ["fetch("]);
   none(knowledgeBase, "KnowledgeBase.tsx", ["fetch("]);
   none(notesEditor, "NotesEditor.tsx", ["fetch(", "maxLength"]);
   for (const [name, source] of [

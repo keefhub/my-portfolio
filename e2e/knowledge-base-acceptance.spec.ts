@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { askPanelFiles } from "./support/askPanelSource";
 import {
   expect,
   request as playwrightRequest,
@@ -2240,7 +2241,7 @@ test("E2E-ACC-29: every knowledge base screen fits 375 pixels with no sideways s
     "src/app/components/admin/notes.module.css",
     "src/app/components/admin/KnowledgeBase.tsx",
     "src/app/components/admin/NotesEditor.tsx",
-    "src/app/components/admin/AskPanel.tsx",
+    ...askPanelFiles().map((part) => part.file),
     "src/app/components/admin/StudyPanel.tsx",
     "src/app/components/admin/SummaryView.tsx",
     "src/app/components/admin/UsageLine.tsx",

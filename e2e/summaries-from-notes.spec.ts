@@ -1720,3 +1720,72 @@ test("E2E-22: the new browser files stay client-safe and token-styled, and the p
   }
   for (const absent of ["fetch(", "<select"]) expect(panel, `StudyPanel.tsx holds no ${absent}`).not.toContain(absent);
 });
+
+test("E2E-23: the standing docs describe the summary route, the Summarise button and the summary count without a banned phrase or a setting value", async () => {
+  const claude = read("CLAUDE.md");
+  const reference = read("Reference.md");
+
+  const summaryLines = claude
+    .split("\n")
+    .filter((line) => line.includes("/api/admin/study-notes/summary/") && line.includes("src/app/api/admin/study-notes/summary/route.ts"));
+  expect(summaryLines.length, "CLAUDE.md holds a Routes line with the summary address and its route file").toBeGreaterThanOrEqual(1);
+  expect(
+    summaryLines.some((line) => line.includes("POST only") && line.includes("owner check")),
+    "the summary Routes line holds POST only and owner check",
+  ).toBe(true);
+
+  const studyLines = claude
+    .split("\n")
+    .filter((line) => line.includes("/api/admin/study-notes/study/") && line.includes("src/app/api/admin/study-notes/study/route.ts"));
+  expect(studyLines.length, "CLAUDE.md still holds the study Routes line").toBeGreaterThanOrEqual(1);
+
+  const storageStart = claude.indexOf("**Content storage.**");
+  expect(storageStart, "CLAUDE.md holds the Content storage paragraph").toBeGreaterThanOrEqual(0);
+  const storageEnd = claude.indexOf("\n\n", storageStart);
+  const storage = claude.slice(storageStart, storageEnd === -1 ? undefined : storageEnd);
+  for (const needed of ["A summary request", "counted as a study request", "A study request (quiz questions or flashcards)"]) {
+    expect(storage, `the Content storage paragraph holds ${needed}`).toContain(needed);
+  }
+
+  for (const needed of [
+    "SummaryView",
+    "summaryStore.ts",
+    "summaryFromParts",
+    "summaryClient",
+    "/api/admin/study-notes/summary/",
+    "Summarise",
+    "The summary could not be written.",
+    "StudyPanel",
+    "studyFromParts",
+    "UsageLine",
+    "onGenerated",
+    "onAnswered",
+    "Your notes do not cover this.",
+  ]) {
+    expect(reference, `Reference.md holds ${needed}`).toContain(needed);
+  }
+
+  const settingNames = [
+    "AUTH_SECRET",
+    "AUTH_GOOGLE_ID",
+    "AUTH_GOOGLE_SECRET",
+    "ADMIN_EMAIL",
+    "POSTGRES_URL",
+    "SUPABASE_URL",
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "DEEPINFRA_API_KEY",
+    "ANTHROPIC_API_KEY",
+  ];
+  const bannedPhrases = ["prerendered", "at build time", "build-time", "content/blog", "only API route", "five settings", "four settings"];
+  for (const [name, text] of [
+    ["CLAUDE.md", claude],
+    ["Reference.md", reference],
+  ] as const) {
+    for (const phrase of bannedPhrases) {
+      expect(text, `${name} holds no ${phrase}`).not.toContain(phrase);
+    }
+    for (const setting of settingNames) {
+      expect(text, `${name} holds no ${setting} directly followed by = and a non-space character`).not.toMatch(new RegExp(`${setting}=\\S`));
+    }
+  }
+});

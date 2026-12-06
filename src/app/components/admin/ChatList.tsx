@@ -4,32 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { CHAT_MESSAGES, type ChatSummary } from "@/lib/admin/chats";
 import type { ChatsStore } from "@/lib/admin/chatsClient";
 import { deleteQuestion, LIST_MESSAGES } from "@/lib/admin/list";
-import {
-  buttonRowStyle,
-  buttonStyle,
-  Notice,
-  plainTextStyle,
-  rowStyle,
-  statusStyle,
-  tightListStyle,
-} from "./formParts";
-
-const nameStyle: React.CSSProperties = {
-  ...buttonStyle,
-  textAlign: "left",
-  minWidth: 0,
-  maxWidth: "100%",
-  overflowWrap: "anywhere",
-  whiteSpace: "normal",
-};
-
-const confirmStyle: React.CSSProperties = {
-  flexBasis: "100%",
-  display: "flex",
-  flexDirection: "column",
-  gap: 8,
-  minWidth: 0,
-};
+import { Notice } from "./formParts";
+import styles from "./ask.module.css";
 
 // The "Past chats" button and, when open, the list of saved chats. The list is closed at mount and read again on every opening.
 export default function ChatList(props: {
@@ -109,24 +85,25 @@ export default function ChatList(props: {
 
   return (
     <>
-      <button type="button" style={buttonStyle} aria-expanded={open} disabled={disabled} onClick={toggle}>
+      <button type="button" className={styles.ghostButton} aria-expanded={open} disabled={disabled} onClick={toggle}>
         {CHAT_MESSAGES.listButton}
       </button>
       {open ? (
-        <div style={{ flexBasis: "100%", display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
+        <div className={styles.chatsPanel}>
+          {chats === null && !loadFailed ? <p className={styles.panelNote}>Loading…</p> : null}
           {loadFailed ? <Notice kind="alert" text={CHAT_MESSAGES.loadFailed} /> : null}
           {chats !== null && chats.length === 0 ? (
-            <p role="status" style={statusStyle}>
+            <p role="status" className={styles.panelNote}>
               {CHAT_MESSAGES.empty}
             </p>
           ) : null}
           {chats !== null && chats.length > 0 ? (
-            <ul aria-label="Past chats" style={tightListStyle}>
+            <ul aria-label="Past chats" className={styles.chatsList}>
               {chats.map((chat) => (
-                <li key={chat.id} style={rowStyle}>
+                <li key={chat.id} className={styles.chatRow}>
                   <button
                     type="button"
-                    style={nameStyle}
+                    className={styles.chatName}
                     disabled={disabled}
                     onClick={() => {
                       setOpen(false);
@@ -137,7 +114,7 @@ export default function ChatList(props: {
                   </button>
                   <button
                     type="button"
-                    style={buttonStyle}
+                    className={styles.chatDelete}
                     disabled={disabled}
                     onClick={() => {
                       setDeleteFailed(false);
@@ -147,15 +124,13 @@ export default function ChatList(props: {
                     Delete
                   </button>
                   {confirmId === chat.id ? (
-                    <div role="group" aria-label="Confirm delete" style={confirmStyle}>
-                      <p style={{ ...plainTextStyle, color: "var(--foreground-soft)", overflowWrap: "anywhere" }}>
-                        {deleteQuestion(chat.title)}
-                      </p>
+                    <div role="group" aria-label="Confirm delete" className={styles.confirm}>
+                      <p className={styles.status}>{deleteQuestion(chat.title)}</p>
                       {deleteFailed ? <Notice kind="alert" text={CHAT_MESSAGES.deleteFailed} /> : null}
-                      <div style={buttonRowStyle}>
+                      <div className={styles.headerActions}>
                         <button
                           type="button"
-                          style={buttonStyle}
+                          className={styles.ghostButton}
                           disabled={disabled || deleting}
                           onClick={() => void confirmDelete(chat.id)}
                         >
@@ -163,7 +138,7 @@ export default function ChatList(props: {
                         </button>
                         <button
                           type="button"
-                          style={buttonStyle}
+                          className={styles.ghostButton}
                           disabled={disabled || deleting}
                           onClick={() => {
                             setConfirmId(null);

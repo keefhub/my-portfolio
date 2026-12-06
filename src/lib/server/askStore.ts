@@ -2,10 +2,11 @@ import "server-only";
 import { checkCourse, checkCourses, checkQuestion, checkTurns, type AskAnswer, type AskSource, type AskTurn } from "@/lib/admin/ask";
 import { courseKey } from "@/lib/admin/notes";
 import { answerFromParts, couldBecomeNotCovered, isNotCovered, streamAnswerFromParts, type AnswerPart, type AnswerResult } from "@/lib/server/answer";
-import { readNoteMatches, readNoteSummaries } from "@/lib/server/noteDatabase";
+import { readNoteMatches, readNoteSummaries, type StoredNoteSummary } from "@/lib/server/noteDatabase";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, embedQuestion } from "@/lib/server/embedding";
 import { MATCH_LIMIT, MIN_ANSWER_MS, THRESHOLD, TOTAL_MS, takeWithinBudget } from "@/lib/server/passages";
 import { readyPostSearch } from "@/lib/server/postSearchStore";
+import { recentSearchablePassages } from "@/lib/server/recentPassages";
 import { recordUse } from "@/lib/server/usageStore";
 
 // One question, answered from the owner's searchable notes. No question, answer or note text is stored; only a per-day count is kept. The question goes to the search
@@ -81,10 +82,12 @@ async function answerQuestion(input: AskInput, deadline: number, answer: Answere
   const { courses } = input;
   try {
     let noteIds: string[] | null = null;
+    let courseNotes: StoredNoteSummary[] = [];
     if (courses.length > 0) {
       const wanted = new Set(courses.map(courseKey));
       const summaries = await readNoteSummaries();
-      noteIds = summaries.filter((note) => wanted.has(courseKey(note.course))).map((note) => note.id);
+      courseNotes = summaries.filter((note) => wanted.has(courseKey(note.course)));
+      noteIds = courseNotes.map((note) => note.id);
       if (noteIds.length === 0) return { kind: "course-empty" };
     } else if (!(await readyPostSearch(deadline))) {
       return UNAVAILABLE;
@@ -102,18 +105,22 @@ async function answerQuestion(input: AskInput, deadline: number, answer: Answere
       noteIds,
       includePosts: courses.length === 0,
     });
-    if (matches.length === 0) return { kind: "not-covered" };
-    const taken = takeWithinBudget(
-      matches.map((match) => ({
-        key: (match.post === undefined ? "n:" : "p:") + match.id,
-        id: match.id,
-        title: match.title,
-        course: match.course,
-        headingPath: match.headingPath,
-        content: match.content,
-        status: match.post?.status,
-      })),
-    );
+    // With a course picked and no close match (a broad request such as "summarise this"), the course's most recent
+    // searchable notes go to the answer service, which decides whether they cover the question.
+    const candidates: Taken[] =
+      matches.length === 0 && courses.length > 0
+        ? await recentSearchablePassages(courseNotes)
+        : matches.map((match) => ({
+            key: (match.post === undefined ? "n:" : "p:") + match.id,
+            id: match.id,
+            title: match.title,
+            course: match.course,
+            headingPath: match.headingPath,
+            content: match.content,
+            status: match.post?.status,
+          }));
+    if (candidates.length === 0) return { kind: "not-covered" };
+    const taken = takeWithinBudget(candidates);
     const left = deadline - Date.now();
     if (left < MIN_ANSWER_MS) return UNAVAILABLE;
     const parts: AnswerPart[] = taken.map((piece) => ({ headingPath: piece.headingPath, content: piece.content }));

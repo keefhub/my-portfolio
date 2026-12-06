@@ -10,6 +10,7 @@ import {
   STUDY_MESSAGES,
   type StudyItem,
   type StudyKind,
+  type StudyRequest,
   type StudySource,
 } from "@/lib/admin/study";
 import { createHttpStudyStore, StudyNotSetUpError } from "@/lib/admin/studyClient";
@@ -159,7 +160,7 @@ export default function StudyPanel(props: { onOpenNote: (id: string) => void; on
     if (busyRef.current) return;
     const input = readInput();
     if (input === null) return;
-    const request: { kind: StudyKind; course?: string; topic?: string } = { kind, ...input };
+    const request: StudyRequest = { kind, ...input };
     setSummaryShown({ kind: "none" });
     setShown({ kind: "waiting" });
     busyRef.current = true;

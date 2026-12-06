@@ -1,5 +1,5 @@
 import type { Note, NoteContent, NoteSummary } from "@/lib/admin/notes";
-import type { NoteSearchState, RebuildOutcome, SearchCause, SetUpOutcome } from "@/lib/admin/noteSearch";
+import type { NoteSearchState, RebuildOutcome, SetUpOutcome } from "@/lib/admin/noteSearch";
 
 export type NotesStore = {
   list(): Promise<NoteSummary[]>;
@@ -160,7 +160,7 @@ export function createHttpSearchStore(url: string = SEARCH_URL): SearchStore {
       const outcome: RebuildOutcome = { rebuilt: body.rebuilt, failed: body.failed, complete: body.complete, states };
       if (body.cause !== undefined) {
         if (body.cause !== "not-set-up" && body.cause !== "unreachable") throw failure();
-        outcome.cause = body.cause as SearchCause;
+        outcome.cause = body.cause;
       }
       return outcome;
     },

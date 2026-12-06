@@ -1,37 +1,24 @@
 import type { AskAnswer, AskSource } from "@/lib/admin/ask";
+import { hasOnlyKeys, isObject, requestFailure } from "@/lib/admin/wire";
 
 export type AskStore = { ask(question: string, course?: string): Promise<AskAnswer> };
 
 const DEFAULT_URL = "/api/admin/study-notes/ask/";
-const FAILED = "The request failed.";
 const TIMEOUT_MS = 12000;
 
-function failure(): Error {
-  return new Error(FAILED);
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function hasOnlyKeys(value: Record<string, unknown>, keys: string[]): boolean {
-  const own = Object.keys(value);
-  return own.length === keys.length && keys.every((key) => own.includes(key));
-}
-
 function readSource(value: unknown): AskSource {
-  if (!isObject(value) || typeof value.id !== "string" || typeof value.title !== "string") throw failure();
+  if (!isObject(value) || typeof value.id !== "string" || typeof value.title !== "string") throw requestFailure();
   if (hasOnlyKeys(value, ["id", "title", "course"]) && typeof value.course === "string") {
     return { id: value.id, title: value.title, course: value.course };
   }
   if (hasOnlyKeys(value, ["id", "title", "status"]) && (value.status === "Published" || value.status === "Draft")) {
     return { id: value.id, title: value.title, status: value.status };
   }
-  throw failure();
+  throw requestFailure();
 }
 
 function readAnswer(body: unknown): AskAnswer {
-  if (!isObject(body)) throw failure();
+  if (!isObject(body)) throw requestFailure();
   if (body.status === "not-covered" && hasOnlyKeys(body, ["status"])) return { kind: "not-covered" };
   if (body.status === "course-empty" && hasOnlyKeys(body, ["status"])) return { kind: "course-empty" };
   if (
@@ -42,7 +29,7 @@ function readAnswer(body: unknown): AskAnswer {
   ) {
     return { kind: "answered", answer: body.answer, sources: (body.sources as unknown[]).map(readSource) };
   }
-  throw failure();
+  throw requestFailure();
 }
 
 export function createHttpAskStore(url: string = DEFAULT_URL): AskStore {
@@ -58,14 +45,14 @@ export function createHttpAskStore(url: string = DEFAULT_URL): AskStore {
           signal: AbortSignal.timeout(TIMEOUT_MS),
         });
       } catch {
-        throw failure();
+        throw requestFailure();
       }
-      if (response.status !== 200) throw failure();
+      if (response.status !== 200) throw requestFailure();
       let body: unknown;
       try {
         body = await response.json();
       } catch {
-        throw failure();
+        throw requestFailure();
       }
       return readAnswer(body);
     },

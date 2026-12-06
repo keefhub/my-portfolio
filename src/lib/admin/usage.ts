@@ -1,3 +1,5 @@
+import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
+
 export type UsageCount = { today: number; month: number };
 export type UsageFigures = { questions: UsageCount; study: UsageCount };
 
@@ -15,15 +17,6 @@ export const USAGE_MESSAGES = {
 
 export function figureText(label: string, value: number): string {
   return label + ": " + String(value);
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function hasOnlyKeys(value: Record<string, unknown>, keys: string[]): boolean {
-  const own = Object.keys(value);
-  return own.length === keys.length && keys.every((key) => own.includes(key));
 }
 
 function isCount(value: unknown): value is number {

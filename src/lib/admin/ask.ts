@@ -14,8 +14,7 @@ export const ASK_MESSAGES = {
 } as const;
 
 export type AskNoteSource = { id: string; title: string; course: string };
-// `course` never exists on a post source; the optional `never` only lets code that reads `source.course` still compile.
-export type AskPostSource = { id: string; title: string; status: "Published" | "Draft"; course?: never };
+export type AskPostSource = { id: string; title: string; status: "Published" | "Draft" };
 export type AskSource = AskNoteSource | AskPostSource;
 
 export function isPostSource(source: AskSource): source is AskPostSource {

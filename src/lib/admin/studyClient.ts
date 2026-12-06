@@ -1,48 +1,20 @@
-import { STUDY_MAX_ITEMS, isStudyKind, type StudyItem, type StudyKind, type StudyResult } from "@/lib/admin/study";
+import { STUDY_MAX_ITEMS, isStudyKind, type StudyItem, type StudyRequest, type StudyResult } from "@/lib/admin/study";
+import { hasOnlyKeys, isNotSetUpReply, isObject, readNoteSource, requestFailure } from "@/lib/admin/wire";
 
-export type StudyStore = { generate(request: { kind: StudyKind; course?: string; topic?: string }): Promise<StudyResult> };
+export type StudyStore = { generate(request: StudyRequest): Promise<StudyResult> };
 
 export class StudyNotSetUpError extends Error {}
 
 const DEFAULT_URL = "/api/admin/study-notes/study/";
-const FAILED = "The request failed.";
-
-function failure(): Error {
-  return new Error(FAILED);
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function hasOnlyKeys(value: Record<string, unknown>, keys: string[]): boolean {
-  const own = Object.keys(value);
-  return own.length === keys.length && keys.every((key) => own.includes(key));
-}
 
 function readItem(value: unknown): StudyItem {
-  if (!isObject(value) || !hasOnlyKeys(value, ["prompt", "answer", "source"])) throw failure();
-  const source = value.source;
-  if (
-    typeof value.prompt !== "string" ||
-    typeof value.answer !== "string" ||
-    !isObject(source) ||
-    !hasOnlyKeys(source, ["id", "title", "course"]) ||
-    typeof source.id !== "string" ||
-    typeof source.title !== "string" ||
-    typeof source.course !== "string"
-  ) {
-    throw failure();
-  }
-  return {
-    prompt: value.prompt,
-    answer: value.answer,
-    source: { id: source.id, title: source.title, course: source.course },
-  };
+  if (!isObject(value) || !hasOnlyKeys(value, ["prompt", "answer", "source"])) throw requestFailure();
+  if (typeof value.prompt !== "string" || typeof value.answer !== "string") throw requestFailure();
+  return { prompt: value.prompt, answer: value.answer, source: readNoteSource(value.source) };
 }
 
 function readResult(body: unknown): StudyResult {
-  if (!isObject(body)) throw failure();
+  if (!isObject(body)) throw requestFailure();
   if (body.status === "not-covered" && hasOnlyKeys(body, ["status"])) return { kind: "not-covered" };
   if (
     body.status === "generated" &&
@@ -54,13 +26,13 @@ function readResult(body: unknown): StudyResult {
   ) {
     return { kind: "generated", mode: body.kind, items: (body.items as unknown[]).map(readItem) };
   }
-  throw failure();
+  throw requestFailure();
 }
 
 export function createHttpStudyStore(url: string = DEFAULT_URL): StudyStore {
   return {
     async generate(request) {
-      const payload: { kind: StudyKind; course?: string; topic?: string } = { kind: request.kind };
+      const payload: StudyRequest = { kind: request.kind };
       if (request.course !== undefined) payload.course = request.course;
       if (request.topic !== undefined) payload.topic = request.topic;
       let response: Response;
@@ -73,21 +45,21 @@ export function createHttpStudyStore(url: string = DEFAULT_URL): StudyStore {
           signal: AbortSignal.timeout(12000),
         });
       } catch {
-        throw failure();
+        throw requestFailure();
       }
       let body: unknown;
       if (response.status === 200 || response.status === 503) {
         try {
           body = await response.json();
         } catch {
-          throw failure();
+          throw requestFailure();
         }
       } else {
-        throw failure();
+        throw requestFailure();
       }
       if (response.status === 503) {
-        if (isObject(body) && hasOnlyKeys(body, ["error"]) && body.error === "not-set-up") throw new StudyNotSetUpError(FAILED);
-        throw failure();
+        if (isNotSetUpReply(body)) throw new StudyNotSetUpError(requestFailure().message);
+        throw requestFailure();
       }
       return readResult(body);
     },

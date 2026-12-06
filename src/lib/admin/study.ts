@@ -5,6 +5,8 @@ export const STUDY_MAX_ITEMS = 10;
 
 export type StudyKind = "quiz" | "flashcards";
 
+export type StudyRequest = { kind: StudyKind; course?: string; topic?: string };
+
 export const STUDY_KINDS: readonly StudyKind[] = ["quiz", "flashcards"];
 
 export const STUDY_KIND_LABELS: Record<StudyKind, string> = {

@@ -1,41 +1,14 @@
 import { SUMMARY_MAX_SOURCES, type SummaryResult } from "@/lib/admin/summary";
-import type { StudySource } from "@/lib/admin/study";
+import { hasOnlyKeys, isNotSetUpReply, isObject, readNoteSource, requestFailure } from "@/lib/admin/wire";
 
 export type SummaryStore = { summarise(request: { course?: string; topic?: string }): Promise<SummaryResult> };
 
 export class SummaryNotSetUpError extends Error {}
 
 const DEFAULT_URL = "/api/admin/study-notes/summary/";
-const FAILED = "The request failed.";
-
-function failure(): Error {
-  return new Error(FAILED);
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function hasOnlyKeys(value: Record<string, unknown>, keys: string[]): boolean {
-  const own = Object.keys(value);
-  return own.length === keys.length && keys.every((key) => own.includes(key));
-}
-
-function readSource(value: unknown): StudySource {
-  if (
-    !isObject(value) ||
-    !hasOnlyKeys(value, ["id", "title", "course"]) ||
-    typeof value.id !== "string" ||
-    typeof value.title !== "string" ||
-    typeof value.course !== "string"
-  ) {
-    throw failure();
-  }
-  return { id: value.id, title: value.title, course: value.course };
-}
 
 function readResult(body: unknown): SummaryResult {
-  if (!isObject(body)) throw failure();
+  if (!isObject(body)) throw requestFailure();
   if (body.status === "not-covered" && hasOnlyKeys(body, ["status"])) return { kind: "not-covered" };
   if (
     body.status === "summarised" &&
@@ -46,9 +19,9 @@ function readResult(body: unknown): SummaryResult {
     body.sources.length >= 1 &&
     body.sources.length <= SUMMARY_MAX_SOURCES
   ) {
-    return { kind: "summary", text: body.summary, sources: (body.sources as unknown[]).map(readSource) };
+    return { kind: "summary", text: body.summary, sources: (body.sources as unknown[]).map(readNoteSource) };
   }
-  throw failure();
+  throw requestFailure();
 }
 
 export function createHttpSummaryStore(url: string = DEFAULT_URL): SummaryStore {
@@ -67,21 +40,21 @@ export function createHttpSummaryStore(url: string = DEFAULT_URL): SummaryStore 
           signal: AbortSignal.timeout(12000),
         });
       } catch {
-        throw failure();
+        throw requestFailure();
       }
       let body: unknown;
       if (response.status === 200 || response.status === 503) {
         try {
           body = await response.json();
         } catch {
-          throw failure();
+          throw requestFailure();
         }
       } else {
-        throw failure();
+        throw requestFailure();
       }
       if (response.status === 503) {
-        if (isObject(body) && hasOnlyKeys(body, ["error"]) && body.error === "not-set-up") throw new SummaryNotSetUpError(FAILED);
-        throw failure();
+        if (isNotSetUpReply(body)) throw new SummaryNotSetUpError(requestFailure().message);
+        throw requestFailure();
       }
       return readResult(body);
     },

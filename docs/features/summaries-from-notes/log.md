@@ -54,3 +54,17 @@ Tier: low
 Review: none (tier low)
 Findings: none
 =====================================================================
+
+=====================================================================
+Completion — summaries-from-notes
+Completed: 2026-12-06
+
+Built: the Study area now has a second section, "Summarise from your notes", with a Summarise button that uses the Course and Topic chosen above. The owner gets a summary written only from their own notes (never posts), shown as plain text with the notes it used, each opening that note. A topic request searches the notes and sends only the matching pieces and the topic; a course-only request uses the course's newest searchable notes; no notes or no match says "Your notes do not cover this." with no service call. The reply is read strictly and any failure shows a plain message. One study request is counted in the study usage figures when the answer service's reply was read; refused, blank, search-decided not-covered and failed requests add nothing, and the question figures never move. Nothing is stored. The standing docs describe it. The quiz section above is unchanged.
+Deviations from the spec: None.
+[auto] decisions: 22 in spec.md (D-01 to D-05 are [human: intent §N]; D-22, the second section, was ruled by the orchestrator during the review round so the locked quiz spec stays untouched, and is for the owner to audit); no auto-revision was needed (one review round, spec 0.1.1).
+Feature review: PASS (review 1)
+Findings: none
+Final verification: npm run build ok; e2e/summaries-from-notes.spec.ts 23 passed, 0 failed, 0 flaky, 0 skipped (of 23); the older Verify commands passed in each task.
+Manual checks still pending: E2E-24 (SIT, real keys: summarise a course and a topic from real notes; also proves the real summary reply format, OQ-1, and the 8 s answer cap, OQ-2). Never run.
+Follow-ups not in scope: readReply and takePassages are copied in the summary and quiz stores on purpose (D-09, D-18); a shared version would have to update the older pins. The host function-limit risk (OQ-3).
+=====================================================================

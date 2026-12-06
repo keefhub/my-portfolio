@@ -36,3 +36,21 @@ Review: risk reviewer PASS (review 1, Opus; proved the client turn cap by mutati
 Findings: vacuous-test | note | logged | e2e/ask-follow-ups-in-a-chat.spec.ts:572 askAndWait counts the writing li too, so it can pass before a turn finishes; the following count assertion still catches it
 Findings: conformance | note | logged | ask-notes-with-sources E2E-19 now pins the reply with a marker, so the answer text no longer shows the Triangles note was quoted; Sources still require it
 =====================================================================
+=====================================================================
+Task 3 — The standing docs say what a follow-up sends
+Completed: 2026-12-06      Commit: 26793b5
+
+Summary: CLAUDE.md (ask route row and content storage), Reference.md and OVERVIEW §2 items 12 and 14 now say that a follow-up sends the 10 most recent earlier turns of the same chat and that the answer streams; E2E-24 pins the wording.
+Decisions: Doc edits are additions; no retired phrase remains in CLAUDE.md.
+Deviations: None (the Step lists the spec file as changed; the test author's E2E-24 was already there and the implementer left the file alone).
+Files changed: CLAUDE.md (modified), Reference.md (modified), docs/features/OVERVIEW.md (modified), e2e/ask-follow-ups-in-a-chat.spec.ts (modified)
+E2E tests written: E2E-24      Passed before the change: None.
+Manual checks pending: E2E-25
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: low
+Review: none (low tier)
+Findings: None.
+=====================================================================

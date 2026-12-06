@@ -52,3 +52,17 @@ Tier: high (Risk: test-passed-before-change)
 Review: risk reviewer PASS (review 1)
 Findings: wording | note | logged | Reference.md:355 repeats "a question that names a course reads no post" (singular) after the new plural clause
 =====================================================================
+=====================================================================
+Completion
+Completed: 2026-12-06
+
+Built: the Ask area takes any number of courses from a searchable list (filter box, picked list with Remove and Clear, checkboxes). With courses picked, only those courses' notes are searched and no blog post; with none picked, every note and post is searched as before. The ask route reads a courses list and still accepts the earlier single course. Standing docs updated.
+Deviations from the spec: None in behaviour. Test hygiene outside the Step text: two earlier specs' reset helpers also clear the stand-in usage file.
+[auto] decisions in the spec: 16 (two added by auto-revision: Decision 16, E2E-11 asserts the post is among the sources; Decision 17, Step 2 names the two retitled earlier tests).
+Feature review: PASS
+Findings: doc | note | logged | Reference.md:355 keeps a singular "names a course" clause after the plural one
+Findings: edge-case | note | logged | AskPanel.tsx:111 drops picked keys with no matching group; unreachable today since groups load once, would matter if groups were refreshed
+Final verification: npm run build ok; npx playwright test e2e/ask-several-courses.spec.ts 21 passed, 0 failed. Earlier Ask specs run per file during Tasks 2-3: ask-within-one-course 29, ask-about-blog-posts 26, question-usage-counts 23, knowledge-base-acceptance E2E-ACC-05 1, all passed.
+Manual checks pending: None.
+Follow-ups: None in scope.
+=====================================================================

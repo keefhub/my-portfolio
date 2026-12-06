@@ -1322,3 +1322,38 @@ test("E2E-59: the Ask screen's files keep the browser store, the list and the pa
     expect(ok, file + " must not import the chat files from outside the admin folders").toBe(true);
   }
 });
+
+test("E2E-60: the standing docs say that Ask chats are kept until the owner deletes them", async () => {
+  const root = process.cwd();
+  const read = (rel: string): string => fs.readFileSync(path.join(root, rel), "utf8");
+  const lineStarting = (text: string, start: string, label: string): string => {
+    const found = text.split("\n").find((l) => l.startsWith(start));
+    expect(found, label + " must have a line starting " + start).toBeTruthy();
+    return found ?? "";
+  };
+  const has = (line: string, words: string[], label: string): void => {
+    for (const w of words) expect(line.includes(w), label + " must contain " + w).toBe(true);
+  };
+  const none = (line: string, words: string[], label: string): void => {
+    for (const w of words) expect(line.includes(w), label + " must not contain " + w).toBe(false);
+  };
+  const claude = read("CLAUDE.md");
+  const chatsRow = claude.split("\n").find((l) => l.includes("/api/admin/study-notes/chats/") && l.includes("src/app/api/admin/study-notes/chats/route.ts")) ?? "";
+  expect(chatsRow, "CLAUDE.md must have a line naming the chats route and its file").not.toBe("");
+  has(chatsRow, ["owner check runs first", "dynamic"], "CLAUDE.md chats row");
+  const askRow = claude.split("\n").find((l) => l.includes("/api/admin/study-notes/ask/") && l.includes("src/app/api/admin/study-notes/ask/route.ts")) ?? "";
+  expect(askRow, "CLAUDE.md must have a line naming the ask route and its file").not.toBe("");
+  has(askRow, ["chatId", "the 10 most recent earlier turns of the same chat", "word by word", "optional courses", "never stored", "no blog post", "drafts"], "CLAUDE.md ask row");
+  const storage = lineStarting(claude, "**Content storage.**", "CLAUDE.md");
+  has(storage, ["ask_chats", "ask_chat_turns", "kept until the owner deletes them", "the 10 most recent earlier turns of the same chat", "usage_counts"], "Content storage");
+  none(storage, ["questions and answers are never stored or logged and are held in the page only"], "Content storage");
+  const reference = read("Reference.md");
+  has(reference, ["ChatList", "chatStore.ts", "chatsClient", "/api/admin/study-notes/chats/", "ask_chats", "Past chats", "No longer available", "chatId"], "Reference.md");
+  const overview = read("docs/features/OVERVIEW.md");
+  const item12 = lineStarting(overview, "12.", "OVERVIEW.md");
+  has(item12, ["kept until the owner deletes them", "never from the earlier turns", "never stored"], "OVERVIEW item 12");
+  none(item12, ["questions and answers are never stored"], "OVERVIEW item 12");
+  const item14 = lineStarting(overview, "14.", "OVERVIEW.md");
+  has(item14, ["ANTHROPIC_API_KEY", "Haiku", "[human: intent §4]", "the 10 most recent earlier turns of the same chat"], "OVERVIEW item 14");
+  none(item14, ["questions and answers are never stored"], "OVERVIEW item 14");
+});

@@ -1,5 +1,5 @@
 import "server-only";
-import { checkCourse, checkQuestion, type AskAnswer, type AskSource } from "@/lib/admin/ask";
+import { checkCourse, checkCourses, checkQuestion, type AskAnswer, type AskSource } from "@/lib/admin/ask";
 import { courseKey } from "@/lib/admin/notes";
 import { NOT_COVERED_SENTINEL, answerFromParts, type AnswerPart } from "@/lib/server/answer";
 import { readNoteMatches, readNoteSummaries } from "@/lib/server/noteDatabase";
@@ -47,15 +47,25 @@ async function answerQuestion(body: unknown): Promise<AskOutcome | "invalid"> {
   const checked = checkQuestion((body as Record<string, unknown>).question);
   if (!checked.ok) return "invalid";
   const question = checked.question;
-  const checkedCourse = checkCourse((body as Record<string, unknown>).course);
+  const record = body as Record<string, unknown>;
+  const single = record.course;
+  const several = record.courses;
+  if (single !== undefined && single !== null && several !== undefined && several !== null) return "invalid";
+  const checkedCourse = checkCourse(single);
   if (!checkedCourse.ok) return "invalid";
-  const course = checkedCourse.course;
+  const checkedCourses = checkCourses(several);
+  if (!checkedCourses.ok) return "invalid";
+  const courses = checkedCourses.courses.length > 0
+    ? checkedCourses.courses
+    : checkedCourse.course !== null
+      ? [checkedCourse.course]
+      : [];
   try {
     let noteIds: string[] | null = null;
-    if (course !== null) {
-      const wanted = courseKey(course);
+    if (courses.length > 0) {
+      const wanted = new Set(courses.map(courseKey));
       const summaries = await readNoteSummaries();
-      noteIds = summaries.filter((note) => courseKey(note.course) === wanted).map((note) => note.id);
+      noteIds = summaries.filter((note) => wanted.has(courseKey(note.course))).map((note) => note.id);
       if (noteIds.length === 0) return { kind: "course-empty" };
     } else if (!(await readyPostSearch(deadline))) {
       return UNAVAILABLE;
@@ -70,7 +80,7 @@ async function answerQuestion(body: unknown): Promise<AskOutcome | "invalid"> {
       threshold: THRESHOLD,
       limit: MATCH_LIMIT,
       noteIds,
-      includePosts: course === null,
+      includePosts: courses.length === 0,
     });
     if (matches.length === 0) return { kind: "not-covered" };
     const taken = takeWithinBudget(

@@ -1,6 +1,6 @@
 // Client-safe types, messages and the question rule of the Ask area.
 
-import { NOTE_LIMITS } from "@/lib/admin/notes";
+import { NOTE_LIMITS, courseKey } from "@/lib/admin/notes";
 
 export const ASK_LIMIT = 1000;
 
@@ -46,6 +46,24 @@ export function checkCourse(input: unknown): CourseCheck {
   if (trimmed === "") return { ok: false };
   if (Array.from(trimmed).length > NOTE_LIMITS.course) return { ok: false };
   return { ok: true, course: trimmed };
+}
+
+export type CoursesCheck = { ok: true; courses: string[] } | { ok: false };
+
+export function checkCourses(input: unknown): CoursesCheck {
+  if (input === undefined || input === null) return { ok: true, courses: [] };
+  if (!Array.isArray(input)) return { ok: false };
+  const courses: string[] = [];
+  const seen = new Set<string>();
+  for (const item of input) {
+    const checked = typeof item === "string" ? checkCourse(item) : { ok: false as const };
+    if (!checked.ok || checked.course === null) return { ok: false };
+    const key = courseKey(checked.course);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    courses.push(checked.course);
+  }
+  return { ok: true, courses };
 }
 
 export function courseEmptyMessage(course: string): string {

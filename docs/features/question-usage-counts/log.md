@@ -18,3 +18,22 @@ Review: PASS (review 1)
 Findings: edge-case | note | logged | the stand-in branch of readUsageSums adds valid rows without a safe-integer check (database.ts:366-372); stand-in only, no row probes it
 Findings: nit | note | logged | the header comment of askStore.ts still says "Nothing is stored." although a per-day count is now kept (askStore.ts:11)
 =====================================================================
+=====================================================================
+Task 2 — The browser reads the figures and the Knowledge base section shows them
+Completed: 2026-12-06      Commit: 77db51a
+
+Summary: the Knowledge base section shows a Usage region with the questions asked today and this month (UTC) and the study requests today and this month. It shows "Loading usage…" first, the figures when they are read, or the alert "Usage could not be loaded." when they cannot be; a figure is never shown as 0 when it could not be read. The Ask area tells the section after an answered or not-covered question, so the figures refresh without a reload; an unavailable or invalid reply does not refresh them. usage.ts holds the types, labels, messages and the strict reader; usageClient.ts reads the route with a 12 s limit; UsageLine.tsx renders it.
+Decisions: the 12000 ms limit is written inline as AbortSignal.timeout(12000) because E2E-22 matches that text; UsageLine sets state only in the promise callbacks with an active flag (no synchronous setState in the effect); usageClient.ts also exports a UsageStore type.
+Deviations: None.
+Files changed: src/lib/admin/usage.ts (added), src/lib/admin/usageClient.ts (added), src/app/components/admin/UsageLine.tsx (added), src/app/components/admin/KnowledgeBase.tsx (modified), src/app/components/admin/AskPanel.tsx (modified), e2e/question-usage-counts.spec.ts (modified)
+E2E tests written: E2E-01, E2E-02, E2E-04, E2E-06, E2E-07, E2E-11, E2E-12, E2E-13, E2E-14, E2E-22      Passed before the change: None.
+Manual checks pending: None in this task.
+Warning cleared: DOC-DESIGN (UsageLine not named in Reference.md) is answered by Step 3, which describes it (E2E-23).
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: 1, DOC-DESIGN, answered above)
+Tier: high
+Review: PASS (review 1)
+Findings: nit | note | logged | the if (active) guard against a stale read in UsageLine.tsx is not exercised by any row
+=====================================================================

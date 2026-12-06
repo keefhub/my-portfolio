@@ -36,3 +36,22 @@ Review: risk reviewer PASS (review 1)
 Findings: none
 =====================================================================
 
+=====================================================================
+Task 3 — Describe the post search in the standing docs
+Completed: 2026-12-06      Commit: 7b9ed36
+
+Summary: CLAUDE.md's ask route row and Content storage paragraph now say that an all-courses question also searches the owner's posts (published and draft), that a post's title and body are sent to the search service when it is set up at question time and its pieces are kept in the post_search_parts table, and that a one-course question reads no post; Reference.md describes the post set-up, the combined read and the post sources on the Ask screen. OVERVIEW.md was left untouched on purpose (open question OQ-6).
+Decisions: The clauses were appended in place at the packet's insertion points.
+Deviations: None.
+Files changed: CLAUDE.md (modified), Reference.md (modified), e2e/ask-about-blog-posts.spec.ts (modified)
+E2E tests written: E2E-26      Passed before the change: None.
+Manual checks pending: E2E-27 (SIT, real keys: a question about a published post and one about a draft post each name that post, the draft labelled Draft; never run).
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: low
+Review: none (tier low)
+Findings: none
+=====================================================================
+

@@ -17,3 +17,22 @@ Review: risk reviewer PASS (review 1)
 Findings: none
 =====================================================================
 
+=====================================================================
+Task 2 — The browser reads post sources and the Ask screen shows and opens them
+Completed: 2026-12-06      Commit: 4f44d8e
+
+Summary: The Ask screen lists a post source with its title and a "Post: Published" or "Post: Draft" label (a plain span beside the title button); choosing it opens that post in the Posts section through the same open-by-id path as global search, with the leave guard, and a post that no longer exists shows "That entry could not be found.". Note sources open Notes as before. The browser reader accepts exactly the note shape or the post shape and treats anything else as a failure.
+Decisions: List rows are keyed "note:" or "post:" plus the id. The status text uses the foreground token like the course text (never the muted tokens, which fail the contrast check). AdminPanel's onOpenPost calls pickResult for the blog-posts section so the leave guard applies.
+Deviations: None.
+Files changed: src/lib/admin/askClient.ts (modified), src/app/components/admin/AskPanel.tsx (modified), src/app/components/admin/KnowledgeBase.tsx (modified), src/app/components/admin/AdminPanel.tsx (modified), e2e/ask-about-blog-posts.spec.ts (modified)
+E2E tests written: E2E-19 to E2E-25      Passed before the change: None.
+Manual checks pending: None for this Task.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: high (spec Risk: high)
+Review: risk reviewer PASS (review 1)
+Findings: none
+=====================================================================
+

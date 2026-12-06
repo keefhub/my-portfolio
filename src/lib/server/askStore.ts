@@ -7,7 +7,7 @@ import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, embedQuestion } from "@/lib/serv
 import { readyPostSearch } from "@/lib/server/postSearchStore";
 import { recordUse } from "@/lib/server/usageStore";
 
-// One question, answered from the owner's searchable notes. Nothing is stored. The question goes to the search
+// One question, answered from the owner's searchable notes. No question, answer or note text is stored; only a per-day count is kept. The question goes to the search
 // service, then the matching pieces go to the answer service with the question; a failure anywhere is "unavailable",
 // never "not covered" (that is only a successful read that found nothing, or the answer service's own reply).
 
@@ -126,11 +126,7 @@ export function createAskService(): AskService {
     async ask(body) {
       const outcome = await answerQuestion(body);
       if (typeof outcome === "object" && (outcome.kind === "answered" || outcome.kind === "not-covered")) {
-        try {
-          await recordUse("question");
-        } catch {
-          // A count that cannot be saved never changes the outcome.
-        }
+        await recordUse("question");
       }
       return outcome;
     },

@@ -424,6 +424,8 @@ posts saved in the panel (Supabase table, one record per slug)
 | Theme preference | `localStorage` | `"theme"` |
 | Study notes      | Supabase PostgreSQL | `study_notes` table (created by a migration and on first use; the stand-in file keeps them under the key `study_notes`) |
 | Study note parts | Supabase PostgreSQL | `study_note_parts` table (created by a migration and by its own first-use step; the stand-in file keeps them under the key `study_note_parts`) |
+| Post search parts | Supabase PostgreSQL | `post_search_parts` table (created by a migration and by its own first-use step; the stand-in file keeps them under the key `post_search_parts`) |
+| Usage counts | Supabase PostgreSQL | `usage_counts` table (created by a migration and by its own first-use step; the stand-in keeps the rows in the `.usage.json` file next to the database file) |
 
 ### Data Models
 

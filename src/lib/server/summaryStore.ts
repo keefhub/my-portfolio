@@ -9,7 +9,7 @@ import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, embedQuestion } from "@/lib/serv
 import { splitNote } from "@/lib/server/noteParts";
 import { recordUse } from "@/lib/server/usageStore";
 
-// One summary of a course or topic, written from the owner's notes. Nothing is stored. The topic (when there is one)
+// One summary of a course or topic, written from the owner's notes. No question, answer or note text is stored; only a per-day count is kept. The topic (when there is one)
 // goes to the search service; the chosen notes' passages go to the answer service. A failure anywhere is
 // "unavailable", never "not covered" (that is only a read that found nothing, or the answer service's own reply).
 
@@ -180,11 +180,7 @@ export function createSummaryService(): SummaryService {
     async summarise(body) {
       const { outcome, counted } = await write(body);
       if (counted) {
-        try {
-          await recordUse("study");
-        } catch {
-          // A count that cannot be saved never changes the outcome.
-        }
+        await recordUse("study");
       }
       return outcome;
     },

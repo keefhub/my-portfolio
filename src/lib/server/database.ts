@@ -370,6 +370,11 @@ export async function readUsageSums(): Promise<UsageSums> {
         sums[valid.kind].month += valid.uses;
         if (valid.day === today) sums[valid.kind].today += valid.uses;
       }
+      for (const kind of ["question", "study"] as const) {
+        if (!Number.isSafeInteger(sums[kind].today) || !Number.isSafeInteger(sums[kind].month)) {
+          throw new Error("The usage count is out of range.");
+        }
+      }
       return sums;
     }
     const { day, monthStart } = usageDays(new Date());

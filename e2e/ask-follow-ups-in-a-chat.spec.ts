@@ -1228,3 +1228,29 @@ test("E2E-22: the browser store and the chat screen keep their boundaries (strea
   }
   expect(panel).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
 });
+
+test("E2E-24: the standing docs say what a follow-up sends", () => {
+  const PHRASE = "the 10 most recent earlier turns of the same chat";
+  const claude = readSource("CLAUDE.md").split("\n");
+  const askRow = claude.find((line) => line.includes("/api/admin/study-notes/ask/") && line.includes("src/app/api/admin/study-notes/ask/route.ts")) ?? "";
+  for (const needle of [PHRASE, "word by word", "optional courses", "never stored", "no blog post"]) {
+    expect(askRow, needle).toContain(needle);
+  }
+  const storage = claude.find((line) => line.startsWith("**Content storage.**")) ?? "";
+  expect(storage, PHRASE).toContain(PHRASE);
+
+  const reference = readSource("Reference.md");
+  for (const needle of ["New chat", PHRASE, "application/x-ndjson", "ASK_TURN_CAP"]) {
+    expect(reference, needle).toContain(needle);
+  }
+
+  const overview = readSource("docs/features/OVERVIEW.md").split("\n");
+  const item14 = overview.find((line) => line.startsWith("14.")) ?? "";
+  for (const needle of ["ANTHROPIC_API_KEY", "Haiku", "[human: intent §4]", PHRASE]) {
+    expect(item14, needle).toContain(needle);
+  }
+  const item12 = overview.find((line) => line.startsWith("12.")) ?? "";
+  for (const needle of ["never from the earlier turns", "never stored"]) {
+    expect(item12, needle).toContain(needle);
+  }
+});

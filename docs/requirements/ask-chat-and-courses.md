@@ -74,9 +74,9 @@ Dependency order, earliest first. Status is one of `pending`, `written`, `BLOCKE
 
 | # | Slug | Why here | Status |
 | --- | --- | --- | --- |
-| 59 | `ask-several-courses` | Smallest, and it stands on its own. It settles the course shape (a set) before a conversation has to carry it | pending |
-| 60 | `ask-follow-ups-in-a-chat` | Turns the single answer into a thread. It settles what a turn is and what is sent for a follow-up before anything is stored | pending |
-| 61 | `saved-ask-conversations` | Stores the thread whose shape the two slices before it fixed. It is the only slice with a new table, and it amends the "never stored" rule | pending |
+| 59 | `ask-several-courses` | Smallest, and it stands on its own. It settles the course shape (a set) before a conversation has to carry it | written |
+| 60 | `ask-follow-ups-in-a-chat` | Turns the single answer into a thread. It settles what a turn is and what is sent for a follow-up before anything is stored | written |
+| 61 | `saved-ask-conversations` | Stores the thread whose shape the two slices before it fixed. It is the only slice with a new table, and it amends the "never stored" rule | written |
 
 Each position is after the last existing row (58) of the `CLAUDE.md` order table; none is placed between or before existing rows.
 

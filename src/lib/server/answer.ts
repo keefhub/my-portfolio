@@ -21,9 +21,15 @@ const STAND_IN_PREFIX = "stand-in:";
 const MAX_TOKENS = 1024;
 const DEFAULT_BUDGET_MS = 6500;
 const BUILT_IN_REPLY_CODE_POINTS = 400;
+const STUDY_BUDGET_MS = 8000;
+const STUDY_MAX_TOKENS = 2048;
+const STUDY_MAX_ITEMS = 10;
 
 const SYSTEM_TEXT =
   "You answer one question for a student, using only the note passages supplied in the message. Use nothing else: no general knowledge and no guessing. Answer in plain text, briefly and directly. If the passages do not contain the answer, reply with exactly NOT_COVERED and nothing else. Do not list or name sources; the app shows them.";
+
+const STUDY_SYSTEM_TEXT =
+  "You write practice material for a student, using only the numbered note passages supplied in the message. Use nothing else: no general knowledge and no guessing. Write at most 10 items. For quiz questions an item is a question with its answer; for flashcards an item is a front (the prompt) and its back (the answer). Reply with JSON only, in exactly this shape: {\"items\":[{\"prompt\":\"…\",\"answer\":\"…\",\"source\":1}]} where source is the number of the passage the item comes from. If the passages support no item, reply with exactly NOT_COVERED and nothing else. Do not name sources in the text; the app shows them.";
 
 const FAILED_UNREACHABLE: AnswerResult = { ok: false, kind: "unreachable" };
 const FAILED_NOT_SET_UP: AnswerResult = { ok: false, kind: "not-set-up" };
@@ -189,4 +195,77 @@ export async function answerFromParts(
   }
   if (parts.length === 0 || !(timeoutMs > 0)) return FAILED_UNREACHABLE;
   return requestAnswer(current.key, requestBody(question, parts), timeoutMs);
+}
+
+// ---- study material: quiz questions or flashcards written from the numbered passages ----
+
+function studyUserText(kind: "quiz" | "flashcards", topic: string | null, parts: AnswerPart[]): string {
+  const notes = parts.map((part, index) => "[" + (index + 1) + "] " + part.headingPath + "\n" + part.content).join("\n\n");
+  const label = kind === "quiz" ? "Kind: quiz questions" : "Kind: flashcards";
+  return label + "\n" + (topic !== null ? "Topic: " + topic + "\n" : "") + "\nNotes:\n\n" + notes;
+}
+
+function studyRequestBody(kind: "quiz" | "flashcards", topic: string | null, parts: AnswerPart[]) {
+  return {
+    model: ANSWER_MODEL,
+    max_tokens: STUDY_MAX_TOKENS,
+    output_config: { effort: "low" },
+    system: STUDY_SYSTEM_TEXT,
+    messages: [{ role: "user", content: studyUserText(kind, topic, parts) }],
+  };
+}
+
+function builtInStudyReply(kind: "quiz" | "flashcards", parts: AnswerPart[]): string {
+  const items = parts.slice(0, STUDY_MAX_ITEMS).map((part, index) => ({
+    prompt: kind === "quiz" ? "Question about " + part.headingPath + "?" : "Card: " + part.headingPath,
+    answer: Array.from(part.content).slice(0, BUILT_IN_REPLY_CODE_POINTS).join(""),
+    source: index + 1,
+  }));
+  return JSON.stringify({ items });
+}
+
+async function standInStudy(
+  directory: string,
+  kind: "quiz" | "flashcards",
+  request: ReturnType<typeof studyRequestBody>,
+  parts: AnswerPart[],
+  timeoutMs: number,
+): Promise<AnswerResult> {
+  try {
+    if ((await readMarker(directory, "unset")) !== null) return FAILED_NOT_SET_UP;
+    if (parts.length === 0) return FAILED_UNREACHABLE;
+    const replyText = await readMarker(directory, "reply-text");
+    const stopReasonText = await readMarker(directory, "stop-reason");
+    const delay = integerOf(await readMarker(directory, "delay-ms"));
+    await appendReceived(directory, request);
+    if (delay !== null) {
+      await wait(Math.min(delay, timeoutMs));
+      if (delay >= timeoutMs) return FAILED_UNREACHABLE;
+    }
+    if ((await readMarker(directory, "down")) !== null) return FAILED_UNREACHABLE;
+    const text = replyText !== null ? replyText : builtInStudyReply(kind, parts);
+    const reply = {
+      stop_reason: stopReasonText !== null ? stopReasonText.trim() : "end_turn",
+      content: [{ type: "text", text }],
+    };
+    const read = readAnswer(reply);
+    return read === null ? FAILED_UNREACHABLE : { ok: true, text: read };
+  } catch {
+    return FAILED_UNREACHABLE;
+  }
+}
+
+export async function studyFromParts(
+  kind: "quiz" | "flashcards",
+  topic: string | null,
+  parts: AnswerPart[],
+  budgetMs: number = STUDY_BUDGET_MS,
+): Promise<AnswerResult> {
+  const current = mode();
+  if (current.kind === "not-set-up") return FAILED_NOT_SET_UP;
+  const timeoutMs = Math.min(STUDY_BUDGET_MS, budgetMs);
+  const body = studyRequestBody(kind, topic, parts);
+  if (current.kind === "stand-in") return standInStudy(current.directory, kind, body, parts, timeoutMs);
+  if (parts.length === 0 || !(timeoutMs > 0)) return FAILED_UNREACHABLE;
+  return requestAnswer(current.key, body, timeoutMs);
 }

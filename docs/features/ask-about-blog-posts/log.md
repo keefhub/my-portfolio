@@ -55,3 +55,22 @@ Review: none (tier low)
 Findings: none
 =====================================================================
 
+=====================================================================
+Completion — ask-about-blog-posts
+Completed: 2026-12-06
+
+Built: an all-courses question in the Ask area is now also answered from the owner's blog posts, published and draft. Posts are set up for searching at question time (only a post's title and body are sent to the search service, in ascending slug order, bounded in time, stored in a new post_search_parts table created by a new migration and on first use), so a saved, edited or deleted post is reflected in the next question without any change to how Posts saves, publishes or reads; an edited post's old text is never used and a deleted post's pieces are removed. Post and note pieces share the caps; a post source shows its title and "Post: Published" or "Post: Draft" and opens the post in the Posts section; a one-course question reads no post. The standing docs describe it.
+Deviations from the spec: None in the build. E2E-05 (and its spec row, spec 0.2.1) had an assertion that could never hold (the answer request always starts with the question, which holds B-tree); the test and the row now check the notes block and post-only markers. The story's assumption 12 (Rebuild searching also covering posts) is deliberately not built (D-14: posts are set up at question time); OVERVIEW.md items 13 and 14 are left untouched (OQ-6) and are partly stale for the owner to update after the merge.
+[auto] decisions: 16 in spec.md; no auto-revision was needed (one wording-only spec revision, 0.2.1).
+Feature review: PASS (review 1)
+Findings: nit | note | logged | the code that reads a post's title and body from its stored data is written three times (postTextOf in database.ts, an inline copy in the post branch of readNoteMatches, and postSearchStore.ts:19-24)
+Findings: nit | note | logged | the header comment of askStore.ts still says answers come from the owner's searchable notes only (askStore.ts:9-11)
+Findings: doc | note | logged | post_search_parts and blog_posts are not in backticks in the new CLAUDE.md sentence
+Findings: doc | note | logged | OVERVIEW.md items 13 and 14 now say notes only; the owner updates them after the merge (OQ-6)
+Findings: edge-case | note | logged | a post with a blank body, which only a direct database write can produce, is never searchable and is re-read on every all-courses question (postSearchStore.ts:16-33)
+Findings: edge-case | note | logged | the real hybrid statement with the post arm has never run against the owner's Supabase project; E2E-27 is the owner's check
+Final verification: npm run build ok; e2e/ask-about-blog-posts.spec.ts 26 passed, 0 failed, 0 flaky, 0 skipped (of 26); the older Verify commands passed in each task.
+Manual checks still pending: E2E-27 (SIT, real keys: a question about a published post and one about a draft post each name that post, the draft labelled Draft; also proves the real statement, the migration on the owner's Supabase and the one post a search service always refuses blocking every all-courses question, OQ-4). Never run.
+Follow-ups not in scope: merge the three copies of the post text reader; update OVERVIEW.md items 13 and 14; the post-refused-forever risk (OQ-4).
+=====================================================================
+

@@ -4,6 +4,7 @@ import { askPanelFiles, askPanelSource } from "./support/askPanelSource";
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { courseTrigger, pickCourses, pickedNames } from "./support/coursePicker";
 
 test.describe.configure({ mode: "default" });
 
@@ -645,8 +646,6 @@ const answerRegion = (scope: Locator): Locator => scope.getByRole("region", { na
 const writingRegion = (page: Page): Locator => askScreen(page).getByRole("region", { name: "Reply being written", exact: true });
 const sourcesListIn = (scope: Locator): Locator => scope.getByRole("list", { name: "Sources", exact: true });
 const screenAlert = (page: Page): Locator => askScreen(page).getByRole("alert");
-const courseBox = (page: Page, name: string): Locator =>
-  askScreen(page).getByRole("group", { name: "Courses", exact: true }).getByRole("checkbox", { name, exact: true });
 const usageFigure = (page: Page, text: string): Locator =>
   page.getByRole("region", { name: "Usage", exact: true }).getByText(text, { exact: true });
 const pastButton = (page: Page): Locator => button(askScreen(page), "Past chats");
@@ -820,7 +819,7 @@ test("E2E-48: a chat asked on one screen is listed and reopened on a fresh scree
   await seedNote(request, NE);
   const a = await ownerPage(browser);
   await openAsk(a.page);
-  await courseBox(a.page, "Physics 101").check();
+  await pickCourses(askScreen(a.page), "Physics 101");
   await askAndWait(a.page, QE, 1);
   await askAndWait(a.page, QF, 2);
   const x1 = await answerRegion(chatItems(a.page).nth(0)).innerText();
@@ -845,7 +844,8 @@ test("E2E-48: a chat asked on one screen is listed and reopened on a fresh scree
   await expect(item2).toContainText("Asked about: Physics 101");
   expect(await answerRegion(item2).innerText()).toBe(x2);
   await expect(sourcesListIn(item2)).toBeVisible();
-  await expect(courseBox(b.page, "Physics 101")).not.toBeChecked();
+  await expect(courseTrigger(askScreen(b.page))).toHaveAccessibleName("Courses: All courses");
+  expect(await pickedNames(askScreen(b.page))).toEqual([]);
   await expect(questionBox(b.page)).toHaveValue("");
   await b.context.close();
 });
@@ -1131,7 +1131,7 @@ test("E2E-55: asking in a reopened chat sends only that chat's turns and the que
   await button(pastRow(page, QT), "Delete").click();
   await button(confirmGroup(pastRow(page, QT)), "Confirm delete").click();
   await expect(pastRow(page, QT)).toHaveCount(0);
-  await courseBox(page, "Physics 101").check();
+  await pickCourses(askScreen(page), "Physics 101");
   await expect(usageFigure(page, "Questions today (UTC): 5")).toBeVisible();
   expect(embedLines()).toEqual([]);
   expect(answerLines()).toEqual([]);

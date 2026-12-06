@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { askPanelFiles } from "./support/askPanelSource";
+import * as cp from "./support/coursePicker";
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
@@ -199,10 +200,6 @@ const answerRegion = (scope: Locator): Locator => scope.getByRole("region", { na
 const writingRegion = (page: Page): Locator => askScreen(page).getByRole("region", { name: "Reply being written", exact: true });
 const sourcesListIn = (scope: Locator): Locator => scope.getByRole("list", { name: "Sources", exact: true });
 const screenAlert = (page: Page): Locator => askScreen(page).getByRole("alert");
-const courseGroup = (page: Page): Locator => askScreen(page).getByRole("group", { name: "Courses", exact: true });
-const courseBox = (page: Page, name: string): Locator => courseGroup(page).getByRole("checkbox", { name, exact: true });
-const filterBox = (page: Page): Locator => askScreen(page).getByRole("textbox", { name: "Filter courses", exact: true });
-const pickedList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Picked courses", exact: true });
 const usageFigure = (page: Page, text: string): Locator =>
   page.getByRole("region", { name: "Usage", exact: true }).getByText(text, { exact: true });
 const pastButton = (page: Page): Locator => button(askScreen(page), "Past chats");
@@ -335,15 +332,17 @@ test("E2E-ACC-01: I type to filter the course list, pick two courses and ask; th
   const { context, page } = await ownerPage(browser);
   await openAsk(page);
 
-  await filterBox(page).fill("chem");
-  await expect(courseGroup(page).getByRole("checkbox")).toHaveCount(1);
-  await courseBox(page, "Chemistry 201").check();
-  await filterBox(page).fill("PHYS");
-  await expect(courseGroup(page).getByRole("checkbox")).toHaveCount(1);
-  await courseBox(page, "Physics 101").check();
-  await filterBox(page).fill("");
-  await expect(courseGroup(page).getByRole("checkbox")).toHaveCount(3);
-  await expect(pickedList(page).getByRole("listitem")).toHaveCount(2);
+  await cp.openCourses(askScreen(page));
+  await cp.courseFilter(askScreen(page)).fill("chem");
+  await expect(cp.courseOptions(askScreen(page)).getByRole("option")).toHaveCount(1);
+  await cp.courseOption(askScreen(page), "Chemistry 201").click();
+  await cp.courseFilter(askScreen(page)).fill("PHYS");
+  await expect(cp.courseOptions(askScreen(page)).getByRole("option")).toHaveCount(1);
+  await cp.courseOption(askScreen(page), "Physics 101").click();
+  await cp.courseFilter(askScreen(page)).fill("");
+  await expect(cp.courseOptions(askScreen(page)).getByRole("option")).toHaveCount(3);
+  await cp.closeCourses(askScreen(page));
+  await expect(cp.pickedList(askScreen(page)).getByRole("listitem")).toHaveCount(2);
 
   await questionBox(page).fill(Q_ENT);
   await askButton(page).click();
@@ -369,8 +368,9 @@ test("E2E-ACC-02: with courses picked, a question only a blog post or an unpicke
   const { context, page } = await ownerPage(browser);
   await openAsk(page);
 
-  await courseBox(page, "Physics 101").check();
-  await courseBox(page, "Chemistry 201").check();
+  await cp.pickCourses(askScreen(page), "Physics 101", "Chemistry 201");
+  // A pick whose notes the search finds nothing in goes to the answer service with that course's notes; it decides.
+  mark(ANSWER_DIR, "reply-text", "NOT_COVERED");
   await questionBox(page).fill(Q_ENG);
   await askButton(page).click();
   await expect(askScreen(page).getByText(NOT_COVERED, { exact: true })).toBeVisible({ timeout: 15_000 });
@@ -395,7 +395,8 @@ test("E2E-ACC-03: with no course picked, a question is still answered from any n
   await seedPost(request);
   const { context, page } = await ownerPage(browser);
   await openAsk(page);
-  await expect(courseGroup(page).getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await expect(cp.courseTrigger(askScreen(page))).toHaveAccessibleName("Courses: All courses");
+  await expect(cp.pickedList(askScreen(page))).toHaveCount(0);
 
   await askAndWait(page, Q_ENG, 1);
   const post = chatItems(page).nth(0);
@@ -786,12 +787,13 @@ test("E2E-ACC-15: a question and answer that finished on screen are saved in ful
   const idC = await seedNote(request, N_CHE);
   const first = await ownerPage(browser);
   await openAsk(first.page);
-  await courseBox(first.page, "Physics 101").check();
+  const scope = askScreen(first.page);
+  await cp.pickCourses(scope, "Physics 101");
   await askAndWait(first.page, Q_ENT, 1);
-  await courseBox(first.page, "Physics 101").uncheck();
-  await courseBox(first.page, "Chemistry 201").check();
+  await cp.unpickCourse(scope, "Physics 101");
+  await cp.pickCourses(scope, "Chemistry 201");
   await askAndWait(first.page, "What happens to entropy in a reaction?", 2);
-  await courseBox(first.page, "Chemistry 201").uncheck();
+  await cp.unpickCourse(scope, "Chemistry 201");
   await askAndWait(first.page, Q_SIMPLE, 3);
   const onScreen = [] as string[];
   for (const i of [0, 1, 2]) onScreen.push(await chatItems(first.page).nth(i).innerText());
@@ -989,7 +991,7 @@ test("E2E-ACC-20: only note text, post text, the owner's questions and the same 
 
   const { context, page } = await ownerPage(browser);
   await openAsk(page);
-  await courseBox(page, "Physics 101").check();
+  await cp.pickCourses(askScreen(page), "Physics 101");
   await askAndWait(page, Q_ENT, 1);
   await askAndWait(page, Q_SIMPLE, 2);
   await context.close();
@@ -1136,13 +1138,18 @@ test("E2E-ACC-24: the course list, the chat, the past-chats list and the delete 
     await openAsk(page);
     await setTheme(page, theme);
     await noSideways(page, theme + " Ask screen");
-    await courseBox(page, LONG).check();
-    await courseBox(page, "Chemistry 201").check();
-    await filterBox(page).fill("chem");
+    const scope = askScreen(page);
+    await cp.openCourses(scope);
+    await noSideways(page, theme + " course list open");
+    await cp.courseOption(scope, LONG).click();
+    await cp.courseOption(scope, "Chemistry 201").click();
+    await cp.courseFilter(scope).fill("chem");
     await noSideways(page, theme + " course filter");
-    await filterBox(page).fill("");
-    await inside(pickedList(page), theme + " picked list");
-    await inside(courseGroup(page), theme + " course group");
+    await cp.courseFilter(scope).fill("");
+    console.log("DBG", JSON.stringify(await page.evaluate(() => ({ sy: scrollY, vh: innerHeight, sh: document.documentElement.scrollHeight, done: [...document.querySelectorAll("button")].filter((b) => b.textContent === "Done").map((b) => b.getBoundingClientRect().toJSON()), bar: document.querySelector('nav[aria-label="Main sections"]')?.getBoundingClientRect().toJSON() }))));
+    await cp.closeCourses(scope);
+    await inside(cp.pickedList(scope), theme + " picked list");
+    await inside(cp.courseGroup(scope), theme + " course group");
     await noSideways(page, theme + " picked courses");
     await questionBox(page).fill(Q_ENT);
     await askButton(page).click();

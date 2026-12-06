@@ -37,3 +37,21 @@ Tier: high
 Review: PASS (review 1)
 Findings: nit | note | logged | the if (active) guard against a stale read in UsageLine.tsx is not exercised by any row
 =====================================================================
+=====================================================================
+Task 3 — Describe the usage line in the standing docs
+Completed: 2026-12-06      Commit: 34029ec
+
+Summary: CLAUDE.md has a Routes row for /api/admin/study-notes/usage/ and one added Content storage sentence (a per-day count of answered questions is kept, never any wording of a question or an answer); Reference.md describes the usage figures, the read route and how the Knowledge base section and the Ask area refresh the line. OVERVIEW.md and .claude/repo-profile.md were left untouched on purpose (OQ-4: items 12 and 14 stay true).
+Decisions: the clauses were placed at the packet's insertion points.
+Deviations: None.
+Files changed: CLAUDE.md (modified), Reference.md (modified), e2e/question-usage-counts.spec.ts (modified)
+E2E tests written: E2E-23      Passed before the change: None.
+Manual checks pending: E2E-24 (SIT, real keys: ask two questions, see the questions-today figure rise by two and the month figure with it; never run).
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: low
+Review: none (tier low)
+Findings: none
+=====================================================================

@@ -13,6 +13,7 @@ export const NOT_COVERED_SENTINEL = "NOT_COVERED";
 export type AnswerPart = { headingPath: string; content: string };
 export type AnswerFailure = "not-set-up" | "unreachable" | "refused";
 export type AnswerResult = { ok: true; text: string } | { ok: false; kind: AnswerFailure };
+export type AnswerTurn = { question: string; answer: string };
 
 const ENDPOINT = "https://api.anthropic.com/v1/messages";
 const API_VERSION = "2026-10-21";
@@ -23,7 +24,7 @@ const STUDY_BUDGET_MS = 8000;
 const STUDY_MAX_TOKENS = 2048;
 
 const SYSTEM_TEXT =
-  "You answer one question for a student, using only the note passages supplied in the message. Use nothing else: no general knowledge and no guessing. Answer in plain text, briefly and directly. If the passages do not contain the answer, reply with exactly NOT_COVERED and nothing else. Do not list or name sources; the app shows them.";
+  "You answer one question for a student, using only the note passages supplied in the message. Use nothing else: no general knowledge and no guessing. Answer in plain text, briefly and directly. If the passages do not contain the answer, reply with exactly NOT_COVERED and nothing else. Do not list or name sources; the app shows them. Earlier messages, when present, are earlier questions and answers of the same conversation: use them only to understand what the new question refers to, never as a source of facts.";
 
 const STUDY_SYSTEM_TEXT =
   "You write practice material for a student, using only the numbered note passages supplied in the message. Use nothing else: no general knowledge and no guessing. Write at most " + STUDY_MAX_ITEMS + " items. For quiz questions an item is a question with its answer; for flashcards an item is a front (the prompt) and its back (the answer). Reply with JSON only, in exactly this shape: {\"items\":[{\"prompt\":\"…\",\"answer\":\"…\",\"source\":1}]} where source is the number of the passage the item comes from. If the passages support no item, reply with exactly NOT_COVERED and nothing else. Do not name sources in the text; the app shows them.";
@@ -35,13 +36,30 @@ function numberedNotes(parts: AnswerPart[]): string {
   return parts.map((part, index) => "[" + (index + 1) + "] " + part.headingPath + "\n" + part.content).join("\n\n");
 }
 
-function messageBody(maxTokens: number, system: string, userText: string) {
+type Message = { role: "user" | "assistant"; content: string };
+type MessageBody = {
+  model: string;
+  max_tokens: number;
+  output_config: { effort: "low" };
+  system: string;
+  messages: Message[];
+  stream?: true;
+};
+
+// Earlier turns, oldest first, go before the one user message as alternating user and assistant messages.
+function messageBody(maxTokens: number, system: string, userText: string, turns: readonly AnswerTurn[] = []): MessageBody {
+  const messages: Message[] = [];
+  for (const turn of turns) {
+    messages.push({ role: "user", content: turn.question });
+    messages.push({ role: "assistant", content: turn.answer });
+  }
+  messages.push({ role: "user", content: userText });
   return {
     model: ANSWER_MODEL,
     max_tokens: maxTokens,
     output_config: { effort: "low" },
     system,
-    messages: [{ role: "user", content: userText }],
+    messages,
   };
 }
 
@@ -135,7 +153,7 @@ async function standInReply(
 
 // Sends one prepared request: to the stand-in in the test run, to the answer service otherwise.
 async function dispatch(
-  body: ReturnType<typeof messageBody>,
+  body: MessageBody,
   parts: AnswerPart[],
   budgetMs: number,
   capMs: number,
@@ -153,13 +171,208 @@ function builtInAnswer(parts: AnswerPart[]): string {
   return "From your notes: " + Array.from(parts[0].content).slice(0, BUILT_IN_REPLY_CODE_POINTS).join("");
 }
 
+function answerBody(question: string, parts: AnswerPart[], turns: readonly AnswerTurn[]): MessageBody {
+  return messageBody(MAX_TOKENS, SYSTEM_TEXT, "Question: " + question + "\n\nNotes:\n\n" + numberedNotes(parts), turns);
+}
+
 export async function answerFromParts(
   question: string,
   parts: AnswerPart[],
   budgetMs: number = DEFAULT_BUDGET_MS,
+  turns: readonly AnswerTurn[] = [],
 ): Promise<AnswerResult> {
-  const body = messageBody(MAX_TOKENS, SYSTEM_TEXT, "Question: " + question + "\n\nNotes:\n\n" + numberedNotes(parts));
+  const body = answerBody(question, parts, turns);
   return dispatch(body, parts, budgetMs, DEFAULT_BUDGET_MS, () => builtInAnswer(parts));
+}
+
+// ---- the streamed answer: the provider's server-sent events, read piece by piece ----
+
+const STAND_IN_PIECE_CODE_POINTS = 5;
+
+// Reads server-sent event text. Each text piece is passed to onText as it is read; the result is the trimmed full text
+// only when the stream finished (`message_stop`) with the stop reason `end_turn` and some text.
+async function readEventStream(chunks: AsyncIterable<string>, onText: (text: string) => void): Promise<AnswerResult> {
+  let buffer = "";
+  let text = "";
+  let stopReason: unknown = null;
+  let finished = false;
+  try {
+    reading: for await (const chunk of chunks) {
+      buffer = (buffer + chunk).replace(/\r\n/g, "\n");
+      let end = buffer.indexOf("\n\n");
+      while (end !== -1) {
+        const event = buffer.slice(0, end);
+        buffer = buffer.slice(end + 2);
+        end = buffer.indexOf("\n\n");
+        const data = event
+          .split("\n")
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => (line.startsWith("data: ") ? line.slice(6) : line.slice(5)));
+        if (data.length === 0) continue;
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(data.join("\n"));
+        } catch {
+          return FAILED_UNREACHABLE;
+        }
+        if (typeof parsed !== "object" || parsed === null) return FAILED_UNREACHABLE;
+        const { type, delta } = parsed as { type?: unknown; delta?: unknown };
+        if (typeof type !== "string") return FAILED_UNREACHABLE;
+        const deltaRecord = typeof delta === "object" && delta !== null ? (delta as Record<string, unknown>) : null;
+        if (type === "content_block_delta") {
+          if (deltaRecord !== null && deltaRecord.type === "text_delta") {
+            if (typeof deltaRecord.text !== "string") return FAILED_UNREACHABLE;
+            text += deltaRecord.text;
+            onText(deltaRecord.text);
+          }
+        } else if (type === "message_delta") {
+          if (deltaRecord !== null) stopReason = deltaRecord.stop_reason;
+        } else if (type === "message_stop") {
+          finished = true;
+          break reading;
+        } else if (type === "error") {
+          return FAILED_UNREACHABLE;
+        }
+      }
+    }
+  } catch {
+    return FAILED_UNREACHABLE;
+  }
+  if (!finished || stopReason !== "end_turn") return FAILED_UNREACHABLE;
+  const trimmed = text.trim();
+  return trimmed === "" ? FAILED_UNREACHABLE : { ok: true, text: trimmed };
+}
+
+async function* decodedBody(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      yield decoder.decode(value, { stream: true });
+    }
+    const rest = decoder.decode();
+    if (rest !== "") yield rest;
+  } finally {
+    // Stops reading once the stream is finished, failed or abandoned; a cancel that fails changes nothing.
+    void reader.cancel().catch(() => undefined);
+  }
+}
+
+async function requestStream(
+  key: string,
+  body: MessageBody,
+  timeoutMs: number,
+  onText: (text: string) => void,
+): Promise<AnswerResult> {
+  let response: Response;
+  try {
+    response = await fetch(ENDPOINT, {
+      method: "POST",
+      headers: { "x-api-key": key, "anthropic-version": API_VERSION, "content-type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch {
+    return FAILED_UNREACHABLE;
+  }
+  if (response.status >= 400) {
+    void response.body?.cancel().catch(() => undefined);
+    return { ok: false, kind: failureOfStatus(response.status) };
+  }
+  if (response.status < 200 || response.status > 299 || response.body === null) {
+    void response.body?.cancel().catch(() => undefined);
+    return FAILED_UNREACHABLE;
+  }
+  return readEventStream(decodedBody(response.body), onText);
+}
+
+function eventText(type: string, data: Record<string, unknown>): string {
+  return "event: " + type + "\ndata: " + JSON.stringify({ type, ...data }) + "\n\n";
+}
+
+// The stand-in's event text, in the provider's order. Every wait is cut at the time left; when no time is left the
+// events end before `message_stop`, which the reader counts as unreachable.
+async function* standInEvents(
+  text: string,
+  stopReason: string,
+  chunkMs: number | null,
+  cutAfter: number | null,
+  deadline: number,
+): AsyncGenerator<string> {
+  const points = Array.from(text);
+  const pieces: string[] = [];
+  for (let index = 0; index < points.length; index += STAND_IN_PIECE_CODE_POINTS) {
+    pieces.push(points.slice(index, index + STAND_IN_PIECE_CODE_POINTS).join(""));
+  }
+  const waitWithin = async (ms: number): Promise<boolean> => {
+    const left = deadline - Date.now();
+    if (left <= 0) return false;
+    await wait(Math.min(ms, left));
+    return ms < left;
+  };
+  yield eventText("message_start", { message: { role: "assistant", content: [] } });
+  yield eventText("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
+  for (let index = 0; index < pieces.length; index++) {
+    if (index > 0 && chunkMs !== null && !(await waitWithin(chunkMs))) return;
+    yield eventText("content_block_delta", { index: 0, delta: { type: "text_delta", text: pieces[index] } });
+    if (cutAfter !== null && index + 1 === cutAfter) {
+      if (chunkMs !== null && !(await waitWithin(chunkMs))) return;
+      yield eventText("error", { error: { type: "overloaded_error" } });
+      return;
+    }
+  }
+  if (deadline - Date.now() <= 0) return;
+  yield eventText("content_block_stop", { index: 0 });
+  yield eventText("message_delta", { delta: { stop_reason: stopReason } });
+  yield eventText("message_stop", {});
+}
+
+async function standInStream(
+  directory: string,
+  request: MessageBody,
+  parts: AnswerPart[],
+  budgetMs: number,
+  onText: (text: string) => void,
+): Promise<AnswerResult> {
+  const deadline = Date.now() + budgetMs;
+  try {
+    if ((await readMarker(directory, "unset")) !== null) return FAILED_NOT_SET_UP;
+    if (parts.length === 0) return FAILED_UNREACHABLE;
+    const replyText = await readMarker(directory, "reply-text");
+    const stopReasonText = await readMarker(directory, "stop-reason");
+    const delay = integerOf(await readMarker(directory, "delay-ms"));
+    const chunkMs = integerOf(await readMarker(directory, "chunk-ms"));
+    const cutAfter = integerOf(await readMarker(directory, "cut-after"));
+    await appendReceived(directory, request);
+    if (delay !== null) {
+      await wait(Math.min(delay, budgetMs));
+      if (delay >= budgetMs) return FAILED_UNREACHABLE;
+    }
+    if ((await readMarker(directory, "down")) !== null) return FAILED_UNREACHABLE;
+    const text = replyText !== null ? replyText : builtInAnswer(parts);
+    const stopReason = stopReasonText !== null ? stopReasonText.trim() : "end_turn";
+    return await readEventStream(standInEvents(text, stopReason, chunkMs, cutAfter, deadline), onText);
+  } catch {
+    return FAILED_UNREACHABLE;
+  }
+}
+
+export async function streamAnswerFromParts(
+  question: string,
+  parts: AnswerPart[],
+  turns: readonly AnswerTurn[],
+  budgetMs: number,
+  onText: (text: string) => void,
+): Promise<AnswerResult> {
+  const body: MessageBody = { ...answerBody(question, parts, turns), stream: true };
+  const current = keyMode(process.env.ANTHROPIC_API_KEY);
+  if (current.kind === "not-set-up") return FAILED_NOT_SET_UP;
+  if (current.kind === "stand-in") return standInStream(current.directory, body, parts, budgetMs, onText);
+  if (parts.length === 0 || !(budgetMs > 0)) return FAILED_UNREACHABLE;
+  return requestStream(current.key, body, budgetMs, onText);
 }
 
 // ---- study material: quiz questions or flashcards written from the numbered passages ----

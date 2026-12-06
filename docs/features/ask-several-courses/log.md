@@ -34,3 +34,21 @@ Tier: high (large-diff, implementer-deviation)
 Review: risk reviewer PASS (review 1)
 Findings: hygiene | note | logged | ask-about-blog-posts.spec.ts dbReset() also clears the usage file, outside the Step text
 =====================================================================
+=====================================================================
+Task 3 — Standing docs follow the new control
+Completed: 2026-12-06      Commit: 5a51bb8
+
+Summary: CLAUDE.md's ask route row and Reference.md's AskPanel line and ask data flow describe the several-course choice; E2E-20 (code shape) and E2E-21 (docs) were added.
+Decisions: CLAUDE.md says optional courses (any number) limit the question and no blog post is read when a course is picked; Reference.md describes the picker and the Asked about line.
+Deviations: None.
+Files changed: CLAUDE.md (modified), Reference.md (modified), e2e/ask-several-courses.spec.ts (modified)
+E2E tests written: E2E-20, E2E-21      Passed before the change: E2E-20
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: high (Risk: test-passed-before-change)
+Review: risk reviewer PASS (review 1)
+Findings: wording | note | logged | Reference.md:355 repeats "a question that names a course reads no post" (singular) after the new plural clause
+=====================================================================

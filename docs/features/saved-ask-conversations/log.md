@@ -6,7 +6,7 @@ Summary: chats.ts holds the saved-turn checks and messages; a migration and chat
 Decisions: Chat writes use their own write queue on the main stand-in file (Decisions 13, 17, 26). recentTurns reads every turn, drops invalid ones, keeps the last 10 on both backends; CHAT_RECENT_TURNS_SQL removed as unused.
 Deviations: None.
 Files changed: src/lib/admin/chats.ts (created), supabase/migrations/20261206030000_ask_chats.sql (created), src/lib/server/chatSql.ts (created), src/lib/server/database.ts (modified), src/lib/server/chatStore.ts (created), src/app/api/admin/study-notes/chats/route.ts (created), e2e/saved-ask-conversations.spec.ts (created), CLAUDE.md (orchestrator's Routes row)
-E2E tests written: E2E-41..E2E-47
+E2E tests written: E2E-41, E2E-42, E2E-43, E2E-46
 Manual checks pending: None.
 
 Attempts: 1

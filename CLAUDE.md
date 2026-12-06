@@ -383,6 +383,9 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 56 | [question-usage-counts](docs/features/question-usage-counts/story.md) | Needs a question to count; study requests then record their use through it |
 | 57 | [quiz-and-flashcards-from-notes](docs/features/quiz-and-flashcards-from-notes/story.md) | Reuses the search, the scope and the usage count |
 | 58 | [summaries-from-notes](docs/features/summaries-from-notes/story.md) | Reuses the study route from the previous slice |
+| 59 | [ask-several-courses](docs/features/ask-several-courses/story.md) | Smallest, and it stands on its own; it settles the course shape (a set) before a conversation has to carry it |
+| 60 | [ask-follow-ups-in-a-chat](docs/features/ask-follow-ups-in-a-chat/story.md) | Turns the single answer into a thread; it settles what a turn is and what is sent for a follow-up before anything is stored |
+| 61 | [saved-ask-conversations](docs/features/saved-ask-conversations/story.md) | Stores the thread whose shape the two slices before it fixed; the only slice with a new table, and it amends the "never stored" rule |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

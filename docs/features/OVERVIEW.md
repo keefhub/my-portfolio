@@ -31,6 +31,8 @@ sweep confirms a decision that later features would otherwise reopen.
 12. Owner ruling (`docs/requirements/knowledge-base-intent.md`): an answer, quiz, flashcard set or summary is written only from the owner's own notes and posts and lists the notes or posts it used, each opening the original; when they do not cover the question it says so and lists no sources; questions and answers are never stored, and the owner is never refused a question because of cost. [human: intent §2.4, §3, §5]
 13. Owner ruling (`docs/requirements/knowledge-base-intent.md` §4): the search service is DeepInfra, model `Qwen/Qwen3-Embedding-8B`, reached with plain web requests and the setting `DEEPINFRA_API_KEY` (the site reads eight settings); each part of a note is stored as 1024 numbers with its model name and size; only a note's title, text and heading paths are sent. [human: intent §4]
 14. Owner ruling (`docs/requirements/knowledge-base-intent.md` §4): the answer service is Anthropic's Claude API with the model Haiku (`claude-haiku-5-5`), reached with plain web requests and the setting `ANTHROPIC_API_KEY` (the site reads nine settings); only the question and the text of the matching notes are sent; questions and answers are never stored. [human: intent §4]
+15. Owner ruling (`docs/requirements/ask-chat-and-courses-intent.md` §2.4, §4): for a follow-up in the Ask area, the earlier questions and answers of the same conversation, the most recent turns only up to a fixed cap of about 10, are sent to Anthropic with the new question; nothing else new leaves the site, and Anthropic and DeepInfra stay the only outside services. [human: intent §2.4, §4]
+16. Owner ruling (`docs/requirements/ask-chat-and-courses-intent.md` §2.4, §4): Ask conversations (the questions, the answers, the sources they listed and the courses chosen) are stored in the owner's private database, visible only in the panel, never on a public page, and kept until the owner deletes them; a delete asks for confirmation and is permanent. Quiz, flashcard and summary results are still never stored, and the usage count still records no wording. This supersedes "questions and answers are never stored" in items 12 and 14 for Ask conversations only. [human: intent §2.4, §4]
 
 ## 3. Assumptions to Confirm
 
@@ -103,3 +105,6 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | See how much I have asked | [question-usage-counts](question-usage-counts/story.md) |
 | Practice questions from my notes | [quiz-and-flashcards-from-notes](quiz-and-flashcards-from-notes/story.md) |
 | Summarise a course or topic | [summaries-from-notes](summaries-from-notes/story.md) |
+| Ask about several courses | [ask-several-courses](ask-several-courses/story.md) |
+| Ask follow-up questions in a chat | [ask-follow-ups-in-a-chat](ask-follow-ups-in-a-chat/story.md) |
+| Reopen past Ask conversations | [saved-ask-conversations](saved-ask-conversations/story.md) |

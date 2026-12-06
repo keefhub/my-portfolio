@@ -17,3 +17,22 @@ Tier: high
 Review: PASS (review 1)
 Findings: none
 =====================================================================
+=====================================================================
+Task 2 — The browser store, the summary view and the Summarise button
+Completed: 2026-12-06      Commit: 83d4055
+
+Summary: the Study area has a second section, "Summarise from your notes", with one Summarise button that uses the Course and Topic chosen above; it shows the summary as plain text with the notes it used, each source opening that note, "Your notes do not cover this." when the notes do not cover it, and a plain message on failure; a readable reply refreshes the usage line. The quiz section above it is unchanged (one button, Generate). summaryClient.ts sends one request with a 12 s limit and reads the reply strictly.
+Decisions: StudyPanel replaces busy with a running state (none, quiz or summary) with busy derived from it, so Generate reads Generating only while a quiz request runs; a separate summaryShown state sits beside shown and each valid press clears the other; readInput does the shared checks for both buttons with Generate's texts and request unchanged; SummaryView lists sources keyed by source id.
+Deviations: None.
+Files changed: src/lib/admin/summaryClient.ts (added), src/app/components/admin/SummaryView.tsx (added), src/app/components/admin/StudyPanel.tsx (modified), e2e/summaries-from-notes.spec.ts (modified)
+E2E tests written: E2E-14 to E2E-22      Passed before the change: None.
+Manual checks pending: None in this task.
+Warning cleared: DOC-DESIGN (SummaryView not named in Reference.md) is covered by Step 3 (E2E-23).
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: 1, DOC-DESIGN, answered above)
+Tier: high (diff size only)
+Review: PASS (review 1)
+Findings: doc | note | logged | the DOC-DESIGN warning is expected and answered above
+=====================================================================

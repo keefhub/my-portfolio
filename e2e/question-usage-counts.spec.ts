@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { askPanelFiles, askPanelSource } from "./support/askPanelSource";
 import {
   expect,
   request as playwrightRequest,
@@ -1185,7 +1186,7 @@ test("E2E-22: the new browser files stay client-safe and token-styled, and the s
     "src/lib/admin/usageClient.ts",
     "src/app/components/admin/UsageLine.tsx",
     "src/app/components/admin/KnowledgeBase.tsx",
-    "src/app/components/admin/AskPanel.tsx",
+    ...askPanelFiles().map((part) => part.file),
   ];
   const text: Record<string, string> = {};
   for (const file of files) {
@@ -1236,13 +1237,13 @@ test("E2E-22: the new browser files stay client-safe and token-styled, and the s
   expect(section).not.toContain("fetch(");
   expect(section.indexOf("<UsageLine"), "the usage line comes before the areas group").toBeLessThan(section.indexOf('aria-label="Knowledge base areas"'));
 
-  const ask = text["src/app/components/admin/AskPanel.tsx"];
+  const ask = askPanelSource();
   expect(ask).toContain("onAnswered");
   for (const pinned of ["<fieldset", "<legend", 'type="checkbox"', "createHttpNotesStore", "groupNotes", "askedAboutLine", "courseEmptyMessage", "onOpenPost"]) {
     expect(ask, `AskPanel.tsx holds ${pinned}`).toContain(pinned);
   }
   for (const forbidden of ["<select", "maxLength"]) {
-    expect(ask, `AskPanel.tsx holds no ${forbidden}`).not.toContain(forbidden);
+    for (const part of askPanelFiles()) expect(part.text, `${part.file} holds no ${forbidden}`).not.toContain(forbidden);
   }
 });
 

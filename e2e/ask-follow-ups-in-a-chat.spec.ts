@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { askPanelFiles, askPanelSource } from "./support/askPanelSource";
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
@@ -1198,7 +1199,7 @@ test("E2E-22: the browser store and the chat screen keep their boundaries (strea
   expect(client.toLowerCase(), "anthropic").not.toContain("anthropic");
   expect(client.toLowerCase(), "deepinfra").not.toContain("deepinfra");
 
-  const panel = readSource("src/app/components/admin/AskPanel.tsx");
+  const panel = askPanelSource();
   for (const needle of [
     "New chat",
     'aria-label="Chat"',
@@ -1233,9 +1234,9 @@ test("E2E-22: the browser store and the chat screen keep their boundaries (strea
     "hsl(",
     "dark:",
   ]) {
-    expect(panel, banned).not.toContain(banned);
+    for (const part of askPanelFiles()) expect(part.text, `${part.file}: ${banned}`).not.toContain(banned);
   }
-  expect(panel).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  for (const part of askPanelFiles()) expect(part.text, part.file).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
 });
 
 test("E2E-24: the standing docs say what a follow-up sends", () => {

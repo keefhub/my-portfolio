@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { askPanelFiles, askPanelSource } from "./support/askPanelSource";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page, type Route } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
@@ -919,7 +920,7 @@ test("E2E-20: the rules, the browser store and the screen hold the several-cours
   const rules = read("src/lib/admin/ask.ts");
   const client = read("src/lib/admin/askClient.ts");
   const store = read("src/lib/server/askStore.ts");
-  const panel = read("src/app/components/admin/AskPanel.tsx");
+  const panel = askPanelSource();
 
   for (const text of [
     "export function checkCourses",
@@ -982,9 +983,9 @@ test("E2E-20: the rules, the browser store and the screen hold the several-cours
     "hsl(",
     "dark:",
   ]) {
-    expect(panel, `AskPanel.tsx does not contain ${text}`).not.toContain(text);
+    for (const part of askPanelFiles()) expect(part.text, `${part.file} does not contain ${text}`).not.toContain(text);
   }
-  expect(panel, "AskPanel.tsx holds no hex colour").not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  for (const part of askPanelFiles()) expect(part.text, `${part.file} holds no hex colour`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
 
   const pkg = JSON.parse(read("package.json")) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
   const names = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];

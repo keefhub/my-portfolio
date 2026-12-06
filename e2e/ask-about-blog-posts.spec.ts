@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { askPanelFiles, askPanelSource } from "./support/askPanelSource";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page, type Route } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
@@ -1193,7 +1194,7 @@ test("E2E-25: the browser files for post sources hold the new names and none of 
   const read = (file: string): string => fs.readFileSync(path.join(process.cwd(), file), "utf8");
   const ask = read("src/lib/admin/ask.ts");
   const client = read("src/lib/admin/askClient.ts");
-  const panel = read("src/app/components/admin/AskPanel.tsx");
+  const panel = askPanelSource();
   const knowledge = read("src/app/components/admin/KnowledgeBase.tsx");
   const admin = read("src/app/components/admin/AdminPanel.tsx");
 
@@ -1218,7 +1219,7 @@ test("E2E-25: the browser files for post sources hold the new names and none of 
     "askedAboutLine",
     "courseEmptyMessage",
   ]);
-  lacks("AskPanel.tsx", panel, ["fetch("]);
+  for (const part of askPanelFiles()) lacks(part.file, part.text, ["fetch("]);
   has("KnowledgeBase.tsx", knowledge, ["onOpenPost"]);
   lacks("KnowledgeBase.tsx", knowledge, ["fetch("]);
   has("AdminPanel.tsx", admin, ["onOpenPost", "blog-posts", "KnowledgeBase", "LeaveGuardProvider"]);
@@ -1227,7 +1228,7 @@ test("E2E-25: the browser files for post sources hold the new names and none of 
   const files: [string, string][] = [
     ["ask.ts", ask],
     ["askClient.ts", client],
-    ["AskPanel.tsx", panel],
+    ...askPanelFiles().map((part): [string, string] => [part.file, part.text]),
     ["KnowledgeBase.tsx", knowledge],
   ];
   for (const [name, text] of files) {

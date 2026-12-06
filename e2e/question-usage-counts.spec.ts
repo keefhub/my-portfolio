@@ -1,7 +1,16 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { expect, request as playwrightRequest, test, type APIRequestContext } from "@playwright/test";
+import {
+  expect,
+  request as playwrightRequest,
+  test,
+  type APIRequestContext,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
@@ -732,4 +741,506 @@ test("E2E-21: one new migration creates the counts table, safe to run twice, wit
 
   const workflow = read(".github/workflows/database.yml");
   expect(workflow).toContain("pgvector/pgvector:pg17");
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Step 2: the browser reads the figures and the Knowledge base section shows them.
+// ---------------------------------------------------------------------------------------------------------------
+
+const PANEL = "/bright-warm-greenhouse/";
+const Q2 = "What does round robin give each process?";
+const NOT_COVERED = "Your notes do not cover this question.";
+const UNAVAILABLE = "Answers are not available right now. Your notes are saved.";
+const LOAD_FAILED = "Usage could not be loaded.";
+
+const button = (scope: Page | Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const sectionsNav = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+const areasGroup = (page: Page): Locator => page.getByRole("group", { name: "Knowledge base areas", exact: true });
+const askScreen = (page: Page): Locator => page.locator('section[aria-label="Ask your notes"]');
+const questionBox = (page: Page): Locator => askScreen(page).getByRole("textbox", { name: "Your question", exact: true });
+const askButton = (page: Page): Locator => button(askScreen(page), "Ask");
+const answerRegion = (page: Page): Locator => askScreen(page).getByRole("region", { name: "Answer", exact: true });
+const screenAlert = (page: Page): Locator => askScreen(page).getByRole("alert");
+const usageRegion = (page: Page): Locator => page.getByRole("region", { name: "Usage", exact: true });
+const figure = (page: Page, text: string): Locator => usageRegion(page).getByText(text, { exact: true });
+
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+
+async function ownerPage(
+  browser: Browser,
+  width = 1280,
+  options: { light?: boolean } = {},
+): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({
+    baseURL: base,
+    viewport: { width, height: 800 },
+    colorScheme: options.light ? "light" : undefined,
+  });
+  const [name, ...rest] = (await ownerCookie()).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  const page = await context.newPage();
+  if (options.light) {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(() => {
+      try {
+        localStorage.removeItem("theme");
+      } catch {
+        /* none */
+      }
+    });
+  }
+  await page.goto(PANEL);
+  return { context, page };
+}
+
+// From the loaded panel open "Knowledge base" (the side menu on a desktop, the Menu sheet on a phone). The Notes area is the default.
+async function openKnowledgeBase(page: Page): Promise<void> {
+  await expect(page.getByRole("heading", { level: 2, name: "Overview", exact: true })).toBeVisible();
+  const width = page.viewportSize()?.width ?? 1280;
+  if (width >= 768) {
+    await button(sectionsNav(page), "Knowledge base").click();
+  } else {
+    await button(page.getByRole("navigation", { name: "Main sections" }), "Menu").click();
+    await button(page.getByRole("dialog", { name: "All sections" }), "Knowledge base").click();
+  }
+  await expect(areasGroup(page)).toBeVisible();
+}
+
+// Presses Ask in the group of areas; nothing else (openKnowledgeBase ran before).
+async function openAsk(page: Page): Promise<void> {
+  await button(areasGroup(page), "Ask").click();
+  await expect(askScreen(page)).toBeVisible();
+}
+
+async function typeAndAsk(page: Page, question: string): Promise<void> {
+  await questionBox(page).fill(question);
+  await askButton(page).click();
+}
+
+async function setTheme(page: Page, theme: "light" | "dark"): Promise<void> {
+  const html = page.locator("html");
+  if ((await html.getAttribute("data-theme")) !== theme) {
+    await button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
+  }
+  if (theme === "dark") await expect(html).toHaveAttribute("data-theme", "dark");
+  else await expect.poll(async () => (await html.getAttribute("data-theme")) ?? "light").toBe("light");
+}
+
+const questionUses = (): number => {
+  const rows = usageRows() as UsageRow[];
+  const one = rows.find((row) => row.kind === "question");
+  return one === undefined ? 0 : one.uses;
+};
+
+test("E2E-01: the four figures start at zero, follow each answered question without a reload, and are the same after a reload", async ({ browser }) => {
+  freshState();
+  setClock(T1);
+  await seedNote(NOTE_RR);
+  const { context, page } = await ownerPage(browser);
+  await openKnowledgeBase(page);
+
+  // (1) Before any question.
+  await expect(figure(page, "Questions today (UTC): 0")).toBeVisible();
+  await expect(figure(page, "Questions this month (UTC): 0")).toBeVisible();
+  await expect(figure(page, "Study requests today (UTC): 0")).toBeVisible();
+  await expect(figure(page, "Study requests this month (UTC): 0")).toBeVisible();
+
+  // (2) Three questions, the first and the third worded alike.
+  await openAsk(page);
+  const questions = [Q1, Q2, Q1];
+  for (let n = 1; n <= questions.length; n++) {
+    await typeAndAsk(page, questions[n - 1]);
+    await expect.poll(questionUses, { timeout: 5000, intervals: [100] }).toBe(n);
+    await expect(askButton(page)).toBeEnabled({ timeout: 5000 });
+    await expect(answerRegion(page), `answer ${n}`).toContainText(BUILT_10);
+  }
+
+  // (3) No reload.
+  await expect(figure(page, "Questions today (UTC): 3")).toBeVisible({ timeout: 5000 });
+  await expect(figure(page, "Questions this month (UTC): 3")).toBeVisible({ timeout: 5000 });
+  await expect(figure(page, "Study requests today (UTC): 0")).toBeVisible();
+  await expect(figure(page, "Study requests this month (UTC): 0")).toBeVisible();
+
+  // (4) After a reload.
+  await page.reload();
+  await openKnowledgeBase(page);
+  await expect(figure(page, "Questions today (UTC): 3")).toBeVisible();
+  await expect(figure(page, "Questions this month (UTC): 3")).toBeVisible();
+  await expect(figure(page, "Study requests today (UTC): 0")).toBeVisible();
+  await expect(figure(page, "Study requests this month (UTC): 0")).toBeVisible();
+  expect(usageRows()).toEqual([{ day: "2026-12-02", kind: "question", uses: 3 }]);
+  await context.close();
+});
+
+test("E2E-02: today and this month add up the right days, and a day of last month or of another day is left out", async ({ browser }) => {
+  freshState();
+  setClock("2026-12-02T09:30:00.000Z");
+  const examples: [number, number, number, number, number][] = [
+    [0, 0, 0, 0, 0],
+    [4, 0, 0, 0, 0],
+    [0, 3, 0, 0, 3],
+    [4, 3, 2, 2, 5],
+  ];
+  for (const [nov30, dec1, dec2, today, month] of examples) {
+    const rows: UsageRow[] = [];
+    if (nov30 > 0) rows.push({ day: "2026-11-30", kind: "question", uses: nov30 });
+    if (dec1 > 0) rows.push({ day: "2026-12-01", kind: "question", uses: dec1 });
+    if (dec2 > 0) rows.push({ day: "2026-12-02", kind: "question", uses: dec2 });
+    seedUsage(rows);
+    const { context, page } = await ownerPage(browser);
+    await openKnowledgeBase(page);
+    const name = `example ${nov30}/${dec1}/${dec2}`;
+    await expect(figure(page, `Questions today (UTC): ${today}`), `today (${name})`).toBeVisible();
+    await expect(figure(page, `Questions this month (UTC): ${month}`), `month (${name})`).toBeVisible();
+    await expect(figure(page, "Study requests today (UTC): 0"), `study today (${name})`).toBeVisible();
+    await expect(figure(page, "Study requests this month (UTC): 0"), `study month (${name})`).toBeVisible();
+    await context.close();
+  }
+});
+
+test("E2E-04: a counted question moves the figure by one, and an answer that fails moves nothing, even after the count's one second cap", async ({ browser }) => {
+  freshState();
+  setClock(T1);
+  await seedNote(NOTE_RR);
+  const cases: { name: string; question: string; marker?: string }[] = [
+    { name: "a: covered", question: Q1 },
+    { name: "b: not covered", question: QCAP },
+    { name: "c: answer service down", question: Q1, marker: "down" },
+    { name: "d: answer key missing", question: Q1, marker: "unset" },
+  ];
+  for (const one of cases) {
+    seedUsage([{ day: "2026-12-02", kind: "question", uses: 2 }]);
+    unmark(ANSWER_DIR, "down");
+    unmark(ANSWER_DIR, "unset");
+    if (one.marker !== undefined) mark(ANSWER_DIR, one.marker, "1");
+    const { context, page } = await ownerPage(browser);
+    await openKnowledgeBase(page);
+    await expect(figure(page, "Questions today (UTC): 2"), `before (${one.name})`).toBeVisible();
+    await openAsk(page);
+    await typeAndAsk(page, one.question);
+
+    if (one.name.startsWith("a")) {
+      await expect(answerRegion(page), `answer (${one.name})`).toContainText(BUILT_10, { timeout: 5000 });
+      const sources = askScreen(page).getByRole("list", { name: "Sources", exact: true });
+      await expect(sources.getByRole("listitem"), `one source (${one.name})`).toHaveCount(1);
+      await expect(sources, `source title (${one.name})`).toContainText("Process scheduling");
+      await expect(figure(page, "Questions today (UTC): 3"), `figure (${one.name})`).toBeVisible({ timeout: 5000 });
+    } else if (one.name.startsWith("b")) {
+      await expect(askScreen(page).getByText(NOT_COVERED, { exact: true }), `not covered (${one.name})`).toBeVisible({ timeout: 5000 });
+      await expect(askScreen(page).getByRole("heading", { name: "Sources" }), `no sources (${one.name})`).toHaveCount(0);
+      await expect(figure(page, "Questions today (UTC): 3"), `figure (${one.name})`).toBeVisible({ timeout: 5000 });
+    } else {
+      await expect(screenAlert(page), `alert (${one.name})`).toHaveText(UNAVAILABLE, { timeout: 5000 });
+      await expect(answerRegion(page), `no answer (${one.name})`).toBeHidden();
+      await page.waitForTimeout(1500);
+      await expect(figure(page, "Questions today (UTC): 2"), `figure (${one.name})`).toBeVisible();
+      expect(usageRows(), `rows (${one.name})`).toEqual([{ day: "2026-12-02", kind: "question", uses: 2 }]);
+    }
+    await context.close();
+  }
+});
+
+test("E2E-06: question figures and study figures are kept apart, and a question moves only the question figures", async ({ browser }) => {
+  freshState();
+  setClock(T1);
+  await seedNote(NOTE_RR);
+  const seeded: UsageRow[] = [
+    { day: "2026-12-01", kind: "question", uses: 1 },
+    { day: "2026-12-02", kind: "question", uses: 2 },
+    { day: "2026-12-02", kind: "study", uses: 4 },
+    { day: "2026-12-01", kind: "study", uses: 6 },
+  ];
+  seedUsage(seeded);
+  const { context, page } = await ownerPage(browser);
+  await openKnowledgeBase(page);
+
+  await expect(figure(page, "Questions today (UTC): 2")).toBeVisible();
+  await expect(figure(page, "Questions this month (UTC): 3")).toBeVisible();
+  await expect(figure(page, "Study requests today (UTC): 4")).toBeVisible();
+  await expect(figure(page, "Study requests this month (UTC): 10")).toBeVisible();
+  const paragraphs = usageRegion(page).locator("p");
+  await expect(paragraphs).toHaveCount(2);
+  const first = paragraphs.nth(0);
+  const second = paragraphs.nth(1);
+  await expect(first.getByText("Questions today (UTC): 2", { exact: true })).toBeVisible();
+  await expect(first.getByText("Questions this month (UTC): 3", { exact: true })).toBeVisible();
+  await expect(first).not.toContainText("Study");
+  await expect(second.getByText("Study requests today (UTC): 4", { exact: true })).toBeVisible();
+  await expect(second.getByText("Study requests this month (UTC): 10", { exact: true })).toBeVisible();
+  await expect(second).not.toContainText("Questions");
+
+  await openAsk(page);
+  await typeAndAsk(page, Q1);
+  await expect(answerRegion(page)).toContainText(BUILT_10, { timeout: 5000 });
+  await expect(figure(page, "Questions today (UTC): 3")).toBeVisible({ timeout: 5000 });
+  await expect(figure(page, "Questions this month (UTC): 4")).toBeVisible({ timeout: 5000 });
+  await expect(figure(page, "Study requests today (UTC): 4")).toBeVisible();
+  await expect(figure(page, "Study requests this month (UTC): 10")).toBeVisible();
+  const rows = usageRows() as UsageRow[];
+  const study = rows.filter((row) => row.kind === "study");
+  expect(study).toHaveLength(2);
+  expect(study).toEqual(expect.arrayContaining([seeded[2], seeded[3]]));
+  await context.close();
+});
+
+test("E2E-07: figures that cannot be read show one alert and no figure, the rest of the section still works, and the counts come back when readable", async ({ browser }) => {
+  freshState();
+  setClock(T1);
+  await seedNote(NOTE_RR);
+  seedUsage([{ day: "2026-12-02", kind: "question", uses: 5 }]);
+  dbSet("usageUnreachable", true);
+
+  const direct = await usageGet();
+  expect(direct.status).toBe(503);
+  expect(direct.json).toEqual({ error: "unavailable" });
+
+  const { context, page } = await ownerPage(browser);
+  await openKnowledgeBase(page);
+  const alert = usageRegion(page).getByRole("alert");
+  await expect(alert).toHaveText(LOAD_FAILED);
+  await expect(figure(page, "Questions today (UTC): 0")).toHaveCount(0);
+  await expect(figure(page, "Study requests today (UTC): 0")).toHaveCount(0);
+  await expect(figure(page, "Questions today (UTC): 5")).toHaveCount(0);
+
+  await expect(page.getByText("Process scheduling").first()).toBeVisible();
+  await openAsk(page);
+  await typeAndAsk(page, Q1);
+  await expect(answerRegion(page)).toContainText(BUILT_10, { timeout: 5000 });
+  await expect(usageRegion(page).getByRole("alert")).toHaveText(LOAD_FAILED);
+  await expect(figure(page, "Questions today (UTC): 0")).toHaveCount(0);
+
+  dbUnset("usageUnreachable");
+  await page.reload();
+  await openKnowledgeBase(page);
+  await expect(figure(page, "Questions today (UTC): 5")).toBeVisible();
+  await expect(figure(page, "Questions this month (UTC): 5")).toBeVisible();
+  await expect(figure(page, "Study requests today (UTC): 0")).toBeVisible();
+  expect(usageRows()).toEqual([{ day: "2026-12-02", kind: "question", uses: 5 }]);
+  await context.close();
+});
+
+test("E2E-11: the figures fit a 375 px screen, a ten digit count included, stay readable in both themes", async ({ browser }) => {
+  freshState();
+  setClock(T1);
+  seedUsage([
+    { day: "2026-12-02", kind: "question", uses: 2 },
+    { day: "2026-12-02", kind: "study", uses: 12345678901 },
+  ]);
+  const texts = [
+    "Questions today (UTC): 2",
+    "Questions this month (UTC): 2",
+    "Study requests today (UTC): 12345678901",
+    "Study requests this month (UTC): 12345678901",
+  ];
+  for (const theme of ["light", "dark"] as const) {
+    const { context, page } = await ownerPage(browser, 375, { light: true });
+    await openKnowledgeBase(page);
+    await setTheme(page, theme);
+    for (const text of texts) await expect(figure(page, text), `${text} (${theme})`).toBeVisible();
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `page width (${theme})`).toBeLessThanOrEqual(375);
+    const measured = await page.evaluate((figureTexts) => {
+      const region = document.querySelector('[aria-label="Usage"]');
+      if (region === null) return null;
+      const box = region.getBoundingClientRect();
+      const toRgb = (css: string): [number, number, number] => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1;
+        canvas.height = 1;
+        const ctx = canvas.getContext("2d");
+        if (ctx === null) return [0, 0, 0];
+        ctx.fillStyle = css;
+        ctx.fillRect(0, 0, 1, 1);
+        const d = ctx.getImageData(0, 0, 1, 1).data;
+        return [d[0], d[1], d[2]];
+      };
+      const luminance = ([r, g, b]: [number, number, number]): number => {
+        const lin = (v: number): number => {
+          const c = v / 255;
+          return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+      };
+      const spans = Array.from(region.querySelectorAll("span")).filter((el) => figureTexts.includes(el.textContent ?? ""));
+      return {
+        regionScroll: region.scrollWidth,
+        regionClient: region.clientWidth,
+        spans: spans.map((el) => {
+          const rect = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          let background = "rgb(255, 255, 255)";
+          for (let node: Element | null = el.parentElement; node !== null; node = node.parentElement) {
+            const value = getComputedStyle(node).backgroundColor;
+            if (value !== "rgba(0, 0, 0, 0)" && value !== "transparent") {
+              background = value;
+              break;
+            }
+          }
+          const a = luminance(toRgb(style.color));
+          const c = luminance(toRgb(background));
+          return {
+            text: el.textContent ?? "",
+            x: rect.x,
+            right: rect.x + rect.width,
+            insideRegion: rect.x >= box.x - 0.5 && rect.x + rect.width <= box.x + box.width + 0.5,
+            fontSize: parseFloat(style.fontSize),
+            ratio: (Math.max(a, c) + 0.05) / (Math.min(a, c) + 0.05),
+          };
+        }),
+      };
+    }, texts);
+    expect(measured, `the usage region exists (${theme})`).not.toBeNull();
+    const m = measured as NonNullable<typeof measured>;
+    expect(m.regionScroll, `the region does not overflow (${theme})`).toBeLessThanOrEqual(m.regionClient);
+    expect(m.spans.map((span) => span.text).sort(), `the four figure spans (${theme})`).toEqual([...texts].sort());
+    for (const span of m.spans) {
+      expect(span.x, `${span.text} left edge (${theme})`).toBeGreaterThanOrEqual(0);
+      expect(span.right, `${span.text} right edge (${theme})`).toBeLessThanOrEqual(375);
+      expect(span.insideRegion, `${span.text} inside the region (${theme})`).toBe(true);
+      expect(span.fontSize, `${span.text} font size (${theme})`).toBeGreaterThanOrEqual(14);
+      expect(span.ratio, `${span.text} contrast (${theme})`).toBeGreaterThanOrEqual(4.5);
+    }
+    expect((await page.locator("html").getAttribute("data-theme")) ?? "light", `theme (${theme})`).toBe(theme);
+    await context.close();
+  }
+});
+
+test("E2E-12: the usage line is above the areas in Notes and in Ask, and the figure moves after an answer without a reload", async ({ browser }) => {
+  freshState();
+  setClock(T1);
+  await seedNote(NOTE_RR);
+  const { context, page } = await ownerPage(browser);
+  await openKnowledgeBase(page);
+
+  const above = async (where: string): Promise<void> => {
+    await expect(usageRegion(page), `visible in ${where}`).toBeVisible();
+    const region = await usageRegion(page).boundingBox();
+    const group = await areasGroup(page).boundingBox();
+    expect(region, `region box (${where})`).not.toBeNull();
+    expect(group, `group box (${where})`).not.toBeNull();
+    expect((region as { y: number }).y, `region above the areas (${where})`).toBeLessThan((group as { y: number }).y);
+  };
+  await above("Notes");
+  await expect(figure(page, "Questions today (UTC): 0")).toBeVisible();
+  await openAsk(page);
+  await above("Ask");
+  await typeAndAsk(page, Q1);
+  await expect(answerRegion(page)).toContainText(BUILT_10, { timeout: 5000 });
+  await expect(figure(page, "Questions today (UTC): 1")).toBeVisible({ timeout: 5000 });
+
+  await button(areasGroup(page), "Notes").click();
+  await above("Notes again");
+  await expect(figure(page, "Questions today (UTC): 1")).toBeVisible();
+  await expect(usageRegion(page).getByRole("alert")).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-13: a lost ask request leaves the figures as they were and reads them no more", async ({ browser }) => {
+  freshState();
+  setClock(T1);
+  await seedNote(NOTE_RR);
+  seedUsage([{ day: "2026-12-02", kind: "question", uses: 2 }]);
+  const { context, page } = await ownerPage(browser);
+  let reads = 0;
+  page.on("request", (req) => {
+    if (req.url().endsWith("/api/admin/study-notes/usage/")) reads += 1;
+  });
+  await openKnowledgeBase(page);
+  await expect(figure(page, "Questions today (UTC): 2")).toBeVisible();
+  await openAsk(page);
+  await page.route("**/api/admin/study-notes/ask/", (route) => route.abort());
+  await typeAndAsk(page, Q1);
+
+  await expect(screenAlert(page)).toHaveText(UNAVAILABLE, { timeout: 5000 });
+  await page.waitForTimeout(500);
+  await expect(figure(page, "Questions today (UTC): 2")).toBeVisible();
+  expect(reads, "the usage route was read once, when the section opened").toBe(1);
+  expect(usageRows()).toEqual([{ day: "2026-12-02", kind: "question", uses: 2 }]);
+  await context.close();
+});
+
+test("E2E-14: an answer that arrives after the owner left the Ask area still moves the figure", async ({ browser }) => {
+  freshState();
+  setClock(T1);
+  await seedNote(NOTE_RR);
+  mark(EMBED_DIR, "delay-ms", "1500");
+  const { context, page } = await ownerPage(browser);
+  await openKnowledgeBase(page);
+  await openAsk(page);
+  await typeAndAsk(page, Q1);
+  await button(areasGroup(page), "Notes").click();
+
+  await expect(askScreen(page)).toBeHidden();
+  await expect(figure(page, "Questions today (UTC): 1")).toBeVisible({ timeout: 8000 });
+  await expect(figure(page, "Questions this month (UTC): 1")).toBeVisible({ timeout: 8000 });
+  expect(usageRows()).toEqual([{ day: "2026-12-02", kind: "question", uses: 1 }]);
+  await context.close();
+});
+
+test("E2E-22: the new browser files stay client-safe and token-styled, and the section and Ask panel hold the wiring and every older pinned name", async () => {
+  const files = [
+    "src/lib/admin/usage.ts",
+    "src/lib/admin/usageClient.ts",
+    "src/app/components/admin/UsageLine.tsx",
+    "src/app/components/admin/KnowledgeBase.tsx",
+    "src/app/components/admin/AskPanel.tsx",
+  ];
+  const text: Record<string, string> = {};
+  for (const file of files) {
+    expect(fs.existsSync(path.join(process.cwd(), file)), `${file} exists`).toBe(true);
+    text[file] = read(file);
+  }
+  for (const file of files) {
+    const content = text[file];
+    for (const forbidden of ["lib/server", "server-only", "process.env", "console.", "localStorage", "dangerouslySetInnerHTML", "https://", "dark:", "rgb(", "hsl("]) {
+      expect(content, `${file} holds no ${forbidden}`).not.toContain(forbidden);
+    }
+    expect(content, `${file} holds no hex colour`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    for (const name of ["anthropic", "deepinfra"]) {
+      expect(content.toLowerCase(), `${file} names no ${name}`).not.toContain(name);
+    }
+  }
+
+  const usage = text["src/lib/admin/usage.ts"];
+  for (const needed of [
+    "Questions today (UTC)",
+    "Questions this month (UTC)",
+    "Study requests today (UTC)",
+    "Study requests this month (UTC)",
+    "Usage could not be loaded.",
+    "Loading usage…",
+  ]) {
+    expect(usage, `usage.ts holds ${needed}`).toContain(needed);
+  }
+  expect(usage, "usage.ts has no fetch(").not.toContain("fetch(");
+
+  const client = text["src/lib/admin/usageClient.ts"];
+  for (const needed of ["/api/admin/study-notes/usage/", 'cache: "no-store"', "AbortSignal.timeout(12000)"]) {
+    expect(client, `usageClient.ts holds ${needed}`).toContain(needed);
+  }
+
+  const line = text["src/app/components/admin/UsageLine.tsx"];
+  expect(line.trimStart().startsWith('"use client";'), "UsageLine.tsx starts with use client").toBe(true);
+  for (const needed of ['aria-label="Usage"', "var(--foreground)", "overflowWrap", "Notice"]) {
+    expect(line, `UsageLine.tsx holds ${needed}`).toContain(needed);
+  }
+  for (const forbidden of ["minHeight", "fetch("]) {
+    expect(line, `UsageLine.tsx holds no ${forbidden}`).not.toContain(forbidden);
+  }
+
+  const section = text["src/app/components/admin/KnowledgeBase.tsx"];
+  expect(section).toContain("<UsageLine");
+  expect(section).toContain("onAnswered");
+  expect(section).not.toContain("fetch(");
+  expect(section.indexOf("<UsageLine"), "the usage line comes before the areas group").toBeLessThan(section.indexOf('aria-label="Knowledge base areas"'));
+
+  const ask = text["src/app/components/admin/AskPanel.tsx"];
+  expect(ask).toContain("onAnswered");
+  for (const pinned of ["<fieldset", "<legend", 'type="radio"', "createHttpNotesStore", "groupNotes", "askedAboutLine", "courseEmptyMessage", "onOpenPost"]) {
+    expect(ask, `AskPanel.tsx holds ${pinned}`).toContain(pinned);
+  }
+  for (const forbidden of ["<select", "maxLength"]) {
+    expect(ask, `AskPanel.tsx holds no ${forbidden}`).not.toContain(forbidden);
+  }
 });

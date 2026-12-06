@@ -5,6 +5,7 @@ import AskPanel from "./AskPanel";
 import { buttonStyle } from "./formParts";
 import { useLeaveGuard } from "./LeaveGuard";
 import NotesEditor from "./NotesEditor";
+import UsageLine from "./UsageLine";
 
 type Area = "notes" | "ask";
 
@@ -18,6 +19,7 @@ const pressedStyle: React.CSSProperties = {
 export default function KnowledgeBase(props: { onOpenPost: (slug: string) => void }): React.JSX.Element {
   const { confirmLeave } = useLeaveGuard();
   const [area, setArea] = useState<Area>("notes");
+  const [usageVersion, setUsageVersion] = useState(0);
   const [notes, setNotes] = useState<{ key: number; openId: string | null }>({ key: 0, openId: null });
 
   const chooseNotes = (): void => {
@@ -38,6 +40,7 @@ export default function KnowledgeBase(props: { onOpenPost: (slug: string) => voi
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
+      <UsageLine refreshKey={usageVersion} />
       <div role="group" aria-label="Knowledge base areas" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
         <button type="button" aria-pressed={area === "notes"} style={area === "notes" ? pressedStyle : buttonStyle} onClick={chooseNotes}>
           Notes
@@ -46,7 +49,9 @@ export default function KnowledgeBase(props: { onOpenPost: (slug: string) => voi
           Ask
         </button>
       </div>
-      {area === "notes" ? <NotesEditor key={notes.key} openNoteId={notes.openId} /> : <AskPanel onOpenNote={openNote} onOpenPost={props.onOpenPost} />}
+      {area === "notes" ? <NotesEditor key={notes.key} openNoteId={notes.openId} /> : (
+        <AskPanel onOpenNote={openNote} onOpenPost={props.onOpenPost} onAnswered={() => setUsageVersion((version) => version + 1)} />
+      )}
     </div>
   );
 }

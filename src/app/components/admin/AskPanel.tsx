@@ -38,6 +38,7 @@ const optionTextStyle: React.CSSProperties = { minWidth: 0, overflowWrap: "anywh
 export default function AskPanel(props: {
   onOpenNote: (id: string) => void;
   onOpenPost: (slug: string) => void;
+  onAnswered: () => void;
 }): React.JSX.Element {
   const [text, setText] = useState("");
   const [fieldError, setFieldError] = useState<string | undefined>(undefined);
@@ -88,6 +89,7 @@ export default function AskPanel(props: {
     setBusy(true);
     try {
       const result = await store.ask(question, label);
+      if (result.kind === "answered" || result.kind === "not-covered") props.onAnswered();
       if (!mountedRef.current) return;
       if (result.kind === "answered") {
         setShown({ kind: "answered", question, course, answer: result.answer, sources: result.sources });

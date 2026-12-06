@@ -1249,3 +1249,50 @@ test("E2E-25: the browser files for post sources hold the new names and none of 
     lacks(name, text.toLowerCase(), ["anthropic", "deepinfra"]);
   }
 });
+
+test("E2E-26: the standing docs describe the post search and keep their pinned words", async () => {
+  const read = (file: string): string => fs.readFileSync(path.join(process.cwd(), file), "utf8");
+  const claude = read("CLAUDE.md");
+  const reference = read("Reference.md");
+
+  const askLine = claude.split("\n").find((line) => line.includes("/api/admin/study-notes/ask/") && line.includes("src/app/api/admin/study-notes/ask/route.ts"));
+  expect(askLine, "CLAUDE.md has the Routes row of the ask route").toBeDefined();
+  for (const needed of ["optional course", "never stored", "blog posts", "drafts"]) {
+    expect(askLine as string, `the ask route row holds ${needed}`).toContain(needed);
+  }
+  for (const needed of ["post_search_parts", "The site reads nine settings by name"]) {
+    expect(claude, `CLAUDE.md holds ${needed}`).toContain(needed);
+  }
+  for (const needed of [
+    "postSearchStore.ts",
+    "readyPostSearch",
+    "includePosts",
+    "post_search_parts",
+    "onOpenPost",
+    "Post: Published",
+    "course-empty",
+    "noteIds",
+    "Asked about",
+    "answer.ts",
+    "askStore.ts",
+    "AskPanel",
+    "KnowledgeBase",
+    "ANTHROPIC_API_KEY",
+  ]) {
+    expect(reference, `Reference.md holds ${needed}`).toContain(needed);
+  }
+
+  const forbidden = ["prerendered", "at build time", "build-time", "content/blog", "only API route", "five settings", "four settings"];
+  const settingWithValue = /(AUTH_SECRET|AUTH_GOOGLE_ID|AUTH_GOOGLE_SECRET|ADMIN_EMAIL|POSTGRES_URL|SUPABASE_URL|SUPABASE_SERVICE_ROLE_KEY|DEEPINFRA_API_KEY|ANTHROPIC_API_KEY)=\S/;
+  for (const [name, text] of [
+    ["CLAUDE.md", claude],
+    ["Reference.md", reference],
+  ] as const) {
+    for (const word of forbidden) {
+      expect(text, `${name} holds no ${word}`).not.toContain(word);
+    }
+    for (const line of text.split("\n")) {
+      expect(line, `${name} has no setting written with a value`).not.toMatch(settingWithValue);
+    }
+  }
+});

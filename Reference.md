@@ -277,7 +277,7 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
             notes, its sources (each opens the note in the Notes area), and the plain messages for a failure, a question
             too long and a question the notes do not cover; nothing is stored; a Course choice above the question box (radio buttons: All courses,
             then each course the notes use, read when the area opens) and, in the answer, the line Asked about with the course the question was
-            asked about; the choice is not stored
+            asked about; the choice is not stored; a source that is a post shows Post: Published or Post: Draft beside its title and opens that post in the Posts section through onOpenPost
 ```
 
 Styled with inline `var(--token)` values only; the panel code imports `src/lib/admin` (the server modules in
@@ -351,7 +351,7 @@ side sends a short search instruction in front of the question, notes are embedd
 notes with one hybrid statement (words and meaning together; `readNoteMatches` in `src/lib/server/database.ts`, the SQL in `src/lib/server/noteSearchSql.ts`), keeps the pieces of at most 5 notes and asks the
 answer service, Anthropic's Claude API reached with `fetch` from `src/lib/server/answer.ts`, to write an answer from those pieces alone. The panel
 reaches it through the Ask area. The one data flow: the question goes to the search service; the question and the matching pieces (heading path
-and text only) go to the answer service; nothing is stored or logged, so a question and its answer live only in the open page. A question may name one course (course in the body, a label compared as the notes list compares courses). askStore.ts then reads the notes list, keeps the ids of that course's notes and passes them to readNoteMatches as noteIds, which the statement applies before it ranks and limits; a course with no notes answers course-empty before the search service is called; the course label is never sent to either outside service and is never stored.
+and text only) go to the answer service; nothing is stored or logged, so a question and its answer live only in the open page. A question may name one course (course in the body, a label compared as the notes list compares courses). askStore.ts then reads the notes list, keeps the ids of that course's notes and passes them to readNoteMatches as noteIds, which the statement applies before it ranks and limits; a course with no notes answers course-empty before the search service is called; the course label is never sent to either outside service and is never stored. With no course the blog posts, drafts included, are searched too: before the question is embedded, postSearchStore.ts (readyPostSearch) sets up every post whose stored fingerprint no longer matches its current title and text, cutting it like a note and storing its pieces in the post_search_parts table; readNoteMatches is then called with includePosts, so one statement ranks notes and posts together; a post that cannot be set up makes the whole question unavailable; a post's source carries its slug, title and status (Published or Draft) and no course; a question that names a course reads no post.
 
 ---
 

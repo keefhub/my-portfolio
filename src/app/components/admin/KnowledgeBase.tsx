@@ -5,9 +5,10 @@ import AskPanel from "./AskPanel";
 import { buttonStyle } from "./formParts";
 import { useLeaveGuard } from "./LeaveGuard";
 import NotesEditor from "./NotesEditor";
+import StudyPanel from "./StudyPanel";
 import UsageLine from "./UsageLine";
 
-type Area = "notes" | "ask";
+type Area = "notes" | "ask" | "study";
 
 const pressedStyle: React.CSSProperties = {
   ...buttonStyle,
@@ -33,6 +34,11 @@ export default function KnowledgeBase(props: { onOpenPost: (slug: string) => voi
     confirmLeave(() => setArea("ask"));
   };
 
+  const chooseStudy = (): void => {
+    if (area === "study") return;
+    confirmLeave(() => setArea("study"));
+  };
+
   const openNote = (id: string): void => {
     setNotes((previous) => ({ key: previous.key + 1, openId: id }));
     setArea("notes");
@@ -48,9 +54,16 @@ export default function KnowledgeBase(props: { onOpenPost: (slug: string) => voi
         <button type="button" aria-pressed={area === "ask"} style={area === "ask" ? pressedStyle : buttonStyle} onClick={chooseAsk}>
           Ask
         </button>
+        <button type="button" aria-pressed={area === "study"} style={area === "study" ? pressedStyle : buttonStyle} onClick={chooseStudy}>
+          Study
+        </button>
       </div>
-      {area === "notes" ? <NotesEditor key={notes.key} openNoteId={notes.openId} /> : (
+      {area === "notes" ? (
+        <NotesEditor key={notes.key} openNoteId={notes.openId} />
+      ) : area === "ask" ? (
         <AskPanel onOpenNote={openNote} onOpenPost={props.onOpenPost} onAnswered={() => setUsageVersion((version) => version + 1)} />
+      ) : (
+        <StudyPanel onOpenNote={openNote} onGenerated={() => setUsageVersion((version) => version + 1)} />
       )}
     </div>
   );

@@ -1,7 +1,16 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { expect, request as playwrightRequest, test, type APIRequestContext } from "@playwright/test";
+import {
+  expect,
+  request as playwrightRequest,
+  test,
+  type APIRequestContext,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
@@ -862,4 +871,773 @@ test("E2E-23: the passages sent are the five newest notes, twelve passages at mo
   const hugeText = lastUserText();
   expect(hugeText).toContain("[8] ");
   expect(hugeText).not.toContain("[9] ");
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Step 2: the browser store, the Study screen and the third area.
+// ---------------------------------------------------------------------------------------------------------------
+
+const PANEL = "/bright-warm-greenhouse/";
+const POSTS_API = "/api/admin/blog-posts/";
+
+const NEED = "Choose a course or type a topic.";
+const TOO_LONG = "Keep the topic to 200 characters or fewer.";
+const NOT_COVERED = "Your notes do not cover this.";
+const NOT_SET_UP = "Study material is not set up yet.";
+const FAILED = "Study material could not be generated. Try again in a moment.";
+
+const button = (scope: Page | Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const sectionsNav = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+const areasGroup = (page: Page): Locator => page.getByRole("group", { name: "Knowledge base areas", exact: true });
+const studyScreen = (page: Page): Locator => page.locator('section[aria-label="Study from your notes"]');
+const askScreen = (page: Page): Locator => page.locator('section[aria-label="Ask your notes"]');
+const notesSection = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"]');
+const kindRadio = (page: Page, name: string): Locator =>
+  studyScreen(page).getByRole("group", { name: "Kind", exact: true }).getByRole("radio", { name, exact: true });
+const courseRadio = (page: Page, name: string): Locator =>
+  studyScreen(page).getByRole("group", { name: "Course", exact: true }).getByRole("radio", { name, exact: true });
+const topicBox = (page: Page): Locator => studyScreen(page).getByRole("textbox", { name: "Topic", exact: true });
+const generateButton = (page: Page): Locator => button(studyScreen(page), "Generate");
+const itemList = (page: Page, label: string): Locator => studyScreen(page).getByRole("list", { name: label, exact: true });
+const screenAlert = (page: Page): Locator => studyScreen(page).getByRole("alert");
+const noteField = (page: Page, name: "Title" | "Text"): Locator => page.getByRole("textbox", { name, exact: true });
+const usageRegion = (page: Page): Locator => page.getByRole("region", { name: "Usage", exact: true });
+const figure = (page: Page, text: string): Locator => usageRegion(page).getByText(text, { exact: true });
+
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+
+async function ownerPage(
+  browser: Browser,
+  width = 1280,
+  options: { light?: boolean } = {},
+): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({
+    baseURL: base,
+    viewport: { width, height: 800 },
+    colorScheme: options.light ? "light" : undefined,
+  });
+  const [name, ...rest] = (await ownerCookie()).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  const page = await context.newPage();
+  if (options.light) {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(() => {
+      try {
+        localStorage.removeItem("theme");
+      } catch {
+        /* none */
+      }
+    });
+  }
+  await page.goto(PANEL);
+  return { context, page };
+}
+
+// From the loaded panel open "Knowledge base" (the side menu on a desktop, the Menu sheet on a phone). The Notes area is the default.
+async function openKnowledgeBase(page: Page): Promise<void> {
+  await expect(page.getByRole("heading", { level: 2, name: "Overview", exact: true })).toBeVisible();
+  const width = page.viewportSize()?.width ?? 1280;
+  if (width >= 768) {
+    await button(sectionsNav(page), "Knowledge base").click();
+  } else {
+    await button(page.getByRole("navigation", { name: "Main sections" }), "Menu").click();
+    await button(page.getByRole("dialog", { name: "All sections" }), "Knowledge base").click();
+  }
+  await expect(areasGroup(page)).toBeVisible();
+}
+
+// Presses Study in the group of areas; nothing else (openKnowledgeBase ran before).
+async function openStudy(page: Page): Promise<void> {
+  await button(areasGroup(page), "Study").click();
+  await expect(studyScreen(page)).toBeVisible();
+}
+
+async function setTheme(page: Page, theme: "light" | "dark"): Promise<void> {
+  const html = page.locator("html");
+  if ((await html.getAttribute("data-theme")) !== theme) {
+    await button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
+  }
+  if (theme === "dark") await expect(html).toHaveAttribute("data-theme", "dark");
+  else await expect.poll(async () => (await html.getAttribute("data-theme")) ?? "light").toBe("light");
+}
+
+const themeOf = async (page: Page): Promise<string> => (await page.locator("html").getAttribute("data-theme")) ?? "light";
+
+/** The owner `POST` of one blog post; the study route must never send its text. */
+async function seedPost(slug: string, draft: boolean, body: string): Promise<void> {
+  const saved = await ownerSend("POST", POSTS_API, {
+    content: {
+      title: "Kerberos post",
+      excerpt: "Excerpt",
+      date: "2026-03-01",
+      slug,
+      tags: [],
+      draft,
+      featured: false,
+      coverImage: "",
+      coverAlt: "",
+      body,
+    },
+  });
+  expect(saved.status, "post save status").toBe(200);
+}
+
+/** Counts the requests the page sends to the study route. */
+function studyRequestCounter(page: Page): () => number {
+  let count = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith(STUDY_API)) count += 1;
+  });
+  return () => count;
+}
+
+/** The text of the first paragraph of each item of a set, in order. */
+const promptsOf = (list: Locator): Promise<string[]> =>
+  list.getByRole("listitem").evaluateAll((items) => items.map((item) => (item.querySelector("p")?.textContent ?? "").trim()));
+
+const sortedStrings = (values: string[]): string[] => [...values].sort();
+
+test("E2E-01: a quiz or flashcards set of the course's matching notes appears with each answer hidden and each source named, at 1280 and 375 px", async ({ browser }) => {
+  test.setTimeout(90000);
+  const examples = [
+    { label: "Quiz questions", width: 1280, theme: "light" as const, promptOf: (heading: string) => `Question about ${heading}?` },
+    { label: "Flashcards", width: 375, theme: "dark" as const, promptOf: (heading: string) => `Card: ${heading}` },
+  ];
+  for (const example of examples) {
+    const where = `${example.label} at ${example.width}`;
+    freshState();
+    setClock(T1);
+    await seedNote(BIO_OSM);
+    await seedNote(BIO_MEM);
+    await seedNote(CHEM_SOL);
+    clearReceived();
+    const { context, page } = await ownerPage(browser, example.width, { light: example.theme === "light" });
+    await openKnowledgeBase(page);
+    await setTheme(page, example.theme);
+    await openStudy(page);
+    await kindRadio(page, example.label).click();
+    await courseRadio(page, "Biology").click();
+    await topicBox(page).fill("osmosis");
+    await generateButton(page).click();
+    const list = itemList(page, example.label);
+    await expect(list, `the list appears (${where})`).toBeVisible({ timeout: 3000 });
+
+    const items = list.getByRole("listitem");
+    await expect(items, `two items (${where})`).toHaveCount(2);
+    expect(sortedStrings(await promptsOf(list)), `prompts (${where})`).toEqual(
+      sortedStrings([example.promptOf("Osmosis"), example.promptOf(BIO_MEM.title)]),
+    );
+    for (let index = 0; index < 2; index += 1) {
+      await expect(button(items.nth(index), "Show answer"), `Show answer of item ${index} (${where})`).toHaveCount(1);
+    }
+    await expect(studyScreen(page), `no answer text (${where})`).not.toContainText(BIO_OSM.text);
+    await expect(studyScreen(page), `no answer text (${where})`).not.toContainText(BIO_MEM.text);
+    await expect(studyScreen(page).getByText("Solutions"), `no text of the other course (${where})`).toHaveCount(0);
+
+    const sources = await list.evaluate((element) =>
+      Array.from(element.querySelectorAll("button"))
+        .filter((one) => !["Show answer", "Hide answer"].includes((one.textContent ?? "").trim()))
+        .map((one) => {
+          const rect = one.getBoundingClientRect();
+          const item = one.closest("li");
+          let after = "";
+          if (item !== null) {
+            const range = document.createRange();
+            range.selectNodeContents(item);
+            range.setStartAfter(one);
+            after = range.toString();
+          }
+          return { name: (one.textContent ?? "").trim(), x: rect.x, right: rect.x + rect.width, height: rect.height, after };
+        }),
+    );
+    expect(sortedStrings(sources.map((one) => one.name)), `source buttons (${where})`).toEqual(sortedStrings(["Osmosis", BIO_MEM.title]));
+    for (const source of sources) {
+      expect(source.after, `${source.name} is followed by its course (${where})`).toContain("Biology");
+      expect(source.x, `${source.name} left edge (${where})`).toBeGreaterThanOrEqual(0);
+      expect(source.right, `${source.name} right edge (${where})`).toBeLessThanOrEqual(example.width);
+    }
+
+    expect(await themeOf(page), `theme (${where})`).toBe(example.theme);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `page width (${where})`).toBeLessThanOrEqual(example.width);
+    const screen = await studyScreen(page).evaluate((element) => ({ scroll: element.scrollWidth, client: element.clientWidth }));
+    expect(screen.scroll, `screen width (${where})`).toBeLessThanOrEqual(screen.client);
+    if (example.width === 375) {
+      const long = sources.find((one) => one.name === BIO_MEM.title);
+      const short = sources.find((one) => one.name === "Osmosis");
+      expect(long, "the long-titled button").toBeDefined();
+      expect(short, "the Osmosis button").toBeDefined();
+      expect((long as { height: number }).height, "the long title wrapped").toBeGreaterThan((short as { height: number }).height);
+    }
+    await context.close();
+  }
+});
+
+test("E2E-03: an answer is hidden until its own button is pressed, shows for that item only, and hides again", async ({ browser }) => {
+  freshState();
+  setClock(T1);
+  await seedNote(BIO_OSM);
+  await seedNote(BIO_MEM);
+  const { context, page } = await ownerPage(browser);
+  await openKnowledgeBase(page);
+  await openStudy(page);
+  await courseRadio(page, "Biology").click();
+  await generateButton(page).click();
+  const list = itemList(page, "Quiz questions");
+  await expect(list).toBeVisible({ timeout: 5000 });
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  const osm = list.getByRole("listitem").filter({ hasText: "Question about Osmosis?" });
+  const mem = list.getByRole("listitem").filter({ hasNotText: "Question about Osmosis?" });
+  await expect(osm).toHaveCount(1);
+  await expect(mem).toHaveCount(1);
+
+  await expect(studyScreen(page)).not.toContainText(BIO_OSM.text);
+  await expect(studyScreen(page)).not.toContainText(BIO_MEM.text);
+
+  await button(osm, "Show answer").click();
+  await expect(osm.getByText(BIO_OSM.text, { exact: true })).toBeVisible();
+  await expect(button(osm, "Hide answer")).toHaveAttribute("aria-expanded", "true");
+  await expect(button(mem, "Show answer")).toHaveAttribute("aria-expanded", "false");
+  await expect(studyScreen(page)).not.toContainText(BIO_MEM.text);
+
+  await button(osm, "Hide answer").click();
+  await expect(studyScreen(page)).not.toContainText(BIO_OSM.text);
+  await expect(button(osm, "Show answer")).toHaveAttribute("aria-expanded", "false");
+  await expect(studyScreen(page)).not.toContainText(BIO_MEM.text);
+  await context.close();
+});
+
+test("E2E-04: the source button of an item opens that note in the Notes area", async ({ browser }) => {
+  freshState();
+  setClock(T1);
+  await seedNote(BIO_OSM);
+  await seedNote(BIO_MEM);
+  const { context, page } = await ownerPage(browser);
+  await openKnowledgeBase(page);
+  await openStudy(page);
+  await courseRadio(page, "Biology").click();
+  await generateButton(page).click();
+  const list = itemList(page, "Quiz questions");
+  await expect(list).toBeVisible({ timeout: 5000 });
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+
+  await button(list, "Osmosis").click();
+  await expect(notesSection(page)).toBeVisible();
+  await expect(studyScreen(page)).toHaveCount(0);
+  await expect(noteField(page, "Title")).toHaveValue("Osmosis");
+  await expect(noteField(page, "Text")).toHaveValue(BIO_OSM.text);
+  await expect(button(areasGroup(page), "Notes")).toHaveAttribute("aria-pressed", "true");
+
+  await openStudy(page);
+  await courseRadio(page, "Biology").click();
+  await generateButton(page).click();
+  const second = itemList(page, "Quiz questions");
+  await expect(second).toBeVisible({ timeout: 5000 });
+  await expect(second.getByRole("listitem")).toHaveCount(2);
+  await button(second, BIO_MEM.title).click();
+  await expect(noteField(page, "Title")).toHaveValue(BIO_MEM.title);
+  await context.close();
+});
+
+test("E2E-05: nothing found is shown as not covered, with no list, no alert, no count and no post text sent", async ({ browser }) => {
+  test.setTimeout(90000);
+  const examples = ["no notes at all", "two notes in two courses", "a published post", "a draft post"];
+  for (let index = 0; index < examples.length; index += 1) {
+    const where = examples[index];
+    freshState();
+    setClock(T1);
+    seedUsage([{ day: "2026-12-02", kind: "study", uses: 4 }]);
+    if (index >= 1) await seedNote(BIO_OSM);
+    if (index === 1) await seedNote(CHEM_SOL);
+    if (index >= 2) await seedPost("kerberos-post", index === 3, "Kerberos is a ticket based authentication protocol");
+    clearReceived();
+    const { context, page } = await ownerPage(browser);
+    await openKnowledgeBase(page);
+    await openStudy(page);
+    await kindRadio(page, "Flashcards").click();
+    await topicBox(page).fill("Kerberos");
+    await generateButton(page).click();
+
+    await expect(studyScreen(page).getByText(NOT_COVERED, { exact: true }), `not covered (${where})`).toBeVisible({ timeout: 5000 });
+    await expect(studyScreen(page).getByRole("status").filter({ hasText: NOT_COVERED }), `a status line (${where})`).toHaveCount(1);
+    await expect(studyScreen(page).getByRole("list"), `no list (${where})`).toHaveCount(0);
+    await expect(studyScreen(page).getByRole("listitem"), `no item (${where})`).toHaveCount(0);
+    await expect(screenAlert(page), `no alert (${where})`).toHaveCount(0);
+    await expect(studyScreen(page).getByRole("button"), `only the Generate button (${where})`).toHaveCount(1);
+    await expect(generateButton(page), `the Generate button (${where})`).toBeVisible();
+    await expect(figure(page, "Study requests today (UTC): 4"), `the figure (${where})`).toBeVisible();
+    expect(usageRows(), `usage rows (${where})`).toEqual([{ day: "2026-12-02", kind: "study", uses: 4 }]);
+    expect(answerLines(), `no answer request (${where})`).toEqual([]);
+    if (index === 0) {
+      expect(embedLines(), `no search (${where})`).toEqual([]);
+    } else {
+      expect(embedLines(), `one search of the topic (${where})`).toEqual([{ input: [QI + "Kerberos"] }]);
+    }
+    for (const line of embedLines()) expect(JSON.stringify(line), `no post text sent (${where})`).not.toContain("ticket based");
+    await context.close();
+  }
+});
+
+test("E2E-06: a missing input or a topic over 200 characters shows its message under the field and sends nothing", async ({ browser }) => {
+  freshState();
+  setClock(T1);
+  await seedNote(BIO_OSM);
+  seedUsage([{ day: "2026-12-02", kind: "study", uses: 4 }]);
+  clearReceived();
+  const { context, page } = await ownerPage(browser);
+  const requests = studyRequestCounter(page);
+  await openKnowledgeBase(page);
+  await openStudy(page);
+  await kindRadio(page, "Flashcards").click();
+
+  const refused: [string, string][] = [
+    ["", NEED],
+    ["   ", NEED],
+    ["x".repeat(201), TOO_LONG],
+  ];
+  for (const [typed, message] of refused) {
+    const where = `topic of ${typed.length} characters`;
+    await topicBox(page).fill(typed);
+    await generateButton(page).click();
+    await expect(screenAlert(page), `the message (${where})`).toHaveText(message);
+    await expect(studyScreen(page).getByRole("list"), `no list (${where})`).toHaveCount(0);
+    await expect(studyScreen(page).getByText(NOT_COVERED), `no not covered (${where})`).toHaveCount(0);
+    await expect(topicBox(page), `the typed value stays (${where})`).toHaveValue(typed);
+    await expect(kindRadio(page, "Flashcards"), `Flashcards stays (${where})`).toBeChecked();
+    await expect(courseRadio(page, "All courses"), `All courses stays (${where})`).toBeChecked();
+    expect(requests(), `no request (${where})`).toBe(0);
+    expect(answerLines(), `no answer request (${where})`).toEqual([]);
+    expect(embedLines(), `no search (${where})`).toEqual([]);
+    expect(usageRows(), `usage rows (${where})`).toEqual([{ day: "2026-12-02", kind: "study", uses: 4 }]);
+    await expect(figure(page, "Study requests today (UTC): 4"), `the figure (${where})`).toBeVisible();
+  }
+
+  await topicBox(page).fill("x".repeat(200));
+  await generateButton(page).click();
+  await expect(studyScreen(page).getByText(NOT_COVERED, { exact: true })).toBeVisible({ timeout: 5000 });
+  await expect(screenAlert(page)).toHaveCount(0);
+  expect(requests()).toBe(1);
+  expect((await studyScreen(page).innerText()).trim().endsWith(NOT_COVERED)).toBe(true);
+  expect(usageRows()).toEqual([{ day: "2026-12-02", kind: "study", uses: 4 }]);
+  await context.close();
+});
+
+test("E2E-08: a set holds the current text of a note and nothing of a deleted one", async ({ browser }) => {
+  freshState();
+  setClock(T1);
+  const cell = await seedNote({ title: "Cell walls", course: "Biology", text: "plant cell walls are made of chitin" });
+  const edited = await ownerSend("PUT", API + "?id=" + cell, {
+    note: { title: "Cell walls", course: "Biology", text: "plant cell walls are made of cellulose" },
+  });
+  expect(edited.status, "edit status").toBe(200);
+  const searching = await ownerSend("POST", SEARCH_API + "?id=" + cell);
+  expect(searching.status, "set-up status").toBe(200);
+  const yeast = await seedNote({ title: "Yeast", course: "Biology", text: "Yeast cell walls contain chitin" });
+  const deleted = await ownerSend("DELETE", API + "?id=" + yeast);
+  expect(deleted.status, "delete status").toBe(200);
+  clearReceived();
+
+  const { context, page } = await ownerPage(browser);
+  await openKnowledgeBase(page);
+  await openStudy(page);
+  await kindRadio(page, "Flashcards").click();
+  await courseRadio(page, "Biology").click();
+  await topicBox(page).fill("cell walls");
+  await generateButton(page).click();
+  const list = itemList(page, "Flashcards");
+  await expect(list).toBeVisible({ timeout: 5000 });
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  expect(await promptsOf(list)).toEqual(["Card: Cell walls"]);
+  await expect(button(list, "Cell walls")).toHaveCount(1);
+  await expect(button(studyScreen(page), "Yeast")).toHaveCount(0);
+  await button(list, "Show answer").click();
+  await expect(list.getByText("plant cell walls are made of cellulose", { exact: true })).toBeVisible();
+  await expect(studyScreen(page).getByText("chitin")).toHaveCount(0);
+  await expect(studyScreen(page).getByText("Yeast")).toHaveCount(0);
+
+  const lines = answerLines();
+  expect(lines).toHaveLength(1);
+  const sent = userText(lines[0]);
+  expect(sent).toContain("cellulose");
+  expect(sent).not.toContain("chitin");
+  expect(sent).not.toContain("Yeast");
+  await context.close();
+});
+
+test("E2E-10: a failure shows one plain message and leaves the choices, the set and the count alone, and a retry works", async ({ browser }) => {
+  test.setTimeout(90000);
+  const examples = [
+    { name: "answer service not set up", marker: "unset", topic: "", message: NOT_SET_UP },
+    { name: "answer service down, no topic", marker: "down", topic: "", message: FAILED },
+    { name: "answer service down, a topic", marker: "down", topic: "osmosis", message: FAILED },
+  ];
+  for (const example of examples) {
+    const where = example.name;
+    freshState();
+    setClock(T1);
+    await seedNote(BIO_OSM);
+    seedUsage([{ day: "2026-12-02", kind: "study", uses: 4 }]);
+    mark(ANSWER_DIR, example.marker, "1");
+    const { context, page } = await ownerPage(browser);
+    await openKnowledgeBase(page);
+    await openStudy(page);
+    await courseRadio(page, "Biology").click();
+    if (example.topic !== "") await topicBox(page).fill(example.topic);
+    await generateButton(page).click();
+
+    await expect(screenAlert(page), `the failure (${where})`).toHaveText(example.message, { timeout: 5000 });
+    await expect(studyScreen(page).getByRole("list"), `no list (${where})`).toHaveCount(0);
+    await expect(studyScreen(page).getByRole("listitem"), `no item (${where})`).toHaveCount(0);
+    await expect(studyScreen(page).getByText("Question about"), `no question text (${where})`).toHaveCount(0);
+    await expect(topicBox(page), `the topic stays (${where})`).toHaveValue(example.topic);
+    await expect(courseRadio(page, "Biology"), `Biology stays (${where})`).toBeChecked();
+    await expect(kindRadio(page, "Quiz questions"), `Quiz questions stays (${where})`).toBeChecked();
+    await expect(generateButton(page), `Generate is enabled (${where})`).toBeEnabled();
+    expect(usageRows(), `usage rows (${where})`).toEqual([{ day: "2026-12-02", kind: "study", uses: 4 }]);
+    await expect(figure(page, "Study requests today (UTC): 4"), `the figure (${where})`).toBeVisible();
+
+    unmark(ANSWER_DIR, example.marker);
+    await generateButton(page).click();
+    const list = itemList(page, "Quiz questions");
+    await expect(list, `the retry gives a set (${where})`).toBeVisible({ timeout: 5000 });
+    await expect(screenAlert(page), `no alert after the retry (${where})`).toHaveCount(0);
+    await expect(list.getByRole("listitem"), `one item (${where})`).toHaveCount(1);
+    expect(await promptsOf(list), `the prompt (${where})`).toEqual(["Question about Osmosis?"]);
+    await expect.poll(() => studyUses(), { message: `study count (${where})`, timeout: 5000 }).toBe(5);
+
+    await button(areasGroup(page), "Notes").click();
+    await button(page, "Osmosis").click();
+    await expect(noteField(page, "Text"), `the note is unchanged (${where})`).toHaveValue(BIO_OSM.text);
+    await context.close();
+  }
+});
+
+test("E2E-14: a double press sends one request, the figure moves once without a reload, and a set is held in the page only", async ({ browser }) => {
+  test.setTimeout(90000);
+  freshState();
+  setClock(T1);
+  await seedNote(BIO_OSM);
+  seedUsage([
+    { day: "2026-12-01", kind: "study", uses: 5 },
+    { day: "2026-12-02", kind: "study", uses: 4 },
+  ]);
+  mark(ANSWER_DIR, "delay-ms", "1500");
+  clearReceived();
+  const { context, page } = await ownerPage(browser);
+  await openKnowledgeBase(page);
+  await expect(figure(page, "Study requests today (UTC): 4")).toBeVisible();
+  await expect(figure(page, "Study requests this month (UTC): 9")).toBeVisible();
+  await expect(figure(page, "Questions today (UTC): 0")).toBeVisible();
+  await expect(figure(page, "Questions this month (UTC): 0")).toBeVisible();
+
+  await openStudy(page);
+  await courseRadio(page, "Biology").click();
+  await generateButton(page).dblclick();
+  const busy = button(studyScreen(page), "Generating");
+  await expect(busy).toBeVisible();
+  await expect(busy).toBeDisabled();
+  const list = itemList(page, "Quiz questions");
+  await expect(list).toBeVisible({ timeout: 10000 });
+  unmark(ANSWER_DIR, "delay-ms");
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  expect(answerLines()).toHaveLength(1);
+  await expect(figure(page, "Study requests today (UTC): 5")).toBeVisible({ timeout: 5000 });
+  await expect(figure(page, "Study requests this month (UTC): 10")).toBeVisible();
+  await expect(figure(page, "Questions today (UTC): 0")).toBeVisible();
+  expect((usageRows() as UsageRow[]).slice().sort((a, b) => a.day.localeCompare(b.day))).toEqual([
+    { day: "2026-12-01", kind: "study", uses: 5 },
+    { day: "2026-12-02", kind: "study", uses: 5 },
+  ]);
+
+  await page.reload();
+  await openKnowledgeBase(page);
+  await expect(figure(page, "Study requests today (UTC): 5")).toBeVisible();
+  await expect(figure(page, "Study requests this month (UTC): 10")).toBeVisible();
+  await expect(figure(page, "Questions today (UTC): 0")).toBeVisible();
+  await expect(figure(page, "Questions this month (UTC): 0")).toBeVisible();
+  await openStudy(page);
+  await expect(studyScreen(page).getByRole("list")).toHaveCount(0);
+  await expect(studyScreen(page).getByText(NOT_COVERED)).toHaveCount(0);
+  await expect(screenAlert(page)).toHaveCount(0);
+
+  await courseRadio(page, "Biology").click();
+  await generateButton(page).click();
+  await expect(itemList(page, "Quiz questions")).toBeVisible({ timeout: 5000 });
+  await button(areasGroup(page), "Notes").click();
+  await openStudy(page);
+  await expect(studyScreen(page).getByRole("list")).toHaveCount(0);
+  await expect(kindRadio(page, "Quiz questions")).toBeChecked();
+  await expect(courseRadio(page, "All courses")).toBeChecked();
+  await expect(topicBox(page)).toHaveValue("");
+  await context.close();
+});
+
+test("E2E-15: a new request replaces the set, one request is sent for each press, and one count is saved for each", async ({ browser }) => {
+  freshState();
+  setClock(T1);
+  await seedNote(BIO_OSM);
+  await seedNote(BIO_MEM);
+  await seedNote(CHEM_SOL);
+  const { context, page } = await ownerPage(browser);
+  const requests = studyRequestCounter(page);
+  await openKnowledgeBase(page);
+  await openStudy(page);
+  await courseRadio(page, "Biology").click();
+  await generateButton(page).click();
+  const list = itemList(page, "Quiz questions");
+  await expect(list).toBeVisible({ timeout: 5000 });
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+
+  await courseRadio(page, "Chemistry").click();
+  await generateButton(page).click();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  expect(await promptsOf(list)).toEqual(["Question about Solutions?"]);
+  await expect(button(list, "Solutions")).toHaveCount(1);
+  await expect(studyScreen(page).getByText("Question about Osmosis?")).toHaveCount(0);
+  expect(requests()).toBe(2);
+  await expect.poll(() => studyUses(), { timeout: 5000 }).toBe(2);
+  await context.close();
+});
+
+test("E2E-18: the Study screen fits 375 px, keeps targets at 44 px or more, and reads in both themes with a 98 character course", async ({ browser }) => {
+  freshState();
+  await seedNote(BIO_OSM);
+  await seedNote({ title: "Long course note", course: "Advanced".repeat(12) + "ab", text: "Some text" });
+  for (const theme of ["light", "dark"] as const) {
+    const { context, page } = await ownerPage(browser, 375, { light: theme === "light" });
+    await openKnowledgeBase(page);
+    await setTheme(page, theme);
+    await openStudy(page);
+    await expect(courseRadio(page, "Biology"), `the courses are listed (${theme})`).toBeVisible();
+    await expect(courseRadio(page, "Advanced".repeat(12) + "ab"), `the long course is listed (${theme})`).toBeVisible();
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `page width (${theme})`).toBeLessThanOrEqual(375);
+    const measured = await page.evaluate(() => {
+      const screen = document.querySelector('section[aria-label="Study from your notes"]');
+      if (screen === null) return null;
+      const toRgb = (css: string): [number, number, number] => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1;
+        canvas.height = 1;
+        const ctx = canvas.getContext("2d");
+        if (ctx === null) return [0, 0, 0];
+        ctx.fillStyle = css;
+        ctx.fillRect(0, 0, 1, 1);
+        const d = ctx.getImageData(0, 0, 1, 1).data;
+        return [d[0], d[1], d[2]];
+      };
+      const luminance = ([r, g, b]: [number, number, number]): number => {
+        const lin = (v: number): number => {
+          const c = v / 255;
+          return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+      };
+      const backgroundOf = (el: Element): string => {
+        for (let node: Element | null = el; node !== null; node = node.parentElement) {
+          const value = getComputedStyle(node).backgroundColor;
+          if (value !== "rgba(0, 0, 0, 0)" && value !== "transparent") return value;
+        }
+        return "rgb(255, 255, 255)";
+      };
+      const describe = (name: string, el: Element | null | undefined) => {
+        if (el === null || el === undefined) return { name, found: false, x: 0, right: 0, height: 0, fontSize: 0, ratio: 0 };
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        const a = luminance(toRgb(style.color));
+        const c = luminance(toRgb(backgroundOf(el)));
+        return {
+          name,
+          found: true,
+          x: rect.x,
+          right: rect.x + rect.width,
+          height: rect.height,
+          fontSize: parseFloat(style.fontSize),
+          ratio: (Math.max(a, c) + 0.05) / (Math.min(a, c) + 0.05),
+        };
+      };
+      const textOf = (el: Element): string => (el.textContent ?? "").trim();
+      const radioLabels = Array.from(screen.querySelectorAll('input[type="radio"]'))
+        .map((input) => input.closest("label"))
+        .filter((label): label is HTMLLabelElement => label !== null);
+      return {
+        screenScroll: screen.scrollWidth,
+        screenClient: screen.clientWidth,
+        radioLabels: radioLabels.map((label) => describe(textOf(label), label)),
+        topicInput: describe("topic input", screen.querySelector('input[type="text"]')),
+        generate: describe("Generate", Array.from(screen.querySelectorAll("button")).find((one) => textOf(one) === "Generate")),
+        legend: describe("legend Course", Array.from(screen.querySelectorAll("legend")).find((one) => textOf(one) === "Course")),
+        topicLabel: describe("label Topic", Array.from(screen.querySelectorAll("label")).find((one) => textOf(one) === "Topic")),
+      };
+    });
+    expect(measured, `the Study screen exists (${theme})`).not.toBeNull();
+    const m = measured as NonNullable<typeof measured>;
+    expect(m.screenScroll, `screen width (${theme})`).toBeLessThanOrEqual(m.screenClient);
+    expect(m.radioLabels.length, `radio labels (${theme})`).toBe(5);
+    const boxes = [...m.radioLabels, m.topicInput, m.generate];
+    for (const box of boxes) {
+      expect(box.found, `${box.name} exists (${theme})`).toBe(true);
+      expect(box.x, `${box.name} left edge (${theme})`).toBeGreaterThanOrEqual(0);
+      expect(box.right, `${box.name} right edge (${theme})`).toBeLessThanOrEqual(375);
+      expect(box.height, `${box.name} height (${theme})`).toBeGreaterThanOrEqual(44);
+    }
+    for (const box of [m.topicLabel, m.generate]) {
+      expect(box.found, `${box.name} exists (${theme})`).toBe(true);
+      expect(box.fontSize, `${box.name} font size (${theme})`).toBeGreaterThanOrEqual(14);
+    }
+    for (const box of [m.legend, m.topicLabel, m.generate]) {
+      expect(box.found, `${box.name} exists (${theme})`).toBe(true);
+      expect(box.ratio, `${box.name} contrast (${theme})`).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(await themeOf(page), `theme (${theme})`).toBe(theme);
+    await context.close();
+  }
+});
+
+test("E2E-19: Study is the third area with its defaults, below the usage line, and it is behind the leave guard", async ({ browser }) => {
+  freshState();
+  await seedNote(BIO_OSM);
+  await seedNote(CHEM_SOL);
+  const { context, page } = await ownerPage(browser);
+  await openKnowledgeBase(page);
+
+  const group = areasGroup(page);
+  await expect(group.getByRole("button")).toHaveText(["Notes", "Ask", "Study"]);
+  await expect(button(group, "Notes")).toHaveAttribute("aria-pressed", "true");
+  await expect(button(group, "Ask")).toHaveAttribute("aria-pressed", "false");
+  await expect(button(group, "Study")).toHaveAttribute("aria-pressed", "false");
+
+  const defaults = async (where: string): Promise<void> => {
+    await expect(kindRadio(page, "Quiz questions"), `Quiz questions (${where})`).toBeChecked();
+    await expect(kindRadio(page, "Flashcards"), `Flashcards (${where})`).not.toBeChecked();
+    await expect(studyScreen(page).getByRole("group", { name: "Kind", exact: true }).getByRole("radio"), `kind radios (${where})`).toHaveCount(2);
+    const courses = studyScreen(page).getByRole("group", { name: "Course", exact: true }).getByRole("radio");
+    await expect(courseRadio(page, "Chemistry"), `Chemistry listed (${where})`).toBeVisible();
+    await expect(courses, `course radios (${where})`).toHaveCount(3);
+    const names = ["All courses", "Biology", "Chemistry"];
+    for (let index = 0; index < names.length; index += 1) {
+      await expect(courses.nth(index), `course radio ${index} (${where})`).toHaveAccessibleName(names[index], { timeout: 5000 });
+    }
+    await expect(courseRadio(page, "All courses"), `All courses (${where})`).toBeChecked();
+    await expect(topicBox(page), `topic (${where})`).toHaveValue("");
+    expect(await topicBox(page).getAttribute("maxlength"), `no maxlength (${where})`).toBeNull();
+    await expect(generateButton(page), `Generate (${where})`).toBeEnabled();
+  };
+
+  await openStudy(page);
+  await expect(button(group, "Study")).toHaveAttribute("aria-pressed", "true");
+  await expect(button(group, "Notes")).toHaveAttribute("aria-pressed", "false");
+  await expect(button(group, "Ask")).toHaveAttribute("aria-pressed", "false");
+  await expect(group.getByRole("button")).toHaveText(["Notes", "Ask", "Study"]);
+  const headings = page.locator("main").getByRole("heading", { level: 2 });
+  await expect(headings).toHaveCount(1);
+  await expect(headings).toHaveText("Knowledge base");
+  await defaults("first open");
+  await expect(notesSection(page)).toHaveCount(0);
+  await expect(askScreen(page)).toHaveCount(0);
+  const usageBox = await usageRegion(page).boundingBox();
+  const groupBox = await group.boundingBox();
+  expect(usageBox, "the usage region has a box").not.toBeNull();
+  expect(groupBox, "the group has a box").not.toBeNull();
+  expect((usageBox as { y: number }).y, "the usage line is above the areas").toBeLessThan((groupBox as { y: number }).y);
+
+  await button(group, "Ask").click();
+  await expect(askScreen(page)).toBeVisible();
+  await openStudy(page);
+  await defaults("after Ask");
+
+  await button(group, "Notes").click();
+  await button(page, "Add note").click();
+  await noteField(page, "Title").fill("Draft");
+  await button(group, "Study").click();
+  await expect(button(page, "Stay")).toBeVisible();
+  await expect(button(page, "Leave without saving")).toBeVisible();
+  await button(page, "Stay").click();
+  await expect(noteField(page, "Title")).toHaveValue("Draft");
+  await expect(studyScreen(page)).toHaveCount(0);
+
+  await button(group, "Study").click();
+  await button(page, "Leave without saving").click();
+  await expect(studyScreen(page)).toBeVisible();
+  await expect(noteField(page, "Title")).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-21: the new browser files stay client-safe and token-styled, and the section holds the wiring", async () => {
+  const files = [
+    "src/lib/admin/study.ts",
+    "src/lib/admin/studyClient.ts",
+    "src/app/components/admin/StudyPanel.tsx",
+    "src/app/components/admin/KnowledgeBase.tsx",
+  ];
+  const banned = [
+    "lib/server",
+    "server-only",
+    "process.env",
+    "console.",
+    "localStorage",
+    "sessionStorage",
+    "indexedDB",
+    "document.cookie",
+    "dangerouslySetInnerHTML",
+    "https://",
+    "dark:",
+    "rgb(",
+    "hsl(",
+    "maxLength",
+    "usage_counts",
+  ];
+  const texts: Record<string, string> = {};
+  for (const file of files) {
+    expect(fs.existsSync(path.join(process.cwd(), file)), `${file} exists`).toBe(true);
+    const text = read(file);
+    texts[file] = text;
+    for (const word of banned) expect(text, `${file} holds no ${word}`).not.toContain(word);
+    expect(text, `${file} holds no hex colour`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    const lower = text.toLowerCase();
+    expect(lower, `${file} names no provider`).not.toContain("anthropic");
+    expect(lower, `${file} names no provider`).not.toContain("deepinfra");
+  }
+
+  const study = texts["src/lib/admin/study.ts"];
+  for (const message of [NEED, TOO_LONG, NOT_COVERED, NOT_SET_UP, FAILED, "Generating from your notes…"]) {
+    expect(study, `study.ts holds ${message}`).toContain(message);
+  }
+  expect(study).toContain("STUDY_TOPIC_LIMIT");
+  expect(study).not.toContain("fetch(");
+
+  const client = texts["src/lib/admin/studyClient.ts"];
+  for (const needed of ["/api/admin/study-notes/study/", 'cache: "no-store"', "AbortSignal.timeout(12000)", "StudyNotSetUpError", "fetch("]) {
+    expect(client, `studyClient.ts holds ${needed}`).toContain(needed);
+  }
+
+  const panel = texts["src/app/components/admin/StudyPanel.tsx"];
+  expect(panel.startsWith('"use client";')).toBe(true);
+  for (const needed of [
+    'aria-label="Study from your notes"',
+    'type="radio"',
+    "<fieldset",
+    "<legend",
+    "createHttpStudyStore",
+    "createHttpNotesStore",
+    "groupNotes",
+    "aria-expanded",
+    "Show answer",
+    "Hide answer",
+    "Generating",
+    "onOpenNote",
+    "onGenerated",
+  ]) {
+    expect(panel, `StudyPanel.tsx holds ${needed}`).toContain(needed);
+  }
+  expect(panel).not.toContain("fetch(");
+  expect(panel).not.toContain("<select");
+
+  const section = texts["src/app/components/admin/KnowledgeBase.tsx"];
+  for (const needed of ["<StudyPanel", "onGenerated", "<UsageLine", "<AskPanel", "onOpenPost"]) {
+    expect(section, `KnowledgeBase.tsx holds ${needed}`).toContain(needed);
+  }
+  expect(section).not.toContain("fetch(");
+  expect(section.indexOf("<UsageLine")).toBeGreaterThanOrEqual(0);
+  expect(section.indexOf("<UsageLine")).toBeLessThan(section.indexOf('aria-label="Knowledge base areas"'));
 });

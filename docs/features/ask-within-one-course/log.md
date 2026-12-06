@@ -17,3 +17,23 @@ Review: risk reviewer PASS (review 1)
 Findings: none
 =====================================================================
 
+=====================================================================
+Task 2 — The browser store and the Ask screen with the course choice
+Completed: 2026-12-06      Commit: 1613477
+
+Summary: The Ask screen has a "Course" choice (All courses, then each course as a native radio, long names wrap), read once when the screen opens; a question goes out with the chosen course, the answer shows an "Asked about" line, a course with no notes shows a plain status message and keeps the question and choice, and a failed list read shows "The notes could not be loaded." and disables Ask. The browser store sends the course only when one is chosen and accepts the new "course-empty" reply with the same strict reader. Nothing about the choice is stored.
+Decisions: The selection is held as the radio value (the group key) and the label is looked up from the loaded groups at submit; while the list loads, or if the key is not found, the question goes out with no course. The list read uses its own effect with an active flag, setting state only inside then/catch. The fieldset is disabled while an answer is written.
+Deviations: None in the build. The spec's Verify line for the whole new spec says 26 passed; the file runs 28 tests because E2E-17 and E2E-25 are outlines that run twice (light and dark; with and without notes). The gate does not compare counts; recorded here.
+Files changed: src/lib/admin/askClient.ts (modified), src/app/components/admin/AskPanel.tsx (modified), e2e/ask-within-one-course.spec.ts (modified)
+E2E tests written: E2E-13 to E2E-26      Passed before the change: None.
+Manual checks pending: None for this Task.
+
+Attempts: 1 (the implementer reported BLOCKED on a defect in the locked test E2E-20: unroute was called with a different function reference so the 503 route was never removed; the test author corrected the test only, the staged test was re-staged and the implementation was not changed)
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: high (spec Risk: high)
+Review: risk reviewer PASS (review 1)
+Findings: edge-case | note | logged | the mount-time list read can race the older E2E-34 of the ask spec if the list request is still in flight when the test goes offline; the older spec passed 36 of 36 in the implementer's run (AskPanel.tsx:45-61)
+Findings: edge-case | note | logged | submit() does not itself check a failed list read; only the disabled button blocks it, and a textarea cannot submit on Enter (AskPanel.tsx:70-78)
+=====================================================================
+

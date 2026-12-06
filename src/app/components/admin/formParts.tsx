@@ -158,6 +158,43 @@ export const listStyle: React.CSSProperties = {
   gap: 12,
 };
 
+// Shared layout pieces of the Ask area (tokens only).
+export const tightListStyle: React.CSSProperties = {
+  listStyle: "none",
+  padding: 0,
+  margin: 0,
+  display: "flex",
+  flexDirection: "column",
+  gap: 8,
+  minWidth: 0,
+};
+
+export const rowStyle: React.CSSProperties = {
+  display: "flex",
+  flexWrap: "wrap",
+  gap: 8,
+  alignItems: "center",
+  minWidth: 0,
+};
+
+export const buttonRowStyle: React.CSSProperties = { display: "flex", flexWrap: "wrap", gap: 8 };
+
+export const fieldStackStyle: React.CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  gap: 4,
+  minWidth: 0,
+};
+
+export const mutedTextStyle: React.CSSProperties = { ...plainTextStyle, color: "var(--muted)" };
+
+export const softTextStyle: React.CSSProperties = {
+  ...plainTextStyle,
+  color: "var(--foreground-soft)",
+  minWidth: 0,
+  overflowWrap: "anywhere",
+};
+
 export function FieldError(props: { id: string; text: string | undefined }): React.JSX.Element | null {
   if (!props.text) return null;
   return (

@@ -25,18 +25,24 @@ import {
 } from "@/lib/admin/notes";
 import { createHttpNotesStore } from "@/lib/admin/notesClient";
 import {
+  buttonRowStyle,
   buttonStyle,
+  fieldStackStyle,
   FieldError,
   fieldProps,
   groupStyle,
   inputStyle,
   labelStyle,
   legendStyle,
+  mutedTextStyle,
   Notice,
   optionStyle,
   optionTextStyle,
   plainTextStyle,
   radioStyle,
+  rowStyle,
+  softTextStyle,
+  tightListStyle,
 } from "./formParts";
 import ChatList from "./ChatList";
 import { EditorHeading } from "./SaveIndicator";
@@ -67,18 +73,6 @@ type Shown =
   | { kind: "unavailable" }
   | { kind: "unfinished" }
   | { kind: "alert"; text: string };
-
-const mutedTextStyle: React.CSSProperties = {
-  ...plainTextStyle,
-  color: "var(--muted)",
-};
-
-const softTextStyle: React.CSSProperties = {
-  ...plainTextStyle,
-  color: "var(--foreground-soft)",
-  minWidth: 0,
-  overflowWrap: "anywhere",
-};
 
 const replyTextStyle: React.CSSProperties = {
   ...plainTextStyle,
@@ -158,19 +152,21 @@ export default function AskPanel(props: {
     newestRef.current?.scrollIntoView({ block: "nearest" });
   }, [turns.length, writingShown]);
 
-  const newChat = (): void => {
-    if (busyRef.current) return;
+  // Empties the thread; `next` is what the area shows afterwards (left alone when omitted).
+  const resetChat = (next?: Shown): void => {
     setTurns([]);
     setWriting(null);
     setChatId(null);
-    setShown({ kind: "none" });
+    if (next) setShown(next);
+  };
+
+  const newChat = (): void => {
+    if (busyRef.current) return;
+    resetChat({ kind: "none" });
   };
 
   const goneChat = (): void => {
-    setTurns([]);
-    setWriting(null);
-    setChatId(null);
-    setShown({ kind: "alert", text: CHAT_MESSAGES.notFound });
+    resetChat({ kind: "alert", text: CHAT_MESSAGES.notFound });
     setRefreshKey((key) => key + 1);
   };
 
@@ -224,8 +220,8 @@ export default function AskPanel(props: {
     busyRef.current = true;
     setBusy(true);
     let textArrived = false;
-    let clearText = false;
-    let keepText = false;
+    // Whether the question box is emptied once the save attempt is over.
+    let boxAfter: "clear" | "keep" = "keep";
     try {
       const result = await store.ask(question, {
         courses: labels,
@@ -280,15 +276,15 @@ export default function AskPanel(props: {
           setChatId(savedId);
           setRefreshKey((key) => key + 1);
         }
+        boxAfter = "clear";
       } catch (error) {
-        if (mountedRef.current) {
-          if (error instanceof ChatNotFoundError) {
-            keepText = true;
-            goneChat();
-          } else setShown({ kind: "alert", text: CHAT_MESSAGES.saveFailed });
+        if (error instanceof ChatNotFoundError) {
+          if (mountedRef.current) goneChat();
+        } else {
+          if (mountedRef.current) setShown({ kind: "alert", text: CHAT_MESSAGES.saveFailed });
+          boxAfter = "clear";
         }
       }
-      clearText = !keepText;
     } catch (error) {
       if (mountedRef.current) {
         setWriting(null);
@@ -298,7 +294,7 @@ export default function AskPanel(props: {
     } finally {
       busyRef.current = false;
       if (mountedRef.current) {
-        if (clearText) setText("");
+        if (boxAfter === "clear") setText("");
         setBusy(false);
       }
     }
@@ -311,11 +307,11 @@ export default function AskPanel(props: {
   return (
     <section
       aria-label="Ask your notes"
-      style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}
+      style={columnStyle}
     >
       <EditorHeading heading="Knowledge base" state={null} />
       <h3 style={plainTextStyle}>Ask your notes</h3>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+      <div style={buttonRowStyle}>
         <button
           type="button"
           style={buttonStyle}
@@ -330,11 +326,7 @@ export default function AskPanel(props: {
           refreshKey={refreshKey}
           onOpen={(id) => void openChat(id)}
           onDeleted={(id) => {
-            if (id === chatId) {
-              setTurns([]);
-              setWriting(null);
-              setChatId(null);
-            }
+            if (id === chatId) resetChat();
           }}
         />
       </div>
@@ -363,15 +355,7 @@ export default function AskPanel(props: {
                   <h4 style={plainTextStyle}>Sources</h4>
                   <ul
                     aria-label="Sources"
-                    style={{
-                      listStyle: "none",
-                      padding: 0,
-                      margin: 0,
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: 8,
-                      minWidth: 0,
-                    }}
+                    style={tightListStyle}
                   >
                     {turn.outcome.sources.map((source) => {
                       const post = isPostSource(source);
@@ -380,13 +364,7 @@ export default function AskPanel(props: {
                         return (
                           <li
                             key={(post ? "post:" : "note:") + source.id}
-                            style={{
-                              display: "flex",
-                              flexWrap: "wrap",
-                              gap: 8,
-                              alignItems: "center",
-                              minWidth: 0,
-                            }}
+                            style={rowStyle}
                           >
                             <span style={softTextStyle}>{source.title}</span>
                             <span style={plainTextStyle}>{label}</span>
@@ -399,13 +377,7 @@ export default function AskPanel(props: {
                       return (
                         <li
                           key={(post ? "post:" : "note:") + source.id}
-                          style={{
-                            display: "flex",
-                            flexWrap: "wrap",
-                            gap: 8,
-                            alignItems: "center",
-                            minWidth: 0,
-                          }}
+                          style={rowStyle}
                         >
                           <button
                             type="button"
@@ -496,12 +468,7 @@ export default function AskPanel(props: {
             <legend style={legendStyle}>Courses</legend>
             {groups.length > 0 ? (
               <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 4,
-                  minWidth: 0,
-                }}
+                style={fieldStackStyle}
               >
                 <label htmlFor="ask-course-filter" style={labelStyle}>
                   Filter courses
@@ -523,15 +490,7 @@ export default function AskPanel(props: {
               <>
                 <ul
                   aria-label="Picked courses"
-                  style={{
-                    listStyle: "none",
-                    padding: 0,
-                    margin: 0,
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 8,
-                    minWidth: 0,
-                  }}
+                  style={tightListStyle}
                 >
                   {picked.map((key) => {
                     const label =
@@ -539,13 +498,7 @@ export default function AskPanel(props: {
                     return (
                       <li
                         key={key}
-                        style={{
-                          display: "flex",
-                          flexWrap: "wrap",
-                          gap: 8,
-                          alignItems: "center",
-                          minWidth: 0,
-                        }}
+                        style={rowStyle}
                       >
                         <span
                           style={{
@@ -589,15 +542,7 @@ export default function AskPanel(props: {
             {groups.length > 0 ? (
               <ul
                 aria-label="Course options"
-                style={{
-                  listStyle: "none",
-                  padding: 0,
-                  margin: 0,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 8,
-                  minWidth: 0,
-                }}
+                style={tightListStyle}
               >
                 {visible.map((group) => (
                   <li key={group.key} style={{ minWidth: 0 }}>
@@ -636,12 +581,7 @@ export default function AskPanel(props: {
           </fieldset>
         )}
         <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 4,
-            minWidth: 0,
-          }}
+          style={fieldStackStyle}
         >
           <label htmlFor="ask-question" style={labelStyle}>
             Your question
@@ -657,7 +597,7 @@ export default function AskPanel(props: {
           />
           <FieldError id="ask-question-error" text={fieldError} />
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+        <div style={buttonRowStyle}>
           <button
             type="submit"
             style={buttonStyle}

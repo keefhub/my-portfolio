@@ -4,25 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { CHAT_MESSAGES, type ChatSummary } from "@/lib/admin/chats";
 import type { ChatsStore } from "@/lib/admin/chatsClient";
 import { deleteQuestion, LIST_MESSAGES } from "@/lib/admin/list";
-import { buttonStyle, Notice, plainTextStyle, statusStyle } from "./formParts";
-
-const listStyle: React.CSSProperties = {
-  listStyle: "none",
-  padding: 0,
-  margin: 0,
-  display: "flex",
-  flexDirection: "column",
-  gap: 8,
-  minWidth: 0,
-};
-
-const rowStyle: React.CSSProperties = {
-  display: "flex",
-  flexWrap: "wrap",
-  gap: 8,
-  alignItems: "center",
-  minWidth: 0,
-};
+import {
+  buttonRowStyle,
+  buttonStyle,
+  Notice,
+  plainTextStyle,
+  rowStyle,
+  statusStyle,
+  tightListStyle,
+} from "./formParts";
 
 const nameStyle: React.CSSProperties = {
   ...buttonStyle,
@@ -131,7 +121,7 @@ export default function ChatList(props: {
             </p>
           ) : null}
           {chats !== null && chats.length > 0 ? (
-            <ul aria-label="Past chats" style={listStyle}>
+            <ul aria-label="Past chats" style={tightListStyle}>
               {chats.map((chat) => (
                 <li key={chat.id} style={rowStyle}>
                   <button
@@ -162,7 +152,7 @@ export default function ChatList(props: {
                         {deleteQuestion(chat.title)}
                       </p>
                       {deleteFailed ? <Notice kind="alert" text={CHAT_MESSAGES.deleteFailed} /> : null}
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                      <div style={buttonRowStyle}>
                         <button
                           type="button"
                           style={buttonStyle}

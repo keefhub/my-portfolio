@@ -74,3 +74,18 @@ Mechanical gate: PASS (warnings: none)
 Tier: low
 Review: none (low tier)
 =====================================================================
+Completion
+Completed: 2026-12-06
+
+Built: Ask chats are kept in ask_chats and ask_chat_turns (migration and on first use) behind an owner-only route; a finished turn is saved into the open chat or a new one; Past chats lists, reopens and deletes chats; a follow-up in a saved chat is answered from that chat's last 10 valid saved turns; the standing docs carry the owner's ruling that Ask chats are kept until deleted.
+Deviations: None from the spec.
+[auto] decisions in spec: 21; none added by an auto-revision (no revisions in this slice).
+Feature review: PASS (Opus)
+Findings: conformance | note | logged | ChatList.tsx:109 a delete drops the row locally and does not read the list again (Decision 10)
+Findings: edge-case | note | logged | AskPanel.tsx:177 openChat takes no lock while a chat loads
+Findings: spec-defect | note | logged | AskPanel.tsx:283 after a failed append the next follow-up's context lacks the turn on screen
+Findings: vacuous-test | note | logged | ask-notes-with-sources E2E-05 R5 wait sits after the reload (locked)
+Final verification: build ok; e2e/saved-ask-conversations.spec.ts 20 passed, 0 failed.
+Manual checks pending: E2E-61 (on SIT with the real database) — never run.
+Follow-ups: site-smoke E2E-01 fails on the base (landing main empty with an empty stand-in database), outside this slice; the three Task 3 notes above.
+=====================================================================

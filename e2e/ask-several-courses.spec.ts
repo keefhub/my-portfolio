@@ -904,3 +904,132 @@ test("E2E-19: with no notes there is no filter and no option, the hint shows, an
   expect(answerLines()).toHaveLength(0);
   await context.close();
 });
+
+test("E2E-20: the rules, the browser store and the screen hold the several-course shape, with no storage, no outside name and no key in the build", () => {
+  const read = (file: string): string => {
+    expect(fs.existsSync(file), `${file} exists`).toBe(true);
+    return fs.readFileSync(file, "utf8");
+  };
+  const rules = read("src/lib/admin/ask.ts");
+  const client = read("src/lib/admin/askClient.ts");
+  const store = read("src/lib/server/askStore.ts");
+  const panel = read("src/app/components/admin/AskPanel.tsx");
+
+  for (const text of [
+    "export function checkCourses",
+    "export function checkCourse",
+    "export function askedAboutLine",
+    "export function courseEmptyMessage",
+    " has no notes now. Choose another course.",
+    " have no notes now. Choose other courses.",
+    "Asked about: ",
+  ]) {
+    expect(rules, `ask.ts contains ${text}`).toContain(text);
+  }
+  for (const text of ["fetch(", "console.", "process.env", "server-only"]) {
+    expect(rules, `ask.ts does not contain ${text}`).not.toContain(text);
+  }
+
+  for (const text of ["courses", "fetch(", "/api/admin/study-notes/ask/"]) {
+    expect(client, `askClient.ts contains ${text}`).toContain(text);
+  }
+
+  expect(store.startsWith('import "server-only";'), "askStore.ts starts with the server-only import").toBe(true);
+  for (const text of ["checkCourses(", "checkCourse(", "courseKey(", "noteIds", "course-empty"]) {
+    expect(store, `askStore.ts contains ${text}`).toContain(text);
+  }
+  const readAt = store.indexOf("await readNoteSummaries(");
+  const embedAt = store.indexOf("await embedQuestion(");
+  expect(readAt, "askStore.ts reads the note summaries").toBeGreaterThanOrEqual(0);
+  expect(embedAt, "askStore.ts embeds the question").toBeGreaterThanOrEqual(0);
+  expect(readAt, "the note summaries are read before the question is embedded").toBeLessThan(embedAt);
+  expect(store.split("await recordUse(").length - 1, "askStore.ts has exactly one await recordUse(").toBe(1);
+
+  for (const text of [
+    "<fieldset",
+    "<legend",
+    'type="checkbox"',
+    "createHttpNotesStore",
+    "groupNotes",
+    "askedAboutLine",
+    "courseEmptyMessage",
+    "onOpenPost",
+    "Filter courses",
+    "Picked courses",
+    "Clear",
+  ]) {
+    expect(panel, `AskPanel.tsx contains ${text}`).toContain(text);
+  }
+  for (const text of [
+    "<select",
+    'type="radio"',
+    "localStorage",
+    "sessionStorage",
+    "indexedDB",
+    "document.cookie",
+    "console.",
+    "lib/server",
+    "fetch(",
+    "maxLength",
+    "dangerouslySetInnerHTML",
+    "rgb(",
+    "hsl(",
+    "dark:",
+  ]) {
+    expect(panel, `AskPanel.tsx does not contain ${text}`).not.toContain(text);
+  }
+  expect(panel, "AskPanel.tsx holds no hex colour").not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+
+  const pkg = JSON.parse(read("package.json")) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+  const names = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
+  for (const name of names) {
+    expect(/combobox|downshift|headlessui|radix|react-aria|react-select|cmdk|autocomplete/i.test(name), `${name} is not a picker package`).toBe(false);
+  }
+
+  const walk = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      return entry.isDirectory() ? walk(full) : [full];
+    });
+  expect(fs.existsSync(".next/static"), "the build exists").toBe(true);
+  const files = walk(".next/static");
+  expect(files.length, "the build holds files").toBeGreaterThan(0);
+  for (const file of files) {
+    const content = fs.readFileSync(file, "latin1");
+    for (const needle of ["ANTHROPIC_API_KEY", "api.anthropic.com"]) {
+      expect(content.includes(needle), `${file} does not contain ${needle}`).toBe(false);
+    }
+  }
+});
+
+test("E2E-21: the standing docs describe the optional courses and keep their rules", () => {
+  const read = (file: string): string => {
+    expect(fs.existsSync(file), `${file} exists`).toBe(true);
+    return fs.readFileSync(file, "utf8");
+  };
+  const claude = read("CLAUDE.md");
+  const reference = read("Reference.md");
+
+  const askRow = claude.split("\n").filter((line) => line.includes("/api/admin/study-notes/ask/") && line.includes("src/app/api/admin/study-notes/ask/route.ts"));
+  expect(askRow.length, "CLAUDE.md has a line holding the ask address and its route file").toBeGreaterThan(0);
+  expect(
+    askRow.some((line) => line.includes("optional courses") && line.includes("never stored") && line.includes("no blog post")),
+    "that line contains optional courses, never stored and no blog post",
+  ).toBe(true);
+  expect(claude).toContain("The site reads nine settings by name");
+
+  for (const text of ["courses", "course-empty", "noteIds", "Asked about"]) {
+    expect(reference, `Reference.md contains ${text}`).toContain(text);
+  }
+  expect(reference, "the radio-button description is gone").not.toContain("Course choice above the question box (radio buttons");
+
+  const banned = ["prerendered", "at build time", "five settings", "four settings"];
+  const settingValue = /(AUTH_SECRET|AUTH_GOOGLE_ID|AUTH_GOOGLE_SECRET|ADMIN_EMAIL|POSTGRES_URL|SUPABASE_URL|SUPABASE_SERVICE_ROLE_KEY|DEEPINFRA_API_KEY|ANTHROPIC_API_KEY)=\S/;
+  for (const [name, text] of [
+    ["CLAUDE.md", claude],
+    ["Reference.md", reference],
+  ] as const) {
+    for (const phrase of banned) expect(text, `${name} does not contain ${phrase}`).not.toContain(phrase);
+    for (const line of text.split("\n")) expect(settingValue.test(line), `${name} has no setting valued on the line: ${line.slice(0, 80)}`).toBe(false);
+  }
+});

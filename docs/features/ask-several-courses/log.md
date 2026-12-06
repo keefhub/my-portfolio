@@ -16,3 +16,21 @@ Tier: high (Risk: high; test-passed-before-change)
 Review: risk reviewer PASS (review 1)
 Findings: None.
 =====================================================================
+=====================================================================
+Task 2 — The Ask screen picks several courses from a searchable list
+Completed: 2026-12-06      Commit: a4729cb
+
+Summary: AskPanel replaces the one-course radio group with a "Courses" fieldset: a "Filter courses" box, a "Picked courses" list with Remove and Clear, and checkboxes. askClient sends the picked labels as courses; ask.ts gains the plural course-empty message and the list form of the Asked about line. The four earlier Ask specs were rewritten for the new control.
+Decisions: The picked-courses list holds only the rows and Clear sits in a div after it (E2E-10, -11 and -13 count list items); Remove and Clear act on picked keys, and labels are looked up from the groups at render and ask time; picked keys that no longer match a group are dropped when sending.
+Deviations: None in code. The test author also made the reset helpers of ask-within-one-course.spec.ts and ask-about-blog-posts.spec.ts clear the stand-in usage file (test hygiene, outside the Step text; noted by the risk reviewer).
+Files changed: src/app/components/admin/AskPanel.tsx (modified), src/lib/admin/ask.ts (modified), src/lib/admin/askClient.ts (modified), e2e/ask-several-courses.spec.ts (modified), e2e/ask-within-one-course.spec.ts (modified), e2e/knowledge-base-acceptance.spec.ts (modified), e2e/ask-about-blog-posts.spec.ts (modified), e2e/question-usage-counts.spec.ts (modified)
+E2E tests written: E2E-09..E2E-19      Passed before the change: None.
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: (1) E2E-11 expected exactly one source for an all-courses question, but the seeded Chemistry note also legitimately matches; Decision 16 asserts the post is among the sources and the request carries no courses key. (2) The gate failed two reworded titles of ask-within-one-course.spec.ts (its E2E-22, E2E-23) that the Step did not name by id; Decision 17 names them in Step 2. Both revisions kept the working implementation in the tree.
+Mechanical gate: PASS (warnings: none)
+Tier: high (large-diff, implementer-deviation)
+Review: risk reviewer PASS (review 1)
+Findings: hygiene | note | logged | ask-about-blog-posts.spec.ts dbReset() also clears the usage file, outside the Step text
+=====================================================================

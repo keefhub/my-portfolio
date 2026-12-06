@@ -15,7 +15,7 @@ const pressedStyle: React.CSSProperties = {
   borderColor: "var(--accent-primary)",
 };
 
-export default function KnowledgeBase(): React.JSX.Element {
+export default function KnowledgeBase(props: { onOpenPost: (slug: string) => void }): React.JSX.Element {
   const { confirmLeave } = useLeaveGuard();
   const [area, setArea] = useState<Area>("notes");
   const [notes, setNotes] = useState<{ key: number; openId: string | null }>({ key: 0, openId: null });
@@ -46,7 +46,7 @@ export default function KnowledgeBase(): React.JSX.Element {
           Ask
         </button>
       </div>
-      {area === "notes" ? <NotesEditor key={notes.key} openNoteId={notes.openId} /> : <AskPanel onOpenNote={openNote} />}
+      {area === "notes" ? <NotesEditor key={notes.key} openNoteId={notes.openId} /> : <AskPanel onOpenNote={openNote} onOpenPost={props.onOpenPost} />}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ASK_MESSAGES, askedAboutLine, checkQuestion, courseEmptyMessage, type AskSource } from "@/lib/admin/ask";
+import { ASK_MESSAGES, askedAboutLine, checkQuestion, courseEmptyMessage, isPostSource, type AskSource } from "@/lib/admin/ask";
 import { createHttpAskStore } from "@/lib/admin/askClient";
 import { groupNotes, NOTE_MESSAGES, type CourseGroup } from "@/lib/admin/notes";
 import { createHttpNotesStore } from "@/lib/admin/notesClient";
@@ -35,7 +35,10 @@ const optionStyle: React.CSSProperties = {
 const radioStyle: React.CSSProperties = { flex: "none" };
 const optionTextStyle: React.CSSProperties = { minWidth: 0, overflowWrap: "anywhere" };
 
-export default function AskPanel(props: { onOpenNote: (id: string) => void }): React.JSX.Element {
+export default function AskPanel(props: {
+  onOpenNote: (id: string) => void;
+  onOpenPost: (slug: string) => void;
+}): React.JSX.Element {
   const [text, setText] = useState("");
   const [fieldError, setFieldError] = useState<string | undefined>(undefined);
   const [shown, setShown] = useState<Shown>({ kind: "none" });
@@ -201,18 +204,37 @@ export default function AskPanel(props: { onOpenNote: (id: string) => void }): R
             aria-label="Sources"
             style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}
           >
-            {shown.sources.map((source) => (
-              <li key={source.id} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", minWidth: 0 }}>
-                <button
-                  type="button"
-                  style={{ ...buttonStyle, textAlign: "left", minWidth: 0, overflowWrap: "anywhere" }}
-                  onClick={() => props.onOpenNote(source.id)}
+            {shown.sources.map((source) =>
+              isPostSource(source) ? (
+                <li
+                  key={"post:" + source.id}
+                  style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", minWidth: 0 }}
                 >
-                  {source.title}
-                </button>
-                <span style={{ ...textStyle, color: "var(--foreground)" }}>{source.course}</span>
-              </li>
-            ))}
+                  <button
+                    type="button"
+                    style={{ ...buttonStyle, textAlign: "left", minWidth: 0, overflowWrap: "anywhere" }}
+                    onClick={() => props.onOpenPost(source.id)}
+                  >
+                    {source.title}
+                  </button>
+                  <span style={{ ...textStyle, color: "var(--foreground)" }}>{"Post: " + source.status}</span>
+                </li>
+              ) : (
+                <li
+                  key={"note:" + source.id}
+                  style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", minWidth: 0 }}
+                >
+                  <button
+                    type="button"
+                    style={{ ...buttonStyle, textAlign: "left", minWidth: 0, overflowWrap: "anywhere" }}
+                    onClick={() => props.onOpenNote(source.id)}
+                  >
+                    {source.title}
+                  </button>
+                  <span style={{ ...textStyle, color: "var(--foreground)" }}>{source.course}</span>
+                </li>
+              ),
+            )}
           </ul>
         </>
       ) : null}

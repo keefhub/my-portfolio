@@ -20,16 +20,14 @@ function hasOnlyKeys(value: Record<string, unknown>, keys: string[]): boolean {
 }
 
 function readSource(value: unknown): AskSource {
-  if (
-    !isObject(value) ||
-    !hasOnlyKeys(value, ["id", "title", "course"]) ||
-    typeof value.id !== "string" ||
-    typeof value.title !== "string" ||
-    typeof value.course !== "string"
-  ) {
-    throw failure();
+  if (!isObject(value) || typeof value.id !== "string" || typeof value.title !== "string") throw failure();
+  if (hasOnlyKeys(value, ["id", "title", "course"]) && typeof value.course === "string") {
+    return { id: value.id, title: value.title, course: value.course };
   }
-  return { id: value.id, title: value.title, course: value.course };
+  if (hasOnlyKeys(value, ["id", "title", "status"]) && (value.status === "Published" || value.status === "Draft")) {
+    return { id: value.id, title: value.title, status: value.status };
+  }
+  throw failure();
 }
 
 function readAnswer(body: unknown): AskAnswer {

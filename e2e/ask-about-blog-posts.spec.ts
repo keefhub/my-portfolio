@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page, type Route } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
@@ -879,4 +879,373 @@ test("E2E-18: one new migration creates the post table, safe to run twice, with 
 
   const workflow = fs.readFileSync(path.join(process.cwd(), ".github/workflows/database.yml"), "utf8");
   expect(workflow).toContain("pgvector/pgvector:pg17");
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Step 2: the browser reads post sources, and the Ask screen shows and opens them.
+// ---------------------------------------------------------------------------------------------------------------
+
+const PANEL = "/bright-warm-greenhouse/";
+const NOT_COVERED = "Your notes do not cover this question.";
+const UNAVAILABLE = "Answers are not available right now. Your notes are saved.";
+const Q_BOTH = "Tell me about index and stale-while-revalidate";
+const NOT_FOUND = "That entry could not be found.";
+
+const button = (scope: Page | Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const askScreen = (page: Page): Locator => page.locator('section[aria-label="Ask your notes"]');
+const questionBox = (page: Page): Locator => askScreen(page).getByRole("textbox", { name: "Your question", exact: true });
+const askButton = (page: Page): Locator => button(askScreen(page), "Ask");
+const answerRegion = (page: Page): Locator => askScreen(page).getByRole("region", { name: "Answer", exact: true });
+const sourcesHeading = (page: Page): Locator => askScreen(page).getByRole("heading", { level: 4, name: "Sources", exact: true });
+const sourcesList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Sources", exact: true });
+const sourceItems = (page: Page): Locator => sourcesList(page).getByRole("listitem");
+const screenAlert = (page: Page): Locator => askScreen(page).getByRole("alert");
+const sectionsNav = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+
+async function ownerPage(
+  browser: Browser,
+  width = 1280,
+  options: { light?: boolean } = {},
+): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({
+    baseURL: base,
+    viewport: { width, height: 800 },
+    colorScheme: options.light ? "light" : undefined,
+  });
+  const [name, ...rest] = (await ownerCookie()).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  const page = await context.newPage();
+  if (options.light) {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(() => {
+      try {
+        localStorage.removeItem("theme");
+      } catch {
+        /* none */
+      }
+    });
+  }
+  await page.goto(PANEL);
+  return { context, page };
+}
+
+// From the loaded panel open "Knowledge base" (the side menu on a desktop, the Menu sheet on a phone), then "Ask".
+async function openAsk(page: Page, width = 1280): Promise<void> {
+  await expect(page.getByRole("heading", { level: 2, name: "Overview", exact: true })).toBeVisible();
+  if (width >= 768) {
+    await button(sectionsNav(page), "Knowledge base").click();
+  } else {
+    await button(page.getByRole("navigation", { name: "Main sections" }), "Menu").click();
+    await button(page.getByRole("dialog", { name: "All sections" }), "Knowledge base").click();
+  }
+  await button(page.getByRole("group", { name: "Knowledge base areas" }), "Ask").click();
+  await expect(askScreen(page)).toBeVisible();
+}
+
+async function typeAndAsk(page: Page, question: string): Promise<void> {
+  await questionBox(page).fill(question);
+  await askButton(page).click();
+}
+
+async function setTheme(page: Page, theme: "light" | "dark"): Promise<void> {
+  const html = page.locator("html");
+  if ((await html.getAttribute("data-theme")) !== theme) {
+    await button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
+  }
+  if (theme === "dark") await expect(html).toHaveAttribute("data-theme", "dark");
+  else await expect.poll(async () => (await html.getAttribute("data-theme")) ?? "light").toBe("light");
+}
+
+test("E2E-19: a post source shows its title in a button and its status beside it, outside the button, and a note source is unchanged", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, N_DB);
+  await savePost(request, P_PUB);
+  await savePost(request, P_DRAFT);
+  forget();
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await typeAndAsk(page, Q_BOTH);
+  await expect(answerRegion(page)).toBeVisible({ timeout: 5000 });
+  await expect(sourceItems(page)).toHaveCount(3, { timeout: 5000 });
+
+  const pubItem = sourceItems(page).filter({ has: button(page, "Notes on Postgres indexing") });
+  await expect(pubItem).toHaveCount(1);
+  await expect(pubItem).toContainText("Post: Published");
+  await expect(pubItem).not.toContainText("Databases");
+  const draftItem = sourceItems(page).filter({ has: button(page, "Draft thoughts on caching") });
+  await expect(draftItem).toHaveCount(1);
+  await expect(draftItem).toContainText("Post: Draft");
+  const noteItem = sourceItems(page).filter({ has: button(page, "Index types") });
+  await expect(noteItem).toHaveCount(1);
+  await expect(noteItem).toContainText("Databases");
+  await expect(noteItem).not.toContainText("Post:");
+
+  // The status text is outside the button: the button's text is the title and nothing else.
+  await expect(button(pubItem, "Notes on Postgres indexing")).toHaveText("Notes on Postgres indexing");
+  await expect(button(draftItem, "Draft thoughts on caching")).toHaveText("Draft thoughts on caching");
+  await expect(button(noteItem, "Index types")).toHaveText("Index types");
+  await context.close();
+});
+
+test("E2E-20: pressing a post source, published or draft, opens that post in the Posts section", async ({ browser, request }) => {
+  freshState();
+  await savePost(request, P_PUB);
+  await savePost(request, P_DRAFT);
+  forget();
+
+  const passes = [
+    { question: Q_BTREE, title: "Notes on Postgres indexing" },
+    { question: Q_SWR, title: "Draft thoughts on caching" },
+  ];
+  for (const pass of passes) {
+    const { context, page } = await ownerPage(browser);
+    await openAsk(page);
+    await typeAndAsk(page, pass.question);
+    await expect(sourcesList(page)).toBeVisible({ timeout: 5000 });
+    await button(sourcesList(page), pass.title).click();
+
+    await expect(button(sectionsNav(page), "Posts"), `Posts is current (${pass.title})`).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { level: 3, name: "Edit entry", exact: true }), `the editor opens (${pass.title})`).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Title", exact: true }), `the editor holds the post (${pass.title})`).toHaveValue(pass.title);
+    await expect(askScreen(page), `the Ask screen is gone (${pass.title})`).toBeHidden();
+    await context.close();
+  }
+});
+
+test("E2E-21: pressing a source whose post was deleted shows that the entry could not be found, and opens no editor", async ({ browser, request }) => {
+  freshState();
+  await savePost(request, P_PUB);
+  forget();
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await typeAndAsk(page, Q_BTREE);
+  await expect(sourcesList(page)).toBeVisible({ timeout: 5000 });
+  await removePost(request, "notes-on-postgres-indexing");
+  await button(sourcesList(page), "Notes on Postgres indexing").click();
+
+  await expect(button(sectionsNav(page), "Posts")).toHaveAttribute("aria-current", "page");
+  const notFound = page.getByRole("alert").filter({ hasText: NOT_FOUND });
+  await expect(notFound).toHaveCount(1);
+  await expect(notFound).toHaveText(NOT_FOUND);
+  await expect(notFound).toBeVisible();
+  await expect(page.getByRole("heading", { level: 3, name: "Edit entry", exact: true })).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-22: a post that cannot be set up shows the unavailable alert and keeps the question, and asking again once it can answers", async ({ browser, request }) => {
+  const causes: { name: string; set: () => void; clear: () => void }[] = [
+    { name: "down", set: () => mark(EMBED_DIR, "down", ""), clear: () => unmark(EMBED_DIR, "down") },
+    { name: "refuse-text", set: () => mark(EMBED_DIR, "refuse-text", "B-tree"), clear: () => unmark(EMBED_DIR, "refuse-text") },
+  ];
+  for (const cause of causes) {
+    freshState();
+    await savePost(request, P_PUB);
+    forget();
+    const { context, page } = await ownerPage(browser);
+    await openAsk(page);
+
+    await questionBox(page).fill(Q_BTREE);
+    cause.set();
+    await askButton(page).click();
+    await expect(screenAlert(page), `the alert (${cause.name})`).toHaveText(UNAVAILABLE, { timeout: 5000 });
+    await expect(answerRegion(page), `no answer (${cause.name})`).toHaveCount(0);
+    await expect(sourcesHeading(page), `no sources (${cause.name})`).toHaveCount(0);
+    await expect(askScreen(page).getByText(NOT_COVERED, { exact: true }), `not the not-covered text (${cause.name})`).toHaveCount(0);
+    await expect(questionBox(page), `the question is kept (${cause.name})`).toHaveValue(Q_BTREE);
+    await expect(askButton(page), `Ask is enabled (${cause.name})`).toBeEnabled();
+
+    cause.clear();
+    await askButton(page).click();
+    await expect(answerRegion(page), `the retry answers (${cause.name})`).toContainText("A B-tree index speeds up equality and range lookups", { timeout: 5000 });
+    await expect(button(sourcesList(page), "Notes on Postgres indexing"), `the retry names the post (${cause.name})`).toBeVisible();
+    await context.close();
+  }
+});
+
+test("E2E-23: a long post title wraps in full, and the status text is readable and inside a 375 px screen, in both themes", async ({ browser, request }) => {
+  freshState();
+  const title = "A very long post title about computational methods in applied physics and engineering practice";
+  await savePost(request, {
+    slug: "long-title-post",
+    title,
+    body: "Computational methods in applied physics and engineering practice are listed here",
+  });
+  forget();
+
+  for (const theme of ["light", "dark"] as const) {
+    const { context, page } = await ownerPage(browser, 375, { light: true });
+    await openAsk(page, 375);
+    await setTheme(page, theme);
+    await typeAndAsk(page, "What are computational methods in applied physics?");
+
+    const row = sourceItems(page).first();
+    const titleButton = row.getByRole("button");
+    const status = row.getByText("Post: Published", { exact: true });
+    await expect(row, `row (${theme})`).toBeVisible({ timeout: 5000 });
+    await expect(titleButton, `button (${theme})`).toBeVisible();
+    await expect(status, `status (${theme})`).toBeVisible();
+    expect(
+      await status.evaluate((el) => el.tagName === "SPAN" && el.closest("button") === null),
+      `the status is a span outside the button (${theme})`,
+    ).toBe(true);
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `page width (${theme})`).toBeLessThanOrEqual(375);
+    const box = await row.boundingBox();
+    expect(box, `row has a box (${theme})`).not.toBeNull();
+    const b = box as { x: number; width: number };
+    expect(b.x, `row left edge (${theme})`).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width, `row right edge (${theme})`).toBeLessThanOrEqual(375);
+    const widths = await row.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+    expect(widths.scroll, `the row does not overflow its box (${theme})`).toBeLessThanOrEqual(widths.client);
+
+    // The title wrapped: a Range over the button's contents has one rectangle per line (the button itself has a minimum height).
+    const wrap = await titleButton.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const style = getComputedStyle(el);
+      const fontSize = parseFloat(style.fontSize);
+      const lineHeight = style.lineHeight === "normal" ? fontSize * 1.5 : parseFloat(style.lineHeight);
+      return { rects: range.getClientRects().length, height: range.getBoundingClientRect().height, lineHeight, text: el.textContent ?? "" };
+    });
+    expect(wrap.text, `the whole title is in the button (${theme})`).toBe(title);
+    expect(wrap.rects >= 2 || wrap.height > 1.8 * wrap.lineHeight, `the title wraps over at least two lines (${theme})`).toBe(true);
+
+    const measured = await status.evaluate((el) => {
+      const style = getComputedStyle(el);
+      const toRgb = (css: string): [number, number, number] => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1;
+        canvas.height = 1;
+        const ctx = canvas.getContext("2d");
+        if (ctx === null) return [0, 0, 0];
+        ctx.fillStyle = css;
+        ctx.fillRect(0, 0, 1, 1);
+        const d = ctx.getImageData(0, 0, 1, 1).data;
+        return [d[0], d[1], d[2]];
+      };
+      const luminance = ([r, g, b]: [number, number, number]): number => {
+        const lin = (v: number): number => {
+          const c = v / 255;
+          return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+      };
+      let background = "rgb(255, 255, 255)";
+      for (let node: Element | null = el.parentElement; node !== null; node = node.parentElement) {
+        const value = getComputedStyle(node).backgroundColor;
+        if (value !== "rgba(0, 0, 0, 0)" && value !== "transparent") {
+          background = value;
+          break;
+        }
+      }
+      const a = luminance(toRgb(style.color));
+      const c = luminance(toRgb(background));
+      return { fontSize: parseFloat(style.fontSize), ratio: (Math.max(a, c) + 0.05) / (Math.min(a, c) + 0.05) };
+    });
+    expect(measured.fontSize, `status font size (${theme})`).toBeGreaterThanOrEqual(14);
+    expect(measured.ratio, `status contrast ratio (${theme})`).toBeGreaterThanOrEqual(4.5);
+    expect((await page.locator("html").getAttribute("data-theme")) ?? "light", `theme (${theme})`).toBe(theme);
+    await context.close();
+  }
+});
+
+test("E2E-24: the browser accepts a post source and a note source and refuses every other shape of source as unavailable", async ({ browser }) => {
+  freshState();
+  const answerWith = (source: Record<string, unknown>): string =>
+    JSON.stringify({ status: "answered", answer: "From the post", sources: [source] });
+  const cases: { name: string; source: Record<string, unknown>; ok: boolean; title?: string; text?: string }[] = [
+    { name: "a", source: { id: "p1", title: "Post one", status: "Published" }, ok: true, title: "Post one", text: "Post: Published" },
+    { name: "b", source: { id: "p1", title: "Mixed", course: "C", status: "Draft" }, ok: false },
+    { name: "c", source: { id: "p1", title: "Unknown", status: "Archived" }, ok: false },
+    { name: "d", source: { id: "p1", title: "Extra", status: "Draft", extra: 1 }, ok: false },
+    { name: "e", source: { id: "n1", title: "A note", course: "Physics 101" }, ok: true, title: "A note", text: "Physics 101" },
+    { name: "f", source: { id: "p1", title: "Lower", status: "published" }, ok: false },
+  ];
+  for (const one of cases) {
+    const { context, page } = await ownerPage(browser);
+    await page.route("**/api/admin/study-notes/ask/", async (route: Route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: answerWith(one.source) });
+    });
+    await openAsk(page);
+    await typeAndAsk(page, "A question");
+
+    if (one.ok) {
+      await expect(answerRegion(page), `answer (${one.name})`).toBeVisible({ timeout: 5000 });
+      await expect(sourceItems(page), `one source (${one.name})`).toHaveCount(1);
+      await expect(button(sourcesList(page), one.title as string), `the title button (${one.name})`).toBeVisible();
+      await expect(sourceItems(page).first(), `the text (${one.name})`).toContainText(one.text as string);
+    } else {
+      await expect(screenAlert(page), `the alert (${one.name})`).toHaveText(UNAVAILABLE, { timeout: 5000 });
+      await expect(answerRegion(page), `no answer (${one.name})`).toHaveCount(0);
+    }
+    await context.close();
+  }
+});
+
+test("E2E-25: the browser files for post sources hold the new names and none of the forbidden ones", async () => {
+  const read = (file: string): string => fs.readFileSync(path.join(process.cwd(), file), "utf8");
+  const ask = read("src/lib/admin/ask.ts");
+  const client = read("src/lib/admin/askClient.ts");
+  const panel = read("src/app/components/admin/AskPanel.tsx");
+  const knowledge = read("src/app/components/admin/KnowledgeBase.tsx");
+  const admin = read("src/app/components/admin/AdminPanel.tsx");
+
+  const has = (name: string, text: string, needed: string[]): void => {
+    for (const item of needed) expect(text, `${name} holds ${item}`).toContain(item);
+  };
+  const lacks = (name: string, text: string, forbidden: string[]): void => {
+    for (const item of forbidden) expect(text, `${name} holds no ${item}`).not.toContain(item);
+  };
+
+  has("ask.ts", ask, ["AskPostSource", "AskNoteSource", "isPostSource"]);
+  lacks("ask.ts", ask, ["fetch(", "console.", "process.env", "server-only"]);
+  has("askClient.ts", client, ["status", "Published", "Draft", "fetch(", "/api/admin/study-notes/ask/"]);
+  has("AskPanel.tsx", panel, [
+    "onOpenPost",
+    "Post: ",
+    "<fieldset",
+    "<legend",
+    'type="radio"',
+    "createHttpNotesStore",
+    "groupNotes",
+    "askedAboutLine",
+    "courseEmptyMessage",
+  ]);
+  lacks("AskPanel.tsx", panel, ["fetch("]);
+  has("KnowledgeBase.tsx", knowledge, ["onOpenPost"]);
+  lacks("KnowledgeBase.tsx", knowledge, ["fetch("]);
+  has("AdminPanel.tsx", admin, ["onOpenPost", "blog-posts", "KnowledgeBase", "LeaveGuardProvider"]);
+  lacks("AdminPanel.tsx", admin, ["lib/server", "lib/auth", "next-auth", "postgres", "server-only"]);
+
+  const files: [string, string][] = [
+    ["ask.ts", ask],
+    ["askClient.ts", client],
+    ["AskPanel.tsx", panel],
+    ["KnowledgeBase.tsx", knowledge],
+  ];
+  for (const [name, text] of files) {
+    lacks(name, text, [
+      "localStorage",
+      "sessionStorage",
+      "indexedDB",
+      "document.cookie",
+      "console.",
+      "lib/server",
+      "server-only",
+      "https://",
+      "rgb(",
+      "hsl(",
+      "dark:",
+      "maxLength",
+      "dangerouslySetInnerHTML",
+      "<select",
+    ]);
+    expect(text, `${name} holds no hex colour`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    lacks(name, text.toLowerCase(), ["anthropic", "deepinfra"]);
+  }
 });

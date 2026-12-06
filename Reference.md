@@ -266,7 +266,7 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
                 styles in picker.module.css
     └── KnowledgeBase (src/app/components/admin/KnowledgeBase.tsx), the "Knowledge base" menu item: holds the Notes and
         Ask areas behind a group of two buttons, "Notes" (the default) and "Ask"; choosing a source in an answer switches to Notes
-        and opens that note
+        and opens that note; above both areas it shows UsageLine (src/app/components/admin/UsageLine.tsx), the usage region with the lines Questions today (UTC), Questions this month (UTC), Study requests today (UTC) and Study requests this month (UTC), read when the section opens and again after each answered or not-covered question; when the counts cannot be read it shows Usage could not be loaded. instead of any figure
         └── NotesEditor (src/app/components/admin/NotesEditor.tsx), the Notes area: the study notes
             screen, a list grouped by course, an add and edit form with an explicit Save (no autosave) and the leave
             guard, and an inline delete question; a dedicated screen, not ListEditor; styles in notes.module.css; each row shows a status word
@@ -277,7 +277,7 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
             notes, its sources (each opens the note in the Notes area), and the plain messages for a failure, a question
             too long and a question the notes do not cover; nothing is stored; a Course choice above the question box (radio buttons: All courses,
             then each course the notes use, read when the area opens) and, in the answer, the line Asked about with the course the question was
-            asked about; the choice is not stored; a source that is a post shows Post: Published or Post: Draft beside its title and opens that post in the Posts section through onOpenPost
+            asked about; the choice is not stored; a source that is a post shows Post: Published or Post: Draft beside its title and opens that post in the Posts section through onOpenPost; it calls onAnswered after an answered or not-covered result so that the usage line is read again
 ```
 
 Styled with inline `var(--token)` values only; the panel code imports `src/lib/admin` (the server modules in
@@ -352,6 +352,8 @@ notes with one hybrid statement (words and meaning together; `readNoteMatches` i
 answer service, Anthropic's Claude API reached with `fetch` from `src/lib/server/answer.ts`, to write an answer from those pieces alone. The panel
 reaches it through the Ask area. The one data flow: the question goes to the search service; the question and the matching pieces (heading path
 and text only) go to the answer service; nothing is stored or logged, so a question and its answer live only in the open page. A question may name one course (course in the body, a label compared as the notes list compares courses). askStore.ts then reads the notes list, keeps the ids of that course's notes and passes them to readNoteMatches as noteIds, which the statement applies before it ranks and limits; a course with no notes answers course-empty before the search service is called; the course label is never sent to either outside service and is never stored. With no course the blog posts, drafts included, are searched too: before the question is embedded, postSearchStore.ts (readyPostSearch) sets up every post whose stored fingerprint no longer matches its current title and text, cutting it like a note and storing its pieces in the post_search_parts table; readNoteMatches is then called with includePosts, so one statement ranks notes and posts together; a post that cannot be set up makes the whole question unavailable; a post's source carries its slug, title and status (Published or Draft) and no course; a question that names a course reads no post.
+
+Usage counts have their own owner-only route /api/admin/study-notes/usage/ (GET only; dynamic; the owner check runs first, before any count is read; no-store). The server counts a question when its answer is delivered: askStore.ts awaits recordUse("question") (usageStore.ts) after an answered or not-covered outcome, waiting at most one second for the write and never failing the answer; recordUse accepts the kinds question and study so that a study slice only calls it. The counts are kept in the usage_counts table, one row for each UTC day and kind, created by a migration and by a first-use step of its own in database.ts; the stand-in keeps them in a file next to the stand-in database file. The route returns the four figures and the browser reads them through usageClient.ts. Only a count is kept, never the wording of a question or an answer.
 
 ---
 

@@ -1641,3 +1641,65 @@ test("E2E-21: the new browser files stay client-safe and token-styled, and the s
   expect(section.indexOf("<UsageLine")).toBeGreaterThanOrEqual(0);
   expect(section.indexOf("<UsageLine")).toBeLessThan(section.indexOf('aria-label="Knowledge base areas"'));
 });
+
+test("E2E-22: the standing docs describe the study route, the Study area and the study count without a banned phrase or a setting value", async () => {
+  const claude = read("CLAUDE.md");
+  const reference = read("Reference.md");
+
+  const routeLines = claude
+    .split("\n")
+    .filter((line) => line.includes("/api/admin/study-notes/study/") && line.includes("src/app/api/admin/study-notes/study/route.ts"));
+  expect(routeLines.length, "CLAUDE.md holds a Routes line with the study address and its route file").toBeGreaterThanOrEqual(1);
+  expect(
+    routeLines.some((line) => line.includes("POST only") && line.includes("owner check")),
+    "the study Routes line holds POST only and owner check",
+  ).toBe(true);
+
+  const storageStart = claude.indexOf("**Content storage.**");
+  expect(storageStart, "CLAUDE.md holds the Content storage paragraph").toBeGreaterThanOrEqual(0);
+  const storageEnd = claude.indexOf("\n\n", storageStart);
+  const storage = claude.slice(storageStart, storageEnd === -1 ? undefined : storageEnd);
+  for (const needed of ["A study request (quiz questions or flashcards)", "counted as a study request"]) {
+    expect(storage, `the Content storage paragraph holds ${needed}`).toContain(needed);
+  }
+
+  for (const needed of [
+    "StudyPanel",
+    "studyStore.ts",
+    "studyFromParts",
+    "studyClient",
+    "onGenerated",
+    "/api/admin/study-notes/study/",
+    "Your notes do not cover this.",
+    "Study material is not set up yet.",
+    "UsageLine",
+    "usage_counts",
+    "onAnswered",
+  ]) {
+    expect(reference, `Reference.md holds ${needed}`).toContain(needed);
+  }
+
+  const settingNames = [
+    "AUTH_SECRET",
+    "AUTH_GOOGLE_ID",
+    "AUTH_GOOGLE_SECRET",
+    "ADMIN_EMAIL",
+    "POSTGRES_URL",
+    "SUPABASE_URL",
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "DEEPINFRA_API_KEY",
+    "ANTHROPIC_API_KEY",
+  ];
+  const bannedPhrases = ["prerendered", "at build time", "build-time", "content/blog", "only API route", "five settings", "four settings"];
+  for (const [name, text] of [
+    ["CLAUDE.md", claude],
+    ["Reference.md", reference],
+  ] as const) {
+    for (const phrase of bannedPhrases) {
+      expect(text, `${name} holds no ${phrase}`).not.toContain(phrase);
+    }
+    for (const setting of settingNames) {
+      expect(text, `${name} holds no ${setting} directly followed by = and a non-space character`).not.toMatch(new RegExp(`${setting}=\\S`));
+    }
+  }
+});

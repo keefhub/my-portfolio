@@ -1182,8 +1182,7 @@ test("E2E-21: a long chat fits a 375 px screen and its text stays readable in bo
       ["New chat", newChatButton(page)],
     ];
     for (const [name, locator] of readable) {
-      // The redesigned source button is set at 0.8125rem (13 px) on purpose; every other text keeps the 14 px floor.
-      expect(await fontSizeOf(locator), `${name} font size (${theme})`).toBeGreaterThanOrEqual(name === "source button" ? 13 : 14);
+      expect(await fontSizeOf(locator), `${name} font size (${theme})`).toBeGreaterThanOrEqual(14);
       expect(await contrastOf(locator), `${name} contrast (${theme})`).toBeGreaterThanOrEqual(4.5);
     }
     expect((await page.locator("html").getAttribute("data-theme")) ?? "light").toBe(theme);

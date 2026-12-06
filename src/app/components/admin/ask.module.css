@@ -120,7 +120,7 @@
   border-radius: var(--radius-sm);
   color: var(--muted);
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   cursor: pointer;
 }
 
@@ -193,7 +193,7 @@
 .meta {
   margin: 0;
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   overflow-wrap: anywhere;
   min-width: 0;
 }
@@ -237,7 +237,7 @@
 .sourcesHeading {
   margin: 0;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -271,7 +271,7 @@
   border-radius: 999px;
   color: var(--foreground);
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   text-align: left;
   overflow-wrap: anywhere;
   cursor: pointer;
@@ -286,13 +286,13 @@
   border: 1px dashed var(--border-strong);
   border-radius: 999px;
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
 
 .sourceLabel {
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
 
@@ -400,7 +400,7 @@
 .hint {
   margin: 0;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
 }
 
 /* ---- course dropdown ---- */
@@ -474,7 +474,7 @@
   border: 1px solid var(--accent-primary-light);
   border-radius: 999px;
   color: var(--foreground);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
 }
 
 .chipText {
@@ -573,7 +573,7 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   color: var(--on-accent-primary);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   line-height: 1;
 }
 

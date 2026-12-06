@@ -1,4 +1,7 @@
+import type { AskTurn } from "@/lib/admin/ask";
 import { getPanelState } from "@/lib/auth";
+import { checkChatId } from "@/lib/admin/chats";
+import { createChatService } from "@/lib/server/chatStore";
 import { createAskService, readAskInput, type AskInput, type AskOutcome } from "@/lib/server/askStore";
 
 export const dynamic = "force-dynamic";
@@ -7,6 +10,7 @@ const HEADERS = { "Cache-Control": "no-store" };
 const STREAM_HEADERS = { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store, no-transform" };
 
 const service = createAskService();
+const chats = createChatService();
 
 function reply(body: unknown, status: number): Response {
   return Response.json(body, { status, headers: HEADERS });
@@ -70,9 +74,23 @@ export async function POST(request: Request): Promise<Response> {
   }
   const input = readAskInput(body);
   if (input === "invalid") return reply({ error: "invalid" }, 400);
-  if ((body as Record<string, unknown>).stream === true) return streamedReply(input);
+  const record = body as Record<string, unknown>;
+  let turns: AskTurn[] | null = null;
+  if (record.chatId !== undefined && record.chatId !== null) {
+    const chatId = checkChatId(record.chatId);
+    if (chatId === null) return reply({ error: "invalid" }, 400);
+    if (Array.isArray(record.turns) && record.turns.length > 0) return reply({ error: "invalid" }, 400);
+    try {
+      const saved = await chats.recentTurns(chatId);
+      if (saved === "not-found") return reply({ error: "not-found" }, 404);
+      turns = saved;
+    } catch {
+      return reply({ error: "unavailable" }, 503);
+    }
+  }
+  if (record.stream === true) return streamedReply(turns ? { ...input, turns } : input);
   try {
-    const outcome = await service.ask(body);
+    const outcome = await service.ask(turns ? { ...record, turns, chatId: undefined } : body);
     if (outcome === "invalid") return reply({ error: "invalid" }, 400);
     if (outcome.kind === "answered") return reply({ status: "answered", answer: outcome.answer, sources: outcome.sources }, 200);
     if (outcome.kind === "not-covered") return reply({ status: "not-covered" }, 200);

@@ -101,6 +101,11 @@ function readDbFile(): Record<string, unknown> {
   const text = fs.readFileSync(DB_FILE, "utf8");
   return text === "" ? {} : (JSON.parse(text) as Record<string, unknown>);
 }
+function dbSet(key: string, value: unknown): void {
+  const content = readDbFile();
+  content[key] = value;
+  fs.writeFileSync(DB_FILE, JSON.stringify(content));
+}
 function dbUnset(key: string): void {
   const content = readDbFile();
   delete content[key];
@@ -427,4 +432,193 @@ test("E2E-46: every chat call is refused before anything is read, stored or sent
   const still = await ownerSend(request, "GET", CHATS + "?id=" + A);
   expect(still.status).toBe(200);
   expect((still.json as { chat: { turns: unknown[] } }).chat.turns).toHaveLength(1);
+});
+
+const NOT_COVERED_TEXT = "Your notes do not cover this question.";
+const QS = "Explain that more simply";
+
+test("E2E-44: a follow-up in a saved chat is answered from that chat's saved turns", async ({ request }) => {
+  freshState();
+  const idE = await seedNote(request, NE);
+  const idT = await seedNote(request, NT);
+  const TE = { question: QE, courses: [] as string[], status: "answered", answer: BUILT_E, sources: [SRC_E(idE)] };
+  const TT = { question: QT, courses: [] as string[], status: "answered", answer: BUILT_T, sources: [SRC_T(idT)] };
+  const A = await saveChat(request, TE);
+  await saveChat(request, TT);
+  const N = await saveChat(request, { question: "What is a buffer?", courses: [], status: "not-covered" });
+  forget();
+
+  // (a)
+  const a = await ask(request, { question: QS, chatId: A });
+  expect(a.status).toBe(200);
+  expect(a.json).toEqual({ status: "answered", answer: BUILT_E, sources: [SRC_E(idE)] });
+  const embedA = embedLines();
+  expect(embedA).toHaveLength(1);
+  expect(embedA[0].input).toEqual([PREFIXED("What is entropy?\nExplain that more simply")]);
+  const logA = answerLines();
+  expect(logA.length).toBeGreaterThan(0);
+  const lastA = logA[logA.length - 1];
+  expect(lastA.body.messages).toHaveLength(3);
+  expect(lastA.body.messages[0]).toEqual({ role: "user", content: QE });
+  expect(lastA.body.messages[1]).toEqual({ role: "assistant", content: BUILT_E });
+  expect(JSON.stringify(lastA).toLowerCase()).not.toContain("titration");
+
+  // (b)
+  const b = await ask(request, { question: QS, chatId: A, stream: true });
+  expect(b.status).toBe(200);
+  const bLines = linesOfReply(b.text);
+  expect(bLines[bLines.length - 1]).toEqual({ type: "done", status: "answered", answer: BUILT_E, sources: [SRC_E(idE)] });
+
+  // (c)
+  const before = answerLines().length;
+  const c = await ask(request, { question: QE, chatId: N });
+  expect(c.status).toBe(200);
+  const linesC = answerLines();
+  expect(linesC.length).toBeGreaterThan(before);
+  const lastC = linesC[linesC.length - 1];
+  expect(lastC.body.messages[1]).toEqual({ role: "assistant", content: NOT_COVERED_TEXT });
+  expect(lastC.body.messages[0].content).toBe("What is a buffer?");
+
+  // (d)
+  forget();
+  for (const extra of [{}, { stream: true }]) {
+    const d = await ask(request, { question: QS, chatId: UUID_X, ...extra });
+    expect(d.status).toBe(404);
+    expect((d.headers["content-type"] ?? "").startsWith("application/json")).toBe(true);
+    expect(d.json).toEqual({ error: "not-found" });
+  }
+  expect(embedLines()).toEqual([]);
+  expect(answerLines()).toEqual([]);
+
+  // (e)
+  for (const body of [
+    { question: QS, chatId: "x" },
+    { question: QS, chatId: A, turns: [{ question: "Q", answer: "A" }] },
+  ]) {
+    const e = await ask(request, body);
+    expect(e.status).toBe(400);
+    expect(e.json).toEqual({ error: "invalid" });
+  }
+
+  // (f)
+  const logsBeforeF = answerLines().length;
+  dbSet("chatsUnreachable", true);
+  const f = await ask(request, { question: QS, chatId: A });
+  dbUnset("chatsUnreachable");
+  expect(f.status).toBe(503);
+  expect(f.json).toEqual({ error: "unavailable" });
+  expect(answerLines().length).toBe(logsBeforeF);
+
+  // (g)
+  const g = await ask(request, { question: QE, chatId: null });
+  expect(g.status).toBe(200);
+  expect((g.json as { status: string }).status).toBe("answered");
+
+  expect(await questionsToday(request)).toBe(4);
+  const chatA = await ownerSend(request, "GET", CHATS + "?id=" + A);
+  expect((chatA.json as { chat: { turns: unknown[] } }).chat.turns).toHaveLength(1);
+});
+
+test("E2E-45: a follow-up sends only the newest 10 saved turns, oldest first", async ({ request }) => {
+  freshState();
+  await seedNote(request, NE);
+  let A: string | undefined;
+  for (let i = 1; i <= 12; i++) {
+    const turn = { question: "Saved question " + i, courses: [] as string[], status: "answered", answer: "Saved answer " + i, sources: [] as unknown[] };
+    const id = await saveChat(request, turn, A);
+    if (A === undefined) A = id;
+  }
+  forget();
+  const reply = await ask(request, { question: QE, chatId: A });
+  expect(reply.status).toBe(200);
+  expect((reply.json as { status: string }).status).toBe("answered");
+  const lines = answerLines();
+  const messages = lines[lines.length - 1].body.messages;
+  expect(messages).toHaveLength(21);
+  expect(messages[0]).toEqual({ role: "user", content: "Saved question 3" });
+  expect(messages[1]).toEqual({ role: "assistant", content: "Saved answer 3" });
+  expect(messages[18]).toEqual({ role: "user", content: "Saved question 12" });
+  expect(messages[19]).toEqual({ role: "assistant", content: "Saved answer 12" });
+  const embeds = embedLines();
+  expect(embeds).toHaveLength(1);
+  expect(embeds[0].input).toEqual([PREFIXED("Saved question 10\nSaved question 11\nSaved question 12\nWhat is entropy?")]);
+  const chat = await ownerSend(request, "GET", CHATS + "?id=" + A);
+  expect((chat.json as { chat: { turns: unknown[] } }).chat.turns).toHaveLength(12);
+});
+
+test("E2E-47: the chat files keep the rules of the owner-only, storage-only design", async () => {
+  const root = process.cwd();
+  const read = (rel: string): string => fs.readFileSync(path.join(root, rel), "utf8");
+  const none = (text: string, words: string[], label: string): void => {
+    for (const w of words) expect(text.includes(w), label + " must not contain " + w).toBe(false);
+  };
+  const has = (text: string, words: string[], label: string): void => {
+    for (const w of words) expect(text.includes(w), label + " must contain " + w).toBe(true);
+  };
+  const slice = (text: string, verb: string): string => {
+    const start = text.indexOf("export async function " + verb);
+    expect(start, "handler " + verb).toBeGreaterThanOrEqual(0);
+    const rest = text.slice(start + 1);
+    const next = rest.indexOf("export ");
+    return next === -1 ? text.slice(start) : text.slice(start, start + 1 + next);
+  };
+  const guardFirst = (part: string, label: string): void => {
+    const g = [part.indexOf("refusal("), part.indexOf("getPanelState(")].filter((i) => i >= 0);
+    expect(g.length, label + " has a guard").toBeGreaterThan(0);
+    const first = Math.min(...g);
+    for (const w of ["request.json(", "readBody(", "idOf(", "searchParams"]) {
+      const i = part.indexOf(w);
+      if (i >= 0) expect(first, label + " guard before " + w).toBeLessThan(i);
+    }
+  };
+  const gitFiles = (pattern: string): string[] =>
+    execFileSync("git", ["grep", "--untracked", "-l", pattern, "--", "src"], { cwd: root, encoding: "utf8" })
+      .split("\n")
+      .filter((l) => l !== "")
+      .sort();
+
+  const route = read("src/app/api/admin/study-notes/chats/route.ts");
+  has(route, ['export const dynamic = "force-dynamic"', "getPanelState", "no-store", "export async function GET", "export async function POST", "export async function DELETE"], "chats route");
+  none(route, ["PUT", "PATCH", "fetch(", "console.", "process.env", "recordUse", "embedQuestion"], "chats route");
+  for (const verb of ["GET", "POST", "DELETE"]) guardFirst(slice(route, verb), "chats " + verb);
+
+  const store = read("src/lib/server/chatStore.ts");
+  none(store, ["fetch(", "console.", "process.env", "recordUse", "embedQuestion", "answerFromParts", 'from "postgres"', "usage_counts", "localStorage"], "chatStore");
+
+  const migrationName = "20261206030000_ask_chats.sql";
+  const migration = read("supabase/migrations/" + migrationName);
+  for (const [text, label] of [[read("src/lib/server/chatSql.ts"), "chatSql"], [migration, "migration"]] as const) {
+    has(
+      text,
+      [
+        "create table if not exists ask_chats",
+        "create table if not exists ask_chat_turns",
+        "references ask_chats (id) on delete cascade",
+        "alter table ask_chats enable row level security",
+        "alter table ask_chat_turns enable row level security",
+      ],
+      label,
+    );
+  }
+  for (const m of migration.matchAll(/\bcreate\s+(?:table|index|unique index|extension)\s+(?!if not exists)/gi)) {
+    throw new Error("migration has a create without if not exists: " + m[0]);
+  }
+  expect(fs.existsSync(path.join(root, "supabase/migrations", migrationName))).toBe(true);
+  for (const name of fs.readdirSync(path.join(root, "supabase/migrations"))) expect(name).toMatch(/^\d{14}_[a-z0-9_]+\.sql$/);
+
+  has(read("src/lib/server/database.ts"), ["export const runChats", "chatsUnreachable"], "database.ts");
+  expect(gitFiles("ask_chats")).toEqual(["src/lib/server/chatSql.ts", "src/lib/server/chatStore.ts"]);
+  expect(gitFiles("chatStore")).toEqual(["src/app/api/admin/study-notes/ask/route.ts", "src/app/api/admin/study-notes/chats/route.ts"]);
+
+  const askRoute = read("src/app/api/admin/study-notes/ask/route.ts");
+  has(askRoute, ["chatId", "recentTurns(", "not-found"], "ask route");
+  none(askRoute, ["GET", "PUT", "PATCH", "DELETE", "maxDuration", "preferredRegion", "fetch(", "console.", "blog", "postSearch"], "ask route");
+  const post = slice(askRoute, "POST");
+  const refusalAt = post.indexOf("refusal(");
+  expect(refusalAt, "ask POST has refusal(").toBeGreaterThanOrEqual(0);
+  const jsonAt = post.indexOf("request.json(");
+  if (jsonAt >= 0) expect(refusalAt).toBeLessThan(jsonAt);
+
+  const adminChats = read("src/lib/admin/chats.ts");
+  none(adminChats, ["fetch(", "console.", "process.env", "server-only", "lib/server"], "admin chats");
 });

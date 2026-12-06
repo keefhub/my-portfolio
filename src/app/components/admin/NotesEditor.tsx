@@ -4,21 +4,22 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ASK_MESSAGES } from "@/lib/admin/ask";
 import { HISTORY_MESSAGES } from "@/lib/admin/history";
 import { restoreNoteVersion } from "@/lib/admin/historyClient";
-import { deleteQuestion, LIST_MESSAGES, type FieldErrors } from "@/lib/admin/list";
-import { checkNote, emptyNote, groupNotes, NOTE_MESSAGES, type NoteContent, type NoteSummary } from "@/lib/admin/notes";
+import { LIST_MESSAGES, type FieldErrors } from "@/lib/admin/list";
+import { checkNote, emptyNote, NOTE_MESSAGES, type NoteContent, type NoteSummary } from "@/lib/admin/notes";
 import { createHttpNotesStore, createHttpSearchStore, NoteGoneError } from "@/lib/admin/notesClient";
 import {
   rebuildDoneMessage,
   rebuildFailedMessage,
   savedFailureMessage,
   SEARCH_MESSAGES,
-  summaryText,
   type SearchCause,
+  type SetUpOutcome,
 } from "@/lib/admin/noteSearch";
 import { sameContent, saveStateOf, type SaveState } from "@/lib/admin/saveState";
-import { buttonStyle, FieldError, fieldProps, inputStyle, labelStyle, Notice, statusStyle, type NoticeKind } from "./formParts";
-import HistoryPanel from "./HistoryPanel";
+import { Notice, statusStyle, type NoticeKind } from "./formParts";
 import { useLeaveGuard } from "./LeaveGuard";
+import NoteForm from "./NoteForm";
+import NoteList, { type SearchMap, type SearchState } from "./NoteList";
 import styles from "./notes.module.css";
 import { EditorHeading } from "./SaveIndicator";
 
@@ -28,31 +29,12 @@ const searchStore = createHttpSearchStore();
 type Phase = "loading" | "failed" | "ready";
 type View = { mode: "list" } | { mode: "form"; id: string | null; opened: NoteContent };
 type NoticeState = { kind: NoticeKind; text: string };
-type SearchState = "searchable" | "not" | "pending";
-type SearchMap = Record<string, SearchState>;
-
-const SEARCH_WORDS: Record<SearchState, string> = {
-  searchable: SEARCH_MESSAGES.searchable,
-  not: SEARCH_MESSAGES.notYet,
-  pending: SEARCH_MESSAGES.settingUp,
-};
-
-const LINE_BREAKS = /\r\n|\r|\n/g;
 
 function grow(element: HTMLTextAreaElement | null): void {
   if (element === null) return;
   element.style.height = "auto";
   element.style.height = `${element.scrollHeight + element.offsetHeight - element.clientHeight}px`;
 }
-
-const titleButtonStyle: React.CSSProperties = { ...buttonStyle, padding: "10px 12px", textAlign: "left" };
-const deleteButtonStyle: React.CSSProperties = { ...buttonStyle, color: "var(--foreground-soft)" };
-const textareaBase: React.CSSProperties = {
-  ...inputStyle,
-  display: "block",
-  overflow: "hidden",
-  resize: "none",
-};
 
 export default function NotesEditor(props: { openNoteId?: string | null } = {}): React.JSX.Element {
   const { openNoteId = null } = props;
@@ -194,10 +176,16 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
     }
   };
 
-  const startSetUp = async (id: string, saveNumber: number): Promise<void> => {
+  // Takes the next set-up token of a note and answers whether it is still the latest and the editor still mounted.
+  // A later claim makes every earlier answer false, so a stale set-up reply is ignored.
+  const claimSetUp = (id: string): (() => boolean) => {
     const call = (setUpCallsRef.current[id] ?? 0) + 1;
     setUpCallsRef.current[id] = call;
-    const current = (): boolean => mountedRef.current && setUpCallsRef.current[id] === call;
+    return () => mountedRef.current && setUpCallsRef.current[id] === call;
+  };
+
+  const startSetUp = async (id: string, saveNumber: number): Promise<void> => {
+    const current = claimSetUp(id);
     const mark = (value: SearchState): void => setSearchStates((previous) => ({ ...previous, [id]: value }));
     const fail = (cause: SearchCause): void => {
       mark("not");
@@ -208,7 +196,7 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
           : previous,
       );
     };
-    let outcome;
+    let outcome: SetUpOutcome;
     try {
       outcome = await searchStore.setUp(id);
     } catch {
@@ -325,12 +313,11 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
       saveCountRef.current += 1;
       const saveNumber = saveCountRef.current;
       savedNoticeRef.current = saveNumber;
-      const call = (setUpCallsRef.current[id] ?? 0) + 1;
-      setUpCallsRef.current[id] = call;
+      const current = claimSetUp(id);
       setSearchStates((previous) => ({ ...previous, [id]: "pending" }));
       void searchStore.states().then(
         (latest) => {
-          if (!mountedRef.current || setUpCallsRef.current[id] !== call) return;
+          if (!current()) return;
           if (latest.some((item) => item.id === id && item.searchable)) {
             setSearchStates((previous) => ({ ...previous, [id]: "searchable" }));
           } else {
@@ -338,11 +325,11 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
           }
         },
         () => {
-          if (!mountedRef.current || setUpCallsRef.current[id] !== call) return;
+          if (!current()) return;
           void startSetUp(id, saveNumber);
         },
       );
-      let note;
+      let note: Awaited<ReturnType<typeof store.get>>;
       try {
         note = await store.get(id);
       } catch {
@@ -386,178 +373,41 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
   } else if (phase === "failed") {
     body = <Notice kind="alert" text={NOTE_MESSAGES.loadFailed} />;
   } else if (view.mode === "list") {
-    const groups = groupNotes(notes);
-    const searchableCount = notes.filter((note) => searchStates[note.id] === "searchable").length;
     body = (
-      <>
-        <h3 className={styles.heading}>Notes</h3>
-        <div className={styles.toolbar}>
-          <button type="button" style={buttonStyle} disabled={busy} onClick={addNote}>
-            Add note
-          </button>
-          {notes.length > 0 ? (
-            <button type="button" className={styles.rebuildButton} style={buttonStyle} disabled={busy} onClick={() => void rebuild()}>
-              {SEARCH_MESSAGES.rebuildButton}
-            </button>
-          ) : null}
-        </div>
-        {noticeLine}
-        {notes.length > 0 ? (
-          <p role="status" className={styles.summary}>
-            {summaryText(searchableCount, notes.length)}
-          </p>
-        ) : null}
-        {groups.length === 0 ? (
-          <p role="status" style={statusStyle}>
-            {NOTE_MESSAGES.empty}
-          </p>
-        ) : (
-          <div className={styles.groups}>
-            {groups.map((group, index) => {
-              const headingId = `${groupPrefix}-course-${index}`;
-              return (
-                <section key={group.key} aria-labelledby={headingId} className={styles.group}>
-                  <h4 id={headingId} className={styles.groupHeading}>
-                    {group.label}
-                  </h4>
-                  <ul aria-label={`Notes in ${group.label}`} className={styles.list}>
-                    {group.notes.map((note) => (
-                      <li key={note.id} className={styles.row}>
-                        <button
-                          type="button"
-                          className={styles.titleButton}
-                          style={titleButtonStyle}
-                          disabled={busy}
-                          onClick={() => void openNote(note.id)}
-                        >
-                          {note.title}
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.deleteButton}
-                          style={deleteButtonStyle}
-                          disabled={busy}
-                          onClick={() => askDelete(note.id)}
-                        >
-                          Delete
-                        </button>
-                        <span className={styles.status}>{SEARCH_WORDS[searchStates[note.id] ?? "not"]}</span>
-                        {confirmId === note.id ? (
-                          <div role="group" aria-label="Confirm delete" className={styles.confirm}>
-                            <p className={styles.confirmText}>{deleteQuestion(note.title)}</p>
-                            <div className={styles.confirmButtons}>
-                              <button type="button" style={buttonStyle} disabled={busy} onClick={() => void confirmDelete(note.id)}>
-                                {LIST_MESSAGES.confirmDelete}
-                              </button>
-                              <button type="button" style={buttonStyle} disabled={busy} onClick={cancelDelete}>
-                                {LIST_MESSAGES.cancel}
-                              </button>
-                            </div>
-                          </div>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              );
-            })}
-          </div>
-        )}
-      </>
+      <NoteList
+        notes={notes}
+        searchStates={searchStates}
+        busy={busy}
+        confirmId={confirmId}
+        noticeLine={noticeLine}
+        groupPrefix={groupPrefix}
+        onAdd={addNote}
+        onRebuild={() => void rebuild()}
+        onOpen={(id) => void openNote(id)}
+        onAskDelete={askDelete}
+        onConfirmDelete={(id) => void confirmDelete(id)}
+        onCancelDelete={cancelDelete}
+      />
     );
   } else {
     body = (
-      <>
-        <h3 className={styles.heading}>{view.id === null ? "Add note" : "Edit note"}</h3>
-        {noticeLine}
-        {view.id !== null ? (
-          <>
-            <div>
-              <button
-                type="button"
-                aria-expanded={historyOpen}
-                aria-controls="entry-history-panel"
-                style={buttonStyle}
-                disabled={busy}
-                onClick={() => setHistoryOpen((open) => !open)}
-              >
-                {HISTORY_MESSAGES.toggle}
-              </button>
-            </div>
-            {historyOpen ? (
-              <div id="entry-history-panel" style={{ minWidth: 0 }}>
-                <HistoryPanel
-                  section="study-notes"
-                  entryId={view.id}
-                  refreshKey={historyTick}
-                  unsaved={dirty}
-                  busy={busy}
-                  onRestore={restoreVersion}
-                />
-              </div>
-            ) : null}
-          </>
-        ) : null}
-        <form noValidate className={styles.form} onSubmit={(event) => void save(event)}>
-          <div className={styles.field}>
-            <label htmlFor="note-title" className={styles.label} style={labelStyle}>
-              Title
-            </label>
-            <textarea
-              id="note-title"
-              ref={titleRef}
-              rows={1}
-              value={fields.title}
-              disabled={busy}
-              style={{ ...textareaBase, minHeight: 44 }}
-              onChange={(event) => change("title", event.target.value.replace(LINE_BREAKS, " "))}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") event.preventDefault();
-              }}
-              {...fieldProps("note-title-error", errors.title)}
-            />
-            <FieldError id="note-title-error" text={errors.title} />
-          </div>
-          <div className={styles.field}>
-            <label htmlFor="note-course" className={styles.label} style={labelStyle}>
-              Course
-            </label>
-            <input
-              id="note-course"
-              type="text"
-              value={fields.course}
-              disabled={busy}
-              style={inputStyle}
-              onChange={(event) => change("course", event.target.value)}
-              {...fieldProps("note-course-error", errors.course)}
-            />
-            <FieldError id="note-course-error" text={errors.course} />
-          </div>
-          <div className={styles.field}>
-            <label htmlFor="note-text" className={styles.label} style={labelStyle}>
-              Text
-            </label>
-            <textarea
-              id="note-text"
-              ref={textRef}
-              value={fields.text}
-              disabled={busy}
-              style={{ ...textareaBase, minHeight: "12lh" }}
-              onChange={(event) => change("text", event.target.value)}
-              {...fieldProps("note-text-error", errors.text)}
-            />
-            <FieldError id="note-text-error" text={errors.text} />
-          </div>
-          <div className={styles.formButtons}>
-            <button type="submit" style={buttonStyle} disabled={busy}>
-              Save
-            </button>
-            <button type="button" style={buttonStyle} disabled={busy} onClick={cancelForm}>
-              Cancel
-            </button>
-          </div>
-        </form>
-      </>
+      <NoteForm
+        id={view.id}
+        fields={fields}
+        errors={errors}
+        busy={busy}
+        dirty={dirty}
+        noticeLine={noticeLine}
+        historyOpen={historyOpen}
+        historyTick={historyTick}
+        titleRef={titleRef}
+        textRef={textRef}
+        onChange={change}
+        onSubmit={(event) => void save(event)}
+        onCancel={cancelForm}
+        onToggleHistory={() => setHistoryOpen((open) => !open)}
+        onRestore={restoreVersion}
+      />
     );
   }
 

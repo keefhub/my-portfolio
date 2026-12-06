@@ -169,7 +169,7 @@ function lastContent(): string {
   const lines = answerLines();
   expect(lines.length, "the answer service got a request").toBeGreaterThan(0);
   const messages = lines[lines.length - 1].body.messages as { role: string; content: string }[];
-  return messages[0].content;
+  return messages[messages.length - 1].content;
 }
 
 test("E2E-01: a two-course question is answered from those courses' notes alone, and no label reaches either service", async ({ request }) => {
@@ -421,9 +421,10 @@ const notesSection = (page: Page): Locator => page.locator('section[aria-label="
 const areasGroup = (page: Page): Locator => page.getByRole("group", { name: "Knowledge base areas", exact: true });
 const questionBox = (page: Page): Locator => askScreen(page).getByRole("textbox", { name: "Your question", exact: true });
 const askButton = (page: Page): Locator => button(askScreen(page), "Ask");
-const answerRegion = (page: Page): Locator => askScreen(page).getByRole("region", { name: "Answer", exact: true });
-const sourcesHeading = (page: Page): Locator => askScreen(page).getByRole("heading", { level: 4, name: "Sources", exact: true });
-const sourcesList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Sources", exact: true });
+// The newest turn's answer, Sources heading and Sources list (the chat can hold several turns).
+const answerRegion = (page: Page): Locator => askScreen(page).getByRole("region", { name: "Answer", exact: true }).last();
+const sourcesHeading = (page: Page): Locator => askScreen(page).getByRole("heading", { level: 4, name: "Sources", exact: true }).last();
+const sourcesList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Sources", exact: true }).last();
 const screenAlert = (page: Page): Locator => askScreen(page).getByRole("alert");
 const courseGroup = (page: Page): Locator => askScreen(page).getByRole("group", { name: "Courses", exact: true });
 const courseBox = (page: Page, name: string): Locator => courseGroup(page).getByRole("checkbox", { name, exact: true });
@@ -524,16 +525,18 @@ test("E2E-09: two picked courses are asked about in the order picked, from those
   await expect(button(sourcesList(page), "Entropy in reactions")).toBeVisible();
   for (const text of ["Entropy named", "Entropy in engines", "Post: "]) await expect(askScreen(page)).not.toContainText(text);
   expect(asks()).toHaveLength(1);
-  expect(asks()[0].body).toBe('{"question":"What is entropy?","courses":["Physics 101","Chemistry 201"]}');
+  expect(asks()[0].body).toBe('{"question":"What is entropy?","courses":["Physics 101","Chemistry 201"],"stream":true}');
 
   await courseBox(page, "Physics 101").uncheck();
   await courseBox(page, "Chemistry 201").uncheck();
   await check(page, "Chemistry 201");
   await check(page, "Physics 101");
+  await button(askScreen(page), "New chat").click();
+  await questionBox(page).fill(Q_ENT);
   await askButton(page).click();
   await expect(answerRegion(page)).toContainText("Asked about: Chemistry 201, Physics 101");
   await expect.poll(() => asks().length).toBe(2);
-  expect(asks()[1].body).toMatch(/"courses":\["Chemistry 201","Physics 101"\]\}$/);
+  expect(asks()[1].body).toMatch(/"courses":\["Chemistry 201","Physics 101"\],"stream":true\}$/);
   await context.close();
 });
 
@@ -619,6 +622,7 @@ test("E2E-11: courses are picked, unpicked, removed and cleared, and a cleared p
   await expect(button(sourcesList(page), "Entropy basics")).toBeVisible();
 
   await button(askScreen(page), "Clear").click();
+  await button(askScreen(page), "New chat").click();
   await questionBox(page).fill(QENG);
   await askButton(page).click();
   await expect(answerRegion(page)).toContainText("Asked about: All courses");
@@ -798,6 +802,8 @@ test("E2E-16: changing the pick after an answer changes nothing shown, and the p
   await expect(answerRegion(page)).toContainText("Entropy measures how spread out energy is");
   await expect(sourcesList(page).getByRole("listitem")).toHaveCount(1);
 
+  await button(askScreen(page), "New chat").click();
+  await questionBox(page).fill(Q_ENT);
   await askButton(page).click();
   await expect(answerRegion(page)).toContainText("Asked about: Physics 101, Chemistry 201");
   await expect(sourcesList(page).getByRole("listitem")).toHaveCount(2);

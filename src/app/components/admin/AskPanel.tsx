@@ -41,24 +41,64 @@ type Courses =
   | { kind: "ready"; groups: CourseGroup[] }
   | { kind: "failed" };
 
+type Outcome =
+  | { kind: "answered"; answer: string; sources: AskSource[] }
+  | { kind: "not-covered" };
+
+// A finished turn of the chat; it lives in this component's state only.
+type Turn = { id: number; question: string; courses: string[]; outcome: Outcome };
+
+// The turn whose answer is being written: the text received so far.
+type Writing = { question: string; courses: string[]; text: string };
+
 type Shown =
   | { kind: "none" }
   | { kind: "waiting" }
-  | {
-      kind: "answered";
-      question: string;
-      courses: string[];
-      answer: string;
-      sources: AskSource[];
-    }
-  | { kind: "not-covered" }
   | { kind: "course-empty"; courses: string[] }
-  | { kind: "failed" };
+  | { kind: "unavailable" }
+  | { kind: "unfinished" };
 
 const mutedTextStyle: React.CSSProperties = {
   ...plainTextStyle,
   color: "var(--muted)",
 };
+
+const softTextStyle: React.CSSProperties = {
+  ...plainTextStyle,
+  color: "var(--foreground-soft)",
+  minWidth: 0,
+  overflowWrap: "anywhere",
+};
+
+const replyTextStyle: React.CSSProperties = {
+  ...plainTextStyle,
+  whiteSpace: "pre-wrap",
+  minWidth: 0,
+  overflowWrap: "anywhere",
+};
+
+const boxStyle: React.CSSProperties = {
+  ...plainTextStyle,
+  display: "flex",
+  flexDirection: "column",
+  gap: 12,
+  border: "1px solid var(--border)",
+  borderRadius: "var(--radius-md)",
+  padding: 16,
+  background: "var(--surface)",
+  minWidth: 0,
+};
+
+const columnStyle: React.CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  gap: 16,
+  minWidth: 0,
+};
+
+function asTurnAnswer(outcome: Outcome): string {
+  return outcome.kind === "answered" ? outcome.answer : ASK_MESSAGES.notCovered;
+}
 
 export default function AskPanel(props: {
   onOpenNote: (id: string) => void;
@@ -68,9 +108,13 @@ export default function AskPanel(props: {
   const [text, setText] = useState("");
   const [fieldError, setFieldError] = useState<string | undefined>(undefined);
   const [shown, setShown] = useState<Shown>({ kind: "none" });
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [writing, setWriting] = useState<Writing | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const mountedRef = useRef(false);
+  const nextIdRef = useRef(0);
+  const newestRef = useRef<HTMLLIElement | null>(null);
   const [courses, setCourses] = useState<Courses>({ kind: "loading" });
   const [picked, setPicked] = useState<string[]>([]);
   const [filter, setFilter] = useState("");
@@ -97,6 +141,18 @@ export default function AskPanel(props: {
     };
   }, []);
 
+  const writingShown = writing !== null;
+  useEffect(() => {
+    newestRef.current?.scrollIntoView({ block: "nearest" });
+  }, [turns.length, writingShown]);
+
+  const newChat = (): void => {
+    if (busyRef.current) return;
+    setTurns([]);
+    setWriting(null);
+    setShown({ kind: "none" });
+  };
+
   const submit = async (
     event: React.FormEvent<HTMLFormElement>,
   ): Promise<void> => {
@@ -117,28 +173,53 @@ export default function AskPanel(props: {
         : [];
     setFieldError(undefined);
     setShown({ kind: "waiting" });
+    setWriting({ question, courses: labels, text: "" });
     busyRef.current = true;
     setBusy(true);
+    let textArrived = false;
     try {
-      const result = await store.ask(question, labels);
+      const result = await store.ask(question, {
+        courses: labels,
+        turns: turns.map((turn) => ({
+          question: turn.question,
+          answer: asTurnAnswer(turn.outcome),
+        })),
+        onText: (piece) => {
+          if (!mountedRef.current) return;
+          if (!textArrived) {
+            textArrived = true;
+            setShown({ kind: "none" });
+          }
+          setWriting((current) =>
+            current === null ? current : { ...current, text: current.text + piece },
+          );
+        },
+      });
       if (result.kind === "answered" || result.kind === "not-covered")
         props.onAnswered();
       if (!mountedRef.current) return;
-      if (result.kind === "answered") {
-        setShown({
-          kind: "answered",
-          question,
-          courses: labels,
-          answer: result.answer,
-          sources: result.sources,
-        });
-      } else if (result.kind === "course-empty") {
+      setWriting(null);
+      if (result.kind === "course-empty") {
         setShown({ kind: "course-empty", courses: labels });
-      } else {
-        setShown({ kind: "not-covered" });
+        return;
       }
+      const outcome: Outcome =
+        result.kind === "answered"
+          ? { kind: "answered", answer: result.answer, sources: result.sources }
+          : { kind: "not-covered" };
+      const id = nextIdRef.current;
+      nextIdRef.current += 1;
+      setTurns((current) => [
+        ...current,
+        { id, question, courses: labels, outcome },
+      ]);
+      setShown({ kind: "none" });
+      setText("");
     } catch {
-      if (mountedRef.current) setShown({ kind: "failed" });
+      if (mountedRef.current) {
+        setWriting(null);
+        setShown({ kind: textArrived ? "unfinished" : "unavailable" });
+      }
     } finally {
       busyRef.current = false;
       if (mountedRef.current) setBusy(false);
@@ -156,6 +237,133 @@ export default function AskPanel(props: {
     >
       <EditorHeading heading="Knowledge base" state={null} />
       <h3 style={plainTextStyle}>Ask your notes</h3>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+        <button
+          type="button"
+          style={buttonStyle}
+          disabled={busy}
+          onClick={newChat}
+        >
+          New chat
+        </button>
+      </div>
+      {turns.length > 0 || writing !== null ? (
+        <ol
+          aria-label="Chat"
+          style={{ ...columnStyle, listStyle: "none", padding: 0, margin: 0 }}
+        >
+          {turns.map((turn, index) => (
+            <li
+              key={turn.id}
+              ref={
+                writing === null && index === turns.length - 1
+                  ? newestRef
+                  : undefined
+              }
+              style={columnStyle}
+            >
+              {turn.outcome.kind === "answered" ? (
+                <>
+                  <div role="region" aria-label="Answer" style={boxStyle}>
+                    <p style={softTextStyle}>{turn.question}</p>
+                    <p style={softTextStyle}>{askedAboutLine(turn.courses)}</p>
+                    <p style={replyTextStyle}>{turn.outcome.answer}</p>
+                  </div>
+                  <h4 style={plainTextStyle}>Sources</h4>
+                  <ul
+                    aria-label="Sources"
+                    style={{
+                      listStyle: "none",
+                      padding: 0,
+                      margin: 0,
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 8,
+                      minWidth: 0,
+                    }}
+                  >
+                    {turn.outcome.sources.map((source) => {
+                      const post = isPostSource(source);
+                      return (
+                        <li
+                          key={(post ? "post:" : "note:") + source.id}
+                          style={{
+                            display: "flex",
+                            flexWrap: "wrap",
+                            gap: 8,
+                            alignItems: "center",
+                            minWidth: 0,
+                          }}
+                        >
+                          <button
+                            type="button"
+                            style={{
+                              ...buttonStyle,
+                              textAlign: "left",
+                              minWidth: 0,
+                              overflowWrap: "anywhere",
+                            }}
+                            onClick={() =>
+                              post
+                                ? props.onOpenPost(source.id)
+                                : props.onOpenNote(source.id)
+                            }
+                          >
+                            {source.title}
+                          </button>
+                          <span style={plainTextStyle}>
+                            {post ? "Post: " + source.status : source.course}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              ) : (
+                <>
+                  <p style={softTextStyle}>{turn.question}</p>
+                  <p style={softTextStyle}>{askedAboutLine(turn.courses)}</p>
+                  <p role="status" style={mutedTextStyle}>
+                    {ASK_MESSAGES.notCovered}
+                  </p>
+                </>
+              )}
+            </li>
+          ))}
+          {writing !== null ? (
+            <li ref={newestRef} style={columnStyle}>
+              <p style={softTextStyle}>{writing.question}</p>
+              <p style={softTextStyle}>{askedAboutLine(writing.courses)}</p>
+              {writing.text !== "" ? (
+                <div
+                  role="region"
+                  aria-label="Reply being written"
+                  aria-busy="true"
+                  style={boxStyle}
+                >
+                  <p style={replyTextStyle}>{writing.text}</p>
+                </div>
+              ) : null}
+            </li>
+          ) : null}
+        </ol>
+      ) : null}
+      {shown.kind === "waiting" ? (
+        <p role="status" style={mutedTextStyle}>
+          {ASK_MESSAGES.waiting}
+        </p>
+      ) : null}
+      {shown.kind === "course-empty" ? (
+        <p role="status" style={mutedTextStyle}>
+          {courseEmptyMessage(shown.courses)}
+        </p>
+      ) : null}
+      {shown.kind === "unavailable" ? (
+        <Notice kind="alert" text={ASK_MESSAGES.unavailable} />
+      ) : null}
+      {shown.kind === "unfinished" ? (
+        <Notice kind="alert" text={ASK_MESSAGES.unfinished} />
+      ) : null}
       <form
         noValidate
         onSubmit={(event) => void submit(event)}
@@ -344,101 +552,6 @@ export default function AskPanel(props: {
           </button>
         </div>
       </form>
-      {shown.kind === "waiting" ? (
-        <p role="status" style={mutedTextStyle}>
-          {ASK_MESSAGES.waiting}
-        </p>
-      ) : null}
-      {shown.kind === "not-covered" ? (
-        <p role="status" style={mutedTextStyle}>
-          {ASK_MESSAGES.notCovered}
-        </p>
-      ) : null}
-      {shown.kind === "course-empty" ? (
-        <p role="status" style={mutedTextStyle}>
-          {courseEmptyMessage(shown.courses)}
-        </p>
-      ) : null}
-      {shown.kind === "failed" ? (
-        <Notice kind="alert" text={ASK_MESSAGES.unavailable} />
-      ) : null}
-      {shown.kind === "answered" ? (
-        <>
-          <div
-            role="region"
-            aria-label="Answer"
-            style={{
-              ...plainTextStyle,
-              display: "flex",
-              flexDirection: "column",
-              gap: 12,
-              border: "1px solid var(--border)",
-              borderRadius: "var(--radius-md)",
-              padding: 16,
-              background: "var(--surface)",
-            }}
-          >
-            <p style={{ ...plainTextStyle, color: "var(--foreground-soft)" }}>
-              {shown.question}
-            </p>
-            <p style={{ ...plainTextStyle, color: "var(--foreground-soft)" }}>
-              {askedAboutLine(shown.courses)}
-            </p>
-            <p style={{ ...plainTextStyle, whiteSpace: "pre-wrap" }}>
-              {shown.answer}
-            </p>
-          </div>
-          <h4 style={plainTextStyle}>Sources</h4>
-          <ul
-            aria-label="Sources"
-            style={{
-              listStyle: "none",
-              padding: 0,
-              margin: 0,
-              display: "flex",
-              flexDirection: "column",
-              gap: 8,
-              minWidth: 0,
-            }}
-          >
-            {shown.sources.map((source) => {
-              const post = isPostSource(source);
-              return (
-                <li
-                  key={(post ? "post:" : "note:") + source.id}
-                  style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    gap: 8,
-                    alignItems: "center",
-                    minWidth: 0,
-                  }}
-                >
-                  <button
-                    type="button"
-                    style={{
-                      ...buttonStyle,
-                      textAlign: "left",
-                      minWidth: 0,
-                      overflowWrap: "anywhere",
-                    }}
-                    onClick={() =>
-                      post
-                        ? props.onOpenPost(source.id)
-                        : props.onOpenNote(source.id)
-                    }
-                  >
-                    {source.title}
-                  </button>
-                  <span style={plainTextStyle}>
-                    {post ? "Post: " + source.status : source.course}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      ) : null}
     </section>
   );
 }

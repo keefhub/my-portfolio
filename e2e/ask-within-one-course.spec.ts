@@ -193,7 +193,7 @@ function lastContent(): string {
   const lines = answerLines();
   expect(lines.length, "the answer service got a request").toBeGreaterThan(0);
   const messages = lines[lines.length - 1].body.messages as { role: string; content: string }[];
-  return messages[0].content;
+  return messages[messages.length - 1].content;
 }
 
 test("E2E-01: a one-course question is answered from that course's notes alone, and nothing else reaches either service", async ({ request }) => {
@@ -571,9 +571,10 @@ const notesSection = (page: Page): Locator => page.locator('section[aria-label="
 const areasGroup = (page: Page): Locator => page.getByRole("group", { name: "Knowledge base areas", exact: true });
 const questionBox = (page: Page): Locator => askScreen(page).getByRole("textbox", { name: "Your question", exact: true });
 const askButton = (page: Page): Locator => button(askScreen(page), "Ask");
-const answerRegion = (page: Page): Locator => askScreen(page).getByRole("region", { name: "Answer", exact: true });
-const sourcesHeading = (page: Page): Locator => askScreen(page).getByRole("heading", { level: 4, name: "Sources", exact: true });
-const sourcesList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Sources", exact: true });
+// The newest turn's answer, Sources heading and Sources list (the chat can hold several turns).
+const answerRegion = (page: Page): Locator => askScreen(page).getByRole("region", { name: "Answer", exact: true }).last();
+const sourcesHeading = (page: Page): Locator => askScreen(page).getByRole("heading", { level: 4, name: "Sources", exact: true }).last();
+const sourcesList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Sources", exact: true }).last();
 const screenAlert = (page: Page): Locator => askScreen(page).getByRole("alert");
 const courseGroup = (page: Page): Locator => askScreen(page).getByRole("group", { name: "Courses", exact: true });
 const courseBox = (page: Page, name: string): Locator => courseGroup(page).getByRole("checkbox", { name, exact: true });
@@ -960,6 +961,8 @@ test("E2E-21: changing the choice after an answer leaves the answer alone, and a
   await expect(sourcesList(page).getByRole("listitem")).toHaveCount(1);
   await expect(button(sourcesList(page), "Entropy basics")).toBeVisible();
 
+  await button(askScreen(page), "New chat").click();
+  await questionBox(page).fill(Q_ENT);
   await askButton(page).click();
   await expect(answerRegion(page)).toContainText("Asked about: Chemistry 201");
   await expect(answerRegion(page)).toContainText("Entropy changes when a reaction releases heat");
@@ -1046,13 +1049,15 @@ test("E2E-24: the request carries the course only when one is chosen, as exact t
   await typeAndAsk(page, Q_ENT);
   await expect(answerRegion(page)).toBeVisible();
   await pickCourse(page, "Physics 101");
+  await button(askScreen(page), "New chat").click();
+  await questionBox(page).fill(Q_ENT);
   await askButton(page).click();
   await expect(answerRegion(page)).toContainText("Asked about: Physics 101");
 
   const seen = asks();
   expect(seen).toHaveLength(2);
-  expect(seen[0].body).toBe('{"question":"What is entropy?"}');
-  expect(seen[1].body).toBe('{"question":"What is entropy?","courses":["Physics 101"]}');
+  expect(seen[0].body).toBe('{"question":"What is entropy?","stream":true}');
+  expect(seen[1].body).toBe('{"question":"What is entropy?","courses":["Physics 101"],"stream":true}');
   await context.close();
 });
 

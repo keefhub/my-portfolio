@@ -59,6 +59,7 @@ const otherCookie = (): Promise<string> => cookieOf(OTHER());
 
 function dbReset(): void {
   if (DB_FILE !== "" && fs.existsSync(DB_FILE)) fs.rmSync(DB_FILE, { force: true });
+  if (DB_FILE !== "") fs.rmSync(DB_FILE + ".usage.json", { force: true });
 }
 
 // Empties and recreates the search and answer stand-in directories.
@@ -342,7 +343,7 @@ function lastContent(): string {
   const lines = answerLines();
   expect(lines.length, "the answer service got a request").toBeGreaterThan(0);
   const messages = lines[lines.length - 1].body.messages as { role: string; content: string }[];
-  return messages[0].content;
+  return messages[messages.length - 1].content;
 }
 
 test("E2E-03: a question is answered from the matching note alone, and only the question and that note's text reach the answer service", async ({ request }) => {
@@ -741,9 +742,11 @@ const notesSection = (page: Page): Locator => page.locator('section[aria-label="
 const areasGroup = (page: Page): Locator => page.getByRole("group", { name: "Knowledge base areas", exact: true });
 const questionBox = (page: Page): Locator => askScreen(page).getByRole("textbox", { name: "Your question", exact: true });
 const askButton = (page: Page): Locator => button(askScreen(page), "Ask");
-const answerRegion = (page: Page): Locator => askScreen(page).getByRole("region", { name: "Answer", exact: true });
-const sourcesHeading = (page: Page): Locator => askScreen(page).getByRole("heading", { level: 4, name: "Sources", exact: true });
-const sourcesList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Sources", exact: true });
+// The newest turn's answer, Sources heading and Sources list (the chat can hold several turns).
+const answerRegion = (page: Page): Locator => askScreen(page).getByRole("region", { name: "Answer", exact: true }).last();
+const sourcesHeading = (page: Page): Locator => askScreen(page).getByRole("heading", { level: 4, name: "Sources", exact: true }).last();
+const sourcesList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Sources", exact: true }).last();
+const chatItems = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Chat", exact: true }).locator(":scope > li");
 const screenAlert = (page: Page): Locator => askScreen(page).getByRole("alert");
 const noteField = (page: Page, name: "Title" | "Course" | "Text"): Locator => page.getByRole("textbox", { name, exact: true });
 
@@ -819,7 +822,8 @@ test("E2E-01: a question typed in the Ask area is answered from the matching not
   await typeAndAsk(page, Q1);
   await expect(answerRegion(page)).toBeVisible({ timeout: 3000 });
   await expect(answerRegion(page)).toContainText("time slice of 10 ms");
-  await expect(questionBox(page)).toHaveValue(Q1);
+  await expect(questionBox(page)).toHaveValue("");
+  await questionBox(page).fill(Q1);
   await expect(askButton(page)).toBeEnabled();
   await context.close();
 });
@@ -988,7 +992,7 @@ test("E2E-18: while an answer is written the screen says so, the controls are lo
   await context.close();
 });
 
-test("E2E-19: a new question clears the earlier answer and shows only its own", async ({ browser, request }) => {
+test("E2E-19: a new question is added below the earlier answer, which stays on screen with its own sources", async ({ browser, request }) => {
   freshState();
   await seedNote(request, NOTE_RR);
   await seedNote(request, NOTE_TRI);
@@ -997,18 +1001,38 @@ test("E2E-19: a new question clears the earlier answer and shows only its own", 
 
   await typeAndAsk(page, Q1);
   await expect(answerRegion(page)).toContainText("time slice of 10 ms");
-  mark(ANSWER_DIR, "delay-ms", "1000");
+  // The follow-up's search also holds the earlier question, so the built-in reply would quote the round robin note:
+  // a set reply tells the newest answer apart from the earlier one.
+  mark(ANSWER_DIR, "reply-text", "A triangle has three sides.");
   await typeAndAsk(page, "How many sides has a triangle?");
 
-  await expect(answerRegion(page)).toHaveCount(0);
-  await expect(askScreen(page)).not.toContainText("time slice of 10 ms");
-  await expect(answerRegion(page)).toBeVisible({ timeout: 10_000 });
-  await expect(answerRegion(page)).toContainText("A triangle has three sides");
-  await expect(answerRegion(page)).toContainText("How many sides has a triangle?");
-  await expect(answerRegion(page)).not.toContainText("Round robin");
-  const items = sourcesList(page).getByRole("listitem");
-  await expect(items).toHaveCount(1);
-  await expect(button(items.first(), "Triangles")).toBeVisible();
+  const items = chatItems(page);
+  await expect(items).toHaveCount(2, { timeout: 10_000 });
+  const first = items.nth(0);
+  const newest = items.nth(1);
+  await expect(newest.getByRole("list", { name: "Sources", exact: true })).toBeVisible({ timeout: 10_000 });
+
+  const firstAnswer = first.getByRole("region", { name: "Answer", exact: true });
+  await expect(firstAnswer).toHaveCount(1);
+  await expect(firstAnswer).toContainText(Q1);
+  await expect(firstAnswer).toContainText("time slice of 10 ms");
+  await expect(firstAnswer).not.toContainText("A triangle has three sides");
+  const firstSources = first.getByRole("list", { name: "Sources", exact: true }).getByRole("listitem");
+  await expect(firstSources).toHaveCount(1);
+  await expect(button(firstSources.first(), "Process scheduling")).toBeVisible();
+
+  const newestAnswer = newest.getByRole("region", { name: "Answer", exact: true });
+  await expect(newestAnswer).toHaveCount(1);
+  await expect(newestAnswer).toContainText("A triangle has three sides");
+  await expect(newestAnswer).toContainText("How many sides has a triangle?");
+  await expect(newestAnswer).not.toContainText("Round robin");
+  await expect(newestAnswer).not.toContainText(Q1);
+  await expect(newest.getByRole("list", { name: "Sources", exact: true })).toHaveCount(1);
+  // Both notes match the follow-up's search text (it holds the earlier question too), and only they are listed.
+  const newestSources = newest.getByRole("list", { name: "Sources", exact: true }).getByRole("listitem");
+  await expect(newestSources).toHaveCount(2);
+  await expect(button(newestSources.filter({ hasText: "Triangles" }), "Triangles")).toBeVisible();
+  await expect(button(newestSources.filter({ hasText: "Process scheduling" }), "Process scheduling")).toBeVisible();
   await context.close();
 });
 

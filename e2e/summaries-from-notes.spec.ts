@@ -1,7 +1,16 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { expect, request as playwrightRequest, test, type APIRequestContext } from "@playwright/test";
+import {
+  expect,
+  request as playwrightRequest,
+  test,
+  type APIRequestContext,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
@@ -1017,4 +1026,697 @@ test("E2E-13: the summary code keeps its shape, its limits and the older pins", 
   expect(gitGrep(["-l", "summaryFromParts", "--", "src"])).toEqual(["src/lib/server/answer.ts", "src/lib/server/summaryStore.ts"]);
   expect(gitGrep(["-l", "studyFromParts", "--", "src"])).toEqual(["src/lib/server/answer.ts", "src/lib/server/studyStore.ts"]);
   expect(gitGrep(["-l", "usage_counts", "--", "src"])).toEqual(["src/lib/server/database.ts", "src/lib/server/usageSql.ts"]);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Step 2: the browser store, the summary view and the Summarise button.
+// ---------------------------------------------------------------------------------------------------------------
+
+const PANEL = "/bright-warm-greenhouse/";
+const POSTS_API = "/api/admin/blog-posts/";
+
+const NEED = "Choose a course or type a topic.";
+const TOO_LONG = "Keep the topic to 200 characters or fewer.";
+const NOT_COVERED_MSG = "Your notes do not cover this.";
+const NOT_SET_UP = "The summary could not be written. Summaries are not set up yet.";
+const FAILED = "The summary could not be written. Try again in a moment.";
+
+const button = (scope: Page | Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const sectionsNav = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+const areasGroup = (page: Page): Locator => page.getByRole("group", { name: "Knowledge base areas", exact: true });
+const studyScreen = (page: Page): Locator => page.locator('section[aria-label="Study from your notes"]');
+const summarySection = (page: Page): Locator => page.locator('section[aria-label="Summarise from your notes"]');
+const notesSection = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"]');
+const kindRadio = (page: Page, name: string): Locator =>
+  studyScreen(page).getByRole("group", { name: "Kind", exact: true }).getByRole("radio", { name, exact: true });
+const courseRadio = (page: Page, name: string): Locator =>
+  studyScreen(page).getByRole("group", { name: "Course", exact: true }).getByRole("radio", { name, exact: true });
+const topicBox = (page: Page): Locator => studyScreen(page).getByRole("textbox", { name: "Topic", exact: true });
+const generateButton = (page: Page): Locator => button(studyScreen(page), "Generate");
+const summariseButton = (page: Page): Locator => button(summarySection(page), "Summarise");
+const itemList = (page: Page, label: string): Locator => studyScreen(page).getByRole("list", { name: label, exact: true });
+const screenAlert = (page: Page): Locator => studyScreen(page).getByRole("alert");
+const summaryStatus = (page: Page): Locator => summarySection(page).getByRole("status");
+const summaryAlert = (page: Page): Locator => summarySection(page).getByRole("alert");
+const summaryBox = (page: Page): Locator => summarySection(page).getByRole("article", { name: "Summary", exact: true });
+const summaryText = (page: Page): Locator => summaryBox(page).locator("p");
+const sourcesList = (page: Page): Locator => summaryBox(page).getByRole("list", { name: "Sources", exact: true });
+const noteField = (page: Page, name: "Title" | "Text"): Locator => page.getByRole("textbox", { name, exact: true });
+const usageRegion = (page: Page): Locator => page.getByRole("region", { name: "Usage", exact: true });
+const figure = (page: Page, text: string): Locator => usageRegion(page).getByText(text, { exact: true });
+
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+
+async function ownerPage(
+  browser: Browser,
+  width = 1280,
+  options: { light?: boolean } = {},
+): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({
+    baseURL: base,
+    viewport: { width, height: 800 },
+    colorScheme: options.light ? "light" : undefined,
+  });
+  const [name, ...rest] = (await ownerCookie()).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  const page = await context.newPage();
+  if (options.light) {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(() => {
+      try {
+        localStorage.removeItem("theme");
+      } catch {
+        /* none */
+      }
+    });
+  }
+  await page.goto(PANEL);
+  return { context, page };
+}
+
+// From the loaded panel open "Knowledge base" (the side menu on a desktop, the Menu sheet on a phone). The Notes area is the default.
+async function openKnowledgeBase(page: Page): Promise<void> {
+  await expect(page.getByRole("heading", { level: 2, name: "Overview", exact: true })).toBeVisible();
+  const width = page.viewportSize()?.width ?? 1280;
+  if (width >= 768) {
+    await button(sectionsNav(page), "Knowledge base").click();
+  } else {
+    await button(page.getByRole("navigation", { name: "Main sections" }), "Menu").click();
+    await button(page.getByRole("dialog", { name: "All sections" }), "Knowledge base").click();
+  }
+  await expect(areasGroup(page)).toBeVisible();
+}
+
+// Presses Study in the group of areas; nothing else (openKnowledgeBase ran before).
+async function openStudy(page: Page): Promise<void> {
+  await button(areasGroup(page), "Study").click();
+  await expect(studyScreen(page)).toBeVisible();
+}
+
+async function setTheme(page: Page, theme: "light" | "dark"): Promise<void> {
+  const html = page.locator("html");
+  if ((await html.getAttribute("data-theme")) !== theme) {
+    await button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
+  }
+  if (theme === "dark") await expect(html).toHaveAttribute("data-theme", "dark");
+  else await expect.poll(async () => (await html.getAttribute("data-theme")) ?? "light").toBe("light");
+}
+
+const themeOf = async (page: Page): Promise<string> => (await page.locator("html").getAttribute("data-theme")) ?? "light";
+
+/** The owner `POST` of one blog post; the summary route must never send its text. */
+async function seedPost(slug: string, draft: boolean, body: string): Promise<void> {
+  const saved = await ownerSend("POST", POSTS_API, {
+    content: {
+      title: "Caching post",
+      excerpt: "Excerpt",
+      date: "2026-03-01",
+      slug,
+      tags: [],
+      draft,
+      featured: false,
+      coverImage: "",
+      coverAlt: "",
+      body,
+    },
+  });
+  expect(saved.status, "post save status").toBe(200);
+}
+
+/** Counts the requests the page sends to the summary route. */
+function summaryRequestCounter(page: Page): () => number {
+  let count = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith(SUMMARY_API)) count += 1;
+  });
+  return () => count;
+}
+
+test("E2E-14: a summary of the chosen notes appears with its sources as buttons that open the note, at 1280 px", async ({ browser }) => {
+  test.setTimeout(90000);
+  for (const example of ["a", "b"] as const) {
+    freshState();
+    setClock(T1);
+    await seedNote(KEYS);
+    await seedNote(NORM);
+    await seedNote(PACK);
+    clearReceived();
+    const { context, page } = await ownerPage(browser);
+    await openKnowledgeBase(page);
+    await openStudy(page);
+    if (example === "a") await courseRadio(page, "Databases").click();
+    else await topicBox(page).fill("normal forms");
+
+    await summariseButton(page).click();
+    await expect(summaryBox(page), `the summary appears within 3 s (${example})`).toBeVisible({ timeout: 3000 });
+    await expect(summaryBox(page).locator("p"), `one paragraph (${example})`).toHaveCount(1);
+    await expect(summaryBox(page).getByRole("heading", { level: 4, name: "Sources", exact: true }), `heading (${example})`).toBeVisible();
+    await expect(studyScreen(page).getByRole("list"), `no list in the first section (${example})`).toHaveCount(0);
+    await expect(studyScreen(page).getByRole("article"), `no article in the first section (${example})`).toHaveCount(0);
+    await expect(itemList(page, "Quiz questions"), `no quiz list (${example})`).toHaveCount(0);
+    await expect(itemList(page, "Flashcards"), `no flashcards list (${example})`).toHaveCount(0);
+
+    const items = sourcesList(page).getByRole("listitem");
+    if (example === "a") {
+      await expect(summaryText(page)).toContainText(KEYS.text);
+      await expect(summaryText(page)).toContainText(NORM.text);
+      await expect(summaryText(page)).not.toContainText(PACK.text);
+      await expect(items).toHaveCount(2);
+      expect((await sourcesList(page).getByRole("button").allTextContents()).map((text) => text.trim()).sort()).toEqual([
+        "Week 1 - Keys",
+        "Week 3 - Normal forms",
+      ]);
+      await expect(sourcesList(page)).not.toContainText("Week 1 - Packets");
+    } else {
+      await expect(summaryText(page)).toHaveText(NORM.text);
+      await expect(items).toHaveCount(1);
+      await expect(button(items.first(), "Week 3 - Normal forms")).toBeVisible();
+    }
+    const count = await items.count();
+    for (let index = 0; index < count; index += 1) {
+      await expect(items.nth(index), `the course of source ${index + 1} (${example})`).toContainText("Databases");
+      await expect(items.nth(index).locator("span"), `the course span of source ${index + 1} (${example})`).toHaveText("Databases");
+    }
+
+    await button(sourcesList(page), "Week 3 - Normal forms").click();
+    await expect(notesSection(page)).toBeVisible();
+    await expect(studyScreen(page)).toHaveCount(0);
+    await expect(summarySection(page)).toHaveCount(0);
+    await expect(button(areasGroup(page), "Notes")).toHaveAttribute("aria-pressed", "true");
+    await expect(noteField(page, "Title")).toHaveValue(NORM.title);
+    await expect(noteField(page, "Text")).toHaveValue(NORM.text);
+
+    if (example === "a") {
+      await openStudy(page);
+      await courseRadio(page, "Databases").click();
+      await summariseButton(page).click();
+      await expect(summaryBox(page)).toBeVisible({ timeout: 3000 });
+      await button(sourcesList(page), "Week 1 - Keys").click();
+      await expect(notesSection(page)).toBeVisible();
+      await expect(studyScreen(page)).toHaveCount(0);
+      await expect(summarySection(page)).toHaveCount(0);
+      await expect(button(areasGroup(page), "Notes")).toHaveAttribute("aria-pressed", "true");
+      await expect(noteField(page, "Title")).toHaveValue(KEYS.title);
+      await expect(noteField(page, "Text")).toHaveValue(KEYS.text);
+    }
+    await context.close();
+  }
+});
+
+test("E2E-15: nothing found is shown as not covered in the summary section, with no count and no post text sent", async ({ browser }) => {
+  test.setTimeout(90000);
+  for (const example of ["a", "b", "c"] as const) {
+    freshState();
+    setClock(T1);
+    const seeded = [{ day: "2026-12-02", kind: "study", uses: 4 }];
+    seedUsage(seeded);
+    if (example !== "c") {
+      await seedNote(KEYS);
+      await seedPost("caching-post", example === "b", "Caching stores copies of results so that repeated reads are fast");
+    }
+    clearReceived();
+    const { context, page } = await ownerPage(browser);
+    await openKnowledgeBase(page);
+    await openStudy(page);
+    await topicBox(page).fill("caching");
+    await summariseButton(page).click();
+
+    await expect(summaryStatus(page), `one status line (${example})`).toHaveCount(1);
+    await expect(summaryStatus(page), `not covered (${example})`).toHaveText(NOT_COVERED_MSG);
+    await expect(summarySection(page).getByRole("article"), `no article (${example})`).toHaveCount(0);
+    await expect(summarySection(page).getByRole("list", { name: "Sources", exact: true }), `no sources (${example})`).toHaveCount(0);
+    await expect(summaryAlert(page), `no alert (${example})`).toHaveCount(0);
+    await expect(studyScreen(page).getByText(NOT_COVERED_MSG), `first section holds no message (${example})`).toHaveCount(0);
+    await expect(studyScreen(page).getByRole("list"), `first section holds no list (${example})`).toHaveCount(0);
+    await expect(screenAlert(page), `first section holds no alert (${example})`).toHaveCount(0);
+    await expect(figure(page, "Study requests today (UTC): 4"), `the figure (${example})`).toBeVisible();
+    expect(usageRows(), `usage rows (${example})`).toEqual(seeded);
+    expect(answerLines(), `no answer request (${example})`).toEqual([]);
+    if (example === "c") expect(embedLines(), `no search (${example})`).toEqual([]);
+    else expect(embedLines(), `one search of the topic (${example})`).toEqual([{ input: [QI + "caching"] }]);
+    for (const line of embedLines()) expect(JSON.stringify(line), `no post text sent (${example})`).not.toContain("Caching stores");
+    await context.close();
+  }
+});
+
+test("E2E-16: a failure shows one plain message in the summary section and leaves the choices and the count alone, and a retry works", async ({ browser }) => {
+  test.setTimeout(120000);
+  type Example = { name: string; setup: () => void; clear: () => void; topic: string; message: string };
+  const examples: Example[] = [
+    { name: "a", setup: () => mark(ANSWER_DIR, "unset", "1"), clear: () => unmark(ANSWER_DIR, "unset"), topic: "", message: NOT_SET_UP },
+    { name: "b", setup: () => mark(ANSWER_DIR, "down", "1"), clear: () => unmark(ANSWER_DIR, "down"), topic: "", message: FAILED },
+    { name: "c", setup: () => mark(EMBED_DIR, "down", "1"), clear: () => unmark(EMBED_DIR, "down"), topic: "primary key", message: FAILED },
+    { name: "d", setup: () => mark(EMBED_DIR, "unset", "1"), clear: () => unmark(EMBED_DIR, "unset"), topic: "primary key", message: NOT_SET_UP },
+  ];
+  for (const example of examples) {
+    freshState();
+    setClock(T1);
+    await seedNote(KEYS);
+    const seeded = [{ day: "2026-12-02", kind: "study", uses: 4 }];
+    seedUsage(seeded);
+    const { context, page } = await ownerPage(browser);
+    example.setup();
+    await openKnowledgeBase(page);
+    await openStudy(page);
+    await courseRadio(page, "Databases").click();
+    if (example.topic !== "") await topicBox(page).fill(example.topic);
+    await summariseButton(page).click();
+
+    await expect(summaryAlert(page), `the message (${example.name})`).toHaveText(example.message);
+    await expect(screenAlert(page), `first section holds no alert (${example.name})`).toHaveCount(0);
+    await expect(summarySection(page).getByRole("article"), `no article (${example.name})`).toHaveCount(0);
+    await expect(summarySection(page).getByRole("list"), `no list (${example.name})`).toHaveCount(0);
+    await expect(summarySection(page).getByText("A primary key"), `no note text (${example.name})`).toHaveCount(0);
+    await expect(topicBox(page), `the topic stays (${example.name})`).toHaveValue(example.topic);
+    await expect(courseRadio(page, "Databases"), `the course stays (${example.name})`).toBeChecked();
+    await expect(kindRadio(page, "Quiz questions"), `the kind stays (${example.name})`).toBeChecked();
+    await expect(summariseButton(page), `the button is enabled (${example.name})`).toBeEnabled();
+    expect(usageRows(), `no count (${example.name})`).toEqual(seeded);
+    await expect(figure(page, "Study requests today (UTC): 4"), `the figure (${example.name})`).toBeVisible();
+
+    example.clear();
+    await summariseButton(page).click();
+    await expect(summaryText(page), `the retry (${example.name})`).toHaveText(KEYS.text, { timeout: 5000 });
+    await expect(summaryAlert(page), `the alert is gone (${example.name})`).toHaveCount(0);
+    await expect(sourcesList(page).getByRole("listitem"), `one source (${example.name})`).toHaveCount(1);
+    await expect(button(sourcesList(page), "Week 1 - Keys"), `the source button (${example.name})`).toBeVisible();
+    expect(studyUses(), `the retry was counted (${example.name})`).toBe(5);
+
+    await button(areasGroup(page), "Notes").click();
+    await button(notesSection(page), "Week 1 - Keys").click();
+    await expect(noteField(page, "Text"), `the note is unchanged (${example.name})`).toHaveValue(KEYS.text);
+    await context.close();
+  }
+});
+
+test("E2E-17: a double press sends one request, the figure moves once without a reload, and a summary is held in the page only", async ({ browser }) => {
+  test.setTimeout(90000);
+  freshState();
+  setClock(T1);
+  await seedNote(KEYS);
+  await seedNote(NORM);
+  seedUsage([
+    { day: "2026-12-01", kind: "study", uses: 5 },
+    { day: "2026-12-02", kind: "study", uses: 4 },
+  ]);
+  mark(ANSWER_DIR, "delay-ms", "1500");
+  clearReceived();
+  const { context, page } = await ownerPage(browser);
+  await openKnowledgeBase(page);
+  await expect(figure(page, "Study requests today (UTC): 4")).toBeVisible();
+  await expect(figure(page, "Study requests this month (UTC): 9")).toBeVisible();
+  await expect(figure(page, "Questions today (UTC): 0")).toBeVisible();
+  await expect(figure(page, "Questions this month (UTC): 0")).toBeVisible();
+
+  await openStudy(page);
+  await courseRadio(page, "Databases").click();
+  await topicBox(page).fill("normal forms");
+  await summariseButton(page).dblclick();
+  const busy = button(summarySection(page), "Summarising");
+  await expect(busy).toBeVisible();
+  await expect(busy).toBeDisabled();
+  await expect(summaryBox(page)).toBeVisible({ timeout: 10000 });
+  unmark(ANSWER_DIR, "delay-ms");
+  await expect(summaryText(page)).toHaveText(NORM.text);
+  expect(answerLines()).toHaveLength(1);
+  await expect(figure(page, "Study requests today (UTC): 5")).toBeVisible({ timeout: 5000 });
+  await expect(figure(page, "Study requests this month (UTC): 10")).toBeVisible();
+  await expect(figure(page, "Questions today (UTC): 0")).toBeVisible();
+  expect((usageRows() as UsageRow[]).slice().sort((a, b) => a.day.localeCompare(b.day))).toEqual([
+    { day: "2026-12-01", kind: "study", uses: 5 },
+    { day: "2026-12-02", kind: "study", uses: 5 },
+  ]);
+  const usageText = fs.readFileSync(USAGE_FILE, "utf8");
+  expect(usageText).not.toContain("normal forms");
+  expect(usageText).not.toContain(NORM.text);
+
+  await page.reload();
+  await openKnowledgeBase(page);
+  await expect(figure(page, "Study requests today (UTC): 5")).toBeVisible();
+  await expect(figure(page, "Study requests this month (UTC): 10")).toBeVisible();
+  await expect(figure(page, "Questions today (UTC): 0")).toBeVisible();
+  await expect(figure(page, "Questions this month (UTC): 0")).toBeVisible();
+  await openStudy(page);
+  await expect(summaryBox(page)).toHaveCount(0);
+  await expect(studyScreen(page).getByRole("status")).toHaveCount(0);
+  await expect(studyScreen(page).getByRole("alert")).toHaveCount(0);
+  await expect(summarySection(page).getByRole("status")).toHaveCount(0);
+  await expect(summarySection(page).getByRole("alert")).toHaveCount(0);
+  await expect(courseRadio(page, "All courses")).toBeChecked();
+  await expect(kindRadio(page, "Quiz questions")).toBeChecked();
+  await expect(courseRadio(page, "Databases")).not.toBeChecked();
+  await expect(topicBox(page)).toHaveValue("");
+  const stored = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
+  expect(stored).not.toContain("normal forms");
+  expect(stored).not.toContain(NORM.text);
+  await context.close();
+});
+
+test("E2E-18: leaving Study while a summary is written drops the summary, and the request is still finished and counted", async ({ browser }) => {
+  test.setTimeout(90000);
+  freshState();
+  setClock(T1);
+  await seedNote(KEYS);
+  mark(ANSWER_DIR, "delay-ms", "1500");
+  clearReceived();
+  const { context, page } = await ownerPage(browser);
+  await openKnowledgeBase(page);
+  await openStudy(page);
+  await courseRadio(page, "Databases").click();
+  await summariseButton(page).click();
+  await button(areasGroup(page), "Notes").click();
+  await expect(notesSection(page)).toBeVisible();
+  await expect(studyScreen(page)).toHaveCount(0);
+  await expect(summarySection(page)).toHaveCount(0);
+
+  await button(areasGroup(page), "Study").click();
+  await expect(studyScreen(page)).toBeVisible();
+  await expect(summarySection(page)).toBeVisible();
+  const clean = async (label: string): Promise<void> => {
+    await expect(courseRadio(page, "All courses"), `${label}: course`).toBeChecked();
+    await expect(topicBox(page), `${label}: topic`).toHaveValue("");
+    await expect(summaryBox(page), `${label}: no summary`).toHaveCount(0);
+    await expect(studyScreen(page).getByRole("status"), `${label}: no status in the first section`).toHaveCount(0);
+    await expect(studyScreen(page).getByRole("alert"), `${label}: no alert in the first section`).toHaveCount(0);
+    await expect(summarySection(page).getByRole("status"), `${label}: no status in the second section`).toHaveCount(0);
+    await expect(summarySection(page).getByRole("alert"), `${label}: no alert in the second section`).toHaveCount(0);
+  };
+  await clean("on return");
+  await page.waitForTimeout(2500);
+  unmark(ANSWER_DIR, "delay-ms");
+  await clean("after the wait");
+  await expect(figure(page, "Study requests today (UTC): 1")).toBeVisible({ timeout: 5000 });
+  expect(studyUses()).toBe(1);
+  await context.close();
+});
+
+test("E2E-19: a missing input or a topic over 200 characters shows its message under the field and sends nothing", async ({ browser }) => {
+  freshState();
+  setClock(T1);
+  await seedNote(KEYS);
+  const seeded = [{ day: "2026-12-02", kind: "study", uses: 4 }];
+  seedUsage(seeded);
+  clearReceived();
+  const { context, page } = await ownerPage(browser);
+  const requests = summaryRequestCounter(page);
+  await openKnowledgeBase(page);
+  await openStudy(page);
+
+  const refused: { topic: string; message: string }[] = [
+    { topic: "", message: NEED },
+    { topic: "   ", message: NEED },
+    { topic: "x".repeat(201), message: TOO_LONG },
+  ];
+  for (const one of refused) {
+    await topicBox(page).fill(one.topic);
+    await summariseButton(page).click();
+    await expect(screenAlert(page), `message for ${one.topic.length} characters`).toHaveText(one.message);
+    await expect(summarySection(page).getByRole("article")).toHaveCount(0);
+    await expect(summaryStatus(page)).toHaveCount(0);
+    await expect(summaryAlert(page)).toHaveCount(0);
+    await expect(summarySection(page).getByText(NOT_COVERED_MSG)).toHaveCount(0);
+    await expect(topicBox(page)).toHaveValue(one.topic);
+    await expect(courseRadio(page, "All courses")).toBeChecked();
+    await expect(kindRadio(page, "Quiz questions")).toBeChecked();
+  }
+  expect(requests(), "no request was sent").toBe(0);
+  expect(answerLines()).toEqual([]);
+  expect(embedLines()).toEqual([]);
+  expect(usageRows()).toEqual(seeded);
+  await expect(figure(page, "Study requests today (UTC): 4")).toBeVisible();
+
+  await topicBox(page).fill("x".repeat(200));
+  await summariseButton(page).click();
+  await expect(summaryStatus(page)).toHaveCount(1);
+  await expect(summaryStatus(page)).toHaveText(NOT_COVERED_MSG);
+  await expect(screenAlert(page)).toHaveCount(0);
+  expect(requests(), "one request was sent").toBe(1);
+  await expect(studyScreen(page).getByText(NOT_COVERED_MSG)).toHaveCount(0);
+  expect(usageRows()).toEqual(seeded);
+  await context.close();
+});
+
+test("E2E-20: the Summarise button sits in its own section, ignores the Kind, and each section's button shows only its own request", async ({ browser }) => {
+  test.setTimeout(120000);
+  freshState();
+  setClock(T1);
+  await seedNote(KEYS);
+  await seedNote(NORM);
+  const { context, page } = await ownerPage(browser);
+  await openKnowledgeBase(page);
+  await openStudy(page);
+  expect((await studyScreen(page).getByRole("button").allTextContents()).map((text) => text.trim())).toEqual(["Generate"]);
+  expect((await summarySection(page).getByRole("button").allTextContents()).map((text) => text.trim())).toEqual(["Summarise"]);
+  await expect(studyScreen(page).getByRole("group", { name: "Kind", exact: true }).getByRole("radio")).toHaveCount(2);
+
+  await kindRadio(page, "Flashcards").click();
+  await courseRadio(page, "Databases").click();
+  await summariseButton(page).click();
+  await expect(summaryBox(page)).toBeVisible({ timeout: 5000 });
+  expect(lastUserText().startsWith("Task: summary")).toBe(true);
+  await expect(itemList(page, "Flashcards")).toHaveCount(0);
+  await expect(itemList(page, "Quiz questions")).toHaveCount(0);
+
+  await generateButton(page).click();
+  await expect(itemList(page, "Flashcards")).toBeVisible({ timeout: 5000 });
+  await expect(itemList(page, "Flashcards").getByRole("listitem")).toHaveCount(2);
+  await expect(summaryBox(page)).toHaveCount(0);
+
+  await summariseButton(page).click();
+  await expect(summaryBox(page)).toBeVisible({ timeout: 5000 });
+  await expect(itemList(page, "Flashcards")).toHaveCount(0);
+
+  mark(ANSWER_DIR, "delay-ms", "1500");
+  await summariseButton(page).click();
+  await expect(button(summarySection(page), "Summarising")).toBeVisible();
+  await expect(button(summarySection(page), "Summarising")).toBeDisabled();
+  await expect(generateButton(page)).toBeVisible();
+  await expect(generateButton(page)).toBeDisabled();
+  await expect(button(studyScreen(page), "Generating")).toHaveCount(0);
+  await expect(button(summarySection(page), "Summarise")).toHaveCount(0);
+  await expect(summaryBox(page)).toBeVisible({ timeout: 10000 });
+
+  await generateButton(page).click();
+  await expect(button(studyScreen(page), "Generating")).toBeVisible();
+  await expect(button(studyScreen(page), "Generating")).toBeDisabled();
+  await expect(summariseButton(page)).toBeVisible();
+  await expect(summariseButton(page)).toBeDisabled();
+  await expect(button(summarySection(page), "Summarising")).toHaveCount(0);
+  await expect(button(studyScreen(page), "Generate")).toHaveCount(0);
+  await expect(itemList(page, "Flashcards")).toBeVisible({ timeout: 10000 });
+  unmark(ANSWER_DIR, "delay-ms");
+  await context.close();
+});
+
+test("E2E-21: the summary fits 375 px, keeps targets at 44 px or more, and reads in both themes with a 98 character title and course", async ({ browser }) => {
+  test.setTimeout(120000);
+  for (const theme of ["light", "dark"] as const) {
+    freshState();
+    setClock(T1);
+    await seedNote({ title: "LongTitle" + "x".repeat(89), course: "Advanced".repeat(12) + "ab", text: "A glossary entry for wrapping" });
+    await seedNote({ title: "Wrap B", course: "Databases", text: "A glossary entry for wrapping short" });
+    mark(ANSWER_DIR, "reply-text", JSON.stringify({ summary: "w".repeat(300) + " short words follow here", sources: [1, 2] }));
+    const { context, page } = await ownerPage(browser, 375, { light: theme === "light" });
+    await openKnowledgeBase(page);
+    await setTheme(page, theme);
+    await openStudy(page);
+    await topicBox(page).fill("glossary");
+    await summariseButton(page).click();
+    await expect(summaryBox(page), `the summary appears (${theme})`).toBeVisible({ timeout: 5000 });
+    await expect(sourcesList(page).getByRole("listitem"), `two sources (${theme})`).toHaveCount(2);
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `page width (${theme})`).toBeLessThanOrEqual(375);
+    const measured = await page.evaluate(() => {
+      const section = document.querySelector('section[aria-label="Summarise from your notes"]');
+      const study = document.querySelector('section[aria-label="Study from your notes"]');
+      if (section === null || study === null) return null;
+      const box = section.querySelector('article[aria-label="Summary"]');
+      if (box === null) return null;
+      const toRgb = (css: string): [number, number, number] => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1;
+        canvas.height = 1;
+        const ctx = canvas.getContext("2d");
+        if (ctx === null) return [0, 0, 0];
+        ctx.fillStyle = css;
+        ctx.fillRect(0, 0, 1, 1);
+        const d = ctx.getImageData(0, 0, 1, 1).data;
+        return [d[0], d[1], d[2]];
+      };
+      const luminance = ([r, g, b]: [number, number, number]): number => {
+        const lin = (v: number): number => {
+          const c = v / 255;
+          return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+      };
+      const backgroundOf = (el: Element): string => {
+        for (let node: Element | null = el; node !== null; node = node.parentElement) {
+          const value = getComputedStyle(node).backgroundColor;
+          if (value !== "rgba(0, 0, 0, 0)" && value !== "transparent") return value;
+        }
+        return "rgb(255, 255, 255)";
+      };
+      const describe = (name: string, el: Element | null | undefined) => {
+        if (el === null || el === undefined) return { name, found: false, x: 0, right: 0, height: 0, fontSize: 0, ratio: 0, whiteSpace: "" };
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        const a = luminance(toRgb(style.color));
+        const c = luminance(toRgb(backgroundOf(el)));
+        return {
+          name,
+          found: true,
+          x: rect.x,
+          right: rect.x + rect.width,
+          height: rect.height,
+          fontSize: parseFloat(style.fontSize),
+          ratio: (Math.max(a, c) + 0.05) / (Math.min(a, c) + 0.05),
+          whiteSpace: style.whiteSpace,
+        };
+      };
+      const textOf = (el: Element): string => (el.textContent ?? "").trim();
+      const list = box.querySelector('ul[aria-label="Sources"]');
+      const buttons = list === null ? [] : Array.from(list.querySelectorAll("button"));
+      const spans = list === null ? [] : Array.from(list.querySelectorAll("li span"));
+      const summarise = Array.from(section.querySelectorAll("button")).find((one) => textOf(one) === "Summarise");
+      return {
+        docScroll: document.documentElement.scrollWidth,
+        box: { scroll: box.scrollWidth, client: box.clientWidth },
+        section: { scroll: section.scrollWidth, client: section.clientWidth },
+        study: { scroll: study.scrollWidth, client: study.clientWidth },
+        paragraph: describe("summary text", box.querySelector("p")),
+        heading: describe("Sources heading", Array.from(box.querySelectorAll("h4")).find((one) => textOf(one) === "Sources")),
+        buttons: buttons.map((one) => describe(textOf(one), one)),
+        spans: spans.map((one) => describe(textOf(one), one)),
+        summarise: describe("Summarise", summarise),
+      };
+    });
+    expect(measured, `the summary exists (${theme})`).not.toBeNull();
+    const m = measured as NonNullable<typeof measured>;
+    expect(m.docScroll, `document width (${theme})`).toBeLessThanOrEqual(375);
+    expect(m.box.scroll, `summary box width (${theme})`).toBeLessThanOrEqual(m.box.client);
+    expect(m.section.scroll, `summary section width (${theme})`).toBeLessThanOrEqual(m.section.client);
+    expect(m.study.scroll, `study section width (${theme})`).toBeLessThanOrEqual(m.study.client);
+    expect(m.buttons.length, `source buttons (${theme})`).toBe(2);
+    expect(m.spans.length, `course texts (${theme})`).toBe(2);
+    for (const one of [m.paragraph, ...m.buttons, ...m.spans]) {
+      expect(one.found, `${one.name} exists (${theme})`).toBe(true);
+      expect(one.x, `${one.name} left edge (${theme})`).toBeGreaterThanOrEqual(0);
+      expect(one.right, `${one.name} right edge (${theme})`).toBeLessThanOrEqual(375);
+    }
+    const longButton = m.buttons.find((one) => one.name.startsWith("LongTitle"));
+    const shortButton = m.buttons.find((one) => one.name === "Wrap B");
+    expect(longButton, `the long-titled button (${theme})`).toBeDefined();
+    expect(shortButton, `the short-titled button (${theme})`).toBeDefined();
+    expect((longButton?.height ?? 0) > (shortButton?.height ?? 0), `the long title wrapped (${theme})`).toBe(true);
+    for (const one of [...m.buttons, m.summarise]) {
+      expect(one.found, `${one.name} exists (${theme})`).toBe(true);
+      expect(one.height, `${one.name} height (${theme})`).toBeGreaterThanOrEqual(44);
+    }
+    for (const one of [m.paragraph, ...m.buttons, m.summarise]) {
+      expect(one.fontSize, `${one.name} font size (${theme})`).toBeGreaterThanOrEqual(14);
+    }
+    expect(m.paragraph.whiteSpace, `summary text white-space (${theme})`).toBe("pre-wrap");
+    for (const one of [m.paragraph, m.heading, ...m.buttons, ...m.spans]) {
+      expect(one.found, `${one.name} exists (${theme})`).toBe(true);
+      expect(one.ratio, `${one.name} contrast (${theme})`).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(await themeOf(page), `theme (${theme})`).toBe(theme);
+    await context.close();
+  }
+});
+
+test("E2E-22: the new browser files stay client-safe and token-styled, and the panel holds the wiring", () => {
+  const files: Record<string, string> = {
+    "summary.ts": read("src/lib/admin/summary.ts"),
+    "summaryClient.ts": read("src/lib/admin/summaryClient.ts"),
+    "SummaryView.tsx": read("src/app/components/admin/SummaryView.tsx"),
+    "StudyPanel.tsx": read("src/app/components/admin/StudyPanel.tsx"),
+  };
+  const banned = [
+    "lib/server",
+    "server-only",
+    "process.env",
+    "console.",
+    "localStorage",
+    "sessionStorage",
+    "indexedDB",
+    "document.cookie",
+    "dangerouslySetInnerHTML",
+    "https://",
+    "dark:",
+    "rgb(",
+    "hsl(",
+    "maxLength",
+    "usage_counts",
+    "lib/markdown",
+    "rehype",
+    "remark",
+  ];
+  for (const [name, text] of Object.entries(files)) {
+    for (const one of banned) expect(text, `${name} holds no ${one}`).not.toContain(one);
+    expect(text, `${name} holds no hex colour`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(text.toLowerCase(), `${name} names no provider (anthropic)`).not.toContain("anthropic");
+    expect(text.toLowerCase(), `${name} names no provider (deepinfra)`).not.toContain("deepinfra");
+  }
+
+  const summary = files["summary.ts"];
+  for (const needed of [
+    "Writing a summary from your notes…",
+    "Your notes do not cover this.",
+    "The summary could not be written. Summaries are not set up yet.",
+    "The summary could not be written. Try again in a moment.",
+    "SUMMARY_MAX_CODE_POINTS",
+    "SUMMARY_MAX_SOURCES",
+  ]) {
+    expect(summary, `summary.ts holds ${needed}`).toContain(needed);
+  }
+  expect(summary).not.toContain("fetch(");
+
+  const client = files["summaryClient.ts"];
+  for (const needed of [
+    "/api/admin/study-notes/summary/",
+    'cache: "no-store"',
+    "AbortSignal.timeout(12000)",
+    "SummaryNotSetUpError",
+    "fetch(",
+  ]) {
+    expect(client, `summaryClient.ts holds ${needed}`).toContain(needed);
+  }
+
+  const view = files["SummaryView.tsx"];
+  expect(view.startsWith('"use client";')).toBe(true);
+  for (const needed of ['aria-label="Summary"', 'aria-label="Sources"', "onOpenNote", 'whiteSpace: "pre-wrap"', "Sources"]) {
+    expect(view, `SummaryView.tsx holds ${needed}`).toContain(needed);
+  }
+  expect(view).not.toContain("fetch(");
+  expect(view).not.toContain("./StudyPanel");
+
+  const panel = files["StudyPanel.tsx"];
+  expect(panel.startsWith('"use client";')).toBe(true);
+  for (const needed of [
+    'aria-label="Study from your notes"',
+    'type="radio"',
+    "<fieldset",
+    "<legend",
+    "createHttpStudyStore",
+    "createHttpNotesStore",
+    "groupNotes",
+    "aria-expanded",
+    "Show answer",
+    "Hide answer",
+    "Generating",
+    "onOpenNote",
+    "onGenerated",
+    'aria-label="Summarise from your notes"',
+    "createHttpSummaryStore",
+    "SummaryNotSetUpError",
+    "SummaryView",
+    "Summarise",
+    "Summarising",
+  ]) {
+    expect(panel, `StudyPanel.tsx holds ${needed}`).toContain(needed);
+  }
+  for (const absent of ["fetch(", "<select"]) expect(panel, `StudyPanel.tsx holds no ${absent}`).not.toContain(absent);
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ASK_MESSAGES } from "@/lib/admin/ask";
 import { groupNotes, NOTE_MESSAGES, type CourseGroup } from "@/lib/admin/notes";
 import { createHttpNotesStore } from "@/lib/admin/notesClient";
 import {
@@ -16,7 +17,20 @@ import {
 import { createHttpStudyStore, StudyNotSetUpError } from "@/lib/admin/studyClient";
 import { SUMMARY_MESSAGES } from "@/lib/admin/summary";
 import { createHttpSummaryStore, SummaryNotSetUpError } from "@/lib/admin/summaryClient";
-import { buttonStyle, FieldError, fieldProps, groupStyle, inputStyle, labelStyle, legendStyle, Notice } from "./formParts";
+import {
+  buttonStyle,
+  FieldError,
+  fieldProps,
+  groupStyle,
+  inputStyle,
+  labelStyle,
+  legendStyle,
+  Notice,
+  optionStyle,
+  optionTextStyle,
+  plainTextStyle,
+  radioStyle,
+} from "./formParts";
 import { EditorHeading } from "./SaveIndicator";
 import SummaryView from "./SummaryView";
 
@@ -24,41 +38,24 @@ const store = createHttpStudyStore();
 const summaryStore = createHttpSummaryStore();
 const notesStore = createHttpNotesStore();
 
-const ALL_COURSES = "All courses";
-
 type Courses = { kind: "loading" } | { kind: "ready"; groups: CourseGroup[] } | { kind: "failed" };
 
 type Shown =
   | { kind: "none" }
   | { kind: "waiting" }
   | { kind: "generated"; mode: StudyKind; items: StudyItem[] }
-  | { kind: "not-covered" }
-  | { kind: "not-set-up" }
-  | { kind: "failed" };
-
-type SummaryShown =
-  | { kind: "none" }
-  | { kind: "waiting" }
   | { kind: "summary"; text: string; sources: StudySource[] }
   | { kind: "not-covered" }
   | { kind: "not-set-up" }
   | { kind: "failed" };
 
-type Running = "none" | "quiz" | "summary";
+type Which = "quiz" | "summary";
 
-const textStyle: React.CSSProperties = { minWidth: 0, overflowWrap: "anywhere", margin: 0, color: "var(--foreground)" };
+const NONE: Shown = { kind: "none" };
 
-const optionStyle: React.CSSProperties = {
-  display: "flex",
-  alignItems: "flex-start",
-  gap: 8,
-  minWidth: 0,
-  minHeight: 44,
-  overflowWrap: "anywhere",
-  color: "var(--foreground)",
-};
-const radioStyle: React.CSSProperties = { flex: "none" };
-const optionTextStyle: React.CSSProperties = { minWidth: 0, overflowWrap: "anywhere" };
+const textStyle = plainTextStyle;
+const mutedTextStyle: React.CSSProperties = { ...plainTextStyle, color: "var(--muted)" };
+
 const wrapButtonStyle: React.CSSProperties = {
   ...buttonStyle,
   font: "inherit",
@@ -100,15 +97,37 @@ function StudyItemRow(props: { item: StudyItem; onOpenNote: (id: string) => void
   );
 }
 
+type StatusMessages = { waiting: string; notCovered: string; notSetUp: string; failed: string };
+
+function StatusLines(props: { shown: Shown; messages: StatusMessages }): React.JSX.Element {
+  const { shown, messages } = props;
+  return (
+    <>
+      {shown.kind === "waiting" ? (
+        <p role="status" style={mutedTextStyle}>
+          {messages.waiting}
+        </p>
+      ) : null}
+      {shown.kind === "not-covered" ? (
+        <p role="status" style={mutedTextStyle}>
+          {messages.notCovered}
+        </p>
+      ) : null}
+      {shown.kind === "not-set-up" ? <Notice kind="alert" text={messages.notSetUp} /> : null}
+      {shown.kind === "failed" ? <Notice kind="alert" text={messages.failed} /> : null}
+    </>
+  );
+}
+
 export default function StudyPanel(props: { onOpenNote: (id: string) => void; onGenerated: () => void }): React.JSX.Element {
   const [kind, setKind] = useState<StudyKind>("quiz");
   const [selected, setSelected] = useState("");
   const [text, setText] = useState("");
   const [fieldError, setFieldError] = useState<string | undefined>(undefined);
-  const [shown, setShown] = useState<Shown>({ kind: "none" });
-  const [summaryShown, setSummaryShown] = useState<SummaryShown>({ kind: "none" });
-  const [running, setRunning] = useState<Running>("none");
-  const busy = running !== "none";
+  const [outcome, setOutcome] = useState<{ for: Which; shown: Shown }>({ for: "quiz", shown: NONE });
+  const busy = outcome.shown.kind === "waiting";
+  const shown = outcome.for === "quiz" ? outcome.shown : NONE;
+  const summaryShown = outcome.for === "summary" ? outcome.shown : NONE;
   const busyRef = useRef(false);
   const mountedRef = useRef(false);
   const [courses, setCourses] = useState<Courses>({ kind: "loading" });
@@ -155,55 +174,31 @@ export default function StudyPanel(props: { onOpenNote: (id: string) => void; on
     return input;
   };
 
-  const submit = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
-    event.preventDefault();
+  // One run for both buttons: it shows the waiting line in the section that was pressed and clears the other one.
+  const run = async (which: Which): Promise<void> => {
     if (busyRef.current) return;
     const input = readInput();
     if (input === null) return;
-    const request: StudyRequest = { kind, ...input };
-    setSummaryShown({ kind: "none" });
-    setShown({ kind: "waiting" });
+    setOutcome({ for: which, shown: { kind: "waiting" } });
     busyRef.current = true;
-    setRunning("quiz");
     try {
-      const result = await store.generate(request);
+      let next: Shown;
+      if (which === "quiz") {
+        const request: StudyRequest = { kind, ...input };
+        const result = await store.generate(request);
+        next = result.kind === "generated" ? { kind: "generated", mode: result.mode, items: result.items } : { kind: "not-covered" };
+      } else {
+        const result = await summaryStore.summarise(input);
+        next = result.kind === "summary" ? { kind: "summary", text: result.text, sources: result.sources } : { kind: "not-covered" };
+      }
       props.onGenerated();
       if (!mountedRef.current) return;
-      if (result.kind === "generated") {
-        setShown({ kind: "generated", mode: result.mode, items: result.items });
-      } else {
-        setShown({ kind: "not-covered" });
-      }
+      setOutcome({ for: which, shown: next });
     } catch (error) {
-      if (mountedRef.current) setShown({ kind: error instanceof StudyNotSetUpError ? "not-set-up" : "failed" });
+      const notSetUp = error instanceof (which === "quiz" ? StudyNotSetUpError : SummaryNotSetUpError);
+      if (mountedRef.current) setOutcome({ for: which, shown: { kind: notSetUp ? "not-set-up" : "failed" } });
     } finally {
       busyRef.current = false;
-      if (mountedRef.current) setRunning("none");
-    }
-  };
-
-  const summarise = async (): Promise<void> => {
-    if (busyRef.current) return;
-    const input = readInput();
-    if (input === null) return;
-    setShown({ kind: "none" });
-    setSummaryShown({ kind: "waiting" });
-    busyRef.current = true;
-    setRunning("summary");
-    try {
-      const result = await summaryStore.summarise(input);
-      props.onGenerated();
-      if (!mountedRef.current) return;
-      if (result.kind === "summary") {
-        setSummaryShown({ kind: "summary", text: result.text, sources: result.sources });
-      } else {
-        setSummaryShown({ kind: "not-covered" });
-      }
-    } catch (error) {
-      if (mountedRef.current) setSummaryShown({ kind: error instanceof SummaryNotSetUpError ? "not-set-up" : "failed" });
-    } finally {
-      busyRef.current = false;
-      if (mountedRef.current) setRunning("none");
     }
   };
 
@@ -214,7 +209,10 @@ export default function StudyPanel(props: { onOpenNote: (id: string) => void; on
         <h3 style={textStyle}>Study from your notes</h3>
         <form
           noValidate
-          onSubmit={(event) => void submit(event)}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void run("quiz");
+          }}
           style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}
         >
           <fieldset disabled={busy} style={groupStyle}>
@@ -240,7 +238,7 @@ export default function StudyPanel(props: { onOpenNote: (id: string) => void; on
                   onChange={() => setSelected("")}
                   style={radioStyle}
                 />
-                <span style={optionTextStyle}>{ALL_COURSES}</span>
+                <span style={optionTextStyle}>{ASK_MESSAGES.allCourses}</span>
               </label>
               {courses.kind === "ready"
                 ? courses.groups.map((group) => (
@@ -276,22 +274,11 @@ export default function StudyPanel(props: { onOpenNote: (id: string) => void; on
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             <button type="submit" style={{ ...buttonStyle, font: "inherit" }} disabled={busy || courses.kind === "failed"}>
-              {running === "quiz" ? "Generating" : "Generate"}
+              {busy && outcome.for === "quiz" ? "Generating" : "Generate"}
             </button>
           </div>
         </form>
-        {shown.kind === "waiting" ? (
-          <p role="status" style={{ ...textStyle, color: "var(--muted)" }}>
-            {STUDY_MESSAGES.waiting}
-          </p>
-        ) : null}
-        {shown.kind === "not-covered" ? (
-          <p role="status" style={{ ...textStyle, color: "var(--muted)" }}>
-            {STUDY_MESSAGES.notCovered}
-          </p>
-        ) : null}
-        {shown.kind === "not-set-up" ? <Notice kind="alert" text={STUDY_MESSAGES.notSetUp} /> : null}
-        {shown.kind === "failed" ? <Notice kind="alert" text={STUDY_MESSAGES.failed} /> : null}
+        <StatusLines shown={shown} messages={STUDY_MESSAGES} />
         {shown.kind === "generated" ? (
           <ul
             aria-label={STUDY_KIND_LABELS[shown.mode]}
@@ -310,23 +297,12 @@ export default function StudyPanel(props: { onOpenNote: (id: string) => void; on
             type="button"
             style={{ ...buttonStyle, font: "inherit" }}
             disabled={busy || courses.kind === "failed"}
-            onClick={() => void summarise()}
+            onClick={() => void run("summary")}
           >
-            {running === "summary" ? "Summarising" : "Summarise"}
+            {busy && outcome.for === "summary" ? "Summarising" : "Summarise"}
           </button>
         </div>
-        {summaryShown.kind === "waiting" ? (
-          <p role="status" style={{ ...textStyle, color: "var(--muted)" }}>
-            {SUMMARY_MESSAGES.waiting}
-          </p>
-        ) : null}
-        {summaryShown.kind === "not-covered" ? (
-          <p role="status" style={{ ...textStyle, color: "var(--muted)" }}>
-            {SUMMARY_MESSAGES.notCovered}
-          </p>
-        ) : null}
-        {summaryShown.kind === "not-set-up" ? <Notice kind="alert" text={SUMMARY_MESSAGES.notSetUp} /> : null}
-        {summaryShown.kind === "failed" ? <Notice kind="alert" text={SUMMARY_MESSAGES.failed} /> : null}
+        <StatusLines shown={summaryShown} messages={SUMMARY_MESSAGES} />
         {summaryShown.kind === "summary" ? (
           <SummaryView text={summaryShown.text} sources={summaryShown.sources} onOpenNote={props.onOpenNote} />
         ) : null}

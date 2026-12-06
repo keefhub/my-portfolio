@@ -10,6 +10,12 @@ import UsageLine from "./UsageLine";
 
 type Area = "notes" | "ask" | "study";
 
+const AREAS: { area: Area; label: string }[] = [
+  { area: "notes", label: "Notes" },
+  { area: "ask", label: "Ask" },
+  { area: "study", label: "Study" },
+];
+
 const pressedStyle: React.CSSProperties = {
   ...buttonStyle,
   background: "var(--accent-primary)",
@@ -23,20 +29,14 @@ export default function KnowledgeBase(props: { onOpenPost: (slug: string) => voi
   const [usageVersion, setUsageVersion] = useState(0);
   const [notes, setNotes] = useState<{ key: number; openId: string | null }>({ key: 0, openId: null });
 
-  const chooseNotes = (): void => {
-    if (area === "notes") return;
-    setNotes((previous) => ({ key: previous.key + 1, openId: null }));
-    setArea("notes");
-  };
-
-  const chooseAsk = (): void => {
-    if (area === "ask") return;
-    confirmLeave(() => setArea("ask"));
-  };
-
-  const chooseStudy = (): void => {
-    if (area === "study") return;
-    confirmLeave(() => setArea("study"));
+  const choose = (next: Area): void => {
+    if (area === next) return;
+    if (next === "notes") {
+      setNotes((previous) => ({ key: previous.key + 1, openId: null }));
+      setArea("notes");
+    } else {
+      confirmLeave(() => setArea(next));
+    }
   };
 
   const openNote = (id: string): void => {
@@ -48,15 +48,17 @@ export default function KnowledgeBase(props: { onOpenPost: (slug: string) => voi
     <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
       <UsageLine refreshKey={usageVersion} />
       <div role="group" aria-label="Knowledge base areas" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-        <button type="button" aria-pressed={area === "notes"} style={area === "notes" ? pressedStyle : buttonStyle} onClick={chooseNotes}>
-          Notes
-        </button>
-        <button type="button" aria-pressed={area === "ask"} style={area === "ask" ? pressedStyle : buttonStyle} onClick={chooseAsk}>
-          Ask
-        </button>
-        <button type="button" aria-pressed={area === "study"} style={area === "study" ? pressedStyle : buttonStyle} onClick={chooseStudy}>
-          Study
-        </button>
+        {AREAS.map((entry) => (
+          <button
+            key={entry.area}
+            type="button"
+            aria-pressed={area === entry.area}
+            style={area === entry.area ? pressedStyle : buttonStyle}
+            onClick={() => choose(entry.area)}
+          >
+            {entry.label}
+          </button>
+        ))}
       </div>
       {area === "notes" ? (
         <NotesEditor key={notes.key} openNoteId={notes.openId} />

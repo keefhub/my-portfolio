@@ -12,7 +12,7 @@ type Shown = { kind: "loading" } | { kind: "ready"; figures: UsageFigures } | { 
 const regionStyle: React.CSSProperties = {
   background: "var(--surface)",
   border: "1px solid var(--border)",
-  borderRadius: 8,
+  borderRadius: "var(--radius-sm)",
   padding: 16,
   minWidth: 0,
   display: "flex",

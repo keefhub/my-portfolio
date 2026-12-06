@@ -1,9 +1,7 @@
 "use client";
 
 import type { StudySource } from "@/lib/admin/study";
-import { buttonStyle } from "./formParts";
-
-const textStyle: React.CSSProperties = { minWidth: 0, overflowWrap: "anywhere", margin: 0, color: "var(--foreground)" };
+import { buttonStyle, plainTextStyle } from "./formParts";
 
 const sourceButtonStyle: React.CSSProperties = {
   ...buttonStyle,
@@ -32,8 +30,8 @@ export default function SummaryView(props: {
         background: "var(--surface)",
       }}
     >
-      <p style={{ ...textStyle, whiteSpace: "pre-wrap" }}>{props.text}</p>
-      <h4 style={textStyle}>Sources</h4>
+      <p style={{ ...plainTextStyle, whiteSpace: "pre-wrap" }}>{props.text}</p>
+      <h4 style={plainTextStyle}>Sources</h4>
       <ul
         aria-label="Sources"
         style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}
@@ -43,7 +41,7 @@ export default function SummaryView(props: {
             <button type="button" style={sourceButtonStyle} onClick={() => props.onOpenNote(source.id)}>
               {source.title}
             </button>
-            <span style={textStyle}>{source.course}</span>
+            <span style={plainTextStyle}>{source.course}</span>
           </li>
         ))}
       </ul>

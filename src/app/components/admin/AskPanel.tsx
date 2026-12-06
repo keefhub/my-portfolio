@@ -5,7 +5,20 @@ import { ASK_MESSAGES, askedAboutLine, checkQuestion, courseEmptyMessage, isPost
 import { createHttpAskStore } from "@/lib/admin/askClient";
 import { groupNotes, NOTE_MESSAGES, type CourseGroup } from "@/lib/admin/notes";
 import { createHttpNotesStore } from "@/lib/admin/notesClient";
-import { buttonStyle, FieldError, fieldProps, groupStyle, inputStyle, labelStyle, legendStyle, Notice } from "./formParts";
+import {
+  buttonStyle,
+  FieldError,
+  fieldProps,
+  groupStyle,
+  inputStyle,
+  labelStyle,
+  legendStyle,
+  Notice,
+  optionStyle,
+  optionTextStyle,
+  plainTextStyle,
+  radioStyle,
+} from "./formParts";
 import { EditorHeading } from "./SaveIndicator";
 
 const store = createHttpAskStore();
@@ -21,19 +34,7 @@ type Shown =
   | { kind: "course-empty"; course: string }
   | { kind: "failed" };
 
-const textStyle: React.CSSProperties = { minWidth: 0, overflowWrap: "anywhere", margin: 0, color: "var(--foreground)" };
-
-const optionStyle: React.CSSProperties = {
-  display: "flex",
-  alignItems: "flex-start",
-  gap: 8,
-  minWidth: 0,
-  minHeight: 44,
-  overflowWrap: "anywhere",
-  color: "var(--foreground)",
-};
-const radioStyle: React.CSSProperties = { flex: "none" };
-const optionTextStyle: React.CSSProperties = { minWidth: 0, overflowWrap: "anywhere" };
+const mutedTextStyle: React.CSSProperties = { ...plainTextStyle, color: "var(--muted)" };
 
 export default function AskPanel(props: {
   onOpenNote: (id: string) => void;
@@ -109,7 +110,7 @@ export default function AskPanel(props: {
   return (
     <section aria-label="Ask your notes" style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
       <EditorHeading heading="Knowledge base" state={null} />
-      <h3 style={{ ...textStyle }}>Ask your notes</h3>
+      <h3 style={plainTextStyle}>Ask your notes</h3>
       <form noValidate onSubmit={(event) => void submit(event)} style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
         {courses.kind === "failed" ? (
           <Notice kind="alert" text={NOTE_MESSAGES.loadFailed} />
@@ -166,17 +167,17 @@ export default function AskPanel(props: {
         </div>
       </form>
       {shown.kind === "waiting" ? (
-        <p role="status" style={{ ...textStyle, color: "var(--muted)" }}>
+        <p role="status" style={mutedTextStyle}>
           {ASK_MESSAGES.waiting}
         </p>
       ) : null}
       {shown.kind === "not-covered" ? (
-        <p role="status" style={{ ...textStyle, color: "var(--muted)" }}>
+        <p role="status" style={mutedTextStyle}>
           {ASK_MESSAGES.notCovered}
         </p>
       ) : null}
       {shown.kind === "course-empty" ? (
-        <p role="status" style={{ ...textStyle, color: "var(--muted)" }}>
+        <p role="status" style={mutedTextStyle}>
           {courseEmptyMessage(shown.course)}
         </p>
       ) : null}
@@ -187,7 +188,7 @@ export default function AskPanel(props: {
             role="region"
             aria-label="Answer"
             style={{
-              ...textStyle,
+              ...plainTextStyle,
               display: "flex",
               flexDirection: "column",
               gap: 12,
@@ -197,46 +198,33 @@ export default function AskPanel(props: {
               background: "var(--surface)",
             }}
           >
-            <p style={{ ...textStyle, color: "var(--foreground-soft)" }}>{shown.question}</p>
-            <p style={{ ...textStyle, color: "var(--foreground-soft)" }}>{askedAboutLine(shown.course)}</p>
-            <p style={{ ...textStyle, whiteSpace: "pre-wrap" }}>{shown.answer}</p>
+            <p style={{ ...plainTextStyle, color: "var(--foreground-soft)" }}>{shown.question}</p>
+            <p style={{ ...plainTextStyle, color: "var(--foreground-soft)" }}>{askedAboutLine(shown.course)}</p>
+            <p style={{ ...plainTextStyle, whiteSpace: "pre-wrap" }}>{shown.answer}</p>
           </div>
-          <h4 style={textStyle}>Sources</h4>
+          <h4 style={plainTextStyle}>Sources</h4>
           <ul
             aria-label="Sources"
             style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}
           >
-            {shown.sources.map((source) =>
-              isPostSource(source) ? (
+            {shown.sources.map((source) => {
+              const post = isPostSource(source);
+              return (
                 <li
-                  key={"post:" + source.id}
+                  key={(post ? "post:" : "note:") + source.id}
                   style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", minWidth: 0 }}
                 >
                   <button
                     type="button"
                     style={{ ...buttonStyle, textAlign: "left", minWidth: 0, overflowWrap: "anywhere" }}
-                    onClick={() => props.onOpenPost(source.id)}
+                    onClick={() => (post ? props.onOpenPost(source.id) : props.onOpenNote(source.id))}
                   >
                     {source.title}
                   </button>
-                  <span style={{ ...textStyle, color: "var(--foreground)" }}>{"Post: " + source.status}</span>
+                  <span style={plainTextStyle}>{post ? "Post: " + source.status : source.course}</span>
                 </li>
-              ) : (
-                <li
-                  key={"note:" + source.id}
-                  style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", minWidth: 0 }}
-                >
-                  <button
-                    type="button"
-                    style={{ ...buttonStyle, textAlign: "left", minWidth: 0, overflowWrap: "anywhere" }}
-                    onClick={() => props.onOpenNote(source.id)}
-                  >
-                    {source.title}
-                  </button>
-                  <span style={{ ...textStyle, color: "var(--foreground)" }}>{source.course}</span>
-                </li>
-              ),
-            )}
+              );
+            })}
           </ul>
         </>
       ) : null}

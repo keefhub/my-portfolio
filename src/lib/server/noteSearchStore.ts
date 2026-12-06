@@ -1,7 +1,7 @@
 import "server-only";
 import { LIST_ID_PATTERN } from "@/lib/admin/list";
 import type { NoteSearchState, RebuildOutcome, SetUpOutcome } from "@/lib/admin/noteSearch";
-import { readNoteRecord, readNoteSearchStates, writeNoteParts } from "@/lib/server/database";
+import { readNoteRecord, readNoteSearchStates, writeNoteParts } from "@/lib/server/noteDatabase";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, embedTexts, rebuildBudgetMs } from "@/lib/server/embedding";
 import { noteHashOf, partInput, splitNote } from "@/lib/server/noteParts";
 

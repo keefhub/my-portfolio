@@ -3,7 +3,7 @@ import { checkCourse } from "@/lib/admin/ask";
 import { courseKey } from "@/lib/admin/notes";
 import { STUDY_MAX_ITEMS, checkTopic, isStudyKind, type StudyItem, type StudyKind } from "@/lib/admin/study";
 import { NOT_COVERED_SENTINEL, studyFromParts, type AnswerPart } from "@/lib/server/answer";
-import { readNoteMatches, readNoteRecord, readNoteSearchStates, readNoteSummaries } from "@/lib/server/database";
+import { readNoteMatches, readNoteRecord, readNoteSearchStates, readNoteSummaries } from "@/lib/server/noteDatabase";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, embedQuestion } from "@/lib/server/embedding";
 import { splitNote } from "@/lib/server/noteParts";
 import {

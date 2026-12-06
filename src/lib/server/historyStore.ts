@@ -14,11 +14,11 @@ import { profileFromData } from "@/lib/admin/profile";
 import {
   readVersions,
   updateListRecord,
-  updateNoteRecord,
   updatePostRecord,
   writeProfileRecord,
   type StoredVersion,
 } from "@/lib/server/database";
+import { updateNoteRecord } from "@/lib/server/noteDatabase";
 import { PROFILE_HISTORY_ITEM, type HistoryKind } from "@/lib/server/historySql";
 import type { ListTable } from "@/lib/server/listSql";
 

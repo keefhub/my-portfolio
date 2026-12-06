@@ -4,7 +4,7 @@ import { courseKey } from "@/lib/admin/notes";
 import { checkTopic, type StudySource } from "@/lib/admin/study";
 import { SUMMARY_MAX_CODE_POINTS } from "@/lib/admin/summary";
 import { NOT_COVERED_SENTINEL, summaryFromParts, type AnswerPart } from "@/lib/server/answer";
-import { readNoteMatches, readNoteRecord, readNoteSearchStates, readNoteSummaries } from "@/lib/server/database";
+import { readNoteMatches, readNoteRecord, readNoteSearchStates, readNoteSummaries } from "@/lib/server/noteDatabase";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, embedQuestion } from "@/lib/server/embedding";
 import { splitNote } from "@/lib/server/noteParts";
 import {

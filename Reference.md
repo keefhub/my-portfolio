@@ -148,7 +148,7 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         src/lib/admin/historyClient.ts from GET /api/admin/history/; "Restore" asks inline for a confirmation, then
         POST /api/admin/history/ writes the chosen save back through the normal update and the editor reloads the
         entry and shows "Saved". The server keeps the last 20 saves of each entry and post in the `entry_versions`
-        table (created on first use, filled by the write functions of src/lib/server/database.ts, built in
+        table (created on first use, filled by the write functions of src/lib/server/database.ts and noteDatabase.ts, built in
         src/lib/server/historySql.ts), next to `publish_state`
         `ProfileEditor` also opens it through its History button; it then reads /api/admin/history/profile/
         (the profile's saves, titled by headline), shows "No saved versions yet" when there are none, and a
@@ -349,7 +349,7 @@ DeepInfra. The browser saves a note first and asks for the set-up after, so a se
 Questions have their own owner-only route `/api/admin/study-notes/ask/` (POST only; dynamic; the owner check runs first, before the body is read
 or anything is sent). Its logic is `src/lib/server/askStore.ts`: it embeds the question through `src/lib/server/embedding.ts` (the question
 side sends a short search instruction in front of the question, notes are embedded without one), reads the matching pieces of searchable
-notes with one hybrid statement (words and meaning together; `readNoteMatches` in `src/lib/server/database.ts`, the SQL in `src/lib/server/noteSearchSql.ts`), keeps the pieces of at most 5 notes and asks the
+notes with one hybrid statement (words and meaning together; `readNoteMatches` in `src/lib/server/noteDatabase.ts`, the SQL in `src/lib/server/noteSearchSql.ts`), keeps the pieces of at most 5 notes and asks the
 answer service, Anthropic's Claude API reached with `fetch` from `src/lib/server/answer.ts`, to write an answer from those pieces alone. The panel
 reaches it through the Ask area. The one data flow: the question goes to the search service; the question and the matching pieces (heading path
 and text only) go to the answer service; nothing is stored or logged, so a question and its answer live only in the open page. A question may name one course (course in the body, a label compared as the notes list compares courses). askStore.ts then reads the notes list, keeps the ids of that course's notes and passes them to readNoteMatches as noteIds, which the statement applies before it ranks and limits; a course with no notes answers course-empty before the search service is called; the course label is never sent to either outside service and is never stored. With no course the blog posts, drafts included, are searched too: before the question is embedded, postSearchStore.ts (readyPostSearch) sets up every post whose stored fingerprint no longer matches its current title and text, cutting it like a note and storing its pieces in the post_search_parts table; readNoteMatches is then called with includePosts, so one statement ranks notes and posts together; a post that cannot be set up makes the whole question unavailable; a post's source carries its slug, title and status (Published or Draft) and no course; a question that names a course reads no post.

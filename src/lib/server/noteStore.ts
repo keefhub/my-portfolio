@@ -7,7 +7,7 @@ import {
   readNoteRecord,
   readNoteSummaries,
   updateNoteRecord,
-} from "@/lib/server/database";
+} from "@/lib/server/noteDatabase";
 
 export type NoteService = {
   list(): Promise<NoteSummary[]>;

@@ -2,7 +2,7 @@ import "server-only";
 import { checkCourse, checkQuestion, type AskAnswer, type AskSource } from "@/lib/admin/ask";
 import { courseKey } from "@/lib/admin/notes";
 import { NOT_COVERED_SENTINEL, answerFromParts, type AnswerPart } from "@/lib/server/answer";
-import { readNoteMatches, readNoteSummaries } from "@/lib/server/database";
+import { readNoteMatches, readNoteSummaries } from "@/lib/server/noteDatabase";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, embedQuestion } from "@/lib/server/embedding";
 import { MATCH_LIMIT, MIN_ANSWER_MS, THRESHOLD, TOTAL_MS, takeWithinBudget } from "@/lib/server/passages";
 import { readyPostSearch } from "@/lib/server/postSearchStore";

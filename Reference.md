@@ -275,7 +275,9 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
             status (the list row does, after Cancel); its openNoteId prop opens that note on mount, as a click on its title would
         └── AskPanel (src/app/components/admin/AskPanel.tsx): the Ask area: a question box, the answer written from the
             notes, its sources (each opens the note in the Notes area), and the plain messages for a failure, a question
-            too long and a question the notes do not cover; nothing is stored
+            too long and a question the notes do not cover; nothing is stored; a Course choice above the question box (radio buttons: All courses,
+            then each course the notes use, read when the area opens) and, in the answer, the line Asked about with the course the question was
+            asked about; the choice is not stored
 ```
 
 Styled with inline `var(--token)` values only; the panel code imports `src/lib/admin` (the server modules in
@@ -349,7 +351,7 @@ side sends a short search instruction in front of the question, notes are embedd
 notes with one hybrid statement (words and meaning together; `readNoteMatches` in `src/lib/server/database.ts`, the SQL in `src/lib/server/noteSearchSql.ts`), keeps the pieces of at most 5 notes and asks the
 answer service, Anthropic's Claude API reached with `fetch` from `src/lib/server/answer.ts`, to write an answer from those pieces alone. The panel
 reaches it through the Ask area. The one data flow: the question goes to the search service; the question and the matching pieces (heading path
-and text only) go to the answer service; nothing is stored or logged, so a question and its answer live only in the open page.
+and text only) go to the answer service; nothing is stored or logged, so a question and its answer live only in the open page. A question may name one course (course in the body, a label compared as the notes list compares courses). askStore.ts then reads the notes list, keeps the ids of that course's notes and passes them to readNoteMatches as noteIds, which the statement applies before it ranks and limits; a course with no notes answers course-empty before the search service is called; the course label is never sent to either outside service and is never stored.
 
 ---
 

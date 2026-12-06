@@ -1159,3 +1159,34 @@ test("E2E-26: the browser store and the screen hold the course rules, with no st
     }
   }
 });
+
+test("E2E-27: the standing docs describe the optional course and keep their rules", () => {
+  const read = (file: string): string => {
+    expect(fs.existsSync(file), `${file} exists`).toBe(true);
+    return fs.readFileSync(file, "utf8");
+  };
+  const claude = read("CLAUDE.md");
+  const reference = read("Reference.md");
+
+  const askRow = claude.split("\n").filter((line) => line.includes("/api/admin/study-notes/ask/") && line.includes("src/app/api/admin/study-notes/ask/route.ts"));
+  expect(askRow.length, "CLAUDE.md has a line holding the ask address and its route file").toBeGreaterThan(0);
+  expect(
+    askRow.some((line) => line.includes("optional course") && line.includes("never stored")),
+    "that line contains optional course and never stored",
+  ).toBe(true);
+  expect(claude).toContain("The site reads nine settings by name");
+
+  for (const text of ["course-empty", "noteIds", "Asked about"]) {
+    expect(reference, `Reference.md contains ${text}`).toContain(text);
+  }
+
+  const banned = ["prerendered", "at build time", "build-time", "content/blog", "only API route", "five settings", "four settings"];
+  const settingValue = /(AUTH_SECRET|AUTH_GOOGLE_ID|AUTH_GOOGLE_SECRET|ADMIN_EMAIL|POSTGRES_URL|SUPABASE_URL|SUPABASE_SERVICE_ROLE_KEY|DEEPINFRA_API_KEY|ANTHROPIC_API_KEY)=\S/;
+  for (const [name, text] of [
+    ["CLAUDE.md", claude],
+    ["Reference.md", reference],
+  ] as const) {
+    for (const phrase of banned) expect(text, `${name} does not contain ${phrase}`).not.toContain(phrase);
+    for (const line of text.split("\n")) expect(settingValue.test(line), `${name} has no setting valued on the line: ${line.slice(0, 80)}`).toBe(false);
+  }
+});

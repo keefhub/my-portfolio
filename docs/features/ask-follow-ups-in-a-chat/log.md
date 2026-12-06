@@ -54,3 +54,19 @@ Tier: low
 Review: none (low tier)
 Findings: None.
 =====================================================================
+=====================================================================
+Completion
+Completed: 2026-12-06
+
+Built: the Ask area is a chat. Questions and answers stack up in a thread; a follow-up sends the chat's 10 most recent earlier turns to the answer service (search uses the last 3 earlier questions plus the follow-up); the answer streams word by word with sources at the end; New chat starts afresh and keeps the picked courses; a failure after text appeared shows "The answer could not be finished. Your notes are saved." and nothing partial stays. The chat lives in the open page only (saving is the next slice).
+Deviations from the spec: ask-notes-with-sources E2E-01 keeps its old title (gate and spec-lint id collision); its assertions follow the spec.
+[auto] decisions in the spec: 19 (added by auto-revision: Decision 24, R10 for E2E-ACC-14; Decision 25, R11 for question-usage-counts E2E-01).
+Feature review: PASS
+Findings: rule | note | logged | route.ts:33 no cancel handler on the stream: a dropped connection still finishes the answer and counts it
+Findings: conformance | note | logged | ask-notes-with-sources.spec.ts:815 old title kept, see Deviations
+Findings: doc | note | logged | CLAUDE.md:74 says the search gets "the earlier questions"; it is the last 3 (Reference.md:355 says so)
+Findings: vacuous-test | note | logged | ask-follow-ups-in-a-chat.spec.ts:575 askAndWait can count the writing li; later waits still catch an unfinished turn
+Final verification: npm run build ok; npx playwright test e2e/ask-follow-ups-in-a-chat.spec.ts 23 passed, 0 failed. During Task 2, run per file: ask-notes-with-sources 36, ask-several-courses 21, ask-within-one-course 29, ask-about-blog-posts 26, question-usage-counts 23, knowledge-base-acceptance 29, all passed.
+Manual checks pending: E2E-23, E2E-25 (real-key checks of the streamed reply; never run).
+Follow-ups: the stream cancel handler; the E2E-01 retitle once the gate scripts handle earlier-file ids.
+=====================================================================

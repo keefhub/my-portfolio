@@ -56,3 +56,18 @@ Review: none (tier low)
 Findings: none
 =====================================================================
 
+=====================================================================
+Completion — ask-within-one-course
+Completed: 2026-12-06
+
+Built: the owner can limit a question to one course or ask about everything. The Ask screen has a "Course" choice (All courses plus each course, read once when the screen opens); a one-course question uses only that course's notes (the course is matched the way the notes list matches courses, and the retrieval reads only that course's parts before ranking, so another course's text is never sent), the answer shows an "Asked about" line, a course with no notes answers plainly before anything is sent, and a failed course-list read shows a plain message and disables Ask. The choice is not stored. The standing docs describe the optional course.
+Deviations from the spec: None in the build. One test (E2E-20) was corrected once by the test author because it removed its 503 route with a different function reference; the spec's Verify pass counts (26 and 27) are lower than the 28 and 29 tests the file runs because two rows are outlines that run twice.
+[auto] decisions: 19 in spec.md (18 [auto] and 2 [human: intent §N] in Section 2.7); no auto-revision was needed.
+Feature review: PASS (review 1)
+Findings: edge-case | note | logged | submit() does not itself check a failed course-list read; only the disabled Ask button enforces BR-14b and a textarea cannot submit on Enter (AskPanel.tsx:70)
+Findings: edge-case | note | logged | the mount-time course-list read could race the older ask spec's offline test; it passed (36 of 36 in Task 2, the Completion run 29 of 29) (AskPanel.tsx:45)
+Final verification: npm run build ok; e2e/ask-within-one-course.spec.ts 29 passed, 0 failed, 0 flaky, 0 skipped (of 29); the older Verify commands passed in each task.
+Manual checks still pending: E2E-28 (SIT, real keys: a one-course question answers from that course only; the real retrieval statement with the course condition is only proved on a local PostgreSQL 16 with pgvector, OQ-1). Never run.
+Follow-ups not in scope: an early return in submit() when the list read failed.
+=====================================================================
+

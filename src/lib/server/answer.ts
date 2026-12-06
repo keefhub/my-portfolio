@@ -1,5 +1,7 @@
 import "server-only";
+import { splitLines } from "@/lib/admin/lines";
 import { STUDY_MAX_ITEMS } from "@/lib/admin/study";
+import { standInEvents } from "@/lib/server/answerStandIn";
 import { createReceivedLog, failureOfStatus, integerOf, keyMode, readMarker, wait } from "@/lib/server/standInMarkers";
 
 // The only file that names the answer setting, the answer provider's address and the model. The format of the request
@@ -199,52 +201,42 @@ export async function answerFromParts(
 
 // ---- the streamed answer: the provider's server-sent events, read piece by piece ----
 
-const STAND_IN_PIECE_CODE_POINTS = 5;
-
 // Reads server-sent event text. Each text piece is passed to onText as it is read; the result is the trimmed full text
 // only when the stream finished (`message_stop`) with the stop reason `end_turn` and some text.
 async function readEventStream(chunks: AsyncIterable<string>, onText: (text: string) => void): Promise<AnswerResult> {
-  let buffer = "";
   let text = "";
   let stopReason: unknown = null;
   let finished = false;
   try {
-    reading: for await (const chunk of chunks) {
-      buffer = (buffer + chunk).replace(/\r\n/g, "\n");
-      let end = buffer.indexOf("\n\n");
-      while (end !== -1) {
-        const event = buffer.slice(0, end);
-        buffer = buffer.slice(end + 2);
-        end = buffer.indexOf("\n\n");
-        const data = event
-          .split("\n")
-          .filter((line) => line.startsWith("data:"))
-          .map((line) => (line.startsWith("data: ") ? line.slice(6) : line.slice(5)));
-        if (data.length === 0) continue;
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(data.join("\n"));
-        } catch {
-          return FAILED_UNREACHABLE;
+    for await (const event of splitLines(chunks, "\n\n", { crlf: true })) {
+      const data = event
+        .split("\n")
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => (line.startsWith("data: ") ? line.slice(6) : line.slice(5)));
+      if (data.length === 0) continue;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(data.join("\n"));
+      } catch {
+        return FAILED_UNREACHABLE;
+      }
+      if (typeof parsed !== "object" || parsed === null) return FAILED_UNREACHABLE;
+      const { type, delta } = parsed as { type?: unknown; delta?: unknown };
+      if (typeof type !== "string") return FAILED_UNREACHABLE;
+      const deltaRecord = typeof delta === "object" && delta !== null ? (delta as Record<string, unknown>) : null;
+      if (type === "content_block_delta") {
+        if (deltaRecord !== null && deltaRecord.type === "text_delta") {
+          if (typeof deltaRecord.text !== "string") return FAILED_UNREACHABLE;
+          text += deltaRecord.text;
+          onText(deltaRecord.text);
         }
-        if (typeof parsed !== "object" || parsed === null) return FAILED_UNREACHABLE;
-        const { type, delta } = parsed as { type?: unknown; delta?: unknown };
-        if (typeof type !== "string") return FAILED_UNREACHABLE;
-        const deltaRecord = typeof delta === "object" && delta !== null ? (delta as Record<string, unknown>) : null;
-        if (type === "content_block_delta") {
-          if (deltaRecord !== null && deltaRecord.type === "text_delta") {
-            if (typeof deltaRecord.text !== "string") return FAILED_UNREACHABLE;
-            text += deltaRecord.text;
-            onText(deltaRecord.text);
-          }
-        } else if (type === "message_delta") {
-          if (deltaRecord !== null) stopReason = deltaRecord.stop_reason;
-        } else if (type === "message_stop") {
-          finished = true;
-          break reading;
-        } else if (type === "error") {
-          return FAILED_UNREACHABLE;
-        }
+      } else if (type === "message_delta") {
+        if (deltaRecord !== null) stopReason = deltaRecord.stop_reason;
+      } else if (type === "message_stop") {
+        finished = true;
+        break;
+      } else if (type === "error") {
+        return FAILED_UNREACHABLE;
       }
     }
   } catch {
@@ -299,47 +291,6 @@ async function requestStream(
     return FAILED_UNREACHABLE;
   }
   return readEventStream(decodedBody(response.body), onText);
-}
-
-function eventText(type: string, data: Record<string, unknown>): string {
-  return "event: " + type + "\ndata: " + JSON.stringify({ type, ...data }) + "\n\n";
-}
-
-// The stand-in's event text, in the provider's order. Every wait is cut at the time left; when no time is left the
-// events end before `message_stop`, which the reader counts as unreachable.
-async function* standInEvents(
-  text: string,
-  stopReason: string,
-  chunkMs: number | null,
-  cutAfter: number | null,
-  deadline: number,
-): AsyncGenerator<string> {
-  const points = Array.from(text);
-  const pieces: string[] = [];
-  for (let index = 0; index < points.length; index += STAND_IN_PIECE_CODE_POINTS) {
-    pieces.push(points.slice(index, index + STAND_IN_PIECE_CODE_POINTS).join(""));
-  }
-  const waitWithin = async (ms: number): Promise<boolean> => {
-    const left = deadline - Date.now();
-    if (left <= 0) return false;
-    await wait(Math.min(ms, left));
-    return ms < left;
-  };
-  yield eventText("message_start", { message: { role: "assistant", content: [] } });
-  yield eventText("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
-  for (let index = 0; index < pieces.length; index++) {
-    if (index > 0 && chunkMs !== null && !(await waitWithin(chunkMs))) return;
-    yield eventText("content_block_delta", { index: 0, delta: { type: "text_delta", text: pieces[index] } });
-    if (cutAfter !== null && index + 1 === cutAfter) {
-      if (chunkMs !== null && !(await waitWithin(chunkMs))) return;
-      yield eventText("error", { error: { type: "overloaded_error" } });
-      return;
-    }
-  }
-  if (deadline - Date.now() <= 0) return;
-  yield eventText("content_block_stop", { index: 0 });
-  yield eventText("message_delta", { delta: { stop_reason: stopReason } });
-  yield eventText("message_stop", {});
 }
 
 async function standInStream(

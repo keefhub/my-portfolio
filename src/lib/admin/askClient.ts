@@ -1,5 +1,6 @@
 import { ASK_TURN_CAP, type AskAnswer, type AskSource, type AskTurn } from "@/lib/admin/ask";
 import { ChatNotFoundError } from "@/lib/admin/chats";
+import { splitLines } from "@/lib/admin/lines";
 import { hasOnlyKeys, isObject, requestFailure } from "@/lib/admin/wire";
 
 export type AskOptions = {
@@ -65,31 +66,27 @@ function readLine(line: string, onText: ((text: string) => void) | undefined): A
   throw requestFailure();
 }
 
+async function* decodedChunks(reader: ReadableStreamDefaultReader<Uint8Array>): AsyncGenerator<string> {
+  const decoder = new TextDecoder();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    yield decoder.decode(value, { stream: true });
+  }
+  const rest = decoder.decode();
+  if (rest !== "") yield rest;
+}
+
 async function readStream(response: Response, onText: ((text: string) => void) | undefined): Promise<AskAnswer> {
   if (response.body === null) throw requestFailure();
   const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let pending = "";
   let result: AskAnswer | null = null;
-  const take = (line: string): void => {
-    if (result !== null) throw requestFailure();
-    result = readLine(line, onText);
-  };
   try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      pending += decoder.decode(value, { stream: true });
-      let index = pending.indexOf("\n");
-      while (index !== -1) {
-        const line = pending.slice(0, index);
-        pending = pending.slice(index + 1);
-        if (line.trim() !== "") take(line);
-        index = pending.indexOf("\n");
-      }
+    for await (const line of splitLines(decodedChunks(reader), "\n", { keepRest: true })) {
+      if (line.trim() === "") continue;
+      if (result !== null) throw requestFailure();
+      result = readLine(line, onText);
     }
-    pending += decoder.decode();
-    if (pending.trim() !== "") take(pending);
   } catch {
     try {
       await reader.cancel();

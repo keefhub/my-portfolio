@@ -37,3 +37,22 @@ Findings: edge-case | note | logged | the mount-time list read can race the olde
 Findings: edge-case | note | logged | submit() does not itself check a failed list read; only the disabled button blocks it, and a textarea cannot submit on Enter (AskPanel.tsx:70-78)
 =====================================================================
 
+=====================================================================
+Task 3 — Describe the optional course in the standing docs
+Completed: 2026-12-06      Commit: db0075c
+
+Summary: CLAUDE.md's ask route row now says an optional course limits the question to that course's notes (matched as the notes list matches courses) and that a course with no notes is answered course-empty before anything is sent. Reference.md describes the course field, the course-empty reply and the Ask screen's Course choice and Asked about line.
+Decisions: Reference.md's AskPanel entry continues after "nothing is stored" on two indented lines inside the code fence; the route paragraph gained the course sentences after its last sentence.
+Deviations: None. The spec's Verify counts for the whole new spec file (26 for Steps 1 and 2, 27 for Step 3) are lower than the 28 and 29 tests the file runs, because E2E-17 and E2E-25 are outlines that run twice; the gate does not compare counts.
+Files changed: CLAUDE.md (modified), Reference.md (modified), e2e/ask-within-one-course.spec.ts (modified)
+E2E tests written: E2E-27      Passed before the change: None.
+Manual checks pending: E2E-28 (SIT, real keys: a one-course question answers from that course only; never run).
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: low
+Review: none (tier low)
+Findings: none
+=====================================================================
+

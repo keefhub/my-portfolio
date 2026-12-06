@@ -3,6 +3,7 @@ import postgres from "postgres";
 import { PROFILE_DOC_ID, type ProfileContent } from "@/lib/admin/profile";
 import { databaseLogLine, type DatabaseOperation } from "@/lib/admin/dblog";
 import { READ_PROFILE_SQL, SCHEMA_STATEMENTS } from "@/lib/server/sql";
+import { CHAT_SCHEMA_STATEMENTS } from "@/lib/server/chatSql";
 import {
   DELETE_IMAGE_SQL,
   IMAGE_EXISTS_SQL,
@@ -212,6 +213,15 @@ const runUsage = ownSchemaRunner({
   marker: "usageUnreachable",
   message: "The usage storage is unavailable.",
   code: "USAGE",
+});
+
+// The saved Ask chats tables: run only by the chat service.
+export const runChats = ownSchemaRunner({
+  step: "chats",
+  statements: CHAT_SCHEMA_STATEMENTS,
+  marker: "chatsUnreachable",
+  message: "The chat storage is unavailable.",
+  code: "CHATS",
 });
 
 // One queue of stand-in writes: each write waits for the one before it, and a failed write does not stop the next.

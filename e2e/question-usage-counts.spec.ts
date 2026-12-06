@@ -759,7 +759,8 @@ const areasGroup = (page: Page): Locator => page.getByRole("group", { name: "Kno
 const askScreen = (page: Page): Locator => page.locator('section[aria-label="Ask your notes"]');
 const questionBox = (page: Page): Locator => askScreen(page).getByRole("textbox", { name: "Your question", exact: true });
 const askButton = (page: Page): Locator => button(askScreen(page), "Ask");
-const answerRegion = (page: Page): Locator => askScreen(page).getByRole("region", { name: "Answer", exact: true });
+// The newest turn's answer (the chat can hold several turns).
+const answerRegion = (page: Page): Locator => askScreen(page).getByRole("region", { name: "Answer", exact: true }).last();
 const screenAlert = (page: Page): Locator => askScreen(page).getByRole("alert");
 const usageRegion = (page: Page): Locator => page.getByRole("region", { name: "Usage", exact: true });
 const figure = (page: Page, text: string): Locator => usageRegion(page).getByText(text, { exact: true });
@@ -852,7 +853,7 @@ test("E2E-01: the four figures start at zero, follow each answered question with
   for (let n = 1; n <= questions.length; n++) {
     await typeAndAsk(page, questions[n - 1]);
     await expect.poll(questionUses, { timeout: 5000, intervals: [100] }).toBe(n);
-    await expect(askButton(page)).toBeEnabled({ timeout: 5000 });
+    await expect(questionBox(page)).toHaveValue("", { timeout: 5000 });
     await expect(answerRegion(page), `answer ${n}`).toContainText(BUILT_10);
   }
 
@@ -1237,7 +1238,7 @@ test("E2E-22: the new browser files stay client-safe and token-styled, and the s
 
   const ask = text["src/app/components/admin/AskPanel.tsx"];
   expect(ask).toContain("onAnswered");
-  for (const pinned of ["<fieldset", "<legend", 'type="radio"', "createHttpNotesStore", "groupNotes", "askedAboutLine", "courseEmptyMessage", "onOpenPost"]) {
+  for (const pinned of ["<fieldset", "<legend", 'type="checkbox"', "createHttpNotesStore", "groupNotes", "askedAboutLine", "courseEmptyMessage", "onOpenPost"]) {
     expect(ask, `AskPanel.tsx holds ${pinned}`).toContain(pinned);
   }
   for (const forbidden of ["<select", "maxLength"]) {

@@ -72,6 +72,7 @@ const otherCookie = (): Promise<string> => cookieOf(OTHER());
 
 function dbReset(): void {
   if (DB_FILE !== "" && fs.existsSync(DB_FILE)) fs.rmSync(DB_FILE, { force: true });
+  if (DB_FILE !== "") fs.rmSync(DB_FILE + ".usage.json", { force: true });
 }
 
 // Empties and recreates the search and answer stand-in directories.
@@ -264,7 +265,7 @@ function lastContent(): string {
   const lines = answerLines();
   expect(lines.length, "the answer service got a request").toBeGreaterThan(0);
   const messages = lines[lines.length - 1].body.messages as { role: string; content: string }[];
-  return messages[0].content;
+  return messages[messages.length - 1].content;
 }
 
 test("E2E-01: a post is set up at question time, answers an all-courses question as a source with its status, and only its title and body leave", async ({ request }) => {
@@ -895,9 +896,10 @@ const button = (scope: Page | Locator, name: string): Locator => scope.getByRole
 const askScreen = (page: Page): Locator => page.locator('section[aria-label="Ask your notes"]');
 const questionBox = (page: Page): Locator => askScreen(page).getByRole("textbox", { name: "Your question", exact: true });
 const askButton = (page: Page): Locator => button(askScreen(page), "Ask");
-const answerRegion = (page: Page): Locator => askScreen(page).getByRole("region", { name: "Answer", exact: true });
-const sourcesHeading = (page: Page): Locator => askScreen(page).getByRole("heading", { level: 4, name: "Sources", exact: true });
-const sourcesList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Sources", exact: true });
+// The newest turn's answer, Sources heading and Sources list (the chat can hold several turns).
+const answerRegion = (page: Page): Locator => askScreen(page).getByRole("region", { name: "Answer", exact: true }).last();
+const sourcesHeading = (page: Page): Locator => askScreen(page).getByRole("heading", { level: 4, name: "Sources", exact: true }).last();
+const sourcesList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Sources", exact: true }).last();
 const sourceItems = (page: Page): Locator => sourcesList(page).getByRole("listitem");
 const screenAlert = (page: Page): Locator => askScreen(page).getByRole("alert");
 const sectionsNav = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
@@ -1210,7 +1212,7 @@ test("E2E-25: the browser files for post sources hold the new names and none of 
     "Post: ",
     "<fieldset",
     "<legend",
-    'type="radio"',
+    'type="checkbox"',
     "createHttpNotesStore",
     "groupNotes",
     "askedAboutLine",

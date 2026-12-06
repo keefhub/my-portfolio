@@ -113,6 +113,7 @@ const Q_TREE = "How many children does a binary tree have per node?";
 const QI = "Instruct: Given a question about the owner's study notes, retrieve the note passages that answer it\nQuery:";
 const NOT_COVERED = "Your notes do not cover this question.";
 const UNAVAILABLE = "Answers are not available right now. Your notes are saved.";
+const UNFINISHED = "The answer could not be finished. Your notes are saved.";
 const NO_KEY = "Searching is not set up yet. Your note is saved.";
 const DOWN = "The search service could not be reached. Your note is saved.";
 const SAVE_FAILED = "The note could not be saved. Try again, and check that you are signed in as the owner.";
@@ -249,7 +250,8 @@ function forget(): void {
 function lastContent(): string {
   const lines = answerLines();
   expect(lines.length, "the answer service got a request").toBeGreaterThan(0);
-  return (lines[lines.length - 1].body.messages as { content: string }[])[0].content;
+  const messages = lines[lines.length - 1].body.messages as { content: string }[];
+  return messages[messages.length - 1].content;
 }
 
 /** Everything that left the site in this test: every search input and every whole answer-service request. */
@@ -415,12 +417,14 @@ const alertOf = (page: Page, text: string): Locator => page.getByRole("alert").f
 
 const questionBox = (page: Page): Locator => askScreen(page).getByRole("textbox", { name: "Your question", exact: true });
 const askButton = (page: Page): Locator => button(askScreen(page), "Ask");
-const answerRegion = (page: Page): Locator => askScreen(page).getByRole("region", { name: "Answer", exact: true });
-const sourcesHeading = (page: Page): Locator => askScreen(page).getByRole("heading", { level: 4, name: "Sources", exact: true });
-const sourcesList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Sources", exact: true });
+// The newest turn's answer, Sources heading and Sources list (the chat can hold several turns).
+const answerRegion = (page: Page): Locator => askScreen(page).getByRole("region", { name: "Answer", exact: true }).last();
+const sourcesHeading = (page: Page): Locator => askScreen(page).getByRole("heading", { level: 4, name: "Sources", exact: true }).last();
+const sourcesList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Sources", exact: true }).last();
+const newChat = (page: Page): Promise<void> => button(askScreen(page), "New chat").click();
 const askAlert = (page: Page): Locator => askScreen(page).getByRole("alert");
-const askCourseRadio = (page: Page, name: string): Locator =>
-  askScreen(page).getByRole("group", { name: "Course", exact: true }).getByRole("radio", { name, exact: true });
+const askCourseBox = (page: Page, name: string): Locator =>
+  askScreen(page).getByRole("group", { name: "Courses", exact: true }).getByRole("checkbox", { name, exact: true });
 
 const kindRadio = (page: Page, name: string): Locator =>
   studyScreen(page).getByRole("group", { name: "Kind", exact: true }).getByRole("radio", { name, exact: true });
@@ -705,6 +709,7 @@ test("E2E-ACC-04: after I save, edit or delete a post in the Posts section the k
   // edit: the next question uses the new text and never the old
   await editPost(P_FILL.slug, { body: "The default fill factor is 100" });
   forget();
+  await newChat(page);
   await typeAndAsk(page, Q_FILL);
   await expect(answerRegion(page)).toContainText("fill factor is 100", { timeout: 10_000 });
   await expect(answerRegion(page)).not.toContainText("fill factor is 90");
@@ -715,6 +720,7 @@ test("E2E-ACC-04: after I save, edit or delete a post in the Posts section the k
   // delete: the post is gone from answers and from the source list
   await removePost(P_FILL.slug);
   forget();
+  await newChat(page);
   await typeAndAsk(page, Q_FILL);
   await expect(askScreen(page).getByText(NOT_COVERED, { exact: true })).toBeVisible({ timeout: 10_000 });
   await expect(sourcesHeading(page)).toHaveCount(0);
@@ -733,9 +739,10 @@ test("E2E-ACC-05: I can ask about one course only or about everything, and a one
   await openKnowledgeBase(page);
   await openAsk(page);
 
-  await expect(askCourseRadio(page, "All courses")).toBeChecked();
-  await expect(askCourseRadio(page, "Physics 101")).toBeVisible();
-  await askCourseRadio(page, "Physics 101").click();
+  await expect(askScreen(page).getByRole("list", { name: "Picked courses", exact: true })).toHaveCount(0);
+  await expect(askScreen(page).getByText("No course picked: every note and post is searched.", { exact: true })).toBeVisible();
+  await expect(askCourseBox(page, "Physics 101")).toBeVisible();
+  await askCourseBox(page, "Physics 101").check();
   await typeAndAsk(page, Q_ENT);
   await expect(answerRegion(page)).toContainText("Asked about: Physics 101", { timeout: 10_000 });
   await expect(answerRegion(page)).toContainText("Entropy measures how spread out energy is");
@@ -746,7 +753,8 @@ test("E2E-ACC-05: I can ask about one course only or about everything, and a one
   await expect(askScreen(page)).not.toContainText(N_CHE.title);
   expect(JSON.stringify(answerLines().map((line) => line.body)), "no other course reaches the answer service").not.toMatch(/Chemistry|reaction/);
 
-  await askCourseRadio(page, "All courses").click();
+  await button(askScreen(page), "Clear").click();
+  await newChat(page);
   await typeAndAsk(page, Q_ENT);
   await expect(answerRegion(page)).toContainText("Asked about: All courses", { timeout: 10_000 });
   await expect(sourcesList(page).getByRole("listitem")).toHaveCount(2);
@@ -1049,6 +1057,7 @@ test("E2E-ACC-11: the panel shows how many questions I asked today and this mont
   await typeAndAsk(page, Q1);
   await expect(answerRegion(page)).toBeVisible({ timeout: 10_000 });
   await expect(figure(page, "Questions today (UTC): 1")).toBeVisible({ timeout: 10_000 });
+  await newChat(page);
   await typeAndAsk(page, QCAP);
   await expect(askScreen(page).getByText(NOT_COVERED, { exact: true })).toBeVisible({ timeout: 10_000 });
   await expect(figure(page, "Questions today (UTC): 2")).toBeVisible({ timeout: 10_000 });
@@ -1082,7 +1091,7 @@ test("E2E-ACC-11: the panel shows how many questions I asked today and this mont
   await context.close();
 });
 
-test("E2E-ACC-12: after I ask questions and study, no question or answer text is stored anywhere, only the counts (§6.12)", async ({ browser }) => {
+test("E2E-ACC-12: after I ask questions and study, no question or answer text is stored anywhere but the saved Ask chat, only the counts (§6.12)", async ({ browser }) => {
   freshState();
   setClock(T1);
   await seedNote(NOTE_RR);
@@ -1099,6 +1108,7 @@ test("E2E-ACC-12: after I ask questions and study, no question or answer text is
   mark(ANSWER_DIR, "reply-text", ANSWER);
   await typeAndAsk(page, question);
   await expect(answerRegion(page)).toContainText("ANSWERTOKEN-4412", { timeout: 10_000 });
+  await expect(questionBox(page)).toBeEnabled();
   mark(ANSWER_DIR, "reply-text", JSON.stringify({ items: [{ prompt: ITEM_Q, answer: ITEM_A, source: 1 }] }));
   await openStudy(page);
   await studyCourseRadio(page, "Operating Systems").click();
@@ -1109,7 +1119,9 @@ test("E2E-ACC-12: after I ask questions and study, no question or answer text is
   await expect(summaryBox(page)).toContainText(SUMMARY, { timeout: 10_000 });
 
   const needles = [question, QTOKEN, "ANSWERTOKEN-4412", ITEM_Q, ITEM_A, SUMMARY];
-  const files: { where: string; text: string }[] = [{ where: "the database file", text: fs.readFileSync(DB_FILE, "utf8") }];
+  const dbWithoutChats = JSON.parse(fs.readFileSync(DB_FILE, "utf8")) as Record<string, unknown>;
+  delete dbWithoutChats.ask_chats;
+  const files: { where: string; text: string }[] = [{ where: "the database file", text: JSON.stringify(dbWithoutChats) }];
   files.push({ where: "the usage file", text: fs.readFileSync(USAGE_FILE, "utf8") });
   const folder = path.dirname(DB_FILE);
   const prefix = path.basename(DB_FILE);
@@ -1204,12 +1216,13 @@ test("E2E-ACC-14: if an outside service is down or a key is missing I see a plai
 
   // an answer: each cause shows the plain message, no answer and no sources, keeps the question, and recovers
   await openAsk(page);
-  const causes: { name: string; set: () => void; clear: () => void }[] = [
+  const causes: { name: string; set: () => void; clear: () => void; alert?: string }[] = [
     { name: "answer service down", set: () => mark(ANSWER_DIR, "down"), clear: () => unmark(ANSWER_DIR, "down") },
     { name: "answer key missing", set: () => mark(ANSWER_DIR, "unset"), clear: () => unmark(ANSWER_DIR, "unset") },
     { name: "search service down", set: () => mark(EMBED_DIR, "down"), clear: () => unmark(EMBED_DIR, "down") },
     {
       name: "a reply that stopped part way",
+      alert: UNFINISHED,
       set: () => {
         mark(ANSWER_DIR, "reply-text", "Round robin gives each pro");
         mark(ANSWER_DIR, "stop-reason", "max_tokens");
@@ -1223,8 +1236,9 @@ test("E2E-ACC-14: if an outside service is down or a key is missing I see a plai
   ];
   for (const cause of causes) {
     cause.set();
+    await newChat(page);
     await typeAndAsk(page, Q1);
-    await expect(askAlert(page), cause.name).toHaveText(UNAVAILABLE, { timeout: 10_000 });
+    await expect(askAlert(page), cause.name).toHaveText(cause.alert ?? UNAVAILABLE, { timeout: 10_000 });
     await expect(answerRegion(page), cause.name).toHaveCount(0);
     await expect(sourcesHeading(page), cause.name).toHaveCount(0);
     await expect(askScreen(page).getByText(NOT_COVERED, { exact: true }), cause.name).toHaveCount(0);

@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page, type Route } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
@@ -553,4 +553,609 @@ test("E2E-12: the source files hold the course rules, the route keeps its order,
   expect(grepList(["--untracked", "-l", "ANTHROPIC_API_KEY", "--", "src"])).toEqual(["src/lib/server/answer.ts"]);
   expect(grepList(["--untracked", "-il", "deepinfra", "--", "src"])).toEqual(["src/lib/server/embedding.ts"]);
   expect(grepList(["--untracked", "-n", "maxDuration", "--", "src"])).toEqual([]);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Step 2: the browser store and the Ask screen with the course choice.
+// ---------------------------------------------------------------------------------------------------------------
+
+const PANEL = "/bright-warm-greenhouse/";
+const NOT_COVERED = "Your notes do not cover this question.";
+const UNAVAILABLE = "Answers are not available right now. Your notes are saved.";
+const LONG = "Introduction to Computational Methods in Applied Physics 101";
+
+const button = (scope: Page | Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const askScreen = (page: Page): Locator => page.locator('section[aria-label="Ask your notes"]');
+const notesSection = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"]');
+const areasGroup = (page: Page): Locator => page.getByRole("group", { name: "Knowledge base areas", exact: true });
+const questionBox = (page: Page): Locator => askScreen(page).getByRole("textbox", { name: "Your question", exact: true });
+const askButton = (page: Page): Locator => button(askScreen(page), "Ask");
+const answerRegion = (page: Page): Locator => askScreen(page).getByRole("region", { name: "Answer", exact: true });
+const sourcesHeading = (page: Page): Locator => askScreen(page).getByRole("heading", { level: 4, name: "Sources", exact: true });
+const sourcesList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Sources", exact: true });
+const screenAlert = (page: Page): Locator => askScreen(page).getByRole("alert");
+const courseGroup = (page: Page): Locator => askScreen(page).getByRole("group", { name: "Course", exact: true });
+const courseRadio = (page: Page, name: string): Locator => courseGroup(page).getByRole("radio", { name, exact: true });
+
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+
+async function ownerPage(
+  browser: Browser,
+  width = 1280,
+  options: { light?: boolean } = {},
+): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({
+    baseURL: base,
+    viewport: { width, height: 800 },
+    colorScheme: options.light ? "light" : undefined,
+  });
+  const [name, ...rest] = (await ownerCookie()).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  const page = await context.newPage();
+  if (options.light) {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(() => {
+      try {
+        localStorage.removeItem("theme");
+      } catch {
+        /* none */
+      }
+    });
+  }
+  await page.goto(PANEL);
+  return { context, page };
+}
+
+// From the loaded panel open "Knowledge base" (the side menu on a desktop, the Menu sheet on a phone), then "Ask".
+async function openAsk(page: Page, width = 1280): Promise<void> {
+  await expect(page.getByRole("heading", { level: 2, name: "Overview", exact: true })).toBeVisible();
+  if (width >= 768) {
+    await button(page.getByRole("navigation", { name: "Admin sections" }), "Knowledge base").click();
+  } else {
+    await button(page.getByRole("navigation", { name: "Main sections" }), "Menu").click();
+    await button(page.getByRole("dialog", { name: "All sections" }), "Knowledge base").click();
+  }
+  await button(page.getByRole("group", { name: "Knowledge base areas" }), "Ask").click();
+  await expect(askScreen(page)).toBeVisible();
+}
+
+// From the loaded panel open "Knowledge base" only; the Notes area shows.
+async function openKnowledge(page: Page): Promise<void> {
+  await expect(page.getByRole("heading", { level: 2, name: "Overview", exact: true })).toBeVisible();
+  await button(page.getByRole("navigation", { name: "Admin sections" }), "Knowledge base").click();
+  await expect(notesSection(page)).toBeVisible();
+}
+
+async function typeAndAsk(page: Page, question: string): Promise<void> {
+  await questionBox(page).fill(question);
+  await askButton(page).click();
+}
+
+// Waits until the course radio is on the screen, then clicks it.
+async function pickCourse(page: Page, name: string): Promise<void> {
+  await expect(courseRadio(page, name)).toBeVisible();
+  await courseRadio(page, name).click();
+}
+
+async function setTheme(page: Page, theme: "light" | "dark"): Promise<void> {
+  const html = page.locator("html");
+  if ((await html.getAttribute("data-theme")) !== theme) {
+    await button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
+  }
+  if (theme === "dark") await expect(html).toHaveAttribute("data-theme", "dark");
+  else await expect.poll(async () => (await html.getAttribute("data-theme")) ?? "light").toBe("light");
+}
+
+/** Records every request to the ask route, with its body text. */
+function recordAsks(page: Page): () => { url: string; body: string | null }[] {
+  const seen: { url: string; body: string | null }[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith(ASK_API)) seen.push({ url: request.url(), body: request.postData() });
+  });
+  return () => seen;
+}
+
+test("E2E-13: choosing one course answers from that course's notes alone and says which course was asked about", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, N_PHY);
+  await seedNote(request, N_CHE);
+  forget();
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await pickCourse(page, "Physics 101");
+  await typeAndAsk(page, Q_ENT);
+  await expect(answerRegion(page)).toBeVisible({ timeout: 3000 });
+  await expect(answerRegion(page)).toContainText("Asked about: Physics 101");
+  await expect(answerRegion(page)).toContainText("Entropy measures how spread out energy is");
+  await expect(answerRegion(page)).not.toContainText("Entropy changes when a reaction releases heat");
+  await expect(answerRegion(page)).not.toContainText("Asked about: All courses");
+  const items = sourcesList(page).getByRole("listitem");
+  await expect(items).toHaveCount(1);
+  await expect(button(items.first(), "Entropy basics")).toBeVisible();
+  await expect(items.first()).toContainText("Physics 101");
+  await expect(askScreen(page)).not.toContainText("Entropy in reactions");
+  const sent = answerLines();
+  expect(sent).toHaveLength(1);
+  expect(JSON.stringify(sent[0].body)).not.toContain("Chemistry");
+  await context.close();
+});
+
+test("E2E-14: a course whose notes do not cover the question says so plainly, with no answer, sources or alert", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, N_CHE);
+  await seedNote(request, N_KIN);
+  forget();
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await pickCourse(page, "Physics 101");
+  await typeAndAsk(page, Q_ENT);
+  await expect(askScreen(page).getByText(NOT_COVERED, { exact: true })).toBeVisible({ timeout: 3000 });
+  await expect(sourcesHeading(page)).toHaveCount(0);
+  await expect(answerRegion(page)).toHaveCount(0);
+  await expect(screenAlert(page)).toHaveCount(0);
+  await expect(courseRadio(page, "Physics 101")).toBeChecked();
+  expect(answerLines()).toHaveLength(0);
+  await context.close();
+});
+
+test("E2E-15: with the choice left on All courses every note is used and the answer says All courses", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, N_PHY);
+  await seedNote(request, N_CHE);
+  forget();
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await expect(courseGroup(page)).toBeVisible();
+  const first = courseGroup(page).getByRole("radio").first();
+  await expect(first).toHaveAccessibleName("All courses");
+  await expect(first).toBeChecked();
+
+  await typeAndAsk(page, Q_ENT);
+  await expect(answerRegion(page)).toBeVisible({ timeout: 3000 });
+  await expect(answerRegion(page)).toContainText("Asked about: All courses");
+  await expect(sourcesList(page).getByRole("listitem")).toHaveCount(2);
+  await expect(button(sourcesList(page), "Entropy basics")).toHaveCount(1);
+  await expect(button(sourcesList(page), "Entropy in reactions")).toHaveCount(1);
+  await context.close();
+});
+
+test("E2E-16: a course that lost its notes after the screen opened says it has none, before any outside call", async ({ browser, request }) => {
+  freshState();
+  const idPhy = await seedNote(request, N_PHY);
+  await seedNote(request, N_CHE);
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await pickCourse(page, "Physics 101");
+  const removed = await ownerSend(request, "DELETE", API + "?id=" + idPhy);
+  expect(removed.status).toBe(200);
+  forget();
+  await questionBox(page).fill(Q_ENT);
+  await askButton(page).click();
+
+  await expect(askScreen(page).getByText("Physics 101 has no notes now. Choose another course.", { exact: true })).toBeVisible({ timeout: 3000 });
+  await expect(answerRegion(page)).toHaveCount(0);
+  await expect(sourcesHeading(page)).toHaveCount(0);
+  await expect(screenAlert(page)).toHaveCount(0);
+  await expect(courseRadio(page, "Physics 101")).toBeChecked();
+  await expect(questionBox(page)).toHaveValue(Q_ENT);
+  expect(embedLines()).toHaveLength(0);
+  expect(answerLines()).toHaveLength(0);
+  await context.close();
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`E2E-17: a long course name wraps in full, readable and inside a 375 px screen (${theme})`, async ({ browser, request }) => {
+    freshState();
+    await seedNote(request, { title: "Entropy basics", course: LONG, text: "Entropy measures how spread out energy is" });
+    const { context, page } = await ownerPage(browser, 375, { light: true });
+    await openAsk(page, 375);
+    await setTheme(page, theme);
+
+    const label = courseGroup(page).locator("label").filter({ hasText: LONG });
+    const span = label.locator("span").first();
+    await expect(courseRadio(page, LONG)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), "page width").toBeLessThanOrEqual(375);
+    for (const [name, locator] of [
+      ["course group", courseGroup(page)],
+      ["label", label],
+    ] as [string, Locator][]) {
+      const box = await locator.boundingBox();
+      expect(box, `${name} has a box`).not.toBeNull();
+      const b = box as { x: number; width: number };
+      expect(b.x, `${name} left edge`).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width, `${name} right edge`).toBeLessThanOrEqual(375);
+    }
+
+    const widths = await label.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+    expect(widths.scroll, "the label does not overflow its box").toBeLessThanOrEqual(widths.client);
+
+    const measured = await span.evaluate((el) => {
+      const style = getComputedStyle(el);
+      const fontSize = parseFloat(style.fontSize);
+      const lineHeight = style.lineHeight === "normal" ? fontSize * 1.5 : parseFloat(style.lineHeight);
+      const rect = el.getBoundingClientRect();
+      const toRgb = (css: string): [number, number, number] => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1;
+        canvas.height = 1;
+        const ctx = canvas.getContext("2d");
+        if (ctx === null) return [0, 0, 0];
+        ctx.fillStyle = css;
+        ctx.fillRect(0, 0, 1, 1);
+        const d = ctx.getImageData(0, 0, 1, 1).data;
+        return [d[0], d[1], d[2]];
+      };
+      const luminance = ([r, g, b]: [number, number, number]): number => {
+        const lin = (v: number): number => {
+          const c = v / 255;
+          return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+      };
+      let background = "rgb(255, 255, 255)";
+      for (let node: Element | null = el.parentElement; node !== null; node = node.parentElement) {
+        const value = getComputedStyle(node).backgroundColor;
+        if (value !== "rgba(0, 0, 0, 0)") {
+          background = value;
+          break;
+        }
+      }
+      const a = luminance(toRgb(style.color));
+      const b = luminance(toRgb(background));
+      return {
+        rects: el.getClientRects().length,
+        height: rect.height,
+        lineHeight,
+        fontSize,
+        ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05),
+      };
+    });
+    expect(measured.rects >= 2 || measured.height > 1.8 * measured.lineHeight, "the name wraps over at least two lines").toBe(true);
+    expect(measured.fontSize, "font size").toBeGreaterThanOrEqual(14);
+    expect(measured.ratio, "contrast ratio").toBeGreaterThanOrEqual(4.5);
+    expect((await page.locator("html").getAttribute("data-theme")) ?? "light").toBe(theme);
+
+    await courseRadio(page, LONG).click();
+    await typeAndAsk(page, Q_ENT);
+    await expect(answerRegion(page)).toBeVisible();
+    await expect(answerRegion(page)).toContainText("Asked about: " + LONG);
+    const region = await answerRegion(page).boundingBox();
+    expect(region, "answer region has a box").not.toBeNull();
+    const r = region as { x: number; width: number };
+    expect(r.x, "answer region left edge").toBeGreaterThanOrEqual(0);
+    expect(r.x + r.width, "answer region right edge").toBeLessThanOrEqual(375);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), "page width after asking").toBeLessThanOrEqual(375);
+    await context.close();
+  });
+}
+
+test("E2E-18: the choice lists each used course once, in the order of the notes list, after All courses", async ({ browser, request }) => {
+  freshState();
+  const courses = [
+    "Course 12",
+    "Course 11",
+    "Course 10",
+    "Course 09",
+    "Course 08",
+    "Course 07",
+    "Course 06",
+    "Course 05",
+    "Course 04",
+    "COURSE 03",
+    "Course 03",
+    "Course 02",
+    "Course 01",
+  ];
+  for (let i = 0; i < courses.length; i++) await saveOnly(request, { title: "Note " + (i + 1), course: courses[i], text: "x" });
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  const expected = [
+    "All courses",
+    "Course 01",
+    "Course 02",
+    "Course 03",
+    "Course 04",
+    "Course 05",
+    "Course 06",
+    "Course 07",
+    "Course 08",
+    "Course 09",
+    "Course 10",
+    "Course 11",
+    "Course 12",
+  ];
+  const radios = courseGroup(page).getByRole("radio");
+  await expect(radios).toHaveCount(13);
+  for (let i = 0; i < expected.length; i++) await expect(radios.nth(i), "radio " + i).toHaveAccessibleName(expected[i]);
+  await expect(courseRadio(page, "COURSE 03")).toHaveCount(0);
+  await expect(radios.first()).toBeChecked();
+  await context.close();
+});
+
+test("E2E-19: with no notes only All courses is offered, and asking works as before", async ({ browser }) => {
+  freshState();
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await questionBox(page).fill(Q_ENT);
+  const radios = courseGroup(page).getByRole("radio");
+  await expect(radios).toHaveCount(1);
+  await expect(radios.first()).toHaveAccessibleName("All courses");
+  await expect(radios.first()).toBeChecked();
+  await expect(askButton(page)).toBeEnabled();
+
+  await askButton(page).click();
+  await expect(askScreen(page).getByText(NOT_COVERED, { exact: true })).toBeVisible({ timeout: 3000 });
+  await expect(screenAlert(page)).toHaveCount(0);
+  expect(embedLines()).toHaveLength(1);
+  expect(answerLines()).toHaveLength(0);
+  await context.close();
+});
+
+test("E2E-20: when the notes list cannot be read the choice is replaced by a plain alert and nothing is sent, and reopening reads it again", async ({
+  browser,
+  request,
+}) => {
+  freshState();
+  await seedNote(request, N_PHY);
+  forget();
+  const { context, page } = await ownerPage(browser);
+  await openKnowledge(page);
+
+  const matchApi = (url: URL) => url.pathname === API;
+  const failList = async (route: Route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"unavailable"}' });
+    } else {
+      await route.fallback();
+    }
+  };
+  await page.route(matchApi, failList);
+  const asks = recordAsks(page);
+
+  await button(areasGroup(page), "Ask").click();
+  await expect(askScreen(page)).toBeVisible();
+  await questionBox(page).fill(Q_ENT);
+  await expect(screenAlert(page)).toHaveText("The notes could not be loaded.");
+  await expect(courseGroup(page)).toHaveCount(0);
+  await expect(askButton(page)).toBeDisabled();
+  expect(asks()).toHaveLength(0);
+  expect(embedLines()).toHaveLength(0);
+  expect(answerLines()).toHaveLength(0);
+
+  await page.unroute(matchApi, failList);
+  await button(areasGroup(page), "Notes").click();
+  await button(areasGroup(page), "Ask").click();
+  await expect(courseGroup(page)).toBeVisible();
+  await expect(screenAlert(page)).toHaveCount(0);
+  await expect(courseRadio(page, "Physics 101")).toBeVisible();
+  await context.close();
+});
+
+test("E2E-21: changing the choice after an answer leaves the answer alone, and asking again uses the new choice", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, N_PHY);
+  await seedNote(request, N_CHE);
+  forget();
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await pickCourse(page, "Physics 101");
+  await typeAndAsk(page, Q_ENT);
+  await expect(answerRegion(page)).toBeVisible();
+  await expect(answerRegion(page)).toContainText("Asked about: Physics 101");
+
+  await courseRadio(page, "Chemistry 201").click();
+  await expect(courseRadio(page, "Chemistry 201")).toBeChecked();
+  await expect(answerRegion(page)).toContainText("Asked about: Physics 101");
+  await expect(answerRegion(page)).toContainText("Entropy measures how spread out energy is");
+  await expect(sourcesList(page).getByRole("listitem")).toHaveCount(1);
+  await expect(button(sourcesList(page), "Entropy basics")).toBeVisible();
+
+  await askButton(page).click();
+  await expect(answerRegion(page)).toContainText("Asked about: Chemistry 201");
+  await expect(answerRegion(page)).toContainText("Entropy changes when a reaction releases heat");
+  await expect(answerRegion(page)).not.toContainText("Entropy measures how spread out energy is");
+  await expect(sourcesList(page).getByRole("listitem")).toHaveCount(1);
+  await expect(button(sourcesList(page), "Entropy in reactions")).toBeVisible();
+  await context.close();
+});
+
+test("E2E-22: the choice is kept nowhere, so a new visit starts on All courses and nothing is stored in the browser", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, N_PHY);
+  await seedNote(request, N_CHE);
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await pickCourse(page, "Physics 101");
+  await typeAndAsk(page, Q_ENT);
+  await expect(answerRegion(page)).toBeVisible();
+  const lengths = await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }));
+
+  await button(areasGroup(page), "Notes").click();
+  await button(areasGroup(page), "Ask").click();
+  await expect(askScreen(page)).toBeVisible();
+  await expect(courseRadio(page, "Physics 101")).toBeVisible();
+  await expect(courseRadio(page, "All courses")).toBeChecked();
+  await expect(courseRadio(page, "Physics 101")).not.toBeChecked();
+  await expect(answerRegion(page)).toHaveCount(0);
+  await expect(questionBox(page)).toHaveValue("");
+
+  await courseRadio(page, "Chemistry 201").click();
+  await page.reload();
+  await openAsk(page);
+  await expect(courseRadio(page, "Chemistry 201")).toBeVisible();
+  await expect(courseRadio(page, "All courses")).toBeChecked();
+  const after = await page.evaluate(() => ({
+    local: localStorage.length,
+    session: sessionStorage.length,
+    text: JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }),
+  }));
+  expect({ local: after.local, session: after.session }).toEqual(lengths);
+  expect(after.text).not.toContain("Physics 101");
+  expect(after.text).not.toContain("Chemistry 201");
+  await context.close();
+});
+
+test("E2E-23: the choice is a named group of radio buttons that the arrow keys move through", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, N_PHY);
+  await seedNote(request, N_CHE);
+  forget();
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await expect(courseGroup(page)).toBeVisible();
+  const radios = courseGroup(page).getByRole("radio");
+  await expect(radios).toHaveCount(3);
+  const names = ["All courses", "Chemistry 201", "Physics 101"];
+  for (let i = 0; i < names.length; i++) await expect(radios.nth(i), "radio " + i).toHaveAccessibleName(names[i]);
+  await expect(courseRadio(page, "All courses")).toBeChecked();
+  await expect(askScreen(page).getByRole("combobox")).toHaveCount(0);
+
+  const expectOnly = async (checked: string): Promise<void> => {
+    for (const name of names) {
+      if (name === checked) await expect(courseRadio(page, name), name + " is checked").toBeChecked();
+      else await expect(courseRadio(page, name), name + " is not checked").not.toBeChecked();
+    }
+  };
+  await courseRadio(page, "All courses").click();
+  await page.keyboard.press("ArrowDown");
+  await expectOnly("Chemistry 201");
+  await page.keyboard.press("ArrowDown");
+  await expectOnly("Physics 101");
+  await page.keyboard.press("ArrowUp");
+  await expectOnly("Chemistry 201");
+
+  await typeAndAsk(page, Q_ENT);
+  await expect(answerRegion(page)).toBeVisible();
+  await expect(answerRegion(page)).toContainText("Asked about: Chemistry 201");
+  await context.close();
+});
+
+test("E2E-24: the request carries the course only when one is chosen, as exact text", async ({ browser, request }) => {
+  freshState();
+  await seedNote(request, N_PHY);
+  const { context, page } = await ownerPage(browser);
+  const asks = recordAsks(page);
+  await openAsk(page);
+
+  await typeAndAsk(page, Q_ENT);
+  await expect(answerRegion(page)).toBeVisible();
+  await pickCourse(page, "Physics 101");
+  await askButton(page).click();
+  await expect(answerRegion(page)).toContainText("Asked about: Physics 101");
+
+  const seen = asks();
+  expect(seen).toHaveLength(2);
+  expect(seen[0].body).toBe('{"question":"What is entropy?"}');
+  expect(seen[1].body).toBe('{"question":"What is entropy?","course":"Physics 101"}');
+  await context.close();
+});
+
+for (const failure of ["the answer service is down", "the browser is offline"] as const) {
+  test(`E2E-25: a failed course question shows only the plain unavailable alert and keeps the box and the choice (${failure})`, async ({ browser, request }) => {
+    freshState();
+    await seedNote(request, N_PHY);
+    forget();
+    const { context, page } = await ownerPage(browser);
+    await openAsk(page);
+
+    try {
+      await pickCourse(page, "Physics 101");
+      await questionBox(page).fill(Q_ENT);
+      if (failure === "the answer service is down") mark(ANSWER_DIR, "down", "");
+      else await context.setOffline(true);
+      await askButton(page).click();
+
+      await expect(screenAlert(page)).toHaveText(UNAVAILABLE, { timeout: 5000 });
+      await expect(answerRegion(page)).toHaveCount(0);
+      await expect(sourcesHeading(page)).toHaveCount(0);
+      await expect(askScreen(page).getByText(NOT_COVERED, { exact: true })).toHaveCount(0);
+      await expect(askScreen(page).getByText("Physics 101 has no notes now. Choose another course.", { exact: true })).toHaveCount(0);
+      await expect(questionBox(page)).toHaveValue(Q_ENT);
+      await expect(courseRadio(page, "Physics 101")).toBeChecked();
+      await expect(askButton(page)).toBeEnabled();
+    } finally {
+      unmark(ANSWER_DIR, "down");
+      await context.setOffline(false);
+    }
+
+    await askButton(page).click();
+    await expect(answerRegion(page)).toContainText("Asked about: Physics 101");
+    await expect(answerRegion(page)).toContainText("Entropy measures how spread out energy is");
+    await context.close();
+  });
+}
+
+test("E2E-26: the browser store and the screen hold the course rules, with no storage, no outside name and no key in the build", () => {
+  const read = (file: string): string => {
+    expect(fs.existsSync(file), `${file} exists`).toBe(true);
+    return fs.readFileSync(file, "utf8");
+  };
+  const client = read("src/lib/admin/askClient.ts");
+  const panel = read("src/app/components/admin/AskPanel.tsx");
+
+  for (const text of ["fetch(", "/api/admin/study-notes/ask/", "course"]) {
+    expect(client, `askClient.ts contains ${text}`).toContain(text);
+  }
+  for (const text of ["<fieldset", "<legend", 'type="radio"', "createHttpNotesStore", "groupNotes", "askedAboutLine", "courseEmptyMessage"]) {
+    expect(panel, `AskPanel.tsx contains ${text}`).toContain(text);
+  }
+  const forbidden = [
+    "<select",
+    "localStorage",
+    "sessionStorage",
+    "indexedDB",
+    "document.cookie",
+    "console.",
+    "lib/server",
+    "server-only",
+    "https://",
+    "rgb(",
+    "hsl(",
+    "dark:",
+    "maxLength",
+    "dangerouslySetInnerHTML",
+  ];
+  for (const [name, source] of [
+    ["askClient.ts", client],
+    ["AskPanel.tsx", panel],
+  ] as const) {
+    for (const text of forbidden) expect(source, `${name} does not contain ${text}`).not.toContain(text);
+    expect(source, `${name} holds no hex colour`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(source.toLowerCase(), `${name} does not name the answer service`).not.toContain("anthropic");
+    expect(source.toLowerCase(), `${name} does not name the search service`).not.toContain("deepinfra");
+  }
+  expect(panel, "AskPanel.tsx does not call fetch").not.toContain("fetch(");
+
+  const walk = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      return entry.isDirectory() ? walk(full) : [full];
+    });
+  expect(fs.existsSync(".next/static"), "the build exists").toBe(true);
+  const files = walk(".next/static");
+  expect(files.length, "the build holds files").toBeGreaterThan(0);
+  for (const file of files) {
+    const content = fs.readFileSync(file, "latin1");
+    for (const needle of ["ANTHROPIC_API_KEY", "api.anthropic.com", "claude-haiku", "x-api-key"]) {
+      expect(content.includes(needle), `${file} does not contain ${needle}`).toBe(false);
+    }
+  }
+
+  const pkg = JSON.parse(read("package.json")) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+  const names = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
+  for (const name of names) {
+    for (const pattern of [/anthropic/i, /^@ai-sdk/, /openai/i, /deepinfra/i]) {
+      expect(pattern.test(name), `${name} does not match ${pattern}`).toBe(false);
+    }
+  }
 });

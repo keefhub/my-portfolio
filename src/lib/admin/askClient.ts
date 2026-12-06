@@ -1,6 +1,6 @@
 import type { AskAnswer, AskSource } from "@/lib/admin/ask";
 
-export type AskStore = { ask(question: string): Promise<AskAnswer> };
+export type AskStore = { ask(question: string, course?: string): Promise<AskAnswer> };
 
 const DEFAULT_URL = "/api/admin/study-notes/ask/";
 const FAILED = "The request failed.";
@@ -35,6 +35,7 @@ function readSource(value: unknown): AskSource {
 function readAnswer(body: unknown): AskAnswer {
   if (!isObject(body)) throw failure();
   if (body.status === "not-covered" && hasOnlyKeys(body, ["status"])) return { kind: "not-covered" };
+  if (body.status === "course-empty" && hasOnlyKeys(body, ["status"])) return { kind: "course-empty" };
   if (
     body.status === "answered" &&
     hasOnlyKeys(body, ["status", "answer", "sources"]) &&
@@ -48,13 +49,13 @@ function readAnswer(body: unknown): AskAnswer {
 
 export function createHttpAskStore(url: string = DEFAULT_URL): AskStore {
   return {
-    async ask(question) {
+    async ask(question, course) {
       let response: Response;
       try {
         response = await fetch(url, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ question }),
+          body: JSON.stringify(course === undefined ? { question } : { question, course }),
           cache: "no-store",
           signal: AbortSignal.timeout(TIMEOUT_MS),
         });

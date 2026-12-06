@@ -17,3 +17,22 @@ Tier: high
 Review: PASS (review 1)
 Findings: doc | note | logged | the DOC-CLAUDE warning is expected and answered above
 =====================================================================
+=====================================================================
+Task 2 — The browser store, the Study screen and the third area
+Completed: 2026-12-06      Commit: ae8a7a9
+
+Summary: the Knowledge base section has a third button, Study, behind the same leave guard as Ask. The Study screen lets the owner pick Quiz or Flashcards, a course (All courses by default) and an optional topic, then Generate; it shows each item's question with a Show answer button and the source note, which opens that note. A failed or unreadable request shows only a plain message and keeps the choices; a readable reply refreshes the usage line. studyClient.ts sends one request with a 12 s limit and reads the reply strictly.
+Decisions: Generate and the Topic label use font inherit so they meet the 14 px floor; each item is its own component with its own open state; AbortSignal.timeout(12000) is written inline because E2E-21 greps that text; Generate reads "Generating" while busy and the choices are disabled during a request.
+Deviations: None.
+Files changed: src/lib/admin/studyClient.ts (added), src/app/components/admin/StudyPanel.tsx (added), src/app/components/admin/KnowledgeBase.tsx (modified), e2e/quiz-and-flashcards-from-notes.spec.ts (modified)
+E2E tests written: E2E-01, E2E-03, E2E-04, E2E-05, E2E-06, E2E-08, E2E-10, E2E-14, E2E-15, E2E-18, E2E-19, E2E-21      Passed before the change: None.
+Manual checks pending: None in this task.
+Warning cleared: DOC-DESIGN (StudyPanel not named in Reference.md) is answered by Step 3, which describes it (E2E-22).
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: 1, DOC-DESIGN, answered above)
+Tier: high
+Review: PASS (review 1)
+Findings: nit | note | logged | the double click in E2E-14 would still send one request without the busyRef guard, because the button is already disabled; the row only requires one request
+=====================================================================

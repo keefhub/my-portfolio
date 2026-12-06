@@ -1146,15 +1146,9 @@ test("E2E-ACC-24: the course list, the chat, the past-chats list and the delete 
     await cp.courseFilter(scope).fill("chem");
     await noSideways(page, theme + " course filter");
     await cp.courseFilter(scope).fill("");
-    console.log("DBG", JSON.stringify(await page.evaluate(() => ({ sy: scrollY, vh: innerHeight, sh: document.documentElement.scrollHeight, done: [...document.querySelectorAll("button")].filter((b) => b.textContent === "Done").map((b) => b.getBoundingClientRect().toJSON()), hit: (() => { const d = [...document.querySelectorAll("button")].find((b) => b.textContent === "Done")!.getBoundingClientRect(); const e = document.elementFromPoint(d.x + d.width / 2, d.y + d.height / 2); return e ? e.outerHTML.slice(0, 120) : null; })(), bar: document.querySelector('nav[aria-label="Main sections"]')?.getBoundingClientRect().toJSON() }))));
-    await cp.courseGroup(scope).getByRole("button", { name: "Done", exact: true }).scrollIntoViewIfNeeded();
-    console.log("DBG2", JSON.stringify(await page.evaluate(() => ({ sy: scrollY, done: [...document.querySelectorAll("button")].filter((b) => b.textContent === "Done").map((b) => b.getBoundingClientRect().y), vv: window.visualViewport?.height, fy: document.querySelector('nav[aria-label="Main sections"]')?.getBoundingClientRect().y }))));
-    const dn = await cp.courseGroup(scope).getByRole("button", { name: "Done", exact: true }).boundingBox();
-    await page.mouse.move(dn!.x + dn!.width / 2, dn!.y + dn!.height / 2);
-    console.log("DBG3", JSON.stringify(await page.evaluate(() => ({ sy: scrollY, done: [...document.querySelectorAll("button")].filter((b) => b.textContent === "Done").map((b) => b.getBoundingClientRect().y), el: document.elementFromPoint(309, 626)?.outerHTML.slice(0, 80) }))), JSON.stringify(dn));
-    await cp.courseGroup(scope).getByRole("button", { name: "Done", exact: true }).click({ timeout: 4000 }).catch(async (e) => { console.log("DBG4", String(e).slice(0, 900), JSON.stringify(await page.evaluate(() => ({ sy: scrollY, done: [...document.querySelectorAll("button")].filter((b) => b.textContent === "Done").map((b) => b.getBoundingClientRect().y), bar: document.querySelector('nav[aria-label="Main sections"]')?.getBoundingClientRect().y })))); });
     await cp.closeCourses(scope);
-    await inside(cp.pickedList(scope), theme + " picked list");
+    // The list itself lays out as its chips (display: contents), so each chip is measured.
+    for (const chip of await cp.pickedList(scope).getByRole("listitem").all()) await inside(chip, theme + " picked chip");
     await inside(cp.courseGroup(scope), theme + " course group");
     await noSideways(page, theme + " picked courses");
     await questionBox(page).fill(Q_ENT);

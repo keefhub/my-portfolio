@@ -36,3 +36,21 @@ Tier: high
 Review: PASS (review 1)
 Findings: nit | note | logged | the double click in E2E-14 would still send one request without the busyRef guard, because the button is already disabled; the row only requires one request
 =====================================================================
+=====================================================================
+Task 3 — Describe the Study area in the standing docs
+Completed: 2026-12-06      Commit: bbab11e
+
+Summary: CLAUDE.md has a Routes row for /api/admin/study-notes/study/ and one added Content storage sentence (a study request sends only the course's note text or the matching pieces and the topic, never posts; the set is shown, never stored; one study request is counted when the answer service's reply was read); Reference.md describes the Study screen, the route and the usage refresh, and the KnowledgeBase entry now says three buttons. OVERVIEW.md and .claude/repo-profile.md were left untouched on purpose (D-23).
+Decisions: the StudyPanel Component Tree entry is one long line with the tree glyph; the paragraph sits after the usage-counts paragraph.
+Deviations: None.
+Files changed: CLAUDE.md (modified), Reference.md (modified), e2e/quiz-and-flashcards-from-notes.spec.ts (modified)
+E2E tests written: E2E-22      Passed before the change: None.
+Manual checks pending: E2E-24 (SIT, real keys: generate a quiz and a flashcard set from a real note; also proves the real study reply format; never run).
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: low
+Review: none (tier low)
+Findings: none
+=====================================================================

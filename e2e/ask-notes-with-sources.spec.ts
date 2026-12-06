@@ -1018,7 +1018,7 @@ test("E2E-19: a new question is added below the earlier answer, which stays on s
 
   const firstAnswer = first.getByRole("region", { name: "Answer", exact: true });
   await expect(firstAnswer).toHaveCount(1);
-  await expect(firstAnswer).toContainText(Q1);
+  await expect(first).toContainText(Q1);
   await expect(firstAnswer).toContainText("time slice of 10 ms");
   await expect(firstAnswer).not.toContainText("A triangle has three sides");
   const firstSources = first.getByRole("list", { name: "Sources", exact: true }).getByRole("listitem");
@@ -1028,9 +1028,9 @@ test("E2E-19: a new question is added below the earlier answer, which stays on s
   const newestAnswer = newest.getByRole("region", { name: "Answer", exact: true });
   await expect(newestAnswer).toHaveCount(1);
   await expect(newestAnswer).toContainText("A triangle has three sides");
-  await expect(newestAnswer).toContainText("How many sides has a triangle?");
+  await expect(newest).toContainText("How many sides has a triangle?");
   await expect(newestAnswer).not.toContainText("Round robin");
-  await expect(newestAnswer).not.toContainText(Q1);
+  await expect(newest).not.toContainText(Q1);
   await expect(newest.getByRole("list", { name: "Sources", exact: true })).toHaveCount(1);
   // Both notes match the follow-up's search text (it holds the earlier question too), and only they are listed.
   const newestSources = newest.getByRole("list", { name: "Sources", exact: true }).getByRole("listitem");
@@ -1097,13 +1097,17 @@ test("E2E-25: the Knowledge base opens on Notes, Ask replaces it under one headi
   await button(group, "Ask").click();
   await expect(askScreen(page)).toBeVisible();
   await expect(notesSection(page)).toHaveCount(0);
-  await expect(mainH2).toHaveCount(1);
-  await expect(mainH2).toHaveText("Knowledge base");
+  // The Ask screen carries its own single heading; the in-section "Knowledge base" heading is gone.
+  await expect(mainH2).toHaveCount(0);
+  await expect(askScreen(page).getByRole("heading")).toHaveCount(1);
+  await expect(askScreen(page).getByRole("heading", { level: 3, name: "Ask your notes", exact: true })).toBeVisible();
 
   await typeAndAsk(page, Q1);
   await expect(answerRegion(page)).toBeVisible();
   await button(group, "Notes").click();
   await expect(notesSection(page)).toBeVisible();
+  await expect(mainH2).toHaveCount(1);
+  await expect(mainH2).toHaveText("Knowledge base");
   await button(group, "Ask").click();
   await expect(askScreen(page)).toBeVisible();
   await expect(questionBox(page)).toHaveValue("");

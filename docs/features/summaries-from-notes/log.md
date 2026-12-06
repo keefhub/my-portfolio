@@ -36,3 +36,21 @@ Tier: high (diff size only)
 Review: PASS (review 1)
 Findings: doc | note | logged | the DOC-DESIGN warning is expected and answered above
 =====================================================================
+=====================================================================
+Task 3 — Describe the summary in the standing docs
+Completed: 2026-12-06      Commit: 65fac59
+
+Summary: CLAUDE.md has a Routes row for /api/admin/study-notes/summary/ and one added Content storage sentence (a summary request sends only the course's note text or the matching pieces and the topic, never posts; the summary is shown, never stored; one study request is counted when the answer service's reply was read); Reference.md describes the summary route, the Summarise section and its view. OVERVIEW.md, .claude/repo-profile.md and the CLAUDE.md order-table row 58 were left untouched on purpose (D-19).
+Decisions: none; the text follows the Step exactly.
+Deviations: None.
+Files changed: CLAUDE.md (modified), Reference.md (modified), e2e/summaries-from-notes.spec.ts (modified)
+E2E tests written: E2E-23      Passed before the change: None.
+Manual checks pending: E2E-24 (SIT, real keys: summarise a course and a topic from real notes; also proves the real summary reply format, OQ-1, and timing, OQ-2; never run).
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: low
+Review: none (tier low)
+Findings: none
+=====================================================================

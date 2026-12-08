@@ -18,3 +18,8 @@
 ### Task 5 — The "Sprint" field, the save with the sprint and the add preselect (ec39575)
 - Gate: MECH PASS, tier low, no warnings; no risk review (Risk: low).
 - Earlier task specs all green (204) and cms-post-date-calendar 19; task-sprints 18/18.
+### Task 6 — The migration, the isolation proofs and the docs (c1cb93f)
+- Gate: MECH PASS, tier high, no warnings.
+- Risk review: APPROVE, no findings (the migration matches taskSql.ts lines 22-27 exactly).
+- E2E-20 passed before the change (an isolation proof over Steps 1-5).
+- Earlier task specs all green (204) and cms-post-date-calendar 19; task-sprints 21/21.

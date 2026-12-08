@@ -7,6 +7,7 @@ import { CHAT_SCHEMA_STATEMENTS } from "@/lib/server/chatSql";
 import { TASK_SCHEMA_STATEMENTS } from "@/lib/server/taskSql";
 import { TASK_TAG_SCHEMA_STATEMENTS } from "@/lib/server/taskTagSql";
 import { TASK_CHECKLIST_SCHEMA_STATEMENTS } from "@/lib/server/taskChecklistSql";
+import { TASK_NOTE_SCHEMA_STATEMENTS } from "@/lib/server/taskNoteSql";
 import {
   DELETE_IMAGE_SQL,
   IMAGE_EXISTS_SQL,
@@ -252,6 +253,15 @@ export const runChecklist = ownSchemaRunner({
   marker: "checklistUnreachable",
   message: "The checklist storage is unavailable.",
   code: "CHECKLIST",
+});
+
+// The dated notes table (it references tasks, so the task tables come first): run only by the notes service.
+export const runTaskNotes = ownSchemaRunner({
+  step: "taskNotes",
+  statements: [...TASK_SCHEMA_STATEMENTS, ...TASK_NOTE_SCHEMA_STATEMENTS],
+  marker: "taskNotesUnreachable",
+  message: "The notes storage is unavailable.",
+  code: "TASK_NOTES",
 });
 
 // One queue of stand-in writes: each write waits for the one before it, and a failed write does not stop the next.

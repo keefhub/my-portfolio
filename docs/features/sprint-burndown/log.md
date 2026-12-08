@@ -11,3 +11,4 @@
 - E2E-08 passed before the change (an owner-only guard over the three existing routes).
 - Earlier task specs all green (225: 204 + task-sprints 21) and cms-post-date-calendar 19; move-tasks-between-columns E2E-02 (height hazard) passes; sprint-burndown 15/15.
 - Step 4 committed (738a206): the lazy burndown chart. Gate MECH PASS, tier high; risk review APPROVE, no blocking findings. Gate warning DOC-DESIGN (BurndownChart not in Reference.md) is cleared by Step 5's tree line.
+- Step 5 committed (d1cce98): the docs. Gate MECH PASS, tier low. ACC-22 recorded (baseline failure, not gated) in record-acc22-step5.txt. Test deviation: the row's `burndown/` check is asserted as `/burndown/` because implementation-order row 74 holds docs/features/sprint-burndown/story.md.

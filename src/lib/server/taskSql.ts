@@ -1,7 +1,7 @@
 import "server-only";
 
 // The task board's tables and statements. The app creates the tables on first use; the same statements are in
-// supabase/migrations/20261208000000_task_columns.sql; the tasks table is in supabase/migrations/20261208010000_tasks.sql. Row level security has no policy on purpose. The sprints are the task_sprints table and the task_sprint_links table (one row per task in a sprint).
+// supabase/migrations/20261208000000_task_columns.sql; the tasks table is in supabase/migrations/20261208010000_tasks.sql. Row level security has no policy on purpose. The sprints are the task_sprints table and the task_sprint_links table (one row per task in a sprint). The links of a task to notes and posts are the task_links table.
 
 export const TASK_SCHEMA_STATEMENTS: readonly string[] = [
   "create table if not exists task_columns (seq bigint generated always as identity, id text primary key, name text not null, name_key text not null, created_at timestamptz not null default now())",
@@ -25,6 +25,8 @@ export const TASK_SCHEMA_STATEMENTS: readonly string[] = [
   "create index if not exists task_sprint_links_sprint_id on task_sprint_links (sprint_id)",
   "alter table task_sprints enable row level security",
   "alter table task_sprint_links enable row level security",
+  "create table if not exists task_links (seq bigint generated always as identity, id text primary key, task_id text not null references tasks (id) on delete cascade, kind text not null check (kind in ('note','post')), target_id text not null, title text not null, created_at timestamptz not null default now(), unique (task_id, kind, target_id))",
+  "alter table task_links enable row level security",
 ];
 
 export const TASK_LIST_SQL = "select id, name from task_columns order by seq";
@@ -135,3 +137,16 @@ export const TASKS_SPRINT_EXISTS_SQL = "select id from task_sprints where id = $
 export const TASKS_SPRINT_SET_SQL = "insert into task_sprint_links (task_id, sprint_id) values ($1, $2) on conflict (task_id) do update set sprint_id = excluded.sprint_id";
 // $1 task id
 export const TASKS_SPRINT_CLEAR_SQL = "delete from task_sprint_links where task_id = $1";
+
+// no parameters: creation order
+export const TASKS_LINK_LIST_SQL = "select id, task_id as \"taskId\", kind, target_id as \"targetId\", title from task_links order by seq";
+// $1 task id
+export const TASKS_LINK_TASK_SQL = "select id from tasks where id = $1";
+// $1 task id, $2 kind, $3 target id
+export const TASKS_LINK_DUPLICATE_SQL = "select id from task_links where task_id = $1 and kind = $2 and target_id = $3";
+// $1 id, $2 task id, $3 kind, $4 target id, $5 title: no row when the task already holds 50
+export const TASKS_LINK_INSERT_SQL = "insert into task_links (id, task_id, kind, target_id, title) select $1::text, $2::text, $3::text, $4::text, $5::text where (select count(*) from task_links where task_id = $2::text) < 50 returning id, task_id as \"taskId\", kind, target_id as \"targetId\", title";
+// $1 id
+export const TASKS_LINK_DELETE_SQL = "delete from task_links where id = $1 returning id";
+// $1 source task id, $2 new task id: the copy's own rows, same order
+export const TASKS_COPY_LINKS_SQL = "insert into task_links (id, task_id, kind, target_id, title) select gen_random_uuid()::text, $2::text, kind, target_id, title from task_links where task_id = $1 order by seq";

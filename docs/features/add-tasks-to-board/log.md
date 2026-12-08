@@ -52,3 +52,21 @@ Tier: high (large-diff)
 Review: risk reviewer PASS (review 1)
 Findings: nit | note | logged | the card button is not disabled during a save (harmless; re-opens the task's view on success)
 =====================================================================
+=====================================================================
+Task 4 — Prove the public site is clean and name the feature in the docs
+Completed: 2026-12-08      Commit: 0ee5566
+
+Summary: Added the CLAUDE.md Routes row and Content storage sentence for tasks and the Reference.md TaskForm/TaskDetails entries and data-flow note; tests prove the public site loads no task code.
+Decisions: Routes row after the tasks/columns row; Content storage sentence appended; Reference.md data-flow line after the columns line; TaskForm and TaskDetails as TaskBoard children.
+Deviations: None.
+Files changed: CLAUDE.md (modified), Reference.md (modified), e2e/add-tasks-to-board.spec.ts (modified)
+E2E tests written: E2E-15, E2E-19, E2E-20      Passed before the change: E2E-15, E2E-19 (read-only checks of code from Steps 1-3)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: high (test-passed-before-change)
+Review: risk reviewer PASS (review 1)
+Findings: doc | note | logged | Reference.md:76 the new Tasks line has no blank line before it (renders as one paragraph; cosmetic)
+=====================================================================

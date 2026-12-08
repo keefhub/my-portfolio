@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { formatDay } from "@/lib/admin/calendar";
-import { PRIORITY_LABELS, type Task } from "@/lib/admin/tasks";
+import { finishedDetailsText, PRIORITY_LABELS, type Task } from "@/lib/admin/tasks";
 import { TAG_MESSAGES, type TaskTag } from "@/lib/admin/taskTags";
 import { markdownToHtml } from "@/lib/markdown";
 import PostBody from "@/app/components/blog/PostBody";
@@ -93,6 +93,7 @@ export default function TaskDetails(props: {
       <p className={styles.detailText}>Priority: {PRIORITY_LABELS[task.priority]}</p>
       <p className={styles.detailText}>{task.dueDate !== null ? `Due: ${formatDay(task.dueDate)}` : "No due date"}</p>
       <p className={styles.detailText}>{task.points !== null ? `Points: ${task.points}` : "Points: not set"}</p>
+      {task.finishedOn !== null ? <p className={styles.detailText}>{finishedDetailsText(task.finishedOn)}</p> : null}
       {props.tags.length === 0 ? (
         <p className={styles.detailText}>{TAG_MESSAGES.noTags}</p>
       ) : (
@@ -118,7 +119,7 @@ export default function TaskDetails(props: {
         onRemove={props.onRemoveNote}
       />
       <TaskTime
-        key={task.id}
+        key={`time-${task.id}`}
         entries={props.timeEntries}
         timer={props.timer}
         clock={props.clock}

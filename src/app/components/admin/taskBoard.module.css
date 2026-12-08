@@ -653,3 +653,11 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+
+.doneLabel {
+  margin: 0;
+  min-width: 0;
+  color: var(--foreground);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

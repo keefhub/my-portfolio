@@ -45,6 +45,10 @@ export function columnRemoveQuestion(name: string): string {
   return `Remove the column "${name}"?`;
 }
 
+export const DONE_COLUMN_LABEL = "Done column";
+export const MARK_DONE_LABEL = "Mark as done column";
+export const CLEAR_DONE_LABEL = "Clear done column";
+
 export const TASK_COLUMN_MESSAGES: {
   saveFailed: string;
   removeFailed: string;
@@ -55,6 +59,8 @@ export const TASK_COLUMN_MESSAGES: {
   renamed: string;
   removed: string;
   hasTasks: string;
+  doneSaved: string;
+  doneFailed: string;
 } = {
   saveFailed: "The column could not be saved. Try again.",
   removeFailed: "The column could not be removed. Try again.",
@@ -65,4 +71,6 @@ export const TASK_COLUMN_MESSAGES: {
   renamed: "Column renamed",
   removed: "Column removed",
   hasTasks: "This column still holds tasks. Move them to another column first.",
+  doneSaved: "Done column saved",
+  doneFailed: "The done column could not be saved. Try again.",
 };

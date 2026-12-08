@@ -6,10 +6,14 @@ import {
   checkColumnName,
   columnProblemMessage,
   columnRemoveQuestion,
+  CLEAR_DONE_LABEL,
+  DONE_COLUMN_LABEL,
+  MARK_DONE_LABEL,
   TASK_COLUMN_MESSAGES,
   type TaskColumn,
 } from "@/lib/admin/taskColumns";
 import { createHttpTaskColumnsStore, TaskColumnHasTasks, TaskColumnRejected } from "@/lib/admin/taskColumnsClient";
+import { createHttpTaskDoneColumnStore } from "@/lib/admin/taskDoneColumnClient";
 import {
   tagProblemMessage,
   TAG_MESSAGES,
@@ -70,6 +74,7 @@ import TaskForm, { type TaskFormErrors } from "./TaskForm";
 import styles from "./taskBoard.module.css";
 
 const store = createHttpTaskColumnsStore();
+const doneStore = createHttpTaskDoneColumnStore();
 const tasksStore = createHttpTasksStore();
 const tagsStore = createHttpTaskTagsStore();
 const checklistStore = createHttpTaskChecklistStore();
@@ -164,6 +169,8 @@ export default function TaskBoard(): React.JSX.Element {
   const mountedRef = useRef(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
   const [moveFailed, setMoveFailed] = useState(false);
+  const [doneColumnId, setDoneColumnId] = useState<string | null>(null);
+  const [doneFailed, setDoneFailed] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const deleteRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -171,13 +178,14 @@ export default function TaskBoard(): React.JSX.Element {
   const moveToRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
   const addTaskRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const doneRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   // Where focus goes once the render that needs it has settled: "cancel", "delete" or a column id.
   const pendingFocusRef = useRef<string | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
-    Promise.all([store.list(), tasksStore.list(), tagsStore.list(), checklistStore.list(), notesStore.list(), timeStore.list()])
-      .then(([list, taskList, tagData, itemList, noteList, timeData]) => {
+    Promise.all([store.list().then(async (columnList) => ({ columnList, doneId: await doneStore.get() })), tasksStore.list(), tagsStore.list(), checklistStore.list(), notesStore.list(), timeStore.list()])
+      .then(([{ columnList: list, doneId }, taskList, tagData, itemList, noteList, timeData]) => {
         if (!mountedRef.current) return;
         setTasks(taskList);
         setTags(tagData.tags);
@@ -187,6 +195,7 @@ export default function TaskBoard(): React.JSX.Element {
         setTimeEntries(timeData.entries);
         setTimers(timeData.timers);
         setClock({ serverMs: Date.parse(timeData.now), clientMs: Date.now() });
+        setDoneColumnId(doneId);
         setColumns(list);
       })
       .catch(() => {
@@ -217,6 +226,8 @@ export default function TaskBoard(): React.JSX.Element {
     } else if (target === "delete") {
       if (open?.kind === "delete" || deleteRef.current === null) return;
       deleteRef.current.focus();
+    } else if (target.startsWith("done:")) {
+      doneRefs.current[target.slice(5)]?.focus();
     } else {
       if (open?.kind === "delete") return;
       addTaskRefs.current[target]?.focus();
@@ -253,6 +264,7 @@ export default function TaskBoard(): React.JSX.Element {
 
   const start = (next: Open): void => {
     setDeleteFailed(false);
+    setDoneFailed(false);
     setNotice(null);
     setMoveFailed(false);
     setFormMessage(undefined);
@@ -495,6 +507,7 @@ export default function TaskBoard(): React.JSX.Element {
     setBusy(true);
     setNotice(null);
     setMoveFailed(false);
+    setDoneFailed(false);
     if (source === "controls") pendingFocusRef.current = "move-to";
     setTasks(result.tasks);
     try {
@@ -509,6 +522,28 @@ export default function TaskBoard(): React.JSX.Element {
     } finally {
       lockRef.current = false;
       if (mountedRef.current) setBusy(false);
+    }
+  };
+
+  const markDone = async (columnId: string | null, clicked: string): Promise<void> => {
+    if (lockRef.current) return;
+    lockRef.current = true;
+    setBusy(true);
+    setDoneFailed(false);
+    setNotice(null);
+    setMoveFailed(false);
+    try {
+      const saved = await doneStore.set(columnId);
+      if (!mountedRef.current) return;
+      setDoneColumnId(saved.doneColumnId);
+      setTasks(saved.tasks);
+      setNotice({ kind: "success", text: TASK_COLUMN_MESSAGES.doneSaved });
+    } catch {
+      if (mountedRef.current) setDoneFailed(true);
+    } finally {
+      pendingFocusRef.current = "done:" + clicked;
+      if (mountedRef.current) setBusy(false);
+      lockRef.current = false;
     }
   };
 
@@ -719,6 +754,11 @@ export default function TaskBoard(): React.JSX.Element {
               {TASK_MOVE_MESSAGES.failed}
             </p>
           ) : null}
+          {doneFailed ? (
+            <p role="alert" style={{ ...errorStyle, color: "var(--foreground)", fontWeight: 600 }}>
+              {TASK_COLUMN_MESSAGES.doneFailed}
+            </p>
+          ) : null}
           <div className={styles.toolbar}>
             <button type="button" style={buttonStyle} disabled={busy} onClick={() => start({ kind: "add" })}>
               Add column
@@ -770,6 +810,7 @@ export default function TaskBoard(): React.JSX.Element {
                   <div role="group" aria-label={`Points in ${column.name}`}>
                     <p className={styles.columnPoints}>{pointsText(columnPoints(tasks, column.id))}</p>
                   </div>
+                  {column.id === doneColumnId ? <p className={styles.doneLabel}>{DONE_COLUMN_LABEL}</p> : null}
                   <div className={styles.actions}>
                     <button
                       type="button"
@@ -797,6 +838,17 @@ export default function TaskBoard(): React.JSX.Element {
                       onClick={() => start({ kind: "remove", id: column.id })}
                     >
                       Remove
+                    </button>
+                    <button
+                      type="button"
+                      style={buttonStyle}
+                      disabled={busy}
+                      ref={(element) => {
+                        doneRefs.current[column.id] = element;
+                      }}
+                      onClick={() => void markDone(column.id === doneColumnId ? null : column.id, column.id)}
+                    >
+                      {column.id === doneColumnId ? CLEAR_DONE_LABEL : MARK_DONE_LABEL}
                     </button>
                   </div>
                   {open?.kind === "rename" && open.id === column.id ? (

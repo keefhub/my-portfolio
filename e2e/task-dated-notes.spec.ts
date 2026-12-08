@@ -1213,7 +1213,7 @@ test("E2E-18: a draft is dropped, and a note is added to a task in another colum
   await postTask(request, owner, ids.TODO, "File taxes", "", "medium", null);
   const D = await postTask(request, owner, ids.DONE, "Finished thing", "", "medium", null);
   await postNote(request, owner, D.id, "Last step");
-  const copyX = (await send(request, owner, "GET", API)).json;
+  const copyX = tasksOf(await send(request, owner, "GET", API)).map((t) => ({ ...t, finishedOn: undefined }));
 
   const { context, page } = await newOwnerContext(browser, 1280);
   try {
@@ -1244,7 +1244,7 @@ test("E2E-18: a draft is dropped, and a note is added to a task in another colum
     await expect.poll(() => noteTexts(done)).toEqual(["Another", "Last step"]);
     await expect(cardsIn(page, "Done")).toHaveCount(1);
     await expect(cardsIn(page, "To do")).toHaveCount(2);
-    expect((await send(request, owner, "GET", API)).json).toEqual(copyX);
+    expect(tasksOf(await send(request, owner, "GET", API)).map((t) => ({ ...t, finishedOn: undefined }))).toEqual(copyX);
   } finally {
     await context.close();
   }

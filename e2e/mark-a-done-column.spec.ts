@@ -730,9 +730,404 @@ test("E2E-05: a task that enters the done column is finished, and one that leave
   expect(movedBack?.finishedOn).toBeNull();
 });
 
+// Browser fixtures of Step 4.
+const doneLabel = (page: Page, column: string): Locator => itemOf(page, column).getByText("Done column", { exact: true });
+const markBtn = (page: Page, column: string): Locator => btn(itemOf(page, column), "Mark as done column");
+const clearBtn = (page: Page, column: string): Locator => btn(itemOf(page, column), "Clear done column");
+const finishedLine = (card: Locator): Locator => card.getByText(/^Finished \d/);
+const finishedInDetails = (page: Page, column: string): Locator => detailsOf(page, column).getByText(/^Finished: /);
+const doneAlert = (page: Page): Locator =>
+  screenOf(page).getByRole("alert").filter({ hasText: "The done column could not be saved. Try again." });
+const moveGroupOf = (page: Page, column: string): Locator =>
+  detailsOf(page, column).getByRole("group", { name: "Move task", exact: true });
+const columnGroupOf = (page: Page, column: string): Locator =>
+  detailsOf(page, column).getByRole("group", { name: "Move to column", exact: true });
+const confirmRemove = (page: Page, column: string): Locator =>
+  itemOf(page, column).getByRole("group", { name: "Confirm remove", exact: true });
+async function moveVia(page: Page, column: string, title: string, target: string): Promise<void> {
+  await openCard(page, title, column);
+  await btn(moveGroupOf(page, column), "Move to").click();
+  await btn(columnGroupOf(page, column), target).click();
+}
+const cardOf = (page: Page, column: string, title: string): Locator => cardsIn(page, column).filter({ hasText: title });
+const COLUMN_NAMES = ["To do", "In progress", "Done", "Shipped"];
+async function expectLabels(page: Page, expected: Record<string, number>): Promise<void> {
+  for (const column of Object.keys(expected)) await expect(doneLabel(page, column)).toHaveCount(expected[column]);
+}
+async function expectMarkButtons(page: Page, expected: Record<string, number>): Promise<void> {
+  for (const column of Object.keys(expected)) await expect(markBtn(page, column)).toHaveCount(expected[column]);
+}
+const FINISHED_8 = "Finished 8 Dec 2026";
+
+test("E2E-06: the done column is marked and cleared with a button and shows a label, by mouse and by keyboard", async ({ request, browser }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  await boardIds(request, owner);
+  const S = await postColumn(request, owner, "Shipped");
+  expect((await putDone(request, owner, null)).status).toBe(200);
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  await openTasks(page, 1280);
+
+  // (1)
+  for (const column of COLUMN_NAMES) {
+    await expect(markBtn(page, column)).toHaveCount(1);
+    await expect(doneLabel(page, column)).toHaveCount(0);
+  }
+  await expect(btn(screenOf(page), "Clear done column")).toHaveCount(0);
+
+  // (2)
+  await markBtn(page, "Shipped").click();
+  await expect(doneLabel(page, "Shipped")).toHaveCount(1);
+  await expect(statusOf(page, "Done column saved")).toHaveCount(1);
+  await expect(clearBtn(page, "Shipped")).toHaveCount(1);
+  await expect(markBtn(page, "Shipped")).toHaveCount(0);
+  for (const column of ["To do", "In progress", "Done"]) {
+    await expect(doneLabel(page, column)).toHaveCount(0);
+    await expect(markBtn(page, column)).toHaveCount(1);
+  }
+  expect(await getDone(request, owner)).toBe(S);
+
+  // (3)
+  await reopen(page);
+  await expectLabels(page, { "To do": 0, "In progress": 0, Done: 0, Shipped: 1 });
+
+  // (4)
+  await clearBtn(page, "Shipped").click();
+  await expectLabels(page, { "To do": 0, "In progress": 0, Done: 0, Shipped: 0 });
+  await expectMarkButtons(page, { "To do": 1, "In progress": 1, Done: 1, Shipped: 1 });
+  expect(await getDone(request, owner)).toBeNull();
+  await reopen(page);
+  await expectLabels(page, { "To do": 0, "In progress": 0, Done: 0, Shipped: 0 });
+
+  // (5)
+  await markBtn(page, "Shipped").focus();
+  await page.keyboard.press("Enter");
+  await expect(clearBtn(page, "Shipped")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(markBtn(page, "Shipped")).toBeFocused();
+  await context.close();
+});
+
+test("E2E-07: the label and the buttons fit 375 px and keep their contrast in both themes", async ({ request, browser }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  await boardIds(request, owner);
+  await postColumn(request, owner, "Shipped");
+  const { context, page } = await newOwnerContext(browser, 375, { light: true });
+  await openTasks(page, 375);
+
+  for (const theme of ["light", "dark"] as const) {
+    await toTheme(page, theme);
+    await expect(doneLabel(page, "Done")).toHaveCount(1);
+    expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+    for (const target of [doneLabel(page, "Done"), clearBtn(page, "Done"), markBtn(page, "Shipped")]) {
+      expect(await rightEdge(target)).toBeLessThanOrEqual(375);
+      expect(await contrastOf(target)).toBeGreaterThanOrEqual(4.5);
+    }
+    await markBtn(page, "Shipped").click();
+    await expect(doneLabel(page, "Shipped")).toHaveCount(1);
+    await expect(doneLabel(page, "Done")).toHaveCount(0);
+    expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+    expect(await rightEdge(doneLabel(page, "Shipped"))).toBeLessThanOrEqual(375);
+    expect(await contrastOf(doneLabel(page, "Shipped"))).toBeGreaterThanOrEqual(4.5);
+    await markBtn(page, "Done").click();
+    await expect(doneLabel(page, "Done")).toHaveCount(1);
+  }
+  await context.close();
+});
+
+test("E2E-08: a task moved into the done column shows the day it finished, and loses it on the way out", async ({ request, browser }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  await boardIds(request, owner);
+  await postTask(request, owner, (await columnIds(request, owner)).TODO, "Renew passport", "", "medium", null);
+  dbSetClock("2026-12-07T23:30:00.000Z");
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  await openTasks(page, 1280);
+  await moveVia(page, "To do", "Renew passport", "Done");
+  await reopen(page);
+
+  // (1)
+  await expect(finishedLine(cardOf(page, "Done", "Renew passport"))).toHaveText(FINISHED_8);
+  await openCard(page, "Renew passport", "Done");
+  await expect(finishedInDetails(page, "Done")).toHaveText("Finished: 8 Dec 2026");
+  const g1 = await send(request, owner, "GET", API);
+  expect(tasksOf(g1).find((t) => t.title === "Renew passport")?.finishedOn).toBe("2026-12-08");
+
+  // (2)
+  await reopen(page);
+  await expect(finishedLine(cardOf(page, "Done", "Renew passport"))).toHaveText(FINISHED_8);
+
+  // (3)
+  await moveVia(page, "Done", "Renew passport", "In progress");
+  await reopen(page);
+  await expect(cardOf(page, "In progress", "Renew passport")).toHaveCount(1);
+  await expect(finishedLine(cardOf(page, "In progress", "Renew passport"))).toHaveCount(0);
+  await openCard(page, "Renew passport", "In progress");
+  await expect(finishedInDetails(page, "In progress")).toHaveCount(0);
+  const g3 = await send(request, owner, "GET", API);
+  expect(tasksOf(g3).find((t) => t.title === "Renew passport")?.finishedOn).toBeNull();
+  await reopen(page);
+  await expect(cardOf(page, "In progress", "Renew passport")).toHaveCount(1);
+  await expect(finishedLine(cardOf(page, "In progress", "Renew passport"))).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-09: marking a column finishes its tasks that have no date and unfinishes the old done column", async ({ request, browser }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  const S = await postColumn(request, owner, "Shipped");
+  dbSetClock("2026-12-01T04:00:00.000Z");
+  await postTask(request, owner, ids.DONE, "Archive receipts", "Scan them", "low", null);
+  await postTask(request, owner, S, "Pay rent", "Today", "high", "2026-12-20");
+  await postTask(request, owner, S, "Book dentist", "", "medium", null);
+  await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  dbSetClock("2026-12-08T04:00:00.000Z");
+  const before = withoutFinish(tasksOf(await send(request, owner, "GET", API)));
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  await openTasks(page, 1280);
+
+  // (1)
+  await expect(finishedLine(cardOf(page, "Done", "Archive receipts"))).toHaveText("Finished 1 Dec 2026");
+  await expect(cardsIn(page, "Shipped")).toHaveCount(2);
+  await expect(finishedLine(cardsIn(page, "Shipped"))).toHaveCount(0);
+
+  // (2)
+  await markBtn(page, "Shipped").click();
+  await expect(finishedLine(cardsIn(page, "Shipped"))).toHaveText([FINISHED_8, FINISHED_8]);
+  await expect(finishedLine(cardOf(page, "Done", "Archive receipts"))).toHaveCount(0);
+  await expect(finishedLine(cardOf(page, "To do", "Renew passport"))).toHaveCount(0);
+  await expect(doneLabel(page, "Shipped")).toHaveCount(1);
+  const g = await send(request, owner, "GET", API);
+  expect(byTitle(tasksOf(g))).toEqual({
+    "Archive receipts": null,
+    "Pay rent": "2026-12-08",
+    "Book dentist": "2026-12-08",
+    "Renew passport": null,
+  });
+  expect(withoutFinish(tasksOf(g))).toEqual(before);
+  await reopen(page);
+  await expect(finishedLine(cardsIn(page, "Shipped"))).toHaveText([FINISHED_8, FINISHED_8]);
+  await context.close();
+});
+
+test("E2E-10: a failed save says so, keeps what was shown and gives focus back to the button", async ({ request, browser }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  const S = await postColumn(request, owner, "Shipped");
+  dbSetClock("2026-12-08T04:00:00.000Z");
+  await postTask(request, owner, ids.DONE, "Archive receipts", "", "medium", null);
+  await postTask(request, owner, S, "Pay rent", "", "medium", null);
+  const before = tasksOf(await send(request, owner, "GET", API));
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  await openTasks(page, 1280);
+  await expect(doneLabel(page, "Done")).toHaveCount(1);
+  dbMark();
+  await markBtn(page, "Shipped").click();
+  await expect(doneAlert(page)).toHaveCount(1);
+  await expect(doneAlert(page)).toHaveText("The done column could not be saved. Try again.");
+  await expect(doneLabel(page, "Done")).toHaveCount(1);
+  await expect(doneLabel(page, "Shipped")).toHaveCount(0);
+  await expect(markBtn(page, "Shipped")).toHaveCount(1);
+  await expect(statusOf(page, "Done column saved")).toHaveCount(0);
+  await expect(finishedLine(cardOf(page, "Done", "Archive receipts"))).toHaveText(FINISHED_8);
+  await expect(finishedLine(cardOf(page, "Shipped", "Pay rent"))).toHaveCount(0);
+  await expect.poll(() => contrastOf(doneAlert(page))).toBeGreaterThanOrEqual(4.5);
+  await expect(markBtn(page, "Shipped")).toBeFocused();
+  dbUnmark();
+  expect(await getDone(request, owner)).toBe(ids.DONE);
+  expect(tasksOf(await send(request, owner, "GET", API))).toEqual(before);
+  await markBtn(page, "Shipped").click();
+  await expect(doneAlert(page)).toHaveCount(0);
+  await expect(doneLabel(page, "Shipped")).toHaveCount(1);
+  await context.close();
+});
+
+test("E2E-11: a double click sends one request, and the last of two tabs wins", async ({ request, browser }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  const S = await postColumn(request, owner, "Shipped");
+  dbSetClock("2026-12-08T04:00:00.000Z");
+  await postTask(request, owner, S, "Pay rent", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  await openTasks(page, 1280);
+  let puts = 0;
+  await page.route(/\/api\/admin\/tasks\/done-column\/$/, async (route) => {
+    if (route.request().method() === "PUT") puts += 1;
+    await route.continue();
+  });
+
+  // (1)
+  await expect(markBtn(page, "Shipped")).toHaveCount(1);
+  await markBtn(page, "Shipped").click({ clickCount: 2 });
+  await expect(clearBtn(page, "Shipped")).toHaveCount(1);
+  await reopen(page);
+  await expect.poll(() => puts).toBe(1);
+  const g1 = await send(request, owner, "GET", API);
+  expect(tasksOf(g1).find((t) => t.title === "Pay rent")?.finishedOn).toBe("2026-12-08");
+
+  // (2)
+  dbSetClock("2026-12-09T04:00:00.000Z");
+  const again = await putDone(request, owner, S);
+  expect(again.status).toBe(200);
+  expect(tasksOf(again).find((t) => t.title === "Pay rent")?.finishedOn).toBe("2026-12-08");
+
+  // (3)
+  const page2 = await context.newPage();
+  await openTasks(page2, 1280);
+  await markBtn(page2, "Done").click();
+  await expect(doneLabel(page2, "Done")).toHaveCount(1);
+  await markBtn(page, "To do").click();
+  await expect(doneLabel(page, "To do")).toHaveCount(1);
+  expect(await getDone(request, owner)).toBe(ids.TODO);
+  await expect(screenOf(page).getByText("Done column", { exact: true })).toHaveCount(1);
+  for (const t of tasksOf(await send(request, owner, "GET", API))) expect(t.finishedOn).toBeNull();
+  await reopen(page2);
+  await expect(doneLabel(page2, "To do")).toHaveCount(1);
+  await expect(doneLabel(page2, "Done")).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-12: marking and clearing never delete anything, and with no mark a task moved into Done is not finished", async ({ request, browser }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  const S = await postColumn(request, owner, "Shipped");
+  dbSetClock("2026-12-08T04:00:00.000Z");
+  const A = await postTask(request, owner, ids.DONE, "Archive receipts", "", "medium", null);
+  await postTask(request, owner, ids.TODO, "Pay rent", "", "medium", null);
+  expect((await send(request, owner, "POST", CHECK, { taskId: A.id, text: "Scan them" })).status).toBe(200);
+  expect((await send(request, owner, "POST", NOTES, { taskId: A.id, text: "Filed" })).status).toBe(200);
+  expect((await send(request, owner, "POST", TIME, { taskId: A.id, minutes: 15, date: "2026-12-01" })).status).toBe(200);
+  const before = withoutFinish(tasksOf(await send(request, owner, "GET", API)));
+
+  // (1)
+  expect((await putDone(request, owner, S)).status).toBe(200);
+  expect((await putDone(request, owner, null)).status).toBe(200);
+  const gc = await send(request, owner, "GET", CHECK);
+  const gn = await send(request, owner, "GET", NOTES);
+  const gt = await send(request, owner, "GET", TIME);
+  const g1 = await send(request, owner, "GET", API);
+  expect((gc.json as { items: unknown[] }).items).toHaveLength(1);
+  expect((gn.json as { notes: unknown[] }).notes).toHaveLength(1);
+  const entries = (gt.json as { entries: Array<{ minutes: number }> }).entries;
+  expect(entries).toHaveLength(1);
+  expect(entries[0].minutes).toBe(15);
+  expect(withoutFinish(tasksOf(g1))).toEqual(before);
+  for (const t of tasksOf(g1)) expect(t.finishedOn).toBeNull();
+
+  // (2)
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  await openTasks(page, 1280);
+  await expect(markBtn(page, "To do")).toHaveCount(1);
+  await expectLabels(page, { "To do": 0, "In progress": 0, Done: 0, Shipped: 0 });
+  await expectMarkButtons(page, { "To do": 1, "In progress": 1, Done: 1, Shipped: 1 });
+  await moveVia(page, "To do", "Pay rent", "Done");
+  await reopen(page);
+  await expect(cardOf(page, "Done", "Pay rent")).toHaveCount(1);
+  await expect(finishedLine(cardOf(page, "Done", "Pay rent"))).toHaveCount(0);
+  await expect(finishedLine(cardOf(page, "Done", "Archive receipts"))).toHaveCount(0);
+
+  // (3)
+  expect((await putDone(request, owner, ids.DONE)).status).toBe(200);
+  await reopen(page);
+  await clearBtn(page, "Done").click();
+  await expect(statusOf(page, "Done column saved")).toHaveCount(1);
+  await expect(cardOf(page, "Done", "Archive receipts")).toHaveCount(1);
+  await expectLabels(page, { "To do": 0, "In progress": 0, Done: 0, Shipped: 0 });
+  await expect(finishedLine(cardOf(page, "Done", "Archive receipts"))).toHaveCount(0);
+  await openCard(page, "Archive receipts", "Done");
+  await expect(finishedInDetails(page, "Done")).toHaveCount(0);
+  for (const t of tasksOf(await send(request, owner, "GET", API))) expect(t.finishedOn).toBeNull();
+  await context.close();
+});
+
+test("E2E-13: a failed move puts the card back with its old finish state", async ({ request, browser }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  dbSetClock("2026-12-08T04:00:00.000Z");
+  await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  await postTask(request, owner, ids.DONE, "Archive receipts", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  await openTasks(page, 1280);
+  const moveAlert = screenOf(page).getByRole("alert").filter({ hasText: "The task could not be moved. It is back where it was." });
+
+  // (1)
+  await expect(cardOf(page, "To do", "Renew passport")).toHaveCount(1);
+  dbMark();
+  await moveVia(page, "To do", "Renew passport", "Done");
+  await expect(moveAlert).toHaveCount(1);
+  await expect(cardButtons(page, "To do")).toHaveText(["Renew passport"]);
+  await expect(cardButtons(page, "Done")).toHaveText(["Archive receipts"]);
+  await expect(finishedLine(cardOf(page, "To do", "Renew passport"))).toHaveCount(0);
+
+  // (2)
+  dbUnmark();
+  await reopen(page);
+  await expect(cardOf(page, "Done", "Archive receipts")).toHaveCount(1);
+  dbMark();
+  await moveVia(page, "Done", "Archive receipts", "In progress");
+  await expect(moveAlert).toHaveCount(1);
+  await expect(cardButtons(page, "Done")).toHaveText(["Archive receipts"]);
+  await expect(cardButtons(page, "In progress")).toHaveCount(0);
+  await expect(finishedLine(cardOf(page, "Done", "Archive receipts"))).toHaveText(FINISHED_8);
+  dbUnmark();
+  const g = byTitle(tasksOf(await send(request, owner, "GET", API)));
+  expect(g["Archive receipts"]).toBe("2026-12-08");
+  expect(g["Renew passport"]).toBeNull();
+  await context.close();
+});
+
+test("E2E-14: a rename keeps the label, a removal clears the mark, and a column holding tasks cannot be removed", async ({ request, browser }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  await postColumn(request, owner, "Shipped");
+  dbSetClock("2026-12-08T04:00:00.000Z");
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  await openTasks(page, 1280);
+
+  // (1)
+  await btn(itemOf(page, "Done"), "Rename").click();
+  await itemOf(page, "Done").getByRole("textbox", { name: "Column name" }).fill("Finished");
+  await btn(itemOf(page, "Done"), "Save").click();
+  await expect(doneLabel(page, "Finished")).toHaveCount(1);
+  expect(await getDone(request, owner)).toBe(ids.DONE);
+
+  // (2)
+  await btn(itemOf(page, "Finished"), "Remove").click();
+  await btn(confirmRemove(page, "Finished"), "Confirm remove").click();
+  await expect(listOf(page).getByRole("heading", { level: 3, name: "Finished", exact: true })).toHaveCount(0);
+  await expect(screenOf(page).getByText("Done column", { exact: true })).toHaveCount(0);
+  for (const column of ["To do", "In progress", "Shipped"]) await expect(markBtn(page, column)).toHaveCount(1);
+  expect(await getDone(request, owner)).toBeNull();
+
+  // (3)
+  await markBtn(page, "Shipped").click();
+  await expect(doneLabel(page, "Shipped")).toHaveCount(1);
+  await btn(itemOf(page, "Shipped"), "Add task").click();
+  const form = screenOf(page).getByRole("form", { name: "New task" });
+  await form.getByLabel("Title", { exact: true }).fill("Pay rent");
+  await btn(form, "Save").click();
+  await expect(finishedLine(cardOf(page, "Shipped", "Pay rent"))).toHaveText(FINISHED_8);
+  const g3 = await send(request, owner, "GET", API);
+  expect(tasksOf(g3).find((t) => t.title === "Pay rent")?.finishedOn).toBe("2026-12-08");
+
+  // (4)
+  await btn(itemOf(page, "Shipped"), "Remove").click();
+  await btn(confirmRemove(page, "Shipped"), "Confirm remove").click();
+  await expect(
+    screenOf(page).getByRole("alert").filter({ hasText: "This column still holds tasks. Move them to another column first." }),
+  ).toHaveCount(1);
+  await expect(doneLabel(page, "Shipped")).toHaveCount(1);
+  await context.close();
+});
+
 // Referenced so the fixtures stay available to the later steps' tests without lint noise.
 void [
-  TIME, dbBreak, dbFix, newOwnerContext, openTasks, reopen, toTheme, pageWidth,
-  contrastOf, listOf, tasksIn, cardsIn, cardButtons, detailsOf, confirmOf, statusOf, adminMenu, mainBar, sheetOf, btn,
-  PANEL, openCard, rightEdge, dbSetFlag, dbUnsetFlag,
+  dbBreak, dbFix, tasksIn, confirmOf, adminMenu, mainBar, sheetOf, PANEL, dbSetFlag, dbUnsetFlag,
 ];

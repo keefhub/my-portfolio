@@ -1170,7 +1170,7 @@ test("E2E-18: unsaved text is dropped, and a checklist works in the Done column 
   const D = await postTask(request, owner, ids.DONE, "Finished thing", "", "medium", null);
   await postItem(request, owner, A.id, "Book photo");
   await postItem(request, owner, D.id, "Last step");
-  const copyX = await send(request, owner, "GET", API);
+  const copyX = tasksOf(await send(request, owner, "GET", API)).map((t) => ({ ...t, finishedOn: undefined }));
   const { context, page } = await newOwnerContext(browser, 1280);
   try {
     await openTasks(page, 1280);
@@ -1202,7 +1202,7 @@ test("E2E-18: unsaved text is dropped, and a checklist works in the Done column 
     await expect(cardsIn(page, "Done")).toHaveCount(1);
     await expect(cardsIn(page, TODO_COLUMN)).toHaveCount(1);
     const after = await send(request, owner, "GET", API);
-    expect(after.json).toEqual(copyX.json);
+    expect(tasksOf(after).map((t) => ({ ...t, finishedOn: undefined }))).toEqual(copyX);
   } finally {
     await context.close();
   }

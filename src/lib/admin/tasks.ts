@@ -1,6 +1,6 @@
 // The task rules shared by the server and the browser: types, limits, messages and the checks of a task's values.
 
-import { isDayText } from "@/lib/admin/calendar";
+import { formatDay, isDayText } from "@/lib/admin/calendar";
 
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
 
@@ -217,4 +217,12 @@ export function fromTask(task: Task): TaskFormValues {
     dueDate: task.dueDate ?? "",
     points: task.points === null ? "" : String(task.points),
   };
+}
+
+export function finishedCardText(day: string): string {
+  return `Finished ${formatDay(day)}`;
+}
+
+export function finishedDetailsText(day: string): string {
+  return `Finished: ${formatDay(day)}`;
 }

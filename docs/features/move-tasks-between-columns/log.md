@@ -74,3 +74,21 @@ Findings: edge-case | note | follow-up | the Space key-up guard is also set whil
 Findings: edge-case | note | logged | the 100 ms pointer-drag guard is not reachable by a person but could be exact: clear it on the next press on a card, keep the timer as a fallback
 Findings: nit | note | logged | focusRef stays set when the dropped card never reappears (deleted right after); harmless, it only writes a ref
 =====================================================================
+=====================================================================
+Task 5 — Prove the public site is clean and name the move in the docs
+Completed: 2026-12-08      Commit: 982228b
+
+Summary: CLAUDE.md gains a Routes row for /api/admin/tasks/move/ (owner-only POST: id, columnId, index; owner check first; one-transaction renumbering; dynamic) and its Content storage sentence on tasks says the place is kept in the position column (null for a task never moved) and that only the Tasks section loads the drag packages. Reference.md's Tasks line and component tree name BoardDnd, taskMove, taskMoveClient, taskMoveStore and the route.
+Decisions: None.
+Deviations: None.
+Files changed: CLAUDE.md (modified), Reference.md (modified), e2e/move-tasks-between-columns.spec.ts (modified)
+E2E tests written: E2E-16, E2E-17      Passed before the change: E2E-16 (a public-isolation proof of the code Steps 1-4 wrote; it fails on a stray @dnd-kit importer, drag code in a public script, or a public page carrying a task title)
+Manual checks pending: E2E-18 (touch drag on a real touch screen).
+
+Attempts: 1
+Auto-revisions: None
+Mechanical gate: PASS (no warnings)
+Tier: low
+Review: none (low tier)
+Findings: None
+=====================================================================

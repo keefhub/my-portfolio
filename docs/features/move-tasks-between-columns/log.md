@@ -54,3 +54,23 @@ Review: risk reviewer PASS (review 1)
 Findings: conformance | note | follow-up | a mouse drag released over the card's own title button may still fire click and open the card; Step 4's click guard (D-26) is to cover it, confirm then
 Findings: nit | note | logged | the <ol> inside <BoardDnd> is not re-indented (formatting only)
 =====================================================================
+=====================================================================
+Task 4 — The keyboard
+Completed: 2026-12-08      Commit: a2dcf3a
+
+Summary: BoardDnd.tsx gains dnd-kit's KeyboardSensor (start Space, end Space, cancel Escape and Tab) with a logic-based coordinate getter that writes the one targetRef (D-25): Up and Down stay in the column and stop at its ends, Left and Right keep the place, else the bottom, else place 1 of an empty column. Announcements come from moveAnnouncement and are deduplicated by target key; the drop target is snapshotted (endRef) before targetRef clears; focus returns to the moved card after a keyboard drop or cancel, retried until the card remounts.
+Decisions: SortableCard's onKeyDown calls listeners.onKeyDown itself; a Space key-up click guard (cleared by the click, the next keydown, blur or setTimeout(0)); a pointer-drag click guard, a context ref set for 100 ms after a pointer drag ends, which closes Task 3's follow-up about a release over the title opening the card.
+Deviations: None.
+Files changed: src/app/components/admin/BoardDnd.tsx (modified), e2e/move-tasks-between-columns.spec.ts (modified)
+E2E tests written: E2E-03, E2E-12, E2E-20      Passed before the change: None
+Manual checks pending: None new (E2E-18 stays manual).
+
+Attempts: 1
+Auto-revisions: None
+Mechanical gate: PASS (no warnings)
+Tier: high (large-diff, 172 non-test lines)
+Review: risk reviewer PASS (review 1)
+Findings: edge-case | note | follow-up | the Space key-up guard is also set while the board is busy (no drag starts), so Space on a card during a save does not open it; set the guard only when not disabled
+Findings: edge-case | note | logged | the 100 ms pointer-drag guard is not reachable by a person but could be exact: clear it on the next press on a card, keep the timer as a fallback
+Findings: nit | note | logged | focusRef stays set when the dropped card never reappears (deleted right after); harmless, it only writes a ref
+=====================================================================

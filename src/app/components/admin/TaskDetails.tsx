@@ -8,8 +8,10 @@ import { markdownToHtml } from "@/lib/markdown";
 import PostBody from "@/app/components/blog/PostBody";
 import { buttonStyle } from "./formParts";
 import type { ChecklistItem } from "@/lib/admin/taskChecklist";
+import type { TaskNote } from "@/lib/admin/taskNotes";
 import { TagChips } from "./TagParts";
 import TaskChecklist from "./TaskChecklist";
+import TaskNotes from "./TaskNotes";
 import styles from "./taskBoard.module.css";
 
 type ItemOutcome = { ok: true } | { ok: false; message: string };
@@ -37,6 +39,10 @@ export default function TaskDetails(props: {
   onSetItemDone: (id: string, done: boolean) => Promise<ItemOutcome>;
   onChangeItemText: (id: string, text: string) => Promise<ItemOutcome>;
   onRemoveItem: (id: string) => Promise<ItemOutcome>;
+  notes: TaskNote[];
+  onAddNote: (text: string) => Promise<ItemOutcome>;
+  onChangeNote: (id: string, text: string) => Promise<ItemOutcome>;
+  onRemoveNote: (id: string) => Promise<ItemOutcome>;
 }): React.JSX.Element {
   const { task, busy, deleteRef, editTagsRef, moveToRef } = props;
   const description = task.description;
@@ -92,6 +98,14 @@ export default function TaskDetails(props: {
         onSetDone={props.onSetItemDone}
         onChangeText={props.onChangeItemText}
         onRemove={props.onRemoveItem}
+      />
+      <TaskNotes
+        key={task.id}
+        notes={props.notes}
+        busy={busy}
+        onAdd={props.onAddNote}
+        onChangeText={props.onChangeNote}
+        onRemove={props.onRemoveNote}
       />
       <div role="group" aria-label="Move task" className={styles.moveGroup}>
         <button

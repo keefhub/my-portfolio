@@ -27,6 +27,8 @@ import {
   type ChecklistItem,
 } from "@/lib/admin/taskChecklist";
 import { createHttpTaskChecklistStore, TaskChecklistRejected } from "@/lib/admin/taskChecklistClient";
+import { NOTE_MESSAGES, noteProblemMessage, notesOfTask, type TaskNote } from "@/lib/admin/taskNotes";
+import { createHttpTaskNotesStore, TaskNotesRejected } from "@/lib/admin/taskNotesClient";
 import { formatDay } from "@/lib/admin/calendar";
 import {
   checkTaskValues,
@@ -56,6 +58,7 @@ const store = createHttpTaskColumnsStore();
 const tasksStore = createHttpTasksStore();
 const tagsStore = createHttpTaskTagsStore();
 const checklistStore = createHttpTaskChecklistStore();
+const notesStore = createHttpTaskNotesStore();
 const moveStore = createHttpTaskMoveStore();
 
 const NEW_TASK: TaskFormValues = { title: "", description: "", priority: DEFAULT_PRIORITY, dueDate: "" };
@@ -128,6 +131,7 @@ export default function TaskBoard(): React.JSX.Element {
   const [tags, setTags] = useState<TaskTag[]>([]);
   const [links, setLinks] = useState<TaskTagLink[]>([]);
   const [items, setItems] = useState<ChecklistItem[]>([]);
+  const [notes, setNotes] = useState<TaskNote[]>([]);
   const [taskErrors, setTaskErrors] = useState<TaskFormErrors>({});
   const [loadFailed, setLoadFailed] = useState(false);
   const [notice, setNotice] = useState<NoticeState>(null);
@@ -150,13 +154,14 @@ export default function TaskBoard(): React.JSX.Element {
 
   useEffect(() => {
     mountedRef.current = true;
-    Promise.all([store.list(), tasksStore.list(), tagsStore.list(), checklistStore.list()])
-      .then(([list, taskList, tagData, itemList]) => {
+    Promise.all([store.list(), tasksStore.list(), tagsStore.list(), checklistStore.list(), notesStore.list()])
+      .then(([list, taskList, tagData, itemList, noteList]) => {
         if (!mountedRef.current) return;
         setTasks(taskList);
         setTags(tagData.tags);
         setLinks(tagData.links);
         setItems(itemList);
+        setNotes(noteList);
         setColumns(list);
       })
       .catch(() => {
@@ -527,6 +532,44 @@ export default function TaskBoard(): React.JSX.Element {
       if (mountedRef.current) setItems((current) => current.filter((entry) => entry.id !== id));
     });
 
+  const runNote = async (failure: string, action: () => Promise<void>): Promise<ItemOutcome> => {
+    if (lockRef.current) return { ok: false, message: NOTE_MESSAGES.saveFailed };
+    lockRef.current = true;
+    setBusy(true);
+    setNotice(null);
+    setMoveFailed(false);
+    try {
+      await action();
+      return { ok: true };
+    } catch (error) {
+      return {
+        ok: false,
+        message: error instanceof TaskNotesRejected ? noteProblemMessage(error.problem) : failure,
+      };
+    } finally {
+      lockRef.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
+  const addNote = (taskId: string, text: string): Promise<ItemOutcome> =>
+    runNote(NOTE_MESSAGES.saveFailed, async () => {
+      const note = await notesStore.add(taskId, text);
+      if (mountedRef.current) setNotes((current) => [note, ...current]);
+    });
+
+  const changeNote = (id: string, text: string): Promise<ItemOutcome> =>
+    runNote(NOTE_MESSAGES.saveFailed, async () => {
+      const note = await notesStore.changeText(id, text);
+      if (mountedRef.current) setNotes((current) => current.map((entry) => (entry.id === id ? note : entry)));
+    });
+
+  const removeNote = (id: string): Promise<ItemOutcome> =>
+    runNote(NOTE_MESSAGES.deleteFailed, async () => {
+      await notesStore.remove(id);
+      if (mountedRef.current) setNotes((current) => current.filter((entry) => entry.id !== id));
+    });
+
   const confirmDelete = async (task: Task): Promise<void> => {
     if (lockRef.current) return;
     lockRef.current = true;
@@ -539,6 +582,7 @@ export default function TaskBoard(): React.JSX.Element {
       setTasks((current) => current.filter((item) => item.id !== task.id));
       setLinks((current) => current.filter((link) => link.taskId !== task.id));
       setItems((current) => current.filter((item) => item.taskId !== task.id));
+      setNotes((current) => current.filter((note) => note.taskId !== task.id));
       setOpen(null);
       setMoveFailed(false);
       setNotice({ kind: "success", text: TASK_MESSAGES.deleted });
@@ -774,6 +818,10 @@ export default function TaskBoard(): React.JSX.Element {
                               onSetItemDone={setItemDone}
                               onChangeItemText={changeItemText}
                               onRemoveItem={removeItem}
+                              notes={notesOfTask(notes, task.id)}
+                              onAddNote={(text) => addNote(task.id, text)}
+                              onChangeNote={changeNote}
+                              onRemoveNote={removeNote}
                             />
                           ),
                         )

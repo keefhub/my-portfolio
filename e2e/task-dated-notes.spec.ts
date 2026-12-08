@@ -660,3 +660,592 @@ test("E2E-07: a note's date is the Singapore day of the server's clock, read onc
   const t3 = Date.now();
   expect([sg(t2), sg(t3)]).toContain(real2.date);
 });
+
+// ---- Step 4: the screens ----
+
+const getNotes = async (request: APIRequestContext, owner: string): Promise<Note[]> =>
+  notesOf(await send(request, owner, "GET", NOTES));
+const DAY8 = "2026-12-08T04:00:00.000Z";
+const DAY9 = "2026-12-09T04:00:00.000Z";
+
+test("E2E-08: deleting a task removes its notes and leaves the other task's notes", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  const B = await postTask(request, owner, ids.TODO, "File taxes", "", "medium", null);
+  const n1 = await postNote(request, owner, A.id, "Office closes at 5pm");
+  await postNote(request, owner, A.id, "Bring the old passport");
+  await postNote(request, owner, B.id, "Other");
+
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    await btn(detailsOf(page, "To do"), "Delete").click();
+    await btn(confirmOf(page, "To do"), "Confirm delete").click();
+    await expect(statusOf(page, "Task deleted")).toBeVisible();
+
+    const list = await getNotes(request, owner);
+    expect(list.map((n) => n.text)).toEqual(["Other"]);
+    expect(list[0].taskId).toBe(B.id);
+    const put = await send(request, owner, "PUT", NOTES + "?id=" + encodeURIComponent(n1.id), { text: "Zed" });
+    expect([put.status, put.json]).toEqual([404, { error: "not-found" }]);
+    const rows = (readDbFile().task_notes ?? []) as { taskId: string }[];
+    expect(rows.filter((r) => r.taskId === A.id)).toHaveLength(0);
+    expect(rows.filter((r) => r.taskId === B.id)).toHaveLength(1);
+
+    await reopen(page);
+    await expect(cardsIn(page, "To do")).toHaveCount(1);
+    await openCard(page, "File taxes");
+    await expect.poll(() => noteTexts(notesGroup(page, "To do"))).toEqual(["Other"]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-09: the owner adds dated notes, newest first, kept after a reload", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  await postTask(request, owner, ids.TODO, "File taxes", "", "medium", null);
+
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    const X0 = await cardsIn(page, "To do").nth(0).innerText();
+    const X1 = await cardsIn(page, "To do").nth(1).innerText();
+    await openCard(page, "Renew passport");
+    const group = notesGroup(page, "To do");
+    await expect(group.getByText("No notes yet", { exact: true })).toHaveCount(1);
+    await expect(noteList(group)).toHaveCount(0);
+
+    dbSetClock(DAY8);
+    await noteField(group).fill("Office closes at 5pm");
+    await btn(group, "Add note").click();
+    await expect.poll(() => noteTexts(group)).toEqual(["Office closes at 5pm"]);
+    expect(await noteDates(group)).toEqual(["8 Dec 2026"]);
+
+    dbSetClock(DAY9);
+    await noteField(group).fill("Bring the old passport");
+    await btn(group, "Add note").click();
+    await expect.poll(() => noteTexts(group)).toEqual(["Bring the old passport", "Office closes at 5pm"]);
+    expect(await noteDates(group)).toEqual(["9 Dec 2026", "8 Dec 2026"]);
+    await expect(noteField(group)).toHaveValue("");
+    await expect(group.getByText("No notes yet", { exact: true })).toHaveCount(0);
+    const list = await getNotes(request, owner);
+    expect(list.map((n) => n.text)).toEqual(["Bring the old passport", "Office closes at 5pm"]);
+    expect(list.map((n) => n.date)).toEqual(["2026-12-09", "2026-12-08"]);
+    expect(list.map((n) => n.edited)).toEqual([false, false]);
+    expect(await cardsIn(page, "To do").nth(0).innerText()).toBe(X0);
+    expect(await cardsIn(page, "To do").nth(1).innerText()).toBe(X1);
+
+    await noteField(group).fill("Take two photos");
+    await btn(group, "Add note").click();
+    await expect.poll(() => noteTexts(group)).toEqual(["Take two photos", "Bring the old passport", "Office closes at 5pm"]);
+    expect(await noteDates(group)).toEqual(["9 Dec 2026", "9 Dec 2026", "8 Dec 2026"]);
+
+    await reopen(page);
+    await openCard(page, "Renew passport");
+    await expect.poll(() => noteTexts(notesGroup(page, "To do"))).toEqual([
+      "Take two photos",
+      "Bring the old passport",
+      "Office closes at 5pm",
+    ]);
+    expect(await noteDates(notesGroup(page, "To do"))).toEqual(["9 Dec 2026", "9 Dec 2026", "8 Dec 2026"]);
+    const again = await getNotes(request, owner);
+    expect(again.map((n) => n.text)).toEqual(["Take two photos", "Bring the old passport", "Office closes at 5pm"]);
+    expect(await cardsIn(page, "To do").nth(0).innerText()).toBe(X0);
+    expect(await cardsIn(page, "To do").nth(1).innerText()).toBe(X1);
+    await openCard(page, "File taxes");
+    const other = notesGroup(page, "To do");
+    await expect(other.getByText("No notes yet", { exact: true })).toHaveCount(1);
+    await expect(noteList(other)).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-10: a note's text is changed, marked Edited, and keeps its date and place", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  dbSetClock(DAY8);
+  const n1 = await postNote(request, owner, A.id, "Office closes at 5pm");
+  dbSetClock(DAY9);
+  const n2 = await postNote(request, owner, A.id, "Bring the old passport");
+
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    const group = notesGroup(page, "To do");
+    const before = await getNotes(request, owner);
+    expect(before.map((n) => n.id)).toEqual([n2.id, n1.id]);
+
+    await btn(group, "Edit note Office closes at 5pm").click();
+    const field = noteEditForm(group).getByRole("textbox", { name: "Note text", exact: true });
+    await expect(field).toHaveValue("Office closes at 5pm");
+    await expect(field).toBeFocused();
+    await field.fill("Office closes at 4pm on Fridays");
+    await btn(group, "Save note").click();
+    await expect.poll(() => noteTexts(group)).toEqual(["Bring the old passport", "Office closes at 4pm on Fridays"]);
+    expect(await noteDates(group)).toEqual(["9 Dec 2026", "8 Dec 2026"]);
+    await expect(noteRows(group).nth(0).getByText("Edited", { exact: true })).toHaveCount(0);
+    await expect(noteRows(group).nth(1).getByText("Edited", { exact: true })).toHaveCount(1);
+    await expect(noteEditForm(group)).toHaveCount(0);
+    const after = await getNotes(request, owner);
+    expect(after.map((n) => n.id)).toEqual([n2.id, n1.id]);
+    expect(after[1].date).toBe("2026-12-08");
+    expect(after[1].edited).toBe(true);
+    expect(after[0].edited).toBe(false);
+
+    await btn(group, "Edit note Bring the old passport").click();
+    await btn(group, "Save note").click();
+    await expect(noteEditForm(group)).toHaveCount(0);
+    expect(await noteTexts(group)).toEqual(["Bring the old passport", "Office closes at 4pm on Fridays"]);
+    await expect(noteList(group).getByText("Edited", { exact: true })).toHaveCount(1);
+    expect((await getNotes(request, owner))[0].edited).toBe(false);
+
+    await btn(group, "Edit note Bring the old passport").click();
+    await noteEditForm(group).getByRole("textbox", { name: "Note text", exact: true }).fill("Changed");
+    await btn(noteEditForm(group), "Cancel").click();
+    await expect(noteEditForm(group)).toHaveCount(0);
+    expect(await noteTexts(group)).toEqual(["Bring the old passport", "Office closes at 4pm on Fridays"]);
+
+    await btn(group, "Edit note Office closes at 4pm on Fridays").click();
+    const blank = noteEditForm(group).getByRole("textbox", { name: "Note text", exact: true });
+    await blank.fill("   ");
+    await btn(group, "Save note").click();
+    await expect(noteAlert(group)).toHaveText("Write something for the note.");
+    await expect(noteEditForm(group)).toHaveCount(1);
+    await expect(blank).toHaveValue("   ");
+    await btn(noteEditForm(group), "Cancel").click();
+    await expect(noteEditForm(group)).toHaveCount(0);
+
+    await btn(group, "Edit note Office closes at 4pm on Fridays").click();
+    await noteEditForm(group).getByRole("textbox", { name: "Note text", exact: true }).fill("Office closes at 3pm");
+    await btn(group, "Save note").click();
+    await expect.poll(() => noteTexts(group)).toEqual(["Bring the old passport", "Office closes at 3pm"]);
+    await expect(noteList(group).getByText("Edited", { exact: true })).toHaveCount(1);
+
+    await reopen(page);
+    await openCard(page, "Renew passport");
+    const g2 = notesGroup(page, "To do");
+    await expect.poll(() => noteTexts(g2)).toEqual(["Bring the old passport", "Office closes at 3pm"]);
+    expect(await noteDates(g2)).toEqual(["9 Dec 2026", "8 Dec 2026"]);
+    await expect(noteRows(g2).nth(0).getByText("Edited", { exact: true })).toHaveCount(0);
+    await expect(noteRows(g2).nth(1).getByText("Edited", { exact: true })).toHaveCount(1);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-11: a note with no text or too long a text is refused and what was typed stays", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  dbSetClock(DAY8);
+  await postNote(request, owner, A.id, "Office closes at 5pm");
+
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    const group = notesGroup(page, "To do");
+    const pairs: [string, string][] = [
+      ["", "Write something for the note."],
+      ["   ", "Write something for the note."],
+      ["a".repeat(5001), "A note can be at most 5000 characters long."],
+    ];
+    for (const [text, message] of pairs) {
+      await noteField(group).fill(text);
+      await btn(group, "Add note").click();
+      await expect(noteAlert(group)).toHaveCount(1);
+      await expect(noteAlert(group)).toHaveText(message);
+      await expect(noteField(group)).toHaveValue(text);
+      expect(await noteTexts(group)).toEqual(["Office closes at 5pm"]);
+      expect(await getNotes(request, owner)).toHaveLength(1);
+    }
+
+    await noteField(group).fill("a".repeat(5000));
+    await btn(group, "Add note").click();
+    await expect(noteField(group)).toHaveValue("");
+    await expect(noteAlert(group)).toHaveCount(0);
+    await expect.poll(async () => (await noteTexts(group)).length).toBe(2);
+    expect((await noteTexts(group))[0]).toBe("a".repeat(5000));
+    expect(await getNotes(request, owner)).toHaveLength(2);
+
+    await noteField(group).fill("First line\nSecond line");
+    await btn(group, "Add note").click();
+    await expect.poll(async () => (await noteTexts(group))[0]).toBe("First line\nSecond line");
+    const whiteSpace = await noteList(group)
+      .locator("li > p")
+      .first()
+      .evaluate((el) => getComputedStyle(el).whiteSpace);
+    expect(whiteSpace).toBe("pre-wrap");
+    expect((await getNotes(request, owner))[0].text).toBe("First line\nSecond line");
+
+    await noteField(group).fill("");
+    await btn(group, "Add note").click();
+    await expect(noteAlert(group)).toHaveCount(1);
+    await noteField(group).fill("Third note");
+    await btn(group, "Add note").click();
+    await expect.poll(async () => (await noteTexts(group))[0]).toBe("Third note");
+    await expect(noteAlert(group)).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-12: a note is deleted only after a confirmation", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  dbSetClock(DAY8);
+  await postNote(request, owner, A.id, "Office closes at 5pm");
+  dbSetClock(DAY9);
+  await postNote(request, owner, A.id, "Bring the old passport");
+
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    const group = notesGroup(page, "To do");
+
+    await btn(group, "Delete note Bring the old passport").click();
+    await expect(noteConfirm(group)).toContainText(
+      'Delete the note "Bring the old passport" permanently? This cannot be undone.',
+    );
+    expect(await noteConfirm(group).getByRole("button").allTextContents()).toEqual(["Cancel", "Delete this note"]);
+    expect(await noteTexts(group)).toEqual(["Bring the old passport", "Office closes at 5pm"]);
+    await btn(noteConfirm(group), "Cancel").click();
+    await expect(noteConfirm(group)).toHaveCount(0);
+    expect(await noteTexts(group)).toEqual(["Bring the old passport", "Office closes at 5pm"]);
+    expect(await getNotes(request, owner)).toHaveLength(2);
+
+    await btn(group, "Delete note Bring the old passport").click();
+    await expect(noteConfirm(group)).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(noteConfirm(group)).toHaveCount(0);
+    expect(await noteTexts(group)).toEqual(["Bring the old passport", "Office closes at 5pm"]);
+
+    await btn(group, "Delete note Bring the old passport").click();
+    await page.route(/\/api\/admin\/tasks\/notes\/\?id=/, (route) =>
+      route.request().method() === "DELETE" ? route.abort() : route.continue(),
+    );
+    await btn(group, "Delete this note").click();
+    await expect(noteAlert(noteConfirm(group))).toHaveText("The note could not be deleted. Try again.");
+    await expect(noteConfirm(group)).toHaveCount(1);
+    await page.unroute(/\/api\/admin\/tasks\/notes\/\?id=/);
+    await btn(group, "Delete this note").click();
+    await expect.poll(() => noteTexts(group)).toEqual(["Office closes at 5pm"]);
+    expect(await getNotes(request, owner)).toHaveLength(1);
+
+    await btn(group, "Delete note Office closes at 5pm").click();
+    await btn(group, "Delete this note").click();
+    await expect(group.getByText("No notes yet", { exact: true })).toHaveCount(1);
+    expect(await getNotes(request, owner)).toHaveLength(0);
+    await reopen(page);
+    await openCard(page, "Renew passport");
+    await expect(notesGroup(page, "To do").getByText("No notes yet", { exact: true })).toHaveCount(1);
+
+    await postNote(request, owner, A.id, "W".repeat(100));
+    await reopen(page);
+    await openCard(page, "Renew passport");
+    const g2 = notesGroup(page, "To do");
+    await btn(g2, "Delete note " + "W".repeat(40) + "…").click();
+    await expect(noteConfirm(g2).locator("p").first()).toHaveText(
+      'Delete the note "' + "W".repeat(60) + '…" permanently? This cannot be undone.',
+    );
+    await btn(noteConfirm(g2), "Cancel").click();
+    expect(await noteTexts(g2)).toEqual(["W".repeat(100)]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-13: a failed save keeps what was typed and says so", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  const n1 = await postNote(request, owner, A.id, "Office closes at 5pm");
+  const SAVE_FAILED = "The note could not be saved. Try again.";
+
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    const group = notesGroup(page, "To do");
+
+    await noteField(group).fill("Bring the old passport");
+    dbMarkNotes();
+    await btn(group, "Add note").click();
+    await expect(noteAlert(group)).toHaveCount(1);
+    await expect(noteAlert(group)).toHaveText(SAVE_FAILED);
+    await expect(noteField(group)).toHaveValue("Bring the old passport");
+    expect(await noteTexts(group)).toEqual(["Office closes at 5pm"]);
+    dbUnmarkNotes();
+    expect(await getNotes(request, owner)).toHaveLength(1);
+    await btn(group, "Add note").click();
+    await expect.poll(() => noteTexts(group)).toEqual(["Bring the old passport", "Office closes at 5pm"]);
+    await expect(noteField(group)).toHaveValue("");
+
+    dbMarkNotes();
+    await btn(group, "Edit note Bring the old passport").click();
+    const field = noteEditForm(group).getByRole("textbox", { name: "Note text", exact: true });
+    await field.fill("Changed");
+    await btn(group, "Save note").click();
+    await expect(noteAlert(group)).toHaveText(SAVE_FAILED);
+    await expect(noteEditForm(group)).toHaveCount(1);
+    await expect(field).toHaveValue("Changed");
+    // The row being edited shows its form instead of its text (D-15), so only the other row's text is listed.
+    await expect(noteRows(group)).toHaveCount(2);
+    expect(await noteTexts(group)).toEqual(["Office closes at 5pm"]);
+    dbUnmarkNotes();
+    await btn(noteEditForm(group), "Cancel").click();
+    await expect(noteEditForm(group)).toHaveCount(0);
+    expect(await noteTexts(group)).toEqual(["Bring the old passport", "Office closes at 5pm"]);
+
+    const del = await send(request, owner, "DELETE", NOTES + "?id=" + encodeURIComponent(n1.id));
+    expect(del.status).toBe(200);
+    await btn(group, "Edit note Office closes at 5pm").click();
+    await noteEditForm(group).getByRole("textbox", { name: "Note text", exact: true }).fill("Zed");
+    await btn(group, "Save note").click();
+    await expect(noteAlert(group)).toHaveText(SAVE_FAILED);
+    await expect(noteEditForm(group)).toHaveCount(1);
+    await btn(noteEditForm(group), "Cancel").click();
+    await expect(noteEditForm(group)).toHaveCount(0);
+    expect((await getNotes(request, owner)).map((n) => n.text)).toEqual(["Bring the old passport"]);
+
+    const gone = await send(request, owner, "DELETE", API + "?id=" + encodeURIComponent(A.id));
+    expect(gone.status).toBe(200);
+    await noteField(group).fill("Late");
+    await btn(group, "Add note").click();
+    await expect(noteAlert(group)).toHaveText(SAVE_FAILED);
+    await expect(noteField(group)).toHaveValue("Late");
+    expect((await send(request, owner, "GET", NOTES)).json).toEqual({ notes: [] });
+
+    dbMarkNotes();
+    await reopen(page);
+    await expect(screenOf(page).getByText("The board could not be loaded.")).toBeVisible();
+    dbUnmarkNotes();
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-14: a double click on Add note sends one request", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    let posts = 0;
+    await page.route(/\/api\/admin\/tasks\/notes\/$/, (route) => {
+      if (route.request().method() === "POST") posts += 1;
+      return route.continue();
+    });
+    await openCard(page, "Renew passport");
+    const group = notesGroup(page, "To do");
+    await noteField(group).fill("Office closes at 5pm");
+    await btn(group, "Add note").click({ clickCount: 2 });
+    await expect.poll(async () => (await noteTexts(group)).length).toBe(1);
+    expect(posts).toBe(1);
+    expect(await noteTexts(group)).toEqual(["Office closes at 5pm"]);
+    expect(await getNotes(request, owner)).toHaveLength(1);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-15: the 201st note is refused with the limit message", async ({ browser, request }) => {
+  test.setTimeout(120000);
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  for (let i = 1; i <= 200; i += 1) await postNote(request, owner, A.id, "Note " + i);
+
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    const group = notesGroup(page, "To do");
+    await noteField(group).fill("Note 201");
+    await btn(group, "Add note").click();
+    await expect(noteAlert(group)).toHaveText("A task can hold at most 200 notes.");
+    await expect(noteField(group)).toHaveValue("Note 201");
+    await expect(noteRows(group)).toHaveCount(200);
+    expect(await getNotes(request, owner)).toHaveLength(200);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-16: the notes fit 375 px and read clearly in both themes", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  dbSetClock(DAY8);
+  await postNote(request, owner, A.id, "W".repeat(400));
+  dbSetClock(DAY9);
+  const n2 = await postNote(request, owner, A.id, "Short note");
+  const put = await send(request, owner, "PUT", NOTES + "?id=" + encodeURIComponent(n2.id), { text: "Short note edited" });
+  expect(put.status).toBe(200);
+
+  const { context, page } = await newOwnerContext(browser, 375, { light: true });
+  try {
+    await openTasks(page, 375);
+    for (const theme of ["light", "dark"] as const) {
+      await toTheme(page, theme);
+      expect(await pageWidth(page), theme).toBeLessThanOrEqual(375);
+      await openCard(page, "Renew passport");
+      const group = notesGroup(page, "To do");
+      await expect(noteRows(group)).toHaveCount(2);
+      expect(await pageWidth(page), theme).toBeLessThanOrEqual(375);
+      const check = async (label: string, locator: Locator): Promise<void> => {
+        expect(await rightEdge(locator), `${theme} ${label} edge`).toBeLessThanOrEqual(375);
+        expect(await contrastOf(locator), `${theme} ${label} contrast`).toBeGreaterThanOrEqual(4.5);
+      };
+      for (let i = 0; i < 2; i += 1) {
+        await check("time " + i, noteRows(group).nth(i).locator("time"));
+        await check("text " + i, noteRows(group).nth(i).locator("p"));
+      }
+      await check("Edited", noteList(group).getByText("Edited", { exact: true }));
+      await check("Add note", btn(group, "Add note"));
+      await check("Edit", btn(group, "Edit note Short note edited"));
+      await check("Delete", btn(group, "Delete note Short note edited"));
+      expect(await noteRows(group).nth(1).locator("p").innerText()).toBe("W".repeat(400));
+      expect(await pageWidth(page), theme).toBeLessThanOrEqual(375);
+
+      await noteField(group).fill("a".repeat(5001));
+      await btn(group, "Add note").click();
+      await expect(noteAlert(group)).toHaveCount(1);
+      await check("alert", noteAlert(group));
+      expect(await pageWidth(page), theme).toBeLessThanOrEqual(375);
+      await noteField(group).fill("");
+
+      await btn(group, "Delete note Short note edited").click();
+      await check("question", noteConfirm(group).locator("p").first());
+      await check("Delete this note", btn(group, "Delete this note"));
+      expect(await pageWidth(page), theme).toBeLessThanOrEqual(375);
+      dbMarkNotes();
+      await btn(group, "Delete this note").click();
+      await expect(noteAlert(noteConfirm(group))).toHaveCount(1);
+      await check("confirm alert", noteAlert(noteConfirm(group)));
+      expect(await pageWidth(page), theme).toBeLessThanOrEqual(375);
+      dbUnmarkNotes();
+      await btn(noteConfirm(group), "Cancel").click();
+      await openCard(page, "Renew passport");
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-17: the notes work from the keyboard and focus returns where expected", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    const group = notesGroup(page, "To do");
+
+    await noteField(group).focus();
+    await page.keyboard.type("Office closes at 5pm");
+    await btn(group, "Add note").focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => noteTexts(group)).toEqual(["Office closes at 5pm"]);
+    await expect(noteField(group)).toBeFocused();
+    await expect(noteField(group)).toHaveValue("");
+
+    await btn(group, "Edit note Office closes at 5pm").focus();
+    await page.keyboard.press("Enter");
+    const editField = noteEditForm(group).getByRole("textbox", { name: "Note text", exact: true });
+    await expect(editField).toBeFocused();
+    await expect(editField).toHaveValue("Office closes at 5pm");
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("Office closes at 4pm");
+    await btn(group, "Save note").focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => noteTexts(group)).toEqual(["Office closes at 4pm"]);
+    await expect(btn(group, "Edit note Office closes at 4pm")).toBeFocused();
+
+    await btn(group, "Delete note Office closes at 4pm").focus();
+    await page.keyboard.press("Enter");
+    await expect(btn(noteConfirm(group), "Cancel")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(noteConfirm(group)).toHaveCount(0);
+    await expect(btn(group, "Delete note Office closes at 4pm")).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await expect(noteConfirm(group)).toHaveCount(1);
+    await btn(group, "Delete this note").focus();
+    await page.keyboard.press("Enter");
+    await expect(group.getByText("No notes yet", { exact: true })).toHaveCount(1);
+    await expect(noteField(group)).toBeFocused();
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-18: a draft is dropped, and a note is added to a task in another column", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  dbSetClock(DAY9);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  await postNote(request, owner, A.id, "Office closes at 5pm");
+  await postTask(request, owner, ids.TODO, "File taxes", "", "medium", null);
+  const D = await postTask(request, owner, ids.DONE, "Finished thing", "", "medium", null);
+  await postNote(request, owner, D.id, "Last step");
+  const copyX = (await send(request, owner, "GET", API)).json;
+
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    await noteField(notesGroup(page, "To do")).fill("Draft note");
+    await reopen(page);
+    await openCard(page, "Renew passport");
+    const group = notesGroup(page, "To do");
+    await expect(noteField(group)).toHaveValue("");
+    expect(await noteTexts(group)).toEqual(["Office closes at 5pm"]);
+    expect(await getNotes(request, owner)).toHaveLength(2);
+
+    await noteField(group).fill("Draft note");
+    await openCard(page, "File taxes");
+    await expect(noteField(notesGroup(page, "To do"))).toHaveValue("");
+    await openCard(page, "Renew passport");
+    await expect(noteField(notesGroup(page, "To do"))).toHaveValue("");
+
+    await openCard(page, "Renew passport");
+    await openCard(page, "Renew passport");
+    await expect(noteField(notesGroup(page, "To do"))).toHaveValue("");
+
+    await openCard(page, "Finished thing", "Done");
+    const done = notesGroup(page, "Done");
+    await noteField(done).fill("Another");
+    await btn(done, "Add note").click();
+    await expect.poll(() => noteTexts(done)).toEqual(["Another", "Last step"]);
+    await expect(cardsIn(page, "Done")).toHaveCount(1);
+    await expect(cardsIn(page, "To do")).toHaveCount(2);
+    expect((await send(request, owner, "GET", API)).json).toEqual(copyX);
+  } finally {
+    await context.close();
+  }
+});

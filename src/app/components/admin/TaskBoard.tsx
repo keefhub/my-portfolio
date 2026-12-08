@@ -87,6 +87,7 @@ import { duplicateMessage, LINK_MESSAGES, linkCountOf, linksOfTask, type LinkCho
 import { createHttpTaskLinksStore, TaskLinksRejected } from "@/lib/admin/taskLinksClient";
 import { buttonStyle, errorStyle, fieldProps, FieldError, inputStyle, labelStyle, Notice } from "./formParts";
 import BurndownPanel from "./BurndownPanel";
+import { dueState } from "@/lib/admin/taskDue";
 import { buildBurndown, burndownToday, type BurndownState } from "@/lib/admin/taskBurndown";
 import SprintPanel, { type SprintFormErrors, type SprintOutcome } from "./SprintPanel";
 import TagManager from "./TagManager";
@@ -213,6 +214,7 @@ export default function TaskBoard(props: { onOpenNote: (id: string) => void; onO
   const [deleteFailed, setDeleteFailed] = useState(false);
   const [moveFailed, setMoveFailed] = useState(false);
   const [doneColumnId, setDoneColumnId] = useState<string | null>(null);
+  const [dueToday, setDueToday] = useState<string | null>(null);
   const [doneFailed, setDoneFailed] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const deleteRef = useRef<HTMLButtonElement>(null);
@@ -247,6 +249,7 @@ export default function TaskBoard(props: { onOpenNote: (id: string) => void; onO
         setTimers(timeData.timers);
         setClock({ serverMs: Date.parse(timeData.now), clientMs: Date.now() });
         setDoneColumnId(doneId);
+        setDueToday(burndownToday(timeData.now));
         setColumns(list);
       })
       .catch(() => {
@@ -1172,6 +1175,7 @@ export default function TaskBoard(props: { onOpenNote: (id: string) => void; onO
                             <SortableCard
                               key={task.id}
                               task={task}
+                              due={dueState(task, doneColumnId, dueToday)}
                               tags={tagsOfTask(tags, links, task.id)}
                               checklist={checklistCount(itemsOfTask(items, task.id))}
                               timeSpent={totalMinutes(entriesOfTask(timeEntries, task.id))}

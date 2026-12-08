@@ -21,6 +21,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { MOVE_INSTRUCTIONS, moveAnnouncement, placeOf, type TaskMove } from "@/lib/admin/taskMove";
 import { finishedCardText, pointsText, PRIORITY_LABELS, type Task } from "@/lib/admin/tasks";
 import { formatDay } from "@/lib/admin/calendar";
+import { dueLabel, type DueState } from "@/lib/admin/taskDue";
 import type { TaskColumn } from "@/lib/admin/taskColumns";
 import type { TaskTag } from "@/lib/admin/taskTags";
 import { checklistCountText } from "@/lib/admin/taskChecklist";
@@ -271,6 +272,7 @@ export default function BoardDnd(props: {
 
 export function SortableCard(props: {
   task: Task;
+  due: DueState;
   tags: TaskTag[];
   checklist: { done: number; total: number };
   timeSpent: number;
@@ -325,6 +327,14 @@ export function SortableCard(props: {
       </button>
       <p className={styles.cardMeta}>{PRIORITY_LABELS[task.priority]}</p>
       {task.dueDate !== null ? <p className={styles.cardMeta}>Due {formatDay(task.dueDate)}</p> : null}
+      {props.due !== null ? (
+        <p
+          className={styles.cardMeta}
+          style={props.due === "overdue" ? { color: "var(--foreground)", fontWeight: 700 } : { color: "var(--foreground)" }}
+        >
+          {dueLabel(props.due)}
+        </p>
+      ) : null}
       {task.points !== null ? <p className={styles.cardMeta}>{pointsText(task.points)}</p> : null}
       {task.finishedOn !== null ? <p className={styles.cardMeta}>{finishedCardText(task.finishedOn)}</p> : null}
       {typeof props.sprint === "string" ? <p className={styles.cardMeta}>{sprintCardText(props.sprint)}</p> : null}

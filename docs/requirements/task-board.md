@@ -165,7 +165,7 @@ Dependency order, earliest first, appended after row 61 of the `CLAUDE.md` order
 13. [auto] A running timer is a time entry with a start time and no end, kept on the server so it survives a reload; one timer may run per task. Stopping saves the end; a manual entry is minutes plus a date. A timer left running is shown as running, never auto-stopped or dropped (C4).
 14. [auto] Notes on a task show newest first everywhere (D6 asks for one consistent order); each note keeps its created date and an edited marker.
 15. [auto] Estimates are whole non-negative numbers of points, optional. A column's total counts tasks without an estimate as zero.
-16. [auto] Burndown is a hand-drawn SVG (no chart dependency), one point per Singapore day from the sprint's start to its end: points not yet finished at the end of that day against an ideal line. Tasks without an estimate count as 1 point on the burndown only, so a sprint with no estimates still shows a line. Why: no chart library is pre-approved, and the intent asks only for "what is left".
+16. [human: intent §4] Burndown is drawn with the `recharts` library (approved after discovery), one point per Singapore day from the sprint's start to its end: points not yet finished at the end of that day against an ideal line, styled with the admin tokens and loaded by the panel only. [auto] Tasks without an estimate count as 1 point on the burndown only, so a sprint with no estimates still shows a line.
 17. [auto] A task is in at most one sprint (a nullable `sprint_id`). Deleting a sprint asks for confirmation and takes its tasks out of the sprint, never deletes them (C4). Sprints are not pre-seeded.
 18. [auto] A link stores the kind (note or post) and the note id or post slug. If the original is later deleted, the link shows as "no longer available" and is not dropped silently; the owner removes it. Links are one way; the note or post shows no back link (non-goal).
 19. [auto] Filters are applied in the browser on the loaded board and are not stored: combined with AND, with a visible count and a clear button.
@@ -202,7 +202,8 @@ Dependency order, earliest first, appended after row 61 of the `CLAUDE.md` order
 
 ## Open findings
 
-- Intent §4 does not name a chart library, so the burndown is drawn by hand (Decision 16). If the owner wants a library later, it needs a new approval.
+- The owner approved `recharts` for the burndown after discovery (intent §4); Decision 16 and `sprint-burndown` were updated to match.
+- The owner restated that editing existing tasks is required; it is covered by `add-tasks-to-board` and is now an explicit intent §6 line.
 - Invariant 2 in `CLAUDE.md` says `vercel.json` holds the build command and the `/rss.xml` content type; adding `crons` makes that sentence false, and `send-the-daily-task-reminder` amends it (intent §4, last two rows allow the cron and the cron route).
 - The mechanical gate permits new files under `src/app/api/admin/` and `package.json`, `vercel.json` and `public/` edits only where the slice's Step says so; the slices that touch them (`turn-on-task-reminders`, `send-the-daily-task-reminder`, `move-tasks-between-columns`) should name those paths in their stories so the gate does not reject them.
 - `tag-tasks` touches a table and a column (Decision 9), the one place the "at most one" sizing test is exceeded; accepted, not a gap.

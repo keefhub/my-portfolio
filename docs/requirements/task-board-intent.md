@@ -90,6 +90,7 @@ The owner's four worst outcomes, all of which must never happen:
 | Kind | What is approved | Why it is needed, and what it changes | Alternatives ruled out, and why | Cost or risk accepted |
 | --- | --- | --- | --- | --- |
 | New dependency | `@dnd-kit` (core, sortable and utilities packages) | Moving tasks by drag and drop, with keyboard and touch support, on desktop and at 375 px | Buttons only plus the browser's own drag: weak on phones and for keyboard use | Adds to the admin panel's code only; never loaded by public pages |
+| New dependency | `recharts` (owner ruling after discovery) | Draws the sprint burndown chart with axes, tooltips and light and dark styling from the panel's tokens | A hand-drawn chart: owner asked for a library | Adds to the admin panel's code only; never loaded by public pages |
 | New dependency | `web-push` | Signs and encrypts browser push notifications on the server | Writing the push encryption by hand: error-prone | Server-side only |
 | New environment variable | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `CRON_SECRET` (names only; the owner sets the values in Vercel for Production and SIT) | The push key pair identifies the site to browser push services; `CRON_SECRET` lets only Vercel's scheduler trigger the daily reminder. The site's settings go from nine to twelve | Email via a mail provider: owner chose push | Values are secrets, never in the repo, never logged; until they are set, reminders are off and everything else works |
 | External service or provider | Browser makers' push services (Google, Mozilla, Microsoft) carry the encrypted reminder; DeepInfra and Anthropic also receive task text for Ask (§2.4) | Delivering the reminder; answering questions about tasks | Keeping tasks out of Ask: owner chose to include them | Push payloads are end-to-end encrypted; per-question cost of Ask rises slightly with task text |
@@ -124,6 +125,7 @@ The owner's four worst outcomes, all of which must never happen:
 
 - [ ] Signed in as the owner, the panel has a Tasks section showing a board with columns; the owner can add, rename and remove a column, and removing a column that still holds tasks is refused with a message.
 - [ ] The owner can add a task with a title, a markdown description, a priority, a due date and tags, and after a reload it is still there with every field.
+- [ ] The owner can open an existing task and change its title, description, priority, due date and tags, and after a reload the changes are still there.
 - [ ] The owner can create, rename, recolour and delete tags; a deleted tag disappears from every task that had it.
 - [ ] The owner can move a task to another column and reorder it within a column by dragging, and also with the keyboard or on-screen controls at 375 px; the new place survives a reload.
 - [ ] The owner can add, tick, untick, edit and remove checklist items on a task and sees how many are done.

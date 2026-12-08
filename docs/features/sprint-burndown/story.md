@@ -49,6 +49,13 @@ Feature: See a sprint's burndown
     Then the visitor should be refused
     And no task title, sprint name or point should be shown
 
+  Scenario: Owner points at or focuses a day on the chart
+    Given "Sprint 12" holds three tasks of 5 points each and none is finished
+    And it is "2026-12-08" in Singapore
+    When the owner points at "8 Dec" on the chart, or moves to it with the keyboard
+    Then the chart should show a readout for "8 Dec" with 15 points left
+    And moving away from "8 Dec" should hide the readout
+
   Scenario: Owner reads the burndown on a phone in either theme
     Given the owner uses a screen 375 px wide
     And "Sprint 12" holds tasks with points
@@ -68,7 +75,7 @@ Feature: See a sprint's burndown
 6. The points-left line stops at today in Singapore time; days still to come show the ideal line only. A sprint that has not started shows the ideal line and no points-left line, and a sprint that has ended shows every day. [auto]
 7. The chart is worked out from the sprint's tasks as they are now, with their finished dates. A task added to the sprint later counts from the start day, and a task taken out stops counting on every day; no record of past scope changes is kept. [auto]
 8. A finished date is the Singapore day the task entered the Done column, as set by the done-column slice; this slice only reads it. [auto]
-9. The chart is drawn by hand as a picture on the page with no chart library, and sits beside a plain list of the days and their points so the numbers can be read without the chart. [auto]
+9. The chart is drawn with the owner-approved chart library [human: intent §4], and sits beside a plain list of the days and their points so the numbers can be read without the chart. [auto]
 10. Day labels use the same short date form as the rest of the board, formatted so a date shows the same day for every viewer. [auto]
 11. Opening the Burndown only reads; it changes no task, no sprint and no column. [auto]
 12. If the sprint's tasks cannot be read, the owner sees an error and not an empty chart, so a failed read is never mistaken for "No tasks in this sprint yet". [auto]
@@ -84,7 +91,7 @@ Feature: See a sprint's burndown
 - A history of scope changes during the sprint
 - Downloading, printing or sharing the chart
 - Showing the burndown on the Overview
-- Any chart library
+- Any chart library other than the owner-approved one [human: intent §4]
 
 ## Deferred
 

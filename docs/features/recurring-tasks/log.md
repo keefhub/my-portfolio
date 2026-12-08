@@ -15,3 +15,13 @@
 - Risk review: PASS, no findings (the migration matches taskSql.ts character for character).
 - E2E-13 passed before the change (an isolation proof over Steps 1-3).
 - Earlier task specs all green; recurring-tasks 14/14.
+
+## Completion
+
+- Summary: a task can repeat daily, weekly or monthly; moving it into the done column copies it once (same transaction as the move) with its tags and unticked checklist, the next due date and the first other column; the "Repeats" field and line in the panel; the owner-only read GET /api/admin/tasks/repeats/; the task_repeats table (migration 20261208090000_task_repeats.sql).
+- Verification: build ok; e2e/recurring-tasks.spec.ts 14 passed, 0 failed (.run-logs/recurring-tasks/completion.txt). Every earlier task spec green at each gate.
+- Automatic spec revisions used: 0.
+- Deviations: none.
+- Feature review: PASS. Notes, no fix: the stand-in writes the copy's rows before the tasks list (a process death mid-move leaves a copied mark with no copy; impact R-2 accepts it); a failed board refresh after a copy is swallowed, so the copy's tags, checklist and Repeats line show only after the next reload (the server data is correct).
+- Open: OQ-1, the real PostgreSQL path (the copy inside the move, gen_random_uuid()) is tested only by code review; check it in SIT.
+- Manual checks pending: none.

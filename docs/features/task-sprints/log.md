@@ -23,3 +23,13 @@
 - Risk review: APPROVE, no findings (the migration matches taskSql.ts lines 22-27 exactly).
 - E2E-20 passed before the change (an isolation proof over Steps 1-5).
 - Earlier task specs all green (204) and cms-post-date-calendar 19; task-sprints 21/21.
+
+## Completion
+
+- Summary: sprints with a name, a start and an end day (owner-only route /api/admin/tasks/sprints/, tables task_sprints and task_sprint_links, migration 20261208100000_task_sprints.sql); a task is put in a sprint from the task form (optional sprintId body key, saved with the task in one transaction); the Sprint planning panel adds, lists and deletes sprints after confirmation; the "Show sprint" selector shows all tasks or one sprint, the card shows "Sprint: <name>", and a move made on a filtered view never reorders hidden tasks.
+- Verification: build ok; e2e/task-sprints.spec.ts 21 passed, 0 failed (.run-logs/task-sprints/completion.txt). Every earlier task spec (204) and cms-post-date-calendar (19) green at each gate.
+- Automatic spec revisions used: 0.
+- Deviations: the sprint panel and the "Show sprint" selector sit in the board's existing toolbar row (not a row of their own after the add-column form), so the board grows no taller and move-tasks-between-columns E2E-02's drag stays in range (Steps 3 and 4, accepted by their risk reviews).
+- Feature review: PASS. Notes, no fix: the SprintPanel JSX in TaskBoard.tsx is indented one level shallow; a change to a missing task that names a missing sprint answers 404 sprint-not-found rather than not-found (both 404; same as the documented add difference); translateMove maps an index above the shown count to the end, where applyMove would refuse it (the UI never sends one).
+- Open: OQ-1 / R-1, the PostgreSQL paths (the date casts, for share inside the transaction, the 23505 mapping) are reviewed, not run; add, use and delete a sprint in SIT before merging. OQ-2, the drag path of translateMove is not driven by the suite (the move controls are).
+- Manual checks pending: none.

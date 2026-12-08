@@ -81,6 +81,7 @@ function OwnerShell(): React.JSX.Element {
   const [openRequest, setOpenRequest] = useState<SearchOpenRequest | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const nonceRef = useRef(0);
+  const [noteRequest, setNoteRequest] = useState<{ id: string; nonce: number } | null>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
   const readId = useRef(0);
   const { theme, toggleTheme } = useTheme();
@@ -128,6 +129,7 @@ function OwnerShell(): React.JSX.Element {
     if (id === selected) return;
     guard.confirmLeave(() => {
       setOpenRequest(null);
+      setNoteRequest(null);
       setSelected(id);
     });
   };
@@ -150,6 +152,14 @@ function OwnerShell(): React.JSX.Element {
 
   const onOpenPost = (slug: string): void => {
     pickResult({ section: "blog-posts", sectionLabel: "", id: slug, title: "", status: null });
+  };
+
+  const onOpenNote = (id: string): void => {
+    guard.confirmLeave(() => {
+      nonceRef.current += 1;
+      setNoteRequest({ id, nonce: nonceRef.current });
+      setSelected("knowledge-base");
+    });
   };
 
   const onSearchItems = (section: CountedId, items: SearchItem[]): void => {
@@ -195,8 +205,8 @@ function OwnerShell(): React.JSX.Element {
         )}
         {selected === "profile" && <ProfileEditor />}
         {selected === "images" && <ImageLibrary onCount={onImageCount} />}
-        {selected === "knowledge-base" && <KnowledgeBase onOpenPost={onOpenPost} />}
-        {selected === "tasks" && <TaskBoard />}
+        {selected === "knowledge-base" && <KnowledgeBase key={noteRequest !== null ? `note-${noteRequest.nonce}` : "knowledge-base"} onOpenPost={onOpenPost} openNoteId={noteRequest?.id ?? null} />}
+        {selected === "tasks" && <TaskBoard onOpenNote={onOpenNote} onOpenPost={onOpenPost} />}
         {selected === "experience" && <ExperienceEditor key={screenKey("experience")} {...screenProps("experience")} />}
         {selected === "projects" && <ProjectsEditor key={screenKey("projects")} {...screenProps("projects")} />}
         {selected === "certifications" && <CertificationsEditor key={screenKey("certifications")} {...screenProps("certifications")} />}

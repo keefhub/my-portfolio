@@ -23,11 +23,11 @@ const pressedStyle: React.CSSProperties = {
   borderColor: "var(--accent-primary)",
 };
 
-export default function KnowledgeBase(props: { onOpenPost: (slug: string) => void }): React.JSX.Element {
+export default function KnowledgeBase(props: { onOpenPost: (slug: string) => void; openNoteId?: string | null }): React.JSX.Element {
   const { confirmLeave } = useLeaveGuard();
   const [area, setArea] = useState<Area>("notes");
   const [usageVersion, setUsageVersion] = useState(0);
-  const [notes, setNotes] = useState<{ key: number; openId: string | null }>({ key: 0, openId: null });
+  const [notes, setNotes] = useState<{ key: number; openId: string | null }>({ key: 0, openId: props.openNoteId ?? null });
 
   const choose = (next: Area): void => {
     if (area === next) return;

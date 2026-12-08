@@ -83,6 +83,8 @@ import {
   type TaskSprintLink,
 } from "@/lib/admin/taskSprints";
 import { createHttpTaskSprintsStore, TaskSprintRejected } from "@/lib/admin/taskSprintsClient";
+import { duplicateMessage, LINK_MESSAGES, linksOfTask, type LinkChoice, type TaskLink } from "@/lib/admin/taskLinks";
+import { createHttpTaskLinksStore, TaskLinksRejected } from "@/lib/admin/taskLinksClient";
 import { buttonStyle, errorStyle, fieldProps, FieldError, inputStyle, labelStyle, Notice } from "./formParts";
 import BurndownPanel from "./BurndownPanel";
 import { buildBurndown, burndownToday, type BurndownState } from "@/lib/admin/taskBurndown";
@@ -104,6 +106,7 @@ const timeStore = createHttpTaskTimeStore();
 const moveStore = createHttpTaskMoveStore();
 const repeatsStore = createHttpTaskRepeatsStore();
 const sprintsStore = createHttpTaskSprintsStore();
+const linksStore = createHttpTaskLinksStore();
 
 const NEW_TASK: TaskFormValues = { title: "", description: "", priority: DEFAULT_PRIORITY, dueDate: "", points: "", repeats: "none", sprintId: "" };
 
@@ -171,11 +174,12 @@ function NameForm(props: {
   );
 }
 
-export default function TaskBoard(): React.JSX.Element {
+export default function TaskBoard(props: { onOpenNote: (id: string) => void; onOpenPost: (slug: string) => void }): React.JSX.Element {
   const [columns, setColumns] = useState<TaskColumn[] | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [tags, setTags] = useState<TaskTag[]>([]);
   const [links, setLinks] = useState<TaskTagLink[]>([]);
+  const [taskLinks, setTaskLinks] = useState<TaskLink[] | "failed">([]);
   const [items, setItems] = useState<ChecklistItem[]>([]);
   const [repeats, setRepeats] = useState<Array<{ taskId: string; period: ActiveRepeat }>>([]);
   const [notes, setNotes] = useState<TaskNote[]>([]);
@@ -227,12 +231,13 @@ export default function TaskBoard(): React.JSX.Element {
 
   useEffect(() => {
     mountedRef.current = true;
-    Promise.all([store.list().then(async (columnList) => ({ columnList, doneId: await doneStore.get() })), tasksStore.list(), tagsStore.list(), checklistStore.list(), notesStore.list(), timeStore.list(), repeatsStore.list(), sprintsStore.list()])
-      .then(([{ columnList: list, doneId }, taskList, tagData, itemList, noteList, timeData, repeatList, sprintData]) => {
+    Promise.all([store.list().then(async (columnList) => ({ columnList, doneId: await doneStore.get() })), tasksStore.list(), tagsStore.list(), checklistStore.list(), notesStore.list(), timeStore.list(), repeatsStore.list(), sprintsStore.list(), linksStore.list().catch(() => "failed" as const)])
+      .then(([{ columnList: list, doneId }, taskList, tagData, itemList, noteList, timeData, repeatList, sprintData, linkList]) => {
         if (!mountedRef.current) return;
         setTasks(taskList);
         setTags(tagData.tags);
         setLinks(tagData.links);
+        setTaskLinks(linkList);
         setItems(itemList);
         setRepeats(repeatList);
         setSprints(sortSprints(sprintData.sprints));
@@ -354,9 +359,10 @@ export default function TaskBoard(): React.JSX.Element {
   };
 
   const refreshAfterCopy = (): void => {
-    Promise.all([tagsStore.list(), checklistStore.list(), repeatsStore.list()])
-      .then(([tagData, itemList, repeatList]) => {
+    Promise.all([tagsStore.list(), checklistStore.list(), repeatsStore.list(), linksStore.list().catch(() => null)])
+      .then(([tagData, itemList, repeatList, linkList]) => {
         if (!mountedRef.current) return;
+        if (linkList !== null) setTaskLinks(linkList);
         setTags(tagData.tags);
         setLinks(tagData.links);
         setItems(itemList);
@@ -731,6 +737,48 @@ export default function TaskBoard(): React.JSX.Element {
       if (mountedRef.current) setNotes((current) => current.filter((entry) => entry.id !== id));
     });
 
+  const addLink = async (taskId: string, choice: LinkChoice): Promise<ItemOutcome> => {
+    if (lockRef.current) return { ok: true };
+    lockRef.current = true;
+    setBusy(true);
+    setNotice(null);
+    setMoveFailed(false);
+    try {
+      const link = await linksStore.add(taskId, choice);
+      if (mountedRef.current) setTaskLinks((current) => (current === "failed" ? current : [...current, link]));
+      return { ok: true };
+    } catch (error) {
+      if (error instanceof TaskLinksRejected && error.problem === "duplicate") {
+        return { ok: false, message: duplicateMessage(choice.title) };
+      }
+      if (error instanceof TaskLinksRejected && error.problem === "too-many") {
+        return { ok: false, message: LINK_MESSAGES.tooMany };
+      }
+      return { ok: false, message: LINK_MESSAGES.saveFailed };
+    } finally {
+      lockRef.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
+  const removeLink = async (id: string): Promise<ItemOutcome> => {
+    if (lockRef.current) return { ok: true };
+    lockRef.current = true;
+    setBusy(true);
+    setNotice(null);
+    setMoveFailed(false);
+    try {
+      await linksStore.remove(id);
+      if (mountedRef.current) setTaskLinks((current) => (current === "failed" ? current : current.filter((link) => link.id !== id)));
+      return { ok: true };
+    } catch {
+      return { ok: false, message: LINK_MESSAGES.removeFailed };
+    } finally {
+      lockRef.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
   const runTime = async (failure: string, action: () => Promise<void>): Promise<ItemOutcome> => {
     if (lockRef.current) return { ok: false, message: failure };
     lockRef.current = true;
@@ -906,6 +954,7 @@ export default function TaskBoard(): React.JSX.Element {
       pendingFocusRef.current = task.columnId;
       setTasks((current) => current.filter((item) => item.id !== task.id));
       setLinks((current) => current.filter((link) => link.taskId !== task.id));
+      setTaskLinks((current) => (current === "failed" ? current : current.filter((link) => link.taskId !== task.id)));
       setSprintLinks((current) => current.filter((link) => link.taskId !== task.id));
       setItems((current) => current.filter((item) => item.taskId !== task.id));
       setNotes((current) => current.filter((note) => note.taskId !== task.id));
@@ -1197,6 +1246,13 @@ export default function TaskBoard(): React.JSX.Element {
                               }}
                               onMoveTo={(columnId) => void moveTask({ id: task.id, columnId, index: null }, "controls")}
                               moveToRef={moveToRef}
+                              linkGroup={{
+                                links: taskLinks === "failed" ? null : linksOfTask(taskLinks, task.id),
+                                onLoadChoices: () => linksStore.choices(),
+                                onAdd: (choice) => addLink(task.id, choice),
+                                onRemove: (id) => removeLink(id),
+                                onOpen: (link) => (link.kind === "note" ? props.onOpenNote(link.targetId) : props.onOpenPost(link.targetId)),
+                              }}
                               items={itemsOfTask(items, task.id)}
                               onAddItem={(text) => addItem(task.id, text)}
                               onSetItemDone={setItemDone}

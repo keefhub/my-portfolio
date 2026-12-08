@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
@@ -571,4 +571,450 @@ test("E2E-07: the recurring copy copies the links once, and a plain finish copie
   const links4 = await getLinks(request, owner);
   expect(links4).toHaveLength(4);
   expect(linksOfTask(links4, X.id).map((l) => l.id)).toEqual([Z.id]);
+});
+
+const PANEL = "/bright-warm-greenhouse/";
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+
+async function newOwnerContext(
+  browser: Browser,
+  width: number,
+  options: { light?: boolean } = {},
+): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({
+    baseURL: base,
+    viewport: { width, height: 800 },
+    colorScheme: options.light ? "light" : undefined,
+  });
+  const [name, ...rest] = (await ownerCookie()).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  const page = await context.newPage();
+  if (options.light) {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(() => {
+      try {
+        localStorage.removeItem("theme");
+      } catch {
+        /* none */
+      }
+    });
+  }
+  return { context, page };
+}
+
+const screenOf = (page: Page): Locator => page.locator('section[aria-label="Tasks board"]');
+const btn = (scope: Locator | Page, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const adminMenu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "Main sections" });
+const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
+const statusOf = (page: Page, text: string): Locator => screenOf(page).getByText(text, { exact: true });
+
+async function openTasks(page: Page, width: number): Promise<void> {
+  await page.goto(PANEL);
+  if (width >= 1000) {
+    await btn(adminMenu(page), "Tasks").click();
+  } else {
+    await btn(mainBar(page), "Menu").click();
+    await btn(sheetOf(page), "Tasks").click();
+  }
+  await expect(screenOf(page)).toBeVisible();
+}
+// Works at 1000 px or wider only; at 375 px use openTasks(page, 375).
+async function reopen(page: Page): Promise<void> {
+  await page.reload();
+  await btn(adminMenu(page), "Tasks").click();
+  await expect(screenOf(page)).toBeVisible();
+}
+
+const TODO_COLUMN = "To do";
+const columnsList = (page: Page): Locator => screenOf(page).getByRole("list", { name: "Columns" });
+const itemOf = (page: Page, name: string): Locator =>
+  columnsList(page).getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name, exact: true }) });
+const tasksIn = (page: Page, column: string): Locator => itemOf(page, column).getByRole("list", { name: `Tasks in ${column}` });
+const cardButtons = (page: Page, column: string): Locator => tasksIn(page, column).getByRole("button");
+const cardsIn = (page: Page, column: string): Locator => tasksIn(page, column).getByRole("listitem");
+const cardOf = (page: Page, column: string, title: string): Locator => cardsIn(page, column).filter({ hasText: title });
+const detailsOf = (page: Page, column: string): Locator => itemOf(page, column).getByRole("group", { name: "Task details" });
+const openCard = (page: Page, title: string, column: string = TODO_COLUMN): Promise<void> =>
+  cardButtons(page, column).filter({ hasText: title }).click();
+const moveGroupOf = (page: Page, column: string): Locator =>
+  detailsOf(page, column).getByRole("group", { name: "Move task", exact: true });
+const columnGroupOf = (page: Page, column: string): Locator =>
+  detailsOf(page, column).getByRole("group", { name: "Move to column", exact: true });
+async function moveVia(page: Page, column: string, title: string, target: string): Promise<void> {
+  await openCard(page, title, column);
+  await btn(moveGroupOf(page, column), "Move to").click();
+  await btn(columnGroupOf(page, column), target).click();
+}
+
+const linksOf = (page: Page, column: string): Locator => detailsOf(page, column).getByRole("group", { name: "Links", exact: true });
+const linkItems = (page: Page, column: string): Locator => linksOf(page, column).getByRole("list", { name: "Task links", exact: true }).getByRole("listitem");
+const pickerOf = (page: Page, column: string): Locator => linksOf(page, column).getByRole("group", { name: "Link picker", exact: true });
+const removeConfirmOf = (page: Page, column: string): Locator => linksOf(page, column).getByRole("group", { name: "Confirm remove link", exact: true });
+const choiceOf = (picker: Locator, label: string): Locator => picker.getByRole("radio", { name: label, exact: true });
+const searchOf = (picker: Locator): Locator => picker.getByRole("textbox", { name: "Search notes and posts", exact: true });
+const titleField = (page: Page): Locator => page.getByLabel("Title", { exact: true });
+async function addLinkVia(page: Page, column: string, label: string): Promise<void> {
+  await btn(linksOf(page, column), "Add link").click();
+  await choiceOf(pickerOf(page, column), label).check();
+  await btn(pickerOf(page, column), "Save link").click();
+}
+const radioLabels = (picker: Locator): Promise<string[]> =>
+  picker.getByRole("radio").evaluateAll((els) => els.map((el) => (el.closest("label")?.textContent ?? "").trim()));
+
+test("E2E-08: the owner links a task to a note and a post from the panel, and a link opens its original", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  await postTaskIn(request, owner, ids.TODO, "Write caching summary");
+  await postNote(request, owner, "Binary trees");
+  await postPost(request, owner, "notes-on-caching", "Notes on caching");
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Write caching summary");
+    await expect(linksOf(page, TODO_COLUMN)).toContainText("No links yet");
+    await btn(linksOf(page, TODO_COLUMN), "Add link").click();
+    await expect(choiceOf(pickerOf(page, TODO_COLUMN), "Binary trees (Note)")).toBeVisible();
+    await expect(choiceOf(pickerOf(page, TODO_COLUMN), "Notes on caching (Post)")).toBeVisible();
+    await btn(pickerOf(page, TODO_COLUMN), "Cancel").click();
+    await addLinkVia(page, TODO_COLUMN, "Binary trees (Note)");
+    await expect(linkItems(page, TODO_COLUMN)).toHaveCount(1);
+    await addLinkVia(page, TODO_COLUMN, "Notes on caching (Post)");
+    const items = linkItems(page, TODO_COLUMN);
+    await expect(items).toHaveCount(2);
+    await expect(items.nth(0)).toContainText("Note");
+    await expect(items.nth(0)).toContainText("Binary trees");
+    await expect(items.nth(1)).toContainText("Post");
+    await expect(items.nth(1)).toContainText("Notes on caching");
+    await expect(linksOf(page, TODO_COLUMN).getByText("No links yet")).toHaveCount(0);
+
+    await reopen(page);
+    await openCard(page, "Write caching summary");
+    await expect(linkItems(page, TODO_COLUMN)).toHaveCount(2);
+    await expect(linkItems(page, TODO_COLUMN).nth(0)).toContainText("Binary trees");
+    await expect(linkItems(page, TODO_COLUMN).nth(1)).toContainText("Notes on caching");
+
+    await btn(linkItems(page, TODO_COLUMN), "Notes on caching").click();
+    await expect(screenOf(page)).toHaveCount(0);
+    await expect(titleField(page)).toHaveValue("Notes on caching");
+
+    await btn(adminMenu(page), "Tasks").click();
+    await openCard(page, "Write caching summary");
+    await expect(linkItems(page, TODO_COLUMN)).toHaveCount(2);
+    await expect(linkItems(page, TODO_COLUMN).nth(0)).toContainText("Binary trees");
+    await expect(linkItems(page, TODO_COLUMN).nth(1)).toContainText("Notes on caching");
+    await btn(linksOf(page, TODO_COLUMN), "Add link").click();
+    await choiceOf(pickerOf(page, TODO_COLUMN), "Binary trees (Note)").check();
+    await btn(detailsOf(page, TODO_COLUMN), "Close").click();
+    await openCard(page, "Write caching summary");
+    await expect(pickerOf(page, TODO_COLUMN)).toHaveCount(0);
+    await expect(linkItems(page, TODO_COLUMN)).toHaveCount(2);
+
+    await btn(linkItems(page, TODO_COLUMN), "Binary trees").click();
+    await expect(screenOf(page)).toHaveCount(0);
+    await expect(titleField(page)).toHaveValue("Binary trees");
+
+    const links = await getLinks(request, owner);
+    expect(links.map((l) => [l.kind, l.title])).toEqual([["note", "Binary trees"], ["post", "Notes on caching"]]);
+    const notes = await send(request, owner, "GET", NOTES_API);
+    const posts = await send(request, owner, "GET", POSTS_API);
+    expect(notes.text).toContain("Binary trees");
+    expect(posts.text).toContain("Notes on caching");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-09: a repeat or a 51st link is refused inside the picker, and same-title choices stay distinct", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const T = await postTaskIn(request, owner, ids.TODO, "Write caching summary");
+  const n = await postNote(request, owner, "Binary trees");
+  await postNote(request, owner, "Shared title");
+  await postPost(request, owner, "shared-title", "Shared title");
+  expect((await postLink(request, owner, T.id, "note", n)).status).toBe(200);
+  const U = await postTaskIn(request, owner, ids.TODO, "Many links");
+  for (let i = 1; i <= 51; i++) {
+    const id = await postNote(request, owner, "Note " + String(i).padStart(2, "0"));
+    if (i <= 50) expect((await postLink(request, owner, U.id, "note", id)).status).toBe(200);
+  }
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Write caching summary");
+    await btn(linksOf(page, TODO_COLUMN), "Add link").click();
+    const picker = pickerOf(page, TODO_COLUMN);
+    await expect(choiceOf(picker, "Shared title (Note)")).toHaveCount(1);
+    await expect(choiceOf(picker, "Shared title (Post)")).toHaveCount(1);
+    await choiceOf(picker, "Binary trees (Note)").check();
+    await btn(picker, "Save link").click();
+    await expect(picker.getByRole("alert")).toHaveText("This task is already linked to Binary trees.");
+    await expect(choiceOf(picker, "Binary trees (Note)")).toBeChecked();
+    await expect(linkItems(page, TODO_COLUMN)).toHaveCount(1);
+
+    await choiceOf(picker, "Shared title (Note)").check();
+    await btn(picker, "Save link").click();
+    await expect(linkItems(page, TODO_COLUMN)).toHaveCount(2);
+    await addLinkVia(page, TODO_COLUMN, "Shared title (Post)");
+    await expect(linkItems(page, TODO_COLUMN)).toHaveCount(3);
+    await expect(linkItems(page, TODO_COLUMN).nth(2)).toContainText("Post");
+    await addLinkVia(page, TODO_COLUMN, "Shared title (Post)");
+    await expect(pickerOf(page, TODO_COLUMN).getByRole("alert")).toHaveText("This task is already linked to Shared title.");
+    await expect(linkItems(page, TODO_COLUMN)).toHaveCount(3);
+
+    await btn(detailsOf(page, TODO_COLUMN), "Close").click();
+    await openCard(page, "Many links");
+    await btn(linksOf(page, TODO_COLUMN), "Add link").click();
+    const picker2 = pickerOf(page, TODO_COLUMN);
+    await searchOf(picker2).fill("Note 51");
+    await expect(picker2.getByRole("radio")).toHaveCount(1);
+    await expect(choiceOf(picker2, "Note 51 (Note)")).toBeVisible();
+    await choiceOf(picker2, "Note 51 (Note)").check();
+    await btn(picker2, "Save link").click();
+    await expect(picker2.getByRole("alert")).toHaveText("A task can hold at most 50 links.");
+    await expect(linkItems(page, TODO_COLUMN)).toHaveCount(50);
+    expect(linksOfTask(await getLinks(request, owner), U.id)).toHaveLength(50);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-10: a link to a deleted post stays, reads No longer available, and can be removed", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const T = await postTaskIn(request, owner, ids.TODO, "Write caching summary");
+  const p = await postPost(request, owner, "notes-on-caching", "Notes on caching");
+  expect((await postLink(request, owner, T.id, "post", p)).status).toBe(200);
+  expect((await send(request, owner, "DELETE", POSTS_API + "?id=notes-on-caching")).status).toBe(200);
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Write caching summary");
+    await expect(linkItems(page, TODO_COLUMN)).toHaveCount(1);
+    await expect(linkItems(page, TODO_COLUMN).first()).toHaveText(/Notes on caching\s*No longer available/);
+    await expect(linkItems(page, TODO_COLUMN).first().getByRole("button", { name: "Notes on caching", exact: true })).toHaveCount(0);
+
+    await btn(linkItems(page, TODO_COLUMN).first(), "Remove link Notes on caching").click();
+    await expect(removeConfirmOf(page, TODO_COLUMN)).toBeVisible();
+    await btn(removeConfirmOf(page, TODO_COLUMN), "Confirm remove link").click();
+    await expect(linkItems(page, TODO_COLUMN)).toHaveCount(0);
+    await expect(linksOf(page, TODO_COLUMN).getByText("No links yet")).toBeVisible();
+    expect(await getLinks(request, owner)).toEqual([]);
+    await reopen(page);
+    await openCard(page, "Write caching summary");
+    await expect(linksOf(page, TODO_COLUMN).getByText("No links yet")).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-11: a link is removed only after its confirmation, a failure keeps it open, and focus returns", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const T = await postTaskIn(request, owner, ids.TODO, "Write caching summary");
+  const n = await postNote(request, owner, "Binary trees");
+  expect((await postLink(request, owner, T.id, "note", n)).status).toBe(200);
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Write caching summary");
+    await btn(linksOf(page, TODO_COLUMN), "Remove link Binary trees").click();
+    await expect(removeConfirmOf(page, TODO_COLUMN).locator("p").first()).toHaveText('Remove the link "Binary trees"? Only the link is removed.');
+    await btn(removeConfirmOf(page, TODO_COLUMN), "Cancel").click();
+    await expect(removeConfirmOf(page, TODO_COLUMN)).toHaveCount(0);
+    await expect(linkItems(page, TODO_COLUMN)).toHaveCount(1);
+
+    await btn(linksOf(page, TODO_COLUMN), "Remove link Binary trees").click();
+    await page.route(/\/api\/admin\/tasks\/links\/\?id=/, (route) => route.abort());
+    await btn(removeConfirmOf(page, TODO_COLUMN), "Confirm remove link").click();
+    await expect(removeConfirmOf(page, TODO_COLUMN)).toContainText("The link could not be removed. Try again.");
+    await expect(removeConfirmOf(page, TODO_COLUMN)).toBeVisible();
+    await expect(linkItems(page, TODO_COLUMN)).toHaveCount(1);
+    await page.unroute(/\/api\/admin\/tasks\/links\/\?id=/);
+
+    await btn(removeConfirmOf(page, TODO_COLUMN), "Confirm remove link").click();
+    await expect(linkItems(page, TODO_COLUMN)).toHaveCount(0);
+    await expect(linksOf(page, TODO_COLUMN).getByText("No links yet")).toBeVisible();
+    await expect(btn(linksOf(page, TODO_COLUMN), "Add link")).toBeFocused();
+    expect(await getLinks(request, owner)).toEqual([]);
+    const notes = await send(request, owner, "GET", NOTES_API);
+    expect(notes.text).toContain("Binary trees");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-12: a failed save keeps the pick and says so, and a double click saves once", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const T = await postTaskIn(request, owner, ids.TODO, "Write caching summary");
+  await postNote(request, owner, "Binary trees");
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Write caching summary");
+    const posts: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "POST" && r.url().endsWith("/api/admin/tasks/links/")) posts.push(r.url());
+    });
+    await btn(linksOf(page, TODO_COLUMN), "Add link").click();
+    await choiceOf(pickerOf(page, TODO_COLUMN), "Binary trees (Note)").check();
+    await page.route(/\/api\/admin\/tasks\/links\/$/, (route) => (route.request().method() === "POST" ? route.abort() : route.continue()));
+    await btn(pickerOf(page, TODO_COLUMN), "Save link").click();
+    await expect(pickerOf(page, TODO_COLUMN)).toContainText("The link could not be saved. Try again.");
+    await expect(choiceOf(pickerOf(page, TODO_COLUMN), "Binary trees (Note)")).toBeChecked();
+    await expect(linkItems(page, TODO_COLUMN)).toHaveCount(0);
+    await expect(linksOf(page, TODO_COLUMN).getByText("No links yet")).toBeVisible();
+
+    await page.unroute(/\/api\/admin\/tasks\/links\/$/);
+    await page.route(/\/api\/admin\/tasks\/links\/$/, async (route) => {
+      if (route.request().method() === "POST") await new Promise((resolve) => setTimeout(resolve, 700));
+      await route.continue();
+    });
+    posts.length = 0;
+    await btn(pickerOf(page, TODO_COLUMN), "Save link").dblclick();
+    await expect(linkItems(page, TODO_COLUMN)).toHaveCount(1);
+    expect(posts).toHaveLength(1);
+    await expect(pickerOf(page, TODO_COLUMN)).toHaveCount(0);
+    expect(linksOfTask(await getLinks(request, owner), T.id)).toHaveLength(1);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-13: the picker says when there is nothing to link, lists by title and filters by search", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  await postTaskIn(request, owner, ids.TODO, "Write caching summary");
+  {
+    const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+    try {
+      await openTasks(page, 1280);
+      await openCard(page, "Write caching summary");
+      await btn(linksOf(page, TODO_COLUMN), "Add link").click();
+      await expect(pickerOf(page, TODO_COLUMN)).toContainText("You have no notes or posts to link yet.");
+      await expect(btn(pickerOf(page, TODO_COLUMN), "Save link")).toHaveCount(0);
+      await expect(pickerOf(page, TODO_COLUMN).getByRole("radio")).toHaveCount(0);
+      await expect(linkItems(page, TODO_COLUMN)).toHaveCount(0);
+      expect(await getLinks(request, owner)).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  }
+  dbReset();
+  const owner2 = await ownerCookie();
+  const ids2 = await columnIds(request, owner2);
+  await postTaskIn(request, owner2, ids2.TODO, "Write caching summary");
+  await postNote(request, owner2, "Binary trees");
+  await postNote(request, owner2, "Graph search");
+  await postPost(request, owner2, "notes-on-caching", "Notes on caching");
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Write caching summary");
+    await btn(linksOf(page, TODO_COLUMN), "Add link").click();
+    const picker = pickerOf(page, TODO_COLUMN);
+    await expect(picker.getByRole("radio")).toHaveCount(3);
+    expect(await radioLabels(picker)).toEqual(["Binary trees (Note)", "Graph search (Note)", "Notes on caching (Post)"]);
+    await searchOf(picker).fill("TREES");
+    await expect(picker.getByRole("radio")).toHaveCount(1);
+    expect(await radioLabels(picker)).toEqual(["Binary trees (Note)"]);
+    await searchOf(picker).fill("zzz");
+    await expect(picker.getByRole("radio")).toHaveCount(0);
+    await expect(picker.getByText("No notes or posts match.")).toBeVisible();
+    await searchOf(picker).fill("");
+    await expect(picker.getByRole("radio")).toHaveCount(3);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-14: a failed links read still opens the board, and a failed choices read says so", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const T = await postTaskIn(request, owner, ids.TODO, "Write caching summary");
+  const n = await postNote(request, owner, "Binary trees");
+  expect((await postLink(request, owner, T.id, "note", n)).status).toBe(200);
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await page.route(/\/api\/admin\/tasks\/links\/$/, (route) => route.abort());
+    await openTasks(page, 1280);
+    await expect(cardButtons(page, TODO_COLUMN)).toHaveText(/Write caching summary/);
+    await openCard(page, "Write caching summary");
+    await expect(linksOf(page, TODO_COLUMN)).toContainText("Links could not be loaded.");
+    await expect(btn(linksOf(page, TODO_COLUMN), "Add link")).toHaveCount(0);
+    await expect(cardOf(page, TODO_COLUMN, "Write caching summary")).not.toContainText(/^\d+ links?$/m);
+    expect(await getLinks(request, owner)).toHaveLength(1);
+
+    await page.unroute(/\/api\/admin\/tasks\/links\/$/);
+    await reopen(page);
+    await openCard(page, "Write caching summary");
+    await expect(linkItems(page, TODO_COLUMN)).toHaveCount(1);
+    await expect(linkItems(page, TODO_COLUMN).first()).toContainText("Binary trees");
+    await page.route(/\/api\/admin\/tasks\/links\/\?choices=1/, (route) => route.abort());
+    await btn(linksOf(page, TODO_COLUMN), "Add link").click();
+    await expect(pickerOf(page, TODO_COLUMN)).toContainText("The notes and posts could not be loaded.");
+    await expect(pickerOf(page, TODO_COLUMN).getByRole("radio")).toHaveCount(0);
+    await btn(pickerOf(page, TODO_COLUMN), "Cancel").click();
+    await expect(pickerOf(page, TODO_COLUMN)).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-15: a recurring copy shows its copied links on the board, and a task delete drops only its own", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  dbSetClock("2026-03-10T04:00:00.000Z");
+  const W = await postTaskIn(request, owner, ids.TODO, "Write caching summary", { dueDate: "2026-03-10", repeats: "weekly" });
+  const U = await postTaskIn(request, owner, ids.TODO, "Plan reading");
+  const n = await postNote(request, owner, "Binary trees");
+  const p = await postPost(request, owner, "notes-on-caching", "Notes on caching");
+  expect((await postLink(request, owner, W.id, "note", n)).status).toBe(200);
+  expect((await postLink(request, owner, W.id, "post", p)).status).toBe(200);
+  expect((await postLink(request, owner, U.id, "note", n)).status).toBe(200);
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+    await moveVia(page, TODO_COLUMN, "Write caching summary", "Done");
+    await expect(statusOf(page, "Task moved")).toBeVisible();
+
+    await openCard(page, "Write caching summary");
+    await expect(linkItems(page, TODO_COLUMN)).toHaveCount(2);
+    await expect(linkItems(page, TODO_COLUMN).nth(0)).toContainText("Note");
+    await expect(linkItems(page, TODO_COLUMN).nth(0)).toContainText("Binary trees");
+    await expect(linkItems(page, TODO_COLUMN).nth(1)).toContainText("Post");
+    await expect(linkItems(page, TODO_COLUMN).nth(1)).toContainText("Notes on caching");
+    await btn(detailsOf(page, TODO_COLUMN), "Close").click();
+    await openCard(page, "Write caching summary", "Done");
+    await expect(linkItems(page, "Done")).toHaveCount(2);
+    await expect(linkItems(page, "Done").nth(0)).toContainText("Binary trees");
+    await expect(linkItems(page, "Done").nth(1)).toContainText("Notes on caching");
+
+    await reopen(page);
+    await openCard(page, "Plan reading");
+    await btn(detailsOf(page, TODO_COLUMN), "Delete").click();
+    await btn(itemOf(page, TODO_COLUMN).getByRole("group", { name: "Confirm delete", exact: true }), "Confirm delete").click();
+    await expect(statusOf(page, "Task deleted")).toBeVisible();
+
+    await reopen(page);
+    await expect(cardButtons(page, TODO_COLUMN).filter({ hasText: "Plan reading" })).toHaveCount(0);
+    const links = await getLinks(request, owner);
+    expect(links).toHaveLength(4);
+    expect(linksOfTask(links, U.id)).toHaveLength(0);
+    expect(linksOfTask(links, W.id)).toHaveLength(2);
+    expect((await send(request, owner, "GET", NOTES_API)).text).toContain("Binary trees");
+    expect((await send(request, owner, "GET", POSTS_API)).text).toContain("Notes on caching");
+  } finally {
+    await context.close();
+  }
 });

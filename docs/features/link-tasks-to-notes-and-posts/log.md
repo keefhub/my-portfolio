@@ -1,0 +1,1 @@
+- Step 1 committed (b11cf2b): the rules, table, SQL, link service and route. Gate MECH PASS, tier high (large diff 353 lines). Risk review APPROVE, no findings. Gate warning DOC-CLAUDE (no Routes row) is cleared by Step 6. Note: the 50-link limit can race under concurrent PostgreSQL adds; accepted for a single owner.

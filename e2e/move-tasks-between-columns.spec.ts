@@ -1,0 +1,457 @@
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+import fs from "node:fs";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { encode } from "next-auth/jwt";
+
+test.describe.configure({ mode: "default" });
+
+// The tests of this file share one stand-in database file, so every test starts with dbReset().
+
+const STAND_IN_PREFIX = "stand-in:";
+const afterPrefix = (value: string): string => (value.startsWith(STAND_IN_PREFIX) ? value.slice(STAND_IN_PREFIX.length) : "");
+const DB_FILE = afterPrefix(process.env.POSTGRES_URL ?? "");
+
+const PANEL = "/bright-warm-greenhouse/";
+const API = "/api/admin/tasks/";
+const COLUMNS = "/api/admin/tasks/columns/";
+const GONE = "99999999-9999-4999-8999-999999999999";
+
+const SESSION_COOKIE = "authjs.session-token";
+type Claims = { sub: string; email: string; name: string; emailVerified: boolean };
+const setting = (name: string): string => process.env[name] ?? "";
+const OWNER = (): Claims => ({ sub: "owner-1", email: setting("ADMIN_EMAIL"), name: "Owner Test", emailVerified: true });
+const OTHER = (): Claims => ({ sub: "other-1", email: "mallory@example.test", name: "Mallory Intruder", emailVerified: true });
+
+async function tokenOf(claims: Claims): Promise<string> {
+  return encode({ token: { ...claims }, secret: setting("AUTH_SECRET"), salt: SESSION_COOKIE, maxAge: 3600 });
+}
+const cookieOf = async (claims: Claims): Promise<string> => SESSION_COOKIE + "=" + (await tokenOf(claims));
+const ownerCookie = (): Promise<string> => cookieOf(OWNER());
+const otherCookie = (): Promise<string> => cookieOf(OTHER());
+
+function readDbFile(): Record<string, unknown> {
+  if (DB_FILE === "" || !fs.existsSync(DB_FILE)) return {};
+  const text = fs.readFileSync(DB_FILE, "utf8");
+  return text === "" ? {} : (JSON.parse(text) as Record<string, unknown>);
+}
+function writeDbFile(content: Record<string, unknown>): void {
+  fs.writeFileSync(DB_FILE, JSON.stringify(content));
+}
+function dbReset(): void {
+  expect(DB_FILE, "the test run sets POSTGRES_URL to a stand-in").not.toBe("");
+  fs.rmSync(DB_FILE, { force: true });
+}
+function dbSetFlag(key: string): void {
+  const content = readDbFile();
+  content[key] = true;
+  writeDbFile(content);
+}
+function dbUnsetFlag(key: string): void {
+  const content = readDbFile();
+  delete content[key];
+  writeDbFile(content);
+}
+const dbBreak = (): void => dbSetFlag("unreachable");
+const dbFix = (): void => dbUnsetFlag("unreachable");
+const dbMark = (): void => dbSetFlag("tasksUnreachable");
+const dbUnmark = (): void => dbUnsetFlag("tasksUnreachable");
+
+// Leave no switch behind.
+test.afterEach(() => {
+  if (DB_FILE !== "" && fs.existsSync(DB_FILE)) {
+    dbUnsetFlag("unreachable");
+    dbUnsetFlag("tasksUnreachable");
+  }
+});
+
+type Reply = { status: number; text: string; json: unknown; headers: Record<string, string> };
+
+async function send(
+  request: APIRequestContext,
+  cookie: string | null,
+  method: string,
+  url: string,
+  data?: unknown,
+  raw?: string,
+): Promise<Reply> {
+  const headers: Record<string, string> = {};
+  if (cookie !== null) headers.cookie = cookie;
+  let body: string | undefined;
+  if (raw !== undefined) {
+    body = raw;
+    headers["content-type"] = "application/json";
+  } else if (data !== undefined) {
+    body = JSON.stringify(data);
+    headers["content-type"] = "application/json";
+  }
+  const res = await request.fetch(url, { method, headers, data: body, maxRedirects: 0 });
+  const text = await res.text();
+  let json: unknown = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = null;
+  }
+  return { status: res.status(), text, json, headers: res.headers() };
+}
+
+type Task = { id: string; columnId: string; title: string; description: string; priority: string; dueDate: string | null };
+type Column = { id: string; name: string };
+const tasksOf = (reply: Reply): Task[] => (reply.json as { tasks: Task[] } | null)?.tasks ?? [];
+const taskOf = (reply: Reply): Task => (reply.json as { task: Task }).task;
+
+type ColumnIds = { TODO: string; PROG: string; DONE: string };
+async function columnIds(request: APIRequestContext, owner: string): Promise<ColumnIds> {
+  const reply = await send(request, owner, "GET", COLUMNS);
+  expect(reply.status).toBe(200);
+  const columns = (reply.json as { columns: Column[] }).columns;
+  const id = (name: string): string => {
+    const found = columns.find((c) => c.name === name);
+    expect(found, name).toBeDefined();
+    return found!.id;
+  };
+  return { TODO: id("To do"), PROG: id("In progress"), DONE: id("Done") };
+}
+
+async function postTask(
+  request: APIRequestContext,
+  owner: string,
+  columnId: string,
+  title: string,
+  description: string,
+  priority: string,
+  dueDate: string | null,
+): Promise<Task> {
+  const reply = await send(request, owner, "POST", API, { columnId, title, description, priority, dueDate });
+  expect(reply.status).toBe(200);
+  return taskOf(reply);
+}
+
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+
+async function newOwnerContext(
+  browser: Browser,
+  width: number,
+  options: { light?: boolean } = {},
+): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({
+    baseURL: base,
+    viewport: { width, height: 800 },
+    colorScheme: options.light ? "light" : undefined,
+  });
+  const [name, ...rest] = (await ownerCookie()).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  const page = await context.newPage();
+  if (options.light) {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(() => {
+      try {
+        localStorage.removeItem("theme");
+      } catch {
+        /* none */
+      }
+    });
+  }
+  return { context, page };
+}
+
+const screenOf = (page: Page): Locator => page.locator('section[aria-label="Tasks board"]');
+const listOf = (page: Page): Locator => screenOf(page).getByRole("list", { name: "Columns" });
+const headingsOf = (page: Page): Locator => listOf(page).getByRole("heading", { level: 3 });
+const itemOf = (page: Page, name: string): Locator =>
+  listOf(page).getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name, exact: true }) });
+const btn = (scope: Locator | Page, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const adminMenu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "Main sections" });
+const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
+const tasksIn = (page: Page, column: string): Locator => itemOf(page, column).getByRole("list", { name: `Tasks in ${column}` });
+const cardButtons = (page: Page, column: string): Locator => tasksIn(page, column).getByRole("button");
+const cardsIn = (page: Page, column: string): Locator => tasksIn(page, column).getByRole("listitem");
+const detailsOf = (page: Page, column: string): Locator => itemOf(page, column).getByRole("group", { name: "Task details" });
+const confirmOf = (page: Page, column: string): Locator =>
+  itemOf(page, column).getByRole("group", { name: "Confirm delete", exact: true });
+const statusOf = (page: Page, text: string): Locator => screenOf(page).getByText(text, { exact: true });
+
+async function openTasks(page: Page, width: number): Promise<void> {
+  await page.goto(PANEL);
+  if (width >= 1000) {
+    await btn(adminMenu(page), "Tasks").click();
+  } else {
+    await btn(mainBar(page), "Menu").click();
+    await btn(sheetOf(page), "Tasks").click();
+  }
+  await expect(screenOf(page)).toBeVisible();
+}
+async function reopen(page: Page): Promise<void> {
+  await page.reload();
+  await btn(adminMenu(page), "Tasks").click();
+  await expect(screenOf(page)).toBeVisible();
+}
+async function toTheme(page: Page, theme: "light" | "dark"): Promise<void> {
+  const html = page.locator("html");
+  if ((await html.getAttribute("data-theme")) !== theme) {
+    await btn(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
+  }
+  await expect(html).toHaveAttribute("data-theme", theme);
+}
+const pageWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
+
+// A copy of `contrastOf` in e2e/add-tasks-to-board.spec.ts (it is not exported there).
+async function contrastOf(locator: Locator): Promise<number> {
+  return await locator.first().evaluate((el): number => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+    const rgba = (c: string): [number, number, number, number] => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = "#000";
+      ctx.fillStyle = c;
+      ctx.fillRect(0, 0, 1, 1);
+      const d = ctx.getImageData(0, 0, 1, 1).data;
+      return [d[0], d[1], d[2], d[3] / 255];
+    };
+    const over = (top: number[], bottom: number[]): [number, number, number, number] => {
+      const a = top[3] + bottom[3] * (1 - top[3]);
+      if (a === 0) return [0, 0, 0, 0];
+      return [0, 1, 2].map((i) => (top[i] * top[3] + bottom[i] * bottom[3] * (1 - top[3])) / a).concat([a]) as [
+        number,
+        number,
+        number,
+        number,
+      ];
+    };
+    const chain: Element[] = [];
+    for (let n: Element | null = el; n; n = n.parentElement) chain.push(n);
+    let bg: [number, number, number, number] = [255, 255, 255, 1];
+    for (const node of chain.reverse()) bg = over(rgba(getComputedStyle(node).backgroundColor), bg);
+    const fg = over(rgba(getComputedStyle(el).color), bg);
+    const lum = (c: number[]): number => {
+      const [r, g, b] = c.slice(0, 3).map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const l1 = lum(fg);
+    const l2 = lum(bg);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  });
+}
+// New fixtures of this feature.
+const MOVE = "/api/admin/tasks/move/";
+const TAGS = "/api/admin/tasks/tags/";
+const liveOf = (page: Page): Locator => page.locator('[aria-live="assertive"]');
+const moveGroupOf = (page: Page, column: string): Locator =>
+  detailsOf(page, column).getByRole("group", { name: "Move task", exact: true });
+const emptyOf = (page: Page, column: string): Locator => itemOf(page, column).getByText("No tasks here", { exact: true });
+const orderOf = async (request: APIRequestContext, owner: string): Promise<string[]> =>
+  tasksOf(await send(request, owner, "GET", API)).map((t) => t.title);
+
+function countMoves(page: Page): { count: () => number } {
+  let n = 0;
+  page.on("request", (req) => {
+    if (req.method() === "POST" && req.url().endsWith("/api/admin/tasks/move/")) n += 1;
+  });
+  return { count: () => n };
+}
+async function failMoves(page: Page, status: number): Promise<void> {
+  await page.route(/\/api\/admin\/tasks\/move\/$/, (route) =>
+    route.fulfill({ status, contentType: "application/json", body: '{"error":"unavailable"}' }),
+  );
+}
+async function cutMoves(page: Page): Promise<void> {
+  await page.route(/\/api\/admin\/tasks\/move\/$/, (route) => route.abort());
+}
+async function dragCard(page: Page, source: Locator, target: Locator, where: "above" | "below" | "middle"): Promise<void> {
+  const s = await source.boundingBox();
+  const t = await target.boundingBox();
+  expect(s, "source box").not.toBeNull();
+  expect(t, "target box").not.toBeNull();
+  const sx = s!.x + s!.width / 2;
+  const sy = s!.y + s!.height / 2;
+  const tx = t!.x + t!.width / 2;
+  const share = where === "above" ? 0.2 : where === "below" ? 0.8 : 0.5;
+  const ty = t!.y + t!.height * share;
+  await page.mouse.move(sx, sy);
+  await page.mouse.down();
+  await page.mouse.move(sx + 12, sy + 12, { steps: 4 });
+  await page.mouse.move(tx, ty, { steps: 25 });
+  await page.mouse.move(tx, ty + 1);
+  await page.mouse.up();
+}
+
+type Tag = { id: string; name: string; colour: number };
+async function postTag(request: APIRequestContext, owner: string, name: string, colour: number): Promise<Tag> {
+  const reply = await send(request, owner, "POST", TAGS, { name, colour });
+  expect(reply.status).toBe(200);
+  return (reply.json as { tag: Tag }).tag;
+}
+async function linkTags(request: APIRequestContext, owner: string, taskId: string, tagIds: string[]): Promise<void> {
+  const reply = await send(request, owner, "PATCH", TAGS + "?taskId=" + encodeURIComponent(taskId), { tagIds });
+  expect(reply.status).toBe(200);
+}
+
+// Referenced so the shared fixtures stay available to the later steps' tests without lint noise.
+void [GONE, otherCookie, columnIds, postTask, tasksOf, dbBreak, dbFix, dbMark, dbUnmark, newOwnerContext, openTasks, reopen, toTheme, pageWidth, contrastOf, listOf, tasksIn, cardsIn, cardButtons, detailsOf, statusOf, adminMenu, btn, COLUMNS, API, PANEL, ownerCookie, send, dbReset, liveOf, moveGroupOf, emptyOf, orderOf, countMoves, failMoves, cutMoves, dragCard, postTag, linkTags, itemOf, screenOf, mainBar, sheetOf];
+
+test("E2E-10: a move changes only the column and the place and answers the whole board", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO, PROG, DONE } = await columnIds(request, owner);
+  const a = await postTask(request, owner, TODO, "A", "", "medium", null);
+  const b = await postTask(request, owner, TODO, "B", "", "medium", null);
+  const c = await postTask(request, owner, TODO, "C", "", "medium", null);
+  const d = await postTask(request, owner, PROG, "D", "", "medium", null);
+  const tag = await postTag(request, owner, "Admin", 2);
+  await linkTags(request, owner, a.id, [tag.id]);
+
+  const x = tasksOf(await send(request, owner, "GET", API));
+  const t1 = await send(request, owner, "GET", TAGS);
+
+  const titleOf = new Map([a, b, c, d].map((t) => [t.id, t.title]));
+  const titles = (list: Task[]): string[] => list.map((t) => titleOf.get(t.id) ?? "?");
+  const step = async (body: unknown): Promise<Task[]> => {
+    const reply = await send(request, owner, "POST", MOVE, body);
+    expect(reply.status).toBe(200);
+    expect(reply.headers["cache-control"] ?? "").toContain("no-store");
+    const answer = tasksOf(reply);
+    const board = tasksOf(await send(request, owner, "GET", API));
+    expect(board).toEqual(answer);
+    return answer;
+  };
+
+  let list = await step({ id: c.id, columnId: TODO, index: 0 });
+  expect(titles(list)).toEqual(["C", "A", "B", "D"]);
+  list = await step({ id: a.id, columnId: PROG, index: 1 });
+  expect(titles(list)).toEqual(["C", "B", "D", "A"]);
+  expect(list.find((t) => t.id === a.id)?.columnId).toBe(PROG);
+  list = await step({ id: b.id, columnId: DONE, index: null });
+  expect(titles(list)).toEqual(["C", "D", "A", "B"]);
+  expect(list.find((t) => t.id === b.id)?.columnId).toBe(DONE);
+  list = await step({ id: d.id, columnId: TODO, index: null });
+  expect(titles(list)).toEqual(["C", "D", "A", "B"]);
+  expect(list.find((t) => t.id === d.id)?.columnId).toBe(TODO);
+  const inColumn = (id: string): string[] => titles(list.filter((t) => t.columnId === id));
+  expect(inColumn(TODO)).toEqual(["C", "D"]);
+  expect(inColumn(PROG)).toEqual(["A"]);
+  expect(inColumn(DONE)).toEqual(["B"]);
+
+  const before = fs.readFileSync(DB_FILE, "utf8");
+  list = await step({ id: c.id, columnId: TODO, index: 0 });
+  expect(titles(list)).toEqual(["C", "D", "A", "B"]);
+  expect(fs.readFileSync(DB_FILE, "utf8")).toBe(before);
+
+  for (const task of list) {
+    const first = x.find((t) => t.id === task.id)!;
+    const { columnId: _now, ...restNow } = task;
+    const { columnId: _was, ...restWas } = first;
+    void _now;
+    void _was;
+    expect(restNow).toEqual(restWas);
+  }
+  const t2 = await send(request, owner, "GET", TAGS);
+  expect(t2.json).toEqual(t1.json);
+});
+
+test("E2E-11: only the owner moves a task and a bad request changes nothing", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const other = await otherCookie();
+  const { TODO, PROG } = await columnIds(request, owner);
+  const a = await postTask(request, owner, TODO, "A", "", "medium", null);
+  await postTask(request, owner, TODO, "B", "", "medium", null);
+  await postTask(request, owner, PROG, "C", "", "medium", null);
+  const x = await send(request, owner, "GET", API);
+  const fileText = fs.readFileSync(DB_FILE, "utf8");
+  const unchanged = async (label: string): Promise<void> => {
+    expect((await send(request, owner, "GET", API)).json, label).toEqual(x.json);
+    expect(fs.readFileSync(DB_FILE, "utf8"), label).toBe(fileText);
+  };
+
+  const good = { id: a.id, columnId: PROG, index: 0 };
+  for (const [cookie, status, body] of [
+    [null, 401, '{"error":"not-signed-in"}'],
+    [other, 403, '{"error":"not-allowed"}'],
+  ] as const) {
+    const withBody = await send(request, cookie, "POST", MOVE, good);
+    expect(withBody.status).toBe(status);
+    expect(withBody.text).toBe(body);
+    const raw = await send(request, cookie, "POST", MOVE, undefined, "not json");
+    expect(raw.status).toBe(status);
+    expect(raw.text).toBe(body);
+    const get = await send(request, cookie, "GET", MOVE);
+    expect(get.status).toBe(405);
+    for (const reply of [withBody, raw, get]) {
+      for (const title of ["A", "B", "C"]) expect(reply.text).not.toContain('"title":"' + title + '"');
+    }
+    await unchanged("refused");
+  }
+
+  const invalid: Array<[string, unknown, string?]> = [
+    ["a", { columnId: PROG, index: 0 }],
+    ["b", { id: a.id, index: 0 }],
+    ["c", { id: a.id, columnId: PROG }],
+    ["d", { id: a.id, columnId: PROG, index: 0, title: "x" }],
+    ["e", { id: "not-an-id", columnId: PROG, index: 0 }],
+    ["f", { id: a.id, columnId: "not-an-id", index: 0 }],
+    ["g", { id: a.id, columnId: PROG, index: -1 }],
+    ["h", { id: a.id, columnId: PROG, index: 1.5 }],
+    ["i", { id: a.id, columnId: PROG, index: "0" }],
+    ["j", { id: a.id, columnId: PROG, index: 2 }],
+    ["k", []],
+    ["l", undefined, "not json"],
+  ];
+  for (const [label, body, raw] of invalid) {
+    const reply = await send(request, owner, "POST", MOVE, body, raw);
+    expect(reply.status, label).toBe(400);
+    expect(reply.text, label).toBe('{"error":"invalid"}');
+    await unchanged(label);
+  }
+  const missing: Array<[string, unknown, string]> = [
+    ["m", { id: GONE, columnId: PROG, index: 0 }, '{"error":"not-found"}'],
+    ["n", { id: a.id, columnId: GONE, index: 0 }, '{"error":"column-not-found"}'],
+    ["o", { id: GONE, columnId: GONE, index: 99 }, '{"error":"not-found"}'],
+  ];
+  for (const [label, body, text] of missing) {
+    const reply = await send(request, owner, "POST", MOVE, body);
+    expect(reply.status, label).toBe(404);
+    expect(reply.text, label).toBe(text);
+    await unchanged(label);
+  }
+
+  dbMark();
+  const down = await send(request, owner, "POST", MOVE, good);
+  dbUnmark();
+  expect(down.status).toBe(503);
+  expect(down.text).toBe('{"error":"unavailable"}');
+  expect((await send(request, owner, "GET", API)).json).toEqual(x.json);
+});
+
+test("E2E-15: the migration holds exactly the one statement and it matches the first-use SQL", () => {
+  const dir = path.join(process.cwd(), "supabase", "migrations");
+  const files = fs.readdirSync(dir).filter((name) => /^\d{14}_task_positions\.sql$/.test(name));
+  expect(files).toHaveLength(1);
+  expect(files[0] > "20261208020000_task_tags.sql").toBe(true);
+
+  const raw = fs.readFileSync(path.join(dir, files[0]), "utf8");
+  const collapse = (text: string): string => text.replace(/\s+/g, " ").trim();
+  const code = raw
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("--"))
+    .join("\n");
+  const statements = code
+    .split(";")
+    .map(collapse)
+    .filter((s) => s !== "");
+  const statement = "alter table tasks add column if not exists position bigint";
+  expect(statements).toEqual([statement]);
+  const lower = collapse(code).toLowerCase();
+  for (const word of ["drop ", "delete ", "truncate", "insert ", "update ", "create "]) expect(lower).not.toContain(word);
+
+  const sql = collapse(fs.readFileSync(path.join(process.cwd(), "src", "lib", "server", "taskSql.ts"), "utf8"));
+  expect(sql).toContain(statement);
+  expect(sql).toContain("order by coalesce(position, seq), seq");
+});

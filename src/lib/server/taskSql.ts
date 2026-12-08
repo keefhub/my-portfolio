@@ -12,6 +12,7 @@ export const TASK_SCHEMA_STATEMENTS: readonly string[] = [
   "create table if not exists tasks (seq bigint generated always as identity, id text primary key, column_id text not null references task_columns (id) on delete restrict, title text not null, description text not null default '', priority text not null default 'medium' check (priority in ('low','medium','high','urgent')), due_date date, created_at timestamptz not null default now(), updated_at timestamptz not null default now())",
   "create index if not exists tasks_column_id on tasks (column_id)",
   "alter table tasks enable row level security",
+  "alter table tasks add column if not exists position bigint",
 ];
 
 export const TASK_LIST_SQL = "select id, name from task_columns order by seq";
@@ -31,7 +32,7 @@ export const TASK_DELETE_SQL = "delete from task_columns where id = $1 returning
 
 // The tasks (supabase/migrations/20261208010000_tasks.sql). The due date is read as text and written through text, so the driver never makes a date object.
 export const TASKS_LIST_SQL =
-  "select id, column_id as \"columnId\", title, description, priority, to_char(due_date, 'YYYY-MM-DD') as \"dueDate\" from tasks order by seq";
+  "select id, column_id as \"columnId\", title, description, priority, to_char(due_date, 'YYYY-MM-DD') as \"dueDate\" from tasks order by coalesce(position, seq), seq";
 
 // Parameters: id, column id, title, description, priority, due date as text or null.
 export const TASKS_INSERT_SQL =
@@ -43,3 +44,13 @@ export const TASKS_UPDATE_SQL =
 
 // Parameter: id.
 export const TASKS_DELETE_SQL = "delete from tasks where id = $1 returning id";
+
+// No parameters. The board in board order, locked for the move.
+export const TASKS_MOVE_READ_SQL = TASKS_LIST_SQL + " for update";
+
+// Parameter: the column id.
+export const TASKS_MOVE_COLUMN_SQL = "select id from task_columns where id = $1";
+
+// Parameters: the task ids, their column ids, their places "1", "2", ... in board order. It never touches updated_at.
+export const TASKS_MOVE_WRITE_SQL =
+  "update tasks t set column_id = v.column_id, position = v.pos::bigint from unnest($1::text[], $2::text[], $3::text[]) as v(id, column_id, pos) where t.id = v.id";

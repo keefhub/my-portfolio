@@ -76,6 +76,7 @@ Tasks board columns: `TaskBoard` -> `src/lib/admin/taskColumnsClient.ts` (browse
 Tasks: `TaskBoard` -> `src/lib/admin/tasksClient.ts` (browser store; rules shared from `src/lib/admin/tasks.ts`) -> `/api/admin/tasks/` (`src/app/api/admin/tasks/route.ts`, owner check first) -> `src/lib/server/taskStore.ts` -> the `tasks` table. A task is stored with its column and shown in its stored place (the column's position, else creation order); a task is moved by drag and drop, the keyboard or the move controls of the opened task, through `BoardDnd` (`src/app/components/admin/BoardDnd.tsx`, the only file that imports `@dnd-kit`: the context, `SortableCard`, `ColumnItem`), `src/lib/admin/taskMoveClient.ts` (`taskMoveClient`), `/api/admin/tasks/move/`, `src/lib/server/taskMoveStore.ts` (`taskMoveStore`) and the rule `taskMove` shared from `src/lib/admin/taskMove.ts`; a column that holds a task cannot be removed. Deleting: a task is deleted after a confirmation in the panel, for good; the Delete button of an opened task asks first, and deleting a task that is already gone is not an error.
 Task tags: `TaskBoard` -> `src/lib/admin/taskTagsClient.ts` (browser store; rules from `src/lib/admin/taskTags.ts`) -> `/api/admin/tasks/tags/` (`src/app/api/admin/tasks/tags/route.ts`, owner check first) -> `src/lib/server/taskTagStore.ts` (SQL in `src/lib/server/taskTagSql.ts`) -> the `task_tags` and `task_tag_links` tables.
 Task checklists: `TaskBoard` -> `src/lib/admin/taskChecklistClient.ts` (browser store; rules from `src/lib/admin/taskChecklist.ts`) -> `/api/admin/tasks/checklist/` (`src/app/api/admin/tasks/checklist/route.ts`, owner check first) -> `src/lib/server/taskChecklistStore.ts` (SQL in `src/lib/server/taskChecklistSql.ts`) -> the `task_checklist_items` table.
+Task notes: `TaskBoard` -> `src/lib/admin/taskNotesClient.ts` (browser store; rules from `src/lib/admin/taskNotes.ts`, which re-exports the shared Singapore-day helper `src/lib/admin/singaporeDay.ts`) -> `/api/admin/tasks/notes/` (`src/app/api/admin/tasks/notes/route.ts`, owner check first) -> `src/lib/server/taskNoteStore.ts` (SQL in `src/lib/server/taskNoteSql.ts`) -> the `task_notes` table.
 
 ### Key Architectural Decisions
 
@@ -291,6 +292,7 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         ├── TaskForm (src/app/components/admin/TaskForm.tsx): the New task and Change task form
         ├── TaskDetails (src/app/components/admin/TaskDetails.tsx): the read view of an opened task
         ├── TaskChecklist (src/app/components/admin/TaskChecklist.tsx): the checklist of an opened task, shown by TaskDetails
+        ├── TaskNotes (src/app/components/admin/TaskNotes.tsx): the dated notes of an opened task, shown by TaskDetails
         ├── BoardDnd (src/app/components/admin/BoardDnd.tsx): the drag-and-drop context with SortableCard and ColumnItem; the only file that imports @dnd-kit
         ├── TagParts (src/app/components/admin/TagParts.tsx): the chip, the chip group and the tag form
         ├── TagManager (src/app/components/admin/TagManager.tsx): the Manage tags area

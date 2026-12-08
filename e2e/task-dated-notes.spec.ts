@@ -1249,3 +1249,109 @@ test("E2E-18: a draft is dropped, and a note is added to a task in another colum
     await context.close();
   }
 });
+
+function grepFiles(patterns: string[], paths: string[]): string[] {
+  const args = ["grep", "-lF", "--untracked"];
+  for (const pattern of patterns) args.push("-e", pattern);
+  args.push("--", ...paths);
+  const result = spawnSync("git", args, { cwd: process.cwd(), encoding: "utf8" });
+  expect(result.status === 0 || result.status === 1, result.stderr).toBe(true);
+  return result.stdout.split("\n").filter((line) => line !== "").sort();
+}
+
+test("E2E-19: the public site and the outside services know nothing of the notes, and the source stays clean", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const statusA = await send(request, owner, "GET", "/api/admin/publish/status/");
+  const ids = await columnIds(request, owner);
+  const secret = await postTask(request, owner, ids.TODO, "Secret Task Omega", "", "medium", null);
+  await postNote(request, owner, secret.id, "Secret Note Omega");
+  const statusB = await send(request, owner, "GET", "/api/admin/publish/status/");
+  expect(statusB.text).toBe(statusA.text);
+
+  const forbidden = [
+    "Secret Task Omega", "Secret Note Omega", "/api/admin/tasks/notes/", "No notes yet", "Dated notes", "Add dated note",
+  ];
+  const bodies: Record<string, string> = {};
+  const scripts = new Set<string>();
+  for (const url of ["/", "/blog/", "/rss.xml", "/sitemap.xml", "/robots.txt"]) {
+    const reply = await send(request, null, "GET", url);
+    bodies[url] = reply.text;
+    if (url === "/" || url === "/blog/") {
+      for (const match of reply.text.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)) scripts.add(match[1]);
+    }
+  }
+  expect(scripts.size).toBeGreaterThan(0);
+  for (const src of scripts) {
+    const reply = await send(request, null, "GET", new URL(src, "http://localhost").pathname + new URL(src, "http://localhost").search);
+    bodies[src] = reply.text;
+  }
+  for (const [where, text] of Object.entries(bodies)) {
+    for (const word of forbidden) expect(text.includes(word), `${where} holds ${word}`).toBe(false);
+  }
+
+  expect(grepFiles(["@/lib/server/taskNoteStore"], ["src"])).toEqual(["src/app/api/admin/tasks/notes/route.ts"]);
+  expect(grepFiles(["@/lib/admin/taskNotesClient"], ["src"])).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(grepFiles(["./TaskNotes"], ["src"])).toEqual(["src/app/components/admin/TaskDetails.tsx"]);
+  const dayImporters = grepFiles(["./singaporeDay"], ["src"]);
+  expect(dayImporters).toContain("src/lib/admin/taskNotes.ts");
+  for (const file of dayImporters) {
+    expect(/^src\/(lib\/admin|lib\/server|app\/components\/admin|app\/api\/admin)\//.test(file), file).toBe(true);
+  }
+
+  const publicFiles = [
+    "src/app/page.tsx", "src/app/blog", "src/app/rss.xml", "src/app/sitemap.ts", "src/app/robots.ts",
+    "src/lib/server/keptRead.ts", "src/app/api/admin/publish", "src/lib/server/embedding.ts", "src/lib/server/answer.ts",
+    "src/lib/server/noteDatabase.ts", "src/lib/server/noteParts.ts",
+  ];
+  expect(grepFiles(["taskNote", "TaskNote", "task_notes", "tasks/notes"], publicFiles)).toEqual([]);
+
+  const root = process.cwd();
+  const newFiles = [
+    "src/lib/admin/taskNotes.ts", "src/lib/admin/singaporeDay.ts", "src/lib/server/taskNoteSql.ts",
+    "src/lib/server/taskNoteStore.ts", "src/lib/admin/taskNotesClient.ts", "src/app/api/admin/tasks/notes/route.ts",
+    "src/app/components/admin/TaskNotes.tsx",
+  ];
+  const changedFiles = [
+    "src/app/components/admin/TaskDetails.tsx", "src/app/components/admin/TaskBoard.tsx",
+    "src/app/components/admin/taskBoard.module.css", "src/lib/server/taskStore.ts",
+  ];
+  const source = (file: string): string => fs.readFileSync(path.join(root, file), "utf8");
+  for (const file of [...newFiles, ...changedFiles]) {
+    const text = source(file);
+    for (const word of ["console.", "process.env", "dark:", "rgb(", "hsl(", "oklch(", "lab(", "lch("]) {
+      expect(text.includes(word), `${file} holds ${word}`).toBe(false);
+    }
+    expect(/#[0-9a-fA-F]{3,8}\b/.test(text), `${file} holds a hex colour`).toBe(false);
+  }
+  for (const file of newFiles) {
+    const text = source(file);
+    for (const word of ["TaskBoard", "TaskForm", "TaskDetails"]) {
+      expect(text.includes(word), `${file} holds ${word}`).toBe(false);
+    }
+  }
+  const day = source("src/lib/admin/singaporeDay.ts");
+  expect(day.split("\n").some((line) => line.startsWith("import "))).toBe(false);
+  expect(/export\s+(function|const)\s+singaporeDay\b/.test(day)).toBe(true);
+});
+
+test("E2E-20: CLAUDE.md and Reference.md name the notes and keep their earlier lines", () => {
+  const claude = fs.readFileSync(path.join(process.cwd(), "CLAUDE.md"), "utf8");
+  const reference = fs.readFileSync(path.join(process.cwd(), "Reference.md"), "utf8");
+  const lines = claude.split("\n");
+  const notesLine = lines.filter(
+    (line) =>
+      line.includes("`/api/admin/tasks/notes/`") &&
+      line.includes("src/app/api/admin/tasks/notes/route.ts") &&
+      line.includes("PUT?id="),
+  );
+  expect(notesLine.length).toBeGreaterThan(0);
+  const tasksLines = lines.filter((line) => line.includes("`/api/admin/tasks/`") && line.includes("src/app/api/admin/tasks/route.ts"));
+  expect(tasksLines).toHaveLength(1);
+  expect(tasksLines[0]).toContain("DELETE?id=");
+  expect(claude).toContain("task_notes");
+  expect(claude).toContain("the `tasks` table");
+  for (const word of ["TaskNotes", "taskNoteStore", "taskNotesClient", "TaskChecklist", "TaskForm", "TaskDetails", "taskStore", "TagManager", "BoardDnd"]) {
+    expect(reference.includes(word), word).toBe(true);
+  }
+});

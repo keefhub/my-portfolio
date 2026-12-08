@@ -83,7 +83,7 @@ import {
   type TaskSprintLink,
 } from "@/lib/admin/taskSprints";
 import { createHttpTaskSprintsStore, TaskSprintRejected } from "@/lib/admin/taskSprintsClient";
-import { duplicateMessage, LINK_MESSAGES, linksOfTask, type LinkChoice, type TaskLink } from "@/lib/admin/taskLinks";
+import { duplicateMessage, LINK_MESSAGES, linkCountOf, linksOfTask, type LinkChoice, type TaskLink } from "@/lib/admin/taskLinks";
 import { createHttpTaskLinksStore, TaskLinksRejected } from "@/lib/admin/taskLinksClient";
 import { buttonStyle, errorStyle, fieldProps, FieldError, inputStyle, labelStyle, Notice } from "./formParts";
 import BurndownPanel from "./BurndownPanel";
@@ -1176,6 +1176,7 @@ export default function TaskBoard(props: { onOpenNote: (id: string) => void; onO
                               checklist={checklistCount(itemsOfTask(items, task.id))}
                               timeSpent={totalMinutes(entriesOfTask(timeEntries, task.id))}
                               sprint={sprintOfTask(sprints, sprintLinks, task.id)?.name ?? null}
+                              linkCount={taskLinks === "failed" ? 0 : linkCountOf(taskLinks, task.id)}
                               isOpen={isOpen}
                               disabled={busy}
                               onToggle={() => start(isOpen ? null : { kind: "task", id: task.id, editing: false })}

@@ -1018,3 +1018,165 @@ test("E2E-15: a recurring copy shows its copied links on the board, and a task d
     await context.close();
   }
 });
+
+async function toTheme(page: Page, theme: "light" | "dark"): Promise<void> {
+  const html = page.locator("html");
+  if ((await html.getAttribute("data-theme")) !== theme) {
+    await btn(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
+  }
+  await expect(html).toHaveAttribute("data-theme", theme);
+}
+const pageWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
+const rightEdge = (locator: Locator): Promise<number> => locator.first().evaluate((el) => el.getBoundingClientRect().right);
+
+async function contrastOf(locator: Locator): Promise<number> {
+  return await locator.first().evaluate((el): number => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+    const rgba = (c: string): [number, number, number, number] => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = "#000";
+      ctx.fillStyle = c;
+      ctx.fillRect(0, 0, 1, 1);
+      const d = ctx.getImageData(0, 0, 1, 1).data;
+      return [d[0], d[1], d[2], d[3] / 255];
+    };
+    const over = (top: number[], bottom: number[]): [number, number, number, number] => {
+      const a = top[3] + bottom[3] * (1 - top[3]);
+      if (a === 0) return [0, 0, 0, 0];
+      return [0, 1, 2].map((i) => (top[i] * top[3] + bottom[i] * bottom[3] * (1 - top[3])) / a).concat([a]) as [
+        number,
+        number,
+        number,
+        number,
+      ];
+    };
+    const chain: Element[] = [];
+    for (let n: Element | null = el; n; n = n.parentElement) chain.push(n);
+    let bg: [number, number, number, number] = [255, 255, 255, 1];
+    for (const node of chain.reverse()) bg = over(rgba(getComputedStyle(node).backgroundColor), bg);
+    const fg = over(rgba(getComputedStyle(el).color), bg);
+    const lum = (c: number[]): number => {
+      const [r, g, b] = c.slice(0, 3).map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const l1 = lum(fg);
+    const l2 = lum(bg);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  });
+}
+
+test("E2E-16: a card shows its link count, and a recurring copy shows the same count", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  dbSetClock("2026-03-10T04:00:00.000Z");
+  const T = await postTaskIn(request, owner, ids.TODO, "Write caching summary");
+  const U = await postTaskIn(request, owner, ids.TODO, "Plan reading");
+  const V = await postTaskIn(request, owner, ids.TODO, "Revise graphs", { dueDate: "2026-03-10", repeats: "weekly" });
+  const n = await postNote(request, owner, "Binary trees");
+  const n2 = await postNote(request, owner, "Graph search");
+  expect((await postLink(request, owner, U.id, "note", n)).status).toBe(200);
+  expect((await postLink(request, owner, V.id, "note", n)).status).toBe(200);
+  expect((await postLink(request, owner, V.id, "note", n2)).status).toBe(200);
+  const countLine = (page: Page, column: string, title: string): Locator => cardOf(page, column, title).getByText(/^\d+ links?$/);
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+
+    // (1)
+    await expect(countLine(page, TODO_COLUMN, "Write caching summary")).toHaveCount(0);
+    await expect(countLine(page, TODO_COLUMN, "Plan reading")).toHaveText("1 link");
+    await expect(countLine(page, TODO_COLUMN, "Revise graphs")).toHaveText("2 links");
+
+    // (2)
+    await openCard(page, "Write caching summary");
+    await addLinkVia(page, TODO_COLUMN, "Binary trees (Note)");
+    await expect(linkItems(page, TODO_COLUMN)).toHaveCount(1);
+    await expect(countLine(page, TODO_COLUMN, "Write caching summary")).toHaveText("1 link");
+
+    // (3)
+    await reopen(page);
+    await expect(countLine(page, TODO_COLUMN, "Write caching summary")).toHaveText("1 link");
+
+    // (4)
+    await openCard(page, "Write caching summary");
+    await btn(linksOf(page, TODO_COLUMN), "Remove link Binary trees").click();
+    await btn(removeConfirmOf(page, TODO_COLUMN), "Confirm remove link").click();
+    await expect(linkItems(page, TODO_COLUMN)).toHaveCount(0);
+    await expect(countLine(page, TODO_COLUMN, "Write caching summary")).toHaveCount(0);
+
+    // (5)
+    await moveVia(page, TODO_COLUMN, "Revise graphs", "Done");
+    await expect(statusOf(page, "Task moved")).toBeVisible();
+    await expect(countLine(page, TODO_COLUMN, "Revise graphs")).toHaveText("2 links");
+    await expect(countLine(page, "Done", "Revise graphs")).toHaveText("2 links");
+    void T;
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-17: links fit at 375 px with readable text in both themes", async ({ browser, request }) => {
+  for (const theme of ["light", "dark"] as const) {
+    dbReset();
+    const owner = await ownerCookie();
+    const ids = await columnIds(request, owner);
+    const T = await postTaskIn(request, owner, ids.TODO, "Write caching summary");
+    const long = "W".repeat(100);
+    const ln = await postNote(request, owner, long);
+    expect((await postLink(request, owner, T.id, "note", ln)).status).toBe(200);
+    const p = await postPost(request, owner, "notes-on-caching", "Notes on caching");
+    expect((await postLink(request, owner, T.id, "post", p)).status).toBe(200);
+    expect((await send(request, owner, "DELETE", POSTS_API + "?id=notes-on-caching")).status).toBe(200);
+    const { context, page } = await newOwnerContext(browser, 375, { light: true });
+    try {
+      await openTasks(page, 375);
+      await toTheme(page, theme);
+
+      // (0)
+      expect(await pageWidth(page), theme).toBeLessThanOrEqual(375);
+      const line = cardOf(page, TODO_COLUMN, "Write caching summary").getByText("2 links", { exact: true });
+      await expect(line).toHaveText("2 links");
+      expect(await contrastOf(line), theme).toBeGreaterThanOrEqual(4.5);
+
+      // (1)
+      await openCard(page, "Write caching summary");
+      await expect(linkItems(page, TODO_COLUMN)).toHaveCount(2);
+      const first = linkItems(page, TODO_COLUMN).nth(0);
+      const second = linkItems(page, TODO_COLUMN).nth(1);
+      expect(await rightEdge(linksOf(page, TODO_COLUMN)), theme).toBeLessThanOrEqual(375);
+      expect(await rightEdge(first), theme).toBeLessThanOrEqual(375);
+      expect(await contrastOf(first.getByText("Note", { exact: true })), theme).toBeGreaterThanOrEqual(4.5);
+      expect(await contrastOf(btn(first, long)), theme).toBeGreaterThanOrEqual(4.5);
+      expect(await contrastOf(second.getByText("No longer available", { exact: true })), theme).toBeGreaterThanOrEqual(4.5);
+      expect(await pageWidth(page), theme).toBeLessThanOrEqual(375);
+
+      // (2)
+      await btn(linksOf(page, TODO_COLUMN), "Add link").click();
+      const label = choiceOf(pickerOf(page, TODO_COLUMN), `${long} (Note)`);
+      await expect(label).toBeVisible();
+      const labelText = pickerOf(page, TODO_COLUMN).locator("label").filter({ has: page.getByRole("radio", { name: `${long} (Note)`, exact: true }) });
+      expect(await rightEdge(pickerOf(page, TODO_COLUMN)), theme).toBeLessThanOrEqual(375);
+      expect(await rightEdge(labelText), theme).toBeLessThanOrEqual(375);
+      expect(await contrastOf(labelText), theme).toBeGreaterThanOrEqual(4.5);
+      expect(await pageWidth(page), theme).toBeLessThanOrEqual(375);
+      await btn(pickerOf(page, TODO_COLUMN), "Cancel").click();
+
+      // (3)
+      await btn(linksOf(page, TODO_COLUMN), `Remove link ${long}`).click();
+      const confirm = removeConfirmOf(page, TODO_COLUMN);
+      await expect(confirm).toBeVisible();
+      expect(await rightEdge(confirm), theme).toBeLessThanOrEqual(375);
+      expect(await contrastOf(confirm.getByText(`Remove the link "${long}"? Only the link is removed.`, { exact: true })), theme).toBeGreaterThanOrEqual(4.5);
+      expect(await pageWidth(page), theme).toBeLessThanOrEqual(375);
+    } finally {
+      await context.close();
+    }
+}
+});

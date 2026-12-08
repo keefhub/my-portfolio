@@ -26,6 +26,7 @@ import type { TaskTag } from "@/lib/admin/taskTags";
 import { checklistCountText } from "@/lib/admin/taskChecklist";
 import { cardTimeText } from "@/lib/admin/taskTime";
 import { sprintCardText } from "@/lib/admin/taskSprints";
+import { linkCountText } from "@/lib/admin/taskLinks";
 import { TagChips } from "./TagParts";
 import styles from "./taskBoard.module.css";
 
@@ -274,6 +275,7 @@ export function SortableCard(props: {
   checklist: { done: number; total: number };
   timeSpent: number;
   sprint?: string | null;
+  linkCount: number;
   isOpen: boolean;
   disabled: boolean;
   onToggle: () => void;
@@ -326,6 +328,7 @@ export function SortableCard(props: {
       {task.points !== null ? <p className={styles.cardMeta}>{pointsText(task.points)}</p> : null}
       {task.finishedOn !== null ? <p className={styles.cardMeta}>{finishedCardText(task.finishedOn)}</p> : null}
       {typeof props.sprint === "string" ? <p className={styles.cardMeta}>{sprintCardText(props.sprint)}</p> : null}
+      {props.linkCount > 0 ? <p className={styles.cardMeta}>{linkCountText(props.linkCount)}</p> : null}
       {props.checklist.total > 0 ? <p className={styles.cardMeta}>{checklistCountText(props.checklist)}</p> : null}
       {props.timeSpent > 0 ? <p className={styles.cardMeta}>{cardTimeText(props.timeSpent)}</p> : null}
       <TagChips tags={props.tags} />

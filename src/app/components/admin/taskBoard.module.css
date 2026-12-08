@@ -295,6 +295,7 @@
   box-sizing: border-box;
   border: 1px solid var(--border-strong);
   border-radius: 50%;
+  outline: 0 none;
 }
 
 .colourInput:checked ~ .swatch {

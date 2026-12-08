@@ -655,3 +655,310 @@ test("E2E-07: the eight tag colours are tokens in both admin blocks, readable, a
   for (const n of numbers) expect(moduleCss, "var(--tag-" + n + ")").toContain("var(--tag-" + n + ")");
   expect(moduleCss, "no hex colour in the style module").not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
 });
+
+// Helpers of the screen rows.
+const tagItemsOf = (page: Page): Locator => manageOf(page).getByRole("list", { name: "All tags", exact: true }).getByRole("listitem");
+const chipTexts = (scope: Locator): Promise<string[]> => chipsIn(scope).locator("span[data-colour]").allTextContents();
+async function expectInColour(page: Page, chip: Locator, n: number): Promise<void> {
+  await expect(chip).toHaveAttribute("data-colour", String(n));
+  const own = await chip.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(own).toBe(await tokenColour(page, n));
+  expect(own).not.toBe(await tokenColour(page, n === 1 ? 2 : 1));
+}
+const normal = (text: string | null): string => (text ?? "").replace(/\s+/g, " ").trim();
+
+test("E2E-08: a tag is renamed and recoloured in place on every task that holds it", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const cols = await columnIds(request, owner);
+  const A = (await postTask(request, owner, cols.TODO, "Renew passport", "", "medium", null)).id;
+  const B = (await postTask(request, owner, cols.TODO, "File taxes", "", "medium", null)).id;
+  const T1 = (await postTag(request, owner, "Admin", 2)).id;
+  const T2 = (await postTag(request, owner, "Home", 4)).id;
+  await linkTags(request, owner, A, [T1, T2]);
+  await linkTags(request, owner, B, [T1]);
+  const copyX = await send(request, owner, "GET", API);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await btn(screenOf(page), "Manage tags").click();
+    const items = tagItemsOf(page);
+    await expect(items).toHaveCount(2);
+    await expect(items.nth(0)).toContainText("Admin");
+    await expect(items.nth(0)).toContainText("On 2 tasks");
+    await expect(items.nth(1)).toContainText("Home");
+    await expect(items.nth(1)).toContainText("On 1 task");
+
+    await btn(manageOf(page), "Edit tag Admin").click();
+    const form = formIn(manageOf(page), "Change tag");
+    await expect(form.getByLabel("Tag name")).toHaveValue("Admin");
+    await expect(colourRadio(form, 2)).toBeChecked();
+    await form.getByLabel("Tag name").fill("Paperwork");
+    await colourRadio(form, 5).click();
+    await btn(form, "Save").click();
+
+    await expect(statusOf(page, "Tag saved")).toBeVisible();
+    await expect(formIn(manageOf(page), "Change tag")).toHaveCount(0);
+    await expect(items).toHaveCount(2);
+    await expect(items.nth(0)).toContainText("Paperwork");
+    await expect(items.nth(0)).toContainText("On 2 tasks");
+    await expect(items.nth(1)).toContainText("Home");
+    const cards = cardsIn(page, "To do");
+    await expect(cards).toHaveCount(2);
+    expect(await chipTexts(cards.nth(0))).toEqual(["Paperwork", "Home"]);
+    expect(await chipTexts(cards.nth(1))).toEqual(["Paperwork"]);
+    await expectInColour(page, chipOf(cards.nth(0), "Paperwork"), 5);
+    await expectInColour(page, chipOf(cards.nth(1), "Paperwork"), 5);
+    await expect(screenOf(page).getByText("Admin", { exact: true })).toHaveCount(0);
+
+    const tags = await send(request, owner, "GET", TAGS);
+    expect(tagsOf(tags)).toEqual([
+      { id: T1, name: "Paperwork", colour: 5 },
+      { id: T2, name: "Home", colour: 4 },
+    ]);
+    expect((await send(request, owner, "GET", API)).json).toEqual(copyX.json);
+
+    await reopen(page);
+    const again = cardsIn(page, "To do");
+    await expect(again).toHaveCount(2);
+    expect(await chipTexts(again.nth(0))).toEqual(["Paperwork", "Home"]);
+    expect(await chipTexts(again.nth(1))).toEqual(["Paperwork"]);
+    await expectInColour(page, chipOf(again.nth(0), "Paperwork"), 5);
+    await expectInColour(page, chipOf(again.nth(1), "Paperwork"), 5);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-09: a tag is deleted only after confirming, a failed delete stays open, and every task stays", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const cols = await columnIds(request, owner);
+  const A = (await postTask(request, owner, cols.TODO, "Renew passport", "Book the **appointment** first", "high", "2026-12-20")).id;
+  const B = (await postTask(request, owner, cols.TODO, "File taxes", "", "medium", null)).id;
+  const T1 = (await postTag(request, owner, "Paperwork", 5)).id;
+  const T2 = (await postTag(request, owner, "Home", 4)).id;
+  await linkTags(request, owner, A, [T1, T2]);
+  await linkTags(request, owner, B, [T1]);
+  const copyX = await send(request, owner, "GET", API);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await btn(screenOf(page), "Manage tags").click();
+    const items = tagItemsOf(page);
+    const confirm = manageOf(page).getByRole("group", { name: "Confirm tag delete", exact: true });
+    const cards = cardsIn(page, "To do");
+
+    await btn(manageOf(page), "Delete tag Paperwork").click();
+    await expect(confirm).toBeVisible();
+    expect(normal(await confirm.locator("p").first().textContent())).toBe(
+      'Delete the tag "Paperwork"? It is on 2 tasks. Every task stays; only the tag is removed.',
+    );
+    expect(await confirm.getByRole("button").allTextContents()).toEqual(["Cancel", "Confirm delete tag"]);
+    await btn(confirm, "Cancel").click();
+    await expect(confirm).toHaveCount(0);
+    await expect(items).toHaveCount(2);
+    await expect(items.nth(0)).toContainText("Paperwork");
+    await expect(items.nth(1)).toContainText("Home");
+    expect(await chipTexts(cards.nth(0))).toEqual(["Paperwork", "Home"]);
+    expect(await chipTexts(cards.nth(1))).toEqual(["Paperwork"]);
+    expect(tagsOf(await send(request, owner, "GET", TAGS))).toHaveLength(2);
+
+    await btn(manageOf(page), "Delete tag Paperwork").click();
+    await expect(confirm).toBeVisible();
+    await page.route(/\/api\/admin\/tasks\/tags\/\?id=/, async (route) => {
+      if (route.request().method() === "DELETE") await route.abort();
+      else await route.continue();
+    });
+    await btn(confirm, "Confirm delete tag").click();
+    await expect(confirm.getByRole("alert")).toHaveText("The tag could not be deleted. Try again.");
+    await expect(confirm).toBeVisible();
+    await expect(items.nth(0)).toContainText("Paperwork");
+    await page.unroute(/\/api\/admin\/tasks\/tags\/\?id=/);
+
+    await btn(confirm, "Confirm delete tag").click();
+    await expect(statusOf(page, "Tag deleted")).toBeVisible();
+    await expect(items).toHaveCount(1);
+    await expect(items.nth(0)).toContainText("Home");
+    await expect(items.nth(0)).toContainText("On 1 task");
+    expect(await chipTexts(cards.nth(0))).toEqual(["Home"]);
+    await expect(chipsIn(cards.nth(1))).toHaveCount(0);
+    expect(await cardButtons(page, "To do").evaluateAll((els) => els.map((el) => (el.textContent ?? "")))).toEqual([
+      expect.stringContaining("Renew passport"),
+      expect.stringContaining("File taxes"),
+    ]);
+    await expect(cardButtons(page, "To do")).toHaveCount(2);
+
+    const tags = await send(request, owner, "GET", TAGS);
+    expect(tagsOf(tags).map((t) => t.name)).toEqual(["Home"]);
+    expect(linksOf(tags)).toEqual([{ taskId: A, tagId: T2 }]);
+    expect((await send(request, owner, "GET", API)).json).toEqual(copyX.json);
+
+    await reopen(page);
+    await btn(screenOf(page), "Manage tags").click();
+    await expect(tagItemsOf(page)).toHaveCount(1);
+    await expect(tagItemsOf(page).nth(0)).toContainText("Home");
+    expect(await chipTexts(cardsIn(page, "To do").nth(0))).toEqual(["Home"]);
+    await expect(chipsIn(cardsIn(page, "To do").nth(1))).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-10: a tag name is checked in the form and again by the server", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  await postTag(request, owner, "Admin", 2);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await btn(screenOf(page), "Manage tags").click();
+    await btn(manageOf(page), "New tag").click();
+    const form = formIn(manageOf(page), "New tag");
+    const pairs: Array<[string, string]> = [
+      ["", "A tag needs a name"],
+      ["admin", "A tag with that name already exists"],
+      ["A name that is much longer than allowed ok", "A tag name can be at most 30 characters"],
+    ];
+    for (const [typed, message] of pairs) {
+      await form.getByLabel("Tag name").fill(typed);
+      await btn(form, "Save").click();
+      await expect(form.getByRole("alert")).toHaveCount(1);
+      await expect(form.getByRole("alert")).toHaveText(message);
+      await expect(form.getByLabel("Tag name")).toHaveValue(typed);
+      await expect(form).toBeVisible();
+      await expect(tagItemsOf(page)).toHaveCount(1);
+    }
+    const before = tagsOf(await send(request, owner, "GET", TAGS));
+    expect(before).toHaveLength(1);
+    expect(before[0].name).toBe("Admin");
+    expect(before[0].colour).toBe(2);
+    await btn(form, "Cancel").click();
+
+    await btn(manageOf(page), "Edit tag Admin").click();
+    const change = formIn(manageOf(page), "Change tag");
+    await change.getByLabel("Tag name").fill("");
+    await btn(change, "Save").click();
+    await expect(change.getByRole("alert")).toHaveText("A tag needs a name");
+    await change.getByLabel("Tag name").fill("ADMIN");
+    await btn(change, "Save").click();
+    await expect(statusOf(page, "Tag saved")).toBeVisible();
+    await expect(tagItemsOf(page).nth(0)).toContainText("ADMIN");
+
+    await postTag(request, owner, "Errands", 3);
+    await btn(manageOf(page), "Edit tag ADMIN").click();
+    const clash = formIn(manageOf(page), "Change tag");
+    await clash.getByLabel("Tag name").fill("errands");
+    await btn(clash, "Save").click();
+    await expect(clash.getByRole("alert")).toHaveText("A tag with that name already exists");
+    await expect(clash.getByLabel("Tag name")).toHaveValue("errands");
+    const last = tagsOf(await send(request, owner, "GET", TAGS));
+    expect(last.map((t) => t.name)).toEqual(["ADMIN", "Errands"]);
+    expect(last.map((t) => t.colour)).toEqual([2, 3]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-11: a failed tag save keeps the typed name and colour and stores nothing", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await btn(screenOf(page), "Manage tags").click();
+    await btn(manageOf(page), "New tag").click();
+    const form = formIn(manageOf(page), "New tag");
+    await form.getByLabel("Tag name").fill("Errands");
+    await colourRadio(form, 3).click();
+    dbMarkTags();
+    await btn(form, "Save").click();
+    await expect(form.getByRole("alert")).toHaveCount(1);
+    await expect(form.getByRole("alert")).toHaveText("The tag could not be saved. Try again.");
+    await expect(form.getByLabel("Tag name")).toHaveValue("Errands");
+    await expect(colourRadio(form, 3)).toBeChecked();
+    // The checked colour is visibly marked: its swatch carries a solid outline and no other swatch does.
+    const swatchOf = (n: number): Locator => colourRadio(form, n).locator("xpath=following-sibling::span[@data-colour]");
+    await expect(swatchOf(3)).toHaveCSS("outline-style", "solid");
+    await expect(swatchOf(3)).toHaveCSS("outline-width", "3px");
+    await expect(swatchOf(1)).not.toHaveCSS("outline-width", "3px");
+    await expect(manageOf(page).getByText("No tags yet", { exact: true })).toBeVisible();
+    await expect(manageOf(page).getByRole("list", { name: "All tags", exact: true })).toHaveCount(0);
+    dbUnmarkTags();
+    const stored = await send(request, owner, "GET", TAGS);
+    expect(stored.json).toEqual({ tags: [], links: [] });
+
+    await btn(form, "Save").click();
+    await expect(statusOf(page, "Tag created")).toBeVisible();
+    await expect(tagItemsOf(page)).toHaveCount(1);
+    await expect(tagItemsOf(page).nth(0)).toContainText("Errands");
+    await expectInColour(page, tagItemsOf(page).nth(0).locator("span[data-colour]").first(), 3);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-12: a double click on Save sends one create request", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    let posts = 0;
+    await page.route(/\/api\/admin\/tasks\/tags\/$/, async (route) => {
+      if (route.request().method() === "POST") posts += 1;
+      await route.continue();
+    });
+    await btn(screenOf(page), "Manage tags").click();
+    await btn(manageOf(page), "New tag").click();
+    const form = formIn(manageOf(page), "New tag");
+    await form.getByLabel("Tag name").fill("Errands");
+    await btn(form, "Save").click({ clickCount: 2 });
+    await expect(statusOf(page, "Tag created")).toBeVisible();
+    expect(posts).toBe(1);
+    await expect(tagItemsOf(page)).toHaveCount(1);
+    await expect(tagItemsOf(page).nth(0)).toContainText("Errands");
+    expect(tagsOf(await send(request, owner, "GET", TAGS))).toHaveLength(1);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-13: deleting a task drops its links from the page and the store", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const cols = await columnIds(request, owner);
+  const A = (await postTask(request, owner, cols.TODO, "Renew passport", "", "medium", null)).id;
+  const B = (await postTask(request, owner, cols.TODO, "File taxes", "", "medium", null)).id;
+  const T1 = (await postTag(request, owner, "Admin", 2)).id;
+  await linkTags(request, owner, A, [T1]);
+  await linkTags(request, owner, B, [T1]);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await cardButtons(page, "To do").filter({ hasText: "Renew passport" }).click();
+    await btn(detailsOf(page, "To do"), "Delete").click();
+    await btn(confirmOf(page, "To do"), "Confirm delete").click();
+    await expect(statusOf(page, "Task deleted")).toBeVisible();
+    await btn(screenOf(page), "Manage tags").click();
+    await expect(tagItemsOf(page)).toHaveCount(1);
+    await expect(tagItemsOf(page).nth(0)).toContainText("Admin");
+    await expect(tagItemsOf(page).nth(0)).toContainText("On 1 task");
+    await expect(cardsIn(page, "To do")).toHaveCount(1);
+    await expect(cardButtons(page, "To do").first()).toContainText("File taxes");
+    expect(await chipTexts(cardsIn(page, "To do").nth(0))).toEqual(["Admin"]);
+
+    const tags = await send(request, owner, "GET", TAGS);
+    expect(tagsOf(tags).map((t) => t.name)).toEqual(["Admin"]);
+    expect(linksOf(tags)).toEqual([{ taskId: B, tagId: T1 }]);
+    const stored = (readDbFile()["task_tag_links"] ?? []) as Array<{ taskId: string }>;
+    expect(stored.filter((l) => l.taskId === A)).toEqual([]);
+
+    await reopen(page);
+    await btn(screenOf(page), "Manage tags").click();
+    await expect(tagItemsOf(page)).toHaveCount(1);
+    await expect(tagItemsOf(page).nth(0)).toContainText("On 1 task");
+  } finally {
+    await context.close();
+  }
+});

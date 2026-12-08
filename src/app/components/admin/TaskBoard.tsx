@@ -10,6 +10,15 @@ import {
   type TaskColumn,
 } from "@/lib/admin/taskColumns";
 import { createHttpTaskColumnsStore, TaskColumnHasTasks, TaskColumnRejected } from "@/lib/admin/taskColumnsClient";
+import {
+  tagProblemMessage,
+  TAG_MESSAGES,
+  tagsOfTask,
+  type TagColour,
+  type TaskTag,
+  type TaskTagLink,
+} from "@/lib/admin/taskTags";
+import { createHttpTaskTagsStore, TaskTagRejected } from "@/lib/admin/taskTagsClient";
 import { formatDay } from "@/lib/admin/calendar";
 import {
   checkTaskValues,
@@ -26,12 +35,15 @@ import {
 } from "@/lib/admin/tasks";
 import { createHttpTasksStore, TaskRejected } from "@/lib/admin/tasksClient";
 import { buttonStyle, errorStyle, fieldProps, FieldError, inputStyle, labelStyle, Notice } from "./formParts";
+import TagManager from "./TagManager";
+import { TagChips } from "./TagParts";
 import TaskDetails from "./TaskDetails";
 import TaskForm, { type TaskFormErrors } from "./TaskForm";
 import styles from "./taskBoard.module.css";
 
 const store = createHttpTaskColumnsStore();
 const tasksStore = createHttpTasksStore();
+const tagsStore = createHttpTaskTagsStore();
 
 const NEW_TASK: TaskFormValues = { title: "", description: "", priority: DEFAULT_PRIORITY, dueDate: "" };
 
@@ -43,6 +55,7 @@ type Open =
   | { kind: "add-task"; columnId: string }
   | { kind: "task"; id: string; editing: boolean }
   | { kind: "delete"; id: string }
+  | { kind: "tags" }
   | null;
 
 function NameForm(props: {
@@ -99,6 +112,8 @@ function NameForm(props: {
 export default function TaskBoard(): React.JSX.Element {
   const [columns, setColumns] = useState<TaskColumn[] | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [tags, setTags] = useState<TaskTag[]>([]);
+  const [links, setLinks] = useState<TaskTagLink[]>([]);
   const [taskErrors, setTaskErrors] = useState<TaskFormErrors>({});
   const [loadFailed, setLoadFailed] = useState(false);
   const [notice, setNotice] = useState<NoticeState>(null);
@@ -117,10 +132,12 @@ export default function TaskBoard(): React.JSX.Element {
 
   useEffect(() => {
     mountedRef.current = true;
-    Promise.all([store.list(), tasksStore.list()])
-      .then(([list, taskList]) => {
+    Promise.all([store.list(), tasksStore.list(), tagsStore.list()])
+      .then(([list, taskList, tagData]) => {
         if (!mountedRef.current) return;
         setTasks(taskList);
+        setTags(tagData.tags);
+        setLinks(tagData.links);
         setColumns(list);
       })
       .catch(() => {
@@ -285,6 +302,77 @@ export default function TaskBoard(): React.JSX.Element {
     }
   };
 
+  const createTag = async (
+    name: string,
+    colour: TagColour,
+  ): Promise<{ ok: true; tag: TaskTag } | { ok: false; message: string }> => {
+    if (lockRef.current) return { ok: false, message: TAG_MESSAGES.saveFailed };
+    lockRef.current = true;
+    setBusy(true);
+    try {
+      const tag = await tagsStore.add(name, colour);
+      if (mountedRef.current) {
+        setTags((current) => [...current, tag]);
+        setNotice({ kind: "success", text: TAG_MESSAGES.created });
+      }
+      return { ok: true, tag };
+    } catch (error) {
+      return {
+        ok: false,
+        message: error instanceof TaskTagRejected ? tagProblemMessage(error.problem) : TAG_MESSAGES.saveFailed,
+      };
+    } finally {
+      lockRef.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
+  const changeTag = async (
+    id: string,
+    name: string,
+    colour: TagColour,
+  ): Promise<{ ok: true } | { ok: false; message: string }> => {
+    if (lockRef.current) return { ok: false, message: TAG_MESSAGES.saveFailed };
+    lockRef.current = true;
+    setBusy(true);
+    try {
+      const tag = await tagsStore.change(id, name, colour);
+      if (mountedRef.current) {
+        setTags((current) => current.map((item) => (item.id === tag.id ? tag : item)));
+        setNotice({ kind: "success", text: TAG_MESSAGES.saved });
+      }
+      return { ok: true };
+    } catch (error) {
+      return {
+        ok: false,
+        message: error instanceof TaskTagRejected ? tagProblemMessage(error.problem) : TAG_MESSAGES.saveFailed,
+      };
+    } finally {
+      lockRef.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
+  const deleteTag = async (id: string): Promise<{ ok: true } | { ok: false; message: string }> => {
+    if (lockRef.current) return { ok: false, message: TAG_MESSAGES.deleteFailed };
+    lockRef.current = true;
+    setBusy(true);
+    try {
+      await tagsStore.remove(id);
+      if (mountedRef.current) {
+        setTags((current) => current.filter((item) => item.id !== id));
+        setLinks((current) => current.filter((link) => link.tagId !== id));
+        setNotice({ kind: "success", text: TAG_MESSAGES.deleted });
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, message: TAG_MESSAGES.deleteFailed };
+    } finally {
+      lockRef.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
   const confirmDelete = async (task: Task): Promise<void> => {
     if (lockRef.current) return;
     lockRef.current = true;
@@ -295,6 +383,7 @@ export default function TaskBoard(): React.JSX.Element {
       if (!mountedRef.current) return;
       pendingFocusRef.current = task.columnId;
       setTasks((current) => current.filter((item) => item.id !== task.id));
+      setLinks((current) => current.filter((link) => link.taskId !== task.id));
       setOpen(null);
       setNotice({ kind: "success", text: TASK_MESSAGES.deleted });
     } catch {
@@ -325,7 +414,26 @@ export default function TaskBoard(): React.JSX.Element {
             <button type="button" style={buttonStyle} disabled={busy} onClick={() => start({ kind: "add" })}>
               Add column
             </button>
+            <button
+              type="button"
+              style={buttonStyle}
+              disabled={busy}
+              aria-expanded={open?.kind === "tags"}
+              onClick={() => start(open?.kind === "tags" ? null : { kind: "tags" })}
+            >
+              Manage tags
+            </button>
           </div>
+          {open?.kind === "tags" ? (
+            <TagManager
+              tags={tags}
+              links={links}
+              busy={busy}
+              onCreate={createTag}
+              onChange={changeTag}
+              onDelete={deleteTag}
+            />
+          ) : null}
           {open?.kind === "add" ? (
             <NameForm
               initial=""
@@ -431,6 +539,7 @@ export default function TaskBoard(): React.JSX.Element {
                               {task.dueDate !== null ? (
                                 <p className={styles.cardMeta}>Due {formatDay(task.dueDate)}</p>
                               ) : null}
+                              <TagChips tags={tagsOfTask(tags, links, task.id)} />
                             </li>
                           );
                         })}

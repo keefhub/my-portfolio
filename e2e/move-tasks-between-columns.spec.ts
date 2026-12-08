@@ -243,7 +243,7 @@ async function contrastOf(locator: Locator): Promise<number> {
 // New fixtures of this feature.
 const MOVE = "/api/admin/tasks/move/";
 const TAGS = "/api/admin/tasks/tags/";
-const liveOf = (page: Page): Locator => page.locator('[aria-live="assertive"]');
+const liveOf = (page: Page): Locator => page.locator('[role="status"][aria-live="assertive"]');
 const moveGroupOf = (page: Page, column: string): Locator =>
   detailsOf(page, column).getByRole("group", { name: "Move task", exact: true });
 const emptyOf = (page: Page, column: string): Locator => itemOf(page, column).getByText("No tasks here", { exact: true });
@@ -815,6 +815,128 @@ test("E2E-19: a drag released outside every column, or on its own place, changes
     await expect(screenOf(page).getByRole("alert")).toHaveCount(0);
     for (const column of ["To do", "In progress", "Done"]) await expect(detailsOf(page, column)).toHaveCount(0);
     expect(moves.count()).toBe(0);
+  } finally {
+    await context.close();
+  }
+});
+
+// ---- Step 4: the keyboard ----
+
+// dnd-kit adds its keyboard listener in a zero-delay timer after pick-up; a macrotask round trip in the page
+// guarantees that timer has run, so the next key is not lost (no fixed sleep).
+const settle = (page: Page): Promise<void> => page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+test("E2E-03: Space, ArrowRight and Space move a card to another column with spoken announcements", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO, PROG } = await columnIds(request, owner);
+  await postTask(request, owner, TODO, "Pay rent", "", "medium", null);
+  await postTask(request, owner, TODO, "Book flights", "", "medium", null);
+  await postTask(request, owner, PROG, "Renew passport", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    const card = cardButtons(page, "To do").filter({ hasText: "Book flights" });
+    await card.focus();
+    await expect(card).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(liveOf(page)).toHaveText('Picked up "Book flights" from To do, place 2 of 2.');
+    await settle(page);
+    await page.keyboard.press("ArrowRight");
+    await expect(liveOf(page)).toHaveText('"Book flights" is over In progress, place 2 of 2.');
+    await page.keyboard.press("Space");
+    await expect(liveOf(page)).toHaveText('"Book flights" dropped in In progress, place 2 of 2.');
+    await expect(cardButtons(page, "In progress")).toHaveText(["Renew passport", "Book flights"]);
+    await expect(cardButtons(page, "To do")).toHaveText(["Pay rent"]);
+    for (const column of ["To do", "In progress", "Done"]) await expect(detailsOf(page, column)).toHaveCount(0);
+
+    await reopen(page);
+    await expect(cardButtons(page, "In progress")).toHaveText(["Renew passport", "Book flights"]);
+    await expect(cardButtons(page, "To do")).toHaveText(["Pay rent"]);
+
+    const passport = cardButtons(page, "In progress").filter({ hasText: "Renew passport" });
+    await passport.focus();
+    await page.keyboard.press("Enter");
+    await expect(detailsOf(page, "In progress")).toHaveCount(1);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-12: Escape and Tab cancel a held card, announce it and send nothing", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO, PROG } = await columnIds(request, owner);
+  await postTask(request, owner, TODO, "Pay rent", "", "medium", null);
+  await postTask(request, owner, TODO, "Book flights", "", "medium", null);
+  await postTask(request, owner, PROG, "Renew passport", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    const moves = countMoves(page);
+    const flights = cardButtons(page, "To do").filter({ hasText: "Book flights" });
+    await flights.focus();
+    await page.keyboard.press("Space");
+    await expect(liveOf(page)).toHaveText('Picked up "Book flights" from To do, place 2 of 2.');
+    await settle(page);
+    await page.keyboard.press("ArrowRight");
+    await expect(liveOf(page)).toHaveText('"Book flights" is over In progress, place 2 of 2.');
+    await page.keyboard.press("Escape");
+    await expect(liveOf(page)).toHaveText('Move cancelled. "Book flights" is back in To do, place 2 of 2.');
+    await expect(cardButtons(page, "To do")).toHaveText(["Pay rent", "Book flights"]);
+    await expect(cardButtons(page, "In progress")).toHaveText(["Renew passport"]);
+    await expect(screenOf(page).getByRole("alert")).toHaveCount(0);
+    await expect(flights).toBeFocused();
+
+    const rent = cardButtons(page, "To do").filter({ hasText: "Pay rent" });
+    await rent.focus();
+    await page.keyboard.press("Space");
+    await expect(liveOf(page)).toHaveText('Picked up "Pay rent" from To do, place 1 of 2.');
+    await settle(page);
+    await page.keyboard.press("ArrowRight");
+    await expect(liveOf(page)).toHaveText('"Pay rent" is over In progress, place 1 of 2.');
+    await page.keyboard.press("Tab");
+    await expect(liveOf(page)).toHaveText('Move cancelled. "Pay rent" is back in To do, place 1 of 2.');
+    await expect(cardButtons(page, "To do")).toHaveText(["Pay rent", "Book flights"]);
+    await expect(cardButtons(page, "In progress")).toHaveText(["Renew passport"]);
+    expect(moves.count()).toBe(0);
+    for (const column of ["To do", "In progress", "Done"]) await expect(detailsOf(page, column)).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-20: the click a browser sends after a Space key-up does not open the card", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO } = await columnIds(request, owner);
+  await postTask(request, owner, TODO, "Pay rent", "", "medium", null);
+  await postTask(request, owner, TODO, "Book flights", "", "medium", null);
+  await postTask(request, owner, TODO, "Renew passport", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await cardButtons(page, "To do").filter({ hasText: "Renew passport" }).focus();
+    await page.keyboard.press("Space");
+    await expect(liveOf(page)).toHaveText('Picked up "Renew passport" from To do, place 3 of 3.');
+    await settle(page);
+    await page.keyboard.press("ArrowUp");
+    await expect(liveOf(page)).toHaveText('"Renew passport" is over To do, place 2 of 3.');
+    await page.evaluate(() => {
+      document.addEventListener(
+        "keyup",
+        (e) => {
+          if (e.code === "Space") (e.target as HTMLElement).click();
+        },
+        { once: true },
+      );
+    });
+    await page.keyboard.press("Space");
+    await expect(cardButtons(page, "To do")).toHaveText(["Pay rent", "Renew passport", "Book flights"]);
+    expect(await orderOf(request, owner)).toEqual(["Pay rent", "Renew passport", "Book flights"]);
+    for (const column of ["To do", "In progress", "Done"]) await expect(detailsOf(page, column)).toHaveCount(0);
+    await cardButtons(page, "To do").filter({ hasText: "Pay rent" }).click();
+    await expect(detailsOf(page, "To do")).toHaveCount(1);
   } finally {
     await context.close();
   }

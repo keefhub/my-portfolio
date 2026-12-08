@@ -1,0 +1,168 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { LIST_ID_PATTERN } from "@/lib/admin/list";
+import { checkTaskValues, isTaskPriority, type Task, type TaskProblem, type TaskValues } from "@/lib/admin/tasks";
+import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
+import { clientFor, runTasks, standInWriteQueue } from "@/lib/server/database";
+import { readStandInList, writeStandInList } from "@/lib/server/standin";
+import { TASKS_INSERT_SQL, TASKS_LIST_SQL, TASKS_UPDATE_SQL } from "@/lib/server/taskSql";
+
+// The owner's tasks: list, add, change. Talks only to the database.
+
+export type TaskService = {
+  list(): Promise<Task[]>;
+  add(body: unknown): Promise<{ task: Task } | { problem: TaskProblem | "invalid" | "column-not-found" }>;
+  change(id: unknown, body: unknown): Promise<{ task: Task } | { problem: TaskProblem | "invalid" | "not-found" }>;
+};
+
+const TASKS_KEY = "tasks";
+const COLUMNS_KEY = "task_columns";
+
+function isTask(value: unknown): value is Task {
+  return (
+    isObject(value) &&
+    typeof value.id === "string" &&
+    typeof value.columnId === "string" &&
+    typeof value.title === "string" &&
+    typeof value.description === "string" &&
+    isTaskPriority(value.priority) &&
+    (value.dueDate === null || typeof value.dueDate === "string")
+  );
+}
+
+function standInTasks(stored: unknown[]): Task[] {
+  return stored.filter(isTask);
+}
+
+function isId(value: unknown): value is string {
+  return typeof value === "string" && LIST_ID_PATTERN.test(value);
+}
+
+// The values of a body that holds the given keys, or "invalid".
+function readValues(body: unknown, keys: string[]): { values: TaskValues; columnId: string } | "invalid" {
+  if (!isObject(body) || !hasOnlyKeys(body, keys)) return "invalid";
+  const { columnId, title, description, priority, dueDate } = body;
+  if (keys.includes("columnId") && !isId(columnId)) return "invalid";
+  if (typeof title !== "string" || typeof description !== "string") return "invalid";
+  if (!isTaskPriority(priority)) return "invalid";
+  if (dueDate !== null && typeof dueDate !== "string") return "invalid";
+  return { values: { title, description, priority, dueDate }, columnId: typeof columnId === "string" ? columnId : "" };
+}
+
+function firstProblem(problems: Partial<Record<"title" | "description" | "dueDate", TaskProblem>>): TaskProblem {
+  return (problems.title ?? problems.description ?? problems.dueDate) as TaskProblem;
+}
+
+function isForeignKeyViolation(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "23503";
+}
+
+export function createTaskService(): TaskService {
+  const serialise = standInWriteQueue();
+
+  return {
+    async list() {
+      return runTasks("read", async (setting, path) => {
+        if (path !== null) return standInTasks(await readStandInList(path, TASKS_KEY));
+        return [...(await clientFor(setting).unsafe<Task[]>(TASKS_LIST_SQL))].map((row) => ({
+          id: row.id,
+          columnId: row.columnId,
+          title: row.title,
+          description: row.description,
+          priority: row.priority,
+          dueDate: row.dueDate,
+        }));
+      });
+    },
+
+    async add(body) {
+      const read = readValues(body, ["columnId", "title", "description", "priority", "dueDate"]);
+      if (read === "invalid") return { problem: "invalid" };
+      const checked = checkTaskValues(read.values);
+      if (!checked.ok) return { problem: firstProblem(checked.problems) };
+      const { values } = checked;
+      const columnId = read.columnId;
+      return runTasks("write", async (setting, path) => {
+        const task: Task = { id: randomUUID(), columnId, ...values };
+        if (path !== null) {
+          return serialise(async () => {
+            const columns = await readStandInList(path, COLUMNS_KEY);
+            if (!columns.some((column) => isObject(column) && column.id === columnId)) {
+              return { problem: "column-not-found" as const };
+            }
+            const stored = standInTasks(await readStandInList(path, TASKS_KEY));
+            await writeStandInList(path, TASKS_KEY, [...stored, task]);
+            return { task };
+          });
+        }
+        try {
+          const rows = await clientFor(setting).unsafe<Task[]>(TASKS_INSERT_SQL, [
+            task.id,
+            columnId,
+            values.title,
+            values.description,
+            values.priority,
+            values.dueDate,
+          ]);
+          const row = rows[0];
+          return {
+            task: {
+              id: row.id,
+              columnId: row.columnId,
+              title: row.title,
+              description: row.description,
+              priority: row.priority,
+              dueDate: row.dueDate,
+            },
+          };
+        } catch (error) {
+          if (isForeignKeyViolation(error)) return { problem: "column-not-found" as const };
+          throw error;
+        }
+      });
+    },
+
+    async change(id, body) {
+      const read = readValues(body, ["title", "description", "priority", "dueDate"]);
+      if (!isId(id) || read === "invalid") return { problem: "invalid" };
+      const checked = checkTaskValues(read.values);
+      if (!checked.ok) return { problem: firstProblem(checked.problems) };
+      const { values } = checked;
+      return runTasks("write", async (setting, path) => {
+        if (path !== null) {
+          return serialise(async () => {
+            const stored = standInTasks(await readStandInList(path, TASKS_KEY));
+            const current = stored.find((task) => task.id === id);
+            if (current === undefined) return { problem: "not-found" as const };
+            const task: Task = { id, columnId: current.columnId, ...values };
+            await writeStandInList(
+              path,
+              TASKS_KEY,
+              stored.map((entry) => (entry.id === id ? task : entry)),
+            );
+            return { task };
+          });
+        }
+        const rows = await clientFor(setting).unsafe<Task[]>(TASKS_UPDATE_SQL, [
+          id,
+          values.title,
+          values.description,
+          values.priority,
+          values.dueDate,
+        ]);
+        if (rows.length === 0) return { problem: "not-found" as const };
+        const row = rows[0];
+        return {
+          task: {
+            id: row.id,
+            columnId: row.columnId,
+            title: row.title,
+            description: row.description,
+            priority: row.priority,
+            dueDate: row.dueDate,
+          },
+        };
+      });
+    },
+  };
+}

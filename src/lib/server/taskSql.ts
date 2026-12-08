@@ -1,7 +1,7 @@
 import "server-only";
 
 // The task board's tables and statements. The app creates the tables on first use; the same statements are in
-// supabase/migrations/20261208000000_task_columns.sql. Row level security has no policy on purpose.
+// supabase/migrations/20261208000000_task_columns.sql; the tasks table is in supabase/migrations/20261208010000_tasks.sql. Row level security has no policy on purpose.
 
 export const TASK_SCHEMA_STATEMENTS: readonly string[] = [
   "create table if not exists task_columns (seq bigint generated always as identity, id text primary key, name text not null, name_key text not null, created_at timestamptz not null default now())",
@@ -9,6 +9,9 @@ export const TASK_SCHEMA_STATEMENTS: readonly string[] = [
   "create table if not exists task_board (id text primary key, seeded_at timestamptz not null default now())",
   "alter table task_columns enable row level security",
   "alter table task_board enable row level security",
+  "create table if not exists tasks (seq bigint generated always as identity, id text primary key, column_id text not null references task_columns (id) on delete restrict, title text not null, description text not null default '', priority text not null default 'medium' check (priority in ('low','medium','high','urgent')), due_date date, created_at timestamptz not null default now(), updated_at timestamptz not null default now())",
+  "create index if not exists tasks_column_id on tasks (column_id)",
+  "alter table tasks enable row level security",
 ];
 
 export const TASK_LIST_SQL = "select id, name from task_columns order by seq";
@@ -25,3 +28,15 @@ export const TASK_RENAME_SQL = "update task_columns set name = $2, name_key = $3
 
 // Parameter: id.
 export const TASK_DELETE_SQL = "delete from task_columns where id = $1 returning id";
+
+// The tasks (supabase/migrations/20261208010000_tasks.sql). The due date is read as text and written through text, so the driver never makes a date object.
+export const TASKS_LIST_SQL =
+  "select id, column_id as \"columnId\", title, description, priority, to_char(due_date, 'YYYY-MM-DD') as \"dueDate\" from tasks order by seq";
+
+// Parameters: id, column id, title, description, priority, due date as text or null.
+export const TASKS_INSERT_SQL =
+  "insert into tasks (id, column_id, title, description, priority, due_date) values ($1, $2, $3, $4, $5, $6::text::date) returning id, column_id as \"columnId\", title, description, priority, to_char(due_date, 'YYYY-MM-DD') as \"dueDate\"";
+
+// Parameters: id, title, description, priority, due date as text or null.
+export const TASKS_UPDATE_SQL =
+  "update tasks set title = $2, description = $3, priority = $4, due_date = $5::text::date, updated_at = now() where id = $1 returning id, column_id as \"columnId\", title, description, priority, to_char(due_date, 'YYYY-MM-DD') as \"dueDate\"";

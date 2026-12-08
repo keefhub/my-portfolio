@@ -608,3 +608,50 @@ test("E2E-05: a tag storage failure reaches no other call", async ({ request }) 
   expect(fixed.status).toBe(200);
   expect(tagsOf(fixed).map((t) => t.name)).toEqual(["Admin"]);
 });
+
+test("E2E-07: the eight tag colours are tokens in both admin blocks, readable, and used by the style module", () => {
+  const css = fs.readFileSync(path.join(process.cwd(), "src/app/globals.css"), "utf8");
+  const moduleCss = fs.readFileSync(path.join(process.cwd(), "src/app/components/admin/taskBoard.module.css"), "utf8");
+  const lines = css.split("\n");
+  const blockOf = (start: string): string => {
+    const from = lines.findIndex((l) => l.startsWith(start));
+    expect(from, "the block " + start).toBeGreaterThanOrEqual(0);
+    const rest = lines.slice(from + 1);
+    const end = rest.findIndex((l) => l === "}");
+    expect(end, "the end of " + start).toBeGreaterThanOrEqual(0);
+    return rest.slice(0, end).join("\n");
+  };
+  const hexOf = (block: string, name: string): string => {
+    const match = new RegExp("^\\s*" + name + ":\\s*(#[0-9a-fA-F]{6})\\s*;", "m").exec(block);
+    expect(match, name + " is defined as a hex value").not.toBeNull();
+    return (match as RegExpExecArray)[1].toLowerCase();
+  };
+  const luminance = (hex: string): number => {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a: string, b: string): number => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  const light = blockOf("html:has([data-admin-root]) {");
+  const dark = blockOf('html[data-theme="dark"]:has([data-admin-root]) {');
+  const numbers = [1, 2, 3, 4, 5, 6, 7, 8];
+  const values: Record<string, string[]> = {};
+  for (const [label, block] of [["light", light], ["dark", dark]] as const) {
+    const foreground = hexOf(block, "--foreground");
+    values[label] = numbers.map((n) => hexOf(block, "--tag-" + n));
+    expect(new Set(values[label]).size, label + " values are pairwise different").toBe(8);
+    values[label].forEach((value, i) => {
+      expect(contrast(value, foreground), label + " --tag-" + (i + 1) + " contrast").toBeGreaterThanOrEqual(4.5);
+    });
+  }
+  numbers.forEach((n, i) => {
+    expect(values.light[i], "--tag-" + n + " differs between the blocks").not.toBe(values.dark[i]);
+  });
+  for (const n of numbers) expect(moduleCss, "var(--tag-" + n + ")").toContain("var(--tag-" + n + ")");
+  expect(moduleCss, "no hex colour in the style module").not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+});

@@ -123,6 +123,14 @@ html:has([data-admin-root]) {
   --code-title: #1f6feb;
   --code-attr: #953800;
   --code-meta: #6b6b6b;
+  --tag-1: #f2c9c9;
+  --tag-2: #f6d9b0;
+  --tag-3: #f1e8a8;
+  --tag-4: #cfe8c4;
+  --tag-5: #b9e3dc;
+  --tag-6: #b8d9f0;
+  --tag-7: #d8c9ef;
+  --tag-8: #ecc6df;
 }
 
 html[data-theme="dark"]:has([data-admin-root]) {
@@ -157,6 +165,14 @@ html[data-theme="dark"]:has([data-admin-root]) {
   --code-title: #79b8ff;
   --code-attr: #f0b98a;
   --code-meta: #9e9eb0;
+  --tag-1: #6b2f35;
+  --tag-2: #6b4a22;
+  --tag-3: #5e5a1f;
+  --tag-4: #2f5a33;
+  --tag-5: #1f5a55;
+  --tag-6: #25507a;
+  --tag-7: #4c3a7a;
+  --tag-8: #6a3466;
 }
 
 html:has([data-admin-root]) body {

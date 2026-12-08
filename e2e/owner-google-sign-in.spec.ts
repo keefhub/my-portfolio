@@ -332,12 +332,12 @@ test("E2E-16: authLogLine prints only the error type and never any detail", asyn
 // Step 4: the dynamic panel page, the sign-in and sign-out actions and the three screens.
 
 const PANEL = "/bright-warm-greenhouse/";
-const LABELS = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images", "Knowledge base"];
+const LABELS = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images", "Knowledge base", "Tasks"];
 const T_OUT = "Admin Sign in with Google";
 const T_FAIL = "Admin Sign in with Google Sign-in was not completed.";
 const T_DENY = "Admin This account is not allowed to use the admin panel. Sign out";
 const T_OWNER =
-  "Admin Publish No changes waiting Not published since this update Overview Profile Experience 0 Projects 0 Certifications 0 Tech stack 0 Posts 0 Images 0 Knowledge base Sign out Overview Welcome back. Pick a section to edit your site. Profile Your name, photo, about text and links. Open Profile Experience Roles on your timeline. Entries: 0 Open Experience Projects Projects shown on your home page. Entries: 0 Open Projects Certifications Badges and credentials. Entries: 0 Open Certifications Tech stack Tools grouped by category. Entries: 0 Open Tech stack Posts Blog posts, drafts and published. Entries: 0 Open Posts Images Uploaded pictures for your content. Open Images Knowledge base Your study notes, grouped by course. Open Knowledge base";
+  "Admin Publish No changes waiting Not published since this update Overview Profile Experience 0 Projects 0 Certifications 0 Tech stack 0 Posts 0 Images 0 Knowledge base Tasks Sign out Overview Welcome back. Pick a section to edit your site. Profile Your name, photo, about text and links. Open Profile Experience Roles on your timeline. Entries: 0 Open Experience Projects Projects shown on your home page. Entries: 0 Open Projects Certifications Badges and credentials. Entries: 0 Open Certifications Tech stack Tools grouped by category. Entries: 0 Open Tech stack Posts Blog posts, drafts and published. Entries: 0 Open Posts Images Uploaded pictures for your content. Open Images Knowledge base Your study notes, grouped by course. Open Knowledge base Tasks Your to-dos on a board of columns. Open Tasks";
 // The same owner view below 768 px: no side menu, so the bottom bar's five buttons follow the screen.
 const T_OWNER_PHONE =
   "Admin Publish No changes waiting Not published since this update " + T_OWNER.slice(T_OWNER.indexOf("Sign out Overview ") + "Sign out ".length) + " Overview Profile Posts Images Menu";
@@ -649,7 +649,7 @@ test("E2E-13: each menu item shows its own not-available notice and the menu sta
   await expect(region).toHaveText(T_OWNER, { useInnerText: true });
   const menu = page.getByRole("navigation", { name: "Admin sections" }).getByRole("button");
 
-  for (const label of LABELS.filter((l) => l !== "Profile" && l !== "Images" && l !== "Experience" && l !== "Projects" && l !== "Certifications" && l !== "Tech stack" && l !== "Overview" && l !== "Posts" && l !== "Knowledge base")) {
+  for (const label of LABELS.filter((l) => l !== "Profile" && l !== "Images" && l !== "Experience" && l !== "Projects" && l !== "Certifications" && l !== "Tech stack" && l !== "Overview" && l !== "Posts" && l !== "Knowledge base" && l !== "Tasks")) {
     await menu.filter({ hasText: label }).first().click();
     const status = region.getByRole("status");
     await expect(status, label).toHaveCount(1);

@@ -476,8 +476,8 @@ test("E2E-ACC-01: at 1280 px a side menu lists the eight sections with each list
   const { context, page } = await openOwner(browser, { width: 1280 });
   try {
     const menu = Nav(page);
-    await expect(menu.getByRole("listitem")).toHaveCount(9);
-    await expect.poll(() => rowTexts(menu)).toEqual(["Overview", "Profile", "Experience2", "Projects3", "Certifications1", "Tech stack2", "Posts4", "Images0", "Knowledge base"]);
+    await expect(menu.getByRole("listitem")).toHaveCount(10);
+    await expect.poll(() => rowTexts(menu)).toEqual(["Overview", "Profile", "Experience2", "Projects3", "Certifications1", "Tech stack2", "Posts4", "Images0", "Knowledge base", "Tasks"]);
     await expect(menu.getByRole("button", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(Bar(page)).toBeHidden();
     for (const label of SECTIONS.slice(1)) {

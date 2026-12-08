@@ -1,0 +1,249 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { LIST_MESSAGES } from "@/lib/admin/list";
+import {
+  checkColumnName,
+  columnProblemMessage,
+  columnRemoveQuestion,
+  TASK_COLUMN_MESSAGES,
+  type TaskColumn,
+} from "@/lib/admin/taskColumns";
+import { createHttpTaskColumnsStore, TaskColumnRejected } from "@/lib/admin/taskColumnsClient";
+import { buttonStyle, fieldProps, FieldError, inputStyle, labelStyle, Notice } from "./formParts";
+import styles from "./taskBoard.module.css";
+
+const store = createHttpTaskColumnsStore();
+
+type NoticeState = { kind: "success" | "alert"; text: string } | null;
+type Open = { kind: "add" } | { kind: "rename"; id: string } | { kind: "remove"; id: string } | null;
+
+function NameForm(props: {
+  initial: string;
+  busy: boolean;
+  message: string | undefined;
+  onSubmit: (typed: string) => void;
+  onCancel: () => void;
+}): React.JSX.Element {
+  const [typed, setTyped] = useState(props.initial);
+  const fieldId = useId();
+  const errorId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  return (
+    <form
+      noValidate
+      className={styles.form}
+      onSubmit={(event) => {
+        event.preventDefault();
+        props.onSubmit(typed);
+      }}
+    >
+      <label htmlFor={fieldId} className={styles.label} style={labelStyle}>
+        Column name
+      </label>
+      <FieldError id={errorId} text={props.message} />
+      <input
+        ref={inputRef}
+        id={fieldId}
+        type="text"
+        className={styles.input}
+        style={inputStyle}
+        value={typed}
+        onChange={(event) => setTyped(event.target.value)}
+        {...fieldProps(errorId, props.message)}
+      />
+      <div className={styles.actions}>
+        <button type="submit" style={buttonStyle} disabled={props.busy}>
+          Save
+        </button>
+        <button type="button" style={buttonStyle} onClick={props.onCancel}>
+          {LIST_MESSAGES.cancel}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export default function TaskBoard(): React.JSX.Element {
+  const [columns, setColumns] = useState<TaskColumn[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [notice, setNotice] = useState<NoticeState>(null);
+  const [open, setOpen] = useState<Open>(null);
+  const [formMessage, setFormMessage] = useState<string | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const lockRef = useRef(false);
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    store
+      .list()
+      .then((list) => {
+        if (mountedRef.current) setColumns(list);
+      })
+      .catch(() => {
+        if (mountedRef.current) setLoadFailed(true);
+      });
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const start = (next: Open): void => {
+    setNotice(null);
+    setFormMessage(undefined);
+    setOpen(next);
+  };
+
+  const save = async (typed: string, selfId: string | undefined): Promise<void> => {
+    if (columns === null || lockRef.current) return;
+    const checked = checkColumnName(typed, columns, selfId);
+    if (!checked.ok) {
+      setFormMessage(columnProblemMessage(checked.problem));
+      return;
+    }
+    lockRef.current = true;
+    setBusy(true);
+    setFormMessage(undefined);
+    try {
+      if (selfId === undefined) {
+        const column = await store.add(checked.name);
+        if (!mountedRef.current) return;
+        setColumns((current) => [...(current ?? []), column]);
+        setNotice({ kind: "success", text: TASK_COLUMN_MESSAGES.added });
+      } else {
+        const column = await store.rename(selfId, checked.name);
+        if (!mountedRef.current) return;
+        setColumns((current) => (current ?? []).map((item) => (item.id === selfId ? column : item)));
+        setNotice({ kind: "success", text: TASK_COLUMN_MESSAGES.renamed });
+      }
+      setOpen(null);
+    } catch (error) {
+      if (!mountedRef.current) return;
+      setFormMessage(
+        error instanceof TaskColumnRejected ? columnProblemMessage(error.problem) : TASK_COLUMN_MESSAGES.saveFailed,
+      );
+    } finally {
+      lockRef.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
+  const confirmRemove = async (id: string): Promise<void> => {
+    if (lockRef.current) return;
+    lockRef.current = true;
+    setBusy(true);
+    try {
+      await store.remove(id);
+      if (!mountedRef.current) return;
+      setColumns((current) => (current ?? []).filter((item) => item.id !== id));
+      setOpen(null);
+      setNotice({ kind: "success", text: TASK_COLUMN_MESSAGES.removed });
+    } catch {
+      if (!mountedRef.current) return;
+      setOpen(null);
+      setNotice({ kind: "alert", text: TASK_COLUMN_MESSAGES.removeFailed });
+    } finally {
+      lockRef.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
+  if (columns === null && !loadFailed) {
+    // The board section appears only once the first read has settled, so what is on it is always true.
+    return (
+      <p role="status" className={styles.note}>
+        {TASK_COLUMN_MESSAGES.loading}
+      </p>
+    );
+  }
+
+  return (
+    <section aria-label="Tasks board" className={styles.board}>
+      <h2 className={styles.heading}>Tasks</h2>
+      {loadFailed ? <Notice kind="alert" text={TASK_COLUMN_MESSAGES.loadFailed} /> : null}
+      {columns !== null ? (
+        <>
+          {notice !== null ? <Notice kind={notice.kind} text={notice.text} /> : null}
+          <div className={styles.toolbar}>
+            <button type="button" style={buttonStyle} disabled={busy} onClick={() => start({ kind: "add" })}>
+              Add column
+            </button>
+          </div>
+          {open?.kind === "add" ? (
+            <NameForm
+              initial=""
+              busy={busy}
+              message={formMessage}
+              onSubmit={(typed) => void save(typed, undefined)}
+              onCancel={() => start(null)}
+            />
+          ) : null}
+          {columns.length === 0 ? (
+            <p role="status" className={styles.note}>
+              {TASK_COLUMN_MESSAGES.empty}
+            </p>
+          ) : (
+            <ol aria-label="Columns" className={styles.columns}>
+              {columns.map((column) => (
+                <li key={column.id} className={styles.column}>
+                  <h3 className={styles.columnName}>{column.name}</h3>
+                  <div className={styles.actions}>
+                    <button
+                      type="button"
+                      style={buttonStyle}
+                      disabled={busy}
+                      onClick={() => start({ kind: "rename", id: column.id })}
+                    >
+                      Rename
+                    </button>
+                    <button
+                      type="button"
+                      style={buttonStyle}
+                      disabled={busy}
+                      onClick={() => start({ kind: "remove", id: column.id })}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                  {open?.kind === "rename" && open.id === column.id ? (
+                    <NameForm
+                      initial={column.name}
+                      busy={busy}
+                      message={formMessage}
+                      onSubmit={(typed) => void save(typed, column.id)}
+                      onCancel={() => start(null)}
+                    />
+                  ) : null}
+                  {open?.kind === "remove" && open.id === column.id ? (
+                    <div role="group" aria-label="Confirm remove" className={styles.confirm}>
+                      <p className={styles.question}>{columnRemoveQuestion(column.name)}</p>
+                      <div className={styles.actions}>
+                        <button
+                          type="button"
+                          style={buttonStyle}
+                          disabled={busy}
+                          onClick={() => void confirmRemove(column.id)}
+                        >
+                          Confirm remove
+                        </button>
+                        <button type="button" style={buttonStyle} disabled={busy} onClick={() => start(null)}>
+                          {LIST_MESSAGES.cancel}
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </li>
+              ))}
+            </ol>
+          )}
+        </>
+      ) : null}
+    </section>
+  );
+}

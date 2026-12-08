@@ -34,6 +34,8 @@ import {
   type TaskFormValues,
 } from "@/lib/admin/tasks";
 import { createHttpTasksStore, TaskRejected } from "@/lib/admin/tasksClient";
+import { applyMove, columnTasks, placeOf, TASK_MOVE_MESSAGES, type TaskMove } from "@/lib/admin/taskMove";
+import { createHttpTaskMoveStore } from "@/lib/admin/taskMoveClient";
 import { buttonStyle, errorStyle, fieldProps, FieldError, inputStyle, labelStyle, Notice } from "./formParts";
 import TagManager from "./TagManager";
 import { TagChips } from "./TagParts";
@@ -45,6 +47,7 @@ import styles from "./taskBoard.module.css";
 const store = createHttpTaskColumnsStore();
 const tasksStore = createHttpTasksStore();
 const tagsStore = createHttpTaskTagsStore();
+const moveStore = createHttpTaskMoveStore();
 
 const NEW_TASK: TaskFormValues = { title: "", description: "", priority: DEFAULT_PRIORITY, dueDate: "" };
 
@@ -124,10 +127,12 @@ export default function TaskBoard(): React.JSX.Element {
   const lockRef = useRef(false);
   const mountedRef = useRef(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
+  const [moveFailed, setMoveFailed] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const deleteRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const editTagsRef = useRef<HTMLButtonElement>(null);
+  const moveToRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
   const addTaskRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   // Where focus goes once the render that needs it has settled: "cancel", "delete" or a column id.
@@ -161,6 +166,13 @@ export default function TaskBoard(): React.JSX.Element {
     } else if (target === "edit-tags") {
       if (open?.kind !== "task" || editTagsRef.current === null) return;
       editTagsRef.current.focus();
+    } else if (target === "move-to") {
+      if (open?.kind !== "task") {
+        pendingFocusRef.current = null;
+        return;
+      }
+      if (moveToRef.current === null) return;
+      moveToRef.current.focus();
     } else if (target === "delete") {
       if (open?.kind === "delete" || deleteRef.current === null) return;
       deleteRef.current.focus();
@@ -201,6 +213,7 @@ export default function TaskBoard(): React.JSX.Element {
   const start = (next: Open): void => {
     setDeleteFailed(false);
     setNotice(null);
+    setMoveFailed(false);
     setFormMessage(undefined);
     setTaskErrors({});
     setManageOpen(false);
@@ -215,6 +228,7 @@ export default function TaskBoard(): React.JSX.Element {
     }
     setDeleteFailed(false);
     setNotice(null);
+    setMoveFailed(false);
     setFormMessage(undefined);
     setTaskErrors({});
     setOpen((current) => (current?.kind === "task" && !current.editing ? current : null));
@@ -245,12 +259,14 @@ export default function TaskBoard(): React.JSX.Element {
         if (!mountedRef.current) return;
         setTasks((current) => [...current, task]);
         setOpen(null);
+        setMoveFailed(false);
         setNotice({ kind: "success", text: TASK_MESSAGES.added });
       } else {
         const task = await tasksStore.change(target.id, toTaskValues(values));
         if (!mountedRef.current) return;
         setTasks((current) => current.map((item) => (item.id === task.id ? task : item)));
         setOpen({ kind: "task", id: task.id, editing: false });
+        setMoveFailed(false);
         setNotice({ kind: "success", text: TASK_MESSAGES.saved });
       }
     } catch (error) {
@@ -281,11 +297,13 @@ export default function TaskBoard(): React.JSX.Element {
         const column = await store.add(checked.name);
         if (!mountedRef.current) return;
         setColumns((current) => [...(current ?? []), column]);
+        setMoveFailed(false);
         setNotice({ kind: "success", text: TASK_COLUMN_MESSAGES.added });
       } else {
         const column = await store.rename(selfId, checked.name);
         if (!mountedRef.current) return;
         setColumns((current) => (current ?? []).map((item) => (item.id === selfId ? column : item)));
+        setMoveFailed(false);
         setNotice({ kind: "success", text: TASK_COLUMN_MESSAGES.renamed });
       }
       setOpen(null);
@@ -309,10 +327,12 @@ export default function TaskBoard(): React.JSX.Element {
       if (!mountedRef.current) return;
       setColumns((current) => (current ?? []).filter((item) => item.id !== id));
       setOpen(null);
+      setMoveFailed(false);
       setNotice({ kind: "success", text: TASK_COLUMN_MESSAGES.removed });
     } catch (error) {
       if (!mountedRef.current) return;
       setOpen(null);
+      setMoveFailed(false);
       setNotice({
         kind: "alert",
         text: error instanceof TaskColumnHasTasks ? TASK_COLUMN_MESSAGES.hasTasks : TASK_COLUMN_MESSAGES.removeFailed,
@@ -334,6 +354,7 @@ export default function TaskBoard(): React.JSX.Element {
       const tag = await tagsStore.add(name, colour);
       if (mountedRef.current) {
         setTags((current) => [...current, tag]);
+        setMoveFailed(false);
         setNotice({ kind: "success", text: TAG_MESSAGES.created });
       }
       return { ok: true, tag };
@@ -360,6 +381,7 @@ export default function TaskBoard(): React.JSX.Element {
       const tag = await tagsStore.change(id, name, colour);
       if (mountedRef.current) {
         setTags((current) => current.map((item) => (item.id === tag.id ? tag : item)));
+        setMoveFailed(false);
         setNotice({ kind: "success", text: TAG_MESSAGES.saved });
       }
       return { ok: true };
@@ -383,6 +405,7 @@ export default function TaskBoard(): React.JSX.Element {
       if (mountedRef.current) {
         setTags((current) => current.filter((item) => item.id !== id));
         setLinks((current) => current.filter((link) => link.tagId !== id));
+        setMoveFailed(false);
         setNotice({ kind: "success", text: TAG_MESSAGES.deleted });
       }
       return { ok: true };
@@ -408,9 +431,36 @@ export default function TaskBoard(): React.JSX.Element {
         ...saved.map((tagId) => ({ taskId, tagId })),
       ]);
       setOpen({ kind: "task", id: taskId, editing: false });
+      setMoveFailed(false);
       setNotice({ kind: "success", text: TAG_MESSAGES.tasksSaved });
     } catch {
       if (mountedRef.current) setFormMessage(TAG_MESSAGES.saveFailed);
+    } finally {
+      lockRef.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
+  const moveTask = async (move: TaskMove, source: "drag" | "controls"): Promise<void> => {
+    if (lockRef.current) return;
+    const result = applyMove(tasks, move);
+    if (!result.ok || !result.changed) return;
+    const previous = tasks;
+    lockRef.current = true;
+    setBusy(true);
+    setNotice(null);
+    setMoveFailed(false);
+    if (source === "controls") pendingFocusRef.current = "move-to";
+    setTasks(result.tasks);
+    try {
+      const saved = await moveStore.move(move);
+      if (!mountedRef.current) return;
+      setTasks(saved);
+      setNotice({ kind: "success", text: TASK_MOVE_MESSAGES.moved });
+    } catch {
+      if (!mountedRef.current) return;
+      setTasks(previous);
+      setMoveFailed(true);
     } finally {
       lockRef.current = false;
       if (mountedRef.current) setBusy(false);
@@ -429,6 +479,7 @@ export default function TaskBoard(): React.JSX.Element {
       setTasks((current) => current.filter((item) => item.id !== task.id));
       setLinks((current) => current.filter((link) => link.taskId !== task.id));
       setOpen(null);
+      setMoveFailed(false);
       setNotice({ kind: "success", text: TASK_MESSAGES.deleted });
     } catch {
       if (mountedRef.current) setDeleteFailed(true);
@@ -454,6 +505,11 @@ export default function TaskBoard(): React.JSX.Element {
       {columns !== null ? (
         <>
           {notice !== null ? <Notice kind={notice.kind} text={notice.text} /> : null}
+          {moveFailed ? (
+            <p role="alert" style={{ ...errorStyle, color: "var(--foreground)", fontWeight: 600 }}>
+              {TASK_MOVE_MESSAGES.failed}
+            </p>
+          ) : null}
           <div className={styles.toolbar}>
             <button type="button" style={buttonStyle} disabled={busy} onClick={() => start({ kind: "add" })}>
               Add column
@@ -563,6 +619,9 @@ export default function TaskBoard(): React.JSX.Element {
                       onCancel={() => start(null)}
                     />
                   ) : null}
+                  {columnTasks(tasks, column.id).length === 0 ? (
+                    <p className={styles.note}>{TASK_MOVE_MESSAGES.empty}</p>
+                  ) : null}
                   {tasks.some((task) => task.columnId === column.id) ? (
                     <ul aria-label={`Tasks in ${column.name}`} className={styles.cards}>
                       {tasks
@@ -633,6 +692,22 @@ export default function TaskBoard(): React.JSX.Element {
                               tags={tagsOfTask(tags, links, task.id)}
                               onEditTags={() => start({ kind: "task-tags", id: task.id })}
                               editTagsRef={editTagsRef}
+                              place={placeOf(tasks, task.id) ?? { index: 0, count: 1 }}
+                              columns={columns.map((item) => ({ id: item.id, name: item.name }))}
+                              onMoveUp={() => {
+                                const place = placeOf(tasks, task.id);
+                                if (place !== null) {
+                                  void moveTask({ id: task.id, columnId: task.columnId, index: place.index - 1 }, "controls");
+                                }
+                              }}
+                              onMoveDown={() => {
+                                const place = placeOf(tasks, task.id);
+                                if (place !== null) {
+                                  void moveTask({ id: task.id, columnId: task.columnId, index: place.index + 1 }, "controls");
+                                }
+                              }}
+                              onMoveTo={(columnId) => void moveTask({ id: task.id, columnId, index: null }, "controls")}
+                              moveToRef={moveToRef}
                             />
                           ),
                         )

@@ -22,10 +22,17 @@ export default function TaskDetails(props: {
   tags: TaskTag[];
   onEditTags: () => void;
   editTagsRef: React.Ref<HTMLButtonElement>;
+  place: { index: number; count: number };
+  columns: { id: string; name: string }[];
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+  onMoveTo: (columnId: string) => void;
+  moveToRef: React.Ref<HTMLButtonElement>;
 }): React.JSX.Element {
-  const { task, busy, deleteRef, editTagsRef } = props;
+  const { task, busy, deleteRef, editTagsRef, moveToRef } = props;
   const description = task.description;
   const [converted, setConverted] = useState<Converted | null>(null);
+  const [pickOpen, setPickOpen] = useState(false);
 
   useEffect(() => {
     if (description === "") return;
@@ -68,6 +75,59 @@ export default function TaskDetails(props: {
       )}
       <div role="region" aria-label="Description" className={styles.description}>
         {body}
+      </div>
+      <div role="group" aria-label="Move task" className={styles.moveGroup}>
+        <button
+          type="button"
+          style={buttonStyle}
+          disabled={busy || props.place.index === 0}
+          onClick={() => {
+            setPickOpen(false);
+            props.onMoveUp();
+          }}
+        >
+          Move up
+        </button>
+        <button
+          type="button"
+          style={buttonStyle}
+          disabled={busy || props.place.index === props.place.count - 1}
+          onClick={() => {
+            setPickOpen(false);
+            props.onMoveDown();
+          }}
+        >
+          Move down
+        </button>
+        <button
+          type="button"
+          style={buttonStyle}
+          disabled={busy}
+          aria-expanded={pickOpen}
+          ref={moveToRef}
+          onClick={() => setPickOpen((current) => !current)}
+        >
+          Move to
+        </button>
+        {pickOpen ? (
+          <div role="group" aria-label="Move to column" className={styles.moveColumns}>
+            {props.columns.map((column) => (
+              <button
+                key={column.id}
+                type="button"
+                style={buttonStyle}
+                disabled={column.id === task.columnId}
+                aria-current={column.id === task.columnId ? "true" : undefined}
+                onClick={() => {
+                  setPickOpen(false);
+                  props.onMoveTo(column.id);
+                }}
+              >
+                {column.name}
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
       <div className={styles.actions}>
         <button type="button" style={buttonStyle} disabled={busy} onClick={props.onEdit}>

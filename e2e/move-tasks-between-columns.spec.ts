@@ -455,3 +455,206 @@ test("E2E-15: the migration holds exactly the one statement and it matches the f
   expect(sql).toContain(statement);
   expect(sql).toContain("order by coalesce(position, seq), seq");
 });
+
+const FAILED = "The task could not be moved. It is back where it was.";
+const columnGroupOf = (page: Page, column: string): Locator =>
+  detailsOf(page, column).getByRole("group", { name: "Move to column", exact: true });
+
+test("E2E-04: the controls move a task to another column at 375 px", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO } = await columnIds(request, owner);
+  await postTask(request, owner, TODO, "Book flights", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 375);
+  try {
+    await openTasks(page, 375);
+    expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+    await cardButtons(page, "To do").filter({ hasText: "Book flights" }).click();
+    await btn(moveGroupOf(page, "To do"), "Move to").click();
+    await expect(btn(moveGroupOf(page, "To do"), "Move to")).toHaveAttribute("aria-expanded", "true");
+    await expect(columnGroupOf(page, "To do").getByRole("button")).toHaveText(["To do", "In progress", "Done"]);
+    await expect(btn(columnGroupOf(page, "To do"), "To do")).toBeDisabled();
+    expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+    await btn(columnGroupOf(page, "To do"), "Done").click();
+
+    await expect(cardButtons(page, "Done")).toHaveText(["Book flights"]);
+    await expect(tasksIn(page, "To do")).toHaveCount(0);
+    await expect(emptyOf(page, "To do")).toBeVisible();
+    await expect(detailsOf(page, "Done")).toHaveCount(1);
+    await expect(detailsOf(page, "To do")).toHaveCount(0);
+    await expect(btn(moveGroupOf(page, "Done"), "Move to")).toBeFocused();
+    await expect(statusOf(page, "Task moved")).toBeVisible();
+    expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+
+    await openTasks(page, 375);
+    await expect(cardButtons(page, "Done")).toHaveText(["Book flights"]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-07: a failed move puts the task back, says so once and keeps focus on Move to", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO } = await columnIds(request, owner);
+  await postTask(request, owner, TODO, "Pay rent", "", "medium", null);
+  await postTask(request, owner, TODO, "Book flights", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await cutMoves(page);
+    await cardButtons(page, "To do").filter({ hasText: "Book flights" }).click();
+    await btn(moveGroupOf(page, "To do"), "Move up").click();
+    await expect(screenOf(page).getByRole("alert")).toHaveCount(1);
+    await expect(screenOf(page).getByRole("alert")).toHaveText(FAILED);
+    await expect(cardButtons(page, "To do")).toHaveText(["Pay rent", "Book flights"]);
+    await expect(btn(moveGroupOf(page, "To do"), "Move to")).toBeFocused();
+    expect(await orderOf(request, owner)).toEqual(["Pay rent", "Book flights"]);
+    await expect(detailsOf(page, "To do")).toHaveCount(1);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-08: the controls are disabled at the first and last place and a click on a card sends nothing", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO, DONE } = await columnIds(request, owner);
+  await postTask(request, owner, TODO, "Pay rent", "", "medium", null);
+  await postTask(request, owner, TODO, "Book flights", "", "medium", null);
+  await postTask(request, owner, DONE, "Solo", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    const moves = countMoves(page);
+    await cardButtons(page, "To do").filter({ hasText: "Pay rent" }).click();
+    await expect(btn(moveGroupOf(page, "To do"), "Move up")).toBeDisabled();
+    await expect(btn(moveGroupOf(page, "To do"), "Move down")).toBeEnabled();
+    await expect(btn(moveGroupOf(page, "To do"), "Move to")).toBeEnabled();
+    await cardButtons(page, "To do").filter({ hasText: "Book flights" }).click();
+    await expect(btn(moveGroupOf(page, "To do"), "Move up")).toBeEnabled();
+    await expect(btn(moveGroupOf(page, "To do"), "Move down")).toBeDisabled();
+    await cardButtons(page, "Done").filter({ hasText: "Solo" }).click();
+    await expect(btn(moveGroupOf(page, "Done"), "Move up")).toBeDisabled();
+    await expect(btn(moveGroupOf(page, "Done"), "Move down")).toBeDisabled();
+    await expect(btn(moveGroupOf(page, "Done"), "Move to")).toBeEnabled();
+    await expect(cardButtons(page, "To do")).toHaveText(["Pay rent", "Book flights"]);
+    expect(moves.count()).toBe(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-09: Move up, Move down and Move to change only the place and the column", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO, PROG } = await columnIds(request, owner);
+  await postTask(request, owner, TODO, "Pay rent", "Pay **now**", "high", "2026-12-20");
+  await postTask(request, owner, TODO, "Book flights", "", "medium", null);
+  await postTask(request, owner, TODO, "Renew passport", "", "medium", null);
+  await postTask(request, owner, PROG, "Reply to Sam", "", "medium", null);
+  const x = tasksOf(await send(request, owner, "GET", API));
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await cardButtons(page, "To do").filter({ hasText: "Renew passport" }).click();
+    await btn(moveGroupOf(page, "To do"), "Move up").click();
+    await expect(cardButtons(page, "To do")).toHaveText(["Pay rent", "Renew passport", "Book flights"]);
+    await expect(detailsOf(page, "To do")).toHaveCount(1);
+    await btn(moveGroupOf(page, "To do"), "Move up").click();
+    await expect(cardButtons(page, "To do")).toHaveText(["Renew passport", "Pay rent", "Book flights"]);
+    await expect(btn(moveGroupOf(page, "To do"), "Move up")).toBeDisabled();
+    await btn(moveGroupOf(page, "To do"), "Move down").click();
+    await expect(cardButtons(page, "To do")).toHaveText(["Pay rent", "Renew passport", "Book flights"]);
+    await expect(statusOf(page, "Task moved")).toBeVisible();
+    await reopen(page);
+    await expect(cardButtons(page, "To do")).toHaveText(["Pay rent", "Renew passport", "Book flights"]);
+
+    await cardButtons(page, "To do").filter({ hasText: "Pay rent" }).click();
+    await btn(moveGroupOf(page, "To do"), "Move to").click();
+    await btn(columnGroupOf(page, "To do"), "In progress").click();
+    await expect(cardButtons(page, "In progress")).toHaveText(["Reply to Sam", "Pay rent"]);
+    await expect(columnGroupOf(page, "In progress")).toHaveCount(0);
+    await expect(statusOf(page, "Task moved")).toBeVisible();
+
+    const y = tasksOf(await send(request, owner, "GET", API));
+    expect(y).toHaveLength(x.length);
+    for (const task of y) {
+      const first = x.find((t) => t.id === task.id);
+      expect(first, task.title).toBeDefined();
+      const expectedColumn = task.title === "Pay rent" ? PROG : first!.columnId;
+      expect(task.columnId).toBe(expectedColumn);
+      const { columnId: _a, ...restNow } = task;
+      const { columnId: _b, ...restWas } = first!;
+      void _a;
+      void _b;
+      expect(restNow).toEqual(restWas);
+    }
+    expect(y.find((t) => t.title === "Pay rent")?.description).toBe("Pay **now**");
+    await postTask(request, owner, TODO, "Water the pothos", "", "medium", null);
+    const z = tasksOf(await send(request, owner, "GET", API));
+    expect(z[z.length - 1].title).toBe("Water the pothos");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-13: a task deleted elsewhere cannot be moved and the board says so", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO } = await columnIds(request, owner);
+  const rent = await postTask(request, owner, TODO, "Pay rent", "", "medium", null);
+  await postTask(request, owner, TODO, "Book flights", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await cardButtons(page, "To do").filter({ hasText: "Pay rent" }).click();
+    const gone = await send(request, owner, "DELETE", API + "?id=" + encodeURIComponent(rent.id));
+    expect(gone.status).toBe(200);
+    await btn(moveGroupOf(page, "To do"), "Move to").click();
+    await btn(columnGroupOf(page, "To do"), "Done").click();
+    await expect(screenOf(page).getByRole("alert")).toHaveCount(1);
+    await expect(screenOf(page).getByRole("alert")).toHaveText(FAILED);
+    await expect(cardButtons(page, "To do")).toHaveText(["Pay rent", "Book flights"]);
+    await expect(tasksIn(page, "Done")).toHaveCount(0);
+    await reopen(page);
+    await expect(cardButtons(page, "To do")).toHaveText(["Book flights"]);
+  } finally {
+    await context.close();
+  }
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`E2E-14: the move controls and the failure alert read well at 375 px in the ${theme} theme`, async ({ browser, request }) => {
+    dbReset();
+    const owner = await ownerCookie();
+    const { TODO } = await columnIds(request, owner);
+    await postTask(request, owner, TODO, "Pay rent", "", "medium", null);
+    await postTask(request, owner, TODO, "Book flights", "", "medium", null);
+    const { context, page } = await newOwnerContext(browser, 375, { light: theme === "light" });
+    try {
+      await openTasks(page, 375);
+      await toTheme(page, theme);
+      await cardButtons(page, "To do").filter({ hasText: "Book flights" }).click();
+      await btn(moveGroupOf(page, "To do"), "Move to").click();
+      await expect(btn(columnGroupOf(page, "To do"), "In progress")).toBeVisible();
+      expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+      for (const name of ["Move up", "Move down", "Move to"]) {
+        expect(await contrastOf(btn(moveGroupOf(page, "To do"), name)), name).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(await contrastOf(btn(columnGroupOf(page, "To do"), "In progress"))).toBeGreaterThanOrEqual(4.5);
+      await failMoves(page, 503);
+      await btn(columnGroupOf(page, "To do"), "In progress").click();
+      const alert = screenOf(page).getByRole("alert");
+      await expect(alert).toHaveCount(1);
+      await expect(alert).toHaveText(FAILED);
+      expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+      expect(await contrastOf(alert)).toBeGreaterThanOrEqual(4.5);
+      const colourOf = (locator: Locator): Promise<string> => locator.first().evaluate((el) => getComputedStyle(el).color);
+      const heading = listOf(page).getByRole("heading", { level: 3, name: "To do", exact: true });
+      expect(await colourOf(alert)).toBe(await colourOf(heading));
+    } finally {
+      await context.close();
+    }
+  });
+}

@@ -31,6 +31,8 @@ export default function TaskForm(props: {
   const descriptionId = useId();
   const descriptionErrorId = useId();
   const priorityId = useId();
+  const pointsId = useId();
+  const pointsErrorId = useId();
   const dateId = useId();
   const dateErrorId = useId();
   const titleRef = useRef<HTMLInputElement>(null);
@@ -94,6 +96,24 @@ export default function TaskForm(props: {
           </option>
         ))}
       </select>
+      <label htmlFor={pointsId} className={styles.label} style={labelStyle}>
+        Points
+      </label>
+      {errors.points ? (
+        <p role="alert" id={pointsErrorId} className={styles.fieldAlert}>
+          {errors.points}
+        </p>
+      ) : null}
+      <input
+        id={pointsId}
+        type="text"
+        inputMode="numeric"
+        className={styles.input}
+        style={inputStyle}
+        value={values.points}
+        onChange={(event) => setValues({ ...values, points: event.target.value })}
+        {...fieldProps(pointsErrorId, errors.points)}
+      />
       <DatePicker
         id={dateId}
         label="Due date"

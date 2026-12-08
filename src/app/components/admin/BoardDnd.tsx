@@ -19,7 +19,7 @@ import {
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { MOVE_INSTRUCTIONS, moveAnnouncement, placeOf, type TaskMove } from "@/lib/admin/taskMove";
-import { PRIORITY_LABELS, type Task } from "@/lib/admin/tasks";
+import { pointsText, PRIORITY_LABELS, type Task } from "@/lib/admin/tasks";
 import { formatDay } from "@/lib/admin/calendar";
 import type { TaskColumn } from "@/lib/admin/taskColumns";
 import type { TaskTag } from "@/lib/admin/taskTags";
@@ -321,6 +321,7 @@ export function SortableCard(props: {
       </button>
       <p className={styles.cardMeta}>{PRIORITY_LABELS[task.priority]}</p>
       {task.dueDate !== null ? <p className={styles.cardMeta}>Due {formatDay(task.dueDate)}</p> : null}
+      {task.points !== null ? <p className={styles.cardMeta}>{pointsText(task.points)}</p> : null}
       {props.checklist.total > 0 ? <p className={styles.cardMeta}>{checklistCountText(props.checklist)}</p> : null}
       {props.timeSpent > 0 ? <p className={styles.cardMeta}>{cardTimeText(props.timeSpent)}</p> : null}
       <TagChips tags={props.tags} />

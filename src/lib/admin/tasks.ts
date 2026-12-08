@@ -40,6 +40,7 @@ export type TaskFormValues = {
   description: string;
   priority: TaskPriority;
   dueDate: string;
+  points: string;
 };
 
 export const TASK_TITLE_LIMIT = 200;
@@ -168,7 +169,14 @@ export function problemField(problem: TaskProblem): TaskField {
 }
 
 export function toTaskValues(form: TaskFormValues): TaskValues {
-  return { ...form, dueDate: form.dueDate === "" ? null : form.dueDate };
+  const read = pointsFromText(form.points);
+  return {
+    title: form.title,
+    description: form.description,
+    priority: form.priority,
+    dueDate: form.dueDate === "" ? null : form.dueDate,
+    points: read.ok ? read.points : null,
+  };
 }
 
 export function fromTask(task: Task): TaskFormValues {
@@ -177,5 +185,6 @@ export function fromTask(task: Task): TaskFormValues {
     description: task.description,
     priority: task.priority,
     dueDate: task.dueDate ?? "",
+    points: task.points === null ? "" : String(task.points),
   };
 }

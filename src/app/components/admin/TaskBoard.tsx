@@ -44,8 +44,11 @@ import { createHttpTaskTimeStore, TaskTimeRejected } from "@/lib/admin/taskTimeC
 import { formatDay } from "@/lib/admin/calendar";
 import {
   checkTaskValues,
+  columnPoints,
   DEFAULT_PRIORITY,
   fromTask,
+  pointsFromText,
+  pointsText,
   PRIORITY_LABELS,
   problemField,
   TASK_MESSAGES,
@@ -74,7 +77,7 @@ const notesStore = createHttpTaskNotesStore();
 const timeStore = createHttpTaskTimeStore();
 const moveStore = createHttpTaskMoveStore();
 
-const NEW_TASK: TaskFormValues = { title: "", description: "", priority: DEFAULT_PRIORITY, dueDate: "" };
+const NEW_TASK: TaskFormValues = { title: "", description: "", priority: DEFAULT_PRIORITY, dueDate: "", points: "" };
 
 type NoticeState = { kind: "success" | "alert"; text: string } | null;
 type Open =
@@ -280,12 +283,16 @@ export default function TaskBoard(): React.JSX.Element {
     if (lockRef.current) return;
     setFormMessage(undefined);
     setTaskErrors({});
+    const pointsRead = pointsFromText(values.points);
     const checked = checkTaskValues(toTaskValues(values));
-    if (!checked.ok) {
+    if (!checked.ok || !pointsRead.ok) {
       const next: TaskFormErrors = {};
-      for (const problem of Object.values(checked.problems)) {
-        next[problemField(problem)] = taskProblemMessage(problem);
+      if (!checked.ok) {
+        for (const problem of Object.values(checked.problems)) {
+          next[problemField(problem)] = taskProblemMessage(problem);
+        }
       }
+      if (!pointsRead.ok) next.points = taskProblemMessage("points-invalid");
       setTaskErrors(next);
       return;
     }
@@ -760,6 +767,9 @@ export default function TaskBoard(): React.JSX.Element {
                   taskIds={columnTasks(tasks, column.id).map((task) => task.id)}
                 >
                   <h3 className={styles.columnName}>{column.name}</h3>
+                  <div role="group" aria-label={`Points in ${column.name}`}>
+                    <p className={styles.columnPoints}>{pointsText(columnPoints(tasks, column.id))}</p>
+                  </div>
                   <div className={styles.actions}>
                     <button
                       type="button"

@@ -92,6 +92,7 @@ export default function TaskDetails(props: {
       <h4 className={styles.detailTitle}>{task.title}</h4>
       <p className={styles.detailText}>Priority: {PRIORITY_LABELS[task.priority]}</p>
       <p className={styles.detailText}>{task.dueDate !== null ? `Due: ${formatDay(task.dueDate)}` : "No due date"}</p>
+      <p className={styles.detailText}>{task.points !== null ? `Points: ${task.points}` : "Points: not set"}</p>
       {props.tags.length === 0 ? (
         <p className={styles.detailText}>{TAG_MESSAGES.noTags}</p>
       ) : (

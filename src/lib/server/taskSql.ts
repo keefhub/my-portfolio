@@ -1,7 +1,7 @@
 import "server-only";
 
 // The task board's tables and statements. The app creates the tables on first use; the same statements are in
-// supabase/migrations/20261208000000_task_columns.sql; the tasks table is in supabase/migrations/20261208010000_tasks.sql. Row level security has no policy on purpose.
+// supabase/migrations/20261208000000_task_columns.sql; the tasks table is in supabase/migrations/20261208010000_tasks.sql. Row level security has no policy on purpose. The sprints are the task_sprints table and the task_sprint_links table (one row per task in a sprint).
 
 export const TASK_SCHEMA_STATEMENTS: readonly string[] = [
   "create table if not exists task_columns (seq bigint generated always as identity, id text primary key, name text not null, name_key text not null, created_at timestamptz not null default now())",
@@ -19,6 +19,12 @@ export const TASK_SCHEMA_STATEMENTS: readonly string[] = [
   "alter table task_board add column if not exists done_decided boolean not null default false",
   "create table if not exists task_repeats (task_id text primary key references tasks (id) on delete cascade, period text not null check (period in ('none','daily','weekly','monthly')), copied boolean not null default false)",
   "alter table task_repeats enable row level security",
+  "create table if not exists task_sprints (seq bigint generated always as identity, id text primary key, name text not null, name_key text not null, start_date date not null, end_date date not null, created_at timestamptz not null default now(), check (end_date >= start_date))",
+  "create unique index if not exists task_sprints_name_key on task_sprints (name_key)",
+  "create table if not exists task_sprint_links (task_id text primary key references tasks (id) on delete cascade, sprint_id text not null references task_sprints (id) on delete cascade)",
+  "create index if not exists task_sprint_links_sprint_id on task_sprint_links (sprint_id)",
+  "alter table task_sprints enable row level security",
+  "alter table task_sprint_links enable row level security",
 ];
 
 export const TASK_LIST_SQL = "select id, name from task_columns order by seq";
@@ -114,3 +120,18 @@ export const TASKS_COPY_ITEMS_SQL = "insert into task_checklist_items (id, task_
 
 // Parameters: $1 new id, $2 period.
 export const TASKS_COPY_REPEAT_SQL = "insert into task_repeats (task_id, period) values ($1, $2)";
+
+// no parameters: newest start first, ties in creation order
+export const TASKS_SPRINT_LIST_SQL = "select id, name, to_char(start_date, 'YYYY-MM-DD') as \"startDate\", to_char(end_date, 'YYYY-MM-DD') as \"endDate\" from task_sprints order by start_date desc, seq";
+// no parameters
+export const TASKS_SPRINT_LINKS_SQL = "select task_id as \"taskId\", sprint_id as \"sprintId\" from task_sprint_links order by task_id";
+// $1 id, $2 name, $3 name key, $4 start day as text, $5 end day as text
+export const TASKS_SPRINT_INSERT_SQL = "insert into task_sprints (id, name, name_key, start_date, end_date) values ($1, $2, $3, $4::text::date, $5::text::date) returning id, name, to_char(start_date, 'YYYY-MM-DD') as \"startDate\", to_char(end_date, 'YYYY-MM-DD') as \"endDate\"";
+// $1 id
+export const TASKS_SPRINT_DELETE_SQL = "delete from task_sprints where id = $1 returning id";
+// $1 id: takes a share lock so the sprint cannot be deleted while the task save that names it is open
+export const TASKS_SPRINT_EXISTS_SQL = "select id from task_sprints where id = $1 for share";
+// $1 task id, $2 sprint id
+export const TASKS_SPRINT_SET_SQL = "insert into task_sprint_links (task_id, sprint_id) values ($1, $2) on conflict (task_id) do update set sprint_id = excluded.sprint_id";
+// $1 task id
+export const TASKS_SPRINT_CLEAR_SQL = "delete from task_sprint_links where task_id = $1";

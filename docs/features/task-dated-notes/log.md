@@ -92,3 +92,17 @@ Tier: low
 Review: none (low tier)
 Findings: None
 =====================================================================
+=====================================================================
+Completion — task-dated-notes
+Completed: 2026-12-08
+
+Summary: The opened task shows its dated notes, newest first: the owner adds a note (1 to 5000 characters, line breaks kept, at most 200 a task), dated with the Singapore day; edits it (it keeps its date and place and is marked Edited when the text changed); and deletes it after a confirmation ("Delete the note "<preview>" permanently? This cannot be undone."). Notes are stored in the private task_notes table (migration and first use, own first-use step, cascading with their task) behind the owner-only route /api/admin/tasks/notes/ (GET, POST, PUT?id=, DELETE?id=). src/lib/admin/singaporeDay.ts is the one shared Singapore-day helper later slices reuse. Nothing is published or sent anywhere.
+Verification: npm run build ok; npx playwright test e2e/task-dated-notes.spec.ts 20 passed, 0 failed (.run-logs/task-dated-notes/completion.txt). Task 4's run and Task 5's run also passed the earlier task specs alone: task-board-columns 22, add-tasks-to-board 21, delete-a-task 15, tag-tasks 21, move-tasks-between-columns 20, task-checklists 20.
+Deviations: None.
+Auto-revisions: 0
+Feature review: PASS (review 1)
+Findings: conformance | note | logged | a delete answered 404 (note already gone) is treated as success and the note leaves the list quietly; BR-08d names the failed-save message for a note that no longer exists (friendlier for a delete, harmless)
+Findings: edge-case | note | logged | a lone UTF-16 surrogate passes the text check; PostgreSQL would likely refuse it as a 503 rather than text-bad-character
+Findings: edge-case | note | logged | OQ-1: the PostgreSQL add (row lock, count, date insert) and the cascade are not run by the stand-in suite; the owner checks dated notes in SIT after the merge
+Manual checks pending: None.
+=====================================================================

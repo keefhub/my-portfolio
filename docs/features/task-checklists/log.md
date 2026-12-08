@@ -92,3 +92,17 @@ Tier: low
 Review: none (low tier)
 Findings: None
 =====================================================================
+=====================================================================
+Completion — task-checklists
+Completed: 2026-12-08
+
+Summary: The opened task shows a checklist: the owner adds items (1 to 200 characters, at most 100 a task), ticks and unticks them, changes their text and removes them after a confirmation ("Remove the item "<text>" permanently? This cannot be undone."); the checklist shows "N of M done" and so does the task's card. Items are stored in the private task_checklist_items table (migration and first use, own first-use step, cascading with their task) behind the owner-only route /api/admin/tasks/checklist/ (GET, POST, PUT?id=, PATCH?id=, DELETE?id=). Nothing is published or sent anywhere.
+Verification: npm run build ok; npx playwright test e2e/task-checklists.spec.ts 20 passed, 0 failed (.run-logs/task-checklists/completion.txt). Task 4's gate also ran the five earlier task specs alone: 22, 21, 15, 21, 20 passed.
+Deviations: None.
+Auto-revisions: 0
+Feature review: PASS (review 1)
+Findings: edge-case | note | logged | remove treats a 404 (item already gone) as success
+Findings: edge-case | note | logged | while a remove confirmation is open, other items can still be ticked; a failed tick then shows its alert inside the confirmation
+Findings: edge-case | note | logged | OQ-1: the PostgreSQL add (row lock, count, insert) and the migration are not run by the stand-in suite; the owner checks checklists in SIT after the merge
+Manual checks pending: None.
+=====================================================================

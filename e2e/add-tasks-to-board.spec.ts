@@ -238,7 +238,7 @@ test("E2E-08: the owner's task requests follow the wire table", async ({ request
     expect(put.status).toBe(200);
     expect(taskOf(put).id).toBe(firstTask.id);
     expect(taskOf(put).columnId).toBe(TODO);
-    expect(taskOf(put)).toEqual({ ...change, id: firstTask.id, columnId: TODO, points: null });
+    expect(taskOf(put)).toEqual({ ...change, id: firstTask.id, columnId: TODO, points: null, finishedOn: null });
   }
   const afterChange = tasksOf(await call("GET", API));
   expect(afterChange[0].id).toBe(firstTask.id);
@@ -619,6 +619,7 @@ test("E2E-01: the owner adds a task with every field and it is kept", async ({ b
     priority: "high",
     dueDate: "2026-12-20",
     points: null,
+    finishedOn: null,
   });
   await context.close();
 });

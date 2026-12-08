@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { LIST_ID_PATTERN } from "@/lib/admin/list";
-import { checkTaskValues, isTaskPriority, readStoredPoints, type Task, type TaskProblem, type TaskValues } from "@/lib/admin/tasks";
+import { checkTaskValues, isTaskPriority, readStoredTask, type Task, type TaskProblem, type TaskValues } from "@/lib/admin/tasks";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
 import { clientFor, runTasks, standInWriteQueue } from "@/lib/server/database";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";
@@ -19,34 +19,13 @@ export type TaskService = {
 const TASKS_KEY = "tasks";
 const COLUMNS_KEY = "task_columns";
 
-type StoredTask = Omit<Task, "points">;
-
-function isTask(value: unknown): value is StoredTask {
-  return (
-    isObject(value) &&
-    typeof value.id === "string" &&
-    typeof value.columnId === "string" &&
-    typeof value.title === "string" &&
-    typeof value.description === "string" &&
-    isTaskPriority(value.priority) &&
-    (value.dueDate === null || typeof value.dueDate === "string")
-  );
-}
-
-function withPoints(element: StoredTask): Task {
-  return {
-    id: element.id,
-    columnId: element.columnId,
-    title: element.title,
-    description: element.description,
-    priority: element.priority,
-    dueDate: element.dueDate,
-    points: readStoredPoints((element as { points?: unknown }).points),
-  };
-}
-
 function standInTasks(stored: unknown[]): Task[] {
-  return stored.filter(isTask).map(withPoints);
+  const tasks: Task[] = [];
+  for (const element of stored) {
+    const task = readStoredTask(element);
+    if (task !== null) tasks.push(task);
+  }
+  return tasks;
 }
 
 function isId(value: unknown): value is string {
@@ -95,6 +74,7 @@ export function createTaskService(): TaskService {
           priority: row.priority,
           dueDate: row.dueDate,
           points: row.points,
+          finishedOn: row.finishedOn,
         }));
       });
     },
@@ -107,7 +87,7 @@ export function createTaskService(): TaskService {
       const { values } = checked;
       const columnId = read.columnId;
       return runTasks("write", async (setting, path) => {
-        const task: Task = { id: randomUUID(), columnId, ...values, points: values.points ?? null };
+        const task: Task = { id: randomUUID(), columnId, ...values, points: values.points ?? null, finishedOn: null };
         if (path !== null) {
           return serialise(async () => {
             const columns = await readStandInList(path, COLUMNS_KEY);
@@ -139,6 +119,7 @@ export function createTaskService(): TaskService {
               priority: row.priority,
               dueDate: row.dueDate,
               points: row.points,
+              finishedOn: row.finishedOn,
             },
           };
         } catch (error) {
@@ -165,6 +146,7 @@ export function createTaskService(): TaskService {
               columnId: current.columnId,
               ...values,
               points: values.points === undefined ? current.points : values.points,
+              finishedOn: current.finishedOn,
             };
             await writeStandInList(
               path,
@@ -194,6 +176,7 @@ export function createTaskService(): TaskService {
             priority: row.priority,
             dueDate: row.dueDate,
             points: row.points,
+            finishedOn: row.finishedOn,
           },
         };
       });

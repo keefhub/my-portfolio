@@ -14,6 +14,7 @@ export const TASK_SCHEMA_STATEMENTS: readonly string[] = [
   "alter table tasks enable row level security",
   "alter table tasks add column if not exists position bigint",
   "alter table tasks add column if not exists points integer check (points is null or (points >= 0 and points <= 999))",
+  "alter table tasks add column if not exists finished_on date",
 ];
 
 export const TASK_LIST_SQL = "select id, name from task_columns order by seq";
@@ -33,15 +34,15 @@ export const TASK_DELETE_SQL = "delete from task_columns where id = $1 returning
 
 // The tasks (supabase/migrations/20261208010000_tasks.sql). The due date is read as text and written through text, so the driver never makes a date object.
 export const TASKS_LIST_SQL =
-  "select id, column_id as \"columnId\", title, description, priority, to_char(due_date, 'YYYY-MM-DD') as \"dueDate\", points from tasks order by coalesce(position, seq), seq";
+  "select id, column_id as \"columnId\", title, description, priority, to_char(due_date, 'YYYY-MM-DD') as \"dueDate\", to_char(finished_on, 'YYYY-MM-DD') as \"finishedOn\", points from tasks order by coalesce(position, seq), seq";
 
 // Parameters: id, column id, title, description, priority, due date as text or null, points or null.
 export const TASKS_INSERT_SQL =
-  "insert into tasks (id, column_id, title, description, priority, due_date, points) values ($1, $2, $3, $4, $5, $6::text::date, $7::integer) returning id, column_id as \"columnId\", title, description, priority, to_char(due_date, 'YYYY-MM-DD') as \"dueDate\", points";
+  "insert into tasks (id, column_id, title, description, priority, due_date, points) values ($1, $2, $3, $4, $5, $6::text::date, $7::integer) returning id, column_id as \"columnId\", title, description, priority, to_char(due_date, 'YYYY-MM-DD') as \"dueDate\", to_char(finished_on, 'YYYY-MM-DD') as \"finishedOn\", points";
 
 // Parameters: id, title, description, priority, due date as text or null, true when the body carried points, points or null.
 export const TASKS_UPDATE_SQL =
-  "update tasks set title = $2, description = $3, priority = $4, due_date = $5::text::date, points = case when $6::boolean then $7::integer else points end, updated_at = now() where id = $1 returning id, column_id as \"columnId\", title, description, priority, to_char(due_date, 'YYYY-MM-DD') as \"dueDate\", points";
+  "update tasks set title = $2, description = $3, priority = $4, due_date = $5::text::date, points = case when $6::boolean then $7::integer else points end, updated_at = now() where id = $1 returning id, column_id as \"columnId\", title, description, priority, to_char(due_date, 'YYYY-MM-DD') as \"dueDate\", to_char(finished_on, 'YYYY-MM-DD') as \"finishedOn\", points";
 
 // Parameter: id.
 export const TASKS_DELETE_SQL = "delete from tasks where id = $1 returning id";

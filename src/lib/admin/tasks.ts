@@ -23,6 +23,7 @@ export type Task = {
   priority: TaskPriority;
   dueDate: string | null;
   points: number | null;
+  finishedOn: string | null;
 };
 
 // What the owner can change: the wire shape (a due date is a day text or null). Absent points means send nothing and leave the stored estimate.
@@ -53,6 +54,35 @@ export function isPointsValue(value: unknown): value is number {
 
 export function readStoredPoints(value: unknown): number | null {
   return isPointsValue(value) ? value : null;
+}
+
+export function readStoredFinishedOn(value: unknown): string | null {
+  return typeof value === "string" && isDayText(value) ? value : null;
+}
+
+export function readStoredTask(value: unknown): Task | null {
+  if (typeof value !== "object" || value === null) return null;
+  const v = value as Record<string, unknown>;
+  if (
+    typeof v.id !== "string" ||
+    typeof v.columnId !== "string" ||
+    typeof v.title !== "string" ||
+    typeof v.description !== "string" ||
+    !isTaskPriority(v.priority) ||
+    !(v.dueDate === null || typeof v.dueDate === "string")
+  ) {
+    return null;
+  }
+  return {
+    id: v.id,
+    columnId: v.columnId,
+    title: v.title,
+    description: v.description,
+    priority: v.priority,
+    dueDate: v.dueDate,
+    points: readStoredPoints(v.points),
+    finishedOn: readStoredFinishedOn(v.finishedOn),
+  };
 }
 
 export function pointsFromText(text: string): { ok: true; points: number | null } | { ok: false } {

@@ -281,7 +281,7 @@ void [
   MOVE, STUDY, postPoints, readDbFile, writeDbFile,
 ];
 
-const SEVEN_KEYS = ["columnId", "description", "dueDate", "id", "points", "priority", "title"];
+const EIGHT_KEYS = ["columnId", "description", "dueDate", "finishedOn", "id", "points", "priority", "title"];
 
 test("E2E-01: the server checks the estimate, an absent key leaves it and null clears it", async ({ request }) => {
   dbReset();
@@ -299,7 +299,7 @@ test("E2E-01: the server checks the estimate, an absent key leaves it and null c
   const ra = await send(request, owner, "POST", API, body("Write the Ask chapter", { points: 5 }));
   expect(ra.status).toBe(200);
   const A = taskOf(ra);
-  expect(Object.keys(A).sort()).toEqual(SEVEN_KEYS);
+  expect(Object.keys(A).sort()).toEqual(EIGHT_KEYS);
   expect(A.points).toBe(5);
   expect(A.id).toMatch(UUID);
 
@@ -500,13 +500,13 @@ test("E2E-03: a row from before the column reads as no estimate and a move keeps
   expect(l1).toHaveLength(4);
   const old1 = l1.find((t) => t.id === OLD)!;
   expect(old1.points).toBeNull();
-  expect(Object.keys(old1).sort()).toEqual(SEVEN_KEYS);
+  expect(Object.keys(old1).sort()).toEqual(EIGHT_KEYS);
 
   const mv = await send(request, owner, "POST", MOVE, { id: OLD, columnId: ids.PROG, index: null });
   expect(mv.status).toBe(200);
   const moved = tasksOf(mv);
   expect(moved).toHaveLength(4);
-  for (const t of moved) expect(Object.keys(t).sort()).toEqual(SEVEN_KEYS);
+  for (const t of moved) expect(Object.keys(t).sort()).toEqual(EIGHT_KEYS);
   expect(byTitle(moved)).toEqual({ "Write the Ask chapter": 5, "Water the pothos": 3, "Plan the trip": null, "Old row": null });
   expect(moved.find((t) => t.id === OLD)!.columnId).toBe(ids.PROG);
 

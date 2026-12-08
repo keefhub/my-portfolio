@@ -1,4 +1,5 @@
 import { isPointsValue, isTaskPriority, type Task, type TaskProblem, type TaskValues } from "@/lib/admin/tasks";
+import { isDayText } from "@/lib/admin/calendar";
 import { hasOnlyKeys, isObject, requestFailure } from "@/lib/admin/wire";
 
 export class TaskRejected extends Error {
@@ -42,10 +43,10 @@ async function readJson(response: Response): Promise<unknown> {
 }
 
 function readTask(value: unknown): Task {
-  if (!isObject(value) || !hasOnlyKeys(value, ["id", "columnId", "title", "description", "priority", "dueDate", "points"])) {
+  if (!isObject(value) || !hasOnlyKeys(value, ["id", "columnId", "title", "description", "priority", "dueDate", "points", "finishedOn"])) {
     throw requestFailure();
   }
-  const { id, columnId, title, description, priority, dueDate, points } = value;
+  const { id, columnId, title, description, priority, dueDate, points, finishedOn } = value;
   if (
     typeof id !== "string" ||
     typeof columnId !== "string" ||
@@ -53,11 +54,12 @@ function readTask(value: unknown): Task {
     typeof description !== "string" ||
     !isTaskPriority(priority) ||
     (dueDate !== null && typeof dueDate !== "string") ||
-    (points !== null && !isPointsValue(points))
+    (points !== null && !isPointsValue(points)) ||
+    (finishedOn !== null && !(typeof finishedOn === "string" && isDayText(finishedOn)))
   ) {
     throw requestFailure();
   }
-  return { id, columnId, title, description, priority, dueDate, points };
+  return { id, columnId, title, description, priority, dueDate, points, finishedOn };
 }
 
 const PROBLEMS: readonly string[] = [

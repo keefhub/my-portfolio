@@ -1,7 +1,7 @@
 import "server-only";
 import { LIST_ID_PATTERN } from "@/lib/admin/list";
 import { applyMove } from "@/lib/admin/taskMove";
-import { isTaskPriority, readStoredPoints, type Task } from "@/lib/admin/tasks";
+import { readStoredTask, type Task } from "@/lib/admin/tasks";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
 import { clientFor, runTasks, standInWriteQueue } from "@/lib/server/database";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";
@@ -12,18 +12,6 @@ import { TASKS_MOVE_COLUMN_SQL, TASKS_MOVE_READ_SQL, TASKS_MOVE_WRITE_SQL } from
 export type TaskMoveService = {
   move(body: unknown): Promise<{ tasks: Task[] } | { problem: "invalid" | "not-found" | "column-not-found" }>;
 };
-
-function isTask(value: unknown): value is Omit<Task, "points"> {
-  return (
-    isObject(value) &&
-    typeof value.id === "string" &&
-    typeof value.columnId === "string" &&
-    typeof value.title === "string" &&
-    typeof value.description === "string" &&
-    isTaskPriority(value.priority) &&
-    (value.dueDate === null || typeof value.dueDate === "string")
-  );
-}
 
 function isId(value: unknown): value is string {
   return typeof value === "string" && LIST_ID_PATTERN.test(value);
@@ -43,15 +31,11 @@ export function createTaskMoveService(): TaskMoveService {
       return runTasks("write", async (setting, path) => {
         if (path !== null) {
           return serialise(async () => {
-            const tasks: Task[] = (await readStandInList(path, "tasks")).filter(isTask).map((element) => ({
-              id: element.id,
-              columnId: element.columnId,
-              title: element.title,
-              description: element.description,
-              priority: element.priority,
-              dueDate: element.dueDate,
-              points: readStoredPoints((element as { points?: unknown }).points),
-            }));
+            const tasks: Task[] = [];
+            for (const element of await readStandInList(path, "tasks")) {
+              const task = readStoredTask(element);
+              if (task !== null) tasks.push(task);
+            }
             const columns = await readStandInList(path, "task_columns");
             if (!tasks.some((task) => task.id === id)) return { problem: "not-found" as const };
             if (!columns.some((column) => isObject(column) && column.id === columnId)) {
@@ -73,6 +57,7 @@ export function createTaskMoveService(): TaskMoveService {
             priority: row.priority,
             dueDate: row.dueDate,
             points: row.points,
+            finishedOn: row.finishedOn,
           }));
           if (!tasks.some((task) => task.id === id)) return { problem: "not-found" as const };
           const found = await tx.unsafe<{ id: string }[]>(TASKS_MOVE_COLUMN_SQL, [columnId]);

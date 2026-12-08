@@ -77,6 +77,7 @@ Tasks: `TaskBoard` -> `src/lib/admin/tasksClient.ts` (browser store; rules share
 Task tags: `TaskBoard` -> `src/lib/admin/taskTagsClient.ts` (browser store; rules from `src/lib/admin/taskTags.ts`) -> `/api/admin/tasks/tags/` (`src/app/api/admin/tasks/tags/route.ts`, owner check first) -> `src/lib/server/taskTagStore.ts` (SQL in `src/lib/server/taskTagSql.ts`) -> the `task_tags` and `task_tag_links` tables.
 Task checklists: `TaskBoard` -> `src/lib/admin/taskChecklistClient.ts` (browser store; rules from `src/lib/admin/taskChecklist.ts`) -> `/api/admin/tasks/checklist/` (`src/app/api/admin/tasks/checklist/route.ts`, owner check first) -> `src/lib/server/taskChecklistStore.ts` (SQL in `src/lib/server/taskChecklistSql.ts`) -> the `task_checklist_items` table.
 Task notes: `TaskBoard` -> `src/lib/admin/taskNotesClient.ts` (browser store; rules from `src/lib/admin/taskNotes.ts`, which re-exports the shared Singapore-day helper `src/lib/admin/singaporeDay.ts`) -> `/api/admin/tasks/notes/` (`src/app/api/admin/tasks/notes/route.ts`, owner check first) -> `src/lib/server/taskNoteStore.ts` (SQL in `src/lib/server/taskNoteSql.ts`) -> the `task_notes` table.
+Task time: `TaskBoard` -> `src/lib/admin/taskTimeClient.ts` (browser store; rules from `src/lib/admin/taskTime.ts`, which uses the shared Singapore-day helper `src/lib/admin/singaporeDay.ts`) -> `/api/admin/tasks/time/` (`src/app/api/admin/tasks/time/route.ts`, owner check first) -> `src/lib/server/taskTimeStore.ts` (SQL in `src/lib/server/taskTimeSql.ts`) -> the `task_time_entries` and `task_timers` tables.
 
 ### Key Architectural Decisions
 
@@ -293,6 +294,7 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         ├── TaskDetails (src/app/components/admin/TaskDetails.tsx): the read view of an opened task
         ├── TaskChecklist (src/app/components/admin/TaskChecklist.tsx): the checklist of an opened task, shown by TaskDetails
         ├── TaskNotes (src/app/components/admin/TaskNotes.tsx): the dated notes of an opened task, shown by TaskDetails
+        ├── TaskTime (src/app/components/admin/TaskTime.tsx): the timer, the hand form and the entry list of an opened task, shown by TaskDetails
         ├── BoardDnd (src/app/components/admin/BoardDnd.tsx): the drag-and-drop context with SortableCard and ColumnItem; the only file that imports @dnd-kit
         ├── TagParts (src/app/components/admin/TagParts.tsx): the chip, the chip group and the tag form
         ├── TagManager (src/app/components/admin/TagManager.tsx): the Manage tags area

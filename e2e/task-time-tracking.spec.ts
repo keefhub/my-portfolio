@@ -1532,3 +1532,115 @@ test("E2E-18: a move keeps the timer, closing a task drops a draft and time on a
     await context.close();
   }
 });
+
+const REPO = process.cwd();
+function gitFiles(args: string[]): string[] {
+  const res = spawnSync("git", ["grep", "-lF", ...args], { cwd: REPO, encoding: "utf8" });
+  return res.stdout.split("\n").filter((line) => line !== "").sort();
+}
+const readSource = (file: string): string => fs.readFileSync(path.join(REPO, file), "utf8");
+
+test("E2E-19: time is on no public page and its code stays in the admin layers", async ({ request }) => {
+  test.setTimeout(120000);
+  dbReset();
+  const owner = await ownerCookie();
+  const before = await send(request, owner, "GET", "/api/admin/publish/status/");
+  const { TODO } = await columnIds(request, owner);
+  const S = await postTask(request, owner, TODO, "Secret Task Sigma", "", "medium", null);
+  await postEntry(request, owner, S.id, 45, "2026-12-08");
+  await startTimer(request, owner, S.id);
+  const after = await send(request, owner, "GET", "/api/admin/publish/status/");
+  expect(after.text).toBe(before.text);
+
+  const forbidden = ["Secret Task Sigma", "/api/admin/tasks/time/", "Time spent", "Timer running", "Start timer", "Time tracking"];
+  const pages: Record<string, Reply> = {};
+  for (const url of ["/", "/blog/", "/rss.xml", "/sitemap.xml", "/robots.txt"]) pages[url] = await send(request, null, "GET", url);
+  const scripts = new Set<string>();
+  for (const url of ["/", "/blog/"]) {
+    for (const m of pages[url].text.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)) scripts.add(m[1]);
+  }
+  const bodies: Array<[string, string]> = Object.entries(pages).map(([u, r]) => [u, r.text]);
+  for (const src of scripts) {
+    const r = await send(request, null, "GET", src);
+    bodies.push([src, r.text]);
+  }
+  for (const [name, text] of bodies) for (const word of forbidden) expect(text.includes(word), `${name} holds ${word}`).toBe(false);
+
+  expect(gitFiles(["@/lib/server/taskTimeStore", "--", "src"])).toEqual(["src/app/api/admin/tasks/time/route.ts"]);
+  expect(gitFiles(["@/lib/admin/taskTimeClient", "--", "src"])).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(gitFiles(["./TaskTime", "--", "src"])).toEqual(["src/app/components/admin/TaskDetails.tsx"]);
+  const sgImporters = gitFiles(['/singaporeDay"', "--", "src"]);
+  expect(sgImporters).toContain("src/lib/admin/taskTime.ts");
+  expect(sgImporters).toContain("src/lib/admin/taskNotes.ts");
+  for (const f of sgImporters) {
+    expect(
+      ["src/lib/admin/", "src/lib/server/", "src/app/components/admin/", "src/app/api/admin/"].some((p) => f.startsWith(p)),
+      f,
+    ).toBe(true);
+  }
+  expect(
+    gitFiles([
+      "-e", "taskTime", "-e", "TaskTime", "-e", "task_time_entries", "-e", "task_timers", "-e", "tasks/time", "--",
+      "src/app/page.tsx", "src/app/blog", "src/app/rss.xml", "src/app/sitemap.ts", "src/app/robots.ts",
+      "src/lib/server/keptRead.ts", "src/app/api/admin/publish", "src/lib/server/embedding.ts",
+      "src/lib/server/answer.ts", "src/lib/server/noteDatabase.ts", "src/lib/server/noteParts.ts",
+    ]),
+  ).toEqual([]);
+  expect(gitFiles(["8 * 3600", "--", "src"])).toEqual(["src/lib/admin/singaporeDay.ts"]);
+
+  // runTaskTime statement only
+  const dbText = readSource("src/lib/server/database.ts").split("\n");
+  const start = dbText.findIndex((l) => l.startsWith("export const runTaskTime"));
+  expect(start).toBeGreaterThanOrEqual(0);
+  let end = dbText.length;
+  for (let i = start + 1; i < dbText.length; i++) {
+    if (dbText[i].startsWith("export")) {
+      end = i;
+      break;
+    }
+  }
+  const runner = dbText.slice(start, end).join("\n");
+  expect(runner).toContain("taskTimeUnreachable");
+  expect(runner).toContain("TASK_TIME_SCHEMA_STATEMENTS");
+  expect(runner).not.toContain("console.");
+  expect(runner).not.toContain("process.env");
+
+  const read = [
+    "src/lib/admin/taskTime.ts", "src/lib/server/taskTimeSql.ts", "src/lib/server/taskTimeStore.ts",
+    "src/lib/admin/taskTimeClient.ts", "src/app/api/admin/tasks/time/route.ts", "src/app/components/admin/TaskTime.tsx",
+    "src/app/components/admin/TaskDetails.tsx", "src/app/components/admin/TaskBoard.tsx",
+    "src/app/components/admin/BoardDnd.tsx", "src/app/components/admin/taskBoard.module.css", "src/lib/server/taskStore.ts",
+  ];
+  const fresh = read.slice(0, 6);
+  for (const f of read) {
+    const text = readSource(f);
+    for (const bad of ["console.", "process.env", "dark:", "rgb(", "hsl(", "oklch(", "lab(", "lch("]) {
+      expect(text.includes(bad), `${f} holds ${bad}`).toBe(false);
+    }
+    expect(/#[0-9a-fA-F]{3,8}\b/.test(text), `${f} holds a hex colour`).toBe(false);
+  }
+  for (const f of [...fresh, "src/app/components/admin/BoardDnd.tsx"]) {
+    const text = readSource(f);
+    for (const word of ["TaskBoard", "TaskForm", "TaskDetails"]) expect(text.includes(word), `${f} holds ${word}`).toBe(false);
+  }
+  for (const f of ["src/lib/admin/taskTime.ts", "src/app/components/admin/TaskTime.tsx"]) {
+    const text = readSource(f);
+    expect(/from\s+["'][^"']*(taskNote|taskChecklist|taskTag|TagParts|TaskNotes|TaskChecklist|TaskTagsEditor)[^"']*["']/.test(text), f).toBe(false);
+  }
+});
+
+test("E2E-20: CLAUDE.md and Reference.md name the time part", () => {
+  const claude = readSource("CLAUDE.md");
+  const lines = claude.split("\n");
+  expect(
+    lines.some((l) => l.includes("`/api/admin/tasks/time/`") && l.includes("src/app/api/admin/tasks/time/route.ts") && l.includes("DELETE?taskId=")),
+  ).toBe(true);
+  const both = lines.filter((l) => l.includes("`/api/admin/tasks/`") && l.includes("src/app/api/admin/tasks/route.ts"));
+  expect(both).toHaveLength(1);
+  expect(both[0]).toContain("DELETE?id=");
+  for (const s of ["task_time_entries", "task_timers", "the `tasks` table"]) expect(claude).toContain(s);
+  const reference = readSource("Reference.md");
+  for (const s of ["TaskTime", "taskTimeStore", "taskTimeClient", "TaskNotes", "TaskChecklist", "TaskForm", "TaskDetails", "taskStore", "TagManager", "BoardDnd"]) {
+    expect(reference, s).toContain(s);
+  }
+});

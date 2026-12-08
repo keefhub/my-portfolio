@@ -74,3 +74,21 @@ Review: none (low tier)
 Findings: test-adaptation | note | logged | E2E-13 (2): while the edit form is open the edited row shows the form, not its text, so the test reads the other note's text and the row count, then both texts after Cancel (consistent with the Step's structure)
 Findings: None else. Earlier task specs all green: task-board-columns 22, add-tasks-to-board 21, delete-a-task 15, tag-tasks 21, move-tasks-between-columns 20, task-checklists 20.
 =====================================================================
+=====================================================================
+Task 5 — Prove the public site is clean and name the notes in the docs
+Completed: 2026-12-08      Commit: 11f67f7
+
+Summary: CLAUDE.md gains the Routes row for /api/admin/tasks/notes/ (after the checklist row) and a Content storage sentence on the task_notes table; Reference.md gains a "Task notes:" line (TaskBoard -> taskNotesClient -> the notes route -> taskNoteStore -> task_notes, rules in taskNotes.ts re-exporting singaporeDay.ts) and the TaskNotes entry in the component tree after TaskChecklist.
+Decisions: None.
+Deviations: None.
+Files changed: CLAUDE.md (modified), Reference.md (modified), e2e/task-dated-notes.spec.ts (modified)
+E2E tests written: E2E-19, E2E-20      Passed before the change: E2E-19 (a public-isolation proof of Steps 1-4; it fails on a stray importer, a public match, task or note text in a public page or script, or an import added to singaporeDay.ts)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None
+Mechanical gate: PASS (no warnings)
+Tier: low
+Review: none (low tier)
+Findings: None
+=====================================================================

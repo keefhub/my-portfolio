@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
@@ -1349,5 +1350,152 @@ test("E2E-18: a save naming a sprint deleted in another tab fails safely and kee
     expect((await getSprints(request, owner)).links).toEqual([]);
   } finally {
     await context.close();
+  }
+});
+
+function gitFiles(args: string[]): string[] {
+  const res = spawnSync("git", ["grep", "-lF", ...args], { cwd: REPO, encoding: "utf8" });
+  return res.stdout.split("\n").filter((line) => line !== "").sort();
+}
+function gitLines(args: string[]): string[] {
+  const res = spawnSync("git", ["grep", "-nF", ...args], { cwd: REPO, encoding: "utf8" });
+  return res.stdout.split("\n").filter((line) => line !== "");
+}
+const collapse = (text: string): string => text.replace(/\s+/g, " ").toLowerCase();
+
+test("E2E-19: the migration holds the six sprint statements, matching the first-use statements", () => {
+  const dir = path.join(REPO, "supabase/migrations");
+  const files = fs.readdirSync(dir).filter((f) => /^\d{14}_task_sprints\.sql$/.test(f));
+  expect(files).toHaveLength(1);
+  expect(files[0] > "20261208090000_task_repeats.sql").toBe(true);
+  const raw = fs.readFileSync(path.join(dir, files[0]), "utf8");
+  const body = raw.split("\n").filter((line) => !line.startsWith("--")).join("\n");
+  const statements = collapse(body).split(";").map((x) => x.trim()).filter((x) => x !== "");
+  expect(statements).toHaveLength(6);
+  expect(statements[0]).toBe(
+    "create table if not exists task_sprints (seq bigint generated always as identity, id text primary key, name text not null, name_key text not null, start_date date not null, end_date date not null, created_at timestamptz not null default now(), check (end_date >= start_date))",
+  );
+  expect(statements[5]).toBe("alter table task_sprint_links enable row level security");
+  const sql = collapse(readSource("src/lib/server/taskSql.ts")).replace(/\\"/g, '"');
+  let at = sql.indexOf("alter table task_repeats enable row level security");
+  expect(at).not.toBe(-1);
+  for (const statement of statements) {
+    const found = sql.indexOf(statement, at);
+    expect(found, statement).toBeGreaterThan(at);
+    at = found;
+  }
+  for (const word of ["drop ", "truncate", "insert ", "update ", "delete from", "time zone"]) {
+    expect(statements.join(" ; ")).not.toContain(word);
+  }
+});
+
+test("E2E-20: no sprint data reaches a public page, a feed, Publish or an outside service", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const statusA = await send(request, owner, "GET", "/api/admin/publish/status/");
+  const ids = await columnIds(request, owner);
+  const sprint = sprintOf(await postSprint(request, owner, "Secret Sprint Omega", "2026-12-14", "2026-12-27"));
+  await postTaskIn(request, owner, ids.TODO, "Secret Task Sigma", { sprintId: sprint.id });
+  const statusB = await send(request, owner, "GET", "/api/admin/publish/status/");
+  expect(statusB.text).toBe(statusA.text);
+
+  const forbidden = ["Secret Sprint Omega", "Secret Task Sigma", "Sprint: ", "Add sprint", "Show sprint"];
+  const pages: Record<string, Reply> = {};
+  for (const url of ["/", "/blog/", "/rss.xml", "/sitemap.xml", "/robots.txt"]) pages[url] = await send(request, null, "GET", url);
+  const scripts = new Set<string>();
+  for (const url of ["/", "/blog/"]) {
+    for (const m of pages[url].text.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)) scripts.add(m[1]);
+  }
+  const texts = [...Object.values(pages).map((r) => r.text)];
+  for (const src of scripts) texts.push((await send(request, null, "GET", src)).text);
+  for (const text of texts) for (const word of forbidden) expect(text).not.toContain(word);
+
+  const importers = (pattern: string): string[] => gitFiles([pattern, "--", "src"]);
+  expect(importers('@/lib/server/taskSprintStore"')).toEqual(["src/app/api/admin/tasks/sprints/route.ts", "src/lib/server/taskStore.ts"]);
+  expect(importers('@/lib/admin/taskSprintsClient"')).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(importers('./SprintPanel"')).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  for (const file of importers('@/lib/admin/taskSprints"')) {
+    expect(file.startsWith("src/lib/admin/") || file.startsWith("src/lib/server/") || file.startsWith("src/app/components/admin/"), file).toBe(true);
+  }
+  expect(importers('@/lib/server/taskStore"')).toEqual(["src/app/api/admin/tasks/route.ts"]);
+  expect(importers('@/lib/server/taskMoveStore"')).toEqual(["src/app/api/admin/tasks/move/route.ts"]);
+
+  const publicPaths = [
+    "src/app/page.tsx", "src/app/blog", "src/app/rss.xml", "src/app/sitemap.ts", "src/app/robots.ts",
+    "src/lib/server/keptRead.ts", "src/app/api/admin/publish", "src/lib/server/embedding.ts",
+    "src/lib/server/answer.ts", "src/lib/server/noteDatabase.ts", "src/lib/server/noteParts.ts",
+  ];
+  for (const text of ["task_sprints", "task_sprint_links", "taskSprint", "TaskSprint", "tasks/sprints", "TASKS_SPRINT_", "SprintPanel"]) {
+    expect(gitFiles([text, "--", ...publicPaths]), text).toEqual([]);
+  }
+
+  const comp = "src/app/components/admin/";
+  const read = [
+    "src/lib/admin/taskSprints.ts", "src/lib/admin/taskSprintsClient.ts", "src/lib/server/taskSprintStore.ts",
+    "src/app/api/admin/tasks/sprints/route.ts", "src/lib/server/taskSql.ts", "src/lib/server/taskStore.ts",
+    "src/lib/admin/tasks.ts", "src/lib/admin/tasksClient.ts", "src/app/api/admin/tasks/route.ts",
+    comp + "SprintPanel.tsx", comp + "TaskBoard.tsx", comp + "TaskForm.tsx", comp + "BoardDnd.tsx",
+  ];
+  const banned = ["console.", "process.env", "dark:", "rgb(", "hsl(", "oklch(", "lab(", "lch(", "Asia/Singapore", "at time zone", "toLocaleDateString", "Intl.DateTimeFormat"];
+  for (const file of read) {
+    const text = readSource(file);
+    for (const word of banned) expect(text, file + " " + word).not.toContain(word);
+    expect(/#[0-9a-fA-F]{3,8}\b/.test(text), file + " hex").toBe(false);
+  }
+  for (const file of ["src/lib/admin/taskSprints.ts", "src/lib/admin/taskSprintsClient.ts"]) {
+    const text = readSource(file);
+    for (const word of ["new Date(", "Date.UTC", "Date.now"]) expect(text, file + " " + word).not.toContain(word);
+  }
+  const storeText = readSource("src/lib/server/taskSprintStore.ts");
+  expect(storeText).not.toContain("singaporeDay");
+  expect(storeText).not.toContain("taskFinish");
+
+  const eight = gitLines(["8 * 3600", "--", "src"]);
+  expect(eight).toHaveLength(1);
+  expect(eight[0].startsWith("src/lib/admin/singaporeDay.ts:")).toBe(true);
+  expect(gitFiles(['from "postgres"', "--", "src"])).toEqual(["src/lib/server/database.ts"]);
+
+  const database = readSource("src/lib/server/database.ts");
+  const start = database.indexOf("export const runTasks");
+  expect(start).not.toBe(-1);
+  const next = database.indexOf("\nexport ", start);
+  const runTasksText = database.slice(start, next === -1 ? undefined : next);
+  expect(runTasksText).not.toContain("task_sprint");
+  expect(runTasksText.toLowerCase()).not.toContain("sprint");
+
+  const route = readSource("src/app/api/admin/tasks/sprints/route.ts");
+  expect(route.indexOf("refusal(")).not.toBe(-1);
+  expect(route.indexOf("refusal(")).toBeLessThan(route.indexOf("service."));
+  const names = [...route.matchAll(/^export (?:async function|function|const) (\w+)/gm)].map((m) => m[1]).sort();
+  expect(names).toEqual(["DELETE", "GET", "POST", "dynamic"]);
+});
+
+test("E2E-21: CLAUDE.md and Reference.md describe the sprints route, storage and components", () => {
+  const claude = readSource("CLAUDE.md");
+  const lines = claude.split("\n");
+  const holding = (a: string, b: string): string[] => lines.filter((l) => l.includes(a) && l.includes(b));
+  const sprintRow = holding("`/api/admin/tasks/sprints/`", "src/app/api/admin/tasks/sprints/route.ts");
+  expect(sprintRow).toHaveLength(1);
+  for (const word of ["GET", "POST", "DELETE?id="]) expect(sprintRow[0]).toContain(word);
+  expect(holding("`/api/admin/tasks/`", "src/app/api/admin/tasks/route.ts")).toHaveLength(1);
+  expect(holding("`/api/admin/tasks/done-column/`", "src/app/api/admin/tasks/done-column/route.ts")).toHaveLength(1);
+  expect(holding("`/api/admin/tasks/repeats/`", "src/app/api/admin/tasks/repeats/route.ts")).toHaveLength(1);
+  expect(claude).toContain("the `task_sprints` table");
+  expect(claude).toContain("task_sprint_links");
+  expect(claude).toContain("sprintId");
+
+  const reference = readSource("Reference.md");
+  const refLines = reference.split("\n");
+  const line = refLines.find((l) => l.startsWith("Task sprints: "));
+  expect(line).toBeDefined();
+  for (const word of ["taskSprints", "taskSprintStore", "taskSprintsClient", "SprintPanel", "task_sprints", "task_sprint_links", "sprintId", "translateMove"]) {
+    expect(line, word).toContain(word);
+  }
+  const panelAt = refLines.findIndex((l) => l.includes("SprintPanel (src/app/components/admin/SprintPanel.tsx): "));
+  const dndAt = refLines.findIndex((l) => l.includes("BoardDnd (src/app/components/admin/BoardDnd.tsx)"));
+  expect(dndAt).not.toBe(-1);
+  expect(panelAt).toBeGreaterThan(dndAt);
+  for (const word of ["Task repeats: ", "Done column: ", "Task points: ", "TaskForm", "TaskDetails", "TaskBoard", "BoardDnd"]) {
+    expect(reference).toContain(word);
   }
 });

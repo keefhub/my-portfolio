@@ -202,6 +202,16 @@ export function createTaskService(): TaskService {
                 notes.filter((note) => !(isObject(note) && note.taskId === id)),
               );
             }
+            for (const key of ["task_time_entries", "task_timers"]) {
+              const time = await readStandInList(path, key);
+              if (time.some((row) => isObject(row) && row.taskId === id)) {
+                await writeStandInList(
+                  path,
+                  key,
+                  time.filter((row) => !(isObject(row) && row.taskId === id)),
+                );
+              }
+            }
             return "deleted" as const;
           });
         }

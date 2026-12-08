@@ -56,3 +56,21 @@ Findings: note | note | logged | the deviation above; kept in the PR
 Findings: edge-case | note | logged | OQ-1: E2E-05 runs on the stand-in only, so the PostgreSQL lock order and the two finish texts are untested; the owner checks them in SIT
 Findings: note | note | logged | the PostgreSQL move reads the mark with a plain select; the task rows are already locked for update, so a concurrent mark waits
 =====================================================================
+=====================================================================
+Task 4 — The control, the label, the finished lines and the alert
+Completed: 2026-12-08      Commit: 5bcf70a
+
+Summary: TaskBoard.tsx loads the done column with the columns, adds markDone (board lock; finally sets pendingFocusRef, then setBusy(false), then releases the lock), the mark and clear buttons after the points group and the "Done column" label, and the doneFailed alert in --foreground; taskColumns.ts adds the doneSaved and doneFailed messages (type and value); tasks.ts adds the finished-line texts; BoardDnd.tsx shows the card's finished line; TaskDetails.tsx shows the finished line and gives TaskTime the key `time-<id>`; taskBoard.module.css adds .doneLabel (tokens only).
+Decisions: markDone takes the clicked column id so focus has a target when clearing; the done read rides inside the existing Promise.all; the new focus branch sits before the final column-id branch.
+Deviations: TaskTime's key in TaskDetails.tsx became `time-${task.id}`: TaskNotes and TaskTime were siblings with the same key, and the new conditional Finished line made React duplicate the Dated notes group (7 task-dated-notes tests failed). Accepted in spec v0.3.0 as D-25.
+Files changed: src/lib/admin/tasks.ts, src/lib/admin/taskColumns.ts, src/app/components/admin/TaskBoard.tsx, src/app/components/admin/BoardDnd.tsx, src/app/components/admin/TaskDetails.tsx, src/app/components/admin/taskBoard.module.css (modified), e2e/mark-a-done-column.spec.ts, e2e/task-checklists.spec.ts, e2e/task-dated-notes.spec.ts (modified)
+E2E tests written: E2E-06, E2E-07, E2E-08, E2E-09, E2E-10, E2E-11, E2E-12, E2E-13, E2E-14      Passed before the change: None
+Manual checks pending: None.
+
+Attempts: 2 (the first was BLOCKED: task-checklists.spec.ts:1205 and task-dated-notes.spec.ts:1247, both E2E-18, compared a task GET from before the board loaded with one from after; the board's first done-column read runs the one-time default and gives tasks already in Done today's day)
+Auto-revisions: 1 (spec v0.3.0, D-24 [auto]: amend exactly those two assertions to compare without finishedOn; D-08 unchanged; D-25 [auto]: accept the TaskTime key change)
+Mechanical gate: PASS (warnings: none); all nine earlier task specs passed
+Tier: low
+Review: none (low tier)
+Findings: None.
+=====================================================================

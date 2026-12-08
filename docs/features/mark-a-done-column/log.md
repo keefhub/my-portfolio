@@ -16,3 +16,23 @@ Tier: high (spec Risk: high)
 Review: risk reviewer PASS (review 1)
 Findings: None.
 =====================================================================
+=====================================================================
+Task 2 — The done column: storage, service, route and browser store
+Completed: 2026-12-08      Commit: 6f64e0c
+
+Summary: taskSql.ts adds done_column_id and done_decided to task_board and the decide, read, lock, set, unfinish and finish texts; taskFinish.ts gives finishDay through the shared singaporeDay (stand-in clock key taskFinishNow); taskDoneColumnStore.ts (get runs the one-time default, set locks the board row and sets, unfinishes and finishes in one transaction; the stand-in runs in its own write queue and writes the tasks list only when a task changed); src/app/api/admin/tasks/done-column/route.ts (GET, PUT; owner check first; 400 invalid, 404 column-not-found, 503 unavailable; no-store); taskDoneColumnClient.ts (strict reader, eight-key tasks, 10 s timeout).
+Decisions: get and set both run through runTasks("write") because get may write the default; the stand-in default keeps a valid existing mark, else marks the column whose stored key is "done"; on PostgreSQL get runs the decide statement then the read on the plain client.
+Deviations: None.
+Files changed: src/lib/server/taskSql.ts (modified), src/lib/server/taskFinish.ts, src/lib/server/taskDoneColumnStore.ts, src/app/api/admin/tasks/done-column/route.ts, src/lib/admin/taskDoneColumnClient.ts (created), e2e/mark-a-done-column.spec.ts (modified)
+E2E tests written: E2E-02, E2E-03, E2E-04      Passed before the change: None
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None
+Mechanical gate: PASS (warnings: DOC-CLAUDE, cleared: Step 5 adds the Routes row); all nine earlier task specs passed
+Tier: high (spec Risk: high; large-diff 320)
+Review: risk reviewer PASS (review 1)
+Findings: note | note | logged | the stand-in set writes task_done_column and task_done_decided on every successful call, even when unchanged (the "only when changed" rule covers the tasks list only)
+Findings: note | note | logged | the stand-in rewrite drops malformed rows and normalises a bad finishedOn, as taskMoveStore does
+Findings: edge-case | note | logged | OQ-1: the PostgreSQL transaction and lock are not run by the stand-in suite; the owner checks it in SIT
+=====================================================================

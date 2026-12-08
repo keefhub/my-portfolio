@@ -53,3 +53,17 @@ Tier: high (test-passed-before-change)
 Review: risk reviewer PASS (review 1)
 Findings: None.
 =====================================================================
+=====================================================================
+Completion — delete-a-task
+Completed: 2026-12-08
+
+Summary: The owner can delete one task from its details after a confirmation; the owner-only DELETE ?id= on /api/admin/tasks/ removes it by id (404 when unknown), the task leaves the board only after the server confirms, a failure keeps it and shows an alert, and nothing public changes.
+Verification: npm run build ok; npx playwright test e2e/delete-a-task.spec.ts 15 passed, 0 failed (.run-logs/delete-a-task/completion.txt). Gates of Tasks 1-3 also ran e2e/add-tasks-to-board.spec.ts alone: 21 passed.
+Deviations: Task 2's failure alert inside the confirmation uses --foreground on a <p role="alert"> instead of Notice kind="alert" (Notice measured 1.97 contrast; E2E-12 needs 4.5).
+Auto-revisions: 1 (D-17: the framework's own PATCH 405 is excluded from E2E-10's no-store check).
+Feature review: PASS (review 1)
+Findings: edge-case | note | logged | after a failed delete focus lands on the body (not required by BR-11c)
+Findings: nit | note | logged | other Notice alerts in the admin light theme may share the low contrast (outside this diff)
+Findings: doc | note | logged | OQ-1: the real PostgreSQL delete path is not run by the stand-in suite; the owner deletes one task in SIT after the merge and reloads
+Manual checks pending: None.
+=====================================================================

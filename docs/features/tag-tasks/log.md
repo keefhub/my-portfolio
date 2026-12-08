@@ -38,3 +38,22 @@ Findings: edge-case | note | logged | PostgreSQL: a tag deleted between the exis
 Findings: edge-case | note | logged | PostgreSQL: a 23503 caught inside begin leaves COMMIT to become ROLLBACK; unproven by the suite (OQ-1)
 Note: the verify wrapper may mangle a -g pattern with pipes; the five ids were re-run directly with npx playwright: 5 passed.
 =====================================================================
+=====================================================================
+Task 3 — The browser store, the colour tokens and the shared tag parts
+Completed: 2026-12-08      Commit: f2b180d
+
+Summary: Added --tag-1..8 to the light and dark admin token blocks of globals.css (values of D-07), src/lib/admin/taskTagsClient.ts (the browser store: GET, POST, PUT, DELETE, PATCH, no-store, 10 s timeout, TaskTagRejected for the name problems and duplicate), src/app/components/admin/TagParts.tsx (TagChip, TagChips, TagForm with eight hidden radios and visible swatches) and the chip and colour-picker classes in taskBoard.module.css.
+Decisions: TagForm radios are visually hidden inputs stretched over a 44 px label, with the swatch a later sibling styled by :checked ~ .swatch; the radio group name comes from useId.
+Deviations: None in the committed result.
+Files changed: src/app/globals.css (modified), src/lib/admin/taskTagsClient.ts (created), src/app/components/admin/TagParts.tsx (created), src/app/components/admin/taskBoard.module.css (modified), e2e/tag-tasks.spec.ts (modified)
+E2E tests written: E2E-07      Passed before the change: None.
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: DOC-DESIGN, cleared: Step 6 of the spec adds TagParts to Reference.md)
+Tier: high (large-diff)
+Review: risk reviewer FAIL (review 1), PASS (review 2)
+Findings: conformance | blocking | fixed | the checked and focus swatch selectors used `+` and never matched (a hidden span sits between); now `~`
+Findings: vacuous-test | note | logged | E2E-07 reads CSS text only; the visible checked state is for Steps 4/5
+=====================================================================

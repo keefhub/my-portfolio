@@ -5,3 +5,8 @@
 ### Task 2 — The pure rules of the burndown (fc00aa4)
 - Gate: MECH PASS, tier low, no warnings; no risk review (Risk: low). No tests of its own: E2E-02 to E2E-14 in Task 3 prove the rules.
 - Decisions: a start after the end gives days: []; dayLabel of an unparseable day is "".
+### Task 3 — The Burndown button, the three reads and the section with its table (41f30be)
+- Gate: MECH PASS, tier high; warning DOC-DESIGN (BurndownPanel not in Reference.md) is cleared by Step 5, which adds the tree line.
+- Risk review: APPROVE, no findings.
+- E2E-08 passed before the change (an owner-only guard over the three existing routes).
+- Earlier task specs all green (225: 204 + task-sprints 21) and cms-post-date-calendar 19; move-tasks-between-columns E2E-02 (height hazard) passes; sprint-burndown 15/15.

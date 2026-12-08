@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import path from "node:path";
 import fs from "node:fs";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
@@ -703,4 +705,104 @@ test("E2E-15: with equal titles the chosen card is the one deleted", async ({ br
   await reopen(page);
   await expect(cardButtons(page, "To do")).toHaveText(["Water the pothos", "Renew passport"]);
   await context.close();
+});
+
+// ---- Public-site and docs rows (Step 3) ----
+
+test("E2E-13: no public page or script carries a task or the delete, and the route keeps its order", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO } = await columnIds(request, owner);
+  const statusA = await send(request, owner, "GET", "/api/admin/publish/status/");
+  const S = await postTask(request, owner, TODO, "Secret Task Gamma", "Hidden Delta", "high", "2026-12-20");
+  const urls = ["/", "/blog/", "/rss.xml", "/sitemap.xml", "/robots.txt"];
+  const fetchPages = async (): Promise<Record<string, Reply>> => {
+    const pages: Record<string, Reply> = {};
+    for (const url of urls) {
+      pages[url] = await send(request, null, "GET", url);
+      expect([url, pages[url].status]).toEqual([url, 200]);
+      for (const secret of ["Secret Task Gamma", "Hidden Delta"]) {
+        expect([url, secret, pages[url].text.includes(secret)]).toEqual([url, secret, false]);
+      }
+    }
+    return pages;
+  };
+  await fetchPages();
+  expect((await send(request, owner, "DELETE", API + "?id=" + S.id)).status).toBe(200);
+  const statusB = await send(request, owner, "GET", "/api/admin/publish/status/");
+  expect([statusA.status, statusB.status]).toEqual([200, 200]);
+  expect(statusB.text).toBe(statusA.text);
+  const pages = await fetchPages();
+
+  const scriptsOf = (html: string): string[] => {
+    const found: string[] = [];
+    for (const tag of html.match(/<script\b[^>]*>/g) ?? []) {
+      const src = /\ssrc="([^"]+)"/.exec(tag)?.[1];
+      if (src !== undefined && (src.endsWith(".js") || src.includes(".js?"))) found.push(src.replace(/&amp;/g, "&"));
+    }
+    return found;
+  };
+  for (const url of ["/", "/blog/"]) {
+    const scripts = scriptsOf(pages[url].text);
+    expect([url, scripts.length > 0]).toEqual([url, true]);
+    for (const src of scripts) {
+      const script = await send(request, null, "GET", src);
+      expect([src, script.status]).toEqual([src, 200]);
+      for (const forbidden of ["/api/admin/tasks/", "Tasks board", "Confirm delete", "Task details"]) {
+        expect([src, forbidden, script.text.includes(forbidden)]).toEqual([src, forbidden, false]);
+      }
+    }
+  }
+
+  const root = process.cwd();
+  const grep = (args: string[]): string[] =>
+    spawnSync("git", ["grep", ...args], { cwd: root, encoding: "utf8" })
+      .stdout.split("\n")
+      .filter((line) => line !== "")
+      .sort();
+  expect(
+    grep([
+      "-il",
+      "taskStore\\|tasksClient\\|/api/admin/tasks",
+      "--",
+      "src/app/page.tsx",
+      "src/app/blog",
+      "src/app/rss.xml",
+      "src/app/sitemap.ts",
+      "src/app/robots.ts",
+      "src/app/api/admin/publish",
+    ]),
+  ).toEqual([]);
+  expect(grep(["-l", "@/lib/server/taskStore", "--", "src"])).toEqual(["src/app/api/admin/tasks/route.ts"]);
+
+  const route = fs.readFileSync(path.join(root, "src/app/api/admin/tasks/route.ts"), "utf8");
+  const exported = [...route.matchAll(/^export\s+(?:async\s+function|function|const)\s+(\w+)/gm)].map((m) => m[1]).sort();
+  expect(exported).toEqual(["DELETE", "GET", "POST", "PUT", "dynamic"]);
+  const start = route.indexOf("export async function DELETE");
+  expect(start).toBeGreaterThanOrEqual(0);
+  const rest = route.slice(start + 10);
+  const next = rest.search(/\nexport\s/);
+  const body = next === -1 ? route.slice(start) : route.slice(start, start + 10 + next);
+  expect(body.includes("request.json()")).toBe(false);
+  const refusalAt = body.indexOf("refusal()");
+  const serviceAt = body.indexOf("service.");
+  expect(refusalAt).toBeGreaterThanOrEqual(0);
+  expect(serviceAt).toBeGreaterThanOrEqual(0);
+  expect(refusalAt).toBeLessThan(serviceAt);
+
+  const sql = fs.readFileSync(path.join(root, "src/lib/server/taskSql.ts"), "utf8");
+  expect(sql.includes("delete from tasks where id = $1")).toBe(true);
+});
+
+test("E2E-14: the docs name the delete", async () => {
+  const root = process.cwd();
+  const claude = fs.readFileSync(path.join(root, "CLAUDE.md"), "utf8");
+  const reference = fs.readFileSync(path.join(root, "Reference.md"), "utf8");
+  const row = claude.split("\n").filter((line) => line.includes("`/api/admin/tasks/`") && line.includes("src/app/api/admin/tasks/route.ts"));
+  expect(row.length).toBe(1);
+  expect(row[0].includes("DELETE?id=")).toBe(true);
+  expect(row[0].includes("no delete")).toBe(false);
+  expect(claude.includes("the `tasks` table")).toBe(true);
+  expect(reference.includes("a task is deleted after a confirmation")).toBe(true);
+  for (const word of ["TaskForm", "TaskDetails", "taskStore"]) expect([word, reference.includes(word)]).toEqual([word, true]);
 });

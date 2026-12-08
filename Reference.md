@@ -73,7 +73,7 @@ User toggles theme → ThemeContext → localStorage + data-theme attr on <html>
 ```
 
 Tasks board columns: `TaskBoard` -> `src/lib/admin/taskColumnsClient.ts` (browser store; name rules shared from `src/lib/admin/taskColumns.ts`) -> `/api/admin/tasks/columns/` (`src/app/api/admin/tasks/columns/route.ts`, owner check first) -> `src/lib/server/taskColumnStore.ts` (SQL in `src/lib/server/taskSql.ts`). The first read sets up the starting columns once.
-Tasks: `TaskBoard` -> `src/lib/admin/tasksClient.ts` (browser store; rules shared from `src/lib/admin/tasks.ts`) -> `/api/admin/tasks/` (`src/app/api/admin/tasks/route.ts`, owner check first) -> `src/lib/server/taskStore.ts` -> the `tasks` table. A task is stored with its column and shown in the order added; a column that holds a task cannot be removed.
+Tasks: `TaskBoard` -> `src/lib/admin/tasksClient.ts` (browser store; rules shared from `src/lib/admin/tasks.ts`) -> `/api/admin/tasks/` (`src/app/api/admin/tasks/route.ts`, owner check first) -> `src/lib/server/taskStore.ts` -> the `tasks` table. A task is stored with its column and shown in the order added; a column that holds a task cannot be removed. Deleting: a task is deleted after a confirmation in the panel, for good; the Delete button of an opened task asks first, and deleting a task that is already gone is not an error.
 
 ### Key Architectural Decisions
 

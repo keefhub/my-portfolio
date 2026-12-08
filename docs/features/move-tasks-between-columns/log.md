@@ -35,3 +35,22 @@ Tier: high (spec Risk: high, large-diff, implementer-deviation)
 Review: risk reviewer PASS (review 1)
 Findings: None.
 =====================================================================
+=====================================================================
+Task 3 — The dependency and dragging with the mouse and the finger
+Completed: 2026-12-08      Commit: bfa403a
+
+Summary: Installed @dnd-kit/core 6.3.1, @dnd-kit/sortable 10.0.0 and @dnd-kit/utilities 3.2.2 (@dnd-kit/accessibility 3.1.1 transitive; the lockfile adds only node_modules/@dnd-kit/*). Added src/app/components/admin/BoardDnd.tsx (the only @dnd-kit importer: the drag context, mouse 6 px and touch 250 ms / 8 px sensors, the D-25 collision rule writing one targetRef, SortableCard on the existing title button, ColumnItem, an aria-hidden drag copy) and wired it into TaskBoard.tsx; touch CSS on the card button keeps swipe-to-scroll. The test author amended the pinned dependency assertions of six earlier specs (D-24) and E2E-ACC-22's fetch-call list (D-27).
+Decisions: Column droppable ids are column:<id>; the aimed column's outline comes from a small context; SortableCard spreads only aria-roledescription, aria-describedby and tabIndex; a busy board spreads no listeners; no keyboard sensor yet (Step 4).
+Deviations: None. The implementer fetched one base commit (git objects only) missing from the shallow clone so cms-post-visual-editor's amended test could read it.
+Files changed: package.json (modified), package-lock.json (modified), src/app/components/admin/BoardDnd.tsx (created), src/app/components/admin/TaskBoard.tsx (modified), src/app/components/admin/taskBoard.module.css (modified), e2e/move-tasks-between-columns.spec.ts (modified), e2e/cms-reorder-entries.spec.ts (modified), e2e/cms-post-visual-editor.spec.ts (modified), e2e/ask-follow-ups-in-a-chat.spec.ts (modified), e2e/cms-image-gallery.spec.ts (modified), e2e/cms-post-library-images.spec.ts (modified), e2e/ask-chat-and-courses-acceptance.spec.ts (modified)
+E2E tests written: E2E-01, E2E-02, E2E-05, E2E-06, E2E-19      Passed before the change: None of this feature's rows. Of the amended earlier tests, cms-image-gallery E2E-18, cms-post-library-images E2E-15 and ask-chat-and-courses-acceptance E2E-ACC-22 pass with or without the install by design (they strip the @dnd-kit entries); the other three failed before the install.
+Manual checks pending: E2E-18 (touch drag on a real touch screen).
+
+Attempts: 1
+Auto-revisions: The test author found that E2E-ACC-22's "new fetch calls only where the service calls live" already failed before this Step (the earlier task-board browser stores call the site's own /api/admin/ addresses). The spec writer decided D-27 (the list names the four task-board stores) in the commit "docs(move-tasks-between-columns): revise the spec after a blocked task" (revision 1 of 2).
+Mechanical gate: PASS (warnings: DOC-DESIGN, cleared: Step 5 adds BoardDnd to Reference.md)
+Tier: high (large-diff, package.json)
+Review: risk reviewer PASS (review 1)
+Findings: conformance | note | follow-up | a mouse drag released over the card's own title button may still fire click and open the card; Step 4's click guard (D-26) is to cover it, confirm then
+Findings: nit | note | logged | the <ol> inside <BoardDnd> is not re-indented (formatting only)
+=====================================================================

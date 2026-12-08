@@ -34,3 +34,21 @@ Tier: high
 Review: risk reviewer PASS (review 1)
 Findings: None.
 =====================================================================
+=====================================================================
+Task 3 — The browser store, the task form and details, and the board with tasks
+Completed: 2026-12-08      Commit: 14b8380
+
+Summary: Added the browser task store, TaskForm and TaskDetails, and extended TaskBoard to load columns and tasks together, show cards per column, open a task's details, add and edit tasks, and show the has-tasks refusal on column removal.
+Decisions: The task message and field errors live in TaskBoard (formMessage reused plus a taskErrors state); CSS adds only classes on existing tokens; a client-side check failure shows every field's message at once.
+Deviations: None.
+Files changed: src/lib/admin/tasksClient.ts (created), src/lib/admin/taskColumnsClient.ts (modified), src/app/components/admin/TaskForm.tsx (created), src/app/components/admin/TaskDetails.tsx (created), src/app/components/admin/TaskBoard.tsx (modified), src/app/components/admin/taskBoard.module.css (modified), e2e/add-tasks-to-board.spec.ts (modified)
+E2E tests written: E2E-01..E2E-07, E2E-09, E2E-10, E2E-11, E2E-13, E2E-16, E2E-17      Passed before the change: None.
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: DOC-DESIGN TaskForm and TaskDetails not in Reference.md — cleared: Step 4 adds the Reference.md entries)
+Tier: high (large-diff)
+Review: risk reviewer PASS (review 1)
+Findings: nit | note | logged | the card button is not disabled during a save (harmless; re-opens the task's view on success)
+=====================================================================

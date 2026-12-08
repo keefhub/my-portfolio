@@ -52,3 +52,16 @@ Tier: high (test-passed-before-change)
 Review: risk reviewer PASS (review 1)
 Findings: None.
 =====================================================================
+=====================================================================
+Completion
+Completed: 2026-12-08
+
+Built: the private Tasks section in the admin panel with its column board. Two new tables (columns and a one-time set-up marker) are created by a migration and on first use through an own runner; the board starts with three columns set up once; the owner can add, rename and remove columns through the owner-only route /api/admin/tasks/columns/; names are checked in the browser and on the server; failures keep the owner's input; eight earlier specs expect the extra menu row and Overview card; CLAUDE.md and Reference.md name the feature.
+Deviations from the spec: the loading status line renders outside the "Tasks board" section (Task 2), to stop locked tests racing a database break against the first read.
+[auto] decisions in the spec: 19 (no auto-revisions during the run).
+Feature review: PASS
+Findings: nit | note | logged | loading line placement differs from the spec text; recorded and justified
+Final verification: npm run build ok; npx playwright test e2e/task-board-columns.spec.ts → 22 passed, 0 failed.
+Manual checks pending: None.
+Follow-ups: OQ-1 — the real PostgreSQL path (the one-time set-up statement and the duplicate refusal through the driver) is not exercised by the suite; open Tasks once in SIT and check the three starting columns appear once and rename, remove and a duplicate refusal behave.
+=====================================================================

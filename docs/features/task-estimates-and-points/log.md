@@ -16,3 +16,21 @@ Tier: high (spec Risk: high; large-diff 162)
 Review: risk reviewer PASS (review 1)
 Findings: edge-case | note | logged | OQ-1: the PostgreSQL path ($6::boolean, $7::integer, reading the column back) is not run by the stand-in suite; the owner checks it in SIT
 =====================================================================
+=====================================================================
+Task 2 — The "Points" field, the card and details lines and the column total
+Completed: 2026-12-08      Commit: 8a7b3df
+
+Summary: tasks.ts gives the form a points text and builds toTaskValues explicitly (no spread of the form); TaskForm.tsx adds the Points text input (inputMode numeric) after Priority with its own p role="alert" in styles.fieldAlert; TaskBoard.tsx refuses a bad estimate before the lock with no request and adds the column total group "Points in <name>" after the h3; TaskDetails.tsx shows "Points: N" or "Points: not set"; BoardDnd.tsx adds the card line through pointsText; taskBoard.module.css adds .columnPoints and .fieldAlert (tokens only).
+Decisions: saveTask merges the check problems with points-invalid into one error set; the group div carries no class, its p carries columnPoints.
+Deviations: None.
+Files changed: src/lib/admin/tasks.ts, src/app/components/admin/TaskForm.tsx, src/app/components/admin/TaskBoard.tsx, src/app/components/admin/TaskDetails.tsx, src/app/components/admin/BoardDnd.tsx, src/app/components/admin/taskBoard.module.css (modified), e2e/task-estimates-and-points.spec.ts (modified)
+E2E tests written: E2E-04, E2E-05, E2E-06, E2E-07, E2E-08, E2E-09, E2E-10, E2E-11      Passed before the change: None
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None
+Mechanical gate: PASS (warnings: none); all eight earlier task specs passed
+Tier: low
+Review: none (low tier)
+Findings: None.
+=====================================================================

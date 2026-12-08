@@ -75,3 +75,23 @@ Tier: high (large-diff; attempt-2 was passed to the gate for the restart)
 Review: risk reviewer PASS (review 1)
 Findings: nit | note | logged | Manage tags is disabled while busy (not required by D-18; harmless)
 =====================================================================
+=====================================================================
+Task 5 — The task's tag editor and the opened task's tags
+Completed: 2026-12-08      Commit: 4408939
+
+Summary: Added src/app/components/admin/TaskTagsEditor.tsx (the "Task tags" group: a checkbox per tag inside its label with the chip, an inline New tag form, Save tags / Cancel, a local dismissed flag for the board's message), the Tags group and Edit tags button in TaskDetails.tsx (order Edit task, Edit tags, Delete, Close), and the board wiring in TaskBoard.tsx (Open kind task-tags in isOpen and the render guard, saveTaskTags under the lock, an "edit-tags" focus branch with editTagsRef).
+Decisions: The blocked attempt's code was reused. Manage tags became a separate manageOpen flag with toggleManage (it was the Open kind "tags" in Step 4): opening it keeps an opened task in view mode and closes every other form; start() still closes it.
+Deviations: The Manage tags change above alters Step 4's board state: the locked E2E-19 closes the details after opening and closing Manage tags, so the details must survive it. The risk reviewer judged it consistent with D-13, D-16, D-18, D-19 and D-23; the spec text still says Open gains {kind:"tags"} (follow-up for the feature review).
+Files changed: src/app/components/admin/TaskTagsEditor.tsx (created), src/app/components/admin/TaskDetails.tsx (modified), src/app/components/admin/TaskBoard.tsx (modified), e2e/tag-tasks.spec.ts (modified)
+E2E tests written: E2E-14, E2E-15, E2E-16, E2E-17, E2E-18, E2E-19      Passed before the change: None.
+Manual checks pending: None.
+
+Attempts: 1 (after one restart for a blocked task)
+Auto-revisions: The first implementer was blocked: E2E-19 built a label with filter({ has: checkboxOf(editor, ...) }), a has: locator chained from an outer scope that can never match. The spec writer decided D-27 (has:/hasNot: built from page; labelOfTag) in the commit "docs(tag-tasks): revise the spec after a blocked task" (the feature's second and last automatic revision); the tests were rewritten with each locator proved against the markup.
+Mechanical gate: PASS (warnings: MANIFEST, cleared: taskBoard.module.css needed no change, the reviewer confirmed no style is missing; DOC-DESIGN, cleared: Step 6 adds TaskTagsEditor to Reference.md)
+Tier: high (large-diff, implementer-deviation)
+Review: risk reviewer PASS (review 1)
+Findings: spec-defect | note | logged | the spec still says Open gains {kind:"tags"}; the board uses manageOpen beside the details
+Findings: nit | note | logged | the "edit-tags" focus branch keeps a pending value when open is not a task (same as the cancel/delete branches; no input found that triggers it)
+Verification beyond the gate: e2e/tag-tasks.spec.ts 19 passed and e2e/task-board-columns.spec.ts 22 passed, each run alone.
+=====================================================================

@@ -1,0 +1,1 @@
+- Step 1 committed (41691c0): the due rule, the board's today and the card line. The first attempt stopped on E2E-06 (light theme): --accent-secondary-ink measured 1.97:1 on the admin card. Automatic revision 1 (0.3.0, D-08) switched to --foreground with weight 700. Gate MECH PASS, tier high. Risk review PASS. Task family 266 passed.

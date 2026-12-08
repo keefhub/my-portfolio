@@ -10,6 +10,13 @@ export class TaskColumnRejected extends Error {
   }
 }
 
+export class TaskColumnHasTasks extends Error {
+  constructor() {
+    super("has-tasks");
+    this.name = "TaskColumnHasTasks";
+  }
+}
+
 export type TaskColumnsStore = {
   list(): Promise<TaskColumn[]>;
   add(name: string): Promise<TaskColumn>;
@@ -91,6 +98,17 @@ export function createHttpTaskColumnsStore(url: string = DEFAULT_URL): TaskColum
     },
     async remove(id) {
       const response = await send(url + "?id=" + encodeURIComponent(id), "DELETE");
+      if (response.status === 409) {
+        let refusal: unknown;
+        try {
+          refusal = (await response.clone().json()) as unknown;
+        } catch {
+          refusal = null;
+        }
+        if (isObject(refusal) && hasOnlyKeys(refusal, ["error"]) && refusal.error === "has-tasks") {
+          throw new TaskColumnHasTasks();
+        }
+      }
       if (response.status !== 200) throw requestFailure();
       const body = await readJson(response);
       if (!isObject(body) || !hasOnlyKeys(body, ["deleted"]) || body.deleted !== true) throw requestFailure();

@@ -9,14 +9,39 @@ import {
   TASK_COLUMN_MESSAGES,
   type TaskColumn,
 } from "@/lib/admin/taskColumns";
-import { createHttpTaskColumnsStore, TaskColumnRejected } from "@/lib/admin/taskColumnsClient";
+import { createHttpTaskColumnsStore, TaskColumnHasTasks, TaskColumnRejected } from "@/lib/admin/taskColumnsClient";
+import { formatDay } from "@/lib/admin/calendar";
+import {
+  checkTaskValues,
+  DEFAULT_PRIORITY,
+  fromTask,
+  PRIORITY_LABELS,
+  problemField,
+  TASK_MESSAGES,
+  taskProblemMessage,
+  toTaskValues,
+  type Task,
+  type TaskFormValues,
+} from "@/lib/admin/tasks";
+import { createHttpTasksStore, TaskRejected } from "@/lib/admin/tasksClient";
 import { buttonStyle, fieldProps, FieldError, inputStyle, labelStyle, Notice } from "./formParts";
+import TaskDetails from "./TaskDetails";
+import TaskForm, { type TaskFormErrors } from "./TaskForm";
 import styles from "./taskBoard.module.css";
 
 const store = createHttpTaskColumnsStore();
+const tasksStore = createHttpTasksStore();
+
+const NEW_TASK: TaskFormValues = { title: "", description: "", priority: DEFAULT_PRIORITY, dueDate: "" };
 
 type NoticeState = { kind: "success" | "alert"; text: string } | null;
-type Open = { kind: "add" } | { kind: "rename"; id: string } | { kind: "remove"; id: string } | null;
+type Open =
+  | { kind: "add" }
+  | { kind: "rename"; id: string }
+  | { kind: "remove"; id: string }
+  | { kind: "add-task"; columnId: string }
+  | { kind: "task"; id: string; editing: boolean }
+  | null;
 
 function NameForm(props: {
   initial: string;
@@ -71,6 +96,8 @@ function NameForm(props: {
 
 export default function TaskBoard(): React.JSX.Element {
   const [columns, setColumns] = useState<TaskColumn[] | null>(null);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [taskErrors, setTaskErrors] = useState<TaskFormErrors>({});
   const [loadFailed, setLoadFailed] = useState(false);
   const [notice, setNotice] = useState<NoticeState>(null);
   const [open, setOpen] = useState<Open>(null);
@@ -81,10 +108,11 @@ export default function TaskBoard(): React.JSX.Element {
 
   useEffect(() => {
     mountedRef.current = true;
-    store
-      .list()
-      .then((list) => {
-        if (mountedRef.current) setColumns(list);
+    Promise.all([store.list(), tasksStore.list()])
+      .then(([list, taskList]) => {
+        if (!mountedRef.current) return;
+        setTasks(taskList);
+        setColumns(list);
       })
       .catch(() => {
         if (mountedRef.current) setLoadFailed(true);
@@ -97,7 +125,53 @@ export default function TaskBoard(): React.JSX.Element {
   const start = (next: Open): void => {
     setNotice(null);
     setFormMessage(undefined);
+    setTaskErrors({});
     setOpen(next);
+  };
+
+  const saveTask = async (
+    values: TaskFormValues,
+    target: { kind: "add"; columnId: string } | { kind: "change"; id: string },
+  ): Promise<void> => {
+    if (lockRef.current) return;
+    setFormMessage(undefined);
+    setTaskErrors({});
+    const checked = checkTaskValues(toTaskValues(values));
+    if (!checked.ok) {
+      const next: TaskFormErrors = {};
+      for (const problem of Object.values(checked.problems)) {
+        next[problemField(problem)] = taskProblemMessage(problem);
+      }
+      setTaskErrors(next);
+      return;
+    }
+    lockRef.current = true;
+    setBusy(true);
+    try {
+      if (target.kind === "add") {
+        const task = await tasksStore.add(target.columnId, toTaskValues(values));
+        if (!mountedRef.current) return;
+        setTasks((current) => [...current, task]);
+        setOpen(null);
+        setNotice({ kind: "success", text: TASK_MESSAGES.added });
+      } else {
+        const task = await tasksStore.change(target.id, toTaskValues(values));
+        if (!mountedRef.current) return;
+        setTasks((current) => current.map((item) => (item.id === task.id ? task : item)));
+        setOpen({ kind: "task", id: task.id, editing: false });
+        setNotice({ kind: "success", text: TASK_MESSAGES.saved });
+      }
+    } catch (error) {
+      if (!mountedRef.current) return;
+      if (error instanceof TaskRejected) {
+        setTaskErrors({ [problemField(error.problem)]: taskProblemMessage(error.problem) });
+      } else {
+        setFormMessage(TASK_MESSAGES.saveFailed);
+      }
+    } finally {
+      lockRef.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
   };
 
   const save = async (typed: string, selfId: string | undefined): Promise<void> => {
@@ -144,10 +218,13 @@ export default function TaskBoard(): React.JSX.Element {
       setColumns((current) => (current ?? []).filter((item) => item.id !== id));
       setOpen(null);
       setNotice({ kind: "success", text: TASK_COLUMN_MESSAGES.removed });
-    } catch {
+    } catch (error) {
       if (!mountedRef.current) return;
       setOpen(null);
-      setNotice({ kind: "alert", text: TASK_COLUMN_MESSAGES.removeFailed });
+      setNotice({
+        kind: "alert",
+        text: error instanceof TaskColumnHasTasks ? TASK_COLUMN_MESSAGES.hasTasks : TASK_COLUMN_MESSAGES.removeFailed,
+      });
     } finally {
       lockRef.current = false;
       if (mountedRef.current) setBusy(false);
@@ -198,6 +275,14 @@ export default function TaskBoard(): React.JSX.Element {
                       type="button"
                       style={buttonStyle}
                       disabled={busy}
+                      onClick={() => start({ kind: "add-task", columnId: column.id })}
+                    >
+                      Add task
+                    </button>
+                    <button
+                      type="button"
+                      style={buttonStyle}
+                      disabled={busy}
                       onClick={() => start({ kind: "rename", id: column.id })}
                     >
                       Rename
@@ -238,6 +323,68 @@ export default function TaskBoard(): React.JSX.Element {
                       </div>
                     </div>
                   ) : null}
+                  {open?.kind === "add-task" && open.columnId === column.id ? (
+                    <TaskForm
+                      label="New task"
+                      initial={NEW_TASK}
+                      busy={busy}
+                      errors={taskErrors}
+                      message={formMessage}
+                      onSubmit={(values) => void saveTask(values, { kind: "add", columnId: column.id })}
+                      onCancel={() => start(null)}
+                    />
+                  ) : null}
+                  {tasks.some((task) => task.columnId === column.id) ? (
+                    <ul aria-label={`Tasks in ${column.name}`} className={styles.cards}>
+                      {tasks
+                        .filter((task) => task.columnId === column.id)
+                        .map((task) => {
+                          const isOpen = open?.kind === "task" && open.id === task.id;
+                          return (
+                            <li key={task.id} className={styles.card}>
+                              <button
+                                type="button"
+                                className={styles.cardButton}
+                                aria-expanded={isOpen}
+                                onClick={() => start(isOpen ? null : { kind: "task", id: task.id, editing: false })}
+                              >
+                                {task.title}
+                              </button>
+                              <p className={styles.cardMeta}>{PRIORITY_LABELS[task.priority]}</p>
+                              {task.dueDate !== null ? (
+                                <p className={styles.cardMeta}>Due {formatDay(task.dueDate)}</p>
+                              ) : null}
+                            </li>
+                          );
+                        })}
+                    </ul>
+                  ) : null}
+                  {open?.kind === "task"
+                    ? tasks
+                        .filter((task) => task.id === open.id && task.columnId === column.id)
+                        .map((task) =>
+                          open.editing ? (
+                            <TaskForm
+                              key={task.id}
+                              label="Change task"
+                              initial={fromTask(task)}
+                              busy={busy}
+                              errors={taskErrors}
+                              message={formMessage}
+                              onSubmit={(values) => void saveTask(values, { kind: "change", id: task.id })}
+                              onCancel={() => start({ kind: "task", id: task.id, editing: false })}
+                            />
+                          ) : (
+                            <TaskDetails
+                              key={task.id}
+                              task={task}
+                              busy={busy}
+                              onEdit={() => start({ kind: "task", id: task.id, editing: true })}
+                              onClose={() => start(null)}
+                            />
+                          ),
+                        )
+                    : null}
                 </li>
               ))}
             </ol>

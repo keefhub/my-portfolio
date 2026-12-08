@@ -1,0 +1,124 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { LIST_MESSAGES } from "@/lib/admin/list";
+import {
+  PRIORITY_LABELS,
+  TASK_PRIORITIES,
+  isTaskPriority,
+  type TaskField,
+  type TaskFormValues,
+} from "@/lib/admin/tasks";
+import DatePicker from "./DatePicker";
+import { buttonStyle, fieldProps, FieldError, inputStyle, labelStyle, Notice, textareaStyle } from "./formParts";
+import styles from "./taskBoard.module.css";
+
+export type TaskFormErrors = Partial<Record<TaskField, string>>;
+
+export default function TaskForm(props: {
+  label: string;
+  initial: TaskFormValues;
+  busy: boolean;
+  errors: TaskFormErrors;
+  message: string | undefined;
+  onSubmit: (values: TaskFormValues) => void;
+  onCancel: () => void;
+}): React.JSX.Element {
+  const { label, busy, errors, message } = props;
+  const [values, setValues] = useState<TaskFormValues>(props.initial);
+  const titleId = useId();
+  const titleErrorId = useId();
+  const descriptionId = useId();
+  const descriptionErrorId = useId();
+  const priorityId = useId();
+  const dateId = useId();
+  const dateErrorId = useId();
+  const titleRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    titleRef.current?.focus();
+  }, []);
+
+  return (
+    <form
+      noValidate
+      aria-label={label}
+      className={styles.form}
+      onSubmit={(event) => {
+        event.preventDefault();
+        props.onSubmit(values);
+      }}
+    >
+      <label htmlFor={titleId} className={styles.label} style={labelStyle}>
+        Title
+      </label>
+      <FieldError id={titleErrorId} text={errors.title} />
+      <input
+        ref={titleRef}
+        id={titleId}
+        type="text"
+        className={styles.input}
+        style={inputStyle}
+        value={values.title}
+        onChange={(event) => setValues({ ...values, title: event.target.value })}
+        {...fieldProps(titleErrorId, errors.title)}
+      />
+      <label htmlFor={descriptionId} className={styles.label} style={labelStyle}>
+        Description
+      </label>
+      <FieldError id={descriptionErrorId} text={errors.description} />
+      <textarea
+        id={descriptionId}
+        className={styles.input}
+        style={textareaStyle}
+        value={values.description}
+        onChange={(event) => setValues({ ...values, description: event.target.value })}
+        {...fieldProps(descriptionErrorId, errors.description)}
+      />
+      <label htmlFor={priorityId} className={styles.label} style={labelStyle}>
+        Priority
+      </label>
+      <select
+        id={priorityId}
+        className={styles.select}
+        style={inputStyle}
+        value={values.priority}
+        onChange={(event) => {
+          const next = event.target.value;
+          if (isTaskPriority(next)) setValues({ ...values, priority: next });
+        }}
+      >
+        {TASK_PRIORITIES.map((priority) => (
+          <option key={priority} value={priority}>
+            {PRIORITY_LABELS[priority]}
+          </option>
+        ))}
+      </select>
+      <DatePicker
+        id={dateId}
+        label="Due date"
+        value={values.dueDate}
+        onChange={(iso) => setValues({ ...values, dueDate: iso })}
+        disabled={false}
+        error={errors.dueDate}
+        errorId={dateErrorId}
+      />
+      {values.dueDate !== "" ? (
+        <div className={styles.actions}>
+          <button type="button" style={buttonStyle} onClick={() => setValues({ ...values, dueDate: "" })}>
+            Clear due date
+          </button>
+        </div>
+      ) : null}
+      {message !== undefined ? <Notice kind="alert" text={message} /> : null}
+      <div className={styles.actions}>
+        <button type="submit" style={buttonStyle} disabled={busy}>
+          Save
+        </button>
+        <button type="button" style={buttonStyle} onClick={props.onCancel}>
+          {LIST_MESSAGES.cancel}
+        </button>
+      </div>
+    </form>
+  );
+}

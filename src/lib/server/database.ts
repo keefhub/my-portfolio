@@ -8,6 +8,7 @@ import { TASK_SCHEMA_STATEMENTS } from "@/lib/server/taskSql";
 import { TASK_TAG_SCHEMA_STATEMENTS } from "@/lib/server/taskTagSql";
 import { TASK_CHECKLIST_SCHEMA_STATEMENTS } from "@/lib/server/taskChecklistSql";
 import { TASK_NOTE_SCHEMA_STATEMENTS } from "@/lib/server/taskNoteSql";
+import { TASK_TIME_SCHEMA_STATEMENTS } from "@/lib/server/taskTimeSql";
 import {
   DELETE_IMAGE_SQL,
   IMAGE_EXISTS_SQL,
@@ -262,6 +263,15 @@ export const runTaskNotes = ownSchemaRunner({
   marker: "taskNotesUnreachable",
   message: "The notes storage is unavailable.",
   code: "TASK_NOTES",
+});
+
+// The time entries and timers tables (they reference tasks, so the task tables come first): run only by the time service.
+export const runTaskTime = ownSchemaRunner({
+  step: "taskTime",
+  statements: [...TASK_SCHEMA_STATEMENTS, ...TASK_TIME_SCHEMA_STATEMENTS],
+  marker: "taskTimeUnreachable",
+  message: "The time storage is unavailable.",
+  code: "TASK_TIME",
 });
 
 // One queue of stand-in writes: each write waits for the one before it, and a failed write does not stop the next.

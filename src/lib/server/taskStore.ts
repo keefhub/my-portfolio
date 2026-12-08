@@ -2,10 +2,12 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { LIST_ID_PATTERN } from "@/lib/admin/list";
 import { checkTaskValues, isTaskPriority, readStoredTask, type Task, type TaskProblem, type TaskValues } from "@/lib/admin/tasks";
+import { isTaskRepeat, type TaskRepeat } from "@/lib/admin/taskRepeat";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
 import { clientFor, runTasks, standInWriteQueue } from "@/lib/server/database";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";
 import { finishDay, standInDoneColumnId } from "@/lib/server/taskFinish";
+import { pgSetRepeat, standInSetRepeat, type RepeatTx } from "@/lib/server/taskRepeatStore";
 import { TASKS_ADD_FINISH_SQL, TASKS_DELETE_SQL, TASKS_DONE_LOCK_SQL, TASKS_INSERT_SQL, TASKS_LIST_SQL, TASKS_UPDATE_SQL } from "@/lib/server/taskSql";
 
 // The owner's tasks: list, add, change. Talks only to the database.
@@ -34,8 +36,21 @@ function isId(value: unknown): value is string {
 }
 
 // The values of a body that holds the given keys, or "invalid".
-function readValues(body: unknown, keys: string[]): { values: TaskValues; columnId: string } | "invalid" {
-  if (!isObject(body) || !(hasOnlyKeys(body, keys) || hasOnlyKeys(body, [...keys, "points"]))) return "invalid";
+function readValues(
+  body: unknown,
+  keys: string[],
+): { values: TaskValues; columnId: string; repeats: TaskRepeat | undefined } | "invalid" {
+  if (
+    !isObject(body) ||
+    !(
+      hasOnlyKeys(body, keys) ||
+      hasOnlyKeys(body, [...keys, "points"]) ||
+      hasOnlyKeys(body, [...keys, "repeats"]) ||
+      hasOnlyKeys(body, [...keys, "points", "repeats"])
+    )
+  ) {
+    return "invalid";
+  }
   const { columnId, title, description, priority, dueDate } = body;
   if (keys.includes("columnId") && !isId(columnId)) return "invalid";
   if (typeof title !== "string" || typeof description !== "string") return "invalid";
@@ -47,13 +62,22 @@ function readValues(body: unknown, keys: string[]): { values: TaskValues; column
     if (points !== null && typeof points !== "number") return "invalid";
     values.points = points;
   }
-  return { values, columnId: typeof columnId === "string" ? columnId : "" };
+  let repeats: TaskRepeat | undefined;
+  if (Object.prototype.hasOwnProperty.call(body, "repeats")) {
+    if (!isTaskRepeat(body.repeats)) return "invalid";
+    repeats = body.repeats;
+  }
+  return { values, columnId: typeof columnId === "string" ? columnId : "", repeats };
 }
 
 function firstProblem(
   problems: Partial<Record<"title" | "description" | "dueDate" | "points", TaskProblem>>,
 ): TaskProblem {
   return (problems.title ?? problems.description ?? problems.dueDate ?? problems.points) as TaskProblem;
+}
+
+function asRepeatTx(tx: { unsafe(text: string, params?: never): PromiseLike<unknown> }): RepeatTx {
+  return { unsafe: (text, params) => tx.unsafe(text, params as never) as Promise<unknown[]> };
 }
 
 function isForeignKeyViolation(error: unknown): boolean {
@@ -98,6 +122,7 @@ export function createTaskService(): TaskService {
             const stored = standInTasks(await readStandInList(path, TASKS_KEY));
             if ((await standInDoneColumnId(path)) === columnId) task.finishedOn = await finishDay(path);
             await writeStandInList(path, TASKS_KEY, [...stored, task]);
+            if (read.repeats !== undefined) await standInSetRepeat(path, task.id, read.repeats);
             return { task };
           });
         }
@@ -116,6 +141,7 @@ export function createTaskService(): TaskService {
             ]);
             const row = rows[0];
             const finished = await tx.unsafe<{ finishedOn: string }[]>(TASKS_ADD_FINISH_SQL, [task.id, day]);
+            if (read.repeats !== undefined) await pgSetRepeat(asRepeatTx(tx), task.id, read.repeats);
             return {
               task: {
                 id: row.id,
@@ -160,10 +186,11 @@ export function createTaskService(): TaskService {
               TASKS_KEY,
               stored.map((entry) => (entry.id === id ? task : entry)),
             );
+            if (read.repeats !== undefined) await standInSetRepeat(path, id, read.repeats);
             return { task };
           });
         }
-        const rows = await clientFor(setting).unsafe<Task[]>(TASKS_UPDATE_SQL, [
+        const updateParams = (): unknown[] => [
           id,
           values.title,
           values.description,
@@ -171,7 +198,16 @@ export function createTaskService(): TaskService {
           values.dueDate,
           values.points !== undefined,
           values.points ?? null,
-        ]);
+        ];
+        const period = read.repeats;
+        const rows =
+          period === undefined
+            ? await clientFor(setting).unsafe<Task[]>(TASKS_UPDATE_SQL, updateParams() as never)
+            : await clientFor(setting).begin(async (tx) => {
+                const updated = await tx.unsafe<Task[]>(TASKS_UPDATE_SQL, updateParams() as never);
+                if (updated.length > 0) await pgSetRepeat(asRepeatTx(tx), id, period);
+                return updated;
+              });
         if (rows.length === 0) return { problem: "not-found" as const };
         const row = rows[0];
         return {
@@ -223,6 +259,14 @@ export function createTaskService(): TaskService {
                 path,
                 "task_notes",
                 notes.filter((note) => !(isObject(note) && note.taskId === id)),
+              );
+            }
+            const repeats = await readStandInList(path, "task_repeats");
+            if (repeats.some((row) => isObject(row) && row.taskId === id)) {
+              await writeStandInList(
+                path,
+                "task_repeats",
+                repeats.filter((row) => !(isObject(row) && row.taskId === id)),
               );
             }
             for (const key of ["task_time_entries", "task_timers"]) {

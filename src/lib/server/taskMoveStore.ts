@@ -6,6 +6,7 @@ import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
 import { clientFor, runTasks, standInWriteQueue } from "@/lib/server/database";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";
 import { finishDay, standInDoneColumnId } from "@/lib/server/taskFinish";
+import { pgMakeCopy, standInMakeCopy, type RepeatTx } from "@/lib/server/taskRepeatStore";
 import {
   TASKS_DONE_READ_SQL,
   TASKS_MOVE_COLUMN_SQL,
@@ -61,6 +62,12 @@ export function createTaskMoveService(): TaskMoveService {
             const day = await finishDay(path);
             const finishedOn = finishedAfter(before, columnId, doneId, day);
             const next = result.tasks.map((task) => (task.id === id ? { ...task, finishedOn } : task));
+            const entering = doneId !== null && columnId === doneId && before.columnId !== doneId;
+            const copy = entering ? await standInMakeCopy(path, before, doneId, day) : null;
+            if (copy !== null) {
+              await writeStandInList(path, "tasks", [...next, copy]);
+              return { tasks: [...next, copy] };
+            }
             if (result.changed || finishedOn !== before.finishedOn) await writeStandInList(path, "tasks", next);
             return { tasks: next };
           });
@@ -96,6 +103,11 @@ export function createTaskMoveService(): TaskMoveService {
             ]);
           }
           if (finishedOn !== before.finishedOn) await tx.unsafe(TASKS_MOVE_FINISH_SQL, [id, finishedOn]);
+          if (doneId !== null && columnId === doneId && before.columnId !== doneId) {
+            const repeatTx: RepeatTx = { unsafe: (text, params) => tx.unsafe(text, params as never) as Promise<unknown[]> };
+            const copy = await pgMakeCopy(repeatTx, before, doneId, day);
+            if (copy !== null) return { tasks: [...next, copy] };
+          }
           return { tasks: next };
         });
       });

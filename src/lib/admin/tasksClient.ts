@@ -111,6 +111,7 @@ export function createHttpTasksStore(url: string = DEFAULT_URL): TasksStore {
           priority: values.priority,
           dueDate: values.dueDate,
           ...(values.points !== undefined ? { points: values.points } : {}),
+          ...(values.repeats !== undefined ? { repeats: values.repeats } : {}),
         }),
       );
     },
@@ -131,6 +132,7 @@ export function createHttpTasksStore(url: string = DEFAULT_URL): TasksStore {
           priority: values.priority,
           dueDate: values.dueDate,
           ...(values.points !== undefined ? { points: values.points } : {}),
+          ...(values.repeats !== undefined ? { repeats: values.repeats } : {}),
         }),
       );
     },

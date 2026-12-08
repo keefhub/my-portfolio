@@ -70,3 +70,5 @@ Skipped entries: `e2e/show-overdue-tasks.spec.ts` (a new test file, writes no sh
 **Before merge**
 
 - E2E-02 (the three boundary instants and the open board), E2E-03 (move into and out of Done), E2E-07 (layout) and E2E-08 (nothing stored) are the checks that catch the real bugs; each is an `E2E-` row. The owner's SIT check of the production clock path (the PostgreSQL branch of the time route returns `new Date().toISOString()`, `taskTimeStore.ts:116`) is OQ-1 of `spec.md`.
+
+**Revision 0.3.0 (style).** The label colour is `var(--foreground)` for both labels and `Overdue` is bold (`fontWeight: 700`). The admin token block of `src/app/globals.css` (`html:has([data-admin-root])`) overrides `--accent-secondary-ink` to `#e8a0a0` (light) and `#d48888` (dark); on the card background `--surface-alt` (`#f9f7f5` light, `#1f1f35` dark) that is 1.97:1 and 5.88:1, so the light theme failed. `--foreground` (`#2d2d2d`, `#e4e4ec`) is 12.89:1 and 12.72:1 (level 4, computed with the relative-luminance formula). Cleared, not a new risk: `taskBoard.module.css` and `globals.css` stay untouched.

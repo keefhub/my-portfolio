@@ -914,3 +914,145 @@ test("E2E-11: the Points field follows Priority in the tab order and Enter saves
   expect(pointsOfTitle(await apiTasks(request, owner), "Write the Ask chapter")).toBe(12);
   await context.close();
 });
+
+const REPO = process.cwd();
+function gitFiles(args: string[]): string[] {
+  const res = spawnSync("git", ["grep", "-lF", ...args], { cwd: REPO, encoding: "utf8" });
+  return res.stdout.split("\n").filter((line) => line !== "").sort();
+}
+const readSource = (file: string): string => fs.readFileSync(path.join(REPO, file), "utf8");
+const collapse = (text: string): string => text.replace(/\s+/g, " ").toLowerCase();
+
+test("E2E-12: the migration holds the one runtime statement and nothing else", () => {
+  const dir = path.join(REPO, "supabase/migrations");
+  const files = fs.readdirSync(dir).filter((name) => /^\d{14}_task_points\.sql$/.test(name));
+  expect(files).toHaveLength(1);
+  expect(files[0] > "20261208060000_task_time.sql").toBe(true);
+
+  const code = fs
+    .readFileSync(path.join(dir, files[0]), "utf8")
+    .split("\n")
+    .filter((line) => !line.startsWith("--"))
+    .join("\n");
+  const statements = collapse(code)
+    .split(";")
+    .map((s) => s.trim())
+    .filter((s) => s !== "");
+  const STATEMENT =
+    "alter table tasks add column if not exists points integer check (points is null or (points >= 0 and points <= 999))";
+  expect(statements).toEqual([STATEMENT]);
+
+  const sql = collapse(readSource("src/lib/server/taskSql.ts"));
+  const at = sql.indexOf(STATEMENT);
+  expect(at).toBeGreaterThanOrEqual(0);
+  const positionAt = sql.indexOf("alter table tasks add column if not exists position bigint");
+  expect(positionAt).toBeGreaterThanOrEqual(0);
+  expect(at).toBeGreaterThan(positionAt);
+
+  const lowered = collapse(code);
+  for (const bad of ["drop ", "delete ", "truncate", "insert ", "update ", "create "]) {
+    expect(lowered.includes(bad), `the migration holds ${bad}`).toBe(false);
+  }
+  expect(sql).toContain("points = case when $6::boolean then $7::integer else points end");
+  expect(sql).toContain("$7::integer) returning");
+  expect(sql).toContain(", points from tasks order by coalesce(position, seq), seq");
+});
+
+test("E2E-13: an estimate is on no public page and its code stays in the admin layers", async ({ request }) => {
+  test.setTimeout(120000);
+  dbReset();
+  const owner = await ownerCookie();
+  const before = await send(request, owner, "GET", "/api/admin/publish/status/");
+  const { TODO } = await columnIds(request, owner);
+  await postPoints(request, owner, TODO, "Secret Task Omega", 421);
+  const after = await send(request, owner, "GET", "/api/admin/publish/status/");
+  expect(after.text).toBe(before.text);
+
+  const forbidden = ["Secret Task Omega", "Points must be a whole number", "Points in To do"];
+  const pages: Record<string, Reply> = {};
+  for (const url of ["/", "/blog/", "/rss.xml", "/sitemap.xml", "/robots.txt"]) pages[url] = await send(request, null, "GET", url);
+  const scripts = new Set<string>();
+  for (const url of ["/", "/blog/"]) {
+    for (const m of pages[url].text.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)) scripts.add(m[1]);
+  }
+  const bodies: Array<[string, string]> = Object.entries(pages).map(([u, r]) => [u, r.text]);
+  for (const src of scripts) {
+    const r = await send(request, null, "GET", src);
+    bodies.push([src, r.text]);
+  }
+  for (const [name, text] of bodies) for (const word of forbidden) expect(text.includes(word), `${name} holds ${word}`).toBe(false);
+
+  const rulesImporters = gitFiles(['@/lib/admin/tasks"', "--", "src"]);
+  expect(rulesImporters.length).toBeGreaterThan(0);
+  for (const f of rulesImporters) {
+    expect(["src/lib/admin/", "src/lib/server/", "src/app/components/admin/"].some((p) => f.startsWith(p)), f).toBe(true);
+  }
+  expect(gitFiles(['@/lib/server/taskStore"', "--", "src"])).toEqual(["src/app/api/admin/tasks/route.ts"]);
+  expect(
+    gitFiles([
+      "-e", "pointsFromText", "-e", "columnPoints", "-e", "pointsText", "-e", "readStoredPoints", "-e", "isPointsValue",
+      "-e", "POINTS_LIMIT", "-e", "points-invalid", "-e", "task_points", "--",
+      "src/app/page.tsx", "src/app/blog", "src/app/rss.xml", "src/app/sitemap.ts", "src/app/robots.ts",
+      "src/lib/server/keptRead.ts", "src/app/api/admin/publish", "src/lib/server/embedding.ts",
+      "src/lib/server/answer.ts", "src/lib/server/noteDatabase.ts", "src/lib/server/noteParts.ts",
+    ]),
+  ).toEqual([]);
+
+  const read = [
+    "src/lib/admin/tasks.ts", "src/lib/server/taskSql.ts", "src/lib/server/taskStore.ts", "src/lib/server/taskMoveStore.ts",
+    "src/lib/admin/tasksClient.ts", "src/lib/admin/taskMoveClient.ts", "src/app/components/admin/TaskForm.tsx",
+    "src/app/components/admin/TaskBoard.tsx", "src/app/components/admin/TaskDetails.tsx",
+    "src/app/components/admin/BoardDnd.tsx", "src/app/components/admin/taskBoard.module.css",
+  ];
+  for (const f of read) {
+    const text = readSource(f);
+    for (const bad of ["console.", "process.env", "dark:", "rgb(", "hsl(", "oklch(", "lab(", "lch("]) {
+      expect(text.includes(bad), `${f} holds ${bad}`).toBe(false);
+    }
+    expect(/#[0-9a-fA-F]{3,8}\b/.test(text), `${f} holds a hex colour`).toBe(false);
+  }
+
+  // database.ts: only the text of the task runners' own functions is read, never the whole file.
+  const dbLines = readSource("src/lib/server/database.ts").split("\n");
+  for (const name of ["runTasks", "runTaskNotes", "runTaskTime"]) {
+    const start = dbLines.findIndex((l) => l.startsWith("export const " + name));
+    expect(start, name).toBeGreaterThanOrEqual(0);
+    let end = dbLines.length;
+    for (let i = start + 1; i < dbLines.length; i++) {
+      if (dbLines[i].startsWith("export")) {
+        end = i;
+        break;
+      }
+    }
+    expect(dbLines.slice(start, end).join("\n").includes("points"), `${name} holds points`).toBe(false);
+  }
+  expect(readSource("src/app/api/admin/tasks/route.ts").includes("points")).toBe(false);
+});
+
+test("E2E-14: CLAUDE.md and Reference.md name the points estimate", () => {
+  const claude = readSource("CLAUDE.md");
+  const both = claude
+    .split("\n")
+    .filter((l) => l.includes("`/api/admin/tasks/`") && l.includes("src/app/api/admin/tasks/route.ts"));
+  expect(both).toHaveLength(1);
+  expect(both[0]).toContain("DELETE?id=");
+  expect(both[0]).toContain("points");
+  expect(both[0]).not.toContain("no delete");
+  expect(claude).toContain("the `points` column of the `tasks` table");
+  expect(claude).toContain("task_points");
+
+  const reference = readSource("Reference.md");
+  const lines = reference.split("\n");
+  const pointsLine = lines.find((l) => l.startsWith("Task points: "));
+  expect(pointsLine, "a line starting Task points: ").toBeDefined();
+  for (const word of ["points", "tasksClient", "taskStore"]) expect(pointsLine).toContain(word);
+  for (const word of [
+    "a task is deleted after a confirmation", "TaskNotes", "TaskChecklist", "TaskTime", "TaskForm", "TaskDetails",
+    "taskStore", "TagManager", "BoardDnd",
+  ]) {
+    expect(reference, word).toContain(word);
+  }
+  const formLine = lines.find((l) => l.includes("TaskForm") && !l.startsWith("Task "));
+  expect(formLine, "the TaskForm line").toBeDefined();
+  expect(formLine).toContain("Points");
+});

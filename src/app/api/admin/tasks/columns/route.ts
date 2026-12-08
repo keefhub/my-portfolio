@@ -75,6 +75,7 @@ export async function DELETE(request: Request): Promise<Response> {
     const result = await service.remove(idOf(request));
     if (result === "deleted") return reply({ deleted: true }, 200);
     if (result === "not-found") return reply({ error: "not-found" }, 404);
+    if (result === "has-tasks") return reply({ error: "has-tasks" }, 409);
     return reply({ error: "invalid" }, 400);
   } catch {
     return reply({ error: "unavailable" }, 503);

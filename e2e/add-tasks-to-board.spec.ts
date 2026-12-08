@@ -397,3 +397,34 @@ test("E2E-21: a failure in the task storage reaches no other route", async ({ re
   const fixed = await send(request, owner, "GET", API);
   expect([fixed.status, fixed.json]).toEqual([200, { tasks: [] }]);
 });
+
+test("E2E-12: a column that holds tasks cannot be removed", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO, PROG, DONE } = await columnIds(request, owner);
+  const first = await postTask(request, owner, TODO, "Renew passport", "", "medium", null);
+  const second = await postTask(request, owner, TODO, "Water the pothos", "", "medium", null);
+  const namesOf = (reply: Reply): string[] => (reply.json as { columns: Column[] }).columns.map((c) => c.name);
+
+  const del1 = await send(request, owner, "DELETE", COLUMNS + "?id=" + TODO);
+  const del2 = await send(request, owner, "DELETE", COLUMNS + "?id=" + TODO);
+  expect([del1.status, del1.json]).toEqual([409, { error: "has-tasks" }]);
+  expect([del2.status, del2.json]).toEqual([409, { error: "has-tasks" }]);
+
+  const afterRefusal = await send(request, owner, "GET", COLUMNS);
+  expect(namesOf(afterRefusal)).toEqual(["To do", "In progress", "Done"]);
+  const list = await send(request, owner, "GET", API);
+  expect(tasksOf(list).map((t) => t.id)).toEqual([first.id, second.id]);
+
+  const delDone = await send(request, owner, "DELETE", COLUMNS + "?id=" + DONE);
+  expect([delDone.status, delDone.json]).toEqual([200, { deleted: true }]);
+  const delGone = await send(request, owner, "DELETE", COLUMNS + "?id=" + GONE);
+  expect([delGone.status, delGone.json]).toEqual([404, { error: "not-found" }]);
+  const afterDone = await send(request, owner, "GET", COLUMNS);
+  expect(namesOf(afterDone)).toEqual(["To do", "In progress"]);
+
+  const anon = await send(request, null, "DELETE", COLUMNS + "?id=" + PROG);
+  expect([anon.status, anon.json]).toEqual([401, { error: "not-signed-in" }]);
+  const last = await send(request, owner, "GET", COLUMNS);
+  expect(namesOf(last)).toHaveLength(2);
+});

@@ -27,7 +27,7 @@ export type TaskColumnService = {
   list(): Promise<TaskColumn[]>;
   add(body: unknown): Promise<{ column: TaskColumn } | { problem: ColumnNameProblem | "invalid" }>;
   rename(id: unknown, body: unknown): Promise<{ column: TaskColumn } | { problem: ColumnFailure }>;
-  remove(id: unknown): Promise<"deleted" | "invalid" | "not-found">;
+  remove(id: unknown): Promise<"deleted" | "invalid" | "not-found" | "has-tasks">;
 };
 
 const COLUMNS_KEY = "task_columns";
@@ -70,6 +70,10 @@ function checkedName(body: unknown): { name: string } | { problem: ColumnNamePro
 
 function isUniqueViolation(error: unknown): boolean {
   return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "23505";
+}
+
+function isForeignKeyViolation(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "23503";
 }
 
 export function createTaskColumnService(): TaskColumnService {
@@ -185,6 +189,8 @@ export function createTaskColumnService(): TaskColumnService {
           return serialise(async () => {
             const stored = standInColumns(await readStandInList(path, COLUMNS_KEY));
             if (!stored.some((column) => column.id === columnId)) return "not-found" as const;
+            const tasks = await readStandInList(path, "tasks");
+            if (tasks.some((task) => isObject(task) && task.columnId === columnId)) return "has-tasks" as const;
             await writeStandInList(
               path,
               COLUMNS_KEY,
@@ -193,8 +199,13 @@ export function createTaskColumnService(): TaskColumnService {
             return "deleted" as const;
           });
         }
-        const rows = await clientFor(setting).unsafe<{ id: string }[]>(TASK_DELETE_SQL, [columnId]);
-        return rows.length > 0 ? ("deleted" as const) : ("not-found" as const);
+        try {
+          const rows = await clientFor(setting).unsafe<{ id: string }[]>(TASK_DELETE_SQL, [columnId]);
+          return rows.length > 0 ? ("deleted" as const) : ("not-found" as const);
+        } catch (error) {
+          if (isForeignKeyViolation(error)) return "has-tasks" as const;
+          throw error;
+        }
       });
     },
   };

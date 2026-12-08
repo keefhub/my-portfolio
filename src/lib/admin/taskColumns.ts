@@ -54,6 +54,7 @@ export const TASK_COLUMN_MESSAGES: {
   added: string;
   renamed: string;
   removed: string;
+  hasTasks: string;
 } = {
   saveFailed: "The column could not be saved. Try again.",
   removeFailed: "The column could not be removed. Try again.",
@@ -63,4 +64,5 @@ export const TASK_COLUMN_MESSAGES: {
   added: "Column added",
   renamed: "Column renamed",
   removed: "Column removed",
+  hasTasks: "This column still holds tasks. Move them to another column first.",
 };

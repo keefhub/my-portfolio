@@ -404,10 +404,230 @@ test("E2E-01: a task carries a finish date that is null until the server sets on
   expect(movedTasks.find((t) => t.id === OLD)?.columnId).toBe(ids.PROG);
 });
 
+test("E2E-02: marking, moving and clearing the done column keeps the finish dates in step and refuses a bad body", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  const S = await postColumn(request, owner, "Shipped");
+  dbSetClock("2026-12-07T23:30:00.000Z");
+  dbAddTask(ids.TODO, "Renew passport");
+  dbAddTask(ids.DONE, "Archive receipts", "2026-12-01");
+  dbAddTask(S, "Pay rent");
+  dbAddTask(S, "Book dentist");
+  const before = withoutFinish(tasksOf(await send(request, owner, "GET", API)));
+
+  // (1)
+  const g1 = await send(request, owner, "GET", DONE_API);
+  expect(g1.status).toBe(200);
+  expect(g1.json).toEqual({ doneColumnId: ids.DONE });
+
+  // (2)
+  const p2 = await putDone(request, owner, S);
+  expect(p2.status).toBe(200);
+  expect(Object.keys(p2.json as object).sort()).toEqual(["doneColumnId", "tasks"]);
+  expect((p2.json as { doneColumnId: string }).doneColumnId).toBe(S);
+  expect(tasksOf(p2).map((t) => t.title)).toEqual(["Renew passport", "Archive receipts", "Pay rent", "Book dentist"]);
+  for (const t of tasksOf(p2)) expect(Object.keys(t).sort()).toEqual(EIGHT_KEYS);
+  expect(byTitle(tasksOf(p2))).toEqual({
+    "Renew passport": null,
+    "Archive receipts": null,
+    "Pay rent": "2026-12-08",
+    "Book dentist": "2026-12-08",
+  });
+  const g2 = await send(request, owner, "GET", API);
+  expect(tasksOf(g2)).toEqual(tasksOf(p2));
+
+  // (3)
+  dbSetClock("2026-12-09T04:00:00.000Z");
+  const p3 = await putDone(request, owner, S);
+  expect(p3.status).toBe(200);
+  expect((p3.json as { doneColumnId: string }).doneColumnId).toBe(S);
+  expect(byTitle(tasksOf(p3))["Pay rent"]).toBe("2026-12-08");
+  expect(byTitle(tasksOf(p3))["Book dentist"]).toBe("2026-12-08");
+  const g3 = await send(request, owner, "GET", DONE_API);
+  expect(g3.json).toEqual({ doneColumnId: S });
+
+  // (4)
+  const p4 = await putDone(request, owner, ids.DONE);
+  expect(p4.status).toBe(200);
+  expect((p4.json as { doneColumnId: string }).doneColumnId).toBe(ids.DONE);
+  expect(byTitle(tasksOf(p4))).toEqual({
+    "Renew passport": null,
+    "Archive receipts": "2026-12-09",
+    "Pay rent": null,
+    "Book dentist": null,
+  });
+
+  // (5)
+  const p5a = await putDone(request, owner, null);
+  const p5b = await putDone(request, owner, null);
+  for (const p of [p5a, p5b]) {
+    expect(p.status).toBe(200);
+    expect((p.json as { doneColumnId: string | null }).doneColumnId).toBeNull();
+    expect(tasksOf(p).length).toBe(4);
+    for (const t of tasksOf(p)) expect(t.finishedOn).toBeNull();
+  }
+  const g5 = await send(request, owner, "GET", DONE_API);
+  expect(g5.json).toEqual({ doneColumnId: null });
+
+  // (6)
+  const bad: Array<{ data?: unknown; raw?: string; expected: [number, unknown] }> = [
+    { data: {}, expected: [400, { error: "invalid" }] },
+    { data: { columnId: 5 }, expected: [400, { error: "invalid" }] },
+    { data: { columnId: "not-an-id" }, expected: [400, { error: "invalid" }] },
+    { data: { columnId: S, extra: 1 }, expected: [400, { error: "invalid" }] },
+    { data: [], expected: [400, { error: "invalid" }] },
+    { raw: "not json", expected: [400, { error: "invalid" }] },
+    { data: { columnId: GONE }, expected: [404, { error: "column-not-found" }] },
+  ];
+  for (const b of bad) {
+    const r = await send(request, owner, "PUT", DONE_API, b.data, b.raw);
+    expect([r.status, r.json]).toEqual(b.expected);
+    const g = await send(request, owner, "GET", DONE_API);
+    expect(g.json).toEqual({ doneColumnId: null });
+  }
+
+  // (7)
+  const g7 = await send(request, owner, "GET", API);
+  expect(withoutFinish(tasksOf(g7))).toEqual(before);
+});
+
+test("E2E-03: the starting default runs once at the first read, and a removed or renamed column keeps the mark honest", async ({ request }) => {
+  const owner = await ownerCookie();
+
+  // (a)
+  dbReset();
+  const a = await columnIds(request, owner);
+  expect(readDbFile()).not.toHaveProperty("task_done_decided");
+  const ga = await send(request, owner, "GET", DONE_API);
+  expect(ga.json).toEqual({ doneColumnId: a.DONE });
+  expect(readDbFile().task_done_decided).toBe(true);
+
+  // (b)
+  dbReset();
+  const b = await columnIds(request, owner);
+  await postColumn(request, owner, "Shipped");
+  dbSetClock("2026-12-07T23:30:00.000Z");
+  dbAddTask(b.DONE, "Old finished");
+  dbAddTask(b.TODO, "Old open");
+  dbUndecide();
+  const gb = await send(request, owner, "GET", DONE_API);
+  expect(gb.json).toEqual({ doneColumnId: b.DONE });
+  const listB = await send(request, owner, "GET", API);
+  expect(byTitle(tasksOf(listB))).toEqual({ "Old finished": "2026-12-08", "Old open": null });
+  expect(readDbFile().task_done_decided).toBe(true);
+
+  // (c)
+  dbReset();
+  const c = await columnIds(request, owner);
+  const renamed = await send(request, owner, "PUT", COLUMNS + "?id=" + c.DONE, { name: "Finished" });
+  expect(renamed.status).toBe(200);
+  dbAddTask(c.DONE, "Old finished");
+  dbUndecide();
+  const gc1 = await send(request, owner, "GET", DONE_API);
+  expect(gc1.json).toEqual({ doneColumnId: null });
+  const back = await send(request, owner, "PUT", COLUMNS + "?id=" + c.DONE, { name: "Done" });
+  expect(back.status).toBe(200);
+  const gc2 = await send(request, owner, "GET", DONE_API);
+  expect(gc2.json).toEqual({ doneColumnId: null });
+  const listC = await send(request, owner, "GET", API);
+  for (const t of tasksOf(listC)) expect(t.finishedOn).toBeNull();
+
+  // (d)
+  dbReset();
+  await boardIds(request, owner);
+  const clearD = await putDone(request, owner, null);
+  expect(clearD.status).toBe(200);
+  expect(await getDone(request, owner)).toBeNull();
+  const Sd = await postColumn(request, owner, "Shipped");
+  const setD = await putDone(request, owner, Sd);
+  expect(setD.status).toBe(200);
+  expect(await getDone(request, owner)).toBe(Sd);
+
+  // (e)
+  dbReset();
+  const e = await boardIds(request, owner);
+  const Se = await postColumn(request, owner, "Shipped");
+  expect((await putDone(request, owner, Se)).status).toBe(200);
+  const delS = await send(request, owner, "DELETE", COLUMNS + "?id=" + Se);
+  expect([delS.status, delS.json]).toEqual([200, { deleted: true }]);
+  expect(await getDone(request, owner)).toBeNull();
+  const again = await putDone(request, owner, Se);
+  expect([again.status, again.json]).toEqual([404, { error: "column-not-found" }]);
+  expect((await putDone(request, owner, e.DONE)).status).toBe(200);
+  dbAddTask(e.DONE, "Archive receipts");
+  const delD = await send(request, owner, "DELETE", COLUMNS + "?id=" + e.DONE);
+  expect([delD.status, delD.json]).toEqual([409, { error: "has-tasks" }]);
+  expect(await getDone(request, owner)).toBe(e.DONE);
+  const ren = await send(request, owner, "PUT", COLUMNS + "?id=" + e.DONE, { name: "Shipped it" });
+  expect(ren.status).toBe(200);
+  expect(await getDone(request, owner)).toBe(e.DONE);
+
+  // (f)
+  dbReset();
+  const gf1 = await send(request, owner, "GET", DONE_API);
+  expect(gf1.json).toEqual({ doneColumnId: null });
+  expect(readDbFile()).not.toHaveProperty("task_done_decided");
+  const f = await columnIds(request, owner);
+  const gf2 = await send(request, owner, "GET", DONE_API);
+  expect(gf2.json).toEqual({ doneColumnId: f.DONE });
+});
+
+test("E2E-04: only the owner reaches the done column, and a refused or failed request changes nothing", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  const S = await postColumn(request, owner, "Shipped");
+  dbAddTask(S, "Pay rent");
+  const copy = fs.readFileSync(DB_FILE, "utf8");
+
+  const cases: Array<[string | null, number, string]> = [
+    [null, 401, "not-signed-in"],
+    [await otherCookie(), 403, "not-allowed"],
+  ];
+  for (const [cookie, status, error] of cases) {
+    const replies = [
+      await send(request, cookie, "GET", DONE_API),
+      await send(request, cookie, "PUT", DONE_API, { columnId: S }),
+      await send(request, cookie, "PUT", DONE_API, undefined, "not json"),
+    ];
+    for (const r of replies) {
+      expect(r.status).toBe(status);
+      expect(r.text).toBe(JSON.stringify({ error }));
+      expect(r.headers["cache-control"] ?? "").toContain("no-store");
+      expect(r.text).not.toContain("doneColumnId");
+      expect(r.text).not.toContain("Pay rent");
+      expect(r.text).not.toContain(S);
+    }
+  }
+  expect(fs.readFileSync(DB_FILE, "utf8")).toBe(copy);
+
+  dbMark();
+  const put = await putDone(request, owner, S);
+  expect([put.status, put.json]).toEqual([503, { error: "unavailable" }]);
+  expect(put.text).toBe('{"error":"unavailable"}');
+  const get = await send(request, owner, "GET", DONE_API);
+  expect([get.status, get.json]).toEqual([503, { error: "unavailable" }]);
+  expect(get.text).toBe('{"error":"unavailable"}');
+  expect((await send(request, owner, "GET", COLUMNS)).status).toBe(503);
+  const chk = await send(request, owner, "GET", CHECK);
+  expect([chk.status, chk.json]).toEqual([200, { items: [] }]);
+  const nts = await send(request, owner, "GET", NOTES);
+  expect([nts.status, nts.json]).toEqual([200, { notes: [] }]);
+  expect((await send(request, owner, "GET", TAGS)).status).toBe(200);
+  const stu = await send(request, owner, "GET", STUDY);
+  expect([stu.status, stu.json]).toEqual([200, { notes: [] }]);
+  dbUnmark();
+
+  const last = await send(request, owner, "GET", DONE_API);
+  expect(last.json).toEqual({ doneColumnId: ids.DONE });
+  const list = await send(request, owner, "GET", API);
+  expect(tasksOf(list).find((t) => t.title === "Pay rent")?.finishedOn).toBeNull();
+});
+
 // Referenced so the fixtures stay available to the later steps' tests without lint noise.
 void [
-  STUDY, TIME, DONE_API, dbSetClock, dbUndecide, dbAddTask, postColumn, getDone, putDone, boardIds, withoutFinish,
-  GONE, otherCookie, dbBreak, dbFix, dbMark, dbUnmark, newOwnerContext, openTasks, reopen, toTheme, pageWidth,
+  TIME, dbBreak, dbFix, newOwnerContext, openTasks, reopen, toTheme, pageWidth,
   contrastOf, listOf, tasksIn, cardsIn, cardButtons, detailsOf, confirmOf, statusOf, adminMenu, mainBar, sheetOf, btn,
-  CHECK, COLUMNS, TAGS, NOTES, PANEL, openCard, rightEdge, dbSetFlag, dbUnsetFlag,
+  PANEL, openCard, rightEdge, dbSetFlag, dbUnsetFlag,
 ];

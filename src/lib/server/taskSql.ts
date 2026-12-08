@@ -15,6 +15,8 @@ export const TASK_SCHEMA_STATEMENTS: readonly string[] = [
   "alter table tasks add column if not exists position bigint",
   "alter table tasks add column if not exists points integer check (points is null or (points >= 0 and points <= 999))",
   "alter table tasks add column if not exists finished_on date",
+  "alter table task_board add column if not exists done_column_id text references task_columns (id) on delete set null",
+  "alter table task_board add column if not exists done_decided boolean not null default false",
 ];
 
 export const TASK_LIST_SQL = "select id, name from task_columns order by seq";
@@ -56,3 +58,22 @@ export const TASKS_MOVE_COLUMN_SQL = "select id from task_columns where id = $1"
 // Parameters: the task ids, their column ids, their places "1", "2", ... in board order. It never touches updated_at.
 export const TASKS_MOVE_WRITE_SQL =
   "update tasks t set column_id = v.column_id, position = v.pos::bigint from unnest($1::text[], $2::text[], $3::text[]) as v(id, column_id, pos) where t.id = v.id";
+
+// No parameters. The done column of the board; no row means the board was never set up.
+export const TASKS_DONE_READ_SQL = "select done_column_id as \"doneColumnId\" from task_board where id = 'board'";
+
+// Parameter: $1 today's Singapore day as text. Runs once: marks the column named Done unless a mark exists, gives the day to the unfinished tasks in the marked column and sets the flag.
+export const TASKS_DONE_DECIDE_SQL =
+  "with done as (select id from task_columns where name_key = 'done'), decided as (update task_board set done_decided = true, done_column_id = coalesce(done_column_id, (select id from done)) where id = 'board' and done_decided = false returning done_column_id) update tasks set finished_on = $1::text::date where finished_on is null and column_id in (select done_column_id from decided)";
+
+// No parameters. Locks the board row and reads the done column.
+export const TASKS_DONE_LOCK_SQL = "select done_column_id as \"doneColumnId\" from task_board where id = 'board' for update";
+
+// Parameter: $1 the column id or null. Moves the mark and settles the flag.
+export const TASKS_DONE_SET_SQL = "update task_board set done_column_id = $1::text, done_decided = true where id = 'board'";
+
+// Parameter: $1 the new done column id or null. Takes the finish date from every task outside that column.
+export const TASKS_DONE_UNFINISH_SQL = "update tasks set finished_on = null where finished_on is not null and column_id is distinct from $1::text";
+
+// Parameters: $1 the new done column id, $2 today's Singapore day as text. Gives the day to the tasks in that column that have none.
+export const TASKS_DONE_FINISH_SQL = "update tasks set finished_on = $2::text::date where column_id = $1::text and finished_on is null";

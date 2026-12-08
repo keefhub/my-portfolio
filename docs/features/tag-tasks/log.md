@@ -113,3 +113,17 @@ Tier: high (test-passed-before-change)
 Review: risk reviewer PASS (review 1)
 Findings: nit | note | logged | E2E-20 does not exercise the owner check (E2E-04 does)
 =====================================================================
+=====================================================================
+Completion — tag-tasks
+Completed: 2026-12-08
+
+Summary: The owner creates, renames, recolours and deletes coloured tags in a "Manage tags" area on the board, and chooses a task's tags from its details ("Edit tags"); each card shows its tags as chips. Tags are stored in two private tables (task_tags, task_tag_links, created by a migration and on first use, links cascade with their task or tag) behind the owner-only route /api/admin/tasks/tags/ (GET, POST, PUT?id=, DELETE?id=, PATCH?taskId= replacing a task's whole set atomically). Eight colour tokens --tag-1..8 in both admin themes. Nothing is published or sent anywhere.
+Verification: npm run build ok; npx playwright test e2e/tag-tasks.spec.ts 21 passed, 0 failed (.run-logs/tag-tasks/completion.txt). Each task's gate also ran e2e/task-board-columns.spec.ts (22), e2e/add-tasks-to-board.spec.ts (21) and e2e/delete-a-task.spec.ts (15) alone, all passed.
+Deviations: Manage tags is a separate flag that sits beside an opened task's details, not the Open kind "tags" the spec text names (forced by the locked E2E-19; judged consistent with D-13, D-16, D-18, D-23 by the risk and feature reviewers).
+Auto-revisions: 2 (D-26: a row opens a card with cardButtons(page, column).filter({ hasText }); D-27: has:/hasNot: locators built from page, labelOfTag). Both were test-locator defects; no product behaviour changed.
+Feature review: PASS (review 1)
+Findings: spec-defect | note | logged | the spec text still names Open {kind:"tags"}; the code uses manageOpen
+Findings: conformance | note | logged | with no tags, the details show a plain "No tags yet" paragraph, not inside a group named "Tags" (BR-07b met and tested)
+Findings: edge-case | note | logged | OQ-1: the PostgreSQL setForTask path (transaction, 23503 inside begin, a tag deleted between check and insert) is not run by the stand-in suite; the owner checks tags in SIT after the merge
+Manual checks pending: None.
+=====================================================================

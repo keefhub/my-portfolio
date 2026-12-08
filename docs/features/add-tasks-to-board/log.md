@@ -16,3 +16,21 @@ Tier: high (large-diff)
 Review: risk reviewer PASS (review 1)
 Findings: None.
 =====================================================================
+=====================================================================
+Task 2 — A column that holds tasks cannot be removed
+Completed: 2026-12-08      Commit: 0f66212
+
+Summary: The column delete now answers 409 has-tasks when the column holds tasks: on PostgreSQL the foreign key (23503) refuses it inside the work function; in the stand-in the tasks list is checked inside the write queue.
+Decisions: A private isForeignKeyViolation (code 23503) sits next to isUniqueViolation; the stand-in check reads the tasks list with readStandInList and isObject.
+Deviations: None.
+Files changed: src/lib/server/taskColumnStore.ts (modified), src/app/api/admin/tasks/columns/route.ts (modified), src/lib/admin/taskColumns.ts (modified), e2e/add-tasks-to-board.spec.ts (modified)
+E2E tests written: E2E-12      Passed before the change: None.
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: high
+Review: risk reviewer PASS (review 1)
+Findings: None.
+=====================================================================

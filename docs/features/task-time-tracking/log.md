@@ -36,3 +36,23 @@ Findings: nit | note | logged | checkEntryDay trims the date, so " 2026-12-08 " 
 Findings: process | note | logged | the implementer once started a whole-suite run by mistake (an empty argument) and killed it, and killed a stale next start on port 3100; nothing in the repo was affected
 Findings: edge-case | note | logged | OQ-1: the PostgreSQL transactions and the timestamptz and date parameters are not run by the stand-in suite
 =====================================================================
+=====================================================================
+Task 3 — The time client and the TaskTime part
+Completed: 2026-12-08      Commit: 2720bca
+
+Summary: Added src/lib/admin/taskTimeClient.ts (list, add, start, stop, remove; strict reply shapes, no-store, 10 s timeout; 409 too-many or timer-running and the 400 minutes and date codes throw TaskTimeRejected, everything else a request failure; remove accepts only 200 {deleted:true}) and src/app/components/admin/TaskTime.tsx (Time tracking group; one Start timer/Stop timer button; elapsed time from elapsedMinutes with the server clock offset, refreshed every 15 s only while a timer runs; Log time by hand form with Minutes spent and Entry date; Time entries newest first list with Delete time entry and a confirmation group; focus target held in a ref and applied by an effect that sets no state). New classes in taskBoard.module.css.
+Decisions: The 15 s interval runs only while a timer exists; the alert is shown inside the confirmation while it is open; the minutes field is type text with numeric input mode.
+Deviations: None.
+Files changed: src/lib/admin/taskTimeClient.ts (created), src/app/components/admin/TaskTime.tsx (created), src/app/components/admin/taskBoard.module.css (modified)
+E2E tests written: None (the Step has no rows; Step 4's E2E-08..E2E-18 cover it)      Passed before the change: None
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None
+Mechanical gate: PASS (warnings: DOC-DESIGN, cleared: Step 5 adds TaskTime to Reference.md)
+Tier: high (large-diff 507)
+Review: risk reviewer PASS (review 1)
+Findings: nit | note | logged | taskTimeClient's date pattern checks shape only ("2026-13-45" would pass); the server writes only valid days
+Findings: edge-case | note | logged | an entry that vanishes on a re-read while its confirmation is open leaves a failure alert shown outside the confirmation until the next action
+Findings: edge-case | note | logged | Escape while busy is not stopped from bubbling; Step 4's E2E-12 and E2E-17 cover the board's Escape
+=====================================================================

@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
@@ -567,4 +568,296 @@ test("E2E-15: the Burndown button shows only with a sprint and the section adds 
     expect(await docTop(columnsList(page))).toBe(top0);
     expect(await docTop(burndownOf(page))).toBeGreaterThanOrEqual(await docBottom(columnsList(page)));
   });
+});
+
+const chartOf = (page: Page): Locator => burndownOf(page).getByRole("group", { name: "Burndown chart", exact: true });
+const svgOf = (page: Page): Locator => chartOf(page).locator("svg.recharts-surface");
+const curvesOf = (page: Page): Locator => chartOf(page).locator("path.recharts-line-curve");
+const dotsOf = (page: Page): Locator => chartOf(page).locator(".recharts-line-dot");
+const ticksOf = (page: Page): Locator => chartOf(page).locator(".recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value");
+const readoutOf = (page: Page, text: string): Locator => burndownOf(page).getByText(text, { exact: true });
+const LEGEND = "Solid line with dots: points left. Dashed line: ideal.";
+
+async function toTheme(page: Page, theme: "light" | "dark"): Promise<void> {
+  const html = page.locator("html");
+  if ((await html.getAttribute("data-theme")) !== theme) {
+    await btn(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
+  }
+  await expect(html).toHaveAttribute("data-theme", theme);
+}
+const pageWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
+const rightEdge = (locator: Locator): Promise<number> => locator.first().evaluate((el) => el.getBoundingClientRect().right);
+async function contrastOf(locator: Locator): Promise<number> {
+  return await locator.first().evaluate((el): number => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+    const rgba = (c: string): [number, number, number, number] => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = "#000";
+      ctx.fillStyle = c;
+      ctx.fillRect(0, 0, 1, 1);
+      const d = ctx.getImageData(0, 0, 1, 1).data;
+      return [d[0], d[1], d[2], d[3] / 255];
+    };
+    const over = (top: number[], bottom: number[]): [number, number, number, number] => {
+      const a = top[3] + bottom[3] * (1 - top[3]);
+      if (a === 0) return [0, 0, 0, 0];
+      return [0, 1, 2].map((i) => (top[i] * top[3] + bottom[i] * bottom[3] * (1 - top[3])) / a).concat([a]) as [number, number, number, number];
+    };
+    const chain: Element[] = [];
+    for (let n: Element | null = el; n; n = n.parentElement) chain.push(n);
+    let bg: [number, number, number, number] = [255, 255, 255, 1];
+    for (const node of chain.reverse()) bg = over(rgba(getComputedStyle(node).backgroundColor), bg);
+    const fg = over(rgba(getComputedStyle(el).color), bg);
+    const lum = (c: number[]): number => {
+      const [r, g, b] = c.slice(0, 3).map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const l1 = lum(fg);
+    const l2 = lum(bg);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  });
+}
+
+const readSource = (file: string): string => fs.readFileSync(path.join(REPO, file), "utf8");
+function gitFiles(args: string[]): string[] {
+  const res = spawnSync("git", ["grep", "--untracked", "-lF", ...args], { cwd: REPO, encoding: "utf8" });
+  return res.stdout.split("\n").filter((line) => line !== "").sort();
+}
+function gitLines(args: string[]): string[] {
+  const res = spawnSync("git", ["grep", "--untracked", "-nF", ...args], { cwd: REPO, encoding: "utf8" });
+  return res.stdout.split("\n").filter((line) => line !== "");
+}
+// The gate runs while the new files are untracked, so both helpers pass --untracked; the list of files of the api and migrations folders also includes untracked ones.
+function gitListed(paths: string[]): string[] {
+  const res = spawnSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", ...paths], { cwd: REPO, encoding: "utf8" });
+  return res.stdout.split("\n").filter((line) => line !== "").sort();
+}
+const scriptsOf = (html: string): string[] => {
+  const found: string[] = [];
+  for (const tag of html.match(/<script\b[^>]*>/g) ?? []) {
+    const src = /\ssrc="([^"]+)"/.exec(tag)?.[1];
+    if (src !== undefined && (src.endsWith(".js") || src.includes(".js?"))) found.push(src.replace(/&amp;/g, "&"));
+  }
+  return found;
+};
+function chunkFiles(dir: string): string[] {
+  if (!fs.existsSync(dir)) return [];
+  const out: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...chunkFiles(full));
+    else if (entry.name.endsWith(".js")) out.push(full);
+  }
+  return out;
+}
+
+test("E2E-16: the chart draws the days, two lines and the dots, with its legend; a sprint not started has no dots", async ({ browser, request }) => {
+  const { owner, ids } = await fresh(request);
+  dbSetClock(CLOCK_DEC_8);
+  const sprint = await postSprint(request, owner, "Sprint 12", "2026-12-07", "2026-12-11");
+  await threeTasks(request, owner, ids, sprint);
+  const sprint14 = await postSprint(request, owner, "Sprint 14", "2026-12-14", "2026-12-16");
+  await postTaskIn(request, owner, ids.TODO, "Task S", { points: 6, sprintId: sprint14.id });
+  await inOwner(browser, 1280, async (page) => {
+    await showSprint(page, "Sprint 12");
+    await openBurndown(page, "Sprint 12");
+    await expect(svgOf(page)).toHaveCount(1);
+    await expect(ticksOf(page)).toHaveText(["7 Dec", "8 Dec", "9 Dec", "10 Dec", "11 Dec"]);
+    await expect(dotsOf(page)).toHaveCount(2);
+    await expect(curvesOf(page)).toHaveCount(2);
+    await expect(curvesOf(page).nth(0)).toHaveAttribute("stroke-dasharray", "6 4");
+    await expect(curvesOf(page).nth(1)).not.toHaveAttribute("stroke-dasharray", /.+/);
+    await expect(burndownOf(page).getByText(LEGEND)).toBeVisible();
+    await showSprint(page, "Sprint 14");
+    await openBurndown(page, "Sprint 14");
+    await expect(svgOf(page)).toHaveCount(1);
+    await expect(dotsOf(page)).toHaveCount(0);
+    await expect(chartOf(page).locator('path.recharts-line-curve[stroke-dasharray="6 4"]')).toHaveCount(1);
+  });
+});
+
+test("E2E-17: the readout follows the pointer and the keyboard", async ({ browser, request }) => {
+  const { owner, ids } = await fresh(request);
+  dbSetClock(CLOCK_DEC_8);
+  const sprint = await postSprint(request, owner, "Sprint 12", "2026-12-07", "2026-12-11");
+  await threeTasks(request, owner, ids, sprint);
+  await inOwner(browser, 1280, async (page) => {
+    await showSprint(page, "Sprint 12");
+    await openBurndown(page, "Sprint 12");
+    await expect(svgOf(page)).toHaveCount(1);
+    await expect(ticksOf(page).filter({ hasText: "8 Dec" })).toBeVisible();
+    await svgOf(page).scrollIntoViewIfNeeded();
+    const t7 = readoutOf(page, "7 Dec: 15 points left (ideal 15)");
+    const t8 = readoutOf(page, "8 Dec: 15 points left (ideal 11.25)");
+    const t9 = readoutOf(page, "9 Dec: not counted yet (ideal 7.5)");
+    const tick = await ticksOf(page).filter({ hasText: "8 Dec" }).boundingBox();
+    const svg = await svgOf(page).boundingBox();
+    expect(tick).not.toBeNull();
+    expect(svg).not.toBeNull();
+    await page.mouse.move(tick!.x + tick!.width / 2, svg!.y + svg!.height / 2);
+    await expect(t8).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(t8).toHaveCount(0);
+    await svgOf(page).focus();
+    await expect(t7).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(t8).toBeVisible();
+    await expect(t7).toHaveCount(0);
+    await page.keyboard.press("ArrowRight");
+    await expect(t9).toBeVisible();
+    await svgOf(page).blur();
+    await expect(t7).toHaveCount(0);
+    await expect(t8).toHaveCount(0);
+    await expect(t9).toHaveCount(0);
+  });
+});
+
+test("E2E-18: at 375 px in both themes nothing overflows, the numbers are right and the texts keep 4.5:1", async ({ browser, request }) => {
+  for (const theme of ["light", "dark"] as const) {
+    dbReset();
+    dbSetClock(CLOCK_DEC_8);
+    const owner = await ownerCookie();
+    const ids = await boardIds(request, owner);
+    const sprint = await postSprint(request, owner, "Sprint 12", "2026-12-07", "2026-12-11");
+    const taskA = await postTaskIn(request, owner, ids.TODO, "Task A", { points: 5, sprintId: sprint.id });
+    await postTaskIn(request, owner, ids.TODO, "Task B", { points: 3, sprintId: sprint.id });
+    await postTaskIn(request, owner, ids.TODO, "Task C", { points: 2, sprintId: sprint.id });
+    await moveTo(request, owner, taskA.id, ids.DONE);
+    dbSetClock(CLOCK_DEC_9);
+    const { context, page } = await newOwnerContext(browser, 375, { light: true });
+    try {
+      await openTasks(page, 375);
+      await toTheme(page, theme);
+      await showSprint(page, "Sprint 12");
+      await openBurndown(page, "Sprint 12");
+      await expect(svgOf(page)).toHaveCount(1);
+      await svgOf(page).focus();
+      await expect(readoutOf(page, "7 Dec: 10 points left (ideal 10)")).toBeVisible();
+      expect(await pageWidth(page), theme).toBeLessThanOrEqual(375);
+      expect(await rightEdge(burndownOf(page)), theme).toBeLessThanOrEqual(375);
+      expect(await rightEdge(svgOf(page)), theme).toBeLessThanOrEqual(375);
+      await expectDays(page, [["7 Dec", "10", "10"], ["8 Dec", "5", "7.5"], ["9 Dec", "5", "5"], ["10 Dec", "Not yet", "2.5"], ["11 Dec", "Not yet", "0"]]);
+      const probes: Locator[] = [
+        burndownOf(page).getByRole("heading", { level: 3 }),
+        readoutOf(page, LEGEND),
+        daysTable(page).getByRole("columnheader", { name: "Day" }),
+        daysTable(page).locator("tbody tr").first().locator("td").first(),
+        daysTable(page).getByText("Not yet").first(),
+        readoutOf(page, "7 Dec: 10 points left (ideal 10)"),
+      ];
+      for (const probe of probes) expect(await contrastOf(probe), theme).toBeGreaterThanOrEqual(4.5);
+      await expect(dotsOf(page)).toHaveCount(3);
+      await expect(curvesOf(page).nth(0)).toHaveAttribute("stroke-dasharray", "6 4");
+      await expect(curvesOf(page).nth(1)).not.toHaveAttribute("stroke-dasharray", /.+/);
+    } finally {
+      await context.close().catch(() => undefined);
+    }
+  }
+});
+
+test("E2E-19: the lines use the panel's tokens in both themes and the sources hold no raw colour", async ({ browser, request }) => {
+  const { owner, ids } = await fresh(request);
+  dbSetClock(CLOCK_DEC_8);
+  const sprint = await postSprint(request, owner, "Sprint 12", "2026-12-07", "2026-12-11");
+  await threeTasks(request, owner, ids, sprint);
+  const strokes: Record<string, string> = {};
+  await inOwner(browser, 1280, async (page) => {
+    await showSprint(page, "Sprint 12");
+    await openBurndown(page, "Sprint 12");
+    await expect(svgOf(page)).toHaveCount(1);
+    await expect(curvesOf(page)).toHaveCount(2);
+    for (const theme of ["light", "dark"] as const) {
+      await toTheme(page, theme);
+      const resolve = (token: string): Promise<string> =>
+        page.evaluate((value) => {
+          const span = document.createElement("span");
+          span.style.color = value;
+          document.body.appendChild(span);
+          const color = getComputedStyle(span).color;
+          span.remove();
+          return color;
+        }, `var(${token})`);
+      const strokeOf = (index: number): Promise<string> => curvesOf(page).nth(index).evaluate((el) => getComputedStyle(el).stroke);
+      const foreground = await resolve("--foreground");
+      const muted = await resolve("--muted");
+      await expect.poll(() => strokeOf(1), theme).toBe(foreground);
+      await expect.poll(() => strokeOf(0), theme).toBe(muted);
+      strokes[theme] = await strokeOf(1);
+    }
+  });
+  expect(strokes.light).not.toBe(strokes.dark);
+  const forbidden = [/#[0-9a-fA-F]{3,8}\b/, /rgb\(/, /hsl\(/, /oklch\(/, /dark:/, /console\./, /process\.env/, /Asia\/Singapore/];
+  for (const file of ["src/app/components/admin/BurndownChart.tsx", "src/app/components/admin/BurndownPanel.tsx", "src/lib/admin/taskBurndown.ts"]) {
+    const text = readSource(file);
+    for (const pattern of forbidden) expect(pattern.test(text), file + " " + String(pattern)).toBe(false);
+  }
+  const chart = readSource("src/app/components/admin/BurndownChart.tsx");
+  for (const token of ["var(--accent-primary)", "var(--muted)", "var(--border)", "var(--border-strong)", "var(--foreground)"]) {
+    expect(chart.includes(token), token).toBe(true);
+  }
+});
+
+test("E2E-20: no public page or script carries the chart; it sits in one lazy chunk reached from one admin file", async ({ request }) => {
+  const FORBIDDEN = ["recharts", "Sprint burndown", "Points left each day", "Burndown for "];
+  const none = (label: string, text: string): void => {
+    for (const word of FORBIDDEN) expect(text.includes(word), label + " holds " + word).toBe(false);
+  };
+  const pages = ["/", "/blog/", "/rss.xml", "/sitemap.xml", "/robots.txt"];
+  const publicScripts = new Set<string>();
+  for (const url of pages) {
+    const reply = await send(request, null, "GET", url);
+    expect(reply.status, url).toBe(200);
+    none(url, reply.text);
+    if (url === "/" || url === "/blog/") {
+      for (const src of scriptsOf(reply.text)) {
+        const script = await send(request, null, "GET", src);
+        expect(script.status, src).toBe(200);
+        none(src, script.text);
+        publicScripts.add(src);
+      }
+    }
+  }
+  const nextDir = path.join(REPO, ".next");
+  const relOf = (src: string): string => src.split("?")[0].replace(/^\/_next\//, "");
+  const publicRel = new Set([...publicScripts].map(relOf));
+  const chartChunks = chunkFiles(path.join(nextDir, "static", "chunks")).filter((file) => fs.readFileSync(file, "utf8").includes("recharts-wrapper"));
+  expect(chartChunks.length, "some chunk holds the chart").toBeGreaterThan(0);
+  for (const file of chartChunks) expect(publicRel.has(path.relative(nextDir, file)), file).toBe(false);
+
+  const panel = await send(request, await ownerCookie(), "GET", PANEL);
+  expect(panel.status).toBe(200);
+  for (const src of scriptsOf(panel.text)) {
+    const script = await send(request, await ownerCookie(), "GET", src);
+    expect(script.text.includes("recharts-wrapper"), "panel script " + src).toBe(false);
+  }
+
+  expect(gitFiles(["recharts", "--", "src"])).toEqual(["src/app/components/admin/BurndownChart.tsx"]);
+  expect(gitFiles(["next/dynamic", "--", "src"])).toEqual(["src/app/components/admin/BurndownPanel.tsx"]);
+  expect(gitFiles(['./BurndownChart"', "--", "src"])).toEqual(["src/app/components/admin/BurndownPanel.tsx"]);
+  expect(gitFiles(['./BurndownPanel"', "--", "src"])).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(gitFiles(['@/lib/admin/taskBurndown"', "--", "src"])).toEqual([
+    "src/app/components/admin/BurndownChart.tsx",
+    "src/app/components/admin/BurndownPanel.tsx",
+    "src/app/components/admin/TaskBoard.tsx",
+  ]);
+  expect(gitFiles(['@/lib/admin/taskSprintsClient"', "--", "src"])).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  for (const file of gitListed(["src/app/api", "supabase/migrations"])) {
+    expect(file.toLowerCase().includes("burndown"), file).toBe(false);
+    expect(readSource(file).toLowerCase().includes("burndown"), file).toBe(false);
+  }
+  expect(gitLines(["8 * 3600", "--", "src"]).map((line) => line.split(":")[0])).toEqual(["src/lib/admin/singaporeDay.ts"]);
+  expect(gitLines(["8 * 3600", "--", "src"]).length).toBe(1);
+  expect(gitFiles(['from "postgres"', "--", "src"])).toEqual(["src/lib/server/database.ts"]);
+  for (const file of ["src/app/components/admin/TaskBoard.tsx", "src/app/components/admin/SprintPanel.tsx"]) {
+    const text = readSource(file);
+    for (const pattern of [/console\./, /process\.env/, /dark:/, /rgb\(/, /hsl\(/, /Asia\/Singapore/, /#[0-9a-fA-F]{3,8}\b/]) {
+      expect(pattern.test(text), file + " " + String(pattern)).toBe(false);
+    }
+  }
 });

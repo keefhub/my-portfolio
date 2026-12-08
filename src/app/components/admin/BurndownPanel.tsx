@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useRef } from "react";
 import {
   burndownTitle,
@@ -14,6 +15,11 @@ import {
 import { sprintRangeText, type TaskSprint } from "@/lib/admin/taskSprints";
 import { buttonStyle, Notice, plainTextStyle } from "./formParts";
 import styles from "./taskBoard.module.css";
+
+const BurndownChart = dynamic(() => import("./BurndownChart"), {
+  ssr: false,
+  loading: () => <p className={styles.note}>{BURNDOWN_MESSAGES.chartLoading}</p>,
+});
 
 const cellStyle: React.CSSProperties = {
   ...plainTextStyle,
@@ -82,6 +88,8 @@ export default function BurndownPanel(props: {
       <>
         <p className={styles.note}>{burndownTodayText(burndown.today)}</p>
         {burndown.hasUnestimated ? <p className={styles.note}>{BURNDOWN_MESSAGES.unestimated}</p> : null}
+        <p className={styles.note}>{BURNDOWN_MESSAGES.legend}</p>
+        <BurndownChart burndown={burndown} />
         <DaysTable burndown={burndown} />
       </>
     );

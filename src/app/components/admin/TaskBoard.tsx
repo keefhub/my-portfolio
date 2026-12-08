@@ -68,7 +68,19 @@ import type { ActiveRepeat, TaskRepeat } from "@/lib/admin/taskRepeat";
 import { createHttpTasksStore, TaskRejected } from "@/lib/admin/tasksClient";
 import { applyMove, columnTasks, placeOf, TASK_MOVE_MESSAGES, type TaskMove } from "@/lib/admin/taskMove";
 import { createHttpTaskMoveStore } from "@/lib/admin/taskMoveClient";
+import {
+  checkSprintValues,
+  SPRINT_MESSAGES,
+  sprintField,
+  sprintProblemMessage,
+  sortSprints,
+  type SprintValues,
+  type TaskSprint,
+  type TaskSprintLink,
+} from "@/lib/admin/taskSprints";
+import { createHttpTaskSprintsStore, TaskSprintRejected } from "@/lib/admin/taskSprintsClient";
 import { buttonStyle, errorStyle, fieldProps, FieldError, inputStyle, labelStyle, Notice } from "./formParts";
+import SprintPanel, { type SprintFormErrors, type SprintOutcome } from "./SprintPanel";
 import TagManager from "./TagManager";
 import BoardDnd, { ColumnItem, SortableCard } from "./BoardDnd";
 import TaskDetails from "./TaskDetails";
@@ -85,6 +97,7 @@ const notesStore = createHttpTaskNotesStore();
 const timeStore = createHttpTaskTimeStore();
 const moveStore = createHttpTaskMoveStore();
 const repeatsStore = createHttpTaskRepeatsStore();
+const sprintsStore = createHttpTaskSprintsStore();
 
 const NEW_TASK: TaskFormValues = { title: "", description: "", priority: DEFAULT_PRIORITY, dueDate: "", points: "", repeats: "none" };
 
@@ -97,6 +110,8 @@ type Open =
   | { kind: "task"; id: string; editing: boolean }
   | { kind: "delete"; id: string }
   | { kind: "task-tags"; id: string }
+  | { kind: "add-sprint" }
+  | { kind: "delete-sprint"; id: string }
   | null;
 
 function NameForm(props: {
@@ -159,6 +174,9 @@ export default function TaskBoard(): React.JSX.Element {
   const [repeats, setRepeats] = useState<Array<{ taskId: string; period: ActiveRepeat }>>([]);
   const [notes, setNotes] = useState<TaskNote[]>([]);
   const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([]);
+  const [sprints, setSprints] = useState<TaskSprint[]>([]);
+  const [sprintLinks, setSprintLinks] = useState<TaskSprintLink[]>([]);
+  const [sprintDeleteFailed, setSprintDeleteFailed] = useState(false);
   const [timers, setTimers] = useState<TaskTimer[]>([]);
   const [clock, setClock] = useState<TimeClock>(() => {
     const n = Date.now();
@@ -182,6 +200,7 @@ export default function TaskBoard(): React.JSX.Element {
   const editTagsRef = useRef<HTMLButtonElement>(null);
   const moveToRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
+  const addSprintRef = useRef<HTMLButtonElement>(null);
   const addTaskRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const doneRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   // Where focus goes once the render that needs it has settled: "cancel", "delete" or a column id.
@@ -189,14 +208,16 @@ export default function TaskBoard(): React.JSX.Element {
 
   useEffect(() => {
     mountedRef.current = true;
-    Promise.all([store.list().then(async (columnList) => ({ columnList, doneId: await doneStore.get() })), tasksStore.list(), tagsStore.list(), checklistStore.list(), notesStore.list(), timeStore.list(), repeatsStore.list()])
-      .then(([{ columnList: list, doneId }, taskList, tagData, itemList, noteList, timeData, repeatList]) => {
+    Promise.all([store.list().then(async (columnList) => ({ columnList, doneId: await doneStore.get() })), tasksStore.list(), tagsStore.list(), checklistStore.list(), notesStore.list(), timeStore.list(), repeatsStore.list(), sprintsStore.list()])
+      .then(([{ columnList: list, doneId }, taskList, tagData, itemList, noteList, timeData, repeatList, sprintData]) => {
         if (!mountedRef.current) return;
         setTasks(taskList);
         setTags(tagData.tags);
         setLinks(tagData.links);
         setItems(itemList);
         setRepeats(repeatList);
+        setSprints(sortSprints(sprintData.sprints));
+        setSprintLinks(sprintData.links);
         setNotes(noteList);
         setTimeEntries(timeData.entries);
         setTimers(timeData.timers);
@@ -219,6 +240,10 @@ export default function TaskBoard(): React.JSX.Element {
     if (target === "cancel") {
       if (open?.kind !== "delete" || cancelRef.current === null) return;
       cancelRef.current.focus();
+    } else if (target === "add-sprint") {
+      if (open?.kind === "add-sprint" || open?.kind === "delete-sprint" || addSprintRef.current === null) return;
+      if (addSprintRef.current.disabled) return;
+      addSprintRef.current.focus();
     } else if (target === "edit-tags") {
       if (open?.kind !== "task" || editTagsRef.current === null) return;
       editTagsRef.current.focus();
@@ -270,6 +295,7 @@ export default function TaskBoard(): React.JSX.Element {
 
   const start = (next: Open): void => {
     setDeleteFailed(false);
+    setSprintDeleteFailed(false);
     setDoneFailed(false);
     setNotice(null);
     setMoveFailed(false);
@@ -741,6 +767,65 @@ export default function TaskBoard(): React.JSX.Element {
       if (mountedRef.current) setTimeEntries((current) => current.filter((entry) => entry.id !== id));
     });
 
+  const createSprint = async (values: SprintValues): Promise<SprintOutcome> => {
+    if (lockRef.current) return { ok: false, errors: {}, message: SPRINT_MESSAGES.saveFailed };
+    const checked = checkSprintValues(values, sprints);
+    if (!checked.ok) {
+      const errors: SprintFormErrors = {};
+      for (const problem of Object.values(checked.problems)) {
+        errors[sprintField(problem)] = sprintProblemMessage(problem);
+      }
+      return { ok: false, errors, message: undefined };
+    }
+    lockRef.current = true;
+    setBusy(true);
+    try {
+      const sprint = await sprintsStore.add(checked.values);
+      if (!mountedRef.current) return { ok: true };
+      setSprints((current) => sortSprints([...current, sprint]));
+      setOpen(null);
+      setNotice({ kind: "success", text: SPRINT_MESSAGES.added });
+      pendingFocusRef.current = "add-sprint";
+      return { ok: true };
+    } catch (error) {
+      if (error instanceof TaskSprintRejected) {
+        return {
+          ok: false,
+          errors: { [sprintField(error.problem)]: sprintProblemMessage(error.problem) },
+          message: undefined,
+        };
+      }
+      return { ok: false, errors: {}, message: SPRINT_MESSAGES.saveFailed };
+    } finally {
+      lockRef.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
+  const deleteSprint = async (id: string): Promise<void> => {
+    if (lockRef.current) return;
+    lockRef.current = true;
+    setBusy(true);
+    setSprintDeleteFailed(false);
+    try {
+      await sprintsStore.remove(id);
+      if (!mountedRef.current) return;
+      setSprints((current) => current.filter((sprint) => sprint.id !== id));
+      setSprintLinks((current) => current.filter((link) => link.sprintId !== id));
+      setOpen(null);
+      setNotice({ kind: "success", text: SPRINT_MESSAGES.deleted });
+      pendingFocusRef.current = "add-sprint";
+    } catch {
+      if (mountedRef.current) setSprintDeleteFailed(true);
+    } finally {
+      lockRef.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
+  const sprintTaskCounts: Record<string, number> = {};
+  for (const link of sprintLinks) sprintTaskCounts[link.sprintId] = (sprintTaskCounts[link.sprintId] ?? 0) + 1;
+
   const confirmDelete = async (task: Task): Promise<void> => {
     if (lockRef.current) return;
     lockRef.current = true;
@@ -752,6 +837,7 @@ export default function TaskBoard(): React.JSX.Element {
       pendingFocusRef.current = task.columnId;
       setTasks((current) => current.filter((item) => item.id !== task.id));
       setLinks((current) => current.filter((link) => link.taskId !== task.id));
+      setSprintLinks((current) => current.filter((link) => link.taskId !== task.id));
       setItems((current) => current.filter((item) => item.taskId !== task.id));
       setNotes((current) => current.filter((note) => note.taskId !== task.id));
       setTimeEntries((current) => current.filter((entry) => entry.taskId !== task.id));
@@ -806,6 +892,25 @@ export default function TaskBoard(): React.JSX.Element {
             >
               Manage tags
             </button>
+            <SprintPanel
+            sprints={sprints}
+            taskCounts={sprintTaskCounts}
+            open={
+              open?.kind === "add-sprint"
+                ? { kind: "add" }
+                : open?.kind === "delete-sprint"
+                  ? { kind: "delete", id: open.id }
+                  : null
+            }
+            busy={busy}
+            deleteMessage={sprintDeleteFailed ? SPRINT_MESSAGES.deleteFailed : undefined}
+            addRef={addSprintRef}
+            onOpenAdd={() => start({ kind: "add-sprint" })}
+            onOpenDelete={(id) => start({ kind: "delete-sprint", id })}
+            onClose={() => start(null)}
+            onSubmit={createSprint}
+            onConfirmDelete={(id) => void deleteSprint(id)}
+          />
           </div>
           {manageOpen ? (
             <TagManager

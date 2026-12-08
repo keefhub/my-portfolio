@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
@@ -170,6 +170,81 @@ const dbSprintLinks = (): Array<{ taskId?: unknown; sprintId?: unknown }> =>
   (readDbFile().task_sprint_links as Array<{ taskId?: unknown; sprintId?: unknown }> | undefined) ?? [];
 const EIGHT_KEYS = ["columnId", "description", "dueDate", "finishedOn", "id", "points", "priority", "title"];
 const byTaskId = (links: SprintLink[]): SprintLink[] => [...links].sort((a, b) => (a.taskId < b.taskId ? -1 : a.taskId > b.taskId ? 1 : 0));
+
+const PANEL = "/bright-warm-greenhouse/";
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+
+async function newOwnerContext(
+  browser: Browser,
+  width: number,
+  options: { light?: boolean } = {},
+): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({
+    baseURL: base,
+    viewport: { width, height: 800 },
+    colorScheme: options.light ? "light" : undefined,
+  });
+  const [name, ...rest] = (await ownerCookie()).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  const page = await context.newPage();
+  if (options.light) {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(() => {
+      try {
+        localStorage.removeItem("theme");
+      } catch {
+        /* none */
+      }
+    });
+  }
+  return { context, page };
+}
+
+const screenOf = (page: Page): Locator => page.locator('section[aria-label="Tasks board"]');
+const btn = (scope: Locator | Page, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const adminMenu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "Main sections" });
+const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
+const statusOf = (page: Page, text: string): Locator => screenOf(page).getByText(text, { exact: true });
+const sprintGroup = (page: Page): Locator => screenOf(page).getByRole("group", { name: "Sprint planning", exact: true });
+const sprintForm = (page: Page): Locator => screenOf(page).getByRole("form", { name: "New sprint", exact: true });
+const sprintItems = (page: Page): Locator =>
+  sprintGroup(page).getByRole("list", { name: "Sprints", exact: true }).getByRole("listitem");
+const sprintConfirm = (page: Page): Locator =>
+  sprintGroup(page).getByRole("group", { name: "Confirm delete sprint", exact: true });
+
+async function openTasks(page: Page, width: number): Promise<void> {
+  await page.goto(PANEL);
+  if (width >= 1000) {
+    await btn(adminMenu(page), "Tasks").click();
+  } else {
+    await btn(mainBar(page), "Menu").click();
+    await btn(sheetOf(page), "Tasks").click();
+  }
+  await expect(screenOf(page)).toBeVisible();
+}
+// Works at 1000 px or wider only; at 375 px use openTasks(page, 375).
+async function reopen(page: Page): Promise<void> {
+  await page.reload();
+  await btn(adminMenu(page), "Tasks").click();
+  await expect(screenOf(page)).toBeVisible();
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// Picks a day through the date picker of a form: steps to its month, then presses the day.
+async function chooseDate(page: Page, form: Locator, label: "Start date" | "End date", iso: string): Promise<void> {
+  await form.getByRole("button", { name: new RegExp("^" + label) }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose a date", exact: true });
+  const title = ((await dialog.getByText(/^[A-Z][a-z]{2} \d{4}$/).textContent()) ?? "").trim();
+  const shown = Number(title.slice(4)) * 12 + MONTHS.indexOf(title.slice(0, 3));
+  const [y, m, d] = iso.split("-").map(Number);
+  const diff = y * 12 + m - 1 - shown;
+  for (let i = 0; i < Math.abs(diff); i += 1) {
+    await dialog.getByRole("button", { name: diff > 0 ? "Next month" : "Previous month", exact: true }).click();
+  }
+  await dialog.getByRole("button", { name: `${d} ${MONTHS[m - 1]} ${y}`, exact: true }).click();
+}
 
 test("E2E-01: only the owner reads sprints, the owner check comes first, and the list is read safely", async ({ request }) => {
   dbReset();
@@ -506,4 +581,270 @@ test("E2E-06: a sprint outlives its finished and copied tasks, and a deleted tas
   // (5)
   const gone = await putTask(request, owner, R.id, "Renew passport", { sprintId: s1.id });
   expect([gone.status, gone.json]).toEqual([404, { error: "sprint-not-found" }]);
+});
+
+const SPRINT_ROUTE = /\/api\/admin\/tasks\/sprints\/$/;
+const dateButton = (form: Locator, label: "Start date" | "End date"): Locator =>
+  form.getByRole("button", { name: new RegExp("^" + label) });
+
+test("E2E-07: the owner adds a sprint from the panel, once, and it is listed and kept", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+    const posts: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "POST" && r.url().endsWith("/api/admin/tasks/sprints/")) posts.push(r.url());
+    });
+
+    // (1)
+    await expect(sprintGroup(page).getByText("No sprints yet.", { exact: true })).toBeVisible();
+    await expect(sprintItems(page)).toHaveCount(0);
+
+    // (2)
+    await btn(sprintGroup(page), "Add sprint").click();
+    await expect(sprintForm(page)).toBeVisible();
+    const name = sprintForm(page).getByLabel("Sprint name", { exact: true });
+    await name.fill("Sprint 1");
+    await chooseDate(page, sprintForm(page), "Start date", "2026-12-14");
+    await chooseDate(page, sprintForm(page), "End date", "2026-12-27");
+
+    // (3)
+    await page.route(SPRINT_ROUTE, async (route) => {
+      if (route.request().method() === "POST") await new Promise((resolve) => setTimeout(resolve, 700));
+      await route.continue();
+    });
+    await name.focus();
+    await name.press("Enter");
+    await name.press("Enter");
+
+    // (4)
+    await expect(statusOf(page, "Sprint added")).toBeVisible();
+    expect(posts).toHaveLength(1);
+    await expect(sprintForm(page)).toHaveCount(0);
+    await expect(sprintItems(page)).toHaveCount(1);
+    await expect(sprintItems(page).first()).toContainText("Sprint 1");
+    await expect(sprintItems(page).first()).toContainText("14 Dec 2026 to 27 Dec 2026");
+    await expect(sprintGroup(page).getByText("No sprints yet.", { exact: true })).toHaveCount(0);
+
+    // (5)
+    const { sprints } = await getSprints(request, owner);
+    expect(sprints).toHaveLength(1);
+    expect({ name: sprints[0].name, startDate: sprints[0].startDate, endDate: sprints[0].endDate }).toEqual({
+      name: "Sprint 1",
+      startDate: "2026-12-14",
+      endDate: "2026-12-27",
+    });
+
+    // (6)
+    await reopen(page);
+    await expect(sprintItems(page)).toHaveCount(1);
+    await expect(sprintItems(page).first()).toContainText("Sprint 1");
+    await expect(sprintItems(page).first()).toContainText("14 Dec 2026 to 27 Dec 2026");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-08: each sprint problem shows its own message and keeps what was typed", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  expect((await postSprint(request, owner, "Sprint 1", "2026-12-14", "2026-12-27")).status).toBe(200);
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+    const posts: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "POST" && r.url().endsWith("/api/admin/tasks/sprints/")) posts.push(r.url());
+    });
+    const form = sprintForm(page);
+    const msg = (text: string): Locator => form.getByText(text, { exact: true });
+    const nameField = form.getByLabel("Sprint name", { exact: true });
+    const save = (): Promise<void> => btn(form, "Save").click();
+
+    await expect(sprintItems(page)).toHaveCount(1);
+    await btn(sprintGroup(page), "Add sprint").click();
+    await expect(form).toBeVisible();
+    await chooseDate(page, form, "Start date", "2026-12-14");
+    await chooseDate(page, form, "End date", "2026-12-27");
+
+    // (a)
+    await nameField.fill("   ");
+    await save();
+    await expect(msg("A sprint needs a name.")).toBeVisible();
+    await expect(form).toBeVisible();
+    await expect(nameField).toHaveValue("   ");
+    await expect(dateButton(form, "Start date")).toContainText("14 Dec 2026");
+    await expect(dateButton(form, "End date")).toContainText("27 Dec 2026");
+    await expect(sprintItems(page)).toHaveCount(1);
+
+    // (b)
+    const long = "N".repeat(101);
+    await nameField.fill(long);
+    await save();
+    await expect(msg("A sprint name can have at most 100 characters.")).toBeVisible();
+    await expect(form).toBeVisible();
+    await expect(nameField).toHaveValue(long);
+    expect((await nameField.inputValue()).length).toBe(101);
+    await expect(dateButton(form, "Start date")).toContainText("14 Dec 2026");
+    await expect(dateButton(form, "End date")).toContainText("27 Dec 2026");
+    await expect(sprintItems(page)).toHaveCount(1);
+
+    // (c)
+    await nameField.fill("sprint 1");
+    await save();
+    await expect(msg("A sprint with this name already exists.")).toBeVisible();
+    await expect(form).toBeVisible();
+    await expect(nameField).toHaveValue("sprint 1");
+    await expect(dateButton(form, "Start date")).toContainText("14 Dec 2026");
+    await expect(dateButton(form, "End date")).toContainText("27 Dec 2026");
+    await expect(sprintItems(page)).toHaveCount(1);
+
+    // (d)
+    await nameField.fill("Sprint 3");
+    await chooseDate(page, form, "End date", "2026-12-13");
+    await save();
+    await expect(msg("The end date cannot be before the start date.")).toBeVisible();
+    await expect(form).toBeVisible();
+    await expect(nameField).toHaveValue("Sprint 3");
+    await expect(dateButton(form, "Start date")).toContainText("14 Dec 2026");
+    await expect(dateButton(form, "End date")).toContainText("13 Dec 2026");
+    await expect(sprintItems(page)).toHaveCount(1);
+
+    // (e)
+    await nameField.fill("Sprint 4");
+    await chooseDate(page, form, "End date", "2026-12-27");
+    await page.route(SPRINT_ROUTE, (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({ status: 400, contentType: "application/json", body: '{"error":"start-invalid"}' })
+        : route.continue(),
+    );
+    await save();
+    await expect(msg("Choose a real date for the start date.")).toBeVisible();
+    await page.unroute(SPRINT_ROUTE);
+    await expect(form).toBeVisible();
+    await expect(nameField).toHaveValue("Sprint 4");
+    await expect(dateButton(form, "Start date")).toContainText("14 Dec 2026");
+    await expect(dateButton(form, "End date")).toContainText("27 Dec 2026");
+    await expect(sprintItems(page)).toHaveCount(1);
+
+    // (f)
+    await btn(form, "Cancel").click();
+    await expect(form).toHaveCount(0);
+    await btn(sprintGroup(page), "Add sprint").click();
+    await expect(form).toBeVisible();
+    await nameField.fill("Sprint 5");
+    await chooseDate(page, form, "End date", "2026-12-27");
+    await save();
+    await expect(msg("Choose a start date.")).toBeVisible();
+    await expect(form).toBeVisible();
+    await expect(nameField).toHaveValue("Sprint 5");
+    await expect(dateButton(form, "End date")).toContainText("27 Dec 2026");
+    await expect(sprintItems(page)).toHaveCount(1);
+
+    // (g)
+    await btn(form, "Cancel").click();
+    await expect(form).toHaveCount(0);
+    await btn(sprintGroup(page), "Add sprint").click();
+    await expect(form).toBeVisible();
+    await nameField.fill("Sprint 6");
+    await chooseDate(page, form, "Start date", "2026-12-14");
+    await save();
+    await expect(msg("Choose an end date.")).toBeVisible();
+    await expect(form).toBeVisible();
+    await expect(nameField).toHaveValue("Sprint 6");
+    await expect(dateButton(form, "Start date")).toContainText("14 Dec 2026");
+    await expect(sprintItems(page)).toHaveCount(1);
+
+    expect(posts).toHaveLength(1);
+    expect(namesOf(await send(request, owner, "GET", SPRINTS))).toEqual(["Sprint 1"]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-09: a failed sprint save keeps the typed values and a retry stores one sprint", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+    await btn(sprintGroup(page), "Add sprint").click();
+    await expect(sprintForm(page)).toBeVisible();
+    const name = sprintForm(page).getByLabel("Sprint name", { exact: true });
+    await name.fill("Sprint 1");
+    await chooseDate(page, sprintForm(page), "Start date", "2026-12-14");
+    await chooseDate(page, sprintForm(page), "End date", "2026-12-27");
+
+    dbMark();
+    await btn(sprintForm(page), "Save").click();
+    await expect(sprintForm(page).getByText("The sprint could not be saved. Try again.", { exact: true })).toBeVisible();
+    await expect(sprintForm(page)).toBeVisible();
+    await expect(name).toHaveValue("Sprint 1");
+    await expect(dateButton(sprintForm(page), "Start date")).toContainText("14 Dec 2026");
+    await expect(dateButton(sprintForm(page), "End date")).toContainText("27 Dec 2026");
+    await expect(sprintItems(page)).toHaveCount(0);
+    await expect(sprintGroup(page).getByText("No sprints yet.", { exact: true })).toBeVisible();
+
+    dbUnmark();
+    await btn(sprintForm(page), "Save").click();
+    await expect(statusOf(page, "Sprint added")).toBeVisible();
+    await expect(sprintItems(page)).toHaveCount(1);
+    const { sprints } = await getSprints(request, owner);
+    expect(sprints.map((s) => s.name)).toEqual(["Sprint 1"]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-10: a sprint is deleted only after its confirmation, a failure keeps it, and focus returns", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  expect((await postSprint(request, owner, "Sprint 1", "2026-12-14", "2026-12-27")).status).toBe(200);
+  expect((await postSprint(request, owner, "Sprint 2", "2026-12-28", "2027-01-10")).status).toBe(200);
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+    const item = (name: string): Locator => sprintItems(page).filter({ hasText: name });
+    await expect(sprintItems(page)).toHaveCount(2);
+
+    // (1)
+    await btn(item("Sprint 1"), "Delete").click();
+    await expect(sprintConfirm(page).locator("p").first()).toHaveText(
+      'Delete the sprint "Sprint 1"? It holds no tasks. The tasks stay on the board; only the sprint is removed.',
+    );
+    await btn(sprintConfirm(page), "Cancel").click();
+    await expect(sprintConfirm(page)).toHaveCount(0);
+    await expect(sprintItems(page)).toHaveCount(2);
+    expect(namesOf(await send(request, owner, "GET", SPRINTS)).sort()).toEqual(["Sprint 1", "Sprint 2"]);
+
+    // (2)
+    await btn(item("Sprint 1"), "Delete").click();
+    await expect(sprintConfirm(page)).toBeVisible();
+    await page.route(/\/api\/admin\/tasks\/sprints\/\?id=/, (route) => route.abort());
+    await btn(sprintConfirm(page), "Confirm delete sprint").click();
+    await expect(sprintConfirm(page)).toContainText("The sprint could not be deleted. Try again.");
+    await page.unroute(/\/api\/admin\/tasks\/sprints\/\?id=/);
+    await expect(sprintConfirm(page)).toBeVisible();
+    await expect(sprintItems(page)).toHaveCount(2);
+    expect(namesOf(await send(request, owner, "GET", SPRINTS)).sort()).toEqual(["Sprint 1", "Sprint 2"]);
+
+    // (3)
+    await btn(sprintConfirm(page), "Confirm delete sprint").click();
+    await expect(statusOf(page, "Sprint deleted")).toBeVisible();
+    await expect(sprintItems(page)).toHaveCount(1);
+    await expect(sprintItems(page).first()).toContainText("Sprint 2");
+    expect(namesOf(await send(request, owner, "GET", SPRINTS))).toEqual(["Sprint 2"]);
+
+    // (4)
+    await reopen(page);
+    await expect(sprintItems(page)).toHaveCount(1);
+    await btn(item("Sprint 2"), "Delete").click();
+    await btn(sprintConfirm(page), "Confirm delete sprint").click();
+    await expect(sprintGroup(page).getByText("No sprints yet.", { exact: true })).toBeVisible();
+    await expect(btn(sprintGroup(page), "Add sprint")).toBeFocused();
+  } finally {
+    await context.close();
+  }
 });

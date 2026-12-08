@@ -941,3 +941,144 @@ test("E2E-20: the click a browser sends after a Space key-up does not open the c
     await context.close();
   }
 });
+
+test("E2E-16: no public page or script carries the move, and the drag code stays in its own files", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO, PROG } = await columnIds(request, owner);
+  const secretTask = await postTask(request, owner, TODO, "Secret Task Omega", "", "medium", null);
+  await postTask(request, owner, PROG, "Other Task", "", "medium", null);
+  const moved = await send(request, owner, "POST", MOVE, { id: secretTask.id, columnId: PROG, index: 0 });
+  expect(moved.status).toBe(200);
+
+  const forbidden = ["Secret Task Omega", "Other Task", "Move to", "Move task"];
+  const pages: Record<string, Reply> = {};
+  for (const url of ["/", "/blog/", "/rss.xml", "/sitemap.xml", "/robots.txt"]) {
+    pages[url] = await send(request, null, "GET", url);
+    expect([url, pages[url].status]).toEqual([url, 200]);
+    for (const secret of forbidden) {
+      expect([url, secret, pages[url].text.includes(secret)]).toEqual([url, secret, false]);
+    }
+  }
+  const scriptsOf = (html: string): string[] => {
+    const found: string[] = [];
+    for (const tag of html.match(/<script\b[^>]*>/g) ?? []) {
+      const src = /\ssrc="([^"]+)"/.exec(tag)?.[1];
+      if (src !== undefined && (src.endsWith(".js") || src.includes(".js?"))) found.push(src.replace(/&amp;/g, "&"));
+    }
+    return found;
+  };
+  const publicBanned = [...forbidden, "DndDescribedBy", "DndLiveRegion", "dnd-kit"];
+  for (const url of ["/", "/blog/"]) {
+    const scripts = scriptsOf(pages[url].text);
+    expect([url, scripts.length > 0]).toEqual([url, true]);
+    for (const src of scripts) {
+      const script = await send(request, null, "GET", src);
+      expect([src, script.status]).toEqual([src, 200]);
+      for (const secret of publicBanned) {
+        expect([src, secret, script.text.includes(secret)]).toEqual([src, secret, false]);
+      }
+    }
+  }
+
+  const root = process.cwd();
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")) as { dependencies: Record<string, string> };
+  expect(pkg.dependencies["@dnd-kit/core"]).toBe("^6.3.1");
+  expect(pkg.dependencies["@dnd-kit/sortable"]).toBe("^10.0.0");
+  expect(pkg.dependencies["@dnd-kit/utilities"]).toBe("^3.2.2");
+
+  const chunkFiles = (dir: string): string[] => {
+    if (!fs.existsSync(dir)) return [];
+    const out: string[] = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...chunkFiles(full));
+      else if (entry.name.endsWith(".js")) out.push(full);
+    }
+    return out;
+  };
+  const chunks = chunkFiles(path.join(root, ".next", "static", "chunks"));
+  expect(chunks.length).toBeGreaterThan(0);
+  const withDnd = chunks.filter((file) => fs.readFileSync(file, "utf8").includes("DndDescribedBy"));
+  expect(withDnd.length).toBeGreaterThan(0);
+
+  const grep = (pattern: string, ...where: string[]): string[] => {
+    const run = spawnSync("git", ["grep", "-l", pattern, "--", ...(where.length > 0 ? where : ["src"])], { cwd: root, encoding: "utf8" });
+    return run.stdout.split("\n").filter((line) => line !== "").sort();
+  };
+  expect(grep("@dnd-kit")).toEqual(["src/app/components/admin/BoardDnd.tsx"]);
+  expect(grep("./BoardDnd")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(grep("@/lib/admin/taskMoveClient")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(grep("@/lib/server/taskMoveStore")).toEqual(["src/app/api/admin/tasks/move/route.ts"]);
+  expect(grep("@/lib/server/taskStore")).toEqual(["src/app/api/admin/tasks/route.ts"]);
+  expect(
+    grep(
+      "taskMove\\|taskMoveStore\\|BoardDnd\\|tasks/move",
+      "src/app/page.tsx",
+      "src/app/blog",
+      "src/app/rss.xml",
+      "src/app/sitemap.ts",
+      "src/app/robots.ts",
+      "src/lib/server/keptRead.ts",
+      "src/app/api/admin/publish",
+      "src/lib/server/embedding.ts",
+      "src/lib/server/answer.ts",
+      "src/lib/server/noteDatabase.ts",
+      "src/lib/server/noteParts.ts",
+    ),
+  ).toEqual([]);
+
+  const route = fs.readFileSync(path.join(root, "src/app/api/admin/tasks/move/route.ts"), "utf8");
+  const exported = [...route.matchAll(/^export\s+(?:async\s+)?(?:function|const|let|var|class)\s+(\w+)/gm)].map((m) => m[1]).sort();
+  expect(exported).toEqual(["POST", "dynamic"]);
+  expect(route).toContain('export const dynamic = "force-dynamic"');
+  const post = route.slice(route.indexOf("export async function POST"));
+  expect(post.length).toBeGreaterThan(0);
+  const refusalAt = post.indexOf("refusal()");
+  expect(refusalAt).toBeGreaterThanOrEqual(0);
+  // The owner check is in POST, and it runs before the body is read (directly or through a helper) and before the service.
+  const afterPost = (needle: string): number => post.indexOf(needle);
+  expect(refusalAt).toBeLessThan(afterPost("service."));
+  const bodyReadAt = Math.min(...["request.json()", "readBody("].map(afterPost).filter((i) => i >= 0));
+  expect(refusalAt).toBeLessThan(bodyReadAt);
+
+  const files = [
+    "src/lib/admin/taskMove.ts",
+    "src/lib/server/taskMoveStore.ts",
+    "src/lib/admin/taskMoveClient.ts",
+    "src/app/components/admin/BoardDnd.tsx",
+    "src/app/api/admin/tasks/move/route.ts",
+    "src/lib/server/taskSql.ts",
+    "src/app/components/admin/TaskBoard.tsx",
+    "src/app/components/admin/TaskDetails.tsx",
+    "src/app/components/admin/taskBoard.module.css",
+  ];
+  const bad = [/console\./, /process\.env/, /dark:/, /rgb\(/, /hsl\(/, /oklch\(/, /lab\(/, /lch\(/, /#[0-9a-fA-F]{3,8}\b/];
+  for (const file of files) {
+    const text = fs.readFileSync(path.join(root, file), "utf8");
+    for (const pattern of bad) expect([file, String(pattern), pattern.test(text)]).toEqual([file, String(pattern), false]);
+  }
+  const noNames = [/TaskBoard/, /TaskForm/, /TaskDetails/];
+  for (const file of files.slice(0, 5)) {
+    const text = fs.readFileSync(path.join(root, file), "utf8");
+    for (const pattern of noNames) expect([file, String(pattern), pattern.test(text)]).toEqual([file, String(pattern), false]);
+  }
+});
+
+test("E2E-17: the standing docs name the move route and the drag files", () => {
+  const root = process.cwd();
+  const claude = fs.readFileSync(path.join(root, "CLAUDE.md"), "utf8");
+  const reference = fs.readFileSync(path.join(root, "Reference.md"), "utf8");
+  const lines = claude.split("\n");
+  expect(
+    lines.filter((l) => l.includes("`/api/admin/tasks/move/`") && l.includes("src/app/api/admin/tasks/move/route.ts") && l.includes("POST")).length,
+  ).toBeGreaterThanOrEqual(1);
+  const taskRows = lines.filter((l) => l.includes("`/api/admin/tasks/`") && l.includes("src/app/api/admin/tasks/route.ts"));
+  expect(taskRows.length).toBe(1);
+  expect(taskRows[0]).toContain("DELETE?id=");
+  expect(claude).toContain("position");
+  expect(claude).toContain("the `tasks` table");
+  for (const word of ["BoardDnd", "taskMoveStore", "taskMoveClient", "TaskForm", "TaskDetails", "taskStore"]) {
+    expect([word, reference.includes(word)]).toEqual([word, true]);
+  }
+});

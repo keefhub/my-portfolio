@@ -36,3 +36,23 @@ Findings: vacuous-test | note | logged | no Step 2 row deletes a task with items
 Findings: edge-case | note | logged | the checklist and task services use separate stand-in write queues (D-19), so a simultaneous task delete and item add could leave an orphan item on the stand-in only; PostgreSQL uses the foreign key
 Findings: edge-case | note | logged | OQ-1: the PostgreSQL begin and empty-result path is not run by the suite
 =====================================================================
+=====================================================================
+Task 3 — The browser store and the checklist part
+Completed: 2026-12-08      Commit: fccbb24
+
+Summary: Added src/lib/admin/taskChecklistClient.ts (list, add, change, setDone, remove against /api/admin/tasks/checklist/; no-store; 10 s timeout; strict reply shapes; 400 text problems and 409 too-many throw TaskChecklistRejected; a 404 remove counts as done) and src/app/components/admin/TaskChecklist.tsx (group "Checklist", the count, list "Checklist items", the forms "Add checklist item" and "Change item", group "Confirm item remove"); classes appended to taskBoard.module.css. Wired in Step 4.
+Decisions: Focus targets are a descriptor in a ref, resolved by an effect that sets no state, once busy is false; per-item nodes are held in state Maps because react-hooks/refs rejects reading refs during render; a failed remove keeps the confirmation open, focuses its Cancel and shows the alert inside it; one alert at a time, inside the open confirmation or at group level; Escape closes the confirmation only when not busy.
+Deviations: None.
+Files changed: src/lib/admin/taskChecklistClient.ts (created), src/app/components/admin/TaskChecklist.tsx (created), src/app/components/admin/taskBoard.module.css (modified)
+E2E tests written: None (Step 4 tests the part)      Passed before the change: n/a
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None
+Mechanical gate: PASS (warnings: DOC-DESIGN, cleared: Step 5 adds TaskChecklist to Reference.md)
+Tier: high (large-diff 516; taskChecklistClient.ts)
+Review: risk reviewer PASS (review 1)
+Findings: edge-case | note | follow-up | the focus effect clears its target on the first idle render even if the element is not yet mounted; if E2E-17 flakes in Step 4, clear the target only once an element was found
+Findings: edge-case | note | logged | a failed tick while a remove confirmation is open shows its alert inside the confirmation (still one alert)
+Findings: nit | note | logged | a client-side refusal of an add or edit moves no focus (consistent with D-15)
+=====================================================================

@@ -56,3 +56,21 @@ Findings: nit | note | logged | taskTimeClient's date pattern checks shape only 
 Findings: edge-case | note | logged | an entry that vanishes on a re-read while its confirmation is open leaves a failure alert shown outside the confirmation until the next action
 Findings: edge-case | note | logged | Escape while busy is not stopped from bubbling; Step 4's E2E-12 and E2E-17 cover the board's Escape
 =====================================================================
+=====================================================================
+Task 4 — Wire the time into the board, the details and the card
+Completed: 2026-12-08      Commit: 0ec45b5
+
+Summary: TaskBoard.tsx reads the time as the sixth load read and adds runTime (the board lock; a refusal returns {ok:false} with the action's own failure text), add, start, stop and remove; start and stop re-read the time once after any failure inside the lock, then rethrow so the alert keeps the failed action's message. TaskDetails.tsx renders <TaskTime key={task.id}> after the notes and before the Move task group. BoardDnd.tsx's SortableCard takes the required prop timeSpent and shows the time-spent line.
+Decisions: rereadTime is a then/catch chain so Date.now() sits in a callback (react-hooks/purity); startTimer replaces any existing timer for the same task; add and delete do not re-read.
+Deviations: None.
+Files changed: src/app/components/admin/TaskBoard.tsx, src/app/components/admin/TaskDetails.tsx, src/app/components/admin/BoardDnd.tsx (modified), e2e/task-time-tracking.spec.ts (modified)
+E2E tests written: E2E-08, E2E-09, E2E-10, E2E-11, E2E-12, E2E-13, E2E-14, E2E-15, E2E-16, E2E-17, E2E-18      Passed before the change: None
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None
+Mechanical gate: PASS (warnings: none)
+Tier: low
+Review: none (low tier); the implementer also ran task-dated-notes (20 passed) and move-tasks-between-columns (20 passed)
+Findings: None.
+=====================================================================

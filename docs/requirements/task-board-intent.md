@@ -2,7 +2,7 @@
 
 - **Slug:** `task-board`
 - **Owner:** Keith Lim, the site owner and the only user of this feature
-- **Status:** draft
+- **Status:** ready
 
 ## 1. Goal
 

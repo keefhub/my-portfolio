@@ -597,3 +597,613 @@ test("E2E-05: a checklist storage failure reaches no other call", async ({ reque
   expect(back.status).toBe(200);
   expect(itemsOf(back).map((i) => i.text)).toEqual(["Book photo"]);
 });
+
+// The screens (Step 4).
+const TODO_COLUMN = "To do";
+const openCard = (page: Page, title: string, column: string = TODO_COLUMN): Promise<void> =>
+  cardButtons(page, column).filter({ hasText: title }).click();
+const rightEdge = (locator: Locator): Promise<number> =>
+  locator.first().evaluate((el) => el.getBoundingClientRect().right);
+const itemsList = async (request: APIRequestContext, owner: string): Promise<Item[]> =>
+  itemsOf(await send(request, owner, "GET", CHECK));
+
+test("E2E-07: deleting a task removes its items and leaves the other task's items", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  const B = await postTask(request, owner, ids.TODO, "File taxes", "", "medium", null);
+  const i1 = await postItem(request, owner, A.id, "Book photo");
+  await postItem(request, owner, A.id, "Fill in form");
+  await postItem(request, owner, B.id, "Other");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    await btn(detailsOf(page, TODO_COLUMN), "Delete").click();
+    await btn(confirmOf(page, TODO_COLUMN), "Confirm delete").click();
+    await expect(screenOf(page).getByText("Task deleted", { exact: true })).toBeVisible();
+
+    const list = await itemsList(request, owner);
+    expect(list.map((i) => i.text)).toEqual(["Other"]);
+    expect(list[0].taskId).toBe(B.id);
+    const patch = await send(request, owner, "PATCH", byId(i1.id), { done: true });
+    expect([patch.status, patch.json]).toEqual([404, { error: "not-found" }]);
+    const stored = (readDbFile()["task_checklist_items"] ?? []) as Array<{ taskId: string }>;
+    expect(stored.filter((row) => row.taskId === A.id)).toHaveLength(0);
+    expect(stored.filter((row) => row.taskId === B.id)).toHaveLength(1);
+
+    await reopen(page);
+    await expect(cardsIn(page, TODO_COLUMN)).toHaveCount(1);
+    await expect(cardButtons(page, TODO_COLUMN).filter({ hasText: "File taxes" })).toHaveCount(1);
+    await expect(cardLine(page, TODO_COLUMN, 0)).toHaveText("0 of 1 done");
+    await openCard(page, "File taxes");
+    const group = checklistOf(page, TODO_COLUMN);
+    await expect(countOf(group)).toHaveText("0 of 1 done");
+    expect(await rowTexts(group)).toEqual(["Other"]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-08: the owner adds items to the checklist and sees the count on the card", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  await postTask(request, owner, ids.TODO, "File taxes", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await expect(cardsIn(page, TODO_COLUMN)).toHaveCount(2);
+    await expect(cardLine(page, TODO_COLUMN, 0)).toHaveCount(0);
+    await expect(cardLine(page, TODO_COLUMN, 1)).toHaveCount(0);
+
+    await openCard(page, "Renew passport");
+    const group = checklistOf(page, TODO_COLUMN);
+    await expect(group.getByText("No checklist items yet", { exact: true })).toHaveCount(1);
+    await expect(group.getByRole("list", { name: "Checklist items", exact: true })).toHaveCount(0);
+    await expect(countOf(group)).toHaveCount(0);
+
+    await fieldOf(group).fill("Book photo");
+    await addOf(group).click();
+    await expect(countOf(group)).toHaveText("0 of 1 done");
+    expect(await rowTexts(group)).toEqual(["Book photo"]);
+    await fieldOf(group).fill("Fill in form");
+    await addOf(group).click();
+    await expect(countOf(group)).toHaveText("0 of 2 done");
+    expect(await rowTexts(group)).toEqual(["Book photo", "Fill in form"]);
+    await expect(group.getByText("No checklist items yet", { exact: true })).toHaveCount(0);
+    await expect(fieldOf(group)).toHaveValue("");
+    await expect(cardLine(page, TODO_COLUMN, 0)).toHaveText("0 of 2 done");
+    await expect(cardLine(page, TODO_COLUMN, 1)).toHaveCount(0);
+    const listed = await itemsList(request, owner);
+    expect(listed.map((i) => i.text)).toEqual(["Book photo", "Fill in form"]);
+    expect(listed.every((i) => i.done === false)).toBe(true);
+
+    await fieldOf(group).fill("Book photo");
+    await addOf(group).click();
+    await expect(countOf(group)).toHaveText("0 of 3 done");
+    expect(await rowTexts(group)).toEqual(["Book photo", "Fill in form", "Book photo"]);
+
+    await reopen(page);
+    await openCard(page, "Renew passport");
+    const again = checklistOf(page, TODO_COLUMN);
+    await expect(countOf(again)).toHaveText("0 of 3 done");
+    expect(await rowTexts(again)).toEqual(["Book photo", "Fill in form", "Book photo"]);
+    await expect(cardLine(page, TODO_COLUMN, 0)).toHaveText("0 of 3 done");
+    await expect(cardLine(page, TODO_COLUMN, 1)).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-09: ticking and unticking an item updates the counts without a reload or any change to the task", async ({
+  browser,
+  request,
+}) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  await postTask(request, owner, ids.TODO, "File taxes", "", "medium", null);
+  await postItem(request, owner, A.id, "Book photo");
+  await postItem(request, owner, A.id, "Fill in form");
+  const copyX = await send(request, owner, "GET", API);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    const group = checklistOf(page, TODO_COLUMN);
+    await page.evaluate(() => {
+      (window as unknown as { __marker: number }).__marker = 1;
+    });
+
+    await boxOf(group, "Book photo").click();
+    await expect(boxOf(group, "Book photo")).toBeChecked();
+    await expect(countOf(group)).toHaveText("1 of 2 done");
+    await expect(cardLine(page, TODO_COLUMN, 0)).toHaveText("1 of 2 done");
+
+    await boxOf(group, "Book photo").click();
+    await expect(boxOf(group, "Book photo")).not.toBeChecked();
+    await expect(countOf(group)).toHaveText("0 of 2 done");
+    await expect(cardLine(page, TODO_COLUMN, 0)).toHaveText("0 of 2 done");
+
+    await boxOf(group, "Fill in form").click();
+    await expect(boxOf(group, "Fill in form")).toBeChecked();
+    await expect(countOf(group)).toHaveText("1 of 2 done");
+    expect(await countOf(group).getAttribute("aria-live")).toBe("polite");
+    expect(await countOf(group).getAttribute("role")).toBeNull();
+    expect(await page.evaluate(() => (window as unknown as { __marker?: number }).__marker)).toBe(1);
+
+    expect((await itemsList(request, owner)).map((i) => i.done)).toEqual([false, true]);
+    const after = await send(request, owner, "GET", API);
+    expect(after.json).toEqual(copyX.json);
+
+    await reopen(page);
+    await openCard(page, "Renew passport");
+    const again = checklistOf(page, TODO_COLUMN);
+    await expect(boxOf(again, "Book photo")).not.toBeChecked();
+    await expect(boxOf(again, "Fill in form")).toBeChecked();
+    await expect(countOf(again)).toHaveText("1 of 2 done");
+    await expect(cardLine(page, TODO_COLUMN, 0)).toHaveText("1 of 2 done");
+    await expect(cardLine(page, TODO_COLUMN, 1)).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-10: the owner changes the text of an item and keeps its tick", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  const i1 = await postItem(request, owner, A.id, "Book photo");
+  const i2 = await postItem(request, owner, A.id, "Fill in form");
+  await tickItem(request, owner, i1.id, true);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    const group = checklistOf(page, TODO_COLUMN);
+
+    await btn(group, "Edit item Book photo").click();
+    const itemField = editFormOf(group).getByRole("textbox", { name: "Item text", exact: true });
+    await expect(itemField).toHaveValue("Book photo");
+    await expect(itemField).toBeFocused();
+    await itemField.fill("Book photo at the post office");
+    await btn(editFormOf(group), "Save item").click();
+    await expect(editFormOf(group)).toHaveCount(0);
+    expect(await rowTexts(group)).toEqual(["Book photo at the post office", "Fill in form"]);
+    await expect(boxOf(group, "Book photo at the post office")).toBeChecked();
+    await expect(countOf(group)).toHaveText("1 of 2 done");
+    const listed = await itemsList(request, owner);
+    expect(listed.map((i) => [i.id, i.text, i.done])).toEqual([
+      [i1.id, "Book photo at the post office", true],
+      [i2.id, "Fill in form", false],
+    ]);
+
+    await btn(group, "Edit item Fill in form").click();
+    await editFormOf(group).getByRole("textbox", { name: "Item text", exact: true }).fill("");
+    await btn(editFormOf(group), "Save item").click();
+    await expect(alertOf(group)).toHaveText("Write something for the item.");
+    await expect(editFormOf(group)).toHaveCount(1);
+    await expect(editFormOf(group).getByRole("textbox", { name: "Item text", exact: true })).toHaveValue("");
+    expect((await itemsList(request, owner)).map((i) => i.text)).toEqual(["Book photo at the post office", "Fill in form"]);
+    await btn(editFormOf(group), "Cancel").click();
+    await expect(editFormOf(group)).toHaveCount(0);
+    expect(await rowTexts(group)).toEqual(["Book photo at the post office", "Fill in form"]);
+
+    await btn(group, "Edit item Fill in form").click();
+    await btn(editFormOf(group), "Save item").click();
+    await expect(editFormOf(group)).toHaveCount(0);
+    expect(await rowTexts(group)).toEqual(["Book photo at the post office", "Fill in form"]);
+
+    await reopen(page);
+    await openCard(page, "Renew passport");
+    const again = checklistOf(page, TODO_COLUMN);
+    expect(await rowTexts(again)).toEqual(["Book photo at the post office", "Fill in form"]);
+    await expect(boxOf(again, "Book photo at the post office")).toBeChecked();
+    await expect(boxOf(again, "Fill in form")).not.toBeChecked();
+    await expect(countOf(again)).toHaveText("1 of 2 done");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-11: an empty, blank or too long item is refused with its message and the text is kept", async ({
+  browser,
+  request,
+}) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  await postItem(request, owner, A.id, "Book photo");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    const group = checklistOf(page, TODO_COLUMN);
+    const pairs: Array<[string, string]> = [
+      ["", "Write something for the item."],
+      ["   ", "Write something for the item."],
+      ["a".repeat(201), "An item can be at most 200 characters long."],
+    ];
+    for (const [text, message] of pairs) {
+      await fieldOf(group).fill(text);
+      await addOf(group).click();
+      await expect(alertOf(group)).toHaveCount(1);
+      await expect(alertOf(group)).toHaveText(message);
+      await expect(fieldOf(group)).toHaveValue(text);
+      expect(await rowTexts(group)).toEqual(["Book photo"]);
+      await expect(countOf(group)).toHaveText("0 of 1 done");
+      expect(await itemsList(request, owner)).toHaveLength(1);
+    }
+
+    const ok = "a".repeat(200);
+    await fieldOf(group).fill(ok);
+    await addOf(group).click();
+    await expect(countOf(group)).toHaveText("0 of 2 done");
+    await expect(alertOf(group)).toHaveCount(0);
+    await expect(fieldOf(group)).toHaveValue("");
+    const texts = await rowTexts(group);
+    expect(texts).toHaveLength(2);
+    expect(texts[1]).toBe(ok);
+    expect(await itemsList(request, owner)).toHaveLength(2);
+
+    await fieldOf(group).fill("");
+    await addOf(group).click();
+    await expect(alertOf(group)).toHaveCount(1);
+    await boxOf(group, "Book photo").click();
+    await expect(boxOf(group, "Book photo")).toBeChecked();
+    await expect(alertOf(group)).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-12: removing an item asks first, can be cancelled, can fail and is kept for good", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  await postItem(request, owner, A.id, "Book photo");
+  await postItem(request, owner, A.id, "Fill in form");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    const group = checklistOf(page, TODO_COLUMN);
+
+    await btn(group, "Remove item Book photo").click();
+    const confirm = confirmItemOf(group);
+    await expect(confirm).toHaveCount(1);
+    expect(await confirm.textContent()).toContain('Remove the item "Book photo" permanently? This cannot be undone.');
+    expect(await confirm.getByRole("button").allTextContents()).toEqual(["Cancel", "Confirm remove item"]);
+    expect(await rowTexts(group)).toEqual(["Book photo", "Fill in form"]);
+    await btn(confirm, "Cancel").click();
+    await expect(confirmItemOf(group)).toHaveCount(0);
+    expect(await rowTexts(group)).toEqual(["Book photo", "Fill in form"]);
+    await expect(countOf(group)).toHaveText("0 of 2 done");
+    expect(await itemsList(request, owner)).toHaveLength(2);
+
+    await btn(group, "Remove item Book photo").click();
+    await expect(confirmItemOf(group)).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(confirmItemOf(group)).toHaveCount(0);
+    expect(await rowTexts(group)).toEqual(["Book photo", "Fill in form"]);
+
+    await btn(group, "Remove item Book photo").click();
+    const aborter = async (route: import("@playwright/test").Route): Promise<void> => {
+      if (route.request().method() === "DELETE") await route.abort();
+      else await route.continue();
+    };
+    await page.route(/\/api\/admin\/tasks\/checklist\/\?id=/, aborter);
+    await btn(confirmItemOf(group), "Confirm remove item").click();
+    await expect(alertOf(confirmItemOf(group))).toHaveText("The item could not be removed. Try again.");
+    await expect(confirmItemOf(group)).toHaveCount(1);
+    await page.unroute(/\/api\/admin\/tasks\/checklist\/\?id=/, aborter);
+    await btn(confirmItemOf(group), "Confirm remove item").click();
+    await expect(confirmItemOf(group)).toHaveCount(0);
+    expect(await rowTexts(group)).toEqual(["Fill in form"]);
+    await expect(countOf(group)).toHaveText("0 of 1 done");
+    await expect(cardLine(page, TODO_COLUMN, 0)).toHaveText("0 of 1 done");
+    expect(await itemsList(request, owner)).toHaveLength(1);
+
+    await btn(group, "Remove item Fill in form").click();
+    await btn(confirmItemOf(group), "Confirm remove item").click();
+    await expect(group.getByText("No checklist items yet", { exact: true })).toBeVisible();
+    await expect(countOf(group)).toHaveCount(0);
+    await expect(cardLine(page, TODO_COLUMN, 0)).toHaveCount(0);
+    expect(await itemsList(request, owner)).toHaveLength(0);
+
+    await reopen(page);
+    await openCard(page, "Renew passport");
+    const again = checklistOf(page, TODO_COLUMN);
+    await expect(again.getByText("No checklist items yet", { exact: true })).toBeVisible();
+    await expect(countOf(again)).toHaveCount(0);
+    await expect(cardLine(page, TODO_COLUMN, 0)).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-13: a failed save says so and keeps what the owner typed or the tick as it was", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  const i1 = await postItem(request, owner, A.id, "Book photo");
+  const saveFailed = "The item could not be saved. Try again.";
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    const group = checklistOf(page, TODO_COLUMN);
+
+    await fieldOf(group).fill("Fill in form");
+    dbMarkCl();
+    await addOf(group).click();
+    await expect(alertOf(group)).toHaveCount(1);
+    await expect(alertOf(group)).toHaveText(saveFailed);
+    await expect(fieldOf(group)).toHaveValue("Fill in form");
+    expect(await rowTexts(group)).toEqual(["Book photo"]);
+    await expect(countOf(group)).toHaveText("0 of 1 done");
+    dbUnmarkCl();
+    expect(await itemsList(request, owner)).toHaveLength(1);
+    await addOf(group).click();
+    await expect(countOf(group)).toHaveText("0 of 2 done");
+    expect(await rowTexts(group)).toEqual(["Book photo", "Fill in form"]);
+    await expect(fieldOf(group)).toHaveValue("");
+
+    dbMarkCl();
+    await boxOf(group, "Book photo").click();
+    await expect(alertOf(group)).toHaveText(saveFailed);
+    await expect(boxOf(group, "Book photo")).not.toBeChecked();
+    await expect(countOf(group)).toHaveText("0 of 2 done");
+    dbUnmarkCl();
+
+    dbMarkCl();
+    await btn(group, "Edit item Book photo").click();
+    await editFormOf(group).getByRole("textbox", { name: "Item text", exact: true }).fill("Changed");
+    await btn(editFormOf(group), "Save item").click();
+    await expect(alertOf(group)).toHaveText(saveFailed);
+    await expect(editFormOf(group)).toHaveCount(1);
+    await expect(editFormOf(group).getByRole("textbox", { name: "Item text", exact: true })).toHaveValue("Changed");
+    dbUnmarkCl();
+    await btn(editFormOf(group), "Cancel").click();
+    await expect(editFormOf(group)).toHaveCount(0);
+    expect((await rowTexts(group))[0]).toBe("Book photo");
+
+    const gone = await send(request, owner, "DELETE", byId(i1.id));
+    expect(gone.status).toBe(200);
+    await boxOf(group, "Book photo").click();
+    await expect(alertOf(group)).toHaveText(saveFailed);
+    expect((await itemsList(request, owner)).map((i) => i.text)).toEqual(["Fill in form"]);
+
+    dbMarkCl();
+    await reopen(page);
+    await expect(screenOf(page).getByText("The board could not be loaded.")).toBeVisible();
+    dbUnmarkCl();
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-14: a double click on Add item sends one request and adds one item", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    let posts = 0;
+    await page.route(/\/api\/admin\/tasks\/checklist\/$/, async (route) => {
+      if (route.request().method() === "POST") posts += 1;
+      await route.continue();
+    });
+    await openCard(page, "Renew passport");
+    const group = checklistOf(page, TODO_COLUMN);
+    await fieldOf(group).fill("Book photo");
+    await addOf(group).click({ clickCount: 2 });
+    await expect.poll(async () => (await rowTexts(group)).length).toBe(1);
+    expect(posts).toBe(1);
+    expect(await rowTexts(group)).toEqual(["Book photo"]);
+    expect(await itemsList(request, owner)).toHaveLength(1);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-15: the 101st item is refused with its message and the text is kept", async ({ browser, request }) => {
+  test.setTimeout(120000);
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  for (let n = 1; n <= 100; n++) await postItem(request, owner, A.id, "Item " + n);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await expect(cardLine(page, TODO_COLUMN, 0)).toHaveText("0 of 100 done");
+    await openCard(page, "Renew passport");
+    const group = checklistOf(page, TODO_COLUMN);
+    await expect(countOf(group)).toHaveText("0 of 100 done");
+    await fieldOf(group).fill("Item 101");
+    await addOf(group).click();
+    await expect(alertOf(group)).toHaveText("A task can hold at most 100 checklist items.");
+    await expect(fieldOf(group)).toHaveValue("Item 101");
+    await expect(group.getByRole("list", { name: "Checklist items", exact: true }).getByRole("listitem")).toHaveCount(100);
+    expect(await itemsList(request, owner)).toHaveLength(100);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-16: at 375 px in both themes the checklist fits and is readable", async ({ browser, request }) => {
+  test.setTimeout(120000);
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  const i1 = await postItem(request, owner, A.id, "Book photo");
+  await tickItem(request, owner, i1.id, true);
+  const long = "W".repeat(200);
+  await postItem(request, owner, A.id, long);
+  const { context, page } = await newOwnerContext(browser, 375);
+  const fits = async (locator: Locator, label: string): Promise<void> => {
+    expect(await rightEdge(locator), label + " right edge").toBeLessThanOrEqual(375);
+    expect(await contrastOf(locator), label + " contrast").toBeGreaterThanOrEqual(4.5);
+  };
+  try {
+    await openTasks(page, 375);
+    for (const theme of ["light", "dark"] as const) {
+      await toTheme(page, theme);
+      expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+      await fits(cardLine(page, TODO_COLUMN, 0), theme + " card line");
+      await openCard(page, "Renew passport");
+      const group = checklistOf(page, TODO_COLUMN);
+      await expect(countOf(group)).toBeVisible();
+      expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+      await fits(countOf(group), theme + " count");
+      const labels = group.getByRole("list", { name: "Checklist items", exact: true }).locator("label");
+      await expect(labels).toHaveCount(2);
+      for (let n = 0; n < 2; n++) await fits(labels.nth(n), theme + " label " + n);
+      expect(await labels.nth(1).textContent()).toBe(long);
+      await fits(addOf(group), theme + " add");
+      await fits(btn(group, "Edit item Book photo"), theme + " edit");
+      await fits(btn(group, "Remove item Book photo"), theme + " remove");
+
+      await fieldOf(group).fill("a".repeat(201));
+      await addOf(group).click();
+      await expect(alertOf(group)).toBeVisible();
+      await fits(alertOf(group), theme + " alert");
+
+      await btn(group, "Remove item Book photo").click();
+      const confirm = confirmItemOf(group);
+      await expect(confirm).toBeVisible();
+      await fits(confirm.locator("p").first(), theme + " question");
+      await fits(btn(confirm, "Confirm remove item"), theme + " confirm");
+      expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+      dbMarkCl();
+      await btn(confirm, "Confirm remove item").click();
+      await expect(alertOf(confirm)).toBeVisible();
+      await fits(alertOf(confirm), theme + " confirm alert");
+      dbUnmarkCl();
+      await btn(confirm, "Cancel").click();
+      await expect(confirmItemOf(group)).toHaveCount(0);
+      expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+      await openCard(page, "Renew passport");
+      await expect(detailsOf(page, TODO_COLUMN)).toHaveCount(0);
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-17: the checklist works from the keyboard and focus returns to where the owner was", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  await postItem(request, owner, A.id, "Book photo");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    const group = checklistOf(page, TODO_COLUMN);
+
+    await fieldOf(group).focus();
+    await page.keyboard.type("Fill in form");
+    await page.keyboard.press("Enter");
+    await expect(countOf(group)).toHaveText("0 of 2 done");
+    expect(await rowTexts(group)).toEqual(["Book photo", "Fill in form"]);
+    await expect(fieldOf(group)).toBeFocused();
+    await expect(fieldOf(group)).toHaveValue("");
+
+    await boxOf(group, "Book photo").focus();
+    await page.keyboard.press("Space");
+    await expect(boxOf(group, "Book photo")).toBeChecked();
+    await expect(boxOf(group, "Book photo")).toBeFocused();
+
+    await btn(group, "Edit item Book photo").focus();
+    await page.keyboard.press("Enter");
+    const itemField = editFormOf(group).getByRole("textbox", { name: "Item text", exact: true });
+    await expect(itemField).toBeFocused();
+    await expect(itemField).toHaveValue("Book photo");
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("Photo booked");
+    await page.keyboard.press("Enter");
+    await expect(editFormOf(group)).toHaveCount(0);
+    expect(await rowTexts(group)).toEqual(["Photo booked", "Fill in form"]);
+    await expect(btn(group, "Edit item Photo booked")).toBeFocused();
+
+    await btn(group, "Remove item Photo booked").focus();
+    await page.keyboard.press("Enter");
+    await expect(btn(confirmItemOf(group), "Cancel")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(confirmItemOf(group)).toHaveCount(0);
+    await expect(btn(group, "Remove item Photo booked")).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await expect(confirmItemOf(group)).toHaveCount(1);
+    await btn(confirmItemOf(group), "Confirm remove item").focus();
+    await page.keyboard.press("Enter");
+    await expect(confirmItemOf(group)).toHaveCount(0);
+    expect(await rowTexts(group)).toEqual(["Fill in form"]);
+    await expect(fieldOf(group)).toBeFocused();
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-18: unsaved text is dropped, and a checklist works in the Done column without moving the task", async ({
+  browser,
+  request,
+}) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  const D = await postTask(request, owner, ids.DONE, "Finished thing", "", "medium", null);
+  await postItem(request, owner, A.id, "Book photo");
+  await postItem(request, owner, D.id, "Last step");
+  const copyX = await send(request, owner, "GET", API);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    await fieldOf(checklistOf(page, TODO_COLUMN)).fill("Draft item");
+    await reopen(page);
+    await openCard(page, "Renew passport");
+    const group = checklistOf(page, TODO_COLUMN);
+    await expect(fieldOf(group)).toHaveValue("");
+    expect(await rowTexts(group)).toEqual(["Book photo"]);
+    expect(await itemsList(request, owner)).toHaveLength(2);
+
+    await fieldOf(group).fill("Draft item");
+    await openCard(page, "Renew passport");
+    await expect(detailsOf(page, TODO_COLUMN)).toHaveCount(0);
+    await openCard(page, "Renew passport");
+    await expect(fieldOf(checklistOf(page, TODO_COLUMN))).toHaveValue("");
+
+    await openCard(page, "Finished thing", "Done");
+    const done = checklistOf(page, "Done");
+    await boxOf(done, "Last step").click();
+    await expect(boxOf(done, "Last step")).toBeChecked();
+    await fieldOf(done).fill("Another");
+    await addOf(done).click();
+    await expect(countOf(done)).toHaveText("1 of 2 done");
+    expect(await rowTexts(done)).toEqual(["Last step", "Another"]);
+    await expect(boxOf(done, "Last step")).toBeChecked();
+    await expect(cardLine(page, "Done", 0)).toHaveText("1 of 2 done");
+    await expect(cardsIn(page, "Done")).toHaveCount(1);
+    await expect(cardsIn(page, TODO_COLUMN)).toHaveCount(1);
+    const after = await send(request, owner, "GET", API);
+    expect(after.json).toEqual(copyX.json);
+  } finally {
+    await context.close();
+  }
+});

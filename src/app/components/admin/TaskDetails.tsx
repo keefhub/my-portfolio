@@ -7,8 +7,12 @@ import { TAG_MESSAGES, type TaskTag } from "@/lib/admin/taskTags";
 import { markdownToHtml } from "@/lib/markdown";
 import PostBody from "@/app/components/blog/PostBody";
 import { buttonStyle } from "./formParts";
+import type { ChecklistItem } from "@/lib/admin/taskChecklist";
 import { TagChips } from "./TagParts";
+import TaskChecklist from "./TaskChecklist";
 import styles from "./taskBoard.module.css";
+
+type ItemOutcome = { ok: true } | { ok: false; message: string };
 
 type Converted = { source: string; html: string; failed: boolean };
 
@@ -28,6 +32,11 @@ export default function TaskDetails(props: {
   onMoveDown: () => void;
   onMoveTo: (columnId: string) => void;
   moveToRef: React.Ref<HTMLButtonElement>;
+  items: ChecklistItem[];
+  onAddItem: (text: string) => Promise<ItemOutcome>;
+  onSetItemDone: (id: string, done: boolean) => Promise<ItemOutcome>;
+  onChangeItemText: (id: string, text: string) => Promise<ItemOutcome>;
+  onRemoveItem: (id: string) => Promise<ItemOutcome>;
 }): React.JSX.Element {
   const { task, busy, deleteRef, editTagsRef, moveToRef } = props;
   const description = task.description;
@@ -76,6 +85,14 @@ export default function TaskDetails(props: {
       <div role="region" aria-label="Description" className={styles.description}>
         {body}
       </div>
+      <TaskChecklist
+        items={props.items}
+        busy={busy}
+        onAdd={props.onAddItem}
+        onSetDone={props.onSetItemDone}
+        onChangeText={props.onChangeItemText}
+        onRemove={props.onRemoveItem}
+      />
       <div role="group" aria-label="Move task" className={styles.moveGroup}>
         <button
           type="button"

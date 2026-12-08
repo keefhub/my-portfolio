@@ -23,6 +23,7 @@ import { PRIORITY_LABELS, type Task } from "@/lib/admin/tasks";
 import { formatDay } from "@/lib/admin/calendar";
 import type { TaskColumn } from "@/lib/admin/taskColumns";
 import type { TaskTag } from "@/lib/admin/taskTags";
+import { checklistCountText } from "@/lib/admin/taskChecklist";
 import { TagChips } from "./TagParts";
 import styles from "./taskBoard.module.css";
 
@@ -268,6 +269,7 @@ export default function BoardDnd(props: {
 export function SortableCard(props: {
   task: Task;
   tags: TaskTag[];
+  checklist: { done: number; total: number };
   isOpen: boolean;
   disabled: boolean;
   onToggle: () => void;
@@ -317,6 +319,7 @@ export function SortableCard(props: {
       </button>
       <p className={styles.cardMeta}>{PRIORITY_LABELS[task.priority]}</p>
       {task.dueDate !== null ? <p className={styles.cardMeta}>Due {formatDay(task.dueDate)}</p> : null}
+      {props.checklist.total > 0 ? <p className={styles.cardMeta}>{checklistCountText(props.checklist)}</p> : null}
       <TagChips tags={props.tags} />
     </li>
   );

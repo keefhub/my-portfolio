@@ -19,6 +19,14 @@ import {
   type TaskTagLink,
 } from "@/lib/admin/taskTags";
 import { createHttpTaskTagsStore, TaskTagRejected } from "@/lib/admin/taskTagsClient";
+import {
+  CHECKLIST_MESSAGES,
+  checklistCount,
+  checklistProblemMessage,
+  itemsOfTask,
+  type ChecklistItem,
+} from "@/lib/admin/taskChecklist";
+import { createHttpTaskChecklistStore, TaskChecklistRejected } from "@/lib/admin/taskChecklistClient";
 import { formatDay } from "@/lib/admin/calendar";
 import {
   checkTaskValues,
@@ -47,6 +55,7 @@ import styles from "./taskBoard.module.css";
 const store = createHttpTaskColumnsStore();
 const tasksStore = createHttpTasksStore();
 const tagsStore = createHttpTaskTagsStore();
+const checklistStore = createHttpTaskChecklistStore();
 const moveStore = createHttpTaskMoveStore();
 
 const NEW_TASK: TaskFormValues = { title: "", description: "", priority: DEFAULT_PRIORITY, dueDate: "" };
@@ -118,6 +127,7 @@ export default function TaskBoard(): React.JSX.Element {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [tags, setTags] = useState<TaskTag[]>([]);
   const [links, setLinks] = useState<TaskTagLink[]>([]);
+  const [items, setItems] = useState<ChecklistItem[]>([]);
   const [taskErrors, setTaskErrors] = useState<TaskFormErrors>({});
   const [loadFailed, setLoadFailed] = useState(false);
   const [notice, setNotice] = useState<NoticeState>(null);
@@ -140,12 +150,13 @@ export default function TaskBoard(): React.JSX.Element {
 
   useEffect(() => {
     mountedRef.current = true;
-    Promise.all([store.list(), tasksStore.list(), tagsStore.list()])
-      .then(([list, taskList, tagData]) => {
+    Promise.all([store.list(), tasksStore.list(), tagsStore.list(), checklistStore.list()])
+      .then(([list, taskList, tagData, itemList]) => {
         if (!mountedRef.current) return;
         setTasks(taskList);
         setTags(tagData.tags);
         setLinks(tagData.links);
+        setItems(itemList);
         setColumns(list);
       })
       .catch(() => {
@@ -467,6 +478,55 @@ export default function TaskBoard(): React.JSX.Element {
     }
   };
 
+  type ItemOutcome = { ok: true } | { ok: false; message: string };
+
+  const runItem = async (
+    failure: string,
+    action: () => Promise<void>,
+  ): Promise<ItemOutcome> => {
+    if (lockRef.current) return { ok: false, message: CHECKLIST_MESSAGES.saveFailed };
+    lockRef.current = true;
+    setBusy(true);
+    setNotice(null);
+    setMoveFailed(false);
+    try {
+      await action();
+      return { ok: true };
+    } catch (error) {
+      return {
+        ok: false,
+        message: error instanceof TaskChecklistRejected ? checklistProblemMessage(error.problem) : failure,
+      };
+    } finally {
+      lockRef.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
+  const addItem = (taskId: string, text: string): Promise<ItemOutcome> =>
+    runItem(CHECKLIST_MESSAGES.saveFailed, async () => {
+      const item = await checklistStore.add(taskId, text);
+      if (mountedRef.current) setItems((current) => [...current, item]);
+    });
+
+  const setItemDone = (id: string, done: boolean): Promise<ItemOutcome> =>
+    runItem(CHECKLIST_MESSAGES.saveFailed, async () => {
+      const item = await checklistStore.setDone(id, done);
+      if (mountedRef.current) setItems((current) => current.map((entry) => (entry.id === id ? item : entry)));
+    });
+
+  const changeItemText = (id: string, text: string): Promise<ItemOutcome> =>
+    runItem(CHECKLIST_MESSAGES.saveFailed, async () => {
+      const item = await checklistStore.changeText(id, text);
+      if (mountedRef.current) setItems((current) => current.map((entry) => (entry.id === id ? item : entry)));
+    });
+
+  const removeItem = (id: string): Promise<ItemOutcome> =>
+    runItem(CHECKLIST_MESSAGES.removeFailed, async () => {
+      await checklistStore.remove(id);
+      if (mountedRef.current) setItems((current) => current.filter((entry) => entry.id !== id));
+    });
+
   const confirmDelete = async (task: Task): Promise<void> => {
     if (lockRef.current) return;
     lockRef.current = true;
@@ -478,6 +538,7 @@ export default function TaskBoard(): React.JSX.Element {
       pendingFocusRef.current = task.columnId;
       setTasks((current) => current.filter((item) => item.id !== task.id));
       setLinks((current) => current.filter((link) => link.taskId !== task.id));
+      setItems((current) => current.filter((item) => item.taskId !== task.id));
       setOpen(null);
       setMoveFailed(false);
       setNotice({ kind: "success", text: TASK_MESSAGES.deleted });
@@ -639,6 +700,7 @@ export default function TaskBoard(): React.JSX.Element {
                               key={task.id}
                               task={task}
                               tags={tagsOfTask(tags, links, task.id)}
+                              checklist={checklistCount(itemsOfTask(items, task.id))}
                               isOpen={isOpen}
                               disabled={busy}
                               onToggle={() => start(isOpen ? null : { kind: "task", id: task.id, editing: false })}
@@ -707,6 +769,11 @@ export default function TaskBoard(): React.JSX.Element {
                               }}
                               onMoveTo={(columnId) => void moveTask({ id: task.id, columnId, index: null }, "controls")}
                               moveToRef={moveToRef}
+                              items={itemsOfTask(items, task.id)}
+                              onAddItem={(text) => addItem(task.id, text)}
+                              onSetItemDone={setItemDone}
+                              onChangeItemText={changeItemText}
+                              onRemoveItem={removeItem}
                             />
                           ),
                         )

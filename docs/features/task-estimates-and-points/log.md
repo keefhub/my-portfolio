@@ -34,3 +34,22 @@ Tier: low
 Review: none (low tier)
 Findings: None.
 =====================================================================
+=====================================================================
+Task 3 — The migration, the isolation proofs and the docs
+Completed: 2026-12-08      Commit: 6fb9669
+
+Summary: Added supabase/migrations/20261208070000_task_points.sql (one statement, character-identical to the points statement of TASK_SCHEMA_STATEMENTS; header after the task_positions pattern). CLAUDE.md's tasks Routes row is edited in place (still one line, DELETE?id= kept) and a Content storage sentence names the points column of the tasks table; Reference.md gains a Task points line after Task time and ", with the Points field" on the TaskForm line.
+Decisions: The storage sentence is appended at the end of the Content storage paragraph.
+Deviations: None.
+Files changed: supabase/migrations/20261208070000_task_points.sql (created), CLAUDE.md, Reference.md, e2e/task-estimates-and-points.spec.ts (modified)
+E2E tests written: E2E-12, E2E-13, E2E-14      Passed before the change: E2E-13 (isolation proofs that already held)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None
+Mechanical gate: PASS (warnings: none); all eight earlier task specs and this spec (14) passed
+Tier: high (spec Risk: high)
+Review: risk reviewer PASS (review 1)
+Findings: test-strength | note | logged | E2E-13 checks only the runTasks, runTaskNotes and runTaskTime text of database.ts for "points", weaker than its row ("database.ts must not contain points"); the whole file has no "points" today (grep, 0 hits); the narrow read follows the run's rule of never scanning database.ts whole
+Findings: wording | note | logged | the CLAUDE.md tasks row now reads "an optional due date and an optional points estimate (...) and sits in a column": accurate, a little clumsy
+=====================================================================

@@ -12,3 +12,11 @@
 - Earlier task specs all green (225: 204 + task-sprints 21) and cms-post-date-calendar 19; move-tasks-between-columns E2E-02 (height hazard) passes; sprint-burndown 15/15.
 - Step 4 committed (738a206): the lazy burndown chart. Gate MECH PASS, tier high; risk review APPROVE, no blocking findings. Gate warning DOC-DESIGN (BurndownChart not in Reference.md) is cleared by Step 5's tree line.
 - Step 5 committed (d1cce98): the docs. Gate MECH PASS, tier low. ACC-22 recorded (baseline failure, not gated) in record-acc22-step5.txt. Test deviation: the row's `burndown/` check is asserted as `/burndown/` because implementation-order row 74 holds docs/features/sprint-burndown/story.md.
+## Completion
+
+- Summary: the owner can open a burndown for the shown sprint. It has a table of days and a lazy recharts chart: points left each day plus a dashed ideal line, drawn below the columns. Nothing is stored or published, and no route was added.
+- Verification: npm run build ok; e2e/sprint-burndown.spec.ts 21 passed, 0 failed.
+- Feature review: PASS, no blocking findings.
+- Deviations: E2E-21 asserts `/burndown/` instead of `burndown/` (implementation-order row 74 names the story path). Automatic revision 1 (v0.3.0, D-21) records ACC-22 rather than gating it.
+- Open: OQ-1, E2E-ACC-35 cannot run here. OQ-2, a finger tap on the chart is not driven. ACC-22 fails at baseline (pre-existing).
+- Manual checks pending: none.

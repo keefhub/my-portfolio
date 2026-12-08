@@ -74,6 +74,14 @@ Feature: Plan work in sprints
     Then "Sprint 1" should still be in the list of sprints
     And "Renew passport" and "Book flights" should still show the sprint "Sprint 1"
 
+  Scenario: A finished recurring task's next copy starts in no sprint
+    Given the sprint "Sprint 1" holds the weekly recurring task "Water the pothos"
+    When the owner moves "Water the pothos" to the done column
+    Then "Water the pothos" should still show the sprint "Sprint 1"
+    And its next copy should show no sprint
+    And the sprint "Sprint 1" should still list only the finished "Water the pothos"
+    And after reloading the page the next copy should still show no sprint
+
   Scenario Outline: Owner plans a sprint on a phone and in the dark theme
     Given the owner opens the Tasks board at 375px in the <theme> theme
     When the owner adds a sprint, puts a task in it and shows only that sprint

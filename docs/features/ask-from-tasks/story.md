@@ -66,6 +66,15 @@ Feature: Ask about my tasks
     When the owner asks a question
     Then the owner should see a plain message that the question could not be answered right now
     And every task should still be saved exactly as it was
+
+  Scenario: Nobody but the owner can ask a question that reads tasks
+    Given a visitor who is not signed in, and a user signed in with another Google account
+    And the owner has a task whose description says "The registrar sends the invoice in March"
+    When either of them sends a question to Ask, including one sent without the panel
+    Then each request should be refused
+    And no answer should be returned
+    And no text of any task should have been sent to a search or answer service
+    And the owner's tasks should be unchanged
 ```
 
 ## Assumptions
@@ -83,6 +92,7 @@ Feature: Ask about my tasks
 11. Saved Ask chats keep the task's title and a way to open it as a source, the same shape as for a post; nothing more of the task is stored in a chat. [auto]
 12. Reading a task for Ask is done by the owner's own signed-in request only; no one else can ask a question, and no task appears on any public page, feed or sitemap. [human: intent §5]
 13. A task whose text is very long is cut into pieces the way a note or post is, so the largest allowed task is still searchable. [auto]
+14. Edge-case sweep closes the open categories. Boundaries: the question limits stay as Ask already sets them, and the longest task is cut into pieces by assumption 13; a task with an empty description, no checklist items and no notes is searched by its title alone. Duplicates: two tasks with the same title are two sources, each listed once and each opening its own task; a task whose text matches in several pieces is listed once. Navigation: choosing a task source opens the Tasks section with that task, and the browser's back action returns to Ask with the answer still shown; a refresh while an answer is being written loses that answer and stores nothing, as for notes. Offline and time: a question asked with no connection shows the same plain message Ask already shows and changes nothing; no clock is read for tasks, so time of day, due dates and the Singapore day never decide whether a task is searched. [auto]
 
 ## Out of Scope
 

@@ -49,6 +49,13 @@ Feature: Move and reorder tasks on the board
     And the owner should see "The task could not be moved. It is back where it was."
     And no task should be missing from the board
 
+  Scenario: The first task cannot be moved up and the last cannot be moved down
+    Given the owner is signed in and "To do" holds "Pay rent" and "Book flights" in that order
+    When the owner opens the move controls of "Pay rent" and then those of "Book flights"
+    Then "Move up" should be unavailable for "Pay rent"
+    And "Move down" should be unavailable for "Book flights"
+    And no task should change place
+
   Scenario: Someone who is not the owner cannot move a task
     Given a visitor, or a Google account that is not the owner's, sends a request to move a task
     When the request reaches the site
@@ -70,6 +77,12 @@ Feature: Move and reorder tasks on the board
 9. A task that another browser tab has already deleted cannot be moved; the move fails like any failed save, and the board shows the task gone after the next load. The owner is the only user, so no merge of simultaneous edits is built. [auto]
 10. Drag and drop uses the packages approved in intent §4 (`@dnd-kit`); they load only in the admin panel, and no public page loads them. [human: intent §4]
 11. Only the owner may move a task; the server refuses every other request, including one sent without the panel. [human: intent §5]
+12. Edge-case sweep, categories with no further scenario: [auto]
+    - Boundaries: the first and last place are covered by the scenario above; a column of any size works the same, so N/A for a size limit, as no limit is set.
+    - Invalid input: N/A — the owner picks a task and a column from the board and no text is typed; a request naming a column or place that does not exist is refused by the server, changes nothing and shows the failed-save message.
+    - Duplicates: N/A — a move creates no task; dropping a task on its own place changes nothing, and assumption 8 keeps two tasks from sharing a place.
+    - Navigation: N/A — a move happens on the board without leaving it; a reload shows the saved order, as the first two scenarios check, and no address changes.
+    - Offline and time: a lost connection is a failed save, covered by the "cannot be saved" scenario; N/A for time, because no date or clock is read or shown by a move.
 
 ## Out of Scope
 

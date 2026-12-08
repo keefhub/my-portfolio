@@ -55,6 +55,12 @@ Feature: Delete a task after confirming
     Then "Renew passport" should disappear from the second tab
     And the owner should not see an error
 
+  Scenario: Reloading with the confirmation open deletes nothing
+    Given the owner has chosen "Delete" on "Renew passport" and the confirmation is showing
+    When the owner reloads the page or goes back and returns to the board
+    Then the confirmation should be gone
+    And "Renew passport" should still appear on the board
+
   Scenario: A visitor cannot delete a task
     Given a visitor, or a signed-in Google account that is not the owner's
     When they send a request to delete a task without the owner's sign-in
@@ -75,6 +81,12 @@ Feature: Delete a task after confirming
 9. Cancelling by the cancel choice, the Escape key or a click outside the confirmation all count as cancelling. [auto]
 10. The delete choice and its confirmation are reachable by keyboard and fit a 375 px screen in the light and dark themes, with no sideways scrolling. [human: intent §5]
 11. The owner-only refusal covers a request sent without the panel, and the owner check runs before anything is read or removed. [human: intent §5]
+12. Edge-case sweep, categories with no further scenario: [auto]
+    - Boundaries: N/A — a delete has no typed value or size limit; the only boundary, the last task in a column, has its own scenario.
+    - Invalid input: N/A — the owner types nothing; a request naming a task id that is malformed or unknown is refused or treated as already gone (assumption 5) and removes no other task.
+    - Navigation: covered by the scenario "Reloading with the confirmation open deletes nothing"; nothing is deleted until the owner confirms.
+    - Offline and time: the lost-connection case has its own scenario; N/A for time — a delete has no date, no expiry and no time-dependent behaviour.
+    - Duplicates: covered by "Owner confirms twice quickly" and the two-tabs scenario; two tasks with the same title are told apart by identity, so deleting one never removes the other.
 
 ## Out of Scope
 

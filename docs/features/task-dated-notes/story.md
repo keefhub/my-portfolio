@@ -58,6 +58,13 @@ Feature: Keep dated notes on a task
     And the text "Bring the old passport" should still be in the field
     And the task should still hold only "Office closes at 5pm"
 
+  Scenario: A request without the owner's sign-in cannot touch notes
+    Given the task "Renew passport" has the note "Office closes at 5pm"
+    When a request without the owner's sign-in, or from a different signed-in account, tries to read, add, edit or delete a note on that task
+    Then every one of those requests should be refused
+    And the task should still hold only "Office closes at 5pm"
+    And the note text should not appear in the refusal
+
   Scenario: Deleting a task takes its notes with it
     Given the task "Renew passport" has the notes "Bring the old passport" and "Office closes at 5pm"
     When the owner deletes the task "Renew passport" and confirms

@@ -60,6 +60,19 @@ Feature: Link a task to study notes and posts
     When the owner chooses to add a link to the task "Write caching summary"
     Then the owner should see "You have no notes or posts to link yet."
     And no link should be added
+  Scenario: A repeating task's next copy keeps the same links
+    Given the task "Write caching summary" repeats weekly and is linked to the note "Binary trees" and the post "Notes on caching"
+    When the owner finishes the task and the next copy appears
+    Then the new copy should list "Binary trees" marked as a note and "Notes on caching" marked as a post
+    And the finished task should still list both links
+
+  Scenario: Nobody but the owner can read or change a task's links
+    Given the task "Write caching summary" is linked to the note "Binary trees"
+    When a request without the owner's sign-in asks for the task's links
+    Then it should be refused and no link should be shown
+    When a request without the owner's sign-in tries to add or remove a link
+    Then it should be refused
+    And the task should still list one link to "Binary trees"
 ```
 
 ## Assumptions
@@ -77,6 +90,8 @@ Feature: Link a task to study notes and posts
 11. A link holds only the kind and which note or post it points at. No link text, title or note content is sent to any outside service, and nothing of a link appears on a public page, feed or sitemap. [human: intent §5]
 12. The earlier task slices provide the task's detail view, the confirm dialog and task deletion; this slice adds the links to that deletion. The study notes and the posts already exist as the panel's own sections. [auto]
 13. The links list and picker work at 375 px wide with no sideways scrolling, long titles wrap, and both read correctly in the light and dark themes. [human: intent §5]
+14. Edge-case sweep, categories without a further scenario: boundaries: the 50-link limit of assumption 6 refuses the 51st with its message and adds nothing; invalid input: N/A — the picker offers only existing notes and posts and the owner types nothing but a search, which matches or finds nothing; navigation: opening a link leaves the task, and coming back shows the same links, while an unsaved pick in the picker is dropped when the owner leaves and nothing half-saved remains [auto]; offline and time: a link saved while the connection is down fails as in the failed-save scenario and keeps the choice, and a link has no date or time so no day boundary applies [auto]; presentation: assumption 13; permissions: the owner-only scenario above.
+15. A repeating task's next copy gets its own copies of the finished task's links, one for each note or post, including any that read "No longer available"; removing a link from one never changes the other. [human: intent §2.4]
 
 ## Out of Scope
 

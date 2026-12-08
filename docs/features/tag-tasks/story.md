@@ -79,6 +79,11 @@ Feature: Tag tasks
 12. Add-tasks-to-board has no spec yet; this story assumes it provides a task detail where tags can be shown and edited, and a board card that can show a task's tags. [auto]
 13. Every screen added here works at 375 px wide with no sideways scrolling, and a long tag name is cut with its full text still reachable. [human: intent §5]
 
+14. Edge-case sweep, categories with no further scenario. Empty and zero state: covered by "No tags yet" in the first scenario. Boundaries: covered by the 30-character name rule and assumption 4 (no cap on tags per task). Invalid input: covered by the refused-name outline. Duplicates: covered by the case-insensitive name rule; putting a tag on a task that already has it changes nothing and shows it once. Persistence failure: covered by the failed-save scenario and assumption 8. Presentation: assumptions 7 and 13. Permissions: the visitor scenario. The three below are closed here. [auto]
+    - State and lifecycle: N/A as a scenario. A tag deleted while a task's tag picker is open is dropped from the picker on its next load (assumption 11), and a save that names a tag that no longer exists is refused with the failed-save message, adding nothing. Deleting a task removes its tag links and leaves the tag in the list.
+    - Navigation and interruption: N/A as a scenario. A tag form or tag change is saved only when the owner presses save; leaving the Tasks section, reloading or going back with it unsaved discards it silently, as the panel's other small forms do, and a saved change is never lost by leaving.
+    - Offline and time: N/A as a scenario. A tag has no date, time or time zone, so no time rule applies; with no connection a save fails like any failed save (the failed-save scenario) and keeps what the owner typed.
+
 ## Out of Scope
 
 - Filtering the board by tag (a later feature)

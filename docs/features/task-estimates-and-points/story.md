@@ -74,6 +74,11 @@ Feature: Estimate a task in points
 9. The same estimate is what the sprint burndown later counts; this slice stores it and shows column totals only. [auto]
 10. Every request that sets or reads an estimate needs the owner's sign-in; the server refuses any other request, including one sent without the panel (intent §5). [human: intent §5]
 
+11. Edge-case sweep, categories with no further scenario. [auto]
+    - State: N/A — a task's estimate has no state of its own beyond set or empty; a task that is moved or deleted changes the column totals as assumption 3 says, and moving and deleting are scenarios of their own stories.
+    - Navigation: N/A — the estimate is a field of the task form, so leaving the form with an unsaved estimate is covered by the panel's existing leave guard and save state (cms-editor-save-state); this slice adds no page, route in the address bar, or tab of its own.
+    - Offline and time: N/A — the offline case is the scenario "Saving an estimate fails" (the server cannot be reached, input kept, nothing saved); an estimate holds no date or time, so no day boundary, time zone or expiry applies, and a save that is slow ends the same way as the last-save-wins rule in assumption 6.
+
 ## Out of Scope
 
 - A points total for a sprint or for the whole board

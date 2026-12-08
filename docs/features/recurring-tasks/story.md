@@ -15,12 +15,12 @@ Feature: Repeat a routine task
   Scenario: Owner finishes a weekly task and a fresh copy appears with the next due date
     Given the owner has a task "Water the plants" that repeats weekly and is due 2026-03-10
     And the task has the tag "Home", the priority "High", a points estimate of 3 and a description
-    And the task has a checklist with 2 items, both ticked, a note, 25 minutes of time and a place in a sprint
+    And the task has a checklist with 2 items, both ticked, a note and 25 minutes of time
     When the owner moves the task into the done column
     Then the board should show one new task "Water the plants" in the first column, due 2026-03-17
-    And the new task should have the same tag, priority, points estimate, description and links
+    And the new task should have the same tag, priority, points estimate and description
     And the new task should have the same 2 checklist items, both unticked
-    And the new task should have no notes, no time and no sprint
+    And the new task should have no notes and no time
     And the original task should stay in the done column as finished
 
   Scenario Outline: Owner finishes a repeating task and the next due date follows its period
@@ -74,7 +74,7 @@ Feature: Repeat a routine task
 3. The next due date is the old due date plus one day, seven days or one calendar month, and a month that is too short gives the last day of that month (2026-01-31 becomes 2026-02-28). [auto]
 4. A task with no due date gets the finish day in Singapore time plus the period, so finishing at 23:30 UTC on 2026-03-09 counts as 2026-03-10. The finish day is never taken from the browser's own zone. [auto]
 5. A task finished late still gets the old due date plus one period, so the copy can already be overdue; it is not moved to a date after today. [auto]
-6. The copy takes the same title, description, tags, priority, points estimate and links, and the same checklist items, all unticked. It has no notes, no time entries, no sprint and no finished date. Where a slice that owns one of these has not been built yet, the copy simply has none of them. [human: intent §2.4]
+6. The copy takes the same title, description, tags, priority, points estimate, and the same checklist items, all unticked. It has no notes, no time entries and no finished date. It also carries the original's links and has no sprint; the later slices `task-sprints` and `link-tasks-to-notes-and-posts` assert what a copy does with sprint and links, and no scenario here does. Where a slice that owns one of these has not been built yet, the copy simply has none of them. [human: intent §2.4]
 7. The copy is added at the bottom of the first column, whatever column the original sat in before it moved. [auto]
 8. The original stays in the done column, keeps its own checklist ticks, notes and time, and no longer repeats anything; only the copy carries the "Repeats" choice forward. [auto]
 9. Each finished task makes at most one copy for as long as it exists: moving it out of the done column and back in does not make another, and deleting the copy does not make a new one on the next finish. [human: intent §5]

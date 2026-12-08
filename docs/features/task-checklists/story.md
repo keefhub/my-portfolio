@@ -60,6 +60,14 @@ Feature: Keep a checklist on a task
     Given the task "Renew passport" has the items "Book photo" and "Fill in form"
     When the owner deletes the task "Renew passport" and confirms
     Then the task and both of its checklist items should be gone after a reload
+
+  Scenario: Nobody but the owner can read or change checklist items
+    Given the task "Renew passport" has the items "Book photo" and "Fill in form"
+    When a request to read its checklist items is made without the owner's sign-in
+    Then the request should be refused and no item text should be returned
+    When a request to add, tick, edit or remove an item is made without the owner's sign-in
+    Then the request should be refused
+    And the items "Book photo" and "Fill in form" should be unchanged when the owner next opens the task
 ```
 
 ## Assumptions
@@ -74,6 +82,16 @@ Feature: Keep a checklist on a task
 8. A checklist item never leaves the site in this slice; sending checklist text to Ask is settled by the later Ask slice. [human: intent §5]
 9. The done count and the list update without a page reload, and the count is announced to screen readers when it changes. [auto]
 10. The earlier task slices already provide the task's detail view, the confirm-before-delete dialog and the deletion of a task. This slice adds the checklist to that deletion. [auto]
+11. Edge-case sweep, the categories not covered by a scenario above. [auto]
+    - Empty and zero: covered by the first scenario ("No checklist items yet", then "0 of 2 done"); a task with no items shows no count line on the board.
+    - Boundaries: covered by assumptions 3 and 4 (200 characters, 100 items).
+    - Invalid input: covered by the outline; an item that is only spaces is refused like an empty one.
+    - Duplicates: covered by assumptions 3 and 7.
+    - State: a task in the done column keeps an editable checklist, and ticking items never moves the task between columns. The task being deleted in another tab is the last-save-wins case under Out of Scope.
+    - Navigation: N/A as a leave warning, because every change is saved at once (assumption 6); text typed into the add field and not yet added is dropped when the owner leaves the task, and a reload shows the saved items and ticks only.
+    - Offline and time: an offline owner meets the same message and kept text as the failed-save scenario; N/A for dates, because an item carries no date or time of its own.
+    - Presentation: the checklist, its count and the confirm dialog fit at 375 px with no sideways scroll and read in both themes, styled with the existing tokens.
+    - Permissions: covered by the owner-only scenario.
 
 ## Out of Scope
 

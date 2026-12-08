@@ -61,6 +61,15 @@ Feature: My tasks on the Overview
     Given the board has a task "Renew domain"
     When a visitor opens the home page, the blog, the feed and the sitemap
     Then none of them should show "My tasks" or "Renew domain"
+
+  Scenario: Anyone but the owner never sees the card or its tasks, and the data is refused
+    Given the board has a task "Renew domain"
+    And a visitor who is not signed in, and a person signed in with a Google account other than the owner's
+    When each of them opens the admin panel
+    Then neither should see the "My tasks" card, "Open Tasks" or "Renew domain"
+    When each of them asks for the tasks the card reads, with no sign-in or with the other Google account
+    Then the request should be refused and no task title or count should be returned
+    And nothing should be read from the database before the refusal
 ```
 
 ## Assumptions

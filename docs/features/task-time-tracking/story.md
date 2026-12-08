@@ -68,6 +68,13 @@ Feature: Track time on a task
     Given the task "Renew passport" has the entries "25 min" and "1 h 30 min" and a running timer
     When the owner deletes the task "Renew passport" and confirms
     Then the task, both entries and the timer should be gone after a reload
+
+  Scenario: Nobody but the owner can see or change a task's time
+    Given a visitor who is not signed in, and a user signed in with another Google account
+    When either of them tries to read, start or stop the timer, or add, read or delete a time entry on a task
+    Then each request should be refused
+    And no time entry, total or running timer should be shown to them
+    And no public page, feed or sitemap should contain the total "Time spent: 25 min" or the title "Renew passport"
 ```
 
 ## Assumptions

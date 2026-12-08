@@ -74,3 +74,22 @@ Tier: low
 Review: none (low tier)
 Findings: None.
 =====================================================================
+=====================================================================
+Task 5 — The migration, the isolation proofs and the docs
+Completed: 2026-12-08      Commit: a46a241
+
+Summary: Added supabase/migrations/20261208080000_task_done_column.sql (three add column if not exists statements, identical to taskSql.ts after whitespace collapse; no seed). CLAUDE.md gains a Routes row for /api/admin/tasks/done-column/ after the move row (the tasks row is untouched) and a Content storage sentence; Reference.md gains a "Done column: " line after "Task points: ".
+Decisions: the storage sentence also names the stand-in value task_done_column and the migration file.
+Deviations: None.
+Files changed: supabase/migrations/20261208080000_task_done_column.sql (created), CLAUDE.md, Reference.md, e2e/mark-a-done-column.spec.ts (modified)
+E2E tests written: E2E-15, E2E-16, E2E-17      Passed before the change: E2E-16 (isolation proofs that Steps 1 to 4 already satisfy)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None
+Mechanical gate: PASS (warnings: none); all nine earlier task specs and this spec (17) passed
+Tier: high (spec Risk: high)
+Review: risk reviewer PASS (review 1)
+Findings: wording | note | logged | CLAUDE.md says a task has a finish date exactly when it is in the done column; before an older board's first done-column read nothing is marked yet, which the same sentence's done_decided clause covers
+Findings: test-strength | note | logged | E2E-15's extra textual checks of taskSql.ts are brittle but harmless
+=====================================================================

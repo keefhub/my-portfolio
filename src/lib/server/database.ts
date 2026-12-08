@@ -6,6 +6,7 @@ import { READ_PROFILE_SQL, SCHEMA_STATEMENTS } from "@/lib/server/sql";
 import { CHAT_SCHEMA_STATEMENTS } from "@/lib/server/chatSql";
 import { TASK_SCHEMA_STATEMENTS } from "@/lib/server/taskSql";
 import { TASK_TAG_SCHEMA_STATEMENTS } from "@/lib/server/taskTagSql";
+import { TASK_CHECKLIST_SCHEMA_STATEMENTS } from "@/lib/server/taskChecklistSql";
 import {
   DELETE_IMAGE_SQL,
   IMAGE_EXISTS_SQL,
@@ -242,6 +243,15 @@ export const runTags = ownSchemaRunner({
   marker: "tagsUnreachable",
   message: "The tag storage is unavailable.",
   code: "TAGS",
+});
+
+// The checklist item table (it references tasks, so the task tables come first): run only by the checklist service.
+export const runChecklist = ownSchemaRunner({
+  step: "checklist",
+  statements: [...TASK_SCHEMA_STATEMENTS, ...TASK_CHECKLIST_SCHEMA_STATEMENTS],
+  marker: "checklistUnreachable",
+  message: "The checklist storage is unavailable.",
+  code: "CHECKLIST",
 });
 
 // One queue of stand-in writes: each write waits for the one before it, and a failed write does not stop the next.

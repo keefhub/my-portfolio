@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
@@ -1037,4 +1038,134 @@ test("E2E-17: tasks with the same title are separate tasks", async ({ browser, r
   expect(listed.map((t) => t.title)).toEqual(["Water the pothos", "Water the pothos", "Water the pothos"]);
   expect(new Set(listed.map((t) => t.id)).size).toBe(3);
   await context.close();
+});
+
+test("E2E-15: no public page or script carries a task or the Tasks screen", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO } = await columnIds(request, owner);
+  const statusA = await send(request, owner, "GET", "/api/admin/publish/status/");
+  await postTask(request, owner, TODO, "Secret Task Gamma", "Hidden Delta", "high", "2026-12-20");
+  const statusB = await send(request, owner, "GET", "/api/admin/publish/status/");
+  expect([statusA.status, statusB.status]).toEqual([200, 200]);
+  expect(statusB.text).toBe(statusA.text);
+
+  const pages: Record<string, Reply> = {};
+  for (const url of ["/", "/blog/", "/rss.xml", "/sitemap.xml", "/robots.txt"]) {
+    pages[url] = await send(request, null, "GET", url);
+    expect([url, pages[url].status]).toEqual([url, 200]);
+    for (const secret of ["Secret Task Gamma", "Hidden Delta"]) {
+      expect([url, secret, pages[url].text.includes(secret)]).toEqual([url, secret, false]);
+    }
+  }
+
+  const scriptsOf = (html: string): string[] => {
+    const found: string[] = [];
+    for (const tag of html.match(/<script\b[^>]*>/g) ?? []) {
+      const src = /\ssrc="([^"]+)"/.exec(tag)?.[1];
+      if (src !== undefined && (src.endsWith(".js") || src.includes(".js?"))) found.push(src.replace(/&amp;/g, "&"));
+    }
+    return found;
+  };
+  for (const url of ["/", "/blog/"]) {
+    const scripts = scriptsOf(pages[url].text);
+    expect([url, scripts.length > 0]).toEqual([url, true]);
+    for (const src of scripts) {
+      const script = await send(request, null, "GET", src);
+      expect([src, script.status]).toEqual([src, 200]);
+      for (const forbidden of ["/api/admin/tasks/", "Tasks board", "Add task", "Task details"]) {
+        expect([src, forbidden, script.text.includes(forbidden)]).toEqual([src, forbidden, false]);
+      }
+    }
+  }
+});
+
+test("E2E-19: the task code stays in its own files and follows the route and style rules", async () => {
+  const root = process.cwd();
+  const grep = (pattern: string, ...where: string[]): string[] => {
+    const run = spawnSync("git", ["grep", "-l", ...(where.length > 0 ? ["-i"] : []), pattern, "--", ...(where.length > 0 ? where : ["src"])], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    return run.stdout.split("\n").filter((line) => line !== "").sort();
+  };
+  expect(grep("@/lib/server/taskStore")).toEqual(["src/app/api/admin/tasks/route.ts"]);
+  expect(grep("@/lib/admin/tasksClient")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(grep("@/lib/server/taskColumnStore")).toEqual(["src/app/api/admin/tasks/columns/route.ts"]);
+  expect(grep("@/lib/admin/taskColumnsClient")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(grep("components/admin/TaskBoard\\|./TaskBoard")).toEqual(["src/app/components/admin/AdminPanel.tsx"]);
+  expect(grep("./TaskForm\\|./TaskDetails")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(grep('from "postgres"')).toEqual(["src/lib/server/database.ts"]);
+  expect(
+    grep(
+      "taskStore\\|tasksClient\\|/api/admin/tasks",
+      "src/app/page.tsx",
+      "src/app/blog",
+      "src/app/rss.xml",
+      "src/app/sitemap.ts",
+      "src/app/robots.ts",
+      "src/lib/server/keptRead.ts",
+      "src/app/api/admin/publish",
+    ),
+  ).toEqual([]);
+
+  const files = [
+    "src/lib/admin/tasks.ts",
+    "src/lib/server/taskSql.ts",
+    "src/lib/server/taskStore.ts",
+    "src/app/api/admin/tasks/route.ts",
+    "src/lib/server/taskColumnStore.ts",
+    "src/app/api/admin/tasks/columns/route.ts",
+    "src/lib/admin/taskColumns.ts",
+    "src/lib/admin/tasksClient.ts",
+    "src/lib/admin/taskColumnsClient.ts",
+    "src/app/components/admin/TaskForm.tsx",
+    "src/app/components/admin/TaskDetails.tsx",
+    "src/app/components/admin/TaskBoard.tsx",
+    "src/app/components/admin/taskBoard.module.css",
+  ];
+  for (const file of files) {
+    const text = fs.readFileSync(path.join(root, file), "utf8");
+    expect([file, "console.", text.includes("console.")]).toEqual([file, "console.", false]);
+    expect([file, "process.env", text.includes("process.env")]).toEqual([file, "process.env", false]);
+    expect([file, "dark:", text.includes("dark:")]).toEqual([file, "dark:", false]);
+    expect([file, "hex", /#[0-9a-fA-F]{3,8}\b/.test(text)]).toEqual([file, "hex", false]);
+    expect([file, "rgb(", text.includes("rgb(")]).toEqual([file, "rgb(", false]);
+    expect([file, "hsl(", text.includes("hsl(")]).toEqual([file, "hsl(", false]);
+  }
+
+  const route = fs.readFileSync(path.join(root, "src/app/api/admin/tasks/route.ts"), "utf8");
+  const exported: string[] = [];
+  const starts: { name: string; index: number }[] = [];
+  const pattern = /^export (?:async function (\w+)|const (\w+))/gm;
+  for (let m = pattern.exec(route); m !== null; m = pattern.exec(route)) {
+    const name = m[1] ?? m[2];
+    exported.push(name);
+    starts.push({ name, index: m.index });
+  }
+  expect([...exported].sort()).toEqual(["GET", "POST", "PUT", "dynamic"]);
+  expect(route).toMatch(/export const dynamic = "force-dynamic"/);
+  starts.forEach((start, i) => {
+    if (start.name === "dynamic") return;
+    const end = i + 1 < starts.length ? starts[i + 1].index : route.length;
+    const body = route.slice(start.index, end);
+    const refusalAt = body.indexOf("refusal()");
+    expect([start.name, refusalAt >= 0]).toEqual([start.name, true]);
+    const json = body.indexOf("request.json()");
+    if (json >= 0) expect([start.name, refusalAt < json]).toEqual([start.name, true]);
+    const svc = body.indexOf("service.");
+    if (svc >= 0) expect([start.name, refusalAt < svc]).toEqual([start.name, true]);
+  });
+});
+
+test("E2E-20: the docs name the route, the table and the components", async () => {
+  const root = process.cwd();
+  const claude = fs.readFileSync(path.join(root, "CLAUDE.md"), "utf8");
+  const reference = fs.readFileSync(path.join(root, "Reference.md"), "utf8");
+  const line = claude.split("\n").find((l) => l.includes("`/api/admin/tasks/`") && l.includes("src/app/api/admin/tasks/route.ts"));
+  expect(line, "a CLAUDE.md line names the route and its file").toBeDefined();
+  expect(claude).toContain("the `tasks` table");
+  expect(reference).toContain("TaskForm");
+  expect(reference).toContain("TaskDetails");
+  expect(reference).toContain("taskStore");
 });

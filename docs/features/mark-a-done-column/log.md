@@ -93,3 +93,19 @@ Review: risk reviewer PASS (review 1)
 Findings: wording | note | logged | CLAUDE.md says a task has a finish date exactly when it is in the done column; before an older board's first done-column read nothing is marked yet, which the same sentence's done_decided clause covers
 Findings: test-strength | note | logged | E2E-15's extra textual checks of taskSql.ts are brittle but harmless
 =====================================================================
+=====================================================================
+Completion — mark-a-done-column
+Completed: 2026-12-08
+
+Summary: One column can be marked as the done column (the first read marks a column named "Done" once; after a clear the default never comes back). A task in the done column is finished, with the Singapore day it got there in finishedOn (the task's eighth key, set only by the server through the shared singaporeDay): an add or a move into the column gives the day, a move within it keeps the date, a move out clears it, a change never touches it. The board has mark and clear buttons, a "Done column" label, "Finished <day>" on cards and in the details, and its own alert. Owner-only route /api/admin/tasks/done-column/ (GET, PUT); tasks.finished_on, task_board.done_column_id and done_decided (migration 20261208080000_task_done_column.sql and the first-use step). Nothing is published or sent anywhere.
+Contract for later slices: a task is finished exactly when finishedOn is not null ("YYYY-MM-DD", a Singapore day); doneColumnId comes from GET /api/admin/tasks/done-column/ or task_board.done_column_id. A slice that reads tasks.finished_on directly in SQL must know that on an older board the default (mark "Done" and date the tasks in it) runs only at the first done-column GET, which the board load triggers.
+Verification: npm run build ok; npx playwright test e2e/mark-a-done-column.spec.ts --workers=1 → 17 passed of 17 (.run-logs/mark-a-done-column/completion.txt). Every step's gate re-ran the nine earlier task specs, all passed (columns 22, add 21, delete 15, tags 21, move 20, checklists 20, dated notes 20, time 20, points 14).
+Deviations: Step 3: a PostgreSQL add into an unknown column reads the day before the foreign-key failure (no side effect, nothing written). Step 4: TaskTime's key in TaskDetails.tsx became `time-<id>` (accepted as D-25).
+Auto-revisions: 1 (v0.3.0, D-24 [auto]: two E2E-18 assertions in task-checklists and task-dated-notes compare tasks without finishedOn)
+Feature review: PASS (review 1)
+Findings: non-blocking | src/lib/server/taskMoveStore.ts:81-87 | residual race (D-23, R-10): the PostgreSQL move reads the mark without locking the board row; a move racing a mark in another tab could leave one task with a wrong date; untested (OQ-1), the owner checks it in SIT
+Findings: non-blocking | src/lib/server/taskDoneColumnStore.ts:74-76 | the PostgreSQL get runs the decide statement and the read as two calls; the decide statement is guarded, so a repeat is harmless
+Findings: non-blocking | src/app/components/admin/TaskBoard.tsx:187 | a failed done-column read shows the whole board's load error, as the spec says
+Findings: non-blocking | src/app/components/admin/TaskBoard.tsx:~810 | after the empty done column is removed, the browser keeps its id until reload; nothing renders wrongly and the server reads it as none
+Manual checks pending: None.
+=====================================================================

@@ -10,3 +10,4 @@
 - Risk review: APPROVE, no findings.
 - E2E-08 passed before the change (an owner-only guard over the three existing routes).
 - Earlier task specs all green (225: 204 + task-sprints 21) and cms-post-date-calendar 19; move-tasks-between-columns E2E-02 (height hazard) passes; sprint-burndown 15/15.
+- Step 4 committed (738a206): the lazy burndown chart. Gate MECH PASS, tier high; risk review APPROVE, no blocking findings. Gate warning DOC-DESIGN (BurndownChart not in Reference.md) is cleared by Step 5's tree line.

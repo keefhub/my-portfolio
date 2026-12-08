@@ -16,3 +16,21 @@ Tier: high (large-diff, attempt-2)
 Review: risk reviewer PASS (review 1)
 Findings: doc | note | logged | CLAUDE.md § Routes row for the new route belongs to Step 3
 =====================================================================
+=====================================================================
+Task 2 — The section, the browser store, the board screen and the earlier specs
+Completed: 2026-12-08      Commit: 3e2d2f5
+
+Summary: Added the Tasks entry to the panel sections, the browser column store, the TaskBoard screen (list, add, rename, remove with confirmation, failure states) and updated eight earlier specs for the extra menu row and Overview card.
+Decisions: NameForm is an inner component of TaskBoard.tsx; the add form sits above the list and the rename form inside its row. The client store reads 400/409 bodies through response.clone().
+Deviations: While the first read runs, only the "Loading the board…" status line renders; the "Tasks board" section and its heading appear once the read settles (the spec put the loading line inside the section). This stops locked tests E2E-10/E2E-11 racing their database break against the first read.
+Files changed: src/lib/admin/sections.ts (modified), src/lib/admin/taskColumnsClient.ts (created), src/app/components/admin/TaskBoard.tsx (created), src/app/components/admin/taskBoard.module.css (created), src/app/components/admin/AdminPanel.tsx (modified), e2e/task-board-columns.spec.ts and eight earlier e2e specs (modified)
+E2E tests written: E2E-01..E2E-12, E2E-16, E2E-18, E2E-19      Passed before the change: None.
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: DOC-DESIGN TaskBoard not in Reference.md — cleared: Step 3 adds the Reference.md entry)
+Tier: high (large-diff, implementer-deviation)
+Review: risk reviewer PASS (review 1)
+Findings: spec-defect | note | logged | the loading-line placement differs from the spec text; behaviour otherwise as specified
+=====================================================================

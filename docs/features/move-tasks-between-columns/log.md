@@ -92,3 +92,18 @@ Tier: low
 Review: none (low tier)
 Findings: None
 =====================================================================
+=====================================================================
+Completion — move-tasks-between-columns
+Completed: 2026-12-08
+
+Summary: The owner moves a task to another column or another place in its column by dragging it with the mouse, by a long press on a touch screen, with the keyboard (Space, the arrow keys, Space; Escape or Tab cancels) or with the move controls in the opened task. The place is kept in a new nullable position column of the tasks table (migration and first use; null keeps creation order), saved through the owner-only POST /api/admin/tasks/move/ in one transaction. A failed move puts the card back and says why. @dnd-kit/core, sortable and utilities (intent §4) are imported only by BoardDnd.tsx in the admin panel; no public page loads them.
+Verification: npm run build ok; npx playwright test e2e/move-tasks-between-columns.spec.ts 20 passed, 0 failed (.run-logs/move-tasks-between-columns/completion.txt). Six earlier specs that pin the dependency set or the fetch-call list were amended (D-24, D-27) and passed in Task 3's gate.
+Deviations: None.
+Auto-revisions: 1 (D-27: E2E-ACC-22's fetch-call list names the task-board browser stores; it already failed before this feature).
+Feature review: PASS (review 1)
+Findings: edge-case | note | follow-up | the Space key-up click guard is also set while the board is busy, so Space on a card during a save does not open it; set it only when not disabled
+Findings: edge-case | note | logged | the 100 ms pointer-drag click guard is a fixed timer; harmless, could be cleared on the next press
+Findings: nit | note | logged | the <ol> inside <BoardDnd> in TaskBoard.tsx is not re-indented
+Findings: edge-case | note | logged | OQ-1: the PostgreSQL move (one transaction, unnest of text[]) and the migration are not run by the stand-in suite; the owner checks moving in SIT after the merge
+Manual checks pending: E2E-18 (touch drag on a real touch screen).
+=====================================================================

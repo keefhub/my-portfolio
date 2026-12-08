@@ -1,4 +1,6 @@
 import { formatDay, isDayText } from "@/lib/admin/calendar";
+import type { TaskMove } from "@/lib/admin/taskMove";
+import type { Task } from "@/lib/admin/tasks";
 
 // The rules, texts, ordering and view helpers of the task board's sprints. Client-safe: shared by server and browser.
 
@@ -146,4 +148,32 @@ export function readStoredLink(value: unknown): TaskSprintLink | null {
   const { taskId, sprintId } = value as Record<string, unknown>;
   if (typeof taskId !== "string" || typeof sprintId !== "string") return null;
   return { taskId, sprintId };
+}
+
+export function sprintOfTask(
+  sprints: readonly TaskSprint[],
+  links: readonly TaskSprintLink[],
+  taskId: string,
+): TaskSprint | null {
+  const link = links.find((item) => item.taskId === taskId);
+  if (link === undefined) return null;
+  return sprints.find((sprint) => sprint.id === link.sprintId) ?? null;
+}
+
+export function tasksInView(tasks: readonly Task[], links: readonly TaskSprintLink[], sprintId: string | null): Task[] {
+  if (sprintId === null) return [...tasks];
+  const members = new Set(links.filter((link) => link.sprintId === sprintId).map((link) => link.taskId));
+  return tasks.filter((task) => members.has(task.id));
+}
+
+// A move made while a sprint is shown speaks in places among the shown tasks; the server only knows all tasks.
+export function translateMove(tasks: readonly Task[], shown: readonly Task[], move: TaskMove): TaskMove {
+  if (shown.length === tasks.length || move.index === null) return move;
+  const others = shown.filter((task) => task.columnId === move.columnId && task.id !== move.id);
+  if (others.length === 0) return { ...move, index: null };
+  const all = tasks.filter((task) => task.columnId === move.columnId && task.id !== move.id);
+  if (move.index < others.length) {
+    return { ...move, index: all.findIndex((task) => task.id === others[move.index as number].id) };
+  }
+  return { ...move, index: all.findIndex((task) => task.id === others[others.length - 1].id) + 1 };
 }

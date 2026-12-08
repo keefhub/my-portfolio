@@ -3,6 +3,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { LIST_MESSAGES } from "@/lib/admin/list";
 import {
+  ALL_TASKS_LABEL,
+  SHOW_SPRINT_LABEL,
   SPRINT_MESSAGES,
   sprintDeleteQuestion,
   sprintRangeText,
@@ -113,10 +115,32 @@ export default function SprintPanel(props: {
   onClose: () => void;
   onSubmit: (values: SprintValues) => Promise<SprintOutcome>;
   onConfirmDelete: (id: string) => void;
+  view: string | null;
+  onView: (sprintId: string | null) => void;
+  note: string;
 }): React.JSX.Element {
-  const { sprints, taskCounts, open, busy, deleteMessage, addRef, onOpenAdd, onOpenDelete, onClose, onSubmit, onConfirmDelete } = props;
+  const { sprints, taskCounts, open, busy, deleteMessage, addRef, onOpenAdd, onOpenDelete, onClose, onSubmit, onConfirmDelete, view, onView, note } = props;
+  const viewId = useId();
   return (
     <div role="group" aria-label="Sprint planning" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, minWidth: 0, flex: "1 1 auto" }}>
+      <label htmlFor={viewId} className={styles.label} style={{ ...labelStyle, minWidth: 0 }}>
+        {SHOW_SPRINT_LABEL}
+      </label>
+      <select
+        id={viewId}
+        className={styles.select}
+        style={{ ...inputStyle, width: "auto", minWidth: 0, maxWidth: "100%" }}
+        disabled={busy}
+        value={view ?? ""}
+        onChange={(event) => onView(event.target.value === "" ? null : event.target.value)}
+      >
+        <option value="">{ALL_TASKS_LABEL}</option>
+        {sprints.map((sprint) => (
+          <option key={sprint.id} value={sprint.id}>
+            {sprint.name}
+          </option>
+        ))}
+      </select>
       <div className={styles.actions}>
         <button
           type="button"
@@ -171,6 +195,9 @@ export default function SprintPanel(props: {
           ))}
         </ul>
       )}
+      <p role="status" className={styles.note} style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+        {note}
+      </p>
     </div>
   );
 }

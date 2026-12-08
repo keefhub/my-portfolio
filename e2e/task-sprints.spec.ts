@@ -848,3 +848,233 @@ test("E2E-10: a sprint is deleted only after its confirmation, a failure keeps i
     await context.close();
   }
 });
+
+const TODO_COLUMN = "To do";
+const columnsList = (page: Page): Locator => screenOf(page).getByRole("list", { name: "Columns" });
+const itemOf = (page: Page, name: string): Locator =>
+  columnsList(page).getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name, exact: true }) });
+const tasksIn = (page: Page, column: string): Locator => itemOf(page, column).getByRole("list", { name: `Tasks in ${column}` });
+const cardButtons = (page: Page, column: string): Locator => tasksIn(page, column).getByRole("button");
+const cardsIn = (page: Page, column: string): Locator => tasksIn(page, column).getByRole("listitem");
+const cardOf = (page: Page, column: string, title: string): Locator => cardsIn(page, column).filter({ hasText: title });
+const detailsOf = (page: Page, column: string): Locator => itemOf(page, column).getByRole("group", { name: "Task details" });
+const pointsOf = (page: Page, column: string): Locator => itemOf(page, column).getByRole("group", { name: `Points in ${column}` });
+const viewSelect = (page: Page): Locator => screenOf(page).getByLabel("Show sprint", { exact: true });
+const viewNote = (page: Page, text: string): Locator => screenOf(page).getByText(text, { exact: true });
+const openCard = (page: Page, title: string, column: string = TODO_COLUMN): Promise<void> =>
+  cardButtons(page, column).filter({ hasText: title }).click();
+const moveGroupOf = (page: Page, column: string): Locator =>
+  detailsOf(page, column).getByRole("group", { name: "Move task", exact: true });
+const columnGroupOf = (page: Page, column: string): Locator =>
+  detailsOf(page, column).getByRole("group", { name: "Move to column", exact: true });
+async function moveVia(page: Page, column: string, title: string, target: string): Promise<void> {
+  await openCard(page, title, column);
+  await btn(moveGroupOf(page, column), "Move to").click();
+  await btn(columnGroupOf(page, column), target).click();
+}
+
+test("E2E-12: the selector filters the board to one sprint, keeps all columns and stores nothing", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const TODO = ids.TODO;
+  const s1 = sprintOf(await postSprint(request, owner, "Sprint 1", "2026-12-14", "2026-12-27"));
+  await postSprint(request, owner, "Sprint 2", "2026-12-28", "2027-01-10");
+  await postTaskIn(request, owner, TODO, "Renew passport", { points: 3, sprintId: s1.id });
+  await postTaskIn(request, owner, TODO, "Water the pothos", { points: 2 });
+  const before = tasksOf(await send(request, owner, "GET", API));
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+
+    // (0)
+    await expect(viewSelect(page).locator("option")).toHaveText(["All tasks", "Sprint 2", "Sprint 1"]);
+    await expect(viewSelect(page)).toHaveValue("");
+    await expect(viewNote(page, "Showing all tasks")).toBeVisible();
+    await expect(cardButtons(page, "To do")).toHaveText(["Renew passport", "Water the pothos"].map((t) => new RegExp(t)));
+    await expect(pointsOf(page, "To do")).toHaveText("5 points");
+
+    // (1)
+    await viewSelect(page).selectOption({ label: "Sprint 1" });
+    await expect(viewNote(page, "Showing Sprint 1")).toBeVisible();
+    await expect(cardButtons(page, "To do")).toHaveCount(1);
+    await expect(cardButtons(page, "To do").first()).toContainText("Renew passport");
+    await expect(pointsOf(page, "To do")).toHaveText("3 points");
+    await expect(columnsList(page).getByRole("heading", { level: 3 })).toHaveText(["To do", "In progress", "Done"]);
+
+    // (2)
+    await viewSelect(page).selectOption({ label: "Sprint 2" });
+    await expect(viewNote(page, "No tasks in this sprint.")).toBeVisible();
+    await expect(viewNote(page, "Showing Sprint 2")).toHaveCount(0);
+    await expect(tasksIn(page, "To do")).toHaveCount(0);
+    await expect(itemOf(page, "To do").getByText("No tasks here", { exact: true })).toHaveCount(1);
+    await expect(pointsOf(page, "To do")).toHaveText("0 points");
+    await expect(columnsList(page).getByRole("heading", { level: 3 })).toHaveText(["To do", "In progress", "Done"]);
+
+    // (3)
+    await viewSelect(page).selectOption({ label: "All tasks" });
+    await expect(viewNote(page, "Showing all tasks")).toBeVisible();
+    await expect(cardButtons(page, "To do")).toHaveCount(2);
+    await expect(cardButtons(page, "To do").nth(0)).toContainText("Renew passport");
+    await expect(cardButtons(page, "To do").nth(1)).toContainText("Water the pothos");
+
+    // (4)
+    await viewSelect(page).selectOption({ label: "Sprint 1" });
+    await expect(viewNote(page, "Showing Sprint 1")).toBeVisible();
+    await reopen(page);
+    await expect(viewSelect(page)).toHaveValue("");
+    await expect(viewNote(page, "Showing all tasks")).toBeVisible();
+    await expect(cardButtons(page, "To do")).toHaveCount(2);
+
+    // (5)
+    expect(tasksOf(await send(request, owner, "GET", API))).toEqual(before);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-14: a move made while a sprint is shown never reorders a hidden task", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const TODO = ids.TODO;
+  const PROG = ids.PROG;
+  const s1 = sprintOf(await postSprint(request, owner, "Sprint 1", "2026-12-14", "2026-12-27"));
+  await postTaskIn(request, owner, TODO, "Alpha");
+  await postTaskIn(request, owner, TODO, "Bravo", { sprintId: s1.id });
+  await postTaskIn(request, owner, TODO, "Charlie", { sprintId: s1.id });
+  await postTaskIn(request, owner, TODO, "Delta");
+  const order = async (column: string): Promise<string[]> =>
+    tasksOf(await send(request, owner, "GET", API))
+      .filter((t) => t.columnId === column)
+      .map((t) => t.title);
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+    await viewSelect(page).selectOption({ label: "Sprint 1" });
+
+    // (0)
+    await expect(cardButtons(page, "To do")).toHaveCount(2);
+    await expect(cardButtons(page, "To do").nth(0)).toContainText("Bravo");
+    await expect(cardButtons(page, "To do").nth(1)).toContainText("Charlie");
+
+    // (1)
+    await openCard(page, "Charlie");
+    await btn(moveGroupOf(page, "To do"), "Move up").click();
+    await expect.poll(() => order(TODO)).toEqual(["Alpha", "Charlie", "Bravo", "Delta"]);
+    await openCard(page, "Charlie");
+    await expect(detailsOf(page, "To do")).toHaveCount(0);
+    await expect(cardButtons(page, "To do").nth(0)).toContainText("Charlie");
+    await expect(cardButtons(page, "To do").nth(1)).toContainText("Bravo");
+
+    // (2)
+    await openCard(page, "Charlie");
+    await btn(moveGroupOf(page, "To do"), "Move down").click();
+    await expect.poll(() => order(TODO)).toEqual(["Alpha", "Bravo", "Charlie", "Delta"]);
+    await openCard(page, "Charlie");
+    await expect(detailsOf(page, "To do")).toHaveCount(0);
+
+    // (3)
+    await openCard(page, "Bravo");
+    await btn(moveGroupOf(page, "To do"), "Move to").click();
+    await btn(columnGroupOf(page, "To do"), "In progress").click();
+    await expect.poll(() => order(TODO)).toEqual(["Alpha", "Charlie", "Delta"]);
+    expect(await order(PROG)).toEqual(["Bravo"]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-15: deleting a sprint keeps its tasks, shows the count in the question and resets the view", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const s1 = sprintOf(await postSprint(request, owner, "Sprint 1", "2026-12-14", "2026-12-27"));
+  await postTaskIn(request, owner, ids.TODO, "Renew passport", { sprintId: s1.id });
+  await postTaskIn(request, owner, ids.TODO, "Water the pothos");
+  await postTaskIn(request, owner, ids.PROG, "Book flights", { sprintId: s1.id });
+  const before = tasksOf(await send(request, owner, "GET", API));
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+
+    // (1)
+    await btn(sprintItems(page).filter({ hasText: "Sprint 1" }), "Delete").click();
+    await expect(sprintConfirm(page).locator("p").first()).toHaveText(
+      'Delete the sprint "Sprint 1"? It holds 2 tasks. The tasks stay on the board; only the sprint is removed.',
+    );
+    await btn(sprintConfirm(page), "Cancel").click();
+    await expect(sprintItems(page)).toHaveCount(1);
+    await expect(cardOf(page, "To do", "Renew passport").getByText("Sprint: Sprint 1", { exact: true })).toHaveCount(1);
+    await expect(cardOf(page, "In progress", "Book flights").getByText("Sprint: Sprint 1", { exact: true })).toHaveCount(1);
+
+    // (2)
+    await viewSelect(page).selectOption({ label: "Sprint 1" });
+    await btn(sprintItems(page).filter({ hasText: "Sprint 1" }), "Delete").click();
+    await btn(sprintConfirm(page), "Confirm delete sprint").click();
+    await expect(statusOf(page, "Sprint deleted")).toBeVisible();
+    await expect(viewSelect(page)).toHaveValue("");
+    await expect(viewNote(page, "Showing all tasks")).toBeVisible();
+    await expect(sprintGroup(page).getByText("No sprints yet.", { exact: true })).toBeVisible();
+    await expect(btn(sprintGroup(page), "Add sprint")).toBeFocused();
+
+    // (3)
+    const board = async (): Promise<void> => {
+      await expect(cardButtons(page, "To do")).toHaveCount(2);
+      await expect(cardButtons(page, "To do").nth(0)).toContainText("Renew passport");
+      await expect(cardButtons(page, "To do").nth(1)).toContainText("Water the pothos");
+      await expect(cardButtons(page, "In progress")).toHaveCount(1);
+      await expect(cardButtons(page, "In progress").first()).toContainText("Book flights");
+      await expect(screenOf(page).getByText(/^Sprint: /)).toHaveCount(0);
+    };
+    await board();
+    await reopen(page);
+    await board();
+    expect(tasksOf(await send(request, owner, "GET", API))).toEqual(before);
+    const after = await getSprints(request, owner);
+    expect(after.links).toEqual([]);
+    expect(after.sprints).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-16: a recurring copy is in no sprint while the finished original keeps its sprint", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  dbSetClock("2026-03-10T04:00:00.000Z");
+  const s1 = sprintOf(await postSprint(request, owner, "Sprint 1", "2026-12-14", "2026-12-27"));
+  const w = await postTaskIn(request, owner, ids.TODO, "Water the pothos", { dueDate: "2026-03-10", repeats: "weekly", sprintId: s1.id });
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+
+    // (1)
+    await moveVia(page, "To do", "Water the pothos", "Done");
+    await expect(statusOf(page, "Task moved")).toBeVisible();
+
+    // (2)
+    await expect(cardOf(page, "Done", "Water the pothos").getByText("Sprint: Sprint 1", { exact: true })).toHaveCount(1);
+    await expect(cardOf(page, "To do", "Water the pothos")).toHaveCount(1);
+    await expect(cardOf(page, "To do", "Water the pothos").getByText(/^Sprint: /)).toHaveCount(0);
+
+    // (3)
+    await viewSelect(page).selectOption({ label: "Sprint 1" });
+    await expect(cardOf(page, "Done", "Water the pothos")).toHaveCount(1);
+    await expect(tasksIn(page, "To do")).toHaveCount(0);
+    await expect(viewNote(page, "Showing Sprint 1")).toBeVisible();
+
+    // (4)
+    await reopen(page);
+    await expect(cardOf(page, "To do", "Water the pothos")).toHaveCount(1);
+    await expect(cardOf(page, "To do", "Water the pothos").getByText(/^Sprint: /)).toHaveCount(0);
+    await expect(cardOf(page, "Done", "Water the pothos").getByText("Sprint: Sprint 1", { exact: true })).toHaveCount(1);
+    const after = await getSprints(request, owner);
+    expect(after.links).toEqual([{ taskId: w.id, sprintId: s1.id }]);
+    const all = tasksOf(await send(request, owner, "GET", API));
+    expect(all.filter((t) => t.title === "Water the pothos")).toHaveLength(2);
+  } finally {
+    await context.close();
+  }
+});

@@ -74,6 +74,10 @@ import {
   sprintField,
   sprintProblemMessage,
   sortSprints,
+  sprintOfTask,
+  showingText,
+  tasksInView,
+  translateMove,
   type SprintValues,
   type TaskSprint,
   type TaskSprintLink,
@@ -177,6 +181,16 @@ export default function TaskBoard(): React.JSX.Element {
   const [sprints, setSprints] = useState<TaskSprint[]>([]);
   const [sprintLinks, setSprintLinks] = useState<TaskSprintLink[]>([]);
   const [sprintDeleteFailed, setSprintDeleteFailed] = useState(false);
+  const [view, setView] = useState<string | null>(null);
+  const activeView = view !== null && sprints.some((sprint) => sprint.id === view) ? view : null;
+  const shownTasks = tasksInView(tasks, sprintLinks, activeView);
+  const activeSprint = activeView === null ? null : (sprints.find((sprint) => sprint.id === activeView) ?? null);
+  const viewNote =
+    activeSprint === null
+      ? SPRINT_MESSAGES.showingAll
+      : shownTasks.length === 0
+        ? SPRINT_MESSAGES.noTasks
+        : showingText(activeSprint.name);
   const [timers, setTimers] = useState<TaskTimer[]>([]);
   const [clock, setClock] = useState<TimeClock>(() => {
     const n = Date.now();
@@ -557,8 +571,9 @@ export default function TaskBoard(): React.JSX.Element {
     }
   };
 
-  const moveTask = async (move: TaskMove, source: "drag" | "controls"): Promise<void> => {
+  const moveTask = async (requested: TaskMove, source: "drag" | "controls"): Promise<void> => {
     if (lockRef.current) return;
+    const move = translateMove(tasks, shownTasks, requested);
     const result = applyMove(tasks, move);
     if (!result.ok || !result.changed) return;
     const previous = tasks;
@@ -812,6 +827,7 @@ export default function TaskBoard(): React.JSX.Element {
       if (!mountedRef.current) return;
       setSprints((current) => current.filter((sprint) => sprint.id !== id));
       setSprintLinks((current) => current.filter((link) => link.sprintId !== id));
+      setView((current) => (current === id ? null : current));
       setOpen(null);
       setNotice({ kind: "success", text: SPRINT_MESSAGES.deleted });
       pendingFocusRef.current = "add-sprint";
@@ -910,6 +926,12 @@ export default function TaskBoard(): React.JSX.Element {
             onClose={() => start(null)}
             onSubmit={createSprint}
             onConfirmDelete={(id) => void deleteSprint(id)}
+            view={activeView}
+            onView={(id) => {
+              start(null);
+              setView(id);
+            }}
+            note={viewNote}
           />
           </div>
           {manageOpen ? (
@@ -936,18 +958,18 @@ export default function TaskBoard(): React.JSX.Element {
               {TASK_COLUMN_MESSAGES.empty}
             </p>
           ) : (
-            <BoardDnd columns={columns} tasks={tasks} disabled={busy} onMove={(move) => void moveTask(move, "drag")}>
+            <BoardDnd columns={columns} tasks={shownTasks} disabled={busy} onMove={(move) => void moveTask(move, "drag")}>
             <ol aria-label="Columns" className={styles.columns}>
               {columns.map((column) => (
                 <ColumnItem
                   key={column.id}
                   columnId={column.id}
                   className={styles.column}
-                  taskIds={columnTasks(tasks, column.id).map((task) => task.id)}
+                  taskIds={columnTasks(shownTasks, column.id).map((task) => task.id)}
                 >
                   <h3 className={styles.columnName}>{column.name}</h3>
                   <div role="group" aria-label={`Points in ${column.name}`}>
-                    <p className={styles.columnPoints}>{pointsText(columnPoints(tasks, column.id))}</p>
+                    <p className={styles.columnPoints}>{pointsText(columnPoints(shownTasks, column.id))}</p>
                   </div>
                   {column.id === doneColumnId ? <p className={styles.doneLabel}>{DONE_COLUMN_LABEL}</p> : null}
                   <div className={styles.actions}>
@@ -1028,12 +1050,12 @@ export default function TaskBoard(): React.JSX.Element {
                       onCancel={() => start(null)}
                     />
                   ) : null}
-                  {columnTasks(tasks, column.id).length === 0 ? (
+                  {columnTasks(shownTasks, column.id).length === 0 ? (
                     <p className={styles.note}>{TASK_MOVE_MESSAGES.empty}</p>
                   ) : null}
-                  {tasks.some((task) => task.columnId === column.id) ? (
+                  {shownTasks.some((task) => task.columnId === column.id) ? (
                     <ul aria-label={`Tasks in ${column.name}`} className={styles.cards}>
-                      {tasks
+                      {shownTasks
                         .filter((task) => task.columnId === column.id)
                         .map((task) => {
                           const isOpen = (open?.kind === "task" || open?.kind === "delete" || open?.kind === "task-tags") && open.id === task.id;
@@ -1044,6 +1066,7 @@ export default function TaskBoard(): React.JSX.Element {
                               tags={tagsOfTask(tags, links, task.id)}
                               checklist={checklistCount(itemsOfTask(items, task.id))}
                               timeSpent={totalMinutes(entriesOfTask(timeEntries, task.id))}
+                              sprint={sprintOfTask(sprints, sprintLinks, task.id)?.name ?? null}
                               isOpen={isOpen}
                               disabled={busy}
                               onToggle={() => start(isOpen ? null : { kind: "task", id: task.id, editing: false })}
@@ -1053,7 +1076,7 @@ export default function TaskBoard(): React.JSX.Element {
                     </ul>
                   ) : null}
                   {open?.kind === "task" || open?.kind === "delete" || open?.kind === "task-tags"
-                    ? tasks
+                    ? shownTasks
                         .filter((task) => task.id === open.id && task.columnId === column.id)
                         .map((task) =>
                           open.kind === "task-tags" ? (
@@ -1097,16 +1120,16 @@ export default function TaskBoard(): React.JSX.Element {
                               tags={tagsOfTask(tags, links, task.id)}
                               onEditTags={() => start({ kind: "task-tags", id: task.id })}
                               editTagsRef={editTagsRef}
-                              place={placeOf(tasks, task.id) ?? { index: 0, count: 1 }}
+                              place={placeOf(shownTasks, task.id) ?? { index: 0, count: 1 }}
                               columns={columns.map((item) => ({ id: item.id, name: item.name }))}
                               onMoveUp={() => {
-                                const place = placeOf(tasks, task.id);
+                                const place = placeOf(shownTasks, task.id);
                                 if (place !== null) {
                                   void moveTask({ id: task.id, columnId: task.columnId, index: place.index - 1 }, "controls");
                                 }
                               }}
                               onMoveDown={() => {
-                                const place = placeOf(tasks, task.id);
+                                const place = placeOf(shownTasks, task.id);
                                 if (place !== null) {
                                   void moveTask({ id: task.id, columnId: task.columnId, index: place.index + 1 }, "controls");
                                 }

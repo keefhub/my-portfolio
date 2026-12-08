@@ -5,6 +5,7 @@ import { databaseLogLine, type DatabaseOperation } from "@/lib/admin/dblog";
 import { READ_PROFILE_SQL, SCHEMA_STATEMENTS } from "@/lib/server/sql";
 import { CHAT_SCHEMA_STATEMENTS } from "@/lib/server/chatSql";
 import { TASK_SCHEMA_STATEMENTS } from "@/lib/server/taskSql";
+import { TASK_TAG_SCHEMA_STATEMENTS } from "@/lib/server/taskTagSql";
 import {
   DELETE_IMAGE_SQL,
   IMAGE_EXISTS_SQL,
@@ -232,6 +233,15 @@ export const runTasks = ownSchemaRunner({
   marker: "tasksUnreachable",
   message: "The task storage is unavailable.",
   code: "TASKS",
+});
+
+// The task tag tables (they reference tasks, so the task tables come first): run only by the tag service.
+export const runTags = ownSchemaRunner({
+  step: "tags",
+  statements: [...TASK_SCHEMA_STATEMENTS, ...TASK_TAG_SCHEMA_STATEMENTS],
+  marker: "tagsUnreachable",
+  message: "The tag storage is unavailable.",
+  code: "TAGS",
 });
 
 // One queue of stand-in writes: each write waits for the one before it, and a failed write does not stop the next.

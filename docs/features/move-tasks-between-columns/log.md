@@ -17,3 +17,21 @@ Review: risk reviewer PASS (review 1)
 Findings: edge-case | note | logged | the stand-in move writes back only valid stored tasks, so a hand-corrupted stand-in element is dropped (taskStore.ts does the same; tests do not depend on it)
 Open: OQ-1, the real PostgreSQL move (begin, for update, text[] unnest) and the migration parse are not run by the stand-in suite; the owner checks moving in SIT after the merge.
 =====================================================================
+=====================================================================
+Task 2 — The browser store, the move handler and the controls of the opened task
+Completed: 2026-12-08      Commit: 552e4cd
+
+Summary: Added src/lib/admin/taskMoveClient.ts (POST {id, columnId, index}; accepts only 200 {tasks} with exact task shapes), the board's moveTask (moves first, asks, restores and shows one --foreground alert on failure, under the lock; no request for a no-op), the "Move task" group in TaskDetails.tsx (Move up, Move down, Move to with the "Move to column" list; disabled rules; focus back to Move to), "No tasks here" for an empty column, and the .moveGroup disabled-button override on tokens so contrast stays at 4.5 or more.
+Decisions: pendingFocusRef "move-to" only for a controls move, cleared when no task is open; every setNotice clears the move alert; the column list sits inside the Move task group.
+Deviations: None in the code. The implementer ran git stash / stash pop, which unstaged the locked spec; the orchestrator verified it byte-identical to the staged version (sha256 match against the stash's index commit) and re-staged it before the gate. The gate's LOCKED check passed.
+Files changed: src/lib/admin/taskMoveClient.ts (created), src/app/components/admin/TaskBoard.tsx (modified), src/app/components/admin/TaskDetails.tsx (modified), src/app/components/admin/taskBoard.module.css (modified), e2e/move-tasks-between-columns.spec.ts (modified)
+E2E tests written: E2E-04, E2E-07, E2E-08, E2E-09, E2E-13, E2E-14      Passed before the change: None.
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: high (spec Risk: high, large-diff, implementer-deviation)
+Review: risk reviewer PASS (review 1)
+Findings: None.
+=====================================================================

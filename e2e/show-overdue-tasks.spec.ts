@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
@@ -72,6 +73,15 @@ async function send(
 
 const REPO = process.cwd();
 const readSource = (file: string): string => fs.readFileSync(path.join(REPO, file), "utf8");
+function gitFiles(args: string[]): string[] {
+  const res = spawnSync("git", ["grep", "--untracked", "-lF", ...args], { cwd: REPO, encoding: "utf8" });
+  return res.stdout.split("\n").filter((line) => line !== "").sort();
+}
+function gitLines(args: string[]): string[] {
+  const res = spawnSync("git", ["grep", "--untracked", "-nF", ...args], { cwd: REPO, encoding: "utf8" });
+  return res.stdout.split("\n").filter((line) => line !== "");
+}
+const collapse = (text: string): string => text.replace(/\s+/g, " ").toLowerCase();
 const listOf = (key: string): unknown[] => (readDbFile()[key] as unknown[] | undefined) ?? [];
 
 const API = "/api/admin/tasks/";
@@ -611,4 +621,141 @@ test("E2E-08: the label stores and sends nothing, opening and reloading change n
     await context.close();
   }
   expect(fileText()).toBe(before);
+});
+
+test("E2E-09: the label code is reached only by the board, and nothing public, stored or published holds it", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  const TODO = ids.TODO;
+  const post = (title: string, dueDate: string | null): Promise<Task> => postTaskIn(request, owner, TODO, title, { dueDate });
+  dbSetClock(CLOCK_9_DEC);
+  await post("Secret Overdue Zeta", "2026-12-08");
+  // The Publish-status comparison is taken after the fixture task exists.
+  const statusA = await send(request, owner, "GET", "/api/admin/publish/status/");
+  expect(statusA.status).toBe(200);
+  expect((await send(request, owner, "GET", API)).status).toBe(200);
+  expect((await send(request, owner, "GET", "/api/admin/tasks/time/")).status).toBe(200);
+  const statusB = await send(request, owner, "GET", "/api/admin/publish/status/");
+  expect(statusB.status).toBe(200);
+  expect(statusA.text).toBe(statusB.text);
+  expect(statusA.text.length).toBeGreaterThan(2);
+
+  const bodies: string[] = [];
+  const pages: Record<string, string> = {};
+  for (const url of ["/", "/blog/", "/rss.xml", "/sitemap.xml", "/robots.txt"]) {
+    const reply = await send(request, null, "GET", url);
+    expect(reply.status, url).toBe(200);
+    expect(reply.text.length, url).toBeGreaterThan(0);
+    pages[url] = reply.text;
+    bodies.push(reply.text);
+  }
+  const scripts = new Set<string>();
+  for (const url of ["/", "/blog/"]) {
+    for (const m of pages[url].matchAll(/<script[^>]*\ssrc="([^"]+)"/g)) scripts.add(m[1]);
+  }
+  expect(scripts.size).toBeGreaterThan(0);
+  for (const src of scripts) {
+    const reply = await send(request, null, "GET", src);
+    expect(reply.status, src).toBe(200);
+    expect(reply.text.length, src).toBeGreaterThan(0);
+    bodies.push(reply.text);
+  }
+  for (const body of bodies) {
+    expect(body).not.toContain("Secret Overdue Zeta");
+    expect(body).not.toContain("Due today");
+    expect(body).not.toContain("dueState");
+  }
+
+  expect(gitFiles(['@/lib/admin/taskDue"', "--", "src"])).toEqual([
+    "src/app/components/admin/BoardDnd.tsx",
+    "src/app/components/admin/TaskBoard.tsx",
+  ]);
+  const publicPaths = [
+    "src/app/page.tsx",
+    "src/app/blog",
+    "src/app/rss.xml",
+    "src/app/sitemap.ts",
+    "src/app/robots.ts",
+    "src/lib/site.ts",
+    "src/lib/server",
+    "src/app/api",
+  ];
+  for (const needle of ["taskDue", "dueState", "dueLabel", "DUE_LABELS", "Due today", "Overdue"]) {
+    expect(gitFiles([needle, "--", ...publicPaths]), needle).toEqual([]);
+  }
+
+  const due = readSource("src/lib/admin/taskDue.ts");
+  expect(due.length).toBeGreaterThan(0);
+  for (const bad of ["new Date(", "Date.now", "Date.UTC", "Intl", "toLocale", "getTimezoneOffset", "Asia/Singapore", "singaporeDay", "3600", "console.", "process.env", "rgb(", "hsl(", "dark:"]) {
+    expect(due, bad).not.toContain(bad);
+  }
+  expect(due).not.toMatch(/#[0-9a-fA-F]{3,8}/);
+  const froms = [...due.matchAll(/from "([^"]+)"/g)].map((m) => m[1]).sort();
+  expect(froms).toEqual(["@/lib/admin/calendar", "@/lib/admin/tasks"]);
+
+  const dnd = readSource("src/app/components/admin/BoardDnd.tsx");
+  const board = readSource("src/app/components/admin/TaskBoard.tsx");
+  expect(dnd).not.toContain("singaporeDay");
+  expect(board).not.toContain("singaporeDay");
+  expect(dnd).toContain("@/lib/admin/taskDue");
+  expect(dnd).toContain("fontWeight: 700");
+  expect(board).toContain("dueToday");
+  expect(board.split("burndownToday(timeData.now)").length - 1).toBeGreaterThanOrEqual(2);
+
+  const hours = gitLines(["8 * 3600", "--", "src"]);
+  expect(hours).toHaveLength(1);
+  expect(hours[0].startsWith("src/lib/admin/singaporeDay.ts:")).toBe(true);
+  expect(gitFiles(['from "postgres"', "--", "src"])).toEqual(["src/lib/server/database.ts"]);
+
+  const migrations = fs.readdirSync(path.join(REPO, "supabase/migrations")).sort();
+  expect(migrations.length).toBeGreaterThan(0);
+  expect(migrations[migrations.length - 1]).toBe("20261208110000_task_links.sql");
+  expect(fs.readdirSync(path.join(REPO, "src/app/api/admin/tasks")).sort()).toEqual([
+    "checklist", "columns", "done-column", "links", "move", "notes", "repeats", "route.ts", "sprints", "tags", "time",
+  ]);
+  expect(gitFiles(["-i", "overdue", "--", "supabase"])).toEqual([]);
+});
+
+test("E2E-10: the docs gain one sentence and one line, and nothing else changes", () => {
+  const claude = readSource("CLAUDE.md").split("\n");
+  const reference = readSource("Reference.md").split("\n");
+  expect(claude.length).toBeGreaterThan(10);
+  const holding = (lines: string[], ...needles: string[]): string[] => lines.filter((l) => needles.every((n) => l.includes(n)));
+
+  const labelLines = holding(claude, "The task due labels");
+  expect(labelLines).toHaveLength(1);
+  const line = labelLines[0];
+  for (const needle of ["Overdue", "Due today", "src/lib/admin/taskDue.ts", "src/lib/admin/singaporeDay.ts", "store nothing", "until it is reloaded"]) {
+    expect(line, needle).toContain(needle);
+  }
+  expect(line.indexOf("The task due labels")).toBeGreaterThan(line.indexOf("The task links are stored"));
+  expect(line.indexOf("The task links are stored")).toBeGreaterThanOrEqual(0);
+
+  const routes: Array<[string, string]> = [
+    ["`/api/admin/tasks/`", "src/app/api/admin/tasks/route.ts"],
+    ["`/api/admin/tasks/done-column/`", "src/app/api/admin/tasks/done-column/route.ts"],
+    ["`/api/admin/tasks/repeats/`", "src/app/api/admin/tasks/repeats/route.ts"],
+    ["`/api/admin/tasks/sprints/`", "src/app/api/admin/tasks/sprints/route.ts"],
+    ["`/api/admin/tasks/links/`", "src/app/api/admin/tasks/links/route.ts"],
+  ];
+  for (const [url, file] of routes) expect(holding(claude, url, file), url).toHaveLength(1);
+  expect(claude.filter((l) => l.startsWith("| `/api/") && l.includes("The task due labels"))).toEqual([]);
+  const storyRows = claude.filter((l) => l.includes("(docs/features/show-overdue-tasks/story.md)"));
+  expect(storyRows).toHaveLength(1);
+  expect(storyRows[0].startsWith("| 76 |")).toBe(true);
+
+  const dueLines = reference.filter((l) => l.startsWith("Task due labels: "));
+  expect(dueLines).toHaveLength(1);
+  for (const needle of ["BoardDnd", "TaskBoard", "taskDue", "dueState", "burndownToday", "singaporeDay", "Overdue", "Due today"]) {
+    expect(dueLines[0], needle).toContain(needle);
+  }
+  const linksAt = reference.findIndex((l) => l.startsWith("Task links: "));
+  expect(linksAt).toBeGreaterThanOrEqual(0);
+  expect(reference.indexOf(dueLines[0])).toBeGreaterThan(linksAt);
+  const refText = reference.join("\n");
+  for (const keep of ["Task links: ", "Task sprints: ", "Sprint burndown: ", "Task repeats: ", "TaskLinks (src/app/components/admin/TaskLinks.tsx): ", "TaskDetails", "TaskBoard", "BoardDnd"]) {
+    expect(refText, keep).toContain(keep);
+  }
+  void collapse;
 });

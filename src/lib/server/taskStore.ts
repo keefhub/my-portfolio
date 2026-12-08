@@ -5,7 +5,8 @@ import { checkTaskValues, isTaskPriority, readStoredTask, type Task, type TaskPr
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
 import { clientFor, runTasks, standInWriteQueue } from "@/lib/server/database";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";
-import { TASKS_DELETE_SQL, TASKS_INSERT_SQL, TASKS_LIST_SQL, TASKS_UPDATE_SQL } from "@/lib/server/taskSql";
+import { finishDay, standInDoneColumnId } from "@/lib/server/taskFinish";
+import { TASKS_ADD_FINISH_SQL, TASKS_DELETE_SQL, TASKS_DONE_LOCK_SQL, TASKS_INSERT_SQL, TASKS_LIST_SQL, TASKS_UPDATE_SQL } from "@/lib/server/taskSql";
 
 // The owner's tasks: list, add, change. Talks only to the database.
 
@@ -95,33 +96,39 @@ export function createTaskService(): TaskService {
               return { problem: "column-not-found" as const };
             }
             const stored = standInTasks(await readStandInList(path, TASKS_KEY));
+            if ((await standInDoneColumnId(path)) === columnId) task.finishedOn = await finishDay(path);
             await writeStandInList(path, TASKS_KEY, [...stored, task]);
             return { task };
           });
         }
+        const day = await finishDay(null);
         try {
-          const rows = await clientFor(setting).unsafe<Task[]>(TASKS_INSERT_SQL, [
-            task.id,
-            columnId,
-            values.title,
-            values.description,
-            values.priority,
-            values.dueDate,
-            values.points ?? null,
-          ]);
-          const row = rows[0];
-          return {
-            task: {
-              id: row.id,
-              columnId: row.columnId,
-              title: row.title,
-              description: row.description,
-              priority: row.priority,
-              dueDate: row.dueDate,
-              points: row.points,
-              finishedOn: row.finishedOn,
-            },
-          };
+          return await clientFor(setting).begin(async (tx) => {
+            await tx.unsafe(TASKS_DONE_LOCK_SQL);
+            const rows = await tx.unsafe<Task[]>(TASKS_INSERT_SQL, [
+              task.id,
+              columnId,
+              values.title,
+              values.description,
+              values.priority,
+              values.dueDate,
+              values.points ?? null,
+            ]);
+            const row = rows[0];
+            const finished = await tx.unsafe<{ finishedOn: string }[]>(TASKS_ADD_FINISH_SQL, [task.id, day]);
+            return {
+              task: {
+                id: row.id,
+                columnId: row.columnId,
+                title: row.title,
+                description: row.description,
+                priority: row.priority,
+                dueDate: row.dueDate,
+                points: row.points,
+                finishedOn: finished.length > 0 ? finished[0].finishedOn : null,
+              },
+            };
+          });
         } catch (error) {
           if (isForeignKeyViolation(error)) return { problem: "column-not-found" as const };
           throw error;

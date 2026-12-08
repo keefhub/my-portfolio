@@ -59,6 +59,13 @@ export const TASKS_MOVE_COLUMN_SQL = "select id from task_columns where id = $1"
 export const TASKS_MOVE_WRITE_SQL =
   "update tasks t set column_id = v.column_id, position = v.pos::bigint from unnest($1::text[], $2::text[], $3::text[]) as v(id, column_id, pos) where t.id = v.id";
 
+// Parameters: $1 the task id, $2 the day as text. One row only when the task's column is the done column.
+export const TASKS_ADD_FINISH_SQL =
+  "update tasks set finished_on = $2::text::date from task_board b where tasks.id = $1 and b.id = 'board' and tasks.column_id = b.done_column_id returning to_char(tasks.finished_on, 'YYYY-MM-DD') as \"finishedOn\"";
+
+// Parameters: $1 the task id, $2 the day as text or null.
+export const TASKS_MOVE_FINISH_SQL = "update tasks set finished_on = $2::text::date where id = $1";
+
 // No parameters. The done column of the board; no row means the board was never set up.
 export const TASKS_DONE_READ_SQL = "select done_column_id as \"doneColumnId\" from task_board where id = 'board'";
 

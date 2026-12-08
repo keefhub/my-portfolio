@@ -5,7 +5,14 @@ import { readStoredTask, type Task } from "@/lib/admin/tasks";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
 import { clientFor, runTasks, standInWriteQueue } from "@/lib/server/database";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";
-import { TASKS_MOVE_COLUMN_SQL, TASKS_MOVE_READ_SQL, TASKS_MOVE_WRITE_SQL } from "@/lib/server/taskSql";
+import { finishDay, standInDoneColumnId } from "@/lib/server/taskFinish";
+import {
+  TASKS_DONE_READ_SQL,
+  TASKS_MOVE_COLUMN_SQL,
+  TASKS_MOVE_FINISH_SQL,
+  TASKS_MOVE_READ_SQL,
+  TASKS_MOVE_WRITE_SQL,
+} from "@/lib/server/taskSql";
 
 // The owner's move of one task: its column and its place. Writes only column_id and position.
 
@@ -15,6 +22,12 @@ export type TaskMoveService = {
 
 function isId(value: unknown): value is string {
   return typeof value === "string" && LIST_ID_PATTERN.test(value);
+}
+
+// The moved task's finish date: kept when it stays in the done column and has one, the day when it enters, null otherwise.
+function finishedAfter(before: Task, destination: string, doneId: string | null, day: string): string | null {
+  if (doneId === null || destination !== doneId) return null;
+  return before.columnId === destination && before.finishedOn !== null ? before.finishedOn : day;
 }
 
 export function createTaskMoveService(): TaskMoveService {
@@ -43,8 +56,13 @@ export function createTaskMoveService(): TaskMoveService {
             }
             const result = applyMove(tasks, wanted);
             if (!result.ok) return { problem: "invalid" as const };
-            if (result.changed) await writeStandInList(path, "tasks", result.tasks);
-            return { tasks: result.tasks };
+            const before = tasks.find((task) => task.id === id) as Task;
+            const doneId = await standInDoneColumnId(path);
+            const day = await finishDay(path);
+            const finishedOn = finishedAfter(before, columnId, doneId, day);
+            const next = result.tasks.map((task) => (task.id === id ? { ...task, finishedOn } : task));
+            if (result.changed || finishedOn !== before.finishedOn) await writeStandInList(path, "tasks", next);
+            return { tasks: next };
           });
         }
         return clientFor(setting).begin(async (tx) => {
@@ -64,6 +82,12 @@ export function createTaskMoveService(): TaskMoveService {
           if (found.length === 0) return { problem: "column-not-found" as const };
           const result = applyMove(tasks, wanted);
           if (!result.ok) return { problem: "invalid" as const };
+          const before = tasks.find((task) => task.id === id) as Task;
+          const doneRows = await tx.unsafe<{ doneColumnId: string | null }[]>(TASKS_DONE_READ_SQL);
+          const doneId = doneRows.length > 0 ? doneRows[0].doneColumnId : null;
+          const day = await finishDay(null);
+          const finishedOn = finishedAfter(before, columnId, doneId, day);
+          const next = result.tasks.map((task) => (task.id === id ? { ...task, finishedOn } : task));
           if (result.changed) {
             await tx.unsafe(TASKS_MOVE_WRITE_SQL, [
               result.tasks.map((task) => task.id),
@@ -71,7 +95,8 @@ export function createTaskMoveService(): TaskMoveService {
               result.tasks.map((_, i) => String(i + 1)),
             ]);
           }
-          return { tasks: result.tasks };
+          if (finishedOn !== before.finishedOn) await tx.unsafe(TASKS_MOVE_FINISH_SQL, [id, finishedOn]);
+          return { tasks: next };
         });
       });
     },

@@ -625,6 +625,111 @@ test("E2E-04: only the owner reaches the done column, and a refused or failed re
   expect(tasksOf(list).find((t) => t.title === "Pay rent")?.finishedOn).toBeNull();
 });
 
+test("E2E-05: a task that enters the done column is finished, and one that leaves it is not", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  const S = await postColumn(request, owner, "Shipped");
+  const move = (id: string, columnId: string, index: number | null): Promise<Reply> =>
+    send(request, owner, "POST", MOVE, { id, columnId, index });
+  const addBody = (title: string): Record<string, unknown> => ({
+    columnId: ids.DONE,
+    title,
+    description: "",
+    priority: "medium",
+    dueDate: null,
+  });
+
+  // (1)
+  dbSetClock("2026-12-07T23:30:00.000Z");
+  const addR = await send(request, owner, "POST", API, addBody("Renew passport"));
+  expect(addR.status).toBe(200);
+  const R = taskOf(addR);
+  expect(R.finishedOn).toBe("2026-12-08");
+  const P = await postTask(request, owner, ids.TODO, "Pay rent", "", "medium", null);
+  expect(P.finishedOn).toBeNull();
+  const g1 = await send(request, owner, "GET", API);
+  expect(g1.status).toBe(200);
+  expect(byTitle(tasksOf(g1))).toEqual({ "Renew passport": "2026-12-08", "Pay rent": null });
+
+  // (2)
+  dbSetClock("2026-12-09T04:00:00.000Z");
+  const m2 = await move(P.id, ids.DONE, null);
+  expect(m2.status).toBe(200);
+  expect(byTitle(tasksOf(m2))).toEqual({ "Renew passport": "2026-12-08", "Pay rent": "2026-12-09" });
+  for (const t of tasksOf(m2)) expect(Object.keys(t).sort()).toEqual(EIGHT_KEYS);
+
+  // (3)
+  dbSetClock("2026-12-10T04:00:00.000Z");
+  const m3 = await move(P.id, ids.DONE, 0);
+  expect(m3.status).toBe(200);
+  expect(byTitle(tasksOf(m3))).toEqual({ "Renew passport": "2026-12-08", "Pay rent": "2026-12-09" });
+
+  // (4)
+  const m4 = await move(R.id, ids.PROG, null);
+  expect(m4.status).toBe(200);
+  expect(byTitle(tasksOf(m4))).toEqual({ "Renew passport": null, "Pay rent": "2026-12-09" });
+
+  // (5)
+  dbSetClock("2026-12-11T04:00:00.000Z");
+  const m5 = await move(R.id, ids.DONE, null);
+  expect(m5.status).toBe(200);
+  expect(byTitle(tasksOf(m5))).toEqual({ "Renew passport": "2026-12-11", "Pay rent": "2026-12-09" });
+
+  // (6)
+  const m6a = await move(R.id, S, null);
+  expect(m6a.status).toBe(200);
+  expect(byTitle(tasksOf(m6a))["Renew passport"]).toBeNull();
+  expect(byTitle(tasksOf(m6a))["Pay rent"]).toBe("2026-12-09");
+  const m6b = await move(R.id, ids.TODO, null);
+  expect(m6b.status).toBe(200);
+  expect(byTitle(tasksOf(m6b))["Renew passport"]).toBeNull();
+  expect(byTitle(tasksOf(m6b))["Pay rent"]).toBe("2026-12-09");
+
+  // (7)
+  const put7 = await send(request, owner, "PUT", API + "?id=" + P.id, {
+    title: "Pay rent 2",
+    description: "",
+    priority: "high",
+    dueDate: null,
+  });
+  expect(put7.status).toBe(200);
+  expect(taskOf(put7).finishedOn).toBe("2026-12-09");
+  expect(taskOf(put7).title).toBe("Pay rent 2");
+  expect(taskOf(put7).priority).toBe("high");
+  const g7 = await send(request, owner, "GET", API);
+  const listed7 = tasksOf(g7).find((t) => t.id === P.id);
+  expect(listed7?.finishedOn).toBe("2026-12-09");
+  expect(listed7?.title).toBe("Pay rent 2");
+  expect(listed7?.priority).toBe("high");
+
+  // (8)
+  dbSetClock("2026-12-07T15:59:59.000Z");
+  const before = await send(request, owner, "POST", API, addBody("Before midnight"));
+  expect(before.status).toBe(200);
+  dbSetClock("2026-12-07T16:00:00.000Z");
+  const after = await send(request, owner, "POST", API, addBody("After midnight"));
+  expect(after.status).toBe(200);
+  expect(taskOf(before).finishedOn).toBe("2026-12-07");
+  expect(taskOf(after).finishedOn).toBe("2026-12-08");
+
+  // (9)
+  expect((await putDone(request, owner, null)).status).toBe(200);
+  const noMark = await send(request, owner, "POST", API, addBody("No mark"));
+  expect(noMark.status).toBe(200);
+  expect(taskOf(noMark).finishedOn).toBeNull();
+  expect((await move(P.id, ids.TODO, null)).status).toBe(200);
+  const m9 = await move(P.id, ids.DONE, null);
+  expect(m9.status).toBe(200);
+  const g9 = await send(request, owner, "GET", API);
+  expect(g9.status).toBe(200);
+  for (const t of tasksOf(g9)) expect(t.finishedOn).toBeNull();
+  const movedBack = tasksOf(m9).find((t) => t.id === P.id);
+  expect(movedBack?.title).toBe("Pay rent 2");
+  expect(movedBack?.columnId).toBe(ids.DONE);
+  expect(movedBack?.finishedOn).toBeNull();
+});
+
 // Referenced so the fixtures stay available to the later steps' tests without lint noise.
 void [
   TIME, dbBreak, dbFix, newOwnerContext, openTasks, reopen, toTheme, pageWidth,

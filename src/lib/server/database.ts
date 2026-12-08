@@ -4,6 +4,7 @@ import { PROFILE_DOC_ID, type ProfileContent } from "@/lib/admin/profile";
 import { databaseLogLine, type DatabaseOperation } from "@/lib/admin/dblog";
 import { READ_PROFILE_SQL, SCHEMA_STATEMENTS } from "@/lib/server/sql";
 import { CHAT_SCHEMA_STATEMENTS } from "@/lib/server/chatSql";
+import { TASK_SCHEMA_STATEMENTS } from "@/lib/server/taskSql";
 import {
   DELETE_IMAGE_SQL,
   IMAGE_EXISTS_SQL,
@@ -222,6 +223,15 @@ export const runChats = ownSchemaRunner({
   marker: "chatsUnreachable",
   message: "The chat storage is unavailable.",
   code: "CHATS",
+});
+
+// The task board tables: run only by the task column service.
+export const runTasks = ownSchemaRunner({
+  step: "tasks",
+  statements: TASK_SCHEMA_STATEMENTS,
+  marker: "tasksUnreachable",
+  message: "The task storage is unavailable.",
+  code: "TASKS",
 });
 
 // One queue of stand-in writes: each write waits for the one before it, and a failed write does not stop the next.

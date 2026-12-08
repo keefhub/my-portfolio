@@ -11,7 +11,9 @@ import type { ChecklistItem } from "@/lib/admin/taskChecklist";
 import type { TaskNote } from "@/lib/admin/taskNotes";
 import { TagChips } from "./TagParts";
 import TaskChecklist from "./TaskChecklist";
+import type { TaskTimer, TimeClock, TimeEntry } from "@/lib/admin/taskTime";
 import TaskNotes from "./TaskNotes";
+import TaskTime from "./TaskTime";
 import styles from "./taskBoard.module.css";
 
 type ItemOutcome = { ok: true } | { ok: false; message: string };
@@ -43,6 +45,13 @@ export default function TaskDetails(props: {
   onAddNote: (text: string) => Promise<ItemOutcome>;
   onChangeNote: (id: string, text: string) => Promise<ItemOutcome>;
   onRemoveNote: (id: string) => Promise<ItemOutcome>;
+  timeEntries: TimeEntry[];
+  timer: TaskTimer | null;
+  clock: TimeClock;
+  onStartTimer: () => Promise<ItemOutcome>;
+  onStopTimer: () => Promise<ItemOutcome>;
+  onAddTime: (minutes: number, date: string) => Promise<ItemOutcome>;
+  onRemoveTime: (id: string) => Promise<ItemOutcome>;
 }): React.JSX.Element {
   const { task, busy, deleteRef, editTagsRef, moveToRef } = props;
   const description = task.description;
@@ -106,6 +115,17 @@ export default function TaskDetails(props: {
         onAdd={props.onAddNote}
         onChangeText={props.onChangeNote}
         onRemove={props.onRemoveNote}
+      />
+      <TaskTime
+        key={task.id}
+        entries={props.timeEntries}
+        timer={props.timer}
+        clock={props.clock}
+        busy={busy}
+        onStart={props.onStartTimer}
+        onStop={props.onStopTimer}
+        onAdd={props.onAddTime}
+        onRemove={props.onRemoveTime}
       />
       <div role="group" aria-label="Move task" className={styles.moveGroup}>
         <button

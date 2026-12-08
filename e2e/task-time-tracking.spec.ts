@@ -771,3 +771,764 @@ test("E2E-07: deleting a task on the stand-in drops its entries and timer and le
   expect(delC.status).toBe(200);
   expect(JSON.stringify(listsOf())).toBe(copy);
 });
+
+// ---- Step 4: the board wiring (the screens) ----
+
+const T0_ISO = "2026-12-08T04:00:00.000Z";
+const DAY = "2026-12-08";
+const getTime = async (request: APIRequestContext, owner: string): Promise<ReturnType<typeof timeRead>> =>
+  timeRead(await send(request, owner, "GET", TIME));
+const textOf = async (locator: Locator): Promise<string> => (await locator.textContent()) ?? "";
+const moveGroupOf = (page: Page, column: string): Locator =>
+  detailsOf(page, column).getByRole("group", { name: "Move task", exact: true });
+const columnGroupOf = (page: Page, column: string): Locator =>
+  detailsOf(page, column).getByRole("group", { name: "Move to column", exact: true });
+const ALERT_SAVE = "The time could not be saved. Try again.";
+const ALERT_DELETE = "The time entry could not be deleted. Try again.";
+
+test("E2E-08: the owner starts and stops a timer, the entry is dated by the Singapore start day and the card shows the total", async ({
+  browser,
+  request,
+}) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  await postTask(request, owner, ids.TODO, "File taxes", "", "medium", null);
+  dbSetClock(T0_ISO);
+  const { context, page } = await newOwnerContext(browser, 1280, { timezoneId: "Pacific/Kiritimati" });
+  try {
+    await openTasks(page, 1280);
+    const X0 = await textOf(cardsIn(page, "To do").nth(0));
+    const X1 = await textOf(cardsIn(page, "To do").nth(1));
+
+    await openCard(page, "Renew passport");
+    const group = timeGroup(page, "To do");
+    await expect(totalOf(group)).toHaveText("Time spent: 0 min");
+    await expect(btn(group, "Start timer")).toHaveCount(1);
+    await expect(btn(group, "Stop timer")).toHaveCount(0);
+    await expect(runningOf(group)).toHaveCount(0);
+    await expect(entryList(group)).toHaveCount(0);
+    await expect(group.getByText("No time entries yet", { exact: true })).toHaveCount(1);
+
+    await btn(group, "Start timer").click();
+    await expect(runningOf(group)).toHaveText("Timer running: 0 min");
+    await expect(btn(group, "Start timer")).toHaveCount(0);
+    await expect(btn(group, "Stop timer")).toHaveCount(1);
+    const g2 = await getTime(request, owner);
+    expect(g2.entries).toEqual([]);
+    expect(g2.timers).toEqual([{ taskId: A.id, startedAt: T0_ISO }]);
+
+    dbSetClock("2026-12-08T04:25:00.000Z");
+    await btn(group, "Stop timer").click();
+    await expect(totalOf(group)).toHaveText("Time spent: 25 min");
+    await expect(runningOf(group)).toHaveCount(0);
+    expect(await entryTexts(group)).toEqual(["25 min"]);
+    expect(await entryDates(group)).toEqual(["8 Dec 2026"]);
+    await expect(btn(group, "Start timer")).toHaveCount(1);
+    await expect(btn(group, "Stop timer")).toHaveCount(0);
+    const g3 = await getTime(request, owner);
+    expect(g3.timers).toEqual([]);
+    expect(g3.entries).toHaveLength(1);
+    expect({ taskId: g3.entries[0].taskId, minutes: g3.entries[0].minutes, date: g3.entries[0].date }).toEqual({
+      taskId: A.id, minutes: 25, date: DAY,
+    });
+    await expect(cardsIn(page, "To do").nth(0)).toContainText("25 min spent");
+    await expect(cardsIn(page, "To do").nth(0)).not.toContainText("Time spent");
+    expect(await textOf(cardsIn(page, "To do").nth(1))).toBe(X1);
+
+    await reopen(page);
+    await openCard(page, "Renew passport");
+    await expect(totalOf(group)).toHaveText("Time spent: 25 min");
+    expect(await entryTexts(group)).toEqual(["25 min"]);
+    expect(await entryDates(group)).toEqual(["8 Dec 2026"]);
+    await expect(cardsIn(page, "To do").nth(0)).toContainText("25 min spent");
+    expect(X0).not.toContain("spent");
+
+    dbSetClock("2026-12-08T05:00:00.000Z");
+    await btn(group, "Start timer").click();
+    await expect(btn(group, "Stop timer")).toHaveCount(1);
+    dbSetClock("2026-12-08T05:00:30.000Z");
+    await btn(group, "Stop timer").click();
+    await expect.poll(() => entryTexts(group)).toEqual(["Less than 1 min", "25 min"]);
+    await expect(totalOf(group)).toHaveText("Time spent: 25 min");
+    expect(await entryDates(group)).toEqual(["8 Dec 2026", "8 Dec 2026"]);
+    await expect(btn(group, "Delete time entry Less than 1 min")).toHaveCount(1);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-09: a timer shows its true elapsed time after a reload and a second start is refused", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  const B = await postTask(request, owner, ids.TODO, "File taxes", "", "medium", null);
+  dbSetClock(T0_ISO);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    const page2 = await context.newPage();
+    await openTasks(page2, 1280);
+    await openCard(page, "Renew passport");
+    await openCard(page2, "Renew passport");
+    const group = timeGroup(page, "To do");
+    const group2 = timeGroup(page2, "To do");
+    await expect(btn(group, "Start timer")).toHaveCount(1);
+    await expect(btn(group2, "Start timer")).toHaveCount(1);
+
+    await btn(group, "Start timer").click();
+    await expect(btn(group, "Stop timer")).toHaveCount(1);
+
+    dbSetClock("2026-12-08T04:12:02.000Z");
+    await reopen(page);
+    await openCard(page, "Renew passport");
+    await expect(runningOf(group)).toHaveText("Timer running: 12 min");
+    await expect(btn(group, "Stop timer")).toHaveCount(1);
+    await expect(btn(group, "Start timer")).toHaveCount(0);
+    await expect(totalOf(group)).toHaveText("Time spent: 0 min");
+
+    await btn(group2, "Start timer").click();
+    await expect(timeAlert(group2)).toHaveCount(1);
+    await expect(timeAlert(group2)).toHaveText("A timer is already running on this task.");
+    await expect(btn(group2, "Stop timer")).toHaveCount(1);
+    await expect(btn(group2, "Start timer")).toHaveCount(0);
+    await expect(runningOf(group2)).toHaveText("Timer running: 12 min");
+    const g3 = await getTime(request, owner);
+    expect(g3.timers).toEqual([{ taskId: A.id, startedAt: T0_ISO }]);
+
+    await openCard(page2, "File taxes");
+    await btn(group2, "Start timer").click();
+    await expect(runningOf(group2)).toHaveText("Timer running: 0 min");
+    const g4 = await getTime(request, owner);
+    expect(g4.timers).toEqual([
+      { taskId: A.id, startedAt: T0_ISO },
+      { taskId: B.id, startedAt: "2026-12-08T04:12:02.000Z" },
+    ]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-10: a hand entry is added at the top of its date, totals are formatted and the card shows only a total above zero", async ({
+  browser,
+  request,
+}) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  await postTask(request, owner, ids.TODO, "File taxes", "", "medium", null);
+  const C = await postTask(request, owner, ids.TODO, "Format check", "", "medium", null);
+  dbSetClock(T0_ISO);
+  await postEntry(request, owner, A.id, 25, DAY);
+  await postEntry(request, owner, C.id, 59, DAY);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    const X1 = await textOf(cardsIn(page, "To do").nth(1));
+    await openCard(page, "Renew passport");
+    const group = timeGroup(page, "To do");
+    await expect(totalOf(group)).toHaveText("Time spent: 25 min");
+    await expect(dateField(group)).toHaveValue(DAY);
+    await expect(minutesField(group)).toHaveValue("");
+
+    await minutesField(group).fill("90");
+    await dateField(group).fill(DAY);
+    await btn(group, "Add time").click();
+    await expect(totalOf(group)).toHaveText("Time spent: 1 h 55 min");
+    expect(await entryTexts(group)).toEqual(["1 h 30 min", "25 min"]);
+    expect(await entryDates(group)).toEqual(["8 Dec 2026", "8 Dec 2026"]);
+    await expect(minutesField(group)).toHaveValue("");
+    await expect(dateField(group)).toHaveValue(DAY);
+    expect((await getTime(request, owner)).entries.filter((e) => e.taskId === A.id).map((e) => e.minutes)).toEqual([90, 25]);
+    await expect(cardsIn(page, "To do").nth(0)).toContainText("1 h 55 min spent");
+    await expect(entryRows(group).nth(0).getByRole("button")).toHaveCount(1);
+
+    await minutesField(group).fill("5");
+    await dateField(group).fill("2026-12-07");
+    await btn(group, "Add time").click();
+    await expect.poll(() => entryTexts(group)).toEqual(["1 h 30 min", "25 min", "5 min"]);
+    expect(await entryDates(group)).toEqual(["8 Dec 2026", "8 Dec 2026", "7 Dec 2026"]);
+    await expect(minutesField(group)).toHaveValue("");
+    await expect(dateField(group)).toHaveValue("2026-12-07");
+    await expect(totalOf(group)).toHaveText("Time spent: 2 h 0 min");
+
+    await reopen(page);
+    await openCard(page, "Renew passport");
+    await expect(totalOf(group)).toHaveText("Time spent: 2 h 0 min");
+    expect(await entryTexts(group)).toEqual(["1 h 30 min", "25 min", "5 min"]);
+    expect(await entryDates(group)).toEqual(["8 Dec 2026", "8 Dec 2026", "7 Dec 2026"]);
+    await expect(cardsIn(page, "To do").nth(0)).toContainText("2 h 0 min spent");
+    await openCard(page, "File taxes");
+    await expect(totalOf(group)).toHaveText("Time spent: 0 min");
+    await expect(entryList(group)).toHaveCount(0);
+    await expect(group.getByText("No time entries yet", { exact: true })).toHaveCount(1);
+    expect(await textOf(cardsIn(page, "To do").nth(1))).toBe(X1);
+
+    await openCard(page, "Format check");
+    await expect(totalOf(group)).toHaveText("Time spent: 59 min");
+    for (const [minutes, total] of [
+      ["1", "Time spent: 1 h 0 min"],
+      ["1380", "Time spent: 24 h 0 min"],
+      ["1440", "Time spent: 48 h 0 min"],
+    ]) {
+      await minutesField(group).fill(minutes);
+      await dateField(group).fill(DAY);
+      await btn(group, "Add time").click();
+      await expect(totalOf(group)).toHaveText(total);
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-11: a bad hand entry is answered with the story's message and keeps what was typed", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  dbSetClock(T0_ISO);
+  await postEntry(request, owner, A.id, 25, DAY);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    let posts = 0;
+    await page.route(/\/api\/admin\/tasks\/time\/$/, async (route) => {
+      if (route.request().method() === "POST") posts += 1;
+      await route.continue();
+    });
+    await openCard(page, "Renew passport");
+    const group = timeGroup(page, "To do");
+    await expect(totalOf(group)).toHaveText("Time spent: 25 min");
+
+    const triples: Array<[string, string, string]> = [
+      ["", DAY, "Enter the minutes spent."],
+      ["0", DAY, "Enter at least 1 minute."],
+      ["1.5", DAY, "Enter whole minutes."],
+      ["1441", DAY, "One entry can be at most 1440 minutes (24 hours)."],
+      ["30", "", "Enter the date."],
+    ];
+    const check = async (minutes: string, date: string, message: string): Promise<void> => {
+      await minutesField(group).fill(minutes);
+      await dateField(group).fill(date);
+      await btn(group, "Add time").click();
+      await expect(timeAlert(group)).toHaveCount(1);
+      await expect(timeAlert(group)).toHaveText(message);
+      await expect(minutesField(group)).toHaveValue(minutes);
+      await expect(dateField(group)).toHaveValue(date);
+      await expect(totalOf(group)).toHaveText("Time spent: 25 min");
+      expect(await entryTexts(group)).toEqual(["25 min"]);
+      expect((await getTime(request, owner)).entries).toHaveLength(1);
+    };
+    for (const [minutes, date, message] of triples) await check(minutes, date, message);
+    expect(posts).toBe(0);
+    await check("30", "2026-12-09", "The date cannot be in the future.");
+    expect(posts).toBe(1);
+
+    await minutesField(group).fill("1");
+    await dateField(group).fill(DAY);
+    await btn(group, "Add time").click();
+    await expect(totalOf(group)).toHaveText("Time spent: 26 min");
+    await expect(timeAlert(group)).toHaveCount(0);
+    expect(await entryTexts(group)).toEqual(["1 min", "25 min"]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-12: an entry is deleted only after a confirmation and a failed delete keeps the confirmation open", async ({
+  browser,
+  request,
+}) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  dbSetClock(T0_ISO);
+  await postEntry(request, owner, A.id, 25, DAY);
+  await postEntry(request, owner, A.id, 90, DAY);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    const group = timeGroup(page, "To do");
+    await expect(totalOf(group)).toHaveText("Time spent: 1 h 55 min");
+
+    await btn(group, "Delete time entry 25 min").click();
+    await expect(timeConfirm(group)).toContainText(
+      'Delete the time entry "25 min on 8 Dec 2026" permanently? This cannot be undone.',
+    );
+    expect(await timeConfirm(group).getByRole("button").allTextContents()).toEqual(["Cancel", "Delete this entry"]);
+    expect(await entryTexts(group)).toEqual(expect.arrayContaining(["1 h 30 min", "25 min"]));
+    await btn(timeConfirm(group), "Cancel").click();
+    await expect(timeConfirm(group)).toHaveCount(0);
+    expect(await entryTexts(group)).toEqual(["1 h 30 min", "25 min"]);
+    await expect(totalOf(group)).toHaveText("Time spent: 1 h 55 min");
+    expect((await getTime(request, owner)).entries).toHaveLength(2);
+
+    await btn(group, "Delete time entry 25 min").click();
+    await expect(timeConfirm(group)).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(timeConfirm(group)).toHaveCount(0);
+    expect(await entryTexts(group)).toEqual(["1 h 30 min", "25 min"]);
+
+    await btn(group, "Delete time entry 25 min").click();
+    await page.route(/\/api\/admin\/tasks\/time\/\?id=/, async (route) => {
+      if (route.request().method() === "DELETE") await route.abort();
+      else await route.continue();
+    });
+    await btn(timeConfirm(group), "Delete this entry").click();
+    await expect(timeConfirm(group).getByRole("alert")).toHaveText(ALERT_DELETE);
+    await expect(timeConfirm(group)).toHaveCount(1);
+    await page.unroute(/\/api\/admin\/tasks\/time\/\?id=/);
+    await btn(timeConfirm(group), "Delete this entry").click();
+    await expect.poll(() => entryTexts(group)).toEqual(["1 h 30 min"]);
+    await expect(totalOf(group)).toHaveText("Time spent: 1 h 30 min");
+    expect((await getTime(request, owner)).entries).toHaveLength(1);
+
+    await btn(group, "Delete time entry 1 h 30 min").click();
+    await btn(timeConfirm(group), "Delete this entry").click();
+    await expect(group.getByText("No time entries yet", { exact: true })).toHaveCount(1);
+    await expect(totalOf(group)).toHaveText("Time spent: 0 min");
+    expect((await getTime(request, owner)).entries).toHaveLength(0);
+    await reopen(page);
+    await openCard(page, "Renew passport");
+    await expect(group.getByText("No time entries yet", { exact: true })).toHaveCount(1);
+    await expect(totalOf(group)).toHaveText("Time spent: 0 min");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-13: a failed save keeps what was typed, a stale button is corrected by a re-read and a failed load shows only the board message", async ({
+  browser,
+  request,
+}) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  dbSetClock(T0_ISO);
+  const e1 = await postEntry(request, owner, A.id, 25, DAY);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    const group = timeGroup(page, "To do");
+    await expect(totalOf(group)).toHaveText("Time spent: 25 min");
+
+    // (1) a failed add
+    await minutesField(group).fill("90");
+    await dateField(group).fill(DAY);
+    dbMarkTime();
+    await btn(group, "Add time").click();
+    await expect(timeAlert(group)).toHaveText(ALERT_SAVE);
+    await expect(minutesField(group)).toHaveValue("90");
+    await expect(dateField(group)).toHaveValue(DAY);
+    await expect(totalOf(group)).toHaveText("Time spent: 25 min");
+    expect(await entryTexts(group)).toEqual(["25 min"]);
+    dbUnmarkTime();
+    expect((await getTime(request, owner)).entries).toHaveLength(1);
+    await btn(group, "Add time").click();
+    await expect(totalOf(group)).toHaveText("Time spent: 1 h 55 min");
+    await expect(minutesField(group)).toHaveValue("");
+
+    // (2) a failed start
+    dbMarkTime();
+    await btn(group, "Start timer").click();
+    await expect(timeAlert(group)).toHaveText(ALERT_SAVE);
+    await expect(btn(group, "Start timer")).toHaveCount(1);
+    await expect(runningOf(group)).toHaveCount(0);
+    dbUnmarkTime();
+    expect((await getTime(request, owner)).timers).toEqual([]);
+    await btn(group, "Start timer").click();
+    await expect(runningOf(group)).toHaveText("Timer running: 0 min");
+
+    // (3) a failed stop
+    dbMarkTime();
+    await btn(group, "Stop timer").click();
+    await expect(timeAlert(group)).toHaveText(ALERT_SAVE);
+    await expect(btn(group, "Stop timer")).toHaveCount(1);
+    await expect(runningOf(group)).toHaveText("Timer running: 0 min");
+    expect(await entryTexts(group)).toEqual(["1 h 30 min", "25 min"]);
+    dbUnmarkTime();
+
+    // (4) a stop that found no timer
+    await stopTimer(request, owner, A.id);
+    await btn(group, "Stop timer").click();
+    await expect(btn(group, "Start timer")).toHaveCount(1);
+    await expect(btn(group, "Stop timer")).toHaveCount(0);
+    await expect(runningOf(group)).toHaveCount(0);
+    await expect(timeAlert(group)).toHaveText(ALERT_SAVE);
+    await expect.poll(() => entryTexts(group)).toEqual(["Less than 1 min", "1 h 30 min", "25 min"]);
+    expect((await getTime(request, owner)).entries).toHaveLength(3);
+
+    // (5) a delete of an entry that is already gone
+    expect((await send(request, owner, "DELETE", TIME + "?id=" + e1.id)).status).toBe(200);
+    await btn(group, "Delete time entry 25 min").click();
+    await btn(timeConfirm(group), "Delete this entry").click();
+    await expect(timeConfirm(group).getByRole("alert")).toHaveText(ALERT_DELETE);
+    await expect(timeConfirm(group)).toHaveCount(1);
+    await btn(timeConfirm(group), "Cancel").click();
+    await expect(timeConfirm(group)).toHaveCount(0);
+
+    // (6) the task is gone
+    expect((await send(request, owner, "DELETE", API + "?id=" + A.id)).status).toBe(200);
+    await minutesField(group).fill("5");
+    await dateField(group).fill(DAY);
+    await btn(group, "Add time").click();
+    await expect(timeAlert(group)).toHaveText(ALERT_SAVE);
+    await expect(minutesField(group)).toHaveValue("5");
+    const last = await getTime(request, owner);
+    expect(last.entries).toEqual([]);
+    expect(last.timers).toEqual([]);
+    expect(typeof last.now).toBe("string");
+
+    // (7) the board cannot load the time
+    dbMarkTime();
+    await reopen(page);
+    await expect(screenOf(page).getByText("The board could not be loaded.")).toBeVisible();
+    dbUnmarkTime();
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-14: deleting a task in the panel removes its time and leaves other tasks alone", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  const B = await postTask(request, owner, ids.TODO, "File taxes", "", "medium", null);
+  dbSetClock(T0_ISO);
+  await postEntry(request, owner, A.id, 25, DAY);
+  await postEntry(request, owner, A.id, 90, DAY);
+  await startTimer(request, owner, A.id);
+  await postEntry(request, owner, B.id, 10, DAY);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    await btn(detailsOf(page, "To do"), "Delete").click();
+    await btn(confirmOf(page, "To do"), "Confirm delete").click();
+    await expect(statusOf(page, "Task deleted")).toBeVisible();
+    const read = await getTime(request, owner);
+    expect(read.entries).toHaveLength(1);
+    expect(read.entries[0].taskId).toBe(B.id);
+    expect(read.entries[0].minutes).toBe(10);
+    expect(read.timers).toEqual([]);
+    const put = await send(request, owner, "PUT", TIME + "?taskId=" + encodeURIComponent(A.id));
+    expect([put.status, put.json]).toEqual([404, { error: "not-found" }]);
+    const file = readDbFile();
+    const entries = (file["task_time_entries"] ?? []) as Array<{ taskId: string }>;
+    const timers = (file["task_timers"] ?? []) as Array<{ taskId: string }>;
+    expect(entries.filter((e) => e.taskId === A.id)).toHaveLength(0);
+    expect(timers.filter((e) => e.taskId === A.id)).toHaveLength(0);
+    expect(entries.filter((e) => e.taskId === B.id)).toHaveLength(1);
+
+    await reopen(page);
+    await expect(cardsIn(page, "To do")).toHaveCount(1);
+    await expect(cardsIn(page, "To do").nth(0)).toContainText("File taxes");
+    await openCard(page, "File taxes");
+    expect(await entryTexts(timeGroup(page, "To do"))).toEqual(["10 min"]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-15: a double click or a submit while a request runs sends one request", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  dbSetClock(T0_ISO);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  let release: () => void = () => undefined;
+  try {
+    await openTasks(page, 1280);
+    const counts: Record<string, number> = { PUT: 0, DELETE: 0, POST: 0 };
+    let gateOn = false;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/api\/admin\/tasks\/time\//, async (route) => {
+      const method = route.request().method();
+      if (method in counts) counts[method] += 1;
+      if (gateOn) await gate;
+      await route.continue();
+    });
+    await openCard(page, "Renew passport");
+    const group = timeGroup(page, "To do");
+
+    await btn(group, "Start timer").click({ clickCount: 2 });
+    await expect(runningOf(group)).toBeVisible();
+    expect(counts.PUT).toBe(1);
+    expect((await getTime(request, owner)).timers).toHaveLength(1);
+
+    dbSetClock("2026-12-08T04:10:00.000Z");
+    await btn(group, "Stop timer").click({ clickCount: 2 });
+    await expect.poll(() => entryTexts(group)).toHaveLength(1);
+    expect(counts.DELETE).toBe(1);
+    const g2 = await getTime(request, owner);
+    expect(g2.entries).toHaveLength(1);
+    expect(g2.entries[0].minutes).toBe(10);
+
+    await minutesField(group).fill("20");
+    await dateField(group).fill(DAY);
+    await btn(group, "Add time").click({ clickCount: 2 });
+    await expect.poll(() => entryTexts(group)).toHaveLength(2);
+    expect(counts.POST).toBe(1);
+    expect(await entryTexts(group)).toEqual(["20 min", "10 min"]);
+    expect((await getTime(request, owner)).entries).toHaveLength(2);
+
+    gateOn = true;
+    await btn(group, "Start timer").click();
+    await minutesField(group).fill("7");
+    await minutesField(group).press("Enter");
+    expect(counts.POST).toBe(1);
+    await expect(timeAlert(group)).toHaveCount(0);
+    await expect(minutesField(group)).toHaveValue("7");
+    release();
+    await expect(runningOf(group)).toBeVisible();
+    await expect(minutesField(group)).toHaveValue("7");
+    const g4 = await getTime(request, owner);
+    expect(g4.entries).toHaveLength(2);
+    expect(g4.timers).toHaveLength(1);
+  } finally {
+    release();
+    await context.close();
+  }
+
+});
+
+test("E2E-16: the time part fits 375 px, scrolls its list and keeps its text readable in both themes", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const title = "A task with a rather long title that has to wrap onto several lines at three hundred seventy five pixels";
+  const A = await postTask(request, owner, ids.TODO, title, "", "medium", null);
+  dbSetClock(T0_ISO);
+  await postEntry(request, owner, A.id, 90, DAY);
+  for (let i = 1; i <= 30; i += 1) await postEntry(request, owner, A.id, i, DAY);
+  await startTimer(request, owner, A.id);
+  dbSetClock("2026-12-08T04:03:02.000Z");
+  const { context, page } = await newOwnerContext(browser, 375, { light: true });
+  try {
+    await openTasks(page, 375);
+    for (const theme of ["light", "dark"] as const) {
+      await toTheme(page, theme);
+      expect(await pageWidth(page), theme + " closed").toBeLessThanOrEqual(375);
+      await openCard(page, "A task with a rather long title");
+      const group = timeGroup(page, "To do");
+      await expect(totalOf(group)).toHaveText("Time spent: 9 h 15 min");
+      await expect(runningOf(group)).toHaveText("Timer running: 3 min");
+      expect(await pageWidth(page), theme + " open").toBeLessThanOrEqual(375);
+
+      const readable: Array<[string, Locator]> = [
+        ["total", totalOf(group)],
+        ["running", runningOf(group)],
+        ["stop button", btn(group, "Stop timer")],
+        ["add button", btn(group, "Add time")],
+        ["minutes label", group.getByText("Minutes spent", { exact: true })],
+        ["first duration", entryList(group).locator("li > p").first()],
+        ["first date", entryList(group).locator("li time").first()],
+        ["delete button", btn(group, "Delete time entry 1 h 30 min")],
+      ];
+      for (const [label, locator] of readable) {
+        expect(await rightEdge(locator), `${theme} ${label} edge`).toBeLessThanOrEqual(375);
+        expect(await contrastOf(locator), `${theme} ${label} contrast`).toBeGreaterThanOrEqual(4.5);
+      }
+      for (const [label, locator] of [
+        ["minutes field", minutesField(group)],
+        ["date field", dateField(group)],
+        ["entry list", entryList(group)],
+      ] as Array<[string, Locator]>) {
+        expect(await rightEdge(locator), `${theme} ${label} edge`).toBeLessThanOrEqual(375);
+      }
+      const scroll = await entryList(group).evaluate((el) => ({
+        taller: el.scrollHeight > el.clientHeight,
+        overflowY: getComputedStyle(el).overflowY,
+      }));
+      expect(scroll.taller, theme + " list scrolls").toBe(true);
+      expect(["auto", "scroll"], theme + " overflow").toContain(scroll.overflowY);
+
+      await minutesField(group).fill("0");
+      await dateField(group).fill(DAY);
+      await btn(group, "Add time").click();
+      await expect(timeAlert(group)).toHaveText("Enter at least 1 minute.");
+      expect(await rightEdge(timeAlert(group)), theme + " alert edge").toBeLessThanOrEqual(375);
+      expect(await contrastOf(timeAlert(group)), theme + " alert contrast").toBeGreaterThanOrEqual(4.5);
+
+      await btn(group, "Delete time entry 1 h 30 min").click();
+      const question = timeConfirm(group).locator("p").first();
+      await expect(question).toBeVisible();
+      for (const [label, locator] of [
+        ["question", question],
+        ["delete this entry", btn(timeConfirm(group), "Delete this entry")],
+      ] as Array<[string, Locator]>) {
+        expect(await rightEdge(locator), `${theme} ${label} edge`).toBeLessThanOrEqual(375);
+        expect(await contrastOf(locator), `${theme} ${label} contrast`).toBeGreaterThanOrEqual(4.5);
+      }
+      dbMarkTime();
+      await btn(timeConfirm(group), "Delete this entry").click();
+      const confirmAlert = timeConfirm(group).getByRole("alert");
+      await expect(confirmAlert).toHaveText(ALERT_DELETE);
+      expect(await rightEdge(confirmAlert), theme + " confirm alert edge").toBeLessThanOrEqual(375);
+      expect(await contrastOf(confirmAlert), theme + " confirm alert contrast").toBeGreaterThanOrEqual(4.5);
+      dbUnmarkTime();
+      await btn(timeConfirm(group), "Cancel").click();
+      expect(await pageWidth(page), theme + " end").toBeLessThanOrEqual(375);
+      await openCard(page, "A task with a rather long title");
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-17: the time part works from the keyboard and returns focus after each action", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  dbSetClock(T0_ISO);
+  await postEntry(request, owner, A.id, 25, DAY);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    const group = timeGroup(page, "To do");
+    await expect(totalOf(group)).toHaveText("Time spent: 25 min");
+
+    await btn(group, "Start timer").focus();
+    await page.keyboard.press("Enter");
+    await expect(runningOf(group)).toBeVisible();
+    await expect(btn(group, "Stop timer")).toBeFocused();
+
+    dbSetClock("2026-12-08T04:10:00.000Z");
+    await page.keyboard.press("Space");
+    await expect.poll(() => entryTexts(group)).toEqual(["10 min", "25 min"]);
+    await expect(btn(group, "Start timer")).toBeFocused();
+
+    await minutesField(group).focus();
+    await page.keyboard.type("15");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => entryTexts(group)).toEqual(["15 min", "10 min", "25 min"]);
+    await expect(minutesField(group)).toBeFocused();
+    await expect(minutesField(group)).toHaveValue("");
+
+    await btn(group, "Delete time entry 15 min").focus();
+    await page.keyboard.press("Enter");
+    await expect(btn(timeConfirm(group), "Cancel")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(timeConfirm(group)).toHaveCount(0);
+    await expect(btn(group, "Delete time entry 15 min")).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await expect(btn(timeConfirm(group), "Delete this entry")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => entryTexts(group)).toEqual(["10 min", "25 min"]);
+    await expect(minutesField(group)).toBeFocused();
+
+    dbMarkTime();
+    await btn(group, "Start timer").focus();
+    await page.keyboard.press("Enter");
+    await expect(timeAlert(group)).toHaveText(ALERT_SAVE);
+    await expect(btn(group, "Start timer")).toBeFocused();
+    dbUnmarkTime();
+
+    await minutesField(group).focus();
+    await page.keyboard.type("5");
+    dbMarkTime();
+    await page.keyboard.press("Enter");
+    await expect(timeAlert(group)).toHaveText(ALERT_SAVE);
+    await expect(minutesField(group)).toBeFocused();
+    await expect(minutesField(group)).toHaveValue("5");
+    dbUnmarkTime();
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-18: a move keeps the timer, closing a task drops a draft and time on a finished task is still allowed", async ({
+  browser,
+  request,
+}) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  await postTask(request, owner, ids.TODO, "File taxes", "", "medium", null);
+  const F = await postTask(request, owner, ids.DONE, "Finish report", "", "medium", null);
+  dbSetClock(T0_ISO);
+  await postEntry(request, owner, F.id, 25, DAY);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+
+    // (1) start, then move to Done
+    await openCard(page, "Renew passport");
+    await btn(timeGroup(page, "To do"), "Start timer").click();
+    await expect(runningOf(timeGroup(page, "To do"))).toBeVisible();
+    dbSetClock("2026-12-08T04:20:00.000Z");
+    await btn(moveGroupOf(page, "To do"), "Move to").click();
+    await btn(columnGroupOf(page, "To do"), "Done").click();
+    const doneGroup = timeGroup(page, "Done");
+    await expect(runningOf(doneGroup)).toHaveText("Timer running: 0 min");
+    await expect(btn(doneGroup, "Stop timer")).toHaveCount(1);
+    expect((await getTime(request, owner)).timers).toEqual([{ taskId: A.id, startedAt: T0_ISO }]);
+
+    // (2) close, reload, reopen
+    await openCard(page, "Renew passport", "Done");
+    await expect(detailsOf(page, "Done")).toHaveCount(0);
+    await reopen(page);
+    await openCard(page, "Renew passport", "Done");
+    await expect(runningOf(timeGroup(page, "Done"))).toHaveText("Timer running: 20 min");
+    expect((await getTime(request, owner)).timers).toEqual([{ taskId: A.id, startedAt: T0_ISO }]);
+
+    // (3) another task opens with an empty draft
+    await openCard(page, "File taxes");
+    const group = timeGroup(page, "To do");
+    await expect(group).toBeVisible();
+    await expect(runningOf(group)).toHaveCount(0);
+    await minutesField(group).fill("15");
+    await openCard(page, "Renew passport", "Done");
+    await expect(timeGroup(page, "Done")).toBeVisible();
+    await openCard(page, "File taxes");
+    await expect(minutesField(group)).toHaveValue("");
+    await expect(dateField(group)).toHaveValue(DAY);
+
+    // (4) close and open again
+    await minutesField(group).fill("15");
+    await openCard(page, "File taxes");
+    await expect(detailsOf(page, "To do")).toHaveCount(0);
+    await openCard(page, "File taxes");
+    await expect(minutesField(group)).toHaveValue("");
+
+    // (5) reload
+    await minutesField(group).fill("15");
+    await reopen(page);
+    await openCard(page, "File taxes");
+    await expect(minutesField(group)).toHaveValue("");
+    const entries = (await getTime(request, owner)).entries;
+    expect(entries).toHaveLength(1);
+    expect(entries[0].taskId).toBe(F.id);
+
+    // (6) time on a finished task
+    await openCard(page, "Finish report", "Done");
+    const doneTime = timeGroup(page, "Done");
+    await expect(totalOf(doneTime)).toHaveText("Time spent: 25 min");
+    expect(await entryTexts(doneTime)).toEqual(["25 min"]);
+    await minutesField(doneTime).fill("10");
+    await dateField(doneTime).fill(DAY);
+    await btn(doneTime, "Add time").click();
+    await expect(totalOf(doneTime)).toHaveText("Time spent: 35 min");
+    await expect(cardsIn(page, "Done")).toHaveCount(2);
+    await expect(cardsIn(page, "Done").filter({ hasText: "Finish report" })).toContainText("35 min spent");
+    await expect(cardsIn(page, "Done").filter({ hasText: "Renew passport" })).toHaveCount(1);
+  } finally {
+    await context.close();
+  }
+});

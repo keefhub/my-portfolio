@@ -29,6 +29,18 @@ import {
 import { createHttpTaskChecklistStore, TaskChecklistRejected } from "@/lib/admin/taskChecklistClient";
 import { NOTE_MESSAGES, noteProblemMessage, notesOfTask, type TaskNote } from "@/lib/admin/taskNotes";
 import { createHttpTaskNotesStore, TaskNotesRejected } from "@/lib/admin/taskNotesClient";
+import {
+  TIME_MESSAGES,
+  entriesOfTask,
+  placeEntry,
+  timeProblemMessage,
+  timerOfTask,
+  totalMinutes,
+  type TaskTimer,
+  type TimeClock,
+  type TimeEntry,
+} from "@/lib/admin/taskTime";
+import { createHttpTaskTimeStore, TaskTimeRejected } from "@/lib/admin/taskTimeClient";
 import { formatDay } from "@/lib/admin/calendar";
 import {
   checkTaskValues,
@@ -59,6 +71,7 @@ const tasksStore = createHttpTasksStore();
 const tagsStore = createHttpTaskTagsStore();
 const checklistStore = createHttpTaskChecklistStore();
 const notesStore = createHttpTaskNotesStore();
+const timeStore = createHttpTaskTimeStore();
 const moveStore = createHttpTaskMoveStore();
 
 const NEW_TASK: TaskFormValues = { title: "", description: "", priority: DEFAULT_PRIORITY, dueDate: "" };
@@ -132,6 +145,12 @@ export default function TaskBoard(): React.JSX.Element {
   const [links, setLinks] = useState<TaskTagLink[]>([]);
   const [items, setItems] = useState<ChecklistItem[]>([]);
   const [notes, setNotes] = useState<TaskNote[]>([]);
+  const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([]);
+  const [timers, setTimers] = useState<TaskTimer[]>([]);
+  const [clock, setClock] = useState<TimeClock>(() => {
+    const n = Date.now();
+    return { serverMs: n, clientMs: n };
+  });
   const [taskErrors, setTaskErrors] = useState<TaskFormErrors>({});
   const [loadFailed, setLoadFailed] = useState(false);
   const [notice, setNotice] = useState<NoticeState>(null);
@@ -154,14 +173,17 @@ export default function TaskBoard(): React.JSX.Element {
 
   useEffect(() => {
     mountedRef.current = true;
-    Promise.all([store.list(), tasksStore.list(), tagsStore.list(), checklistStore.list(), notesStore.list()])
-      .then(([list, taskList, tagData, itemList, noteList]) => {
+    Promise.all([store.list(), tasksStore.list(), tagsStore.list(), checklistStore.list(), notesStore.list(), timeStore.list()])
+      .then(([list, taskList, tagData, itemList, noteList, timeData]) => {
         if (!mountedRef.current) return;
         setTasks(taskList);
         setTags(tagData.tags);
         setLinks(tagData.links);
         setItems(itemList);
         setNotes(noteList);
+        setTimeEntries(timeData.entries);
+        setTimers(timeData.timers);
+        setClock({ serverMs: Date.parse(timeData.now), clientMs: Date.now() });
         setColumns(list);
       })
       .catch(() => {
@@ -570,6 +592,79 @@ export default function TaskBoard(): React.JSX.Element {
       if (mountedRef.current) setNotes((current) => current.filter((entry) => entry.id !== id));
     });
 
+  const runTime = async (failure: string, action: () => Promise<void>): Promise<ItemOutcome> => {
+    if (lockRef.current) return { ok: false, message: failure };
+    lockRef.current = true;
+    setBusy(true);
+    setNotice(null);
+    setMoveFailed(false);
+    try {
+      await action();
+      return { ok: true };
+    } catch (error) {
+      return {
+        ok: false,
+        message: error instanceof TaskTimeRejected ? timeProblemMessage(error.problem) : failure,
+      };
+    } finally {
+      lockRef.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
+  // After a failed start or stop the screen re-reads once, inside the lock; a failed re-read changes nothing.
+  const rereadTime = (): Promise<void> =>
+    timeStore
+      .list()
+      .then((data) => {
+        if (!mountedRef.current) return;
+        setTimeEntries(data.entries);
+        setTimers(data.timers);
+        setClock({ serverMs: Date.parse(data.now), clientMs: Date.now() });
+      })
+      .catch(() => {
+        // a failed re-read changes nothing
+      });
+
+  const startTimer = (taskId: string): Promise<ItemOutcome> =>
+    runTime(TIME_MESSAGES.saveFailed, async () => {
+      try {
+        await timeStore.start(taskId).then((started) => {
+          if (!mountedRef.current) return;
+          setTimers((current) => [...current.filter((timer) => timer.taskId !== taskId), started.timer]);
+          setClock({ serverMs: Date.parse(started.now), clientMs: Date.now() });
+        });
+      } catch (error) {
+        await rereadTime();
+        throw error;
+      }
+    });
+
+  const stopTimer = (taskId: string): Promise<ItemOutcome> =>
+    runTime(TIME_MESSAGES.saveFailed, async () => {
+      try {
+        const entry = await timeStore.stop(taskId);
+        if (!mountedRef.current) return;
+        setTimers((current) => current.filter((timer) => timer.taskId !== taskId));
+        setTimeEntries((current) => placeEntry(current, entry));
+      } catch (error) {
+        await rereadTime();
+        throw error;
+      }
+    });
+
+  const addTime = (taskId: string, minutes: number, date: string): Promise<ItemOutcome> =>
+    runTime(TIME_MESSAGES.saveFailed, async () => {
+      const entry = await timeStore.add(taskId, minutes, date);
+      if (mountedRef.current) setTimeEntries((current) => placeEntry(current, entry));
+    });
+
+  const removeTime = (id: string): Promise<ItemOutcome> =>
+    runTime(TIME_MESSAGES.deleteFailed, async () => {
+      await timeStore.remove(id);
+      if (mountedRef.current) setTimeEntries((current) => current.filter((entry) => entry.id !== id));
+    });
+
   const confirmDelete = async (task: Task): Promise<void> => {
     if (lockRef.current) return;
     lockRef.current = true;
@@ -583,6 +678,8 @@ export default function TaskBoard(): React.JSX.Element {
       setLinks((current) => current.filter((link) => link.taskId !== task.id));
       setItems((current) => current.filter((item) => item.taskId !== task.id));
       setNotes((current) => current.filter((note) => note.taskId !== task.id));
+      setTimeEntries((current) => current.filter((entry) => entry.taskId !== task.id));
+      setTimers((current) => current.filter((timer) => timer.taskId !== task.id));
       setOpen(null);
       setMoveFailed(false);
       setNotice({ kind: "success", text: TASK_MESSAGES.deleted });
@@ -745,6 +842,7 @@ export default function TaskBoard(): React.JSX.Element {
                               task={task}
                               tags={tagsOfTask(tags, links, task.id)}
                               checklist={checklistCount(itemsOfTask(items, task.id))}
+                              timeSpent={totalMinutes(entriesOfTask(timeEntries, task.id))}
                               isOpen={isOpen}
                               disabled={busy}
                               onToggle={() => start(isOpen ? null : { kind: "task", id: task.id, editing: false })}
@@ -822,6 +920,13 @@ export default function TaskBoard(): React.JSX.Element {
                               onAddNote={(text) => addNote(task.id, text)}
                               onChangeNote={changeNote}
                               onRemoveNote={removeNote}
+                              timeEntries={entriesOfTask(timeEntries, task.id)}
+                              timer={timerOfTask(timers, task.id)}
+                              clock={clock}
+                              onStartTimer={() => startTimer(task.id)}
+                              onStopTimer={() => stopTimer(task.id)}
+                              onAddTime={(minutes, date) => addTime(task.id, minutes, date)}
+                              onRemoveTime={removeTime}
                             />
                           ),
                         )

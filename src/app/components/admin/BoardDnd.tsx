@@ -24,6 +24,7 @@ import { formatDay } from "@/lib/admin/calendar";
 import type { TaskColumn } from "@/lib/admin/taskColumns";
 import type { TaskTag } from "@/lib/admin/taskTags";
 import { checklistCountText } from "@/lib/admin/taskChecklist";
+import { cardTimeText } from "@/lib/admin/taskTime";
 import { TagChips } from "./TagParts";
 import styles from "./taskBoard.module.css";
 
@@ -270,6 +271,7 @@ export function SortableCard(props: {
   task: Task;
   tags: TaskTag[];
   checklist: { done: number; total: number };
+  timeSpent: number;
   isOpen: boolean;
   disabled: boolean;
   onToggle: () => void;
@@ -320,6 +322,7 @@ export function SortableCard(props: {
       <p className={styles.cardMeta}>{PRIORITY_LABELS[task.priority]}</p>
       {task.dueDate !== null ? <p className={styles.cardMeta}>Due {formatDay(task.dueDate)}</p> : null}
       {props.checklist.total > 0 ? <p className={styles.cardMeta}>{checklistCountText(props.checklist)}</p> : null}
+      {props.timeSpent > 0 ? <p className={styles.cardMeta}>{cardTimeText(props.timeSpent)}</p> : null}
       <TagChips tags={props.tags} />
     </li>
   );

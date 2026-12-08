@@ -92,26 +92,26 @@ Dependency order, earliest first, appended after row 61 of the `CLAUDE.md` order
 
 | # | Slug | Why here | Status |
 | --- | --- | --- | --- |
-| 1 | `task-board-columns` | The section, its menu entry, the owner-only route pattern and the first tables; every other slice sits inside it | pending |
-| 2 | `add-tasks-to-board` | Tasks must exist before anything attaches to them; also makes "a column holding tasks cannot be removed" testable | pending |
-| 3 | `delete-a-task` | Early on purpose: every later child table must cascade on delete, so the delete exists to prove it | pending |
-| 4 | `tag-tasks` | Needed by the filters and carried on a recurring copy | pending |
-| 5 | `move-tasks-between-columns` | Brings the one drag-and-drop dependency; the done column and sprints build on moving | pending |
-| 6 | `task-checklists` | Needed by recurring copies (items unticked) and Ask | pending |
-| 7 | `task-dated-notes` | Needed by Ask; a recurring copy must not carry them | pending |
-| 8 | `task-time-tracking` | Independent of the rest; a recurring copy must not carry its time | pending |
-| 9 | `task-estimates-and-points` | The burndown counts points | pending |
-| 10 | `mark-a-done-column` | Finished state is needed by recurring, overdue, burndown and the Overview | pending |
-| 11 | `recurring-tasks` | Needs finished state, checklist and tags to copy | pending |
-| 12 | `task-sprints` | Needs tasks and a board to filter | pending |
-| 13 | `sprint-burndown` | Needs sprints, points and finished state | pending |
-| 14 | `link-tasks-to-notes-and-posts` | Reads study notes and posts; independent of the others | pending |
-| 15 | `show-overdue-tasks` | Introduces the Singapore day helper that the filter, card and reminder reuse; excludes finished tasks | pending |
-| 16 | `filter-the-board` | Needs tags and overdue | pending |
-| 17 | `overview-my-tasks-card` | Needs overdue, due this week and finished state | pending |
-| 18 | `turn-on-task-reminders` | Carries the service worker, the push key and the subscriptions; the sender needs a subscription to send to | pending |
-| 19 | `send-the-daily-task-reminder` | Needs subscriptions and the Singapore due-day rule; carries the cron and `web-push` | pending |
-| 20 | `ask-from-tasks` | Last, because task text is only complete once checklists and notes exist, and it amends rule 10 | pending |
+| 1 | `task-board-columns` | The section, its menu entry, the owner-only route pattern and the first tables; every other slice sits inside it | written |
+| 2 | `add-tasks-to-board` | Tasks must exist before anything attaches to them; also makes "a column holding tasks cannot be removed" testable | written |
+| 3 | `delete-a-task` | Early on purpose: every later child table must cascade on delete, so the delete exists to prove it | written |
+| 4 | `tag-tasks` | Needed by the filters and carried on a recurring copy | written |
+| 5 | `move-tasks-between-columns` | Brings the one drag-and-drop dependency; the done column and sprints build on moving | written |
+| 6 | `task-checklists` | Needed by recurring copies (items unticked) and Ask | written |
+| 7 | `task-dated-notes` | Needed by Ask; a recurring copy must not carry them | written |
+| 8 | `task-time-tracking` | Independent of the rest; a recurring copy must not carry its time | written |
+| 9 | `task-estimates-and-points` | The burndown counts points | written |
+| 10 | `mark-a-done-column` | Finished state is needed by recurring, overdue, burndown and the Overview | written |
+| 11 | `recurring-tasks` | Needs finished state, checklist and tags to copy | written |
+| 12 | `task-sprints` | Needs tasks and a board to filter | written |
+| 13 | `sprint-burndown` | Needs sprints, points and finished state | written |
+| 14 | `link-tasks-to-notes-and-posts` | Reads study notes and posts; independent of the others | written |
+| 15 | `show-overdue-tasks` | Introduces the Singapore day helper that the filter, card and reminder reuse; excludes finished tasks | written |
+| 16 | `filter-the-board` | Needs tags and overdue | written |
+| 17 | `overview-my-tasks-card` | Needs overdue, due this week and finished state | written |
+| 18 | `turn-on-task-reminders` | Carries the service worker, the push key and the subscriptions; the sender needs a subscription to send to | written |
+| 19 | `send-the-daily-task-reminder` | Needs subscriptions and the Singapore due-day rule; carries the cron and `web-push` | written |
+| 20 | `ask-from-tasks` | Last, because task text is only complete once checklists and notes exist, and it amends rule 10 | written |
 
 ## Coverage of the intent
 

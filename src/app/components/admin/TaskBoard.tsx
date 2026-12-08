@@ -103,7 +103,7 @@ const moveStore = createHttpTaskMoveStore();
 const repeatsStore = createHttpTaskRepeatsStore();
 const sprintsStore = createHttpTaskSprintsStore();
 
-const NEW_TASK: TaskFormValues = { title: "", description: "", priority: DEFAULT_PRIORITY, dueDate: "", points: "", repeats: "none" };
+const NEW_TASK: TaskFormValues = { title: "", description: "", priority: DEFAULT_PRIORITY, dueDate: "", points: "", repeats: "none", sprintId: "" };
 
 type NoticeState = { kind: "success" | "alert"; text: string } | null;
 type Open =
@@ -336,6 +336,11 @@ export default function TaskBoard(): React.JSX.Element {
 
   const repeatOf = (taskId: string): TaskRepeat => repeats.find((row) => row.taskId === taskId)?.period ?? "none";
 
+  const sprintIdOf = (taskId: string): string => {
+    const link = sprintLinks.find((row) => row.taskId === taskId);
+    return link !== undefined && sprints.some((sprint) => sprint.id === link.sprintId) ? link.sprintId : "";
+  };
+
   const setRepeatOf = (taskId: string, period: TaskRepeat): void => {
     setRepeats((current) => {
       const rest = current.filter((row) => row.taskId !== taskId);
@@ -381,9 +386,13 @@ export default function TaskBoard(): React.JSX.Element {
       if (target.kind === "add") {
         const sent: TaskValues = toTaskValues(values);
         if (values.repeats !== "none") sent.repeats = values.repeats;
+        if (values.sprintId !== "") sent.sprintId = values.sprintId;
         const task = await tasksStore.add(target.columnId, sent);
         if (!mountedRef.current) return;
         setRepeatOf(task.id, values.repeats);
+        if (values.sprintId !== "") {
+          setSprintLinks((current) => [...current, { taskId: task.id, sprintId: values.sprintId }]);
+        }
         setTasks((current) => [...current, task]);
         setOpen(null);
         setMoveFailed(false);
@@ -391,11 +400,19 @@ export default function TaskBoard(): React.JSX.Element {
       } else {
         const sent: TaskValues = toTaskValues(values);
         if (values.repeats !== repeatOf(target.id)) sent.repeats = values.repeats;
+        const sprintChanged = values.sprintId !== sprintIdOf(target.id);
+        if (sprintChanged) sent.sprintId = values.sprintId === "" ? null : values.sprintId;
         const task = await tasksStore.change(target.id, sent);
         if (!mountedRef.current) return;
         setRepeatOf(task.id, values.repeats);
         setTasks((current) => current.map((item) => (item.id === task.id ? task : item)));
-        setOpen({ kind: "task", id: task.id, editing: false });
+        if (sprintChanged) {
+          setSprintLinks((current) => {
+            const rest = current.filter((link) => link.taskId !== task.id);
+            return values.sprintId === "" ? rest : [...rest, { taskId: task.id, sprintId: values.sprintId }];
+          });
+        }
+        setOpen(activeView !== null && values.sprintId !== activeView ? null : { kind: "task", id: task.id, editing: false });
         setMoveFailed(false);
         setNotice({ kind: "success", text: TASK_MESSAGES.saved });
       }
@@ -1042,7 +1059,8 @@ export default function TaskBoard(): React.JSX.Element {
                   {open?.kind === "add-task" && open.columnId === column.id ? (
                     <TaskForm
                       label="New task"
-                      initial={NEW_TASK}
+                      initial={{ ...NEW_TASK, sprintId: activeView ?? "" }}
+                      sprints={sprints}
                       busy={busy}
                       errors={taskErrors}
                       message={formMessage}
@@ -1097,7 +1115,8 @@ export default function TaskBoard(): React.JSX.Element {
                             <TaskForm
                               key={task.id}
                               label="Change task"
-                              initial={fromTask(task, repeatOf(task.id))}
+                              initial={fromTask(task, repeatOf(task.id), sprintIdOf(task.id))}
+                              sprints={sprints}
                               busy={busy}
                               errors={taskErrors}
                               message={formMessage}

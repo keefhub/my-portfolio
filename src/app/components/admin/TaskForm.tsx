@@ -10,6 +10,7 @@ import {
   type TaskFormValues,
 } from "@/lib/admin/tasks";
 import { isTaskRepeat, REPEAT_LABELS, REPEATS_LABEL, TASK_REPEATS } from "@/lib/admin/taskRepeat";
+import { NO_SPRINT_LABEL, SPRINT_FIELD_LABEL, type TaskSprint } from "@/lib/admin/taskSprints";
 import DatePicker from "./DatePicker";
 import { buttonStyle, fieldProps, FieldError, inputStyle, labelStyle, Notice, textareaStyle } from "./formParts";
 import styles from "./taskBoard.module.css";
@@ -21,6 +22,7 @@ export default function TaskForm(props: {
   initial: TaskFormValues;
   busy: boolean;
   errors: TaskFormErrors;
+  sprints: TaskSprint[];
   message: string | undefined;
   onSubmit: (values: TaskFormValues) => void;
   onCancel: () => void;
@@ -37,6 +39,7 @@ export default function TaskForm(props: {
   const dateId = useId();
   const dateErrorId = useId();
   const repeatsId = useId();
+  const sprintId = useId();
   const titleRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -148,6 +151,23 @@ export default function TaskForm(props: {
         {TASK_REPEATS.map((period) => (
           <option key={period} value={period}>
             {REPEAT_LABELS[period]}
+          </option>
+        ))}
+      </select>
+      <label htmlFor={sprintId} className={styles.label} style={labelStyle}>
+        {SPRINT_FIELD_LABEL}
+      </label>
+      <select
+        id={sprintId}
+        className={styles.select}
+        style={inputStyle}
+        value={props.sprints.some((sprint) => sprint.id === values.sprintId) ? values.sprintId : ""}
+        onChange={(event) => setValues({ ...values, sprintId: event.target.value })}
+      >
+        <option value="">{NO_SPRINT_LABEL}</option>
+        {props.sprints.map((sprint) => (
+          <option key={sprint.id} value={sprint.id}>
+            {sprint.name}
           </option>
         ))}
       </select>

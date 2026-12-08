@@ -1078,3 +1078,276 @@ test("E2E-16: a recurring copy is in no sprint while the finished original keeps
     await context.close();
   }
 });
+
+const formOf = (page: Page, label: "New task" | "Change task"): Locator => screenOf(page).getByRole("form", { name: label });
+const taskSprintSelect = (form: Locator): Locator => form.getByLabel("Sprint", { exact: true });
+async function toTheme(page: Page, theme: "light" | "dark"): Promise<void> {
+  const html = page.locator("html");
+  if ((await html.getAttribute("data-theme")) !== theme) {
+    await btn(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
+  }
+  await expect(html).toHaveAttribute("data-theme", theme);
+}
+const pageWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
+const rightEdge = (locator: Locator): Promise<number> => locator.first().evaluate((el) => el.getBoundingClientRect().right);
+
+async function contrastOf(locator: Locator): Promise<number> {
+  return await locator.first().evaluate((el): number => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+    const rgba = (c: string): [number, number, number, number] => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = "#000";
+      ctx.fillStyle = c;
+      ctx.fillRect(0, 0, 1, 1);
+      const d = ctx.getImageData(0, 0, 1, 1).data;
+      return [d[0], d[1], d[2], d[3] / 255];
+    };
+    const over = (top: number[], bottom: number[]): [number, number, number, number] => {
+      const a = top[3] + bottom[3] * (1 - top[3]);
+      if (a === 0) return [0, 0, 0, 0];
+      return [0, 1, 2].map((i) => (top[i] * top[3] + bottom[i] * bottom[3] * (1 - top[3])) / a).concat([a]) as [
+        number,
+        number,
+        number,
+        number,
+      ];
+    };
+    const chain: Element[] = [];
+    for (let n: Element | null = el; n; n = n.parentElement) chain.push(n);
+    let bg: [number, number, number, number] = [255, 255, 255, 1];
+    for (const node of chain.reverse()) bg = over(rgba(getComputedStyle(node).backgroundColor), bg);
+    const fg = over(rgba(getComputedStyle(el).color), bg);
+    const lum = (c: number[]): number => {
+      const [r, g, b] = c.slice(0, 3).map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const l1 = lum(fg);
+    const l2 = lum(bg);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  });
+}
+
+test("E2E-11: the task form has a Sprint field and saving it puts the sprint on the card and in the store", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const renew = await postTaskIn(request, owner, ids.TODO, "Renew passport");
+  await postTaskIn(request, owner, ids.TODO, "Water the pothos");
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+
+    // (1)
+    await expect(viewSelect(page).locator("option")).toHaveText(["All tasks"]);
+    await expect(sprintGroup(page).getByText("No sprints yet.", { exact: true })).toBeVisible();
+
+    // (2)
+    await btn(sprintGroup(page), "Add sprint").click();
+    await expect(sprintForm(page)).toBeVisible();
+    await sprintForm(page).getByLabel("Sprint name", { exact: true }).fill("Sprint 1");
+    await chooseDate(page, sprintForm(page), "Start date", "2026-12-14");
+    await chooseDate(page, sprintForm(page), "End date", "2026-12-27");
+    await btn(sprintForm(page), "Save").click();
+    await expect(statusOf(page, "Sprint added")).toBeVisible();
+
+    // (3)
+    await openCard(page, "Renew passport");
+    await btn(detailsOf(page, "To do"), "Edit task").click();
+    const field = taskSprintSelect(formOf(page, "Change task"));
+    await expect(field).toBeVisible();
+    await expect(field).toHaveValue("");
+    await expect(field.locator("option")).toHaveText(["No sprint", "Sprint 1"]);
+    await field.selectOption({ label: "Sprint 1" });
+    await btn(formOf(page, "Change task"), "Save").click();
+    await expect(statusOf(page, "Task saved")).toBeVisible();
+
+    // (4)
+    await expect(cardOf(page, "To do", "Renew passport").getByText("Sprint: Sprint 1", { exact: true })).toHaveCount(1);
+    await expect(cardOf(page, "To do", "Water the pothos").getByText(/^Sprint: /)).toHaveCount(0);
+
+    // (5)
+    await reopen(page);
+    await expect(cardOf(page, "To do", "Renew passport").getByText("Sprint: Sprint 1", { exact: true })).toHaveCount(1);
+    await expect(cardOf(page, "To do", "Water the pothos").getByText(/^Sprint: /)).toHaveCount(0);
+    const { sprints, links } = await getSprints(request, owner);
+    expect(links).toEqual([{ taskId: renew.id, sprintId: sprints[0].id }]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-13: a new task starts in the shown sprint and a save sends the sprint only when it changed", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const s1 = sprintOf(await postSprint(request, owner, "Sprint 1", "2026-12-14", "2026-12-27"));
+  const s2 = sprintOf(await postSprint(request, owner, "Sprint 2", "2026-12-28", "2027-01-10"));
+  const renew = await postTaskIn(request, owner, ids.TODO, "Renew passport", { sprintId: s1.id });
+  const water = await postTaskIn(request, owner, ids.TODO, "Water the pothos");
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+    const bodies: Array<{ method: string; body: Record<string, unknown> }> = [];
+    await page.route(/\/api\/admin\/tasks\/(\?id=.*)?$/, async (route) => {
+      const r = route.request();
+      if (r.method() === "POST" || r.method() === "PUT") bodies.push({ method: r.method(), body: r.postDataJSON() as Record<string, unknown> });
+      await route.continue();
+    });
+
+    // (1)
+    await viewSelect(page).selectOption({ label: "Sprint 1" });
+    await btn(itemOf(page, "To do"), "Add task").click();
+    await expect(taskSprintSelect(formOf(page, "New task"))).toHaveValue(s1.id);
+    await formOf(page, "New task").getByLabel("Title", { exact: true }).fill("Pack suitcase");
+    await btn(formOf(page, "New task"), "Save").click();
+    await expect(statusOf(page, "Task added")).toBeVisible();
+    await expect(cardOf(page, "To do", "Pack suitcase").getByText("Sprint: Sprint 1", { exact: true })).toHaveCount(1);
+    expect(bodies[0].method).toBe("POST");
+    expect(bodies[0].body.sprintId).toBe(s1.id);
+
+    // (2)
+    await viewSelect(page).selectOption({ label: "All tasks" });
+    await btn(itemOf(page, "To do"), "Add task").click();
+    await expect(taskSprintSelect(formOf(page, "New task"))).toHaveValue("");
+    await formOf(page, "New task").getByLabel("Title", { exact: true }).fill("Mow lawn");
+    await btn(formOf(page, "New task"), "Save").click();
+    await expect(statusOf(page, "Task added")).toBeVisible();
+    expect(bodies[1].method).toBe("POST");
+    expect(Object.keys(bodies[1].body).sort()).toEqual(["columnId", "description", "dueDate", "points", "priority", "title"]);
+    await expect(cardOf(page, "To do", "Mow lawn")).toHaveCount(1);
+    await expect(cardOf(page, "To do", "Mow lawn").getByText(/^Sprint: /)).toHaveCount(0);
+
+    // (3)
+    await openCard(page, "Renew passport");
+    await btn(detailsOf(page, "To do"), "Edit task").click();
+    await btn(formOf(page, "Change task"), "Save").click();
+    await expect(statusOf(page, "Task saved")).toBeVisible();
+    expect(bodies[2].method).toBe("PUT");
+    expect(Object.keys(bodies[2].body).sort()).toEqual(["description", "dueDate", "points", "priority", "title"]);
+
+    // (4)
+    await openCard(page, "Renew passport");
+    await expect(detailsOf(page, "To do")).toHaveCount(0);
+    await openCard(page, "Renew passport");
+    await btn(detailsOf(page, "To do"), "Edit task").click();
+    await taskSprintSelect(formOf(page, "Change task")).selectOption({ label: "Sprint 2" });
+    await btn(formOf(page, "Change task"), "Save").click();
+    await expect(statusOf(page, "Task saved")).toBeVisible();
+    expect(bodies[3].method).toBe("PUT");
+    expect(bodies[3].body.sprintId).toBe(s2.id);
+    await expect(cardOf(page, "To do", "Renew passport").getByText("Sprint: Sprint 2", { exact: true })).toHaveCount(1);
+
+    // (5)
+    await viewSelect(page).selectOption({ label: "Sprint 2" });
+    await openCard(page, "Renew passport");
+    await btn(detailsOf(page, "To do"), "Edit task").click();
+    await taskSprintSelect(formOf(page, "Change task")).selectOption({ label: "No sprint" });
+    await btn(formOf(page, "Change task"), "Save").click();
+    await expect(detailsOf(page, "To do")).toHaveCount(0);
+    await expect(cardOf(page, "To do", "Renew passport")).toHaveCount(0);
+    await expect(viewNote(page, "No tasks in this sprint.")).toBeVisible();
+    expect(bodies[4].method).toBe("PUT");
+    expect(bodies[4].body.sprintId).toBeNull();
+    const { links } = await getSprints(request, owner);
+    const pack = tasksOf(await send(request, owner, "GET", API)).find((t) => t.title === "Pack suitcase");
+    expect(pack).toBeDefined();
+    expect(links).toEqual([{ taskId: pack!.id, sprintId: s1.id }]);
+    expect(links.some((l) => l.taskId === renew.id || l.taskId === water.id)).toBe(false);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-17: the sprint screens fit 375 px and read at contrast 4.5 in both themes", async ({ browser, request }) => {
+  const long = "W".repeat(100);
+  for (const theme of ["light", "dark"] as const) {
+    dbReset();
+    const owner = await ownerCookie();
+    const ids = await columnIds(request, owner);
+    await postTaskIn(request, owner, ids.TODO, "Renew passport");
+    await postSprint(request, owner, long, "2026-11-01", "2026-11-30");
+    const { context, page } = await newOwnerContext(browser, 375, { light: true });
+    try {
+      await openTasks(page, 375);
+      await toTheme(page, theme);
+
+      // (0)
+      const longItem = sprintItems(page).filter({ hasText: long });
+      await expect(longItem).toHaveCount(1);
+      expect(await pageWidth(page), theme).toBeLessThanOrEqual(375);
+      expect(await rightEdge(longItem), theme).toBeLessThanOrEqual(375);
+
+      // (1)
+      await btn(sprintGroup(page), "Add sprint").click();
+      await expect(sprintForm(page)).toBeVisible();
+      expect(await pageWidth(page), theme).toBeLessThanOrEqual(375);
+      expect(await rightEdge(sprintForm(page)), theme).toBeLessThanOrEqual(375);
+      await sprintForm(page).getByLabel("Sprint name", { exact: true }).fill("Sprint 1");
+      await chooseDate(page, sprintForm(page), "Start date", "2026-12-14");
+      await chooseDate(page, sprintForm(page), "End date", "2026-12-27");
+      await btn(sprintForm(page), "Save").click();
+      await expect(statusOf(page, "Sprint added")).toBeVisible();
+      const first = sprintItems(page).first();
+      await expect(first.getByText("Sprint 1", { exact: true })).toBeVisible();
+      expect(await contrastOf(first.getByText("Sprint 1", { exact: true })), theme).toBeGreaterThanOrEqual(4.5);
+      expect(await contrastOf(first.getByText("14 Dec 2026 to 27 Dec 2026", { exact: true })), theme).toBeGreaterThanOrEqual(4.5);
+      expect(await pageWidth(page), theme).toBeLessThanOrEqual(375);
+      expect(await rightEdge(first), theme).toBeLessThanOrEqual(375);
+
+      // (2)
+      await openCard(page, "Renew passport");
+      await btn(detailsOf(page, "To do"), "Edit task").click();
+      const field = taskSprintSelect(formOf(page, "Change task"));
+      await expect(field).toBeVisible();
+      await field.selectOption({ label: "Sprint 1" });
+      await btn(formOf(page, "Change task"), "Save").click();
+      await expect(statusOf(page, "Task saved")).toBeVisible();
+      const line = cardOf(page, "To do", "Renew passport").getByText("Sprint: Sprint 1", { exact: true });
+      await expect(line).toBeVisible();
+      expect(await contrastOf(line), theme).toBeGreaterThanOrEqual(4.5);
+
+      // (3)
+      await viewSelect(page).selectOption({ label: "Sprint 1" });
+      const note = viewNote(page, "Showing Sprint 1");
+      await expect(note).toBeVisible();
+      expect(await contrastOf(note), theme).toBeGreaterThanOrEqual(4.5);
+      expect(await contrastOf(viewSelect(page)), theme).toBeGreaterThanOrEqual(4.5);
+      expect(await rightEdge(viewSelect(page)), theme).toBeLessThanOrEqual(375);
+      expect(await rightEdge(note), theme).toBeLessThanOrEqual(375);
+      expect(await pageWidth(page), theme).toBeLessThanOrEqual(375);
+      await expect(cardButtons(page, "To do")).toHaveText(["Renew passport"]);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
+test("E2E-18: a save naming a sprint deleted in another tab fails safely and keeps the form", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const s1 = sprintOf(await postSprint(request, owner, "Sprint 1", "2026-12-14", "2026-12-27"));
+  const r = await postTaskIn(request, owner, ids.TODO, "Renew passport");
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    await btn(detailsOf(page, "To do"), "Edit task").click();
+    await taskSprintSelect(formOf(page, "Change task")).selectOption({ label: "Sprint 1" });
+    expect((await send(request, owner, "DELETE", SPRINTS + "?id=" + s1.id)).status).toBe(200);
+    await btn(formOf(page, "Change task"), "Save").click();
+    await expect(formOf(page, "Change task").getByText("The task could not be saved. Try again.", { exact: true })).toBeVisible();
+    await expect(formOf(page, "Change task")).toBeVisible();
+    const after = tasksOf(await send(request, owner, "GET", API)).find((t) => t.id === r.id);
+    expect(after).toEqual(r);
+    expect((await getSprints(request, owner)).links).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});

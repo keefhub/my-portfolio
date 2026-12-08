@@ -1045,7 +1045,19 @@ test("E2E-ACC-21: quiz, flashcard and summary results are never stored, and the 
 
 test("E2E-ACC-22: no package is added, no other outside service is called, and no key or secret is in the repo, the browser or a page (§5.10)", async ({ request }) => {
   const base = goalBase();
-  expect(git("diff", base, "HEAD", "--name-only", "--", "package.json", "package-lock.json").trim(), "package files unchanged by the goal").toBe("");
+  // Only the three @dnd-kit packages and the lockfile keys under node_modules/@dnd-kit/ may differ from the base.
+  const stripDnd = (pkgText: string, lockText: string): { pkg: unknown; lock: unknown } => {
+    const pkg = JSON.parse(pkgText) as { dependencies?: Record<string, string> };
+    for (const name of ["@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities"]) delete pkg.dependencies?.[name];
+    const lock = JSON.parse(lockText) as { packages: Record<string, { dependencies?: Record<string, string> }> };
+    for (const key of Object.keys(lock.packages)) if (key.startsWith("node_modules/@dnd-kit/")) delete lock.packages[key];
+    for (const name of ["@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities"]) delete lock.packages[""]?.dependencies?.[name];
+    return { pkg, lock };
+  };
+  const nowFiles = stripDnd(git("show", "HEAD:package.json"), git("show", "HEAD:package-lock.json"));
+  const baseFiles = stripDnd(git("show", base + ":package.json"), git("show", base + ":package-lock.json"));
+  expect(nowFiles.pkg, "package.json unchanged by the goal").toEqual(baseFiles.pkg);
+  expect(nowFiles.lock, "package-lock.json unchanged by the goal").toEqual(baseFiles.lock);
   const added = git("diff", base, "HEAD", "-U0", "--", "src", "supabase")
     .split("\n")
     .filter((line) => line.startsWith("+") && !line.startsWith("+++"))
@@ -1055,7 +1067,7 @@ test("E2E-ACC-22: no package is added, no other outside service is called, and n
     .split(/^diff --git /m)
     .filter((part) => /^\+.*\bfetch\(/m.test(part))
     .map((part) => part.split("\n")[0].split(" b/")[1]);
-  expect(withFetch.sort(), "new fetch calls only where the service calls live").toEqual(["src/lib/admin/chatsClient.ts", "src/lib/server/answer.ts"]);
+  expect(withFetch.sort(), "new fetch calls only where the service calls live").toEqual(["src/lib/admin/chatsClient.ts", "src/lib/admin/taskColumnsClient.ts", "src/lib/admin/taskMoveClient.ts", "src/lib/admin/taskTagsClient.ts", "src/lib/admin/tasksClient.ts", "src/lib/server/answer.ts"]);
   expect(added, "no new setting is read").not.toMatch(/process\.env\.(?!ANTHROPIC_API_KEY\b)[A-Z_]+/);
   for (const pattern of [/sk-ant-[A-Za-z0-9_-]{8,}/, /AKIA[0-9A-Z]{12,}/, /eyJ[A-Za-z0-9_-]{30,}\.[A-Za-z0-9_-]{10,}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/]) {
     expect(added, String(pattern)).not.toMatch(pattern);

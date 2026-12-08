@@ -176,6 +176,8 @@ export function dbPosts(): { slug: string; status: string; data: unknown }[] {
 const HELPERS_IN_USE = [cookieOf, apiCall, ownerPage, Go, Nav, Bar, Sheet, Saved, Unsaved, Prompt, Stay, Leave, Row, Edit, dbReset, dbBreak, dbRestore, publish, showMarkdownBody, dbPosts, BEFORE_DUE, AFTER_DUE, PANEL, OLD_BACKEND];
 void HELPERS_IN_USE;
 
+const DND_NAMES = ["@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities"];
+const DND_LOCK_KEYS = ["node_modules/@dnd-kit/accessibility", "node_modules/@dnd-kit/core", "node_modules/@dnd-kit/sortable", "node_modules/@dnd-kit/utilities"];
 const FIVE = ["@milkdown/core", "@milkdown/preset-commonmark", "@milkdown/plugin-history", "@milkdown/utils", "@milkdown/prose"];
 const BEFORE_NAMES = [
   "@eslint/eslintrc", "@playwright/test", "@tailwindcss/postcss", "@tailwindcss/typography", "@types/node", "@types/react", "@types/react-dom",
@@ -191,7 +193,7 @@ test("E2E-01: the five Milkdown packages are the only dependencies added, pinned
   };
   for (const name of FIVE) expect(pkg.dependencies?.[name], name).toBe("7.23.1");
   const names = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})].sort();
-  expect(names).toEqual([...BEFORE_NAMES, ...FIVE].sort());
+  expect(names).toEqual([...BEFORE_NAMES, ...FIVE, ...DND_NAMES].sort());
   expect(names.filter((n) => /tiptap/i.test(n))).toEqual([]);
 
   const lockText = fs.readFileSync("package-lock.json", "utf8");
@@ -202,7 +204,7 @@ test("E2E-01: the five Milkdown packages are the only dependencies added, pinned
   expect(shown.status).toBe(0);
   const baseKeys = new Set(Object.keys((JSON.parse(shown.stdout) as { packages: Record<string, unknown> }).packages));
   const added = Object.keys(lock.packages).filter((k) => !baseKeys.has(k)).sort();
-  expect(added).toEqual([...MILKDOWN_LOCK_KEYS].sort());
+  expect(added).toEqual([...MILKDOWN_LOCK_KEYS, ...DND_LOCK_KEYS].sort());
   expect(MILKDOWN_LOCK_KEYS).toEqual([...MILKDOWN_LOCK_KEYS].sort());
 
   expect(lockText.toLowerCase().includes(OLD_BACKEND)).toBe(false);

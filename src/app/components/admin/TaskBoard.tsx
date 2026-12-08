@@ -38,7 +38,7 @@ import { applyMove, columnTasks, placeOf, TASK_MOVE_MESSAGES, type TaskMove } fr
 import { createHttpTaskMoveStore } from "@/lib/admin/taskMoveClient";
 import { buttonStyle, errorStyle, fieldProps, FieldError, inputStyle, labelStyle, Notice } from "./formParts";
 import TagManager from "./TagManager";
-import { TagChips } from "./TagParts";
+import BoardDnd, { ColumnItem, SortableCard } from "./BoardDnd";
 import TaskDetails from "./TaskDetails";
 import TaskTagsEditor from "./TaskTagsEditor";
 import TaskForm, { type TaskFormErrors } from "./TaskForm";
@@ -548,9 +548,15 @@ export default function TaskBoard(): React.JSX.Element {
               {TASK_COLUMN_MESSAGES.empty}
             </p>
           ) : (
+            <BoardDnd columns={columns} tasks={tasks} disabled={busy} onMove={(move) => void moveTask(move, "drag")}>
             <ol aria-label="Columns" className={styles.columns}>
               {columns.map((column) => (
-                <li key={column.id} className={styles.column}>
+                <ColumnItem
+                  key={column.id}
+                  columnId={column.id}
+                  className={styles.column}
+                  taskIds={columnTasks(tasks, column.id).map((task) => task.id)}
+                >
                   <h3 className={styles.columnName}>{column.name}</h3>
                   <div className={styles.actions}>
                     <button
@@ -629,21 +635,14 @@ export default function TaskBoard(): React.JSX.Element {
                         .map((task) => {
                           const isOpen = (open?.kind === "task" || open?.kind === "delete" || open?.kind === "task-tags") && open.id === task.id;
                           return (
-                            <li key={task.id} className={styles.card}>
-                              <button
-                                type="button"
-                                className={styles.cardButton}
-                                aria-expanded={isOpen}
-                                onClick={() => start(isOpen ? null : { kind: "task", id: task.id, editing: false })}
-                              >
-                                {task.title}
-                              </button>
-                              <p className={styles.cardMeta}>{PRIORITY_LABELS[task.priority]}</p>
-                              {task.dueDate !== null ? (
-                                <p className={styles.cardMeta}>Due {formatDay(task.dueDate)}</p>
-                              ) : null}
-                              <TagChips tags={tagsOfTask(tags, links, task.id)} />
-                            </li>
+                            <SortableCard
+                              key={task.id}
+                              task={task}
+                              tags={tagsOfTask(tags, links, task.id)}
+                              isOpen={isOpen}
+                              disabled={busy}
+                              onToggle={() => start(isOpen ? null : { kind: "task", id: task.id, editing: false })}
+                            />
                           );
                         })}
                     </ul>
@@ -755,9 +754,10 @@ export default function TaskBoard(): React.JSX.Element {
                           </div>
                         ))
                     : null}
-                </li>
+                </ColumnItem>
               ))}
             </ol>
+            </BoardDnd>
           )}
         </>
       ) : null}

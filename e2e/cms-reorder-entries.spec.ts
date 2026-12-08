@@ -703,7 +703,7 @@ test("E2E-23: public pages carry no drag code and no drag library is installed",
     devDependencies?: Record<string, string>;
   };
   const names = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
-  expect(names.filter((n) => /dnd|drag|sortable|reorder/i.test(n))).toEqual([]);
+  expect(names.filter((n) => /dnd|drag|sortable|reorder/i.test(n)).sort()).toEqual(["@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities"]);
 });
 
 // ---- Step 4: touch and phone rules for the handle ----

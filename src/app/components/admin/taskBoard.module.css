@@ -71,6 +71,36 @@
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
+  min-height: 8rem;
+}
+
+.columnAimed {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.cardDragging {
+  opacity: 0.4;
+}
+
+.dragCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px;
+  color: var(--foreground);
+  background: var(--surface-alt);
+  border: 1px solid var(--accent-primary);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  cursor: grabbing;
+}
+
+.dragCopyTitle {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .columnName {
@@ -137,6 +167,9 @@
   border-radius: var(--radius-md);
   cursor: pointer;
   font: inherit;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  user-select: none;
 }
 
 .cardMeta {

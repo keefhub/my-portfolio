@@ -658,3 +658,164 @@ for (const theme of ["light", "dark"] as const) {
     }
   });
 }
+
+// ---- Step 3: dragging with the mouse ----
+
+const DRAG_FAILED = FAILED;
+
+test("E2E-01: dragging a card into another column moves it, saves once and shows Task moved", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO, PROG } = await columnIds(request, owner);
+  await postTask(request, owner, TODO, "Write the CV page", "", "medium", null);
+  await postTask(request, owner, PROG, "Reply to Sam", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    const moves = countMoves(page);
+    await dragCard(
+      page,
+      cardButtons(page, "To do").filter({ hasText: "Write the CV page" }),
+      cardsIn(page, "In progress").filter({ hasText: "Reply to Sam" }),
+      "below",
+    );
+    await expect(cardButtons(page, "In progress")).toHaveText(["Reply to Sam", "Write the CV page"]);
+    await expect(tasksIn(page, "To do")).toHaveCount(0);
+    await expect(emptyOf(page, "To do")).toBeVisible();
+    await expect(statusOf(page, "Task moved")).toBeVisible();
+    await expect(btn(screenOf(page), "Save")).toHaveCount(0);
+    await expect(screenOf(page).getByRole("alert")).toHaveCount(0);
+    expect(moves.count()).toBe(1);
+
+    await reopen(page);
+    await expect(cardButtons(page, "In progress")).toHaveText(["Reply to Sam", "Write the CV page"]);
+    await expect(tasksIn(page, "To do")).toHaveCount(0);
+    await expect(emptyOf(page, "To do")).toBeVisible();
+    expect(await orderOf(request, owner)).toEqual(["Reply to Sam", "Write the CV page"]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-02: dragging a card above another in the same column reorders it and keeps the order after a reload", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO } = await columnIds(request, owner);
+  await postTask(request, owner, TODO, "Pay rent", "", "medium", null);
+  await postTask(request, owner, TODO, "Book flights", "", "medium", null);
+  await postTask(request, owner, TODO, "Renew passport", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await dragCard(
+      page,
+      cardButtons(page, "To do").filter({ hasText: "Renew passport" }),
+      cardsIn(page, "To do").filter({ hasText: "Pay rent" }),
+      "above",
+    );
+    await expect(cardButtons(page, "To do")).toHaveText(["Renew passport", "Pay rent", "Book flights"]);
+    await reopen(page);
+    await expect(cardButtons(page, "To do")).toHaveText(["Renew passport", "Pay rent", "Book flights"]);
+    expect(await orderOf(request, owner)).toEqual(["Renew passport", "Pay rent", "Book flights"]);
+    await expect(screenOf(page).getByRole("alert")).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-05: dragging a card onto an empty column puts it there", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO } = await columnIds(request, owner);
+  await postTask(request, owner, TODO, "Pay rent", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await expect(emptyOf(page, "Done")).toBeVisible();
+    await dragCard(page, cardButtons(page, "To do").filter({ hasText: "Pay rent" }), emptyOf(page, "Done"), "middle");
+    await expect(cardButtons(page, "Done")).toHaveText(["Pay rent"]);
+    await expect(emptyOf(page, "Done")).toHaveCount(0);
+    await expect(emptyOf(page, "To do")).toBeVisible();
+    await reopen(page);
+    await expect(cardButtons(page, "Done")).toHaveText(["Pay rent"]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-06: a failed drag save puts the card back, says so once and the next drag works", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO, PROG } = await columnIds(request, owner);
+  await postTask(request, owner, TODO, "Pay rent", "", "medium", null);
+  await postTask(request, owner, PROG, "Reply to Sam", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await failMoves(page, 503);
+    countMoves(page);
+    const drag = (): Promise<void> =>
+      dragCard(
+        page,
+        cardButtons(page, "To do").filter({ hasText: "Pay rent" }),
+        cardsIn(page, "In progress").filter({ hasText: "Reply to Sam" }),
+        "below",
+      );
+    await drag();
+    await expect(screenOf(page).getByRole("alert")).toHaveCount(1);
+    await expect(screenOf(page).getByRole("alert")).toHaveText(DRAG_FAILED);
+    await expect(cardButtons(page, "To do")).toHaveText(["Pay rent"]);
+    await expect(cardButtons(page, "In progress")).toHaveText(["Reply to Sam"]);
+    await expect(btn(screenOf(page), "Add column")).toBeEnabled();
+    expect(await orderOf(request, owner)).toEqual(["Pay rent", "Reply to Sam"]);
+
+    await page.unroute(/\/api\/admin\/tasks\/move\/$/);
+    await drag();
+    await expect(screenOf(page).getByRole("alert")).toHaveCount(0);
+    await expect(cardButtons(page, "In progress")).toHaveText(["Reply to Sam", "Pay rent"]);
+    await expect(tasksIn(page, "To do")).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-19: a drag released outside every column, or on its own place, changes nothing and sends nothing", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO } = await columnIds(request, owner);
+  await postTask(request, owner, TODO, "Pay rent", "", "medium", null);
+  await postTask(request, owner, TODO, "Book flights", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    const moves = countMoves(page);
+    const source = cardButtons(page, "To do").filter({ hasText: "Pay rent" });
+    const box = await source.boundingBox();
+    expect(box, "card box").not.toBeNull();
+    const sx = box!.x + box!.width / 2;
+    const sy = box!.y + box!.height / 2;
+    const heading = await screenOf(page).getByRole("heading", { level: 2, name: "Tasks" }).boundingBox();
+    expect(heading, "heading box").not.toBeNull();
+
+    await page.mouse.move(sx, sy);
+    await page.mouse.down();
+    await page.mouse.move(sx + 12, sy + 12, { steps: 4 });
+    await page.mouse.move(heading!.x + heading!.width / 2, heading!.y + heading!.height / 2, { steps: 25 });
+    await page.mouse.up();
+    await expect(cardButtons(page, "To do")).toHaveText(["Pay rent", "Book flights"]);
+    await expect(screenOf(page).getByRole("alert")).toHaveCount(0);
+    for (const column of ["To do", "In progress", "Done"]) await expect(detailsOf(page, column)).toHaveCount(0);
+
+    await page.mouse.move(sx, sy);
+    await page.mouse.down();
+    await page.mouse.move(sx, sy + 12, { steps: 4 });
+    await page.mouse.move(sx, sy, { steps: 4 });
+    await page.mouse.up();
+    await expect(cardButtons(page, "To do")).toHaveText(["Pay rent", "Book flights"]);
+    await expect(screenOf(page).getByRole("alert")).toHaveCount(0);
+    for (const column of ["To do", "In progress", "Done"]) await expect(detailsOf(page, column)).toHaveCount(0);
+    expect(moves.count()).toBe(0);
+  } finally {
+    await context.close();
+  }
+});

@@ -769,9 +769,24 @@ function walkFiles(dir: string): string[] {
 }
 
 test("E2E-15: no dependency, route or public file changes and the new files hold the boundaries", async () => {
-  const diff = spawnSync("git", ["diff", "0f6cfb9", "--", "package.json", "package-lock.json"], { encoding: "utf8", cwd: ROOT });
-  expect(diff.status, diff.stderr).toBe(0);
-  expect(diff.stdout).toBe("");
+  // Only the three @dnd-kit packages and the lockfile keys under node_modules/@dnd-kit/ may differ from the base commit.
+  const stripDnd = (pkgText: string, lockText: string): { pkg: unknown; lock: unknown } => {
+    const pkg = JSON.parse(pkgText) as { dependencies?: Record<string, string> };
+    for (const name of ["@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities"]) delete pkg.dependencies?.[name];
+    const lock = JSON.parse(lockText) as { packages: Record<string, { dependencies?: Record<string, string> }> };
+    for (const key of Object.keys(lock.packages)) if (key.startsWith("node_modules/@dnd-kit/")) delete lock.packages[key];
+    for (const name of ["@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities"]) delete lock.packages[""]?.dependencies?.[name];
+    return { pkg, lock };
+  };
+  const showBase = (file: string): string => {
+    const shown = spawnSync("git", ["show", "0f6cfb9:" + file], { encoding: "utf8", cwd: ROOT, maxBuffer: 64 * 1024 * 1024 });
+    expect(shown.status, shown.stderr).toBe(0);
+    return shown.stdout;
+  };
+  const nowDeps = stripDnd(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"), fs.readFileSync(path.join(ROOT, "package-lock.json"), "utf8"));
+  const baseDeps = stripDnd(showBase("package.json"), showBase("package-lock.json"));
+  expect(nowDeps.pkg).toEqual(baseDeps.pkg);
+  expect(nowDeps.lock).toEqual(baseDeps.lock);
 
   const grep = spawnSync("git", ["grep", "-l", "@milkdown", "--", "src"], { encoding: "utf8", cwd: ROOT });
   expect(grep.stdout.split("\n").filter((l) => l !== "")).toEqual(["src/app/components/admin/PostBodyVisual.tsx"]);

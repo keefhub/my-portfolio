@@ -492,7 +492,12 @@ test("E2E-08: the source keeps its boundaries (one usage count, no stray calls, 
 
   const before = JSON.parse(execFileSync("git", ["show", "3c8b8c7:package.json"], { cwd: process.cwd(), encoding: "utf8" })) as Record<string, unknown>;
   const now = JSON.parse(readSource("package.json")) as Record<string, unknown>;
-  expect(now.dependencies).toEqual(before.dependencies);
+  expect(now.dependencies).toEqual({
+    ...(before.dependencies as Record<string, string>),
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
+  });
   expect(now.devDependencies).toEqual(before.devDependencies);
 });
 

@@ -10,9 +10,11 @@ import PostBody from "@/app/components/blog/PostBody";
 import { buttonStyle } from "./formParts";
 import type { ChecklistItem } from "@/lib/admin/taskChecklist";
 import type { TaskNote } from "@/lib/admin/taskNotes";
+import type { LinkChoice, TaskLink } from "@/lib/admin/taskLinks";
 import { TagChips } from "./TagParts";
 import TaskChecklist from "./TaskChecklist";
 import type { TaskTimer, TimeClock, TimeEntry } from "@/lib/admin/taskTime";
+import TaskLinks from "./TaskLinks";
 import TaskNotes from "./TaskNotes";
 import TaskTime from "./TaskTime";
 import styles from "./taskBoard.module.css";
@@ -54,6 +56,13 @@ export default function TaskDetails(props: {
   onStopTimer: () => Promise<ItemOutcome>;
   onAddTime: (minutes: number, date: string) => Promise<ItemOutcome>;
   onRemoveTime: (id: string) => Promise<ItemOutcome>;
+  linkGroup?: {
+    links: TaskLink[] | null;
+    onLoadChoices: () => Promise<LinkChoice[]>;
+    onAdd: (choice: LinkChoice) => Promise<ItemOutcome>;
+    onRemove: (id: string) => Promise<ItemOutcome>;
+    onOpen: (link: TaskLink) => void;
+  };
 }): React.JSX.Element {
   const { task, busy, deleteRef, editTagsRef, moveToRef } = props;
   const description = task.description;
@@ -132,6 +141,17 @@ export default function TaskDetails(props: {
         onAdd={props.onAddTime}
         onRemove={props.onRemoveTime}
       />
+      {props.linkGroup ? (
+        <TaskLinks
+          key={`links-${task.id}`}
+          links={props.linkGroup.links}
+          busy={busy}
+          onLoadChoices={props.linkGroup.onLoadChoices}
+          onAdd={props.linkGroup.onAdd}
+          onRemove={props.linkGroup.onRemove}
+          onOpen={props.linkGroup.onOpen}
+        />
+      ) : null}
       <div role="group" aria-label="Move task" className={styles.moveGroup}>
         <button
           type="button"

@@ -56,3 +56,21 @@ Findings: edge-case | note | follow-up | the focus effect clears its target on t
 Findings: edge-case | note | logged | a failed tick while a remove confirmation is open shows its alert inside the confirmation (still one alert)
 Findings: nit | note | logged | a client-side refusal of an add or edit moves no focus (consistent with D-15)
 =====================================================================
+=====================================================================
+Task 4 — The board wiring: the opened task's checklist, the card line and the tests of the screens
+Completed: 2026-12-08      Commit: 7cb4f83
+
+Summary: TaskBoard.tsx loads the checklist items as a fourth read (a failure shows "The board could not be loaded."), adds four item handlers through one private runItem helper (the board lock, busy while the request runs, mountedRef-guarded finally; rejection messages mapped, else the save or remove failure text) and drops a deleted task's items in confirmDelete. TaskDetails.tsx renders TaskChecklist between the Description region and the Move task group. BoardDnd.tsx's SortableCard shows the "N of M done" line after the due date and before the tag chips, only when the task has items.
+Decisions: One runItem helper for the four handlers (it also clears the board notice and the move failure when a handler starts); ItemOutcome is a local type in both files.
+Deviations: None. TaskChecklist.tsx unchanged; E2E-17 passed without the focus-effect fix the Step 3 review suggested.
+Files changed: src/app/components/admin/TaskBoard.tsx (modified), src/app/components/admin/TaskDetails.tsx (modified), src/app/components/admin/BoardDnd.tsx (modified), e2e/task-checklists.spec.ts (modified)
+E2E tests written: E2E-07 to E2E-18      Passed before the change: None (the test author proved all 12 green with a temporary wiring and red without it)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None
+Mechanical gate: PASS (no warnings)
+Tier: low
+Review: none (low tier)
+Findings: None. Earlier task specs all green: task-board-columns 22, add-tasks-to-board 21, delete-a-task 15, tag-tasks 21, move-tasks-between-columns 20.
+=====================================================================

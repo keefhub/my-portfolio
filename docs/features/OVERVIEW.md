@@ -34,6 +34,12 @@ sweep confirms a decision that later features would otherwise reopen.
 15. Owner ruling (`docs/requirements/ask-chat-and-courses-intent.md` §2.4, §4): for a follow-up in the Ask area, the earlier questions and answers of the same conversation, the most recent turns only up to a fixed cap of about 10, are sent to Anthropic with the new question; nothing else new leaves the site, and Anthropic and DeepInfra stay the only outside services. [human: intent §2.4, §4]
 16. Owner ruling (`docs/requirements/ask-chat-and-courses-intent.md` §2.4, §4): Ask conversations (the questions, the answers, the sources they listed and the courses chosen) are stored in the owner's private database, visible only in the panel, never on a public page, and kept until the owner deletes them; a delete asks for confirmation and is permanent. Quiz, flashcard and summary results are still never stored, and the usage count still records no wording. This supersedes "questions and answers are never stored" in items 12 and 14 for Ask conversations only. [human: intent §2.4, §4]
 
+17. Owner ruling (`docs/requirements/task-board-intent.md` §2.4, §3, §5): the panel holds a private task board, the Tasks section, that only the owner's verified Google account can read or change, with no assignees, sharing, second account, import or email and text reminders, and with no task data on any public page, feed, sitemap or in Publish; every board screen works at 375 pixels wide in both themes; a task, checklist item, note, time entry or link is never lost without the owner's confirmed delete. [human: intent §2.4, §3, §5]
+
+18. Owner ruling (`docs/requirements/task-board-intent.md` §2.4, §5): "overdue", "due today" and the morning reminder count days in Singapore time; a task due yesterday in Singapore is overdue and one due today is not, and a finished task is never overdue. [human: intent §2.4, §5]
+
+19. Owner ruling (`docs/requirements/task-board-intent.md` §2.4, §5): task text (title, description, checklist items and notes on a task), and only that, may be sent to DeepInfra and Anthropic and to no other service, only for Ask, and only for a question that names no course; tags, priority, due date, column, time, estimate and sprint are never sent. This amends item 10 for task text only. [human: intent §2.4, §5]
+
 ## 3. Assumptions to Confirm
 
 Things the pipeline is treating as true but nobody has confirmed. Specs say which number they rely
@@ -108,3 +114,23 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Ask about several courses | [ask-several-courses](ask-several-courses/story.md) |
 | Ask follow-up questions in a chat | [ask-follow-ups-in-a-chat](ask-follow-ups-in-a-chat/story.md) |
 | Reopen past Ask conversations | [saved-ask-conversations](saved-ask-conversations/story.md) |
+| A Tasks section with columns | [task-board-columns](task-board-columns/story.md) |
+| Add a task with its main fields | [add-tasks-to-board](add-tasks-to-board/story.md) |
+| Delete a task after confirming | [delete-a-task](delete-a-task/story.md) |
+| Tag tasks | [tag-tasks](tag-tasks/story.md) |
+| Move and reorder tasks | [move-tasks-between-columns](move-tasks-between-columns/story.md) |
+| Checklists on a task | [task-checklists](task-checklists/story.md) |
+| Dated notes on a task | [task-dated-notes](task-dated-notes/story.md) |
+| Track time on a task | [task-time-tracking](task-time-tracking/story.md) |
+| Estimate a task in points | [task-estimates-and-points](task-estimates-and-points/story.md) |
+| Mark which column means finished | [mark-a-done-column](mark-a-done-column/story.md) |
+| Repeat a routine task | [recurring-tasks](recurring-tasks/story.md) |
+| Plan work in sprints | [task-sprints](task-sprints/story.md) |
+| See a sprint's burndown | [sprint-burndown](sprint-burndown/story.md) |
+| Link a task to notes and posts | [link-tasks-to-notes-and-posts](link-tasks-to-notes-and-posts/story.md) |
+| Show what is overdue and due today | [show-overdue-tasks](show-overdue-tasks/story.md) |
+| Filter the board | [filter-the-board](filter-the-board/story.md) |
+| My tasks on the Overview | [overview-my-tasks-card](overview-my-tasks-card/story.md) |
+| Turn reminders on or off in this browser | [turn-on-task-reminders](turn-on-task-reminders/story.md) |
+| Get one reminder at 08:00 | [send-the-daily-task-reminder](send-the-daily-task-reminder/story.md) |
+| Ask about my tasks | [ask-from-tasks](ask-from-tasks/story.md) |

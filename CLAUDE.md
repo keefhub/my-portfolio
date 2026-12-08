@@ -387,6 +387,26 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 59 | [ask-several-courses](docs/features/ask-several-courses/story.md) | Smallest, and it stands on its own; it settles the course shape (a set) before a conversation has to carry it |
 | 60 | [ask-follow-ups-in-a-chat](docs/features/ask-follow-ups-in-a-chat/story.md) | Turns the single answer into a thread; it settles what a turn is and what is sent for a follow-up before anything is stored |
 | 61 | [saved-ask-conversations](docs/features/saved-ask-conversations/story.md) | Stores the thread whose shape the two slices before it fixed; the only slice with a new table, and it amends the "never stored" rule |
+| 62 | [task-board-columns](docs/features/task-board-columns/story.md) | The section, its menu entry, the owner-only route pattern and the first tables; every other task-board slice sits inside it |
+| 63 | [add-tasks-to-board](docs/features/add-tasks-to-board/story.md) | Tasks must exist before anything attaches to them; also makes "a column holding tasks cannot be removed" testable |
+| 64 | [delete-a-task](docs/features/delete-a-task/story.md) | Early on purpose: every later child table must cascade on delete, so the delete exists to prove it |
+| 65 | [tag-tasks](docs/features/tag-tasks/story.md) | Needed by the filters and carried on a recurring copy |
+| 66 | [move-tasks-between-columns](docs/features/move-tasks-between-columns/story.md) | Brings the one drag-and-drop dependency; the done column and sprints build on moving |
+| 67 | [task-checklists](docs/features/task-checklists/story.md) | Needed by recurring copies (items unticked) and Ask |
+| 68 | [task-dated-notes](docs/features/task-dated-notes/story.md) | Needed by Ask; a recurring copy must not carry them |
+| 69 | [task-time-tracking](docs/features/task-time-tracking/story.md) | Independent of the rest; a recurring copy must not carry its time |
+| 70 | [task-estimates-and-points](docs/features/task-estimates-and-points/story.md) | The burndown counts points |
+| 71 | [mark-a-done-column](docs/features/mark-a-done-column/story.md) | Finished state is needed by recurring, overdue, burndown and the Overview |
+| 72 | [recurring-tasks](docs/features/recurring-tasks/story.md) | Needs finished state, checklist and tags to copy |
+| 73 | [task-sprints](docs/features/task-sprints/story.md) | Needs tasks and a board to filter |
+| 74 | [sprint-burndown](docs/features/sprint-burndown/story.md) | Needs sprints, points and finished state |
+| 75 | [link-tasks-to-notes-and-posts](docs/features/link-tasks-to-notes-and-posts/story.md) | Reads study notes and posts; independent of the other task slices |
+| 76 | [show-overdue-tasks](docs/features/show-overdue-tasks/story.md) | Introduces the Singapore day helper that the filter, card and reminder reuse; excludes finished tasks |
+| 77 | [filter-the-board](docs/features/filter-the-board/story.md) | Needs tags and overdue |
+| 78 | [overview-my-tasks-card](docs/features/overview-my-tasks-card/story.md) | Needs overdue, due this week and finished state |
+| 79 | [turn-on-task-reminders](docs/features/turn-on-task-reminders/story.md) | Carries the service worker, the push key and the subscriptions; the sender needs a subscription to send to |
+| 80 | [send-the-daily-task-reminder](docs/features/send-the-daily-task-reminder/story.md) | Needs subscriptions and the Singapore due-day rule; carries the cron and `web-push` |
+| 81 | [ask-from-tasks](docs/features/ask-from-tasks/story.md) | Last, because task text is only complete once checklists and notes exist, and it amends rule 10 |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

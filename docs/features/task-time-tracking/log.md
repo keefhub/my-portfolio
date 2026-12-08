@@ -74,3 +74,21 @@ Tier: low
 Review: none (low tier); the implementer also ran task-dated-notes (20 passed) and move-tasks-between-columns (20 passed)
 Findings: None.
 =====================================================================
+=====================================================================
+Task 5 — Docs and the private-data checks
+Completed: 2026-12-08      Commit: e84cfb6
+
+Summary: CLAUDE.md gains a Routes row for /api/admin/tasks/time/ after the notes row and one Content storage sentence for the task_time_entries and task_timers tables; Reference.md gains a Task time line after Task notes and TaskTime after TaskNotes in the tree. E2E-19 (no public page, feed or sitemap reads the time; runTaskTime's text alone is scanned) and E2E-20 (the docs name the route) added.
+Decisions: The storage sentence is appended at the end of the Content storage paragraph.
+Deviations: None.
+Files changed: CLAUDE.md, Reference.md, e2e/task-time-tracking.spec.ts (modified)
+E2E tests written: E2E-19, E2E-20      Passed before the change: E2E-19 (it checks code Steps 1-4 built; Step 5 changes only docs)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None
+Mechanical gate: PASS (warnings: none). The first gate run was cut off by the orchestrator's 2-minute limit and left a server on port 3100, so the second run failed with "port already used"; after stopping it the third run passed every listed spec (time 20, dated notes 20, checklists 20, tags 21, move 20, delete 15)
+Tier: low
+Review: none (low tier)
+Findings: None.
+=====================================================================

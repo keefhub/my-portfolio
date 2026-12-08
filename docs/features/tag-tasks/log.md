@@ -95,3 +95,21 @@ Findings: spec-defect | note | logged | the spec still says Open gains {kind:"ta
 Findings: nit | note | logged | the "edit-tags" focus branch keeps a pending value when open is not a task (same as the cancel/delete branches; no input found that triggers it)
 Verification beyond the gate: e2e/tag-tasks.spec.ts 19 passed and e2e/task-board-columns.spec.ts 22 passed, each run alone.
 =====================================================================
+=====================================================================
+Task 6 — Prove the public site is clean and name the tags in the docs
+Completed: 2026-12-08      Commit: b07f3d7
+
+Summary: CLAUDE.md gains the /api/admin/tasks/tags/ routes row (after the tasks row) and a Content storage sentence for task_tags and task_tag_links (links cascade with their task or tag, not published, no history); Reference.md gains a "Task tags:" line and TagParts, TagManager and TaskTagsEditor in the component tree. E2E-20 checks that tags reach no public page, script, feed or outside-service file and that importers stay exact; E2E-21 checks the docs.
+Decisions: The docs do not describe how Manage tags sits beside an opened task, because the Step's Change does not ask for it.
+Deviations: None.
+Files changed: CLAUDE.md (modified), Reference.md (modified), e2e/tag-tasks.spec.ts (modified)
+E2E tests written: E2E-20, E2E-21      Passed before the change: E2E-20 (a regression guard over Steps 1-5; the risk reviewer confirmed it is not vacuous).
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: high (test-passed-before-change)
+Review: risk reviewer PASS (review 1)
+Findings: nit | note | logged | E2E-20 does not exercise the owner check (E2E-04 does)
+=====================================================================

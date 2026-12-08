@@ -6,3 +6,7 @@
 - Gate: MECH PASS, tier high, no warnings.
 - Risk review: APPROVE, no findings. Notes: the PostgreSQL branches are reviewed, not run; an add whose column and sprint are both missing answers sprint-not-found on PostgreSQL and column-not-found on the stand-in (D-04, documented).
 - Earlier task specs all green (204) and cms-post-date-calendar 19; task-sprints 6/6.
+### Task 3 — The sprint panel: add a sprint, the list and the delete confirmation (942fd93)
+- Gate: MECH PASS, tier high (escalated from low by size, 393 lines, and a warning); warning DOC-DESIGN (SprintPanel not in Reference.md) is cleared by Step 6, which adds the component-tree line.
+- Risk review: APPROVE. Deviation, accepted: the panel sits in the existing toolbar row after "Manage tags", not after the add-column form; a row of its own pushed a card in move-tasks-between-columns E2E-02 out of the 800 px drag range. Nit: the SprintPanel JSX in TaskBoard.tsx is indented one level shallow.
+- Earlier task specs all green (204) and cms-post-date-calendar 19; task-sprints 10/10.

@@ -1,6 +1,7 @@
 // The task rules shared by the server and the browser: types, limits, messages and the checks of a task's values.
 
 import { formatDay, isDayText } from "@/lib/admin/calendar";
+import type { TaskRepeat } from "@/lib/admin/taskRepeat";
 
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
 
@@ -33,6 +34,7 @@ export type TaskValues = {
   priority: TaskPriority;
   dueDate: string | null;
   points?: number | null;
+  repeats?: TaskRepeat;
 };
 
 // The form's shape: the due date is text, "" for none.

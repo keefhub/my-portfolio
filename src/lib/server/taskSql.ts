@@ -17,6 +17,8 @@ export const TASK_SCHEMA_STATEMENTS: readonly string[] = [
   "alter table tasks add column if not exists finished_on date",
   "alter table task_board add column if not exists done_column_id text references task_columns (id) on delete set null",
   "alter table task_board add column if not exists done_decided boolean not null default false",
+  "create table if not exists task_repeats (task_id text primary key references tasks (id) on delete cascade, period text not null check (period in ('none','daily','weekly','monthly')), copied boolean not null default false)",
+  "alter table task_repeats enable row level security",
 ];
 
 export const TASK_LIST_SQL = "select id, name from task_columns order by seq";
@@ -84,3 +86,31 @@ export const TASKS_DONE_UNFINISH_SQL = "update tasks set finished_on = null wher
 
 // Parameters: $1 the new done column id, $2 today's Singapore day as text. Gives the day to the tasks in that column that have none.
 export const TASKS_DONE_FINISH_SQL = "update tasks set finished_on = $2::text::date where column_id = $1::text and finished_on is null";
+
+// No parameters. The tasks that repeat.
+export const TASKS_REPEAT_LIST_SQL = "select task_id as \"taskId\", period from task_repeats where period <> 'none' order by task_id";
+
+// Parameters: $1 task id, $2 period. Saves the choice and leaves the copied flag.
+export const TASKS_REPEAT_SET_SQL = "insert into task_repeats (task_id, period) values ($1, $2) on conflict (task_id) do update set period = excluded.period";
+
+// Parameter: $1 task id. Locks and reads the row.
+export const TASKS_REPEAT_READ_SQL = "select period, copied from task_repeats where task_id = $1 for update";
+
+// Parameter: $1 task id. Marks the original as copied.
+export const TASKS_REPEAT_DONE_SQL = "update task_repeats set period = 'none', copied = true where task_id = $1";
+
+// Parameter: $1 the done column id. The first column in column order other than the done column.
+export const TASKS_COPY_COLUMN_SQL = "select id from task_columns where id is distinct from $1::text order by seq limit 1";
+
+// Parameters: $1 source task id, $2 new id, $3 column id, $4 the due date as text.
+export const TASKS_COPY_INSERT_SQL =
+  "insert into tasks (id, column_id, title, description, priority, due_date, points) select $2::text, $3::text, title, description, priority, $4::text::date, points from tasks where id = $1 returning id, column_id as \"columnId\", title, description, priority, to_char(due_date, 'YYYY-MM-DD') as \"dueDate\", to_char(finished_on, 'YYYY-MM-DD') as \"finishedOn\", points";
+
+// Parameters: $1 source, $2 new id.
+export const TASKS_COPY_TAGS_SQL = "insert into task_tag_links (task_id, tag_id) select $2::text, tag_id from task_tag_links where task_id = $1";
+
+// Parameters: $1 source, $2 new id.
+export const TASKS_COPY_ITEMS_SQL = "insert into task_checklist_items (id, task_id, text) select gen_random_uuid()::text, $2::text, text from task_checklist_items where task_id = $1 order by seq";
+
+// Parameters: $1 new id, $2 period.
+export const TASKS_COPY_REPEAT_SQL = "insert into task_repeats (task_id, period) values ($1, $2)";

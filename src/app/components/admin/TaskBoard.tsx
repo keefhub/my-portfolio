@@ -38,6 +38,7 @@ import { buttonStyle, errorStyle, fieldProps, FieldError, inputStyle, labelStyle
 import TagManager from "./TagManager";
 import { TagChips } from "./TagParts";
 import TaskDetails from "./TaskDetails";
+import TaskTagsEditor from "./TaskTagsEditor";
 import TaskForm, { type TaskFormErrors } from "./TaskForm";
 import styles from "./taskBoard.module.css";
 
@@ -55,7 +56,7 @@ type Open =
   | { kind: "add-task"; columnId: string }
   | { kind: "task"; id: string; editing: boolean }
   | { kind: "delete"; id: string }
-  | { kind: "tags" }
+  | { kind: "task-tags"; id: string }
   | null;
 
 function NameForm(props: {
@@ -123,8 +124,10 @@ export default function TaskBoard(): React.JSX.Element {
   const lockRef = useRef(false);
   const mountedRef = useRef(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
+  const [manageOpen, setManageOpen] = useState(false);
   const deleteRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const editTagsRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
   const addTaskRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   // Where focus goes once the render that needs it has settled: "cancel", "delete" or a column id.
@@ -155,6 +158,9 @@ export default function TaskBoard(): React.JSX.Element {
     if (target === "cancel") {
       if (open?.kind !== "delete" || cancelRef.current === null) return;
       cancelRef.current.focus();
+    } else if (target === "edit-tags") {
+      if (open?.kind !== "task" || editTagsRef.current === null) return;
+      editTagsRef.current.focus();
     } else if (target === "delete") {
       if (open?.kind === "delete" || deleteRef.current === null) return;
       deleteRef.current.focus();
@@ -197,7 +203,22 @@ export default function TaskBoard(): React.JSX.Element {
     setNotice(null);
     setFormMessage(undefined);
     setTaskErrors({});
+    setManageOpen(false);
     setOpen(next);
+  };
+
+  // Manage tags sits beside an opened task's details: opening it keeps them, and closes any form.
+  const toggleManage = (): void => {
+    if (manageOpen) {
+      setManageOpen(false);
+      return;
+    }
+    setDeleteFailed(false);
+    setNotice(null);
+    setFormMessage(undefined);
+    setTaskErrors({});
+    setOpen((current) => (current?.kind === "task" && !current.editing ? current : null));
+    setManageOpen(true);
   };
 
   const saveTask = async (
@@ -373,6 +394,29 @@ export default function TaskBoard(): React.JSX.Element {
     }
   };
 
+  const saveTaskTags = async (taskId: string, tagIds: string[]): Promise<void> => {
+    if (lockRef.current) return;
+    lockRef.current = true;
+    setBusy(true);
+    setFormMessage(undefined);
+    try {
+      const saved = await tagsStore.setForTask(taskId, tagIds);
+      if (!mountedRef.current) return;
+      pendingFocusRef.current = "edit-tags";
+      setLinks((current) => [
+        ...current.filter((link) => link.taskId !== taskId),
+        ...saved.map((tagId) => ({ taskId, tagId })),
+      ]);
+      setOpen({ kind: "task", id: taskId, editing: false });
+      setNotice({ kind: "success", text: TAG_MESSAGES.tasksSaved });
+    } catch {
+      if (mountedRef.current) setFormMessage(TAG_MESSAGES.saveFailed);
+    } finally {
+      lockRef.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
   const confirmDelete = async (task: Task): Promise<void> => {
     if (lockRef.current) return;
     lockRef.current = true;
@@ -418,13 +462,13 @@ export default function TaskBoard(): React.JSX.Element {
               type="button"
               style={buttonStyle}
               disabled={busy}
-              aria-expanded={open?.kind === "tags"}
-              onClick={() => start(open?.kind === "tags" ? null : { kind: "tags" })}
+              aria-expanded={manageOpen}
+              onClick={toggleManage}
             >
               Manage tags
             </button>
           </div>
-          {open?.kind === "tags" ? (
+          {manageOpen ? (
             <TagManager
               tags={tags}
               links={links}
@@ -524,7 +568,7 @@ export default function TaskBoard(): React.JSX.Element {
                       {tasks
                         .filter((task) => task.columnId === column.id)
                         .map((task) => {
-                          const isOpen = (open?.kind === "task" || open?.kind === "delete") && open.id === task.id;
+                          const isOpen = (open?.kind === "task" || open?.kind === "delete" || open?.kind === "task-tags") && open.id === task.id;
                           return (
                             <li key={task.id} className={styles.card}>
                               <button
@@ -545,11 +589,25 @@ export default function TaskBoard(): React.JSX.Element {
                         })}
                     </ul>
                   ) : null}
-                  {open?.kind === "task" || open?.kind === "delete"
+                  {open?.kind === "task" || open?.kind === "delete" || open?.kind === "task-tags"
                     ? tasks
                         .filter((task) => task.id === open.id && task.columnId === column.id)
                         .map((task) =>
-                          open.kind === "task" && open.editing ? (
+                          open.kind === "task-tags" ? (
+                            <TaskTagsEditor
+                              key={task.id}
+                              tags={tags}
+                              initialTagIds={tagsOfTask(tags, links, task.id).map((tag) => tag.id)}
+                              busy={busy}
+                              message={formMessage}
+                              onCreateTag={createTag}
+                              onSave={(tagIds) => void saveTaskTags(task.id, tagIds)}
+                              onCancel={() => {
+                                pendingFocusRef.current = "edit-tags";
+                                start({ kind: "task", id: task.id, editing: false });
+                              }}
+                            />
+                          ) : open.kind === "task" && open.editing ? (
                             <TaskForm
                               key={task.id}
                               label="Change task"
@@ -572,6 +630,9 @@ export default function TaskBoard(): React.JSX.Element {
                                 start({ kind: "delete", id: task.id });
                               }}
                               deleteRef={deleteRef}
+                              tags={tagsOfTask(tags, links, task.id)}
+                              onEditTags={() => start({ kind: "task-tags", id: task.id })}
+                              editTagsRef={editTagsRef}
                             />
                           ),
                         )

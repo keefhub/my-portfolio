@@ -962,3 +962,351 @@ test("E2E-13: deleting a task drops its links from the page and the store", asyn
     await context.close();
   }
 });
+
+// Helpers of the opened task's tag rows (Step 5).
+const labelOfTag = (page: Page, editor: Locator, name: string): Locator =>
+  editor.locator("label").filter({ has: page.getByRole("checkbox", { name, exact: true }) });
+const checkboxOf = (scope: Locator, name: string): Locator => scope.getByRole("checkbox", { name, exact: true });
+const openCard = (page: Page, title: string, column = "To do"): Promise<void> =>
+  cardButtons(page, column).filter({ hasText: title }).click();
+const rightEdge = async (locator: Locator): Promise<number> => {
+  const box = await locator.boundingBox();
+  expect(box, "an element with a box").not.toBeNull();
+  return (box?.x ?? 0) + (box?.width ?? 0);
+};
+
+test("E2E-14: tags are created in the task's editor, saved onto the task and kept after a reload", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const cols = await columnIds(request, owner);
+  const A = (await postTask(request, owner, cols.TODO, "Renew passport", "", "medium", null)).id;
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await expect(cardsIn(page, "To do")).toHaveCount(1);
+    await expect(chipsIn(cardsIn(page, "To do").nth(0))).toHaveCount(0);
+    await openCard(page, "Renew passport");
+    const details = detailsOf(page, "To do");
+    await expect(details).toBeVisible();
+    await expect(details.getByText("No tags yet", { exact: true })).toHaveCount(1);
+    await btn(details, "Edit tags").click();
+
+    const editor = editorOf(page, "To do");
+    await expect(editor).toBeVisible();
+    await expect(detailsOf(page, "To do")).toHaveCount(0);
+    await expect(editor.getByLabel("Tag name")).toBeFocused();
+    await expect(editor.getByText("No tags yet", { exact: true })).toHaveCount(1);
+
+    const form = formIn(editor, "New tag");
+    await form.getByLabel("Tag name").fill("Admin");
+    await colourRadio(form, 2).click();
+    await btn(form, "Create tag").click();
+    await expect(statusOf(page, "Tag created")).toBeVisible();
+    await expect(checkboxOf(editor, "Admin")).toBeChecked();
+    await expect(editor.getByText("No tags yet", { exact: true })).toHaveCount(0);
+    await expect(form.getByLabel("Tag name")).toHaveValue("");
+
+    await btn(editor, "Save tags").click();
+    await expect(statusOf(page, "Tags saved")).toBeVisible();
+    await expect(editorOf(page, "To do")).toHaveCount(0);
+    await expect(detailsOf(page, "To do")).toBeVisible();
+    expect(await chipTexts(detailsOf(page, "To do"))).toEqual(["Admin"]);
+    expect(await chipTexts(cardsIn(page, "To do").nth(0))).toEqual(["Admin"]);
+    await expectInColour(page, chipOf(detailsOf(page, "To do"), "Admin"), 2);
+    await expectInColour(page, chipOf(cardsIn(page, "To do").nth(0), "Admin"), 2);
+
+    const stored = await send(request, owner, "GET", TAGS);
+    const tags = tagsOf(stored);
+    expect(tags.map((t) => ({ name: t.name, colour: t.colour }))).toEqual([{ name: "Admin", colour: 2 }]);
+    expect(linksOf(stored)).toEqual([{ taskId: A, tagId: tags[0].id }]);
+
+    await reopen(page);
+    await expectInColour(page, chipOf(cardsIn(page, "To do").nth(0), "Admin"), 2);
+    await openCard(page, "Renew passport");
+    await expectInColour(page, chipOf(detailsOf(page, "To do"), "Admin"), 2);
+    await btn(screenOf(page), "Manage tags").click();
+    await expect(tagItemsOf(page)).toHaveCount(1);
+    await expect(tagItemsOf(page).nth(0)).toContainText("Admin");
+    await expect(tagItemsOf(page).nth(0)).toContainText("On 1 task");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-15: unticking a tag removes it from that task only", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const cols = await columnIds(request, owner);
+  const A = (await postTask(request, owner, cols.TODO, "Renew passport", "", "medium", null)).id;
+  const B = (await postTask(request, owner, cols.TODO, "File taxes", "", "medium", null)).id;
+  const T1 = (await postTag(request, owner, "Admin", 2)).id;
+  await linkTags(request, owner, A, [T1]);
+  await linkTags(request, owner, B, [T1]);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    await btn(detailsOf(page, "To do"), "Edit tags").click();
+    const editor = editorOf(page, "To do");
+    await expect(checkboxOf(editor, "Admin")).toBeChecked();
+    await checkboxOf(editor, "Admin").uncheck();
+    await btn(editor, "Save tags").click();
+    await expect(statusOf(page, "Tags saved")).toBeVisible();
+    await expect(detailsOf(page, "To do").getByText("No tags yet", { exact: true })).toHaveCount(1);
+    const cards = cardsIn(page, "To do");
+    await expect(chipsIn(cards.nth(0))).toHaveCount(0);
+    expect(await chipTexts(cards.nth(1))).toEqual(["Admin"]);
+    await btn(screenOf(page), "Manage tags").click();
+    await expect(tagItemsOf(page)).toHaveCount(1);
+    await expect(tagItemsOf(page).nth(0)).toContainText("Admin");
+    await expect(tagItemsOf(page).nth(0)).toContainText("On 1 task");
+    const stored = await send(request, owner, "GET", TAGS);
+    expect(tagsOf(stored).map((t) => t.name)).toEqual(["Admin"]);
+    expect(linksOf(stored)).toEqual([{ taskId: B, tagId: T1 }]);
+
+    await reopen(page);
+    const again = cardsIn(page, "To do");
+    await expect(again).toHaveCount(2);
+    await expect(chipsIn(again.nth(0))).toHaveCount(0);
+    expect(await chipTexts(again.nth(1))).toEqual(["Admin"]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-16: a failed tag save keeps the ticks, says so once and stores nothing", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const cols = await columnIds(request, owner);
+  const A = (await postTask(request, owner, cols.TODO, "Renew passport", "", "medium", null)).id;
+  const T1 = (await postTag(request, owner, "Admin", 2)).id;
+  const T2 = (await postTag(request, owner, "Home", 4)).id;
+  await linkTags(request, owner, A, [T1]);
+  const FAILED = "The tag could not be saved. Try again.";
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    await btn(detailsOf(page, "To do"), "Edit tags").click();
+    const editor = editorOf(page, "To do");
+    await checkboxOf(editor, "Home").check();
+
+    // (1) a failed save of the set
+    dbMarkTags();
+    await btn(editor, "Save tags").click();
+    await expect(editor.getByRole("alert")).toHaveCount(1);
+    await expect(editor.getByRole("alert")).toHaveText(FAILED);
+    await expect(checkboxOf(editor, "Admin")).toBeChecked();
+    await expect(checkboxOf(editor, "Home")).toBeChecked();
+    await expect(editor).toBeVisible();
+    dbUnmarkTags();
+    expect(linksOf(await send(request, owner, "GET", TAGS))).toEqual([{ taskId: A, tagId: T1 }]);
+
+    // (2) a failed create inside the editor
+    const form = formIn(editor, "New tag");
+    await form.getByLabel("Tag name").fill("Errands");
+    await colourRadio(form, 3).click();
+    dbMarkTags();
+    await btn(form, "Create tag").click();
+    await expect(form.getByRole("alert")).toHaveText(FAILED);
+    await expect(editor.getByRole("alert")).toHaveCount(1);
+    await expect(form.getByLabel("Tag name")).toHaveValue("Errands");
+    await expect(colourRadio(form, 3)).toBeChecked();
+    await expect(checkboxOf(editor, "Errands")).toHaveCount(0);
+    dbUnmarkTags();
+    expect(tagsOf(await send(request, owner, "GET", TAGS)).map((t) => t.name)).toEqual(["Admin", "Home"]);
+
+    // (3) a tag deleted meanwhile refuses the whole save
+    const gone = await send(request, owner, "DELETE", TAGS + "?id=" + T2);
+    expect(gone.status).toBe(200);
+    await btn(editor, "Save tags").click();
+    await expect(editor.getByRole("alert")).toHaveCount(1);
+    await expect(editor.getByRole("alert")).toHaveText(FAILED);
+    expect(linksOf(await send(request, owner, "GET", TAGS))).toEqual([{ taskId: A, tagId: T1 }]);
+
+    // (4) cancel keeps the stored set
+    await btn(editor, "Cancel").click();
+    expect(await chipTexts(detailsOf(page, "To do"))).toEqual(["Admin"]);
+    await reopen(page);
+    await btn(screenOf(page), "Manage tags").click();
+    await expect(tagItemsOf(page)).toHaveCount(1);
+    await expect(tagItemsOf(page).nth(0)).toContainText("Admin");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-17: the tag editor and the manager work from the keyboard", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const cols = await columnIds(request, owner);
+  const A = (await postTask(request, owner, cols.TODO, "Renew passport", "", "medium", null)).id;
+  const T1 = (await postTag(request, owner, "Admin", 2)).id;
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+    await openCard(page, "Renew passport");
+    await btn(detailsOf(page, "To do"), "Edit tags").focus();
+    await page.keyboard.press("Enter");
+    const editor = editorOf(page, "To do");
+    await expect(checkboxOf(editor, "Admin")).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(checkboxOf(editor, "Admin")).toBeChecked();
+    await btn(editor, "Save tags").focus();
+    await page.keyboard.press("Enter");
+    await expect(statusOf(page, "Tags saved")).toBeVisible();
+    await expect(btn(detailsOf(page, "To do"), "Edit tags")).toBeFocused();
+    expect(linksOf(await send(request, owner, "GET", TAGS))).toEqual([{ taskId: A, tagId: T1 }]);
+
+    await btn(screenOf(page), "Manage tags").focus();
+    await page.keyboard.press("Enter");
+    await btn(manageOf(page), "New tag").focus();
+    await page.keyboard.press("Enter");
+    const form = formIn(manageOf(page), "New tag");
+    await expect(form.getByLabel("Tag name")).toBeFocused();
+    await page.keyboard.type("Zed");
+    await colourRadio(form, 4).focus();
+    await page.keyboard.press("Space");
+    await page.keyboard.press("ArrowRight");
+    await expect(colourRadio(form, 5)).toBeChecked();
+    await form.getByLabel("Tag name").focus();
+    await page.keyboard.press("Enter");
+    await expect(statusOf(page, "Tag created")).toBeVisible();
+    await expect(tagItemsOf(page).filter({ hasText: "Zed" })).toHaveCount(1);
+    await expect(btn(manageOf(page), "New tag")).toBeFocused();
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-18: an unsaved tick or an unsaved new tag is discarded by a reload or a section switch", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const cols = await columnIds(request, owner);
+  const A = (await postTask(request, owner, cols.TODO, "Renew passport", "", "medium", null)).id;
+  void A;
+  const T1 = (await postTag(request, owner, "Admin", 2)).id;
+  const T2 = (await postTag(request, owner, "Home", 4)).id;
+  void T1;
+  const { context, page } = await newOwnerContext(browser, 1280);
+  try {
+    await openTasks(page, 1280);
+
+    // (1) reload with an unsaved tick
+    await openCard(page, "Renew passport");
+    await btn(detailsOf(page, "To do"), "Edit tags").click();
+    await checkboxOf(editorOf(page, "To do"), "Admin").check();
+    await reopen(page);
+    await expect(cardsIn(page, "To do")).toHaveCount(1);
+    await expect(chipsIn(cardsIn(page, "To do").nth(0))).toHaveCount(0);
+    expect(linksOf(await send(request, owner, "GET", TAGS))).toEqual([]);
+
+    // (2) a section switch with an unsaved tick
+    await openCard(page, "Renew passport");
+    await btn(detailsOf(page, "To do"), "Edit tags").click();
+    await checkboxOf(editorOf(page, "To do"), "Admin").check();
+    await btn(adminMenu(page), "Overview").click();
+    await btn(adminMenu(page), "Tasks").click();
+    await expect(screenOf(page)).toBeVisible();
+    await expect(cardsIn(page, "To do")).toHaveCount(1);
+    await expect(chipsIn(cardsIn(page, "To do").nth(0))).toHaveCount(0);
+    expect(linksOf(await send(request, owner, "GET", TAGS))).toEqual([]);
+
+    // (3) an unsaved new tag in the manager
+    await btn(screenOf(page), "Manage tags").click();
+    await btn(manageOf(page), "New tag").click();
+    await formIn(manageOf(page), "New tag").getByLabel("Tag name").fill("Zed");
+    await reopen(page);
+    await btn(screenOf(page), "Manage tags").click();
+    await expect(tagItemsOf(page)).toHaveCount(2);
+    await expect(tagItemsOf(page).nth(0)).toContainText("Admin");
+    await expect(tagItemsOf(page).nth(1)).toContainText("Home");
+    expect(tagsOf(await send(request, owner, "GET", TAGS)).map((t) => t.name)).toEqual(["Admin", "Home"]);
+
+    // (4) a tag deleted through the API is gone after a reload
+    const gone = await send(request, owner, "DELETE", TAGS + "?id=" + T2);
+    expect(gone.status).toBe(200);
+    await reopen(page);
+    await btn(screenOf(page), "Manage tags").click();
+    await expect(tagItemsOf(page)).toHaveCount(1);
+    await expect(tagItemsOf(page).nth(0)).toContainText("Admin");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-19: at 375 px in both themes the chips, the editor and the manager fit and are readable", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const cols = await columnIds(request, owner);
+  const A = (await postTask(request, owner, cols.TODO, "Renew passport", "", "medium", null)).id;
+  const LONG = "W".repeat(30);
+  const ids: string[] = [(await postTag(request, owner, LONG, 1)).id];
+  for (let n = 1; n <= 8; n += 1) ids.push((await postTag(request, owner, "C" + n, n)).id);
+  await linkTags(request, owner, A, ids);
+  const { context, page } = await newOwnerContext(browser, 375);
+  const firstToken: Record<string, string> = {};
+  try {
+    await openTasks(page, 375);
+    for (const theme of ["light", "dark"] as const) {
+      await toTheme(page, theme);
+      expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+      const card = cardsIn(page, "To do").nth(0);
+      const cardChips = chipsIn(card).locator("span[data-colour]");
+      await expect(cardChips).toHaveCount(9);
+      for (let i = 0; i < 9; i += 1) {
+        expect(await rightEdge(cardChips.nth(i))).toBeLessThanOrEqual(375);
+        expect(await contrastOf(cardChips.nth(i))).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(await cardChips.nth(0).textContent()).toBe(LONG);
+      const one = await cardChips.nth(1).evaluate((el) => getComputedStyle(el).backgroundColor);
+      const eight = await cardChips.nth(8).evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(one).toBe(await tokenColour(page, 1));
+      expect(eight).toBe(await tokenColour(page, 8));
+      firstToken[theme] = await tokenColour(page, 1);
+
+      await openCard(page, "Renew passport");
+      const details = detailsOf(page, "To do");
+      const detailChips = chipsIn(details).locator("span[data-colour]");
+      await expect(detailChips).toHaveCount(9);
+      for (let i = 0; i < 9; i += 1) {
+        expect(await rightEdge(detailChips.nth(i))).toBeLessThanOrEqual(375);
+        expect(await contrastOf(detailChips.nth(i))).toBeGreaterThanOrEqual(4.5);
+      }
+      await btn(details, "Edit tags").click();
+      const editor = editorOf(page, "To do");
+      await expect(editor).toBeVisible();
+      expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+      expect(await contrastOf(labelOfTag(page, editor, "C1"))).toBeGreaterThanOrEqual(4.5);
+      for (const name of ["Save tags", "Cancel", "Create tag"]) {
+        const button = name === "Create tag" ? btn(formIn(editor, "New tag"), name) : btn(editor, name);
+        expect(await contrastOf(button), name).toBeGreaterThanOrEqual(4.5);
+      }
+      await btn(editor, "Cancel").click();
+      await expect(detailsOf(page, "To do")).toBeVisible();
+
+      await btn(screenOf(page), "Manage tags").click();
+      expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+      const items = tagItemsOf(page);
+      await expect(items).toHaveCount(9);
+      for (let i = 0; i < 9; i += 1) expect(await rightEdge(items.nth(i))).toBeLessThanOrEqual(375);
+      await btn(manageOf(page), "Delete tag C1").click();
+      const confirm = manageOf(page).getByRole("group", { name: "Confirm tag delete", exact: true });
+      await expect(confirm).toBeVisible();
+      expect(await rightEdge(confirm)).toBeLessThanOrEqual(375);
+      dbMarkTags();
+      await btn(confirm, "Confirm delete tag").click();
+      const alert = confirm.getByRole("alert");
+      await expect(alert).toBeVisible();
+      expect(await rightEdge(alert)).toBeLessThanOrEqual(375);
+      expect(await contrastOf(alert)).toBeGreaterThanOrEqual(4.5);
+      dbUnmarkTags();
+      await btn(confirm, "Cancel").click();
+      await btn(screenOf(page), "Manage tags").click();
+      await btn(detailsOf(page, "To do"), "Close").click();
+    }
+    expect(firstToken["light"]).not.toBe(firstToken["dark"]);
+  } finally {
+    await context.close();
+  }
+});

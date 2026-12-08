@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import { formatDay } from "@/lib/admin/calendar";
 import { PRIORITY_LABELS, type Task } from "@/lib/admin/tasks";
+import { TAG_MESSAGES, type TaskTag } from "@/lib/admin/taskTags";
 import { markdownToHtml } from "@/lib/markdown";
 import PostBody from "@/app/components/blog/PostBody";
 import { buttonStyle } from "./formParts";
+import { TagChips } from "./TagParts";
 import styles from "./taskBoard.module.css";
 
 type Converted = { source: string; html: string; failed: boolean };
@@ -17,8 +19,11 @@ export default function TaskDetails(props: {
   onClose: () => void;
   onDelete: () => void;
   deleteRef: React.Ref<HTMLButtonElement>;
+  tags: TaskTag[];
+  onEditTags: () => void;
+  editTagsRef: React.Ref<HTMLButtonElement>;
 }): React.JSX.Element {
-  const { task, busy, deleteRef } = props;
+  const { task, busy, deleteRef, editTagsRef } = props;
   const description = task.description;
   const [converted, setConverted] = useState<Converted | null>(null);
 
@@ -56,12 +61,20 @@ export default function TaskDetails(props: {
       <h4 className={styles.detailTitle}>{task.title}</h4>
       <p className={styles.detailText}>Priority: {PRIORITY_LABELS[task.priority]}</p>
       <p className={styles.detailText}>{task.dueDate !== null ? `Due: ${formatDay(task.dueDate)}` : "No due date"}</p>
+      {props.tags.length === 0 ? (
+        <p className={styles.detailText}>{TAG_MESSAGES.noTags}</p>
+      ) : (
+        <TagChips tags={props.tags} />
+      )}
       <div role="region" aria-label="Description" className={styles.description}>
         {body}
       </div>
       <div className={styles.actions}>
         <button type="button" style={buttonStyle} disabled={busy} onClick={props.onEdit}>
           Edit task
+        </button>
+        <button type="button" style={buttonStyle} disabled={busy} onClick={props.onEditTags} ref={editTagsRef}>
+          Edit tags
         </button>
         <button type="button" style={buttonStyle} disabled={busy} onClick={props.onDelete} ref={deleteRef}>
           Delete

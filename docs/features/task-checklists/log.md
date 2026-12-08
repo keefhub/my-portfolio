@@ -74,3 +74,21 @@ Tier: low
 Review: none (low tier)
 Findings: None. Earlier task specs all green: task-board-columns 22, add-tasks-to-board 21, delete-a-task 15, tag-tasks 21, move-tasks-between-columns 20.
 =====================================================================
+=====================================================================
+Task 5 — Prove the public site is clean and name the checklist in the docs
+Completed: 2026-12-08      Commit: 2d5f888
+
+Summary: CLAUDE.md gains the Routes row for /api/admin/tasks/checklist/ (after the tags row) and a Content storage sentence on the task_checklist_items table; Reference.md gains a "Task checklists:" line and the TaskChecklist entry in the component tree after TaskDetails.
+Decisions: None.
+Deviations: None (the Step's spec-file change was the test author's, already staged).
+Files changed: CLAUDE.md (modified), Reference.md (modified), e2e/task-checklists.spec.ts (modified)
+E2E tests written: E2E-19, E2E-20      Passed before the change: E2E-19 (a public-isolation proof of Steps 1-4; it fails on a stray importer, a public match, or task text in a public page or script)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None
+Mechanical gate: PASS (no warnings)
+Tier: low
+Review: none (low tier)
+Findings: None
+=====================================================================

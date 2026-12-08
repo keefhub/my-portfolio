@@ -6,3 +6,7 @@
 - Gate: MECH PASS, tier high, no warnings.
 - Risk review: PASS; two notes, no fix: the stand-in write order leaves a copied mark with no copy if the process dies mid-move (impact R-2 accepts it); a task that already copied never copies again even if Repeats is set again (at most one copy per task).
 - Earlier task specs all green; recurring-tasks 7/7.
+### Task 3 — The "Repeats" field, the "Repeats: …" line and the board wiring (3baabe8)
+- Gate: MECH PASS, tier low, no warnings; no risk review (Risk: low).
+- E2E-10 and E2E-11 passed before the change (regression guards over Step 2's server work); E2E-10 waits for both move replies before reloading (3/3 repeat runs).
+- Earlier task specs all green; recurring-tasks 11/11.

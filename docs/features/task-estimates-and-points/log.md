@@ -53,3 +53,17 @@ Review: risk reviewer PASS (review 1)
 Findings: test-strength | note | logged | E2E-13 checks only the runTasks, runTaskNotes and runTaskTime text of database.ts for "points", weaker than its row ("database.ts must not contain points"); the whole file has no "points" today (grep, 0 hits); the narrow read follows the run's rule of never scanning database.ts whole
 Findings: wording | note | logged | the CLAUDE.md tasks row now reads "an optional due date and an optional points estimate (...) and sits in a column": accurate, a little clumsy
 =====================================================================
+=====================================================================
+Completion — task-estimates-and-points
+Completed: 2026-12-08
+
+Summary: A task carries an optional points estimate (a whole number 0 to 999, or none), entered in the Points field after Priority; cards show "1 point" or "N points" when estimated, the details "Points: N" or "Points: not set", and each column shows its total, worked out in the browser. The tasks table gains a nullable points column (migration 20261208070000_task_points.sql and the first-use step); older tasks read as no estimate. Nothing is published, versioned or sent anywhere.
+Verification: npm run build ok; npx playwright test e2e/task-estimates-and-points.spec.ts --workers=1 → 14 passed of 14 (.run-logs/task-estimates-and-points/completion.txt). Every step's gate also re-ran the eight earlier task specs, all passed (columns 22, add 21, delete 15, tags 21, move 20, checklists 20, dated notes 20, time 20).
+Deviations: None from spec v0.3.0.
+Auto-revisions: 1 (v0.3.0, D-23 [auto]: two six-key task assertions in add-tasks-to-board.spec.ts amended to expect points: null)
+Feature review: PASS (review 1)
+Findings: non-blocking | supabase/migrations/20261208070000_task_points.sql:5 | OQ-1: the PostgreSQL path ($6::boolean, $7::integer, reading points back) is not run by the stand-in suite; the owner checks it in SIT
+Findings: non-blocking | e2e/task-estimates-and-points.spec.ts:961 | E2E-13 reads only three runner functions of database.ts for "points", weaker than its row
+Findings: non-blocking | CLAUDE.md tasks Routes row | wording accurate but clumsy
+Manual checks pending: None.
+=====================================================================

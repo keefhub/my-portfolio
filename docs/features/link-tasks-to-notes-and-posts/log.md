@@ -6,3 +6,19 @@
 - Step 6 committed (3ce81f4): the migration, the isolation proofs and the docs. Gate MECH PASS, tier high. Risk review PASS. ACC-22 recorded (baseline failure, not gated) in record-acc22-step6.txt. Deviations:
   - E2E-19 reads statusA after the note, post and task exist, because a saved draft post is itself a not-live change. The row's intent (links add nothing to Publish) is kept.
   - The CLAUDE.md sentence was appended at the paragraph end, after the burndown sentences.
+## Completion
+
+- Summary: the owner can link a task to study notes and blog posts (drafts too) and open each from the opened task. Links use a new task_links table and an owner-only route; cards show "N links"; a recurring copy carries the links and a task delete removes them. A missing original shows "No longer available" with its stored title. No post, note or public page changes.
+- Verification: npm run build ok; e2e/task-links.spec.ts 20 passed, 0 failed.
+- Feature review: PASS, three notes, none blocking:
+  - the stand-in write queues are separate per service;
+  - a held lock answers ok;
+  - the 50-link limit can race on PostgreSQL.
+- Deviations:
+  - automatic revision 1 (0.3.0, D-22) moved the ACC-22 record out of Verify;
+  - E2E-17's label locator was fixed;
+  - E2E-19 reads statusA after the setup;
+  - the CLAUDE.md sentence is appended at the paragraph end;
+  - D-04 keeps a title snapshot against story assumption 11 (OQ-2 and OQ-3).
+- Open: OQ-1, the PostgreSQL paths (the limit inside the insert, 23505 and 23503, the copy, the cascade) need a check in SIT. ACC-22 fails at baseline (pre-existing).
+- Manual checks pending: none.

@@ -55,3 +55,22 @@ Findings: nit | note | logged | the focus effect keeps its target until the elem
 Findings: nit | note | follow-up | Step 4: a locked or ignored board call must not return a failure, or a double click would show a stale alert (E2E-14)
 Findings: nit | note | follow-up | Step 4: Escape's stopPropagation stops React bubbling only; check no native listener closes the opened task on Escape (E2E-12, E2E-17)
 =====================================================================
+=====================================================================
+Task 4 — The board wiring: the notes in the opened task and the tests of the screens
+Completed: 2026-12-08      Commit: 437d441
+
+Summary: TaskBoard.tsx loads the notes as a fifth read (a failure shows "The board could not be loaded."), adds addNote (prepends), changeNote (in place) and removeNote through a private runNote helper that mirrors runItem (the board lock, busy, mountedRef-guarded finally; a call made while the lock is held answers the save failure, as the Step says), and drops a deleted task's notes in confirmDelete. TaskDetails.tsx renders <TaskNotes key={task.id}> after the checklist and before the Move task group.
+Decisions: A separate runNote helper beside runItem; the only document keydown listener in TaskBoard.tsx exists only while the task delete confirmation is open, so the notes' own Escape does not close the opened task.
+Deviations: None in the commit. On my instruction the implementer first made a locked call answer success; I had it reverted to the Step's failure answer, because a success clears the typed text although nothing was saved. The busy guard in the part already stops a double click (E2E-14 passes).
+Files changed: src/app/components/admin/TaskBoard.tsx (modified), src/app/components/admin/TaskDetails.tsx (modified), e2e/task-dated-notes.spec.ts (modified)
+E2E tests written: E2E-08 to E2E-18      Passed before the change: None (the test author proved all 11 green with a temporary wiring and red without it)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None
+Mechanical gate: PASS (no warnings)
+Tier: low
+Review: none (low tier)
+Findings: test-adaptation | note | logged | E2E-13 (2): while the edit form is open the edited row shows the form, not its text, so the test reads the other note's text and the row count, then both texts after Cancel (consistent with the Step's structure)
+Findings: None else. Earlier task specs all green: task-board-columns 22, add-tasks-to-board 21, delete-a-task 15, tag-tasks 21, move-tasks-between-columns 20, task-checklists 20.
+=====================================================================

@@ -1,4 +1,4 @@
-import { isTaskPriority, type Task } from "@/lib/admin/tasks";
+import { isPointsValue, isTaskPriority, type Task } from "@/lib/admin/tasks";
 import type { TaskMove } from "@/lib/admin/taskMove";
 import { hasOnlyKeys, isObject, requestFailure } from "@/lib/admin/wire";
 
@@ -8,21 +8,22 @@ const DEFAULT_URL = "/api/admin/tasks/move/";
 const TIMEOUT_MS = 10000;
 
 function readTask(value: unknown): Task {
-  if (!isObject(value) || !hasOnlyKeys(value, ["id", "columnId", "title", "description", "priority", "dueDate"])) {
+  if (!isObject(value) || !hasOnlyKeys(value, ["id", "columnId", "title", "description", "priority", "dueDate", "points"])) {
     throw requestFailure();
   }
-  const { id, columnId, title, description, priority, dueDate } = value;
+  const { id, columnId, title, description, priority, dueDate, points } = value;
   if (
     typeof id !== "string" ||
     typeof columnId !== "string" ||
     typeof title !== "string" ||
     typeof description !== "string" ||
     !isTaskPriority(priority) ||
-    (dueDate !== null && typeof dueDate !== "string")
+    (dueDate !== null && typeof dueDate !== "string") ||
+    (points !== null && !isPointsValue(points))
   ) {
     throw requestFailure();
   }
-  return { id, columnId, title, description, priority, dueDate };
+  return { id, columnId, title, description, priority, dueDate, points };
 }
 
 export function createHttpTaskMoveStore(url: string = DEFAULT_URL): TaskMoveStore {

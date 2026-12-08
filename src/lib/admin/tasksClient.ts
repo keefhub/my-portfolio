@@ -1,4 +1,4 @@
-import { isTaskPriority, type Task, type TaskProblem, type TaskValues } from "@/lib/admin/tasks";
+import { isPointsValue, isTaskPriority, type Task, type TaskProblem, type TaskValues } from "@/lib/admin/tasks";
 import { hasOnlyKeys, isObject, requestFailure } from "@/lib/admin/wire";
 
 export class TaskRejected extends Error {
@@ -42,21 +42,22 @@ async function readJson(response: Response): Promise<unknown> {
 }
 
 function readTask(value: unknown): Task {
-  if (!isObject(value) || !hasOnlyKeys(value, ["id", "columnId", "title", "description", "priority", "dueDate"])) {
+  if (!isObject(value) || !hasOnlyKeys(value, ["id", "columnId", "title", "description", "priority", "dueDate", "points"])) {
     throw requestFailure();
   }
-  const { id, columnId, title, description, priority, dueDate } = value;
+  const { id, columnId, title, description, priority, dueDate, points } = value;
   if (
     typeof id !== "string" ||
     typeof columnId !== "string" ||
     typeof title !== "string" ||
     typeof description !== "string" ||
     !isTaskPriority(priority) ||
-    (dueDate !== null && typeof dueDate !== "string")
+    (dueDate !== null && typeof dueDate !== "string") ||
+    (points !== null && !isPointsValue(points))
   ) {
     throw requestFailure();
   }
-  return { id, columnId, title, description, priority, dueDate };
+  return { id, columnId, title, description, priority, dueDate, points };
 }
 
 const PROBLEMS: readonly string[] = [
@@ -65,6 +66,7 @@ const PROBLEMS: readonly string[] = [
   "description-too-long",
   "due-invalid",
   "bad-character",
+  "points-invalid",
 ];
 
 async function readRejection(response: Response): Promise<void> {
@@ -106,6 +108,7 @@ export function createHttpTasksStore(url: string = DEFAULT_URL): TasksStore {
           description: values.description,
           priority: values.priority,
           dueDate: values.dueDate,
+          ...(values.points !== undefined ? { points: values.points } : {}),
         }),
       );
     },
@@ -125,6 +128,7 @@ export function createHttpTasksStore(url: string = DEFAULT_URL): TasksStore {
           description: values.description,
           priority: values.priority,
           dueDate: values.dueDate,
+          ...(values.points !== undefined ? { points: values.points } : {}),
         }),
       );
     },

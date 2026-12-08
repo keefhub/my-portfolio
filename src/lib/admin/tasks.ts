@@ -22,14 +22,16 @@ export type Task = {
   description: string;
   priority: TaskPriority;
   dueDate: string | null;
+  points: number | null;
 };
 
-// What the owner can change: the wire shape (a due date is a day text or null).
+// What the owner can change: the wire shape (a due date is a day text or null). Absent points means send nothing and leave the stored estimate.
 export type TaskValues = {
   title: string;
   description: string;
   priority: TaskPriority;
   dueDate: string | null;
+  points?: number | null;
 };
 
 // The form's shape: the due date is text, "" for none.
@@ -42,15 +44,44 @@ export type TaskFormValues = {
 
 export const TASK_TITLE_LIMIT = 200;
 export const TASK_DESCRIPTION_LIMIT = 10000;
+export const POINTS_LIMIT = 999;
+
+export function isPointsValue(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= POINTS_LIMIT;
+}
+
+export function readStoredPoints(value: unknown): number | null {
+  return isPointsValue(value) ? value : null;
+}
+
+export function pointsFromText(text: string): { ok: true; points: number | null } | { ok: false } {
+  const trimmed = text.trim();
+  if (trimmed === "") return { ok: true, points: null };
+  if (!/^\d+$/.test(trimmed)) return { ok: false };
+  const points = Number(trimmed);
+  if (points > POINTS_LIMIT) return { ok: false };
+  return { ok: true, points };
+}
+
+export function pointsText(points: number): string {
+  return points === 1 ? "1 point" : `${points} points`;
+}
+
+export function columnPoints(tasks: readonly Task[], columnId: string): number {
+  let sum = 0;
+  for (const task of tasks) if (task.columnId === columnId) sum += task.points ?? 0;
+  return sum;
+}
 
 export type TaskProblem =
   | "title-required"
   | "title-too-long"
   | "description-too-long"
   | "due-invalid"
-  | "bad-character";
+  | "bad-character"
+  | "points-invalid";
 
-export type TaskField = "title" | "description" | "dueDate";
+export type TaskField = "title" | "description" | "dueDate" | "points";
 
 export const TASK_MESSAGES: {
   saveFailed: string;
@@ -89,16 +120,19 @@ export function checkTaskValues(
 
   if (input.dueDate !== null && !isDayText(input.dueDate)) problems.dueDate = "due-invalid";
 
+  if (input.points !== undefined && input.points !== null && !isPointsValue(input.points)) {
+    problems.points = "points-invalid";
+  }
+
   if (Object.keys(problems).length > 0) return { ok: false, problems };
-  return {
-    ok: true,
-    values: {
-      title,
-      description: input.description.trim() === "" ? "" : input.description,
-      priority: input.priority,
-      dueDate: input.dueDate,
-    },
+  const values: TaskValues = {
+    title,
+    description: input.description.trim() === "" ? "" : input.description,
+    priority: input.priority,
+    dueDate: input.dueDate,
   };
+  if (input.points !== undefined) values.points = input.points;
+  return { ok: true, values };
 }
 
 export function taskProblemMessage(problem: TaskProblem): string {
@@ -113,6 +147,8 @@ export function taskProblemMessage(problem: TaskProblem): string {
       return "Choose a real date for the due date.";
     case "bad-character":
       return "Remove the character that cannot be saved.";
+    case "points-invalid":
+      return "Points must be a whole number from 0 to 999";
   }
 }
 
@@ -126,6 +162,8 @@ export function problemField(problem: TaskProblem): TaskField {
       return "description";
     case "due-invalid":
       return "dueDate";
+    case "points-invalid":
+      return "points";
   }
 }
 

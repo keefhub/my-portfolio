@@ -72,6 +72,8 @@ Project cards show every text and link at once; there is no per-card state
 User toggles theme → ThemeContext → localStorage + data-theme attr on <html>
 ```
 
+Tasks board columns: `TaskBoard` -> `src/lib/admin/taskColumnsClient.ts` (browser store; name rules shared from `src/lib/admin/taskColumns.ts`) -> `/api/admin/tasks/columns/` (`src/app/api/admin/tasks/columns/route.ts`, owner check first) -> `src/lib/server/taskColumnStore.ts` (SQL in `src/lib/server/taskSql.ts`). The first read sets up the starting columns once.
+
 ### Key Architectural Decisions
 
 - **Landing page is anchor-scrolled, the blog is routed**: `/` is one page of sections; `/blog` and `/blog/<slug>` are real routes
@@ -282,6 +284,7 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
             └── ChatThread (src/app/components/admin/ChatThread.tsx): the Chat list of finished turns and the turn being written (Reply being written, aria-busy); each answer's Sources list is made of SourceRow items, a button that opens the note or post, or No longer available and no button when the source is gone; it holds no state and no request
             └── useAskChat (src/app/components/admin/useAskChat.ts): the hook that holds the chat (turns, the turn being written, chatId, the shown message, busy and the list refresh key) and its actions (submit, openChat, newChat, resetChat); it builds the ask store and the chats store (createHttpAskStore, createHttpChatsStore), saves each finished turn before the question box is emptied, and exports chatsStore for ChatList
         └── StudyPanel (src/app/components/admin/StudyPanel.tsx): the Study area: a choice of Quiz questions or Flashcards, a Course choice (radio buttons: All courses, then each course the notes use), a Topic field and a Generate button (disabled and reading Generating while a request runs); the set of up to 10 items, each with its prompt, a Show answer button that reveals that item's answer, and its source note, which opens in the Notes area through onOpenNote; the plain messages Choose a course or type a topic., Keep the topic to 200 characters or fewer., Your notes do not cover this., Study material is not set up yet. and Study material could not be generated. Try again in a moment.; nothing is stored and a set is gone after a reload or after leaving Study; a second section with a Summarise button writes a summary of the same course or topic (the Kind choice is ignored) and shows it through SummaryView (src/app/components/admin/SummaryView.tsx): the summary as plain text and a Sources list whose notes open in the Notes area through onOpenNote; its plain messages are Your notes do not cover this., The summary could not be written. Summaries are not set up yet. and The summary could not be written. Try again in a moment.; nothing is stored
+    └── TaskBoard (src/app/components/admin/TaskBoard.tsx), the "Tasks" menu item: the columns screen with add, rename and confirm-remove; styles in taskBoard.module.css
 ```
 
 Styled with inline `var(--token)` values only; the panel code imports `src/lib/admin` (the server modules in

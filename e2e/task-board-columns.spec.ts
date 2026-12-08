@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
@@ -747,4 +748,104 @@ test("E2E-19: a 60 character name stays inside the screen at 375 in both themes"
     await btn(screenOf(page), "Cancel").click();
   }
   await context.close();
+});
+
+test("E2E-15: no public page or script carries a column or the Tasks screen", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const created = await send(request, owner, "POST", API, { name: "Secret Column Beta" });
+  expect(created.status).toBe(200);
+
+  const pages: Record<string, Reply> = {};
+  for (const url of ["/", "/blog/", "/rss.xml", "/sitemap.xml", "/robots.txt"]) {
+    pages[url] = await send(request, null, "GET", url);
+    expect([url, pages[url].status]).toEqual([url, 200]);
+    expect([url, pages[url].text.includes("Secret Column Beta")]).toEqual([url, false]);
+  }
+
+  const scriptsOf = (html: string): string[] => {
+    const found: string[] = [];
+    for (const tag of html.match(/<script\b[^>]*>/g) ?? []) {
+      const src = /\ssrc="([^"]+)"/.exec(tag)?.[1];
+      if (src !== undefined && (src.endsWith(".js") || src.includes(".js?"))) found.push(src.replace(/&amp;/g, "&"));
+    }
+    return found;
+  };
+  for (const url of ["/", "/blog/"]) {
+    const scripts = scriptsOf(pages[url].text);
+    expect([url, scripts.length > 0]).toEqual([url, true]);
+    for (const src of scripts) {
+      const script = await send(request, null, "GET", src);
+      expect([src, script.status]).toEqual([src, 200]);
+      for (const forbidden of ["/api/admin/tasks/", "Tasks board", "Add column"]) {
+        expect([src, forbidden, script.text.includes(forbidden)]).toEqual([src, forbidden, false]);
+      }
+    }
+  }
+});
+
+test("E2E-21: the task code stays in its own files and follows the route and style rules", async () => {
+  const root = process.cwd();
+  const grep = (pattern: string): string[] => {
+    const run = spawnSync("git", ["grep", "-l", pattern, "--", "src"], { cwd: root, encoding: "utf8" });
+    return run.stdout.split("\n").filter((line) => line !== "").sort();
+  };
+  expect(grep("@/lib/server/taskColumnStore")).toEqual(["src/app/api/admin/tasks/columns/route.ts"]);
+  expect(grep("@/lib/admin/taskColumnsClient")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(grep("components/admin/TaskBoard\\|./TaskBoard")).toEqual(["src/app/components/admin/AdminPanel.tsx"]);
+  expect(grep('from "postgres"')).toEqual(["src/lib/server/database.ts"]);
+
+  const files = [
+    "src/lib/admin/taskColumns.ts",
+    "src/lib/server/taskSql.ts",
+    "src/lib/server/taskColumnStore.ts",
+    "src/app/api/admin/tasks/columns/route.ts",
+    "src/lib/admin/taskColumnsClient.ts",
+    "src/app/components/admin/TaskBoard.tsx",
+    "src/app/components/admin/taskBoard.module.css",
+  ];
+  for (const file of files) {
+    const text = fs.readFileSync(path.join(root, file), "utf8");
+    expect([file, "console.", text.includes("console.")]).toEqual([file, "console.", false]);
+    expect([file, "process.env", text.includes("process.env")]).toEqual([file, "process.env", false]);
+    expect([file, "dark:", text.includes("dark:")]).toEqual([file, "dark:", false]);
+    expect([file, "hex", /#[0-9a-fA-F]{3,8}\b/.test(text)]).toEqual([file, "hex", false]);
+    expect([file, "rgb(", text.includes("rgb(")]).toEqual([file, "rgb(", false]);
+    expect([file, "hsl(", text.includes("hsl(")]).toEqual([file, "hsl(", false]);
+  }
+
+  const route = fs.readFileSync(path.join(root, "src/app/api/admin/tasks/columns/route.ts"), "utf8");
+  const exported: string[] = [];
+  const starts: { name: string; index: number }[] = [];
+  const pattern = /^export (?:async function (\w+)|const (\w+))/gm;
+  for (let m = pattern.exec(route); m !== null; m = pattern.exec(route)) {
+    const name = m[1] ?? m[2];
+    exported.push(name);
+    starts.push({ name, index: m.index });
+  }
+  expect([...exported].sort()).toEqual(["DELETE", "GET", "POST", "PUT", "dynamic"]);
+  expect(route).toMatch(/export const dynamic = "force-dynamic"/);
+  starts.forEach((start, i) => {
+    if (start.name === "dynamic") return;
+    const end = i + 1 < starts.length ? starts[i + 1].index : route.length;
+    const body = route.slice(start.index, end);
+    const refusalAt = body.indexOf("refusal()");
+    expect([start.name, refusalAt >= 0]).toEqual([start.name, true]);
+    const json = body.indexOf("request.json()");
+    if (json >= 0) expect([start.name, refusalAt < json]).toEqual([start.name, true]);
+    const svc = body.indexOf("service.");
+    if (svc >= 0) expect([start.name, refusalAt < svc]).toEqual([start.name, true]);
+  });
+});
+
+test("E2E-22: the docs name the route, the tables and the screen", async () => {
+  const root = process.cwd();
+  const claude = fs.readFileSync(path.join(root, "CLAUDE.md"), "utf8");
+  const reference = fs.readFileSync(path.join(root, "Reference.md"), "utf8");
+  const line = claude.split("\n").find((l) => l.includes("/api/admin/tasks/columns/") && l.includes("src/app/api/admin/tasks/columns/route.ts"));
+  expect(line, "a CLAUDE.md line names the route and its file").toBeDefined();
+  expect(claude).toContain("task_columns");
+  expect(claude).toContain("task_board");
+  expect(reference).toContain("TaskBoard");
+  expect(reference).toContain("taskColumnStore");
 });

@@ -186,6 +186,14 @@ export function createTaskService(): TaskService {
                 links.filter((link) => !(isObject(link) && link.taskId === id)),
               );
             }
+            const items = await readStandInList(path, "task_checklist_items");
+            if (items.some((item) => isObject(item) && item.taskId === id)) {
+              await writeStandInList(
+                path,
+                "task_checklist_items",
+                items.filter((item) => !(isObject(item) && item.taskId === id)),
+              );
+            }
             return "deleted" as const;
           });
         }

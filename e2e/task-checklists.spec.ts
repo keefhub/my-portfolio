@@ -315,3 +315,285 @@ test("E2E-06: the migration holds exactly the three statements and they match th
     expect(sqlText, statement).toContain(statement);
   }
 });
+
+const TAGS = "/api/admin/tasks/tags/";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const byId = (id: string): string => CHECK + "?id=" + encodeURIComponent(id);
+const shape = (item: Item): Item => ({ id: item.id, taskId: item.taskId, text: item.text, done: item.done });
+
+test("E2E-01: the checklist route lists, adds and checks the text of an item", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+
+  const first = await send(request, owner, "GET", CHECK);
+  expect(first.status).toBe(200);
+  expect(first.json).toEqual({ items: [] });
+  expect(first.headers["cache-control"] ?? "").toContain("no-store");
+
+  const p1 = await send(request, owner, "POST", CHECK, { taskId: A.id, text: "  Book photo  " });
+  expect(p1.status).toBe(200);
+  const i1 = (p1.json as { item: Item }).item;
+  expect(i1).toEqual({ id: expect.stringMatching(UUID), taskId: A.id, text: "Book photo", done: false });
+  const p2 = await send(request, owner, "POST", CHECK, { taskId: A.id, text: "Fill in form" });
+  expect(p2.status).toBe(200);
+  expect((p2.json as { item: Item }).item.text).toBe("Fill in form");
+  const p3 = await send(request, owner, "POST", CHECK, { taskId: A.id, text: "Book photo" });
+  expect(p3.status).toBe(200);
+  const i3 = (p3.json as { item: Item }).item;
+  expect(i3.text).toBe("Book photo");
+  expect(i3.id).not.toBe(i1.id);
+
+  const a200 = "a".repeat(200);
+  const e200 = "😀".repeat(200);
+  const lenOk = await send(request, owner, "POST", CHECK, { taskId: A.id, text: a200 });
+  expect(lenOk.status).toBe(200);
+  const lenBad = await send(request, owner, "POST", CHECK, { taskId: A.id, text: "a".repeat(201) });
+  expect([lenBad.status, lenBad.json]).toEqual([400, { error: "text-too-long" }]);
+  const emOk = await send(request, owner, "POST", CHECK, { taskId: A.id, text: e200 });
+  expect(emOk.status).toBe(200);
+  const emBad = await send(request, owner, "POST", CHECK, { taskId: A.id, text: "😀".repeat(201) });
+  expect([emBad.status, emBad.json]).toEqual([400, { error: "text-too-long" }]);
+
+  const cases: Array<{ data?: unknown; raw?: string; expected: unknown }> = [
+    { data: { taskId: A.id, text: "" }, expected: { error: "text-required" } },
+    { data: { taskId: A.id, text: "   " }, expected: { error: "text-required" } },
+    { data: { taskId: A.id, text: "Bad\u0000Item" }, expected: { error: "text-bad-character" } },
+    { data: { taskId: A.id }, expected: { error: "invalid" } },
+    { data: { taskId: A.id, text: "x", extra: 1 }, expected: { error: "invalid" } },
+    { data: { taskId: A.id, text: 5 }, expected: { error: "invalid" } },
+    { data: { taskId: 5, text: "x" }, expected: { error: "invalid" } },
+    { data: { taskId: "not-a-uuid", text: "x" }, expected: { error: "invalid" } },
+    { raw: "not json", expected: { error: "invalid" } },
+    { data: [], expected: { error: "invalid" } },
+  ];
+  for (const c of cases) {
+    const reply = await send(request, owner, "POST", CHECK, c.data, c.raw);
+    expect([reply.status, reply.json], JSON.stringify(c)).toEqual([400, c.expected]);
+    const list = await send(request, owner, "GET", CHECK);
+    expect(itemsOf(list), JSON.stringify(c)).toHaveLength(5);
+  }
+
+  const gone = await send(request, owner, "POST", CHECK, { taskId: GONE, text: "Valid" });
+  expect([gone.status, gone.json]).toEqual([404, { error: "not-found" }]);
+
+  const last = itemsOf(await send(request, owner, "GET", CHECK));
+  expect(last.map((i) => i.text)).toEqual(["Book photo", "Fill in form", "Book photo", a200, e200]);
+  expect(last.every((i) => i.done === false)).toBe(true);
+  expect(last.every((i) => i.taskId === A.id)).toBe(true);
+});
+
+test("E2E-02: the checklist route ticks, changes and removes an item", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  const B = await postTask(request, owner, ids.TODO, "File taxes", "", "medium", null);
+  const i1 = await postItem(request, owner, A.id, "Book photo");
+  const i2 = await postItem(request, owner, A.id, "Fill in form");
+  const i3 = await postItem(request, owner, B.id, "Other");
+  const copyX = tasksOf(await send(request, owner, "GET", API));
+
+  for (const done of [true, true, false]) {
+    const r = await send(request, owner, "PATCH", byId(i1.id), { done });
+    expect(r.status).toBe(200);
+    expect(r.json).toEqual({ item: { id: i1.id, taskId: A.id, text: "Book photo", done } });
+  }
+  const t2 = await send(request, owner, "PATCH", byId(i2.id), { done: true });
+  expect(t2.status).toBe(200);
+  expect((t2.json as { item: Item }).item.done).toBe(true);
+
+  const c1 = await send(request, owner, "PUT", byId(i1.id), { text: "  Book photo at the post office  " });
+  expect(c1.status).toBe(200);
+  expect(c1.json).toEqual({ item: { id: i1.id, taskId: A.id, text: "Book photo at the post office", done: false } });
+  const c2 = await send(request, owner, "PUT", byId(i2.id), { text: "Fill in form" });
+  expect(c2.status).toBe(200);
+  expect(c2.json).toEqual({ item: { id: i2.id, taskId: A.id, text: "Fill in form", done: true } });
+
+  const expectedList = [
+    { id: i1.id, taskId: A.id, text: "Book photo at the post office", done: false },
+    { id: i2.id, taskId: A.id, text: "Fill in form", done: true },
+    { id: i3.id, taskId: B.id, text: "Other", done: false },
+  ];
+  const long = "a".repeat(201);
+  const cases: Array<{ method: string; url: string; data?: unknown; raw?: string; expected: unknown }> = [
+    { method: "PATCH", url: byId(i1.id), data: { done: "yes" }, expected: { error: "invalid" } },
+    { method: "PATCH", url: byId(i1.id), data: {}, expected: { error: "invalid" } },
+    { method: "PATCH", url: byId(i1.id), data: { done: true, extra: 1 }, expected: { error: "invalid" } },
+    { method: "PATCH", url: byId(i1.id), data: { done: 1 }, expected: { error: "invalid" } },
+    { method: "PUT", url: byId(i1.id), data: { text: "" }, expected: { error: "text-required" } },
+    { method: "PUT", url: byId(i1.id), data: { text: "   " }, expected: { error: "text-required" } },
+    { method: "PUT", url: byId(i1.id), data: { text: long }, expected: { error: "text-too-long" } },
+    { method: "PUT", url: byId(i1.id), data: { text: "x\u0000" }, expected: { error: "text-bad-character" } },
+    { method: "PUT", url: byId(i1.id), data: {}, expected: { error: "invalid" } },
+    { method: "PUT", url: CHECK, data: { text: "Valid" }, expected: { error: "invalid" } },
+    { method: "PATCH", url: byId("not-a-uuid"), data: { done: true }, expected: { error: "invalid" } },
+    { method: "DELETE", url: CHECK, expected: { error: "invalid" } },
+    { method: "DELETE", url: CHECK + "?id=", expected: { error: "invalid" } },
+    { method: "PATCH", url: byId(i1.id), raw: "not json", expected: { error: "invalid" } },
+  ];
+  for (const c of cases) {
+    const reply = await send(request, owner, c.method, c.url, c.data, c.raw);
+    expect([reply.status, reply.json], JSON.stringify(c)).toEqual([400, c.expected]);
+    expect(itemsOf(await send(request, owner, "GET", CHECK)).map(shape), JSON.stringify(c)).toEqual(expectedList);
+  }
+
+  for (const [method, data] of [["PATCH", { done: true }], ["PUT", { text: "Valid" }], ["DELETE", undefined]] as const) {
+    const reply = await send(request, owner, method, byId(GONE), data);
+    expect([reply.status, reply.json], method).toEqual([404, { error: "not-found" }]);
+  }
+
+  const del = await send(request, owner, "DELETE", byId(i1.id));
+  expect([del.status, del.json]).toEqual([200, { deleted: true }]);
+  expect(itemsOf(await send(request, owner, "GET", CHECK)).map(shape)).toEqual([expectedList[1], expectedList[2]]);
+  const again = await send(request, owner, "DELETE", byId(i1.id));
+  expect([again.status, again.json]).toEqual([404, { error: "not-found" }]);
+
+  expect(tasksOf(await send(request, owner, "GET", API))).toEqual(copyX);
+});
+
+test("E2E-03: a task holds at most 100 checklist items", async ({ request }) => {
+  test.setTimeout(120000);
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  const B = await postTask(request, owner, ids.TODO, "File taxes", "", "medium", null);
+
+  const made: Item[] = [];
+  for (let n = 1; n <= 100; n++) {
+    const reply = await send(request, owner, "POST", CHECK, { taskId: A.id, text: "Item " + n });
+    expect(reply.status, "Item " + n).toBe(200);
+    made.push((reply.json as { item: Item }).item);
+  }
+  const over = await send(request, owner, "POST", CHECK, { taskId: A.id, text: "Item 101" });
+  expect([over.status, over.json]).toEqual([409, { error: "too-many" }]);
+  const list = itemsOf(await send(request, owner, "GET", CHECK));
+  expect(list.filter((i) => i.taskId === A.id)).toHaveLength(100);
+  expect(list.some((i) => i.text === "Item 101")).toBe(false);
+
+  const empty = await send(request, owner, "POST", CHECK, { taskId: A.id, text: "" });
+  expect([empty.status, empty.json]).toEqual([400, { error: "text-required" }]);
+
+  const other = await send(request, owner, "POST", CHECK, { taskId: B.id, text: "First" });
+  expect(other.status).toBe(200);
+
+  expect((await send(request, owner, "PATCH", byId(made[0].id), { done: true })).status).toBe(200);
+  expect((await send(request, owner, "PUT", byId(made[1].id), { text: "Changed" })).status).toBe(200);
+
+  expect((await send(request, owner, "DELETE", byId(made[99].id))).status).toBe(200);
+  expect((await send(request, owner, "POST", CHECK, { taskId: A.id, text: "Item 101" })).status).toBe(200);
+  const full = await send(request, owner, "POST", CHECK, { taskId: A.id, text: "Item 102" });
+  expect([full.status, full.json]).toEqual([409, { error: "too-many" }]);
+  expect(itemsOf(await send(request, owner, "GET", CHECK)).filter((i) => i.taskId === A.id)).toHaveLength(100);
+});
+
+test("E2E-04: only the owner reaches the checklist route, and the check runs first", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const other = await otherCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  const i1 = await postItem(request, owner, A.id, "Book photo");
+  const before = fs.readFileSync(DB_FILE, "utf8");
+
+  const calls = async (cookie: string | null, expected: unknown, status: number): Promise<void> => {
+    const replies: Reply[] = [
+      await send(request, cookie, "GET", CHECK),
+      await send(request, cookie, "POST", CHECK, { taskId: A.id, text: "Zed" }),
+      await send(request, cookie, "PUT", byId(i1.id), { text: "Zed" }),
+      await send(request, cookie, "PATCH", byId(i1.id), { done: true }),
+      await send(request, cookie, "DELETE", byId(i1.id)),
+      await send(request, cookie, "POST", CHECK, undefined, "not json"),
+      await send(request, cookie, "PATCH", byId(i1.id), undefined, "not json"),
+      await send(request, cookie, "DELETE", CHECK),
+    ];
+    for (const r of replies) {
+      expect([r.status, r.json]).toEqual([status, expected]);
+      expect(r.headers["cache-control"] ?? "").toContain("no-store");
+      for (const leak of ["Book photo", "Zed", "Renew passport"]) expect(r.text).not.toContain(leak);
+    }
+  };
+  await calls(null, { error: "not-signed-in" }, 401);
+  await calls(other, { error: "not-allowed" }, 403);
+  expect(fs.readFileSync(DB_FILE, "utf8")).toBe(before);
+
+  dbBreak();
+  const asNull = [await send(request, null, "GET", CHECK), await send(request, null, "POST", CHECK, { taskId: A.id, text: "Zed" })];
+  const asOther = [await send(request, other, "GET", CHECK), await send(request, other, "POST", CHECK, { taskId: A.id, text: "Zed" })];
+  dbFix();
+  for (const r of asNull) expect([r.status, r.json]).toEqual([401, { error: "not-signed-in" }]);
+  for (const r of asOther) expect([r.status, r.json]).toEqual([403, { error: "not-allowed" }]);
+  expect(readDbFile()).toEqual(JSON.parse(before));
+
+  const own = await send(request, owner, "GET", CHECK);
+  expect(own.status).toBe(200);
+  expect(itemsOf(own).map((i) => [i.text, i.done])).toEqual([["Book photo", false]]);
+
+  const source = fs.readFileSync(path.join(process.cwd(), "src", "app", "api", "admin", "tasks", "checklist", "route.ts"), "utf8");
+  const names = [...source.matchAll(/export (?:async function|const) (\w+)/g)].map((m) => m[1]).sort();
+  expect(names).toEqual(["DELETE", "GET", "PATCH", "POST", "PUT", "dynamic"]);
+  expect(source).toContain('export const dynamic = "force-dynamic"');
+  const starts = [...source.matchAll(/export async function (\w+)/g)].map((m) => ({ name: m[1], at: m.index ?? 0 }));
+  for (let n = 0; n < starts.length; n++) {
+    const end = n + 1 < starts.length ? starts[n + 1].at : source.length;
+    const body = source.slice(starts[n].at, end);
+    const guard = body.indexOf("refusal()");
+    expect(guard, starts[n].name).toBeGreaterThanOrEqual(0);
+    for (const later of ["request.json()", "readBody(", "service."]) {
+      const at = body.indexOf(later);
+      if (at >= 0) expect(guard, starts[n].name + " " + later).toBeLessThan(at);
+    }
+    expect(body.indexOf("service."), starts[n].name).toBeGreaterThan(guard);
+  }
+});
+
+test("E2E-05: a checklist storage failure reaches no other call", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const A = await postTask(request, owner, ids.TODO, "Renew passport", "", "medium", null);
+  const i1 = await postItem(request, owner, A.id, "Book photo");
+
+  dbMarkCl();
+  const replies = [
+    await send(request, owner, "GET", CHECK),
+    await send(request, owner, "POST", CHECK, { taskId: A.id, text: "Zed" }),
+    await send(request, owner, "PUT", byId(i1.id), { text: "Zed" }),
+    await send(request, owner, "PATCH", byId(i1.id), { done: true }),
+    await send(request, owner, "DELETE", byId(i1.id)),
+  ];
+  for (const r of replies) {
+    expect([r.status, r.json]).toEqual([503, { error: "unavailable" }]);
+    expect(r.text).not.toContain("ECONNREFUSED");
+    expect(r.text).not.toContain("password");
+  }
+  const tasks = await send(request, owner, "GET", API);
+  expect(tasks.status).toBe(200);
+  expect(tasksOf(tasks).map((t) => t.title)).toEqual(["Renew passport"]);
+  expect((await send(request, owner, "GET", COLUMNS)).status).toBe(200);
+  expect((await send(request, owner, "GET", TAGS)).status).toBe(200);
+  const notes = await send(request, owner, "GET", "/api/admin/study-notes/");
+  expect([notes.status, notes.json]).toEqual([200, { notes: [] }]);
+  dbUnmarkCl();
+
+  dbMark();
+  const read = await send(request, owner, "GET", CHECK);
+  expect(read.status).toBe(200);
+  expect(itemsOf(read).map((i) => i.text)).toEqual(["Book photo"]);
+  const patch = await send(request, owner, "PATCH", byId(i1.id), { done: true });
+  expect(patch.status).toBe(200);
+  expect((patch.json as { item: Item }).item.done).toBe(true);
+  const gone = await send(request, owner, "GET", API);
+  expect([gone.status, gone.json]).toEqual([503, { error: "unavailable" }]);
+  dbUnmark();
+
+  dbBreak();
+  const down = await send(request, owner, "GET", CHECK);
+  expect([down.status, down.json]).toEqual([503, { error: "unavailable" }]);
+  dbFix();
+  const back = await send(request, owner, "GET", CHECK);
+  expect(back.status).toBe(200);
+  expect(itemsOf(back).map((i) => i.text)).toEqual(["Book photo"]);
+});

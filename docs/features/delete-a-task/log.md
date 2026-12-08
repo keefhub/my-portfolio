@@ -35,3 +35,21 @@ Review: risk reviewer PASS (review 1)
 Findings: spec-defect | note | logged | Step names Notice kind="alert", which cannot meet E2E-12's contrast; the --foreground alert stands
 Findings: nit | note | logged | inline alert style built each render
 =====================================================================
+=====================================================================
+Task 3 — Prove the public site is clean and name the delete in the docs
+Completed: 2026-12-08      Commit: 4356c09
+
+Summary: CLAUDE.md's /api/admin/tasks/ row now lists DELETE?id= (the "no delete" clause replaced as the Step says) and Reference.md's Tasks line gains the Deleting sentence. E2E-13 checks that deleting a task changes no public page, script, publish status or import boundary; E2E-14 checks the docs.
+Decisions: None.
+Deviations: None.
+Files changed: CLAUDE.md (modified), Reference.md (modified), e2e/delete-a-task.spec.ts (modified)
+E2E tests written: E2E-13, E2E-14      Passed before the change: E2E-13 (a regression guard: Steps 1 and 2 built what it checks; the risk reviewer confirmed it is not vacuous).
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: high (test-passed-before-change)
+Review: risk reviewer PASS (review 1)
+Findings: None.
+=====================================================================

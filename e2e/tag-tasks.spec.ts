@@ -1310,3 +1310,110 @@ test("E2E-19: at 375 px in both themes the chips, the editor and the manager fit
     await context.close();
   }
 });
+
+test("E2E-20: no public page or script carries a tag, and the tag code stays in its own files", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const statusA = await send(request, owner, "GET", "/api/admin/publish/status/");
+  const { TODO } = await columnIds(request, owner);
+  const secretTask = await postTask(request, owner, TODO, "Secret Task Omega", "", "medium", null);
+  const secretTag = await postTag(request, owner, "Zebra Secret Tag", 7);
+  await linkTags(request, owner, secretTask.id, [secretTag.id]);
+  const statusB = await send(request, owner, "GET", "/api/admin/publish/status/");
+  expect([statusA.status, statusB.status]).toEqual([200, 200]);
+  expect(statusB.text).toBe(statusA.text);
+
+  const forbidden = ["Zebra Secret Tag", "Secret Task Omega", "/api/admin/tasks/tags/", "Manage tags", "Task tags"];
+  const pages: Record<string, Reply> = {};
+  for (const url of ["/", "/blog/", "/rss.xml", "/sitemap.xml", "/robots.txt"]) {
+    pages[url] = await send(request, null, "GET", url);
+    expect([url, pages[url].status]).toEqual([url, 200]);
+    for (const secret of forbidden) {
+      expect([url, secret, pages[url].text.includes(secret)]).toEqual([url, secret, false]);
+    }
+  }
+  const scriptsOf = (html: string): string[] => {
+    const found: string[] = [];
+    for (const tag of html.match(/<script\b[^>]*>/g) ?? []) {
+      const src = /\ssrc="([^"]+)"/.exec(tag)?.[1];
+      if (src !== undefined && (src.endsWith(".js") || src.includes(".js?"))) found.push(src.replace(/&amp;/g, "&"));
+    }
+    return found;
+  };
+  for (const url of ["/", "/blog/"]) {
+    const scripts = scriptsOf(pages[url].text);
+    expect([url, scripts.length > 0]).toEqual([url, true]);
+    for (const src of scripts) {
+      const script = await send(request, null, "GET", src);
+      expect([src, script.status]).toEqual([src, 200]);
+      for (const secret of forbidden) {
+        expect([src, secret, script.text.includes(secret)]).toEqual([src, secret, false]);
+      }
+    }
+  }
+
+  const root = process.cwd();
+  const grep = (pattern: string, ...where: string[]): string[] => {
+    const run = spawnSync("git", ["grep", "-l", pattern, "--", ...(where.length > 0 ? where : ["src"])], { cwd: root, encoding: "utf8" });
+    return run.stdout.split("\n").filter((line) => line !== "").sort();
+  };
+  expect(grep("@/lib/server/taskTagStore")).toEqual(["src/app/api/admin/tasks/tags/route.ts"]);
+  expect(grep("@/lib/admin/taskTagsClient")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(grep("./TagManager")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(grep("./TaskTagsEditor")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(
+    grep(
+      "taskTag\\|TaskTag\\|task_tag\\|tasks/tags",
+      "src/app/page.tsx",
+      "src/app/blog",
+      "src/app/rss.xml",
+      "src/app/sitemap.ts",
+      "src/app/robots.ts",
+      "src/lib/server/keptRead.ts",
+      "src/app/api/admin/publish",
+      "src/lib/server/embedding.ts",
+      "src/lib/server/answer.ts",
+      "src/lib/server/noteDatabase.ts",
+      "src/lib/server/noteParts.ts",
+    ),
+  ).toEqual([]);
+
+  const files = [
+    "src/lib/admin/taskTags.ts",
+    "src/lib/server/taskTagSql.ts",
+    "src/lib/server/taskTagStore.ts",
+    "src/lib/admin/taskTagsClient.ts",
+    "src/app/api/admin/tasks/tags/route.ts",
+    "src/app/components/admin/TagParts.tsx",
+    "src/app/components/admin/TagManager.tsx",
+    "src/app/components/admin/TaskTagsEditor.tsx",
+    "src/app/components/admin/TaskDetails.tsx",
+    "src/app/components/admin/TaskBoard.tsx",
+    "src/app/components/admin/taskBoard.module.css",
+  ];
+  const bad = [/console\./, /process\.env/, /dark:/, /rgb\(/, /hsl\(/, /oklch\(/, /lab\(/, /lch\(/, /#[0-9a-fA-F]{3,8}\b/];
+  for (const file of files) {
+    const text = fs.readFileSync(path.join(root, file), "utf8");
+    for (const pattern of bad) expect([file, String(pattern), pattern.test(text)]).toEqual([file, String(pattern), false]);
+  }
+});
+
+test("E2E-21: CLAUDE.md and Reference.md name the tags", async () => {
+  const root = process.cwd();
+  const claude = fs.readFileSync(path.join(root, "CLAUDE.md"), "utf8");
+  const reference = fs.readFileSync(path.join(root, "Reference.md"), "utf8");
+  const claudeLines = claude.split("\n");
+  const tagsRow = claudeLines.filter(
+    (line) => line.includes("`/api/admin/tasks/tags/`") && line.includes("src/app/api/admin/tasks/tags/route.ts") && line.includes("PATCH"),
+  );
+  expect(tagsRow.length).toBeGreaterThanOrEqual(1);
+  const tasksRow = claudeLines.filter((line) => line.includes("`/api/admin/tasks/`") && line.includes("src/app/api/admin/tasks/route.ts"));
+  expect(tasksRow.length).toBe(1);
+  expect(tasksRow[0]).toContain("DELETE?id=");
+  for (const needle of ["task_tags", "task_tag_links", "the `tasks` table"]) {
+    expect([needle, claude.includes(needle)]).toEqual([needle, true]);
+  }
+  for (const needle of ["TagParts", "TagManager", "TaskTagsEditor", "taskTagStore", "taskTagsClient", "TaskForm", "TaskDetails", "taskStore"]) {
+    expect([needle, reference.includes(needle)]).toEqual([needle, true]);
+  }
+});

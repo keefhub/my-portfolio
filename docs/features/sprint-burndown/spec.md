@@ -5,7 +5,7 @@
 |                  |                                                                   |
 | ---------------- | ----------------------------------------------------------------- |
 | Feature          | See a sprint's burndown                                           |
-| Version          | 0.2.0                                                             |
+| Version          | 0.3.0                                                             |
 | Spec source      | `docs/features/sprint-burndown/story.md`                          |
 | Standing context | OVERVIEW §1–3 (`docs/features/OVERVIEW.md`, items 17 and 18); intent `docs/requirements/task-board-intent.md` §3, §4 (approves the new dependency `recharts`), §5 |
 | Domain entry     | the story has no `domain:` line; the fallback is the built board `src/app/components/admin/TaskBoard.tsx` with `src/app/components/admin/SprintPanel.tsx` |
@@ -185,6 +185,7 @@ Scale is one person; a sprint is capped at 366 days for drawing. Nothing is logg
 - D-18 `[auto]` Day labels: `dayLabel(day)` is `formatDay(day)` without its trailing year (`7 Dec`); the range line keeps the full dates. The table rows are in day order; the first column is a row header (`th scope="row"`).
 - D-19 `[auto]` A failed read: any rejected read, a sprint no longer in the answer (deleted in another tab) or an unreadable `now` shows `The burndown could not be loaded. Try again.` in the section as an alert, with no chart, no table and never `No tasks in this sprint yet`; the board and the owner's input are untouched, and pressing `Burndown` again retries.
 - D-20 `[auto]` Docs: no route row is added or edited in the Routes table of `CLAUDE.md` (earlier specs count the lines that hold a route and its file); the content-storage paragraph is extended at its end with one sentence, and `Reference.md` gains one line starting `Sprint burndown: ` and two tree lines after the `SprintPanel` line. Existing sentences are extended, never replaced.
+- D-21 `[auto]` Verify lists only commands expected to pass; a known-failing baseline is recorded, not gated. The mechanical gate requires every Verify command to exit 0, and `e2e/ask-chat-and-courses-acceptance.spec.ts` ("no package is added, no other outside service") already fails at "new fetch calls only where the service calls live" (OQ-3), so it sits in a "Record (not a gate command)" bullet of Steps 1 and 5, outside Verify. Automatic revision 1, found by the Step 1 gate run.
 
 ### 2.8 Do not touch
 
@@ -463,7 +464,7 @@ Orphan TS: none. Uncovered scenarios: none (the story's eight scenarios are AC-0
 
 - **OQ-1** — `e2e/cms-admin-redesign-acceptance.spec.ts` E2E-ACC-35 asserts that Milkdown is the only new library since base commit `14c5d56`, which is not in this clone (`git cat-file -t` fails), so it cannot run here and is left unedited (D-15). Blocks nothing; decides: the owner, who may run it on a full clone and amend the assertion the same narrow way.
 - **OQ-2** — A finger tap on the chart on a phone is not driven by the suite (pointer hover and keyboard are); the table gives the same numbers as text. Blocks nothing; decides: the owner, when checking SIT on a phone.
-- **OQ-3** — `e2e/ask-chat-and-courses-acceptance.spec.ts` E2E-ACC-22 already fails before this slice at "new fetch calls only where the service calls live" (D-15, impact.md R-2). This slice adds no `fetch(`. Blocks nothing; decides: the owner.
+- **OQ-3** — `e2e/ask-chat-and-courses-acceptance.spec.ts` E2E-ACC-22 already fails before this slice at "new fetch calls only where the service calls live" (D-15, impact.md R-2). This slice adds no `fetch(`. Because of it that test is recorded, not gated (D-21): Steps 1 and 5 run it in a "Record (not a gate command)" bullet and expect exit 1 with the only failing assertion at that line. Blocks nothing; decides: the owner.
 - **Risk** — `recharts` pulls 37 packages into the lockfile (about 1.6 MB bundled in the proof); they load only when a burndown is shown (D-12). Accepted by the owner's approval of the dependency [human: intent §4].
 
 ## 8. Implementation plan — SA
@@ -517,8 +518,8 @@ Orphan TS: none. Uncovered scenarios: none (the story's eight scenarios are AC-0
   - `npx playwright test e2e/cms-image-gallery.spec.ts --workers=1 -g "the gallery stays client-only"` → 1 passed
   - `npx playwright test e2e/cms-post-library-images.spec.ts --workers=1 -g "no dependency, route or public file changes"` → 1 passed
   - `npx playwright test e2e/cms-reorder-entries.spec.ts --workers=1 -g "public pages carry no drag code"` → 1 passed
-  - `npx playwright test e2e/ask-chat-and-courses-acceptance.spec.ts --workers=1 -g "no package is added, no other outside service"` → the same result as the baseline recorded before `npm install`; if it fails, the failing assertion is the line "new fetch calls only where the service calls live" and no dependency line
   - Do not run in this gate the four specs that compare the working tree's `package.json` or lockfile with `HEAD` (`e2e/study-note-history.spec.ts:1356`, `e2e/notes-searchable-by-meaning.spec.ts:252`, `e2e/owner-publishes-blog-posts.spec.ts:592-593`, `e2e/owner-publishes-posts-to-feeds.spec.ts:525-526`): they pass only after this Step is committed. The specs listed in D-15 as already failing because of `@dnd-kit` are not run in this gate.
+- **Record (not a gate command):** the orchestrator or worker runs `npx playwright test e2e/ask-chat-and-courses-acceptance.spec.ts --workers=1 -g "no package is added, no other outside service"` before `npm install` and again after the edit. It is expected to exit 1, and the only failing assertion is "new fetch calls only where the service calls live" (OQ-3, D-15); it must fail at no dependency line. Record both results in the log. It is not in Verify because the gate requires every Verify command to exit 0.
 - **Stop-if:** `npm install recharts@3.11.3 --save-exact` cannot reach the registry; the install adds or changes a lockfile key outside the 37 keys and the three flag changes written above, or changes a version (report the keys); the installed `recharts` is not 3.11.3 or its `peerDependencies.react` does not contain `^19.0.0`; one of the five amended specs fails for a reason other than its dependency assertion; `e2e/ask-chat-and-courses-acceptance.spec.ts` passed in the baseline but fails after the edit; the added lines of any changed file other than the test files contain `console.`, `process.env`, `dark:`, `rgb(`, `hsl(` or `#` followed by 3 to 8 hex characters.
 
 ### Step 2 — The pure rules of the burndown
@@ -961,7 +962,7 @@ Orphan TS: none. Uncovered scenarios: none (the story's eight scenarios are AC-0
   - `npx playwright test e2e/sprint-burndown.spec.ts --workers=1 -g "E2E-21"` → 1 passed
   - `npx playwright test e2e/task-sprints.spec.ts e2e/mark-a-done-column.spec.ts e2e/task-estimates-and-points.spec.ts e2e/recurring-tasks.spec.ts --workers=1` → every test passes
   - `npx playwright test e2e/sprint-burndown.spec.ts --workers=1` → 21 passed
-  - `npx playwright test e2e/ask-chat-and-courses-acceptance.spec.ts --workers=1 -g "no package is added, no other outside service"` → the same result as the baseline recorded in Step 1 (HEAD now includes `recharts`)
+- **Record (not a gate command):** the orchestrator or worker runs `npx playwright test e2e/ask-chat-and-courses-acceptance.spec.ts --workers=1 -g "no package is added, no other outside service"` (HEAD now includes `recharts`). It is expected to exit 1 with the only failing assertion at "new fetch calls only where the service calls live" (OQ-3), the same as the Step 1 baseline; record the result in the log. It is not in Verify because the gate requires every Verify command to exit 0.
 - **Stop-if:** `CLAUDE.md` has no "Content storage" paragraph or `Reference.md` has no line starting `Task sprints: ` or no `SprintPanel (` tree line (the docs premise is wrong); an earlier docs pin fails after the edit (a line holding a route and its file was edited by mistake: restore it).
 
 ## Version history
@@ -970,3 +971,4 @@ Orphan TS: none. Uncovered scenarios: none (the story's eight scenarios are AC-0
 | ------- | ---- | ------ |
 | 0.1.0 | 2026-12-08 | First version: browser-only burndown from the three existing owner-checked reads, the exact dependency `recharts` 3.11.3 (human: intent §4) with the five earlier dependency pins amended, a lazy `next/dynamic` chart, the section below the columns, four Steps |
 | 0.2.0 | 2026-12-08 | Review round: every Step made self-contained (types, lockfile flags, row shorthands, locators, restated claims); Step 1 split into a dependency Step and a rules Step (now five Steps); points-left line drawn with `--foreground` (dots keep `--accent-primary`) and E2E-19 updated; `--untracked` in the git helpers, E2E-16 fixture before the page opens, E2E-17/18/20 details, Reference.md lines written out, already-failing specs listed in D-15 |
+| 0.3.0 | 2026-12-08 | Automatic revision 1 (blocked gate): the known-failing `ask-chat-and-courses-acceptance` command moved out of the Verify lists of Steps 1 and 5 into a "Record (not a gate command)" bullet; D-21 added, OQ-3 updated |

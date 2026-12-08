@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
@@ -1127,7 +1129,188 @@ test("E2E-14: a rename keeps the label, a removal clears the mark, and a column 
   await context.close();
 });
 
-// Referenced so the fixtures stay available to the later steps' tests without lint noise.
-void [
-  dbBreak, dbFix, tasksIn, confirmOf, adminMenu, mainBar, sheetOf, PANEL, dbSetFlag, dbUnsetFlag,
-];
+const REPO = process.cwd();
+function gitFiles(args: string[]): string[] {
+  const res = spawnSync("git", ["grep", "-lF", ...args], { cwd: REPO, encoding: "utf8" });
+  return res.stdout.split("\n").filter((line) => line !== "").sort();
+}
+function gitLines(args: string[]): string[] {
+  const res = spawnSync("git", ["grep", "-nF", ...args], { cwd: REPO, encoding: "utf8" });
+  return res.stdout.split("\n").filter((line) => line !== "");
+}
+const readSource = (file: string): string => fs.readFileSync(path.join(REPO, file), "utf8");
+const collapse = (text: string): string => text.replace(/\s+/g, " ").toLowerCase();
+
+test("E2E-15: the migration holds the three runtime statements word for word and nothing else", () => {
+  const files = fs.readdirSync(path.join(REPO, "supabase/migrations")).filter((f) => /^\d{14}_task_done_column\.sql$/.test(f));
+  expect(files).toHaveLength(1);
+  expect(files[0] > "20261208070000_task_points.sql").toBe(true);
+  const code = readSource("supabase/migrations/" + files[0])
+    .split("\n")
+    .filter((l) => !l.startsWith("--"))
+    .join("\n");
+  const statements = collapse(code).split(";").map((x) => x.trim()).filter((x) => x !== "");
+  const expected = [
+    "alter table tasks add column if not exists finished_on date",
+    "alter table task_board add column if not exists done_column_id text references task_columns (id) on delete set null",
+    "alter table task_board add column if not exists done_decided boolean not null default false",
+  ];
+  expect(statements).toEqual(expected);
+  const runtime = collapse(readSource("src/lib/server/taskSql.ts")).replace(/\\"/g, '"');
+  const base = runtime.indexOf("alter table tasks add column if not exists points integer");
+  expect(base).toBeGreaterThanOrEqual(0);
+  let last = base;
+  for (const statement of expected) {
+    const at = runtime.indexOf(statement);
+    expect(at, statement).toBeGreaterThan(last);
+    last = at;
+  }
+  const lowered = collapse(code);
+  for (const bad of ["drop ", "truncate", "insert ", "update ", "create ", "delete from", "now()", "time zone"]) {
+    expect(lowered.includes(bad), "the migration holds " + bad).toBe(false);
+  }
+  for (const text of [
+    `to_char(finished_on, 'yyyy-mm-dd') as "finishedon", points from tasks order by coalesce(position, seq), seq`,
+    "points = case when $6::boolean then $7::integer else points end",
+    "$7::integer) returning",
+  ]) {
+    expect(runtime.includes(text), text).toBe(true);
+  }
+});
+
+test("E2E-16: no public page or outside service sees the mark or a finish date, and one Singapore-day helper serves the feature", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const statusA = await send(request, owner, "GET", "/api/admin/publish/status/");
+  const ids = await boardIds(request, owner);
+  dbSetClock("2026-12-08T04:00:00.000Z");
+  await postTask(request, owner, ids.DONE, "Secret Finish Omega", "", "medium", null);
+  const statusB = await send(request, owner, "GET", "/api/admin/publish/status/");
+  expect(statusB.text).toBe(statusA.text);
+
+  const forbidden = ["Secret Finish Omega", "Mark as done column", "Done column saved", "Finished 8 Dec"];
+  const pages: Record<string, Reply> = {};
+  for (const url of ["/", "/blog/", "/rss.xml", "/sitemap.xml", "/robots.txt"]) pages[url] = await send(request, null, "GET", url);
+  const scripts = new Set<string>();
+  for (const url of ["/", "/blog/"]) {
+    for (const m of pages[url].text.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)) scripts.add(m[1]);
+  }
+  const bodies: Array<[string, string]> = Object.entries(pages).map(([u, r]) => [u, r.text]);
+  for (const src of scripts) {
+    const r = await send(request, null, "GET", src);
+    bodies.push([src, r.text]);
+  }
+  for (const [where, text] of bodies) {
+    for (const word of forbidden) expect(text.includes(word), where + " holds " + word).toBe(false);
+  }
+
+  const importers = gitFiles(["@/lib/admin/tasks\"", "--", "src"]);
+  for (const f of importers) {
+    expect(
+      f.startsWith("src/lib/admin/") || f.startsWith("src/lib/server/") || f.startsWith("src/app/components/admin/"),
+      f,
+    ).toBe(true);
+  }
+  expect(gitFiles(["@/lib/server/taskDoneColumnStore\"", "--", "src"])).toEqual(["src/app/api/admin/tasks/done-column/route.ts"]);
+  expect(gitFiles(["@/lib/admin/taskDoneColumnClient\"", "--", "src"])).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(gitFiles(["@/lib/server/taskFinish\"", "--", "src"])).toEqual([
+    "src/lib/server/taskDoneColumnStore.ts",
+    "src/lib/server/taskMoveStore.ts",
+    "src/lib/server/taskStore.ts",
+  ]);
+  const outside = [
+    "src/app/page.tsx", "src/app/blog", "src/app/rss.xml", "src/app/sitemap.ts", "src/app/robots.ts",
+    "src/lib/server/keptRead.ts", "src/app/api/admin/publish", "src/lib/server/embedding.ts",
+    "src/lib/server/answer.ts", "src/lib/server/noteDatabase.ts", "src/lib/server/noteParts.ts",
+  ];
+  const needles = ["finishedOn", "finished_on", "doneColumnId", "done_column_id", "taskFinish", "done-column", "readStoredTask"];
+  const hits = gitFiles([...needles.flatMap((n) => ["-e", n]), "--", ...outside]);
+  expect(hits).toEqual([]);
+
+  const read = [
+    "src/lib/admin/tasks.ts", "src/lib/admin/taskColumns.ts", "src/lib/server/taskSql.ts", "src/lib/server/taskFinish.ts",
+    "src/lib/server/taskDoneColumnStore.ts", "src/lib/server/taskStore.ts", "src/lib/server/taskMoveStore.ts",
+    "src/lib/admin/tasksClient.ts", "src/lib/admin/taskMoveClient.ts", "src/lib/admin/taskDoneColumnClient.ts",
+    "src/app/api/admin/tasks/done-column/route.ts", "src/app/components/admin/TaskBoard.tsx",
+    "src/app/components/admin/TaskDetails.tsx", "src/app/components/admin/BoardDnd.tsx",
+    "src/app/components/admin/taskBoard.module.css",
+  ];
+  for (const f of read) {
+    const text = readSource(f);
+    for (const bad of [
+      "console.", "process.env", "dark:", "rgb(", "hsl(", "oklch(", "lab(", "lch(",
+      "Asia/Singapore", "at time zone", "getTimezoneOffset", "toLocaleDateString", "Intl.DateTimeFormat",
+    ]) {
+      expect(text.includes(bad), f + " holds " + bad).toBe(false);
+    }
+    expect(/#[0-9a-fA-F]{3,8}\b/.test(text), f + " holds a hex colour").toBe(false);
+  }
+  const finish = readSource("src/lib/server/taskFinish.ts");
+  expect(finish).toContain("@/lib/admin/singaporeDay");
+  expect(finish).toContain("singaporeDay(");
+  expect(readSource("src/lib/admin/singaporeDay.ts")).toContain(
+    "return new Date(now.getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);",
+  );
+  const eight = gitLines(["-e", "8 * 3600", "--", "src"]);
+  expect(eight).toHaveLength(1);
+  expect(eight[0].startsWith("src/lib/admin/singaporeDay.ts:")).toBe(true);
+
+  // database.ts: only the text of the task runners' own function is read, never the whole file.
+  const dbLines = readSource("src/lib/server/database.ts").split("\n");
+  const start = dbLines.findIndex((l) => l.startsWith("export const runTasks"));
+  expect(start).toBeGreaterThanOrEqual(0);
+  let end = dbLines.length;
+  for (let i = start + 1; i < dbLines.length; i++) {
+    if (dbLines[i].startsWith("export")) {
+      end = i;
+      break;
+    }
+  }
+  const runner = dbLines.slice(start, end).join("\n");
+  for (const bad of ["finishedOn", "finished_on", "done_column"]) {
+    expect(runner.includes(bad), "runTasks holds " + bad).toBe(false);
+  }
+  const tasksRoute = readSource("src/app/api/admin/tasks/route.ts");
+  for (const bad of ["finishedOn", "finished_on", "done_column"]) {
+    expect(tasksRoute.includes(bad), "the tasks route holds " + bad).toBe(false);
+  }
+
+  const route = readSource("src/app/api/admin/tasks/done-column/route.ts");
+  const refusalAt = route.indexOf("refusal(");
+  const jsonAt = route.indexOf("request.json()");
+  expect(refusalAt).toBeGreaterThanOrEqual(0);
+  expect(jsonAt).toBeGreaterThan(refusalAt);
+  const exported = [...route.matchAll(/^export\s+(?:async\s+)?(?:function|const)\s+(\w+)/gm)].map((m) => m[1]).sort();
+  expect(exported).toEqual(["GET", "PUT", "dynamic"]);
+});
+
+test("E2E-17: CLAUDE.md and Reference.md name the done column", () => {
+  const claude = readSource("CLAUDE.md");
+  const tasksRow = claude
+    .split("\n")
+    .filter((l) => l.includes("`/api/admin/tasks/`") && l.includes("src/app/api/admin/tasks/route.ts"));
+  expect(tasksRow).toHaveLength(1);
+  expect(tasksRow[0]).toContain("DELETE?id=");
+  expect(tasksRow[0]).not.toContain("no delete");
+  const doneRow = claude
+    .split("\n")
+    .filter((l) => l.includes("`/api/admin/tasks/done-column/`") && l.includes("src/app/api/admin/tasks/done-column/route.ts"));
+  expect(doneRow).toHaveLength(1);
+  for (const word of ["GET", "PUT", "columnId"]) expect(doneRow[0]).toContain(word);
+  expect(claude).toContain("the `finished_on` column of the `tasks` table");
+  expect(claude).toContain("the `done_column_id` column of the `task_board` table");
+  expect(claude).toContain("task_done_column");
+
+  const reference = readSource("Reference.md");
+  const doneLine = reference.split("\n").filter((l) => l.startsWith("Done column: "));
+  expect(doneLine.length).toBeGreaterThanOrEqual(1);
+  for (const word of ["finishedOn", "taskDoneColumnClient", "taskDoneColumnStore", "taskFinish", "singaporeDay"]) {
+    expect(doneLine[0], word).toContain(word);
+  }
+  for (const word of [
+    "Task points: ", "a task is deleted after a confirmation", "TaskNotes", "TaskChecklist", "TaskTime",
+    "TaskForm", "TaskDetails", "taskStore", "TagManager", "BoardDnd",
+  ]) {
+    expect(reference, word).toContain(word);
+  }
+});

@@ -1207,3 +1207,131 @@ test("E2E-18: unsaved text is dropped, and a checklist works in the Done column 
     await context.close();
   }
 });
+
+test("E2E-19: no public page or script carries a checklist, and the checklist code stays in its own files", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO } = await columnIds(request, owner);
+  const statusA = await send(request, owner, "GET", "/api/admin/publish/status/");
+  const secretTask = await postTask(request, owner, TODO, "Secret Task Omega", "", "medium", null);
+  await postItem(request, owner, secretTask.id, "Secret Checklist Omega");
+  const statusB = await send(request, owner, "GET", "/api/admin/publish/status/");
+  expect([statusA.status, statusB.status]).toEqual([200, 200]);
+  expect(statusB.text).toBe(statusA.text);
+
+  const forbiddenOnPublic = [
+    "Secret Task Omega",
+    "Secret Checklist Omega",
+    "/api/admin/tasks/checklist/",
+    "No checklist items yet",
+    "Checklist items",
+    "Add checklist item",
+  ];
+  const pages: Record<string, Reply> = {};
+  for (const url of ["/", "/blog/", "/rss.xml", "/sitemap.xml", "/robots.txt"]) {
+    pages[url] = await send(request, null, "GET", url);
+    expect([url, pages[url].status]).toEqual([url, 200]);
+    for (const secret of forbiddenOnPublic) {
+      expect([url, secret, pages[url].text.includes(secret)]).toEqual([url, secret, false]);
+    }
+  }
+  const scriptsOf = (html: string): string[] => {
+    const found: string[] = [];
+    for (const tag of html.match(/<script\b[^>]*>/g) ?? []) {
+      const src = /\ssrc="([^"]+)"/.exec(tag)?.[1];
+      if (src !== undefined && (src.endsWith(".js") || src.includes(".js?"))) found.push(src.replace(/&amp;/g, "&"));
+    }
+    return found;
+  };
+  for (const url of ["/", "/blog/"]) {
+    const scripts = scriptsOf(pages[url].text);
+    expect([url, scripts.length > 0]).toEqual([url, true]);
+    for (const src of scripts) {
+      const script = await send(request, null, "GET", src);
+      expect([src, script.status]).toEqual([src, 200]);
+      for (const secret of forbiddenOnPublic) {
+        expect([src, secret, script.text.includes(secret)]).toEqual([src, secret, false]);
+      }
+    }
+  }
+
+  const root = process.cwd();
+  const grep = (pattern: string, ...where: string[]): string[] => {
+    const run = spawnSync("git", ["grep", "-l", pattern, "--", ...(where.length > 0 ? where : ["src"])], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    return run.stdout.split("\n").filter((line) => line !== "").sort();
+  };
+  expect(grep("@/lib/server/taskChecklistStore")).toEqual(["src/app/api/admin/tasks/checklist/route.ts"]);
+  expect(grep("@/lib/admin/taskChecklistClient")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(grep("\\./TaskChecklist")).toEqual(["src/app/components/admin/TaskDetails.tsx"]);
+  expect(
+    grep(
+      "taskChecklist\\|TaskChecklist\\|task_checklist\\|tasks/checklist",
+      "src/app/page.tsx",
+      "src/app/blog",
+      "src/app/rss.xml",
+      "src/app/sitemap.ts",
+      "src/app/robots.ts",
+      "src/lib/server/keptRead.ts",
+      "src/app/api/admin/publish",
+      "src/lib/server/embedding.ts",
+      "src/lib/server/answer.ts",
+      "src/lib/server/noteDatabase.ts",
+      "src/lib/server/noteParts.ts",
+    ),
+  ).toEqual([]);
+
+  const newFiles = [
+    "src/lib/admin/taskChecklist.ts",
+    "src/lib/server/taskChecklistSql.ts",
+    "src/lib/server/taskChecklistStore.ts",
+    "src/lib/admin/taskChecklistClient.ts",
+    "src/app/api/admin/tasks/checklist/route.ts",
+    "src/app/components/admin/TaskChecklist.tsx",
+  ];
+  const files = [
+    ...newFiles,
+    "src/app/components/admin/TaskDetails.tsx",
+    "src/app/components/admin/TaskBoard.tsx",
+    "src/app/components/admin/BoardDnd.tsx",
+    "src/app/components/admin/taskBoard.module.css",
+    "src/lib/server/taskStore.ts",
+  ];
+  for (const file of files) {
+    const text = fs.readFileSync(path.join(root, file), "utf8");
+    for (const bad of ["console.", "process.env", "dark:", "rgb(", "hsl(", "oklch(", "lab(", "lch("]) {
+      expect([file, bad, text.includes(bad)]).toEqual([file, bad, false]);
+    }
+    expect([file, "hex", /#[0-9a-fA-F]{3,8}\b/.test(text)]).toEqual([file, "hex", false]);
+  }
+  for (const file of newFiles) {
+    const text = fs.readFileSync(path.join(root, file), "utf8");
+    for (const word of ["TaskBoard", "TaskForm", "TaskDetails"]) {
+      expect([file, word, text.includes(word)]).toEqual([file, word, false]);
+    }
+  }
+});
+
+test("E2E-20: CLAUDE.md and Reference.md name the checklist route, table and components", () => {
+  const root = process.cwd();
+  const claude = fs.readFileSync(path.join(root, "CLAUDE.md"), "utf8");
+  const reference = fs.readFileSync(path.join(root, "Reference.md"), "utf8");
+  const lines = claude.split("\n");
+  const routeLines = lines.filter(
+    (line) => line.includes("`/api/admin/tasks/checklist/`") && line.includes("src/app/api/admin/tasks/checklist/route.ts") && line.includes("PATCH"),
+  );
+  expect(routeLines.length).toBeGreaterThanOrEqual(1);
+  const tasksLines = lines.filter((line) => line.includes("`/api/admin/tasks/`") && line.includes("src/app/api/admin/tasks/route.ts"));
+  expect(tasksLines).toHaveLength(1);
+  expect(tasksLines[0]).toContain("DELETE?id=");
+  expect(claude).toContain("task_checklist_items");
+  expect(claude).toContain("the `tasks` table");
+  for (const word of ["TaskChecklist", "taskChecklistStore", "taskChecklistClient"]) {
+    expect([word, reference.includes(word)]).toEqual([word, true]);
+  }
+  for (const word of ["TaskForm", "TaskDetails", "taskStore", "TagManager", "BoardDnd"]) {
+    expect([word, reference.includes(word)]).toEqual([word, true]);
+  }
+});

@@ -92,3 +92,19 @@ Tier: low
 Review: none (low tier)
 Findings: None.
 =====================================================================
+=====================================================================
+Completion — task-time-tracking
+Completed: 2026-12-08
+
+Summary: A task's time can be logged by hand (1 to 1440 minutes, a Singapore day not in the future) or with one running timer per task; a stop saves one entry dated by the Singapore day of its start; the details list entries newest first with a confirmed delete, and each card shows the total when above zero. Owner-only route /api/admin/tasks/time/; tables task_time_entries and task_timers cascade with the task; nothing is published or sent anywhere.
+Verification: npm run build ok; npx playwright test e2e/task-time-tracking.spec.ts --workers=1 → 20 passed of 20 (.run-logs/task-time-tracking/completion.txt). Step 5's gate also ran task-dated-notes 20, task-checklists 20, tag-tasks 21, move-tasks-between-columns 20, delete-a-task 15, all passed.
+Deviations: None.
+Auto-revisions: None.
+Feature review: PASS (review 1)
+Findings: non-blocking | src/lib/server/taskTimeStore.ts:128 | a string minutes sent straight to the route answers 400 invalid rather than minutes-not-whole; nothing is stored and the panel never sends it
+Findings: non-blocking | src/lib/admin/taskTime.ts:34 | checkEntryDay trims the date (logged in Task 2)
+Findings: non-blocking | src/lib/admin/taskTimeClient.ts:23 | the client's date pattern checks shape only (logged in Task 3)
+Findings: non-blocking | src/app/components/admin/TaskTime.tsx:178 | Escape while busy is not stopped from bubbling (logged in Task 3)
+Findings: non-blocking | OQ-1 | the PostgreSQL transaction path is not run by the stand-in suite; the owner checks it in SIT
+Manual checks pending: None.
+=====================================================================

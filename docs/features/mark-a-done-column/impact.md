@@ -21,7 +21,7 @@ Domain: the Tasks board — entry point: the story has no `domain:` line; the fa
 
 Unbuilt dependencies: none. Built earlier slices: `task-board-columns`, `add-tasks-to-board`, `delete-a-task`, `tag-tasks`, `move-tasks-between-columns`, `task-checklists`, `task-dated-notes`, `task-time-tracking`, `task-estimates-and-points`. Only `docs/features/task-estimates-and-points/spec.md` and `task-time-tracking/spec.md` were read for structure.
 
-How earlier specs treat a task (why the wire may grow by one key): the two seven-key literal comparisons are `e2e/add-tasks-to-board.spec.ts` line 241 and lines 614 to 622, and `e2e/task-estimates-and-points.spec.ts` line 284 (`SEVEN_KEYS`, used at 302, 503, 509). Step 1 amends exactly those. `e2e/task-board-columns.spec.ts` pins the column wire and the columns route exports, which is why the mark lives on `task_board` and a new route (D-04, D-05).
+How earlier specs treat a task (why the wire may grow by one key): the two seven-key literal comparisons are `e2e/add-tasks-to-board.spec.ts` line 241 and lines 614 to 622, and `e2e/task-estimates-and-points.spec.ts` line 284 (`SEVEN_KEYS`, used at 302, 503, 509). Step 1 amends exactly those. A second kind of earlier assertion was found when Step 4 was built: a task list read before the board opens, compared with one read after it (`e2e/task-checklists.spec.ts` and `e2e/task-dated-notes.spec.ts`, each E2E-18, a task in Done with no date before the board load runs the D-08 default); Step 4 amends those two (D-24). `e2e/task-board-columns.spec.ts` pins the column wire and the columns route exports, which is why the mark lives on `task_board` and a new route (D-04, D-05).
 
 ## Impact entries
 
@@ -43,6 +43,7 @@ How earlier specs treat a task (why the wire may grow by one key): the two seven
 | `src/app/components/admin/taskBoard.module.css` | change | opened | the admin task components | none | none: one class added | label style, tokens only |
 | `CLAUDE.md`, `Reference.md` | change | opened | read by earlier specs; `delete-a-task.spec.ts` needs exactly one line holding both `` `/api/admin/tasks/` `` and `src/app/api/admin/tasks/route.ts` | none | none: that row is not edited | docs |
 | `e2e/add-tasks-to-board.spec.ts`, `e2e/task-estimates-and-points.spec.ts` | change | opened (lines named above) | none | none | two assertions and one constant amended | the eighth key |
+| `e2e/task-checklists.spec.ts`, `e2e/task-dated-notes.spec.ts` | change | opened (E2E-18 of each, two lines each) | none | none | the first board load now gives a task already in Done its date, so the before and after task lists differ in `finishedOn`; the assertions compare without it (D-24) | a task list read before the board loads is compared with one read after |
 | `e2e/mark-a-done-column.spec.ts` | add | free | none | the shared stand-in file (one spec file per command, `--workers=1`) | none | this feature's tests |
 | `src/lib/server/database.ts`, tasks, move and columns routes, `taskColumnStore.ts`, `taskColumnsClient.ts`, `taskMove.ts` | don't-touch | opened | pinned export lists and importers | — | — | the new statements ride on the existing list; `applyMove` spreads the task |
 | Earlier migrations (`20261208000000` to `20261208070000`) | don't-touch | by name | pinned as text | — | — | merged migrations are never edited |
@@ -81,6 +82,7 @@ Skipped entries: `taskBoard.module.css`, `Reference.md`, `CLAUDE.md`, `BoardDnd.
 - R-8. The migration is applied to production on merge into `master`; a mismatch with the runtime text would only fail the workflow. Carried by Step 5 `high` Risk and E2E-15.
 - R-9. `e2e/ask-chat-and-courses-acceptance.spec.ts` E2E-ACC-22 (lines 1066 to 1070) lists the only files allowed a new `fetch(`; it already fails at HEAD (the checklist, notes and time stores) and `taskDoneColumnClient.ts` adds one more. Stale, outside the nine task specs, not amended and not run by this feature.
 - R-10. A move into or out of the done column that commits while the owner marks another column can leave a task with a finish date that disagrees with the mark (single owner, not tested on PostgreSQL). The add takes the board row lock first and so cannot; the move does not, because the opposite lock order against the mark could deadlock. Likelihood very low, cost low (the next mark or move repairs it).
+- R-11. The board load runs the D-08 default, which writes (a mark and dates) at a first read; any earlier assertion that compares a task list across a board load with a task in Done differs in `finishedOn` only. The search of the nine earlier specs found two (amended in Step 4, D-24); the other snapshot comparisons hold no task in Done or open no board. `TaskDetails.tsx` also gets a distinct `key` on `TaskTime` (D-25), because the new conditional line otherwise made React duplicate the Dated notes group.
 
 **Cleared**
 

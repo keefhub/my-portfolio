@@ -36,3 +36,23 @@ Findings: note | note | logged | the stand-in set writes task_done_column and ta
 Findings: note | note | logged | the stand-in rewrite drops malformed rows and normalises a bad finishedOn, as taskMoveStore does
 Findings: edge-case | note | logged | OQ-1: the PostgreSQL transaction and lock are not run by the stand-in suite; the owner checks it in SIT
 =====================================================================
+=====================================================================
+Task 3 — A task that enters the done column is finished, one that leaves it is not
+Completed: 2026-12-08      Commit: 1e110fb
+
+Summary: taskSql.ts adds TASKS_ADD_FINISH_SQL and TASKS_MOVE_FINISH_SQL; taskStore.ts finishes an added task when its column is the done column (stand-in inside the write queue after the column check; PostgreSQL begin, TASKS_DONE_LOCK_SQL, insert, finish; a foreign-key failure still maps to column-not-found); taskMoveStore.ts applies finishedAfter (enter gives the day, staying keeps a date, leaving clears it), writes only when the place or the date changed, and answers in board order.
+Decisions: a private finishedAfter helper; the move answer maps applyMove's result and replaces only the moved task's finishedOn; the clock is read after every check.
+Deviations: a PostgreSQL add into an unknown column reads the day (finishDay, no side effect) before the foreign-key failure, because the unknown column is only detectable at insert time; nothing is written. The stand-in checks the column first and reads no clock. The risk reviewer judged it acceptable: the packet itself says PostgreSQL reads the day once before the write.
+Files changed: src/lib/server/taskSql.ts, src/lib/server/taskStore.ts, src/lib/server/taskMoveStore.ts (modified), e2e/mark-a-done-column.spec.ts (modified)
+E2E tests written: E2E-05      Passed before the change: None
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None
+Mechanical gate: PASS (warnings: none); all nine earlier task specs passed
+Tier: high (spec Risk: high)
+Review: risk reviewer PASS (review 1)
+Findings: note | note | logged | the deviation above; kept in the PR
+Findings: edge-case | note | logged | OQ-1: E2E-05 runs on the stand-in only, so the PostgreSQL lock order and the two finish texts are untested; the owner checks them in SIT
+Findings: note | note | logged | the PostgreSQL move reads the mark with a plain select; the task rows are already locked for update, so a concurrent mark waits
+=====================================================================

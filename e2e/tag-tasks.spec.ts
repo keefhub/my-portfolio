@@ -331,3 +331,280 @@ test("E2E-06: the migration holds exactly the six statements and they match the 
     expect(sqlText, statement).toContain(statement);
   }
 });
+
+test("E2E-01: the tag list, create, rename and every refusal of a name or a colour", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const first = await send(request, owner, "GET", TAGS);
+  expect(first.status).toBe(200);
+  expect(first.json).toEqual({ tags: [], links: [] });
+  expect(first.headers["cache-control"] ?? "").toContain("no-store");
+
+  const errands = await send(request, owner, "POST", TAGS, { name: "  Errands  ", colour: 3 });
+  expect(errands.status).toBe(200);
+  const errandsTag = (errands.json as { tag: Tag }).tag;
+  expect(errandsTag.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  expect(errandsTag).toEqual({ id: errandsTag.id, name: "Errands", colour: 3 });
+  const admin = await send(request, owner, "POST", TAGS, { name: "Admin", colour: 2 });
+  expect(admin.status).toBe(200);
+  const ADMIN = (admin.json as { tag: Tag }).tag.id;
+  expect((admin.json as { tag: Tag }).tag.name).toBe("Admin");
+  expect((admin.json as { tag: Tag }).tag.colour).toBe(2);
+
+  const a30 = "a".repeat(30);
+  const e30 = "😀".repeat(30);
+  const long30 = await send(request, owner, "POST", TAGS, { name: a30, colour: 1 });
+  expect(long30.status).toBe(200);
+  const long31 = await send(request, owner, "POST", TAGS, { name: "a".repeat(31), colour: 1 });
+  expect([long31.status, long31.json]).toEqual([400, { error: "name-too-long" }]);
+  const emoji30 = await send(request, owner, "POST", TAGS, { name: e30, colour: 4 });
+  expect(emoji30.status).toBe(200);
+  const emoji31 = await send(request, owner, "POST", TAGS, { name: "😀".repeat(31), colour: 4 });
+  expect([emoji31.status, emoji31.json]).toEqual([400, { error: "name-too-long" }]);
+
+  const refusals: Array<[string, unknown, string | undefined, number, string]> = [
+    ["empty name", { name: "", colour: 1 }, undefined, 400, "name-required"],
+    ["blank name", { name: "   ", colour: 1 }, undefined, 400, "name-required"],
+    ["same name", { name: "admin", colour: 1 }, undefined, 409, "duplicate"],
+    ["same name padded", { name: " ADMIN ", colour: 1 }, undefined, 409, "duplicate"],
+    ["NUL", { name: "Bad\u0000Name", colour: 1 }, undefined, 400, "name-bad-character"],
+    ["colour 0", { name: "Fine", colour: 0 }, undefined, 400, "colour-invalid"],
+    ["colour 9", { name: "Fine", colour: 9 }, undefined, 400, "colour-invalid"],
+    ["colour 1.5", { name: "Fine", colour: 1.5 }, undefined, 400, "colour-invalid"],
+    ["colour string", { name: "Fine", colour: "2" }, undefined, 400, "colour-invalid"],
+    ["colour null", { name: "Fine", colour: null }, undefined, 400, "colour-invalid"],
+    ["no colour", { name: "Fine" }, undefined, 400, "invalid"],
+    ["extra key", { name: "Fine", colour: 1, extra: 1 }, undefined, 400, "invalid"],
+    ["numeric name", { name: 5, colour: 1 }, undefined, 400, "invalid"],
+    ["raw text", undefined, "not json", 400, "invalid"],
+    ["array body", [], undefined, 400, "invalid"],
+  ];
+  for (const [label, body, raw, status, error] of refusals) {
+    const reply = await send(request, owner, "POST", TAGS, body, raw);
+    expect([label, reply.status, reply.json]).toEqual([label, status, { error }]);
+    const list = await send(request, owner, "GET", TAGS);
+    expect(tagsOf(list).map((t) => t.name), label).toEqual(["Errands", "Admin", a30, e30]);
+  }
+
+  const renamed = await send(request, owner, "PUT", TAGS + "?id=" + ADMIN, { name: "ADMIN", colour: 5 });
+  expect([renamed.status, renamed.json]).toEqual([200, { tag: { id: ADMIN, name: "ADMIN", colour: 5 } }]);
+  const clash = await send(request, owner, "PUT", TAGS + "?id=" + ADMIN, { name: "errands", colour: 5 });
+  expect([clash.status, clash.json]).toEqual([409, { error: "duplicate" }]);
+  const empty = await send(request, owner, "PUT", TAGS + "?id=" + ADMIN, { name: "", colour: 5 });
+  expect([empty.status, empty.json]).toEqual([400, { error: "name-required" }]);
+  const gone = await send(request, owner, "PUT", TAGS + "?id=" + GONE, { name: "Valid", colour: 1 });
+  expect([gone.status, gone.json]).toEqual([404, { error: "not-found" }]);
+  const bad = await send(request, owner, "PUT", TAGS + "?id=not-a-uuid", { name: "Valid", colour: 1 });
+  expect([bad.status, bad.json]).toEqual([400, { error: "invalid" }]);
+  const none = await send(request, owner, "PUT", TAGS, { name: "Valid", colour: 1 });
+  expect([none.status, none.json]).toEqual([400, { error: "invalid" }]);
+
+  const last = await send(request, owner, "GET", TAGS);
+  expect(tagsOf(last).map((t) => t.name)).toEqual(["Errands", "ADMIN", a30, e30]);
+  expect(tagsOf(last).map((t) => t.colour)).toEqual([3, 5, 1, 4]);
+  expect(linksOf(last)).toEqual([]);
+});
+
+test("E2E-02: a task's whole tag set is replaced in one save", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const cols = await columnIds(request, owner);
+  const A = (await postTask(request, owner, cols.TODO, "Renew passport", "", "medium", null)).id;
+  const B = (await postTask(request, owner, cols.TODO, "File taxes", "", "medium", null)).id;
+  const T1 = (await postTag(request, owner, "Admin", 2)).id;
+  const T2 = (await postTag(request, owner, "Home", 4)).id;
+  const T3 = (await postTag(request, owner, "Money", 6)).id;
+  void T2;
+  const copyX = await send(request, owner, "GET", API);
+  const patch = (taskId: string, body: unknown, raw?: string): Promise<Reply> =>
+    send(request, owner, "PATCH", TAGS + (taskId === "" ? "" : "?taskId=" + taskId), body, raw);
+  const list = (): Promise<Reply> => send(request, owner, "GET", TAGS);
+
+  let reply = await patch(A, { tagIds: [T3, T1] });
+  expect([reply.status, reply.json]).toEqual([200, { tagIds: [T1, T3] }]);
+  reply = await patch(A, { tagIds: [T1, T1, T3] });
+  expect([reply.status, reply.json]).toEqual([200, { tagIds: [T1, T3] }]);
+  reply = await patch(B, { tagIds: [T1] });
+  expect([reply.status, reply.json]).toEqual([200, { tagIds: [T1] }]);
+  const expected = [
+    { taskId: A, tagId: T1 },
+    { taskId: A, tagId: T3 },
+    { taskId: B, tagId: T1 },
+  ].sort((x, y) => x.taskId.localeCompare(y.taskId) || x.tagId.localeCompare(y.tagId));
+  expect(linksOf(await list())).toEqual(expected);
+
+  reply = await patch(A, { tagIds: [T1, GONE] });
+  expect([reply.status, reply.json]).toEqual([404, { error: "tag-not-found" }]);
+  expect(linksOf(await list())).toEqual(expected);
+
+  reply = await patch(GONE, { tagIds: [T1] });
+  expect([reply.status, reply.json]).toEqual([404, { error: "not-found" }]);
+
+  const invalid: Array<[string, string, unknown, string | undefined]> = [
+    ["no taskId", "", { tagIds: [T1] }, undefined],
+    ["bad taskId", "not-a-uuid", { tagIds: [T1] }, undefined],
+    ["empty body", A, {}, undefined],
+    ["string ids", A, { tagIds: "T1" }, undefined],
+    ["number ids", A, { tagIds: [1] }, undefined],
+    ["extra key", A, { tagIds: [T1], extra: true }, undefined],
+    ["bad id", A, { tagIds: ["not-a-uuid"] }, undefined],
+    ["raw text", A, undefined, "not json"],
+  ];
+  for (const [label, id, body, raw] of invalid) {
+    reply = await patch(id, body, raw);
+    expect([label, reply.status, reply.json]).toEqual([label, 400, { error: "invalid" }]);
+    expect(linksOf(await list()), label).toEqual(expected);
+  }
+
+  reply = await patch(A, { tagIds: [] });
+  expect([reply.status, reply.json]).toEqual([200, { tagIds: [] }]);
+  expect(linksOf(await list())).toEqual([{ taskId: B, tagId: T1 }]);
+
+  const after = await send(request, owner, "GET", API);
+  expect(after.json).toEqual(copyX.json);
+});
+
+test("E2E-03: deleting a tag or a task removes its links and nothing else", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const cols = await columnIds(request, owner);
+  const A = (await postTask(request, owner, cols.TODO, "Renew passport", "", "medium", null)).id;
+  const B = (await postTask(request, owner, cols.TODO, "File taxes", "", "medium", null)).id;
+  const T1 = (await postTag(request, owner, "Admin", 2)).id;
+  const T2 = (await postTag(request, owner, "Home", 4)).id;
+  await linkTags(request, owner, A, [T1, T2]);
+  await linkTags(request, owner, B, [T1]);
+  const copyX = await send(request, owner, "GET", API);
+
+  let reply = await send(request, owner, "DELETE", TAGS + "?id=" + T1);
+  expect([reply.status, reply.json]).toEqual([200, { deleted: true }]);
+  let list = await send(request, owner, "GET", TAGS);
+  expect(tagsOf(list)).toEqual([{ id: T2, name: "Home", colour: 4 }]);
+  expect(linksOf(list)).toEqual([{ taskId: A, tagId: T2 }]);
+  expect((await send(request, owner, "GET", API)).json).toEqual(copyX.json);
+
+  reply = await send(request, owner, "DELETE", TAGS + "?id=" + T1);
+  expect([reply.status, reply.json]).toEqual([404, { error: "not-found" }]);
+  reply = await send(request, owner, "DELETE", TAGS + "?id=" + GONE);
+  expect([reply.status, reply.json]).toEqual([404, { error: "not-found" }]);
+  for (const url of [TAGS + "?id=not-a-uuid", TAGS, TAGS + "?id="]) {
+    reply = await send(request, owner, "DELETE", url);
+    expect([url, reply.status, reply.json]).toEqual([url, 400, { error: "invalid" }]);
+  }
+
+  reply = await send(request, owner, "DELETE", API + "?id=" + A);
+  expect([reply.status, reply.json]).toEqual([200, { deleted: true }]);
+  list = await send(request, owner, "GET", TAGS);
+  expect(tagsOf(list).map((t) => t.name)).toEqual(["Home"]);
+  expect(linksOf(list)).toEqual([]);
+  const stored = (readDbFile()["task_tag_links"] ?? []) as Array<{ taskId: string }>;
+  expect(stored.filter((l) => l.taskId === A)).toEqual([]);
+
+  const again = await send(request, owner, "POST", TAGS, { name: "Admin", colour: 2 });
+  expect(again.status).toBe(200);
+  expect((again.json as { tag: Tag }).tag.name).toBe("Admin");
+});
+
+test("E2E-04: only the owner reaches the tag route, and the check runs first", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const other = await otherCookie();
+  const cols = await columnIds(request, owner);
+  const A = (await postTask(request, owner, cols.TODO, "Renew passport", "", "medium", null)).id;
+  const T1 = (await postTag(request, owner, "Admin", 2)).id;
+  await linkTags(request, owner, A, [T1]);
+  const before = fs.readFileSync(DB_FILE, "utf8");
+
+  const attempts = async (cookie: string | null): Promise<Reply[]> => [
+    await send(request, cookie, "GET", TAGS),
+    await send(request, cookie, "POST", TAGS, { name: "Zed", colour: 1 }),
+    await send(request, cookie, "PUT", TAGS + "?id=" + T1, { name: "Zed", colour: 1 }),
+    await send(request, cookie, "DELETE", TAGS + "?id=" + T1),
+    await send(request, cookie, "PATCH", TAGS + "?taskId=" + A, { tagIds: [T1] }),
+    await send(request, cookie, "POST", TAGS, undefined, "not json"),
+    await send(request, cookie, "PATCH", TAGS + "?taskId=" + A, undefined, "not json"),
+    await send(request, cookie, "DELETE", TAGS),
+  ];
+  const check = (replies: Reply[], status: number, error: string): void => {
+    for (const reply of replies) {
+      expect([reply.status, reply.json]).toEqual([status, { error }]);
+      expect(reply.headers["cache-control"] ?? "").toContain("no-store");
+      for (const word of ["Admin", "Zed", "Renew passport"]) expect(reply.text).not.toContain(word);
+    }
+  };
+  check(await attempts(null), 401, "not-signed-in");
+  check(await attempts(other), 403, "not-allowed");
+  expect(fs.readFileSync(DB_FILE, "utf8")).toBe(before);
+
+  dbBreak();
+  check([await send(request, null, "GET", TAGS), await send(request, null, "POST", TAGS, { name: "Zed", colour: 1 })], 401, "not-signed-in");
+  check([await send(request, other, "GET", TAGS), await send(request, other, "POST", TAGS, { name: "Zed", colour: 1 })], 403, "not-allowed");
+  dbFix();
+
+  const back = await send(request, owner, "GET", TAGS);
+  expect(back.status).toBe(200);
+  expect(tagsOf(back).map((t) => t.name)).toEqual(["Admin"]);
+  expect(linksOf(back)).toEqual([{ taskId: A, tagId: T1 }]);
+
+  const source = fs.readFileSync(path.join(process.cwd(), "src", "app", "api", "admin", "tasks", "tags", "route.ts"), "utf8");
+  const names = [...source.matchAll(/export (?:async function|const) (\w+)/g)].map((m) => m[1]).sort();
+  expect(names).toEqual(["DELETE", "GET", "PATCH", "POST", "PUT", "dynamic"]);
+  expect(source).toContain('export const dynamic = "force-dynamic"');
+  const starts = [...source.matchAll(/export async function (\w+)/g)];
+  expect(starts).toHaveLength(5);
+  starts.forEach((match, i) => {
+    const body = source.slice(match.index!, i + 1 < starts.length ? starts[i + 1].index! : source.length);
+    const guard = body.indexOf("refusal()");
+    expect(guard, match[1] + " calls refusal()").toBeGreaterThanOrEqual(0);
+    const json = body.indexOf("request.json()");
+    if (json >= 0) expect(guard, match[1] + " refusal before request.json()").toBeLessThan(json);
+    const service = body.indexOf("service.");
+    expect(service, match[1] + " uses the service").toBeGreaterThanOrEqual(0);
+    expect(guard, match[1] + " refusal before service").toBeLessThan(service);
+  });
+});
+
+test("E2E-05: a tag storage failure reaches no other call", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const cols = await columnIds(request, owner);
+  const A = (await postTask(request, owner, cols.TODO, "Renew passport", "", "medium", null)).id;
+  const T1 = (await postTag(request, owner, "Admin", 2)).id;
+
+  dbMarkTags();
+  const calls: Reply[] = [
+    await send(request, owner, "GET", TAGS),
+    await send(request, owner, "POST", TAGS, { name: "Zed", colour: 1 }),
+    await send(request, owner, "PUT", TAGS + "?id=" + T1, { name: "Zed", colour: 1 }),
+    await send(request, owner, "DELETE", TAGS + "?id=" + T1),
+    await send(request, owner, "PATCH", TAGS + "?taskId=" + A, { tagIds: [] }),
+  ];
+  for (const reply of calls) {
+    expect([reply.status, reply.json]).toEqual([503, { error: "unavailable" }]);
+    expect(reply.text).not.toContain("ECONNREFUSED");
+    expect(reply.text).not.toContain("password");
+  }
+  const tasks = await send(request, owner, "GET", API);
+  expect(tasks.status).toBe(200);
+  expect(tasksOf(tasks).map((t) => t.id)).toEqual([A]);
+  expect((await send(request, owner, "GET", COLUMNS)).status).toBe(200);
+  const notes = await send(request, owner, "GET", "/api/admin/study-notes/");
+  expect([notes.status, notes.json]).toEqual([200, { notes: [] }]);
+  dbUnmarkTags();
+
+  dbMark();
+  const down = await send(request, owner, "GET", API);
+  expect([down.status, down.json]).toEqual([503, { error: "unavailable" }]);
+  const up = await send(request, owner, "GET", TAGS);
+  expect(up.status).toBe(200);
+  expect(tagsOf(up).map((t) => t.name)).toEqual(["Admin"]);
+  dbUnmark();
+
+  dbBreak();
+  const broken = await send(request, owner, "GET", TAGS);
+  expect([broken.status, broken.json]).toEqual([503, { error: "unavailable" }]);
+  dbFix();
+  const fixed = await send(request, owner, "GET", TAGS);
+  expect(fixed.status).toBe(200);
+  expect(tagsOf(fixed).map((t) => t.name)).toEqual(["Admin"]);
+});

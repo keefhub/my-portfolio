@@ -178,6 +178,14 @@ export function createTaskService(): TaskService {
               TASKS_KEY,
               stored.filter((task) => task.id !== id),
             );
+            const links = await readStandInList(path, "task_tag_links");
+            if (links.some((link) => isObject(link) && link.taskId === id)) {
+              await writeStandInList(
+                path,
+                "task_tag_links",
+                links.filter((link) => !(isObject(link) && link.taskId === id)),
+              );
+            }
             return "deleted" as const;
           });
         }

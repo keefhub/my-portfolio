@@ -861,3 +861,39 @@ test("E2E-20: no public page or script carries the chart; it sits in one lazy ch
     }
   }
 });
+
+test("E2E-21: CLAUDE.md and Reference.md describe the Burndown and keep the earlier route rows and words", () => {
+  const claude = readText("CLAUDE.md");
+  const claudeLines = claude.split("\n");
+  const linesWith = (...parts: string[]): string[] => claudeLines.filter((line) => parts.every((part) => line.includes(part)));
+  expect(linesWith("/api/admin/tasks/", "src/app/api/admin/tasks/route.ts").length).toBe(1);
+  expect(linesWith("/api/admin/tasks/sprints/", "src/app/api/admin/tasks/sprints/route.ts").length).toBe(1);
+  expect(linesWith("/api/admin/tasks/done-column/", "src/app/api/admin/tasks/done-column/route.ts").length).toBe(1);
+  for (const line of claudeLines) {
+    expect(line.includes("/burndown/"), "CLAUDE.md line holds /burndown/").toBe(false);
+    expect(line.includes("/api/admin/tasks/burndown"), "CLAUDE.md line holds a burndown route").toBe(false);
+  }
+  for (const word of ["recharts", "BurndownChart", "Burndown", "/api/admin/tasks/time/"]) {
+    expect(claude.includes(word), "CLAUDE.md contains " + word).toBe(true);
+  }
+
+  const reference = readText("Reference.md");
+  const lines = reference.split("\n");
+  const burndownLine = lines.find((line) => line.startsWith("Sprint burndown: "));
+  expect(burndownLine, "Reference.md has a line starting Sprint burndown: ").toBeDefined();
+  for (const word of ["taskBurndown", "buildBurndown", "burndownToday", "BurndownPanel", "BurndownChart", "recharts", "next/dynamic"]) {
+    expect((burndownLine ?? "").includes(word), "the Sprint burndown line holds " + word).toBe(true);
+  }
+  const indexOf = (text: string): number => lines.findIndex((line) => line.includes(text));
+  const dnd = indexOf("BoardDnd (");
+  const sprintPanel = indexOf("SprintPanel (");
+  const panelLine = indexOf("BurndownPanel (src/app/components/admin/BurndownPanel.tsx)");
+  const chartLine = indexOf("BurndownChart (src/app/components/admin/BurndownChart.tsx)");
+  expect(dnd, "BoardDnd ( tree line").toBeGreaterThanOrEqual(0);
+  expect(sprintPanel, "SprintPanel ( tree line").toBeGreaterThan(dnd);
+  expect(panelLine, "BurndownPanel tree line").toBeGreaterThan(sprintPanel);
+  expect(chartLine, "BurndownChart tree line").toBeGreaterThan(sprintPanel);
+  for (const start of ["Task sprints: ", "Done column: ", "Task points: ", "Task repeats: "]) {
+    expect(lines.some((line) => line.startsWith(start)), start).toBe(true);
+  }
+});

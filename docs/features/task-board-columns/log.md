@@ -34,3 +34,21 @@ Tier: high (large-diff, implementer-deviation)
 Review: risk reviewer PASS (review 1)
 Findings: spec-defect | note | logged | the loading-line placement differs from the spec text; behaviour otherwise as specified
 =====================================================================
+=====================================================================
+Task 3 — Prove the public site is clean and name the feature in the docs
+Completed: 2026-12-08      Commit: 37467b5
+
+Summary: Added the CLAUDE.md Routes row and Content storage sentence and the Reference.md TaskBoard entry and data-flow note; tests prove public pages load no task code and the route checks the owner first.
+Decisions: The Reference.md TaskBoard entry sits after StudyPanel as a sibling of KnowledgeBase; the data-flow note sits before "Key Architectural Decisions".
+Deviations: None.
+Files changed: CLAUDE.md (modified), Reference.md (modified), e2e/task-board-columns.spec.ts (modified)
+E2E tests written: E2E-15, E2E-21, E2E-22      Passed before the change: E2E-15, E2E-21 (they check code Steps 1 and 2 already wrote)
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None.
+Mechanical gate: PASS (warnings: none)
+Tier: high (test-passed-before-change)
+Review: risk reviewer PASS (review 1)
+Findings: None.
+=====================================================================

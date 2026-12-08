@@ -9,6 +9,7 @@ import {
   TASKS_COPY_COLUMN_SQL,
   TASKS_COPY_INSERT_SQL,
   TASKS_COPY_ITEMS_SQL,
+  TASKS_COPY_LINKS_SQL,
   TASKS_COPY_REPEAT_SQL,
   TASKS_COPY_TAGS_SQL,
   TASKS_REPEAT_DONE_SQL,
@@ -95,6 +96,15 @@ export async function standInMakeCopy(path: string, source: Task, doneColumnId: 
     const copies = ownLinks.map((link) => ({ taskId: copy.id, tagId: (link as { tagId?: unknown }).tagId }));
     await writeStandInList(path, "task_tag_links", [...links, ...copies]);
   }
+  const noteLinks = await readStandInList(path, "task_links");
+  const ownNoteLinks = noteLinks.filter((row) => isObject(row) && row.taskId === source.id);
+  if (ownNoteLinks.length > 0) {
+    const copies = ownNoteLinks.map((row) => {
+      const stored = row as { kind?: unknown; targetId?: unknown; title?: unknown };
+      return { id: randomUUID(), taskId: copy.id, kind: stored.kind, targetId: stored.targetId, title: stored.title };
+    });
+    await writeStandInList(path, "task_links", [...noteLinks, ...copies]);
+  }
   return copy;
 }
 
@@ -114,6 +124,7 @@ export async function pgMakeCopy(tx: RepeatTx, source: Task, doneColumnId: strin
   ])) as Task[];
   await tx.unsafe(TASKS_COPY_TAGS_SQL, [source.id, newId]);
   await tx.unsafe(TASKS_COPY_ITEMS_SQL, [source.id, newId]);
+  await tx.unsafe(TASKS_COPY_LINKS_SQL, [source.id, newId]);
   await tx.unsafe(TASKS_COPY_REPEAT_SQL, [newId, period]);
   await tx.unsafe(TASKS_REPEAT_DONE_SQL, [source.id]);
   const row = inserted[0];

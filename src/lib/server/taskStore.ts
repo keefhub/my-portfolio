@@ -292,7 +292,7 @@ export function createTaskService(): TaskService {
                 repeats.filter((row) => !(isObject(row) && row.taskId === id)),
               );
             }
-            for (const key of ["task_time_entries", "task_timers", "task_sprint_links"]) {
+            for (const key of ["task_time_entries", "task_timers", "task_sprint_links", "task_links"]) {
               const time = await readStandInList(path, key);
               if (time.some((row) => isObject(row) && row.taskId === id)) {
                 await writeStandInList(

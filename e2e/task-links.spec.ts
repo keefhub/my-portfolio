@@ -98,6 +98,8 @@ const listOf = (key: string): unknown[] => (readDbFile()[key] as unknown[] | und
 
 const API = "/api/admin/tasks/";
 const COLUMNS = "/api/admin/tasks/columns/";
+const MOVE = "/api/admin/tasks/move/";
+const DONE_API = "/api/admin/tasks/done-column/";
 
 type Task = { id: string; columnId: string; title: string; description: string; priority: string; dueDate: string | null; points: number | null; finishedOn: string | null };
 type Column = { id: string; name: string };
@@ -115,6 +117,15 @@ async function columnIds(request: APIRequestContext, owner: string): Promise<Col
   };
   return { TODO: id("To do"), PROG: id("In progress"), DONE: id("Done") };
 }
+async function getDone(request: APIRequestContext, owner: string): Promise<string | null> {
+  const reply = await send(request, owner, "GET", DONE_API);
+  expect(reply.status).toBe(200);
+  return (reply.json as { doneColumnId: string | null }).doneColumnId;
+}
+async function boardIds(request: APIRequestContext, owner: string): Promise<ColumnIds & { doneColumnId: string | null }> {
+  const ids = await columnIds(request, owner);
+  return { ...ids, doneColumnId: await getDone(request, owner) };
+}
 const taskBody = (columnId: string, title: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
   columnId,
   title,
@@ -127,6 +138,14 @@ async function postTaskIn(request: APIRequestContext, owner: string, columnId: s
   const reply = await send(request, owner, "POST", API, taskBody(columnId, title, extra));
   expect(reply.status).toBe(200);
   return taskOf(reply);
+}
+
+const moveTo = (request: APIRequestContext, owner: string, id: string, columnId: string): Promise<Reply> =>
+  send(request, owner, "POST", MOVE, { id, columnId, index: null });
+function dbSetClock(iso: string): void {
+  const content = readDbFile();
+  content.taskFinishNow = iso;
+  writeDbFile(content);
 }
 
 const LINKS = "/api/admin/tasks/links/";
@@ -455,4 +474,101 @@ test("E2E-05: a renamed original shows its new title, a deleted one keeps its li
 
   // (5)
   expect(pair(await postLink(request, owner, T.id, "post", "notes-on-caching"))).toEqual([404, { error: "target-not-found" }]);
+});
+
+test("E2E-06: a task delete removes only its own links and leaves the notes and posts", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await columnIds(request, owner);
+  const T = await postTaskIn(request, owner, ids.TODO, "Write caching summary");
+  const U = await postTaskIn(request, owner, ids.TODO, "Plan reading");
+  const n = await postNote(request, owner, "Binary trees");
+  const p = await postPost(request, owner, "notes-on-caching", "Notes on caching");
+  expect((await postLink(request, owner, T.id, "note", n)).status).toBe(200);
+  expect((await postLink(request, owner, T.id, "post", p)).status).toBe(200);
+  expect((await postLink(request, owner, U.id, "note", n)).status).toBe(200);
+  const notesBefore = (await send(request, owner, "GET", NOTES_API)).text;
+  const postsBefore = (await send(request, owner, "GET", POSTS_API)).text;
+
+  // (1)
+  const removed = await send(request, owner, "DELETE", API + "?id=" + T.id);
+  expect(removed.status).toBe(200);
+
+  // (2)
+  const links = await getLinks(request, owner);
+  expect(links).toHaveLength(1);
+  expect(links[0]).toMatchObject({ taskId: U.id, kind: "note", targetId: n });
+  const stored = listOf("task_links") as Array<{ taskId?: unknown }>;
+  expect(stored.filter((l) => l.taskId === T.id)).toHaveLength(0);
+  expect(stored.filter((l) => l.taskId === U.id)).toHaveLength(1);
+
+  // (3)
+  expect((await send(request, owner, "GET", NOTES_API)).text).toBe(notesBefore);
+  expect((await send(request, owner, "GET", POSTS_API)).text).toBe(postsBefore);
+});
+
+test("E2E-07: the recurring copy copies the links once, and a plain finish copies nothing", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  const DONE = ids.DONE;
+  const TODO = ids.TODO;
+  dbSetClock("2026-03-10T04:00:00.000Z");
+  const W = await postTaskIn(request, owner, TODO, "Write caching summary", { dueDate: "2026-03-10", repeats: "weekly" });
+  const X = await postTaskIn(request, owner, TODO, "Plain task");
+  const n = await postNote(request, owner, "Binary trees");
+  const p = await postPost(request, owner, "notes-on-caching", "Notes on caching");
+  const A = linkOf(await postLink(request, owner, W.id, "note", n));
+  const B = linkOf(await postLink(request, owner, W.id, "post", p));
+  const Z = linkOf(await postLink(request, owner, X.id, "note", n));
+  expect((await send(request, owner, "DELETE", POSTS_API + "?id=notes-on-caching")).status).toBe(200);
+
+  // (1)
+  const M = await moveTo(request, owner, W.id, DONE);
+  expect(M.status).toBe(200);
+  const tasks1 = (M.json as { tasks: Task[] }).tasks;
+  expect(tasks1).toHaveLength(3);
+  const copy = tasks1[tasks1.length - 1];
+  expect(copy.title).toBe("Write caching summary");
+  expect(copy.columnId).toBe(TODO);
+  expect(copy.id).not.toBe(W.id);
+  const board1 = await send(request, owner, "GET", API);
+  expect(board1.status).toBe(200);
+  const links1 = await getLinks(request, owner);
+  expect(links1).toHaveLength(5);
+  expect(links1.find((l) => l.id === A.id)).toBeDefined();
+  expect(links1.find((l) => l.id === B.id)).toBeDefined();
+  expect(links1.find((l) => l.id === Z.id)).toBeDefined();
+  const copyLinks = linksOfTask(links1, copy.id);
+  expect(copyLinks).toHaveLength(2);
+  expect(copyLinks[0]).toMatchObject({ kind: "note", targetId: n, title: "Binary trees", available: true });
+  expect(copyLinks[1]).toMatchObject({ kind: "post", targetId: "notes-on-caching", title: "Notes on caching", available: false });
+  for (const l of copyLinks) {
+    expect(l.id).toMatch(UUID);
+    expect([A.id, B.id]).not.toContain(l.id);
+  }
+
+  // (2)
+  const del = await send(request, owner, "DELETE", LINKS + "?id=" + copyLinks[0].id);
+  expect(pair(del)).toEqual([200, { deleted: true }]);
+  const links2 = await getLinks(request, owner);
+  expect(linksOfTask(links2, W.id).map((l) => l.id).sort()).toEqual([A.id, B.id].sort());
+  const copy2 = linksOfTask(links2, copy.id);
+  expect(copy2).toHaveLength(1);
+  expect(copy2[0].kind).toBe("post");
+
+  // (3)
+  expect((await moveTo(request, owner, W.id, TODO)).status).toBe(200);
+  expect((await moveTo(request, owner, W.id, DONE)).status).toBe(200);
+  const board3 = (await send(request, owner, "GET", API)).json as { tasks: Task[] };
+  expect(board3.tasks.filter((t) => t.title === "Write caching summary")).toHaveLength(2);
+  expect(await getLinks(request, owner)).toHaveLength(4);
+
+  // (4)
+  expect((await moveTo(request, owner, X.id, DONE)).status).toBe(200);
+  const board4 = (await send(request, owner, "GET", API)).json as { tasks: Task[] };
+  expect(board4.tasks).toHaveLength(3);
+  const links4 = await getLinks(request, owner);
+  expect(links4).toHaveLength(4);
+  expect(linksOfTask(links4, X.id).map((l) => l.id)).toEqual([Z.id]);
 });

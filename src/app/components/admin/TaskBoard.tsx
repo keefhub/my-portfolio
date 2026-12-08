@@ -84,6 +84,8 @@ import {
 } from "@/lib/admin/taskSprints";
 import { createHttpTaskSprintsStore, TaskSprintRejected } from "@/lib/admin/taskSprintsClient";
 import { buttonStyle, errorStyle, fieldProps, FieldError, inputStyle, labelStyle, Notice } from "./formParts";
+import BurndownPanel from "./BurndownPanel";
+import { buildBurndown, burndownToday, type BurndownState } from "@/lib/admin/taskBurndown";
 import SprintPanel, { type SprintFormErrors, type SprintOutcome } from "./SprintPanel";
 import TagManager from "./TagManager";
 import BoardDnd, { ColumnItem, SortableCard } from "./BoardDnd";
@@ -215,6 +217,9 @@ export default function TaskBoard(): React.JSX.Element {
   const moveToRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
   const addSprintRef = useRef<HTMLButtonElement>(null);
+  const burndownRun = useRef(0);
+  const burndownButtonRef = useRef<HTMLButtonElement>(null);
+  const [burndown, setBurndown] = useState<{ sprintId: string; run: number; state: BurndownState } | null>(null);
   const addTaskRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const doneRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   // Where focus goes once the render that needs it has settled: "cancel", "delete" or a column id.
@@ -834,6 +839,33 @@ export default function TaskBoard(): React.JSX.Element {
     }
   };
 
+  const openBurndown = (sprintId: string): void => {
+    burndownRun.current += 1;
+    const run = burndownRun.current;
+    setBurndown({ sprintId, run, state: { status: "loading" } });
+    const settle = (state: BurndownState): void => {
+      if (!mountedRef.current || burndownRun.current !== run) return;
+      setBurndown({ sprintId, run, state });
+    };
+    Promise.all([tasksStore.list(), sprintsStore.list(), timeStore.list()])
+      .then(([taskList, sprintData, timeData]) => {
+        const sprint = sprintData.sprints.find((entry) => entry.id === sprintId);
+        const today = burndownToday(timeData.now);
+        if (sprint === undefined || today === null) {
+          settle({ status: "failed" });
+          return;
+        }
+        settle({ status: "ready", burndown: buildBurndown({ sprint, tasks: taskList, links: sprintData.links, today }) });
+      })
+      .catch(() => settle({ status: "failed" }));
+  };
+
+  const closeBurndown = (): void => {
+    burndownRun.current += 1;
+    setBurndown(null);
+    burndownButtonRef.current?.focus();
+  };
+
   const deleteSprint = async (id: string): Promise<void> => {
     if (lockRef.current) return;
     lockRef.current = true;
@@ -845,6 +877,10 @@ export default function TaskBoard(): React.JSX.Element {
       setSprints((current) => current.filter((sprint) => sprint.id !== id));
       setSprintLinks((current) => current.filter((link) => link.sprintId !== id));
       setView((current) => (current === id ? null : current));
+      if (burndown !== null && burndown.sprintId === id) {
+        burndownRun.current += 1;
+        setBurndown(null);
+      }
       setOpen(null);
       setNotice({ kind: "success", text: SPRINT_MESSAGES.deleted });
       pendingFocusRef.current = "add-sprint";
@@ -946,9 +982,15 @@ export default function TaskBoard(): React.JSX.Element {
             view={activeView}
             onView={(id) => {
               start(null);
+              burndownRun.current += 1;
+              setBurndown(null);
               setView(id);
             }}
             note={viewNote}
+            onBurndown={() => {
+              if (activeView !== null) openBurndown(activeView);
+            }}
+            burndownRef={burndownButtonRef}
           />
           </div>
           {manageOpen ? (
@@ -1223,6 +1265,9 @@ export default function TaskBoard(): React.JSX.Element {
             </ol>
             </BoardDnd>
           )}
+          {burndown !== null && activeSprint !== null && burndown.sprintId === activeSprint.id ? (
+            <BurndownPanel key={burndown.run} sprint={activeSprint} state={burndown.state} onClose={closeBurndown} />
+          ) : null}
         </>
       ) : null}
     </section>

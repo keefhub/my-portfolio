@@ -118,8 +118,10 @@ export default function SprintPanel(props: {
   view: string | null;
   onView: (sprintId: string | null) => void;
   note: string;
+  onBurndown?: () => void;
+  burndownRef?: React.Ref<HTMLButtonElement>;
 }): React.JSX.Element {
-  const { sprints, taskCounts, open, busy, deleteMessage, addRef, onOpenAdd, onOpenDelete, onClose, onSubmit, onConfirmDelete, view, onView, note } = props;
+  const { sprints, taskCounts, open, busy, deleteMessage, addRef, onOpenAdd, onOpenDelete, onClose, onSubmit, onConfirmDelete, view, onView, note, onBurndown, burndownRef } = props;
   const viewId = useId();
   return (
     <div role="group" aria-label="Sprint planning" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, minWidth: 0, flex: "1 1 auto" }}>
@@ -152,6 +154,11 @@ export default function SprintPanel(props: {
         >
           Add sprint
         </button>
+        {view !== null && onBurndown !== undefined ? (
+          <button type="button" style={buttonStyle} ref={burndownRef} onClick={onBurndown}>
+            Burndown
+          </button>
+        ) : null}
       </div>
       {open?.kind === "add" ? (
         <SprintForm key="sprint-form" busy={busy} onSubmit={onSubmit} onClose={onClose} />

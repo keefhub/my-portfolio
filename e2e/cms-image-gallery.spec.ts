@@ -12,6 +12,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { stripAllowedDependencies } from "./support/dependencySet";
 
 test.describe.configure({ mode: "default" });
 
@@ -1386,16 +1387,8 @@ test("E2E-18: the gallery stays client-only and token-styled, the usage read sta
 
   // (5) no dependency change
   // Only the three @dnd-kit packages and the lockfile keys under node_modules/@dnd-kit/ may differ from the baseline.
-  const stripDnd = (pkgText: string, lockText: string): { pkg: unknown; lock: unknown } => {
-    const pkg = JSON.parse(pkgText) as { dependencies?: Record<string, string> };
-    for (const name of ["@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities"]) delete pkg.dependencies?.[name];
-    const lock = JSON.parse(lockText) as { packages: Record<string, { dependencies?: Record<string, string> }> };
-    for (const key of Object.keys(lock.packages)) if (key.startsWith("node_modules/@dnd-kit/")) delete lock.packages[key];
-    for (const name of ["@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities"]) delete lock.packages[""]?.dependencies?.[name];
-    return { pkg, lock };
-  };
-  const gallery = stripDnd(readText("package.json"), readText("package-lock.json"));
-  const galleryBase = stripDnd(gitOut(["show", BASELINE + ":package.json"]), gitOut(["show", BASELINE + ":package-lock.json"]));
+  const gallery = stripAllowedDependencies(readText("package.json"), readText("package-lock.json"));
+  const galleryBase = stripAllowedDependencies(gitOut(["show", BASELINE + ":package.json"]), gitOut(["show", BASELINE + ":package-lock.json"]));
   expect(gallery.pkg).toEqual(galleryBase.pkg);
   expect(gallery.lock).toEqual(galleryBase.lock);
 

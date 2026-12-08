@@ -3,6 +3,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { stripAllowedDependencies } from "./support/dependencySet";
 
 test.describe.configure({ mode: "default" });
 test.setTimeout(150000);
@@ -770,21 +771,13 @@ function walkFiles(dir: string): string[] {
 
 test("E2E-15: no dependency, route or public file changes and the new files hold the boundaries", async () => {
   // Only the three @dnd-kit packages and the lockfile keys under node_modules/@dnd-kit/ may differ from the base commit.
-  const stripDnd = (pkgText: string, lockText: string): { pkg: unknown; lock: unknown } => {
-    const pkg = JSON.parse(pkgText) as { dependencies?: Record<string, string> };
-    for (const name of ["@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities"]) delete pkg.dependencies?.[name];
-    const lock = JSON.parse(lockText) as { packages: Record<string, { dependencies?: Record<string, string> }> };
-    for (const key of Object.keys(lock.packages)) if (key.startsWith("node_modules/@dnd-kit/")) delete lock.packages[key];
-    for (const name of ["@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities"]) delete lock.packages[""]?.dependencies?.[name];
-    return { pkg, lock };
-  };
   const showBase = (file: string): string => {
     const shown = spawnSync("git", ["show", "0f6cfb9:" + file], { encoding: "utf8", cwd: ROOT, maxBuffer: 64 * 1024 * 1024 });
     expect(shown.status, shown.stderr).toBe(0);
     return shown.stdout;
   };
-  const nowDeps = stripDnd(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"), fs.readFileSync(path.join(ROOT, "package-lock.json"), "utf8"));
-  const baseDeps = stripDnd(showBase("package.json"), showBase("package-lock.json"));
+  const nowDeps = stripAllowedDependencies(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"), fs.readFileSync(path.join(ROOT, "package-lock.json"), "utf8"));
+  const baseDeps = stripAllowedDependencies(showBase("package.json"), showBase("package-lock.json"));
   expect(nowDeps.pkg).toEqual(baseDeps.pkg);
   expect(nowDeps.lock).toEqual(baseDeps.lock);
 

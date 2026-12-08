@@ -5,6 +5,7 @@ import * as cp from "./support/coursePicker";
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { stripAllowedDependencies } from "./support/dependencySet";
 
 test.describe.configure({ mode: "default" });
 
@@ -1046,16 +1047,8 @@ test("E2E-ACC-21: quiz, flashcard and summary results are never stored, and the 
 test("E2E-ACC-22: no package is added, no other outside service is called, and no key or secret is in the repo, the browser or a page (§5.10)", async ({ request }) => {
   const base = goalBase();
   // Only the three @dnd-kit packages and the lockfile keys under node_modules/@dnd-kit/ may differ from the base.
-  const stripDnd = (pkgText: string, lockText: string): { pkg: unknown; lock: unknown } => {
-    const pkg = JSON.parse(pkgText) as { dependencies?: Record<string, string> };
-    for (const name of ["@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities"]) delete pkg.dependencies?.[name];
-    const lock = JSON.parse(lockText) as { packages: Record<string, { dependencies?: Record<string, string> }> };
-    for (const key of Object.keys(lock.packages)) if (key.startsWith("node_modules/@dnd-kit/")) delete lock.packages[key];
-    for (const name of ["@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities"]) delete lock.packages[""]?.dependencies?.[name];
-    return { pkg, lock };
-  };
-  const nowFiles = stripDnd(git("show", "HEAD:package.json"), git("show", "HEAD:package-lock.json"));
-  const baseFiles = stripDnd(git("show", base + ":package.json"), git("show", base + ":package-lock.json"));
+  const nowFiles = stripAllowedDependencies(git("show", "HEAD:package.json"), git("show", "HEAD:package-lock.json"));
+  const baseFiles = stripAllowedDependencies(git("show", base + ":package.json"), git("show", base + ":package-lock.json"));
   expect(nowFiles.pkg, "package.json unchanged by the goal").toEqual(baseFiles.pkg);
   expect(nowFiles.lock, "package-lock.json unchanged by the goal").toEqual(baseFiles.lock);
   const added = git("diff", base, "HEAD", "-U0", "--", "src", "supabase")

@@ -33,7 +33,7 @@ function idOf(request: Request): string | undefined {
 
 function written(result: { task: unknown } | { problem: string }): Response {
   if ("task" in result) return reply({ task: result.task }, 200);
-  if (result.problem === "column-not-found" || result.problem === "not-found") {
+  if (result.problem === "column-not-found" || result.problem === "not-found" || result.problem === "sprint-not-found") {
     return reply({ error: result.problem }, 404);
   }
   return reply({ error: result.problem }, 400);

@@ -16,10 +16,13 @@ import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
 import { clientFor, runTasks, standInWriteQueue } from "@/lib/server/database";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";
 import {
+  TASKS_SPRINT_CLEAR_SQL,
   TASKS_SPRINT_DELETE_SQL,
+  TASKS_SPRINT_EXISTS_SQL,
   TASKS_SPRINT_INSERT_SQL,
   TASKS_SPRINT_LINKS_SQL,
   TASKS_SPRINT_LIST_SQL,
+  TASKS_SPRINT_SET_SQL,
 } from "@/lib/server/taskSql";
 
 // The owner's sprints: list, add, delete. Talks only to the database.
@@ -43,6 +46,30 @@ function storedSprints(stored: unknown[]): StoredSprint[] {
     if (sprint !== null) sprints.push(sprint);
   }
   return sprints;
+}
+
+export type SprintTx = { unsafe(text: string, params?: unknown[]): Promise<unknown[]> };
+
+export async function standInSprintExists(path: string, sprintId: string): Promise<boolean> {
+  return storedSprints(await readStandInList(path, SPRINTS_KEY)).some((sprint) => sprint.id === sprintId);
+}
+
+// Called inside the caller's own queued write.
+export async function standInSetSprint(path: string, taskId: string, sprintId: string | null): Promise<void> {
+  const links = await readStandInList(path, LINKS_KEY);
+  const kept = links.filter((element) => !(isObject(element) && element.taskId === taskId));
+  if (sprintId !== null) kept.push({ taskId, sprintId });
+  const same = kept.length === links.length && kept.every((element, index) => element === links[index]);
+  if (!same) await writeStandInList(path, LINKS_KEY, kept);
+}
+
+export async function pgSprintExists(tx: SprintTx, sprintId: string): Promise<boolean> {
+  return (await tx.unsafe(TASKS_SPRINT_EXISTS_SQL, [sprintId])).length > 0;
+}
+
+export async function pgSetSprint(tx: SprintTx, taskId: string, sprintId: string | null): Promise<void> {
+  if (sprintId === null) await tx.unsafe(TASKS_SPRINT_CLEAR_SQL, [taskId]);
+  else await tx.unsafe(TASKS_SPRINT_SET_SQL, [taskId, sprintId]);
 }
 
 function plain(sprint: TaskSprint): TaskSprint {

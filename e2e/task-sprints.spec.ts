@@ -106,6 +106,71 @@ const S2 = "22222222-2222-4222-8222-222222222222";
 const listOf = (key: string): unknown[] => (readDbFile()[key] as unknown[] | undefined) ?? [];
 const namesOf = (reply: Reply): string[] => (reply.json as { sprints: Sprint[] }).sprints.map((s) => s.name);
 
+const API = "/api/admin/tasks/";
+const COLUMNS = "/api/admin/tasks/columns/";
+const MOVE = "/api/admin/tasks/move/";
+const DONE_API = "/api/admin/tasks/done-column/";
+
+type SprintLink = { taskId: string; sprintId: string };
+async function getSprints(request: APIRequestContext, owner: string): Promise<{ sprints: Sprint[]; links: SprintLink[] }> {
+  const reply = await send(request, owner, "GET", SPRINTS);
+  expect(reply.status).toBe(200);
+  return reply.json as { sprints: Sprint[]; links: SprintLink[] };
+}
+
+type Task = { id: string; columnId: string; title: string; description: string; priority: string; dueDate: string | null; points: number | null; finishedOn: string | null };
+type Column = { id: string; name: string };
+const tasksOf = (reply: Reply): Task[] => (reply.json as { tasks: Task[] } | null)?.tasks ?? [];
+const taskOf = (reply: Reply): Task => (reply.json as { task: Task }).task;
+
+type ColumnIds = { TODO: string; PROG: string; DONE: string };
+async function columnIds(request: APIRequestContext, owner: string): Promise<ColumnIds> {
+  const reply = await send(request, owner, "GET", COLUMNS);
+  expect(reply.status).toBe(200);
+  const columns = (reply.json as { columns: Column[] }).columns;
+  const id = (name: string): string => {
+    const found = columns.find((c) => c.name === name);
+    expect(found, name).toBeDefined();
+    return found!.id;
+  };
+  return { TODO: id("To do"), PROG: id("In progress"), DONE: id("Done") };
+}
+async function getDone(request: APIRequestContext, owner: string): Promise<string | null> {
+  const reply = await send(request, owner, "GET", DONE_API);
+  expect(reply.status).toBe(200);
+  return (reply.json as { doneColumnId: string | null }).doneColumnId;
+}
+async function boardIds(request: APIRequestContext, owner: string): Promise<ColumnIds & { doneColumnId: string | null }> {
+  const ids = await columnIds(request, owner);
+  return { ...ids, doneColumnId: await getDone(request, owner) };
+}
+const taskBody = (columnId: string, title: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+  columnId,
+  title,
+  description: "",
+  priority: "medium",
+  dueDate: null,
+  ...extra,
+});
+async function postTaskIn(request: APIRequestContext, owner: string, columnId: string, title: string, extra: Record<string, unknown> = {}): Promise<Task> {
+  const reply = await send(request, owner, "POST", API, taskBody(columnId, title, extra));
+  expect(reply.status).toBe(200);
+  return taskOf(reply);
+}
+const putTask = (request: APIRequestContext, owner: string, id: string, title: string, extra: Record<string, unknown> = {}): Promise<Reply> =>
+  send(request, owner, "PUT", API + "?id=" + id, { title, description: "", priority: "medium", dueDate: null, ...extra });
+const moveTo = (request: APIRequestContext, owner: string, id: string, columnId: string): Promise<Reply> =>
+  send(request, owner, "POST", MOVE, { id, columnId, index: null });
+function dbSetClock(iso: string): void {
+  const content = readDbFile();
+  content.taskFinishNow = iso;
+  writeDbFile(content);
+}
+const dbSprintLinks = (): Array<{ taskId?: unknown; sprintId?: unknown }> =>
+  (readDbFile().task_sprint_links as Array<{ taskId?: unknown; sprintId?: unknown }> | undefined) ?? [];
+const EIGHT_KEYS = ["columnId", "description", "dueDate", "finishedOn", "id", "points", "priority", "title"];
+const byTaskId = (links: SprintLink[]): SprintLink[] => [...links].sort((a, b) => (a.taskId < b.taskId ? -1 : a.taskId > b.taskId ? 1 : 0));
+
 test("E2E-01: only the owner reads sprints, the owner check comes first, and the list is read safely", async ({ request }) => {
   dbReset();
   const owner = await ownerCookie();
@@ -296,4 +361,149 @@ test("E2E-04: the owner deletes a sprint, a missing or bad id is refused and the
   // (4)
   const reuse = await postSprint(request, owner, "Sprint 1", "2026-12-14", "2026-12-27");
   expect(reuse.status).toBe(200);
+});
+
+test("E2E-05: a task is saved with its sprint or not at all, and a missing sprint writes nothing", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const other = await otherCookie();
+  const ids = await columnIds(request, owner);
+  const TODO = ids.TODO;
+  const s1 = sprintOf(await postSprint(request, owner, "Sprint 1", "2026-12-14", "2026-12-27"));
+  const s2 = sprintOf(await postSprint(request, owner, "Sprint 2", "2026-12-28", "2027-01-10"));
+
+  // (1)
+  const postR = await send(request, owner, "POST", API, taskBody(TODO, "Renew passport", { sprintId: s1.id }));
+  expect(postR.status).toBe(200);
+  const R = taskOf(postR);
+  expect(Object.keys(R).sort()).toEqual(EIGHT_KEYS);
+  const W = await postTaskIn(request, owner, TODO, "Water the pothos");
+  expect((await getSprints(request, owner)).links).toEqual([{ taskId: R.id, sprintId: s1.id }]);
+
+  // (2)
+  const keep = await putTask(request, owner, R.id, "Renew passport");
+  expect(keep.status).toBe(200);
+  expect(Object.keys(taskOf(keep)).sort()).toEqual(EIGHT_KEYS);
+  expect((await getSprints(request, owner)).links).toEqual([{ taskId: R.id, sprintId: s1.id }]);
+
+  // (3)
+  await putTask(request, owner, R.id, "Renew passport", { sprintId: s2.id });
+  expect((await getSprints(request, owner)).links).toEqual([{ taskId: R.id, sprintId: s2.id }]);
+
+  // (4)
+  await putTask(request, owner, W.id, "Water the pothos", { sprintId: s1.id });
+  const four = byTaskId((await getSprints(request, owner)).links);
+  expect(four).toEqual(byTaskId([{ taskId: R.id, sprintId: s2.id }, { taskId: W.id, sprintId: s1.id }]));
+
+  // (5)
+  const clear1 = await putTask(request, owner, R.id, "Renew passport", { sprintId: null });
+  const clear2 = await putTask(request, owner, R.id, "Renew passport", { sprintId: null });
+  expect([clear1.status, clear2.status]).toEqual([200, 200]);
+  expect((await getSprints(request, owner)).links).toEqual([{ taskId: W.id, sprintId: s1.id }]);
+
+  // (6)
+  const tasksBefore = tasksOf(await send(request, owner, "GET", API));
+  const linksBefore = (await getSprints(request, owner)).links;
+  const answers: [number, unknown][] = [];
+  for (const value of ["", 5, ["x"], "not-an-id", true]) {
+    const add = await send(request, owner, "POST", API, taskBody(TODO, "Bad", { sprintId: value }));
+    answers.push([add.status, add.json]);
+    const change = await putTask(request, owner, W.id, "Water the pothos", { sprintId: value });
+    answers.push([change.status, change.json]);
+  }
+  expect(answers).toHaveLength(10);
+  for (const answer of answers) expect(answer).toEqual([400, { error: "invalid" }]);
+  expect(tasksOf(await send(request, owner, "GET", API))).toEqual(tasksBefore);
+  expect((await getSprints(request, owner)).links).toEqual(linksBefore);
+
+  // (7)
+  const ghost = await send(request, owner, "POST", API, taskBody(TODO, "Ghost", { sprintId: GONE }));
+  expect([ghost.status, ghost.json]).toEqual([404, { error: "sprint-not-found" }]);
+  const changed = await putTask(request, owner, W.id, "Changed", { sprintId: GONE });
+  expect([changed.status, changed.json]).toEqual([404, { error: "sprint-not-found" }]);
+  const afterTasks = tasksOf(await send(request, owner, "GET", API));
+  expect(afterTasks.some((t) => t.title === "Ghost")).toBe(false);
+  expect(afterTasks.find((t) => t.id === W.id)?.title).toBe("Water the pothos");
+  expect((await getSprints(request, owner)).links).toEqual([{ taskId: W.id, sprintId: s1.id }]);
+
+  // (8)
+  const nobody = await putTask(request, owner, GONE, "Nobody", { sprintId: s1.id });
+  expect([nobody.status, nobody.json]).toEqual([404, { error: "not-found" }]);
+  expect(dbSprintLinks().some((l) => l.taskId === GONE)).toBe(false);
+
+  // (9)
+  const Q = await postTaskIn(request, owner, TODO, "Both", { points: 3, repeats: "weekly", sprintId: s1.id });
+  expect(Q.points).toBe(3);
+  expect((await getSprints(request, owner)).links).toContainEqual({ taskId: Q.id, sprintId: s1.id });
+  const extra = await send(request, owner, "POST", API, taskBody(TODO, "Extra", { sprintId: s1.id, finishedOn: null }));
+  expect([extra.status, extra.json]).toEqual([400, { error: "invalid" }]);
+
+  // (10)
+  const fileBefore = fileText();
+  const intruderBody = taskBody(TODO, "Intruder", { sprintId: s1.id });
+  const intruderPut = { title: "Water the pothos", description: "", priority: "medium", dueDate: null, sprintId: s2.id };
+  const anonAdd = await send(request, null, "POST", API, intruderBody);
+  const anonPut = await send(request, null, "PUT", API + "?id=" + W.id, intruderPut);
+  const otherAdd = await send(request, other, "POST", API, intruderBody);
+  const otherPut = await send(request, other, "PUT", API + "?id=" + W.id, intruderPut);
+  for (const reply of [anonAdd, anonPut]) expect([reply.status, reply.json]).toEqual([401, { error: "not-signed-in" }]);
+  for (const reply of [otherAdd, otherPut]) expect([reply.status, reply.json]).toEqual([403, { error: "not-allowed" }]);
+  for (const reply of [anonAdd, anonPut, otherAdd, otherPut]) expect(reply.text).not.toContain("Intruder");
+  expect(fileText()).toBe(fileBefore);
+});
+
+test("E2E-06: a sprint outlives its finished and copied tasks, and a deleted task or sprint leaves nothing behind", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  dbSetClock("2026-03-10T04:00:00.000Z");
+  const s1 = sprintOf(await postSprint(request, owner, "Sprint 1", "2026-12-14", "2026-12-27"));
+  const R = await postTaskIn(request, owner, ids.TODO, "Renew passport", { sprintId: s1.id });
+  const F = await postTaskIn(request, owner, ids.TODO, "Book flights", { sprintId: s1.id });
+  const P = await postTaskIn(request, owner, ids.TODO, "Water the pothos", { dueDate: "2026-03-10", repeats: "weekly", sprintId: s1.id });
+
+  // (1)
+  const M = await moveTo(request, owner, P.id, ids.DONE);
+  expect(M.status).toBe(200);
+  const moved = tasksOf(M);
+  expect(moved).toHaveLength(4);
+  const copy = moved[moved.length - 1];
+  expect(copy.title).toBe("Water the pothos");
+  expect(copy.columnId).toBe(ids.TODO);
+  expect(copy.id).not.toBe(P.id);
+  expect(Object.keys(copy).sort()).toEqual(EIGHT_KEYS);
+  const afterMove = (await getSprints(request, owner)).links;
+  expect(afterMove).toHaveLength(3);
+  expect(afterMove).toContainEqual({ taskId: P.id, sprintId: s1.id });
+  expect(afterMove).toContainEqual({ taskId: R.id, sprintId: s1.id });
+  expect(afterMove).toContainEqual({ taskId: F.id, sprintId: s1.id });
+  expect(afterMove.some((l) => l.taskId === copy.id)).toBe(false);
+
+  // (2)
+  const tasksBefore = tasksOf(await send(request, owner, "GET", API));
+  const del = await send(request, owner, "DELETE", SPRINTS + "?id=" + s1.id);
+  expect(del.status).toBe(200);
+  expect(tasksOf(await send(request, owner, "GET", API))).toEqual(tasksBefore);
+  const afterDelete = await getSprints(request, owner);
+  expect(afterDelete.links).toEqual([]);
+  expect(afterDelete.sprints).toEqual([]);
+  expect(dbSprintLinks().some((l) => l.sprintId === s1.id)).toBe(false);
+
+  // (3)
+  const s2 = sprintOf(await postSprint(request, owner, "Sprint 2", "2026-12-28", "2027-01-10"));
+  const X = await postTaskIn(request, owner, ids.TODO, "Doomed", { sprintId: s2.id });
+  const delX = await send(request, owner, "DELETE", API + "?id=" + X.id);
+  expect(delX.status).toBe(200);
+  expect(dbSprintLinks().some((l) => l.taskId === X.id)).toBe(false);
+
+  // (4)
+  const Y = await postTaskIn(request, owner, ids.TODO, "Finished soon", { sprintId: s2.id });
+  expect((await moveTo(request, owner, Y.id, ids.DONE)).status).toBe(200);
+  expect((await getSprints(request, owner)).links).toContainEqual({ taskId: Y.id, sprintId: s2.id });
+  const finished = tasksOf(await send(request, owner, "GET", API)).find((t) => t.id === Y.id);
+  expect(finished?.finishedOn).not.toBeNull();
+
+  // (5)
+  const gone = await putTask(request, owner, R.id, "Renew passport", { sprintId: s1.id });
+  expect([gone.status, gone.json]).toEqual([404, { error: "sprint-not-found" }]);
 });

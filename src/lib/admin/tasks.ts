@@ -35,6 +35,7 @@ export type TaskValues = {
   dueDate: string | null;
   points?: number | null;
   repeats?: TaskRepeat;
+  sprintId?: string | null;
 };
 
 // The form's shape: the due date is text, "" for none.

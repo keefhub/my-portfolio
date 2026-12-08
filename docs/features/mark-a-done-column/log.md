@@ -1,0 +1,18 @@
+=====================================================================
+Task 1 — A task carries its finish date: rules, SQL, services and the two browser readers
+Completed: 2026-12-08      Commit: 98803b7
+
+Summary: tasks.ts adds finishedOn to Task and readStoredTask (eight keys; a missing or non-day finishedOn and a missing points read as null; malformed rows are skipped); taskSql.ts appends `alter table tasks add column if not exists finished_on date` and adds finishedOn before points in the list, insert and update texts (neither writes finished_on); taskStore.ts and taskMoveStore.ts read through readStoredTask (the isTask guards and withPoints are gone), add sets finishedOn null and change keeps it; the body check still refuses a finishedOn key with 400; tasksClient.ts and taskMoveClient.ts accept exactly eight keys, finishedOn null or an isDayText day.
+Decisions: readStoredTask is hand-checked in tasks.ts so the client-safe module's imports stay unchanged; the stand-in remove goes through the shared standInTasks helper and writes normalised rows back.
+Deviations: None.
+Files changed: src/lib/admin/tasks.ts, src/lib/server/taskSql.ts, src/lib/server/taskStore.ts, src/lib/server/taskMoveStore.ts, src/lib/admin/tasksClient.ts, src/lib/admin/taskMoveClient.ts (modified), e2e/mark-a-done-column.spec.ts (created), e2e/add-tasks-to-board.spec.ts, e2e/task-estimates-and-points.spec.ts (amended per D-17)
+E2E tests written: E2E-01      Passed before the change: None
+Manual checks pending: None.
+
+Attempts: 1
+Auto-revisions: None
+Mechanical gate: PASS (warnings: none); all nine earlier task specs passed
+Tier: high (spec Risk: high)
+Review: risk reviewer PASS (review 1)
+Findings: None.
+=====================================================================

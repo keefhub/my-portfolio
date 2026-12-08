@@ -5,7 +5,7 @@ import { checkTaskValues, isTaskPriority, type Task, type TaskProblem, type Task
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
 import { clientFor, runTasks, standInWriteQueue } from "@/lib/server/database";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";
-import { TASKS_INSERT_SQL, TASKS_LIST_SQL, TASKS_UPDATE_SQL } from "@/lib/server/taskSql";
+import { TASKS_DELETE_SQL, TASKS_INSERT_SQL, TASKS_LIST_SQL, TASKS_UPDATE_SQL } from "@/lib/server/taskSql";
 
 // The owner's tasks: list, add, change. Talks only to the database.
 
@@ -13,6 +13,7 @@ export type TaskService = {
   list(): Promise<Task[]>;
   add(body: unknown): Promise<{ task: Task } | { problem: TaskProblem | "invalid" | "column-not-found" }>;
   change(id: unknown, body: unknown): Promise<{ task: Task } | { problem: TaskProblem | "invalid" | "not-found" }>;
+  remove(id: unknown): Promise<"deleted" | "invalid" | "not-found">;
 };
 
 const TASKS_KEY = "tasks";
@@ -162,6 +163,26 @@ export function createTaskService(): TaskService {
             dueDate: row.dueDate,
           },
         };
+      });
+    },
+
+    async remove(id) {
+      if (!isId(id)) return "invalid";
+      return runTasks("write", async (setting, path) => {
+        if (path !== null) {
+          return serialise(async () => {
+            const stored = standInTasks(await readStandInList(path, TASKS_KEY));
+            if (!stored.some((task) => task.id === id)) return "not-found" as const;
+            await writeStandInList(
+              path,
+              TASKS_KEY,
+              stored.filter((task) => task.id !== id),
+            );
+            return "deleted" as const;
+          });
+        }
+        const rows = await clientFor(setting).unsafe<{ id: string }[]>(TASKS_DELETE_SQL, [id]);
+        return rows.length === 0 ? ("not-found" as const) : ("deleted" as const);
       });
     },
   };

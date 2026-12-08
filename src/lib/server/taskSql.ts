@@ -40,3 +40,6 @@ export const TASKS_INSERT_SQL =
 // Parameters: id, title, description, priority, due date as text or null.
 export const TASKS_UPDATE_SQL =
   "update tasks set title = $2, description = $3, priority = $4, due_date = $5::text::date, updated_at = now() where id = $1 returning id, column_id as \"columnId\", title, description, priority, to_char(due_date, 'YYYY-MM-DD') as \"dueDate\"";
+
+// Parameter: id.
+export const TASKS_DELETE_SQL = "delete from tasks where id = $1 returning id";

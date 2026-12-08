@@ -264,7 +264,7 @@ test("E2E-08: the owner's task requests follow the wire table", async ({ request
   expect(tasksOf(await call("GET", API))).toEqual(afterClear);
 
   // (8)
-  const removed = await send(request, owner, "DELETE", API + "?id=" + firstTask.id);
+  const removed = await send(request, owner, "PATCH", API + "?id=" + firstTask.id);
   expect(removed.status).toBe(405);
   expect(tasksOf(await call("GET", API))).toEqual(afterClear);
 
@@ -1143,7 +1143,7 @@ test("E2E-19: the task code stays in its own files and follows the route and sty
     exported.push(name);
     starts.push({ name, index: m.index });
   }
-  expect([...exported].sort()).toEqual(["GET", "POST", "PUT", "dynamic"]);
+  expect([...exported].sort()).toEqual(["DELETE", "GET", "POST", "PUT", "dynamic"]);
   expect(route).toMatch(/export const dynamic = "force-dynamic"/);
   starts.forEach((start, i) => {
     if (start.name === "dynamic") return;

@@ -68,3 +68,16 @@ export async function PUT(request: Request): Promise<Response> {
     return reply({ error: "unavailable" }, 503);
   }
 }
+
+export async function DELETE(request: Request): Promise<Response> {
+  const refused = await refusal();
+  if (refused) return refused;
+  try {
+    const result = await service.remove(idOf(request));
+    if (result === "deleted") return reply({ deleted: true }, 200);
+    if (result === "not-found") return reply({ error: "not-found" }, 404);
+    return reply({ error: "invalid" }, 400);
+  } catch {
+    return reply({ error: "unavailable" }, 503);
+  }
+}

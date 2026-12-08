@@ -70,3 +70,17 @@ Tier: high (test-passed-before-change)
 Review: risk reviewer PASS (review 1)
 Findings: doc | note | logged | Reference.md:76 the new Tasks line has no blank line before it (renders as one paragraph; cosmetic)
 =====================================================================
+=====================================================================
+Completion
+Completed: 2026-12-08
+
+Built: the tasks table (migration and first use, foreign key to columns on delete restrict), the owner-only route /api/admin/tasks/ (list, add, change), server and browser rules for title, markdown description, priority and due date, task cards per column, a details view, add and edit forms that keep the owner's input on refusal or failure, and the refusal to remove a column that still holds tasks (409 has-tasks, enforced by the database). CLAUDE.md and Reference.md name the feature.
+Deviations from the spec: None.
+[auto] decisions in the spec: 21 (no auto-revisions during the run).
+Feature review: PASS
+Findings: nit | note | logged | card button not disabled during a save (harmless)
+Findings: doc | note | logged | Reference.md:76 missing blank line before the Tasks note (cosmetic)
+Final verification: npm run build ok; npx playwright test e2e/add-tasks-to-board.spec.ts → 21 passed, 0 failed. (Run together with e2e/task-board-columns.spec.ts in one command, 9 tests failed because both specs share one stand-in database file and Playwright ran them in parallel; each spec passes on its own.)
+Manual checks pending: None.
+Follow-ups: OQ-1 — the real PostgreSQL driver path (the due date cast with null, 23503 read from the error) is not exercised by the suite; check adding, editing and a refused column removal once in SIT.
+=====================================================================

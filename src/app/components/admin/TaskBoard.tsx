@@ -61,7 +61,10 @@ import {
   toTaskValues,
   type Task,
   type TaskFormValues,
+  type TaskValues,
 } from "@/lib/admin/tasks";
+import { createHttpTaskRepeatsStore } from "@/lib/admin/taskRepeatsClient";
+import type { ActiveRepeat, TaskRepeat } from "@/lib/admin/taskRepeat";
 import { createHttpTasksStore, TaskRejected } from "@/lib/admin/tasksClient";
 import { applyMove, columnTasks, placeOf, TASK_MOVE_MESSAGES, type TaskMove } from "@/lib/admin/taskMove";
 import { createHttpTaskMoveStore } from "@/lib/admin/taskMoveClient";
@@ -81,8 +84,9 @@ const checklistStore = createHttpTaskChecklistStore();
 const notesStore = createHttpTaskNotesStore();
 const timeStore = createHttpTaskTimeStore();
 const moveStore = createHttpTaskMoveStore();
+const repeatsStore = createHttpTaskRepeatsStore();
 
-const NEW_TASK: TaskFormValues = { title: "", description: "", priority: DEFAULT_PRIORITY, dueDate: "", points: "" };
+const NEW_TASK: TaskFormValues = { title: "", description: "", priority: DEFAULT_PRIORITY, dueDate: "", points: "", repeats: "none" };
 
 type NoticeState = { kind: "success" | "alert"; text: string } | null;
 type Open =
@@ -152,6 +156,7 @@ export default function TaskBoard(): React.JSX.Element {
   const [tags, setTags] = useState<TaskTag[]>([]);
   const [links, setLinks] = useState<TaskTagLink[]>([]);
   const [items, setItems] = useState<ChecklistItem[]>([]);
+  const [repeats, setRepeats] = useState<Array<{ taskId: string; period: ActiveRepeat }>>([]);
   const [notes, setNotes] = useState<TaskNote[]>([]);
   const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([]);
   const [timers, setTimers] = useState<TaskTimer[]>([]);
@@ -184,13 +189,14 @@ export default function TaskBoard(): React.JSX.Element {
 
   useEffect(() => {
     mountedRef.current = true;
-    Promise.all([store.list().then(async (columnList) => ({ columnList, doneId: await doneStore.get() })), tasksStore.list(), tagsStore.list(), checklistStore.list(), notesStore.list(), timeStore.list()])
-      .then(([{ columnList: list, doneId }, taskList, tagData, itemList, noteList, timeData]) => {
+    Promise.all([store.list().then(async (columnList) => ({ columnList, doneId: await doneStore.get() })), tasksStore.list(), tagsStore.list(), checklistStore.list(), notesStore.list(), timeStore.list(), repeatsStore.list()])
+      .then(([{ columnList: list, doneId }, taskList, tagData, itemList, noteList, timeData, repeatList]) => {
         if (!mountedRef.current) return;
         setTasks(taskList);
         setTags(tagData.tags);
         setLinks(tagData.links);
         setItems(itemList);
+        setRepeats(repeatList);
         setNotes(noteList);
         setTimeEntries(timeData.entries);
         setTimers(timeData.timers);
@@ -288,6 +294,27 @@ export default function TaskBoard(): React.JSX.Element {
     setManageOpen(true);
   };
 
+  const repeatOf = (taskId: string): TaskRepeat => repeats.find((row) => row.taskId === taskId)?.period ?? "none";
+
+  const setRepeatOf = (taskId: string, period: TaskRepeat): void => {
+    setRepeats((current) => {
+      const rest = current.filter((row) => row.taskId !== taskId);
+      return period === "none" ? rest : [...rest, { taskId, period }];
+    });
+  };
+
+  const refreshAfterCopy = (): void => {
+    Promise.all([tagsStore.list(), checklistStore.list(), repeatsStore.list()])
+      .then(([tagData, itemList, repeatList]) => {
+        if (!mountedRef.current) return;
+        setTags(tagData.tags);
+        setLinks(tagData.links);
+        setItems(itemList);
+        setRepeats(repeatList);
+      })
+      .catch(() => {});
+  };
+
   const saveTask = async (
     values: TaskFormValues,
     target: { kind: "add"; columnId: string } | { kind: "change"; id: string },
@@ -312,15 +339,21 @@ export default function TaskBoard(): React.JSX.Element {
     setBusy(true);
     try {
       if (target.kind === "add") {
-        const task = await tasksStore.add(target.columnId, toTaskValues(values));
+        const sent: TaskValues = toTaskValues(values);
+        if (values.repeats !== "none") sent.repeats = values.repeats;
+        const task = await tasksStore.add(target.columnId, sent);
         if (!mountedRef.current) return;
+        setRepeatOf(task.id, values.repeats);
         setTasks((current) => [...current, task]);
         setOpen(null);
         setMoveFailed(false);
         setNotice({ kind: "success", text: TASK_MESSAGES.added });
       } else {
-        const task = await tasksStore.change(target.id, toTaskValues(values));
+        const sent: TaskValues = toTaskValues(values);
+        if (values.repeats !== repeatOf(target.id)) sent.repeats = values.repeats;
+        const task = await tasksStore.change(target.id, sent);
         if (!mountedRef.current) return;
+        setRepeatOf(task.id, values.repeats);
         setTasks((current) => current.map((item) => (item.id === task.id ? task : item)));
         setOpen({ kind: "task", id: task.id, editing: false });
         setMoveFailed(false);
@@ -515,6 +548,7 @@ export default function TaskBoard(): React.JSX.Element {
       if (!mountedRef.current) return;
       setTasks(saved);
       setNotice({ kind: "success", text: TASK_MOVE_MESSAGES.moved });
+      if (saved.some((task) => !previous.some((old) => old.id === task.id))) refreshAfterCopy();
     } catch {
       if (!mountedRef.current) return;
       setTasks(previous);
@@ -935,7 +969,7 @@ export default function TaskBoard(): React.JSX.Element {
                             <TaskForm
                               key={task.id}
                               label="Change task"
-                              initial={fromTask(task)}
+                              initial={fromTask(task, repeatOf(task.id))}
                               busy={busy}
                               errors={taskErrors}
                               message={formMessage}
@@ -946,6 +980,7 @@ export default function TaskBoard(): React.JSX.Element {
                             <TaskDetails
                               key={task.id}
                               task={task}
+                              repeats={repeatOf(task.id)}
                               busy={busy}
                               onEdit={() => start({ kind: "task", id: task.id, editing: true })}
                               onClose={() => start(null)}

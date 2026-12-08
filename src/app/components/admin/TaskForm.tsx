@@ -9,6 +9,7 @@ import {
   type TaskField,
   type TaskFormValues,
 } from "@/lib/admin/tasks";
+import { isTaskRepeat, REPEAT_LABELS, REPEATS_LABEL, TASK_REPEATS } from "@/lib/admin/taskRepeat";
 import DatePicker from "./DatePicker";
 import { buttonStyle, fieldProps, FieldError, inputStyle, labelStyle, Notice, textareaStyle } from "./formParts";
 import styles from "./taskBoard.module.css";
@@ -35,6 +36,7 @@ export default function TaskForm(props: {
   const pointsErrorId = useId();
   const dateId = useId();
   const dateErrorId = useId();
+  const repeatsId = useId();
   const titleRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -130,6 +132,25 @@ export default function TaskForm(props: {
           </button>
         </div>
       ) : null}
+      <label htmlFor={repeatsId} className={styles.label} style={labelStyle}>
+        {REPEATS_LABEL}
+      </label>
+      <select
+        id={repeatsId}
+        className={styles.select}
+        style={inputStyle}
+        value={values.repeats}
+        onChange={(event) => {
+          const next = event.target.value;
+          if (isTaskRepeat(next)) setValues({ ...values, repeats: next });
+        }}
+      >
+        {TASK_REPEATS.map((period) => (
+          <option key={period} value={period}>
+            {REPEAT_LABELS[period]}
+          </option>
+        ))}
+      </select>
       {message !== undefined ? <Notice kind="alert" text={message} /> : null}
       <div className={styles.actions}>
         <button type="submit" style={buttonStyle} disabled={busy}>

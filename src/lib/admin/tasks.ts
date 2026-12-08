@@ -44,6 +44,7 @@ export type TaskFormValues = {
   priority: TaskPriority;
   dueDate: string;
   points: string;
+  repeats: TaskRepeat;
 };
 
 export const TASK_TITLE_LIMIT = 200;
@@ -211,13 +212,14 @@ export function toTaskValues(form: TaskFormValues): TaskValues {
   };
 }
 
-export function fromTask(task: Task): TaskFormValues {
+export function fromTask(task: Task, repeats: TaskRepeat = "none"): TaskFormValues {
   return {
     title: task.title,
     description: task.description,
     priority: task.priority,
     dueDate: task.dueDate ?? "",
     points: task.points === null ? "" : String(task.points),
+    repeats,
   };
 }
 

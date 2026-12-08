@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
@@ -213,6 +213,136 @@ function dbTickItems(taskId: string): void {
   writeDbFile(content);
 }
 const dbRepeatRows = (): Array<{ taskId?: unknown }> => (readDbFile().task_repeats as Array<{ taskId?: unknown }> | undefined) ?? [];
+
+const PANEL = "/bright-warm-greenhouse/";
+const TODO_COLUMN = "To do";
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+
+async function newOwnerContext(
+  browser: Browser,
+  width: number,
+  options: { light?: boolean } = {},
+): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({
+    baseURL: base,
+    viewport: { width, height: 800 },
+    colorScheme: options.light ? "light" : undefined,
+  });
+  const [name, ...rest] = (await ownerCookie()).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  const page = await context.newPage();
+  if (options.light) {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(() => {
+      try {
+        localStorage.removeItem("theme");
+      } catch {
+        /* none */
+      }
+    });
+  }
+  return { context, page };
+}
+
+const screenOf = (page: Page): Locator => page.locator('section[aria-label="Tasks board"]');
+const listOf = (page: Page): Locator => screenOf(page).getByRole("list", { name: "Columns" });
+const itemOf = (page: Page, name: string): Locator =>
+  listOf(page).getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name, exact: true }) });
+const btn = (scope: Locator | Page, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const adminMenu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "Main sections" });
+const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
+const tasksIn = (page: Page, column: string): Locator => itemOf(page, column).getByRole("list", { name: `Tasks in ${column}` });
+const cardButtons = (page: Page, column: string): Locator => tasksIn(page, column).getByRole("button");
+const cardsIn = (page: Page, column: string): Locator => tasksIn(page, column).getByRole("listitem");
+const detailsOf = (page: Page, column: string): Locator => itemOf(page, column).getByRole("group", { name: "Task details" });
+const statusOf = (page: Page, text: string): Locator => screenOf(page).getByText(text, { exact: true });
+
+async function openTasks(page: Page, width: number): Promise<void> {
+  await page.goto(PANEL);
+  if (width >= 1000) {
+    await btn(adminMenu(page), "Tasks").click();
+  } else {
+    await btn(mainBar(page), "Menu").click();
+    await btn(sheetOf(page), "Tasks").click();
+  }
+  await expect(screenOf(page)).toBeVisible();
+}
+// Works at 1000 px or wider only; at 375 px use openTasks(page, 375).
+async function reopen(page: Page): Promise<void> {
+  await page.reload();
+  await btn(adminMenu(page), "Tasks").click();
+  await expect(screenOf(page)).toBeVisible();
+}
+async function toTheme(page: Page, theme: "light" | "dark"): Promise<void> {
+  const html = page.locator("html");
+  if ((await html.getAttribute("data-theme")) !== theme) {
+    await btn(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
+  }
+  await expect(html).toHaveAttribute("data-theme", theme);
+}
+const pageWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
+
+async function contrastOf(locator: Locator): Promise<number> {
+  return await locator.first().evaluate((el): number => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+    const rgba = (c: string): [number, number, number, number] => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = "#000";
+      ctx.fillStyle = c;
+      ctx.fillRect(0, 0, 1, 1);
+      const d = ctx.getImageData(0, 0, 1, 1).data;
+      return [d[0], d[1], d[2], d[3] / 255];
+    };
+    const over = (top: number[], bottom: number[]): [number, number, number, number] => {
+      const a = top[3] + bottom[3] * (1 - top[3]);
+      if (a === 0) return [0, 0, 0, 0];
+      return [0, 1, 2].map((i) => (top[i] * top[3] + bottom[i] * bottom[3] * (1 - top[3])) / a).concat([a]) as [
+        number,
+        number,
+        number,
+        number,
+      ];
+    };
+    const chain: Element[] = [];
+    for (let n: Element | null = el; n; n = n.parentElement) chain.push(n);
+    let bg: [number, number, number, number] = [255, 255, 255, 1];
+    for (const node of chain.reverse()) bg = over(rgba(getComputedStyle(node).backgroundColor), bg);
+    const fg = over(rgba(getComputedStyle(el).color), bg);
+    const lum = (c: number[]): number => {
+      const [r, g, b] = c.slice(0, 3).map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const l1 = lum(fg);
+    const l2 = lum(bg);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  });
+}
+
+const openCard = (page: Page, title: string, column: string = TODO_COLUMN): Promise<void> =>
+  cardButtons(page, column).filter({ hasText: title }).click();
+const rightEdge = (locator: Locator): Promise<number> => locator.first().evaluate((el) => el.getBoundingClientRect().right);
+const moveGroupOf = (page: Page, column: string): Locator =>
+  detailsOf(page, column).getByRole("group", { name: "Move task", exact: true });
+const columnGroupOf = (page: Page, column: string): Locator =>
+  detailsOf(page, column).getByRole("group", { name: "Move to column", exact: true });
+async function moveVia(page: Page, column: string, title: string, target: string): Promise<void> {
+  await openCard(page, title, column);
+  await btn(moveGroupOf(page, column), "Move to").click();
+  await btn(columnGroupOf(page, column), target).click();
+}
+const cardOf = (page: Page, column: string, title: string): Locator => cardsIn(page, column).filter({ hasText: title });
+
+const repeatsSelect = (page: Page): Locator =>
+  page.getByRole("form", { name: /^(Change|New) task$/ }).getByLabel("Repeats", { exact: true });
+const repeatsLine = (page: Page, column: string): Locator => detailsOf(page, column).getByText(/^Repeats: /);
 
 test("E2E-01: the repeats read is owner-only, writes nothing and lists only real choices", async ({ request }) => {
   dbReset();
@@ -599,4 +729,195 @@ test("E2E-07: finishing the same task at the same moment makes one copy", async 
   expect(rows).toHaveLength(3);
   const originals = [W1.id, W2.id, W3.id];
   for (const row of rows) expect(originals).not.toContain(row.taskId);
+});
+
+test("E2E-08: the Repeats field and the Repeats line work in both themes at 375 px", async ({ request, browser }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  dbSetClock("2026-03-10T04:00:00.000Z");
+  const W = await postTask(request, owner, ids.TODO, "Water the plants", "", "medium", "2026-03-10");
+  const { context, page } = await newOwnerContext(browser, 375, { light: true });
+  try {
+    await openTasks(page, 375);
+    const puts: Array<Record<string, unknown>> = [];
+    await page.route(/\/api\/admin\/tasks\/\?id=/, async (route) => {
+      if (route.request().method() === "PUT") puts.push(route.request().postDataJSON() as Record<string, unknown>);
+      await route.continue();
+    });
+    for (const theme of ["light", "dark"] as const) {
+      const k = theme === "light" ? 1 : 3;
+      await toTheme(page, theme);
+      // (1)
+      await openCard(page, "Water the plants");
+      await btn(detailsOf(page, "To do"), "Edit task").click();
+      await expect(repeatsSelect(page)).toHaveCount(1);
+      await expect(repeatsSelect(page)).toHaveValue("none");
+      expect(await repeatsSelect(page).locator("option").allTextContents()).toEqual(["None", "Daily", "Weekly", "Monthly"]);
+      expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+      expect(await rightEdge(repeatsSelect(page))).toBeLessThanOrEqual(375);
+      // (2)
+      await btn(page.getByRole("form", { name: "Change task" }), "Save").click();
+      await expect(statusOf(page, "Task saved")).toHaveCount(1);
+      await expect.poll(() => puts.length).toBe(k);
+      expect(Object.keys(puts[k - 1]).sort()).toEqual(["description", "dueDate", "points", "priority", "title"]);
+      // (3)
+      await btn(detailsOf(page, "To do"), "Edit task").click();
+      await repeatsSelect(page).selectOption("weekly");
+      await btn(page.getByRole("form", { name: "Change task" }), "Save").click();
+      await expect(repeatsLine(page, "To do")).toHaveText("Repeats: Weekly");
+      await expect.poll(() => puts.length).toBe(k + 1);
+      expect(await contrastOf(repeatsLine(page, "To do"))).toBeGreaterThanOrEqual(4.5);
+      expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+      expect(await rightEdge(repeatsLine(page, "To do"))).toBeLessThanOrEqual(375);
+      expect(puts[k].repeats).toBe("weekly");
+      expect(await getRepeats(request, owner)).toEqual([{ taskId: W.id, period: "weekly" }]);
+      // (4)
+      await openTasks(page, 375);
+      await openCard(page, "Water the plants");
+      await expect(repeatsLine(page, "To do")).toHaveText("Repeats: Weekly");
+      // (5)
+      const back = await send(request, owner, "PUT", API + "?id=" + W.id, { title: "Water the plants", description: "", priority: "medium", dueDate: "2026-03-10", repeats: "none" });
+      expect(back.status).toBe(200);
+      await openTasks(page, 375);
+      await openCard(page, "Water the plants");
+      await expect(repeatsLine(page, "To do")).toHaveCount(0);
+      await openTasks(page, 375);
+    }
+    await btn(itemOf(page, "To do"), "Add task").click();
+    const form = page.getByRole("form", { name: "New task" });
+    await form.getByLabel("Title", { exact: true }).fill("Mow the lawn");
+    await repeatsSelect(page).selectOption("daily");
+    await btn(form, "Save").click();
+    await expect(statusOf(page, "Task added")).toHaveCount(1);
+    const M = titles(tasksOf(await send(request, owner, "GET", API)), "Mow the lawn")[0];
+    expect(M).toBeDefined();
+    expect(await getRepeats(request, owner)).toEqual([{ taskId: M.id, period: "daily" }]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-09: finishing a repeating task on the board shows the copy with its due date, tags and repeat", async ({ request, browser }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  dbSetClock("2026-03-10T04:00:00.000Z");
+  const W = await postRepeatTask(request, owner, ids.TODO, "Water the plants", "2026-03-10", "weekly", { description: "Every plant", priority: "high", points: 3 });
+  dbTagTask(W.id, "Home");
+  expect((await send(request, owner, "POST", CHECK, { taskId: W.id, text: "Fill the can" })).status).toBe(200);
+  expect((await send(request, owner, "POST", CHECK, { taskId: W.id, text: "Wipe the leaves" })).status).toBe(200);
+  dbTickItems(W.id);
+  expect((await send(request, owner, "POST", NOTES, { taskId: W.id, text: "Watered twice" })).status).toBe(200);
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+    // (1)
+    await moveVia(page, "To do", "Water the plants", "Done");
+    await expect(statusOf(page, "Task moved")).toBeVisible();
+    await expect(cardOf(page, "To do", "Water the plants")).toHaveCount(1);
+    await expect(cardOf(page, "Done", "Water the plants")).toHaveCount(1);
+    // (2)
+    await openCard(page, "Water the plants", "To do");
+    for (const text of ["Priority: High", "Due: 17 Mar 2026", "Points: 3", "Repeats: Weekly", "Home"]) {
+      await expect(detailsOf(page, "To do")).toContainText(text);
+    }
+    await expect(detailsOf(page, "To do")).not.toContainText("Watered twice");
+    await expect(detailsOf(page, "To do").getByText("Finished", { exact: false })).toHaveCount(0);
+    // (3)
+    await reopen(page);
+    await openCard(page, "Water the plants", "Done");
+    await expect(detailsOf(page, "Done")).toContainText("Finished: 10 Mar 2026");
+    await expect(repeatsLine(page, "Done")).toHaveCount(0);
+    // (4)
+    await reopen(page);
+    await moveVia(page, "Done", "Water the plants", "In progress");
+    await expect(statusOf(page, "Task moved")).toBeVisible();
+    await reopen(page);
+    await moveVia(page, "In progress", "Water the plants", "Done");
+    await expect(statusOf(page, "Task moved")).toBeVisible();
+    await reopen(page);
+    await expect(cardOf(page, "To do", "Water the plants")).toHaveCount(1);
+    const all = titles(tasksOf(await send(request, owner, "GET", API)), "Water the plants");
+    expect(all).toHaveLength(2);
+    expect(all.find((t) => t.id !== W.id)!.dueDate).toBe("2026-03-17");
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-10: two tabs finishing the same task make one copy", async ({ request, browser }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  dbSetClock("2026-03-10T04:00:00.000Z");
+  await postRepeatTask(request, owner, ids.TODO, "Water the plants", "2026-03-10", "weekly");
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+    const page2 = await context.newPage();
+    await openTasks(page2, 1280);
+    const isMove = (r: { url: () => string; request: () => { method: () => string } }): boolean =>
+      /\/api\/admin\/tasks\/move\/$/.test(r.url()) && r.request().method() === "POST";
+    const answered = [page.waitForResponse(isMove), page2.waitForResponse(isMove)];
+    await Promise.all([
+      moveVia(page, "To do", "Water the plants", "Done"),
+      moveVia(page2, "To do", "Water the plants", "Done"),
+    ]);
+    await Promise.all(answered);
+    for (const p of [page, page2]) {
+      await expect(statusOf(p, "Task moved").or(cardOf(p, "Done", "Water the plants")).first()).toBeVisible();
+    }
+    await reopen(page);
+    await reopen(page2);
+    for (const p of [page, page2]) {
+      await expect(cardOf(p, "To do", "Water the plants")).toHaveCount(1);
+      await expect(cardOf(p, "Done", "Water the plants")).toHaveCount(1);
+    }
+    expect(titles(tasksOf(await send(request, owner, "GET", API)), "Water the plants")).toHaveLength(2);
+    expect(await getRepeats(request, owner)).toHaveLength(1);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-11: a failed move leaves no copy, and a working one makes exactly one", async ({ request, browser }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  dbSetClock("2026-03-10T04:00:00.000Z");
+  const W = await postRepeatTask(request, owner, ids.TODO, "Water the plants", "2026-03-10", "weekly");
+  const before = tasksOf(await send(request, owner, "GET", API));
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+    const failed = screenOf(page).getByRole("alert").filter({ hasText: "The task could not be moved. It is back where it was." });
+    // (1)
+    await page.route(/\/api\/admin\/tasks\/move\/$/, (route) => route.abort());
+    await moveVia(page, "To do", "Water the plants", "Done");
+    await expect(failed).toHaveCount(1);
+    await expect(cardOf(page, "To do", "Water the plants")).toHaveCount(1);
+    await expect(cardOf(page, "Done", "Water the plants")).toHaveCount(0);
+    expect(tasksOf(await send(request, owner, "GET", API))).toEqual(before);
+    expect(await getRepeats(request, owner)).toEqual([{ taskId: W.id, period: "weekly" }]);
+    // (2)
+    await page.unroute(/\/api\/admin\/tasks\/move\/$/);
+    await reopen(page);
+    await expect(cardOf(page, "To do", "Water the plants")).toHaveCount(1);
+    dbMark();
+    await moveVia(page, "To do", "Water the plants", "Done");
+    await expect(failed).toHaveCount(1);
+    dbUnmark();
+    expect(tasksOf(await send(request, owner, "GET", API))).toEqual(before);
+    expect(await getRepeats(request, owner)).toEqual([{ taskId: W.id, period: "weekly" }]);
+    // (3)
+    await reopen(page);
+    await moveVia(page, "To do", "Water the plants", "Done");
+    await expect(statusOf(page, "Task moved")).toBeVisible();
+    await expect(cardOf(page, "To do", "Water the plants")).toHaveCount(1);
+    await expect(cardOf(page, "Done", "Water the plants")).toHaveCount(1);
+    expect(titles(tasksOf(await send(request, owner, "GET", API)), "Water the plants")).toHaveLength(2);
+  } finally {
+    await context.close();
+  }
 });

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { formatDay } from "@/lib/admin/calendar";
 import { finishedDetailsText, PRIORITY_LABELS, type Task } from "@/lib/admin/tasks";
+import { isActiveRepeat, repeatsText, type TaskRepeat } from "@/lib/admin/taskRepeat";
 import { TAG_MESSAGES, type TaskTag } from "@/lib/admin/taskTags";
 import { markdownToHtml } from "@/lib/markdown";
 import PostBody from "@/app/components/blog/PostBody";
@@ -22,6 +23,7 @@ type Converted = { source: string; html: string; failed: boolean };
 
 export default function TaskDetails(props: {
   task: Task;
+  repeats: TaskRepeat;
   busy: boolean;
   onEdit: () => void;
   onClose: () => void;
@@ -94,6 +96,7 @@ export default function TaskDetails(props: {
       <p className={styles.detailText}>{task.dueDate !== null ? `Due: ${formatDay(task.dueDate)}` : "No due date"}</p>
       <p className={styles.detailText}>{task.points !== null ? `Points: ${task.points}` : "Points: not set"}</p>
       {task.finishedOn !== null ? <p className={styles.detailText}>{finishedDetailsText(task.finishedOn)}</p> : null}
+      {isActiveRepeat(props.repeats) ? <p className={styles.detailText}>{repeatsText(props.repeats)}</p> : null}
       {props.tags.length === 0 ? (
         <p className={styles.detailText}>{TAG_MESSAGES.noTags}</p>
       ) : (

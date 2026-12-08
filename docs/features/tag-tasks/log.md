@@ -57,3 +57,21 @@ Review: risk reviewer FAIL (review 1), PASS (review 2)
 Findings: conformance | blocking | fixed | the checked and focus swatch selectors used `+` and never matched (a hidden span sits between); now `~`
 Findings: vacuous-test | note | logged | E2E-07 reads CSS text only; the visible checked state is for Steps 4/5
 =====================================================================
+=====================================================================
+Task 4 — The Manage tags area, the chips on the cards and the board wiring
+Completed: 2026-12-08      Commit: 603f013
+
+Summary: Added src/app/components/admin/TagManager.tsx (New tag, the "All tags" list with "On N task(s)", Edit/Delete per tag, the "Confirm tag delete" group) and wired it into TaskBoard.tsx (Manage tags toolbar button, tags loaded with columns and tasks, createTag/changeTag/deleteTag under the board lock, chips on each card after the due-date line, a deleted task's links removed). The base .swatch rule gains `outline: 0 none` so only a checked or focused swatch is outlined.
+Decisions: The manager keeps its open part and one message in local state and runs checkTagName before sending; closing the new form focuses "New tag"; "Manage tags" is disabled while busy.
+Deviations: None.
+Files changed: src/app/components/admin/TagManager.tsx (created), src/app/components/admin/TaskBoard.tsx (modified), src/app/components/admin/taskBoard.module.css (modified), e2e/tag-tasks.spec.ts (modified)
+E2E tests written: E2E-08, E2E-09, E2E-10, E2E-11, E2E-12, E2E-13      Passed before the change: None.
+Manual checks pending: None.
+
+Attempts: 1 (after one restart for a blocked task)
+Auto-revisions: The first implementer was blocked: E2E-13 opened a card with btn(cardButtons(...), title), a button nested in a button that can never match. The spec writer decided D-26 (open a card with cardButtons(page, column).filter({ hasText: title })) in the commit "docs(tag-tasks): revise the spec after a blocked task"; the tests were rewritten and the blocked attempt's code reused.
+Mechanical gate: PASS (warnings: DOC-DESIGN, cleared: Step 6 of the spec adds TagManager to Reference.md)
+Tier: high (large-diff; attempt-2 was passed to the gate for the restart)
+Review: risk reviewer PASS (review 1)
+Findings: nit | note | logged | Manage tags is disabled while busy (not required by D-18; harmless)
+=====================================================================

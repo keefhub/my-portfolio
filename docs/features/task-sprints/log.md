@@ -10,3 +10,8 @@
 - Gate: MECH PASS, tier high (escalated from low by size, 393 lines, and a warning); warning DOC-DESIGN (SprintPanel not in Reference.md) is cleared by Step 6, which adds the component-tree line.
 - Risk review: APPROVE. Deviation, accepted: the panel sits in the existing toolbar row after "Manage tags", not after the add-column form; a row of its own pushed a card in move-tasks-between-columns E2E-02 out of the 800 px drag range. Nit: the SprintPanel JSX in TaskBoard.tsx is indented one level shallow.
 - Earlier task specs all green (204) and cms-post-date-calendar 19; task-sprints 10/10.
+### Task 4 — The selector, the filtered board, the card line and the move translation (c3f5065)
+- Gate: MECH PASS, tier high, no warnings.
+- Risk review: APPROVE, no findings. translateMove matches applyMove for every case (up, down, other column, bottom, no shown others, no filter). Note: an index above the shown count maps to "after the last shown task", where applyMove would refuse it; the UI never sends one.
+- The selector sits in the toolbar row with width auto, so the board is no taller; the first attempt (full-width select) failed move-tasks-between-columns E2E-02 (drag range), and this version passes 20/20.
+- Earlier task specs all green (204) and cms-post-date-calendar 19; task-sprints 14/14.

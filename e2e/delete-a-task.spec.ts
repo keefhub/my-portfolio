@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
@@ -236,4 +236,471 @@ test("E2E-10: the owner's delete names one task and follows the wire table", asy
   expect(tasksOf(await call("GET", API))).toEqual([A, C]);
 
   for (const reply of guarded) expect(reply.headers["cache-control"]).toBe("no-store");
+});
+
+// ---- Browser rows (Step 2) ----
+
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+
+async function newOwnerContext(
+  browser: Browser,
+  width: number,
+  options: { light?: boolean } = {},
+): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({
+    baseURL: base,
+    viewport: { width, height: 800 },
+    colorScheme: options.light ? "light" : undefined,
+  });
+  const [name, ...rest] = (await ownerCookie()).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  const page = await context.newPage();
+  if (options.light) {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(() => {
+      try {
+        localStorage.removeItem("theme");
+      } catch {
+        /* none */
+      }
+    });
+  }
+  return { context, page };
+}
+
+const screenOf = (page: Page): Locator => page.locator('section[aria-label="Tasks board"]');
+const listOf = (page: Page): Locator => screenOf(page).getByRole("list", { name: "Columns" });
+const headingsOf = (page: Page): Locator => listOf(page).getByRole("heading", { level: 3 });
+const itemOf = (page: Page, name: string): Locator =>
+  listOf(page).getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name, exact: true }) });
+const btn = (scope: Locator | Page, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const adminMenu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "Main sections" });
+const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
+const tasksIn = (page: Page, column: string): Locator => itemOf(page, column).getByRole("list", { name: `Tasks in ${column}` });
+const cardButtons = (page: Page, column: string): Locator => tasksIn(page, column).getByRole("button");
+const cardsIn = (page: Page, column: string): Locator => tasksIn(page, column).getByRole("listitem");
+const detailsOf = (page: Page, column: string): Locator => itemOf(page, column).getByRole("group", { name: "Task details" });
+const confirmOf = (page: Page, column: string): Locator =>
+  itemOf(page, column).getByRole("group", { name: "Confirm delete", exact: true });
+const statusOf = (page: Page, text: string): Locator => screenOf(page).getByText(text, { exact: true });
+
+async function openTasks(page: Page, width: number): Promise<void> {
+  await page.goto(PANEL);
+  if (width >= 1000) {
+    await btn(adminMenu(page), "Tasks").click();
+  } else {
+    await btn(mainBar(page), "Menu").click();
+    await btn(sheetOf(page), "Tasks").click();
+  }
+  await expect(screenOf(page)).toBeVisible();
+}
+async function reopen(page: Page): Promise<void> {
+  await page.reload();
+  await btn(adminMenu(page), "Tasks").click();
+  await expect(screenOf(page)).toBeVisible();
+}
+async function toTheme(page: Page, theme: "light" | "dark"): Promise<void> {
+  const html = page.locator("html");
+  if ((await html.getAttribute("data-theme")) !== theme) {
+    await btn(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
+  }
+  await expect(html).toHaveAttribute("data-theme", theme);
+}
+const pageWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
+
+// A copy of `contrastOf` in e2e/add-tasks-to-board.spec.ts (it is not exported there).
+async function contrastOf(locator: Locator): Promise<number> {
+  return await locator.first().evaluate((el): number => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+    const rgba = (c: string): [number, number, number, number] => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = "#000";
+      ctx.fillStyle = c;
+      ctx.fillRect(0, 0, 1, 1);
+      const d = ctx.getImageData(0, 0, 1, 1).data;
+      return [d[0], d[1], d[2], d[3] / 255];
+    };
+    const over = (top: number[], bottom: number[]): [number, number, number, number] => {
+      const a = top[3] + bottom[3] * (1 - top[3]);
+      if (a === 0) return [0, 0, 0, 0];
+      return [0, 1, 2].map((i) => (top[i] * top[3] + bottom[i] * bottom[3] * (1 - top[3])) / a).concat([a]) as [
+        number,
+        number,
+        number,
+        number,
+      ];
+    };
+    const chain: Element[] = [];
+    for (let n: Element | null = el; n; n = n.parentElement) chain.push(n);
+    let bg: [number, number, number, number] = [255, 255, 255, 1];
+    for (const node of chain.reverse()) bg = over(rgba(getComputedStyle(node).backgroundColor), bg);
+    const fg = over(rgba(getComputedStyle(el).color), bg);
+    const lum = (c: number[]): number => {
+      const [r, g, b] = c.slice(0, 3).map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const l1 = lum(fg);
+    const l2 = lum(bg);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  });
+}
+
+async function openDelete(page: Page, column: string, title: string): Promise<void> {
+  await btn(tasksIn(page, column), title).click();
+  await btn(detailsOf(page, column), "Delete").click();
+  await expect(confirmOf(page, column)).toBeVisible();
+}
+
+const DELETE_URL = /\/api\/admin\/tasks\/\?id=/;
+const countDeletes = async (page: Page): Promise<{ count: () => number }> => {
+  let n = 0;
+  await page.route(DELETE_URL, async (route) => {
+    if (route.request().method() === "DELETE") n += 1;
+    await route.continue();
+  });
+  return { count: () => n };
+};
+
+test("E2E-01: the owner confirms and the task is deleted for good", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO } = await columnIds(request, owner);
+  await postTask(request, owner, TODO, "Renew passport", "Book the **appointment** first", "high", "2026-12-20");
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  await openTasks(page, 1280);
+  await openDelete(page, "To do", "Renew passport");
+  const confirm = confirmOf(page, "To do");
+  await expect(confirm).toContainText('Delete the task "Renew passport" permanently? This cannot be undone.');
+  await expect(confirm.getByRole("button")).toHaveText(["Cancel", "Confirm delete"]);
+  await expect(btn(confirm, "Cancel")).toBeFocused();
+  const copyA = tasksOf(await send(request, owner, "GET", API));
+  expect(copyA).toHaveLength(1);
+  expect(copyA[0].title).toBe("Renew passport");
+  await expect(btn(tasksIn(page, "To do"), "Renew passport")).toBeVisible();
+  await btn(confirm, "Confirm delete").click();
+  await expect(statusOf(page, "Task deleted")).toBeVisible();
+  await expect(confirmOf(page, "To do")).toHaveCount(0);
+  await expect(detailsOf(page, "To do")).toHaveCount(0);
+  for (const column of ["To do", "In progress", "Done"]) await expect(tasksIn(page, column)).toHaveCount(0);
+  await expect(screenOf(page)).not.toContainText("Renew passport");
+  await expect(headingsOf(page)).toHaveText(["To do", "In progress", "Done"]);
+  await reopen(page);
+  await expect(screenOf(page).getByRole("list", { name: /^Tasks in / })).toHaveCount(0);
+  const copyB = await send(request, owner, "GET", API);
+  expect((copyB.json as { tasks: Task[] }).tasks).toEqual([]);
+  const columns = (await send(request, owner, "GET", COLUMNS)).json as { columns: Column[] };
+  expect(columns.columns.map((c) => c.name)).toEqual(["To do", "In progress", "Done"]);
+  await context.close();
+});
+
+test("E2E-02: cancelling, Escape and a press outside delete nothing", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO } = await columnIds(request, owner);
+  await postTask(request, owner, TODO, "Renew passport", "Book the **appointment** first", "high", "2026-12-20");
+  const copyA = tasksOf(await send(request, owner, "GET", API));
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  const deletes = await countDeletes(page);
+  await openTasks(page, 1280);
+  const settled = async (): Promise<void> => {
+    await expect(confirmOf(page, "To do")).toHaveCount(0);
+    const details = detailsOf(page, "To do");
+    await expect(details).toBeVisible();
+    await expect(details).toContainText("Priority: High");
+    await expect(details).toContainText("Due: 20 Dec 2026");
+    const card = cardsIn(page, "To do");
+    await expect(btn(card, "Renew passport")).toBeVisible();
+    await expect(card).toContainText("High");
+    await expect(card).toContainText("Due 20 Dec 2026");
+  };
+  await openDelete(page, "To do", "Renew passport");
+  await btn(confirmOf(page, "To do"), "Cancel").click();
+  await settled();
+  await btn(detailsOf(page, "To do"), "Delete").click();
+  await expect(confirmOf(page, "To do")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await settled();
+  await btn(detailsOf(page, "To do"), "Delete").click();
+  await expect(confirmOf(page, "To do")).toBeVisible();
+  await screenOf(page).getByRole("heading", { level: 2, name: "Tasks" }).click();
+  await settled();
+  expect(deletes.count()).toBe(0);
+  expect(tasksOf(await send(request, owner, "GET", API))).toEqual(copyA);
+  await reopen(page);
+  await expect(btn(tasksIn(page, "To do"), "Renew passport")).toBeVisible();
+  expect(tasksOf(await send(request, owner, "GET", API))).toEqual(copyA);
+  await context.close();
+});
+
+test("E2E-03: only the chosen task goes and the others keep their place", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO, PROG } = await columnIds(request, owner);
+  await postTask(request, owner, TODO, "Renew passport", "", "medium", null);
+  await postTask(request, owner, TODO, "Book dentist", "", "medium", null);
+  await postTask(request, owner, TODO, "Pay rent", "", "medium", null);
+  await postTask(request, owner, PROG, "Call the bank", "Ask about **fees**", "low", "2027-03-01");
+  const copyA = tasksOf(await send(request, owner, "GET", API));
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  await openTasks(page, 1280);
+  await openDelete(page, "To do", "Book dentist");
+  await btn(confirmOf(page, "To do"), "Confirm delete").click();
+  await expect(statusOf(page, "Task deleted")).toBeVisible();
+  await expect(cardButtons(page, "To do")).toHaveText(["Renew passport", "Pay rent"]);
+  await expect(cardButtons(page, "In progress")).toHaveText(["Call the bank"]);
+  await expect(tasksIn(page, "Done")).toHaveCount(0);
+  await expect(headingsOf(page)).toHaveText(["To do", "In progress", "Done"]);
+  const expected = copyA.filter((t) => t.title !== "Book dentist");
+  expect(expected).toHaveLength(3);
+  const copyB = tasksOf(await send(request, owner, "GET", API));
+  expect(copyB).toEqual(expected);
+  await reopen(page);
+  await expect(cardButtons(page, "To do")).toHaveText(["Renew passport", "Pay rent"]);
+  await expect(cardButtons(page, "In progress")).toHaveText(["Call the bank"]);
+  expect(tasksOf(await send(request, owner, "GET", API))).toEqual(copyB);
+  await context.close();
+});
+
+test("E2E-04: a column that held only the deleted task can then be removed", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { DONE } = await columnIds(request, owner);
+  await postTask(request, owner, DONE, "Old errand", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  await openTasks(page, 1280);
+  await openDelete(page, "Done", "Old errand");
+  await btn(confirmOf(page, "Done"), "Confirm delete").click();
+  await expect(itemOf(page, "Done").getByRole("heading", { level: 3, name: "Done", exact: true })).toBeVisible();
+  await expect(tasksIn(page, "Done")).toHaveCount(0);
+  await expect(statusOf(page, "Task deleted")).toBeVisible();
+  await btn(itemOf(page, "Done"), "Remove").click();
+  await btn(page, "Confirm remove").click();
+  await expect(statusOf(page, "Column removed")).toBeVisible();
+  await expect(headingsOf(page)).toHaveText(["To do", "In progress"]);
+  const columns = (await send(request, owner, "GET", COLUMNS)).json as { columns: Column[] };
+  expect(columns.columns.map((c) => c.name)).toEqual(["To do", "In progress"]);
+  await context.close();
+});
+
+test("E2E-05: a failed delete keeps the task and the confirmation, and a retry works", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO } = await columnIds(request, owner);
+  await postTask(request, owner, TODO, "Renew passport", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  await openTasks(page, 1280);
+  await openDelete(page, "To do", "Renew passport");
+  const failed = async (): Promise<void> => {
+    const confirm = confirmOf(page, "To do");
+    await expect(confirm.getByRole("alert").filter({ hasText: "The task could not be deleted. Try again." })).toBeVisible();
+    await expect(confirm).toBeVisible();
+    await expect(btn(tasksIn(page, "To do"), "Renew passport")).toBeVisible();
+    await expect(btn(confirm, "Cancel")).toBeEnabled();
+    await expect(btn(confirm, "Confirm delete")).toBeEnabled();
+  };
+  await page.route(DELETE_URL, async (route) => {
+    if (route.request().method() === "DELETE") await route.abort();
+    else await route.continue();
+  });
+  await btn(confirmOf(page, "To do"), "Confirm delete").click();
+  await failed();
+  await page.unroute(DELETE_URL);
+  dbBreak();
+  await btn(confirmOf(page, "To do"), "Confirm delete").click();
+  await failed();
+  dbFix();
+  await btn(confirmOf(page, "To do"), "Confirm delete").click();
+  await expect(statusOf(page, "Task deleted")).toBeVisible();
+  await expect(confirmOf(page, "To do")).toHaveCount(0);
+  await expect(tasksIn(page, "To do")).toHaveCount(0);
+  await expect(screenOf(page).getByRole("alert")).toHaveCount(0);
+  await reopen(page);
+  await expect(screenOf(page).getByRole("list", { name: /^Tasks in / })).toHaveCount(0);
+  expect(tasksOf(await send(request, owner, "GET", API))).toEqual([]);
+  await context.close();
+});
+
+test("E2E-06: a double click on Confirm delete sends one request", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO } = await columnIds(request, owner);
+  await postTask(request, owner, TODO, "Renew passport", "", "medium", null);
+  await postTask(request, owner, TODO, "Book dentist", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  const deletes = await countDeletes(page);
+  await openTasks(page, 1280);
+  await openDelete(page, "To do", "Renew passport");
+  await btn(confirmOf(page, "To do"), "Confirm delete").click({ clickCount: 2 });
+  await expect(statusOf(page, "Task deleted")).toBeVisible();
+  await expect(screenOf(page).getByRole("alert")).toHaveCount(0);
+  await expect(cardButtons(page, "To do")).toHaveText(["Book dentist"]);
+  expect(deletes.count()).toBe(1);
+  const listed = tasksOf(await send(request, owner, "GET", API));
+  expect(listed.map((t) => t.title)).toEqual(["Book dentist"]);
+  await context.close();
+});
+
+test("E2E-07: a task already deleted in another tab is treated as gone", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO } = await columnIds(request, owner);
+  await postTask(request, owner, TODO, "Renew passport", "", "medium", null);
+  await postTask(request, owner, TODO, "Book dentist", "", "medium", null);
+  const { context, page: first } = await newOwnerContext(browser, 1280, { light: true });
+  const second = await context.newPage();
+  await openTasks(first, 1280);
+  await openTasks(second, 1280);
+  await expect(cardButtons(first, "To do")).toHaveText(["Renew passport", "Book dentist"]);
+  await expect(cardButtons(second, "To do")).toHaveText(["Renew passport", "Book dentist"]);
+  await openDelete(first, "To do", "Renew passport");
+  await btn(confirmOf(first, "To do"), "Confirm delete").click();
+  await expect(statusOf(first, "Task deleted")).toBeVisible();
+  await openDelete(second, "To do", "Renew passport");
+  await btn(confirmOf(second, "To do"), "Confirm delete").click();
+  await expect(statusOf(second, "Task deleted")).toBeVisible();
+  await expect(screenOf(second).getByRole("alert")).toHaveCount(0);
+  await expect(cardButtons(second, "To do")).toHaveText(["Book dentist"]);
+  await expect(confirmOf(second, "To do")).toHaveCount(0);
+  await reopen(first);
+  await expect(cardButtons(first, "To do")).toHaveText(["Book dentist"]);
+  const listed = tasksOf(await send(request, owner, "GET", API));
+  expect(listed.map((t) => t.title)).toEqual(["Book dentist"]);
+  await context.close();
+});
+
+test("E2E-08: a reload or a section switch drops an open confirmation and deletes nothing", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO } = await columnIds(request, owner);
+  await postTask(request, owner, TODO, "Renew passport", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  await openTasks(page, 1280);
+  await openDelete(page, "To do", "Renew passport");
+  await reopen(page);
+  await expect(confirmOf(page, "To do")).toHaveCount(0);
+  await expect(btn(tasksIn(page, "To do"), "Renew passport")).toBeVisible();
+  await openDelete(page, "To do", "Renew passport");
+  await btn(adminMenu(page), "Overview").click();
+  await btn(adminMenu(page), "Tasks").click();
+  await expect(screenOf(page)).toBeVisible();
+  await expect(confirmOf(page, "To do")).toHaveCount(0);
+  await expect(btn(tasksIn(page, "To do"), "Renew passport")).toBeVisible();
+  await expect(statusOf(page, "Task deleted")).toHaveCount(0);
+  const listed = tasksOf(await send(request, owner, "GET", API));
+  expect(listed.map((t) => t.title)).toEqual(["Renew passport"]);
+  await context.close();
+});
+
+test("E2E-11: the delete works from the keyboard and focus goes where the owner expects", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO } = await columnIds(request, owner);
+  await postTask(request, owner, TODO, "Renew passport", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  await openTasks(page, 1280);
+  await btn(tasksIn(page, "To do"), "Renew passport").click();
+  const del = (): Locator => btn(detailsOf(page, "To do"), "Delete");
+  await del().focus();
+  await page.keyboard.press("Enter");
+  await expect(btn(confirmOf(page, "To do"), "Cancel")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(confirmOf(page, "To do")).toHaveCount(0);
+  await expect(btn(tasksIn(page, "To do"), "Renew passport")).toBeVisible();
+  await expect(del()).toBeFocused();
+  await expect(statusOf(page, "Task deleted")).toHaveCount(0);
+  await del().focus();
+  await page.keyboard.press("Enter");
+  await expect(confirmOf(page, "To do")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(confirmOf(page, "To do")).toHaveCount(0);
+  await expect(del()).toBeFocused();
+  await del().focus();
+  await page.keyboard.press("Enter");
+  await expect(btn(confirmOf(page, "To do"), "Cancel")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(btn(confirmOf(page, "To do"), "Confirm delete")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(statusOf(page, "Task deleted")).toBeVisible();
+  await expect(tasksIn(page, "To do")).toHaveCount(0);
+  await expect(btn(itemOf(page, "To do"), "Add task")).toBeFocused();
+  expect(tasksOf(await send(request, owner, "GET", API))).toEqual([]);
+  await context.close();
+});
+
+test("E2E-12: the confirmation fits at 375 and is readable in both themes", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO } = await columnIds(request, owner);
+  const { context, page } = await newOwnerContext(browser, 375);
+  const title = "W".repeat(200);
+  for (const theme of ["light", "dark"] as const) {
+    await postTask(request, owner, TODO, title, "", "medium", null);
+    await openTasks(page, 375);
+    await toTheme(page, theme);
+    await btn(tasksIn(page, "To do"), title).click();
+    expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+    const del = btn(detailsOf(page, "To do"), "Delete");
+    const delBox = await del.boundingBox();
+    expect(delBox).not.toBeNull();
+    expect(delBox!.x).toBeGreaterThanOrEqual(0);
+    expect(delBox!.x + delBox!.width).toBeLessThanOrEqual(375);
+    await del.click();
+    const confirm = confirmOf(page, "To do");
+    await expect(confirm).toBeVisible();
+    const paragraph = confirm.locator("p").first();
+    expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+    const confirmBox = await confirm.boundingBox();
+    const paragraphBox = await paragraph.boundingBox();
+    expect(confirmBox).not.toBeNull();
+    expect(paragraphBox).not.toBeNull();
+    expect(confirmBox!.x + confirmBox!.width).toBeLessThanOrEqual(375);
+    expect(paragraphBox!.x + paragraphBox!.width).toBeLessThanOrEqual(375);
+    expect(await contrastOf(paragraph), theme).toBeGreaterThanOrEqual(4.5);
+    expect(await contrastOf(btn(confirm, "Cancel")), theme).toBeGreaterThanOrEqual(4.5);
+    expect(await contrastOf(btn(confirm, "Confirm delete")), theme).toBeGreaterThanOrEqual(4.5);
+    expect(await contrastOf(del), theme).toBeGreaterThanOrEqual(4.5);
+    dbBreak();
+    await btn(confirm, "Confirm delete").click();
+    const alert = confirm.getByRole("alert");
+    await expect(alert).toBeVisible();
+    expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+    const alertBox = await alert.boundingBox();
+    expect(alertBox).not.toBeNull();
+    expect(alertBox!.x + alertBox!.width).toBeLessThanOrEqual(375);
+    expect(await contrastOf(alert), theme).toBeGreaterThanOrEqual(4.5);
+    dbFix();
+    await btn(confirm, "Confirm delete").click();
+    await expect(statusOf(page, "Task deleted")).toBeVisible();
+    await expect(tasksIn(page, "To do")).toHaveCount(0);
+    expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+  }
+  await context.close();
+});
+
+test("E2E-15: with equal titles the chosen card is the one deleted", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { TODO } = await columnIds(request, owner);
+  const W1 = await postTask(request, owner, TODO, "Water the pothos", "", "medium", null);
+  const R = await postTask(request, owner, TODO, "Renew passport", "", "medium", null);
+  await postTask(request, owner, TODO, "Water the pothos", "", "medium", null);
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  await openTasks(page, 1280);
+  await cardButtons(page, "To do").nth(2).click();
+  await btn(detailsOf(page, "To do"), "Delete").click();
+  await btn(confirmOf(page, "To do"), "Confirm delete").click();
+  await expect(cardButtons(page, "To do")).toHaveText(["Water the pothos", "Renew passport"]);
+  const listed = tasksOf(await send(request, owner, "GET", API));
+  expect(listed.map((t) => t.id)).toEqual([W1.id, R.id]);
+  await reopen(page);
+  await expect(cardButtons(page, "To do")).toHaveText(["Water the pothos", "Renew passport"]);
+  await context.close();
 });

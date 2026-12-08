@@ -52,11 +52,23 @@ export type TaskProblem =
 
 export type TaskField = "title" | "description" | "dueDate";
 
-export const TASK_MESSAGES: { saveFailed: string; added: string; saved: string } = {
+export const TASK_MESSAGES: {
+  saveFailed: string;
+  added: string;
+  saved: string;
+  deleted: string;
+  deleteFailed: string;
+} = {
   saveFailed: "The task could not be saved. Try again.",
   added: "Task added",
   saved: "Task saved",
+  deleted: "Task deleted",
+  deleteFailed: "The task could not be deleted. Try again.",
 };
+
+export function taskDeleteQuestion(title: string): string {
+  return `Delete the task "${title}" permanently? This cannot be undone.`;
+}
 
 export function isTaskPriority(value: unknown): value is TaskPriority {
   return typeof value === "string" && (TASK_PRIORITIES as readonly string[]).includes(value);

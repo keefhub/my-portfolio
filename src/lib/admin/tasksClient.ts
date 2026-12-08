@@ -14,6 +14,7 @@ export type TasksStore = {
   list(): Promise<Task[]>;
   add(columnId: string, values: TaskValues): Promise<Task>;
   change(id: string, values: TaskValues): Promise<Task>;
+  remove(id: string): Promise<void>;
 };
 
 const DEFAULT_URL = "/api/admin/tasks/";
@@ -107,6 +108,15 @@ export function createHttpTasksStore(url: string = DEFAULT_URL): TasksStore {
           dueDate: values.dueDate,
         }),
       );
+    },
+    async remove(id) {
+      const response = await send(url + "?id=" + encodeURIComponent(id), "DELETE");
+      if (response.status !== 200 && response.status !== 404) throw requestFailure();
+      const body = await readJson(response);
+      if (!isObject(body) || !hasOnlyKeys(body, [response.status === 200 ? "deleted" : "error"])) {
+        throw requestFailure();
+      }
+      if (response.status === 200 ? body.deleted !== true : body.error !== "not-found") throw requestFailure();
     },
     async change(id, values) {
       return readOne(

@@ -15,8 +15,10 @@ export default function TaskDetails(props: {
   busy: boolean;
   onEdit: () => void;
   onClose: () => void;
+  onDelete: () => void;
+  deleteRef: React.Ref<HTMLButtonElement>;
 }): React.JSX.Element {
-  const { task, busy } = props;
+  const { task, busy, deleteRef } = props;
   const description = task.description;
   const [converted, setConverted] = useState<Converted | null>(null);
 
@@ -60,6 +62,9 @@ export default function TaskDetails(props: {
       <div className={styles.actions}>
         <button type="button" style={buttonStyle} disabled={busy} onClick={props.onEdit}>
           Edit task
+        </button>
+        <button type="button" style={buttonStyle} disabled={busy} onClick={props.onDelete} ref={deleteRef}>
+          Delete
         </button>
         <button type="button" style={buttonStyle} onClick={props.onClose}>
           Close

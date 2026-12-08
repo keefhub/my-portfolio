@@ -18,13 +18,14 @@ import {
   PRIORITY_LABELS,
   problemField,
   TASK_MESSAGES,
+  taskDeleteQuestion,
   taskProblemMessage,
   toTaskValues,
   type Task,
   type TaskFormValues,
 } from "@/lib/admin/tasks";
 import { createHttpTasksStore, TaskRejected } from "@/lib/admin/tasksClient";
-import { buttonStyle, fieldProps, FieldError, inputStyle, labelStyle, Notice } from "./formParts";
+import { buttonStyle, errorStyle, fieldProps, FieldError, inputStyle, labelStyle, Notice } from "./formParts";
 import TaskDetails from "./TaskDetails";
 import TaskForm, { type TaskFormErrors } from "./TaskForm";
 import styles from "./taskBoard.module.css";
@@ -41,6 +42,7 @@ type Open =
   | { kind: "remove"; id: string }
   | { kind: "add-task"; columnId: string }
   | { kind: "task"; id: string; editing: boolean }
+  | { kind: "delete"; id: string }
   | null;
 
 function NameForm(props: {
@@ -105,6 +107,13 @@ export default function TaskBoard(): React.JSX.Element {
   const [busy, setBusy] = useState(false);
   const lockRef = useRef(false);
   const mountedRef = useRef(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
+  const deleteRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLDivElement>(null);
+  const addTaskRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  // Where focus goes once the render that needs it has settled: "cancel", "delete" or a column id.
+  const pendingFocusRef = useRef<string | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -122,7 +131,52 @@ export default function TaskBoard(): React.JSX.Element {
     };
   }, []);
 
+  // Focus moves through refs after a render in which the target exists and is enabled.
+  useEffect(() => {
+    const target = pendingFocusRef.current;
+    if (target === null || busy) return;
+    if (target === "cancel") {
+      if (open?.kind !== "delete" || cancelRef.current === null) return;
+      cancelRef.current.focus();
+    } else if (target === "delete") {
+      if (open?.kind === "delete" || deleteRef.current === null) return;
+      deleteRef.current.focus();
+    } else {
+      if (open?.kind === "delete") return;
+      addTaskRefs.current[target]?.focus();
+    }
+    pendingFocusRef.current = null;
+  });
+
+  const openDeleteId = open?.kind === "delete" ? open.id : null;
+  useEffect(() => {
+    if (openDeleteId === null) return;
+    const close = (): void => {
+      setDeleteFailed(false);
+      setOpen({ kind: "task", id: openDeleteId, editing: false });
+    };
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape" || busy) return;
+      pendingFocusRef.current = "delete";
+      close();
+    };
+    const onPointer = (event: PointerEvent): void => {
+      if (busy) return;
+      const group = confirmRef.current;
+      if (group !== null && event.target instanceof Node && group.contains(event.target)) return;
+      pendingFocusRef.current = null;
+      close();
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, [openDeleteId, busy]);
+
   const start = (next: Open): void => {
+    setDeleteFailed(false);
     setNotice(null);
     setFormMessage(undefined);
     setTaskErrors({});
@@ -231,6 +285,26 @@ export default function TaskBoard(): React.JSX.Element {
     }
   };
 
+  const confirmDelete = async (task: Task): Promise<void> => {
+    if (lockRef.current) return;
+    lockRef.current = true;
+    setBusy(true);
+    setDeleteFailed(false);
+    try {
+      await tasksStore.remove(task.id);
+      if (!mountedRef.current) return;
+      pendingFocusRef.current = task.columnId;
+      setTasks((current) => current.filter((item) => item.id !== task.id));
+      setOpen(null);
+      setNotice({ kind: "success", text: TASK_MESSAGES.deleted });
+    } catch {
+      if (mountedRef.current) setDeleteFailed(true);
+    } finally {
+      lockRef.current = false;
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
   if (columns === null && !loadFailed) {
     // The board section appears only once the first read has settled, so what is on it is always true.
     return (
@@ -275,6 +349,9 @@ export default function TaskBoard(): React.JSX.Element {
                       type="button"
                       style={buttonStyle}
                       disabled={busy}
+                      ref={(element) => {
+                        addTaskRefs.current[column.id] = element;
+                      }}
                       onClick={() => start({ kind: "add-task", columnId: column.id })}
                     >
                       Add task
@@ -339,7 +416,7 @@ export default function TaskBoard(): React.JSX.Element {
                       {tasks
                         .filter((task) => task.columnId === column.id)
                         .map((task) => {
-                          const isOpen = open?.kind === "task" && open.id === task.id;
+                          const isOpen = (open?.kind === "task" || open?.kind === "delete") && open.id === task.id;
                           return (
                             <li key={task.id} className={styles.card}>
                               <button
@@ -359,11 +436,11 @@ export default function TaskBoard(): React.JSX.Element {
                         })}
                     </ul>
                   ) : null}
-                  {open?.kind === "task"
+                  {open?.kind === "task" || open?.kind === "delete"
                     ? tasks
                         .filter((task) => task.id === open.id && task.columnId === column.id)
                         .map((task) =>
-                          open.editing ? (
+                          open.kind === "task" && open.editing ? (
                             <TaskForm
                               key={task.id}
                               label="Change task"
@@ -381,9 +458,57 @@ export default function TaskBoard(): React.JSX.Element {
                               busy={busy}
                               onEdit={() => start({ kind: "task", id: task.id, editing: true })}
                               onClose={() => start(null)}
+                              onDelete={() => {
+                                pendingFocusRef.current = "cancel";
+                                start({ kind: "delete", id: task.id });
+                              }}
+                              deleteRef={deleteRef}
                             />
                           ),
                         )
+                    : null}
+                  {open?.kind === "delete"
+                    ? tasks
+                        .filter((task) => task.id === open.id && task.columnId === column.id)
+                        .map((task) => (
+                          <div
+                            key={task.id}
+                            ref={confirmRef}
+                            role="group"
+                            aria-label="Confirm delete"
+                            className={styles.confirm}
+                          >
+                            <p className={styles.question}>{taskDeleteQuestion(task.title)}</p>
+                            {deleteFailed ? (
+                              <p role="alert" style={{ ...errorStyle, color: "var(--foreground)", fontWeight: 600 }}>
+                                {TASK_MESSAGES.deleteFailed}
+                              </p>
+                            ) : null}
+                            <div className={styles.actions}>
+                              <button
+                                type="button"
+                                style={buttonStyle}
+                                disabled={busy}
+                                ref={cancelRef}
+                                onClick={() => {
+                                  pendingFocusRef.current = "delete";
+                                  setDeleteFailed(false);
+                                  setOpen({ kind: "task", id: task.id, editing: false });
+                                }}
+                              >
+                                {LIST_MESSAGES.cancel}
+                              </button>
+                              <button
+                                type="button"
+                                style={buttonStyle}
+                                disabled={busy}
+                                onClick={() => void confirmDelete(task)}
+                              >
+                                Confirm delete
+                              </button>
+                            </div>
+                          </div>
+                        ))
                     : null}
                 </li>
               ))}

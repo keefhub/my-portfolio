@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
@@ -919,5 +920,172 @@ test("E2E-11: a failed move leaves no copy, and a working one makes exactly one"
     expect(titles(tasksOf(await send(request, owner, "GET", API)), "Water the plants")).toHaveLength(2);
   } finally {
     await context.close();
+  }
+});
+
+function gitFiles(args: string[]): string[] {
+  const res = spawnSync("git", ["grep", "-lF", ...args], { cwd: REPO, encoding: "utf8" });
+  return res.stdout.split("\n").filter((line) => line !== "").sort();
+}
+function gitLines(args: string[]): string[] {
+  const res = spawnSync("git", ["grep", "-nF", ...args], { cwd: REPO, encoding: "utf8" });
+  return res.stdout.split("\n").filter((line) => line !== "");
+}
+const collapse = (text: string): string => text.replace(/\s+/g, " ").toLowerCase();
+
+test("E2E-12: the migration holds the two schema statements and nothing else", async () => {
+  const dir = path.join(REPO, "supabase/migrations");
+  const files = fs.readdirSync(dir).filter((name) => /^\d{14}_task_repeats\.sql$/.test(name));
+  expect(files).toHaveLength(1);
+  expect(files[0] > "20261208080000_task_done_column.sql").toBe(true);
+  const raw = fs.readFileSync(path.join(dir, files[0]), "utf8");
+  const migration = raw
+    .split("\n")
+    .filter((line) => !line.startsWith("--"))
+    .join("\n");
+  const statements = collapse(migration)
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => part !== "");
+  const expected = [
+    "create table if not exists task_repeats (task_id text primary key references tasks (id) on delete cascade, period text not null check (period in ('none','daily','weekly','monthly')), copied boolean not null default false)",
+    "alter table task_repeats enable row level security",
+  ];
+  expect(statements).toEqual(expected);
+  const sql = collapse(readSource("src/lib/server/taskSql.ts")).replace(/\\"/g, '"');
+  const anchor = sql.indexOf("alter table task_board add column if not exists done_decided boolean not null default false");
+  expect(anchor).not.toBe(-1);
+  const first = sql.indexOf(expected[0]);
+  const second = sql.indexOf(expected[1]);
+  expect(first).toBeGreaterThan(anchor);
+  expect(second).toBeGreaterThan(first);
+  const whole = collapse(migration);
+  for (const word of ["drop ", "truncate", "insert ", "update ", "delete from", "now()", "time zone"]) {
+    expect(whole, word).not.toContain(word);
+  }
+});
+
+test("E2E-13: repeats stay out of public pages and outside services, and the importers are pinned", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const statusA = await send(request, owner, "GET", "/api/admin/publish/status/");
+  const ids = await boardIds(request, owner);
+  dbSetClock("2026-03-10T04:00:00.000Z");
+  const W = await postRepeatTask(request, owner, ids.TODO, "Secret Repeat Omega", "2026-03-10", "weekly");
+  expect((await moveTo(request, owner, W.id, ids.DONE)).status).toBe(200);
+  const statusB = await send(request, owner, "GET", "/api/admin/publish/status/");
+  expect(statusB.text).toBe(statusA.text);
+
+  const pages = ["/", "/blog/", "/rss.xml", "/sitemap.xml", "/robots.txt"];
+  const bodies: Record<string, string> = {};
+  for (const url of pages) bodies[url] = (await send(request, null, "GET", url)).text;
+  const scripts = [...new Set([...bodies["/"].matchAll(/<script[^>]*\ssrc="([^"]+)"/g), ...bodies["/blog/"].matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1]))];
+  const texts = [...Object.values(bodies)];
+  for (const url of scripts) texts.push((await send(request, null, "GET", url)).text);
+  for (const text of texts) {
+    for (const word of ["Secret Repeat Omega", "Repeats: ", "Task repeats"]) expect(text).not.toContain(word);
+  }
+
+  const importers = (pattern: string): string[] => gitFiles([pattern, "--", "src"]);
+  expect(importers('@/lib/server/taskRepeatStore"')).toEqual([
+    "src/app/api/admin/tasks/repeats/route.ts",
+    "src/lib/server/taskMoveStore.ts",
+    "src/lib/server/taskStore.ts",
+  ]);
+  expect(importers('@/lib/admin/taskRepeatsClient"')).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  for (const file of importers('@/lib/admin/taskRepeat"')) {
+    expect(/^src\/(lib\/admin|lib\/server|app\/components\/admin)\//.test(file), file).toBe(true);
+  }
+  expect(importers('@/lib/server/taskFinish"')).toEqual([
+    "src/lib/server/taskDoneColumnStore.ts",
+    "src/lib/server/taskMoveStore.ts",
+    "src/lib/server/taskStore.ts",
+  ]);
+  expect(importers('@/lib/server/taskStore"')).toEqual(["src/app/api/admin/tasks/route.ts"]);
+  expect(importers('@/lib/server/taskMoveStore"')).toEqual(["src/app/api/admin/tasks/move/route.ts"]);
+
+  const publicPaths = [
+    "src/app/page.tsx",
+    "src/app/blog",
+    "src/app/rss.xml",
+    "src/app/sitemap.ts",
+    "src/app/robots.ts",
+    "src/lib/server/keptRead.ts",
+    "src/app/api/admin/publish",
+    "src/lib/server/embedding.ts",
+    "src/lib/server/answer.ts",
+    "src/lib/server/noteDatabase.ts",
+    "src/lib/server/noteParts.ts",
+  ];
+  for (const needle of ["task_repeats", "taskRepeat", "nextDueDate", "tasks/repeats", "TASKS_COPY_"]) {
+    expect(gitFiles([needle, "--", ...publicPaths]), needle).toEqual([]);
+  }
+
+  const admin = "src/app/components/admin/";
+  const files = [
+    "src/lib/admin/taskRepeat.ts",
+    "src/lib/admin/taskRepeatsClient.ts",
+    "src/lib/admin/tasks.ts",
+    "src/lib/server/taskRepeatStore.ts",
+    "src/lib/server/taskSql.ts",
+    "src/lib/server/taskStore.ts",
+    "src/lib/server/taskMoveStore.ts",
+    "src/lib/admin/tasksClient.ts",
+    "src/app/api/admin/tasks/repeats/route.ts",
+    admin + "TaskBoard.tsx",
+    admin + "TaskForm.tsx",
+    admin + "TaskDetails.tsx",
+  ];
+  const banned = ["console.", "process.env", "dark:", "rgb(", "hsl(", "oklch(", "lab(", "lch(", "Asia/Singapore", "at time zone", "getTimezoneOffset", "toLocaleDateString", "Intl.DateTimeFormat"];
+  const sources: Record<string, string> = {};
+  for (const file of files) {
+    sources[file] = readSource(file);
+    for (const word of banned) expect(sources[file], `${file} ${word}`).not.toContain(word);
+    expect(/#[0-9a-fA-F]{3,8}\b/.test(sources[file]), `${file} hex colour`).toBe(false);
+  }
+  for (const word of ["new Date(", "Date.UTC", "Date.now"]) expect(sources["src/lib/admin/taskRepeat.ts"]).not.toContain(word);
+  for (const word of ["taskFinish", "singaporeDay"]) expect(sources["src/lib/server/taskRepeatStore.ts"]).not.toContain(word);
+
+  const lines = gitLines(["8 * 3600", "--", "src"]);
+  expect(lines).toHaveLength(1);
+  expect(lines[0].startsWith("src/lib/admin/singaporeDay.ts:")).toBe(true);
+
+  const database = readSource("src/lib/server/database.ts");
+  const start = database.indexOf("export const runTasks");
+  expect(start).not.toBe(-1);
+  const next = database.indexOf("\nexport ", start + 1);
+  const runTasksText = database.slice(start, next === -1 ? undefined : next);
+  for (const word of ["task_repeats", "copied", "repeats"]) expect(runTasksText).not.toContain(word);
+
+  const route = sources["src/app/api/admin/tasks/repeats/route.ts"];
+  expect(route.indexOf("refusal(")).not.toBe(-1);
+  expect(route.indexOf("refusal(")).toBeLessThan(route.indexOf("service."));
+  const names = [...route.matchAll(/^export (?:async function|function|const) (\w+)/gm)].map((m) => m[1]).sort();
+  expect(names).toEqual(["GET", "dynamic"]);
+});
+
+test("E2E-14: the docs name the repeats route, table and module", async () => {
+  const claude = readSource("CLAUDE.md");
+  const reference = readSource("Reference.md");
+  const lines = claude.split("\n");
+  const both = (a: string, b: string): string[] => lines.filter((line) => line.includes(a) && line.includes(b));
+  const tasksRow = both("`/api/admin/tasks/`", "src/app/api/admin/tasks/route.ts");
+  expect(tasksRow).toHaveLength(1);
+  expect(tasksRow[0]).toContain("DELETE?id=");
+  expect(both("`/api/admin/tasks/done-column/`", "src/app/api/admin/tasks/done-column/route.ts")).toHaveLength(1);
+  const repeatsRow = both("`/api/admin/tasks/repeats/`", "src/app/api/admin/tasks/repeats/route.ts");
+  expect(repeatsRow).toHaveLength(1);
+  expect(repeatsRow[0]).toContain("GET");
+  expect(claude).toContain("the `task_repeats` table");
+  expect(claude).toContain("copied");
+  expect(claude).toContain("task_repeats");
+
+  const line = reference.split("\n").filter((l) => l.startsWith("Task repeats: "));
+  expect(line).toHaveLength(1);
+  for (const word of ["taskRepeat", "taskRepeatStore", "taskRepeatsClient", "nextDueDate", "task_repeats", "taskMoveStore"]) {
+    expect(line[0], word).toContain(word);
+  }
+  for (const word of ["Done column: ", "Task points: ", "TaskNotes", "TaskChecklist", "TaskTime", "TaskForm", "TaskDetails", "taskStore", "TagManager", "BoardDnd"]) {
+    expect(reference, word).toContain(word);
   }
 });

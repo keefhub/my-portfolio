@@ -15,3 +15,6 @@
 - Risk review: APPROVE, no findings. translateMove matches applyMove for every case (up, down, other column, bottom, no shown others, no filter). Note: an index above the shown count maps to "after the last shown task", where applyMove would refuse it; the UI never sends one.
 - The selector sits in the toolbar row with width auto, so the board is no taller; the first attempt (full-width select) failed move-tasks-between-columns E2E-02 (drag range), and this version passes 20/20.
 - Earlier task specs all green (204) and cms-post-date-calendar 19; task-sprints 14/14.
+### Task 5 — The "Sprint" field, the save with the sprint and the add preselect (ec39575)
+- Gate: MECH PASS, tier low, no warnings; no risk review (Risk: low).
+- Earlier task specs all green (204) and cms-post-date-calendar 19; task-sprints 18/18.

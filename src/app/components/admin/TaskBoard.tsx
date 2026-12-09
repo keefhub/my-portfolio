@@ -97,6 +97,7 @@ import TaskFilters from "./TaskFilters";
 import { effectiveFilters, filterTasks, NO_FILTERS, type FilterValues } from "@/lib/admin/taskFilter";
 import TaskTagsEditor from "./TaskTagsEditor";
 import TaskForm, { type TaskFormErrors } from "./TaskForm";
+import { summariseMyTasks, type MyTasksSummary } from "@/lib/admin/taskOverview";
 import styles from "./taskBoard.module.css";
 
 const store = createHttpTaskColumnsStore();
@@ -110,6 +111,20 @@ const moveStore = createHttpTaskMoveStore();
 const repeatsStore = createHttpTaskRepeatsStore();
 const sprintsStore = createHttpTaskSprintsStore();
 const linksStore = createHttpTaskLinksStore();
+
+// The My tasks card reads the tasks and the clock together, and the columns only when a task exists.
+export async function loadMyTasks(): Promise<MyTasksSummary> {
+  const [tasks, timeData] = await Promise.all([tasksStore.list(), timeStore.list()]);
+  const today = burndownToday(timeData.now);
+  if (today === null) throw new Error("clock unreadable");
+  const columns = tasks.length === 0 ? [] : await store.list();
+  return summariseMyTasks({
+    tasks,
+    columns,
+    today,
+    isOverdue: (task) => dueState(task, null, today) === "overdue",
+  });
+}
 
 const NEW_TASK: TaskFormValues = { title: "", description: "", priority: DEFAULT_PRIORITY, dueDate: "", points: "", repeats: "none", sprintId: "" };
 

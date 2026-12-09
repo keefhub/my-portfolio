@@ -24,7 +24,7 @@ import PublishButton from "./PublishButton";
 import { PublishStatusProvider } from "./PublishStatus";
 import SearchBar from "./SearchBar";
 import styles from "./panel.module.css";
-import TaskBoard from "./TaskBoard";
+import TaskBoard, { loadMyTasks } from "./TaskBoard";
 import TechStackEditor from "./TechStackEditor";
 
 const buttonStyle: React.CSSProperties = {
@@ -201,7 +201,7 @@ function OwnerShell(): React.JSX.Element {
       />
       <main className={styles.main}>
         {selected === "overview" && (
-          <Overview sections={ADMIN_SECTIONS} counts={shownCounts} onOpen={selectSection} onOpenChange={openChange} />
+          <Overview sections={ADMIN_SECTIONS} counts={shownCounts} onOpen={selectSection} onOpenChange={openChange} loadMyTasks={loadMyTasks} />
         )}
         {selected === "profile" && <ProfileEditor />}
         {selected === "images" && <ImageLibrary onCount={onImageCount} />}

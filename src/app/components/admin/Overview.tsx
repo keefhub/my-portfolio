@@ -8,6 +8,8 @@ import {
 } from "@/lib/admin/counts";
 import { isCounted, type AdminSection, type SectionId } from "@/lib/admin/sections";
 import { changeLabel, PUBLISH_STATUS_MESSAGES, type NotLiveChange } from "@/lib/admin/publishStatus";
+import type { MyTasksSummary } from "@/lib/admin/taskOverview";
+import MyTasksCard from "./MyTasksCard";
 import { usePublishStatus } from "./PublishStatus";
 import styles from "./panel.module.css";
 
@@ -16,8 +18,9 @@ export function Overview(props: {
   counts: CountsState;
   onOpen: (id: SectionId) => void;
   onOpenChange: (change: NotLiveChange) => void;
+  loadMyTasks: () => Promise<MyTasksSummary>;
 }): React.JSX.Element {
-  const { sections, counts, onOpen, onOpenChange } = props;
+  const { sections, counts, onOpen, onOpenChange, loadMyTasks } = props;
   const { state } = usePublishStatus();
   const changes = state.phase === "ready" ? state.status.changes : [];
   return (
@@ -43,6 +46,7 @@ export function Overview(props: {
           </ul>
         </>
       )}
+      <MyTasksCard load={loadMyTasks} onOpen={() => onOpen("tasks")} />
       <ul aria-label="Section overview" className={styles.cards}>
         {sections
           .filter((s) => s.id !== "overview")

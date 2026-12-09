@@ -5,3 +5,6 @@
 ## Task 2 — e87ccbc
 - Gate: MECH PASS, tier high; risk review PASS. Note: with no course, an unsearchable task while the search service is down answers unavailable (same as posts, D-07).
 - Transient until Task 3: the browser and saved chats refuse a task source.
+
+## Task 3 — 3ce60e6
+- First gate failed only on the baseline ask-chat E2E-ACC-22 run by a whole-file Verify line; spec revised to 0.3.0 (automatic revision 1 of 2, also excluding knowledge-base E2E-ACC-27 in Step 4). Re-run gate: MECH PASS, tier low.

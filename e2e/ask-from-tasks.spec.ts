@@ -1644,3 +1644,68 @@ test("E2E-28: the browser files hold the task names and none of the forbidden on
     lacks(name, text.toLowerCase(), ["anthropic", "deepinfra"]);
   }
 });
+
+// ---- Step 5: the standing documents (E2E-29; E2E-30 is manual and has no test) ----
+
+test("E2E-29: the standing documents state the new storage and the amended rule", async () => {
+  const claude = read("CLAUDE.md");
+  const reference = read("Reference.md");
+  const overview = read("docs/features/OVERVIEW.md");
+  const lines = claude.split("\n");
+
+  const route = lines.filter((line) => line.includes("/api/admin/study-notes/ask/") && line.includes("src/app/api/admin/study-notes/ask/route.ts"));
+  expect(route.length, "one Routes row of the ask route").toBe(1);
+  for (const word of ["optional course", "never stored", "blog posts", "drafts", "tasks"]) expect(route[0], `the ask row holds ${word}`).toContain(word);
+
+  const storage = lines.filter((line) => line.startsWith("**Content storage.**"));
+  expect(storage.length, "one Content storage line").toBe(1);
+  const paragraph = storage[0];
+  expect(paragraph.split("task_search_parts").length - 1, "task_search_parts once").toBe(1);
+  const myTasks = paragraph.indexOf("The My tasks card");
+  const sentence = paragraph.indexOf("task_search_parts");
+  const push = paragraph.indexOf("The push subscriptions are stored in Supabase");
+  expect(myTasks, "The My tasks card is there").toBeGreaterThan(-1);
+  expect(sentence, "the new sentence follows The My tasks card").toBeGreaterThan(myTasks);
+  expect(push, "the push sentence follows the new sentence").toBeGreaterThan(sentence);
+  expect(paragraph.slice(myTasks), "no /api/ from The My tasks card to the end").not.toContain("/api/");
+  expect(claude).toContain("The site reads twelve settings by name");
+  expect(paragraph.split("except for Ask, as set out above").length - 1, "three amended sentences").toBe(3);
+  expect(paragraph).not.toContain("not sent to any outside service in this slice");
+
+  const starts = [
+    "The task points estimate",
+    "The task finish date",
+    "A task's Repeats choice",
+    "The task sprints are stored",
+    "The task links are stored",
+  ];
+  for (const start of starts) {
+    const from = paragraph.indexOf(start);
+    expect(from, `${start} is there`).toBeGreaterThan(-1);
+    const next = paragraph.slice(from + start.length).search(/\. (The |A task's )/);
+    const body = next === -1 ? paragraph.slice(from) : paragraph.slice(from, from + start.length + next);
+    expect(body, `${start} sentence is not amended`).not.toContain("except for Ask");
+    expect(body, `${start} sentence still says not sent`).toContain("not sent to any outside service");
+  }
+
+  for (const word of ["taskSearchStore.ts", "readyTaskSearch", "includeTasks", "task_search_parts", "onOpenTask", "openTaskId"]) {
+    expect(reference, `Reference.md holds ${word}`).toContain(word);
+  }
+  const refLines = reference.split("\n");
+  const post = refLines.findIndex((line) => line.startsWith("| Post search parts |"));
+  expect(post, "the Post search parts row").toBeGreaterThan(-1);
+  expect(refLines[post + 1].startsWith("| Task search parts |"), "Task search parts directly after Post search parts").toBe(true);
+  expect(refLines.filter((line) => line.startsWith("Ask from tasks: ")).length, "one Ask from tasks line").toBe(1);
+
+  const item = overview.split("\n").find((line) => line.startsWith("10. Owner ruling"));
+  expect(item, "OVERVIEW item 10").toBeDefined();
+  expect(item).toContain("task");
+  expect(item).toContain("[human: intent §4]");
+
+  for (const [name, text] of [["CLAUDE.md", claude], ["Reference.md", reference], ["OVERVIEW.md", overview]] as const) {
+    for (const bad of ["prerendered", "at build time", "content/blog", "five settings"]) expect(text, `${name} holds no ${bad}`).not.toContain(bad);
+    expect(text, `${name} holds no setting written with a value`).not.toMatch(/\b(AUTH_SECRET|AUTH_GOOGLE_ID|AUTH_GOOGLE_SECRET|ADMIN_EMAIL|POSTGRES_URL|SUPABASE_URL|SUPABASE_SERVICE_ROLE_KEY|DEEPINFRA_API_KEY|ANTHROPIC_API_KEY|VAPID_PUBLIC_KEY)=/);
+  }
+});
+
+// E2E-30 is manual (on SIT, real services); see spec Section 4. It has no test.

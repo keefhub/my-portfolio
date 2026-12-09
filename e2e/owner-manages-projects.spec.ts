@@ -1948,7 +1948,7 @@ test("E2E-31: CLAUDE.md lists the projects route once, keeps the shared pattern 
     "POSTGRES_URL",
     "AUTH_SECRET",
     "/api/auth/callback/google",
-    "The site reads nine settings by name",
+    "The site reads twelve settings by name",
     "the experience entries and the projects",
   ]) {
     expect(doc, text).toContain(text);

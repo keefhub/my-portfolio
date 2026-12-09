@@ -32,6 +32,9 @@ Set each one in Vercel, once for Production and once for SIT. Names only: never 
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `DEEPINFRA_API_KEY`
 - `ANTHROPIC_API_KEY`
+- `VAPID_PUBLIC_KEY`
+- `VAPID_PRIVATE_KEY`
+- `CRON_SECRET`
 
 ## Screenshots
 

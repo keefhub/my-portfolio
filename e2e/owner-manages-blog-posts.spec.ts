@@ -2325,7 +2325,7 @@ test("E2E-35: CLAUDE.md lists the blog posts routes once each, keeps the shared 
     "src/lib/server/",
     "src/app/api/admin/**",
     "stand-in:",
-    "The site reads nine settings by name",
+    "The site reads twelve settings by name",
     "the experience entries and the projects",
     "The certifications are stored in Supabase",
     "The tech stack is stored in Supabase",

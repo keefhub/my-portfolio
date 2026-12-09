@@ -560,3 +560,37 @@ test("E2E-15: vercel.json gains only the daily cron", () => {
   expect(current).toEqual({ ...base, crons: [{ path: "/api/admin/reminders/daily/", schedule: "0 0 * * *" }] });
   expect(fs.existsSync(path.join(REPO, "src/app/api/admin/reminders/daily/route.ts"))).toBe(true);
 });
+
+test("E2E-17: the standing documents carry the route row, twelve settings and the three names", () => {
+  const claude = readSource("CLAUDE.md");
+  const lines = claude.split("\n");
+  const settings = lines.filter((l) => l.startsWith("**Settings.**"));
+  expect(settings).toHaveLength(1);
+  expect(settings[0]).toContain("The site reads twelve settings by name");
+  expect(claude).not.toContain("The site reads nine settings by name");
+
+  const rows = lines.filter((l) => l.startsWith("| `/api/admin/reminders/daily/` "));
+  expect(rows).toHaveLength(1);
+  for (const word of ["src/app/api/admin/reminders/daily/route.ts", "00:00 UTC", "CRON_SECRET", "never the owner"]) expect(rows[0], word).toContain(word);
+
+  const three = lines.filter((l) => l.startsWith("The three reminder settings"));
+  expect(three).toHaveLength(1);
+  for (const word of ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "CRON_SECRET", "src/lib/server/reminderStore.ts", "src/lib/server/pushSender.ts", "src/lib/server/cronAuth.ts", "optional"]) {
+    expect(three[0], word).toContain(word);
+  }
+  expect(three[0]).not.toContain("=");
+
+  const names = ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "CRON_SECRET"];
+  const readme = readSource("README.md");
+  expect(readme).toContain("The site reads twelve settings by name");
+  for (const file of ["README.md", ".github/pull_request_template.md"]) {
+    const fileLines = readSource(file).split("\n");
+    for (const name of names) expect(fileLines.filter((l) => l === "- `" + name + "`"), file + " " + name).toHaveLength(1);
+  }
+
+  const reference = readSource("Reference.md").split("\n");
+  expect(reference.filter((l) => l.includes("├── ") && l.includes("src/") && l.includes("/dailyReminder.ts)"))).toHaveLength(1);
+  expect(reference.filter((l) => l.startsWith("- `VAPID_PRIVATE_KEY`"))).toHaveLength(1);
+
+  expect(readSource(".claude/repo-profile.md")).toContain("The site reads seven settings by name");
+});

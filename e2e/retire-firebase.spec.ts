@@ -45,6 +45,9 @@ const SETTINGS = [
   "SUPABASE_SERVICE_ROLE_KEY",
   "DEEPINFRA_API_KEY",
   "ANTHROPIC_API_KEY",
+  "VAPID_PUBLIC_KEY",
+  "VAPID_PRIVATE_KEY",
+  "CRON_SECRET",
 ];
 const PER_RUN_VALUES = ["AUTH_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "ADMIN_EMAIL", "POSTGRES_URL", "SUPABASE_URL"];
 const PUBLIC_SOURCES = [
@@ -615,7 +618,7 @@ test("E2E-63: the standing documents describe the new stack and keep the strings
     "the experience entries and the projects",
     "The certifications are stored in Supabase",
     "The tech stack is stored in Supabase",
-    "The site reads nine settings by name",
+    "The site reads twelve settings by name",
     "/api/auth/callback/google",
     "stand-in:",
     "src/lib/server/",

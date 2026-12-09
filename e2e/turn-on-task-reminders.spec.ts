@@ -1042,10 +1042,9 @@ test("E2E-23: the docs gain the route row, the setting sentence, the storage sen
 
   const settings = claude.filter((l) => l.startsWith("**Settings.**"));
   expect(settings).toHaveLength(1);
-  expect(settings[0]).toContain("nine settings by name");
-  const keyLines = claude.filter((l) => l.includes("VAPID_PUBLIC_KEY"));
+  expect(settings[0]).toContain("twelve settings by name");
+  const keyLines = claude.filter((l) => l.startsWith("The three reminder settings"));
   expect(keyLines).toHaveLength(1);
-  expect(keyLines[0].startsWith("Reminders read one more")).toBe(true);
   expect(keyLines[0]).toContain("src/lib/server/reminderStore.ts");
   expect(keyLines[0]).toContain("optional");
   expect(keyLines[0]).not.toContain("=");
@@ -1056,7 +1055,7 @@ test("E2E-23: the docs gain the route row, the setting sentence, the storage sen
   expect(at).toBeGreaterThan(-1);
   expect(storage[0].indexOf("The push subscriptions", at + 1)).toBe(-1);
   const sentence = storage[0].slice(at);
-  for (const word of ["push_subscriptions", "public/reminder-worker.js", "/bright-warm-greenhouse/", "not published", "sends nothing"]) {
+  for (const word of ["push_subscriptions", "public/reminder-worker.js", "/bright-warm-greenhouse/", "not published", "the daily reminder"]) {
     expect(sentence, word).toContain(word);
   }
   expect(sentence).not.toContain("/api/");
@@ -1067,6 +1066,5 @@ test("E2E-23: the docs gain the route row, the setting sentence, the storage sen
   }
 
   const diff = spawnSync("git", ["diff", "--name-only", "HEAD"], { cwd: REPO, encoding: "utf8" });
-  const changed = diff.stdout.split("\n");
-  for (const file of ["README.md", ".github/pull_request_template.md", ".claude/repo-profile.md"]) expect(changed, file).not.toContain(file);
+  expect(diff.stdout.split("\n"), ".claude/repo-profile.md").not.toContain(".claude/repo-profile.md");
 });

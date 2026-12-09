@@ -14,7 +14,7 @@ Content lives only in the database and is refreshed when the owner presses Publi
 
 ## Settings
 
-The site reads nine settings by name. The owner sets each in Vercel for Production and for SIT; none is in the repository.
+The site reads twelve settings by name. The owner sets each in Vercel for Production and for SIT; none is in the repository.
 
 - `AUTH_SECRET`
 - `AUTH_GOOGLE_ID`
@@ -25,6 +25,9 @@ The site reads nine settings by name. The owner sets each in Vercel for Producti
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `DEEPINFRA_API_KEY`
 - `ANTHROPIC_API_KEY`
+- `VAPID_PUBLIC_KEY`
+- `VAPID_PRIVATE_KEY`
+- `CRON_SECRET`
 
 ## Branches
 

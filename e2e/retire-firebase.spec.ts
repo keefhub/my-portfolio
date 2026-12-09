@@ -49,6 +49,7 @@ const SETTINGS = [
 const PER_RUN_VALUES = ["AUTH_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "ADMIN_EMAIL", "POSTGRES_URL", "SUPABASE_URL"];
 const PUBLIC_SOURCES = [
   "public",
+  ":(exclude)public/reminder-worker.js",
   "src/app/layout.tsx",
   "src/app/globals.css",
   "src/app/robots.ts",

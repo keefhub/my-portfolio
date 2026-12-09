@@ -207,6 +207,31 @@
   cursor: pointer;
 }
 
+.reminderRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: calc(44px + 1rem + 2px);
+  min-width: 0;
+  padding: 0.5rem 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 0.5rem;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.reminderRow p {
+  margin: 0;
+  min-width: 0;
+  color: var(--foreground);
+}
+
+.reminderRow .cardButton {
+  margin-top: 0;
+}
+
 .myTasksCard {
   display: flex;
   flex-direction: column;

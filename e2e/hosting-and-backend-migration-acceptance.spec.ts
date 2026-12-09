@@ -1340,6 +1340,7 @@ test("E2E-ACC-16: every public address loads at the same address with the conten
   expect(git(["cat-file", "-t", BASE_COMMIT]).stdout.trim(), "the baseline commit is missing").toBe("commit");
   const sources = [
     "public",
+    ":(exclude)public/reminder-worker.js",
     "src/app/layout.tsx",
     "src/app/globals.css",
     "src/app/robots.ts",

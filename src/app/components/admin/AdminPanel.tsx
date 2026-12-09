@@ -24,6 +24,7 @@ import PublishButton from "./PublishButton";
 import { PublishStatusProvider } from "./PublishStatus";
 import SearchBar from "./SearchBar";
 import styles from "./panel.module.css";
+import ReminderToggle from "./ReminderToggle";
 import TaskBoard, { loadMyTasks } from "./TaskBoard";
 import TechStackEditor from "./TechStackEditor";
 
@@ -206,7 +207,12 @@ function OwnerShell(): React.JSX.Element {
         {selected === "profile" && <ProfileEditor />}
         {selected === "images" && <ImageLibrary onCount={onImageCount} />}
         {selected === "knowledge-base" && <KnowledgeBase key={noteRequest !== null ? `note-${noteRequest.nonce}` : "knowledge-base"} onOpenPost={onOpenPost} openNoteId={noteRequest?.id ?? null} />}
-        {selected === "tasks" && <TaskBoard onOpenNote={onOpenNote} onOpenPost={onOpenPost} />}
+        {selected === "tasks" && (
+          <>
+            <TaskBoard onOpenNote={onOpenNote} onOpenPost={onOpenPost} />
+            <ReminderToggle />
+          </>
+        )}
         {selected === "experience" && <ExperienceEditor key={screenKey("experience")} {...screenProps("experience")} />}
         {selected === "projects" && <ProjectsEditor key={screenKey("projects")} {...screenProps("projects")} />}
         {selected === "certifications" && <CertificationsEditor key={screenKey("certifications")} {...screenProps("certifications")} />}

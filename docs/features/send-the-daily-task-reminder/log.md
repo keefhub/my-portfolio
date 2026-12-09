@@ -5,3 +5,7 @@
 ## Task 2 — f7e77f7
 - Gate: MECH PASS, tier high (large-diff escalation); risk review PASS, no blocking findings.
 - Note: empty-title payload line is theoretical (titles validated upstream).
+
+## Task 3 — 3323d95
+- Gate: MECH PASS, tier high; WARN DOC-CLAUDE expected by the packet (CLAUDE.md row added in Step 5).
+- Risk review PASS. Notes: a send that threw would lose the day (sender never throws); sequential sends have no cap (single owner).

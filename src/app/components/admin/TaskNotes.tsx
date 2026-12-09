@@ -257,7 +257,7 @@ export default function TaskNotes(props: Props): React.JSX.Element {
 
   return (
     <div role="group" aria-labelledby={headingId} className={styles.notes}>
-      <p id={headingId} className={styles.detailText}>
+      <p id={headingId} className={styles.sectionTitle}>
         Dated notes
       </p>
       {notes.length === 0 ? (

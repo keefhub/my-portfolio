@@ -4,6 +4,7 @@ import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 import { RECHARTS_LOCK_KEYS } from "./support/dependencySet";
+import { closeOpenTask } from "./taskModal";
 
 const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
 
@@ -213,6 +214,7 @@ async function showSprint(page: Page, name: string): Promise<void> {
   await expect(viewSelect(page).locator("option:checked")).toHaveText(name);
 }
 async function openBurndown(page: Page, name: string): Promise<void> {
+  await closeOpenTask(page);
   await btn(sprintGroup(page), "Burndown").click({ timeout: 5000 });
   await expect(burndownOf(page).getByRole("heading", { level: 3, name: "Burndown for " + name, exact: true })).toBeVisible();
 }
@@ -332,6 +334,7 @@ test("E2E-05: moving a finished task out of Done puts its points back", async ({
     await expect(eightDec(page)).toHaveText(["8 Dec", "10", "11.25"]);
     await moveVia(page, "Done", "Task A", "In progress");
     await expect(statusOf(page, "Task moved")).toBeVisible();
+    await closeOpenTask(page);
     await btn(sprintGroup(page), "Burndown").click({ timeout: 5000 });
     await expectDays(page, S1_ROWS);
     expect(await finishedOf(request, owner, taskA.id)).toBeNull();
@@ -441,6 +444,7 @@ test("E2E-10: a failed read shows an alert, never an empty sprint, and a press r
   await inOwner(browser, 1280, async (page) => {
     await showSprint(page, "Sprint 12");
     dbMark();
+    await closeOpenTask(page);
     await btn(sprintGroup(page), "Burndown").click({ timeout: 5000 });
     await expect(burndownOf(page).getByRole("alert")).toHaveText("The burndown could not be loaded. Try again.");
     await expect(burndownOf(page).getByText("No tasks in this sprint yet")).toHaveCount(0);
@@ -448,11 +452,13 @@ test("E2E-10: a failed read shows an alert, never an empty sprint, and a press r
     await expect(burndownOf(page).locator("svg")).toHaveCount(0);
     await expect(cardButtons(page, "To do")).toHaveCount(3);
     dbUnmark();
+    await closeOpenTask(page);
     await btn(sprintGroup(page), "Burndown").click({ timeout: 5000 });
     await expect(burndownOf(page).getByRole("heading", { level: 3, name: "Burndown for Sprint 12", exact: true })).toBeVisible();
     await expectDays(page, S1_ROWS);
     await expect(burndownOf(page).getByRole("alert")).toHaveCount(0);
     expect((await send(request, owner, "DELETE", SPRINTS + "?id=" + sprint.id)).status).toBe(200);
+    await closeOpenTask(page);
     await btn(sprintGroup(page), "Burndown").click({ timeout: 5000 });
     await expect(burndownOf(page).getByRole("alert")).toHaveText("The burndown could not be loaded. Try again.");
   });
@@ -477,6 +483,7 @@ test("E2E-11: each press reads the three routes once and nothing refreshes by it
     expect((await moveTo(request, owner, taskA.id, ids.DONE)).status).toBe(200);
     await expectDays(page, S1_ROWS);
     expect(three()).toHaveLength(3);
+    await closeOpenTask(page);
     await btn(sprintGroup(page), "Burndown").click({ timeout: 5000 });
     await expect(eightDec(page)).toHaveText(["8 Dec", "10", "11.25"]);
     expect(three()).toHaveLength(6);

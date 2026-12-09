@@ -3,6 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { closeOpenTask } from "./taskModal";
 
 const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
 
@@ -471,6 +472,7 @@ test("E2E-04: the controls move a task to another column at 375 px", async ({ br
   try {
     await openTasks(page, 375);
     expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+    await closeOpenTask(page);
     await cardButtons(page, "To do").filter({ hasText: "Book flights" }).click();
     await btn(moveGroupOf(page, "To do"), "Move to").click();
     await expect(btn(moveGroupOf(page, "To do"), "Move to")).toHaveAttribute("aria-expanded", "true");
@@ -505,6 +507,7 @@ test("E2E-07: a failed move puts the task back, says so once and keeps focus on 
   try {
     await openTasks(page, 1280);
     await cutMoves(page);
+    await closeOpenTask(page);
     await cardButtons(page, "To do").filter({ hasText: "Book flights" }).click();
     await btn(moveGroupOf(page, "To do"), "Move up").click();
     await expect(screenOf(page).getByRole("alert")).toHaveCount(1);
@@ -533,9 +536,11 @@ test("E2E-08: the controls are disabled at the first and last place and a click 
     await expect(btn(moveGroupOf(page, "To do"), "Move up")).toBeDisabled();
     await expect(btn(moveGroupOf(page, "To do"), "Move down")).toBeEnabled();
     await expect(btn(moveGroupOf(page, "To do"), "Move to")).toBeEnabled();
+    await closeOpenTask(page);
     await cardButtons(page, "To do").filter({ hasText: "Book flights" }).click();
     await expect(btn(moveGroupOf(page, "To do"), "Move up")).toBeEnabled();
     await expect(btn(moveGroupOf(page, "To do"), "Move down")).toBeDisabled();
+    await closeOpenTask(page);
     await cardButtons(page, "Done").filter({ hasText: "Solo" }).click();
     await expect(btn(moveGroupOf(page, "Done"), "Move up")).toBeDisabled();
     await expect(btn(moveGroupOf(page, "Done"), "Move down")).toBeDisabled();
@@ -637,6 +642,7 @@ for (const theme of ["light", "dark"] as const) {
     try {
       await openTasks(page, 375);
       await toTheme(page, theme);
+      await closeOpenTask(page);
       await cardButtons(page, "To do").filter({ hasText: "Book flights" }).click();
       await btn(moveGroupOf(page, "To do"), "Move to").click();
       await expect(btn(columnGroupOf(page, "To do"), "In progress")).toBeVisible();

@@ -3,6 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { closeOpenTask } from "./taskModal";
 
 const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
 
@@ -197,6 +198,7 @@ async function reopen(page: Page): Promise<void> {
 async function toTheme(page: Page, theme: "light" | "dark"): Promise<void> {
   const html = page.locator("html");
   if ((await html.getAttribute("data-theme")) !== theme) {
+    await closeOpenTask(page);
     await btn(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
   }
   await expect(html).toHaveAttribute("data-theme", theme);
@@ -248,8 +250,10 @@ async function contrastOf(locator: Locator): Promise<number> {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TODO_COLUMN = "To do";
-const openCard = (page: Page, title: string, column: string = TODO_COLUMN): Promise<void> =>
-  cardButtons(page, column).filter({ hasText: title }).click();
+const openCard = async (page: Page, title: string, column: string = TODO_COLUMN): Promise<void> => {
+  await closeOpenTask(page);
+  await cardButtons(page, column).filter({ hasText: title }).click();
+};
 const rightEdge = (locator: Locator): Promise<number> =>
   locator.first().evaluate((el) => el.getBoundingClientRect().right);
 

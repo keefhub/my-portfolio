@@ -272,13 +272,18 @@ export default function TaskChecklist(props: Props): React.JSX.Element {
 
   return (
     <div role="group" aria-labelledby={headingId} className={styles.checklist}>
-      <p id={headingId} className={styles.detailText}>
+      <p id={headingId} className={styles.sectionTitle}>
         Checklist
       </p>
       {items.length > 0 ? (
-        <p aria-live="polite" className={styles.detailText}>
-          {checklistCountText(count)}
-        </p>
+        <div className={styles.progressRow}>
+          <div className={styles.progress} aria-hidden="true">
+            <span style={{ width: `${count.total === 0 ? 0 : Math.round((count.done / count.total) * 100)}%` }} />
+          </div>
+          <p aria-live="polite" className={styles.progressText}>
+            {checklistCountText(count)}
+          </p>
+        </div>
       ) : null}
       {items.length === 0 ? (
         <p className={styles.detailText}>{CHECKLIST_MESSAGES.empty}</p>

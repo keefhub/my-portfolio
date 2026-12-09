@@ -3,6 +3,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { closeOpenTask } from "./taskModal";
 
 const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
 
@@ -864,8 +865,10 @@ const detailsOf = (page: Page, column: string): Locator => itemOf(page, column).
 const pointsOf = (page: Page, column: string): Locator => itemOf(page, column).getByRole("group", { name: `Points in ${column}` });
 const viewSelect = (page: Page): Locator => screenOf(page).getByLabel("Show sprint", { exact: true });
 const viewNote = (page: Page, text: string): Locator => screenOf(page).getByText(text, { exact: true });
-const openCard = (page: Page, title: string, column: string = TODO_COLUMN): Promise<void> =>
-  cardButtons(page, column).filter({ hasText: title }).click();
+const openCard = async (page: Page, title: string, column: string = TODO_COLUMN): Promise<void> => {
+  await closeOpenTask(page);
+  await cardButtons(page, column).filter({ hasText: title }).click();
+};
 const moveGroupOf = (page: Page, column: string): Locator =>
   detailsOf(page, column).getByRole("group", { name: "Move task", exact: true });
 const columnGroupOf = (page: Page, column: string): Locator =>
@@ -965,7 +968,7 @@ test("E2E-14: a move made while a sprint is shown never reorders a hidden task",
     await openCard(page, "Charlie");
     await btn(moveGroupOf(page, "To do"), "Move up").click();
     await expect.poll(() => order(TODO)).toEqual(["Alpha", "Charlie", "Bravo", "Delta"]);
-    await openCard(page, "Charlie");
+    await closeOpenTask(page);
     await expect(detailsOf(page, "To do")).toHaveCount(0);
     await expect(cardButtons(page, "To do").nth(0)).toContainText("Charlie");
     await expect(cardButtons(page, "To do").nth(1)).toContainText("Bravo");
@@ -974,7 +977,7 @@ test("E2E-14: a move made while a sprint is shown never reorders a hidden task",
     await openCard(page, "Charlie");
     await btn(moveGroupOf(page, "To do"), "Move down").click();
     await expect.poll(() => order(TODO)).toEqual(["Alpha", "Bravo", "Charlie", "Delta"]);
-    await openCard(page, "Charlie");
+    await closeOpenTask(page);
     await expect(detailsOf(page, "To do")).toHaveCount(0);
 
     // (3)
@@ -1235,7 +1238,7 @@ test("E2E-13: a new task starts in the shown sprint and a save sends the sprint 
     expect(Object.keys(bodies[2].body).sort()).toEqual(["description", "dueDate", "points", "priority", "title"]);
 
     // (4)
-    await openCard(page, "Renew passport");
+    await closeOpenTask(page);
     await expect(detailsOf(page, "To do")).toHaveCount(0);
     await openCard(page, "Renew passport");
     await btn(detailsOf(page, "To do"), "Edit task").click();

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { closeOpenTask } from "./taskModal";
 
 const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
 
@@ -639,8 +640,10 @@ const cardButtons = (page: Page, column: string): Locator => tasksIn(page, colum
 const cardsIn = (page: Page, column: string): Locator => tasksIn(page, column).getByRole("listitem");
 const cardOf = (page: Page, column: string, title: string): Locator => cardsIn(page, column).filter({ hasText: title });
 const detailsOf = (page: Page, column: string): Locator => itemOf(page, column).getByRole("group", { name: "Task details" });
-const openCard = (page: Page, title: string, column: string = TODO_COLUMN): Promise<void> =>
-  cardButtons(page, column).filter({ hasText: title }).click();
+const openCard = async (page: Page, title: string, column: string = TODO_COLUMN): Promise<void> => {
+  await closeOpenTask(page);
+  await cardButtons(page, column).filter({ hasText: title }).click();
+};
 const moveGroupOf = (page: Page, column: string): Locator =>
   detailsOf(page, column).getByRole("group", { name: "Move task", exact: true });
 const columnGroupOf = (page: Page, column: string): Locator =>

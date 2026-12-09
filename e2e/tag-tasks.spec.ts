@@ -3,6 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { closeOpenTask } from "./taskModal";
 
 const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
 
@@ -683,6 +684,7 @@ test("E2E-08: a tag is renamed and recoloured in place on every task that holds 
   const { context, page } = await newOwnerContext(browser, 1280);
   try {
     await openTasks(page, 1280);
+    await closeOpenTask(page);
     await btn(screenOf(page), "Manage tags").click();
     const items = tagItemsOf(page);
     await expect(items).toHaveCount(2);
@@ -746,6 +748,7 @@ test("E2E-09: a tag is deleted only after confirming, a failed delete stays open
   const { context, page } = await newOwnerContext(browser, 1280);
   try {
     await openTasks(page, 1280);
+    await closeOpenTask(page);
     await btn(screenOf(page), "Manage tags").click();
     const items = tagItemsOf(page);
     const confirm = manageOf(page).getByRole("group", { name: "Confirm tag delete", exact: true });
@@ -797,6 +800,7 @@ test("E2E-09: a tag is deleted only after confirming, a failed delete stays open
     expect((await send(request, owner, "GET", API)).json).toEqual(copyX.json);
 
     await reopen(page);
+    await closeOpenTask(page);
     await btn(screenOf(page), "Manage tags").click();
     await expect(tagItemsOf(page)).toHaveCount(1);
     await expect(tagItemsOf(page).nth(0)).toContainText("Home");
@@ -814,6 +818,7 @@ test("E2E-10: a tag name is checked in the form and again by the server", async 
   const { context, page } = await newOwnerContext(browser, 1280);
   try {
     await openTasks(page, 1280);
+    await closeOpenTask(page);
     await btn(screenOf(page), "Manage tags").click();
     await btn(manageOf(page), "New tag").click();
     const form = formIn(manageOf(page), "New tag");
@@ -868,6 +873,7 @@ test("E2E-11: a failed tag save keeps the typed name and colour and stores nothi
   const { context, page } = await newOwnerContext(browser, 1280);
   try {
     await openTasks(page, 1280);
+    await closeOpenTask(page);
     await btn(screenOf(page), "Manage tags").click();
     await btn(manageOf(page), "New tag").click();
     const form = formIn(manageOf(page), "New tag");
@@ -911,6 +917,7 @@ test("E2E-12: a double click on Save sends one create request", async ({ browser
       if (route.request().method() === "POST") posts += 1;
       await route.continue();
     });
+    await closeOpenTask(page);
     await btn(screenOf(page), "Manage tags").click();
     await btn(manageOf(page), "New tag").click();
     const form = formIn(manageOf(page), "New tag");
@@ -942,6 +949,7 @@ test("E2E-13: deleting a task drops its links from the page and the store", asyn
     await btn(detailsOf(page, "To do"), "Delete").click();
     await btn(confirmOf(page, "To do"), "Confirm delete").click();
     await expect(statusOf(page, "Task deleted")).toBeVisible();
+    await closeOpenTask(page);
     await btn(screenOf(page), "Manage tags").click();
     await expect(tagItemsOf(page)).toHaveCount(1);
     await expect(tagItemsOf(page).nth(0)).toContainText("Admin");
@@ -957,6 +965,7 @@ test("E2E-13: deleting a task drops its links from the page and the store", asyn
     expect(stored.filter((l) => l.taskId === A)).toEqual([]);
 
     await reopen(page);
+    await closeOpenTask(page);
     await btn(screenOf(page), "Manage tags").click();
     await expect(tagItemsOf(page)).toHaveCount(1);
     await expect(tagItemsOf(page).nth(0)).toContainText("On 1 task");
@@ -1026,6 +1035,7 @@ test("E2E-14: tags are created in the task's editor, saved onto the task and kep
     await expectInColour(page, chipOf(cardsIn(page, "To do").nth(0), "Admin"), 2);
     await openCard(page, "Renew passport");
     await expectInColour(page, chipOf(detailsOf(page, "To do"), "Admin"), 2);
+    await closeOpenTask(page);
     await btn(screenOf(page), "Manage tags").click();
     await expect(tagItemsOf(page)).toHaveCount(1);
     await expect(tagItemsOf(page).nth(0)).toContainText("Admin");
@@ -1058,6 +1068,7 @@ test("E2E-15: unticking a tag removes it from that task only", async ({ browser,
     const cards = cardsIn(page, "To do");
     await expect(chipsIn(cards.nth(0))).toHaveCount(0);
     expect(await chipTexts(cards.nth(1))).toEqual(["Admin"]);
+    await closeOpenTask(page);
     await btn(screenOf(page), "Manage tags").click();
     await expect(tagItemsOf(page)).toHaveCount(1);
     await expect(tagItemsOf(page).nth(0)).toContainText("Admin");
@@ -1130,6 +1141,7 @@ test("E2E-16: a failed tag save keeps the ticks, says so once and stores nothing
     await btn(editor, "Cancel").click();
     expect(await chipTexts(detailsOf(page, "To do"))).toEqual(["Admin"]);
     await reopen(page);
+    await closeOpenTask(page);
     await btn(screenOf(page), "Manage tags").click();
     await expect(tagItemsOf(page)).toHaveCount(1);
     await expect(tagItemsOf(page).nth(0)).toContainText("Admin");
@@ -1207,6 +1219,7 @@ test("E2E-18: an unsaved tick or an unsaved new tag is discarded by a reload or 
     await openCard(page, "Renew passport");
     await btn(detailsOf(page, "To do"), "Edit tags").click();
     await checkboxOf(editorOf(page, "To do"), "Admin").check();
+    await closeOpenTask(page);
     await btn(adminMenu(page), "Overview").click();
     await btn(adminMenu(page), "Tasks").click();
     await expect(screenOf(page)).toBeVisible();
@@ -1215,10 +1228,12 @@ test("E2E-18: an unsaved tick or an unsaved new tag is discarded by a reload or 
     expect(linksOf(await send(request, owner, "GET", TAGS))).toEqual([]);
 
     // (3) an unsaved new tag in the manager
+    await closeOpenTask(page);
     await btn(screenOf(page), "Manage tags").click();
     await btn(manageOf(page), "New tag").click();
     await formIn(manageOf(page), "New tag").getByLabel("Tag name").fill("Zed");
     await reopen(page);
+    await closeOpenTask(page);
     await btn(screenOf(page), "Manage tags").click();
     await expect(tagItemsOf(page)).toHaveCount(2);
     await expect(tagItemsOf(page).nth(0)).toContainText("Admin");
@@ -1229,6 +1244,7 @@ test("E2E-18: an unsaved tick or an unsaved new tag is discarded by a reload or 
     const gone = await send(request, owner, "DELETE", TAGS + "?id=" + T2);
     expect(gone.status).toBe(200);
     await reopen(page);
+    await closeOpenTask(page);
     await btn(screenOf(page), "Manage tags").click();
     await expect(tagItemsOf(page)).toHaveCount(1);
     await expect(tagItemsOf(page).nth(0)).toContainText("Admin");
@@ -1287,6 +1303,7 @@ test("E2E-19: at 375 px in both themes the chips, the editor and the manager fit
       await btn(editor, "Cancel").click();
       await expect(detailsOf(page, "To do")).toBeVisible();
 
+      await closeOpenTask(page);
       await btn(screenOf(page), "Manage tags").click();
       expect(await pageWidth(page)).toBeLessThanOrEqual(375);
       const items = tagItemsOf(page);
@@ -1304,8 +1321,8 @@ test("E2E-19: at 375 px in both themes the chips, the editor and the manager fit
       expect(await contrastOf(alert)).toBeGreaterThanOrEqual(4.5);
       dbUnmarkTags();
       await btn(confirm, "Cancel").click();
+      await closeOpenTask(page);
       await btn(screenOf(page), "Manage tags").click();
-      await btn(detailsOf(page, "To do"), "Close").click();
     }
     expect(firstToken["light"]).not.toBe(firstToken["dark"]);
   } finally {

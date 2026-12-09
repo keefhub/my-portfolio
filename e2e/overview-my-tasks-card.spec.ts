@@ -3,6 +3,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { closeOpenTask } from "./taskModal";
 
 
 test.describe.configure({ mode: "default" });
@@ -554,6 +555,7 @@ test("E2E-09: the card reads again each time the Overview is opened", async ({ b
     await expect(screenOf(page)).toBeVisible();
     await moveVia(page, TODO_COLUMN, "Renew domain", "Done");
     await expect(statusOf(page, "Task moved")).toBeVisible();
+    await closeOpenTask(page);
     await btn(adminMenu(page), "Overview").click();
     await expect(myHeadings(page)).toHaveText(["Overdue 1", "Due this week 0", "In progress 0"]);
     await expect(myTitles(page, "Overdue")).toHaveText(["Pay rent"]);
@@ -561,6 +563,7 @@ test("E2E-09: the card reads again each time the Overview is opened", async ({ b
     await s.post("Late fee", { dueDate: "2026-12-01" });
     await btn(adminMenu(page), "Tasks").click();
     await expect(screenOf(page)).toBeVisible();
+    await closeOpenTask(page);
     await btn(adminMenu(page), "Overview").click();
     await expect(myHeadings(page)).toHaveText(["Overdue 2", "Due this week 0", "In progress 0"]);
     await expect(myTitles(page, "Overdue")).toHaveText(["Pay rent", "Late fee"]);

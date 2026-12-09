@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { Pencil, Tag, Trash2, X } from "lucide-react";
 import { formatDay } from "@/lib/admin/calendar";
 import { finishedDetailsText, PRIORITY_LABELS, type Task } from "@/lib/admin/tasks";
 import { isActiveRepeat, repeatsText, type TaskRepeat } from "@/lib/admin/taskRepeat";
@@ -120,93 +121,149 @@ export default function TaskDetails(props: {
     body = <PostBody html={current.html} />;
   }
 
+  const column = props.columns.find((item) => item.id === task.columnId);
+  const descriptionId = useId();
+  const moveId = useId();
+
   return (
-    <div role="group" aria-label="Task details" className={styles.details}>
-      <h4 className={styles.detailTitle}>{task.title}</h4>
-      <p className={styles.detailText}>Priority: {PRIORITY_LABELS[task.priority]}</p>
-      <p className={styles.detailText}>{task.dueDate !== null ? `Due: ${formatDay(task.dueDate)}` : "No due date"}</p>
-      <p className={styles.detailText}>{task.points !== null ? `Points: ${task.points}` : "Points: not set"}</p>
-      {task.finishedOn !== null ? <p className={styles.detailText}>{finishedDetailsText(task.finishedOn)}</p> : null}
-      {isActiveRepeat(props.repeats) ? <p className={styles.detailText}>{repeatsText(props.repeats)}</p> : null}
-      {props.tags.length === 0 ? (
-        <p className={styles.detailText}>{TAG_MESSAGES.noTags}</p>
-      ) : (
-        <TagChips tags={props.tags} />
-      )}
-      <div role="region" aria-label="Description" className={styles.description}>
-        {body}
-      </div>
-      <TaskChecklist {...props.checklist} busy={busy} />
-      <TaskNotes key={task.id} {...props.notes} busy={busy} />
-      <TaskTime key={`time-${task.id}`} {...props.time} busy={busy} />
-      <TaskLinks key={`links-${task.id}`} {...props.links} busy={busy} />
-      <div role="group" aria-label="Move task" className={styles.moveGroup}>
-        <button
-          type="button"
-          style={buttonStyle}
-          disabled={busy || props.place.index === 0}
-          onClick={() => {
-            setPickOpen(false);
-            actions.onMoveUp();
-          }}
-        >
-          Move up
+    <div role="group" aria-label="Task details" className={styles.modalGroup}>
+      <header className={styles.modalHeader}>
+        <div className={styles.modalHeading}>
+          {column !== undefined ? <p className={styles.modalCrumb}>{column.name}</p> : null}
+          <h4 className={styles.modalTitle}>{task.title}</h4>
+        </div>
+        <button type="button" className={styles.modalClose} aria-label="Close" onClick={actions.onClose}>
+          <X size={20} aria-hidden="true" />
         </button>
-        <button
-          type="button"
-          style={buttonStyle}
-          disabled={busy || props.place.index === props.place.count - 1}
-          onClick={() => {
-            setPickOpen(false);
-            actions.onMoveDown();
-          }}
-        >
-          Move down
-        </button>
-        <button
-          type="button"
-          style={buttonStyle}
-          disabled={busy}
-          aria-expanded={pickOpen}
-          ref={moveToRef}
-          onClick={() => setPickOpen((current) => !current)}
-        >
-          Move to
-        </button>
-        {pickOpen ? (
-          <div role="group" aria-label="Move to column" className={styles.moveColumns}>
-            {props.columns.map((column) => (
-              <button
-                key={column.id}
-                type="button"
-                style={buttonStyle}
-                disabled={column.id === task.columnId}
-                aria-current={column.id === task.columnId ? "true" : undefined}
-                onClick={() => {
-                  setPickOpen(false);
-                  actions.onMoveTo(column.id);
-                }}
-              >
-                {column.name}
-              </button>
-            ))}
+      </header>
+      <div className={styles.modalBody}>
+        <div className={styles.propertyBar}>
+          <p className={styles.property} data-priority={task.priority}>
+            Priority: {PRIORITY_LABELS[task.priority]}
+          </p>
+          <p className={styles.property}>{task.dueDate !== null ? `Due: ${formatDay(task.dueDate)}` : "No due date"}</p>
+          <p className={styles.property}>{task.points !== null ? `Points: ${task.points}` : "Points: not set"}</p>
+          {task.finishedOn !== null ? <p className={styles.property}>{finishedDetailsText(task.finishedOn)}</p> : null}
+          {isActiveRepeat(props.repeats) ? <p className={styles.property}>{repeatsText(props.repeats)}</p> : null}
+          {props.tags.length === 0 ? (
+            <p className={styles.propertyQuiet}>{TAG_MESSAGES.noTags}</p>
+          ) : (
+            <TagChips tags={props.tags} />
+          )}
+        </div>
+        <div className={styles.modalGrid}>
+          <div className={styles.modalMain}>
+            <section role="region" aria-labelledby={descriptionId} className={`${styles.section} ${styles.description}`}>
+              <p id={descriptionId} className={styles.sectionTitle}>
+                Description
+              </p>
+              {body}
+            </section>
+            <section className={styles.section}>
+              <TaskChecklist {...props.checklist} busy={busy} />
+            </section>
+            <section className={styles.section}>
+              <TaskNotes key={task.id} {...props.notes} busy={busy} />
+            </section>
           </div>
-        ) : null}
+          <div className={styles.modalSide}>
+            <section className={styles.section}>
+              <TaskTime key={`time-${task.id}`} {...props.time} busy={busy} />
+            </section>
+            <section className={styles.section}>
+              <TaskLinks key={`links-${task.id}`} {...props.links} busy={busy} />
+            </section>
+            <section className={styles.section}>
+              <div role="group" aria-labelledby={moveId} className={styles.moveSection}>
+                <p id={moveId} className={styles.sectionTitle}>
+                  Move task
+                </p>
+                <div className={styles.moveGroup}>
+                  <button
+                    type="button"
+                    style={buttonStyle}
+                    disabled={busy || props.place.index === 0}
+                    onClick={() => {
+                      setPickOpen(false);
+                      actions.onMoveUp();
+                    }}
+                  >
+                    Move up
+                  </button>
+                  <button
+                    type="button"
+                    style={buttonStyle}
+                    disabled={busy || props.place.index === props.place.count - 1}
+                    onClick={() => {
+                      setPickOpen(false);
+                      actions.onMoveDown();
+                    }}
+                  >
+                    Move down
+                  </button>
+                  <button
+                    type="button"
+                    style={buttonStyle}
+                    disabled={busy}
+                    aria-expanded={pickOpen}
+                    ref={moveToRef}
+                    onClick={() => setPickOpen((current) => !current)}
+                  >
+                    Move to
+                  </button>
+                  {pickOpen ? (
+                    <div role="group" aria-label="Move to column" className={styles.moveColumns}>
+                      {props.columns.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          style={buttonStyle}
+                          disabled={item.id === task.columnId}
+                          aria-current={item.id === task.columnId ? "true" : undefined}
+                          onClick={() => {
+                            setPickOpen(false);
+                            actions.onMoveTo(item.id);
+                          }}
+                        >
+                          {item.name}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
       </div>
-      <div className={styles.actions}>
-        <button type="button" style={buttonStyle} disabled={busy} onClick={actions.onEdit}>
+      <footer className={styles.modalFooter}>
+        <button type="button" style={buttonStyle} className={styles.footerButton} disabled={busy} onClick={actions.onEdit}>
+          <Pencil size={16} aria-hidden="true" />
           Edit task
         </button>
-        <button type="button" style={buttonStyle} disabled={busy} onClick={actions.onEditTags} ref={editTagsRef}>
+        <button
+          type="button"
+          style={buttonStyle}
+          className={styles.footerButton}
+          disabled={busy}
+          onClick={actions.onEditTags}
+          ref={editTagsRef}
+        >
+          <Tag size={16} aria-hidden="true" />
           Edit tags
         </button>
-        <button type="button" style={buttonStyle} disabled={busy} onClick={actions.onDelete} ref={deleteRef}>
+        <button
+          type="button"
+          style={{ ...buttonStyle, borderColor: "var(--accent-secondary)" }}
+          className={`${styles.footerButton} ${styles.footerDelete}`}
+          disabled={busy}
+          onClick={actions.onDelete}
+          ref={deleteRef}
+        >
+          <Trash2 size={16} aria-hidden="true" />
           Delete
         </button>
-        <button type="button" style={buttonStyle} onClick={actions.onClose}>
-          Close
-        </button>
-      </div>
+      </footer>
     </div>
   );
 }

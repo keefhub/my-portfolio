@@ -432,7 +432,8 @@ test("E2E-02: cancelling, Escape and a press outside delete nothing", async ({ b
   await settled();
   await btn(detailsOf(page, "To do"), "Delete").click();
   await expect(confirmOf(page, "To do")).toBeVisible();
-  await screenOf(page).getByRole("heading", { level: 2, name: "Tasks" }).click();
+  // The open task is a modal: a press outside it lands on its scrim, which drops the confirmation but not the task.
+  await itemOf(page, "To do").locator("[data-task-scrim]").click({ position: { x: 4, y: 4 } });
   await settled();
   expect(deletes.count()).toBe(0);
   expect(tasksOf(await send(request, owner, "GET", API))).toEqual(copyA);
@@ -590,6 +591,11 @@ test("E2E-08: a reload or a section switch drops an open confirmation and delete
   await expect(confirmOf(page, "To do")).toHaveCount(0);
   await expect(btn(tasksIn(page, "To do"), "Renew passport")).toBeVisible();
   await openDelete(page, "To do", "Renew passport");
+  // The modal covers the menu, so the owner closes the task first; the confirmation never outlives it.
+  await page.keyboard.press("Escape");
+  await expect(confirmOf(page, "To do")).toHaveCount(0);
+  await btn(detailsOf(page, "To do"), "Close").click();
+  await expect(detailsOf(page, "To do")).toHaveCount(0);
   await btn(adminMenu(page), "Overview").click();
   await btn(adminMenu(page), "Tasks").click();
   await expect(screenOf(page)).toBeVisible();

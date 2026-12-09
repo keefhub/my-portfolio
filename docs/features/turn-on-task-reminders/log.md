@@ -2,3 +2,8 @@
 - Gate: MECH PASS, tier high (large diff); DOC-CLAUDE warning answered: Step 3 adds the Routes row.
 - Risk review: PASS. Note: the 409 not-configured route branch is never run by a test (key always set in the run); covered by the source-order pin and manual E2E-25.
 - Verify: build ok; E2E-01..04 4 passed; ACC-18 passed; 4 task specs 78 passed; lint:new ok.
+### Task 2 — 9cf8845
+- Gate: MECH PASS, tier high (large diff); DOC-DESIGN warning answered: Step 3 adds the Reference.md tree lines.
+- Risk review: PASS. Notes left open: a rejected requestPermission is an unhandled rejection with no alert; a lost PUT reply leaves a stale server row until the next turn-on (D-10 accepts).
+- Automatic revision 1 of 2 (v0.3.0): the toggle moved below the board (move-tasks E2E-02 broke with the row above it); stub getRegistration scoped to the reminder scope; stubNotSet typed.
+- Verify: build ok; 19 reminder rows passed; 17 task specs 309 passed; cms-global-search E2E-16, cms-panel-shell 5, ACC-36/40 passed; typecheck, lint:new ok.

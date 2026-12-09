@@ -3,6 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { closeOpenTask } from "./taskModal";
 
 const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
 
@@ -602,8 +603,10 @@ test("E2E-05: a checklist storage failure reaches no other call", async ({ reque
 
 // The screens (Step 4).
 const TODO_COLUMN = "To do";
-const openCard = (page: Page, title: string, column: string = TODO_COLUMN): Promise<void> =>
-  cardButtons(page, column).filter({ hasText: title }).click();
+const openCard = async (page: Page, title: string, column: string = TODO_COLUMN): Promise<void> => {
+  await closeOpenTask(page);
+  await cardButtons(page, column).filter({ hasText: title }).click();
+};
 const rightEdge = (locator: Locator): Promise<number> =>
   locator.first().evaluate((el) => el.getBoundingClientRect().right);
 const itemsList = async (request: APIRequestContext, owner: string): Promise<Item[]> =>
@@ -1097,7 +1100,7 @@ test("E2E-16: at 375 px in both themes the checklist fits and is readable", asyn
       await btn(confirm, "Cancel").click();
       await expect(confirmItemOf(group)).toHaveCount(0);
       expect(await pageWidth(page)).toBeLessThanOrEqual(375);
-      await openCard(page, "Renew passport");
+      await closeOpenTask(page);
       await expect(detailsOf(page, TODO_COLUMN)).toHaveCount(0);
     }
   } finally {
@@ -1186,7 +1189,7 @@ test("E2E-18: unsaved text is dropped, and a checklist works in the Done column 
     expect(await itemsList(request, owner)).toHaveLength(2);
 
     await fieldOf(group).fill("Draft item");
-    await openCard(page, "Renew passport");
+    await closeOpenTask(page);
     await expect(detailsOf(page, TODO_COLUMN)).toHaveCount(0);
     await openCard(page, "Renew passport");
     await expect(fieldOf(checklistOf(page, TODO_COLUMN))).toHaveValue("");

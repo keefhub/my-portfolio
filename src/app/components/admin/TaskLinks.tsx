@@ -311,7 +311,7 @@ export default function TaskLinks(props: Props): React.JSX.Element {
 
   return (
     <div role="group" aria-labelledby={headingId} className={styles.notes}>
-      <p id={headingId} style={plainTextStyle}>
+      <p id={headingId} className={styles.sectionTitle}>
         Links
       </p>
       {links === null ? (

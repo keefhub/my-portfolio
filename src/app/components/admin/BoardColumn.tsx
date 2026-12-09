@@ -15,6 +15,7 @@ import { openTaskId } from "./boardTypes";
 import { buttonStyle } from "./formParts";
 import NameForm from "./NameForm";
 import TaskForm from "./TaskForm";
+import TaskModal from "./TaskModal";
 import TaskPanel from "./TaskPanel";
 import type { TaskBoardModel } from "./useTaskBoard";
 import styles from "./taskBoard.module.css";
@@ -32,6 +33,8 @@ export default function BoardColumn(props: {
   const inColumn = columnTasks(board.shownTasks, column.id);
   const isDone = column.id === board.doneColumnId;
   const openId = openTaskId(open);
+  // The opened task is shown in a modal inside the column it sits in, so it stays within that column in the page.
+  const modalTask = openId === null ? undefined : board.tasks.find((task) => task.id === openId && task.columnId === column.id);
 
   return (
     <ColumnItem
@@ -122,29 +125,30 @@ export default function BoardColumn(props: {
           })}
         </ul>
       ) : null}
-      {openId !== null
-        ? inColumn
-            .filter((task) => task.id === openId)
-            .map((task) => (
-              <TaskPanel key={task.id} board={board} task={task} onOpenNote={props.onOpenNote} onOpenPost={props.onOpenPost} />
-            ))
-        : null}
-      {open?.kind === "delete"
-        ? board.tasks
-            .filter((task) => task.id === open.id && task.columnId === column.id)
-            .map((task) => (
+      {modalTask !== undefined ? (
+        <TaskModal
+          key={modalTask.id}
+          label={modalTask.title}
+          size={open?.kind === "task" && open.editing ? "narrow" : open?.kind === "task-tags" ? "narrow" : "wide"}
+          canDismiss={open?.kind === "task" && !open.editing && !busy}
+          onDismiss={() => start(null)}
+        >
+          <TaskPanel board={board} task={modalTask} onOpenNote={props.onOpenNote} onOpenPost={props.onOpenPost} />
+          {open?.kind === "delete" ? (
+            <div className={styles.modalConfirm}>
               <DeleteTaskConfirm
-                key={task.id}
-                task={task}
+                task={modalTask}
                 busy={busy}
                 failed={board.failed.delete}
                 groupRef={board.confirmRef}
                 cancelRef={focus.cancelRef}
-                onConfirm={() => void board.confirmDelete(task)}
-                onCancel={() => board.cancelDelete(task.id)}
+                onConfirm={() => void board.confirmDelete(modalTask)}
+                onCancel={() => board.cancelDelete(modalTask.id)}
               />
-            ))
-        : null}
+            </div>
+          ) : null}
+        </TaskModal>
+      ) : null}
     </ColumnItem>
   );
 }

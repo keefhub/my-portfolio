@@ -12,8 +12,9 @@ import TaskDetails from "./TaskDetails";
 import TaskForm from "./TaskForm";
 import TaskTagsEditor from "./TaskTagsEditor";
 import type { TaskBoardModel } from "./useTaskBoard";
+import styles from "./taskBoard.module.css";
 
-// What an opened task shows in its column: the tag editor, the change form or the details.
+// What an opened task shows inside its modal: the tag editor, the change form or the details.
 export default function TaskPanel(props: {
   board: TaskBoardModel;
   task: Task;
@@ -29,32 +30,39 @@ export default function TaskPanel(props: {
 
   if (open.kind === "task-tags") {
     return (
-      <TaskTagsEditor
-        tags={board.tags}
-        initialTagIds={taskTags.map((tag) => tag.id)}
-        busy={busy}
-        message={board.formMessage}
-        onCreateTag={board.createTag}
-        onSave={(tagIds) => void board.saveTaskTags(task.id, tagIds)}
-        onCancel={() => {
-          focus.request({ kind: "edit-tags" });
-          showDetails();
-        }}
-      />
+      <div className={styles.modalPlain}>
+        <h4 className={styles.modalTitle}>Edit tags</h4>
+        <p className={styles.modalCrumb}>{task.title}</p>
+        <TaskTagsEditor
+          tags={board.tags}
+          initialTagIds={taskTags.map((tag) => tag.id)}
+          busy={busy}
+          message={board.formMessage}
+          onCreateTag={board.createTag}
+          onSave={(tagIds) => void board.saveTaskTags(task.id, tagIds)}
+          onCancel={() => {
+            focus.request({ kind: "edit-tags" });
+            showDetails();
+          }}
+        />
+      </div>
     );
   }
   if (open.kind === "task" && open.editing) {
     return (
-      <TaskForm
-        label="Change task"
-        initial={fromTask(task, board.repeatOf(task.id), board.sprint.sprintIdOf(task.id))}
-        sprints={board.sprint.sprints}
-        busy={busy}
-        errors={board.taskErrors}
-        message={board.formMessage}
-        onSubmit={(values) => void board.saveTask(values, { kind: "change", id: task.id })}
-        onCancel={showDetails}
-      />
+      <div className={styles.modalPlain}>
+        <h4 className={styles.modalTitle}>Change task</h4>
+        <TaskForm
+          label="Change task"
+          initial={fromTask(task, board.repeatOf(task.id), board.sprint.sprintIdOf(task.id))}
+          sprints={board.sprint.sprints}
+          busy={busy}
+          errors={board.taskErrors}
+          message={board.formMessage}
+          onSubmit={(values) => void board.saveTask(values, { kind: "change", id: task.id })}
+          onCancel={showDetails}
+        />
+      </div>
     );
   }
   const place = placeOf(board.shownTasks, task.id);

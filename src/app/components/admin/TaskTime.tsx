@@ -203,7 +203,7 @@ export default function TaskTime(props: Props): React.JSX.Element {
 
   return (
     <div role="group" aria-labelledby={headingId} className={styles.timeGroup}>
-      <p id={headingId} className={styles.timeText}>
+      <p id={headingId} className={styles.sectionTitle}>
         Time tracking
       </p>
       <p className={styles.timeText}>{timeSpentText(totalMinutes(entries))}</p>

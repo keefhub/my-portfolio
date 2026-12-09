@@ -757,7 +757,7 @@ test("E2E-14: the card adds no importer, no clock, no request, no table and no r
   expect(sg[0].startsWith("src/lib/admin/singaporeDay.ts:")).toBe(true);
   expect(gitFiles(['from "postgres"', "--", "src"])).toEqual(["src/lib/server/database.ts"]);
   const migrations = fs.readdirSync(path.join(REPO, "supabase/migrations")).sort();
-  expect(migrations[migrations.length - 1]).toBe("20261208110000_task_links.sql");
+  expect(migrations).toContain("20261208110000_task_links.sql");
   expect(fs.readdirSync(path.join(REPO, "src/app/api/admin/tasks")).sort()).toEqual([
     "checklist", "columns", "done-column", "links", "move", "notes", "repeats", "route.ts", "sprints", "tags", "time",
   ]);

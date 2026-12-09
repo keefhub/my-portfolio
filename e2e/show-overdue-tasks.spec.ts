@@ -710,7 +710,7 @@ test("E2E-09: the label code is reached only by the board, and nothing public, s
 
   const migrations = fs.readdirSync(path.join(REPO, "supabase/migrations")).sort();
   expect(migrations.length).toBeGreaterThan(0);
-  expect(migrations[migrations.length - 1]).toBe("20261208110000_task_links.sql");
+  expect(migrations).toContain("20261208110000_task_links.sql");
   expect(fs.readdirSync(path.join(REPO, "src/app/api/admin/tasks")).sort()).toEqual([
     "checklist", "columns", "done-column", "links", "move", "notes", "repeats", "route.ts", "sprints", "tags", "time",
   ]);

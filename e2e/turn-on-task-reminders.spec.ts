@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 import { checkEndpointBody, checkSubscription, publicKeyOf } from "../src/lib/admin/reminders";
@@ -79,6 +80,14 @@ const OTHER = (): Claims => ({ sub: "other-1", email: "mallory@example.test", na
 const otherCookie = (): Promise<string> => cookieOf(OTHER());
 const REPO = process.cwd();
 const readSource = (file: string): string => fs.readFileSync(path.join(REPO, file), "utf8");
+function gitFiles(args: string[]): string[] {
+  const res = spawnSync("git", ["grep", "--untracked", "-lF", ...args], { cwd: REPO, encoding: "utf8" });
+  return res.stdout.split("\n").filter((line) => line !== "").sort();
+}
+function gitLines(args: string[]): string[] {
+  const res = spawnSync("git", ["grep", "--untracked", "-nF", ...args], { cwd: REPO, encoding: "utf8" });
+  return res.stdout.split("\n").filter((line) => line !== "");
+}
 
 const API = "/api/admin/reminders/";
 const SUB_A = { endpoint: "https://push.example.test/send/browser-a", expirationTime: null, keys: { p256dh: "B" + "p".repeat(86), auth: "a".repeat(22) } };
@@ -882,4 +891,188 @@ test("E2E-19: no address, key or secret reaches the console, a request address o
     for (const text of [...consoleTexts, ...urls, ...bodies]) expect(text.includes(secret), secret).toBe(false);
   }
   await context.close();
+});
+
+// ---- Step 3: isolation, migration and docs ----
+// E2E-24 and E2E-25 are manual rows (real Chrome on SIT) and have no test here.
+
+test("E2E-20: no public page and no other section asks, registers or shows anything about reminders", async ({ browser, request }) => {
+  const statusBefore = await send(request, await ownerCookie(), "GET", "/api/admin/publish/status/");
+  const base = baseUrlOf();
+  const forbidden = ["Task reminders", "Turn on reminders", "Reminders are"];
+
+  const visitorContext = await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 800 } });
+  await stubPush(visitorContext);
+  for (const url of ["/", "/blog/", "/rss.xml", "/sitemap.xml"]) {
+    const page = await visitorContext.newPage();
+    const seen = recordApi(page);
+    await page.goto(url);
+    await page.waitForLoadState("load");
+    const text = await page.evaluate(() => document.body.innerText + " " + document.documentElement.outerHTML);
+    expect(seen, url).toEqual([]);
+    expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length), url).toBe(0);
+    expect(await stubCounts(page), url).toMatchObject({ requestPermission: 0 });
+    for (const word of forbidden) expect(text.includes(word), url + " " + word).toBe(false);
+    await page.close();
+  }
+  await visitorContext.close();
+
+  const owner = await ownerAt(browser, 1280);
+  const seen = recordApi(owner.page);
+  await owner.page.goto(PANEL);
+  await expect(owner.page.getByRole("heading", { level: 2, name: "Overview" })).toBeVisible();
+  await owner.page.waitForLoadState("networkidle");
+  const overviewText = await owner.page.locator("body").innerText();
+  expect(seen).toEqual([]);
+  expect(await owner.page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toBe(0);
+  expect(await stubCounts(owner.page)).toMatchObject({ requestPermission: 0 });
+  for (const word of forbidden) expect(overviewText.includes(word), "overview " + word).toBe(false);
+  await owner.context.close();
+
+  for (const url of ["/", "/blog/", "/rss.xml", "/sitemap.xml"]) {
+    const res = await request.get(url);
+    const text = await res.text();
+    for (const word of forbidden) expect(text.includes(word), "get " + url + " " + word).toBe(false);
+  }
+  const statusAfter = await send(request, await ownerCookie(), "GET", "/api/admin/publish/status/");
+  expect(statusAfter.status).toBe(statusBefore.status);
+  expect(statusAfter.json).toEqual(statusBefore.json);
+});
+
+test("E2E-21: the reminder code has its own importers, one setting reader, no sender, no dependency and no clock", async () => {
+  // "only by" is an upper bound: route.ts may import it, the four others must.
+  const pureImporters = gitFiles(['@/lib/admin/reminders"', "--", "src"]);
+  expect(pureImporters).toEqual(
+    expect.arrayContaining([
+      "src/app/components/admin/ReminderToggle.tsx",
+      "src/lib/admin/remindersBrowser.ts",
+      "src/lib/admin/remindersClient.ts",
+      "src/lib/server/reminderStore.ts",
+    ]),
+  );
+  for (const file of pureImporters) {
+    expect(
+      [
+        "src/app/api/admin/reminders/route.ts",
+        "src/app/components/admin/ReminderToggle.tsx",
+        "src/lib/admin/remindersBrowser.ts",
+        "src/lib/admin/remindersClient.ts",
+        "src/lib/server/reminderStore.ts",
+      ],
+      file,
+    ).toContain(file);
+  }
+  expect(gitFiles(['@/lib/server/reminderStore"', "--", "src"])).toEqual(["src/app/api/admin/reminders/route.ts"]);
+  expect(gitFiles(['@/lib/admin/remindersClient"', "--", "src"])).toEqual(["src/app/components/admin/ReminderToggle.tsx"]);
+  expect(gitFiles(['@/lib/admin/remindersBrowser"', "--", "src"])).toEqual(["src/app/components/admin/ReminderToggle.tsx"]);
+  expect(gitFiles(["VAPID_PUBLIC_KEY", "--", "src", "playwright.config.ts"])).toEqual(["playwright.config.ts", "src/lib/server/reminderStore.ts"]);
+  expect(gitFiles(["VAPID_PRIVATE_KEY", "--", ".", ":(exclude)docs", ":(exclude)e2e"])).toEqual([]);
+  expect(gitFiles(["CRON_SECRET", "--", "src", "package.json", "vercel.json"])).toEqual([]);
+  expect(gitFiles(["web-push", "--", "src", "package.json", "vercel.json"])).toEqual([]);
+  expect(gitFiles(["serviceWorker", "--", "src"])).toEqual(["src/lib/admin/remindersBrowser.ts"]);
+  expect(gitFiles(["reminder-worker", "--", "src"])).toEqual(["src/lib/admin/reminders.ts"]);
+  expect(
+    gitFiles([
+      "fetch(",
+      "--",
+      "src/lib/admin/remindersClient.ts",
+      "src/lib/admin/remindersBrowser.ts",
+      "src/app/components/admin/ReminderToggle.tsx",
+      "src/lib/admin/reminders.ts",
+    ]),
+  ).toEqual(["src/lib/admin/remindersClient.ts"]);
+  expect(gitFiles(["ReminderToggle", "--", "src"])).toEqual(["src/app/components/admin/AdminPanel.tsx", "src/app/components/admin/ReminderToggle.tsx"]);
+
+  const diff = spawnSync("git", ["diff", "--name-only", "HEAD", "--", "package.json", "package-lock.json", "vercel.json", "next.config.ts"], {
+    cwd: REPO,
+    encoding: "utf8",
+  });
+  expect(diff.stdout.split("\n").filter((l) => l !== "")).toEqual([]);
+  expect(readSource("vercel.json")).not.toContain("crons");
+
+  const files = [
+    "src/lib/admin/reminders.ts",
+    "src/lib/admin/remindersClient.ts",
+    "src/lib/admin/remindersBrowser.ts",
+    "src/app/components/admin/ReminderToggle.tsx",
+    "src/lib/server/reminderSql.ts",
+    "src/lib/server/reminderStore.ts",
+    "src/app/api/admin/reminders/route.ts",
+  ];
+  const forbidden = ["console.", "new Date(", "Date.now", "setTimeout", "setInterval", "localStorage", "sessionStorage", "document.cookie", "rgb(", "hsl(", "oklch(", "lab(", "lch(", "dark:"];
+  for (const file of files) {
+    const text = readSource(file);
+    const modules = [...text.matchAll(/^import\s[^;]*?from\s+"([^"]+)";/gm)].map((m) => m[1]);
+    expect(new Set(modules).size, file + " one import per module").toBe(modules.length);
+    for (const word of forbidden) {
+      if (word === "setTimeout" && file.endsWith("remindersBrowser.ts")) continue;
+      expect(text.includes(word), file + " " + word).toBe(false);
+    }
+    expect(/#[0-9a-fA-F]{3,8}\b/.test(text), file + " hex colour").toBe(false);
+  }
+  for (const file of ["src/lib/server/reminderStore.ts", "src/lib/server/reminderSql.ts"]) {
+    expect(readSource(file).startsWith('import "server-only";'), file).toBe(true);
+  }
+});
+
+test("E2E-22: the migration and the first-use statements create the same table, with no key, policy or drop", async () => {
+  const MIGRATION = "20261209010000_push_subscriptions.sql";
+  const migration = readSource("supabase/migrations/" + MIGRATION).toLowerCase();
+  const runtime = readSource("src/lib/server/reminderSql.ts").toLowerCase();
+  for (const [name, text] of [["migration", migration], ["reminderSql", runtime]] as const) {
+    for (const needle of [
+      "create table if not exists push_subscriptions",
+      "endpoint text primary key",
+      "p256dh text not null",
+      "auth text not null",
+      "created_at timestamptz not null default now()",
+      "alter table push_subscriptions enable row level security",
+    ]) {
+      expect(text.includes(needle), name + " " + needle).toBe(true);
+    }
+    for (const word of ["references", "foreign key", "create policy", "drop"]) expect(text.includes(word), name + " " + word).toBe(false);
+  }
+  expect(MIGRATION).toMatch(/^\d{14}_[a-z_]+\.sql$/);
+  const list = fs.readdirSync(path.join(REPO, "supabase/migrations")).sort();
+  expect(list).toContain(MIGRATION);
+  expect(list.indexOf(MIGRATION)).toBeGreaterThan(list.indexOf("20261208110000_task_links.sql"));
+});
+
+test("E2E-23: the docs gain the route row, the setting sentence, the storage sentence and the flow lines, and nothing else is edited", async () => {
+  const claude = readSource("CLAUDE.md").split("\n");
+  const reference = readSource("Reference.md").split("\n");
+
+  const rows = claude.filter((l) => l.startsWith("| `/api/admin/reminders/`"));
+  expect(rows).toHaveLength(1);
+  for (const word of ["src/app/api/admin/reminders/route.ts", "owner check runs first", "no-store", "409"]) expect(rows[0], word).toContain(word);
+
+  const settings = claude.filter((l) => l.startsWith("**Settings.**"));
+  expect(settings).toHaveLength(1);
+  expect(settings[0]).toContain("nine settings by name");
+  const keyLines = claude.filter((l) => l.includes("VAPID_PUBLIC_KEY"));
+  expect(keyLines).toHaveLength(1);
+  expect(keyLines[0].startsWith("Reminders read one more")).toBe(true);
+  expect(keyLines[0]).toContain("src/lib/server/reminderStore.ts");
+  expect(keyLines[0]).toContain("optional");
+  expect(keyLines[0]).not.toContain("=");
+
+  const storage = claude.filter((l) => l.startsWith("**Content storage.**"));
+  expect(storage).toHaveLength(1);
+  const at = storage[0].indexOf("The push subscriptions");
+  expect(at).toBeGreaterThan(-1);
+  expect(storage[0].indexOf("The push subscriptions", at + 1)).toBe(-1);
+  const sentence = storage[0].slice(at);
+  for (const word of ["push_subscriptions", "public/reminder-worker.js", "/bright-warm-greenhouse/", "not published", "sends nothing"]) {
+    expect(sentence, word).toContain(word);
+  }
+  expect(sentence).not.toContain("/api/");
+
+  expect(reference.filter((l) => l.startsWith("Reminders: "))).toHaveLength(1);
+  for (const file of ["ReminderToggle.tsx", "remindersClient.ts", "remindersBrowser.ts", "reminders.ts"]) {
+    expect(reference.filter((l) => l.includes("├── ") && l.includes("src/") && l.includes("/" + file + ")")), file).toHaveLength(1);
+  }
+
+  const diff = spawnSync("git", ["diff", "--name-only", "HEAD"], { cwd: REPO, encoding: "utf8" });
+  const changed = diff.stdout.split("\n");
+  for (const file of ["README.md", ".github/pull_request_template.md", ".claude/repo-profile.md"]) expect(changed, file).not.toContain(file);
 });

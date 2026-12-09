@@ -87,6 +87,7 @@ Task links: `TaskLinks` (the Links group of an opened task: the list, the picker
 Task due labels: `BoardDnd` (the `Overdue` or `Due today` card line, after the due-date line) -> `TaskBoard` (reads the server's clock once in its load, `timeData.now`, through `burndownToday` into the state `dueToday`, and passes each card `dueState(task, doneColumnId, dueToday)`; no request, route, table or setting of its own) -> `src/lib/admin/taskDue.ts` (`dueState`, `dueLabel`: a plain comparison of day texts, finished tasks excluded) -> `src/lib/admin/singaporeDay.ts` (the only place the Singapore day is computed).
 Task filters: `TaskFilters` (the `Filters` button, the panel with Tag, Priority, Overdue and Search tasks, the count and `Clear filters`) -> `TaskBoard` (keeps the chosen values in the state `filters`, drops a deleted tag with `effectiveFilters`, narrows the tasks of the shown sprint with `filterTasks`, passes `dueState(task, doneColumnId, dueToday) === "overdue"` for the Overdue filter, and moves through `translateMove(tasks, shownTasks, ...)` so a hidden task keeps its place; no request, route, table or setting of its own) -> `src/lib/admin/taskFilter.ts` (`filterTasks`, `effectiveFilters`, `filtersActive`, `filterCountText`).
 My tasks card: `AdminPanel` (imports `loadMyTasks` with the board and passes it to `Overview`) -> `Overview` (shows `MyTasksCard` between the Not live list and the section cards) -> `MyTasksCard` (loads once when it is mounted through the given loader and shows `Loading your tasks`, `Your tasks could not be loaded.`, `Nothing needs you right now` or the three groups with their counts, the first five titles and `and N more`, then `Open Tasks`) <- `TaskBoard` (`loadMyTasks`: starts the tasks and the server's clock together and reads the columns only when a task exists (it never reads the done column and writes nothing), turns the clock into today with `burndownToday` and hands `dueState(task, null, today) === "overdue"` to `summariseMyTasks`) -> `src/lib/admin/taskOverview.ts` (`summariseMyTasks`, `weekEnd` through `shiftDay`, the texts); no request, route, table or setting of its own.
+Reminders: AdminPanel renders ReminderToggle below TaskBoard in the Tasks section -> ReminderToggle (reads the settings once through remindersClient, checks the entry only when the browser holds a push subscription, and on a click asks permission, registers /reminder-worker.js with the panel's scope through remindersBrowser, subscribes with the public key and saves) -> the reminders route -> reminderStore (the only reader of VAPID_PUBLIC_KEY) -> the push_subscriptions table; nothing is sent in this slice.
 
 ### Key Architectural Decisions
 
@@ -314,6 +315,10 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         ├── TagParts (src/app/components/admin/TagParts.tsx): the chip, the chip group and the tag form
         ├── TagManager (src/app/components/admin/TagManager.tsx): the Manage tags area
         └── TaskTagsEditor (src/app/components/admin/TaskTagsEditor.tsx): the task's tag editor
+        ├── ReminderToggle (src/app/components/admin/ReminderToggle.tsx): the Task reminders row below the board: status line, one button, alert line
+        ├── remindersClient (src/lib/admin/remindersClient.ts): the browser store of the reminders route (the only fetch of the reminder code)
+        ├── remindersBrowser (src/lib/admin/remindersBrowser.ts): the push APIs: support, permission, registration, subscription
+        ├── reminders (src/lib/admin/reminders.ts): the texts, the key and body rules and the view helpers
 ```
 
 Styled with inline `var(--token)` values only; the panel code imports `src/lib/admin` (the server modules in

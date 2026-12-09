@@ -9,3 +9,6 @@
 ## Task 3 — 3323d95
 - Gate: MECH PASS, tier high; WARN DOC-CLAUDE expected by the packet (CLAUDE.md row added in Step 5).
 - Risk review PASS. Notes: a send that threw would lose the day (sender never throws); sequential sends have no cap (single owner).
+
+## Task 4 — 8ec75b4
+- Gate: MECH PASS, tier low; no review needed.

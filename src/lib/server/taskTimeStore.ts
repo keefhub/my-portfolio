@@ -13,6 +13,7 @@ import {
 } from "@/lib/admin/taskTime";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
 import { clientFor, standInWriteQueue } from "@/lib/server/database";
+import { countedRows } from "@/lib/server/taskChildService";
 import { runTaskTime } from "@/lib/server/taskRunners";
 import { readStandInList, readStandInValue, writeStandInList } from "@/lib/server/standin";
 import {
@@ -160,7 +161,7 @@ export function createTaskTimeService(): TaskTimeService {
           const task = await tx.unsafe<{ id: string }[]>(TIME_TASK_LOCK_SQL, [taskId]);
           if (task.length === 0) return { problem: "not-found" as const };
           const counted = await tx.unsafe<{ count: number }[]>(TIME_COUNT_SQL, [taskId]);
-          if (Number(counted[0]?.count ?? 0) >= ENTRY_LIMIT) return { problem: "too-many" as const };
+          if (countedRows(counted) >= ENTRY_LIMIT) return { problem: "too-many" as const };
           const rows = await tx.unsafe<TimeEntry[]>(TIME_ENTRY_INSERT_SQL, [id, taskId, minutes, day]);
           return { entry: shownEntry(rows[0]) };
         });
@@ -234,7 +235,7 @@ export function createTaskTimeService(): TaskTimeService {
           const started = await tx.unsafe<{ startedAt: string }[]>(TIMER_READ_SQL, [taskId]);
           if (started.length === 0) return { problem: "not-found" as const };
           const counted = await tx.unsafe<{ count: number }[]>(TIME_COUNT_SQL, [taskId]);
-          if (Number(counted[0]?.count ?? 0) >= ENTRY_LIMIT) return { problem: "too-many" as const };
+          if (countedRows(counted) >= ENTRY_LIMIT) return { problem: "too-many" as const };
           const startedAt = started[0].startedAt;
           const rows = await tx.unsafe<TimeEntry[]>(TIME_ENTRY_INSERT_SQL, [
             id,

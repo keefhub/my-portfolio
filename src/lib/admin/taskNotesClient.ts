@@ -1,3 +1,4 @@
+import { isDayText } from "@/lib/admin/calendar";
 import { NOTE_TEXT_PROBLEMS, type NoteProblem, type TaskNote } from "@/lib/admin/taskNotes";
 import { readDeleteReply, readEnvelope, readList, rejectIfRefused, Rejected, request, type Reply } from "@/lib/admin/restClient";
 import { hasOnlyKeys, isObject, requestFailure } from "@/lib/admin/wire";
@@ -16,7 +17,6 @@ export type TaskNotesStore = {
 };
 
 const DEFAULT_URL = "/api/admin/tasks/notes/";
-const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 function readNote(value: unknown): TaskNote {
   if (!isObject(value) || !hasOnlyKeys(value, ["id", "taskId", "text", "date", "edited"])) throw requestFailure();
@@ -26,7 +26,7 @@ function readNote(value: unknown): TaskNote {
     typeof taskId !== "string" ||
     typeof text !== "string" ||
     typeof date !== "string" ||
-    !DAY_PATTERN.test(date) ||
+    !isDayText(date) ||
     typeof edited !== "boolean"
   ) {
     throw requestFailure();

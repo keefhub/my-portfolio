@@ -1,3 +1,4 @@
+import { isDayText } from "@/lib/admin/calendar";
 import {
   DAY_PROBLEMS,
   MINUTES_PROBLEMS,
@@ -23,7 +24,6 @@ export type TaskTimeStore = {
 };
 
 const DEFAULT_URL = "/api/admin/tasks/time/";
-const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 function readEntry(value: unknown): TimeEntry {
@@ -36,7 +36,7 @@ function readEntry(value: unknown): TimeEntry {
     !Number.isInteger(minutes) ||
     minutes < 0 ||
     typeof date !== "string" ||
-    !DAY_PATTERN.test(date)
+    !isDayText(date)
   ) {
     throw requestFailure();
   }

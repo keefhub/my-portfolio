@@ -42,6 +42,14 @@ export function checkedChildId(id: unknown): string | null {
 
 const TASKS_KEY = "tasks";
 
+// The number a count query answered. A missing row or a value that is not a finite non-negative number is never read
+// as zero: it throws, so the surrounding transaction rolls back and the call takes the unreachable-database path.
+export function countedRows(counted: { count: unknown }[]): number {
+  const count = Number(counted[0]?.count);
+  if (counted.length === 0 || !Number.isFinite(count) || count < 0) throw new Error("The row count could not be read.");
+  return count;
+}
+
 export function createTaskChildService<T extends TaskChild>(config: TaskChildConfig<T>) {
   const serialise = standInWriteQueue();
   const { run, key } = config;
@@ -78,7 +86,7 @@ export function createTaskChildService<T extends TaskChild>(config: TaskChildCon
           const task = await query<{ id: string }>(tx, config.lockSql, [taskId]);
           if (task.length === 0) return { problem: "not-found" as const };
           const counted = await query<{ count: number }>(tx, config.countSql, [taskId]);
-          if (Number(counted[0]?.count ?? 0) >= config.limit) return { problem: "too-many" as const };
+          if (countedRows(counted) >= config.limit) return { problem: "too-many" as const };
           const rows = await query<T>(tx, insert.sql, insert.params(id));
           return { row: config.show(rows[0]) };
         });

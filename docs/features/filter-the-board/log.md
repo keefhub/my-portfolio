@@ -1,3 +1,4 @@
 - Step 1 committed (ee7fe78): rules, panel, board wiring. Gate MECH PASS, tier high (large diff of 264 lines). Risk review PASS, no findings. Gate warning DOC-DESIGN (TaskFilters not in Reference.md) is cleared by Step 2. Task family: 277 passed. Deviations, accepted by the reviewer:
   - Tag, Priority and Search use a sibling `<label htmlFor>`, so option text stays out of the accessible name.
   - Priority option values are the labels, mapped back to keys.
+- Step 2 committed (1112800): the isolation proofs and the docs. Gate MECH PASS, tier low. ACC-36 passed. ACC-22 is recorded as a baseline failure (not gated) in record-acc22-step2.txt.

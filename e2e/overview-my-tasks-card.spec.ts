@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
@@ -222,6 +223,14 @@ const OTHER = (): Claims => ({ sub: "other-1", email: "mallory@example.test", na
 const otherCookie = (): Promise<string> => cookieOf(OTHER());
 const REPO = process.cwd();
 const readSource = (file: string): string => fs.readFileSync(path.join(REPO, file), "utf8");
+function gitFiles(args: string[]): string[] {
+  const res = spawnSync("git", ["grep", "--untracked", "-lF", ...args], { cwd: REPO, encoding: "utf8" });
+  return res.stdout.split("\n").filter((line) => line !== "").sort();
+}
+function gitLines(args: string[]): string[] {
+  const res = spawnSync("git", ["grep", "--untracked", "-nF", ...args], { cwd: REPO, encoding: "utf8" });
+  return res.stdout.split("\n").filter((line) => line !== "");
+}
 
 // The finish clock (taskFinishNow) and the time route's clock (taskTimeNow) are set together, so "today" and a finished day agree.
 function dbSetClock(iso: string): void {
@@ -666,5 +675,127 @@ test("E2E-12: the exact-text constants of the two earlier specs carry the empty 
     expect(text.startsWith("Admin Publish No changes waiting Not published since this update Overview Profile Experience 0 Projects 0 Certifications 0 Tech stack 0 Posts 0 Images 0 Knowledge base Tasks Sign out Overview Welcome back."), file).toBe(true);
     expect(text.endsWith("Tasks Your to-dos on a board of columns. Open Tasks"), file).toBe(true);
     expect(text.replace(words, ""), file).toContain("Pick a section to edit your site. Profile Your name");
+  }
+});
+
+test("E2E-13: no public page, feed, script or the Publish status carries the card", async ({ browser, request }) => {
+  const s = await setup(request, CLOCK_9_DEC);
+  await s.post("Secret Overview Zeta", { dueDate: "2026-12-08" });
+  const statusA = await send(request, s.owner, "GET", "/api/admin/publish/status/");
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openOverview(page);
+    await expect(myCard(page).getByText(LOADING)).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+  const statusB = await send(request, s.owner, "GET", "/api/admin/publish/status/");
+  expect(statusA.text).toBe(statusB.text);
+  const bodies: string[] = [];
+  const htmls: string[] = [];
+  for (const url of ["/", "/blog/", "/rss.xml", "/sitemap.xml", "/robots.txt"]) {
+    const reply = await send(request, null, "GET", url);
+    expect(reply.status, url).toBe(200);
+    bodies.push(reply.text);
+    if (url === "/" || url === "/blog/") htmls.push(reply.text);
+  }
+  const scripts = new Set<string>();
+  for (const html of htmls) for (const m of html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)) scripts.add(m[1]);
+  for (const src of scripts) {
+    const reply = await send(request, null, "GET", src);
+    expect(reply.status, src).toBe(200);
+    bodies.push(reply.text);
+  }
+  for (const needle of ["Secret Overview Zeta", "My tasks", NOTHING, "Your tasks could not be loaded", "loadMyTasks", "taskOverview"]) {
+    for (const body of bodies) expect(body.includes(needle), needle).toBe(false);
+  }
+  const paths = ["src/app/page.tsx", "src/app/blog", "src/app/rss.xml", "src/app/sitemap.ts", "src/app/robots.ts", "src/lib/site.ts", "src/lib/server", "src/app/api", "supabase"];
+  for (const needle of ["My tasks", NOTHING, "Your tasks could not be loaded", "taskOverview", "MyTasksCard", "loadMyTasks", "summariseMyTasks"]) {
+    expect(gitFiles([needle, "--", ...paths]), needle).toEqual([]);
+  }
+});
+
+test("E2E-14: the card adds no importer, no clock, no request, no table and no route", async () => {
+  const A = "src/app/components/admin/";
+  const importers = (spec: string): string[] => gitFiles([spec, "--", "src"]);
+  expect(importers('@/lib/admin/taskOverview"')).toEqual([A + "MyTasksCard.tsx", A + "Overview.tsx", A + "TaskBoard.tsx"]);
+  expect(importers('./MyTasksCard"')).toEqual([A + "Overview.tsx"]);
+  expect(importers('./TaskBoard"')).toEqual([A + "AdminPanel.tsx"]);
+  expect(importers('@/lib/admin/taskDue"')).toEqual([A + "BoardDnd.tsx", A + "TaskBoard.tsx"]);
+  expect(importers('@/lib/admin/taskBurndown"')).toEqual([A + "BurndownChart.tsx", A + "BurndownPanel.tsx", A + "TaskBoard.tsx"]);
+  for (const mod of ["taskTimeClient", "taskDoneColumnClient", "tasksClient", "taskColumnsClient"]) {
+    expect(importers(`@/lib/admin/${mod}"`), mod).toEqual([A + "TaskBoard.tsx"]);
+  }
+  const rulesFile = readSource("src/lib/admin/taskOverview.ts");
+  const cardFile = readSource(A + "MyTasksCard.tsx");
+  const board = readSource(A + "TaskBoard.tsx");
+  const forbidden = [
+    "new Date(", "Date.now", "Date.UTC", "Intl", "toLocale", "getTimezoneOffset", "Asia/Singapore", "singaporeDay", "3600", "taskDue",
+    "fetch(", "localStorage", "sessionStorage", "document.cookie", "console.", "process.env", "setTimeout", "setInterval",
+    "rgb(", "hsl(", "oklch(", "lab(", "lch(", "dark:",
+  ];
+  for (const [name, text] of [["taskOverview.ts", rulesFile], ["MyTasksCard.tsx", cardFile]] as const) {
+    for (const bad of forbidden) expect(text.includes(bad), `${name} holds ${bad}`).toBe(false);
+    expect(/#[0-9a-fA-F]{3,8}/.test(text), `${name} holds a hex colour`).toBe(false);
+  }
+  const targetsOf = (text: string): string[] => [...text.matchAll(/from "([^"]+)"/g)].map((m) => m[1]).sort();
+  expect(targetsOf(rulesFile)).toEqual(["@/lib/admin/calendar", "@/lib/admin/taskColumns", "@/lib/admin/tasks"]);
+  expect(rulesFile).toContain("shiftDay(");
+  expect(targetsOf(cardFile)).toEqual(["./panel.module.css", "@/lib/admin/taskOverview", "react"]);
+  expect(cardFile.split('from "@/lib/admin/taskOverview"').length - 1).toBe(1);
+  for (const t of ['role="alert"', 'role="group"', "useEffect("]) expect(cardFile).toContain(t);
+  expect(board).toContain("export async function loadMyTasks(");
+  expect(board).toContain("summariseMyTasks(");
+  expect(board).not.toContain("singaporeDay");
+  expect(board.split("burndownToday(timeData.now)").length - 1).toBeGreaterThanOrEqual(3);
+  expect(readSource(A + "AdminPanel.tsx")).toContain("loadMyTasks");
+  const overview = readSource(A + "Overview.tsx");
+  expect(overview).toContain("loadMyTasks");
+  expect(overview).toContain("MyTasksCard");
+  const sg = gitLines(["8 * 3600", "--", "src"]);
+  expect(sg).toHaveLength(1);
+  expect(sg[0].startsWith("src/lib/admin/singaporeDay.ts:")).toBe(true);
+  expect(gitFiles(['from "postgres"', "--", "src"])).toEqual(["src/lib/server/database.ts"]);
+  const migrations = fs.readdirSync(path.join(REPO, "supabase/migrations")).sort();
+  expect(migrations[migrations.length - 1]).toBe("20261208110000_task_links.sql");
+  expect(fs.readdirSync(path.join(REPO, "src/app/api/admin/tasks")).sort()).toEqual([
+    "checklist", "columns", "done-column", "links", "move", "notes", "repeats", "route.ts", "sprints", "tags", "time",
+  ]);
+  expect(gitFiles(["taskOverview", "--", "supabase"])).toEqual([]);
+});
+
+test("E2E-15: CLAUDE.md and Reference.md describe the card and keep the earlier lines", async () => {
+  const claude = readSource("CLAUDE.md").split("\n");
+  const ref = readSource("Reference.md").split("\n");
+  const mine = claude.filter((l) => l.includes("The My tasks card"));
+  expect(mine).toHaveLength(1);
+  for (const t of ["Overview", "Open Tasks", "src/lib/admin/taskOverview.ts", "src/lib/admin/taskDue.ts", "src/lib/admin/calendar.ts", "stores nothing", "no timer", "never zero"]) {
+    expect(mine[0], t).toContain(t);
+  }
+  expect(mine[0].indexOf("The My tasks card")).toBeGreaterThan(mine[0].indexOf("The task filters"));
+  for (const route of ["tasks", "tasks/done-column", "tasks/repeats", "tasks/sprints", "tasks/links"]) {
+    const addr = "`/api/admin/" + route + "/`";
+    const file = "src/app/api/admin/" + route + "/route.ts";
+    expect(claude.filter((l) => l.includes(addr) && l.includes(file)), route).toHaveLength(1);
+  }
+  const sentence = mine[0].slice(mine[0].indexOf("The My tasks card"));
+  expect(sentence.includes("/api/")).toBe(false);
+  expect(claude.filter((l) => l.startsWith("| `/api/") && l.includes("The My tasks card"))).toHaveLength(0);
+  const story = claude.filter((l) => l.includes("(docs/features/overview-my-tasks-card/story.md)"));
+  expect(story).toHaveLength(1);
+  expect(story[0].startsWith("| 78 |")).toBe(true);
+  const card = ref.filter((l) => l.startsWith("My tasks card: "));
+  expect(card).toHaveLength(1);
+  for (const t of ["MyTasksCard", "Overview", "AdminPanel", "loadMyTasks", "TaskBoard", "taskOverview", "summariseMyTasks", "dueState", "burndownToday", "shiftDay"]) {
+    expect(card[0], t).toContain(t);
+  }
+  expect(card[0].includes("/api/")).toBe(false);
+  expect(ref.indexOf(card[0])).toBeGreaterThan(ref.findIndex((l) => l.startsWith("Task filters: ")));
+  const tree = ref.filter((l) => l.includes("MyTasksCard (src/app/components/admin/MyTasksCard.tsx): "));
+  expect(tree).toHaveLength(1);
+  expect(ref.indexOf(tree[0])).toBeGreaterThan(ref.findIndex((l) => l.includes("Overview (src/app/components/admin/Overview.tsx)")));
+  const refText = ref.join("\n");
+  for (const t of ["Task filters: ", "Task due labels: ", "TaskFilters (src/app/components/admin/TaskFilters.tsx): ", "Overview (src/app/components/admin/Overview.tsx)", "TaskBoard", "BoardDnd"]) {
+    expect(refText, t).toContain(t);
   }
 });

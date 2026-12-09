@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { ASK_TURN_CAP, isPostSource, type AskTurn } from "@/lib/admin/ask";
+import { ASK_TURN_CAP, isPostSource, isTaskSource, type AskTurn } from "@/lib/admin/ask";
 import {
   checkChatId,
   checkSavedTurn,
@@ -22,6 +22,7 @@ import {
 } from "@/lib/server/chatSql";
 import { clientFor, readPostRecords, runChats, standInWriteQueue } from "@/lib/server/database";
 import { readNoteSummaries } from "@/lib/server/noteDatabase";
+import { readTaskIds } from "@/lib/server/taskSearchDatabase";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";
 
 // The owner's saved Ask chats: list, open, save a finished turn, delete. Talks only to the database.
@@ -86,16 +87,19 @@ function validTurns(stored: unknown[]): SavedTurn[] {
 async function shownTurns(turns: SavedTurn[]): Promise<ShownTurn[]> {
   let hasNote = false;
   let hasPost = false;
+  let hasTask = false;
   for (const turn of turns) {
     if (turn.status !== "answered") continue;
     for (const source of turn.sources) {
-      if (isPostSource(source)) hasPost = true;
+      if (isTaskSource(source)) hasTask = true;
+      else if (isPostSource(source)) hasPost = true;
       else hasNote = true;
     }
   }
-  const [noteIds, postSlugs] = await Promise.all([
+  const [noteIds, postSlugs, taskIds] = await Promise.all([
     hasNote ? readNoteSummaries().then((notes) => new Set(notes.map((note) => note.id))) : new Set<string>(),
     hasPost ? readPostRecords(false).then((posts) => new Set(posts.map((post) => post.slug))) : new Set<string>(),
+    hasTask ? readTaskIds().then((ids) => new Set(ids)) : new Set<string>(),
   ]);
   return turns.map((turn): ShownTurn => {
     if (turn.status !== "answered") return turn;
@@ -103,7 +107,11 @@ async function shownTurns(turns: SavedTurn[]): Promise<ShownTurn[]> {
       ...turn,
       sources: turn.sources.map((source) => ({
         ...source,
-        available: isPostSource(source) ? postSlugs.has(source.id) : noteIds.has(source.id),
+        available: isTaskSource(source)
+          ? taskIds.has(source.id)
+          : isPostSource(source)
+            ? postSlugs.has(source.id)
+            : noteIds.has(source.id),
       })),
     };
   });

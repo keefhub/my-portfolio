@@ -1109,3 +1109,52 @@ test("E2E-19: a follow-up in a chat that began with a task answer reads the seco
     { role: "user", content: "Question: " + followUp + "\n\nNotes:\n\n[1] Book dentist\nThe clinic opens at nine" },
   ]);
 });
+
+// ---- Step 3: saved chats keep and check the task source (E2E-20) ----
+
+const CHATS_API = "/api/admin/study-notes/chats/";
+
+test("E2E-20: a saved chat keeps a task source, shows it available only while the task exists, and refuses every other shape", async ({ request }) => {
+  freshState();
+  const taskSource = (id: string) => ({ id, title: "Renew domain", kind: "task" });
+  const turnOf = (sources: unknown[]) => ({
+    question: "When is the renewal?",
+    courses: [] as string[],
+    status: "answered",
+    answer: "From your notes: renew in May",
+    sources,
+  });
+  const openedSources = async (chatId: string): Promise<unknown> => {
+    const opened = await ownerSend(request, "GET", CHATS_API + "?id=" + encodeURIComponent(chatId));
+    expect(opened.status).toBe(200);
+    return (opened.json as { chat: { turns: { sources: unknown[] }[] } }).chat.turns[0].sources;
+  };
+
+  // No task t1 exists: saved, listed as unavailable.
+  const saved = await ownerSend(request, "POST", CHATS_API, { turn: turnOf([taskSource("t1")]) });
+  expect(saved.status).toBe(200);
+  const missingChat = (saved.json as { id: string }).id;
+  expect(await openedSources(missingChat)).toEqual([{ id: "t1", title: "Renew domain", kind: "task", available: false }]);
+
+  // A real task: available, then unavailable after its deletion.
+  const taskId = await makeTask(request, "Renew domain", "Renew in May");
+  const savedReal = await ownerSend(request, "POST", CHATS_API, { turn: turnOf([taskSource(taskId)]) });
+  expect(savedReal.status).toBe(200);
+  const realChat = (savedReal.json as { id: string }).id;
+  expect(await openedSources(realChat)).toEqual([{ id: taskId, title: "Renew domain", kind: "task", available: true }]);
+  const removed = await ownerSend(request, "DELETE", TASKS_API + "?id=" + encodeURIComponent(taskId));
+  expect(removed.status).toBe(200);
+  expect(await openedSources(realChat)).toEqual([{ id: taskId, title: "Renew domain", kind: "task", available: false }]);
+
+  // Every other shape is refused with 400.
+  const refused: unknown[] = [
+    { id: "t1", title: "Renew domain", kind: "task", status: "Draft" },
+    { id: "t1", title: "Renew domain", kind: "note" },
+    { id: "t1", title: "Renew domain", kind: "task", course: "C" },
+    { id: "t1", title: "Renew domain" },
+  ];
+  for (const source of refused) {
+    const reply = await ownerSend(request, "POST", CHATS_API, { turn: turnOf([source]) });
+    expect(reply.status, JSON.stringify(source)).toBe(400);
+  }
+});

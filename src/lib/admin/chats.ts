@@ -80,6 +80,9 @@ function checkSource(input: unknown): AskSource | null {
     const status = input.status;
     return status === "Published" || status === "Draft" ? { id, title, status } : null;
   }
+  if (hasOnlyKeys(input, ["id", "title", "kind"])) {
+    return input.kind === "task" ? { id, title, kind: "task" } : null;
+  }
   return null;
 }
 

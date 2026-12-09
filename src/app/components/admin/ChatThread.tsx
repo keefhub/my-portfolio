@@ -1,6 +1,6 @@
 "use client";
 
-import { ASK_MESSAGES, askedAboutLine, isPostSource } from "@/lib/admin/ask";
+import { ASK_MESSAGES, TASK_SOURCE_LABEL, askedAboutLine, isPostSource, isTaskSource } from "@/lib/admin/ask";
 import { CHAT_MESSAGES } from "@/lib/admin/chats";
 import styles from "./ask.module.css";
 import type { Outcome, Turn, Writing } from "./useAskChat";
@@ -15,7 +15,7 @@ function SourceRow(props: {
 }): React.JSX.Element {
   const { source } = props;
   const post = isPostSource(source);
-  const label = post ? "Post: " + source.status : source.course;
+  const label = isTaskSource(source) ? TASK_SOURCE_LABEL : isPostSource(source) ? "Post: " + source.status : source.course;
   if (source.available === false) {
     return (
       <li className={styles.source}>
@@ -84,7 +84,7 @@ export default function ChatThread(props: {
               <ul aria-label="Sources" className={styles.sources}>
                 {turn.outcome.sources.map((source) => (
                   <SourceRow
-                    key={(isPostSource(source) ? "post:" : "note:") + source.id}
+                    key={(isTaskSource(source) ? "task:" : isPostSource(source) ? "post:" : "note:") + source.id}
                     source={source}
                     onOpenNote={props.onOpenNote}
                     onOpenPost={props.onOpenPost}

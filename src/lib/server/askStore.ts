@@ -6,6 +6,7 @@ import { readNoteMatches, readNoteSummaries, type StoredNoteSummary } from "@/li
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, embedQuestion } from "@/lib/server/embedding";
 import { MATCH_LIMIT, MIN_ANSWER_MS, THRESHOLD, TOTAL_MS, takeWithinBudget } from "@/lib/server/passages";
 import { readyPostSearch } from "@/lib/server/postSearchStore";
+import { readyTaskSearch } from "@/lib/server/taskSearchStore";
 import { recentSearchablePassages } from "@/lib/server/recentPassages";
 import { recordUse } from "@/lib/server/usageStore";
 
@@ -34,6 +35,7 @@ type Taken = {
   headingPath: string;
   content: string;
   status?: "Published" | "Draft";
+  task?: true;
 };
 
 // Sends the prepared pieces to the answer service with the time left until the deadline.
@@ -45,7 +47,8 @@ function sourcesOf(taken: Taken[]): AskSource[] {
   for (const piece of taken) {
     if (seen.has(piece.key)) continue;
     seen.add(piece.key);
-    if (piece.status !== undefined) sources.push({ id: piece.id, title: piece.title, status: piece.status });
+    if (piece.task === true) sources.push({ id: piece.id, title: piece.title, kind: "task" });
+    else if (piece.status !== undefined) sources.push({ id: piece.id, title: piece.title, status: piece.status });
     else sources.push({ id: piece.id, title: piece.title, course: piece.course });
   }
   return sources;
@@ -89,7 +92,7 @@ async function answerQuestion(input: AskInput, deadline: number, answer: Answere
       courseNotes = summaries.filter((note) => wanted.has(courseKey(note.course)));
       noteIds = courseNotes.map((note) => note.id);
       if (noteIds.length === 0) return { kind: "course-empty" };
-    } else if (!(await readyPostSearch(deadline))) {
+    } else if (!(await readyPostSearch(deadline)) || !(await readyTaskSearch(deadline))) {
       return UNAVAILABLE;
     }
     const searchText = searchTextOf(input);
@@ -104,6 +107,7 @@ async function answerQuestion(input: AskInput, deadline: number, answer: Answere
       limit: MATCH_LIMIT,
       noteIds,
       includePosts: courses.length === 0,
+      includeTasks: courses.length === 0,
     });
     // With a course picked and no close match (a broad request such as "summarise this"), the course's most recent
     // searchable notes go to the answer service, which decides whether they cover the question.
@@ -111,13 +115,14 @@ async function answerQuestion(input: AskInput, deadline: number, answer: Answere
       matches.length === 0 && courses.length > 0
         ? await recentSearchablePassages(courseNotes)
         : matches.map((match) => ({
-            key: (match.post === undefined ? "n:" : "p:") + match.id,
+            key: (match.task === true ? "t:" : match.post === undefined ? "n:" : "p:") + match.id,
             id: match.id,
             title: match.title,
             course: match.course,
             headingPath: match.headingPath,
             content: match.content,
             status: match.post?.status,
+            task: match.task,
           }));
     if (candidates.length === 0) return { kind: "not-covered" };
     const taken = takeWithinBudget(candidates);

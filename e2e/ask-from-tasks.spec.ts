@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext } from "@playwright/test";
@@ -240,4 +241,871 @@ test("E2E-03: runTaskSearch is its own first-use step, ensureSchema stays clean 
   expect(literals[0]).toContain("create extension if not exists vector");
   expect(literals[1]).toContain("create table if not exists task_search_parts");
   expect(literals[2]).toContain("alter table task_search_parts enable row level security");
+});
+
+// ---- Step 2: the three-arm read and the question flow (E2E-04 to E2E-19) ----
+
+const TASKS_API = "/api/admin/tasks/";
+const COLUMNS_API = "/api/admin/tasks/columns/";
+const CHECK_API = "/api/admin/tasks/checklist/";
+const TNOTES_API = "/api/admin/tasks/notes/";
+const TAGS_API = "/api/admin/tasks/tags/";
+const SPRINTS_API = "/api/admin/tasks/sprints/";
+const LINKS_API = "/api/admin/tasks/links/";
+const MOVE_API = "/api/admin/tasks/move/";
+const DONE_API = "/api/admin/tasks/done-column/";
+const NOTES_API = "/api/admin/study-notes/";
+const SEARCH_API = "/api/admin/study-notes/searching/";
+const STUDY_API = "/api/admin/study-notes/study/";
+const SUMMARY_API = "/api/admin/study-notes/summary/";
+const USAGE_API = "/api/admin/study-notes/usage/";
+const POSTS_API = "/api/admin/blog-posts/";
+
+const INSTRUCTION = "Given a question about the owner's study notes, retrieve the note passages that answer it";
+const PREFIXED = (q: string): string => "Instruct: " + INSTRUCTION + "\nQuery:" + q;
+
+const OTHER = (): Claims => ({ sub: "other-1", email: "mallory@example.test", name: "Mallory Intruder", emailVerified: true });
+const otherCookie = (): Promise<string> => cookieOf(OTHER());
+
+function readDbText(): string {
+  if (DB_FILE === "" || !fs.existsSync(DB_FILE)) return "";
+  return fs.readFileSync(DB_FILE, "utf8");
+}
+function readDbFile(): Record<string, unknown> {
+  const text = readDbText();
+  return text === "" ? {} : (JSON.parse(text) as Record<string, unknown>);
+}
+function writeDbFile(content: Record<string, unknown>): void {
+  fs.writeFileSync(DB_FILE, JSON.stringify(content));
+}
+function dbSetFlag(key: string): void {
+  const content = readDbFile();
+  content[key] = true;
+  writeDbFile(content);
+}
+function dbUnsetFlag(key: string): void {
+  if (readDbText() === "") return;
+  const content = readDbFile();
+  delete content[key];
+  writeDbFile(content);
+}
+
+// Leave no flag of the stand-in database behind.
+test.afterEach(() => {
+  for (const key of ["unreachable", "searchUnreachable", "taskSearchUnreachable", "taskNotesNow"]) dbUnsetFlag(key);
+});
+
+type TaskPart = { taskId: string; ordinal: number; content: string; headingPath: string; taskHash: string };
+const taskParts = (): TaskPart[] => (readDbFile().task_search_parts ?? []) as TaskPart[];
+
+type AnySource = { id: string; title: string; course?: string; status?: string; kind?: string };
+type AnyAnswer = { status: string; answer: string; sources: AnySource[] };
+
+const askBody = async (request: APIRequestContext, body: unknown): Promise<Reply> =>
+  rawAsk(request, await ownerCookie(), JSON.stringify(body));
+const askAll = (request: APIRequestContext, question: string): Promise<Reply> => askBody(request, { question });
+
+/** The user message content of the last request that reached the answer service. */
+function lastContent(): string {
+  const lines = answerLines();
+  expect(lines.length, "the answer service got a request").toBeGreaterThan(0);
+  const messages = lines[lines.length - 1].body.messages as { role: string; content: string }[];
+  return messages[messages.length - 1].content;
+}
+
+const sha256 = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
+const hashOfTask = (title: string, description: string, items: string[], notes: string[]): string =>
+  sha256(title + "\n" + description + "\n" + items.join("\n") + "\n" + notes.join("\n"));
+
+async function columnIds(request: APIRequestContext): Promise<{ TODO: string; PROG: string; DONE: string }> {
+  const reply = await ownerSend(request, "GET", COLUMNS_API);
+  expect(reply.status).toBe(200);
+  const columns = (reply.json as { columns: { id: string; name: string }[] }).columns;
+  const id = (name: string): string => {
+    const found = columns.find((column) => column.name === name);
+    expect(found, name).toBeDefined();
+    return (found as { id: string }).id;
+  };
+  return { TODO: id("To do"), PROG: id("In progress"), DONE: id("Done") };
+}
+
+async function makeTask(
+  request: APIRequestContext,
+  title: string,
+  description = "",
+  extra: Record<string, unknown> = {},
+  columnId?: string,
+): Promise<string> {
+  const column = columnId ?? (await columnIds(request)).TODO;
+  const reply = await ownerSend(request, "POST", TASKS_API, {
+    columnId: column,
+    title,
+    description,
+    priority: "medium",
+    dueDate: null,
+    ...extra,
+  });
+  expect(reply.status, "task save status").toBe(200);
+  return (reply.json as { task: { id: string } }).task.id;
+}
+
+async function changeTask(request: APIRequestContext, id: string, title: string, description: string): Promise<void> {
+  const reply = await ownerSend(request, "PUT", TASKS_API + "?id=" + encodeURIComponent(id), {
+    title,
+    description,
+    priority: "medium",
+    dueDate: null,
+  });
+  expect(reply.status, "task change status").toBe(200);
+}
+
+async function addItem(request: APIRequestContext, taskId: string, text: string): Promise<string> {
+  const reply = await ownerSend(request, "POST", CHECK_API, { taskId, text });
+  expect(reply.status, "checklist item status").toBe(200);
+  return (reply.json as { item: { id: string } }).item.id;
+}
+
+async function addNote(request: APIRequestContext, taskId: string, text: string): Promise<string> {
+  const reply = await ownerSend(request, "POST", TNOTES_API, { taskId, text });
+  expect(reply.status, "task note status").toBe(200);
+  return (reply.json as { note: { id: string } }).note.id;
+}
+
+/** The owner `POST` of one study note, then its set-up for searching; returns the note id. */
+async function seedNote(request: APIRequestContext, note: { title: string; course: string; text: string }): Promise<string> {
+  const saved = await ownerSend(request, "POST", NOTES_API, { note });
+  expect(saved.status, "note save status").toBe(200);
+  const id = (saved.json as { id: string }).id;
+  const searching = await ownerSend(request, "POST", SEARCH_API + "?id=" + id);
+  expect(searching.status, "set-up status").toBe(200);
+  return id;
+}
+
+async function savePost(request: APIRequestContext, slug: string, title: string, body: string): Promise<void> {
+  const content = {
+    title,
+    excerpt: "Excerpt",
+    date: "2026-03-01",
+    slug,
+    tags: [],
+    draft: false,
+    featured: false,
+    coverImage: "",
+    coverAlt: "",
+    body,
+  };
+  const saved = await ownerSend(request, "POST", POSTS_API, { content });
+  expect(saved.status, "post save status").toBe(200);
+}
+
+const STORED_KEYS = [
+  "tasks",
+  "task_columns",
+  "task_checklist_items",
+  "task_notes",
+  "task_tags",
+  "task_tag_links",
+  "task_links",
+  "task_time_entries",
+  "task_sprints",
+  "entry_versions",
+  "publish_state",
+];
+const snapshotOf = (keys: string[]): string => {
+  const db = readDbFile();
+  return JSON.stringify(keys.map((key) => [key, db[key] ?? null]));
+};
+
+const DESC_MARCH = "The registrar sends the invoice in March";
+const Q_MARCH = "When does the registrar send the invoice?";
+
+test("E2E-04: a task answers through its title, description, checklist item or dated note, listed once as a task, and nothing of the decoy leaves", async ({ request }) => {
+  const variants: { where: string; text: string; question: string; make: (id: string) => Promise<void>; description: string }[] = [
+    { where: "title", text: "Renew domain", question: "Which domain do I have to renew?", description: "", make: async () => {} },
+    {
+      where: "description",
+      text: DESC_MARCH,
+      question: Q_MARCH,
+      description: DESC_MARCH,
+      make: async () => {},
+    },
+    {
+      where: "checklist item",
+      text: "Pay the fee with the green card",
+      question: "Which card pays the renewal fee?",
+      description: "",
+      make: async (id) => {
+        await addItem(request, id, "Pay the fee with the green card");
+      },
+    },
+    {
+      where: "dated note",
+      text: "The registrar offered a three year plan",
+      question: "What plan did the registrar offer?",
+      description: "",
+      make: async (id) => {
+        dbSetFlag("taskNotesNow");
+        const content = readDbFile();
+        content.taskNotesNow = "2026-12-01T09:00:00.000Z";
+        writeDbFile(content);
+        await addNote(request, id, "The registrar offered a three year plan");
+        dbUnsetFlag("taskNotesNow");
+      },
+    },
+  ];
+  for (const variant of variants) {
+    freshState();
+    await makeTask(request, "Book dentist", "Call the clinic");
+    const id = await makeTask(request, "Renew domain", variant.description);
+    await variant.make(id);
+    forget();
+
+    const reply = await askAll(request, variant.question);
+    expect(reply.status, variant.where).toBe(200);
+    expect(reply.json, variant.where).toEqual({
+      status: "answered",
+      answer: "From your notes: " + variant.text,
+      sources: [{ id, title: "Renew domain", kind: "task" }],
+    });
+    expect(lastContent(), variant.where).toBe("Question: " + variant.question + "\n\nNotes:\n\n[1] Renew domain\n" + variant.text);
+    for (const line of answerLines()) {
+      expect(JSON.stringify(line.body), variant.where).not.toContain("Call the clinic");
+    }
+    const embeds = embedLines();
+    expect(embeds, variant.where).toHaveLength(3);
+    expect(embeds[0].input, variant.where).toEqual(["Book dentist\n\nCall the clinic"]);
+    expect(embeds[1].input, variant.where).toEqual(["Renew domain\n\n" + variant.text]);
+    expect(embeds[2].input, variant.where).toEqual([PREFIXED(variant.question)]);
+  }
+});
+
+type FullTask = { id: string };
+async function seedFullTask(request: APIRequestContext, withText: boolean): Promise<FullTask> {
+  const ids = await columnIds(request);
+  const tag = await ownerSend(request, "POST", TAGS_API, { name: "admin", colour: 1 });
+  expect(tag.status).toBe(200);
+  const tagId = (tag.json as { tag: { id: string } }).tag.id;
+  const sprint = await ownerSend(request, "POST", SPRINTS_API, { name: "Sprint 1", startDate: "2026-12-01", endDate: "2026-12-14" });
+  expect(sprint.status).toBe(200);
+  const sprintId = (sprint.json as { sprint: { id: string } }).sprint.id;
+  // The linked note is saved but never set up for searching, so no piece of it can reach either service.
+  const savedNote = await ownerSend(request, "POST", NOTES_API, { note: { title: "Registrar contract", course: "Admin", text: "Contract clauses" } });
+  expect(savedNote.status).toBe(200);
+  const linked = (savedNote.json as { id: string }).id;
+  const id = await makeTask(
+    request,
+    "Renew domain",
+    withText ? DESC_MARCH : "",
+    { priority: "urgent", dueDate: "2026-12-20", points: 3, sprintId },
+    ids.PROG,
+  );
+  const tagged = await ownerSend(request, "PATCH", TAGS_API + "?taskId=" + encodeURIComponent(id), { tagIds: [tagId] });
+  expect(tagged.status).toBe(200);
+  const link = await ownerSend(request, "POST", LINKS_API, { taskId: id, kind: "note", targetId: linked });
+  expect(link.status).toBe(200);
+  if (withText) {
+    await addItem(request, id, "Pay the fee with the green card");
+    const printed = await addItem(request, id, "Print the receipt");
+    const ticked = await ownerSend(request, "PATCH", CHECK_API + "?id=" + encodeURIComponent(printed), { done: true });
+    expect(ticked.status).toBe(200);
+    const content = readDbFile();
+    content.taskNotesNow = "2026-12-01T09:00:00.000Z";
+    writeDbFile(content);
+    await addNote(request, id, "The registrar offered a three year plan");
+    dbUnsetFlag("taskNotesNow");
+    await addNote(request, id, "Call back on Friday");
+  }
+  return { id };
+}
+
+test("E2E-05: only a task's title, description, checklist items and notes leave, in one composition, with its fingerprint", async ({ request }) => {
+  freshState();
+  const { id } = await seedFullTask(request, true);
+  forget();
+
+  const reply = await askAll(request, "What did the registrar offer?");
+  expect(reply.status).toBe(200);
+  expect((reply.json as AnyAnswer).status).toBe("answered");
+
+  const body = [
+    DESC_MARCH,
+    "Pay the fee with the green card",
+    "Print the receipt",
+    "The registrar offered a three year plan",
+    "Call back on Friday",
+  ].join("\n");
+  const taskInputs = embedLines()
+    .flatMap((line) => line.input)
+    .filter((input) => input.startsWith("Renew domain\n\n"));
+  expect(taskInputs).toEqual(["Renew domain\n\n" + body]);
+
+  const mine = taskParts().filter((part) => part.taskId === id);
+  expect(mine.length).toBeGreaterThan(0);
+  expect(mine[0].taskHash).toBe(sha256("Renew domain\n" + body));
+
+  const wires: string[] = [];
+  for (const line of embedLines()) wires.push(...line.input);
+  for (const line of answerLines()) wires.push(JSON.stringify(line.body));
+  expect(wires.length).toBeGreaterThan(0);
+  for (const wire of wires) {
+    for (const forbidden of ["admin", "Urgent", "urgent", "2026-12-20", "2026-12-01", "In progress", "Sprint 1", "Registrar contract"]) {
+      expect(wire, "no outside request holds " + forbidden).not.toContain(forbidden);
+    }
+  }
+});
+
+test("E2E-06: a question about only a task's tag, priority, due date or sprint is not covered and sends nothing to the answer service", async ({ request }) => {
+  freshState();
+  await seedFullTask(request, false);
+  forget();
+
+  const reply = await askAll(request, "Which urgent admin task is due on 20 December?");
+  expect(reply.status).toBe(200);
+  expect(reply.json).toEqual({ status: "not-covered" });
+  expect(reply.text).not.toContain("sources");
+  expect(answerLines()).toHaveLength(0);
+});
+
+test("E2E-07: a question with a course, and every study or summary request, reads and sends no task", async ({ request }) => {
+  freshState();
+  await seedNote(request, { title: "Contract law", course: "Law", text: "Statutes bind the parties" });
+  await makeTask(request, "Renew domain", DESC_MARCH);
+  mark(ANSWER_DIR, "reply-text", "NOT_COVERED");
+  forget();
+
+  for (const courses of [["Law"], ["Law", "Databases"]]) {
+    forget();
+    const reply = await askBody(request, { question: "How do zebra stripes work?", courses });
+    expect(reply.status, courses.join(",")).toBe(200);
+    expect(reply.json, courses.join(",")).toEqual({ status: "not-covered" });
+    expect(reply.text).not.toContain("sources");
+    const embeds = embedLines();
+    expect(embeds, courses.join(",")).toHaveLength(1);
+    expect(embeds[0].input).toEqual([PREFIXED("How do zebra stripes work?")]);
+    for (const line of answerLines()) {
+      expect(JSON.stringify(line.body)).not.toContain("registrar");
+      expect(JSON.stringify(line.body)).not.toContain("Renew domain");
+    }
+    expect(taskParts()).toHaveLength(0);
+  }
+
+  forget();
+  const quiz = await ownerSend(request, "POST", STUDY_API, { kind: "quiz", course: "Law", topic: "registrar" });
+  const cards = await ownerSend(request, "POST", STUDY_API, { kind: "flashcards", course: "Law", topic: "registrar" });
+  const summary = await ownerSend(request, "POST", SUMMARY_API, { topic: "registrar" });
+  expect([quiz.status, cards.status, summary.status].every((status) => status < 500 || status === 503)).toBe(true);
+  const wires: string[] = [];
+  for (const line of embedLines()) wires.push(...line.input);
+  for (const line of answerLines()) wires.push(JSON.stringify(line.body));
+  for (const wire of wires) {
+    for (const forbidden of ["Renew domain", "March", "invoice"]) expect(wire, "study sends no " + forbidden).not.toContain(forbidden);
+  }
+  expect(taskParts()).toHaveLength(0);
+});
+
+test("E2E-08: an edit to a task's text is used at once and the old text never again", async ({ request }) => {
+  type Setup = { items: string[]; notes: string[] };
+  type Case = {
+    name: string;
+    before: Setup;
+    title?: string;
+    description?: string;
+    items: string[];
+    notes: string[];
+    old: string;
+    fresh: string;
+    mutate: (ids: { task: string; item: string[]; note: string[] }) => Promise<void>;
+  };
+  const cases: Case[] = [
+    {
+      name: "description",
+      before: { items: [], notes: [] },
+      description: "The registrar sends the invoice in April",
+      items: [],
+      notes: [],
+      old: "March",
+      fresh: "April",
+      mutate: async (ids) => changeTask(request, ids.task, "Renew domain", "The registrar sends the invoice in April"),
+    },
+    {
+      name: "title",
+      before: { items: [], notes: [] },
+      title: "Renew hosting",
+      items: [],
+      notes: [],
+      old: "domain",
+      fresh: "hosting",
+      mutate: async (ids) => changeTask(request, ids.task, "Renew hosting", DESC_MARCH),
+    },
+    {
+      name: "added item",
+      before: { items: [], notes: [] },
+      items: ["Pay the fee in cash"],
+      notes: [],
+      old: "zzzz",
+      fresh: "cash",
+      mutate: async (ids) => {
+        await addItem(request, ids.task, "Pay the fee in cash");
+      },
+    },
+    {
+      name: "edited item",
+      before: { items: ["Pay the fee in cash"], notes: [] },
+      items: ["Pay the fee by card"],
+      notes: [],
+      old: "cash",
+      fresh: "card",
+      mutate: async (ids) => {
+        const reply = await ownerSend(request, "PUT", CHECK_API + "?id=" + encodeURIComponent(ids.item[0]), { text: "Pay the fee by card" });
+        expect(reply.status).toBe(200);
+      },
+    },
+    {
+      name: "removed item",
+      before: { items: ["Pay the fee in cash"], notes: [] },
+      items: [],
+      notes: [],
+      old: "cash",
+      fresh: "invoice",
+      mutate: async (ids) => {
+        const reply = await ownerSend(request, "DELETE", CHECK_API + "?id=" + encodeURIComponent(ids.item[0]));
+        expect(reply.status).toBe(200);
+      },
+    },
+    {
+      name: "added note",
+      before: { items: [], notes: [] },
+      items: [],
+      notes: ["Call back on Friday"],
+      old: "zzzz",
+      fresh: "Friday",
+      mutate: async (ids) => {
+        await addNote(request, ids.task, "Call back on Friday");
+      },
+    },
+    {
+      name: "edited note",
+      before: { items: [], notes: ["Call back on Friday"] },
+      items: [],
+      notes: ["Call back on Monday"],
+      old: "Friday",
+      fresh: "Monday",
+      mutate: async (ids) => {
+        const reply = await ownerSend(request, "PUT", TNOTES_API + "?id=" + encodeURIComponent(ids.note[0]), { text: "Call back on Monday" });
+        expect(reply.status).toBe(200);
+      },
+    },
+    {
+      name: "removed note",
+      before: { items: [], notes: ["Call back on Friday"] },
+      items: [],
+      notes: [],
+      old: "Friday",
+      fresh: "invoice",
+      mutate: async (ids) => {
+        const reply = await ownerSend(request, "DELETE", TNOTES_API + "?id=" + encodeURIComponent(ids.note[0]));
+        expect(reply.status).toBe(200);
+      },
+    },
+  ];
+
+  for (const one of cases) {
+    freshState();
+    const task = await makeTask(request, "Renew domain", DESC_MARCH);
+    const item: string[] = [];
+    const note: string[] = [];
+    for (const text of one.before.items) item.push(await addItem(request, task, text));
+    for (const text of one.before.notes) note.push(await addNote(request, task, text));
+
+    const first = await askAll(request, Q_MARCH);
+    expect(first.status, one.name).toBe(200);
+    expect((first.json as AnyAnswer).status, one.name).toBe("answered");
+    const firstHash = taskParts().find((part) => part.taskId === task)?.taskHash;
+
+    await one.mutate({ task, item, note });
+    forget();
+    const second = await askAll(request, Q_MARCH);
+    expect(second.status, one.name).toBe(200);
+    const json = second.json as AnyAnswer;
+    expect(json.status, one.name).toBe("answered");
+    if (one.name === "description") {
+      expect(json.answer).toBe("From your notes: The registrar sends the invoice in April");
+    }
+    const description = one.description ?? DESC_MARCH;
+    const title = one.title ?? "Renew domain";
+    const expected = hashOfTask(title, description, one.items, one.notes);
+    const mine = taskParts().filter((part) => part.taskId === task);
+    expect(mine.length, one.name).toBeGreaterThan(0);
+    expect([...new Set(mine.map((part) => part.taskHash))], one.name).toEqual([expected]);
+    expect(expected, one.name).not.toBe(firstHash);
+    const embeds = embedLines();
+    expect(embeds, one.name).toHaveLength(2);
+    expect(embeds[0].input[0].startsWith(title + "\n\n"), one.name).toBe(true);
+    expect(embeds[1].input, one.name).toEqual([PREFIXED(Q_MARCH)]);
+    const content = lastContent();
+    expect(content, one.name).toContain(one.fresh);
+    expect(content, one.name).not.toContain(one.old);
+    expect(second.text, one.name).not.toContain(one.old);
+  }
+});
+
+test("E2E-09: a deleted task is never used, named or kept", async ({ request }) => {
+  freshState();
+  const id = await makeTask(request, "Renew domain", DESC_MARCH);
+  const first = await askAll(request, Q_MARCH);
+  expect((first.json as AnyAnswer).status).toBe("answered");
+  expect(taskParts().some((part) => part.taskId === id)).toBe(true);
+
+  const removed = await ownerSend(request, "DELETE", TASKS_API + "?id=" + encodeURIComponent(id));
+  expect(removed.status).toBe(200);
+  forget();
+
+  const second = await askAll(request, Q_MARCH);
+  expect(second.status).toBe(200);
+  expect(second.json).toEqual({ status: "not-covered" });
+  expect(second.text).not.toContain("sources");
+  expect(answerLines()).toHaveLength(0);
+  expect(taskParts().filter((part) => part.taskId === id)).toHaveLength(0);
+});
+
+test("E2E-10: a task that cannot be set up makes the question unavailable and changes nothing", async ({ request }) => {
+  const causes: { name: string; set: () => void; clear: () => void }[] = [
+    { name: "down", set: () => mark(EMBED_DIR, "down", ""), clear: () => unmark(EMBED_DIR, "down") },
+    { name: "unset", set: () => mark(EMBED_DIR, "unset", ""), clear: () => unmark(EMBED_DIR, "unset") },
+    { name: "refuse-text", set: () => mark(EMBED_DIR, "refuse-text", "March"), clear: () => unmark(EMBED_DIR, "refuse-text") },
+  ];
+  for (const cause of causes) {
+    freshState();
+    const id = await makeTask(request, "Renew domain", DESC_MARCH);
+    await addItem(request, id, "Pay the fee with the green card");
+    await addNote(request, id, "Call back on Friday");
+    forget();
+    const keys = ["tasks", "task_checklist_items", "task_notes"];
+    const before = snapshotOf(keys);
+
+    cause.set();
+    const failed = await askAll(request, Q_MARCH);
+    expect(failed.status, cause.name).toBe(503);
+    expect(failed.json, cause.name).toEqual({ error: "unavailable" });
+    for (const word of ["answered", "not-covered", "From your notes", "sources"]) {
+      expect(failed.text, `no ${word} (${cause.name})`).not.toContain(word);
+    }
+    expect(answerLines(), cause.name).toHaveLength(0);
+    expect(taskParts(), cause.name).toHaveLength(0);
+    expect(snapshotOf(keys), cause.name).toBe(before);
+
+    cause.clear();
+    const again = await askAll(request, Q_MARCH);
+    expect(again.status, cause.name).toBe(200);
+    expect((again.json as AnyAnswer).sources, cause.name).toEqual([{ id, title: "Renew domain", kind: "task" }]);
+  }
+
+  freshState();
+  const alpha = await makeTask(request, "Alpha task", "Alpha covers caching layers");
+  const beta = await makeTask(request, "Beta task", "Beta covers caching tiers REFUSEME");
+  mark(EMBED_DIR, "refuse-text", "REFUSEME");
+  forget();
+  const failed = await askAll(request, "What covers caching?");
+  expect(failed.status).toBe(503);
+  expect(failed.json).toEqual({ error: "unavailable" });
+  const stored = taskParts().map((part) => part.taskId);
+  expect(stored).toContain(alpha);
+  expect(stored).not.toContain(beta);
+});
+
+test("E2E-11: with no task, or with every task already set up, a question sends only itself", async ({ request }) => {
+  freshState();
+  forget();
+  const empty = await askAll(request, Q_MARCH);
+  expect(empty.status).toBe(200);
+  const embeds = embedLines();
+  expect(embeds).toHaveLength(1);
+  expect(embeds[0].input).toEqual([PREFIXED(Q_MARCH)]);
+  expect(readDbFile()).not.toHaveProperty("task_search_parts");
+
+  freshState();
+  await makeTask(request, "Renew domain", DESC_MARCH);
+  await makeTask(request, "Book dentist", "Call the clinic");
+  const first = await askAll(request, Q_MARCH);
+  expect(first.status).toBe(200);
+  const stored = JSON.stringify(taskParts());
+  forget();
+  const second = await askAll(request, Q_MARCH);
+  expect(second.status).toBe(200);
+  const again = embedLines();
+  expect(again).toHaveLength(1);
+  expect(again[0].input).toEqual([PREFIXED(Q_MARCH)]);
+  expect(JSON.stringify(taskParts())).toBe(stored);
+});
+
+test("E2E-12: duplicates, finished tasks, long tasks, mixed kinds and a title-only task are each handled", async ({ request }) => {
+  freshState();
+  const a = await makeTask(request, "Renew domain", DESC_MARCH);
+  const b = await makeTask(request, "Renew domain", "The registrar sends the receipt in May");
+  const two = await askAll(request, "What does the registrar send?");
+  expect(two.status).toBe(200);
+  const twoSources = (two.json as AnyAnswer).sources;
+  expect(twoSources).toHaveLength(2);
+  expect(twoSources.map((source) => source.id).sort()).toEqual([a, b].sort());
+  for (const source of twoSources) expect(source).toEqual({ id: source.id, title: "Renew domain", kind: "task" });
+
+  freshState();
+  const ids = await columnIds(request);
+  const done = await makeTask(request, "Renew domain", DESC_MARCH);
+  const marked = await ownerSend(request, "PUT", DONE_API, { columnId: ids.DONE });
+  expect(marked.status).toBe(200);
+  const moved = await ownerSend(request, "POST", MOVE_API, { id: done, columnId: ids.DONE, index: null });
+  expect(moved.status).toBe(200);
+  const finished = await askAll(request, Q_MARCH);
+  expect(finished.status).toBe(200);
+  expect((finished.json as AnyAnswer).sources).toEqual([{ id: done, title: "Renew domain", kind: "task" }]);
+
+  freshState();
+  const paragraph = (n: number): string => "Paragraph " + n + " registrar " + "filler ".repeat(210).trim();
+  const long = await makeTask(request, "Renew domain", [1, 2, 3].map(paragraph).join("\n\n"));
+  const longReply = await askAll(request, "What does the registrar do?");
+  expect(longReply.status).toBe(200);
+  expect((longReply.json as AnyAnswer).sources).toEqual([{ id: long, title: "Renew domain", kind: "task" }]);
+
+  freshState();
+  const noteId = await seedNote(request, { title: "Renew domain", course: "Admin", text: "Renew the domain name" });
+  await savePost(request, "renew-domain-post", "Renew domain", "Renew the domain every year");
+  const taskId = await makeTask(request, "Renew domain", "Renew the domain in March");
+  const mixed = await askAll(request, "Renew the domain?");
+  expect(mixed.status).toBe(200);
+  const mixedSources = (mixed.json as AnyAnswer).sources;
+  expect(mixedSources).toHaveLength(3);
+  expect(mixedSources).toEqual(
+    expect.arrayContaining([
+      { id: noteId, title: "Renew domain", course: "Admin" },
+      { id: "renew-domain-post", title: "Renew domain", status: "Published" },
+      { id: taskId, title: "Renew domain", kind: "task" },
+    ]),
+  );
+
+  freshState();
+  const bare = await makeTask(request, "Renew domain");
+  forget();
+  const bareReply = await askAll(request, "Which domain do I have to renew?");
+  expect(bareReply.status).toBe(200);
+  expect((bareReply.json as AnyAnswer).sources).toEqual([{ id: bare, title: "Renew domain", kind: "task" }]);
+  expect(embedLines()[0].input).toEqual(["Renew domain\n\nRenew domain"]);
+});
+
+test("E2E-13: a very long task is cut to 32 pieces, sent in one request in text order", async ({ request }) => {
+  test.setTimeout(120000);
+  freshState();
+  const id = await makeTask(request, "Big task");
+  let word = 0;
+  for (let n = 0; n < 20; n += 1) {
+    const words: string[] = [];
+    for (let k = 0; k < 500; k += 1) {
+      word = (word % 4000) + 1;
+      words.push("alpha" + String(word).padStart(4, "0"));
+    }
+    await addNote(request, id, words.join(" "));
+  }
+  forget();
+
+  const reply = await askAll(request, "What is alpha0001?");
+  expect(reply.status).toBe(200);
+  const mine = taskParts().filter((part) => part.taskId === id);
+  expect(mine).toHaveLength(32);
+  expect(mine.map((part) => part.ordinal).sort((x, y) => x - y)).toEqual(Array.from({ length: 32 }, (_, index) => index));
+  const taskRequests = embedLines().filter((line) => line.input.length > 1);
+  expect(taskRequests).toHaveLength(1);
+  const inputs = taskRequests[0].input;
+  expect(inputs).toHaveLength(32);
+  for (const input of inputs) {
+    expect(input.startsWith("Big task\n\n")).toBe(true);
+    expect(Array.from(input).length).toBeLessThanOrEqual(2000 + "Big task".length + 2);
+  }
+  const ordered = [...mine].sort((x, y) => x.ordinal - y.ordinal).map((part) => "Big task\n\n" + part.content);
+  expect(inputs).toEqual(ordered);
+});
+
+test("E2E-14: a slow search service ends a question that needs a task set up in a few seconds as unavailable", async ({ request }) => {
+  test.setTimeout(60000);
+  freshState();
+  await makeTask(request, "Renew domain", DESC_MARCH);
+  mark(EMBED_DIR, "delay-ms", "20000");
+  forget();
+
+  const started = Date.now();
+  const slow = await askAll(request, Q_MARCH);
+  const elapsed = Date.now() - started;
+  expect(slow.status).toBe(503);
+  expect(slow.json).toEqual({ error: "unavailable" });
+  expect(elapsed, "the question waited for the set-up budget").toBeGreaterThanOrEqual(3000);
+  expect(elapsed, "the question did not wait for the whole delay").toBeLessThanOrEqual(9500);
+  expect(answerLines()).toHaveLength(0);
+
+  unmark(EMBED_DIR, "delay-ms");
+  const fast = await askAll(request, Q_MARCH);
+  expect(fast.status).toBe(200);
+  expect((fast.json as AnyAnswer).status).toBe("answered");
+});
+
+test("E2E-15: a failure of the task search step reaches only questions that read tasks", async ({ request }) => {
+  freshState();
+  await seedNote(request, { title: "Contract law", course: "Law", text: "Statutes bind the parties" });
+  await makeTask(request, "Renew domain", DESC_MARCH);
+  dbSetFlag("taskSearchUnreachable");
+
+  const broken = await askAll(request, Q_MARCH);
+  expect(broken.status).toBe(503);
+  expect(broken.json).toEqual({ error: "unavailable" });
+
+  const scoped = await askBody(request, { question: "What do statutes do to the parties?", courses: ["Law"] });
+  expect(scoped.status).toBe(200);
+  expect((scoped.json as AnyAnswer).status).toBe("answered");
+  expect((scoped.json as AnyAnswer).sources.map((source) => source.title)).toEqual(["Contract law"]);
+
+  for (const url of [TASKS_API, CHECK_API, SEARCH_API, USAGE_API]) {
+    const got = await ownerSend(request, "GET", url);
+    expect(got.status, url).toBe(200);
+  }
+  const quiz = await ownerSend(request, "POST", STUDY_API, { kind: "quiz", course: "Law" });
+  expect(quiz.status).toBe(200);
+
+  dbUnsetFlag("taskSearchUnreachable");
+  const fixed = await askAll(request, Q_MARCH);
+  expect(fixed.status).toBe(200);
+  expect((fixed.json as AnyAnswer).status).toBe("answered");
+});
+
+test("E2E-16: a visitor or a signed-in stranger is refused before any read, and nothing is sent or changed", async ({ request }) => {
+  freshState();
+  await makeTask(request, "Renew domain", DESC_MARCH);
+  forget();
+  const before = readDbText();
+  const body = JSON.stringify({ question: Q_MARCH });
+
+  const visitor = await rawAsk(request, null, body);
+  expect(visitor.status).toBe(401);
+  expect(visitor.json).toEqual({ error: "not-signed-in" });
+  const stranger = await rawAsk(request, await otherCookie(), body);
+  expect(stranger.status).toBe(403);
+  expect(stranger.json).toEqual({ error: "not-allowed" });
+  const broken = await rawAsk(request, null, "not json{");
+  expect(broken.status).toBe(401);
+
+  for (const reply of [visitor, stranger, broken]) {
+    expect(reply.text).not.toContain("registrar");
+    expect(reply.text).not.toContain("March");
+  }
+  expect(embedLines()).toHaveLength(0);
+  expect(answerLines()).toHaveLength(0);
+  expect(readDbText()).toBe(before);
+});
+
+test("E2E-17: asking changes no task, version, publish record or public page and counts one question", async ({ request }) => {
+  freshState();
+  await seedFullTask(request, true);
+  const before = snapshotOf(STORED_KEYS);
+  const usageFile = DB_FILE + ".usage.json";
+  const questions = (): number => {
+    if (!fs.existsSync(usageFile)) return 0;
+    const parsed = JSON.parse(fs.readFileSync(usageFile, "utf8")) as { usage_counts?: { kind: string; uses: number }[] };
+    return (parsed.usage_counts ?? []).filter((row) => row.kind === "question").reduce((sum, row) => sum + row.uses, 0);
+  };
+  const usedBefore = questions();
+
+  const reply = await askAll(request, "What did the registrar offer?");
+  expect(reply.status).toBe(200);
+  expect((reply.json as AnyAnswer).status).toBe("answered");
+
+  expect(snapshotOf(STORED_KEYS)).toBe(before);
+  expect(questions()).toBe(usedBefore + 1);
+  for (const url of ["/", "/blog/", "/rss.xml", "/sitemap.xml", "/api/admin/blog-posts/published/"]) {
+    const res = await request.get(url);
+    const text = await res.text();
+    expect(text, url).not.toContain("Renew domain");
+    expect(text, url).not.toContain("registrar");
+  }
+});
+
+test("E2E-18: the question flow, the three-arm statement and the stand-in read sit where the step says", () => {
+  const ask = read("src/lib/server/askStore.ts");
+  for (const needed of ["readyTaskSearch(", "includeTasks", 'kind: "task"', "readyPostSearch("]) {
+    expect(ask, needed).toContain(needed);
+  }
+  const posts = ask.indexOf("await readyPostSearch(");
+  const tasks = ask.indexOf("await readyTaskSearch(");
+  const embed = ask.indexOf("await embedQuestion(");
+  const summaries = ask.indexOf("await readNoteSummaries(");
+  expect(posts).toBeGreaterThanOrEqual(0);
+  expect(tasks).toBeGreaterThanOrEqual(0);
+  expect(posts).toBeLessThan(embed);
+  expect(tasks).toBeLessThan(embed);
+  expect(summaries).toBeGreaterThanOrEqual(0);
+  expect(summaries).toBeLessThan(embed);
+  for (const forbidden of ["fetch(", "process.env", "console.", "Anthropic"]) expect(ask, forbidden).not.toContain(forbidden);
+
+  const sql = read("src/lib/server/noteSearchSql.ts");
+  for (const needed of [
+    "export const NOTE_TASK_MATCHES_SQL",
+    "$9::boolean",
+    "task_search_parts",
+    "${TASK_HASH_SQL}",
+    "$8::boolean",
+    "union all",
+    "post_search_parts",
+    "limit $6",
+  ]) {
+    expect(sql, needed).toContain(needed);
+  }
+  const pin = "$7::text is null or n.id in (select jsonb_array_elements_text($7::text::jsonb))";
+  expect(sql.indexOf(pin), "the note filter pin").toBeGreaterThanOrEqual(0);
+  expect(sql.indexOf(pin)).toBeLessThan(sql.indexOf("p.note_hash = encode("));
+  for (const forbidden of ["task_notes", "task_checklist_items"]) expect(sql, forbidden).not.toContain(forbidden);
+
+  const database = read("src/lib/server/noteDatabase.ts");
+  for (const needed of ["NOTE_TASK_MATCHES_SQL", "includeTasks", "@/lib/server/taskSearchDatabase"]) {
+    expect(database, needed).toContain(needed);
+  }
+  for (const forbidden of ["task_notes", "task_checklist_items", "taskNote", "TaskNote", "taskLink", "task_links"]) {
+    expect(database, forbidden).not.toContain(forbidden);
+  }
+
+  expect(read("src/app/api/admin/study-notes/ask/route.ts")).not.toContain("task");
+  for (const file of ["src/lib/server/studyStore.ts", "src/lib/server/summaryStore.ts"]) {
+    expect(read(file), file).not.toContain("includeTasks");
+  }
+});
+
+test("E2E-19: a follow-up in a chat that began with a task answer reads the second task and carries the earlier turn", async ({ request }) => {
+  freshState();
+  const first = await makeTask(request, "Renew domain", DESC_MARCH);
+  const started = await askAll(request, Q_MARCH);
+  expect(started.status).toBe(200);
+  const startedJson = started.json as AnyAnswer;
+  expect(startedJson.status).toBe("answered");
+  expect(startedJson.sources).toEqual([{ id: first, title: "Renew domain", kind: "task" }]);
+
+  // The first task goes away so that only the second one can match the follow-up (the search text holds the earlier question).
+  const removed = await ownerSend(request, "DELETE", TASKS_API + "?id=" + encodeURIComponent(first));
+  expect(removed.status).toBe(200);
+  const second = await makeTask(request, "Book dentist", "The clinic opens at nine");
+  forget();
+
+  const followUp = "When does the clinic open?";
+  const reply = await askBody(request, { question: followUp, turns: [{ question: Q_MARCH, answer: startedJson.answer }] });
+  expect(reply.status).toBe(200);
+  const json = reply.json as AnyAnswer;
+  expect(json.status).toBe("answered");
+  expect(json.sources.filter((source) => source.kind === "task")).toEqual([{ id: second, title: "Book dentist", kind: "task" }]);
+  expect(json.sources).toHaveLength(1);
+
+  const embeds = embedLines();
+  expect(embeds).toHaveLength(2);
+  expect(embeds[0].input).toEqual(["Book dentist\n\nThe clinic opens at nine"]);
+  expect(embeds[1].input).toEqual([PREFIXED(Q_MARCH + "\n" + followUp)]);
+  const answers = answerLines();
+  expect(answers).toHaveLength(1);
+  expect(answers[0].body.messages).toEqual([
+    { role: "user", content: Q_MARCH },
+    { role: "assistant", content: startedJson.answer },
+    { role: "user", content: "Question: " + followUp + "\n\nNotes:\n\n[1] Book dentist\nThe clinic opens at nine" },
+  ]);
 });

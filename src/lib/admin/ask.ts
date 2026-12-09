@@ -18,7 +18,14 @@ export const ASK_MESSAGES = {
 
 export type AskNoteSource = { id: string; title: string; course: string };
 export type AskPostSource = { id: string; title: string; status: "Published" | "Draft" };
-export type AskSource = AskNoteSource | AskPostSource;
+export type AskTaskSource = { id: string; title: string; kind: "task" };
+export type AskSource = AskNoteSource | AskPostSource | AskTaskSource;
+
+export const TASK_SOURCE_LABEL = "Task";
+
+export function isTaskSource(source: AskSource): source is AskTaskSource {
+  return "kind" in source;
+}
 
 export function isPostSource(source: AskSource): source is AskPostSource {
   return "status" in source;

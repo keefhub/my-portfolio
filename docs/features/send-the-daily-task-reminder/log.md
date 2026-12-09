@@ -16,3 +16,8 @@
 ## Task 5 — 0793910
 - Gate: MECH PASS, tier low. Record-only retire-repo-content seven-settings test fails (baseline, D-15).
 - Manual pending: E2E-22, E2E-23.
+- Summary: once a day at 08:00 Singapore (cron 0 0 * * * UTC) Vercel calls /api/admin/reminders/daily/ with the CRON_SECRET bearer; tasks due today or overdue (not finished) are sent once per Singapore day as one push notification to every turned-on browser; clicking it opens the Tasks board.
+- Verification: npm run build ok; e2e/send-the-daily-task-reminder.spec.ts 21 passed, 0 failed (--workers=1).
+- Deviations: none.
+- Feature review: PASS. Notes: real web-push delivery untested by design (manual E2E-22 on SIT needs a matching VAPID key pair); the day is claimed before sending, so a full push-service outage loses that day's reminder (accepted, BR-05c); web-push type declaration covers only the call used.
+- Manual checks pending (never run): E2E-22, E2E-23.

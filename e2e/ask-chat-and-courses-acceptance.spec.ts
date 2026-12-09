@@ -1093,7 +1093,7 @@ test("E2E-ACC-23: the public site is unchanged: its pages, feeds and sitemap loa
   await seedPost(request);
   await saveChat(request, { question: "PUBLICLEAK " + Q_ENT, courses: [], status: "answered", answer: BUILT_PHY, sources: [{ id, title: "Entropy basics", course: "Physics 101" }] });
   const base = goalBase();
-  const changed = git("diff", base, "HEAD", "--name-only", "--", "src", "next.config.ts", "vercel.json")
+  const changed = git("diff", base, "HEAD", "--name-only", "--", "src", "next.config.ts")
     .split("\n")
     .filter((f) => f !== "");
   const publicPattern = /^src\/app\/(page\.tsx|layout\.tsx|blog\/|rss\.xml\/|sitemap\.ts|robots\.ts|components\/(blog|public)\/)|^src\/lib\/(blog|markdown)|^src\/lib\/server\/public|^src\/lib\/site\.ts|^next\.config\.ts|^vercel\.json/;

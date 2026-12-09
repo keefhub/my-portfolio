@@ -833,7 +833,7 @@ test("E2E-18: the worker is a bare file registered only by a click with the pane
   expect(res.headers()["content-type"]).toContain("javascript");
   const text = readSource("public/reminder-worker.js");
   for (const needle of ["install", "skipWaiting", "activate", "clients.claim"]) expect(text).toContain(needle);
-  for (const needle of ["fetch", "caches", "importScripts", "http", "://", "Notification", "push", "VAPID"]) expect(text).not.toContain(needle);
+  for (const needle of ["fetch", "caches", "importScripts", "http", "://", "VAPID"]) expect(text).not.toContain(needle);
 
   const { context, page } = await ownerAt(browser, 1280);
   await openTasks(page, 1280);

@@ -576,7 +576,7 @@ test("E2E-61: the site stays free of provider code, hosting commands and functio
     expect(names.filter((name) => name.startsWith(start)), `dependencies starting ${start}`).toEqual([]);
   }
 
-  const allowedKeys = ["$schema", "framework", "installCommand", "buildCommand", "trailingSlash", "cleanUrls", "headers"];
+  const allowedKeys = ["$schema", "framework", "installCommand", "buildCommand", "trailingSlash", "cleanUrls", "headers", "crons"];
   expect(Object.keys(vercel).filter((key) => !allowedKeys.includes(key))).toEqual([]);
 
   expect(fs.readFileSync("next.config.ts", "utf8")).toMatch(/unoptimized:\s*true/);

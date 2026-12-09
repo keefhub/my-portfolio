@@ -15,5 +15,11 @@
         }
       ]
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/admin/reminders/daily/",
+      "schedule": "0 0 * * *"
+    }
   ]
 }

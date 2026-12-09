@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page, type Worker } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 import { WEB_PUSH_LOCK_KEYS } from "./support/dependencySet";
 import { bearerOf, dueItemsOf, payloadOf, privateKeyOf, secretOf, shortTitle } from "../src/lib/admin/dailyReminder";
@@ -77,6 +77,10 @@ const gitShow = (spec: string): string => {
   expect(res.status, res.stderr).toBe(0);
   return res.stdout;
 };
+const gitFiles = (args: string[]): string[] => {
+  const res = spawnSync("git", ["grep", "--untracked", "-lF", ...args], { cwd: REPO, encoding: "utf8" });
+  return res.stdout.split("\n").filter((line) => line !== "").sort();
+};
 
 const DAILY = "/api/admin/reminders/daily/";
 const REMINDERS = "/api/admin/reminders/";
@@ -119,6 +123,24 @@ async function subscribe(request: APIRequestContext, owner: Record<string, strin
   for (const sub of subs) expect((await send(request, owner, "PUT", REMINDERS, sub)).status).toBe(200);
 }
 const runDaily = (request: APIRequestContext): Promise<Reply> => send(request, SCHEDULER(), "GET", DAILY);
+
+const PANEL = "/bright-warm-greenhouse/";
+async function workerOf(page: Page): Promise<Worker> {
+  await page.goto(PANEL);
+  await page.evaluate(async (script: string) => {
+    await navigator.serviceWorker.register(script, { scope: "/bright-warm-greenhouse/" });
+    await navigator.serviceWorker.ready;
+  }, "/reminder-worker.js");
+  const context = page.context();
+  return context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+}
+async function ownerPage(browser: Browser): Promise<{ context: BrowserContext; page: Page }> {
+  const base = String(test.info().project.use.baseURL ?? "http://localhost:3100");
+  const context = await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 800 } });
+  const [name, ...rest] = (await ownerCookie()).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  return { context, page: await context.newPage() };
+}
 
 test.beforeEach(() => {
   dbReset();
@@ -419,4 +441,122 @@ test("E2E-21: only GET is answered and the reply is one word", async ({ request 
   expect(statuses).toEqual([405, 405, 405, 405]);
   const last = await runDaily(request);
   expect(Object.keys(last.json as Record<string, unknown>)).toEqual(["result"]);
+});
+
+test("E2E-10: the worker shows the pushed title and body and always opens the fixed board address", async ({ page }) => {
+  const sw = await workerOf(page);
+  const records = await sw.evaluate(async () => {
+    const out: Array<[string, unknown]> = [];
+    const scope = globalThis as unknown as { registration: { showNotification: (t: string, o: unknown) => Promise<void> }; PushEvent: new (type: string, init: { data: string }) => Event };
+    const reg = scope.registration;
+    reg.showNotification = async (title: string, options: unknown) => {
+      out.push([title, options]);
+    };
+    const send = (data: string): void => {
+      self.dispatchEvent(new scope.PushEvent("push", { data }));
+    };
+    send(JSON.stringify({ title: "2 tasks overdue or due today", body: "Renew domain (due 8 Dec 2026)\nPay hosting (due 9 Dec 2026)", url: "https://elsewhere.example.test/" }));
+    send("not json");
+    send(JSON.stringify({ title: "t".repeat(300), body: "b".repeat(900) }));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return out;
+  });
+  const data = { url: "/bright-warm-greenhouse/" };
+  expect(records).toEqual([
+    ["2 tasks overdue or due today", { body: "Renew domain (due 8 Dec 2026)\nPay hosting (due 9 Dec 2026)", tag: "daily-task-reminder", data }],
+    ["Tasks are due", { body: "", tag: "daily-task-reminder", data }],
+    ["t".repeat(120), { body: "b".repeat(600), tag: "daily-task-reminder", data }],
+  ]);
+});
+
+test("E2E-11: a click closes the notification and focuses the panel window or opens the fixed address", async ({ page }) => {
+  const sw = await workerOf(page);
+  const out = await sw.evaluate(async () => {
+    const scope = globalThis as unknown as { ExtendableEvent: new (type: string) => Event };
+    const log: unknown[] = [];
+    let windows: unknown[] = [];
+    Object.defineProperty(self, "clients", {
+      configurable: true,
+      value: {
+        matchAll: async () => windows,
+        openWindow: async (u: string) => (log.push(["open", u]), null),
+      },
+    });
+    const click = async (): Promise<void> => {
+      const ev = new scope.ExtendableEvent("notificationclick");
+      Object.defineProperty(ev, "notification", { value: { close: () => log.push("closed"), data: { url: "https://elsewhere.example.test/" } } });
+      self.dispatchEvent(ev);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    };
+    await click();
+    windows = [
+      { url: "https://x.test/other/", focus: async () => log.push("focus-other") },
+      { url: "https://x.test/bright-warm-greenhouse/", focus: async () => log.push("focus-panel") },
+    ];
+    await click();
+    return log;
+  });
+  expect(out).toEqual(["closed", ["open", "/bright-warm-greenhouse/"], "closed", "focus-panel"]);
+});
+
+test("E2E-12: opening the Tasks board sends no reminder and calls no daily route", async ({ browser }) => {
+  const { context, page } = await ownerPage(browser);
+  const paths: string[] = [];
+  page.on("request", (req) => paths.push(new URL(req.url()).pathname));
+  await page.goto(PANEL);
+  await page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: "Tasks", exact: true }).click();
+  await page.locator('section[aria-label="Tasks board"]').waitFor();
+  await page.waitForTimeout(800);
+  expect(paths.filter((p) => p.includes("/reminders/daily"))).toEqual([]);
+  expect(lastSent()).toBeUndefined();
+  expect(fs.existsSync(path.join(PUSH_DIR, "received.jsonl"))).toBe(false);
+  await context.close();
+});
+
+test("E2E-13: the secrets, the sender and the run each have one reader and the files stay clean", () => {
+  expect(gitFiles(["VAPID_PRIVATE_KEY", "--", "src", "playwright.config.ts"])).toEqual(["playwright.config.ts", "src/lib/server/pushSender.ts"]);
+  expect(gitFiles(["CRON_SECRET", "--", "src", "playwright.config.ts"])).toEqual(["playwright.config.ts", "src/lib/server/cronAuth.ts"]);
+  expect(gitFiles(['from "web-push"', "--", "src"])).toEqual(["src/lib/server/pushSender.ts"]);
+  expect(gitFiles(['@/lib/server/cronAuth"', "--", "src"])).toEqual(["src/app/api/admin/reminders/daily/route.ts"]);
+  expect(gitFiles(['@/lib/server/pushSender"', "--", "src"])).toEqual(["src/lib/server/dailyReminderStore.ts"]);
+  expect(gitFiles(['@/lib/server/dailyReminderStore"', "--", "src"])).toEqual(["src/app/api/admin/reminders/daily/route.ts"]);
+  expect(gitFiles(['@/lib/admin/dailyReminder"', "--", "src"])).toEqual([
+    "src/lib/server/cronAuth.ts",
+    "src/lib/server/dailyReminderStore.ts",
+    "src/lib/server/pushSender.ts",
+  ]);
+  expect(gitFiles(['from "postgres"', "--", "src"])).toEqual(["src/lib/server/database.ts"]);
+
+  const route = readSource("src/app/api/admin/reminders/daily/route.ts");
+  expect(route).toContain('export const dynamic = "force-dynamic"');
+  expect(route.indexOf("isScheduler(")).toBeGreaterThanOrEqual(0);
+  expect(route.indexOf("isScheduler(")).toBeLessThan(route.indexOf("service.run("));
+  for (const word of ["getPanelState", "@/lib/auth", "cookies(", "POST", "PUT", "DELETE", "console."]) expect(route).not.toContain(word);
+
+  for (const file of ["src/lib/server/cronAuth.ts", "src/lib/server/pushSender.ts", "src/lib/server/dailyReminderStore.ts"]) {
+    expect(readSource(file).startsWith('import "server-only";'), file).toBe(true);
+  }
+  const files = [
+    "src/lib/admin/dailyReminder.ts",
+    "src/lib/server/cronAuth.ts",
+    "src/lib/server/pushSender.ts",
+    "src/lib/server/dailyReminderStore.ts",
+    "src/app/api/admin/reminders/daily/route.ts",
+    "public/reminder-worker.js",
+  ];
+  for (const file of files) {
+    const text = readSource(file);
+    for (const word of ["console.", "dark:", "rgb(", "localStorage"]) expect(text, file + " " + word).not.toContain(word);
+    const modules = [...text.matchAll(/^import[^;]*?from\s+["']([^"']+)["']/gm)].map((m) => m[1]);
+    expect(new Set(modules).size, file + " one import per module").toBe(modules.length);
+  }
+  const worker = readSource("public/reminder-worker.js");
+  for (const word of ["fetch", "caches", "importScripts", "http", "://", "VAPID"]) expect(worker).not.toContain(word);
+});
+
+test("E2E-15: vercel.json gains only the daily cron", () => {
+  const current = JSON.parse(readSource("vercel.json")) as Record<string, unknown>;
+  const base = JSON.parse(gitShow("4eaa656:vercel.json")) as Record<string, unknown>;
+  expect(current).toEqual({ ...base, crons: [{ path: "/api/admin/reminders/daily/", schedule: "0 0 * * *" }] });
+  expect(fs.existsSync(path.join(REPO, "src/app/api/admin/reminders/daily/route.ts"))).toBe(true);
 });

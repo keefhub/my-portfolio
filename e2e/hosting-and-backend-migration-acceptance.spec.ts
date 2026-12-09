@@ -2169,7 +2169,7 @@ test("E2E-ACC-33: no old-backend service is contacted or shipped: browsing the p
 
 test("E2E-ACC-34: nothing in the repository or the pipeline selects or requires a paid plan or paid feature of the hosting, database or sign-in providers (§5.12)", async () => {
   const vercel = JSON.parse(fs.readFileSync("vercel.json", "utf8")) as Record<string, unknown>;
-  const allowedKeys = ["$schema", "framework", "installCommand", "buildCommand", "trailingSlash", "cleanUrls", "headers"];
+  const allowedKeys = ["$schema", "framework", "installCommand", "buildCommand", "trailingSlash", "cleanUrls", "headers", "crons"];
   expect(Object.keys(vercel).filter((key) => !allowedKeys.includes(key)), "a vercel.json setting beyond the free defaults").toEqual([]);
   expect(fs.readFileSync("next.config.ts", "utf8")).toMatch(/unoptimized:\s*true/);
 

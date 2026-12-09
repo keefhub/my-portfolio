@@ -89,7 +89,7 @@ test("E2E-26: vercel.json and next.config.ts no longer declare a static export",
   expect(vercel.installCommand).toBe("npm ci");
   expect(vercel.framework).toBe("nextjs");
 
-  const allowed = ["$schema", "framework", "installCommand", "buildCommand", "trailingSlash", "cleanUrls", "headers"];
+  const allowed = ["$schema", "framework", "installCommand", "buildCommand", "trailingSlash", "cleanUrls", "headers", "crons"];
   for (const key of Object.keys(vercel)) {
     expect(allowed, `unexpected vercel.json key ${key}`).toContain(key);
   }

@@ -1010,7 +1010,7 @@ test("E2E-16: no public page or script carries the move, and the drag code stays
   expect(grep("./BoardDnd")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
   expect(grep("@/lib/admin/taskMoveClient")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
   expect(grep("@/lib/server/taskMoveStore")).toEqual(["src/app/api/admin/tasks/move/route.ts"]);
-  expect(grep("@/lib/server/taskStore")).toEqual(["src/app/api/admin/tasks/route.ts"]);
+  expect(grep("@/lib/server/taskStore")).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/dailyReminderStore.ts"]);
   expect(
     grep(
       "taskMove\\|taskMoveStore\\|BoardDnd\\|tasks/move",

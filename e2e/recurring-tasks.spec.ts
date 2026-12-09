@@ -997,11 +997,12 @@ test("E2E-13: repeats stay out of public pages and outside services, and the imp
     expect(/^src\/(lib\/admin|lib\/server|app\/components\/admin)\//.test(file), file).toBe(true);
   }
   expect(importers('@/lib/server/taskFinish"')).toEqual([
+    "src/lib/server/dailyReminderStore.ts",
     "src/lib/server/taskDoneColumnStore.ts",
     "src/lib/server/taskMoveStore.ts",
     "src/lib/server/taskStore.ts",
   ]);
-  expect(importers('@/lib/server/taskStore"')).toEqual(["src/app/api/admin/tasks/route.ts"]);
+  expect(importers('@/lib/server/taskStore"')).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/dailyReminderStore.ts"]);
   expect(importers('@/lib/server/taskMoveStore"')).toEqual(["src/app/api/admin/tasks/move/route.ts"]);
 
   const publicPaths = [

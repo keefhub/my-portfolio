@@ -962,7 +962,7 @@ test("E2E-21: the reminder code has its own importers, one setting reader, no se
       file,
     ).toContain(file);
   }
-  expect(gitFiles(['@/lib/server/reminderStore"', "--", "src"])).toEqual(["src/app/api/admin/reminders/route.ts"]);
+  expect(gitFiles(['@/lib/server/reminderStore"', "--", "src"])).toEqual(["src/app/api/admin/reminders/route.ts", "src/lib/server/dailyReminderStore.ts"]);
   expect(gitFiles(['@/lib/admin/remindersClient"', "--", "src"])).toEqual(["src/app/components/admin/ReminderToggle.tsx"]);
   expect(gitFiles(['@/lib/admin/remindersBrowser"', "--", "src"])).toEqual(["src/app/components/admin/ReminderToggle.tsx"]);
   expect(gitFiles(["VAPID_PUBLIC_KEY", "--", "src", "playwright.config.ts"])).toEqual(["playwright.config.ts", "src/lib/server/reminderStore.ts"]);

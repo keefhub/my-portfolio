@@ -2,7 +2,7 @@ import "server-only";
 import { checkEndpointBody, checkSubscription, publicKeyOf } from "@/lib/admin/reminders";
 import { isObject } from "@/lib/admin/wire";
 import { clientFor, runReminders, standInWriteQueue } from "@/lib/server/database";
-import { REMINDER_DELETE_SQL, REMINDER_EXISTS_SQL, REMINDER_UPSERT_SQL } from "@/lib/server/reminderSql";
+import { REMINDER_DELETE_SQL, REMINDER_EXISTS_SQL, REMINDER_LIST_SQL, REMINDER_UPSERT_SQL } from "@/lib/server/reminderSql";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";
 
 // The owner's push subscriptions, one per browser. Talks only to the database; returns no stored value.
@@ -15,11 +15,12 @@ export type ReminderService = {
   isOn(body: unknown): Promise<boolean>;
   turnOn(body: unknown): Promise<void>;
   turnOff(body: unknown): Promise<void>;
+  held(): Promise<Held[]>;
 };
 
 const KEY = "push_subscriptions";
 
-type Held = { endpoint: string; p256dh: string; auth: string };
+export type Held = { endpoint: string; p256dh: string; auth: string };
 
 function standInHeld(stored: unknown[]): Held[] {
   const held: Held[] = [];
@@ -69,6 +70,14 @@ export function createReminderService(): ReminderService {
           return;
         }
         await clientFor(setting).unsafe(REMINDER_UPSERT_SQL, [endpoint, p256dh, auth]);
+      });
+    },
+
+    async held() {
+      return runReminders("read", async (setting, path) => {
+        if (path !== null) return standInHeld(await readStandInList(path, KEY));
+        const rows = await clientFor(setting).unsafe<Held[]>(REMINDER_LIST_SQL);
+        return rows.map((row) => ({ endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth }));
       });
     },
 

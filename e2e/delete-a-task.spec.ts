@@ -773,7 +773,7 @@ test("E2E-13: no public page or script carries a task or the delete, and the rou
       "src/app/api/admin/publish",
     ]),
   ).toEqual([]);
-  expect(grep(["-l", "@/lib/server/taskStore", "--", "src"])).toEqual(["src/app/api/admin/tasks/route.ts"]);
+  expect(grep(["-l", "@/lib/server/taskStore", "--", "src"])).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/dailyReminderStore.ts"]);
 
   const route = fs.readFileSync(path.join(root, "src/app/api/admin/tasks/route.ts"), "utf8");
   const exported = [...route.matchAll(/^export\s+(?:async\s+function|function|const)\s+(\w+)/gm)].map((m) => m[1]).sort();

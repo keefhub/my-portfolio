@@ -1091,7 +1091,7 @@ test("E2E-19: the task code stays in its own files and follows the route and sty
     });
     return run.stdout.split("\n").filter((line) => line !== "").sort();
   };
-  expect(grep("@/lib/server/taskStore")).toEqual(["src/app/api/admin/tasks/route.ts"]);
+  expect(grep("@/lib/server/taskStore")).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/dailyReminderStore.ts"]);
   expect(grep("@/lib/admin/tasksClient")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
   expect(grep("@/lib/server/taskColumnStore")).toEqual(["src/app/api/admin/tasks/columns/route.ts"]);
   expect(grep("@/lib/admin/taskColumnsClient")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);

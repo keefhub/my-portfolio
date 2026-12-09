@@ -987,7 +987,7 @@ test("E2E-13: an estimate is on no public page and its code stays in the admin l
   for (const f of rulesImporters) {
     expect(["src/lib/admin/", "src/lib/server/", "src/app/components/admin/"].some((p) => f.startsWith(p)), f).toBe(true);
   }
-  expect(gitFiles(['@/lib/server/taskStore"', "--", "src"])).toEqual(["src/app/api/admin/tasks/route.ts"]);
+  expect(gitFiles(['@/lib/server/taskStore"', "--", "src"])).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/dailyReminderStore.ts"]);
   expect(
     gitFiles([
       "-e", "pointsFromText", "-e", "columnPoints", "-e", "pointsText", "-e", "readStoredPoints", "-e", "isPointsValue",

@@ -1211,9 +1211,10 @@ test("E2E-16: no public page or outside service sees the mark or a finish date, 
       f,
     ).toBe(true);
   }
-  expect(gitFiles(["@/lib/server/taskDoneColumnStore\"", "--", "src"])).toEqual(["src/app/api/admin/tasks/done-column/route.ts"]);
+  expect(gitFiles(["@/lib/server/taskDoneColumnStore\"", "--", "src"])).toEqual(["src/app/api/admin/tasks/done-column/route.ts", "src/lib/server/dailyReminderStore.ts"]);
   expect(gitFiles(["@/lib/admin/taskDoneColumnClient\"", "--", "src"])).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
   expect(gitFiles(["@/lib/server/taskFinish\"", "--", "src"])).toEqual([
+    "src/lib/server/dailyReminderStore.ts",
     "src/lib/server/taskDoneColumnStore.ts",
     "src/lib/server/taskMoveStore.ts",
     "src/lib/server/taskStore.ts",

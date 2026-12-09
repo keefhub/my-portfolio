@@ -17,3 +17,16 @@ export const REMINDER_UPSERT_SQL =
 
 // Parameter: endpoint.
 export const REMINDER_DELETE_SQL = "delete from push_subscriptions where endpoint = $1";
+
+export const REMINDER_LIST_SQL = "select endpoint, p256dh, auth from push_subscriptions order by created_at, endpoint";
+
+// The sent-day record: one row, the last Singapore day a reminder was sent.
+export const REMINDER_RUN_SCHEMA_STATEMENTS: readonly string[] = [
+  ...REMINDER_SCHEMA_STATEMENTS,
+  "create table if not exists reminder_runs (id text primary key, last_sent_on date not null)",
+  "alter table reminder_runs enable row level security",
+];
+
+// Parameter: the Singapore day as text. A returned row means this call took the day.
+export const REMINDER_CLAIM_SQL =
+  "insert into reminder_runs (id, last_sent_on) values ('daily', $1::text::date) on conflict (id) do update set last_sent_on = excluded.last_sent_on where reminder_runs.last_sent_on < excluded.last_sent_on returning 1 as claimed";

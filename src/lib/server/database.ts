@@ -9,7 +9,7 @@ import { TASK_TAG_SCHEMA_STATEMENTS } from "@/lib/server/taskTagSql";
 import { TASK_CHECKLIST_SCHEMA_STATEMENTS } from "@/lib/server/taskChecklistSql";
 import { TASK_NOTE_SCHEMA_STATEMENTS } from "@/lib/server/taskNoteSql";
 import { TASK_TIME_SCHEMA_STATEMENTS } from "@/lib/server/taskTimeSql";
-import { REMINDER_SCHEMA_STATEMENTS } from "@/lib/server/reminderSql";
+import { REMINDER_RUN_SCHEMA_STATEMENTS, REMINDER_SCHEMA_STATEMENTS } from "@/lib/server/reminderSql";
 import {
   DELETE_IMAGE_SQL,
   IMAGE_EXISTS_SQL,
@@ -277,6 +277,9 @@ export const runTaskTime = ownSchemaRunner({
 
 // The push subscription table (it references nothing): run only by the reminder service.
 export const runReminders = ownSchemaRunner({ step: "reminders", statements: REMINDER_SCHEMA_STATEMENTS, marker: "remindersUnreachable", message: "The reminder storage is unavailable.", code: "REMINDERS" });
+
+// The sent-day record and the subscriptions it follows: run only by the daily reminder.
+export const runDailyReminder = ownSchemaRunner({ step: "dailyReminder", statements: REMINDER_RUN_SCHEMA_STATEMENTS, marker: "dailyReminderUnreachable", message: "The reminder record is unavailable.", code: "DAILY_REMINDER" });
 
 // One queue of stand-in writes: each write waits for the one before it, and a failed write does not stop the next.
 export function standInWriteQueue(): <T>(work: () => Promise<T>) => Promise<T> {

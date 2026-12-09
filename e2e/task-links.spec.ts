@@ -1287,7 +1287,7 @@ test("E2E-19: no link data reaches a public page, a feed, Publish or an outside 
     "src/app/api/admin/blog-posts/route.ts",
     "src/lib/server/taskLinkStore.ts",
   ]);
-  expect(importers('@/lib/server/taskStore"')).toEqual(["src/app/api/admin/tasks/route.ts"]);
+  expect(importers('@/lib/server/taskStore"')).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/dailyReminderStore.ts"]);
   expect(importers('@/lib/server/taskRepeatStore"')).toEqual([
     "src/app/api/admin/tasks/repeats/route.ts",
     "src/lib/server/taskMoveStore.ts",

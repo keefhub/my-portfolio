@@ -1,12 +1,74 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { expect, test } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { encode } from "next-auth/jwt";
 import { WEB_PUSH_LOCK_KEYS } from "./support/dependencySet";
 import { bearerOf, dueItemsOf, payloadOf, privateKeyOf, secretOf, shortTitle } from "../src/lib/admin/dailyReminder";
 import type { Task } from "../src/lib/admin/tasks";
 
 test.describe.configure({ mode: "default" });
+
+const STAND_IN_PREFIX = "stand-in:";
+const afterPrefix = (value: string): string => (value.startsWith(STAND_IN_PREFIX) ? value.slice(STAND_IN_PREFIX.length) : "");
+const DB_FILE = afterPrefix(process.env.POSTGRES_URL ?? "");
+const PUSH_DIR = afterPrefix(process.env.VAPID_PRIVATE_KEY ?? "");
+const SECRET = process.env.CRON_SECRET ?? "";
+
+const SESSION_COOKIE = "authjs.session-token";
+type Claims = { sub: string; email: string; name: string; emailVerified: boolean };
+const setting = (name: string): string => process.env[name] ?? "";
+const OWNER = (): Claims => ({ sub: "owner-1", email: setting("ADMIN_EMAIL"), name: "Owner Test", emailVerified: true });
+async function tokenOf(claims: Claims): Promise<string> {
+  return encode({ token: { ...claims }, secret: setting("AUTH_SECRET"), salt: SESSION_COOKIE, maxAge: 3600 });
+}
+const ownerCookie = async (): Promise<string> => SESSION_COOKIE + "=" + (await tokenOf(OWNER()));
+function readDbFile(): Record<string, unknown> {
+  if (DB_FILE === "" || !fs.existsSync(DB_FILE)) return {};
+  const text = fs.readFileSync(DB_FILE, "utf8");
+  return text === "" ? {} : (JSON.parse(text) as Record<string, unknown>);
+}
+const writeDbFile = (content: Record<string, unknown>): void => fs.writeFileSync(DB_FILE, JSON.stringify(content));
+function dbReset(): void {
+  expect(DB_FILE, "the test run sets POSTGRES_URL to a stand-in").not.toBe("");
+  fs.rmSync(DB_FILE, { force: true });
+}
+function dbSetFlag(key: string): void {
+  const content = readDbFile();
+  content[key] = true;
+  writeDbFile(content);
+}
+function dbUnsetFlag(key: string): void {
+  const content = readDbFile();
+  delete content[key];
+  writeDbFile(content);
+}
+// "Now" for the whole stand-in: the finish clock and the time clock together.
+function dbSetClock(iso: string): void {
+  const content = readDbFile();
+  content.taskFinishNow = iso;
+  content.taskTimeNow = iso;
+  writeDbFile(content);
+}
+
+type Reply = { status: number; text: string; json: unknown; headers: Record<string, string> };
+async function send(request: APIRequestContext, headers: Record<string, string>, method: string, url: string, data?: unknown): Promise<Reply> {
+  const h = { ...headers };
+  let body: string | undefined;
+  if (data !== undefined) {
+    body = JSON.stringify(data);
+    h["content-type"] = "application/json";
+  }
+  const res = await request.fetch(url, { method, headers: h, data: body, maxRedirects: 0 });
+  const text = await res.text();
+  let json: unknown = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = null;
+  }
+  return { status: res.status(), text, json, headers: res.headers() };
+}
 
 const REPO = process.cwd();
 const readSource = (file: string): string => fs.readFileSync(path.join(REPO, file), "utf8");
@@ -15,6 +77,58 @@ const gitShow = (spec: string): string => {
   expect(res.status, res.stderr).toBe(0);
   return res.stdout;
 };
+
+const DAILY = "/api/admin/reminders/daily/";
+const REMINDERS = "/api/admin/reminders/";
+const COLUMNS = "/api/admin/tasks/columns/";
+const TASKS = "/api/admin/tasks/";
+const DONE_API = "/api/admin/tasks/done-column/";
+const SUB_A = { endpoint: "https://push.example.test/send/browser-a", expirationTime: null, keys: { p256dh: "B" + "p".repeat(86), auth: "a".repeat(22) } };
+const SUB_B = { endpoint: "https://push.example.test/send/browser-b", expirationTime: null, keys: { p256dh: "B" + "q".repeat(86), auth: "b".repeat(22) } };
+const CLOCK_9_DEC_0800 = "2026-12-09T00:00:00.000Z"; // 08:00 on 9 Dec in Singapore
+const SCHEDULER = (): Record<string, string> => ({ authorization: "Bearer " + SECRET });
+
+// What the stand-in push service holds: one JSON line per message "sent", and the marker files that steer it.
+const receivedLines = (): Array<{ endpoint: string; status: number; payload: { title: string; body: string; url: string } }> => {
+  const file = path.join(PUSH_DIR, "received.jsonl");
+  if (!fs.existsSync(file)) return [];
+  return fs.readFileSync(file, "utf8").split("\n").filter((l) => l !== "").map((l) => JSON.parse(l));
+};
+const pushReset = (): void => {
+  fs.rmSync(PUSH_DIR, { recursive: true, force: true });
+  fs.mkdirSync(PUSH_DIR, { recursive: true });
+};
+const marker = (name: string, text: string): void => fs.writeFileSync(path.join(PUSH_DIR, name), text);
+const heldEndpoints = (): string[] => ((readDbFile().push_subscriptions ?? []) as Array<{ endpoint: string }>).map((e) => e.endpoint);
+const lastSent = (): unknown => readDbFile().reminder_last_sent_on;
+
+type Col = { id: string; name: string };
+type Board = { TODO: string; DONE: string };
+async function board(request: APIRequestContext, owner: Record<string, string>): Promise<Board> {
+  const cols = (await send(request, owner, "GET", COLUMNS)).json as { columns: Col[] };
+  const id = (name: string): string => cols.columns.find((c) => c.name === name)!.id;
+  const done = await send(request, owner, "GET", DONE_API);
+  expect((done.json as { doneColumnId: string | null }).doneColumnId).toBe(id("Done"));
+  return { TODO: id("To do"), DONE: id("Done") };
+}
+async function addTask(request: APIRequestContext, owner: Record<string, string>, columnId: string, title: string, dueDate: string | null): Promise<void> {
+  const reply = await send(request, owner, "POST", TASKS, { columnId, title, description: "", priority: "medium", dueDate });
+  expect(reply.status).toBe(200);
+}
+async function subscribe(request: APIRequestContext, owner: Record<string, string>, ...subs: Array<typeof SUB_A>): Promise<void> {
+  for (const sub of subs) expect((await send(request, owner, "PUT", REMINDERS, sub)).status).toBe(200);
+}
+const runDaily = (request: APIRequestContext): Promise<Reply> => send(request, SCHEDULER(), "GET", DAILY);
+
+test.beforeEach(() => {
+  dbReset();
+  pushReset();
+});
+test.afterEach(() => {
+  if (DB_FILE !== "" && fs.existsSync(DB_FILE)) {
+    for (const k of ["taskFinishNow", "taskTimeNow", "unreachable", "tasksUnreachable", "remindersUnreachable", "dailyReminderUnreachable"]) dbUnsetFlag(k);
+  }
+});
 
 type PackageJson = { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
 type LockJson = { packages: Record<string, { version?: string }> };
@@ -80,4 +194,229 @@ test("E2E-08: the rules pick, shorten and check what the reminder needs", () => 
   expect(privateKeyOf("a".repeat(43))).toBe("a".repeat(43));
   expect(privateKeyOf("a".repeat(42))).toBeNull();
   expect(privateKeyOf("a".repeat(42) + "=")).toBeNull();
+});
+
+const ownerOf = async (): Promise<Record<string, string>> => ({ cookie: await ownerCookie() });
+
+test("E2E-01: the run sends one reminder with the due items and records the day", async ({ request }) => {
+  const owner = await ownerOf();
+  const b = await board(request, owner);
+  await subscribe(request, owner, SUB_A);
+  await addTask(request, owner, b.TODO, "Renew domain", "2026-12-08");
+  await addTask(request, owner, b.TODO, "Pay hosting", "2026-12-09");
+  await addTask(request, owner, b.TODO, "Plan trip", "2026-12-12");
+  dbSetClock(CLOCK_9_DEC_0800);
+  const reply = await runDaily(request);
+  expect(reply.status).toBe(200);
+  expect(reply.json).toEqual({ result: "sent" });
+  expect(reply.headers["cache-control"]).toContain("no-store");
+  expect(reply.text).not.toContain("Renew");
+  const lines = receivedLines();
+  expect(lines).toHaveLength(1);
+  expect(lines[0].endpoint).toBe(SUB_A.endpoint);
+  expect(lines[0].payload).toEqual({
+    title: "2 tasks overdue or due today",
+    body: "Renew domain (due 8 Dec 2026)\nPay hosting (due 9 Dec 2026)",
+    url: "/bright-warm-greenhouse/",
+  });
+  expect(JSON.stringify(lines[0])).not.toContain("Plan trip");
+  expect(lastSent()).toBe("2026-12-09");
+});
+
+test("E2E-02: nothing due sends nothing and records nothing", async ({ request }) => {
+  const owner = await ownerOf();
+  const b = await board(request, owner);
+  await subscribe(request, owner, SUB_A);
+  await addTask(request, owner, b.TODO, "Plan trip", "2026-12-12");
+  await addTask(request, owner, b.TODO, "Read a book", null);
+  await addTask(request, owner, b.DONE, "Renew domain", "2026-12-08");
+  dbSetClock(CLOCK_9_DEC_0800);
+  const reply = await runDaily(request);
+  expect(reply.status).toBe(200);
+  expect(reply.json).toEqual({ result: "nothing-due" });
+  expect(receivedLines()).toEqual([]);
+  expect(lastSent()).toBeUndefined();
+});
+
+test("E2E-03: one reminder a Singapore day, a new day sends again", async ({ request }) => {
+  const owner = await ownerOf();
+  const b = await board(request, owner);
+  await subscribe(request, owner, SUB_A);
+  await addTask(request, owner, b.TODO, "Renew domain", "2026-12-08");
+  dbSetClock(CLOCK_9_DEC_0800);
+  const first = await runDaily(request);
+  dbSetClock("2026-12-09T15:59:00.000Z");
+  const second = await runDaily(request);
+  expect(receivedLines()).toHaveLength(1);
+  dbSetClock("2026-12-10T00:00:00.000Z");
+  const third = await runDaily(request);
+  expect([first.json, second.json, third.json]).toEqual([{ result: "sent" }, { result: "already-sent" }, { result: "sent" }]);
+  expect(receivedLines()).toHaveLength(2);
+  expect(lastSent()).toBe("2026-12-10");
+});
+
+test("E2E-04: only the scheduler's secret opens the run", async ({ request }) => {
+  const owner = await ownerOf();
+  const b = await board(request, owner);
+  await subscribe(request, owner, SUB_A);
+  await addTask(request, owner, b.TODO, "Renew domain", "2026-12-08");
+  dbSetClock(CLOCK_9_DEC_0800);
+  const attempts: Array<Record<string, string>> = [
+    {},
+    { authorization: "Bearer " + "x".repeat(SECRET.length) },
+    { cookie: await ownerCookie() },
+    { "user-agent": "visitor" },
+  ];
+  for (const headers of attempts) {
+    const reply = await send(request, headers, "GET", DAILY);
+    expect(reply.status).toBe(401);
+    expect(reply.json).toEqual({ error: "unauthorized" });
+    expect(reply.text).not.toContain("Renew");
+    expect(reply.text).not.toContain("2026");
+    expect(reply.headers["cache-control"]).toContain("no-store");
+  }
+  expect(receivedLines()).toEqual([]);
+  expect(lastSent()).toBeUndefined();
+});
+
+test("E2E-05: eight due tasks show five and say how many more", async ({ request }) => {
+  const owner = await ownerOf();
+  const b = await board(request, owner);
+  await subscribe(request, owner, SUB_A);
+  for (let i = 1; i <= 8; i++) await addTask(request, owner, b.TODO, "Task " + i, "2026-12-0" + i);
+  dbSetClock("2026-12-09T00:00:00.000Z");
+  const reply = await runDaily(request);
+  expect(reply.json).toEqual({ result: "sent" });
+  const lines = receivedLines();
+  expect(lines).toHaveLength(1);
+  expect(lines[0].payload.title).toBe("8 tasks overdue or due today");
+  expect(lines[0].payload.body).toBe(
+    "Task 1 (due 1 Dec 2026)\nTask 2 (due 2 Dec 2026)\nTask 3 (due 3 Dec 2026)\nTask 4 (due 4 Dec 2026)\nTask 5 (due 5 Dec 2026)\nand 3 more are due",
+  );
+});
+
+test("E2E-06: a gone browser is removed and the other still gets the reminder", async ({ request }) => {
+  const owner = await ownerOf();
+  const b = await board(request, owner);
+  await subscribe(request, owner, SUB_A, SUB_B);
+  await addTask(request, owner, b.TODO, "Renew domain", "2026-12-08");
+  marker("answers", "410 " + SUB_B.endpoint + "\n");
+  dbSetClock(CLOCK_9_DEC_0800);
+  const reply = await runDaily(request);
+  expect(reply.json).toEqual({ result: "sent" });
+  const pairs = receivedLines().map((l) => [l.endpoint, l.status]).sort((x, y) => String(x[0]).localeCompare(String(y[0])));
+  expect(pairs).toEqual([[SUB_A.endpoint, 201], [SUB_B.endpoint, 410]]);
+  expect(heldEndpoints()).toEqual([SUB_A.endpoint]);
+});
+
+test("E2E-07: a sender that is not set up answers not-set-up and changes nothing", async ({ request }) => {
+  const owner = await ownerOf();
+  const b = await board(request, owner);
+  await subscribe(request, owner, SUB_A);
+  await addTask(request, owner, b.TODO, "Renew domain", "2026-12-08");
+  marker("unset", "");
+  dbSetClock(CLOCK_9_DEC_0800);
+  const reply = await runDaily(request);
+  expect(reply.json).toEqual({ result: "not-set-up" });
+  expect(receivedLines()).toEqual([]);
+  expect(lastSent()).toBeUndefined();
+  expect((await send(request, owner, "GET", TASKS)).status).toBe(200);
+  expect(heldEndpoints()).toEqual([SUB_A.endpoint]);
+});
+
+test("E2E-09: no browser records nothing, so the next run after a subscription sends", async ({ request }) => {
+  const owner = await ownerOf();
+  const b = await board(request, owner);
+  await addTask(request, owner, b.TODO, "Renew domain", "2026-12-08");
+  dbSetClock(CLOCK_9_DEC_0800);
+  const first = await runDaily(request);
+  expect(first.json).toEqual({ result: "no-browsers" });
+  expect(lastSent()).toBeUndefined();
+  await subscribe(request, owner, SUB_A);
+  const second = await runDaily(request);
+  expect(second.json).toEqual({ result: "sent" });
+  expect(receivedLines()).toHaveLength(1);
+});
+
+test("E2E-16: the sent-day record is one small table with a conditional claim", () => {
+  const file = "supabase/migrations/20261209020000_reminder_runs.sql";
+  const migration = readSource(file).toLowerCase();
+  const sql = readSource("src/lib/server/reminderSql.ts").toLowerCase();
+  for (const text of [migration, sql]) {
+    for (const needle of [
+      "create table if not exists reminder_runs",
+      "id text primary key",
+      "last_sent_on date not null",
+      "alter table reminder_runs enable row level security",
+    ]) {
+      expect(text).toContain(needle);
+    }
+    for (const bad of ["references", "foreign key", "create policy", "drop"]) expect(text).not.toContain(bad);
+  }
+  expect(sql).toContain(
+    "on conflict (id) do update set last_sent_on = excluded.last_sent_on where reminder_runs.last_sent_on < excluded.last_sent_on returning 1 as claimed",
+  );
+  const name = path.basename(file);
+  expect(name).toMatch(/^\d{14}_[a-z_]+\.sql$/);
+  const names = fs.readdirSync(path.join(REPO, "supabase/migrations")).sort();
+  expect(names).toContain(name);
+  expect(name > "20261209010000_push_subscriptions.sql").toBe(true);
+});
+
+test("E2E-18: an unreachable database answers 503 and sends nothing, then the run recovers", async ({ request }) => {
+  const owner = await ownerOf();
+  const b = await board(request, owner);
+  await subscribe(request, owner, SUB_A);
+  await addTask(request, owner, b.TODO, "Renew domain", "2026-12-08");
+  dbSetClock(CLOCK_9_DEC_0800);
+  for (const flag of ["unreachable", "tasksUnreachable", "remindersUnreachable", "dailyReminderUnreachable"]) {
+    dbSetFlag(flag);
+    const reply = await runDaily(request);
+    dbUnsetFlag(flag);
+    expect(reply.status, flag).toBe(503);
+    expect(reply.json, flag).toEqual({ error: "unavailable" });
+    expect(reply.text, flag).not.toContain("Renew");
+    expect(receivedLines(), flag).toEqual([]);
+    expect(lastSent(), flag).toBeUndefined();
+  }
+  const last = await runDaily(request);
+  expect(last.json).toEqual({ result: "sent" });
+});
+
+test("E2E-19: a failed send is not retried the same day and keeps the browser", async ({ request }) => {
+  const owner = await ownerOf();
+  const b = await board(request, owner);
+  await subscribe(request, owner, SUB_A);
+  await addTask(request, owner, b.TODO, "Renew domain", "2026-12-08");
+  marker("answers", "500 " + SUB_A.endpoint + "\n");
+  dbSetClock(CLOCK_9_DEC_0800);
+  const first = await runDaily(request);
+  const second = await runDaily(request);
+  expect([first.json, second.json]).toEqual([{ result: "sent" }, { result: "already-sent" }]);
+  expect(receivedLines()).toHaveLength(1);
+  expect(heldEndpoints()).toEqual([SUB_A.endpoint]);
+});
+
+test("E2E-20: the day is the Singapore day, not the UTC day", async ({ request }) => {
+  const owner = await ownerOf();
+  const b = await board(request, owner);
+  await subscribe(request, owner, SUB_A);
+  await addTask(request, owner, b.TODO, "Pay hosting", "2026-12-09");
+  dbSetClock("2026-12-08T23:30:00.000Z");
+  const reply = await runDaily(request);
+  expect(reply.json).toEqual({ result: "sent" });
+  expect(lastSent()).toBe("2026-12-09");
+  const lines = receivedLines();
+  expect(lines).toHaveLength(1);
+  expect(lines[0].payload.title).toBe("1 task overdue or due today");
+  expect(lines[0].payload.body).toBe("Pay hosting (due 9 Dec 2026)");
+});
+
+test("E2E-21: only GET is answered and the reply is one word", async ({ request }) => {
+  const statuses: number[] = [];
+  for (const method of ["POST", "PUT", "PATCH"]) statuses.push((await send(request, SCHEDULER(), method, DAILY, {})).status);
+  statuses.push((await send(request, SCHEDULER(), "DELETE", DAILY)).status);
+  expect(statuses).toEqual([405, 405, 405, 405]);
+  const last = await runDaily(request);
+  expect(Object.keys(last.json as Record<string, unknown>)).toEqual(["result"]);
 });

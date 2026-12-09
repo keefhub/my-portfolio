@@ -1,4 +1,6 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
@@ -918,5 +920,167 @@ test("E2E-15: filtering sends no request, stores nothing and leaves every task a
     for (const task of tasks) expect(Object.keys(task).sort()).toEqual(EIGHT_KEYS);
   } finally {
     await context.close();
+  }
+});
+
+const REPO = process.cwd();
+const readSource = (file: string): string => fs.readFileSync(path.join(REPO, file), "utf8");
+function gitFiles(args: string[]): string[] {
+  const res = spawnSync("git", ["grep", "--untracked", "-lF", ...args], { cwd: REPO, encoding: "utf8" });
+  return res.stdout.split("\n").filter((line) => line !== "").sort();
+}
+function gitLines(args: string[]): string[] {
+  const res = spawnSync("git", ["grep", "--untracked", "-nF", ...args], { cwd: REPO, encoding: "utf8" });
+  return res.stdout.split("\n").filter((line) => line !== "");
+}
+
+test("E2E-16: the filter code is reached only by the board, and nothing public, stored or published holds it", async ({ request }) => {
+  const s = await setup(request, CLOCK_9_DEC);
+  await s.post("Secret Filter Zeta", { dueDate: "2026-12-08" });
+  // The Publish-status comparison is taken after the fixture task exists.
+  const statusA = await send(request, s.owner, "GET", "/api/admin/publish/status/");
+  expect(statusA.status).toBe(200);
+  expect((await send(request, s.owner, "GET", API)).status).toBe(200);
+  const statusB = await send(request, s.owner, "GET", "/api/admin/publish/status/");
+  expect(statusB.status).toBe(200);
+  expect(statusA.text).toBe(statusB.text);
+  expect(statusA.text.length).toBeGreaterThan(2);
+
+  const bodies: string[] = [];
+  const pages: Record<string, string> = {};
+  for (const url of ["/", "/blog/", "/rss.xml", "/sitemap.xml", "/robots.txt"]) {
+    const reply = await send(request, null, "GET", url);
+    expect(reply.status, url).toBe(200);
+    expect(reply.text.length, url).toBeGreaterThan(0);
+    pages[url] = reply.text;
+    bodies.push(reply.text);
+  }
+  const scripts = new Set<string>();
+  for (const url of ["/", "/blog/"]) {
+    for (const m of pages[url].matchAll(/<script[^>]*\ssrc="([^"]+)"/g)) scripts.add(m[1]);
+  }
+  expect(scripts.size).toBeGreaterThan(0);
+  for (const src of scripts) {
+    const reply = await send(request, null, "GET", src);
+    expect(reply.status, src).toBe(200);
+    expect(reply.text.length, src).toBeGreaterThan(0);
+    bodies.push(reply.text);
+  }
+  for (const body of bodies) {
+    expect(body).not.toContain("Secret Filter Zeta");
+    expect(body).not.toContain("Clear filters");
+    expect(body).not.toContain("taskFilter");
+  }
+
+  expect(gitFiles(['@/lib/admin/taskFilter"', "--", "src"])).toEqual([
+    "src/app/components/admin/TaskBoard.tsx",
+    "src/app/components/admin/TaskFilters.tsx",
+  ]);
+  expect(gitFiles(['./TaskFilters"', "--", "src"])).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(gitFiles(['@/lib/admin/taskDue"', "--", "src"])).toEqual([
+    "src/app/components/admin/BoardDnd.tsx",
+    "src/app/components/admin/TaskBoard.tsx",
+  ]);
+  const publicPaths = [
+    "src/app/page.tsx",
+    "src/app/blog",
+    "src/app/rss.xml",
+    "src/app/sitemap.ts",
+    "src/app/robots.ts",
+    "src/lib/site.ts",
+    "src/lib/server",
+    "src/app/api",
+  ];
+  for (const needle of ["taskFilter", "TaskFilters", "filterTasks", "effectiveFilters", "Clear filters", "No tasks match these filters"]) {
+    expect(gitFiles([needle, "--", ...publicPaths]), needle).toEqual([]);
+  }
+
+  const rules = readSource("src/lib/admin/taskFilter.ts");
+  const panel = readSource("src/app/components/admin/TaskFilters.tsx");
+  const board = readSource("src/app/components/admin/TaskBoard.tsx");
+  expect(rules.length).toBeGreaterThan(0);
+  expect(panel.length).toBeGreaterThan(0);
+  expect(board.length).toBeGreaterThan(0);
+  const forbidden = [
+    "new Date(", "Date.now", "Date.UTC", "Intl", "toLocale", "getTimezoneOffset", "Asia/Singapore", "singaporeDay", "3600",
+    "taskDue", "fetch(", "localStorage", "sessionStorage", "document.cookie", "console.", "process.env", "rgb(", "hsl(",
+    "oklch(", "lab(", "lch(", "dark:",
+  ];
+  for (const [name, text] of [["taskFilter.ts", rules], ["TaskFilters.tsx", panel]] as const) {
+    for (const bad of forbidden) expect(text, name + " " + bad).not.toContain(bad);
+    expect(text, name).not.toMatch(/#[0-9a-fA-F]{3,8}/);
+  }
+  const froms = [...rules.matchAll(/from "([^"]+)"/g)].map((m) => m[1]).sort();
+  expect(froms).toEqual(["@/lib/admin/taskTags", "@/lib/admin/tasks"]);
+  expect(panel).toContain("@/lib/admin/taskFilter");
+  expect(panel).toContain('role="status"');
+  for (const need of ["filterTasks(", "effectiveFilters(", "./TaskFilters", "translateMove(tasks, shownTasks"]) {
+    expect(board, need).toContain(need);
+  }
+  for (const bad of ["localStorage", "sessionStorage", "singaporeDay"]) expect(board, bad).not.toContain(bad);
+
+  const hours = gitLines(["8 * 3600", "--", "src"]);
+  expect(hours).toHaveLength(1);
+  expect(hours[0].startsWith("src/lib/admin/singaporeDay.ts:")).toBe(true);
+  expect(gitFiles(['from "postgres"', "--", "src"])).toEqual(["src/lib/server/database.ts"]);
+
+  const migrations = fs.readdirSync(path.join(REPO, "supabase/migrations"));
+  expect(migrations.length).toBeGreaterThan(0);
+  expect(migrations.filter((n) => n.includes("filter"))).toEqual([]);
+  const routeEntries = fs.readdirSync(path.join(REPO, "src/app/api/admin/tasks"));
+  expect(routeEntries).toContain("route.ts");
+  expect(routeEntries.filter((n) => n.includes("filter"))).toEqual([]);
+  expect(gitFiles(["task_filter", "--", "supabase"])).toEqual([]);
+  expect(gitFiles(["taskFilter", "--", "supabase"])).toEqual([]);
+});
+
+test("E2E-17: the docs gain one sentence and two lines, and nothing else changes", () => {
+  const claude = readSource("CLAUDE.md").split("\n");
+  const reference = readSource("Reference.md").split("\n");
+  expect(claude.length).toBeGreaterThan(10);
+  expect(reference.length).toBeGreaterThan(10);
+  const holding = (lines: string[], ...needles: string[]): string[] => lines.filter((l) => needles.every((n) => l.includes(n)));
+
+  const filterLines = holding(claude, "The task filters");
+  expect(filterLines).toHaveLength(1);
+  const line = filterLines[0];
+  for (const needle of ["Filters", "Clear filters", "src/lib/admin/taskFilter.ts", "src/lib/admin/taskDue.ts", "store nothing", "lost on a reload"]) {
+    expect(line, needle).toContain(needle);
+  }
+  expect(line.indexOf("The task due labels")).toBeGreaterThanOrEqual(0);
+  expect(line.indexOf("The task filters")).toBeGreaterThan(line.indexOf("The task due labels"));
+
+  const routes: Array<[string, string]> = [
+    ["`/api/admin/tasks/`", "src/app/api/admin/tasks/route.ts"],
+    ["`/api/admin/tasks/done-column/`", "src/app/api/admin/tasks/done-column/route.ts"],
+    ["`/api/admin/tasks/repeats/`", "src/app/api/admin/tasks/repeats/route.ts"],
+    ["`/api/admin/tasks/sprints/`", "src/app/api/admin/tasks/sprints/route.ts"],
+    ["`/api/admin/tasks/links/`", "src/app/api/admin/tasks/links/route.ts"],
+  ];
+  for (const [url, file] of routes) expect(holding(claude, url, file), url).toHaveLength(1);
+  expect(claude.filter((l) => l.startsWith("| `/api/") && l.includes("The task filters"))).toEqual([]);
+  // The implementation-order row that names the story path is kept, not counted as docs.
+  const storyRows = claude.filter((l) => l.includes("(docs/features/filter-the-board/story.md)"));
+  expect(storyRows).toHaveLength(1);
+  expect(storyRows[0].startsWith("| 77 |")).toBe(true);
+
+  const filterRefs = reference.filter((l) => l.startsWith("Task filters: "));
+  expect(filterRefs).toHaveLength(1);
+  for (const needle of ["TaskFilters", "TaskBoard", "taskFilter", "filterTasks", "effectiveFilters", "dueState", "translateMove", "Filters"]) {
+    expect(filterRefs[0], needle).toContain(needle);
+  }
+  const dueAt = reference.findIndex((l) => l.startsWith("Task due labels: "));
+  expect(dueAt).toBeGreaterThanOrEqual(0);
+  expect(reference.indexOf(filterRefs[0])).toBeGreaterThan(dueAt);
+
+  const treeLines = holding(reference, "TaskFilters (src/app/components/admin/TaskFilters.tsx): ");
+  expect(treeLines).toHaveLength(1);
+  const linksTreeAt = reference.findIndex((l) => l.includes("TaskLinks (src/app/components/admin/TaskLinks.tsx): "));
+  expect(linksTreeAt).toBeGreaterThanOrEqual(0);
+  expect(reference.indexOf(treeLines[0])).toBeGreaterThan(linksTreeAt);
+
+  const refText = reference.join("\n");
+  for (const keep of ["Task due labels: ", "Task links: ", "Task sprints: ", "Sprint burndown: ", "Task repeats: ", "TaskLinks (src/app/components/admin/TaskLinks.tsx): ", "TaskDetails", "TaskBoard", "BoardDnd"]) {
+    expect(refText, keep).toContain(keep);
   }
 });

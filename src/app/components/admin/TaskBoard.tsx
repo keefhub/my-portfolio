@@ -93,6 +93,8 @@ import SprintPanel, { type SprintFormErrors, type SprintOutcome } from "./Sprint
 import TagManager from "./TagManager";
 import BoardDnd, { ColumnItem, SortableCard } from "./BoardDnd";
 import TaskDetails from "./TaskDetails";
+import TaskFilters from "./TaskFilters";
+import { effectiveFilters, filterTasks, NO_FILTERS, type FilterValues } from "@/lib/admin/taskFilter";
 import TaskTagsEditor from "./TaskTagsEditor";
 import TaskForm, { type TaskFormErrors } from "./TaskForm";
 import styles from "./taskBoard.module.css";
@@ -190,14 +192,7 @@ export default function TaskBoard(props: { onOpenNote: (id: string) => void; onO
   const [sprintDeleteFailed, setSprintDeleteFailed] = useState(false);
   const [view, setView] = useState<string | null>(null);
   const activeView = view !== null && sprints.some((sprint) => sprint.id === view) ? view : null;
-  const shownTasks = tasksInView(tasks, sprintLinks, activeView);
-  const activeSprint = activeView === null ? null : (sprints.find((sprint) => sprint.id === activeView) ?? null);
-  const viewNote =
-    activeSprint === null
-      ? SPRINT_MESSAGES.showingAll
-      : shownTasks.length === 0
-        ? SPRINT_MESSAGES.noTasks
-        : showingText(activeSprint.name);
+  const [filters, setFilters] = useState<FilterValues>(NO_FILTERS);
   const [timers, setTimers] = useState<TaskTimer[]>([]);
   const [clock, setClock] = useState<TimeClock>(() => {
     const n = Date.now();
@@ -215,6 +210,19 @@ export default function TaskBoard(props: { onOpenNote: (id: string) => void; onO
   const [moveFailed, setMoveFailed] = useState(false);
   const [doneColumnId, setDoneColumnId] = useState<string | null>(null);
   const [dueToday, setDueToday] = useState<string | null>(null);
+  const viewTasks = tasksInView(tasks, sprintLinks, activeView);
+  const activeFilters = effectiveFilters(filters, tags);
+  const shownTasks = filterTasks(viewTasks, activeFilters, {
+    links,
+    isOverdue: (task) => dueState(task, doneColumnId, dueToday) === "overdue",
+  });
+  const activeSprint = activeView === null ? null : (sprints.find((sprint) => sprint.id === activeView) ?? null);
+  const viewNote =
+    activeSprint === null
+      ? SPRINT_MESSAGES.showingAll
+      : viewTasks.length === 0
+        ? SPRINT_MESSAGES.noTasks
+        : showingText(activeSprint.name);
   const [doneFailed, setDoneFailed] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const deleteRef = useRef<HTMLButtonElement>(null);
@@ -330,6 +338,16 @@ export default function TaskBoard(props: { onOpenNote: (id: string) => void; onO
     setTaskErrors({});
     setManageOpen(false);
     setOpen(next);
+  };
+
+  const changeFilters = (next: FilterValues): void => {
+    setFilters(next);
+    if (open?.kind === "task" || open?.kind === "delete" || open?.kind === "task-tags") {
+      setOpen(null);
+      setDeleteFailed(false);
+      setFormMessage(undefined);
+      setTaskErrors({});
+    }
   };
 
   // Manage tags sits beside an opened task's details: opening it keeps them, and closes any form.
@@ -1013,6 +1031,14 @@ export default function TaskBoard(props: { onOpenNote: (id: string) => void; onO
             >
               Manage tags
             </button>
+            <TaskFilters
+              values={activeFilters}
+              tags={tags}
+              matching={shownTasks.length}
+              total={viewTasks.length}
+              onChange={changeFilters}
+              onClear={() => changeFilters(NO_FILTERS)}
+            />
             <SprintPanel
             sprints={sprints}
             taskCounts={sprintTaskCounts}

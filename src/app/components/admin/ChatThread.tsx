@@ -12,10 +12,12 @@ function SourceRow(props: {
   source: Source;
   onOpenNote: (id: string) => void;
   onOpenPost: (slug: string) => void;
+  onOpenTask: (id: string) => void;
 }): React.JSX.Element {
   const { source } = props;
   const post = isPostSource(source);
-  const label = isTaskSource(source) ? TASK_SOURCE_LABEL : isPostSource(source) ? "Post: " + source.status : source.course;
+  const task = isTaskSource(source);
+  const label = task ? TASK_SOURCE_LABEL : isPostSource(source) ? "Post: " + source.status : source.course;
   if (source.available === false) {
     return (
       <li className={styles.source}>
@@ -30,7 +32,7 @@ function SourceRow(props: {
       <button
         type="button"
         className={styles.sourceButton}
-        onClick={() => (post ? props.onOpenPost(source.id) : props.onOpenNote(source.id))}
+        onClick={() => (task ? props.onOpenTask(source.id) : post ? props.onOpenPost(source.id) : props.onOpenNote(source.id))}
       >
         {source.title}
       </button>
@@ -56,6 +58,7 @@ export default function ChatThread(props: {
   newestRef: React.RefObject<HTMLLIElement | null>;
   onOpenNote: (id: string) => void;
   onOpenPost: (slug: string) => void;
+  onOpenTask: (id: string) => void;
 }): React.JSX.Element {
   const { turns, writing, newestRef } = props;
   if (turns.length === 0 && writing === null) {
@@ -88,6 +91,7 @@ export default function ChatThread(props: {
                     source={source}
                     onOpenNote={props.onOpenNote}
                     onOpenPost={props.onOpenPost}
+                    onOpenTask={props.onOpenTask}
                   />
                 ))}
               </ul>

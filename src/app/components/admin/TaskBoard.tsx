@@ -192,7 +192,12 @@ function NameForm(props: {
   );
 }
 
-export default function TaskBoard(props: { onOpenNote: (id: string) => void; onOpenPost: (slug: string) => void }): React.JSX.Element {
+export default function TaskBoard(props: {
+  onOpenNote: (id: string) => void;
+  onOpenPost: (slug: string) => void;
+  openTaskId?: string | null;
+}): React.JSX.Element {
+  const openTaskIdRef = useRef(props.openTaskId ?? null);
   const [columns, setColumns] = useState<TaskColumn[] | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [tags, setTags] = useState<TaskTag[]>([]);
@@ -273,6 +278,8 @@ export default function TaskBoard(props: { onOpenNote: (id: string) => void; onO
         setClock({ serverMs: Date.parse(timeData.now), clientMs: Date.now() });
         setDoneColumnId(doneId);
         setDueToday(burndownToday(timeData.now));
+        const wanted = openTaskIdRef.current;
+        if (wanted !== null && taskList.some((task) => task.id === wanted)) setOpen({ kind: "task", id: wanted, editing: false });
         setColumns(list);
       })
       .catch(() => {

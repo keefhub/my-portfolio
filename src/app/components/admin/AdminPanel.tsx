@@ -83,6 +83,7 @@ function OwnerShell(): React.JSX.Element {
   const [menuOpen, setMenuOpen] = useState(false);
   const nonceRef = useRef(0);
   const [noteRequest, setNoteRequest] = useState<{ id: string; nonce: number } | null>(null);
+  const [taskRequest, setTaskRequest] = useState<{ id: string; nonce: number } | null>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
   const readId = useRef(0);
   const { theme, toggleTheme } = useTheme();
@@ -131,6 +132,7 @@ function OwnerShell(): React.JSX.Element {
     guard.confirmLeave(() => {
       setOpenRequest(null);
       setNoteRequest(null);
+      setTaskRequest(null);
       setSelected(id);
     });
   };
@@ -160,6 +162,14 @@ function OwnerShell(): React.JSX.Element {
       nonceRef.current += 1;
       setNoteRequest({ id, nonce: nonceRef.current });
       setSelected("knowledge-base");
+    });
+  };
+
+  const onOpenTask = (id: string): void => {
+    guard.confirmLeave(() => {
+      nonceRef.current += 1;
+      setTaskRequest({ id, nonce: nonceRef.current });
+      setSelected("tasks");
     });
   };
 
@@ -206,10 +216,10 @@ function OwnerShell(): React.JSX.Element {
         )}
         {selected === "profile" && <ProfileEditor />}
         {selected === "images" && <ImageLibrary onCount={onImageCount} />}
-        {selected === "knowledge-base" && <KnowledgeBase key={noteRequest !== null ? `note-${noteRequest.nonce}` : "knowledge-base"} onOpenPost={onOpenPost} openNoteId={noteRequest?.id ?? null} />}
+        {selected === "knowledge-base" && <KnowledgeBase key={noteRequest !== null ? `note-${noteRequest.nonce}` : "knowledge-base"} onOpenPost={onOpenPost} onOpenTask={onOpenTask} openNoteId={noteRequest?.id ?? null} />}
         {selected === "tasks" && (
           <>
-            <TaskBoard onOpenNote={onOpenNote} onOpenPost={onOpenPost} />
+            <TaskBoard key={taskRequest !== null ? `task-${taskRequest.nonce}` : "tasks"} openTaskId={taskRequest?.id ?? null} onOpenNote={onOpenNote} onOpenPost={onOpenPost} />
             <ReminderToggle />
           </>
         )}

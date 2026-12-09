@@ -2,8 +2,9 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page, type Route } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { askPanelSource } from "./support/askPanelSource";
 
 test.describe.configure({ mode: "default" });
 
@@ -1156,5 +1157,490 @@ test("E2E-20: a saved chat keeps a task source, shows it available only while th
   for (const source of refused) {
     const reply = await ownerSend(request, "POST", CHATS_API, { turn: turnOf([source]) });
     expect(reply.status, JSON.stringify(source)).toBe(400);
+  }
+});
+
+// ---- Step 4: the task chip and the Tasks section opened on one task (E2E-21 to E2E-28) ----
+
+const PANEL = "/bright-warm-greenhouse/";
+const UNAVAILABLE = "Answers are not available right now. Your notes are saved.";
+const ASK_ROUTE_PATTERN = "**/api/admin/study-notes/ask/";
+
+const button = (scope: Page | Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const askScreen = (page: Page): Locator => page.locator('section[aria-label="Ask your notes"]');
+const questionBox = (page: Page): Locator => askScreen(page).getByRole("textbox", { name: "Your question", exact: true });
+const askButton = (page: Page): Locator => button(askScreen(page), "Ask");
+const answerRegion = (page: Page): Locator => askScreen(page).getByRole("region", { name: "Answer", exact: true }).last();
+const sourcesList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Sources", exact: true }).last();
+const sourceItems = (page: Page): Locator => sourcesList(page).getByRole("listitem");
+const screenAlert = (page: Page): Locator => askScreen(page).getByRole("alert");
+const sectionsNav = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+const areasGroup = (page: Page): Locator => page.getByRole("group", { name: "Knowledge base areas", exact: true });
+const chatList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Chat", exact: true });
+const chatItems = (page: Page): Locator => chatList(page).locator(":scope > li");
+const sourcesListIn = (scope: Locator): Locator => scope.getByRole("list", { name: "Sources", exact: true });
+const pastButton = (page: Page): Locator => button(askScreen(page), "Past chats");
+const pastList = (page: Page): Locator => askScreen(page).getByRole("list", { name: "Past chats", exact: true });
+const columnsList = (page: Page): Locator => page.getByRole("list", { name: "Columns", exact: true });
+const taskDetails = (page: Page): Locator => page.getByRole("group", { name: "Task details", exact: true });
+
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+
+async function ownerPage(
+  browser: Browser,
+  width = 1280,
+  options: { light?: boolean } = {},
+): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({
+    baseURL: base,
+    viewport: { width, height: 800 },
+    colorScheme: options.light ? "light" : undefined,
+  });
+  const [name, ...rest] = (await ownerCookie()).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  const page = await context.newPage();
+  if (options.light) {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(() => {
+      try {
+        localStorage.removeItem("theme");
+      } catch {
+        /* none */
+      }
+    });
+  }
+  await page.goto(PANEL);
+  return { context, page };
+}
+
+// From the loaded panel open "Knowledge base" (the side menu on a desktop, the Menu sheet on a phone), then "Ask".
+async function openAsk(page: Page, width = 1280): Promise<void> {
+  await expect(page.getByRole("heading", { level: 2, name: "Overview", exact: true })).toBeVisible();
+  if (width >= 768) {
+    await button(sectionsNav(page), "Knowledge base").click();
+  } else {
+    await button(page.getByRole("navigation", { name: "Main sections" }), "Menu").click();
+    await button(page.getByRole("dialog", { name: "All sections" }), "Knowledge base").click();
+  }
+  await button(areasGroup(page), "Ask").click();
+  await expect(askScreen(page)).toBeVisible();
+}
+
+async function typeAndAsk(page: Page, question: string): Promise<void> {
+  await questionBox(page).fill(question);
+  await askButton(page).click();
+}
+
+async function setTheme(page: Page, theme: "light" | "dark"): Promise<void> {
+  const html = page.locator("html");
+  if ((await html.getAttribute("data-theme")) !== theme) {
+    await button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
+  }
+  if (theme === "dark") await expect(html).toHaveAttribute("data-theme", "dark");
+  else await expect.poll(async () => (await html.getAttribute("data-theme")) ?? "light").toBe("light");
+}
+
+/** Feeds every ask request of the page one fixed answer holding the given sources. */
+async function feedSources(page: Page, sources: unknown[]): Promise<void> {
+  await page.route(ASK_ROUTE_PATTERN, async (route: Route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ status: "answered", answer: "From your notes: a fixed answer", sources }),
+    });
+  });
+}
+
+test("E2E-21: the browser accepts a task, a note and a post source and refuses every other shape as unavailable", async ({ browser }) => {
+  freshState();
+  const cases: { name: string; source: Record<string, unknown>; ok: boolean; title?: string; text?: string }[] = [
+    { name: "task", source: { id: "t1", title: "Renew domain", kind: "task" }, ok: true, title: "Renew domain", text: "Task" },
+    { name: "note", source: { id: "n1", title: "A note", course: "Physics 101" }, ok: true, title: "A note", text: "Physics 101" },
+    { name: "post", source: { id: "p1", title: "A post", status: "Published" }, ok: true, title: "A post", text: "Post: Published" },
+    { name: "kind note", source: { id: "t1", title: "Renew domain", kind: "note" }, ok: false },
+    { name: "kind other", source: { id: "t1", title: "Renew domain", kind: "other" }, ok: false },
+    { name: "kind and course", source: { id: "t1", title: "Renew domain", kind: "task", course: "C" }, ok: false },
+    { name: "kind and status", source: { id: "t1", title: "Renew domain", kind: "task", status: "Draft" }, ok: false },
+    { name: "extra key", source: { id: "t1", title: "Renew domain", kind: "task", extra: 1 }, ok: false },
+    { name: "capital Task", source: { id: "t1", title: "Renew domain", kind: "Task" }, ok: false },
+  ];
+  for (const one of cases) {
+    const { context, page } = await ownerPage(browser);
+    await feedSources(page, [one.source]);
+    await openAsk(page);
+    await typeAndAsk(page, "A question");
+
+    if (one.ok) {
+      await expect(answerRegion(page), `answer (${one.name})`).toBeVisible({ timeout: 5000 });
+      await expect(sourceItems(page), `one source (${one.name})`).toHaveCount(1);
+      await expect(button(sourcesList(page), one.title as string), `the title button (${one.name})`).toBeVisible();
+      await expect(sourceItems(page).first(), `the text (${one.name})`).toContainText(one.text as string);
+    } else {
+      await expect(screenAlert(page), `the alert (${one.name})`).toHaveText(UNAVAILABLE, { timeout: 5000 });
+      await expect(answerRegion(page), `no answer (${one.name})`).toHaveCount(0);
+    }
+    await context.close();
+  }
+});
+
+test("E2E-22: a task source is an item with a title button and the text Task outside it, and sources of other kinds keep their text", async ({ browser }) => {
+  freshState();
+  const { context, page } = await ownerPage(browser);
+  await feedSources(page, [
+    { id: "x1", title: "Renew domain", kind: "task" },
+    { id: "x1", title: "Same id note", course: "Physics 101" },
+    { id: "x1", title: "Same id post", status: "Published" },
+    { id: "p2", title: "Draft post", status: "Draft" },
+  ]);
+  await openAsk(page);
+  await typeAndAsk(page, "A question");
+  await expect(answerRegion(page)).toBeVisible({ timeout: 5000 });
+  await expect(sourceItems(page)).toHaveCount(4);
+
+  const taskItem = sourceItems(page).filter({ has: button(page, "Renew domain") });
+  await expect(taskItem).toHaveCount(1);
+  await expect(button(taskItem, "Renew domain")).toHaveText("Renew domain");
+  const label = taskItem.getByText("Task", { exact: true });
+  await expect(label).toHaveCount(1);
+  expect(await label.evaluate((el) => el.closest("button") === null), "Task is outside the button").toBe(true);
+  await expect(taskItem).not.toContainText("Post:");
+  await expect(taskItem).not.toContainText("Physics 101");
+
+  const noteItem = sourceItems(page).filter({ has: button(page, "Same id note") });
+  await expect(noteItem).toContainText("Physics 101");
+  await expect(noteItem).not.toContainText("Post:");
+  await expect(noteItem.getByText("Task", { exact: true })).toHaveCount(0);
+  const postItem = sourceItems(page).filter({ has: button(page, "Same id post") });
+  await expect(postItem).toContainText("Post: Published");
+  await expect(postItem.getByText("Task", { exact: true })).toHaveCount(0);
+  const draftItem = sourceItems(page).filter({ has: button(page, "Draft post") });
+  await expect(draftItem).toContainText("Post: Draft");
+  await context.close();
+});
+
+test("E2E-23: pressing a task source opens the Tasks section on that task, with nothing above the columns", async ({ browser, request }) => {
+  freshState();
+  const ids = await columnIds(request);
+  const tag = await ownerSend(request, "POST", TAGS_API, { name: "admin", colour: 1 });
+  expect(tag.status).toBe(200);
+  const tagId = (tag.json as { tag: { id: string } }).tag.id;
+  const id = await makeTask(request, "Renew domain", DESC_MARCH, { priority: "urgent", dueDate: "2026-12-20", points: 3 }, ids.PROG);
+  const tagged = await ownerSend(request, "PATCH", TAGS_API + "?taskId=" + encodeURIComponent(id), { tagIds: [tagId] });
+  expect(tagged.status).toBe(200);
+  await makeTask(request, "Book dentist", "Call the clinic");
+  forget();
+
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+  await typeAndAsk(page, Q_MARCH);
+  await expect(sourcesList(page)).toBeVisible({ timeout: 5000 });
+  await button(sourcesList(page), "Renew domain").click();
+
+  await expect(button(sectionsNav(page), "Tasks")).toHaveAttribute("aria-current", "page");
+  await expect(askScreen(page)).toBeHidden();
+  const details = taskDetails(page);
+  await expect(details).toHaveCount(1);
+  await expect(details).toBeVisible();
+  await expect(details.getByRole("heading", { level: 4, name: "Renew domain", exact: true })).toBeVisible();
+  await expect(details).toContainText("Priority: Urgent");
+  await expect(details).toContainText("Due: 20 Dec 2026");
+  await expect(details).toContainText("Points: 3");
+  await expect(details).toContainText("admin");
+  await expect(details.getByRole("region", { name: "Description", exact: true })).toContainText(DESC_MARCH);
+  const column = columnsList(page).locator(":scope > li").filter({ has: page.getByRole("heading", { level: 3, name: "In progress", exact: true }) });
+  await expect(column.getByRole("group", { name: "Task details", exact: true })).toHaveCount(1);
+  // Shown opened, not being edited, and the other task stays closed.
+  await expect(button(details, "Edit task")).toBeVisible();
+  await expect(page.getByText("Change task", { exact: true })).toHaveCount(0);
+  // No error text on the Tasks screen, and nothing above the board's columns (live regions are not asserted).
+  for (const text of ["could not be", "unavailable", "No longer available"]) {
+    await expect(page.getByText(text, { exact: false })).toHaveCount(0);
+  }
+  const above = await columnsList(page).evaluate((list) => {
+    const isLive = (el: Element): boolean =>
+      el.matches('[aria-live], [role="status"], [role="alert"], [id^="DndLiveRegion"], [id^="DndDescribedBy"], next-route-announcer') ||
+      el.querySelector('[aria-live], [role="status"], [role="alert"]') !== null;
+    const found: string[] = [];
+    for (let node: Element | null = list; node !== null && node.tagName !== "MAIN"; node = node.parentElement) {
+      for (let sib = node.previousElementSibling; sib !== null; sib = sib.previousElementSibling) {
+        if (!isLive(sib) && !sib.matches("h1, h2, h3, header") && (sib.textContent ?? "").trim() !== "" && sib.querySelector("[data-task-toolbar], button") === null) found.push((sib.textContent ?? "").trim().slice(0, 60));
+      }
+    }
+    return found;
+  });
+  expect(above, "no message above the board's columns").toEqual([]);
+  // The leave guard: onOpenTask of AdminPanel.tsx goes through guard.confirmLeave( (D-19).
+  const adminSource = read("src/app/components/admin/AdminPanel.tsx");
+  const start = adminSource.indexOf("onOpenTask");
+  expect(start, "onOpenTask is in AdminPanel.tsx").toBeGreaterThanOrEqual(0);
+  const defIndex = adminSource.search(/(const|function)\s+(onOpenTask|openTask)\b|onOpenTask\s*[=:(]/);
+  const body = adminSource.slice(defIndex >= 0 ? defIndex : start, (defIndex >= 0 ? defIndex : start) + 600);
+  expect(body, "onOpenTask calls guard.confirmLeave(").toContain("guard.confirmLeave(");
+  await expect(columnsList(page)).toBeVisible();
+  await context.close();
+});
+
+const saveTaskChat = async (request: APIRequestContext, question: string, sources: unknown[]): Promise<string> => {
+  const saved = await ownerSend(request, "POST", CHATS_API, {
+    turn: { question, courses: [] as string[], status: "answered", answer: "From your notes: renew in May", sources },
+  });
+  expect(saved.status, "chat save status").toBe(200);
+  return (saved.json as { id: string }).id;
+};
+
+test("E2E-24: a reopened chat shows its task source with a button while the task exists and as gone after it is deleted", async ({ browser, request }) => {
+  freshState();
+  const taskId = await makeTask(request, "Renew domain", "Renew in May");
+  const question = "When is the renewal due?";
+  await saveTaskChat(request, question, [{ id: taskId, title: "Renew domain", kind: "task" }]);
+
+  const reopen = async (): Promise<{ context: BrowserContext; page: Page }> => {
+    const opened = await ownerPage(browser);
+    await openAsk(opened.page);
+    await pastButton(opened.page).click();
+    await button(pastList(opened.page), question).click();
+    await expect(chatItems(opened.page)).toHaveCount(1);
+    return opened;
+  };
+
+  const live = await reopen();
+  const liveSources = sourcesListIn(chatItems(live.page).first());
+  await expect(liveSources.getByRole("listitem")).toHaveCount(1);
+  await expect(button(liveSources, "Renew domain")).toBeVisible();
+  await expect(liveSources).toContainText("Task");
+  await expect(liveSources).not.toContainText("No longer available");
+  await live.context.close();
+
+  const removed = await ownerSend(request, "DELETE", TASKS_API + "?id=" + encodeURIComponent(taskId));
+  expect(removed.status).toBe(200);
+
+  const gone = await reopen();
+  const goneSources = sourcesListIn(chatItems(gone.page).first());
+  await expect(goneSources.getByRole("listitem")).toHaveCount(1);
+  await expect(goneSources).toContainText("Renew domain");
+  await expect(goneSources).toContainText("Task");
+  await expect(goneSources).toContainText("No longer available");
+  await expect(goneSources.getByRole("button")).toHaveCount(0);
+  await gone.context.close();
+});
+
+test("E2E-25: with the search service down a changed task shows the unavailable alert, keeps the question and answers once it is back", async ({ browser, request }) => {
+  freshState();
+  await makeTask(request, "Renew domain", DESC_MARCH);
+  forget();
+  const { context, page } = await ownerPage(browser);
+  await openAsk(page);
+
+  await questionBox(page).fill(Q_MARCH);
+  mark(EMBED_DIR, "down", "");
+  await askButton(page).click();
+  await expect(screenAlert(page)).toHaveText(UNAVAILABLE, { timeout: 5000 });
+  await expect(answerRegion(page)).toHaveCount(0);
+  await expect(questionBox(page)).toHaveValue(Q_MARCH);
+  await expect(askButton(page)).toBeEnabled();
+
+  unmark(EMBED_DIR, "down");
+  await askButton(page).click();
+  await expect(answerRegion(page)).toContainText(DESC_MARCH, { timeout: 5000 });
+  await expect(button(sourcesList(page), "Renew domain")).toBeVisible();
+  await expect(sourcesList(page)).toContainText("Task");
+  await context.close();
+});
+
+test("E2E-26: a 200 character task title wraps inside a 375 px screen and Task is readable, in both themes", async ({ browser }) => {
+  freshState();
+  const title = ("Renew the domain registration for the portfolio site and check the invoice " + "from the registrar before ".repeat(6)).slice(0, 199) + "z";
+  expect(title).toHaveLength(200);
+  for (const theme of ["light", "dark"] as const) {
+    const { context, page } = await ownerPage(browser, 375, { light: true });
+    await feedSources(page, [{ id: "t1", title, kind: "task" }]);
+    await openAsk(page, 375);
+    await setTheme(page, theme);
+    await typeAndAsk(page, "A question");
+
+    const row = sourceItems(page).first();
+    const titleButton = row.getByRole("button");
+    const label = row.getByText("Task", { exact: true });
+    await expect(row, `row (${theme})`).toBeVisible({ timeout: 5000 });
+    await expect(titleButton, `button (${theme})`).toBeVisible();
+    await expect(label, `label (${theme})`).toBeVisible();
+    expect(await label.evaluate((el) => el.closest("button") === null), `Task is outside the button (${theme})`).toBe(true);
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `page width (${theme})`).toBeLessThanOrEqual(375);
+    const box = await row.boundingBox();
+    expect(box, `row has a box (${theme})`).not.toBeNull();
+    const b = box as { x: number; width: number };
+    expect(b.x, `row left edge (${theme})`).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width, `row right edge (${theme})`).toBeLessThanOrEqual(375);
+    const widths = await row.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+    expect(widths.scroll, `the row does not overflow its box (${theme})`).toBeLessThanOrEqual(widths.client);
+
+    const wrap = await titleButton.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const style = getComputedStyle(el);
+      const fontSize = parseFloat(style.fontSize);
+      const lineHeight = style.lineHeight === "normal" ? fontSize * 1.5 : parseFloat(style.lineHeight);
+      return { rects: range.getClientRects().length, height: range.getBoundingClientRect().height, lineHeight, text: el.textContent ?? "" };
+    });
+    expect(wrap.text, `the whole title is in the button (${theme})`).toBe(title);
+    expect(wrap.rects >= 2 || wrap.height > 1.8 * wrap.lineHeight, `the title wraps over at least two lines (${theme})`).toBe(true);
+
+    const measured = await label.evaluate((el) => {
+      const style = getComputedStyle(el);
+      const toRgb = (css: string): [number, number, number] => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1;
+        canvas.height = 1;
+        const ctx = canvas.getContext("2d");
+        if (ctx === null) return [0, 0, 0];
+        ctx.fillStyle = css;
+        ctx.fillRect(0, 0, 1, 1);
+        const d = ctx.getImageData(0, 0, 1, 1).data;
+        return [d[0], d[1], d[2]];
+      };
+      const luminance = ([r, g, bl]: [number, number, number]): number => {
+        const lin = (v: number): number => {
+          const c = v / 255;
+          return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(bl);
+      };
+      let background = "rgb(255, 255, 255)";
+      for (let node: Element | null = el.parentElement; node !== null; node = node.parentElement) {
+        const value = getComputedStyle(node).backgroundColor;
+        if (value !== "rgba(0, 0, 0, 0)" && value !== "transparent") {
+          background = value;
+          break;
+        }
+      }
+      const a = luminance(toRgb(style.color));
+      const c = luminance(toRgb(background));
+      return { ratio: (Math.max(a, c) + 0.05) / (Math.min(a, c) + 0.05) };
+    });
+    expect(measured.ratio, `Task contrast ratio (${theme})`).toBeGreaterThanOrEqual(4.5);
+    expect((await page.locator("html").getAttribute("data-theme")) ?? "light", `theme (${theme})`).toBe(theme);
+    await context.close();
+  }
+});
+
+test("E2E-27: opening the Ask area and then Tasks from a source adds no ask or search request, the same task requests as the menu, and no write", async ({ browser, request }) => {
+  freshState();
+  await makeTask(request, "Renew domain", DESC_MARCH);
+  // Apply the existing done-column default once, so the snapshot below is taken after its single write.
+  const doneRead = await ownerSend(request, "GET", DONE_API);
+  expect(doneRead.status).toBe(200);
+  forget();
+
+  const watch = (page: Page): string[] => {
+    const seen: string[] = [];
+    page.on("request", (req) => {
+      const url = new URL(req.url());
+      if (url.pathname.startsWith("/api/")) seen.push(req.method() + " " + url.pathname + url.search);
+    });
+    return seen;
+  };
+  const settle = async (page: Page): Promise<void> => {
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(600);
+    await page.waitForLoadState("networkidle");
+  };
+  const isTaskSearch = (entry: string): boolean => entry.includes("/api/admin/tasks") && entry.includes("search");
+  // The notes list and its searching status are read by the Knowledge base itself; only the ask route and a task-search address are barred.
+  const isAskOrSearch = (entry: string): boolean => entry.includes("/api/admin/study-notes/ask/") || isTaskSearch(entry);
+  const taskRequests = (entries: string[]): string[] =>
+    Array.from(new Set(entries.filter((entry) => entry.includes("/api/admin/tasks")))).sort();
+
+  // From a source.
+  const a = await ownerPage(browser);
+  const seenA = watch(a.page);
+  await openAsk(a.page);
+  await settle(a.page);
+  expect(seenA.filter(isAskOrSearch), "opening Ask makes no ask or search request").toEqual([]);
+  await typeAndAsk(a.page, Q_MARCH);
+  await expect(sourcesList(a.page)).toBeVisible({ timeout: 5000 });
+  await settle(a.page);
+  const dbBefore = readDbText();
+  const mark1 = seenA.length;
+  await button(sourcesList(a.page), "Renew domain").click();
+  await expect(taskDetails(a.page)).toBeVisible();
+  await settle(a.page);
+  const afterPress = seenA.slice(mark1);
+  expect(afterPress.filter(isAskOrSearch), "pressing the source makes no ask or search request").toEqual([]);
+  expect(readDbText(), "the stand-in database file is unchanged").toBe(dbBefore);
+  const fromSource = taskRequests(afterPress);
+  await a.context.close();
+
+  // From the side menu.
+  const b = await ownerPage(browser);
+  const seenB = watch(b.page);
+  await expect(b.page.getByRole("heading", { level: 2, name: "Overview", exact: true })).toBeVisible();
+  await settle(b.page);
+  const mark2 = seenB.length;
+  await button(sectionsNav(b.page), "Tasks").click();
+  await expect(columnsList(b.page)).toBeVisible();
+  await settle(b.page);
+  const afterMenu = seenB.slice(mark2);
+  expect(afterMenu.filter(isAskOrSearch)).toEqual([]);
+  const fromMenu = taskRequests(afterMenu);
+  expect(readDbText(), "the menu path writes nothing either").toBe(dbBefore);
+  await b.context.close();
+
+  expect(fromMenu.length, "Tasks reads its tasks").toBeGreaterThan(0);
+  expect(fromSource).toEqual(fromMenu);
+});
+
+test("E2E-28: the browser files hold the task names and none of the forbidden ones", async () => {
+  const ask = read("src/lib/admin/ask.ts");
+  const client = read("src/lib/admin/askClient.ts");
+  const panel = askPanelSource();
+  const knowledge = read("src/app/components/admin/KnowledgeBase.tsx");
+  const admin = read("src/app/components/admin/AdminPanel.tsx");
+  const board = read("src/app/components/admin/TaskBoard.tsx");
+  const thread = read("src/app/components/admin/ChatThread.tsx");
+
+  const has = (name: string, text: string, needed: string[]): void => {
+    for (const item of needed) expect(text, `${name} holds ${item}`).toContain(item);
+  };
+  const lacks = (name: string, text: string, forbidden: string[]): void => {
+    for (const item of forbidden) expect(text, `${name} holds no ${item}`).not.toContain(item);
+  };
+
+  has("ask.ts", ask, ["isTaskSource", "TASK_SOURCE_LABEL", '"Task"']);
+  has("askClient.ts", client, ["fetch("]);
+  has("the Ask panel files", panel, ["onOpenTask", "TASK_SOURCE_LABEL"]);
+  has("ChatThread.tsx", thread, ["onOpenTask", "TASK_SOURCE_LABEL", "isTaskSource"]);
+  has("KnowledgeBase.tsx", knowledge, ["onOpenTask"]);
+  has("AdminPanel.tsx", admin, ["onOpenTask", "taskRequest"]);
+  lacks("AdminPanel.tsx", admin, ["lib/server", "lib/auth", "next-auth", "postgres", "server-only"]);
+  has("TaskBoard.tsx", board, ["openTaskId"]);
+
+  const files: [string, string][] = [
+    ["ask.ts", ask],
+    ["askClient.ts", client],
+    ["the Ask panel files", panel],
+    ["KnowledgeBase.tsx", knowledge],
+  ];
+  for (const [name, text] of files) {
+    if (name !== "askClient.ts") lacks(name, text, ["fetch("]);
+    lacks(name, text, [
+      "localStorage",
+      "sessionStorage",
+      "indexedDB",
+      "document.cookie",
+      "console.",
+      "lib/server",
+      "server-only",
+      "https://",
+      "rgb(",
+      "hsl(",
+      "dark:",
+      "maxLength",
+      "dangerouslySetInnerHTML",
+      "<select",
+    ]);
+    expect(text, `${name} holds no hex colour`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    lacks(name, text.toLowerCase(), ["anthropic", "deepinfra"]);
   }
 });

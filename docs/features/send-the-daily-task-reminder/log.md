@@ -12,3 +12,7 @@
 
 ## Task 4 — 8ec75b4
 - Gate: MECH PASS, tier low; no review needed.
+
+## Task 5 — 0793910
+- Gate: MECH PASS, tier low. Record-only retire-repo-content seven-settings test fails (baseline, D-15).
+- Manual pending: E2E-22, E2E-23.

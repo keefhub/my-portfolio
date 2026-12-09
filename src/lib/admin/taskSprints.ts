@@ -7,21 +7,11 @@ import type { Task } from "@/lib/admin/tasks";
 export type TaskSprint = { id: string; name: string; startDate: string; endDate: string };
 export type TaskSprintLink = { taskId: string; sprintId: string };
 export type SprintValues = { name: string; startDate: string; endDate: string };
-export type SprintProblem =
-  | "name-required"
-  | "name-too-long"
-  | "name-bad-character"
-  | "duplicate"
-  | "start-required"
-  | "start-invalid"
-  | "end-required"
-  | "end-invalid"
-  | "end-before-start";
 export type SprintField = "name" | "startDate" | "endDate";
 
 export const SPRINT_NAME_LIMIT = 100;
 
-export const SPRINT_PROBLEMS: readonly SprintProblem[] = [
+export const SPRINT_PROBLEMS = [
   "name-required",
   "name-too-long",
   "name-bad-character",
@@ -31,7 +21,9 @@ export const SPRINT_PROBLEMS: readonly SprintProblem[] = [
   "end-required",
   "end-invalid",
   "end-before-start",
-];
+] as const;
+
+export type SprintProblem = (typeof SPRINT_PROBLEMS)[number];
 
 export function isSprintProblem(value: unknown): value is SprintProblem {
   return typeof value === "string" && (SPRINT_PROBLEMS as readonly string[]).includes(value);

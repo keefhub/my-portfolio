@@ -109,13 +109,16 @@ export function columnPoints(tasks: readonly Task[], columnId: string): number {
   return sum;
 }
 
-export type TaskProblem =
-  | "title-required"
-  | "title-too-long"
-  | "description-too-long"
-  | "due-invalid"
-  | "bad-character"
-  | "points-invalid";
+export const TASK_PROBLEMS = [
+  "title-required",
+  "title-too-long",
+  "description-too-long",
+  "due-invalid",
+  "bad-character",
+  "points-invalid",
+] as const;
+
+export type TaskProblem = (typeof TASK_PROBLEMS)[number];
 
 export type TaskField = "title" | "description" | "dueDate" | "points";
 

@@ -1,5 +1,5 @@
 // The pure rules of a sprint's burndown: the days, the points left, the ideal line and every text. Client-safe.
-import { formatDay, shiftDay } from "@/lib/admin/calendar";
+import { formatDay, isDayText, shiftDay } from "@/lib/admin/calendar";
 import { singaporeDay } from "@/lib/admin/singaporeDay";
 import type { Task } from "@/lib/admin/tasks";
 import type { TaskSprint, TaskSprintLink } from "@/lib/admin/taskSprints";
@@ -42,7 +42,7 @@ export function burndownPoints(task: Task): number {
 }
 
 export function dayLabel(day: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return "";
+  if (!isDayText(day)) return "";
   return formatDay(day).replace(/ \d{4}$/, "");
 }
 

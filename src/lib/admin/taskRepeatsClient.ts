@@ -1,4 +1,5 @@
 import { isActiveRepeat, type ActiveRepeat } from "@/lib/admin/taskRepeat";
+import { readEnvelope, readList, request } from "@/lib/admin/restClient";
 import { hasOnlyKeys, isObject, requestFailure } from "@/lib/admin/wire";
 
 export type TaskRepeatsStore = {
@@ -6,31 +7,20 @@ export type TaskRepeatsStore = {
 };
 
 const DEFAULT_URL = "/api/admin/tasks/repeats/";
-const TIMEOUT_MS = 10000;
+
+function readRepeat(entry: unknown): { taskId: string; period: ActiveRepeat } {
+  if (!isObject(entry) || !hasOnlyKeys(entry, ["taskId", "period"])) throw requestFailure();
+  const { taskId, period } = entry;
+  if (typeof taskId !== "string" || !isActiveRepeat(period)) throw requestFailure();
+  return { taskId, period };
+}
 
 export function createHttpTaskRepeatsStore(url: string = DEFAULT_URL): TaskRepeatsStore {
   return {
     async list() {
-      let response: Response;
-      try {
-        response = await fetch(url, { method: "GET", cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
-      } catch {
-        throw requestFailure();
-      }
-      if (response.status !== 200) throw requestFailure();
-      let body: unknown;
-      try {
-        body = (await response.json()) as unknown;
-      } catch {
-        throw requestFailure();
-      }
-      if (!isObject(body) || !hasOnlyKeys(body, ["repeats"]) || !Array.isArray(body.repeats)) throw requestFailure();
-      return (body.repeats as unknown[]).map((entry) => {
-        if (!isObject(entry) || !hasOnlyKeys(entry, ["taskId", "period"])) throw requestFailure();
-        const { taskId, period } = entry;
-        if (typeof taskId !== "string" || !isActiveRepeat(period)) throw requestFailure();
-        return { taskId, period };
-      });
+      const { status, body } = await request(url, "GET");
+      if (status !== 200) throw requestFailure();
+      return readEnvelope(body, "repeats", (value) => readList(value, readRepeat));
     },
   };
 }

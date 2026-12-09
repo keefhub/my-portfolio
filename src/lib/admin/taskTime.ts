@@ -5,8 +5,10 @@ import { singaporeDay } from "./singaporeDay";
 
 export type TimeEntry = { id: string; taskId: string; minutes: number; date: string };
 export type TaskTimer = { taskId: string; startedAt: string };
-export type MinutesProblem = "minutes-required" | "minutes-not-whole" | "minutes-too-small" | "minutes-too-large";
-export type DayProblem = "date-required" | "date-invalid" | "date-in-future";
+export const MINUTES_PROBLEMS = ["minutes-required", "minutes-not-whole", "minutes-too-small", "minutes-too-large"] as const;
+export const DAY_PROBLEMS = ["date-required", "date-invalid", "date-in-future"] as const;
+export type MinutesProblem = (typeof MINUTES_PROBLEMS)[number];
+export type DayProblem = (typeof DAY_PROBLEMS)[number];
 export type TimeProblem = MinutesProblem | DayProblem | "too-many" | "timer-running";
 export type TimeClock = { serverMs: number; clientMs: number };
 

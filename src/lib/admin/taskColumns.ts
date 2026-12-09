@@ -5,7 +5,8 @@ export type TaskColumn = { id: string; name: string };
 export const COLUMN_NAME_LIMIT = 60;
 export const START_COLUMN_NAMES: readonly string[] = ["To do", "In progress", "Done"];
 
-export type ColumnNameProblem = "name-required" | "name-too-long" | "name-bad-character" | "duplicate";
+export const COLUMN_NAME_PROBLEMS = ["name-required", "name-too-long", "name-bad-character"] as const;
+export type ColumnNameProblem = (typeof COLUMN_NAME_PROBLEMS)[number] | "duplicate";
 
 // What two names are compared by: the same name in other capitals is the same name.
 export function columnKey(name: string): string {

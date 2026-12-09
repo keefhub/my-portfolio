@@ -1,4 +1,5 @@
 import { checkSubscription, REMINDERS_URL } from "@/lib/admin/reminders";
+import { request } from "@/lib/admin/restClient";
 import { hasOnlyKeys, isObject, requestFailure } from "@/lib/admin/wire";
 
 export type RemindersStore = {
@@ -8,26 +9,10 @@ export type RemindersStore = {
   turnOff(endpoint: string): Promise<void>;
 };
 
-const TIMEOUT_MS = 10000;
-
 async function send(method: string, body?: unknown): Promise<unknown> {
-  const init: RequestInit = { method, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) };
-  if (body !== undefined) {
-    init.headers = { "content-type": "application/json" };
-    init.body = JSON.stringify(body);
-  }
-  let response: Response;
-  try {
-    response = await fetch(REMINDERS_URL, init);
-  } catch {
-    throw requestFailure();
-  }
-  if (response.status !== 200) throw requestFailure();
-  try {
-    return (await response.json()) as unknown;
-  } catch {
-    throw requestFailure();
-  }
+  const reply = await request(REMINDERS_URL, method, body);
+  if (reply.status !== 200) throw requestFailure();
+  return reply.body;
 }
 
 function readSubscribed(value: unknown): boolean {

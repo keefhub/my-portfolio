@@ -14,7 +14,8 @@ export type TaskTagLink = { taskId: string; tagId: string };
 
 export const TAG_NAME_LIMIT = 30;
 
-export type TagNameProblem = "name-required" | "name-too-long" | "name-bad-character" | "duplicate";
+export const TAG_NAME_PROBLEMS = ["name-required", "name-too-long", "name-bad-character"] as const;
+export type TagNameProblem = (typeof TAG_NAME_PROBLEMS)[number] | "duplicate";
 
 // What two names are compared by: the same name in other capitals is the same name.
 export function tagKey(name: string): string {

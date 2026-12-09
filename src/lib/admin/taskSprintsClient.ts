@@ -1,19 +1,17 @@
 import { isDayText } from "@/lib/admin/calendar";
 import {
-  isSprintProblem,
+  SPRINT_PROBLEMS,
   type SprintProblem,
   type SprintValues,
   type TaskSprint,
   type TaskSprintLink,
 } from "@/lib/admin/taskSprints";
+import { readDeleteReply, readList, readEnvelope, rejectIfRefused, Rejected, request } from "@/lib/admin/restClient";
 import { hasOnlyKeys, isObject, requestFailure } from "@/lib/admin/wire";
 
-export class TaskSprintRejected extends Error {
-  readonly problem: SprintProblem;
-
+export class TaskSprintRejected extends Rejected<SprintProblem> {
   constructor(problem: SprintProblem) {
-    super(problem);
-    this.problem = problem;
+    super(problem, "TaskSprintRejected");
   }
 }
 
@@ -24,7 +22,6 @@ export type TaskSprintsStore = {
 };
 
 const DEFAULT_URL = "/api/admin/tasks/sprints/";
-const TIMEOUT_MS = 10000;
 
 function readSprint(value: unknown): TaskSprint {
   if (!isObject(value) || !hasOnlyKeys(value, ["id", "name", "startDate", "endDate"])) throw requestFailure();
@@ -42,67 +39,31 @@ function readLink(value: unknown): TaskSprintLink {
   return { taskId, sprintId };
 }
 
-async function send(url: string, init: RequestInit): Promise<{ status: number; body: unknown }> {
-  let response: Response;
-  try {
-    response = await fetch(url, { ...init, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
-  } catch {
-    throw requestFailure();
-  }
-  let body: unknown;
-  try {
-    body = (await response.json()) as unknown;
-  } catch {
-    throw requestFailure();
-  }
-  return { status: response.status, body };
-}
-
 export function createHttpTaskSprintsStore(url: string = DEFAULT_URL): TaskSprintsStore {
   return {
     async list() {
-      const { status, body } = await send(url, { method: "GET" });
+      const { status, body } = await request(url, "GET");
       if (status !== 200) throw requestFailure();
       if (!isObject(body) || !hasOnlyKeys(body, ["sprints", "links"])) throw requestFailure();
-      if (!Array.isArray(body.sprints) || !Array.isArray(body.links)) throw requestFailure();
-      return { sprints: (body.sprints as unknown[]).map(readSprint), links: (body.links as unknown[]).map(readLink) };
+      return { sprints: readList(body.sprints, readSprint), links: readList(body.links, readLink) };
     },
     async add(values) {
-      const { status, body } = await send(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: values.name, startDate: values.startDate, endDate: values.endDate }),
+      const reply = await request(url, "POST", {
+        name: values.name,
+        startDate: values.startDate,
+        endDate: values.endDate,
       });
-      if (status === 400 || status === 409) {
-        if (isObject(body) && hasOnlyKeys(body, ["error"]) && isSprintProblem(body.error)) {
-          throw new TaskSprintRejected(body.error);
-        }
-        throw requestFailure();
-      }
-      if (status !== 200) throw requestFailure();
-      if (!isObject(body) || !hasOnlyKeys(body, ["sprint"])) throw requestFailure();
-      return readSprint(body.sprint);
+      rejectIfRefused<SprintProblem>(
+        reply,
+        { 400: SPRINT_PROBLEMS, 409: SPRINT_PROBLEMS },
+        (p) => new TaskSprintRejected(p),
+      );
+      if (reply.status !== 200) throw requestFailure();
+      return readEnvelope(reply.body, "sprint", readSprint);
     },
     async remove(id) {
-      let response: Response;
-      try {
-        response = await fetch(url + "?id=" + encodeURIComponent(id), {
-          method: "DELETE",
-          cache: "no-store",
-          signal: AbortSignal.timeout(TIMEOUT_MS),
-        });
-      } catch {
-        throw requestFailure();
-      }
-      let body: unknown;
-      try {
-        body = (await response.json()) as unknown;
-      } catch {
-        throw requestFailure();
-      }
-      if (response.status === 200 && isObject(body) && hasOnlyKeys(body, ["deleted"]) && body.deleted === true) return;
-      if (response.status === 404 && isObject(body) && hasOnlyKeys(body, ["error"]) && body.error === "not-found") return;
-      throw requestFailure();
+      const { status, body } = await request(url + "?id=" + encodeURIComponent(id), "DELETE");
+      readDeleteReply(status, body);
     },
   };
 }

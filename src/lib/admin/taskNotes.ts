@@ -1,7 +1,9 @@
 // The rules for a task's dated notes, shared by the server and the browser. Client-safe: no server code.
 export type TaskNote = { id: string; taskId: string; text: string; date: string; edited: boolean };
 
-export type NoteTextProblem = "text-required" | "text-too-long" | "text-bad-character";
+export const NOTE_TEXT_PROBLEMS = ["text-required", "text-too-long", "text-bad-character"] as const;
+
+export type NoteTextProblem = (typeof NOTE_TEXT_PROBLEMS)[number];
 
 export type NoteProblem = NoteTextProblem | "too-many";
 

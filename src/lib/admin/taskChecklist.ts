@@ -2,7 +2,9 @@
 
 export type ChecklistItem = { id: string; taskId: string; text: string; done: boolean };
 
-export type ChecklistTextProblem = "text-required" | "text-too-long" | "text-bad-character";
+export const CHECKLIST_TEXT_PROBLEMS = ["text-required", "text-too-long", "text-bad-character"] as const;
+
+export type ChecklistTextProblem = (typeof CHECKLIST_TEXT_PROBLEMS)[number];
 
 export type ChecklistProblem = ChecklistTextProblem | "too-many";
 

@@ -1,12 +1,10 @@
-import type { NoteProblem, TaskNote } from "@/lib/admin/taskNotes";
+import { NOTE_TEXT_PROBLEMS, type NoteProblem, type TaskNote } from "@/lib/admin/taskNotes";
+import { readDeleteReply, readEnvelope, readList, rejectIfRefused, Rejected, request, type Reply } from "@/lib/admin/restClient";
 import { hasOnlyKeys, isObject, requestFailure } from "@/lib/admin/wire";
 
-export class TaskNotesRejected extends Error {
-  readonly problem: NoteProblem;
+export class TaskNotesRejected extends Rejected<NoteProblem> {
   constructor(problem: NoteProblem) {
-    super(problem);
-    this.name = "TaskNotesRejected";
-    this.problem = problem;
+    super(problem, "TaskNotesRejected");
   }
 }
 
@@ -18,29 +16,7 @@ export type TaskNotesStore = {
 };
 
 const DEFAULT_URL = "/api/admin/tasks/notes/";
-const TIMEOUT_MS = 10000;
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-
-async function send(url: string, method: string, body?: unknown): Promise<Response> {
-  const init: RequestInit = { method, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) };
-  if (body !== undefined) {
-    init.headers = { "content-type": "application/json" };
-    init.body = JSON.stringify(body);
-  }
-  try {
-    return await fetch(url, init);
-  } catch {
-    throw requestFailure();
-  }
-}
-
-async function readJson(response: Response): Promise<unknown> {
-  try {
-    return (await response.json()) as unknown;
-  } catch {
-    throw requestFailure();
-  }
-}
 
 function readNote(value: unknown): TaskNote {
   if (!isObject(value) || !hasOnlyKeys(value, ["id", "taskId", "text", "date", "edited"])) throw requestFailure();
@@ -58,56 +34,29 @@ function readNote(value: unknown): TaskNote {
   return { id, taskId, text, date, edited };
 }
 
-const TEXT_REJECTIONS: readonly string[] = ["text-required", "text-too-long", "text-bad-character"];
-
-async function readRejection(response: Response): Promise<void> {
-  if (response.status !== 400 && response.status !== 409) return;
-  let body: unknown;
-  try {
-    body = (await response.clone().json()) as unknown;
-  } catch {
-    return;
-  }
-  if (!isObject(body) || !hasOnlyKeys(body, ["error"])) return;
-  const error = body.error;
-  if (response.status === 409 && error === "too-many") throw new TaskNotesRejected("too-many");
-  if (response.status === 400 && typeof error === "string" && TEXT_REJECTIONS.includes(error)) {
-    throw new TaskNotesRejected(error as NoteProblem);
-  }
-}
-
-async function readOne(response: Response): Promise<TaskNote> {
-  await readRejection(response);
-  if (response.status !== 200) throw requestFailure();
-  const body = await readJson(response);
-  if (!isObject(body) || !hasOnlyKeys(body, ["note"])) throw requestFailure();
-  return readNote(body.note);
+function readOne(reply: Reply): TaskNote {
+  rejectIfRefused<NoteProblem>(reply, { 400: NOTE_TEXT_PROBLEMS, 409: ["too-many"] }, (p) => new TaskNotesRejected(p));
+  if (reply.status !== 200) throw requestFailure();
+  return readEnvelope(reply.body, "note", readNote);
 }
 
 export function createHttpTaskNotesStore(url: string = DEFAULT_URL): TaskNotesStore {
   const noteUrl = (id: string): string => url + "?id=" + encodeURIComponent(id);
   return {
     async list() {
-      const response = await send(url, "GET");
-      if (response.status !== 200) throw requestFailure();
-      const body = await readJson(response);
-      if (!isObject(body) || !hasOnlyKeys(body, ["notes"]) || !Array.isArray(body.notes)) throw requestFailure();
-      return (body.notes as unknown[]).map(readNote);
+      const { status, body } = await request(url, "GET");
+      if (status !== 200) throw requestFailure();
+      return readEnvelope(body, "notes", (value) => readList(value, readNote));
     },
     async add(taskId, text) {
-      return readOne(await send(url, "POST", { taskId, text }));
+      return readOne(await request(url, "POST", { taskId, text }));
     },
     async changeText(id, text) {
-      return readOne(await send(noteUrl(id), "PUT", { text }));
+      return readOne(await request(noteUrl(id), "PUT", { text }));
     },
     async remove(id) {
-      const response = await send(noteUrl(id), "DELETE");
-      if (response.status !== 200 && response.status !== 404) throw requestFailure();
-      const body = await readJson(response);
-      if (!isObject(body) || !hasOnlyKeys(body, [response.status === 200 ? "deleted" : "error"])) {
-        throw requestFailure();
-      }
-      if (response.status === 200 ? body.deleted !== true : body.error !== "not-found") throw requestFailure();
+      const { status, body } = await request(noteUrl(id), "DELETE");
+      readDeleteReply(status, body);
     },
   };
 }

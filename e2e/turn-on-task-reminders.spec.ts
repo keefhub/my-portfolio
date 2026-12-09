@@ -975,12 +975,13 @@ test("E2E-21: the reminder code has its own importers, one setting reader, no se
     gitFiles([
       "fetch(",
       "--",
+      "src/lib/admin/restClient.ts",
       "src/lib/admin/remindersClient.ts",
       "src/lib/admin/remindersBrowser.ts",
       "src/app/components/admin/ReminderToggle.tsx",
       "src/lib/admin/reminders.ts",
     ]),
-  ).toEqual(["src/lib/admin/remindersClient.ts"]);
+  ).toEqual(["src/lib/admin/restClient.ts"]);
   expect(gitFiles(["ReminderToggle", "--", "src"])).toEqual(["src/app/components/admin/AdminPanel.tsx", "src/app/components/admin/ReminderToggle.tsx"]);
 
 

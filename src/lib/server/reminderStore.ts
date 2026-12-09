@@ -1,7 +1,8 @@
 import "server-only";
 import { checkEndpointBody, checkSubscription, publicKeyOf } from "@/lib/admin/reminders";
 import { isObject } from "@/lib/admin/wire";
-import { clientFor, runReminders, standInWriteQueue } from "@/lib/server/database";
+import { clientFor, standInWriteQueue } from "@/lib/server/database";
+import { runReminders } from "@/lib/server/taskRunners";
 import { REMINDER_DELETE_SQL, REMINDER_EXISTS_SQL, REMINDER_LIST_SQL, REMINDER_UPSERT_SQL } from "@/lib/server/reminderSql";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";
 

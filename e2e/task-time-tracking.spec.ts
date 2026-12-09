@@ -1589,7 +1589,7 @@ test("E2E-19: time is on no public page and its code stays in the admin layers",
   expect(gitFiles(["8 * 3600", "--", "src"])).toEqual(["src/lib/admin/singaporeDay.ts"]);
 
   // runTaskTime statement only
-  const dbText = readSource("src/lib/server/database.ts").split("\n");
+  const dbText = readSource("src/lib/server/taskRunners.ts").split("\n");
   const start = dbText.findIndex((l) => l.startsWith("export const runTaskTime"));
   expect(start).toBeGreaterThanOrEqual(0);
   let end = dbText.length;

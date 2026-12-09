@@ -1,6 +1,4 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
-import { LIST_ID_PATTERN } from "@/lib/admin/list";
 import {
   NOTE_LIMIT,
   checkNoteText,
@@ -10,8 +8,9 @@ import {
   type TaskNote,
 } from "@/lib/admin/taskNotes";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
-import { clientFor, runTaskNotes, standInWriteQueue } from "@/lib/server/database";
-import { readStandInList, readStandInValue, writeStandInList } from "@/lib/server/standin";
+import { runTaskNotes } from "@/lib/server/taskRunners";
+import { readStandInValue } from "@/lib/server/standin";
+import { checkedChildId, createTaskChildService } from "@/lib/server/taskChildService";
 import {
   NOTE_DELETE_SQL,
   NOTE_INSERT_SQL,
@@ -34,7 +33,6 @@ export type TaskNoteService = {
 };
 
 const NOTES_KEY = "task_notes";
-const TASKS_KEY = "tasks";
 
 function standInNotes(stored: unknown[]): TaskNote[] {
   const notes: TaskNote[] = [];
@@ -52,10 +50,6 @@ function standInNotes(stored: unknown[]): TaskNote[] {
     }
   }
   return notes;
-}
-
-function checkedId(id: unknown): string | null {
-  return typeof id === "string" && LIST_ID_PATTERN.test(id) ? id : null;
 }
 
 function shown(row: TaskNote): TaskNote {
@@ -77,100 +71,58 @@ async function standInClock(path: string): Promise<Date> {
 }
 
 export function createTaskNoteService(): TaskNoteService {
-  const serialise = standInWriteQueue();
+  const children = createTaskChildService<TaskNote>({
+    run: runTaskNotes,
+    key: NOTES_KEY,
+    limit: NOTE_LIMIT,
+    fromStored: standInNotes,
+    order: newestFirst,
+    show: shown,
+    listSql: NOTES_LIST_SQL,
+    lockSql: NOTE_TASK_LOCK_SQL,
+    countSql: NOTES_COUNT_SQL,
+    deleteSql: NOTE_DELETE_SQL,
+  });
 
   return {
-    async list() {
-      return runTaskNotes("read", async (setting, path) => {
-        if (path !== null) return newestFirst(standInNotes(await readStandInList(path, NOTES_KEY)));
-        const rows = await clientFor(setting).unsafe<TaskNote[]>(NOTES_LIST_SQL);
-        return [...rows].map(shown);
-      });
-    },
+    list: () => children.list(),
 
     async add(body) {
       if (!isObject(body) || !hasOnlyKeys(body, ["taskId", "text"])) return { problem: "invalid" };
-      const taskId = checkedId(body.taskId);
+      const taskId = checkedChildId(body.taskId);
       if (taskId === null || typeof body.text !== "string") return { problem: "invalid" };
       const checked = checkNoteText(body.text);
       if (!checked.ok) return { problem: checked.problem };
       const text = checked.text;
-      return runTaskNotes("write", async (setting, path) => {
-        const id = randomUUID();
-        if (path !== null) {
-          return serialise(async () => {
-            const tasks = await readStandInList(path, TASKS_KEY);
-            if (!tasks.some((task) => isObject(task) && task.id === taskId)) return { problem: "not-found" as const };
-            const stored = standInNotes(await readStandInList(path, NOTES_KEY));
-            if (stored.filter((note) => note.taskId === taskId).length >= NOTE_LIMIT) {
-              return { problem: "too-many" as const };
-            }
-            const date = singaporeDay(await standInClock(path));
-            const note: TaskNote = { id, taskId, text, date, edited: false };
-            await writeStandInList(path, NOTES_KEY, [...stored, note]);
-            return { note };
-          });
-        }
-        const date = singaporeDay(new Date());
-        return clientFor(setting).begin(async (tx) => {
-          const task = await tx.unsafe<{ id: string }[]>(NOTE_TASK_LOCK_SQL, [taskId]);
-          if (task.length === 0) return { problem: "not-found" as const };
-          const counted = await tx.unsafe<{ count: number }[]>(NOTES_COUNT_SQL, [taskId]);
-          if (Number(counted[0]?.count ?? 0) >= NOTE_LIMIT) return { problem: "too-many" as const };
-          const rows = await tx.unsafe<TaskNote[]>(NOTE_INSERT_SQL, [id, taskId, text, date]);
-          return { note: shown(rows[0]) };
-        });
+      const date = singaporeDay(new Date());
+      const added = await children.add(taskId, {
+        standIn: async (id, path) => ({ id, taskId, text, date: singaporeDay(await standInClock(path)), edited: false }),
+        sql: NOTE_INSERT_SQL,
+        params: (id) => [id, taskId, text, date],
       });
+      return "row" in added ? { note: added.row } : added;
     },
 
     async change(id, body) {
-      const noteId = checkedId(id);
+      const noteId = checkedChildId(id);
       if (noteId === null || !isObject(body) || !hasOnlyKeys(body, ["text"]) || typeof body.text !== "string") {
         return { problem: "invalid" };
       }
       const checked = checkNoteText(body.text);
       if (!checked.ok) return { problem: checked.problem };
       const text = checked.text;
-      return runTaskNotes("write", async (setting, path) => {
-        if (path !== null) {
-          return serialise(async () => {
-            const stored = standInNotes(await readStandInList(path, NOTES_KEY));
-            const current = stored.find((note) => note.id === noteId);
-            if (current === undefined) return { problem: "not-found" as const };
-            const note: TaskNote = { ...current, text, edited: current.edited || current.text !== text };
-            await writeStandInList(
-              path,
-              NOTES_KEY,
-              stored.map((entry) => (entry.id === noteId ? note : entry)),
-            );
-            return { note };
-          });
-        }
-        const rows = await clientFor(setting).unsafe<TaskNote[]>(NOTE_UPDATE_SQL, [noteId, text]);
-        if (rows.length === 0) return { problem: "not-found" as const };
-        return { note: shown(rows[0]) };
+      const changed = await children.change(noteId, {
+        standIn: (current) => ({ ...current, text, edited: current.edited || current.text !== text }),
+        sql: NOTE_UPDATE_SQL,
+        params: [noteId, text],
       });
+      return "row" in changed ? { note: changed.row } : changed;
     },
 
     async remove(id) {
-      const noteId = checkedId(id);
+      const noteId = checkedChildId(id);
       if (noteId === null) return "invalid";
-      return runTaskNotes("write", async (setting, path) => {
-        if (path !== null) {
-          return serialise(async () => {
-            const stored = standInNotes(await readStandInList(path, NOTES_KEY));
-            if (!stored.some((note) => note.id === noteId)) return "not-found" as const;
-            await writeStandInList(
-              path,
-              NOTES_KEY,
-              stored.filter((note) => note.id !== noteId),
-            );
-            return "deleted" as const;
-          });
-        }
-        const rows = await clientFor(setting).unsafe<{ id: string }[]>(NOTE_DELETE_SQL, [noteId]);
-        return rows.length > 0 ? ("deleted" as const) : ("not-found" as const);
-      });
+      return children.remove(noteId);
     },
   };
 }

@@ -1013,7 +1013,7 @@ test("E2E-13: an estimate is on no public page and its code stays in the admin l
   }
 
   // database.ts: only the text of the task runners' own functions is read, never the whole file.
-  const dbLines = readSource("src/lib/server/database.ts").split("\n");
+  const dbLines = readSource("src/lib/server/taskRunners.ts").split("\n");
   for (const name of ["runTasks", "runTaskNotes", "runTaskTime"]) {
     const start = dbLines.findIndex((l) => l.startsWith("export const " + name));
     expect(start, name).toBeGreaterThanOrEqual(0);

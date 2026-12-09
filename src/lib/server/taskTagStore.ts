@@ -11,7 +11,8 @@ import {
   type TaskTagLink,
 } from "@/lib/admin/taskTags";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
-import { clientFor, runTags, standInWriteQueue } from "@/lib/server/database";
+import { clientFor, standInWriteQueue } from "@/lib/server/database";
+import { runTags } from "@/lib/server/taskRunners";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";
 import {
   LINKS_DELETE_FOR_TASK_SQL,

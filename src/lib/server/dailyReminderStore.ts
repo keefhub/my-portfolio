@@ -1,6 +1,7 @@
 import "server-only";
 import { dueItemsOf, payloadOf } from "@/lib/admin/dailyReminder";
-import { clientFor, runDailyReminder, standInWriteQueue } from "@/lib/server/database";
+import { clientFor, standInWriteQueue } from "@/lib/server/database";
+import { runDailyReminder } from "@/lib/server/taskRunners";
 import { createPushSender, type PushSender } from "@/lib/server/pushSender";
 import { REMINDER_CLAIM_SQL } from "@/lib/server/reminderSql";
 import { createReminderService } from "@/lib/server/reminderStore";

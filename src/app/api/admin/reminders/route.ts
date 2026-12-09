@@ -1,30 +1,11 @@
 import { getPanelState } from "@/lib/auth";
+import { ownerRefusal, readJsonBody, reply } from "@/lib/server/adminRoute";
 import { createReminderService, ReminderInvalidError, ReminderNotConfiguredError } from "@/lib/server/reminderStore";
 
 export const dynamic = "force-dynamic";
 
-const HEADERS = { "Cache-Control": "no-store" };
-
 const service = createReminderService();
-
-function reply(body: unknown, status: number): Response {
-  return Response.json(body, { status, headers: HEADERS });
-}
-
-async function refusal(): Promise<Response | null> {
-  const state = await getPanelState();
-  if (state === "signed-out") return reply({ error: "not-signed-in" }, 401);
-  if (state === "not-allowed") return reply({ error: "not-allowed" }, 403);
-  return null;
-}
-
-async function readBody(request: Request): Promise<{ ok: true; body: unknown } | { ok: false }> {
-  try {
-    return { ok: true, body: await request.json() };
-  } catch {
-    return { ok: false };
-  }
-}
+const refusal = ownerRefusal(getPanelState);
 
 function failure(error: unknown): Response {
   if (error instanceof ReminderInvalidError) return reply({ error: "invalid" }, 400);
@@ -38,7 +19,7 @@ async function handle(
 ): Promise<Response> {
   const refused = await refusal();
   if (refused) return refused;
-  const read = await readBody(request);
+  const read = await readJsonBody(request);
   if (!read.ok) return reply({ error: "invalid" }, 400);
   try {
     return reply(await work(read.body), 200);

@@ -12,7 +12,8 @@ import {
   type TaskLink,
 } from "@/lib/admin/taskLinks";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
-import { clientFor, runTasks, standInWriteQueue } from "@/lib/server/database";
+import { clientFor, standInWriteQueue } from "@/lib/server/database";
+import { runTasks } from "@/lib/server/taskRunners";
 import { createNoteService } from "@/lib/server/noteStore";
 import { createPostService } from "@/lib/server/postStore";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";

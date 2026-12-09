@@ -1,12 +1,6 @@
 import "server-only";
-import {
-  TASK_PARTS_KEY,
-  clientFor,
-  runTaskSearch,
-  runTasks,
-  standInWriteQueue,
-  type NotePartInput,
-} from "@/lib/server/database";
+import { TASK_PARTS_KEY, clientFor, query, standInWriteQueue, type NotePartInput } from "@/lib/server/database";
+import { runTaskSearch, runTasks } from "@/lib/server/taskRunners";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";
 import {
   TASK_IDS_SQL,
@@ -86,11 +80,8 @@ export async function readTaskSearchStates(model: string, dimensions: number): P
         };
       });
     }
-    const rows = await clientFor(setting).unsafe(TASK_SEARCH_STATES_SQL, [model, dimensions]);
-    return rows.map((row) => {
-      const item = row as unknown as { id: string; searchable: unknown };
-      return { id: item.id, searchable: item.searchable === true };
-    });
+    const rows = await query<{ id: string; searchable: unknown }>(clientFor(setting), TASK_SEARCH_STATES_SQL, [model, dimensions]);
+    return rows.map((item) => ({ id: item.id, searchable: item.searchable === true }));
   });
 }
 
@@ -120,9 +111,9 @@ export async function readTaskForSearch(id: string): Promise<TaskSearchText | nu
       const found = (await standInTasks(path)).find((task) => task.id === id);
       return found === undefined ? null : found.text;
     }
-    const rows = await clientFor(setting).unsafe(TASK_READ_SQL, [id]);
+    const rows = await query<{ title: string; description: string; items: unknown; notes: unknown }>(clientFor(setting), TASK_READ_SQL, [id]);
     if (rows.length === 0) return null;
-    const row = rows[0] as unknown as { title: string; description: string; items: unknown; notes: unknown };
+    const row = rows[0];
     const strings = (value: unknown): string[] =>
       (Array.isArray(value) ? value : []).filter((entry): entry is string => typeof entry === "string");
     return { title: row.title, description: row.description, items: strings(row.items), notes: strings(row.notes) };
@@ -198,7 +189,7 @@ export async function readTaskIds(): Promise<string[]> {
       }
       return ids;
     }
-    const rows = await clientFor(setting).unsafe(TASK_IDS_SQL);
-    return rows.map((row) => (row as unknown as { id: string }).id);
+    const rows = await query<{ id: string }>(clientFor(setting), TASK_IDS_SQL);
+    return rows.map((row) => row.id);
   });
 }

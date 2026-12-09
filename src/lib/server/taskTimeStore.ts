@@ -12,7 +12,8 @@ import {
   type TimeEntry,
 } from "@/lib/admin/taskTime";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
-import { clientFor, runTaskTime, standInWriteQueue } from "@/lib/server/database";
+import { clientFor, standInWriteQueue } from "@/lib/server/database";
+import { runTaskTime } from "@/lib/server/taskRunners";
 import { readStandInList, readStandInValue, writeStandInList } from "@/lib/server/standin";
 import {
   TIME_COUNT_SQL,

@@ -13,7 +13,8 @@ import {
   type TaskSprintLink,
 } from "@/lib/admin/taskSprints";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
-import { clientFor, runTasks, standInWriteQueue } from "@/lib/server/database";
+import { clientFor, query, standInWriteQueue, type SqlRunner } from "@/lib/server/database";
+import { runTasks } from "@/lib/server/taskRunners";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";
 import {
   TASKS_SPRINT_CLEAR_SQL,
@@ -48,7 +49,7 @@ function storedSprints(stored: unknown[]): StoredSprint[] {
   return sprints;
 }
 
-export type SprintTx = { unsafe(text: string, params?: unknown[]): Promise<unknown[]> };
+export type SprintTx = SqlRunner;
 
 export async function standInSprintExists(path: string, sprintId: string): Promise<boolean> {
   return storedSprints(await readStandInList(path, SPRINTS_KEY)).some((sprint) => sprint.id === sprintId);
@@ -64,12 +65,12 @@ export async function standInSetSprint(path: string, taskId: string, sprintId: s
 }
 
 export async function pgSprintExists(tx: SprintTx, sprintId: string): Promise<boolean> {
-  return (await tx.unsafe(TASKS_SPRINT_EXISTS_SQL, [sprintId])).length > 0;
+  return (await query(tx, TASKS_SPRINT_EXISTS_SQL, [sprintId])).length > 0;
 }
 
 export async function pgSetSprint(tx: SprintTx, taskId: string, sprintId: string | null): Promise<void> {
-  if (sprintId === null) await tx.unsafe(TASKS_SPRINT_CLEAR_SQL, [taskId]);
-  else await tx.unsafe(TASKS_SPRINT_SET_SQL, [taskId, sprintId]);
+  if (sprintId === null) await query(tx, TASKS_SPRINT_CLEAR_SQL, [taskId]);
+  else await query(tx, TASKS_SPRINT_SET_SQL, [taskId, sprintId]);
 }
 
 function plain(sprint: TaskSprint): TaskSprint {

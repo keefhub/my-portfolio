@@ -4,13 +4,6 @@ import { PROFILE_DOC_ID, type ProfileContent } from "@/lib/admin/profile";
 import { databaseLogLine, type DatabaseOperation } from "@/lib/admin/dblog";
 import { READ_PROFILE_SQL, SCHEMA_STATEMENTS } from "@/lib/server/sql";
 import { CHAT_SCHEMA_STATEMENTS } from "@/lib/server/chatSql";
-import { TASK_SCHEMA_STATEMENTS } from "@/lib/server/taskSql";
-import { TASK_TAG_SCHEMA_STATEMENTS } from "@/lib/server/taskTagSql";
-import { TASK_CHECKLIST_SCHEMA_STATEMENTS } from "@/lib/server/taskChecklistSql";
-import { TASK_NOTE_SCHEMA_STATEMENTS } from "@/lib/server/taskNoteSql";
-import { TASK_SEARCH_SCHEMA_STATEMENTS } from "@/lib/server/taskSearchSql";
-import { TASK_TIME_SCHEMA_STATEMENTS } from "@/lib/server/taskTimeSql";
-import { REMINDER_RUN_SCHEMA_STATEMENTS, REMINDER_SCHEMA_STATEMENTS } from "@/lib/server/reminderSql";
 import {
   DELETE_IMAGE_SQL,
   IMAGE_EXISTS_SQL,
@@ -81,6 +74,14 @@ export class DatabaseUnavailableError extends Error {
 }
 
 type Client = ReturnType<typeof postgres>;
+
+// What the pool and a transaction of a `begin` both offer.
+export type SqlRunner = { unsafe(text: string, params?: never): PromiseLike<unknown> };
+
+// Runs one statement and types its rows; the parameter list is checked here once instead of at every call.
+export function query<T>(runner: SqlRunner, text: string, params?: readonly unknown[]): Promise<T[]> {
+  return Promise.resolve(runner.unsafe(text, params as never)) as Promise<T[]>;
+}
 
 let clientSetting: string | null = null;
 let client: Client | null = null;
@@ -190,7 +191,7 @@ export async function run<T>(operation: "read" | "write", work: Work<T>): Promis
 
 // A table family with its own first-use step, run only by the functions that use it, so a failure there cannot
 // reach any other database call. In the test run a marker in the stand-in file makes the family unreachable.
-function ownSchemaRunner(own: { step: string; statements: readonly string[]; marker: string; message: string; code: string }) {
+export function ownSchemaRunner(own: { step: string; statements: readonly string[]; marker: string; message: string; code: string }) {
   return <T>(operation: "read" | "write", work: Work<T>): Promise<T> =>
     run(operation, async (setting, path) => {
       if (path !== null) {
@@ -213,9 +214,6 @@ export const runSearch = ownSchemaRunner({
   code: "SEARCH",
 });
 
-// The pieces of task text kept for questions, with the task tables they are read from: run only by the task text functions.
-export const runTaskSearch = ownSchemaRunner({ step: "taskSearch", statements: [...TASK_SCHEMA_STATEMENTS, ...TASK_CHECKLIST_SCHEMA_STATEMENTS, ...TASK_NOTE_SCHEMA_STATEMENTS, ...TASK_SEARCH_SCHEMA_STATEMENTS], marker: "taskSearchUnreachable", message: "The task search storage is unavailable.", code: "TASK_SEARCH" });
-
 // The usage counts table: run only by the two usage functions below.
 const runUsage = ownSchemaRunner({
   step: "usage",
@@ -233,57 +231,6 @@ export const runChats = ownSchemaRunner({
   message: "The chat storage is unavailable.",
   code: "CHATS",
 });
-
-// The task board tables: run only by the task column service.
-export const runTasks = ownSchemaRunner({
-  step: "tasks",
-  statements: TASK_SCHEMA_STATEMENTS,
-  marker: "tasksUnreachable",
-  message: "The task storage is unavailable.",
-  code: "TASKS",
-});
-
-// The task tag tables (they reference tasks, so the task tables come first): run only by the tag service.
-export const runTags = ownSchemaRunner({
-  step: "tags",
-  statements: [...TASK_SCHEMA_STATEMENTS, ...TASK_TAG_SCHEMA_STATEMENTS],
-  marker: "tagsUnreachable",
-  message: "The tag storage is unavailable.",
-  code: "TAGS",
-});
-
-// The checklist item table (it references tasks, so the task tables come first): run only by the checklist service.
-export const runChecklist = ownSchemaRunner({
-  step: "checklist",
-  statements: [...TASK_SCHEMA_STATEMENTS, ...TASK_CHECKLIST_SCHEMA_STATEMENTS],
-  marker: "checklistUnreachable",
-  message: "The checklist storage is unavailable.",
-  code: "CHECKLIST",
-});
-
-// The dated notes table (it references tasks, so the task tables come first): run only by the notes service.
-export const runTaskNotes = ownSchemaRunner({
-  step: "taskNotes",
-  statements: [...TASK_SCHEMA_STATEMENTS, ...TASK_NOTE_SCHEMA_STATEMENTS],
-  marker: "taskNotesUnreachable",
-  message: "The notes storage is unavailable.",
-  code: "TASK_NOTES",
-});
-
-// The time entries and timers tables (they reference tasks, so the task tables come first): run only by the time service.
-export const runTaskTime = ownSchemaRunner({
-  step: "taskTime",
-  statements: [...TASK_SCHEMA_STATEMENTS, ...TASK_TIME_SCHEMA_STATEMENTS],
-  marker: "taskTimeUnreachable",
-  message: "The time storage is unavailable.",
-  code: "TASK_TIME",
-});
-
-// The push subscription table (it references nothing): run only by the reminder service.
-export const runReminders = ownSchemaRunner({ step: "reminders", statements: REMINDER_SCHEMA_STATEMENTS, marker: "remindersUnreachable", message: "The reminder storage is unavailable.", code: "REMINDERS" });
-
-// The sent-day record and the subscriptions it follows: run only by the daily reminder.
-export const runDailyReminder = ownSchemaRunner({ step: "dailyReminder", statements: REMINDER_RUN_SCHEMA_STATEMENTS, marker: "dailyReminderUnreachable", message: "The reminder record is unavailable.", code: "DAILY_REMINDER" });
 
 // One queue of stand-in writes: each write waits for the one before it, and a failed write does not stop the next.
 export function standInWriteQueue(): <T>(work: () => Promise<T>) => Promise<T> {

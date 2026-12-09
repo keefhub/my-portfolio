@@ -2,7 +2,8 @@ import "server-only";
 import { LIST_ID_PATTERN } from "@/lib/admin/list";
 import { readStoredTask, type Task } from "@/lib/admin/tasks";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
-import { clientFor, runTasks, standInWriteQueue } from "@/lib/server/database";
+import { clientFor, standInWriteQueue } from "@/lib/server/database";
+import { runTasks } from "@/lib/server/taskRunners";
 import { readStandInList, readStandInValue, writeStandInList, writeStandInValue } from "@/lib/server/standin";
 import { finishDay, standInDoneColumnId } from "@/lib/server/taskFinish";
 import {

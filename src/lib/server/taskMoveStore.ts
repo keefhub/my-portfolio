@@ -3,10 +3,11 @@ import { LIST_ID_PATTERN } from "@/lib/admin/list";
 import { applyMove } from "@/lib/admin/taskMove";
 import { readStoredTask, type Task } from "@/lib/admin/tasks";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
-import { clientFor, runTasks, standInWriteQueue } from "@/lib/server/database";
+import { clientFor, standInWriteQueue } from "@/lib/server/database";
+import { runTasks } from "@/lib/server/taskRunners";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";
 import { finishDay, standInDoneColumnId } from "@/lib/server/taskFinish";
-import { pgMakeCopy, standInMakeCopy, type RepeatTx } from "@/lib/server/taskRepeatStore";
+import { pgMakeCopy, standInMakeCopy } from "@/lib/server/taskRepeatStore";
 import {
   TASKS_DONE_READ_SQL,
   TASKS_MOVE_COLUMN_SQL,
@@ -104,8 +105,7 @@ export function createTaskMoveService(): TaskMoveService {
           }
           if (finishedOn !== before.finishedOn) await tx.unsafe(TASKS_MOVE_FINISH_SQL, [id, finishedOn]);
           if (doneId !== null && columnId === doneId && before.columnId !== doneId) {
-            const repeatTx: RepeatTx = { unsafe: (text, params) => tx.unsafe(text, params as never) as Promise<unknown[]> };
-            const copy = await pgMakeCopy(repeatTx, before, doneId, day);
+            const copy = await pgMakeCopy(tx, before, doneId, day);
             if (copy !== null) return { tasks: [...next, copy] };
           }
           return { tasks: next };

@@ -1051,7 +1051,7 @@ test("E2E-13: repeats stay out of public pages and outside services, and the imp
   expect(lines).toHaveLength(1);
   expect(lines[0].startsWith("src/lib/admin/singaporeDay.ts:")).toBe(true);
 
-  const database = readSource("src/lib/server/database.ts");
+  const database = readSource("src/lib/server/taskRunners.ts");
   const start = database.indexOf("export const runTasks");
   expect(start).not.toBe(-1);
   const next = database.indexOf("\nexport ", start + 1);

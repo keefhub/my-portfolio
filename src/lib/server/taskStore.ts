@@ -4,7 +4,8 @@ import { LIST_ID_PATTERN } from "@/lib/admin/list";
 import { checkTaskValues, isTaskPriority, readStoredTask, type Task, type TaskProblem, type TaskValues } from "@/lib/admin/tasks";
 import { isTaskRepeat, type TaskRepeat } from "@/lib/admin/taskRepeat";
 import { isObject } from "@/lib/admin/wire";
-import { clientFor, runTasks, standInWriteQueue } from "@/lib/server/database";
+import { clientFor, query, standInWriteQueue } from "@/lib/server/database";
+import { runTasks } from "@/lib/server/taskRunners";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";
 import { finishDay, standInDoneColumnId } from "@/lib/server/taskFinish";
 import { pgSetSprint, pgSprintExists, standInSetSprint, standInSprintExists } from "@/lib/server/taskSprintStore";
@@ -78,8 +79,30 @@ function firstProblem(
   return (problems.title ?? problems.description ?? problems.dueDate ?? problems.points) as TaskProblem;
 }
 
-function asRepeatTx(tx: { unsafe(text: string, params?: never): PromiseLike<unknown> }): RepeatTx {
-  return { unsafe: (text, params) => tx.unsafe(text, params as never) as Promise<unknown[]> };
+// The stand-in lists that hold one row per task, in the order a delete clears them (after the tasks list itself).
+export const STAND_IN_TASK_CHILD_KEYS = [
+  "task_tag_links",
+  "task_checklist_items",
+  "task_notes",
+  "task_repeats",
+  "task_time_entries",
+  "task_timers",
+  "task_sprint_links",
+  "task_links",
+] as const;
+
+// Removes the rows of one task from each listed stand-in list; a list with no such row is not written.
+export async function deleteWhereTaskId(path: string, keys: readonly string[], id: string): Promise<void> {
+  for (const key of keys) {
+    const rows = await readStandInList(path, key);
+    if (rows.some((row) => isObject(row) && row.taskId === id)) {
+      await writeStandInList(
+        path,
+        key,
+        rows.filter((row) => !(isObject(row) && row.taskId === id)),
+      );
+    }
+  }
 }
 
 function isForeignKeyViolation(error: unknown): boolean {
@@ -136,7 +159,7 @@ export function createTaskService(): TaskService {
         try {
           return await clientFor(setting).begin(async (tx) => {
             await tx.unsafe(TASKS_DONE_LOCK_SQL);
-            if (typeof read.sprintId === "string" && !(await pgSprintExists(asRepeatTx(tx), read.sprintId))) {
+            if (typeof read.sprintId === "string" && !(await pgSprintExists(tx, read.sprintId))) {
               return { problem: "sprint-not-found" as const };
             }
             const rows = await tx.unsafe<Task[]>(TASKS_INSERT_SQL, [
@@ -150,8 +173,8 @@ export function createTaskService(): TaskService {
             ]);
             const row = rows[0];
             const finished = await tx.unsafe<{ finishedOn: string }[]>(TASKS_ADD_FINISH_SQL, [task.id, day]);
-            if (read.repeats !== undefined) await pgSetRepeat(asRepeatTx(tx), task.id, read.repeats);
-            if (typeof read.sprintId === "string") await pgSetSprint(asRepeatTx(tx), task.id, read.sprintId);
+            if (read.repeats !== undefined) await pgSetRepeat(tx, task.id, read.repeats);
+            if (typeof read.sprintId === "string") await pgSetSprint(tx, task.id, read.sprintId);
             return {
               task: {
                 id: row.id,
@@ -217,14 +240,14 @@ export function createTaskService(): TaskService {
         const sprint = read.sprintId;
         let rows: Task[];
         if (period === undefined && sprint === undefined) {
-          rows = await clientFor(setting).unsafe<Task[]>(TASKS_UPDATE_SQL, updateParams() as never);
+          rows = await query<Task>(clientFor(setting), TASKS_UPDATE_SQL, updateParams());
         } else {
           const outcome = await clientFor(setting).begin(async (tx) => {
-            if (typeof sprint === "string" && !(await pgSprintExists(asRepeatTx(tx), sprint))) return "sprint-not-found" as const;
-            const updated = await tx.unsafe<Task[]>(TASKS_UPDATE_SQL, updateParams() as never);
+            if (typeof sprint === "string" && !(await pgSprintExists(tx, sprint))) return "sprint-not-found" as const;
+            const updated = await query<Task>(tx, TASKS_UPDATE_SQL, updateParams());
             if (updated.length > 0) {
-              if (period !== undefined) await pgSetRepeat(asRepeatTx(tx), id, period);
-              if (sprint !== undefined) await pgSetSprint(asRepeatTx(tx), id, sprint);
+              if (period !== undefined) await pgSetRepeat(tx, id, period);
+              if (sprint !== undefined) await pgSetSprint(tx, id, sprint);
             }
             return updated;
           });
@@ -260,48 +283,7 @@ export function createTaskService(): TaskService {
               TASKS_KEY,
               stored.filter((task) => task.id !== id),
             );
-            const links = await readStandInList(path, "task_tag_links");
-            if (links.some((link) => isObject(link) && link.taskId === id)) {
-              await writeStandInList(
-                path,
-                "task_tag_links",
-                links.filter((link) => !(isObject(link) && link.taskId === id)),
-              );
-            }
-            const items = await readStandInList(path, "task_checklist_items");
-            if (items.some((item) => isObject(item) && item.taskId === id)) {
-              await writeStandInList(
-                path,
-                "task_checklist_items",
-                items.filter((item) => !(isObject(item) && item.taskId === id)),
-              );
-            }
-            const notes = await readStandInList(path, "task_notes");
-            if (notes.some((note) => isObject(note) && note.taskId === id)) {
-              await writeStandInList(
-                path,
-                "task_notes",
-                notes.filter((note) => !(isObject(note) && note.taskId === id)),
-              );
-            }
-            const repeats = await readStandInList(path, "task_repeats");
-            if (repeats.some((row) => isObject(row) && row.taskId === id)) {
-              await writeStandInList(
-                path,
-                "task_repeats",
-                repeats.filter((row) => !(isObject(row) && row.taskId === id)),
-              );
-            }
-            for (const key of ["task_time_entries", "task_timers", "task_sprint_links", "task_links"]) {
-              const time = await readStandInList(path, key);
-              if (time.some((row) => isObject(row) && row.taskId === id)) {
-                await writeStandInList(
-                  path,
-                  key,
-                  time.filter((row) => !(isObject(row) && row.taskId === id)),
-                );
-              }
-            }
+            await deleteWhereTaskId(path, STAND_IN_TASK_CHILD_KEYS, id);
             return "deleted" as const;
           });
         }

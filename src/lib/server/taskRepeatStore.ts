@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { isActiveRepeat, nextDueDate, readStoredRepeat, type ActiveRepeat, type TaskRepeat } from "@/lib/admin/taskRepeat";
 import type { Task } from "@/lib/admin/tasks";
 import { isObject } from "@/lib/admin/wire";
-import { clientFor, runTasks } from "@/lib/server/database";
+import { clientFor, query, type SqlRunner } from "@/lib/server/database";
+import { runTasks } from "@/lib/server/taskRunners";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";
 import {
   TASKS_COPY_COLUMN_SQL,
@@ -28,8 +29,8 @@ export type TaskRepeatService = {
 
 const REPEATS_KEY = "task_repeats";
 
-// What the transaction object of a database `begin` offers; this module never imports the database driver.
-export type RepeatTx = { unsafe(text: string, params?: unknown[]): Promise<unknown[]> };
+// What the transaction object of a database `begin` offers.
+export type RepeatTx = SqlRunner;
 
 // Saves the choice of a task in the stand-in file; a new element has copied false, an existing one keeps its flag.
 export async function standInSetRepeat(path: string, taskId: string, period: TaskRepeat): Promise<void> {
@@ -48,7 +49,7 @@ export async function standInSetRepeat(path: string, taskId: string, period: Tas
 }
 
 export async function pgSetRepeat(tx: RepeatTx, taskId: string, period: TaskRepeat): Promise<void> {
-  await tx.unsafe(TASKS_REPEAT_SET_SQL, [taskId, period]);
+  await query(tx, TASKS_REPEAT_SET_SQL, [taskId, period]);
 }
 
 // Makes the copy of a task that repeats, in the stand-in file. Writes every list but `tasks`, which the caller writes last.
@@ -110,23 +111,23 @@ export async function standInMakeCopy(path: string, source: Task, doneColumnId: 
 
 // Makes the copy inside the caller's transaction. Never catches: a failure rolls the caller's transaction back.
 export async function pgMakeCopy(tx: RepeatTx, source: Task, doneColumnId: string, day: string): Promise<Task | null> {
-  const rows = (await tx.unsafe(TASKS_REPEAT_READ_SQL, [source.id])) as Array<{ period: string; copied: boolean }>;
+  const rows = await query<{ period: string; copied: boolean }>(tx, TASKS_REPEAT_READ_SQL, [source.id]);
   if (rows.length === 0 || !isActiveRepeat(rows[0].period) || rows[0].copied) return null;
   const period: ActiveRepeat = rows[0].period;
-  const columns = (await tx.unsafe(TASKS_COPY_COLUMN_SQL, [doneColumnId])) as Array<{ id: string }>;
+  const columns = await query<{ id: string }>(tx, TASKS_COPY_COLUMN_SQL, [doneColumnId]);
   if (columns.length === 0) return null;
   const newId = randomUUID();
-  const inserted = (await tx.unsafe(TASKS_COPY_INSERT_SQL, [
+  const inserted = await query<Task>(tx, TASKS_COPY_INSERT_SQL, [
     source.id,
     newId,
     columns[0].id,
     nextDueDate(source.dueDate, day, period),
-  ])) as Task[];
-  await tx.unsafe(TASKS_COPY_TAGS_SQL, [source.id, newId]);
-  await tx.unsafe(TASKS_COPY_ITEMS_SQL, [source.id, newId]);
-  await tx.unsafe(TASKS_COPY_LINKS_SQL, [source.id, newId]);
-  await tx.unsafe(TASKS_COPY_REPEAT_SQL, [newId, period]);
-  await tx.unsafe(TASKS_REPEAT_DONE_SQL, [source.id]);
+  ]);
+  await query(tx, TASKS_COPY_TAGS_SQL, [source.id, newId]);
+  await query(tx, TASKS_COPY_ITEMS_SQL, [source.id, newId]);
+  await query(tx, TASKS_COPY_LINKS_SQL, [source.id, newId]);
+  await query(tx, TASKS_COPY_REPEAT_SQL, [newId, period]);
+  await query(tx, TASKS_REPEAT_DONE_SQL, [source.id]);
   const row = inserted[0];
   return {
     id: row.id,

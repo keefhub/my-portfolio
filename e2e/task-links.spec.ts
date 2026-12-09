@@ -1360,7 +1360,7 @@ test("E2E-19: no link data reaches a public page, a feed, Publish or an outside 
   expect(eight[0].startsWith("src/lib/admin/singaporeDay.ts:")).toBe(true);
   expect(gitFiles(['from "postgres"', "--", "src"])).toEqual(["src/lib/server/database.ts"]);
 
-  const database = read("src/lib/server/database.ts");
+  const database = read("src/lib/server/taskRunners.ts");
   const start = database.indexOf("export const runTasks");
   expect(start).toBeGreaterThanOrEqual(0);
   const next = database.indexOf("\nexport ", start + 1);

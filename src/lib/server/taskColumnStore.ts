@@ -9,7 +9,8 @@ import {
   type TaskColumn,
 } from "@/lib/admin/taskColumns";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
-import { clientFor, runTasks, standInWriteQueue } from "@/lib/server/database";
+import { clientFor, standInWriteQueue } from "@/lib/server/database";
+import { runTasks } from "@/lib/server/taskRunners";
 import { readStandInList, readStandInValue, writeStandInList, writeStandInValue } from "@/lib/server/standin";
 import {
   TASK_DELETE_SQL,

@@ -1455,7 +1455,7 @@ test("E2E-20: no sprint data reaches a public page, a feed, Publish or an outsid
   expect(eight[0].startsWith("src/lib/admin/singaporeDay.ts:")).toBe(true);
   expect(gitFiles(['from "postgres"', "--", "src"])).toEqual(["src/lib/server/database.ts"]);
 
-  const database = readSource("src/lib/server/database.ts");
+  const database = readSource("src/lib/server/taskRunners.ts");
   const start = database.indexOf("export const runTasks");
   expect(start).not.toBe(-1);
   const next = database.indexOf("\nexport ", start);

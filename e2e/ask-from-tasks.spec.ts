@@ -213,11 +213,12 @@ test("E2E-02: the four task search files keep to their modules and nothing else 
 
 test("E2E-03: runTaskSearch is its own first-use step, ensureSchema stays clean and the schema has three statements", () => {
   const database = read("src/lib/server/database.ts");
-  const startAt = database.indexOf("export const runTaskSearch");
+  const runners = read("src/lib/server/taskRunners.ts");
+  const startAt = runners.indexOf("export const runTaskSearch");
   expect(startAt, "export const runTaskSearch").toBeGreaterThanOrEqual(0);
-  const afterStart = database.slice(startAt + 1);
+  const afterStart = runners.slice(startAt + 1);
   const next = /\n(export|const)\b/.exec(afterStart);
-  const runner = database.slice(startAt, next ? startAt + 1 + next.index : database.length);
+  const runner = runners.slice(startAt, next ? startAt + 1 + next.index : runners.length);
   for (const needed of ["taskSearchUnreachable", "TASK_SEARCH", "TASK_SEARCH_SCHEMA_STATEMENTS"]) {
     expect(runner, needed).toContain(needed);
   }

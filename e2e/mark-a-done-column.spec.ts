@@ -1257,7 +1257,7 @@ test("E2E-16: no public page or outside service sees the mark or a finish date, 
   expect(eight[0].startsWith("src/lib/admin/singaporeDay.ts:")).toBe(true);
 
   // database.ts: only the text of the task runners' own function is read, never the whole file.
-  const dbLines = readSource("src/lib/server/database.ts").split("\n");
+  const dbLines = readSource("src/lib/server/taskRunners.ts").split("\n");
   const start = dbLines.findIndex((l) => l.startsWith("export const runTasks"));
   expect(start).toBeGreaterThanOrEqual(0);
   let end = dbLines.length;
@@ -1278,7 +1278,8 @@ test("E2E-16: no public page or outside service sees the mark or a finish date, 
 
   const route = readSource("src/app/api/admin/tasks/done-column/route.ts");
   const refusalAt = route.indexOf("refusal(");
-  const jsonAt = route.indexOf("request.json()");
+  // The body is read through readBody( of src/lib/server/adminRoute.ts (the route holds no request.json() itself).
+  const jsonAt = route.indexOf("readBody(");
   expect(refusalAt).toBeGreaterThanOrEqual(0);
   expect(jsonAt).toBeGreaterThan(refusalAt);
   const exported = [...route.matchAll(/^export\s+(?:async\s+)?(?:function|const)\s+(\w+)/gm)].map((m) => m[1]).sort();

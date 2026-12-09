@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
-import { RECHARTS_LOCK_KEYS, RECHARTS_NAME } from "./support/dependencySet";
+import { RECHARTS_LOCK_KEYS, RECHARTS_NAME, WEB_PUSH_LOCK_KEYS, WEB_PUSH_NAME } from "./support/dependencySet";
 
 // Named waits for negative assertions (used by later Steps).
 export const BEFORE_DUE = 1200;
@@ -194,7 +194,7 @@ test("E2E-01: the five Milkdown packages are the only dependencies added, pinned
   };
   for (const name of FIVE) expect(pkg.dependencies?.[name], name).toBe("7.23.1");
   const names = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})].sort();
-  expect(names).toEqual([...BEFORE_NAMES, ...FIVE, ...DND_NAMES, RECHARTS_NAME].sort());
+  expect(names).toEqual([...BEFORE_NAMES, ...FIVE, ...DND_NAMES, RECHARTS_NAME, WEB_PUSH_NAME].sort());
   expect(names.filter((n) => /tiptap/i.test(n))).toEqual([]);
 
   const lockText = fs.readFileSync("package-lock.json", "utf8");
@@ -205,7 +205,7 @@ test("E2E-01: the five Milkdown packages are the only dependencies added, pinned
   expect(shown.status).toBe(0);
   const baseKeys = new Set(Object.keys((JSON.parse(shown.stdout) as { packages: Record<string, unknown> }).packages));
   const added = Object.keys(lock.packages).filter((k) => !baseKeys.has(k)).sort();
-  expect(added).toEqual([...MILKDOWN_LOCK_KEYS, ...DND_LOCK_KEYS, ...RECHARTS_LOCK_KEYS].sort());
+  expect(added).toEqual([...MILKDOWN_LOCK_KEYS, ...DND_LOCK_KEYS, ...RECHARTS_LOCK_KEYS, ...WEB_PUSH_LOCK_KEYS].sort());
   expect(MILKDOWN_LOCK_KEYS).toEqual([...MILKDOWN_LOCK_KEYS].sort());
 
   expect(lockText.toLowerCase().includes(OLD_BACKEND)).toBe(false);

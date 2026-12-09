@@ -1,5 +1,5 @@
 // Shared by the specs that compare the dependency set with an earlier commit.
-// Only the three @dnd-kit packages and recharts (with its lockfile keys) may differ.
+// Only the three @dnd-kit packages, recharts and web-push (with their lockfile keys) may differ.
 
 export const DND_NAMES: readonly string[] = ["@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities"];
 
@@ -46,18 +46,39 @@ export const RECHARTS_LOCK_KEYS: readonly string[] = [
   "victory-vendor",
 ].map((name) => "node_modules/" + name);
 
+export const WEB_PUSH_NAME = "web-push";
+export const WEB_PUSH_VERSION = "4.0.0";
+
+export const WEB_PUSH_LOCK_KEYS: readonly string[] = [
+  "agent-base",
+  "asn1.js",
+  "bn.js",
+  "buffer-equal-constant-time",
+  "ecdsa-sig-formatter",
+  "http_ece",
+  "https-proxy-agent",
+  "inherits",
+  "jwa",
+  "jws",
+  "minimalistic-assert",
+  "proxy-agent-negotiate",
+  "safe-buffer",
+  "safer-buffer",
+  "web-push",
+].map((name) => "node_modules/" + name);
+
 // Lockfile entries whose only change is a flag.
 export const FLAG_ONLY_KEYS: readonly string[] = ["node_modules/@types/react", "node_modules/csstype", "node_modules/react-is"];
 
 type LockEntry = { dependencies?: Record<string, string>; dev?: boolean; devOptional?: boolean; peer?: boolean };
 
 export function stripAllowedDependencies(pkgText: string, lockText: string): { pkg: unknown; lock: unknown } {
-  const allowedNames = [...DND_NAMES, RECHARTS_NAME];
+  const allowedNames = [...DND_NAMES, RECHARTS_NAME, WEB_PUSH_NAME];
   const pkg = JSON.parse(pkgText) as { dependencies?: Record<string, string> };
   for (const name of allowedNames) delete pkg.dependencies?.[name];
   const lock = JSON.parse(lockText) as { packages: Record<string, LockEntry> };
   for (const key of Object.keys(lock.packages)) {
-    if (key.startsWith("node_modules/@dnd-kit/") || RECHARTS_LOCK_KEYS.includes(key)) delete lock.packages[key];
+    if (key.startsWith("node_modules/@dnd-kit/") || RECHARTS_LOCK_KEYS.includes(key) || WEB_PUSH_LOCK_KEYS.includes(key)) delete lock.packages[key];
   }
   for (const name of allowedNames) delete lock.packages[""]?.dependencies?.[name];
   for (const key of FLAG_ONLY_KEYS) {

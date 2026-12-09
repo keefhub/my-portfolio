@@ -498,6 +498,7 @@ test("E2E-08: the source keeps its boundaries (one usage count, no stray calls, 
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     recharts: "3.11.3",
+    "web-push": "4.0.0",
   });
   expect(now.devDependencies).toEqual(before.devDependencies);
 });

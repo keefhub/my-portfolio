@@ -8,6 +8,7 @@ import { TASK_SCHEMA_STATEMENTS } from "@/lib/server/taskSql";
 import { TASK_TAG_SCHEMA_STATEMENTS } from "@/lib/server/taskTagSql";
 import { TASK_CHECKLIST_SCHEMA_STATEMENTS } from "@/lib/server/taskChecklistSql";
 import { TASK_NOTE_SCHEMA_STATEMENTS } from "@/lib/server/taskNoteSql";
+import { TASK_SEARCH_SCHEMA_STATEMENTS } from "@/lib/server/taskSearchSql";
 import { TASK_TIME_SCHEMA_STATEMENTS } from "@/lib/server/taskTimeSql";
 import { REMINDER_RUN_SCHEMA_STATEMENTS, REMINDER_SCHEMA_STATEMENTS } from "@/lib/server/reminderSql";
 import {
@@ -211,6 +212,9 @@ export const runSearch = ownSchemaRunner({
   message: "The search storage is unavailable.",
   code: "SEARCH",
 });
+
+// The pieces of task text kept for questions, with the task tables they are read from: run only by the task text functions.
+export const runTaskSearch = ownSchemaRunner({ step: "taskSearch", statements: [...TASK_SCHEMA_STATEMENTS, ...TASK_CHECKLIST_SCHEMA_STATEMENTS, ...TASK_NOTE_SCHEMA_STATEMENTS, ...TASK_SEARCH_SCHEMA_STATEMENTS], marker: "taskSearchUnreachable", message: "The task search storage is unavailable.", code: "TASK_SEARCH" });
 
 // The usage counts table: run only by the two usage functions below.
 const runUsage = ownSchemaRunner({
@@ -801,9 +805,11 @@ export type NoteMatchQuery = {
   limit: number;
   noteIds?: string[] | null;
   includePosts?: boolean;
+  includeTasks?: boolean;
 };
 
 export const POST_PARTS_KEY = "post_search_parts";
+export const TASK_PARTS_KEY = "task_search_parts";
 
 
 // One element per post, ascending slug; a post is searchable when stored pieces exist for its current title and text.

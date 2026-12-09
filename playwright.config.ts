@@ -20,6 +20,8 @@ if (process.env.TEST_WORKER_INDEX === undefined) {
   const pair = createECDH("prime256v1");
   pair.generateKeys();
   process.env.VAPID_PUBLIC_KEY = pair.getPublicKey().toString("base64url");
+  process.env.VAPID_PRIVATE_KEY = `stand-in:${path.join(os.tmpdir(), "portfolio-standin-push-" + randomBytes(6).toString("hex"))}`;
+  process.env.CRON_SECRET = randomBytes(24).toString("hex");
 }
 
 // `npm run verify` sets VERIFY_PLAYWRIGHT_JSON so it can read the result as data; the console report still goes

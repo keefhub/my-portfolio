@@ -721,7 +721,7 @@ test("E2E-14: the card adds no importer, no clock, no request, no table and no r
   expect(importers('@/lib/admin/taskOverview"')).toEqual([A + "MyTasksCard.tsx", A + "Overview.tsx", A + "TaskBoard.tsx"]);
   expect(importers('./MyTasksCard"')).toEqual([A + "Overview.tsx"]);
   expect(importers('./TaskBoard"')).toEqual([A + "AdminPanel.tsx"]);
-  expect(importers('@/lib/admin/taskDue"')).toEqual([A + "BoardDnd.tsx", A + "TaskBoard.tsx"]);
+  expect(importers('@/lib/admin/taskDue"')).toEqual([A + "BoardDnd.tsx", A + "TaskBoard.tsx", "src/lib/admin/dailyReminder.ts"]);
   expect(importers('@/lib/admin/taskBurndown"')).toEqual([A + "BurndownChart.tsx", A + "BurndownPanel.tsx", A + "TaskBoard.tsx"]);
   for (const mod of ["taskTimeClient", "taskDoneColumnClient", "tasksClient", "taskColumnsClient"]) {
     expect(importers(`@/lib/admin/${mod}"`), mod).toEqual([A + "TaskBoard.tsx"]);

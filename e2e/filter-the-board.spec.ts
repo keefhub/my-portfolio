@@ -980,6 +980,7 @@ test("E2E-16: the filter code is reached only by the board, and nothing public, 
   expect(gitFiles(['@/lib/admin/taskDue"', "--", "src"])).toEqual([
     "src/app/components/admin/BoardDnd.tsx",
     "src/app/components/admin/TaskBoard.tsx",
+    "src/lib/admin/dailyReminder.ts",
   ]);
   const publicPaths = [
     "src/app/page.tsx",

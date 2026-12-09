@@ -966,9 +966,9 @@ test("E2E-21: the reminder code has its own importers, one setting reader, no se
   expect(gitFiles(['@/lib/admin/remindersClient"', "--", "src"])).toEqual(["src/app/components/admin/ReminderToggle.tsx"]);
   expect(gitFiles(['@/lib/admin/remindersBrowser"', "--", "src"])).toEqual(["src/app/components/admin/ReminderToggle.tsx"]);
   expect(gitFiles(["VAPID_PUBLIC_KEY", "--", "src", "playwright.config.ts"])).toEqual(["playwright.config.ts", "src/lib/server/reminderStore.ts"]);
-  expect(gitFiles(["VAPID_PRIVATE_KEY", "--", ".", ":(exclude)docs", ":(exclude)e2e"])).toEqual([]);
-  expect(gitFiles(["CRON_SECRET", "--", "src", "package.json", "vercel.json"])).toEqual([]);
-  expect(gitFiles(["web-push", "--", "src", "package.json", "vercel.json"])).toEqual(["package.json", "src/types/web-push.d.ts"]);
+  expect(gitFiles(["VAPID_PRIVATE_KEY", "--", "src"])).toEqual(["src/lib/server/pushSender.ts"]);
+  expect(gitFiles(["CRON_SECRET", "--", "src"])).toEqual(["src/lib/server/cronAuth.ts"]);
+  expect(gitFiles(["web-push", "--", "src", "package.json", "vercel.json"])).toEqual(["package.json", "src/lib/server/pushSender.ts", "src/types/web-push.d.ts"]);
   expect(gitFiles(["serviceWorker", "--", "src"])).toEqual(["src/lib/admin/remindersBrowser.ts"]);
   expect(gitFiles(["reminder-worker", "--", "src"])).toEqual(["src/lib/admin/reminders.ts"]);
   expect(

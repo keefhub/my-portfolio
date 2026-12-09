@@ -670,6 +670,7 @@ test("E2E-09: the label code is reached only by the board, and nothing public, s
   expect(gitFiles(['@/lib/admin/taskDue"', "--", "src"])).toEqual([
     "src/app/components/admin/BoardDnd.tsx",
     "src/app/components/admin/TaskBoard.tsx",
+    "src/lib/admin/dailyReminder.ts",
   ]);
   const publicPaths = [
     "src/app/page.tsx",

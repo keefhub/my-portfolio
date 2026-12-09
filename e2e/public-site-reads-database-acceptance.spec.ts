@@ -766,7 +766,7 @@ test("E2E-ACC-17: with the database empty the public site serves no section cont
 
 test("E2E-ACC-18: publishing never names another environment, and the code reads no setting that points at one (§5.10)", async () => {
   const names = git(["grep", "-o", "-h", "-E", "process\\.env\\.[A-Z_]+", "--", "src"]).out.split("\n").filter(Boolean).map((l) => l.replace("process.env.", ""));
-  const allowed = ["AUTH_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "ADMIN_EMAIL", "POSTGRES_URL", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "DEEPINFRA_API_KEY", "ANTHROPIC_API_KEY", "NODE_ENV", "NEXT_PHASE", "VAPID_PUBLIC_KEY"];
+  const allowed = ["AUTH_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "ADMIN_EMAIL", "POSTGRES_URL", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "DEEPINFRA_API_KEY", "ANTHROPIC_API_KEY", "NODE_ENV", "NEXT_PHASE", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "CRON_SECRET"];
   expect([...new Set(names)].filter((n) => !allowed.includes(n))).toEqual([]);
   const hosts = git(["grep", "-n", "-i", "-E", "sit\\.thegoldenpothos|vercel\\.app", "--", "src", "next.config.ts", "vercel.json"]).out;
   expect(hosts, "an environment host is named in the code").toBe("");

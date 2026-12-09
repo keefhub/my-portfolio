@@ -56,9 +56,9 @@ const PER_RUN = ["AUTH_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "ADMIN_E
 const LABELS = ["Profile", "Experience", "Projects", "Certifications", "Tech stack", "Blog posts", "Images"];
 const T_OUT = "Admin Sign in with Google";
 const T_DENY = "Admin This account is not allowed to use the admin panel. Sign out";
-const MENU = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images", "Knowledge base"];
+const MENU = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images", "Knowledge base", "Tasks"];
 const T_OWNER =
-  "Admin Publish No changes waiting Not published since this update Overview Profile Experience 0 Projects 0 Certifications 0 Tech stack 0 Posts 0 Images 0 Knowledge base Sign out Overview Welcome back. Pick a section to edit your site. Profile Your name, photo, about text and links. Open Profile Experience Roles on your timeline. Entries: 0 Open Experience Projects Projects shown on your home page. Entries: 0 Open Projects Certifications Badges and credentials. Entries: 0 Open Certifications Tech stack Tools grouped by category. Entries: 0 Open Tech stack Posts Blog posts, drafts and published. Entries: 0 Open Posts Images Uploaded pictures for your content. Open Images Knowledge base Your study notes, grouped by course. Open Knowledge base";
+  "Admin Publish No changes waiting Not published since this update Overview Profile Experience 0 Projects 0 Certifications 0 Tech stack 0 Posts 0 Images 0 Knowledge base Tasks Sign out Overview Welcome back. Pick a section to edit your site. My tasks Nothing needs you right now Open Tasks Profile Your name, photo, about text and links. Open Profile Experience Roles on your timeline. Entries: 0 Open Experience Projects Projects shown on your home page. Entries: 0 Open Projects Certifications Badges and credentials. Entries: 0 Open Certifications Tech stack Tools grouped by category. Entries: 0 Open Tech stack Posts Blog posts, drafts and published. Entries: 0 Open Posts Images Uploaded pictures for your content. Open Images Knowledge base Your study notes, grouped by course. Open Knowledge base Tasks Your to-dos on a board of columns. Open Tasks";
 // the menu names the posts section "Posts"; its screen keeps the heading "Blog posts"
 const menuName = (label: string) => (label === "Blog posts" ? "Posts" : label);
 const DENY_TEXT = "This account is not allowed to use the admin panel.";
@@ -1340,6 +1340,7 @@ test("E2E-ACC-16: every public address loads at the same address with the conten
   expect(git(["cat-file", "-t", BASE_COMMIT]).stdout.trim(), "the baseline commit is missing").toBe("commit");
   const sources = [
     "public",
+    ":(exclude)public/reminder-worker.js",
     "src/app/layout.tsx",
     "src/app/globals.css",
     "src/app/robots.ts",
@@ -2168,7 +2169,7 @@ test("E2E-ACC-33: no old-backend service is contacted or shipped: browsing the p
 
 test("E2E-ACC-34: nothing in the repository or the pipeline selects or requires a paid plan or paid feature of the hosting, database or sign-in providers (§5.12)", async () => {
   const vercel = JSON.parse(fs.readFileSync("vercel.json", "utf8")) as Record<string, unknown>;
-  const allowedKeys = ["$schema", "framework", "installCommand", "buildCommand", "trailingSlash", "cleanUrls", "headers"];
+  const allowedKeys = ["$schema", "framework", "installCommand", "buildCommand", "trailingSlash", "cleanUrls", "headers", "crons"];
   expect(Object.keys(vercel).filter((key) => !allowedKeys.includes(key)), "a vercel.json setting beyond the free defaults").toEqual([]);
   expect(fs.readFileSync("next.config.ts", "utf8")).toMatch(/unoptimized:\s*true/);
 

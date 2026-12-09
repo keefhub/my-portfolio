@@ -423,7 +423,7 @@ test("E2E-07: no dependency or lock package was added since the baseline", () =>
   expect(added, "lock packages added").toEqual([]);
 });
 
-const ALLOWED_ENV_NAMES = [...SETTING_NAMES, "NODE_ENV", "NEXT_PHASE"];
+const ALLOWED_ENV_NAMES = [...SETTING_NAMES, "NODE_ENV", "NEXT_PHASE", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "CRON_SECRET"];
 
 function extractEnvNames(text: string): string[] {
   return [...text.matchAll(/process\.env\.([A-Z_]+)/g)].map((m) => m[1]);

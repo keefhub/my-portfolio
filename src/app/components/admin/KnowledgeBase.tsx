@@ -23,11 +23,11 @@ const pressedStyle: React.CSSProperties = {
   borderColor: "var(--accent-primary)",
 };
 
-export default function KnowledgeBase(props: { onOpenPost: (slug: string) => void }): React.JSX.Element {
+export default function KnowledgeBase(props: { onOpenPost: (slug: string) => void; onOpenTask: (id: string) => void; openNoteId?: string | null }): React.JSX.Element {
   const { confirmLeave } = useLeaveGuard();
   const [area, setArea] = useState<Area>("notes");
   const [usageVersion, setUsageVersion] = useState(0);
-  const [notes, setNotes] = useState<{ key: number; openId: string | null }>({ key: 0, openId: null });
+  const [notes, setNotes] = useState<{ key: number; openId: string | null }>({ key: 0, openId: props.openNoteId ?? null });
 
   const choose = (next: Area): void => {
     if (area === next) return;
@@ -63,7 +63,7 @@ export default function KnowledgeBase(props: { onOpenPost: (slug: string) => voi
       {area === "notes" ? (
         <NotesEditor key={notes.key} openNoteId={notes.openId} />
       ) : area === "ask" ? (
-        <AskPanel onOpenNote={openNote} onOpenPost={props.onOpenPost} onAnswered={() => setUsageVersion((version) => version + 1)} />
+        <AskPanel onOpenNote={openNote} onOpenPost={props.onOpenPost} onOpenTask={props.onOpenTask} onAnswered={() => setUsageVersion((version) => version + 1)} />
       ) : (
         <StudyPanel onOpenNote={openNote} onGenerated={() => setUsageVersion((version) => version + 1)} />
       )}

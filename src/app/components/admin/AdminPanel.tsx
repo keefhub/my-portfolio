@@ -24,6 +24,9 @@ import PublishButton from "./PublishButton";
 import { PublishStatusProvider } from "./PublishStatus";
 import SearchBar from "./SearchBar";
 import styles from "./panel.module.css";
+import ReminderToggle from "./ReminderToggle";
+import TaskBoard from "./TaskBoard";
+import { loadMyTasks } from "@/lib/admin/loadMyTasks";
 import TechStackEditor from "./TechStackEditor";
 
 const buttonStyle: React.CSSProperties = {
@@ -80,6 +83,8 @@ function OwnerShell(): React.JSX.Element {
   const [openRequest, setOpenRequest] = useState<SearchOpenRequest | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const nonceRef = useRef(0);
+  const [noteRequest, setNoteRequest] = useState<{ id: string; nonce: number } | null>(null);
+  const [taskRequest, setTaskRequest] = useState<{ id: string; nonce: number } | null>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
   const readId = useRef(0);
   const { theme, toggleTheme } = useTheme();
@@ -127,6 +132,8 @@ function OwnerShell(): React.JSX.Element {
     if (id === selected) return;
     guard.confirmLeave(() => {
       setOpenRequest(null);
+      setNoteRequest(null);
+      setTaskRequest(null);
       setSelected(id);
     });
   };
@@ -149,6 +156,22 @@ function OwnerShell(): React.JSX.Element {
 
   const onOpenPost = (slug: string): void => {
     pickResult({ section: "blog-posts", sectionLabel: "", id: slug, title: "", status: null });
+  };
+
+  const onOpenNote = (id: string): void => {
+    guard.confirmLeave(() => {
+      nonceRef.current += 1;
+      setNoteRequest({ id, nonce: nonceRef.current });
+      setSelected("knowledge-base");
+    });
+  };
+
+  const onOpenTask = (id: string): void => {
+    guard.confirmLeave(() => {
+      nonceRef.current += 1;
+      setTaskRequest({ id, nonce: nonceRef.current });
+      setSelected("tasks");
+    });
   };
 
   const onSearchItems = (section: CountedId, items: SearchItem[]): void => {
@@ -190,11 +213,17 @@ function OwnerShell(): React.JSX.Element {
       />
       <main className={styles.main}>
         {selected === "overview" && (
-          <Overview sections={ADMIN_SECTIONS} counts={shownCounts} onOpen={selectSection} onOpenChange={openChange} />
+          <Overview sections={ADMIN_SECTIONS} counts={shownCounts} onOpen={selectSection} onOpenChange={openChange} loadMyTasks={loadMyTasks} />
         )}
         {selected === "profile" && <ProfileEditor />}
         {selected === "images" && <ImageLibrary onCount={onImageCount} />}
-        {selected === "knowledge-base" && <KnowledgeBase onOpenPost={onOpenPost} />}
+        {selected === "knowledge-base" && <KnowledgeBase key={noteRequest !== null ? `note-${noteRequest.nonce}` : "knowledge-base"} onOpenPost={onOpenPost} onOpenTask={onOpenTask} openNoteId={noteRequest?.id ?? null} />}
+        {selected === "tasks" && (
+          <>
+            <TaskBoard key={taskRequest !== null ? `task-${taskRequest.nonce}` : "tasks"} openTaskId={taskRequest?.id ?? null} onOpenNote={onOpenNote} onOpenPost={onOpenPost} />
+            <ReminderToggle />
+          </>
+        )}
         {selected === "experience" && <ExperienceEditor key={screenKey("experience")} {...screenProps("experience")} />}
         {selected === "projects" && <ProjectsEditor key={screenKey("projects")} {...screenProps("projects")} />}
         {selected === "certifications" && <CertificationsEditor key={screenKey("certifications")} {...screenProps("certifications")} />}

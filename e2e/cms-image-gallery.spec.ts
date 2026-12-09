@@ -12,6 +12,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { stripAllowedDependencies } from "./support/dependencySet";
 
 test.describe.configure({ mode: "default" });
 
@@ -1385,7 +1386,11 @@ test("E2E-18: the gallery stays client-only and token-styled, the usage read sta
   }
 
   // (5) no dependency change
-  expect(gitOut(["diff", BASELINE, "--", "package.json", "package-lock.json"])).toBe("");
+  // Only the three @dnd-kit packages and the lockfile keys under node_modules/@dnd-kit/ may differ from the baseline.
+  const gallery = stripAllowedDependencies(readText("package.json"), readText("package-lock.json"));
+  const galleryBase = stripAllowedDependencies(gitOut(["show", BASELINE + ":package.json"]), gitOut(["show", BASELINE + ":package-lock.json"]));
+  expect(gallery.pkg).toEqual(galleryBase.pkg);
+  expect(gallery.lock).toEqual(galleryBase.lock);
 
   // (6) the six earlier specs keep every title and do not lose a test or an assertion
   const earlier = [

@@ -24,6 +24,9 @@ function readSource(value: unknown): AskSource {
   if (hasOnlyKeys(value, ["id", "title", "status"]) && (value.status === "Published" || value.status === "Draft")) {
     return { id: value.id, title: value.title, status: value.status };
   }
+  if (hasOnlyKeys(value, ["id", "title", "kind"]) && value.kind === "task") {
+    return { id: value.id, title: value.title, kind: "task" };
+  }
   throw requestFailure();
 }
 

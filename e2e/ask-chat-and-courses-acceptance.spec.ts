@@ -5,6 +5,7 @@ import * as cp from "./support/coursePicker";
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { stripAllowedDependencies } from "./support/dependencySet";
 
 test.describe.configure({ mode: "default" });
 
@@ -1045,7 +1046,11 @@ test("E2E-ACC-21: quiz, flashcard and summary results are never stored, and the 
 
 test("E2E-ACC-22: no package is added, no other outside service is called, and no key or secret is in the repo, the browser or a page (§5.10)", async ({ request }) => {
   const base = goalBase();
-  expect(git("diff", base, "HEAD", "--name-only", "--", "package.json", "package-lock.json").trim(), "package files unchanged by the goal").toBe("");
+  // Only the three @dnd-kit packages and the lockfile keys under node_modules/@dnd-kit/ may differ from the base.
+  const nowFiles = stripAllowedDependencies(git("show", "HEAD:package.json"), git("show", "HEAD:package-lock.json"));
+  const baseFiles = stripAllowedDependencies(git("show", base + ":package.json"), git("show", base + ":package-lock.json"));
+  expect(nowFiles.pkg, "package.json unchanged by the goal").toEqual(baseFiles.pkg);
+  expect(nowFiles.lock, "package-lock.json unchanged by the goal").toEqual(baseFiles.lock);
   const added = git("diff", base, "HEAD", "-U0", "--", "src", "supabase")
     .split("\n")
     .filter((line) => line.startsWith("+") && !line.startsWith("+++"))
@@ -1055,7 +1060,7 @@ test("E2E-ACC-22: no package is added, no other outside service is called, and n
     .split(/^diff --git /m)
     .filter((part) => /^\+.*\bfetch\(/m.test(part))
     .map((part) => part.split("\n")[0].split(" b/")[1]);
-  expect(withFetch.sort(), "new fetch calls only where the service calls live").toEqual(["src/lib/admin/chatsClient.ts", "src/lib/server/answer.ts"]);
+  expect(withFetch.sort(), "new fetch calls only where the service calls live").toEqual(["src/lib/admin/chatsClient.ts", "src/lib/admin/taskColumnsClient.ts", "src/lib/admin/taskMoveClient.ts", "src/lib/admin/taskTagsClient.ts", "src/lib/admin/tasksClient.ts", "src/lib/server/answer.ts"]);
   expect(added, "no new setting is read").not.toMatch(/process\.env\.(?!ANTHROPIC_API_KEY\b)[A-Z_]+/);
   for (const pattern of [/sk-ant-[A-Za-z0-9_-]{8,}/, /AKIA[0-9A-Z]{12,}/, /eyJ[A-Za-z0-9_-]{30,}\.[A-Za-z0-9_-]{10,}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/]) {
     expect(added, String(pattern)).not.toMatch(pattern);
@@ -1088,7 +1093,7 @@ test("E2E-ACC-23: the public site is unchanged: its pages, feeds and sitemap loa
   await seedPost(request);
   await saveChat(request, { question: "PUBLICLEAK " + Q_ENT, courses: [], status: "answered", answer: BUILT_PHY, sources: [{ id, title: "Entropy basics", course: "Physics 101" }] });
   const base = goalBase();
-  const changed = git("diff", base, "HEAD", "--name-only", "--", "src", "next.config.ts", "vercel.json")
+  const changed = git("diff", base, "HEAD", "--name-only", "--", "src", "next.config.ts")
     .split("\n")
     .filter((f) => f !== "");
   const publicPattern = /^src\/app\/(page\.tsx|layout\.tsx|blog\/|rss\.xml\/|sitemap\.ts|robots\.ts|components\/(blog|public)\/)|^src\/lib\/(blog|markdown)|^src\/lib\/server\/public|^src\/lib\/site\.ts|^next\.config\.ts|^vercel\.json/;

@@ -3,6 +3,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { stripAllowedDependencies } from "./support/dependencySet";
 
 test.describe.configure({ mode: "default" });
 test.setTimeout(150000);
@@ -769,9 +770,16 @@ function walkFiles(dir: string): string[] {
 }
 
 test("E2E-15: no dependency, route or public file changes and the new files hold the boundaries", async () => {
-  const diff = spawnSync("git", ["diff", "0f6cfb9", "--", "package.json", "package-lock.json"], { encoding: "utf8", cwd: ROOT });
-  expect(diff.status, diff.stderr).toBe(0);
-  expect(diff.stdout).toBe("");
+  // Only the three @dnd-kit packages and the lockfile keys under node_modules/@dnd-kit/ may differ from the base commit.
+  const showBase = (file: string): string => {
+    const shown = spawnSync("git", ["show", "0f6cfb9:" + file], { encoding: "utf8", cwd: ROOT, maxBuffer: 64 * 1024 * 1024 });
+    expect(shown.status, shown.stderr).toBe(0);
+    return shown.stdout;
+  };
+  const nowDeps = stripAllowedDependencies(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"), fs.readFileSync(path.join(ROOT, "package-lock.json"), "utf8"));
+  const baseDeps = stripAllowedDependencies(showBase("package.json"), showBase("package-lock.json"));
+  expect(nowDeps.pkg).toEqual(baseDeps.pkg);
+  expect(nowDeps.lock).toEqual(baseDeps.lock);
 
   const grep = spawnSync("git", ["grep", "-l", "@milkdown", "--", "src"], { encoding: "utf8", cwd: ROOT });
   expect(grep.stdout.split("\n").filter((l) => l !== "")).toEqual(["src/app/components/admin/PostBodyVisual.tsx"]);

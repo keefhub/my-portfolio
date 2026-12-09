@@ -75,6 +75,14 @@ export class DatabaseUnavailableError extends Error {
 
 type Client = ReturnType<typeof postgres>;
 
+// What the pool and a transaction of a `begin` both offer.
+export type SqlRunner = { unsafe(text: string, params?: never): PromiseLike<unknown> };
+
+// Runs one statement and types its rows; the parameter list is checked here once instead of at every call.
+export function query<T>(runner: SqlRunner, text: string, params?: readonly unknown[]): Promise<T[]> {
+  return Promise.resolve(runner.unsafe(text, params as never)) as Promise<T[]>;
+}
+
 let clientSetting: string | null = null;
 let client: Client | null = null;
 
@@ -183,7 +191,7 @@ export async function run<T>(operation: "read" | "write", work: Work<T>): Promis
 
 // A table family with its own first-use step, run only by the functions that use it, so a failure there cannot
 // reach any other database call. In the test run a marker in the stand-in file makes the family unreachable.
-function ownSchemaRunner(own: { step: string; statements: readonly string[]; marker: string; message: string; code: string }) {
+export function ownSchemaRunner(own: { step: string; statements: readonly string[]; marker: string; message: string; code: string }) {
   return <T>(operation: "read" | "write", work: Work<T>): Promise<T> =>
     run(operation, async (setting, path) => {
       if (path !== null) {
@@ -744,9 +752,11 @@ export type NoteMatchQuery = {
   limit: number;
   noteIds?: string[] | null;
   includePosts?: boolean;
+  includeTasks?: boolean;
 };
 
 export const POST_PARTS_KEY = "post_search_parts";
+export const TASK_PARTS_KEY = "task_search_parts";
 
 
 // One element per post, ascending slug; a post is searchable when stored pieces exist for its current title and text.

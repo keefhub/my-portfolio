@@ -171,13 +171,13 @@ test("E2E-29: the standing documents say nine settings and name the answer key w
     return fs.readFileSync(file, "utf8");
   };
   const claude = readDoc("CLAUDE.md");
-  for (const text of ["The site reads nine settings by name", "ANTHROPIC_API_KEY", "src/lib/server/answer.ts"]) {
+  for (const text of ["The site reads twelve settings by name", "ANTHROPIC_API_KEY", "src/lib/server/answer.ts"]) {
     expect(claude, `CLAUDE.md contains ${text}`).toContain(text);
   }
   expect(claude, "CLAUDE.md no longer says eight settings").not.toContain("The site reads eight settings by name");
 
   const readme = readDoc("README.md");
-  for (const text of ["The site reads nine settings by name", "ANTHROPIC_API_KEY"]) {
+  for (const text of ["The site reads twelve settings by name", "ANTHROPIC_API_KEY"]) {
     expect(readme, `README.md contains ${text}`).toContain(text);
   }
   expect(readme, "README.md no longer says eight settings").not.toContain("eight settings");
@@ -198,6 +198,9 @@ test("E2E-29: the standing documents say nine settings and name the answer key w
     "SUPABASE_SERVICE_ROLE_KEY",
     "DEEPINFRA_API_KEY",
     "ANTHROPIC_API_KEY",
+    "VAPID_PUBLIC_KEY",
+    "VAPID_PRIVATE_KEY",
+    "CRON_SECRET",
   ];
   expect(block.filter((line) => line.startsWith("- "))).toEqual(names.map((name) => `- \`${name}\``));
   for (const line of block) expect(line, "no line of the settings block holds =").not.toContain("=");

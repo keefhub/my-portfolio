@@ -4,6 +4,7 @@ import {
   clientFor,
   POST_PARTS_KEY,
   POSTS_KEY,
+  TASK_PARTS_KEY,
   run,
   runSearch,
   standInWriteQueue,
@@ -19,11 +20,13 @@ import { NOTE_LIST_SQL, NOTE_READ_ONE_SQL } from "@/lib/server/noteSql";
 import { noteHashOf, postTextOf } from "@/lib/server/noteParts";
 import {
   NOTE_MATCHES_SQL,
+  NOTE_TASK_MATCHES_SQL,
   NOTE_PARTS_DELETE_SQL,
   NOTE_PARTS_GUARD_SQL,
   NOTE_PARTS_INSERT_SQL,
   NOTE_SEARCH_STATES_SQL,
 } from "@/lib/server/noteSearchSql";
+import { readStandInTaskOwners } from "@/lib/server/taskSearchDatabase";
 import { readStandInHistory, readStandInList, writeStandInList } from "@/lib/server/standin";
 import { versionsAfter } from "@/lib/server/standInVersions";
 
@@ -256,6 +259,7 @@ export type NoteMatch = {
   headingPath: string;
   content: string;
   post?: { status: "Published" | "Draft" };
+  task?: true;
 };
 
 const MATCH_STOP_WORDS = new Set(
@@ -319,10 +323,17 @@ function scoreOf(
   return words === 0 && similarity < input.threshold ? null : { words, similarity };
 }
 
-type StandInOwner = { title: string; course: string; hash: string; post?: { status: "Published" | "Draft" } };
-type StandInFound = { match: NoteMatch; words: number; similarity: number; isPost: boolean };
+type StandInOwner = {
+  title: string;
+  course: string;
+  hash: string;
+  post?: { status: "Published" | "Draft" };
+  task?: true;
+};
+// kind: note 0, post 1, task 2
+type StandInFound = { match: NoteMatch; words: number; similarity: number; kind: number };
 
-// The matching stored pieces of one kind of owner (notes or posts); `wanted` limits the owners when it is set.
+// The matching stored pieces of one kind of owner (notes, posts or tasks); `wanted` limits the owners when it is set.
 function standInMatches(
   parts: unknown[],
   idField: string,
@@ -353,9 +364,10 @@ function standInMatches(
         headingPath: part.headingPath,
         content: part.content,
         ...(owner.post === undefined ? {} : { post: owner.post }),
+        ...(owner.task === undefined ? {} : { task: true as const }),
       },
       ...score,
-      isPost: owner.post !== undefined,
+      kind: owner.task !== undefined ? 2 : owner.post !== undefined ? 1 : 0,
     });
   }
   return found;
@@ -408,17 +420,34 @@ export async function readNoteMatches(input: NoteMatchQuery): Promise<NoteMatch[
           ),
         );
       }
+      if (input.includeTasks === true) {
+        const taskOwners = new Map<string, StandInOwner>();
+        for (const [id, owner] of await readStandInTaskOwners(path)) {
+          taskOwners.set(id, { title: owner.title, course: "", hash: owner.hash, task: true });
+        }
+        found.push(
+          ...standInMatches(
+            await readStandInList(path, TASK_PARTS_KEY),
+            "taskId",
+            "taskHash",
+            taskOwners,
+            null,
+            questionWords,
+            input,
+          ),
+        );
+      }
       found.sort(
         (a, b) =>
           b.words - a.words ||
           b.similarity - a.similarity ||
-          Number(a.isPost) - Number(b.isPost) ||
+          a.kind - b.kind ||
           (a.match.id < b.match.id ? -1 : a.match.id > b.match.id ? 1 : 0) ||
           a.match.ordinal - b.match.ordinal,
       );
       return found.slice(0, input.limit).map((entry) => entry.match);
     }
-    const rows = await clientFor(setting).unsafe(NOTE_MATCHES_SQL, [
+    const parameters: (string | number | boolean | null)[] = [
       "[" + input.vector.join(",") + "]",
       input.question,
       input.model,
@@ -427,7 +456,10 @@ export async function readNoteMatches(input: NoteMatchQuery): Promise<NoteMatch[
       input.limit,
       input.noteIds === undefined || input.noteIds === null ? null : JSON.stringify(input.noteIds),
       input.includePosts === true,
-    ]);
+    ];
+    const withTasks = input.includeTasks === true;
+    if (withTasks) parameters.push(true);
+    const rows = await clientFor(setting).unsafe(withTasks ? NOTE_TASK_MATCHES_SQL : NOTE_MATCHES_SQL, parameters);
     return rows.map((row) => {
       const item = row as unknown as {
         kind: string;
@@ -450,6 +482,10 @@ export async function readNoteMatches(input: NoteMatchQuery): Promise<NoteMatch[
       if (item.kind === "p") {
         match.course = "";
         match.post = { status: item.status === "published" ? "Published" : "Draft" };
+      }
+      if (item.kind === "t") {
+        match.course = "";
+        match.task = true;
       }
       return match;
     });

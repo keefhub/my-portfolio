@@ -320,7 +320,7 @@ const BODY_REQUIRED = "Enter the post body";
 const IMAGES_FAILED = "The uploaded images could not be loaded.";
 const SLUG_FIXED = "The slug cannot be changed after the first save.";
 const ASK_MOVING = 'Delete "Notes on moving to Vercel"? This cannot be undone.';
-const SECTION_NAMES = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images", "Knowledge base"];
+const SECTION_NAMES = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images", "Knowledge base", "Tasks"];
 
 async function ownerPage(
   browser: Browser,
@@ -2325,7 +2325,7 @@ test("E2E-35: CLAUDE.md lists the blog posts routes once each, keeps the shared 
     "src/lib/server/",
     "src/app/api/admin/**",
     "stand-in:",
-    "The site reads nine settings by name",
+    "The site reads twelve settings by name",
     "the experience entries and the projects",
     "The certifications are stored in Supabase",
     "The tech stack is stored in Supabase",

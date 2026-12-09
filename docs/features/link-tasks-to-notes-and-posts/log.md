@@ -1,0 +1,24 @@
+- Step 1 committed (b11cf2b): the rules, table, SQL, link service and route. Gate MECH PASS, tier high (large diff 353 lines). Risk review APPROVE, no findings. Gate warning DOC-CLAUDE (no Routes row) is cleared by Step 6. Note: the 50-link limit can race under concurrent PostgreSQL adds; accepted for a single owner.
+- Step 2 committed (5647fa6): delete removes links; the recurring copy copies them. Gate MECH PASS, tier high. Risk review PASS, no findings. The test author added the move fixtures that the packet said Step 1 had copied (they had not). The PostgreSQL copy and cascade are checked only by reading the SQL (OQ-1).
+- Step 3 committed (e69859c): browser store, Links group, optional TaskDetails slot. No E2E rows (Step 4 drives them). Gate MECH PASS, tier high (DOC-DESIGN warning, 491-line diff). Risk review PASS. The DOC-DESIGN warning (TaskLinks not in Reference.md) is cleared by Step 6 bullet (b). Notes for Step 4: onAdd and onRemove must always resolve to an Outcome and never reject (save() and confirmRemove() have no catch). The radiogroup is named by its legend.
+- Step 4 committed (a5b1c86): the board wiring and opening a post or a note. The first gate failed only on the ACC-22 baseline command, which sat inside Verify; automatic revision 1 (0.3.0, D-22) moved it to a Record bullet. The re-run gate is MECH PASS, tier low. ACC-22 recorded as failing at baseline (7 extra fetch paths), not gated.
+- Step 5 committed (3a73509): the card's link count and the 375 px and theme rules. Gate MECH PASS, tier low. Warning MANIFEST (TaskLinks.tsx listed but untouched) is answered: it already wraps and uses token styles only, and E2E-17 proves both themes at 375 px. The test author fixed an E2E-17 locator defect ("has:" chained from the picker could never match); the test now passes.
+- Step 6 committed (3ce81f4): the migration, the isolation proofs and the docs. Gate MECH PASS, tier high. Risk review PASS. ACC-22 recorded (baseline failure, not gated) in record-acc22-step6.txt. Deviations:
+  - E2E-19 reads statusA after the note, post and task exist, because a saved draft post is itself a not-live change. The row's intent (links add nothing to Publish) is kept.
+  - The CLAUDE.md sentence was appended at the paragraph end, after the burndown sentences.
+## Completion
+
+- Summary: the owner can link a task to study notes and blog posts (drafts too) and open each from the opened task. Links use a new task_links table and an owner-only route; cards show "N links"; a recurring copy carries the links and a task delete removes them. A missing original shows "No longer available" with its stored title. No post, note or public page changes.
+- Verification: npm run build ok; e2e/task-links.spec.ts 20 passed, 0 failed.
+- Feature review: PASS, three notes, none blocking:
+  - the stand-in write queues are separate per service;
+  - a held lock answers ok;
+  - the 50-link limit can race on PostgreSQL.
+- Deviations:
+  - automatic revision 1 (0.3.0, D-22) moved the ACC-22 record out of Verify;
+  - E2E-17's label locator was fixed;
+  - E2E-19 reads statusA after the setup;
+  - the CLAUDE.md sentence is appended at the paragraph end;
+  - D-04 keeps a title snapshot against story assumption 11 (OQ-2 and OQ-3).
+- Open: OQ-1, the PostgreSQL paths (the limit inside the insert, 23505 and 23503, the copy, the cascade) need a check in SIT. ACC-22 fails at baseline (pre-existing).
+- Manual checks pending: none.

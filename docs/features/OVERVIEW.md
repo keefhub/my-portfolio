@@ -26,13 +26,19 @@ sweep confirms a decision that later features would otherwise reopen.
 7. Owner ruling, 2026-11-27 (`docs/requirements/hosting-and-backend-migration-intent.md`): uploaded images are PNG, JPEG, WebP or SVG, at most 5 MB each, and live in Supabase Storage. Anyone may open an uploaded image by its address. Only the owner may upload or delete one, and the server refuses any other request, including one sent without the panel. A delete asks for confirmation and is permanent. [human: intent §2.4, §5]
 8. Owner ruling (`docs/requirements/public-site-reads-database-intent.md`): public pages read their content from Supabase on the server and Vercel keeps the last good copy, renewed only when the owner presses Publish in the panel or at a code deploy; content lives only in Supabase. This supersedes the prerender-at-build part of item 1 and the repo-content parts of items 2 and 5. No deploy hook, dependency or setting is added. [human: intent §4]
 9. Owner ruling (`docs/requirements/cms-admin-redesign-intent.md`): the admin panel is a CMS with the sections Overview, Profile, Experience, Projects, Certifications, Tech stack, Posts and Images; every panel screen works at 375 pixels wide with no sideways scrolling, reads correctly in the light and the dark theme using only the tokens in `globals.css`, and public pages load no admin, editor or sign-in code. Visitors see no change. [human: intent §5, §6]
-10. Owner ruling (`docs/requirements/knowledge-base-intent.md`): the panel holds a private study knowledge base, the owner's notes grouped by course, that no visitor and no other Google account can read or change and that no public page, feed or sitemap contains; notes come only from typing or pasting. Only note text, post text and the owner's question may leave the site, and only to Anthropic and DeepInfra (later slices). [human: intent §2.4, §3, §5]
+10. Owner ruling (`docs/requirements/knowledge-base-intent.md`): the panel holds a private study knowledge base, the owner's notes grouped by course, that no visitor and no other Google account can read or change and that no public page, feed or sitemap contains; notes come only from typing or pasting. Only note text, post text and the owner's question may leave the site, and only to Anthropic and DeepInfra (later slices). [human: intent §2.4, §3, §5] Amended in part by the ask-from-tasks slice: a task's title, description, checklist items and notes may also be sent, for Ask only, to the same two services. [human: intent §4]
 11. Owner ruling (`docs/requirements/knowledge-base-intent.md`): a note is saved first and set up for searching after; if searching cannot be set up, the note is still saved and shown as not yet searchable, and an edited note never stays searchable on its old text. [human: intent §5]
 12. Owner ruling (`docs/requirements/knowledge-base-intent.md`): an answer, quiz, flashcard set or summary is written only from the owner's own notes and posts and lists the notes or posts it used, each opening the original; when they do not cover the question it says so and lists no sources; a follow-up's answer is also written only from the notes and posts, never from the earlier turns; Ask chats are kept until the owner deletes them (item 16), while quiz, flashcard and summary results are never stored, and the owner is never refused a question because of cost. [human: intent §2.4, §3, §5]
 13. Owner ruling (`docs/requirements/knowledge-base-intent.md` §4): the search service is DeepInfra, model `Qwen/Qwen3-Embedding-8B`, reached with plain web requests and the setting `DEEPINFRA_API_KEY` (the site reads eight settings); each part of a note is stored as 1024 numbers with its model name and size; only a note's title, text and heading paths are sent. [human: intent §4]
 14. Owner ruling (`docs/requirements/knowledge-base-intent.md` §4): the answer service is Anthropic's Claude API with the model Haiku (`claude-haiku-5-5`), reached with plain web requests and the setting `ANTHROPIC_API_KEY` (the site reads nine settings); only the question and the text of the matching notes are sent, and a follow-up also sends the 10 most recent earlier turns of the same chat; a follow-up in a saved chat sends turns read from that chat, and the questions and answers of Ask chats are stored only in the owner's database (item 16). [human: intent §4]
 15. Owner ruling (`docs/requirements/ask-chat-and-courses-intent.md` §2.4, §4): for a follow-up in the Ask area, the earlier questions and answers of the same conversation, the most recent turns only up to a fixed cap of about 10, are sent to Anthropic with the new question; nothing else new leaves the site, and Anthropic and DeepInfra stay the only outside services. [human: intent §2.4, §4]
 16. Owner ruling (`docs/requirements/ask-chat-and-courses-intent.md` §2.4, §4): Ask conversations (the questions, the answers, the sources they listed and the courses chosen) are stored in the owner's private database, visible only in the panel, never on a public page, and kept until the owner deletes them; a delete asks for confirmation and is permanent. Quiz, flashcard and summary results are still never stored, and the usage count still records no wording. This supersedes "questions and answers are never stored" in items 12 and 14 for Ask conversations only. [human: intent §2.4, §4]
+
+17. Owner ruling (`docs/requirements/task-board-intent.md` §2.4, §3, §5): the panel holds a private task board, the Tasks section, that only the owner's verified Google account can read or change, with no assignees, sharing, second account, import or email and text reminders, and with no task data on any public page, feed, sitemap or in Publish; every board screen works at 375 pixels wide in both themes; a task, checklist item, note, time entry or link is never lost without the owner's confirmed delete. [human: intent §2.4, §3, §5]
+
+18. Owner ruling (`docs/requirements/task-board-intent.md` §2.4, §5): "overdue", "due today" and the morning reminder count days in Singapore time; a task due yesterday in Singapore is overdue and one due today is not, and a finished task is never overdue. [human: intent §2.4, §5]
+
+19. Owner ruling (`docs/requirements/task-board-intent.md` §2.4, §5): task text (title, description, checklist items and notes on a task), and only that, may be sent to DeepInfra and Anthropic and to no other service, only for Ask, and only for a question that names no course; tags, priority, due date, column, time, estimate and sprint are never sent. This amends item 10 for task text only. [human: intent §2.4, §5]
 
 ## 3. Assumptions to Confirm
 
@@ -108,3 +114,23 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Ask about several courses | [ask-several-courses](ask-several-courses/story.md) |
 | Ask follow-up questions in a chat | [ask-follow-ups-in-a-chat](ask-follow-ups-in-a-chat/story.md) |
 | Reopen past Ask conversations | [saved-ask-conversations](saved-ask-conversations/story.md) |
+| A Tasks section with columns | [task-board-columns](task-board-columns/story.md) |
+| Add a task with its main fields | [add-tasks-to-board](add-tasks-to-board/story.md) |
+| Delete a task after confirming | [delete-a-task](delete-a-task/story.md) |
+| Tag tasks | [tag-tasks](tag-tasks/story.md) |
+| Move and reorder tasks | [move-tasks-between-columns](move-tasks-between-columns/story.md) |
+| Checklists on a task | [task-checklists](task-checklists/story.md) |
+| Dated notes on a task | [task-dated-notes](task-dated-notes/story.md) |
+| Track time on a task | [task-time-tracking](task-time-tracking/story.md) |
+| Estimate a task in points | [task-estimates-and-points](task-estimates-and-points/story.md) |
+| Mark which column means finished | [mark-a-done-column](mark-a-done-column/story.md) |
+| Repeat a routine task | [recurring-tasks](recurring-tasks/story.md) |
+| Plan work in sprints | [task-sprints](task-sprints/story.md) |
+| See a sprint's burndown | [sprint-burndown](sprint-burndown/story.md) |
+| Link a task to notes and posts | [link-tasks-to-notes-and-posts](link-tasks-to-notes-and-posts/story.md) |
+| Show what is overdue and due today | [show-overdue-tasks](show-overdue-tasks/story.md) |
+| Filter the board | [filter-the-board](filter-the-board/story.md) |
+| My tasks on the Overview | [overview-my-tasks-card](overview-my-tasks-card/story.md) |
+| Turn reminders on or off in this browser | [turn-on-task-reminders](turn-on-task-reminders/story.md) |
+| Get one reminder at 08:00 | [send-the-daily-task-reminder](send-the-daily-task-reminder/story.md) |
+| Ask about my tasks | [ask-from-tasks](ask-from-tasks/story.md) |

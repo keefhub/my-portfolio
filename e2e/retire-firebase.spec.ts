@@ -45,10 +45,14 @@ const SETTINGS = [
   "SUPABASE_SERVICE_ROLE_KEY",
   "DEEPINFRA_API_KEY",
   "ANTHROPIC_API_KEY",
+  "VAPID_PUBLIC_KEY",
+  "VAPID_PRIVATE_KEY",
+  "CRON_SECRET",
 ];
 const PER_RUN_VALUES = ["AUTH_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "ADMIN_EMAIL", "POSTGRES_URL", "SUPABASE_URL"];
 const PUBLIC_SOURCES = [
   "public",
+  ":(exclude)public/reminder-worker.js",
   "src/app/layout.tsx",
   "src/app/globals.css",
   "src/app/robots.ts",
@@ -575,7 +579,7 @@ test("E2E-61: the site stays free of provider code, hosting commands and functio
     expect(names.filter((name) => name.startsWith(start)), `dependencies starting ${start}`).toEqual([]);
   }
 
-  const allowedKeys = ["$schema", "framework", "installCommand", "buildCommand", "trailingSlash", "cleanUrls", "headers"];
+  const allowedKeys = ["$schema", "framework", "installCommand", "buildCommand", "trailingSlash", "cleanUrls", "headers", "crons"];
   expect(Object.keys(vercel).filter((key) => !allowedKeys.includes(key))).toEqual([]);
 
   expect(fs.readFileSync("next.config.ts", "utf8")).toMatch(/unoptimized:\s*true/);
@@ -614,7 +618,7 @@ test("E2E-63: the standing documents describe the new stack and keep the strings
     "the experience entries and the projects",
     "The certifications are stored in Supabase",
     "The tech stack is stored in Supabase",
-    "The site reads nine settings by name",
+    "The site reads twelve settings by name",
     "/api/auth/callback/google",
     "stand-in:",
     "src/lib/server/",

@@ -1233,7 +1233,7 @@ test("E2E-27: the standing docs describe the optional course and keep their rule
     askRow.some((line) => line.includes("optional course") && line.includes("never stored")),
     "that line contains optional course and never stored",
   ).toBe(true);
-  expect(claude).toContain("The site reads nine settings by name");
+  expect(claude).toContain("The site reads twelve settings by name");
 
   for (const text of ["course-empty", "noteIds", "Asked about"]) {
     expect(reference, `Reference.md contains ${text}`).toContain(text);

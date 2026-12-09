@@ -1262,7 +1262,7 @@ test("E2E-26: the standing docs describe the post search and keep their pinned w
   for (const needed of ["optional course", "never stored", "blog posts", "drafts"]) {
     expect(askLine as string, `the ask route row holds ${needed}`).toContain(needed);
   }
-  for (const needed of ["post_search_parts", "The site reads nine settings by name"]) {
+  for (const needed of ["post_search_parts", "The site reads twelve settings by name"]) {
     expect(claude, `CLAUDE.md holds ${needed}`).toContain(needed);
   }
   for (const needed of [

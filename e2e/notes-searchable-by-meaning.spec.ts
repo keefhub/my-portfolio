@@ -1383,7 +1383,7 @@ test("E2E-26: the standing documents say eight settings, name the new route, tab
   };
   const claude = readDoc("CLAUDE.md");
   for (const text of [
-    "The site reads nine settings by name",
+    "The site reads twelve settings by name",
     "DEEPINFRA_API_KEY",
     "/api/admin/study-notes/searching/",
     "src/app/api/admin/study-notes/searching/route.ts",
@@ -1397,7 +1397,7 @@ test("E2E-26: the standing documents say eight settings, name the new route, tab
   }
 
   const readme = readDoc("README.md");
-  for (const text of ["The site reads nine settings by name", "DEEPINFRA_API_KEY"]) {
+  for (const text of ["The site reads twelve settings by name", "DEEPINFRA_API_KEY"]) {
     expect(readme, `README.md contains ${text}`).toContain(text);
   }
   expect(readme, "README.md no longer says seven settings").not.toContain("seven settings");
@@ -1430,6 +1430,9 @@ test("E2E-26: the standing documents say eight settings, name the new route, tab
     "SUPABASE_SERVICE_ROLE_KEY",
     "DEEPINFRA_API_KEY",
     "ANTHROPIC_API_KEY",
+    "VAPID_PUBLIC_KEY",
+    "VAPID_PRIVATE_KEY",
+    "CRON_SECRET",
   ];
   expect(block.filter((line) => line.startsWith("- "))).toEqual(names.map((name) => `- \`${name}\``));
   for (const line of block) expect(line, "no line of the settings block holds =").not.toContain("=");

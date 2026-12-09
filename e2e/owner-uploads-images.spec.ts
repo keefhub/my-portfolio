@@ -1462,7 +1462,7 @@ const LOAD_FAILED = "The images could not be loaded.";
 const DELETE_FAILED = "That image could not be deleted.";
 const ALREADY_GONE = "That image was already deleted.";
 const EMPTY_LIST = "No images uploaded yet";
-const SECTION_LABELS = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images", "Knowledge base"];
+const SECTION_LABELS = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images", "Knowledge base", "Tasks"];
 const PHOTO = {
   id: "22222222-2222-4222-8222-222222222222.jpg",
   name: "photo.jpg",
@@ -2443,7 +2443,7 @@ test("E2E-35: the standing docs name the storage settings, the image routes and 
     "/api/admin/profile/",
     "AUTH_SECRET",
     "/api/auth/callback/google",
-    "The site reads nine settings by name",
+    "The site reads twelve settings by name",
   ]) {
     expect(claude, "CLAUDE.md contains " + text).toContain(text);
   }

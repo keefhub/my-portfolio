@@ -1,4 +1,4 @@
-// Client-safe checks shared by the browser stores that read the study-notes routes.
+// Client-safe checks shared by the browser stores of the owner-only routes: the study notes, the task board and the reminders.
 
 import type { StudySource } from "@/lib/admin/study";
 

@@ -26,6 +26,7 @@ function coarsePointer(): boolean {
 export default function AskPanel(props: {
   onOpenNote: (id: string) => void;
   onOpenPost: (slug: string) => void;
+  onOpenTask: (id: string) => void;
   onAnswered: () => void;
 }): React.JSX.Element {
   const [text, setText] = useState("");
@@ -97,6 +98,7 @@ export default function AskPanel(props: {
         newestRef={chat.newestRef}
         onOpenNote={props.onOpenNote}
         onOpenPost={props.onOpenPost}
+        onOpenTask={props.onOpenTask}
       />
       {shown.kind === "waiting" ? (
         <p role="status" className={styles.status}>

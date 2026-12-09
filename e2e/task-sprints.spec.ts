@@ -4,6 +4,8 @@ import { spawnSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
+const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
+
 test.describe.configure({ mode: "default" });
 // The tests of this file share one stand-in database file, so every test starts with dbReset().
 
@@ -1412,8 +1414,8 @@ test("E2E-20: no sprint data reaches a public page, a feed, Publish or an outsid
 
   const importers = (pattern: string): string[] => gitFiles([pattern, "--", "src"]);
   expect(importers('@/lib/server/taskSprintStore"')).toEqual(["src/app/api/admin/tasks/sprints/route.ts", "src/lib/server/taskStore.ts"]);
-  expect(importers('@/lib/admin/taskSprintsClient"')).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
-  expect(importers('./SprintPanel"')).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(importers('@/lib/admin/taskSprintsClient"')).toEqual(["src/app/components/admin/useBoardSprints.ts", "src/lib/admin/taskStores.ts"]);
+  expect(importers('./SprintPanel"')).toEqual(["src/app/components/admin/TaskBoard.tsx", "src/app/components/admin/useBoardSprints.ts"]);
   for (const file of importers('@/lib/admin/taskSprints"')) {
     expect(file.startsWith("src/lib/admin/") || file.startsWith("src/lib/server/") || file.startsWith("src/app/components/admin/"), file).toBe(true);
   }
@@ -1434,7 +1436,7 @@ test("E2E-20: no sprint data reaches a public page, a feed, Publish or an outsid
     "src/lib/admin/taskSprints.ts", "src/lib/admin/taskSprintsClient.ts", "src/lib/server/taskSprintStore.ts",
     "src/app/api/admin/tasks/sprints/route.ts", "src/lib/server/taskSql.ts", "src/lib/server/taskStore.ts",
     "src/lib/admin/tasks.ts", "src/lib/admin/tasksClient.ts", "src/app/api/admin/tasks/route.ts",
-    comp + "SprintPanel.tsx", comp + "TaskBoard.tsx", comp + "TaskForm.tsx", comp + "BoardDnd.tsx",
+    comp + "SprintPanel.tsx", comp + "TaskBoard.tsx", ...MOVED_BOARD_FILES, comp + "TaskForm.tsx", comp + "BoardDnd.tsx",
   ];
   const banned = ["console.", "process.env", "dark:", "rgb(", "hsl(", "oklch(", "lab(", "lch(", "Asia/Singapore", "at time zone", "toLocaleDateString", "Intl.DateTimeFormat"];
   for (const file of read) {

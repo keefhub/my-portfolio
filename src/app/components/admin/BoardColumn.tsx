@@ -1,0 +1,150 @@
+"use client";
+
+import { checklistCount, itemsOfTask } from "@/lib/admin/taskChecklist";
+import { CLEAR_DONE_LABEL, DONE_COLUMN_LABEL, MARK_DONE_LABEL, type TaskColumn } from "@/lib/admin/taskColumns";
+import { dueState } from "@/lib/admin/taskDue";
+import { linkCountOf } from "@/lib/admin/taskLinks";
+import { columnTasks, TASK_MOVE_MESSAGES } from "@/lib/admin/taskMove";
+import { sprintOfTask } from "@/lib/admin/taskSprints";
+import { tagsOfTask } from "@/lib/admin/taskTags";
+import { entriesOfTask, totalMinutes } from "@/lib/admin/taskTime";
+import { columnPoints, DEFAULT_PRIORITY, pointsText, type TaskFormValues } from "@/lib/admin/tasks";
+import { ColumnItem, SortableCard } from "./BoardDnd";
+import { DeleteTaskConfirm, RemoveColumnConfirm } from "./BoardConfirms";
+import { openTaskId } from "./boardTypes";
+import { buttonStyle } from "./formParts";
+import NameForm from "./NameForm";
+import TaskForm from "./TaskForm";
+import TaskPanel from "./TaskPanel";
+import type { TaskBoardModel } from "./useTaskBoard";
+import styles from "./taskBoard.module.css";
+
+const NEW_TASK: TaskFormValues = { title: "", description: "", priority: DEFAULT_PRIORITY, dueDate: "", points: "", repeats: "none", sprintId: "" };
+
+export default function BoardColumn(props: {
+  board: TaskBoardModel;
+  column: TaskColumn;
+  onOpenNote: (id: string) => void;
+  onOpenPost: (slug: string) => void;
+}): React.JSX.Element {
+  const { board, column } = props;
+  const { open, busy, start, detail, focus, sprint } = board;
+  const inColumn = columnTasks(board.shownTasks, column.id);
+  const isDone = column.id === board.doneColumnId;
+  const openId = openTaskId(open);
+
+  return (
+    <ColumnItem
+      columnId={column.id}
+      className={styles.column}
+      taskIds={inColumn.map((task) => task.id)}
+    >
+      <h3 className={styles.columnName}>{column.name}</h3>
+      <div role="group" aria-label={`Points in ${column.name}`}>
+        <p className={styles.columnPoints}>{pointsText(columnPoints(board.shownTasks, column.id))}</p>
+      </div>
+      {isDone ? <p className={styles.doneLabel}>{DONE_COLUMN_LABEL}</p> : null}
+      <div className={styles.actions}>
+        <button
+          type="button"
+          style={buttonStyle}
+          disabled={busy}
+          ref={focus.addTaskRef(column.id)}
+          onClick={() => start({ kind: "add-task", columnId: column.id })}
+        >
+          Add task
+        </button>
+        <button type="button" style={buttonStyle} disabled={busy} onClick={() => start({ kind: "rename", id: column.id })}>
+          Rename
+        </button>
+        <button type="button" style={buttonStyle} disabled={busy} onClick={() => start({ kind: "remove", id: column.id })}>
+          Remove
+        </button>
+        <button
+          type="button"
+          style={buttonStyle}
+          disabled={busy}
+          ref={focus.doneRef(column.id)}
+          onClick={() => void board.markDone(isDone ? null : column.id, column.id)}
+        >
+          {isDone ? CLEAR_DONE_LABEL : MARK_DONE_LABEL}
+        </button>
+      </div>
+      {open?.kind === "rename" && open.id === column.id ? (
+        <NameForm
+          initial={column.name}
+          busy={busy}
+          message={board.formMessage}
+          onSubmit={(typed) => void board.saveColumn(typed, column.id)}
+          onCancel={() => start(null)}
+        />
+      ) : null}
+      {open?.kind === "remove" && open.id === column.id ? (
+        <RemoveColumnConfirm
+          column={column}
+          busy={busy}
+          onConfirm={() => void board.confirmRemove(column.id)}
+          onCancel={() => start(null)}
+        />
+      ) : null}
+      {open?.kind === "add-task" && open.columnId === column.id ? (
+        <TaskForm
+          label="New task"
+          initial={{ ...NEW_TASK, sprintId: sprint.activeView ?? "" }}
+          sprints={sprint.sprints}
+          busy={busy}
+          errors={board.taskErrors}
+          message={board.formMessage}
+          onSubmit={(values) => void board.saveTask(values, { kind: "add", columnId: column.id })}
+          onCancel={() => start(null)}
+        />
+      ) : null}
+      {inColumn.length === 0 ? <p className={styles.note}>{TASK_MOVE_MESSAGES.empty}</p> : null}
+      {inColumn.length > 0 ? (
+        <ul aria-label={`Tasks in ${column.name}`} className={styles.cards}>
+          {inColumn.map((task) => {
+            const isOpen = openId === task.id;
+            return (
+              <SortableCard
+                key={task.id}
+                task={task}
+                due={dueState(task, board.doneColumnId, board.dueToday)}
+                tags={tagsOfTask(board.tags, board.links, task.id)}
+                checklist={checklistCount(itemsOfTask(detail.items, task.id))}
+                timeSpent={totalMinutes(entriesOfTask(detail.timeEntries, task.id))}
+                sprint={sprintOfTask(sprint.sprints, sprint.sprintLinks, task.id)?.name ?? null}
+                linkCount={detail.taskLinks === null ? 0 : linkCountOf(detail.taskLinks, task.id)}
+                isOpen={isOpen}
+                disabled={busy}
+                onToggle={() => start(isOpen ? null : { kind: "task", id: task.id, editing: false })}
+              />
+            );
+          })}
+        </ul>
+      ) : null}
+      {openId !== null
+        ? inColumn
+            .filter((task) => task.id === openId)
+            .map((task) => (
+              <TaskPanel key={task.id} board={board} task={task} onOpenNote={props.onOpenNote} onOpenPost={props.onOpenPost} />
+            ))
+        : null}
+      {open?.kind === "delete"
+        ? board.tasks
+            .filter((task) => task.id === open.id && task.columnId === column.id)
+            .map((task) => (
+              <DeleteTaskConfirm
+                key={task.id}
+                task={task}
+                busy={busy}
+                failed={board.failed.delete}
+                groupRef={board.confirmRef}
+                cancelRef={focus.cancelRef}
+                onConfirm={() => void board.confirmDelete(task)}
+                onCancel={() => board.cancelDelete(task.id)}
+              />
+            ))
+        : null}
+    </ColumnItem>
+  );
+}

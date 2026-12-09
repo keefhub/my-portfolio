@@ -5,6 +5,8 @@ import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
+const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
+
 test.describe.configure({ mode: "default" });
 // The tests of this file share one stand-in database file, so every test starts with dbReset().
 
@@ -992,7 +994,7 @@ test("E2E-13: repeats stay out of public pages and outside services, and the imp
     "src/lib/server/taskMoveStore.ts",
     "src/lib/server/taskStore.ts",
   ]);
-  expect(importers('@/lib/admin/taskRepeatsClient"')).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(importers('@/lib/admin/taskRepeatsClient"')).toEqual(["src/lib/admin/taskStores.ts"]);
   for (const file of importers('@/lib/admin/taskRepeat"')) {
     expect(/^src\/(lib\/admin|lib\/server|app\/components\/admin)\//.test(file), file).toBe(true);
   }
@@ -1034,6 +1036,7 @@ test("E2E-13: repeats stay out of public pages and outside services, and the imp
     "src/lib/admin/tasksClient.ts",
     "src/app/api/admin/tasks/repeats/route.ts",
     admin + "TaskBoard.tsx",
+    ...MOVED_BOARD_FILES,
     admin + "TaskForm.tsx",
     admin + "TaskDetails.tsx",
   ];

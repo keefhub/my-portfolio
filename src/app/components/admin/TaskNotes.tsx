@@ -13,9 +13,9 @@ import {
 import { formatDay } from "@/lib/admin/calendar";
 import { LIST_MESSAGES } from "@/lib/admin/list";
 import { buttonStyle, inputStyle, labelStyle } from "./formParts";
+import { bindNode } from "./bindNode";
+import type { Outcome } from "./useLockedAction";
 import styles from "./taskBoard.module.css";
-
-type Outcome = { ok: true } | { ok: false; message: string };
 
 type Props = {
   notes: TaskNote[];
@@ -79,13 +79,6 @@ export default function TaskNotes(props: Props): React.JSX.Element {
 
   const removingNote = removing === null ? undefined : notes.find((note) => note.id === removing);
   const removeOpen = removingNote !== undefined;
-
-  function bind(nodes: Map<string, HTMLButtonElement>, id: string): (node: HTMLButtonElement | null) => void {
-    return (node) => {
-      if (node) nodes.set(id, node);
-      else nodes.delete(id);
-    };
-  }
 
   async function submitAdd(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -204,7 +197,7 @@ export default function TaskNotes(props: Props): React.JSX.Element {
         <p className={styles.noteText}>{note.text}</p>
         <div className={styles.noteButtons}>
           <button
-            ref={bind(editNodes, note.id)}
+            ref={bindNode(editNodes, note.id)}
             type="button"
             style={buttonStyle}
             aria-label={`Edit note ${preview}`}
@@ -214,7 +207,7 @@ export default function TaskNotes(props: Props): React.JSX.Element {
             Edit
           </button>
           <button
-            ref={bind(removeNodes, note.id)}
+            ref={bindNode(removeNodes, note.id)}
             type="button"
             style={buttonStyle}
             aria-label={`Delete note ${preview}`}

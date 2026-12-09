@@ -26,9 +26,10 @@ import {
   radioStyle,
   tightListStyle,
 } from "./formParts";
+import { bindNode } from "./bindNode";
+import type { Outcome } from "./useLockedAction";
+import { useLockedAction } from "./useLockedAction";
 import styles from "./taskBoard.module.css";
-
-type Outcome = { ok: true } | { ok: false; message: string };
 
 type Props = {
   links: TaskLink[] | null;
@@ -65,7 +66,7 @@ export default function TaskLinks(props: Props): React.JSX.Element {
   const [removing, setRemoving] = useState<string | null>(null);
   const [alertText, setAlertText] = useState<string | null>(null);
 
-  const pending = useRef(false);
+  const guard = useLockedAction();
   const loadToken = useRef(0);
   const pendingFocus = useRef<FocusTarget | null>(null);
   const addRef = useRef<HTMLButtonElement | null>(null);
@@ -120,18 +121,15 @@ export default function TaskLinks(props: Props): React.JSX.Element {
   }
 
   async function save(): Promise<void> {
-    if (busy || pending.current || selected === null || !Array.isArray(choices)) return;
+    if (busy || guard.isLocked() || selected === null || !Array.isArray(choices)) return;
     const choice = choices.find((entry) => choiceKey(entry) === selected);
     if (choice === undefined) return;
-    pending.current = true;
-    setAlertText(null);
-    try {
+    await guard.run(async () => {
+      setAlertText(null);
       const result = await onAdd(choice);
       if (result.ok) closePicker();
       else setAlertText(result.message);
-    } finally {
-      pending.current = false;
-    }
+    });
   }
 
   function openRemove(link: TaskLink): void {
@@ -151,10 +149,9 @@ export default function TaskLinks(props: Props): React.JSX.Element {
   }
 
   async function confirmRemove(id: string): Promise<void> {
-    if (busy || pending.current) return;
-    pending.current = true;
-    setAlertText(null);
-    try {
+    if (busy || guard.isLocked()) return;
+    await guard.run(async () => {
+      setAlertText(null);
       const result = await onRemove(id);
       if (result.ok) {
         pendingFocus.current = { kind: "add" };
@@ -162,16 +159,7 @@ export default function TaskLinks(props: Props): React.JSX.Element {
       } else {
         setAlertText(result.message);
       }
-    } finally {
-      pending.current = false;
-    }
-  }
-
-  function bind(id: string): (node: HTMLButtonElement | null) => void {
-    return (node) => {
-      if (node) removeNodes.set(id, node);
-      else removeNodes.delete(id);
-    };
+    });
   }
 
   function renderPicker(): React.JSX.Element {
@@ -274,7 +262,7 @@ export default function TaskLinks(props: Props): React.JSX.Element {
           </>
         )}
         <button
-          ref={bind(link.id)}
+          ref={bindNode(removeNodes, link.id)}
           type="button"
           style={buttonStyle}
           aria-label={`Remove link ${link.title}`}

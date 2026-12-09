@@ -25,7 +25,8 @@ import { PublishStatusProvider } from "./PublishStatus";
 import SearchBar from "./SearchBar";
 import styles from "./panel.module.css";
 import ReminderToggle from "./ReminderToggle";
-import TaskBoard, { loadMyTasks } from "./TaskBoard";
+import TaskBoard from "./TaskBoard";
+import { loadMyTasks } from "@/lib/admin/loadMyTasks";
 import TechStackEditor from "./TechStackEditor";
 
 const buttonStyle: React.CSSProperties = {

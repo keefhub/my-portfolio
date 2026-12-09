@@ -718,17 +718,25 @@ test("E2E-13: no public page, feed, script or the Publish status carries the car
 test("E2E-14: the card adds no importer, no clock, no request, no table and no route", async () => {
   const A = "src/app/components/admin/";
   const importers = (spec: string): string[] => gitFiles([spec, "--", "src"]);
-  expect(importers('@/lib/admin/taskOverview"')).toEqual([A + "MyTasksCard.tsx", A + "Overview.tsx", A + "TaskBoard.tsx"]);
+  expect(importers('@/lib/admin/taskOverview"')).toEqual([A + "MyTasksCard.tsx", A + "Overview.tsx", "src/lib/admin/loadMyTasks.ts"]);
   expect(importers('./MyTasksCard"')).toEqual([A + "Overview.tsx"]);
   expect(importers('./TaskBoard"')).toEqual([A + "AdminPanel.tsx"]);
-  expect(importers('@/lib/admin/taskDue"')).toEqual([A + "BoardDnd.tsx", A + "TaskBoard.tsx", "src/lib/admin/dailyReminder.ts"]);
-  expect(importers('@/lib/admin/taskBurndown"')).toEqual([A + "BurndownChart.tsx", A + "BurndownPanel.tsx", A + "TaskBoard.tsx"]);
-  for (const mod of ["taskTimeClient", "taskDoneColumnClient", "tasksClient", "taskColumnsClient"]) {
-    expect(importers(`@/lib/admin/${mod}"`), mod).toEqual([A + "TaskBoard.tsx"]);
+  expect(importers('@/lib/admin/taskDue"')).toEqual([A + "BoardColumn.tsx", A + "BoardDnd.tsx", A + "useTaskBoard.ts", "src/lib/admin/dailyReminder.ts", "src/lib/admin/loadMyTasks.ts"]);
+  expect(importers('@/lib/admin/taskBurndown"')).toEqual([A + "BurndownChart.tsx", A + "BurndownPanel.tsx", A + "useBoardSprints.ts", A + "useTaskBoard.ts", "src/lib/admin/loadMyTasks.ts"]);
+  const stores = "src/lib/admin/taskStores.ts";
+  const clientImporters: Record<string, string[]> = {
+    taskTimeClient: [A + "useTaskDetailData.ts", stores],
+    taskDoneColumnClient: [stores],
+    tasksClient: [A + "useTaskBoard.ts", stores],
+    taskColumnsClient: [A + "useTaskBoard.ts", stores],
+  };
+  for (const [mod, files] of Object.entries(clientImporters)) {
+    expect(importers(`@/lib/admin/${mod}"`), mod).toEqual(files);
   }
   const rulesFile = readSource("src/lib/admin/taskOverview.ts");
   const cardFile = readSource(A + "MyTasksCard.tsx");
-  const board = readSource(A + "TaskBoard.tsx");
+  const loader = readSource("src/lib/admin/loadMyTasks.ts");
+  const board = [loader, ...["useTaskBoard.ts", "useBoardSprints.ts"].map((f) => readSource(A + f))].join("\n");
   const forbidden = [
     "new Date(", "Date.now", "Date.UTC", "Intl", "toLocale", "getTimezoneOffset", "Asia/Singapore", "singaporeDay", "3600", "taskDue",
     "fetch(", "localStorage", "sessionStorage", "document.cookie", "console.", "process.env", "setTimeout", "setInterval",

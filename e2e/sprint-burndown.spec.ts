@@ -5,6 +5,8 @@ import { expect, test, type APIRequestContext, type Browser, type BrowserContext
 import { encode } from "next-auth/jwt";
 import { RECHARTS_LOCK_KEYS } from "./support/dependencySet";
 
+const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
+
 test.describe.configure({ mode: "default" });
 
 const REPO = process.cwd();
@@ -844,9 +846,11 @@ test("E2E-20: no public page or script carries the chart; it sits in one lazy ch
   expect(gitFiles(['@/lib/admin/taskBurndown"', "--", "src"])).toEqual([
     "src/app/components/admin/BurndownChart.tsx",
     "src/app/components/admin/BurndownPanel.tsx",
-    "src/app/components/admin/TaskBoard.tsx",
+    "src/app/components/admin/useBoardSprints.ts",
+    "src/app/components/admin/useTaskBoard.ts",
+    "src/lib/admin/loadMyTasks.ts",
   ]);
-  expect(gitFiles(['@/lib/admin/taskSprintsClient"', "--", "src"])).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(gitFiles(['@/lib/admin/taskSprintsClient"', "--", "src"])).toEqual(["src/app/components/admin/useBoardSprints.ts", "src/lib/admin/taskStores.ts"]);
   for (const file of gitListed(["src/app/api", "supabase/migrations"])) {
     expect(file.toLowerCase().includes("burndown"), file).toBe(false);
     expect(readSource(file).toLowerCase().includes("burndown"), file).toBe(false);
@@ -854,7 +858,7 @@ test("E2E-20: no public page or script carries the chart; it sits in one lazy ch
   expect(gitLines(["8 * 3600", "--", "src"]).map((line) => line.split(":")[0])).toEqual(["src/lib/admin/singaporeDay.ts"]);
   expect(gitLines(["8 * 3600", "--", "src"]).length).toBe(1);
   expect(gitFiles(['from "postgres"', "--", "src"])).toEqual(["src/lib/server/database.ts"]);
-  for (const file of ["src/app/components/admin/TaskBoard.tsx", "src/app/components/admin/SprintPanel.tsx"]) {
+  for (const file of ["src/app/components/admin/TaskBoard.tsx", ...MOVED_BOARD_FILES, "src/app/components/admin/SprintPanel.tsx"]) {
     const text = readSource(file);
     for (const pattern of [/console\./, /process\.env/, /dark:/, /rgb\(/, /hsl\(/, /Asia\/Singapore/, /#[0-9a-fA-F]{3,8}\b/]) {
       expect(pattern.test(text), file + " " + String(pattern)).toBe(false);

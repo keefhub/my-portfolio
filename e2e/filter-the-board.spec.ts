@@ -975,12 +975,15 @@ test("E2E-16: the filter code is reached only by the board, and nothing public, 
   expect(gitFiles(['@/lib/admin/taskFilter"', "--", "src"])).toEqual([
     "src/app/components/admin/TaskBoard.tsx",
     "src/app/components/admin/TaskFilters.tsx",
+    "src/app/components/admin/useTaskBoard.ts",
   ]);
   expect(gitFiles(['./TaskFilters"', "--", "src"])).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
   expect(gitFiles(['@/lib/admin/taskDue"', "--", "src"])).toEqual([
+    "src/app/components/admin/BoardColumn.tsx",
     "src/app/components/admin/BoardDnd.tsx",
-    "src/app/components/admin/TaskBoard.tsx",
+    "src/app/components/admin/useTaskBoard.ts",
     "src/lib/admin/dailyReminder.ts",
+    "src/lib/admin/loadMyTasks.ts",
   ]);
   const publicPaths = [
     "src/app/page.tsx",
@@ -998,7 +1001,7 @@ test("E2E-16: the filter code is reached only by the board, and nothing public, 
 
   const rules = readSource("src/lib/admin/taskFilter.ts");
   const panel = readSource("src/app/components/admin/TaskFilters.tsx");
-  const board = readSource("src/app/components/admin/TaskBoard.tsx");
+  const board = readSource("src/app/components/admin/TaskBoard.tsx") + readSource("src/app/components/admin/useTaskBoard.ts");
   expect(rules.length).toBeGreaterThan(0);
   expect(panel.length).toBeGreaterThan(0);
   expect(board.length).toBeGreaterThan(0);

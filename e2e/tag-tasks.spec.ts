@@ -4,6 +4,8 @@ import fs from "node:fs";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
+const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
+
 test.describe.configure({ mode: "default" });
 
 // The tests of this file share one stand-in database file, so every test starts with dbReset().
@@ -1358,9 +1360,9 @@ test("E2E-20: no public page or script carries a tag, and the tag code stays in 
     return run.stdout.split("\n").filter((line) => line !== "").sort();
   };
   expect(grep("@/lib/server/taskTagStore")).toEqual(["src/app/api/admin/tasks/tags/route.ts"]);
-  expect(grep("@/lib/admin/taskTagsClient")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(grep("@/lib/admin/taskTagsClient")).toEqual(["src/app/components/admin/useTaskBoard.ts", "src/lib/admin/taskStores.ts"]);
   expect(grep("./TagManager")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
-  expect(grep("./TaskTagsEditor")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(grep("./TaskTagsEditor")).toEqual(["src/app/components/admin/TaskPanel.tsx"]);
   expect(
     grep(
       "taskTag\\|TaskTag\\|task_tag\\|tasks/tags",
@@ -1389,6 +1391,7 @@ test("E2E-20: no public page or script carries a tag, and the tag code stays in 
     "src/app/components/admin/TaskTagsEditor.tsx",
     "src/app/components/admin/TaskDetails.tsx",
     "src/app/components/admin/TaskBoard.tsx",
+    ...MOVED_BOARD_FILES,
     "src/app/components/admin/taskBoard.module.css",
   ];
   const bad = [/console\./, /process\.env/, /dark:/, /rgb\(/, /hsl\(/, /oklch\(/, /lab\(/, /lch\(/, /#[0-9a-fA-F]{3,8}\b/];

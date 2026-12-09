@@ -13,9 +13,9 @@ import {
 } from "@/lib/admin/taskChecklist";
 import { LIST_MESSAGES } from "@/lib/admin/list";
 import { buttonStyle, inputStyle, labelStyle } from "./formParts";
+import { bindNode } from "./bindNode";
+import type { Outcome } from "./useLockedAction";
 import styles from "./taskBoard.module.css";
-
-type Outcome = { ok: true } | { ok: false; message: string };
 
 type Props = {
   items: ChecklistItem[];
@@ -83,16 +83,6 @@ export default function TaskChecklist(props: Props): React.JSX.Element {
   const count = checklistCount(items);
   const removingItem = removing === null ? undefined : items.find((item) => item.id === removing);
   const removeOpen = removingItem !== undefined;
-
-  function bind<T extends HTMLElement>(
-    nodes: Map<string, T>,
-    id: string,
-  ): (node: T | null) => void {
-    return (node) => {
-      if (node) nodes.set(id, node);
-      else nodes.delete(id);
-    };
-  }
 
   async function submitAdd(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -212,7 +202,7 @@ export default function TaskChecklist(props: Props): React.JSX.Element {
         <div className={styles.checklistRow}>
           <label className={styles.checklistLabel}>
             <input
-              ref={bind(checkNodes, item.id)}
+              ref={bindNode(checkNodes, item.id)}
               type="checkbox"
               className={styles.checklistBox}
               checked={item.done}
@@ -222,7 +212,7 @@ export default function TaskChecklist(props: Props): React.JSX.Element {
             <span className={styles.checklistText}>{item.text}</span>
           </label>
           <button
-            ref={bind(editNodes, item.id)}
+            ref={bindNode(editNodes, item.id)}
             type="button"
             style={buttonStyle}
             aria-label={`Edit item ${item.text}`}
@@ -232,7 +222,7 @@ export default function TaskChecklist(props: Props): React.JSX.Element {
             Edit
           </button>
           <button
-            ref={bind(removeNodes, item.id)}
+            ref={bindNode(removeNodes, item.id)}
             type="button"
             style={buttonStyle}
             aria-label={`Remove item ${item.text}`}

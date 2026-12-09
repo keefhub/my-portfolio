@@ -14,57 +14,79 @@ import type { LinkChoice, TaskLink } from "@/lib/admin/taskLinks";
 import { TagChips } from "./TagParts";
 import TaskChecklist from "./TaskChecklist";
 import type { TaskTimer, TimeClock, TimeEntry } from "@/lib/admin/taskTime";
+import type { Outcome } from "./useLockedAction";
 import TaskLinks from "./TaskLinks";
 import TaskNotes from "./TaskNotes";
 import TaskTime from "./TaskTime";
 import styles from "./taskBoard.module.css";
 
-type ItemOutcome = { ok: true } | { ok: false; message: string };
-
 type Converted = { source: string; html: string; failed: boolean };
+
+export type DetailActions = {
+  onEdit: () => void;
+  onClose: () => void;
+  onDelete: () => void;
+  onEditTags: () => void;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+  onMoveTo: (columnId: string) => void;
+};
+
+export type DetailRefs = {
+  deleteRef: React.Ref<HTMLButtonElement>;
+  editTagsRef: React.Ref<HTMLButtonElement>;
+  moveToRef: React.Ref<HTMLButtonElement>;
+};
+
+export type ChecklistGroup = {
+  items: ChecklistItem[];
+  onAdd: (text: string) => Promise<Outcome>;
+  onSetDone: (id: string, done: boolean) => Promise<Outcome>;
+  onChangeText: (id: string, text: string) => Promise<Outcome>;
+  onRemove: (id: string) => Promise<Outcome>;
+};
+
+export type NotesGroup = {
+  notes: TaskNote[];
+  onAdd: (text: string) => Promise<Outcome>;
+  onChangeText: (id: string, text: string) => Promise<Outcome>;
+  onRemove: (id: string) => Promise<Outcome>;
+};
+
+export type TimeGroup = {
+  entries: TimeEntry[];
+  timer: TaskTimer | null;
+  clock: TimeClock;
+  onStart: () => Promise<Outcome>;
+  onStop: () => Promise<Outcome>;
+  onAdd: (minutes: number, date: string) => Promise<Outcome>;
+  onRemove: (id: string) => Promise<Outcome>;
+};
+
+export type LinkGroup = {
+  links: TaskLink[] | null;
+  onLoadChoices: () => Promise<LinkChoice[]>;
+  onAdd: (choice: LinkChoice) => Promise<Outcome>;
+  onRemove: (id: string) => Promise<Outcome>;
+  onOpen: (link: TaskLink) => void;
+};
 
 export default function TaskDetails(props: {
   task: Task;
   repeats: TaskRepeat;
   busy: boolean;
-  onEdit: () => void;
-  onClose: () => void;
-  onDelete: () => void;
-  deleteRef: React.Ref<HTMLButtonElement>;
   tags: TaskTag[];
-  onEditTags: () => void;
-  editTagsRef: React.Ref<HTMLButtonElement>;
   place: { index: number; count: number };
   columns: { id: string; name: string }[];
-  onMoveUp: () => void;
-  onMoveDown: () => void;
-  onMoveTo: (columnId: string) => void;
-  moveToRef: React.Ref<HTMLButtonElement>;
-  items: ChecklistItem[];
-  onAddItem: (text: string) => Promise<ItemOutcome>;
-  onSetItemDone: (id: string, done: boolean) => Promise<ItemOutcome>;
-  onChangeItemText: (id: string, text: string) => Promise<ItemOutcome>;
-  onRemoveItem: (id: string) => Promise<ItemOutcome>;
-  notes: TaskNote[];
-  onAddNote: (text: string) => Promise<ItemOutcome>;
-  onChangeNote: (id: string, text: string) => Promise<ItemOutcome>;
-  onRemoveNote: (id: string) => Promise<ItemOutcome>;
-  timeEntries: TimeEntry[];
-  timer: TaskTimer | null;
-  clock: TimeClock;
-  onStartTimer: () => Promise<ItemOutcome>;
-  onStopTimer: () => Promise<ItemOutcome>;
-  onAddTime: (minutes: number, date: string) => Promise<ItemOutcome>;
-  onRemoveTime: (id: string) => Promise<ItemOutcome>;
-  linkGroup?: {
-    links: TaskLink[] | null;
-    onLoadChoices: () => Promise<LinkChoice[]>;
-    onAdd: (choice: LinkChoice) => Promise<ItemOutcome>;
-    onRemove: (id: string) => Promise<ItemOutcome>;
-    onOpen: (link: TaskLink) => void;
-  };
+  actions: DetailActions;
+  refs: DetailRefs;
+  checklist: ChecklistGroup;
+  notes: NotesGroup;
+  time: TimeGroup;
+  links: LinkGroup;
 }): React.JSX.Element {
-  const { task, busy, deleteRef, editTagsRef, moveToRef } = props;
+  const { task, busy, actions } = props;
+  const { deleteRef, editTagsRef, moveToRef } = props.refs;
   const description = task.description;
   const [converted, setConverted] = useState<Converted | null>(null);
   const [pickOpen, setPickOpen] = useState(false);
@@ -114,44 +136,10 @@ export default function TaskDetails(props: {
       <div role="region" aria-label="Description" className={styles.description}>
         {body}
       </div>
-      <TaskChecklist
-        items={props.items}
-        busy={busy}
-        onAdd={props.onAddItem}
-        onSetDone={props.onSetItemDone}
-        onChangeText={props.onChangeItemText}
-        onRemove={props.onRemoveItem}
-      />
-      <TaskNotes
-        key={task.id}
-        notes={props.notes}
-        busy={busy}
-        onAdd={props.onAddNote}
-        onChangeText={props.onChangeNote}
-        onRemove={props.onRemoveNote}
-      />
-      <TaskTime
-        key={`time-${task.id}`}
-        entries={props.timeEntries}
-        timer={props.timer}
-        clock={props.clock}
-        busy={busy}
-        onStart={props.onStartTimer}
-        onStop={props.onStopTimer}
-        onAdd={props.onAddTime}
-        onRemove={props.onRemoveTime}
-      />
-      {props.linkGroup ? (
-        <TaskLinks
-          key={`links-${task.id}`}
-          links={props.linkGroup.links}
-          busy={busy}
-          onLoadChoices={props.linkGroup.onLoadChoices}
-          onAdd={props.linkGroup.onAdd}
-          onRemove={props.linkGroup.onRemove}
-          onOpen={props.linkGroup.onOpen}
-        />
-      ) : null}
+      <TaskChecklist {...props.checklist} busy={busy} />
+      <TaskNotes key={task.id} {...props.notes} busy={busy} />
+      <TaskTime key={`time-${task.id}`} {...props.time} busy={busy} />
+      <TaskLinks key={`links-${task.id}`} {...props.links} busy={busy} />
       <div role="group" aria-label="Move task" className={styles.moveGroup}>
         <button
           type="button"
@@ -159,7 +147,7 @@ export default function TaskDetails(props: {
           disabled={busy || props.place.index === 0}
           onClick={() => {
             setPickOpen(false);
-            props.onMoveUp();
+            actions.onMoveUp();
           }}
         >
           Move up
@@ -170,7 +158,7 @@ export default function TaskDetails(props: {
           disabled={busy || props.place.index === props.place.count - 1}
           onClick={() => {
             setPickOpen(false);
-            props.onMoveDown();
+            actions.onMoveDown();
           }}
         >
           Move down
@@ -196,7 +184,7 @@ export default function TaskDetails(props: {
                 aria-current={column.id === task.columnId ? "true" : undefined}
                 onClick={() => {
                   setPickOpen(false);
-                  props.onMoveTo(column.id);
+                  actions.onMoveTo(column.id);
                 }}
               >
                 {column.name}
@@ -206,16 +194,16 @@ export default function TaskDetails(props: {
         ) : null}
       </div>
       <div className={styles.actions}>
-        <button type="button" style={buttonStyle} disabled={busy} onClick={props.onEdit}>
+        <button type="button" style={buttonStyle} disabled={busy} onClick={actions.onEdit}>
           Edit task
         </button>
-        <button type="button" style={buttonStyle} disabled={busy} onClick={props.onEditTags} ref={editTagsRef}>
+        <button type="button" style={buttonStyle} disabled={busy} onClick={actions.onEditTags} ref={editTagsRef}>
           Edit tags
         </button>
-        <button type="button" style={buttonStyle} disabled={busy} onClick={props.onDelete} ref={deleteRef}>
+        <button type="button" style={buttonStyle} disabled={busy} onClick={actions.onDelete} ref={deleteRef}>
           Delete
         </button>
-        <button type="button" style={buttonStyle} onClick={props.onClose}>
+        <button type="button" style={buttonStyle} onClick={actions.onClose}>
           Close
         </button>
       </div>

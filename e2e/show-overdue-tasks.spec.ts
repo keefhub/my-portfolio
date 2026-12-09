@@ -668,9 +668,11 @@ test("E2E-09: the label code is reached only by the board, and nothing public, s
   }
 
   expect(gitFiles(['@/lib/admin/taskDue"', "--", "src"])).toEqual([
+    "src/app/components/admin/BoardColumn.tsx",
     "src/app/components/admin/BoardDnd.tsx",
-    "src/app/components/admin/TaskBoard.tsx",
+    "src/app/components/admin/useTaskBoard.ts",
     "src/lib/admin/dailyReminder.ts",
+    "src/lib/admin/loadMyTasks.ts",
   ]);
   const publicPaths = [
     "src/app/page.tsx",
@@ -696,7 +698,7 @@ test("E2E-09: the label code is reached only by the board, and nothing public, s
   expect(froms).toEqual(["@/lib/admin/calendar", "@/lib/admin/tasks"]);
 
   const dnd = readSource("src/app/components/admin/BoardDnd.tsx");
-  const board = readSource("src/app/components/admin/TaskBoard.tsx");
+  const board = ["TaskBoard.tsx", "useTaskBoard.ts", "useBoardSprints.ts"].map((f) => readSource("src/app/components/admin/" + f)).join("\n");
   expect(dnd).not.toContain("singaporeDay");
   expect(board).not.toContain("singaporeDay");
   expect(dnd).toContain("@/lib/admin/taskDue");

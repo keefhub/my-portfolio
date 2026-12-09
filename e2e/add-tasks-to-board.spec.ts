@@ -4,6 +4,8 @@ import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
+const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
+
 test.describe.configure({ mode: "default" });
 
 // The tests of this file share one stand-in database file, so every test starts with dbReset().
@@ -1092,11 +1094,11 @@ test("E2E-19: the task code stays in its own files and follows the route and sty
     return run.stdout.split("\n").filter((line) => line !== "").sort();
   };
   expect(grep("@/lib/server/taskStore")).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/dailyReminderStore.ts"]);
-  expect(grep("@/lib/admin/tasksClient")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(grep("@/lib/admin/tasksClient")).toEqual(["src/app/components/admin/useTaskBoard.ts", "src/lib/admin/taskStores.ts"]);
   expect(grep("@/lib/server/taskColumnStore")).toEqual(["src/app/api/admin/tasks/columns/route.ts"]);
-  expect(grep("@/lib/admin/taskColumnsClient")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(grep("@/lib/admin/taskColumnsClient")).toEqual(["src/app/components/admin/useTaskBoard.ts", "src/lib/admin/taskStores.ts"]);
   expect(grep("components/admin/TaskBoard\\|./TaskBoard")).toEqual(["src/app/components/admin/AdminPanel.tsx"]);
-  expect(grep("./TaskForm\\|./TaskDetails")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(grep("./TaskForm\\|./TaskDetails")).toEqual(["src/app/components/admin/BoardColumn.tsx", "src/app/components/admin/TaskPanel.tsx", "src/app/components/admin/useTaskBoard.ts"]);
   expect(grep('from "postgres"')).toEqual(["src/lib/server/database.ts"]);
   expect(
     grep(
@@ -1123,7 +1125,7 @@ test("E2E-19: the task code stays in its own files and follows the route and sty
     "src/lib/admin/taskColumnsClient.ts",
     "src/app/components/admin/TaskForm.tsx",
     "src/app/components/admin/TaskDetails.tsx",
-    "src/app/components/admin/TaskBoard.tsx",
+    "src/app/components/admin/TaskBoard.tsx", ...MOVED_BOARD_FILES,
     "src/app/components/admin/taskBoard.module.css",
   ];
   for (const file of files) {

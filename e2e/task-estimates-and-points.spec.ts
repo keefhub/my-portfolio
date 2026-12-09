@@ -4,6 +4,8 @@ import fs from "node:fs";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
+const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
+
 test.describe.configure({ mode: "default" });
 
 // The tests of this file share one stand-in database file, so every test starts with dbReset().
@@ -1001,7 +1003,7 @@ test("E2E-13: an estimate is on no public page and its code stays in the admin l
   const read = [
     "src/lib/admin/tasks.ts", "src/lib/server/taskSql.ts", "src/lib/server/taskStore.ts", "src/lib/server/taskMoveStore.ts",
     "src/lib/admin/tasksClient.ts", "src/lib/admin/taskMoveClient.ts", "src/app/components/admin/TaskForm.tsx",
-    "src/app/components/admin/TaskBoard.tsx", "src/app/components/admin/TaskDetails.tsx",
+    "src/app/components/admin/TaskBoard.tsx", ...MOVED_BOARD_FILES, "src/app/components/admin/TaskDetails.tsx",
     "src/app/components/admin/BoardDnd.tsx", "src/app/components/admin/taskBoard.module.css",
   ];
   for (const f of read) {

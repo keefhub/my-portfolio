@@ -4,6 +4,8 @@ import fs from "node:fs";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
+const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
+
 test.describe.configure({ mode: "default" });
 
 // The tests of this file share one stand-in database file, so every test starts with dbReset().
@@ -1567,7 +1569,7 @@ test("E2E-19: time is on no public page and its code stays in the admin layers",
   for (const [name, text] of bodies) for (const word of forbidden) expect(text.includes(word), `${name} holds ${word}`).toBe(false);
 
   expect(gitFiles(["@/lib/server/taskTimeStore", "--", "src"])).toEqual(["src/app/api/admin/tasks/time/route.ts"]);
-  expect(gitFiles(["@/lib/admin/taskTimeClient", "--", "src"])).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(gitFiles(["@/lib/admin/taskTimeClient", "--", "src"])).toEqual(["src/app/components/admin/useTaskDetailData.ts", "src/lib/admin/taskStores.ts"]);
   expect(gitFiles(["./TaskTime", "--", "src"])).toEqual(["src/app/components/admin/TaskDetails.tsx"]);
   const sgImporters = gitFiles(['/singaporeDay"', "--", "src"]);
   expect(sgImporters).toContain("src/lib/admin/taskTime.ts");
@@ -1608,7 +1610,7 @@ test("E2E-19: time is on no public page and its code stays in the admin layers",
   const read = [
     "src/lib/admin/taskTime.ts", "src/lib/server/taskTimeSql.ts", "src/lib/server/taskTimeStore.ts",
     "src/lib/admin/taskTimeClient.ts", "src/app/api/admin/tasks/time/route.ts", "src/app/components/admin/TaskTime.tsx",
-    "src/app/components/admin/TaskDetails.tsx", "src/app/components/admin/TaskBoard.tsx",
+    "src/app/components/admin/TaskDetails.tsx", "src/app/components/admin/TaskBoard.tsx", ...MOVED_BOARD_FILES,
     "src/app/components/admin/BoardDnd.tsx", "src/app/components/admin/taskBoard.module.css", "src/lib/server/taskStore.ts",
   ];
   const fresh = read.slice(0, 6);

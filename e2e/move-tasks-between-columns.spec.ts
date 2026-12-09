@@ -4,6 +4,8 @@ import fs from "node:fs";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
+const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
+
 test.describe.configure({ mode: "default" });
 
 // The tests of this file share one stand-in database file, so every test starts with dbReset().
@@ -1007,8 +1009,8 @@ test("E2E-16: no public page or script carries the move, and the drag code stays
     return run.stdout.split("\n").filter((line) => line !== "").sort();
   };
   expect(grep("@dnd-kit")).toEqual(["src/app/components/admin/BoardDnd.tsx"]);
-  expect(grep("./BoardDnd")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
-  expect(grep("@/lib/admin/taskMoveClient")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(grep("./BoardDnd")).toEqual(["src/app/components/admin/BoardColumn.tsx", "src/app/components/admin/TaskBoard.tsx"]);
+  expect(grep("@/lib/admin/taskMoveClient")).toEqual(["src/lib/admin/taskStores.ts"]);
   expect(grep("@/lib/server/taskMoveStore")).toEqual(["src/app/api/admin/tasks/move/route.ts"]);
   expect(grep("@/lib/server/taskStore")).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/dailyReminderStore.ts"]);
   expect(
@@ -1050,6 +1052,7 @@ test("E2E-16: no public page or script carries the move, and the drag code stays
     "src/app/api/admin/tasks/move/route.ts",
     "src/lib/server/taskSql.ts",
     "src/app/components/admin/TaskBoard.tsx",
+    ...MOVED_BOARD_FILES,
     "src/app/components/admin/TaskDetails.tsx",
     "src/app/components/admin/taskBoard.module.css",
   ];

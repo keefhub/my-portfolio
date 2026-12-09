@@ -4,6 +4,8 @@ import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
+const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
+
 test.describe.configure({ mode: "default" });
 // The tests of this file share one stand-in database file, so every test starts with dbReset().
 
@@ -1274,7 +1276,7 @@ test("E2E-19: no link data reaches a public page, a feed, Publish or an outside 
 
   const importers = (pattern: string): string[] => gitFiles([pattern, "--", "src"]);
   expect(importers('@/lib/server/taskLinkStore"')).toEqual(["src/app/api/admin/tasks/links/route.ts"]);
-  expect(importers('@/lib/admin/taskLinksClient"')).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(importers('@/lib/admin/taskLinksClient"')).toEqual(["src/app/components/admin/useTaskDetailData.ts", "src/lib/admin/taskStores.ts"]);
   expect(importers('./TaskLinks"')).toEqual(["src/app/components/admin/TaskDetails.tsx"]);
   const rulesImporters = importers('@/lib/admin/taskLinks"');
   expect(rulesImporters.length).toBeGreaterThan(0);
@@ -1326,6 +1328,7 @@ test("E2E-19: no link data reaches a public page, a feed, Publish or an outside 
     admin("TaskLinks.tsx"),
     admin("TaskDetails.tsx"),
     admin("TaskBoard.tsx"),
+    ...MOVED_BOARD_FILES.map((f) => f.slice("src/app/components/admin/".length)).map(admin),
     admin("BoardDnd.tsx"),
     admin("AdminPanel.tsx"),
     admin("KnowledgeBase.tsx"),

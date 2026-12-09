@@ -4,6 +4,8 @@ import fs from "node:fs";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
+const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
+
 test.describe.configure({ mode: "default" });
 
 // The tests of this file share one stand-in database file, so every test starts with dbReset().
@@ -1291,7 +1293,7 @@ test("E2E-19: the public site and the outside services know nothing of the notes
   }
 
   expect(grepFiles(["@/lib/server/taskNoteStore"], ["src"])).toEqual(["src/app/api/admin/tasks/notes/route.ts"]);
-  expect(grepFiles(["@/lib/admin/taskNotesClient"], ["src"])).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(grepFiles(["@/lib/admin/taskNotesClient"], ["src"])).toEqual(["src/app/components/admin/useTaskDetailData.ts", "src/lib/admin/taskStores.ts"]);
   expect(grepFiles(["./TaskNotes"], ["src"])).toEqual(["src/app/components/admin/TaskDetails.tsx"]);
   const dayImporters = grepFiles(["./singaporeDay"], ["src"]);
   expect(dayImporters).toContain("src/lib/admin/taskNotes.ts");
@@ -1313,7 +1315,7 @@ test("E2E-19: the public site and the outside services know nothing of the notes
     "src/app/components/admin/TaskNotes.tsx",
   ];
   const changedFiles = [
-    "src/app/components/admin/TaskDetails.tsx", "src/app/components/admin/TaskBoard.tsx",
+    "src/app/components/admin/TaskDetails.tsx", "src/app/components/admin/TaskBoard.tsx", ...MOVED_BOARD_FILES,
     "src/app/components/admin/taskBoard.module.css", "src/lib/server/taskStore.ts",
   ];
   const source = (file: string): string => fs.readFileSync(path.join(root, file), "utf8");

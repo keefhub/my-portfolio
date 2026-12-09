@@ -20,9 +20,9 @@ import {
 import { formatDay } from "@/lib/admin/calendar";
 import { LIST_MESSAGES } from "@/lib/admin/list";
 import { buttonStyle, inputStyle, labelStyle } from "./formParts";
+import { bindNode } from "./bindNode";
+import type { Outcome } from "./useLockedAction";
 import styles from "./taskBoard.module.css";
-
-type Outcome = { ok: true } | { ok: false; message: string };
 
 type Props = {
   entries: TimeEntry[];
@@ -89,13 +89,6 @@ export default function TaskTime(props: Props): React.JSX.Element {
   const removingEntry = removing === null ? undefined : entries.find((entry) => entry.id === removing);
   const removeOpen = removingEntry !== undefined;
 
-  function bind(id: string): (node: HTMLButtonElement | null) => void {
-    return (node) => {
-      if (node) removeNodes.set(id, node);
-      else removeNodes.delete(id);
-    };
-  }
-
   async function toggleTimer(): Promise<void> {
     if (busy) return;
     setAlertText(null);
@@ -160,7 +153,7 @@ export default function TaskTime(props: Props): React.JSX.Element {
         <p className={styles.timeRowText}>{duration}</p>
         <div className={styles.timeButtons}>
           <button
-            ref={bind(entry.id)}
+            ref={bindNode(removeNodes, entry.id)}
             type="button"
             style={buttonStyle}
             aria-label={`Delete time entry ${duration}`}

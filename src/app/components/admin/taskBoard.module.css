@@ -11,7 +11,12 @@
   overflow-wrap: anywhere;
 }
 
-.toolbar {
+.toolbar,
+.actions,
+.moveGroup,
+.checklistButtons,
+.noteButtons,
+.timeButtons {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -24,7 +29,11 @@
   overflow-wrap: anywhere;
 }
 
-.form {
+.form,
+.confirm,
+.details,
+.noteConfirm,
+.timeConfirm {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -41,15 +50,9 @@
   overflow-wrap: anywhere;
 }
 
-.input {
+.input,
+.select {
   color: var(--foreground);
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
 }
 
 .columns {
@@ -103,33 +106,12 @@
   overflow-wrap: anywhere;
 }
 
-.columnName {
-  margin: 0;
-  color: var(--foreground);
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.confirm {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  padding: 12px;
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
-
+.columnName,
 .question {
   margin: 0;
   color: var(--foreground);
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.select {
-  color: var(--foreground);
 }
 
 .cards {
@@ -179,32 +161,18 @@
   overflow-wrap: anywhere;
 }
 
-.details {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  padding: 12px;
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
-
-.detailTitle {
+.detailTitle,
+.detailText,
+.timeText,
+.timeRowText {
   margin: 0;
   min-width: 0;
   color: var(--foreground);
   overflow-wrap: anywhere;
 }
 
-.detailText {
-  margin: 0;
-  min-width: 0;
-  color: var(--foreground);
-  overflow-wrap: anywhere;
-}
-
-.plainBody {
+.plainBody,
+.noteText {
   margin: 0;
   min-width: 0;
   color: var(--foreground);
@@ -234,18 +202,25 @@
 
 .chip[data-colour="1"],
 .swatch[data-colour="1"] { background: var(--tag-1); }
+
 .chip[data-colour="2"],
 .swatch[data-colour="2"] { background: var(--tag-2); }
+
 .chip[data-colour="3"],
 .swatch[data-colour="3"] { background: var(--tag-3); }
+
 .chip[data-colour="4"],
 .swatch[data-colour="4"] { background: var(--tag-4); }
+
 .chip[data-colour="5"],
 .swatch[data-colour="5"] { background: var(--tag-5); }
+
 .chip[data-colour="6"],
 .swatch[data-colour="6"] { background: var(--tag-6); }
+
 .chip[data-colour="7"],
 .swatch[data-colour="7"] { background: var(--tag-7); }
+
 .chip[data-colour="8"],
 .swatch[data-colour="8"] { background: var(--tag-8); }
 
@@ -265,7 +240,8 @@
   gap: 8px;
 }
 
-.tagRow {
+.tagRow,
+.checklistRow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -273,7 +249,8 @@
   min-width: 0;
 }
 
-.tagForm {
+.tagForm,
+.timeGroup {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -341,18 +318,15 @@
   outline-offset: 3px;
 }
 
-.tagAlert {
+.tagAlert,
+.checklistAlert,
+.noteAlert,
+.timeAlert,
+.fieldAlert {
   margin: 0;
   color: var(--foreground);
   font-weight: 600;
   overflow-wrap: anywhere;
-}
-
-.moveGroup {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
 }
 
 .moveGroup button:disabled {
@@ -374,7 +348,9 @@
   border-radius: var(--radius-md);
 }
 
-.checklist {
+.checklist,
+.checklistItem,
+.notes {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -387,21 +363,6 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.checklistItem {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.checklistRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   gap: 8px;
   min-width: 0;
 }
@@ -429,38 +390,13 @@
   overflow-wrap: anywhere;
 }
 
-.checklistForm {
+.checklistForm,
+.noteForm,
+.timeForm {
   display: flex;
   flex-direction: column;
   gap: 8px;
   width: 100%;
-  min-width: 0;
-}
-
-.checklistButtons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
-}
-
-.checklistAlert {
-  margin: 0;
-  color: var(--foreground);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.checklist button:focus-visible,
-.checklist input:focus-visible {
-  outline: 3px solid var(--accent-primary);
-  outline-offset: 2px;
-}
-
-.notes {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
   min-width: 0;
 }
 
@@ -496,86 +432,10 @@
   overflow-wrap: anywhere;
 }
 
-.noteText {
-  margin: 0;
-  min-width: 0;
-  color: var(--foreground);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.noteButtons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
-}
-
-.noteForm {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
-}
-
 .noteForm textarea {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-}
-
-.noteConfirm {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  padding: 12px;
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
-
-.noteAlert {
-  margin: 0;
-  color: var(--foreground);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.notes button:focus-visible,
-.notes textarea:focus-visible {
-  outline: 3px solid var(--accent-primary);
-  outline-offset: 2px;
-}
-
-.timeGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-}
-
-.timeText {
-  margin: 0;
-  min-width: 0;
-  color: var(--foreground);
-  overflow-wrap: anywhere;
-}
-
-.timeButtons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
-}
-
-.timeForm {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
 }
 
 .timeForm input {
@@ -608,56 +468,21 @@
   overflow-wrap: anywhere;
 }
 
-.timeRowText {
-  margin: 0;
-  min-width: 0;
-  color: var(--foreground);
-  overflow-wrap: anywhere;
-}
-
-.timeConfirm {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  padding: 12px;
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
-
-.timeAlert {
-  margin: 0;
-  color: var(--foreground);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.timeGroup button:focus-visible,
-.timeGroup input:focus-visible {
-  outline: 3px solid var(--accent-primary);
-  outline-offset: 2px;
-}
-
-.columnPoints {
-  margin: 0;
-  min-width: 0;
-  color: var(--foreground);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.fieldAlert {
-  margin: 0;
-  color: var(--foreground);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
+.columnPoints,
 .doneLabel {
   margin: 0;
   min-width: 0;
   color: var(--foreground);
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.checklist button:focus-visible,
+.checklist input:focus-visible,
+.notes button:focus-visible,
+.notes textarea:focus-visible,
+.timeGroup button:focus-visible,
+.timeGroup input:focus-visible {
+  outline: 3px solid var(--accent-primary);
+  outline-offset: 2px;
 }

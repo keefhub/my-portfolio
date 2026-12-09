@@ -5,6 +5,8 @@ import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
+const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
+
 test.describe.configure({ mode: "default" });
 
 // The tests of this file share one stand-in database file, so every test starts with dbReset().
@@ -1212,7 +1214,7 @@ test("E2E-16: no public page or outside service sees the mark or a finish date, 
     ).toBe(true);
   }
   expect(gitFiles(["@/lib/server/taskDoneColumnStore\"", "--", "src"])).toEqual(["src/app/api/admin/tasks/done-column/route.ts", "src/lib/server/dailyReminderStore.ts"]);
-  expect(gitFiles(["@/lib/admin/taskDoneColumnClient\"", "--", "src"])).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(gitFiles(["@/lib/admin/taskDoneColumnClient\"", "--", "src"])).toEqual(["src/lib/admin/taskStores.ts"]);
   expect(gitFiles(["@/lib/server/taskFinish\"", "--", "src"])).toEqual([
     "src/lib/server/dailyReminderStore.ts",
     "src/lib/server/taskDoneColumnStore.ts",
@@ -1232,7 +1234,7 @@ test("E2E-16: no public page or outside service sees the mark or a finish date, 
     "src/lib/admin/tasks.ts", "src/lib/admin/taskColumns.ts", "src/lib/server/taskSql.ts", "src/lib/server/taskFinish.ts",
     "src/lib/server/taskDoneColumnStore.ts", "src/lib/server/taskStore.ts", "src/lib/server/taskMoveStore.ts",
     "src/lib/admin/tasksClient.ts", "src/lib/admin/taskMoveClient.ts", "src/lib/admin/taskDoneColumnClient.ts",
-    "src/app/api/admin/tasks/done-column/route.ts", "src/app/components/admin/TaskBoard.tsx",
+    "src/app/api/admin/tasks/done-column/route.ts", "src/app/components/admin/TaskBoard.tsx", ...MOVED_BOARD_FILES,
     "src/app/components/admin/TaskDetails.tsx", "src/app/components/admin/BoardDnd.tsx",
     "src/app/components/admin/taskBoard.module.css",
   ];

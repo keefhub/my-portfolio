@@ -1,0 +1,57 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { LIST_MESSAGES } from "@/lib/admin/list";
+import { buttonStyle, fieldProps, FieldError, inputStyle, labelStyle } from "./formParts";
+import styles from "./taskBoard.module.css";
+
+export default function NameForm(props: {
+  initial: string;
+  busy: boolean;
+  message: string | undefined;
+  onSubmit: (typed: string) => void;
+  onCancel: () => void;
+}): React.JSX.Element {
+  const [typed, setTyped] = useState(props.initial);
+  const fieldId = useId();
+  const errorId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  return (
+    <form
+      noValidate
+      className={styles.form}
+      onSubmit={(event) => {
+        event.preventDefault();
+        props.onSubmit(typed);
+      }}
+    >
+      <label htmlFor={fieldId} className={styles.label} style={labelStyle}>
+        Column name
+      </label>
+      <FieldError id={errorId} text={props.message} />
+      <input
+        ref={inputRef}
+        id={fieldId}
+        type="text"
+        className={styles.input}
+        style={inputStyle}
+        value={typed}
+        onChange={(event) => setTyped(event.target.value)}
+        {...fieldProps(errorId, props.message)}
+      />
+      <div className={styles.actions}>
+        <button type="submit" style={buttonStyle} disabled={props.busy}>
+          Save
+        </button>
+        <button type="button" style={buttonStyle} onClick={props.onCancel}>
+          {LIST_MESSAGES.cancel}
+        </button>
+      </div>
+    </form>
+  );
+}

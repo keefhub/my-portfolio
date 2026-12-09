@@ -4,6 +4,8 @@ import fs from "node:fs";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
+const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
+
 test.describe.configure({ mode: "default" });
 
 // The tests of this file share one stand-in database file, so every test starts with dbReset().
@@ -1264,7 +1266,7 @@ test("E2E-19: no public page or script carries a checklist, and the checklist co
     return run.stdout.split("\n").filter((line) => line !== "").sort();
   };
   expect(grep("@/lib/server/taskChecklistStore")).toEqual(["src/app/api/admin/tasks/checklist/route.ts"]);
-  expect(grep("@/lib/admin/taskChecklistClient")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
+  expect(grep("@/lib/admin/taskChecklistClient")).toEqual(["src/app/components/admin/useTaskDetailData.ts", "src/lib/admin/taskStores.ts"]);
   expect(grep("\\./TaskChecklist")).toEqual(["src/app/components/admin/TaskDetails.tsx"]);
   expect(
     grep(
@@ -1295,6 +1297,7 @@ test("E2E-19: no public page or script carries a checklist, and the checklist co
     ...newFiles,
     "src/app/components/admin/TaskDetails.tsx",
     "src/app/components/admin/TaskBoard.tsx",
+    ...MOVED_BOARD_FILES,
     "src/app/components/admin/BoardDnd.tsx",
     "src/app/components/admin/taskBoard.module.css",
     "src/lib/server/taskStore.ts",

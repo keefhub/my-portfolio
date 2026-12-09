@@ -7,3 +7,7 @@
 - Risk review: PASS. Notes left open: a rejected requestPermission is an unhandled rejection with no alert; a lost PUT reply leaves a stale server row until the next turn-on (D-10 accepts).
 - Automatic revision 1 of 2 (v0.3.0): the toggle moved below the board (move-tasks E2E-02 broke with the row above it); stub getRegistration scoped to the reminder scope; stubNotSet typed.
 - Verify: build ok; 19 reminder rows passed; 17 task specs 309 passed; cms-global-search E2E-16, cms-panel-shell 5, ACC-36/40 passed; typecheck, lint:new ok.
+### Task 3 — 7af9030
+- Gate: MECH PASS, tier high. First gate run failed only because the Step's test-file bullet named the manual rows E2E-24/25; automatic revision 2 of 2 (v0.4.0) reworded it.
+- Risk review: PASS (two cosmetic notes).
+- Verify: build ok; reminder spec 23 passed; docs pins of cms-publish-tracking, overview-my-tasks-card, filter-the-board passed; 4 task specs 78 passed; lint:new and typecheck ok.

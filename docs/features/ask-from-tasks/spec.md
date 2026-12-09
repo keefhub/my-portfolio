@@ -5,7 +5,7 @@
 |                  |                                                                                  |
 | ---------------- | -------------------------------------------------------------------------------- |
 | Feature          | Ask About My Tasks                                                               |
-| Version          | 0.2.0                                                                            |
+| Version          | 0.3.0                                                                            |
 | Spec source      | `docs/features/ask-from-tasks/story.md`                                          |
 | Standing context | `docs/features/OVERVIEW.md` §1–3; `docs/requirements/task-board-intent.md` §2–5  |
 | Domain entry     | no domain file; fallback: `CLAUDE.md` routes table, `Reference.md` Ask flow      |
@@ -480,11 +480,13 @@ Risks:
 - The hybrid statement on real pgvector is proven here on a domain and operator stand-in only (impact.md). Carried by D-09 and the manual row E2E-30; the Validate job's `pgvector/pgvector:pg17` image runs the migration.
 - Very large tasks make set-up slow; covered by the cap, the budget and E2E-13, E2E-14.
 - Earlier specs pin the files this slice edits. Each Step lists the earlier rows to run; no earlier row is expected to need an edit. If one fails on this slice's change, the Step stops (Stop-if) and the spec is revised, not the row.
-- Record: before Step 1 an earlier row of another spec may already fail (the known `ThemeProvider.tsx:25` lint error is one); the implementer notes any such baseline failure once in `log.md` and it is not this feature's.
+- Record: before Step 1 an earlier row of another spec may already fail (the known `ThemeProvider.tsx:25` lint error is one); the implementer notes any such baseline failure once in `log.md` and it is not this feature's. Two more baseline failures are `E2E-ACC-22` in `e2e/ask-chat-and-courses-acceptance.spec.ts` and `E2E-ACC-27` in `e2e/knowledge-base-acceptance.spec.ts`: each compares `HEAD` with the goal's base and fails on this branch whatever this feature does, so no Verify line runs them (`--grep-invert "E2E-ACC-22:"`, `--grep-invert "E2E-ACC-27:"`).
 
 ## Review Findings
 
 Round 1 (cold reader and codebase verifier), all applied in 0.2.0: BLOCKING cold 1 (Step 1 Stop-if said `ownSchemaRunner` is exported), cold 2 (`ChatThread.tsx` added to Step 2 so Steps 2 and 3 typecheck), cold 3 (table text and fixtures copied into Step 1), cold 4 (stand-in behaviour of every record function, `readStandInTaskOwners` outside `runTaskSearch`, orphan removal writes only when it removed something), verify 1 (E2E-04: one search request per task), verify 2 (Step 5 and E2E-29 amend the three CLAUDE.md sentences that said task data is never sent). NOTEs applied: `until` budget in `readyTaskSearch`, kind rank in the stand-in sort, SQL arm placement, backticks, copied fixtures, E2E-07 and E2E-12(c) fixtures, `readTaskIds` error propagation (D-18), extra earlier-row pins in Verify, the 32-piece and 503 narrowings in 1.7, the transient state after Step 2, the `# ` heading behaviour (D-06), impact callers and line numbers.
+
+Revision 0.3.0 (blocked task, Step 3 gate): Step 3's Verify line ran the whole `ask-chat-and-courses-acceptance.spec.ts`, which includes the baseline failure `E2E-ACC-22` (23 passed, 1 failed in `.run-logs/ask-from-tasks/gate-3.txt`). The line now excludes it with `--grep-invert "E2E-ACC-22:"`. Step 4's Verify line ran the whole `knowledge-base-acceptance.spec.ts`, which includes the baseline failure `E2E-ACC-27`; it now excludes it with `--grep-invert "E2E-ACC-27:"`. The Record bullet names both. Every other whole-file Verify line (`ask-about-blog-posts`, `quiz-and-flashcards-from-notes`, `summaries-from-notes`, and this feature's own spec) was checked against the full baseline list and runs none of its ids. Nothing else changed.
 
 ## Open Questions
 
@@ -611,7 +613,7 @@ Transient state: after Step 2 a no-course answer can carry a task source that th
   - `npx playwright test e2e/ask-from-tasks.spec.ts -g "E2E-20"` → 1 passed, 0 failed
   - `npx playwright test e2e/saved-ask-conversations.spec.ts -g "E2E-41|E2E-47|E2E-53"` → 3 passed, 0 failed
   - `npx playwright test e2e/ask-about-blog-posts.spec.ts -g "E2E-24"` → 1 passed, 0 failed
-  - `npx playwright test e2e/ask-chat-and-courses-acceptance.spec.ts` → 0 failed
+  - `npx playwright test e2e/ask-chat-and-courses-acceptance.spec.ts --grep-invert "E2E-ACC-22:"` → 0 failed
 - **Stop-if:** `checkSource` in `chats.ts` or `readSource` in `askClient.ts` is not a closed list of exact key sets (the spec's premise is wrong). A line added in these files holds `console.` or `localStorage`. An earlier row in the Verify list fails on this Step's change.
 
 ### Step 4 — The task chip and the Tasks section opened on one task
@@ -651,7 +653,7 @@ Transient state: after Step 2 a no-course answer can carry a task source that th
   - `npx playwright test e2e/overview-my-tasks-card.spec.ts -g "E2E-14"` → 1 passed, 0 failed
   - `npx playwright test e2e/ask-notes-with-sources.spec.ts -g "E2E-28"` → 1 passed, 0 failed
   - `npx playwright test e2e/ask-about-blog-posts.spec.ts -g "E2E-25"` → 1 passed, 0 failed
-  - `npx playwright test e2e/knowledge-base-acceptance.spec.ts` → 0 failed
+  - `npx playwright test e2e/knowledge-base-acceptance.spec.ts --grep-invert "E2E-ACC-27:"` → 0 failed
 - **Stop-if:** `AdminPanel.tsx` has no `onOpenNote` with `guard.confirmLeave` and `nonceRef`, or `TaskBoard.tsx` has no `Open` type with `{ kind: "task"; id: string; editing: boolean }` (the spec's premise is wrong). A line added in these files holds `fetch(`, `localStorage`, `console.`, `https://`, `rgb(`, `hsl(`, `dark:`, `maxLength`, `process.env`, `Asia/Singapore`, `toLocaleDateString`, `Intl.DateTimeFormat` or a hex colour. `git diff --stat -- src/app/components/admin/TaskDetails.tsx` is not empty. An earlier row in the Verify list fails on this Step's change.
 
 ## Phase C — Standing documents
@@ -701,3 +703,4 @@ Transient state: after Step 2 a no-course answer can carry a task source that th
 | ------- | ---- | ------ |
 | 0.1.0 | 2026-12-09 | First specification of the story, written from `story.md`. |
 | 0.2.0 | 2026-12-09 | Review round applied: one search request per task (E2E-04), the standing-document sentences that said task data is never sent are amended (Step 5, E2E-29), Step 1 made self-contained (table text, fixtures, stand-in behaviour of every record function), `ChatThread.tsx` moved into Step 2 so Steps 2 and 3 typecheck, E2E-07 and E2E-12(c) given exact fixtures, the 32-piece and 503 narrowings recorded, extra earlier-row pins in Verify. |
+| 0.3.0 | 2026-12-09 | Step 3 Verify excludes the baseline failure `E2E-ACC-22` and Step 4 Verify excludes `E2E-ACC-27` (`--grep-invert`); Record bullet names both. Nothing else changed. |

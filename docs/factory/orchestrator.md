@@ -69,7 +69,7 @@ whether the sizing was right (an L1 task that failed is a sizing miss).
 
 ### The manager's context
 
-- **One manager session per feature** (superseded by [part 4](parallel-work.md#the-managers-context): one session per shift, since several features can be in flight). It starts from the briefing the conveyor writes
+- **One manager session per feature.** It starts from the briefing the conveyor writes
   (`factory brief <slug>`: position from git, limits used, open decisions, complexity signals, last
   verdicts) and ends at the feature's completion or a stop. A goal run is a sequence of such sessions.
 - Worker reports come back as schema-checked JSON, short by construction. Logs stay in files; the

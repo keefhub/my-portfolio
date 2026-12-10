@@ -489,6 +489,11 @@ test("E2E-08: public pages carry no editor code", async ({ browser }) => {
   await expect
     .poll(async () => (await fetchText(base, "/blog/hello-world/")).status, { timeout: 60000 })
     .toBe(200);
+  // Publish marks the kept pages stale and each is renewed after its next request, so the list may still be the old copy:
+  // wait until it shows the post before asserting on it.
+  await expect
+    .poll(async () => (await fetchText(base, "/blog/")).text.includes("Hello world"), { timeout: 60000 })
+    .toBe(true);
   for (const address of ["/", "/blog/", "/blog/hello-world/"]) {
     const page = await fetchText(base, address);
     expect(page.status).toBe(200);

@@ -406,6 +406,12 @@ const region = (page: Page) => page.getByRole("region", { name: "Admin" });
 const menu = (page: Page) => page.getByRole("navigation", { name: "Admin sections" });
 const signInButton = (page: Page) => page.getByRole("button", { name: "Sign in with Google", exact: true });
 const signOutButton = (page: Page) => page.getByRole("button", { name: "Sign out", exact: true });
+// The Sign in with Google button once React has hydrated the page: a click that lands earlier is lost (the stand-in is never called).
+async function liveSignIn(page: Page): Promise<Locator> {
+  const button = signInButton(page);
+  await expect.poll(() => button.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps$")))).toBe(true);
+  return button;
+}
 
 // Click a menu button until its screen is there (a click that lands before hydration is lost).
 async function openScreen(page: Page, label: string, shown: Locator): Promise<void> {
@@ -2205,20 +2211,20 @@ test("E2E-ACC-35: a sign-in Google does not complete shows a message and leaves 
   const google = await googleStandIn(context, base, { kind: "leave" });
 
   await page.goto(PANEL);
-  await signInButton(page).click();
+  await (await liveSignIn(page)).click();
   await expect(page).toHaveURL(/\/bright-warm-greenhouse\/\?error=/);
   await expect(region(page)).toHaveText("Admin Sign in with Google Sign-in was not completed.", { useInnerText: true });
   await expect(region(page).getByRole("alert")).toHaveText("Sign-in was not completed.");
   await expect(signInButton(page)).toBeEnabled();
   await expect(page.getByRole("navigation")).toHaveCount(0);
   await expect(signOutButton(page)).toHaveCount(0);
-  await signInButton(page).click();
+  await (await liveSignIn(page)).click();
   await expect.poll(() => google.calls()).toBe(2);
   await expect(region(page)).toHaveText("Admin Sign in with Google Sign-in was not completed.", { useInnerText: true });
 
   // the owner is never stuck: the next attempt that Google completes gets in
   google.set({ kind: "approve", claims: OWNER() });
-  await signInButton(page).click();
+  await (await liveSignIn(page)).click();
   await expect(region(page)).toHaveText(T_OWNER, { useInnerText: true });
   await context.close();
 });

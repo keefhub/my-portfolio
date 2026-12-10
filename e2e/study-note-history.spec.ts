@@ -1276,7 +1276,7 @@ test("E2E-22: the standing docs name the history route and the restore, and no l
   }
 });
 
-test("E2E-23: the new route, store, SQL and screen code keep the boundaries, and nothing is added or shipped", () => {
+test("E2E-23: the new route, store, SQL and screen code keep the boundaries", () => {
   const read = (file: string): string => fs.readFileSync(file, "utf8");
   const banned = ["admin/sections", "admin/counts", "PanelNav", "Overview", "panel.module", "revalidate"];
 
@@ -1352,15 +1352,11 @@ test("E2E-23: the new route, store, SQL and screen code keep the boundaries, and
   const restoreText = client.slice(start, next === -1 ? undefined : next);
   expect(restoreText).not.toContain("announceContentChange");
 
-  // (6) no package change
-  const diff = spawnSync("git", ["diff", "--quiet", "HEAD", "--", "package.json", "package-lock.json"]);
-  expect(diff.status, "package files are unchanged").toBe(0);
-
-  // (7) console lines and maxDuration
+  // (6) console lines and maxDuration
   expect(gitGrepFiles("console\\.", [], ["src"])).toEqual(["src/lib/auth.ts", "src/lib/server/database.ts", "src/lib/server/storage.ts"]);
   expect(gitGrepFiles("maxDuration", [], ["src"])).toEqual([]);
 
-  // (8) the search key is named in one file only
+  // (7) the search key is named in one file only
   expect(gitGrepFiles("DEEPINFRA_API_KEY", [], ["src"])).toEqual(["src/lib/server/embedding.ts"]);
 });
 

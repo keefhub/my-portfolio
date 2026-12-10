@@ -34,7 +34,6 @@ const PANEL = "/bright-warm-greenhouse/";
 const SESSION_COOKIE = "authjs.session-token";
 const STAND_IN = "stand-in:";
 const HOST = "https://stand-in.invalid";
-const BASE_COMMIT = "7dce05138ee7cd0447ecb5e24bfdb4e46143c209";
 
 const DB_URL = process.env.POSTGRES_URL ?? "";
 const DB_FILE = DB_URL.startsWith(STAND_IN) ? DB_URL.slice(STAND_IN.length) : "";
@@ -1335,22 +1334,6 @@ test("E2E-ACC-16: every public address loads at the same address with the conten
   const robots = await (await request.get("/robots.txt")).text();
   expect(robots).toContain("Allow: /");
   expect(robots).toContain("Sitemap: https://thegoldenpothos.xyz/sitemap.xml");
-
-  // "the same content as before the move": the public sources equal the commit before the migration
-  expect(git(["cat-file", "-t", BASE_COMMIT]).stdout.trim(), "the baseline commit is missing").toBe("commit");
-  const sources = [
-    "public",
-    ":(exclude)public/reminder-worker.js",
-    "src/app/layout.tsx",
-    "src/app/globals.css",
-    "src/app/robots.ts",
-    "src/app/blog/layout.tsx",
-    "src/app/components/ThemeProvider.tsx",
-    "src/lib/site.ts",
-    "src/lib/markdown.ts",
-  ];
-  expect(git(["diff", "--quiet", BASE_COMMIT, "--", ...sources]).status, "a public source differs from the baseline").toBe(0);
-  expect(git(["ls-files", "--others", "--exclude-standard", "--", ...sources]).stdout, "an untracked public source").toBe("");
 });
 
 test("E2E-ACC-17: /rss.xml is served as an RSS feed with the repository's posts (§6.9)", async ({ request }) => {

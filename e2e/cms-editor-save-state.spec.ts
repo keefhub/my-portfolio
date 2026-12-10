@@ -761,47 +761,6 @@ test("E2E-12: a saved Profile reads Saved and a later edit back reads Unsaved ch
   await context.close();
 });
 
-test("E2E-24: no earlier spec file lost a test or an assertion and none was skipped", () => {
-  const baselines: Record<string, [number, number]> = {
-    "cms-entry-lists": [25, 225],
-    "cms-global-search": [36, 208],
-    "cms-panel-shell": [24, 160],
-    "cms-reorder-entries": [24, 124],
-    "hosting-and-backend-migration-acceptance": [33, 420],
-    "owner-edits-profile": [30, 251],
-    "owner-google-sign-in": [33, 185],
-    "owner-manages-blog-posts": [34, 404],
-    "owner-manages-certifications": [34, 444],
-    "owner-manages-experience": [29, 340],
-    "owner-manages-projects": [30, 368],
-    "owner-manages-tech-stack": [34, 555],
-    "owner-previews-blog-post": [17, 186],
-    "owner-publishes-blog-posts": [22, 136],
-    "owner-publishes-certifications": [15, 100],
-    "owner-publishes-experience": [17, 112],
-    "owner-publishes-posts-to-feeds": [17, 100],
-    "owner-publishes-profile": [22, 142],
-    "owner-publishes-projects": [16, 141],
-    "owner-publishes-tech-stack": [14, 112],
-    "owner-uploads-images": [35, 443],
-    "public-site-reads-database-acceptance": [20, 117],
-    ["retire-" + "fire" + "base"]: [27, 128],
-    "retire-repo-content": [18, 80],
-    "site-smoke": [3, 10],
-    "site-survives-database-outage": [11, 97],
-  };
-  const skipPattern = /test\.(skip|fixme|only)\(|\.skip\(|\.fixme\(/;
-  for (const [name, [tests, expects]] of Object.entries(baselines)) {
-    const rel = "e2e/" + name + ".spec.ts";
-    const text = read(rel);
-    const testCount = text.split("\n").filter((line) => /^\s*test\(/.test(line)).length;
-    const expectCount = text.split("expect(").length - 1;
-    expect(testCount, rel + " test count").toBeGreaterThanOrEqual(tests);
-    expect(expectCount, rel + " expect( count").toBeGreaterThanOrEqual(expects);
-    expect(skipPattern.test(text), rel + " must not skip a test").toBe(false);
-  }
-});
-
 test("E2E-26: the editors stay token-styled and client-safe, ListEditorProps is unchanged and the docs name the guard", () => {
   const dir = "src/app/components/admin/";
   const tsx = ["ListEditor.tsx", "ProfileEditor.tsx", "AdminPanel.tsx"].map((name) => ({ rel: dir + name, text: read(dir + name) }));

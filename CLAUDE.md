@@ -264,6 +264,7 @@ uses `docs/` instead and never touches them.
 
 - The six **Invariants** above — public pages are static kept copies renewed only by Publish or a deploy, with only sign-in, the panel and Publish on a server, `trailingSlash` in three places, no `@/lib/blog` barrel in client components, UTC date formatting, one `SITE_URL`, unoptimized images.
 - **Style against the CSS tokens in `globals.css`.** No raw colour values, no Tailwind `dark:` variants.
+- **A new dependency, devDependency or workflow file needs the owner's approval and an entry in `docs/approved-dependencies.json`.** `e2e/repo-policy.spec.ts` enforces it, together with the settings list, the secret scan and the public-import rules.
 - **Never `git add -A`, `git add .`, or `git commit -a`.** Stage explicit paths.
 - **Playwright is the only test runner.** Specs live in `e2e/` and run against the built site (`next start`). Don't add Vitest, Jest or another runner without asking.
 - **Run only the feature's own e2e spec** (`npx playwright test e2e/<slug>.spec.ts`) — at feature completion and before pushing to `develop`. Never the full suite as a gate (too slow), and never e2e in CI.

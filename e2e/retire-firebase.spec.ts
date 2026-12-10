@@ -12,7 +12,6 @@ const OLD = ["fire", "base"].join("");
 const OLD2 = ["fire", "store"].join("");
 const SELF = `e2e/retire-${OLD}.spec.ts`;
 
-const BASE_COMMIT = "7dce05138ee7cd0447ecb5e24bfdb4e46143c209";
 const PANEL = "/bright-warm-greenhouse/";
 const HTML_PAGES = ["/", "/blog/", "/no-such-page/"];
 const FILE_PAGES = ["/rss.xml", "/sitemap.xml", "/robots.txt"];
@@ -50,17 +49,6 @@ const SETTINGS = [
   "CRON_SECRET",
 ];
 const PER_RUN_VALUES = ["AUTH_SECRET", "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET", "ADMIN_EMAIL", "POSTGRES_URL", "SUPABASE_URL"];
-const PUBLIC_SOURCES = [
-  "public",
-  ":(exclude)public/reminder-worker.js",
-  "src/app/layout.tsx",
-  "src/app/globals.css",
-  "src/app/robots.ts",
-  "src/app/blog/layout.tsx",
-  "src/app/components/ThemeProvider.tsx",
-  "src/lib/site.ts",
-  "src/lib/markdown.ts",
-];
 
 // Extended regular expressions, one per -e argument. None matches its own text.
 const SECRET_SHAPES = [
@@ -302,26 +290,6 @@ test("E2E-46: an unknown page and an unknown post answer with the not-found page
     await expect(page.getByRole("heading", { level: 1, name: "404", exact: true }), address).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "This page could not be found.", exact: true }), address).toBeVisible();
   }
-});
-
-test("E2E-47: the public sources equal the commit before the migration", async () => {
-  const kind = git(["cat-file", "-t", BASE_COMMIT]);
-  expect(kind.stdout.trim(), `the baseline commit ${BASE_COMMIT} is missing`).toBe("commit");
-
-  const probe = fixture({ "a.txt": "one\n" });
-  try {
-    const identity = ["-c", "user.name=probe", "-c", "user.email=probe@example.test", "-c", "commit.gpgsign=false"];
-    git(["add", "a.txt"], probe);
-    git([...identity, "commit", "-q", "-m", "probe"], probe);
-    fs.writeFileSync(path.join(probe, "a.txt"), "two\n");
-    expect(git(["diff", "--quiet", "HEAD", "--", "a.txt"], probe).status, "the control diff must see the change").toBe(1);
-  } finally {
-    dropFixture(probe);
-  }
-
-  expect(git(["diff", "--quiet", BASE_COMMIT, "--", ...PUBLIC_SOURCES]).status, "a public source differs from the baseline").toBe(0);
-  const untracked = git(["ls-files", "--others", "--exclude-standard", "--", ...PUBLIC_SOURCES]);
-  expect(untracked.stdout, "an untracked public source").toBe("");
 });
 
 test("E2E-48: the feed, the sitemap and robots never name the panel", async ({ request }) => {

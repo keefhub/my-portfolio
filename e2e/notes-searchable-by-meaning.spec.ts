@@ -198,7 +198,7 @@ function filesUnder(dir: string): string[] {
   return out;
 }
 
-test("E2E-20: only one server file names the setting and the provider, the setting is a stand-in in the test run, and nothing is added or shipped", () => {
+test("E2E-20: only one server file names the setting and the provider, the setting is a stand-in in the test run, and nothing is shipped to the browser", () => {
   const EMBEDDING = "src/lib/server/embedding.ts";
 
   // (1) Only the provider module names the setting and the provider.
@@ -248,8 +248,6 @@ test("E2E-20: only one server file names the setting and the provider, the setti
   }
   expect(shipped, "files under .next/static naming DEEPINFRA or api.deepinfra.com").toEqual([]);
 
-  // (5) No package was added.
-  expect(() => execFileSync("git", ["diff", "--quiet", "HEAD", "--", "package.json", "package-lock.json"])).not.toThrow();
 });
 
 test("E2E-19: the migration, the first-use schema step and the validate image agree, and the shared schema step is untouched", () => {

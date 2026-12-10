@@ -267,7 +267,7 @@ uses `docs/` instead and never touches them.
 - **Never `git add -A`, `git add .`, or `git commit -a`.** Stage explicit paths.
 - **Playwright is the only test runner.** Specs live in `e2e/` and run against the built site (`next start`). Don't add Vitest, Jest or another runner without asking.
 - **Run only the feature's own e2e spec** (`npx playwright test e2e/<slug>.spec.ts`) — at feature completion and before pushing to `develop`. Never the full suite as a gate (too slow), and never e2e in CI.
-- **Models: orchestrator Opus, subagents Sonnet.** Every dispatched subagent passes `model: sonnet`; don't raise a subagent's tier. See the profile's Models section.
+- **Models: orchestrator Opus, implementer and workers Sonnet, file/code search Haiku.** Every worker dispatch passes `model: sonnet`; every search goes to the `code-search` agent with `model: haiku`, never to `Explore` or `general-purpose`. Don't change a role's tier. See the profile's Models section.
 - **Never commit or push to `develop`, `main` or `master`.** `master` is Vercel's production branch and deploys the live site. Work on a feature branch and open a pull request into `develop`; a human merges. `scripts/guard-bash.sh`, wired in `.claude/settings.json`, refuses direct pushes, force pushes, `git add -A`, `git commit -a`, `--no-verify`, `.env` access and a pull request to any other base.
 - **No secret values in the repo, pages or logs.** Settings are named, never valued. Never read, print or edit `.env*`; tests generate their own per-run values.
 
@@ -285,8 +285,10 @@ not part of the loop: make the change (`bugfix` for defects) and commit it on a 
 The chat session orchestrates; leaf subagents do the work. Roles and the escalation chain are in
 [.claude/repo-profile.md](.claude/repo-profile.md) § Model roles and escalation.
 
-- **The orchestrator runs on Opus and every subagent on Sonnet.** You pick Opus when you start the
-  session; the agent definitions in `.claude/agents/` and every dispatch pass `model: sonnet`.
+- **The orchestrator runs on Opus, the implementer and every other worker on Sonnet, and file/code
+  search on Haiku.** `.claude/settings.json` sets `"model": "opus"` for the session; the worker
+  definitions in `.claude/agents/` and every worker dispatch pass `model: sonnet`; lookups go to the
+  `code-search` agent (`model: haiku`).
 - **The chat session is the only orchestrator.** A subagent cannot spawn a subagent, so the session
   dispatches every worker itself. It runs the scripts, commits and asks the user; it writes no
   production code and no tests.

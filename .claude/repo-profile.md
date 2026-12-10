@@ -17,12 +17,22 @@ fact here when it changes.
 
 ## Models
 
+Three tiers, fixed by role. Never raise or lower a role's tier; retry or re-scope the work instead.
+
+| Role | Model | Set by |
+| --- | --- | --- |
+| Orchestrator (the chat session) | **Opus** | `"model": "opus"` in `.claude/settings.json`; a session started on another model switches to Opus before orchestrating |
+| Implementer and every other worker that writes or reviews (spec writer, test author, implementer, every reviewer) | **Sonnet** | `model: sonnet` in each definition in `.claude/agents/`, and `model: "sonnet"` on every dispatch |
+| File and code search | **Haiku** | the `code-search` agent (`.claude/agents/code-search.md`, `model: haiku`), dispatched with `model: "haiku"` |
+
 - **Orchestrator: Opus.** The chat session that runs the stage skills holds the plan, runs the
-  scripts, makes the gate decisions and writes the commits. Whoever starts the session picks Opus;
-  nothing in the repo sets it.
-- **Subagents: Sonnet, every one.** The agent definitions in `.claude/agents/` all say
-  `model: sonnet`, and every dispatch the skills write passes `model: sonnet`. Don't raise a
-  subagent's tier; retry or re-scope it instead.
+  scripts, makes the gate decisions and writes the commits.
+- **Workers: Sonnet.** Every agent in `.claude/agents/` except `code-search` says `model: sonnet`, and
+  every worker dispatch the skills write passes `model: "sonnet"`.
+- **Search: Haiku.** A lookup (where a symbol, route, file, test or string lives; who calls what) goes
+  to `code-search` with `model: "haiku"`, never to the built-in `Explore` or `general-purpose`
+  agents. A search that needs judgement (is this a bug, does this satisfy the spec) is a review, not
+  a search: it stays with the Sonnet reviewer that owns it.
 
 ## Verification commands
 

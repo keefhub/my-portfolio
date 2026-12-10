@@ -21,62 +21,82 @@ Today the orchestrator is the chat session itself, following ~900 lines of prose
 
 ## Decision in one line
 
-**The orchestrator is an Opus agent that thinks and decides; the runner is a toolbox that does the
-mechanics and enforces the rules.** Opus reads, analyses, plans, delegates and judges. Code counts,
-gates, commits, records and refuses what the rules forbid. Workers are headless sessions dispatched
-through the toolbox, so they are full sessions that can use Haiku search.
+**The orchestrator is an Opus project manager; Sonnet does the work, planning and specs included;
+code runs the conveyor.** Opus decides what gets done, by whom, how closely to supervise it and what
+to do when it goes wrong. It hands planning, specs, tests, code and reviews to Sonnet workers, sized
+to their complexity, and reads deeply only when a decision needs it. That is where the token saving
+comes from: the expensive model reads verdicts and summaries, not the whole feature.
 
-(Revised 2026-12-10 after D1: "orchestrator" means the agent that delegates and makes the decisions
-and does most of the hard thinking. An earlier draft limited Opus to four judgement calls; that is
-withdrawn.)
+(Revised 2026-12-10, twice. D1: the orchestrator delegates and decides. D5: it is a project manager,
+not the analyst; analysis is delegated to Sonnet and the thinking stations stay on Sonnet.)
 
-## Roles: brain, hands, eyes, conveyor
+## Roles
 
 | Role | Who | Model | Does |
 | --- | --- | --- | --- |
-| **Brain** | `factory-orchestrator` (one agent definition) | **Opus** | reads the story, intent and spec; analyses impact; plans and re-plans; chooses what to dispatch next and with what brief; diagnoses failures; decides blocked tasks, warnings, stops; writes the PR |
-| Thinking stations | spec writer, spec reviewers, risk reviewer, feature reviewer | **Opus** (proposed, see D5) | the analysis the brain delegates when one context should not hold it all |
-| **Hands** | test author, implementer (implement and fix), docs | **Sonnet** | write tests, code and doc edits to a brief |
-| **Eyes** | `code-search` | **Haiku** | lookups for any of the above |
-| **Conveyor** | `scripts/factory/` CLI | none (code) | packets, gates, attempt and revision limits, tier check, commits with trailers, events, push, rate-limit waits |
+| **Project manager** | `factory-orchestrator` (one agent definition) | **Opus** | sizes each piece of work, picks the delegation level, writes briefs, accepts or returns work, decides blocked tasks, warnings and stops, re-plans, writes the PR |
+| **Workers** | spec writer, spec reviewers, test author, implementer (implement and fix), docs, risk reviewer, feature reviewer | **Sonnet** | plans, specs, tests, code, doc edits and reviews, to a packet and an optional brief |
+| **Search** | `code-search` | **Haiku** | lookups for anyone above |
+| **Conveyor** | `scripts/factory/` CLI | none (code) | packets, gates, attempt and revision limits, tier check, complexity signals, commits with trailers, events, push, usage-limit waits |
 
-The brain decides **what** happens; the conveyor decides only **whether it is allowed**. A decision the
-rules forbid (a third attempt, a commit with a failing gate, an edited locked test, a worker on the
-wrong model, a push to a protected branch) is refused by code whatever the brain chose.
+The manager decides **what** happens and **who** does it; the conveyor decides only **whether it is
+allowed**. A step the rules forbid (a third attempt, a commit with a failing gate, an edited locked
+test, a worker on the wrong model, a push to a protected branch) is refused by code whatever the
+manager chose.
 
-### The brain reads
+### Delegation by complexity
 
-The old rule "the orchestrator never reads the spec" is dropped: the brain is the analyst. Its
-context is kept healthy another way:
+Every piece of work goes to Sonnet. Complexity changes **how the manager manages it**, not who does it.
+The conveyor computes the signals (`factory brief`) so sizing costs the manager a few lines of reading:
 
-- **One brain session per feature.** It starts from a briefing the conveyor writes
-  (`factory brief <slug>`: position from git, open decisions, last verdicts) and ends at the feature's
-  completion or a stop. A goal run is a sequence of such sessions, so no session carries 80 features.
+| Signal (computed) | Source |
+| --- | --- |
+| scenarios, `E2E-` rows, Steps | story, spec |
+| new table, route, dependency, setting, migration | story, spec, `impact.md` |
+| `Risk: high` Steps, sensitive paths touched | spec, the profile's path list |
+| earlier failures, revisions and blocking findings in the same paths | `events.jsonl` of past features |
+
+| Level | When | The manager | Reads |
+| --- | --- | --- | --- |
+| **L1 routine** | low signals (most tasks: ~92% passed first time) | dispatches with the packet only | the verdict JSON |
+| **L2 involved** | one heavy signal, or a domain with past failures | adds a short brief: constraints, pitfalls, the file to start from | the verdict plus the worker's summary |
+| **L3 complex** | several heavy signals, cross-cutting change, or a retry | splits the work smaller, or orders a second Sonnet review; checks the output against the story | the relevant sections of the output |
+| **L4 exception** | a stop, conflicting rulings, a second failed attempt, a story that cannot be specified | decides itself, after reading what the decision needs | what the decision needs |
+
+The manager never writes production code, tests or specs itself; at L4 it writes a **decision** and
+hands it back to a worker. The level chosen is recorded in the event, so the telemetry part can check
+whether the sizing was right (an L1 task that failed is a sizing miss).
+
+### The manager's context
+
+- **One manager session per feature.** It starts from the briefing the conveyor writes
+  (`factory brief <slug>`: position from git, limits used, open decisions, complexity signals, last
+  verdicts) and ends at the feature's completion or a stop. A goal run is a sequence of such sessions.
 - Worker reports come back as schema-checked JSON, short by construction. Logs stay in files; the
-  brain opens one when it is diagnosing, not by default.
+  manager opens one only at L3 or L4.
 
-### Two hosts, one brain
+### Two hosts, one manager
 
 | Mode | Host | A stop |
 | --- | --- | --- |
-| `interactive` | this chat session, started on Opus, following `factory-orchestrator` | the brain asks you |
-| `autonomous` | `claude -p --agent factory-orchestrator --model opus "run <slug>"`, in the background or later in CI | the brain applies intent §4, otherwise a draft PR |
+| `interactive` | this chat session, started on Opus, following `factory-orchestrator` | the manager asks you |
+| `autonomous` | `claude -p --agent factory-orchestrator --model opus "run <slug>"`, in the background or later in CI | the manager applies intent §4, otherwise a draft PR |
 
-Same agent definition, same toolbox, same rules: only who answers a stop differs. This replaces the
+Same agent definition, same conveyor, same rules: only who answers a stop differs. This replaces the
 `/run-this` and `/agentic-run` pair.
 
 ## Toolbox (the conveyor's CLI)
 
 | Command | Does | Refuses when |
 | --- | --- | --- |
-| `factory brief <slug>` | position, limits used, open decisions, last verdicts | — |
-| `factory dispatch <station> <slug> [step] [--brief <file>]` | runs one headless worker on its fixed model, validates its JSON, records the event | the station's agent file names another model; a limit is used up |
+| `factory brief <slug>` | position, limits used, open decisions, complexity signals, last verdicts | — |
+| `factory dispatch <station> <slug> [step] [--level L1-L4] [--brief <file>]` | runs one headless worker on its fixed model, validates its JSON, records the event with the level | the station's agent file names another model; a limit is used up |
 | `factory gate <slug> <step>` | `step:packet`, the red check, `check:task`; prints the verdict lines | — |
 | `factory commit <slug> <step>` | stages the declared files, commits with trailers, pushes, appends the event | the gate has not passed; a high-tier task has no PASS review; an unexpected path is staged |
 | `factory stop <slug> <reason>` | writes `stop.md`; in autonomous mode opens or updates the draft PR | — |
 
-The brain may pass a short `--brief` file to a worker (its analysis of what went wrong, the file to
-look at first). That is the brain doing its job; the packet stays the worker's contract.
+From L2 up the manager passes a short `--brief` file (constraints, pitfalls, what went wrong last
+time, the file to start from). The packet stays the worker's contract; the brief only steers.
 
 ## Station contract
 
@@ -104,12 +124,12 @@ Tier table (one place: `scripts/factory/stations.ts`):
 
 | Station | Agent | Model | Tools |
 | --- | --- | --- | --- |
-| spec-write / spec-revise | `pipeline-spec-writer` | opus (D5) | edit `docs/features/<slug>/` only |
-| spec-review ×2 | `spec-codebase-verifier`, `spec-cold-reader` | opus (D5) | read-only |
+| spec-write / spec-revise | `pipeline-spec-writer` | sonnet | edit `docs/features/<slug>/` only |
+| spec-review ×2 | `spec-codebase-verifier`, `spec-cold-reader` | sonnet | read-only |
 | tests | `pipeline-test-author` | sonnet | edit `e2e/` only |
 | implement / fix | `pipeline-implementer` | sonnet | edit, Bash (guarded) |
 | docs | new `pipeline-docs` (takes over the orchestrator's doc edits) | sonnet | edit `CLAUDE.md`, `Reference.md`, profile |
-| risk-review, feature-review | `pipeline-risk-reviewer`, `pipeline-feature-reviewer` | opus (D5) | read-only |
+| risk-review, feature-review | `pipeline-risk-reviewer`, `pipeline-feature-reviewer` | sonnet | read-only |
 | search (called by any station) | `code-search` | haiku | read-only |
 
 ## State machine
@@ -146,7 +166,7 @@ It is keyed per worktree so the parallel-slices part can add a scheduler without
 
 | Constraint | Handling |
 | --- | --- |
-| A background command in this cloud session is stopped after 2 h | the conveyor is resumable from git and the brain session is per feature; the operator restarts it on exit code 4 (`time-slice ended`); `--until <stage>` runs a bounded slice |
+| A background command in this cloud session is stopped after 2 h | the conveyor is resumable from git and the manager session is per feature; the operator restarts it on exit code 4 (`time-slice ended`); `--until <stage>` runs a bounded slice |
 | Guard hook must hold inside headless stations | project `.claude/settings.json` loads in `-p` sessions; step 1 proves it with a refused `git push origin develop` |
 | No secrets, no `.env` | unchanged; the runner sets no environment variable for the site |
 | Plan usage limits (Max plan: cost is not the limit, the usage window is) | the conveyor recognises a usage-limit answer, records it, waits for the window to reset and retries the same call; it is never counted as an attempt. `--max-turns` per station stops a worker that loops |
@@ -158,7 +178,7 @@ It is keyed per worktree so the parallel-slices part can add a scheduler without
    gate scripts; JSON schemas for every station, and each agent's "Report" section aligned with its
    schema. **Prove the guard hook fires inside a headless station** with a refused command, run with
    your approval (an automated probe was rightly blocked by the permission classifier).
-2. **`factory-orchestrator` agent**: the brain's definition, written from the rules of `run-this`,
+2. **`factory-orchestrator` agent**: the manager's definition, with the delegation levels, written from the rules of `run-this`,
    `spec-this`, `do-this` and `agentic-run`, minus everything the conveyor now enforces.
 3. **Shadow run** on the next feature in interactive mode; compare events with what `log.md` would
    have recorded.
@@ -167,14 +187,13 @@ It is keyed per worktree so the parallel-slices part can add a scheduler without
 
 ## Decisions
 
-- **D1 — settled.** The orchestrator is Opus and does the delegating, deciding and most of the
-  analysis; the conveyor is code.
+- **D1 — settled.** The orchestrator is Opus; it delegates and decides. The conveyor is code.
 - **D2 — settled.** `events.jsonl` is committed per feature.
 - **D3 — open, default proposed.** Workers run with `bypassPermissions`, a per-station tool allowlist,
   and the guard hook as the backstop, once step 1 proves the hook fires headless. If it does not, fall
   back to `acceptEdits` with explicit Bash allowlists.
 - **D4 — settled.** Cost is not a constraint (Max plan). No dollar caps; usage-limit waits and turn
   caps instead.
-- **D5 — open.** Move the thinking stations (spec writer, spec reviewers, risk and feature reviewers)
-  from Sonnet to Opus. This changes the tier rule committed earlier ("every other worker on Sonnet"),
-  so it needs your yes.
+- **D5 — settled: no.** Opus is the project manager. Planning, specs and reviews are delegated to
+  Sonnet, supervised more or less closely by complexity (L1–L4). The tier rule committed earlier
+  stands unchanged.

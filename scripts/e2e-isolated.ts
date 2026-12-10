@@ -3,6 +3,7 @@
 // usage:
 //   npm run -s test:e2e:isolated -- [--no-build] [e2e/<slug>.spec.ts ...]
 //   E2E_CONCURRENCY=3 (default) is the number of specs running at once.
+//   E2E_BASE_PORT=3100 (default): the slots use E2E_BASE_PORT+1, +2, ...
 //
 // Each spec gets its own port (E2E_PORT 3101, 3102, ...), its own copy of the build output (`.next-run-<port>`, made
 // just before the spec starts and deleted after, served through NEXT_DIST_DIR) and so, because playwright.config.ts
@@ -24,7 +25,7 @@ const args = process.argv.slice(2);
 const noBuild = args.includes("--no-build");
 const requested = args.filter((a) => !a.startsWith("--")).map((a) => a.replace(/^\.\//, ""));
 const concurrency = Math.max(1, Number(process.env.E2E_CONCURRENCY ?? 3) || 3);
-const basePort = 3100;
+const basePort = Number(process.env.E2E_BASE_PORT ?? 3100) || 3100; // E2E_BASE_PORT moves the slot ports (3101, 3102, ...) when another server holds one
 
 function walk(suites: Suite[] | undefined, fn: (s: Spec, file: string) => void, file = ""): void {
   for (const suite of suites ?? []) {

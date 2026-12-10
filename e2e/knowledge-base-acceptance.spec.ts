@@ -15,6 +15,7 @@ import {
   type Route,
 } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme as setTheme } from "./support/theme";
 
 // Intent acceptance for the private study knowledge base (docs/requirements/knowledge-base-intent.md). Each test is one
 // outcome of the intent's §6 definition of done, or one attempt at a §5 hard constraint, driven through the running app
@@ -515,14 +516,6 @@ async function fillNote(page: Page, note: NoteContent): Promise<void> {
   await field(page, "Text").fill(note.text);
 }
 
-async function setTheme(page: Page, theme: "light" | "dark"): Promise<void> {
-  const html = page.locator("html");
-  if ((await html.getAttribute("data-theme")) !== theme) {
-    await button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
-  }
-  if (theme === "dark") await expect(html).toHaveAttribute("data-theme", "dark");
-  else await expect.poll(async () => (await html.getAttribute("data-theme")) ?? "light").toBe("light");
-}
 
 const themeOf = async (page: Page): Promise<string> => (await page.locator("html").getAttribute("data-theme")) ?? "light";
 

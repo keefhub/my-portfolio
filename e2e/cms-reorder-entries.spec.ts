@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 test.setTimeout(150000);
@@ -824,8 +825,8 @@ test("E2E-21: the handle is readable in both themes and keyboard focus stays vis
   await expect(overviewHeading(page)).toBeVisible();
   await openSection(page, "Projects");
   await expect(rowsOf(page, PROJ)).toHaveCount(3);
-  for (const theme of ["light", "dark"]) {
-    if (theme === "dark") await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+  for (const theme of ["light", "dark"] as const) {
+    await toTheme(page, theme);
     await btn(rowOf(page, PROJ, "Alpha"), "Edit").focus();
     await page.keyboard.press("Tab");
     const down = btn(rowOf(page, PROJ, "Alpha"), "Move down");

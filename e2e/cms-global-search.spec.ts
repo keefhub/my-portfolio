@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 test.setTimeout(150000);
@@ -589,7 +590,7 @@ test("E2E-25: the results use the theme colours in both themes", async ({ browse
     });
   };
   const light = await read();
-  await btn(page, "Switch to dark mode").click();
+  await toTheme(page, "dark");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   const dark = await read();
   for (const r of [light, dark]) {

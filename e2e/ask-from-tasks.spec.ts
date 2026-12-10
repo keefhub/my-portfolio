@@ -5,6 +5,7 @@ import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page, type Route } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 import { askPanelSource } from "./support/askPanelSource";
+import { toTheme as setTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 
@@ -1233,14 +1234,6 @@ async function typeAndAsk(page: Page, question: string): Promise<void> {
   await askButton(page).click();
 }
 
-async function setTheme(page: Page, theme: "light" | "dark"): Promise<void> {
-  const html = page.locator("html");
-  if ((await html.getAttribute("data-theme")) !== theme) {
-    await button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
-  }
-  if (theme === "dark") await expect(html).toHaveAttribute("data-theme", "dark");
-  else await expect.poll(async () => (await html.getAttribute("data-theme")) ?? "light").toBe("light");
-}
 
 /** Feeds every ask request of the page one fixed answer holding the given sources. */
 async function feedSources(page: Page, sources: unknown[]): Promise<void> {

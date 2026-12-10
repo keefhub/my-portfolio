@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 import { closeOpenTask } from "./taskModal";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 // The tests of this file share one stand-in database file, so every test starts with dbReset().
@@ -205,13 +206,6 @@ async function moveVia(page: Page, column: string, title: string, target: string
   await btn(columnGroupOf(page, column), target).click();
 }
 
-async function toTheme(page: Page, theme: "light" | "dark"): Promise<void> {
-  const html = page.locator("html");
-  if ((await html.getAttribute("data-theme")) !== theme) {
-    await btn(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
-  }
-  await expect(html).toHaveAttribute("data-theme", theme);
-}
 const pageWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
 const rightEdge = (locator: Locator): Promise<number> => locator.first().evaluate((el) => el.getBoundingClientRect().right);
 

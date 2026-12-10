@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 import { closeOpenTask } from "./taskModal";
+import { toTheme as sharedToTheme } from "./support/theme";
 
 const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
 
@@ -198,12 +199,9 @@ async function reopen(page: Page): Promise<void> {
   await expect(screenOf(page)).toBeVisible();
 }
 async function toTheme(page: Page, theme: "light" | "dark"): Promise<void> {
-  const html = page.locator("html");
-  if ((await html.getAttribute("data-theme")) !== theme) {
-    await closeOpenTask(page);
-    await btn(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
-  }
-  await expect(html).toHaveAttribute("data-theme", theme);
+  // An open task is a modal over the toggle: close it only when the toggle will really switch.
+  if ((await page.getByRole("button", { name: `Switch to ${theme} mode`, exact: true }).count()) > 0) await closeOpenTask(page);
+  await sharedToTheme(page, theme);
 }
 const pageWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
 

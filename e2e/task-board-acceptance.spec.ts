@@ -3,6 +3,7 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 // Intent acceptance for docs/requirements/task-board-intent.md. Every test goes through the running app
 // (the built site served by `next start`, the stand-in database, search, answer and push services of
@@ -273,13 +274,6 @@ async function reopen(page: Page): Promise<void> {
   await page.reload();
   await btn(adminMenu(page), "Tasks").click();
   await expect(screenOf(page)).toBeVisible();
-}
-async function toTheme(page: Page, theme: "light" | "dark"): Promise<void> {
-  const html = page.locator("html");
-  if ((await html.getAttribute("data-theme")) !== theme) {
-    await btn(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
-  }
-  await expect(html).toHaveAttribute("data-theme", theme);
 }
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 // Picks a day through the date picker whose opening button is `opener`.

@@ -5,6 +5,7 @@ import { askPanelFiles, askPanelSource } from "./support/askPanelSource";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page, type Route } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 import { courseGroup, courseOption, courseOptions, courseTrigger, openCourses, pickCourses, pickedList, pickedNames, unpickCourse } from "./support/coursePicker";
+import { toTheme as setTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 
@@ -649,14 +650,6 @@ async function pickCourse(page: Page, name: string): Promise<void> {
   await pickCourses(askScreen(page), name);
 }
 
-async function setTheme(page: Page, theme: "light" | "dark"): Promise<void> {
-  const html = page.locator("html");
-  if ((await html.getAttribute("data-theme")) !== theme) {
-    await button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
-  }
-  if (theme === "dark") await expect(html).toHaveAttribute("data-theme", "dark");
-  else await expect.poll(async () => (await html.getAttribute("data-theme")) ?? "light").toBe("light");
-}
 
 /** Records every request to the ask route, with its body text. */
 function recordAsks(page: Page): () => { url: string; body: string | null }[] {

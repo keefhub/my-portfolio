@@ -3,6 +3,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 test.setTimeout(150000);
@@ -593,14 +594,9 @@ test("E2E-22: the indicator and the prompt keep a 4.5 contrast ratio in both the
 
   const ratios: number[] = [];
   const themes: string[] = [];
-  for (const theme of ["light", "dark"]) {
-    for (let i = 0; i < 2; i += 1) {
-      const current = await page.locator("html").getAttribute("data-theme");
-      if (current === theme) break;
-      const toggle = page.getByRole("button", { name: theme === "dark" ? "Switch to dark mode" : "Switch to light mode", exact: true });
-      await toggle.click();
-      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    }
+  for (const theme of ["light", "dark"] as const) {
+    await toTheme(page, theme);
+    await expect(page.locator("html"), "the panel is in the " + theme + " theme").toHaveAttribute("data-theme", theme);
     themes.push((await page.locator("html").getAttribute("data-theme")) ?? "");
     await Go(page, "Projects");
     await Edit(Row(page, "Alpha")).click();

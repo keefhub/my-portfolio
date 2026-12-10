@@ -5,6 +5,7 @@ import zlib from "node:zlib";
 import { spawnSync } from "node:child_process";
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 test.setTimeout(150000);
@@ -1557,13 +1558,7 @@ function contrastOf(locator: Locator): Promise<number> {
 }
 
 async function setTheme(page: Page, theme: "light" | "dark"): Promise<void> {
-  await expect(page.locator("html")).toHaveAttribute("data-theme", /^(light|dark)$/);
-  for (let i = 0; i < 2; i += 1) {
-    if ((await page.locator("html").getAttribute("data-theme")) === theme) break;
-    await Button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-  }
-  await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+  await toTheme(page, theme);
 }
 
 test("E2E-ACC-25: every panel screen keeps readable text and a visible panel in both the light and the dark theme (§6.19)", async ({ browser }) => {

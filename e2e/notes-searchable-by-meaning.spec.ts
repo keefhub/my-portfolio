@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 
@@ -1101,9 +1102,7 @@ test("E2E-06: at 375 px the status, the summary and the button fit and stay read
   const html = page.locator("html");
 
   for (const theme of ["light", "dark"] as const) {
-    if ((await html.getAttribute("data-theme")) !== theme) {
-      await button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
-    }
+    await toTheme(page, theme);
     await expect(html).toHaveAttribute("data-theme", theme);
 
     const status = statusOf(page, "Networks week 2", "Not yet searchable");

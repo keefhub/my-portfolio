@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 test.setTimeout(150000);
@@ -830,10 +831,10 @@ test("E2E-17: the Posts table is readable and bordered in both themes at 1280 px
     expect(await bordersOf(rows.nth(0).getByText("Published", { exact: true })), `${theme}: badge`).toEqual(ALL_EDGES);
   };
   await measure("light");
-  await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+  await toTheme(page, "dark");
   await expect(html).toHaveAttribute("data-theme", "dark");
   await measure("dark");
-  await page.getByRole("button", { name: "Switch to light mode", exact: true }).click();
+  await toTheme(page, "light");
   await expect(html).toHaveAttribute("data-theme", "light");
   await context.close();
 });
@@ -866,10 +867,10 @@ test("E2E-18: the Posts cards are readable and bordered in both themes at 375 px
     expect(await bordersOf(rows.nth(0).getByText("Published", { exact: true })), `${theme}: badge`).toEqual(ALL_EDGES);
   };
   await measure("light");
-  await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+  await toTheme(page, "dark");
   await expect(html).toHaveAttribute("data-theme", "dark");
   await measure("dark");
-  await page.getByRole("button", { name: "Switch to light mode", exact: true }).click();
+  await toTheme(page, "light");
   await expect(html).toHaveAttribute("data-theme", "light");
   await expect(rows).toHaveCount(5);
   expect(await rows.nth(0).evaluate((el) => getComputedStyle(el).display)).toBe("block");

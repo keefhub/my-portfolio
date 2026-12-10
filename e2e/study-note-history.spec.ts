@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 // A missing control fails after 15 s instead of waiting for the whole test timeout.
@@ -781,9 +782,7 @@ test("E2E-13: at 375 px the saves list and the question fit and stay readable in
   const html = page.locator("html");
 
   for (const theme of ["light", "dark"] as const) {
-    if ((await html.getAttribute("data-theme")) !== theme) {
-      await button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
-    }
+    await toTheme(page, theme);
     await expect(html).toHaveAttribute("data-theme", theme);
 
     await openNote(page, "Trees, heaps and graphs");

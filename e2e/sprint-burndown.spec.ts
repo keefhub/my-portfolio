@@ -5,6 +5,7 @@ import { expect, test, type APIRequestContext, type Browser, type BrowserContext
 import { encode } from "next-auth/jwt";
 import { RECHARTS_LOCK_KEYS } from "./support/dependencySet";
 import { closeOpenTask } from "./taskModal";
+import { toTheme } from "./support/theme";
 
 const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
 
@@ -587,13 +588,6 @@ const ticksOf = (page: Page): Locator => chartOf(page).locator(".recharts-xAxis-
 const readoutOf = (page: Page, text: string): Locator => burndownOf(page).getByText(text, { exact: true });
 const LEGEND = "Solid line with dots: points left. Dashed line: ideal.";
 
-async function toTheme(page: Page, theme: "light" | "dark"): Promise<void> {
-  const html = page.locator("html");
-  if ((await html.getAttribute("data-theme")) !== theme) {
-    await btn(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
-  }
-  await expect(html).toHaveAttribute("data-theme", theme);
-}
 const pageWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
 const rightEdge = (locator: Locator): Promise<number> => locator.first().evaluate((el) => el.getBoundingClientRect().right);
 async function contrastOf(locator: Locator): Promise<number> {

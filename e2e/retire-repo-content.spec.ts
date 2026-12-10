@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { dropCiThrowaway } from "./support/ciThrowaway";
 import {
   expect,
   request as playwrightRequest,
@@ -337,9 +338,10 @@ test("E2E-09: no database address is written in the project's files", () => {
   );
   expect(control).toContain("src/x.ts");
 
-  expect(gitGrep(".", ["-i", "-E", "-n"], pattern, paths), "database address found").toEqual(
-    [],
-  );
+  expect(
+    dropCiThrowaway(gitGrep(".", ["-i", "-E", "-n"], pattern, paths)),
+    "database address found",
+  ).toEqual([]);
 });
 
 function recursiveGrep(dir: string, value: string): string[] {

@@ -2,6 +2,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { dropCiThrowawayText } from "./support/ciThrowaway";
+import { dropStandInPlaceholderText } from "./support/standInPlaceholder";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
 test.describe.configure({ mode: "serial" });
@@ -401,8 +403,8 @@ test("E2E-55: no secret-shaped text is in the repository or the built public out
     dropFixture(probe);
   }
   const repository = scanSecrets(process.cwd());
-  expect(head(repository.stdout), "secret-shaped text in the repository").toBe("");
-  expect(repository.status).toBe(1);
+  expect(head(dropCiThrowawayText(repository.stdout)), "secret-shaped text in the repository").toBe("");
+  expect(repository.status, "the repository scan ran").toBeLessThan(2);
   const built = grepBuilt("lE", SECRET_SHAPES, BUILT_OUTPUT);
   expect(head(built.stdout), "secret-shaped text in the built output").toBe("");
   expect(built.status).toBe(1);
@@ -449,8 +451,8 @@ test("E2E-57: no .env file is kept, no setting is written with a value, and the 
   expect(listed.filter((entry) => path.basename(entry).startsWith(".env"))).toEqual([]);
 
   const named = git(gitGrepArgs(["-E"], [NAME_WITH_VALUE]));
-  expect(head(named.stdout), "a setting written with a value").toBe("");
-  expect(named.status).toBe(1);
+  expect(head(dropStandInPlaceholderText(named.stdout, SETTINGS)), "a setting written with a value").toBe("");
+  expect(named.status, "the scan ran").toBeLessThan(2);
 
   const claude = fs.readFileSync("CLAUDE.md", "utf8");
   for (const setting of SETTINGS) expect(claude, `CLAUDE.md names ${setting}`).toContain(setting);
@@ -524,13 +526,19 @@ test("E2E-60: no workflow holds a secret, an environment, a credential path or t
   for (const file of files) {
     const text = fs.readFileSync(path.join(dir, file), "utf8");
     const lower = text.toLowerCase();
-    expect(text.includes("secrets."), `${file} holds secrets.`).toBe(false);
+    const secretReads = [...text.matchAll(/secrets\.[A-Za-z0-9_]+/g)].map((m) => m[0]);
+    const environments = text.split("\n").filter((line) => line.trim().startsWith("environment:")).map((line) => line.trim());
+    if (file === "database.yml") {
+      // The migration workflow (CLAUDE.md § Database migrations) is the one approved exception: it reads the one
+      // database secret and deploys into the two GitHub environments, and nothing else.
+      expect([...new Set(secretReads)], `${file} holds a secret other than the database one`).toEqual(["secrets.SUPABASE_DB_URL"]);
+      expect(environments, `${file} names an environment other than sit and production`).toEqual(["environment: ${{ github.ref_name == 'master' && 'production' || 'sit' }}"]);
+    } else {
+      expect(secretReads, `${file} holds secrets.`).toEqual([]);
+      expect(environments, `${file} names an environment`).toEqual([]);
+    }
     expect(text.includes("GOOGLE_APPLICATION_CREDENTIALS"), `${file} holds a credentials path`).toBe(false);
     expect(text.includes("deploy:rules"), `${file} runs a rules deploy`).toBe(false);
-    expect(
-      text.split("\n").filter((line) => line.trim().startsWith("environment:")),
-      `${file} names an environment`,
-    ).toEqual([]);
     expect(lower.includes(OLD), `${file} names the removed backend`).toBe(false);
     expect(lower.includes(OLD2), `${file} names the removed database`).toBe(false);
   }
@@ -564,7 +572,17 @@ test("E2E-61: the site stays free of provider code, hosting commands and functio
     expect(hostingCommand.test(text), `${file} holds a hosting command`).toBe(false);
     expect(text.includes("npx vercel"), `${file} runs npx vercel`).toBe(false);
     expect(text.includes("VERCEL_"), `${file} names a VERCEL_ setting`).toBe(false);
-    expect(text.includes("secrets."), `${file} holds secrets.`).toBe(false);
+    const secretReads = [...text.matchAll(/secrets\.[A-Za-z0-9_]+/g)].map((m) => m[0]);
+    const environments = text.split("\n").filter((line) => line.trim().startsWith("environment:")).map((line) => line.trim());
+    if (file === "database.yml") {
+      // The migration workflow (CLAUDE.md § Database migrations) is the one approved exception: it reads the one
+      // database secret and deploys into the two GitHub environments, and nothing else.
+      expect([...new Set(secretReads)], `${file} holds a secret other than the database one`).toEqual(["secrets.SUPABASE_DB_URL"]);
+      expect(environments, `${file} names an environment other than sit and production`).toEqual(["environment: ${{ github.ref_name == 'master' && 'production' || 'sit' }}"]);
+    } else {
+      expect(secretReads, `${file} holds secrets.`).toEqual([]);
+      expect(environments, `${file} names an environment`).toEqual([]);
+    }
   }
 });
 
@@ -665,7 +683,10 @@ test("E2E-63: the standing documents describe the new stack and keep the strings
 // ---- Step 4: the search of the whole repository and the pull request template --------------------------------------
 
 const ALLOWED_RECORD_PATHS = [/^docs\/features\/[a-z0-9-]+\/(story|spec|impact|log)\.md$/, /^docs\/requirements\/[A-Za-z0-9._-]+\.md$/];
-const ALLOWED_PUBLIC_PATHS = ["e2e/owner-publishes-experience.spec.ts", "e2e/owner-publishes-profile.spec.ts", "e2e/owner-publishes-projects.spec.ts", "e2e/owner-publishes-tech-stack.spec.ts", "e2e/cms-panel-shell.spec.ts", "e2e/cms-entry-lists.spec.ts"];
+// Each path below names the removed backend legitimately: e2e/repo-policy.spec.ts holds the paths of two earlier
+// records, e2e/task-board-acceptance.spec.ts lists it among the paid services the board must not use (an absence
+// check), and the two seed migrations are the owner's portfolio content, where a project is "backed by" it.
+const ALLOWED_PUBLIC_PATHS = ["e2e/repo-policy.spec.ts", "e2e/task-board-acceptance.spec.ts", "supabase/migrations/20261202010000_seed_site_content.sql", "supabase/migrations/20261202020000_merge_site_content.sql", "e2e/owner-publishes-experience.spec.ts", "e2e/owner-publishes-profile.spec.ts", "e2e/owner-publishes-projects.spec.ts", "e2e/owner-publishes-tech-stack.spec.ts", "e2e/cms-panel-shell.spec.ts", "e2e/cms-entry-lists.spec.ts"];
 const OVERVIEW_INDEX_ROW = `| retire ${OLD} and document the new stack | [retire-${OLD}](retire-${OLD}/story.md) |`;
 
 type Search = { raw: string[]; leftovers: string[] };

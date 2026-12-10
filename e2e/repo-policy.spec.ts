@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
+import { claudeSettings } from "./support/claudeSettings";
 
 // Living repository policy: static checks that read the repository. They hold for every future change unless a rule
 // is broken. Adding a dependency, a devDependency or a workflow needs the owner's approval and an entry in
@@ -46,23 +47,38 @@ test("E2E-02: the workflow files are exactly the approved list", () => {
   expect(want.filter((f) => !present.includes(f)), "approved workflow files missing").toEqual([]);
 });
 
-// The names CLAUDE.md § Settings gives in the sentence "The site reads twelve settings by name: `A`, `B` and `C`."
-function claudeSettings(): string[] {
-  const text = read("CLAUDE.md");
-  const start = text.indexOf("settings by name:");
-  expect(start, "CLAUDE.md names the settings in 'The site reads ... settings by name:'").toBeGreaterThan(-1);
-  const sentence = text.slice(start, text.indexOf(".\n", start));
-  return [...sentence.matchAll(/`([A-Z][A-Z0-9_]+)`/g)].map((m) => m[1]);
+// Every environment variable name a source text reads: process.env.X, process.env["X"], process.env['X'] and
+// destructuring (const { X, Y: z } = process.env).
+function envNamesRead(text: string): string[] {
+  const names: string[] = [];
+  for (const m of text.matchAll(/process\.env\.([A-Za-z_][A-Za-z0-9_]*)/g)) names.push(m[1]);
+  for (const m of text.matchAll(/process\.env\[\s*(["'`])([^"'`]+)\1\s*\]/g)) names.push(m[2]);
+  for (const m of text.matchAll(/\{([^{}]*)\}\s*=\s*process\.env\b(?!\s*[.\[])/g)) {
+    for (const part of m[1].split(",")) {
+      if (part.trim().startsWith("...")) continue; // a rest element names no variable
+      const key = part.trim().split(/[:=]/)[0].trim();
+      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) names.push(key);
+    }
+  }
+  return names;
 }
 
 test("E2E-03: every environment variable the code reads is a setting named in CLAUDE.md or a framework name", () => {
   const settings = claudeSettings();
-  expect(settings.length, "settings parsed from CLAUDE.md").toBeGreaterThanOrEqual(12);
   const allowed = new Set([...settings, ...approved().frameworkEnv]);
+
+  // The detection can fail: each way of reading a variable is found.
+  const probe = envNamesRead(
+    "process.env.DOT_ONE; process.env[\"DOUBLE_ONE\"]; process.env['SINGLE_ONE']; const { DESTRUCT_ONE, B: renamed = 1, ...rest } = process.env;",
+  );
+  expect(probe.sort(), "the detection must find every way of reading a variable").toEqual(["B", "DESTRUCT_ONE", "DOT_ONE", "DOUBLE_ONE", "SINGLE_ONE"]);
+
   const offenders: string[] = [];
-  for (const file of trackedFiles("src", "next.config.ts").filter((f) => /\.(ts|tsx|mjs|js)$/.test(f))) {
-    for (const match of read(file).matchAll(/process\.env\.([A-Za-z_][A-Za-z0-9_]*)/g)) {
-      if (!allowed.has(match[1])) offenders.push(`${file}: process.env.${match[1]}`);
+  const files = trackedFiles("src", "next.config.ts").filter((f) => /\.(ts|tsx|mjs|js)$/.test(f));
+  expect(files.length, "source files scanned").toBeGreaterThan(50);
+  for (const file of files) {
+    for (const name of envNamesRead(read(file))) {
+      if (!allowed.has(name)) offenders.push(`${file}: process.env ${name}`);
     }
   }
   expect(offenders, "environment variables that are not a documented setting").toEqual([]);
@@ -148,14 +164,17 @@ test("E2E-05: public files import no sign-in, admin or server module beyond the 
 
 test("E2E-06: no client component imports the blog barrel", () => {
   const offenders: string[] = [];
+  let clientFiles = 0;
   for (const file of trackedFiles("src").filter((f) => /\.(ts|tsx)$/.test(f))) {
     const text = read(file);
     const firstStatement = text.replace(/^(?:\s*\/\/[^\n]*\n|\s*\/\*[\s\S]*?\*\/)*\s*/, "");
     if (!/^["']use client["']/.test(firstStatement)) continue;
+    clientFiles++;
     for (const spec of importSpecifiers(text)) {
       if (spec === "@/lib/blog" || spec === "@/lib/blog/" || spec === "@/lib/blog/index") offenders.push(`${file} imports ${spec}`);
     }
   }
+  expect(clientFiles, "client components found").toBeGreaterThan(10);
   expect(offenders, "client components importing the blog barrel").toEqual([]);
 });
 

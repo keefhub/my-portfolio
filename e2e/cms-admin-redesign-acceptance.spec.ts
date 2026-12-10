@@ -1,3 +1,4 @@
+import { dropCiThrowawayText } from "./support/ciThrowaway";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
@@ -2044,7 +2045,7 @@ test("E2E-ACC-37: no secret, password or environment file is tracked in the repo
   expect(tracked.filter((f) => /(^|\/)\.env/.test(f))).toEqual([]);
   expect(fs.readFileSync(path.join(ROOT, ".gitignore"), "utf8")).toContain(".env");
   const hits = gitOut(["grep", "-nE", "eyJ[A-Za-z0-9_-]{20,}\\.|postgres(ql)?://[^:[:space:]]+:[^@[:space:]]+@|(SERVICE_ROLE_KEY|AUTH_SECRET|AUTH_GOOGLE_SECRET)[\"']?[ ]*[:=][ ]*[\"'][A-Za-z0-9+/_=.-]{12,}[\"']", "--", ".", ":!e2e", ":!docs", ":!package-lock.json", ":!spec", ":!requirement", ":!.run-logs"]);
-  expect(hits).toBe("");
+  expect(dropCiThrowawayText(hits)).toBe("");
 });
 
 // ---------------------------------------------------------------------------

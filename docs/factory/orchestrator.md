@@ -1,7 +1,7 @@
 # Factory design — 1. The orchestrator
 
-Status: **decided** (2026-12-10). Later parts: telemetry, parallel slices, cross-feature QA,
-defect loop, post-merge stations.
+Status: **decided** (2026-12-10). Parts: 1 orchestrator, 2 [telemetry](telemetry.md), 3 [learning](learning.md);
+next: parallel slices, cross-feature QA, post-merge stations.
 
 ## Problem
 

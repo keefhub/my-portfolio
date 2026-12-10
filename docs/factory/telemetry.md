@@ -80,13 +80,15 @@ Fields not relevant to a type are omitted, never filled with placeholders.
 | `manager` | the conveyor, autonomous mode only | the manager session ends | `model`, `session`, `ms`, `tokens` |
 
 `decision.kind` is one of: `size` (level chosen for a piece of work), `accept`, `return` (work sent back
-with a brief), `split` (work divided), `extra-review`, `revise-spec`, `warn-cleared`, `escalate`.
+with a brief), `split` (work divided), `extra-review`, `revise-spec`, `warn-cleared`, `escalate`, and for lessons
+([3. Learning](learning.md)) `lesson-approve`, `lesson-reject`, `lesson-retire`, `lesson-promote`.
+A `dispatch` event also lists the `lessons` and `domains` its packet carried.
 
 ### Fixed vocabularies
 
 | Field | Values |
 | --- | --- |
-| `station` | `spec-write`, `spec-revise`, `spec-review-codebase`, `spec-review-cold`, `spec-apply`, `tests`, `implement`, `fix`, `docs`, `risk-review`, `feature-review`, `search`, `discover`, `accept` |
+| `station` | `spec-write`, `spec-revise`, `spec-review-codebase`, `spec-review-cold`, `spec-apply`, `tests`, `implement`, `fix`, `docs`, `risk-review`, `feature-review`, `search`, `discover`, `accept`, `retro`, `knowledge`, `mine` |
 | `outcome` (dispatch) | `done`, `blocked`, `failed`, `pass`, `fail` |
 | `level` | `L1`, `L2`, `L3`, `L4` |
 | `finding.class` | `regression`, `conformance`, `edge-case`, `test-gap`, `vacuous-test`, `spec-defect`, `doc`, `a11y`, `ux`, `flaky`, `security`, `nit` (the classes seen in the existing logs, merged where they meant the same thing) |

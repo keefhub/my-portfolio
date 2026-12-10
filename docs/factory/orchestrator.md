@@ -1,6 +1,6 @@
 # Factory design — 1. The orchestrator
 
-Status: **draft for decision** (2026-12-10). Later parts: telemetry, parallel slices, cross-feature QA,
+Status: **decided** (2026-12-10). Later parts: telemetry, parallel slices, cross-feature QA,
 defect loop, post-merge stations.
 
 ## Problem
@@ -189,9 +189,10 @@ It is keyed per worktree so the parallel-slices part can add a scheduler without
 
 - **D1 — settled.** The orchestrator is Opus; it delegates and decides. The conveyor is code.
 - **D2 — settled.** `events.jsonl` is committed per feature.
-- **D3 — open, default proposed.** Workers run with `bypassPermissions`, a per-station tool allowlist,
-  and the guard hook as the backstop, once step 1 proves the hook fires headless. If it does not, fall
-  back to `acceptEdits` with explicit Bash allowlists.
+- **D3 — settled.** Workers run without permission prompts (`bypassPermissions`), each limited to its
+  station's tool allowlist, with the guard hook as the backstop. Migration step 1 still proves the hook
+  fires inside a headless worker before any worker runs this way; if it does not, the conveyor
+  refuses to dispatch until it does.
 - **D4 — settled.** Cost is not a constraint (Max plan). No dollar caps; usage-limit waits and turn
   caps instead.
 - **D5 — settled: no.** Opus is the project manager. Planning, specs and reviews are delegated to

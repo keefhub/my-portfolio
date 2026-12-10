@@ -944,10 +944,12 @@ test("E2E-11: an unreachable storage or database gives the fixed 503 on every ro
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// The real fetch code: a fake Storage server run by the test process and a second built site on port 3102.
+// The real fetch code: a fake Storage server run by the test process and a second built site on its own port.
 // ---------------------------------------------------------------------------------------------------------------
 
-const SITE_PORT = 3102;
+// Offset by 500 from the run's own E2E_PORT: the isolated runner gives each spec a port of its own (3101, 3102, ...),
+// so a fixed 3102 collides with the run's server when this spec is the one on 3102.
+const SITE_PORT = Number(process.env.E2E_PORT ?? 3100) + 500;
 const SITE = "http://localhost:" + SITE_PORT;
 const REAL_KEY = ["key", "marker", "realpath"].join("-");
 const BUCKET_BODY =
@@ -1009,7 +1011,7 @@ async function withSite<T>(
   work: (site: Site) => Promise<T>,
 ): Promise<T> {
   let output = "";
-  const env: NodeJS.ProcessEnv = { ...process.env, SUPABASE_URL: settings.url };
+  const env: NodeJS.ProcessEnv = { ...process.env, SUPABASE_URL: settings.url, NEXT_DIST_DIR: process.env.E2E_DIST_DIR ?? ".next" };
   if (settings.key === undefined) delete env[KEY_NAME];
   else env[KEY_NAME] = settings.key;
   const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(SITE_PORT)], {

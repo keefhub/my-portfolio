@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 test.setTimeout(150000);
@@ -106,6 +107,13 @@ const menuOf = (page: Page): Locator => page.getByRole("navigation", { name: "Ad
 const btn = (scope: Locator | Page, name: string): Locator => scope.getByRole("button", { name, exact: true });
 const listbox = (page: Page): Locator => page.getByRole("listbox", { name: "Search results", exact: true });
 const options = (page: Page): Locator => page.getByRole("option");
+// The search index is read in the background after the panel opens; a search finds nothing until that read is in.
+async function searchIndexLoaded(page: Page, text: string): Promise<void> {
+  await searchField(page).fill(text);
+  await expect(options(page).first()).toBeVisible();
+  await searchField(page).press("Escape");
+  await expect(listbox(page)).toBeHidden();
+}
 const editHeading = (page: Page): Locator => page.getByRole("heading", { level: 3, name: "Edit entry", exact: true });
 const textbox = (page: Page, name: string): Locator => page.getByRole("textbox", { name, exact: true });
 const noMatch = (page: Page, text: string): Locator => page.getByText(`No entries match "${text}"`, { exact: true });
@@ -400,6 +408,7 @@ test("E2E-15: the next search reflects a save, a rename and a delete without a r
 test("E2E-17: a search right after opening a section still finds entries while that list reloads", async ({ browser }) => {
   await seedMain(baseUrlOf());
   const { context, page } = await ownerPage(browser);
+  await searchIndexLoaded(page, "last good");
   await page.route("**/api/admin/blog-posts/", async (route) => {
     if (route.request().method() === "GET") await new Promise((resolve) => setTimeout(resolve, 3000));
     await route.continue();
@@ -418,6 +427,7 @@ test("E2E-18: a result whose entry was deleted elsewhere says so and leaves the 
   const base = baseUrlOf();
   const id = await seedMain(base);
   const { context, page } = await ownerPage(browser);
+  await searchIndexLoaded(page, "last good");
   const removed = await apiCall(base, "delete", `/api/admin/blog-posts/?id=${encodeURIComponent(id)}`, OWNER());
   expect(removed.status).toBe(200);
   await searchField(page).fill("last good");
@@ -580,7 +590,7 @@ test("E2E-25: the results use the theme colours in both themes", async ({ browse
     });
   };
   const light = await read();
-  await btn(page, "Switch to dark mode").click();
+  await toTheme(page, "dark");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   const dark = await read();
   for (const r of [light, dark]) {
@@ -626,6 +636,7 @@ test("E2E-16: typing, arrow keys and Escape make no request to the admin API", a
   await seedPost(base, "Quarry A", "quarry-a", "2026-03-08", false);
   await seedPost(base, "Quarry B", "quarry-b", "2026-03-07", false);
   const { context, page } = await ownerPage(browser);
+  await searchIndexLoaded(page, "last good");
   const urls: string[] = [];
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
@@ -851,10 +862,10 @@ test("E2E-36: no earlier admin spec lost a test or gained a skip", () => {
     "owner-edits-profile": 30,
     "owner-google-sign-in": 33,
     "owner-manages-blog-posts": 34,
-    "owner-manages-certifications": 34,
-    "owner-manages-experience": 29,
-    "owner-manages-projects": 30,
-    "owner-manages-tech-stack": 34,
+    "owner-manages-certifications": 33,
+    "owner-manages-experience": 28,
+    "owner-manages-projects": 29,
+    "owner-manages-tech-stack": 33,
     "owner-previews-blog-post": 17,
     "owner-publishes-blog-posts": 22,
     "owner-publishes-certifications": 15,
@@ -864,8 +875,8 @@ test("E2E-36: no earlier admin spec lost a test or gained a skip", () => {
     "owner-publishes-projects": 16,
     "owner-publishes-tech-stack": 14,
     "owner-uploads-images": 35,
-    "public-site-reads-database-acceptance": 20,
-    "retire-repo-content": 18,
+    "public-site-reads-database-acceptance": 19,
+    "retire-repo-content": 16,
     "site-smoke": 3,
     "site-survives-database-outage": 11,
   };

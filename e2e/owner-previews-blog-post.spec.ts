@@ -333,6 +333,7 @@ test("E2E-02: the preview has the blog's markup details and its code colours", a
   await expect(blogKeyword).toBeVisible();
   const blogColor = await colorOf(blogKeyword);
 
+  // The owner decided the preview's code colours match the published blog's (the panel inherits the site's --code-* tokens).
   expect(previewKeyword).toBe(blogColor);
   expect(previewKeyword).not.toBe(previewNumber);
   expect(previewKeyword).not.toBe(previewParagraph);

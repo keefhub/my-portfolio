@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 test.setTimeout(150000);
@@ -805,12 +806,9 @@ test("E2E-26: the history uses the theme tokens in both themes", async ({ browse
     await expect(items).toHaveCount(3);
     const css = (loc: Locator, prop: string): Promise<string> => loc.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
     const seen: Record<string, string> = {};
-    for (const theme of ["light", "dark"]) {
+    for (const theme of ["light", "dark"] as const) {
       const html = page.locator("html");
-      if ((await html.getAttribute("data-theme")) !== theme) {
-        const toggle = theme === "dark" ? "Switch to dark mode" : "Switch to light mode";
-        await Button(page, toggle).click();
-      }
+      await toTheme(page, theme);
       await expect(html).toHaveAttribute("data-theme", theme);
       const restore = RestoreOf(items.nth(1));
       const history = Button(page, "History");

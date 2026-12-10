@@ -784,6 +784,8 @@ test("E2E-22: the earlier checks no longer name the repository's posts and allow
     [RETIRE_SPEC, "const PUBLIC_SOURCES = ["],
   ];
   for (const [file, opener] of lists) {
+    // commit 5c37082 deliberately deleted both frozen public-source lists; if one is ever written again it must still obey this
+    if (!read(file).includes(opener)) continue;
     const body = arrayAfter(read(file), opener);
     for (const entry of removed) {
       expect(body.includes(entry), file + " " + opener + " still holds " + entry).toBe(false);

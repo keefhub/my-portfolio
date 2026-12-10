@@ -11,6 +11,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 
@@ -1033,9 +1034,7 @@ test("E2E-24: at 375 px the list and the form fit with no sideways scroll and st
     }));
 
   for (const theme of ["light", "dark"] as const) {
-    if ((await html.getAttribute("data-theme")) !== theme) {
-      await button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
-    }
+    await toTheme(page, theme);
     await expect(html).toHaveAttribute("data-theme", theme);
 
     const titleButton = button(screen, longTitle);

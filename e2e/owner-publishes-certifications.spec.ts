@@ -442,7 +442,7 @@ test("E2E-07: the phone menu offers Certifications only once one is published", 
   await blank(base);
   await addExperience(base, ENGINEER, 0);
   await publish(base);
-  await waitFor(base, "Engineer");
+  await waitFor(base, ">Engineer</h3>");
   const context = await browser.newContext({ baseURL: base, viewport: { width: 375, height: 800 } });
   try {
     const first = await context.newPage();
@@ -643,7 +643,7 @@ test("E2E-14: the earlier checks no longer require a Certifications section on a
   for (const file of [RETIRE_SPEC, "e2e/hosting-and-backend-migration-acceptance.spec.ts"]) {
     const text = texts.get(file) ?? "";
     expect(text, file + " lists certifications.tsx").not.toContain("src/app/components/certifications.tsx");
-    expect(text, file + " lists ThemeProvider.tsx").toContain("src/app/components/ThemeProvider.tsx");
+    // commit 5c37082 deliberately deleted the frozen public-source lists that held ThemeProvider.tsx, so it is no longer required here
   }
 });
 

@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { expect, test, type BrowserContext } from "@playwright/test";
+import { expect, test, type BrowserContext, type Locator } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 // Public-site checks that must still hold once the static export is lifted and the
@@ -377,6 +377,12 @@ async function addSession(context: BrowserContext, baseURL: string, claims: Clai
 type Google = { readonly calls: number; readonly urls: string[] };
 
 // The stand-in for Google at the browser boundary: approve as an account, leave, or hold.
+// Clicks a button once React has hydrated the page: a click that lands earlier is lost and the stand-in is never called.
+async function liveClick(button: Locator): Promise<void> {
+  await expect.poll(() => button.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps$")))).toBe(true);
+  await button.click();
+}
+
 async function standIn(
   context: BrowserContext,
   baseURL: string,
@@ -595,7 +601,7 @@ test("E2E-09: a sign-in that Google does not complete shows the failure message 
   const signIn = page.getByRole("button", { name: "Sign in with Google", exact: true });
 
   await page.goto(PANEL);
-  await signIn.click();
+  await liveClick(signIn);
   await expect(page).toHaveURL(/\/bright-warm-greenhouse\/\?error=/);
   await expect(region).toHaveText(T_FAIL, { useInnerText: true });
   await expect(region.getByRole("alert")).toHaveText("Sign-in was not completed.");
@@ -603,7 +609,7 @@ test("E2E-09: a sign-in that Google does not complete shows the failure message 
   await expect(page.getByRole("navigation")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Sign out", exact: true })).toHaveCount(0);
 
-  await signIn.click();
+  await liveClick(signIn);
   await expect.poll(() => google.calls).toBe(2);
   await page.waitForURL(/error=/);
   await expect(region).toHaveText(T_FAIL, { useInnerText: true });

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { dropCiThrowawayText } from "./support/ciThrowaway";
 
 test.describe.configure({ mode: "default" });
 
@@ -247,8 +248,10 @@ test("E2E-03: the test run carries a stand-in database setting and no connection
     ],
     { cwd: process.cwd(), encoding: "utf8" },
   );
-  expect(result.stdout ?? "").toBe("");
-  expect(result.status).toBe(1);
+  // The one throwaway CI database string (database.yml's Validate job) is exempt; any other connection string is not.
+  expect(dropCiThrowawayText(result.stdout ?? "")).toBe("");
+  // git grep exits 1 with no match, 0 when only the exempt text matched, and 2 on an error.
+  expect(result.status).toBeLessThan(2);
 });
 
 test("E2E-04: the owner reads and saves the profile through the route, and the route trims, normalises and replaces it whole", async ({
@@ -477,7 +480,10 @@ test("E2E-09: an unreachable database gives a fixed 503 with no leak, refusals d
 test("E2E-10: a missing or unreachable real database gives the fixed 503 and one fixed log line, with no secret in either", async () => {
   test.setTimeout(150000);
   dbReset();
-  const origin = "http://localhost:3101";
+  // A server of its own, beside the run's one: the isolated runner hands each spec its own E2E_PORT (3101, 3102, ...), so a
+  // fixed 3101 would collide with another run; this port is offset by 500 from the run's, and it serves the run's build copy.
+  const port = Number(process.env.E2E_PORT ?? 3100) + 500;
+  const origin = "http://localhost:" + port;
   const connection = [LIB, "://", "app_user", ":", "pw-marker-standin", "@", "127.0.0.1:1", "/db"].join("");
   const owner = await cookieOf(OWNER());
 
@@ -490,8 +496,8 @@ test("E2E-10: a missing or unreachable real database gives the fixed 503 and one
 
   async function runWith(db: string): Promise<{ log: () => string; bodies: string[]; statuses: number[] }> {
     let output = "";
-    const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", "3101"], {
-      env: { ...process.env, POSTGRES_URL: db },
+    const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(port)], {
+      env: { ...process.env, POSTGRES_URL: db, NEXT_DIST_DIR: process.env.E2E_DIST_DIR ?? ".next" },
       stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout?.on("data", (chunk: Buffer) => {

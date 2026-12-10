@@ -198,7 +198,7 @@ test("E2E-02: an edited entry changes for visitors only after Publish", async ({
   await blank(base);
   const id = await addEntry(base, SOFT, 0);
   await publish(base);
-  await waitFor(base, "Software Engineer");
+  await waitFor(base, ">Software Engineer</h3>");
   await editEntry(base, id, { ...SOFT, title: "Staff Engineer" });
 
   for (let i = 0; i < 2; i++) {
@@ -498,7 +498,7 @@ test("E2E-11: a failed publish keeps the old entries and leaks nothing", async (
   await blank(base);
   const id = await addEntry(base, SOFT, 0);
   await publish(base);
-  await waitFor(base, "Software Engineer");
+  await waitFor(base, ">Software Engineer</h3>");
   await editEntry(base, id, { ...SOFT, title: "Staff Engineer" });
 
   dbBreak();

@@ -4,6 +4,7 @@ import path from "node:path";
 import { askPanelFiles, askPanelSource } from "./support/askPanelSource";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page, type Route } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme as setTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 
@@ -953,14 +954,6 @@ async function typeAndAsk(page: Page, question: string): Promise<void> {
   await askButton(page).click();
 }
 
-async function setTheme(page: Page, theme: "light" | "dark"): Promise<void> {
-  const html = page.locator("html");
-  if ((await html.getAttribute("data-theme")) !== theme) {
-    await button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
-  }
-  if (theme === "dark") await expect(html).toHaveAttribute("data-theme", "dark");
-  else await expect.poll(async () => (await html.getAttribute("data-theme")) ?? "light").toBe("light");
-}
 
 test("E2E-19: a post source shows its title in a button and its status beside it, outside the button, and a note source is unchanged", async ({ browser, request }) => {
   freshState();
@@ -1063,9 +1056,13 @@ test("E2E-22: a post that cannot be set up shows the unavailable alert and keeps
     await expect(askButton(page), `Ask is enabled (${cause.name})`).toBeEnabled();
 
     cause.clear();
+    // The browser saves the finished turn after the answer shows; that write read-modify-writes the stand-in
+    // database file, so it must be over before the next round resets the file (else it restores the old post: 409).
+    const turnSaved = page.waitForResponse((response) => response.url().includes("/api/admin/study-notes/chats/") && response.request().method() === "POST");
     await askButton(page).click();
     await expect(answerRegion(page), `the retry answers (${cause.name})`).toContainText("A B-tree index speeds up equality and range lookups", { timeout: 5000 });
     await expect(button(sourcesList(page), "Notes on Postgres indexing"), `the retry names the post (${cause.name})`).toBeVisible();
+    await turnSaved;
     await context.close();
   }
 });

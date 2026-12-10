@@ -106,6 +106,13 @@ const menuOf = (page: Page): Locator => page.getByRole("navigation", { name: "Ad
 const btn = (scope: Locator | Page, name: string): Locator => scope.getByRole("button", { name, exact: true });
 const listbox = (page: Page): Locator => page.getByRole("listbox", { name: "Search results", exact: true });
 const options = (page: Page): Locator => page.getByRole("option");
+// The search index is read in the background after the panel opens; a search finds nothing until that read is in.
+async function searchIndexLoaded(page: Page, text: string): Promise<void> {
+  await searchField(page).fill(text);
+  await expect(options(page).first()).toBeVisible();
+  await searchField(page).press("Escape");
+  await expect(listbox(page)).toBeHidden();
+}
 const editHeading = (page: Page): Locator => page.getByRole("heading", { level: 3, name: "Edit entry", exact: true });
 const textbox = (page: Page, name: string): Locator => page.getByRole("textbox", { name, exact: true });
 const noMatch = (page: Page, text: string): Locator => page.getByText(`No entries match "${text}"`, { exact: true });
@@ -418,6 +425,7 @@ test("E2E-18: a result whose entry was deleted elsewhere says so and leaves the 
   const base = baseUrlOf();
   const id = await seedMain(base);
   const { context, page } = await ownerPage(browser);
+  await searchIndexLoaded(page, "last good");
   const removed = await apiCall(base, "delete", `/api/admin/blog-posts/?id=${encodeURIComponent(id)}`, OWNER());
   expect(removed.status).toBe(200);
   await searchField(page).fill("last good");
@@ -626,6 +634,7 @@ test("E2E-16: typing, arrow keys and Escape make no request to the admin API", a
   await seedPost(base, "Quarry A", "quarry-a", "2026-03-08", false);
   await seedPost(base, "Quarry B", "quarry-b", "2026-03-07", false);
   const { context, page } = await ownerPage(browser);
+  await searchIndexLoaded(page, "last good");
   const urls: string[] = [];
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;

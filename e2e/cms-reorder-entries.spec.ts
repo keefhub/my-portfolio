@@ -245,6 +245,9 @@ test("E2E-18: focus follows the moved entry's move control through keyboard move
   await page.keyboard.press("Enter");
   await expect.poll(() => titlesOf(page, PROJ)).toEqual(["Alpha", "Beta", "Gamma"]);
   await expect(btn(rowOf(page, PROJ, "Beta"), "Move down")).toBeFocused();
+  // The second move's save may still be in flight (the controls are disabled until it ends); wait for it before the next test resets the database.
+  await expect(btn(rowOf(page, PROJ, "Alpha"), "Move down")).toBeEnabled();
+  await expect.poll(() => storedOrder("projects", "title")).toEqual(["Alpha", "Beta", "Gamma"]);
   await context.close();
 });
 
@@ -560,6 +563,8 @@ test("E2E-15: the drag shows the dragged row and the landing line", async ({ bro
   await expect(gamma).toHaveAttribute("data-drop", "after");
   await page.mouse.up();
   await expect.poll(() => titlesOf(page, PROJ)).toEqual(["Beta", "Gamma", "Alpha"]);
+  // The save is still in flight here; the next test resets the stand-in database, which a late write would bring back.
+  await expect.poll(() => storedOrder("projects", "title")).toEqual(["Beta", "Gamma", "Alpha"]);
   await context.close();
 });
 

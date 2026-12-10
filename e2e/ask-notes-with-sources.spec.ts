@@ -1049,8 +1049,12 @@ test("E2E-20: a source whose note was deleted opens the Notes list with a plain 
   const { context, page } = await ownerPage(browser);
   await openAsk(page);
 
+  // The browser saves the finished turn after the answer shows; that write read-modify-writes the stand-in database
+  // file, so it must be over before the note is deleted (else it writes the deleted note back).
+  const turnSaved = page.waitForResponse((response) => response.url().includes("/api/admin/study-notes/chats/") && response.request().method() === "POST");
   await typeAndAsk(page, Q1);
   await expect(sourcesList(page)).toBeVisible();
+  await turnSaved;
   const removed = await ownerSend(request, "DELETE", API + "?id=" + id);
   expect(removed.status).toBe(200);
   await button(sourcesList(page), "Process scheduling").click();

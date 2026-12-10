@@ -1096,9 +1096,10 @@ test("E2E-16: a card shows its link count, and a recurring copy shows the same c
     await openTasks(page, 1280);
 
     // (1)
-    await expect(countLine(page, TODO_COLUMN, "Write caching summary")).toHaveCount(0);
     await expect(countLine(page, TODO_COLUMN, "Plan reading")).toHaveText("1 link");
     await expect(countLine(page, TODO_COLUMN, "Revise graphs")).toHaveText("2 links");
+    // the links are in; only now is an absent count line a real absence, not a board that has not rendered yet
+    await expect(countLine(page, TODO_COLUMN, "Write caching summary")).toHaveCount(0);
 
     // (2)
     await openCard(page, "Write caching summary");

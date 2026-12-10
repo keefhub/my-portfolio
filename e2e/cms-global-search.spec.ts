@@ -407,6 +407,7 @@ test("E2E-15: the next search reflects a save, a rename and a delete without a r
 test("E2E-17: a search right after opening a section still finds entries while that list reloads", async ({ browser }) => {
   await seedMain(baseUrlOf());
   const { context, page } = await ownerPage(browser);
+  await searchIndexLoaded(page, "last good");
   await page.route("**/api/admin/blog-posts/", async (route) => {
     if (route.request().method() === "GET") await new Promise((resolve) => setTimeout(resolve, 3000));
     await route.continue();

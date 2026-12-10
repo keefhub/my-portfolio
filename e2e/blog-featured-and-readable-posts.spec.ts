@@ -152,17 +152,20 @@ const button = (scope: Scope, name: string): Locator => scope.getByRole("button"
 const field = (page: Page, name: string): Locator => page.getByRole("textbox", { name, exact: true });
 const previewOf = (page: Page): Locator => page.locator('section[aria-label="Post preview"]');
 const menu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+const bottomBar = (page: Page): Locator => page.getByRole("navigation", { name: "Main sections" });
 
 async function openBlog(page: Page): Promise<void> {
   await page.goto(PANEL);
   const heading = page.getByRole("heading", { name: "Blog posts", level: 2, exact: true });
   await expect(async () => {
     if (!(await heading.isVisible())) {
-      await button(menu(page), "Blog posts").click({ timeout: 5000 });
+      // The posts item is named "Posts" (cms-panel-shell BR-02b); on a phone only the bottom bar shows it (BR-08a).
+      const nav = (await menu(page).isVisible()) ? menu(page) : bottomBar(page);
+      await button(nav, "Posts").click({ timeout: 5000 });
     }
     await expect(heading).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 15000 });
-  await expect(button(page, "Add post")).toBeVisible();
+  await expect(button(page, "New post")).toBeVisible();
 }
 
 async function ownerPage(
@@ -634,7 +637,8 @@ test("E2E-11: the panel's preview keeps today's look: its own box scrolls, long 
   dbReset();
   const { context, page } = await ownerPage(browser, base, { viewport: { width: 375, height: 667 } });
   await openBlog(page);
-  await button(page, "Add post").click();
+  await button(page, "New post").click();
+  await button(page, "Markdown").click(); // the Body is a visual editor by default (cms-post-visual-editor)
   await field(page, "Body").fill(BODY_PREVIEW);
   await button(page, "Preview").click();
   const preview = previewOf(page);
@@ -731,7 +735,8 @@ test("E2E-12: the panel's preview keeps its own colours and font in light and da
     }, mode);
     await openBlog(page);
     await expect(page.locator('html[data-theme="' + mode + '"]')).toHaveCount(1);
-    await button(page, "Add post").click();
+    await button(page, "New post").click();
+    await button(page, "Markdown").click(); // the Body is a visual editor by default (cms-post-visual-editor)
     await field(page, "Body").fill("A plain paragraph");
     await button(page, "Preview").click();
     const prose = previewOf(page).locator("div.prose");

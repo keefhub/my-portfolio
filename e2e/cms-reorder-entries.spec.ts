@@ -464,7 +464,7 @@ async function addProject(base: string, content: ProjectContent, position: numbe
 }
 
 const frontTitles = async (page: Page): Promise<string[]> =>
-  (await page.locator("section#projects .card-front h3").allInnerTexts()).map((t) => t.trim());
+  (await page.locator('section#projects ul[aria-label="Project cards"] > li > h3').allInnerTexts()).map((t) => t.trim());
 
 const ALPHA: ProjectContent = { title: "Alpha", shortDesc: "Alpha summary", description: ["Alpha paragraph."], tech: ["TypeScript"], github: "https://github.com/example/alpha", demo: "" };
 const BETA: ProjectContent = { title: "Beta", shortDesc: "Beta summary", description: ["Beta paragraph."], tech: ["Go"], github: "", demo: "" };

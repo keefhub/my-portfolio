@@ -6,7 +6,11 @@ test("E2E-01: landing page renders its sections without console errors", async (
   page.on("pageerror", (e) => errors.push(e.message));
 
   await page.goto("/");
-  await expect(page.locator("main#main-content")).toBeVisible();
+  // The run starts from an empty database, and the landing page hides every empty section by design
+  // (owner-publishes-profile BR-09, BR-14e and the later list slices), so <main> is present but has no height.
+  await expect(page.locator("main#main-content")).toBeAttached();
+  await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Blog", exact: true })).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toContainText("thegoldenpothos");
   expect(errors).toEqual([]);
 });
 

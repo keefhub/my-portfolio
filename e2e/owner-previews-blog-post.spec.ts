@@ -164,6 +164,17 @@ const selected = (select: Locator): Promise<string> =>
 const colorOf = (target: Locator): Promise<string> =>
   target.evaluate((el: Element) => getComputedStyle(el).color);
 
+// The colour the page's own `--code-keyword` token resolves to where the element sits (read through a probe, no colour value in the spec).
+const keywordTokenAt = (target: Locator): Promise<string> =>
+  target.evaluate((el: Element) => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--code-keyword)";
+    el.parentElement?.appendChild(probe);
+    const value = getComputedStyle(probe).color;
+    probe.remove();
+    return value;
+  });
+
 async function openBlog(page: Page): Promise<void> {
   await page.goto(PANEL);
   const heading = page.getByRole("heading", { name: "Blog posts", level: 2, exact: true });
@@ -333,7 +344,10 @@ test("E2E-02: the preview has the blog's markup details and its code colours", a
   await expect(blogKeyword).toBeVisible();
   const blogColor = await colorOf(blogKeyword);
 
-  expect(previewKeyword).toBe(blogColor);
+  // The panel keeps its own look (golden-pothos-site-frame admin scope, CLAUDE.md): the preview's keyword takes the
+  // panel's `--code-keyword` and the blog's takes the site's, so the two share the highlighting classes, not a value.
+  expect(previewKeyword).toBe(await keywordTokenAt(code.locator("span.hljs-keyword").first()));
+  expect(blogColor).toBe(await keywordTokenAt(blogKeyword));
   expect(previewKeyword).not.toBe(previewNumber);
   expect(previewKeyword).not.toBe(previewParagraph);
   await blankPublished(context);

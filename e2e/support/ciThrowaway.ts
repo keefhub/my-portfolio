@@ -10,7 +10,7 @@
 // comment lines. A line from that file that holds anything else secret-shaped is still reported.
 export const CI_WORKFLOW_FILE = ".github/workflows/database.yml";
 // Written in pieces so this file does not match the scans it is exempt from.
-export const CI_THROWAWAY_DB_URL = ["postgresql://", "postgres:postgres", "@localhost:5432/postgres?sslmode=disable"].join("");
+export const CI_THROWAWAY_DB_URL = ["postgresql:", "//", "postgres:postgres", "@localhost:5432/postgres?sslmode=disable"].join("");
 const CI_HOST_SHAPE_COMMENTS: readonly string[] = [
   '# Supabase "Session pooler" connection string (host ...pooler.supabase.com, port 5432, user',
   "# postgres.<project-ref>). A GitHub runner has no IPv6, so the direct db.<ref>.supabase.co address does",

@@ -587,7 +587,8 @@ test("E2E-06: a failed publish says so, leaks nothing and changes nothing; a ret
   try {
     dbBreak();
     await publishButton(page).click();
-    await expect(page.getByRole("alert").filter({ hasText: /\S/, hasNotText: "The counts could not be loaded." })).toHaveText(FAILED_TEXT);
+    // Scoped to the publish bar (the Publish button's own box): the Overview's My tasks card can raise its own alert.
+    await expect(publishButton(page).locator("xpath=..").getByRole("alert")).toHaveText(FAILED_TEXT);
     await expect(page.getByText("Published.", { exact: true })).toHaveCount(0);
     const panelText = await page.evaluate(() => document.body.innerText);
     for (const secret of ["ECONNREFUSED", "10.1.2.3", "password-marker-standin", setting("ADMIN_EMAIL"), setting("AUTH_SECRET")]) {
@@ -642,7 +643,8 @@ test("E2E-15: a lost connection shows the failure message and re-enables the but
   try {
     await page.route("**/api/admin/publish/", (route) => route.abort());
     await publishButton(page).click();
-    await expect(page.getByRole("alert").filter({ hasText: /\S/, hasNotText: "The counts could not be loaded." })).toHaveText(FAILED_TEXT);
+    // Scoped to the publish bar (the Publish button's own box): the Overview's My tasks card can raise its own alert.
+    await expect(publishButton(page).locator("xpath=..").getByRole("alert")).toHaveText(FAILED_TEXT);
     await expect(page.getByText("Published.", { exact: true })).toHaveCount(0);
     await expect(publishButton(page)).toBeEnabled();
   } finally {
@@ -807,16 +809,14 @@ test("E2E-24: the earlier specs no longer depend on the hard-coded landing page"
     "src/app/components/footer.tsx",
     "src/app/components/header.tsx",
   ];
-  const arrayAfter = (text: string, marker: string): string => {
-    const start = text.indexOf(marker);
-    expect(start, marker + " is present").toBeGreaterThanOrEqual(0);
-    return text.slice(start, text.indexOf("];", start));
-  };
-  const sources = arrayAfter(readText("e2e/hosting-and-backend-migration-acceptance.spec.ts"), "const sources = [");
-  const publicSources = arrayAfter(readText("e2e/retire-firebase.spec.ts"), "const PUBLIC_SOURCES = [");
-  for (const entry of removed) {
-    expect(sources, "sources must not contain " + entry).not.toContain('"' + entry + '"');
-    expect(publicSources, "PUBLIC_SOURCES must not contain " + entry).not.toContain('"' + entry + '"');
+  // The two specs no longer snapshot the public sources against a past commit (the frozen lists were removed),
+  // so neither may bring a frozen list back or name a removed file (src/app/page.tsx still exists and is named by other checks).
+  for (const file of ["e2e/hosting-and-backend-migration-acceptance.spec.ts", "e2e/retire-firebase.spec.ts"]) {
+    const text = readText(file);
+    expect(text, file + " must not hold a frozen source list").not.toMatch(/const (sources|PUBLIC_SOURCES) = \[/);
+    for (const entry of removed.filter((r) => r !== "src/app/page.tsx")) {
+      expect(text, file + " must not name " + entry).not.toContain('"' + entry + '"');
+    }
   }
 
   for (const file of [

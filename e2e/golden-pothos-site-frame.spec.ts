@@ -596,9 +596,9 @@ test("E2E-14: the phone menu rows are at least 48 tall and choosing one closes t
     const count = await links.count();
     expect(count).toBeGreaterThan(0);
     for (let i = 0; i < count; i += 1) {
-      const box = await links.nth(i).boundingBox();
-      if (!box) throw new Error("menu link " + i + " has no box");
-      expect(box.height, "menu link " + i + " height").toBeGreaterThanOrEqual(48);
+      // The layout height, not the on-screen box: the menu slides in, and a box measured mid-slide reads 47.99999.
+      const height = await links.nth(i).evaluate((el) => parseFloat(getComputedStyle(el).height));
+      expect(height, "menu link " + i + " height").toBeGreaterThanOrEqual(48);
     }
     await page.locator("#mobile-menu").getByRole("link", { name: "Blog" }).click();
     await expect(page).toHaveURL(/\/blog\/$/);

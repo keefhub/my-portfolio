@@ -1,6 +1,6 @@
 # Factory design — 3. Learning (the factory's brain)
 
-Status: **draft for review** (2026-12-10). Builds on [1. The orchestrator](orchestrator.md) and
+Status: **decided** (2026-12-10). Builds on [1. The orchestrator](orchestrator.md) and
 [2. Telemetry](telemetry.md). Parallel slices move to part 4: running work side by side multiplies
 mistakes, so lessons come first.
 
@@ -183,5 +183,6 @@ Mined lessons carry evidence of the form `<feature> log Task <n>`, since old fea
 
 ## Open
 
-- **Q-K3** — confirm the meaning of "meaningful enough to update": any change to a file a fact cites,
-  or a new file under a domain's owned paths. Tests-only and docs-only changes do not trigger it.
+Nothing. **Q-K3 settled (2026-12-10):** "meaningful enough to update" means a change to a file a fact
+cites, or a new file under a domain's owned paths; tests-only and docs-only changes do not trigger it.
+Kept for now; revisit with the metrics.

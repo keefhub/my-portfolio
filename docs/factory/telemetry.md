@@ -1,6 +1,6 @@
 # Factory design — 2. Telemetry
 
-Status: **draft for review** (2026-12-10). Builds on [1. The orchestrator](orchestrator.md).
+Status: **decided** (2026-12-10). Builds on [1. The orchestrator](orchestrator.md).
 
 ## Purpose
 

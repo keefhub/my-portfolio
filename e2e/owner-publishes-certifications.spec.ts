@@ -442,7 +442,7 @@ test("E2E-07: the phone menu offers Certifications only once one is published", 
   await blank(base);
   await addExperience(base, ENGINEER, 0);
   await publish(base);
-  await waitFor(base, "Engineer");
+  await waitFor(base, ">Engineer</h3>");
   const context = await browser.newContext({ baseURL: base, viewport: { width: 375, height: 800 } });
   try {
     const first = await context.newPage();

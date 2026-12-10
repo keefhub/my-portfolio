@@ -155,8 +155,15 @@ async function visitorText(base: string): Promise<string> {
   return withOwner(base, async (request) => (await request.get("/")).text());
 }
 
+// Wait until the renewed landing page is served: the hero is there and carries the text. The text alone is not enough,
+// because the page title and description always say "Keith Lim" and "Software Engineer", so the old no-profile copy matches.
 async function waitFor(base: string, text: string): Promise<void> {
-  await expect.poll(() => visitorText(base), { timeout: 60000 }).toContain(text);
+  await expect
+    .poll(async () => {
+      const page = await visitorText(base);
+      return page.includes('id="hero"') && page.includes(text);
+    }, { timeout: 60000 })
+    .toBe(true);
 }
 
 async function blank(base: string): Promise<void> {

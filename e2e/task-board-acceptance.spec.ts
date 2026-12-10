@@ -1437,6 +1437,9 @@ test("E2E-ACC-26: a failed save keeps what the owner typed and says so, a failed
     dbBreak();
     await btn(moveGroupOf(page, "To do"), "Move to").click();
     await btn(columnGroupOf(page, "To do"), "Done").click();
+    // The move goes to the server after the click: wait for its refusal before the database comes back, or a request
+    // that is slow to arrive finds the database fixed and the move succeeds.
+    await expect(statusOf(page, "The task could not be moved. It is back where it was.")).toBeVisible();
     dbFix();
     await expect(cardButtons(page, "To do")).toHaveText(["Pay rent"]);
     await expect(cardButtons(page, "Done")).toHaveCount(0);

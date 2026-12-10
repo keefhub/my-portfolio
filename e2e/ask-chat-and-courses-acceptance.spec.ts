@@ -458,11 +458,14 @@ test("E2E-ACC-05: an answer is typed out while it is written and its sources app
     await page.waitForTimeout(100);
   }
   const texts = samples.map((s) => s.writing).filter((t): t is string => t !== null && t.trim() !== "");
-  expect(new Set(texts).size, "two or more different partial texts were seen").toBeGreaterThanOrEqual(2);
-  for (const text of texts) {
-    expect(FULL.startsWith(text), `"${text}" is the start of the answer`).toBe(true);
-    expect(text.length).toBeLessThan(FULL.length);
-  }
+  // The last text can already be the whole answer: after the final piece the page keeps showing the reply
+  // being written until the end of the reply arrives, and on a loaded machine a sample can land in that gap. So the whole answer may be seen
+  // before the Answer region replaces it, but only as the last text, and the typing-out is shown by the shorter ones.
+  const partial = texts.filter((t) => t.length < FULL.length);
+  expect(new Set(partial).size, "two or more different partial texts were seen").toBeGreaterThanOrEqual(2);
+  for (const text of texts) expect(FULL.startsWith(text), `"${text}" is the start of the answer`).toBe(true);
+  const whole = texts.findIndex((t) => t.length >= FULL.length);
+  if (whole >= 0) expect(texts.slice(whole).every((t) => t === FULL), "once the whole answer is shown nothing else follows").toBe(true);
   for (const sample of samples) expect(sample.sources, "no sources while it is being written").toBe(false);
   await expect(answerRegion(chatItems(page).first())).toContainText(FULL);
   await expect(button(sourcesListIn(chatItems(page).first()), "Entropy basics")).toBeVisible({ timeout: 10_000 });

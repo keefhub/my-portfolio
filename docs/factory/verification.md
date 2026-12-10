@@ -1,6 +1,6 @@
 # Factory design — 5. Verification and self-healing
 
-Status: **proposed** (2026-12-10). Needs the owner's approval of R1–R5 below. Builds on parts 1–4.
+Status: **decided** (2026-12-10). R1–R5 approved by the owner. Builds on parts 1–4.
 
 ## Goal
 
@@ -168,9 +168,9 @@ A feature is production-ready when every rung 0–2 check passed, no `blocking` 
 only pending `manual` rows are screen-reader rows, and the goal's rung 3 is green. The pull request
 shows each rung's result. Rungs 4 and 5 then confirm it where it runs.
 
-## Approvals needed
+## Approvals (all granted by the owner, 2026-12-10)
 
-| # | Change | Why it needs you |
+| # | Change | Why it needed the owner |
 | --- | --- | --- |
 | R1 | Full suite once per goal, before the pull request, inside the factory | today's rule: "never the full suite as a gate" |
 | R2 | A real-Postgres test mode, using the Postgres 16 already in this container; `pgvector` from Docker's `pgvector/pgvector` image if the Docker daemon runs here, otherwise built from source, otherwise the notes specs stay on the stand-in and are listed as a known gap | a new way of running tests; `playwright.config.ts` changes |

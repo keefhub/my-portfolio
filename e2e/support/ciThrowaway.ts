@@ -16,6 +16,12 @@ const CI_HOST_SHAPE_COMMENTS: readonly string[] = [
   "# postgres.<project-ref>). A GitHub runner has no IPv6, so the direct db.<ref>.supabase.co address does",
 ];
 
+// The two command lines of database.yml that hold the throwaway address, with the address removed.
+const CI_HARMLESS_REST: readonly string[] = [
+  'run: npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --yes --agent no --remote ""',
+  'out="$(npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --dry-run --agent no --output-format json --remote "")" || { echo "$out"; exit 1; }',
+];
+
 // Takes `git grep -n` lines (`path:line:text`) and drops the lines that are only the exempt CI text.
 export function dropCiThrowaway(lines: readonly string[]): string[] {
   return lines.filter((line) => {
@@ -24,9 +30,10 @@ export function dropCiThrowaway(lines: readonly string[]): string[] {
     const text = line.slice(line.indexOf(":", prefix.length) + 1);
     if (CI_HOST_SHAPE_COMMENTS.includes(text.trim())) return false;
     if (!text.includes(CI_THROWAWAY_DB_URL)) return true;
-    // Whatever else is on the line must hold no other address or credential.
-    const rest = text.split(CI_THROWAWAY_DB_URL).join("");
-    return /:\/\/|eyJ|AIza|GOCSPX|\w:[^\s@"]+@/.test(rest);
+    // After the throwaway address is removed, the line must be exactly one of the known harmless command lines.
+    // Anything else on the line (any other text, of any shape) keeps it reported.
+    const rest = text.split(CI_THROWAWAY_DB_URL).join("").trim();
+    return !CI_HARMLESS_REST.includes(rest);
   });
 }
 

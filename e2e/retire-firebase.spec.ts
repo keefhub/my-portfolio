@@ -532,9 +532,11 @@ test("E2E-60: no workflow holds a secret, an environment, a credential path or t
       // The migration workflow (CLAUDE.md § Database migrations) is the one approved exception: it reads the one
       // database secret and deploys into the two GitHub environments, and nothing else.
       expect([...new Set(secretReads)], `${file} holds a secret other than the database one`).toEqual(["secrets.SUPABASE_DB_URL"]);
+      expect((text.split("\n").filter((l) => !l.trim().startsWith("#")).join("\n").match(/\bsecrets\b/g) ?? []).length, `${file} uses the word secrets other than as secrets.SUPABASE_DB_URL`).toBe(secretReads.length);
       expect(environments, `${file} names an environment other than sit and production`).toEqual(["environment: ${{ github.ref_name == 'master' && 'production' || 'sit' }}"]);
     } else {
       expect(secretReads, `${file} holds secrets.`).toEqual([]);
+      expect(text.match(/\bsecrets\b/g) ?? [], `${file} uses the word secrets`).toEqual([]);
       expect(environments, `${file} names an environment`).toEqual([]);
     }
     expect(text.includes("GOOGLE_APPLICATION_CREDENTIALS"), `${file} holds a credentials path`).toBe(false);
@@ -578,9 +580,11 @@ test("E2E-61: the site stays free of provider code, hosting commands and functio
       // The migration workflow (CLAUDE.md § Database migrations) is the one approved exception: it reads the one
       // database secret and deploys into the two GitHub environments, and nothing else.
       expect([...new Set(secretReads)], `${file} holds a secret other than the database one`).toEqual(["secrets.SUPABASE_DB_URL"]);
+      expect((text.split("\n").filter((l) => !l.trim().startsWith("#")).join("\n").match(/\bsecrets\b/g) ?? []).length, `${file} uses the word secrets other than as secrets.SUPABASE_DB_URL`).toBe(secretReads.length);
       expect(environments, `${file} names an environment other than sit and production`).toEqual(["environment: ${{ github.ref_name == 'master' && 'production' || 'sit' }}"]);
     } else {
       expect(secretReads, `${file} holds secrets.`).toEqual([]);
+      expect(text.match(/\bsecrets\b/g) ?? [], `${file} uses the word secrets`).toEqual([]);
       expect(environments, `${file} names an environment`).toEqual([]);
     }
   }

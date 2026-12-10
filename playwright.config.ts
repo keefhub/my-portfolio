@@ -6,7 +6,10 @@ import { defineConfig, devices, type ReporterDescription } from "@playwright/tes
 // Tests run against the production build in .next/ served by `next start` — run `npm run build` first
 // (or use `npm run test:e2e`, which does). The sign-in settings get fresh random values per run so that no
 // value is ever committed; workers inherit the main process's values.
-const PORT = 3100;
+// E2E_PORT and E2E_DIST_DIR are set by `npm run test:e2e` (scripts/e2e-isolated.ts) so that each spec runs on its own
+// port against its own copy of the build output; unset, they keep the single shared run on port 3100 and `.next`.
+const PORT = Number(process.env.E2E_PORT ?? 3100);
+const DIST_DIR = process.env.E2E_DIST_DIR ?? ".next";
 
 if (process.env.TEST_WORKER_INDEX === undefined) {
   process.env.AUTH_SECRET = randomBytes(32).toString("base64");
@@ -42,6 +45,7 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: `npx next start -p ${PORT}`,
+    env: { ...(process.env as Record<string, string>), NEXT_DIST_DIR: DIST_DIR },
     url: `http://localhost:${PORT}/`,
     reuseExistingServer: false,
     timeout: 120000,

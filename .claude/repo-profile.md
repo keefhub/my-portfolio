@@ -1,7 +1,7 @@
 # Repo profile — my-portfolio
 
 The pipeline skills (`/help-discover-this`, `/run-this`, `/spec-this`, `/enhance-this-spec`,
-`/do-this`, `/thermos`, and the autonomous `/agentic-intent`, `/agentic-discover`, `/agentic-run`,
+`/do-this`, `/thermos`, and the autonomous `/ship-this`, `/agentic-intent`, `/agentic-discover`, `/agentic-run`,
 `/agentic-accept`) cite this file for every repo-specific fact instead of carrying copies. Fix a
 fact here when it changes.
 
@@ -13,6 +13,9 @@ fact here when it changes.
   a feature branch and open a pull request (the guard in `scripts/guard-bash.sh` enforces it).
 - Pull requests always target `develop`. The guard refuses a `gh pr create` without `--base develop`
   and any other base. The pull request description follows `.github/pull_request_template.md`.
+- Where `gh pr` is refused (a Claude cloud session), use `gh api` REST instead: list, create and edit a pull
+  request through `repos/{owner}/{repo}/pulls` (`draft` set on create). Marking a draft ready needs the
+  session's documented ready-for-review endpoint, where one exists; REST alone cannot.
 - Commit style: Conventional Commits — `feat(<slug>): …`, `fix(<scope>): …`, `docs(<slug>): …`.
 
 ## Models
@@ -98,6 +101,7 @@ changes; resolve it with `ls docs/features/<slug>`. No file name carries a date 
 | `docs/requirements/<requirement-slug>.md` | `/help-discover-this` Mode A, `/agentic-discover` | yes |
 | `docs/requirements/<slug>-intent.md` | `/agentic-intent` | yes |
 | `docs/requirements/<slug>-acceptance.md` | `/agentic-accept` | yes |
+| `docs/requirements/<slug>-thermos.md` | `/agentic-run` (thermos stage) | yes |
 | `story.md` | `/help-discover-this` Mode B, `/agentic-discover` | yes |
 | `spec.md`, `impact.md` | `/spec-this` (`spec.md` §8 is the implementation plan) | yes |
 | `PROGRESS.md` | `/do-this` — scratch run state | no (git-ignored) |
@@ -225,4 +229,5 @@ Review yield is logged in a fixed shape (`Findings:` in each task entry and in t
    `scripts/check-task.sh`) for the next two features, then re-evaluate.
 
 **Calibration.** `/thermos` on a finished branch is the independent measure of what these checks let
-through. Run it when you want that measure; it is not part of the pipeline.
+through. Run it when you want that measure; the interactive pipeline does not run it, and an autonomous run
+(`/ship-this`, `/agentic-run`) runs its two reviewers before the pull request.

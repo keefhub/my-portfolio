@@ -254,6 +254,7 @@ uses `docs/` instead and never touches them.
 | One story → `spec.md` + `impact.md` (also run by `run-this`)                | `spec-this`          |
 | Build a spec's tasks (also run by `run-this`)                               | `do-this`            |
 | Re-review a spec that was edited by hand                                    | `enhance-this-spec`  |
+| A feature in plain words, one short interview, then hands-off to a reviewed pull request | `ship-this` |
 | A goal stated once, run hands-off to one pull request                       | `agentic-intent` → `agentic-discover` → `agentic-run` |
 | Check an autonomous goal's definition of done                               | `agentic-accept`     |
 | Optional read-only audit of a branch (bugs + security; maintainability)     | `thermos`            |
@@ -332,7 +333,7 @@ audits a branch.
 - **`/run-this`** chooses the next stage from what is on disk (no `spec.md` → the spec stage; a spec with no `docs(<slug>): mark implementation complete` commit → the build stage; otherwise the pull request), pushes after each stage with a plain `git push`, and opens one pull request into `develop` when every slug is complete. It never merges. `local` turns pushing and the pull request off. `/spec-this` and `/do-this` can also be run on their own.
 - **`/spec-this`** hands the story path to the `pipeline-spec-writer` subagent, which writes `spec.md` + `impact.md` (§8 is the implementation plan). The orchestrator then dispatches two read-only reviewers, once, and hands their reports back to the writer as paths. Thin features (≤2 scenarios, no new storage key or module boundary) get a short note and no review.
 - **`/do-this`** builds the whole feature in one session, task by task. Per task: `step:packet` writes the packet, the test author writes failing tests, the implementer makes them pass, the orchestrator runs the mechanical gate (`npm run check:task`) and commits. A risk reviewer reviews a task before its commit only when its Step says `Risk: high` or the task escalated. One feature review runs at the end, after the build and **the feature's own e2e spec** (never the full suite). It needs a clean working tree.
-- **Four checks, no more:** locked tests, the mechanical gate, the risk review of a high-risk task, and the feature review (the profile § Gate risk tiers). `/thermos` and `/enhance-this-spec` are deeper reviews you run by hand when you want one.
+- **Four checks, no more:** locked tests, the mechanical gate, the risk review of a high-risk task, and the feature review (the profile § Gate risk tiers). `/thermos` and `/enhance-this-spec` are deeper reviews you run by hand when you want one; an autonomous run (`/ship-this`, `/agentic-run`) also runs the thermos review itself before its pull request.
 - **Decisions are recorded, not asked.** The spec writer tags each question it settled `[auto]` in the spec's Decisions; audit them with `grep -rn '\[auto\]' docs/features/`. A decision never drops or weakens a scenario of the story. A user's ruling is recorded as `[human]`.
 - **E2E is the feature's own spec only.** Behavioural checks are Playwright tests in `e2e/<slug>.spec.ts` (`E2E-NN:` titles) against the built site. Run `npx playwright test e2e/<slug>.spec.ts` at feature completion and before pushing to `develop`. The full suite (`npm run test:e2e`) is optional, on request, and never in CI. `compiler` and `manual` checks cover the rest; `manual` ones are reported as pending.
 
@@ -433,16 +434,17 @@ asked about again (for example in a cloud session). Every rule in "Never violate
 guard hook is unchanged.
 
 ```
+/ship-this "<feature>"      the usual way in: a short interview, then the skills below, hands-off, to a pull request
 /agentic-intent <slug>      the user is interviewed once; writes docs/requirements/<slug>-intent.md
 /agentic-discover <slug>    decomposes the goal, writes the stories ([auto] / [human: intent §N])
-/agentic-run <slug>         spec, build, acceptance; one branch, one pull request into develop
+/agentic-run <slug>         spec, build, acceptance, thermos review; one branch, one pull request into develop
 /agentic-accept <slug>      the intent's definition of done as end-to-end tests (run by /agentic-run)
 ```
 
 - **The intent file is the user's whole input.** Its "Pre-approved decisions" (§4) are the only approvals an autonomous run may treat as the user's: a new dependency, an external service, or any other choice the pipeline would otherwise stop and ask about. Anything not listed still stops the run. Secret values are never in the file and never set by an agent (§7).
 - **The agent decides what it would have asked.** Those decisions are tagged `[auto]`; what the intent rules is tagged `[human: intent §N]` and is never overridden. A story's non-goals and hard constraints (intent §3, §5) bind every slice. Append to the order table and `OVERVIEW.md`; never reorder.
 - **One branch, one pull request.** All slices are committed on one feature branch, in order; the pull request targets `develop` and has a section per slice. A stop no intent decision settles (a task failed twice, two spec revisions used up, a failed feature review or intent acceptance, a rejected push) ends the run in a **draft** pull request carrying the failure digest and the pending slices; re-running the same command resumes from disk. A human merges.
-- **Never** per-slice branches, stacked pull requests, a secret in the repo, a loosened test to pass a stop, or anything marked ready while acceptance is red or unrun.
+- **Never** per-slice branches, stacked pull requests, a secret in the repo, a loosened test to pass a stop, or anything marked ready while acceptance or the thermos review is red or unrun.
 
 ## Per-feature loop
 

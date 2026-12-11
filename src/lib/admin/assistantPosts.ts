@@ -1,6 +1,15 @@
-import { blogPostFromData, checkBlogPost, parseTags, sortBlogPosts, type BlogPostContent } from "./blogposts";
-import { deleteQuestion } from "./list";
-import { isObject } from "./wire";
+import type { BlogPostContent as BlogPostContentType } from "@/lib/admin/blogposts";
+import type * as ListModule from "@/lib/admin/list";
+import type * as Wire from "@/lib/admin/wire";
+import { blogPostFromData, checkBlogPost, parseTags, sortBlogPosts } from './blogposts';
+import { deleteQuestion } from './list';
+import { isObject } from './wire';
+
+// Type-only aliases keep the module list readable; the runtime imports above are relative so plain Node resolves them.
+type BlogPostContent = BlogPostContentType;
+type DeleteQuestionFn = typeof ListModule.deleteQuestion;
+type IsObjectFn = typeof Wire.isObject;
+export type PostModuleFns = { deleteQuestion: DeleteQuestionFn; isObject: IsObjectFn };
 
 // Turns the model's reply about one blog post into a checked proposal or a plain message.
 // Client-safe: it reads nothing and writes nothing.

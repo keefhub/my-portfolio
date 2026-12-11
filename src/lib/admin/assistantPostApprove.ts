@@ -1,9 +1,8 @@
-import { blogPostFromData, blogPostToData } from "./blogposts";
-import type { BlogPostContent } from "./blogposts";
-import { sameContent } from "./assistantPosts";
-import type { PostDeletion, PostEditProposal } from "./assistantPosts";
-import type { ListStore } from "./list";
-import { createHttpListStore, ListConflictError, ListNotFoundError } from "./listClient";
+import type { BlogPostContent } from "@/lib/admin/blogposts";
+import type { PostDeletion, PostEditProposal } from "@/lib/admin/assistantPosts";
+import type { ListStore } from "@/lib/admin/list";
+import type { createHttpListStore as CreateStore } from "@/lib/admin/listClient";
+import { sameContent } from './assistantPosts';
 
 export type PostStore = Pick<ListStore<BlogPostContent>, "load" | "add" | "update" | "remove">;
 export type PostAddResult = { ok: true } | { ok: false; kind: "taken" | "not-saved" };
@@ -12,25 +11,31 @@ export type PostDeleteResult = { ok: true } | { ok: false; kind: "not-deleted" |
 
 let httpStore: PostStore | null = null;
 
-function defaultStore(): PostStore {
+async function defaultStore(): Promise<PostStore> {
   if (httpStore === null) {
-    httpStore = createHttpListStore<BlogPostContent>("/api/admin/blog-posts/", blogPostFromData, blogPostToData);
+    const create: typeof CreateStore = (await import('./listClient')).createHttpListStore;
+    const { blogPostFromData, blogPostToData } = await import('./blogposts');
+    httpStore = create<BlogPostContent>("/api/admin/blog-posts/", blogPostFromData, blogPostToData);
   }
   return httpStore;
 }
 
+function isNamed(error: unknown, name: string): boolean {
+  return error instanceof Error && error.name === name;
+}
+
 export async function approvePostAdd(content: BlogPostContent, store?: PostStore): Promise<PostAddResult> {
   try {
-    await (store ?? defaultStore()).add(content, 0);
+    await (store ?? (await defaultStore())).add(content, 0);
     return { ok: true };
   } catch (error) {
-    return { ok: false, kind: error instanceof ListConflictError ? "taken" : "not-saved" };
+    return { ok: false, kind: isNamed(error, "ListConflictError") ? "taken" : "not-saved" };
   }
 }
 
 export async function approvePostEdit(edit: PostEditProposal, store?: PostStore): Promise<PostEditResult> {
   try {
-    const used = store ?? defaultStore();
+    const used = store ?? (await defaultStore());
     const entries = await used.load();
     const entry = entries.find((item) => item.id === edit.entryId);
     if (entry === undefined) return { ok: false, kind: "gone" };
@@ -38,13 +43,13 @@ export async function approvePostEdit(edit: PostEditProposal, store?: PostStore)
     await used.update(edit.entryId, edit.after);
     return { ok: true };
   } catch (error) {
-    return { ok: false, kind: error instanceof ListNotFoundError ? "gone" : "not-saved" };
+    return { ok: false, kind: isNamed(error, "ListNotFoundError") ? "gone" : "not-saved" };
   }
 }
 
 export async function confirmPostDelete(deletion: PostDeletion, store?: PostStore): Promise<PostDeleteResult> {
   try {
-    const used = store ?? defaultStore();
+    const used = store ?? (await defaultStore());
     const entries = await used.load();
     const entry = entries.find((item) => item.id === deletion.entryId);
     if (entry === undefined) return { ok: false, kind: "gone" };
@@ -52,6 +57,6 @@ export async function confirmPostDelete(deletion: PostDeletion, store?: PostStor
     await used.remove(deletion.entryId);
     return { ok: true };
   } catch (error) {
-    return { ok: false, kind: error instanceof ListNotFoundError ? "gone" : "not-deleted" };
+    return { ok: false, kind: isNamed(error, "ListNotFoundError") ? "gone" : "not-deleted" };
   }
 }

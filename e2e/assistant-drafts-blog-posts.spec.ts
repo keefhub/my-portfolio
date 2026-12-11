@@ -974,3 +974,80 @@ test("E2E-27: a new post with no excerpt or body shows the section's problems an
   await expect(btn(group, "Reject")).toBeEnabled();
   await close();
 });
+
+// ---- Step 3: the standing documents and the isolation ----
+test("E2E-28: the standing documents name the blog post change", async () => {
+  const read = (file: string): string => fs.readFileSync(path.join(process.cwd(), file), "utf8");
+  const claude = read("CLAUDE.md");
+  expect(claude).toContain("blog post");
+  expect(claude).toContain("assistantPosts");
+  expect(claude).toContain("none of the post text is sent to Anthropic");
+  const row = claude.split("\n").find((l) => l.startsWith("| `/api/admin/assistant/`")) ?? "";
+  expect(row).not.toBe("");
+  expect(row).toContain("blog post");
+  const line = read("Reference.md").split("\n").find((l) => l.includes("AssistantChat")) ?? "";
+  expect(line).not.toBe("");
+  for (const name of ["AssistantPostCards.tsx", "assistantPosts.ts", "assistantPostApprove.ts"]) expect(line, name).toContain(name);
+});
+
+test("E2E-29: the blog post assistant files stay isolated", async () => {
+  const root = process.cwd();
+  const text = new Map<string, string>();
+  const walk = (dir: string): void => {
+    for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+      const rel = dir + "/" + entry.name;
+      if (entry.isDirectory()) walk(rel);
+      else if (/\.tsx?$/.test(entry.name)) text.set(rel, fs.readFileSync(path.join(root, rel), "utf8"));
+    }
+  };
+  walk("src");
+  const NEW = [
+    "src/lib/admin/assistantPosts.ts",
+    "src/lib/admin/assistantPostApprove.ts",
+    "src/app/components/admin/AssistantPostCards.tsx",
+  ];
+  const having = (needle: string): string[] => [...text.entries()].filter(([, t]) => t.includes(needle)).map(([f]) => f).sort();
+  expect(having('@/lib/admin/assistantPosts"')).toEqual([
+    "src/app/components/admin/AssistantChat.tsx",
+    "src/app/components/admin/AssistantPostCards.tsx",
+    "src/lib/admin/assistantClient.ts",
+    "src/lib/admin/assistantPostApprove.ts",
+    "src/lib/server/assistantStore.ts",
+  ]);
+  expect(having('@/lib/admin/assistantPostApprove"')).toEqual(["src/app/components/admin/AssistantPostCards.tsx"]);
+  expect(having('./AssistantPostCards"')).toEqual(["src/app/components/admin/AssistantChat.tsx"]);
+  const importsOf = (f: string): string[] =>
+    ((text.get(f) ?? "").match(/from\s+"[^"]+"/g) ?? []).map((i) => i.replace(/^from\s+"|"$/g, ""));
+  expect([...new Set(importsOf("src/lib/admin/assistantPosts.ts"))].sort()).toEqual([
+    "@/lib/admin/blogposts",
+    "@/lib/admin/list",
+    "@/lib/admin/wire",
+  ]);
+  expect([...new Set(importsOf("src/lib/admin/assistantPostApprove.ts"))].sort()).toEqual([
+    "@/lib/admin/assistantPosts",
+    "@/lib/admin/blogposts",
+    "@/lib/admin/list",
+    "@/lib/admin/listClient",
+  ]);
+  expect(having('@/lib/server/postStore"')).toEqual([
+    "src/app/api/admin/blog-posts/published/route.ts",
+    "src/app/api/admin/blog-posts/route.ts",
+    "src/lib/server/taskLinkStore.ts",
+  ]);
+  for (const f of NEW) {
+    const t = text.get(f) ?? "";
+    expect(t, f + " exists").not.toBe("");
+    expect(/anthropic/i.test(t), f + " provider name").toBe(false);
+    expect(t.includes("console."), f + " console").toBe(false);
+  }
+  const outside = [...text.entries()]
+    .filter(
+      ([f, t]) =>
+        f.startsWith("src/app/") &&
+        !f.startsWith("src/app/components/admin/") &&
+        !f.startsWith("src/app/api/admin/assistant/") &&
+        (t.includes("assistantPosts") || t.includes("assistantPostApprove") || t.includes("AssistantPostCards")),
+    )
+    .map(([f]) => f);
+  expect(outside).toEqual([]);
+});

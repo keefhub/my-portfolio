@@ -17,6 +17,8 @@ import { PRIORITY_LABELS } from "@/lib/admin/tasks";
 import { DeleteCard, EditCard } from "./AssistantChangeCards";
 import { CertAddCard, CertDeleteCard, CertEditCard } from "./AssistantCertCards";
 import { ListCard } from "./AssistantListCards";
+import { PostCard } from "./AssistantPostCards";
+import type { PostReply } from "@/lib/admin/assistantPosts";
 import { ProfileCard } from "./AssistantProfileCard";
 import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
 import { useLockedAction } from "./useLockedAction";
@@ -40,7 +42,8 @@ type NewEntry =
   | { kind: "cert-edit"; edit: CertEditProposal; state: CertEditState }
   | { kind: "cert-delete"; deletion: CertDeletion; state: CertDeleteState }
   | { kind: "list"; reply: ListAddReply | ListEditReply | ListDeleteReply }
-  | { kind: "profile"; edit: ProfileEditProposal };
+  | { kind: "profile"; edit: ProfileEditProposal }
+  | { kind: "post"; reply: Extract<PostReply, { kind: "post-add" | "post-edit" | "post-delete" }> };
 
 type Entry = NewEntry & { id: number };
 
@@ -112,6 +115,10 @@ export default function AssistantChat(): React.JSX.Element {
       } else if (reply.kind === "profile-edit") {
         append({ kind: "profile", edit: reply.edit });
         if (reply.edit.note !== null) append({ kind: "assistant", text: reply.edit.note });
+      } else if (reply.kind === "post-add" || reply.kind === "post-edit" || reply.kind === "post-delete") {
+        append({ kind: "post", reply });
+        const note = reply.kind === "post-add" ? reply.proposal.note : reply.kind === "post-edit" ? reply.edit.note : null;
+        if (note !== null) append({ kind: "assistant", text: note });
       } else {
         append({ kind: "assistant", text: reply.text });
       }
@@ -319,6 +326,14 @@ export default function AssistantChat(): React.JSX.Element {
             <ProfileCard
               key={entry.id}
               edit={entry.edit}
+              busy={approval.busy}
+              run={approval.run}
+              say={(line) => append({ kind: "assistant", text: line })}
+            />
+          ) : entry.kind === "post" ? (
+            <PostCard
+              key={entry.id}
+              reply={entry.reply}
               busy={approval.busy}
               run={approval.run}
               say={(line) => append({ kind: "assistant", text: line })}

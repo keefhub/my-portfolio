@@ -3,7 +3,9 @@ import type { AssistantReply, ProposalTag, TaskProposal } from "@/lib/admin/assi
 import type { LinkRow, TaskCore, TaskDeletion, TaskEdit, TaskState } from "@/lib/admin/assistantEdit";
 import type { CertAddProposal, CertDeletion, CertEditProposal, CertProblems } from "@/lib/admin/assistantCert";
 import type { ListAddProposal, ListDeletion, ListEditProposal } from "@/lib/admin/assistantLists";
+import type { PostAddProposal, PostDeletion, PostEditProposal, PostProblems } from "@/lib/admin/assistantPosts";
 import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
+import type { BlogPostContent } from "@/lib/admin/blogposts";
 import type { ProfileContent } from "@/lib/admin/profile";
 import { parseSectionContent } from "@/lib/admin/assistantListSections";
 import type { ListSection } from "@/lib/admin/assistantListSections";
@@ -29,7 +31,10 @@ export type AssistantClientReply =
   | { kind: "list-add"; section: ListSection; proposal: ListAddProposal }
   | { kind: "list-edit"; section: ListSection; edit: ListEditProposal }
   | { kind: "list-delete"; section: ListSection; deletion: ListDeletion }
-  | { kind: "profile-edit"; edit: ProfileEditProposal };
+  | { kind: "profile-edit"; edit: ProfileEditProposal }
+  | { kind: "post-add"; proposal: PostAddProposal }
+  | { kind: "post-edit"; edit: PostEditProposal }
+  | { kind: "post-delete"; deletion: PostDeletion };
 
 export type AssistantStore = { send(instruction: string): Promise<AssistantClientReply> };
 
@@ -262,7 +267,79 @@ function isProfileEdit(value: unknown): value is ProfileEditProposal {
   );
 }
 
+const CONTENT_STRINGS = ["title", "excerpt", "date", "slug", "tags", "coverImage", "coverAlt", "body"];
+const PROBLEM_KEYS = ["title", "excerpt", "date", "slug", "body"];
+const ENTRY_ID = /^[a-z0-9-]+$/;
+
+function isPostContent(value: unknown): value is BlogPostContent {
+  return (
+    isObject(value) &&
+    hasOnlyKeys(value, [...CONTENT_STRINGS, "featured", "status"]) &&
+    CONTENT_STRINGS.every((key) => typeof value[key] === "string") &&
+    typeof value.featured === "boolean" &&
+    (value.status === "Draft" || value.status === "Published")
+  );
+}
+
+function isPostProblems(value: unknown): value is PostProblems {
+  return isObject(value) && Object.keys(value).every((key) => PROBLEM_KEYS.includes(key)) && Object.values(value).every((item) => typeof item === "string");
+}
+
+function isNote(value: unknown): boolean {
+  return value === null || typeof value === "string";
+}
+
+function readPostReply(body: unknown): AssistantClientReply | null {
+  if (!isObject(body)) return null;
+  if (body.kind === "post-add" && hasOnlyKeys(body, ["kind", "proposal"])) {
+    const proposal = body.proposal;
+    if (
+      isObject(proposal) &&
+      hasOnlyKeys(proposal, ["content", "problems", "note"]) &&
+      isPostContent(proposal.content) &&
+      proposal.content.status === "Draft" &&
+      isPostProblems(proposal.problems) &&
+      isNote(proposal.note)
+    ) {
+      return { kind: "post-add", proposal: proposal as PostAddProposal };
+    }
+    return null;
+  }
+  if (body.kind === "post-edit" && hasOnlyKeys(body, ["kind", "edit"])) {
+    const edit = body.edit;
+    if (
+      isObject(edit) &&
+      hasOnlyKeys(edit, ["entryId", "before", "after", "problems", "note"]) &&
+      typeof edit.entryId === "string" &&
+      ENTRY_ID.test(edit.entryId) &&
+      isPostContent(edit.before) &&
+      isPostContent(edit.after) &&
+      isPostProblems(edit.problems) &&
+      isNote(edit.note)
+    ) {
+      return { kind: "post-edit", edit: edit as PostEditProposal };
+    }
+    return null;
+  }
+  if (body.kind === "post-delete" && hasOnlyKeys(body, ["kind", "deletion"])) {
+    const deletion = body.deletion;
+    if (
+      isObject(deletion) &&
+      hasOnlyKeys(deletion, ["entryId", "before"]) &&
+      typeof deletion.entryId === "string" &&
+      ENTRY_ID.test(deletion.entryId) &&
+      isPostContent(deletion.before)
+    ) {
+      return { kind: "post-delete", deletion: deletion as PostDeletion };
+    }
+    return null;
+  }
+  return null;
+}
+
 function readReply(body: unknown): AssistantClientReply {
+  const postReply = readPostReply(body);
+  if (postReply !== null) return postReply;
   const listReply = readListReply(body);
   if (listReply !== null) return listReply;
   if (isObject(body) && body.kind === "profile-edit" && hasOnlyKeys(body, ["kind", "edit"]) && isProfileEdit(body.edit)) {

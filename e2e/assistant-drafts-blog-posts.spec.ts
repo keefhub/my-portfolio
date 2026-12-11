@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 type PostRecordLike = { slug: string; published: boolean; data: Record<string, unknown> };
@@ -527,4 +527,450 @@ test("E2E-14: the route, store and board only read; the answer text names every 
   for (const kind of ["post-add", "post-edit", "post-delete", "post-publish", "profile-edit", "list-add", "cert-add", "delete"]) {
     expect(answer, kind).toContain(`\\"kind\\":\\"${kind}\\"`);
   }
+});
+
+// ---- Step 2: the cards and the saves behind Approve and Delete ----
+const PANEL = "/bright-warm-greenhouse/";
+const PUBLISH = "/api/admin/publish/";
+const HIST = "/api/admin/history/";
+const BLOG = "/blog/";
+type Recorded = { method: string; path: string; body: string | null };
+async function ownerPage(
+  browser: Browser,
+  viewport?: { width: number; height: number },
+): Promise<{ page: Page; requests: Recorded[]; close: () => Promise<void> }> {
+  const base = test.info().project.use.baseURL ?? "http://localhost:3000";
+  const context = await browser.newContext({ baseURL: base, ...(viewport ? { viewport } : {}) });
+  const token = (await cookieOf(OWNER)).slice(SESSION_COOKIE.length + 1);
+  await context.addCookies([{ name: SESSION_COOKIE, value: token, url: base }]);
+  const page = await context.newPage();
+  const requests: Recorded[] = [];
+  page.on("request", (r) => {
+    const u = new URL(r.url());
+    requests.push({ method: r.method(), path: u.pathname + u.search, body: r.postData() });
+  });
+  await page.goto(PANEL);
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  return { page, requests, close: () => context.close() };
+}
+const logOf = (page: Page): Locator => page.getByRole("log", { name: "Assistant chat" });
+const grp = (page: Page, name: string): Locator => page.getByRole("group", { name, exact: true });
+const sub = (group: Locator, name: string): Locator => group.getByRole("group", { name, exact: true });
+const btn = (scope: Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+async function sendInstruction(page: Page, text: string): Promise<void> {
+  await page.getByRole("textbox", { name: "Instruction" }).fill(text);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+}
+const writes = (requests: Recorded[]): string[] =>
+  requests.filter((r) => r.method !== "GET").map((r) => r.method + " " + r.path.split("?")[0]);
+const blogText = async (request: APIRequestContext): Promise<string> => (await request.get(BLOG)).text();
+const ADDED_WIRE = {
+  title: "SIT checks notes",
+  excerpt: "What I verified before release",
+  date: "2026-12-11",
+  slug: "sit-checks-notes",
+  tags: ["infra"],
+  draft: true,
+  featured: false,
+  coverImage: "",
+  coverAlt: "",
+  body: "What I verified before release.",
+};
+const PC = "Proposed post";
+async function addCard(browser: Browser) {
+  setReply(ADDREPLY);
+  const o = await ownerPage(browser);
+  const mark = o.requests.length;
+  await sendInstruction(o.page, W1);
+  const group = grp(o.page, PC);
+  await expect(group).toBeVisible();
+  return { ...o, mark, group };
+}
+async function editCard(browser: Browser, request: APIRequestContext, wire: Wire = P1) {
+  await seedPost(request, wire);
+  setReply(EDITREPLY);
+  const o = await ownerPage(browser);
+  const mark = o.requests.length;
+  await sendInstruction(o.page, E1);
+  const group = grp(o.page, "Proposed post change");
+  await expect(group).toBeVisible();
+  return { ...o, mark, group };
+}
+async function deleteCard(browser: Browser, request: APIRequestContext) {
+  await seedPost(request, P1);
+  setReply(DELREPLY);
+  const o = await ownerPage(browser);
+  const mark = o.requests.length;
+  await sendInstruction(o.page, D1);
+  const group = grp(o.page, "Proposed post deletion");
+  await expect(group).toBeVisible();
+  return { ...o, mark, group };
+}
+
+test("E2E-15: a new post shows as a draft card with every field and saves nothing yet", async ({ browser, request }) => {
+  const { requests, close, mark, group } = await addCard(browser);
+  await expect(group).toContainText('Add the post "SIT checks notes"');
+  const expected: [string, string][] = [
+    ["Title", "SIT checks notes"],
+    ["Address", "sit-checks-notes"],
+    ["Tags", "infra"],
+    ["Date", "2026-12-11"],
+    ["Cover image", "none"],
+    ["Alt text", "none"],
+    ["Featured", "No"],
+    ["Status", "Draft"],
+    ["Body", "What I verified before release."],
+  ];
+  for (const [name, value] of expected) await expect(sub(group, name)).toContainText(value);
+  await expect(btn(group, "Approve")).toBeEnabled();
+  await expect(btn(group, "Reject")).toBeEnabled();
+  expect(await listPosts(request)).toHaveLength(0);
+  expect(writes(requests.slice(mark))).toEqual(["POST /api/admin/assistant/"]);
+  await close();
+});
+
+test("E2E-16: Approve saves the post as a draft through the Posts route", async ({ browser, request }) => {
+  const { page, requests, close, mark, group } = await addCard(browser);
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  await expect(logOf(page)).toContainText("Post saved as a draft.");
+  const list = (await listPosts(request)) as { id: string; content: unknown }[];
+  expect(list).toHaveLength(1);
+  expect(list[0].id).toBe("sit-checks-notes");
+  expect(list[0].content).toEqual(ADDED_WIRE);
+  await page.getByRole("button", { name: "Posts", exact: true }).click();
+  await expect(page.getByText("SIT checks notes").first()).toBeVisible();
+  await expect(page.getByText("Status: Draft").first()).toBeVisible();
+  expect(writes(requests.slice(mark))).toEqual(["POST /api/admin/assistant/", "POST /api/admin/blog-posts/"]);
+  await close();
+});
+
+test("E2E-17: a saved draft is not on the public blog, also after Publish", async ({ browser, request }) => {
+  test.setTimeout(180000);
+  expect((await ownerSend(request, "POST", PUBLISH)).status).toBe(200);
+  await expect.poll(async () => (await blogText(request)).includes("SIT checks notes"), { timeout: 60000 }).toBe(false);
+  const { page, close, group } = await addCard(browser);
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  await expect(logOf(page)).toContainText("Post saved as a draft.");
+  const first = await blogText(request);
+  expect((await ownerSend(request, "POST", PUBLISH)).status).toBe(200);
+  await page.waitForTimeout(3000);
+  const second = await blogText(request);
+  await page.waitForTimeout(2000);
+  const third = await blogText(request);
+  for (const text of [first, second, third]) expect(text).not.toContain("SIT checks notes");
+  await close();
+});
+
+test("E2E-18: a change of a published post keeps it published, is versioned and never publishes", async ({ browser, request }) => {
+  test.setTimeout(180000);
+  await seedPost(request, P1PUB);
+  expect((await ownerSend(request, "POST", PUBLISH)).status).toBe(200);
+  await expect.poll(async () => (await blogText(request)).includes("What I checked before release"), { timeout: 60000 }).toBe(true);
+  setReply(EDITREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  const mark = requests.length;
+  await sendInstruction(page, E1);
+  const group = grp(page, "Proposed post change");
+  await expect(group).toBeVisible();
+  await expect(group).toContainText('Change to the post "SIT checks notes"');
+  await expect(sub(group, "Excerpt")).toContainText("Before: What I checked before release");
+  await expect(sub(group, "Excerpt")).toContainText("After: A one-line summary of the three checks");
+  await expect(sub(group, "Title")).toContainText("Unchanged: SIT checks notes");
+  await expect(sub(group, "Status")).toContainText("Unchanged: Published");
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  await expect(logOf(page)).toContainText("Post saved.");
+  const got = (await ownerSend(request, "GET", POSTS + "?slug=sit-checks-notes")).json as {
+    entry: { content: { excerpt: string; draft: boolean } };
+  };
+  expect(got.entry.content.excerpt).toBe("A one-line summary of the three checks");
+  expect(got.entry.content.draft).toBe(false);
+  const hist = (await ownerSend(request, "GET", HIST + "?section=blog-posts&id=sit-checks-notes")).json as {
+    versions: { id: string; current: boolean }[];
+  };
+  expect(hist.versions).toHaveLength(2);
+  expect(hist.versions[0].current).toBe(true);
+  expect(hist.versions[1].current).toBe(false);
+  expect(writes(requests.slice(mark))).toEqual(["POST /api/admin/assistant/", "PUT /api/admin/blog-posts/"]);
+  const restore = await ownerSend(request, "POST", HIST, { section: "blog-posts", id: "sit-checks-notes", versionId: hist.versions[1].id });
+  expect(restore.status).toBe(200);
+  const restored = (await ownerSend(request, "GET", POSTS + "?slug=sit-checks-notes")).json as { entry: { content: { excerpt: string } } };
+  expect(restored.entry.content.excerpt).toBe("What I checked before release");
+  for (let i = 0; i < 2; i += 1) {
+    const text = await blogText(request);
+    expect(text).toContain("What I checked before release");
+    expect(text).not.toContain("A one-line summary of the three checks");
+    await page.waitForTimeout(2000);
+  }
+  expect(requests.slice(mark).filter((r) => r.method === "POST" && r.path === PUBLISH)).toEqual([]);
+  await close();
+});
+
+test("E2E-19: a taken address leaves the card pending and saves nothing", async ({ browser, request }) => {
+  await seedPost(request, P1);
+  setReply({
+    kind: "post-add",
+    title: "Rollback steps",
+    address: "sit-checks-notes",
+    excerpt: "Why it matters",
+    tags: [],
+    date: null,
+    body: "How to undo it.",
+    leftOut: [],
+  });
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, "write a post with the address sit-checks-notes about rollback steps");
+  const group = grp(page, PC);
+  await expect(group).toBeVisible();
+  await btn(group, "Approve").click();
+  await expect(logOf(page)).toContainText('A post with the address "sit-checks-notes" is already taken. Nothing was saved.');
+  await expect(group).not.toContainText("Saved");
+  await expect(btn(group, "Approve")).toBeEnabled();
+  const list = (await listPosts(request)) as { content: unknown }[];
+  expect(list).toHaveLength(1);
+  expect(list[0].content).toEqual(P1);
+  await close();
+});
+
+test("E2E-20: Delete asks first, then removes the post once", async ({ browser, request }) => {
+  const { page, requests, close, mark, group } = await deleteCard(browser, request);
+  await expect(group).toContainText('Delete the post "SIT checks notes"');
+  await expect(group).toContainText("Draft");
+  await expect(group).toContainText("sit-checks-notes");
+  await expect(group).toContainText('Delete "SIT checks notes"? This cannot be undone.');
+  expect(await listPosts(request)).toHaveLength(1);
+  await btn(group, "Delete").dblclick();
+  await expect(group).toContainText("Deleted");
+  await expect(logOf(page)).toContainText("Post deleted.");
+  expect(await listPosts(request)).toHaveLength(0);
+  expect(requests.slice(mark).filter((r) => r.method === "DELETE" && r.path.split("?")[0] === POSTS)).toHaveLength(1);
+  await close();
+});
+
+test("E2E-21: Reject and Cancel save and delete nothing", async ({ browser, request }) => {
+  await seedPost(request, P1);
+  const before = await listPosts(request);
+  setReply({ kind: "post-edit", target: "SIT checks notes", set: { title: "SIT release checks" }, leftOut: [] });
+  const a = await ownerPage(browser);
+  const markA = a.requests.length;
+  await sendInstruction(a.page, 'change the title of SIT checks notes to "SIT release checks"');
+  const groupA = grp(a.page, "Proposed post change");
+  await expect(groupA).toBeVisible();
+  await btn(groupA, "Reject").click();
+  await expect(groupA).toContainText("Rejected");
+  await expect(logOf(a.page)).toContainText("Nothing was saved.");
+  await expect(btn(groupA, "Approve")).toBeDisabled();
+  await expect(btn(groupA, "Reject")).toBeDisabled();
+  expect(await listPosts(request)).toEqual(before);
+  expect(writes(a.requests.slice(markA))).toEqual(["POST /api/admin/assistant/"]);
+  await a.close();
+
+  reset();
+  const b = await deleteCard(browser, request);
+  const before2 = await listPosts(request);
+  await btn(b.group, "Cancel").click();
+  await expect(b.group).toContainText("Cancelled");
+  await expect(logOf(b.page)).toContainText("Nothing was saved. The post was not deleted.");
+  await expect(btn(b.group, "Delete")).toBeDisabled();
+  await expect(btn(b.group, "Cancel")).toBeDisabled();
+  expect(await listPosts(request)).toEqual(before2);
+  expect(writes(b.requests.slice(b.mark))).toEqual(["POST /api/admin/assistant/"]);
+  await b.close();
+});
+
+test("E2E-22: a post that changed or vanished since the proposal is not overwritten or deleted", async ({ browser, request }) => {
+  const a = await editCard(browser, request);
+  const put = await ownerSend(request, "PUT", POSTS + "?id=sit-checks-notes", {
+    content: { ...P1, excerpt: "Newer excerpt", draft: true },
+  });
+  expect(put.status, put.text).toBe(200);
+  await btn(a.group, "Approve").click();
+  await expect(logOf(a.page)).toContainText("The post changed since the proposal was made. Nothing was saved. Ask again for a fresh proposal.");
+  await expect(a.group).toContainText("Out of date");
+  const stored = (await ownerSend(request, "GET", POSTS + "?slug=sit-checks-notes")).json as { entry: { content: { excerpt: string } } };
+  expect(stored.entry.content.excerpt).toBe("Newer excerpt");
+  expect(writes(a.requests.slice(a.mark))).toEqual(["POST /api/admin/assistant/"]);
+  await a.close();
+
+  reset();
+  const b = await deleteCard(browser, request);
+  const del = await ownerSend(request, "DELETE", POSTS + "?id=sit-checks-notes");
+  expect(del.status, del.text).toBe(200);
+  await btn(b.group, "Delete").click();
+  await expect(logOf(b.page)).toContainText("The post no longer exists. Nothing was deleted.");
+  await expect(b.group).toContainText("Out of date");
+  expect(writes(b.requests.slice(b.mark))).toEqual(["POST /api/admin/assistant/"]);
+  await b.close();
+});
+
+test("E2E-23: approvePostEdit, approvePostAdd and confirmPostDelete decide from a fresh read", async () => {
+  type Mod = {
+    approvePostAdd: (c: unknown, s?: unknown) => Promise<unknown>;
+    approvePostEdit: (e: unknown, s?: unknown) => Promise<unknown>;
+    confirmPostDelete: (d: unknown, s?: unknown) => Promise<unknown>;
+  };
+  const APPROVE_MODULE = "../src/lib/admin/assistantPostApprove";
+  const CLIENT_MODULE = "../src/lib/admin/listClient";
+  const mod = (await import(APPROVE_MODULE)) as Mod;
+  const { ListConflictError } = (await import(CLIENT_MODULE)) as { ListConflictError: new () => Error };
+  const ID = "sit-checks-notes";
+  const after = { ...P1C, excerpt: "New" };
+  const edit = { entryId: ID, before: P1C, after, problems: {}, note: null };
+  const deletion = { entryId: ID, before: P1C };
+  const entry = (content: unknown) => [{ id: ID, position: 0, content }];
+  const fake = (load: () => Promise<unknown>, fail: "update" | "remove" | "add" | null = null, failWith?: Error) => {
+    const calls = { add: [] as unknown[][], update: [] as unknown[][], remove: [] as unknown[][] };
+    const boom = (): Promise<never> => Promise.reject(failWith ?? new Error("x"));
+    const store = {
+      load,
+      add: async (...a: unknown[]) => {
+        calls.add.push(a);
+        if (fail === "add") return boom();
+        return { id: ID, position: 0, content: a[0] };
+      },
+      update: async (...a: unknown[]) => {
+        calls.update.push(a);
+        if (fail === "update") return boom();
+        return { id: ID, position: 0, content: a[1] };
+      },
+      remove: async (...a: unknown[]) => {
+        calls.remove.push(a);
+        if (fail === "remove") return boom();
+        return undefined;
+      },
+    };
+    return { store, calls };
+  };
+  const ok = async () => entry(P1C);
+
+  let f = fake(ok);
+  expect(await mod.approvePostEdit(edit, f.store)).toEqual({ ok: true });
+  expect(f.calls.update).toEqual([[ID, after]]);
+  f = fake(async () => []);
+  expect(await mod.approvePostEdit(edit, f.store)).toEqual({ ok: false, kind: "gone" });
+  expect(f.calls.update).toHaveLength(0);
+  f = fake(async () => entry({ ...P1C, excerpt: "Other" }));
+  expect(await mod.approvePostEdit(edit, f.store)).toEqual({ ok: false, kind: "changed" });
+  expect(f.calls.update).toHaveLength(0);
+  f = fake(async () => {
+    throw new Error("x");
+  });
+  expect(await mod.approvePostEdit(edit, f.store)).toEqual({ ok: false, kind: "not-saved" });
+  expect(f.calls.update).toHaveLength(0);
+  f = fake(ok, "update");
+  expect(await mod.approvePostEdit(edit, f.store)).toEqual({ ok: false, kind: "not-saved" });
+  expect(f.calls.update).toHaveLength(1);
+  f = fake(ok, "add", new ListConflictError());
+  expect(await mod.approvePostAdd(P1C, f.store)).toEqual({ ok: false, kind: "taken" });
+  expect(f.calls.add).toHaveLength(1);
+  f = fake(ok);
+  expect(await mod.confirmPostDelete(deletion, f.store)).toEqual({ ok: true });
+  expect(f.calls.remove).toEqual([[ID]]);
+  f = fake(async () => entry({ ...P1C, excerpt: "Other" }));
+  expect(await mod.confirmPostDelete(deletion, f.store)).toEqual({ ok: false, kind: "changed" });
+  expect(f.calls.remove).toHaveLength(0);
+  f = fake(ok, "remove");
+  expect(await mod.confirmPostDelete(deletion, f.store)).toEqual({ ok: false, kind: "not-deleted" });
+  expect(f.calls.remove).toHaveLength(1);
+});
+
+test("E2E-24: a failed save or delete leaves the card pending and a retry works", async ({ browser, request }) => {
+  const a = await addCard(browser);
+  let failedA = false;
+  await a.page.route("**/api/admin/blog-posts/", async (route) => {
+    if (route.request().method() === "POST" && !failedA) {
+      failedA = true;
+      await route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"unavailable"}' });
+    } else {
+      await route.continue();
+    }
+  });
+  await btn(a.group, "Approve").click();
+  await expect(logOf(a.page)).toContainText("The post was not saved. Try again.");
+  await expect(btn(a.group, "Approve")).toBeEnabled();
+  await expect(a.group).not.toContainText("Saved");
+  expect(await listPosts(request)).toHaveLength(0);
+  await btn(a.group, "Approve").click();
+  await expect(a.group).toContainText("Saved");
+  expect(await listPosts(request)).toHaveLength(1);
+  await a.close();
+
+  reset();
+  const b = await deleteCard(browser, request);
+  let failedB = false;
+  await b.page.route("**/api/admin/blog-posts/**", async (route) => {
+    if (route.request().method() === "DELETE" && !failedB) {
+      failedB = true;
+      await route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"unavailable"}' });
+    } else {
+      await route.continue();
+    }
+  });
+  await btn(b.group, "Delete").click();
+  await expect(logOf(b.page)).toContainText("The post was not deleted. Try again.");
+  await expect(btn(b.group, "Delete")).toBeEnabled();
+  expect(await listPosts(request)).toHaveLength(1);
+  await btn(b.group, "Delete").click();
+  await expect(b.group).toContainText("Deleted");
+  expect(await listPosts(request)).toHaveLength(0);
+  await b.close();
+});
+
+test("E2E-25: a malformed proposal is unavailable and a proposal is not stored in the browser", async ({ browser }) => {
+  const a = await ownerPage(browser);
+  await a.page.route("**/api/admin/assistant/", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        kind: "post-add",
+        proposal: {
+          content: { title: "T", excerpt: "E", date: "2026-12-11", slug: "t", tags: "", coverImage: "", coverAlt: "", body: "B", featured: false, status: "Published" },
+          problems: {},
+          note: null,
+        },
+      }),
+    }),
+  );
+  await sendInstruction(a.page, W1);
+  await expect(logOf(a.page)).toContainText("The assistant is not available right now. Nothing was changed.");
+  await expect(grp(a.page, PC)).toHaveCount(0);
+  await a.close();
+
+  setReply(ADDREPLY);
+  const b = await ownerPage(browser);
+  await sendInstruction(b.page, W1);
+  await expect(grp(b.page, PC)).toBeVisible();
+  await b.page.reload();
+  await expect(grp(b.page, PC)).toHaveCount(0);
+  const stored = await b.page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]));
+  expect(stored).not.toContain("SIT checks notes");
+  await b.close();
+});
+
+test("E2E-26: the card fits a 375 px phone", async ({ browser }) => {
+  setReply({ ...ADDREPLY, body: "x".repeat(400) });
+  const { page, close } = await ownerPage(browser, { width: 375, height: 812 });
+  await sendInstruction(page, W1);
+  const group = grp(page, PC);
+  await expect(group).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const box = await group.boundingBox();
+  expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(375);
+  await close();
+});
+
+test("E2E-27: a new post with no excerpt or body shows the section's problems and cannot be approved", async ({ browser }) => {
+  setReply({ kind: "post-add", title: "Rollback steps", address: null, excerpt: null, tags: [], date: null, body: null, leftOut: [] });
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, "write a post titled Rollback steps about undoing a release");
+  const group = grp(page, PC);
+  await expect(group).toBeVisible();
+  await expect(sub(group, "Excerpt")).toContainText("Problem: Enter an excerpt");
+  await expect(sub(group, "Body")).toContainText("Problem: Enter the post body");
+  await expect(btn(group, "Approve")).toBeDisabled();
+  await expect(btn(group, "Reject")).toBeEnabled();
+  await close();
 });

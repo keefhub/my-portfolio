@@ -43,6 +43,10 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-11T08:56:15.338Z | gate | 3 | - | - | pass | - | - | - |
 | 2026-12-11T08:56:15.483Z | commit | 3 | - | 1 | committed | - | - | - |
 | 2026-12-11T08:57:14.345Z | completion | 3 | - | - | e2e-pass | - | - | - |
+| 2026-12-11T08:58:25.527Z | fault | - | feature-review | 1 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-11T08:59:19.109Z | fault | - | feature-review | 1 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-11T08:59:19.112Z | stop | - | - | - | review-incomplete | - | - | - |
+| 2026-12-11T09:12:10.211Z | completion | 3 | - | - | e2e-pass | - | - | - |
 
 ## Steps
 
@@ -52,7 +56,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2 | 2 | committed |
 | 3 | 2 | committed |
 
-Stops: risk-review-failed
+Stops: risk-review-failed, review-incomplete
 
 ## Decisions and deviations
 
@@ -90,8 +94,8 @@ Stops: risk-review-failed
 
 ## Totals
 
-- Events: 37
-- Wall time: 46m 21s (first to last event)
+- Events: 41
+- Wall time: 1h 1m 17s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |

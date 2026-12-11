@@ -3,6 +3,7 @@
 import type { LinkRow, TaskDeletion, TaskEdit, TaskState } from "@/lib/admin/assistantEdit";
 import { formatDay } from "@/lib/admin/calendar";
 import { REPEAT_LABELS } from "@/lib/admin/taskRepeat";
+import { tagKey } from "@/lib/admin/taskTags";
 import { PRIORITY_LABELS } from "@/lib/admin/tasks";
 import styles from "./panel.module.css";
 
@@ -26,7 +27,15 @@ function linkText(link: LinkRow): string {
   return `${link.kind === "note" ? "Note" : "Post"}: ${link.title}`;
 }
 
-type Field = { label: string; before: string; after: string };
+type Field = { label: string; before: string; after: string; changed: boolean };
+
+function sameList<T>(a: T[], b: T[], same: (x: T, y: T) => boolean): boolean {
+  return a.length === b.length && a.every((item, index) => same(item, b[index]));
+}
+
+function sameLink(a: LinkRow, b: LinkRow): boolean {
+  return a.kind === b.kind && a.targetId === b.targetId && a.title === b.title;
+}
 
 function fields(edit: TaskEdit): Field[] {
   const { before, after, newTags } = edit;
@@ -42,16 +51,26 @@ function fields(edit: TaskEdit): Field[] {
   const checklist = (state: TaskState): string => (state.checklist.length === 0 ? "empty" : state.checklist.join("; "));
   const links = (state: TaskState): string => (state.links.length === 0 ? "none" : state.links.map(linkText).join("; "));
   return [
-    { label: "Title", before: before.title, after: after.title },
-    { label: "Description", before: orEmpty(before.description), after: orEmpty(after.description) },
-    { label: "Priority", before: PRIORITY_LABELS[before.priority], after: PRIORITY_LABELS[after.priority] },
-    { label: "Due date", before: day(before.dueDate), after: day(after.dueDate) },
-    { label: "Points", before: points(before.points), after: points(after.points) },
-    { label: "Tags", before: tags(before, false), after: tags(after, true) },
-    { label: "Checklist", before: checklist(before), after: checklist(after) },
-    { label: "Sprint", before: before.sprint ?? "none", after: after.sprint ?? "none" },
-    { label: "Links", before: links(before), after: links(after) },
-    { label: "Repeats", before: REPEAT_LABELS[before.repeats], after: REPEAT_LABELS[after.repeats] },
+    { label: "Title", before: before.title, after: after.title, changed: before.title !== after.title },
+    { label: "Description", before: orEmpty(before.description), after: orEmpty(after.description), changed: before.description !== after.description },
+    { label: "Priority", before: PRIORITY_LABELS[before.priority], after: PRIORITY_LABELS[after.priority], changed: before.priority !== after.priority },
+    { label: "Due date", before: day(before.dueDate), after: day(after.dueDate), changed: before.dueDate !== after.dueDate },
+    { label: "Points", before: points(before.points), after: points(after.points), changed: before.points !== after.points },
+    {
+      label: "Tags",
+      before: tags(before, false),
+      after: tags(after, true),
+      changed: !sameList(before.tags, after.tags, (x, y) => tagKey(x) === tagKey(y)),
+    },
+    {
+      label: "Checklist",
+      before: checklist(before),
+      after: checklist(after),
+      changed: !sameList(before.checklist, after.checklist, (x, y) => x === y),
+    },
+    { label: "Sprint", before: before.sprint ?? "none", after: after.sprint ?? "none", changed: before.sprint !== after.sprint },
+    { label: "Links", before: links(before), after: links(after), changed: !sameList(before.links, after.links, sameLink) },
+    { label: "Repeats", before: REPEAT_LABELS[before.repeats], after: REPEAT_LABELS[after.repeats], changed: before.repeats !== after.repeats },
   ];
 }
 
@@ -69,7 +88,7 @@ export function EditCard(props: {
       <p className={styles.assistantCardTitle}>{`Change to the task "${edit.before.title}"`}</p>
       {fields(edit).map((field) => (
         <div key={field.label} role="group" aria-label={field.label} className={styles.assistantField}>
-          {field.before === field.after ? (
+          {!field.changed ? (
             <p className={styles.assistantFieldLine}>{`Unchanged: ${field.before}`}</p>
           ) : (
             <>

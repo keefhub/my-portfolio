@@ -48,7 +48,11 @@ Choose the stage from the disk, never from memory, exactly as `/run-this` does:
 | `spec.md`, no `docs(<slice>): mark implementation complete` commit | Follow [`/do-this`](../do-this/SKILL.md) for this slice. |
 | that commit exists | Next slice. |
 
-Read a stage's skill file when you reach it, not before. After each stage and each completed slice, push with a plain `git push -u origin HEAD` unless the run is `local`. A rejected push is not retried: end the run (step 3) and say the remote has commits this branch lacks.
+After the last slice: no `docs/requirements/<slug>-acceptance.md`, run Acceptance; then the Thermos stage, as its
+record says; then the Pull request.
+
+Read a stage's skill file when you reach it, not before. After each stage, each completed slice and each thermos
+fix, push with a plain `git push -u origin HEAD` unless the run is `local`. A rejected push is not retried: end the run (step 3) and say the remote has commits this branch lacks.
 
 **Rulings handed to `/spec-this`.** In the invocation text for a slice, name the intent path and say: "Intent §4 approves exactly these, record each as `[human: intent §4]` and treat it as settled: <the slice's `Needs` from the decomposition>. Intent §5 hard constraints and §3 non-goals bind the spec. Everything else the story cannot settle is yours to decide as `[auto]`." A slice with no `Needs` gets no ruling line.
 
@@ -70,28 +74,34 @@ After the last runnable slice completes, follow [`/agentic-accept`](../agentic-a
 
 ## Thermos stage
 
-After acceptance passes, and before any pull request, the whole branch gets the review `/thermos` gives. The
-`/thermos` skill is manual-only, so this session runs its procedure itself:
+After acceptance passes, and before any pull request, the whole branch gets the review [`/thermos`](../thermos/SKILL.md)
+gives, run headlessly (that skill is manual-only). Rule 6 still holds: this session never reads the diff or the code.
 
-1. **Review.** Follow [`/thermos`](../thermos/SKILL.md) steps 1–3 against `develop`: gather `git diff develop...HEAD`
-   and the changed files' contents once, and dispatch `thermo-nuclear-review-subagent` and
-   `thermo-nuclear-code-quality-review-subagent` in parallel, each with `model: "sonnet"`. Save both reports as
-   `.run-logs/<slug>/thermos-<round>-bugs.md` and `thermos-<round>-quality.md`.
-2. **Sort.** Deduplicate, then class each finding: **blocking** (a bug, a security issue, a broken rule of
-   `CLAUDE.md` § Never violate or § Invariants, a regression, or a maintainability finding a reviewer marks
-   blocking) or **note**. Where the two reviewers disagree, decide from the code. Write the list, with each
-   finding's class and reason, to `.run-logs/<slug>/thermos-<round>.md`.
-3. **Fix.** Each blocking finding goes to the `pipeline-implementer` (`model: "sonnet"`) in `MODE: fix`, with the
-   findings file and the finding's id, and as its packet the step packet of the Step that owns the files the
-   finding names (`npm run step:packet -- <slice> <N>` if it is missing). A finding across several slices gets one
-   dispatch per slice. Then the gate: `npm run typecheck`, `npm run lint:new`, `npm run build`, and
-   `npx playwright test e2e/<slice>.spec.ts` for every slice the fix touches. Then a commit by explicit path,
-   `fix(<slice>): <finding> (thermos)`. A fix may never edit a locked test to pass, weaken a check, or widen
-   what intent §4 approves. A finding whose fix would need any of those is not fixed: it stays open.
-4. **Review again**, once, on the new diff (round 2). At most two rounds.
-5. **Result.** No blocking finding left: the stage passes. Blocking findings left after round 2, or a fix that
-   failed its gate twice: a stop (see "A stop is never a question"), and the pull request is a draft that lists
-   them. Notes are never fixed unasked; they go in the pull request.
+Its record is `docs/requirements/<slug>-thermos.md`, committed after each round, so a resumed run knows the round
+and the result: one section per round with every finding, its class (**blocking** or **note**), its reason and its
+outcome (fixed in `<commit>`, note, open), and a last line `Result: pass` or `Result: stop`.
+
+1. **Input, by script.** Write `.run-logs/<slug>/thermos-<round>-input.md` without reading it: a `### Git / diff output`
+   section with `git diff develop...HEAD`, then a `### Changed file contents` section with each changed file under
+   its path (`git diff --name-only develop...HEAD`).
+2. **Review.** Dispatch the two reviewers `/thermos` names, in parallel, each with `model: "sonnet"`, handing them the
+   input file's path. Each writes its report to `.run-logs/<slug>/thermos-<round>-<reviewer>.md` and returns its
+   findings with file:line and severity.
+3. **Sort,** from the two reports alone: deduplicate; a finding is **blocking** if either reviewer marks it so, or it
+   is a bug, a security issue, a regression or a broken rule of `CLAUDE.md` § Never violate or § Invariants; the rest
+   are **notes**. Record the round.
+4. **Fix.** A blocking finding in files that a Step of some slice owns goes to the `pipeline-implementer`
+   (`model: "sonnet"`) in `MODE: fix`, with the record's path, the finding, and that Step's packet
+   (`npm run step:packet -- <slice> <N>`). Then `npm run check:task -- <slice> <N>` (the second review round stands in for its risk review), and on
+   `MECH: PASS` this session commits by explicit path, `fix(<slice>): <finding> (thermos)`, and pushes. A finding
+   no Step owns, or one whose fix would need a locked test edited or anything intent §4 does not approve, is not
+   fixed: it stays **open**. A fix that fails its gate twice stays open too.
+5. **Review again**, once (round 2), on the new diff.
+6. **Result.** No open blocking finding: `Result: pass`. Otherwise `Result: stop`, and the run ends as a draft pull
+   request (see "A stop is never a question") that lists the open findings. Notes are never fixed unasked.
+
+On resume, the record decides: no record, start round 1; a round without a result, finish it; `Result: pass`, go to
+the pull request; `Result: stop`, the draft pull request already says what is left.
 
 ## Pull request
 
@@ -103,16 +113,16 @@ When every runnable slice is complete, acceptance passed and the thermos stage p
    - **Stop** (only if the run stopped): the contents of `.run-logs/<slug>/stop.md`, first.
    - **Summary** of the goal, from the intent.
    - **Per slice:** summary; verification (the e2e pass counts and the build result); deviations from the spec; the decisions made without a human (`grep -n '\[auto\]' docs/features/<slice>/spec.md` and the story's Assumptions, one per line, so the reviewer can audit them), and those the intent made (`[human: intent §N]`).
-   - **Thermos review:** the verdict, then every finding with its class and outcome (fixed in `<commit>`,
-     note, open), from `.run-logs/<slug>/thermos-<round>.md`.
+   - **Thermos review:** the verdict, then every finding with its class and outcome, from
+     `docs/requirements/<slug>-thermos.md`.
    - **Intent acceptance:** from `docs/requirements/<slug>-acceptance.md` (on a failed acceptance, from `.run-logs/<slug>/acceptance-failures.md`): which definition-of-done lines and hard constraints passed by test id, which are `manual` and why, and any that did not pass.
    - **Skipped slices:** each BLOCKED slice and what it needs.
    - **Human-only items:** intent §7, verbatim, as never done by the agent.
    - **Manual checks still pending**, by `E2E-` id, stated plainly as never run.
    - **Open findings** from the decomposition, and follow-ups. No secret, environment value or internal URL.
 4. `gh pr create --base develop --head <branch>`, with `--draft` unless the run is complete, acceptance passed and
-   the thermos stage passed. Where `gh pr` is refused (as in a Claude cloud session), use the REST equivalents
-   through `gh api` (`repos/{owner}/{repo}/pulls`, with `draft` set) for list, create and edit. The base is always `develop`; `scripts/guard-bash.sh` refuses any other.
+   the thermos stage passed. Where `gh pr` is refused, use the equivalents `.claude/repo-profile.md` § Branches
+   names; if a draft cannot be marked ready that way, leave it a draft and say so in the report. The base is always `develop`; `scripts/guard-bash.sh` refuses any other.
 5. After opening it, if the `ccd_pr` tools exist: `get_status`, and `bind_pr` if it does not report this pull request. Never schedule or poll CI yourself; never enable auto-merge.
 6. Never merge, approve or close it. A human merges.
 

@@ -10,24 +10,16 @@ which it runs unchanged, with a short interview in front and the thermos stage o
 
 ```
 /ship-this "<feature in plain words>"   # interview, then run hands-off to a pull request
-/ship-this <slug>                       # resume a run whose intent is already ready
-/ship-this <slug> local                 # the same, but never push and never open a pull request
-```
-
-```
-interview (asks the owner)   /agentic-intent <slug> short                 docs/requirements/<slug>-intent.md, ready
-── hands-off from here ──
-stories                      /agentic-discover <slug>                     docs/features/<slice>/story.md
-spec, build, acceptance,     /agentic-run <slug>                          one branch, commits by slice
-thermos, pull request                                                     one pull request into develop
+/ship-this <slug>                       # resume: <slug> is a slug only when docs/requirements/<slug>-intent.md exists
+/ship-this ... local                    # either form, but never push and never open a pull request
 ```
 
 ## Procedure
 
 1. **Slug.** For a new feature, derive a kebab-case slug that names the goal, and say it in one line. For a slug
    given, read what is on disk.
-2. **Branch.** On `develop`, `main` or `master`, create `feat/<slug>` from the current `develop` before anything
-   is written. Otherwise stay on the current feature branch.
+2. **Branch.** On a protected branch (`.claude/repo-profile.md` § Branches), create `feat/<slug>` from the current
+   `develop` before anything is written. Otherwise stay on the current feature branch.
 3. **Pick the stage from the disk**, so that running it again resumes:
 
    | On disk | Do |
@@ -37,20 +29,16 @@ thermos, pull request                                                     one pu
    | decomposition present | Follow [`/agentic-run`](../agentic-run/SKILL.md) for `<slug>` (with `local` if given). It runs to the pull request, the thermos stage included. |
 
    Read each skill when you reach it, not before. Go straight from one stage to the next.
-4. **Commits between stages.** `/agentic-intent` and `/agentic-discover` do not commit. After the owner confirms
-   the intent, commit it alone (`docs(<slug>): intent`); after discovery, commit what it wrote, by explicit path,
-   as that skill says. Never `git add -A` or `.`.
-5. **Report** at the end: the pull request URL and whether it is a draft, the thermos verdict, the `[auto]`
-   decisions by slice, any stop and what it needs, the human-only items, and the manual checks still pending.
+4. **Commit the intent.** `/agentic-intent` never commits: once the owner confirms the read-back, commit the
+   intent file alone, by path (`docs(<slug>): intent`), so the later stages start from a clean tree.
+5. **Report** as `/agentic-run` § Report says, with the thermos verdict.
 
 ## Rules
 
 - **The interview is the only time the owner is asked.** After the owner confirms the read-back, never ask again:
   every later question is decided by the agent as `[auto]` or ends the run in a draft pull request.
-- **Only what the interview approved may be added.** A new dependency, outside service, setting name or table
-  not in intent §4 stops the run; it is never approved on the owner's behalf.
-- **Never merge, approve or close a pull request.** The base is always `develop`.
-- Every rule of the skills it runs, and of `CLAUDE.md` § Never violate, still holds.
+- Every rule of the skills it runs, and of `CLAUDE.md` § Never violate, still holds: in particular only what intent
+  §4 approves may be added, and a pull request is never merged.
 
 ## Red flags — stop
 

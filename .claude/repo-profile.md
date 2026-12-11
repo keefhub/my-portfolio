@@ -13,6 +13,9 @@ fact here when it changes.
   a feature branch and open a pull request (the guard in `scripts/guard-bash.sh` enforces it).
 - Pull requests always target `develop`. The guard refuses a `gh pr create` without `--base develop`
   and any other base. The pull request description follows `.github/pull_request_template.md`.
+- Where `gh pr` is refused (a Claude cloud session), use `gh api` REST instead: list, create and edit a pull
+  request through `repos/{owner}/{repo}/pulls` (`draft` set on create). Marking a draft ready needs the
+  session's documented ready-for-review endpoint, where one exists; REST alone cannot.
 - Commit style: Conventional Commits — `feat(<slug>): …`, `fix(<scope>): …`, `docs(<slug>): …`.
 
 ## Models
@@ -98,6 +101,7 @@ changes; resolve it with `ls docs/features/<slug>`. No file name carries a date 
 | `docs/requirements/<requirement-slug>.md` | `/help-discover-this` Mode A, `/agentic-discover` | yes |
 | `docs/requirements/<slug>-intent.md` | `/agentic-intent` | yes |
 | `docs/requirements/<slug>-acceptance.md` | `/agentic-accept` | yes |
+| `docs/requirements/<slug>-thermos.md` | `/agentic-run` (thermos stage) | yes |
 | `story.md` | `/help-discover-this` Mode B, `/agentic-discover` | yes |
 | `spec.md`, `impact.md` | `/spec-this` (`spec.md` §8 is the implementation plan) | yes |
 | `PROGRESS.md` | `/do-this` — scratch run state | no (git-ignored) |

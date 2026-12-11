@@ -434,7 +434,7 @@ asked about again (for example in a cloud session). Every rule in "Never violate
 guard hook is unchanged.
 
 ```
-/ship-this "<feature>"      the usual way in: a short interview, then the four below, hands-off, to a pull request
+/ship-this "<feature>"      the usual way in: a short interview, then the skills below, hands-off, to a pull request
 /agentic-intent <slug>      the user is interviewed once; writes docs/requirements/<slug>-intent.md
 /agentic-discover <slug>    decomposes the goal, writes the stories ([auto] / [human: intent §N])
 /agentic-run <slug>         spec, build, acceptance, thermos review; one branch, one pull request into develop
@@ -444,7 +444,6 @@ guard hook is unchanged.
 - **The intent file is the user's whole input.** Its "Pre-approved decisions" (§4) are the only approvals an autonomous run may treat as the user's: a new dependency, an external service, or any other choice the pipeline would otherwise stop and ask about. Anything not listed still stops the run. Secret values are never in the file and never set by an agent (§7).
 - **The agent decides what it would have asked.** Those decisions are tagged `[auto]`; what the intent rules is tagged `[human: intent §N]` and is never overridden. A story's non-goals and hard constraints (intent §3, §5) bind every slice. Append to the order table and `OVERVIEW.md`; never reorder.
 - **One branch, one pull request.** All slices are committed on one feature branch, in order; the pull request targets `develop` and has a section per slice. A stop no intent decision settles (a task failed twice, two spec revisions used up, a failed feature review or intent acceptance, a rejected push) ends the run in a **draft** pull request carrying the failure digest and the pending slices; re-running the same command resumes from disk. A human merges.
-- **Reviewed before it is opened.** After acceptance, the run reviews the whole branch with the two `/thermos` reviewers, fixes the blocking findings through the normal gate, reviews once more, and lists every finding and its outcome in the pull request. Blocking findings left after two rounds make it a draft.
 - **Never** per-slice branches, stacked pull requests, a secret in the repo, a loosened test to pass a stop, or anything marked ready while acceptance or the thermos review is red or unrun.
 
 ## Per-feature loop

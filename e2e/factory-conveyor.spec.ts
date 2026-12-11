@@ -340,6 +340,38 @@ test("E2E-16b: red judges only the tests this step added: an existing test that 
   expect(none.machine).toMatch(/^FACTORY: red FAIL red-not-proven /);
 });
 
+test("E2E-16e: a guard that red sees twice (the Step lists its spec in two commands) is recorded once", () => {
+  const f = makeRepo();
+  const spec = fs.readFileSync(path.join(f.dir, "docs/features/demo/spec.md"), "utf8");
+  write(f.dir, "docs/features/demo/spec.md", spec.replace("npx playwright test e2e/demo.spec.ts", "npx playwright test e2e/demo.spec.ts`, `npx playwright test e2e/demo.spec.ts"));
+  write(f.dir, "e2e/demo.spec.ts", 'test("E2E-01: first", () => {});\ntest("E2E-02: absent [guard] [passes]", () => {});\n');
+  const r = factory(f, ["red", "demo", "1"]);
+  expect(r.status, r.text).toBe(0);
+  const recorded = fs.readFileSync(path.join(f.dir, ".run-logs/demo/briefs/guards-1.md"), "utf8");
+  expect(recorded.match(/^GUARD /gm)).toHaveLength(1);
+});
+
+test("E2E-16f: red runs typecheck first: a type error in a new test file is tests-do-not-typecheck, one outside the tests is only reported", () => {
+  const f = makeRepo();
+  const pkg = JSON.parse(fs.readFileSync(path.join(f.dir, "package.json"), "utf8"));
+  pkg.scripts.typecheck = "node tools/tc.js";
+  write(f.dir, "package.json", JSON.stringify(pkg));
+  write(f.dir, "tools/tc.js", 'const fs = require("fs"); const o = fs.existsSync("tc.out") ? fs.readFileSync("tc.out", "utf8") : ""; process.stdout.write(o); process.exit(o ? 2 : 0);\n');
+  git(f.dir, "add", "package.json", "tools");
+  git(f.dir, "commit", "-q", "-m", "typecheck script");
+  write(f.dir, "e2e/demo.spec.ts", 'test("E2E-01: first", () => {});\n');
+  // A type error in a test file the step added: red fails with its own reason, before any test runs.
+  write(f.dir, "tc.out", "e2e/demo.spec.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.\n");
+  const bad = factory(f, ["red", "demo", "1"]);
+  expect(bad.status).toBe(1);
+  expect(bad.machine).toMatch(/^FACTORY: red FAIL tests-do-not-typecheck e2e\/demo\.spec\.ts\(1,7\): error TS2322/);
+  // A type error only in a file that is not the step's test: reported, red goes on.
+  write(f.dir, "tc.out", "src/b.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.\n");
+  const ok = factory(f, ["red", "demo", "1"]);
+  expect(ok.status, ok.text).toBe(0);
+  expect(ok.text).toContain("WARNING type error outside the step's test files");
+});
+
 test("E2E-17: a lock whose pid is dead is taken over with a warning; a live one refuses", async () => {
   const f = makeRepo();
   stepOneChange(f);

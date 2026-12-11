@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { revisionCount } from "./brief";
 import { cmdDispatch } from "./dispatch";
-import { capture, checkSlug, git, gitLiteral, parseArgs, readJson, refuse, requireWorkBranch, runDir, runId, say, takeLock, warn } from "./lib";
+import { capture, checkSlug, git, gitLiteral, lastFeatureAttempt, parseArgs, readJson, refuse, requireWorkBranch, runDir, runId, say, takeLock, warn } from "./lib";
 import { listSteps, specPath } from "./spec";
 import { failWithStop } from "./stop";
 import { cmdCheckTree, currentStep, discardStep, stepManifest } from "./tree";
@@ -48,7 +48,8 @@ export function cmdRevise(args: string[]): string {
   if (revisions >= MAX_REVISIONS) return stop("revisions-exhausted", [`${revisions} spec revisions are already committed`, ...summaryOf(brief)]);
 
   // ---- the spec writer ----
-  const attempt = revisions + 1;
+  // The next free attempt number, not the revision count: the spec stage's review-apply revise already wrote a1.
+  const attempt = lastFeatureAttempt(slug, "spec-revise") + 1;
   const d = capture(() => cmdDispatch(["spec-revise", slug, "--attempt", String(attempt), "--brief", brief]));
   if (d.finish !== null) {
     if (d.finish.verdict === "REFUSED") throw d.finish; // refused before the worker ran: nothing to stop

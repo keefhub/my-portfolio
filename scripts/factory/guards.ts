@@ -10,7 +10,19 @@ export type Guard = { title: string; file: string; step: number; passedAtRed: bo
 
 const guardsFile = (slug: string, step: number): string => path.join(runDir(slug), "briefs", `guards-${step}.md`);
 
-export function writeGuards(slug: string, step: number, guards: Omit<Guard, "step">[]): void {
+/** One entry per title and file: a test listed twice (a title with `[guard]` twice, or one the run reported twice) counts once. */
+function dedupe<T extends { title: string; file: string }>(list: T[]): T[] {
+  const seen = new Set<string>();
+  return list.filter((g) => {
+    const key = JSON.stringify([g.title, g.file]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export function writeGuards(slug: string, step: number, all: Omit<Guard, "step">[]): void {
+  const guards = dedupe(all);
   writeFileDeep(
     guardsFile(slug, step),
     [`# Guard tests of ${slug} step ${step}`, "", "Written by `factory red`: every new test whose title contains `[guard]`.", "", ...guards.map((g) => `GUARD ${JSON.stringify(g)}`), ""].join("\n"),
@@ -33,7 +45,7 @@ export function readGuards(slug: string, step: number): Guard[] {
       /* a damaged line is skipped */
     }
   }
-  return out;
+  return dedupe(out);
 }
 
 /** Every step's guards of the slice, in step order. */
@@ -48,7 +60,8 @@ export function readAllGuards(slug: string): Guard[] {
 }
 
 /** The index's section: `GUARD: <title>` lines (each followed by a line naming the spec file), or nothing when there are no guards. */
-export function guardSection(guards: Guard[]): string[] {
+export function guardSection(all: Guard[]): string[] {
+  const guards = dedupe(all);
   if (guards.length === 0) return [];
   return [
     "## Guard tests to judge",
@@ -76,5 +89,5 @@ export function briefGuards(brief: string): { title: string; file: string }[] {
     const f = /^ {2}spec file: (.+?) \(step /.exec(lines[i + 1] ?? "");
     out.push({ title: m[1]!.trim(), file: f?.[1] ?? "(unknown spec file)" });
   });
-  return out;
+  return dedupe(out);
 }

@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { appendEvent, checkSlug, checkStep, fail, parseArgs, refuse, runDir, say, sh, takeLock, treeHash, warn, writeFileDeep, type Tokens } from "./lib";
+import { appendEvent, checkSlug, checkStep, fail, lastFeatureAttempt, parseArgs, refuse, runDir, say, sh, takeLock, treeHash, warn, writeFileDeep, type Tokens } from "./lib";
 import { briefGuards } from "./guards";
 import { validate, type Schema } from "./schema";
 import { STATIONS } from "./stations";
@@ -89,7 +89,8 @@ export function cmdDispatch(args: string[]): string {
   const slug = checkSlug(slugArg);
   const step = stepArg === undefined ? null : checkStep(stepArg);
   if (station.needsStep && step === null) refuse(`${stationName}-needs-a-step`);
-  const attempt = p.flags.attempt === undefined ? 1 : Number(p.flags.attempt);
+  // A spec-revise without --attempt takes the next free number: an earlier revise report is never overwritten.
+  const attempt = p.flags.attempt === undefined ? (stationName === "spec-revise" ? lastFeatureAttempt(slug, "spec-revise") + 1 : 1) : Number(p.flags.attempt);
   if (!Number.isInteger(attempt) || attempt < 1) refuse("bad-attempt");
   const level = p.flags.level;
   if (level !== undefined && !LEVELS.includes(level)) refuse("bad-level");

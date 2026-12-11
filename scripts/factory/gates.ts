@@ -124,6 +124,24 @@ export function cmdRed(args: string[]): string {
     fail("build-failed");
   }
 
+  // Playwright transpiles without type checks: a test file that fails `tsc` would pass red and then fail the implement gate.
+  // A type error in a test file the step added or changed is the test author's; one elsewhere is reported and red goes on.
+  const tc = sh("npm", ["run", "-s", "typecheck"], { timeout: RED_TIMEOUT_MS, killSignal: "SIGKILL" });
+  if (tc.status !== 0) {
+    const errors = (String(tc.stdout ?? "") + String(tc.stderr ?? "")).split("\n").filter((l) => /^\S.*\(\d+,\d+\): error TS\d+/.test(l));
+    const mine = new Set(changedPaths());
+    const inTests = errors.filter((l) => {
+      const file = l.slice(0, l.indexOf("(")).replace(/\\/g, "/").replace(/^\.\//, "");
+      return mine.has(file) && /(^e2e\/|\.(spec|test)\.[cm]?[jt]sx?$)/.test(file);
+    });
+    for (const l of errors.filter((x) => !inTests.includes(x))) say(`WARNING type error outside the step's test files (not the test author's): ${l}`);
+    if (inTests.length > 0) {
+      for (const l of inTests) say(`TYPE ERROR in a test file: ${l}`);
+      appendEvent({ type: "red", slug, step, outcome: "fail", detail: `tests do not typecheck: ${inTests.length}` });
+      return fail(`tests-do-not-typecheck ${inTests.join("; ").slice(0, 300)}`);
+    }
+  }
+
   const passing: string[] = [];
   const guards: string[] = [];
   const guardList: { title: string; file: string; passedAtRed: boolean }[] = [];
@@ -158,7 +176,7 @@ export function cmdRed(args: string[]): string {
         here++;
         const isGuard = spec.title.includes(GUARD_MARKER);
         if (!isGuard) hereNonGuard++;
-        if (isGuard) guardList.push({ title: spec.title, file, passedAtRed: t.status !== "unexpected" });
+        if (isGuard && !guardList.some((g) => g.title === spec.title && g.file === file)) guardList.push({ title: spec.title, file, passedAtRed: t.status !== "unexpected" });
         if (t.status === "unexpected") { // the one status that proves a test fails
           if (!isGuard) failingNonGuard++;
           continue;

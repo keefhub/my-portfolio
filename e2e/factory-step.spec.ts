@@ -45,6 +45,22 @@ test("E2E-40: step gives the test author a second attempt, with the red output a
   expect(fs.readFileSync(path.join(f.dir, ".run-logs/demo/stop.md"), "utf8")).toContain("tests-not-red");
 });
 
+test("E2E-40d: step sends a test author whose tests do not typecheck back with the tsc output as the brief", () => {
+  const f = makeRepo();
+  const pkg = JSON.parse(fs.readFileSync(path.join(f.dir, "package.json"), "utf8"));
+  pkg.scripts.typecheck = "node tools/tc.js";
+  write(f.dir, "package.json", JSON.stringify(pkg));
+  write(f.dir, "tools/tc.js", 'const fs = require("fs"); const t = fs.existsSync("e2e/demo.spec.ts") ? fs.readFileSync("e2e/demo.spec.ts", "utf8") : ""; if (t.includes("TYPEBAD")) { console.log("e2e/demo.spec.ts(1,1): error TS2322: bad"); process.exit(2); }\n');
+  git(f.dir, "add", "package.json", "tools");
+  git(f.dir, "commit", "-q", "-m", "typecheck script");
+  const bad = { station: "tests", attempt: 1, write: { "e2e/demo.spec.ts": 'test("E2E-01: a", () => {}); // TYPEBAD\n' } };
+  const r = factory(f, ["step", "demo", "1", "--no-push"], plan(bad, { ...TESTS_RED, attempt: 2 }, IMPLEMENT));
+  expect(r.status, r.text).toBe(0);
+  expect(stations(f)).toEqual(["tests", "tests", "implement"]);
+  expect(calls(f)[1][1]).toContain(".run-logs/demo/briefs/red-1-a1.md");
+  expect(fs.readFileSync(path.join(f.dir, ".run-logs/demo/briefs/red-1-a1.md"), "utf8")).toContain("tests-do-not-typecheck");
+});
+
 test("E2E-40b: a rerun after tests-not-red keeps the earlier reports, judges red on the tree first and continues at attempt 3", () => {
   const f = makeRepo();
   expect(factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_GREEN, IMPLEMENT)).machine).toBe("FACTORY: step FAIL tests-not-red");
@@ -433,6 +449,22 @@ test("E2E-66: revise: a BLOCKED step gets one spec revision, committed by path, 
   const again = factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, IMPLEMENT));
   expect(again.status, again.text).toBe(0);
   expect(stations(f).slice(-2)).toEqual(["tests", "implement"]); // the tests were written again
+});
+
+test("E2E-66c: revise never overwrites an earlier spec-revise report: it takes the next free attempt number", () => {
+  const f = makeRepo();
+  write(f.dir, ".run-logs/demo/reports/spec-revise-feature-a1.json", '{"earlier":true}\n');
+  const blocked = factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, BLOCKED_IMPLEMENT));
+  expect(blocked.status, blocked.text).toBe(3);
+  const r = factory(f, ["revise", "demo", "--brief", BLOCKED_REPORT, "--no-push"], plan(REVISE));
+  expect(r.status, r.text).toBe(0);
+  expect(fs.readFileSync(path.join(f.dir, ".run-logs/demo/reports/spec-revise-feature-a1.json"), "utf8")).toBe('{"earlier":true}\n');
+  expect(runLogs(f, "reports")).toContain("spec-revise-feature-a2.json");
+  expect((calls(f).at(-1) as string[])[1]).toContain("Attempt: 2.");
+  // The spec stage's own dispatch (no --attempt) takes the next free number too.
+  const g = factory(f, ["dispatch", "spec-revise", "demo"], plan({ station: "spec-revise" }));
+  expect(g.status, g.text).toBe(0);
+  expect(runLogs(f, "reports")).toContain("spec-revise-feature-a3.json");
 });
 
 test("E2E-67: revise refuses a third revision (stop revisions-exhausted, no worker, a draft pull request with --pr) and a missing or unreadable brief", () => {

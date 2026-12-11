@@ -29,6 +29,7 @@ export const STOPS: Record<string, string> = {
   "gate-unreadable": "the gate's verdict file could not be read",
   "build-failed": "`red`, or `step` before the test author, could not build first",
   "tests-pass-before-code": "`red`: a locked test passes before any code",
+  "tests-do-not-typecheck": "`red`: a test file the step added or changed has a type error (the test author retries with the tsc output)",
   "red-not-proven": "`red`: no proof that the tests run and fail",
   "gate-output-unreadable": "`gate`: `check:task` printed no verdict",
   "tree-changed-during-gate": "`gate`: the tree moved while the check ran",

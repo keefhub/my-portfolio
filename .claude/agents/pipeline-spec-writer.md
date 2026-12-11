@@ -14,6 +14,10 @@ The dispatch message gives you the path of a `story.md` and a mode:
 - `MODE: revise` with `Reports:` — three reviewer reports at the paths given. Reconcile and apply them.
 - `MODE: revise` with `Ruling:` — the user answered a question. Record it in Section 2 "Decisions made (do not revisit)" tagged `[human]`, amend only what it changes, and do not reopen any other Decision or renumber a Step.
 
+## Decision tags
+
+Only a ruling written in the intent file (`docs/requirements/<slug>-intent.md`) is tagged `[human: intent §N]`, and only a `Ruling:` from the user is `[human]`. Everything you decide yourself is `[auto]`, including a point a brief or an "intent ruling" file hands you "for the spec writer to decide" or as context. Never invent another tag such as `[human: brief ruling]`: the audit is `grep '\[auto\]'`.
+
 ## Procedure
 
 Read `.claude/skills/spec-this/references/writer.md` in full and follow it. It is the whole procedure: the hard rules, the roles, Phases 0–9, your two parts of Phase 10, and the report shape. It tells you when to read each of the other files in that folder.

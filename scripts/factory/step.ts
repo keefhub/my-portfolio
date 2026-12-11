@@ -33,6 +33,9 @@ import { blocked, capture, checkSlug, checkStep, committedSteps, lastAttempt, pa
 import { readStep, specHash, specPath } from "./spec";
 import { failWithStop } from "./stop";
 
+/** The red failures the test author may retry, with the red output as the brief; any other is a stop. */
+const RED_RETRY = new Set(["tests-pass-before-code", "red-not-proven", "tests-do-not-typecheck"]);
+
 type Report = { status?: string; summary?: string; findings?: { file: string; line: number; severity: string; summary: string }[] };
 type Ran = { ok: boolean; reason: string; lines: string[] };
 
@@ -148,7 +151,7 @@ export function cmdStep(args: string[]): string {
           first = 0;
         } else {
           const token = again.reason.split(" ")[0];
-          if (token !== "tests-pass-before-code" && token !== "red-not-proven") return stopAndFail(again.reason, again.lines);
+          if (!RED_RETRY.has(token)) return stopAndFail(again.reason, again.lines);
           workerRan = true;
           brief = writeBrief(slug, `red-${step}-a${first - 1}`, `The red check failed: ${again.reason}`, again.lines);
         }
@@ -158,7 +161,7 @@ export function cmdStep(args: string[]): string {
         const red = run(cmdRed, [slug, String(step)]);
         if (red.ok) break;
         const token = red.reason.split(" ")[0];
-        if (token !== "tests-pass-before-code" && token !== "red-not-proven") return stopAndFail(red.reason, red.lines);
+        if (!RED_RETRY.has(token)) return stopAndFail(red.reason, red.lines);
         if (tries >= 2) return stopAndFail("tests-not-red", red.lines);
         brief = writeBrief(slug, `red-${step}-a${n}`, `The red check failed: ${red.reason}`, red.lines);
       }

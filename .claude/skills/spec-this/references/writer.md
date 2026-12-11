@@ -15,7 +15,7 @@ The dispatch message gives you the path of one `story.md` (its folder name is th
 
 You cannot ask the user anything, and the pipeline is meant to run without them. Wherever this procedure says to ask, or a gate or a reviewer raises a question, **decide it yourself**:
 
-1. Take the smaller option that still satisfies every scenario in `story.md`, and record it in Section 2 "Decisions made (do not revisit)" tagged `[auto]`, with one line on what was decided and why. A human audits these afterwards by searching for `[auto]`, so make each one findable.
+1. Take the smaller option that still satisfies every scenario in `story.md`, and record it in Section 2 "Decisions made (do not revisit)" tagged `[auto]`, with one line on what was decided and why. A human audits these afterwards by searching for `[auto]`, so make each one findable. Only a ruling the intent file itself makes is tagged `[human: intent §N]`; a point a brief or ruling file leaves "for the spec writer to decide" is yours, so it is `[auto]`, never `[human: brief ruling]`.
 2. **Size the answer for this application:** an internal admin panel used by at most five people (`CLAUDE.md` § Domain facts). A question that only matters at enterprise scale (heavy concurrency, very large data sets, multi-tenancy, SSO, compliance-grade audit, internationalisation) gets the simple answer and an `[auto]` line, never a design for scale.
 3. **Never rule against the story.** A decision may not drop, weaken or add a scenario.
 

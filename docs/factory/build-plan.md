@@ -1,6 +1,6 @@
 # Factory design — 8. Build plan
 
-Status: **draft** (2026-12-11), for the owner's review.
+Status: **decided** (2026-12-11).
 
 ## Principles
 
@@ -96,7 +96,9 @@ green twice in a row, about 12 minutes. Everything below relies on it.
 | 7 | Most complex; worth it only once single-writer runs are reliable |
 | 8 | Outside the run; optional |
 
-## Open questions for the owner
+## Decisions taken (2026-12-11, by the owner)
 
-1. Is `/ship-this` the name you want?
-2. After step 1, run features straight away, with steps 2 onward built between them, or finish step 2 first?
+| # | Decision |
+| --- | --- |
+| B1 | The command is named `/ship-this`. |
+| B2 | Once step 1 works, features run straight away; steps 2 onward are built in between, alongside real features. |

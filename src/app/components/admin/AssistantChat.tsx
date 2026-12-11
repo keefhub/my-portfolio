@@ -7,6 +7,7 @@ import { approveTaskProposal } from "@/lib/admin/assistantApprove";
 import { EDIT_MESSAGES } from "@/lib/admin/assistantEdit";
 import type { TaskDeletion, TaskEdit } from "@/lib/admin/assistantEdit";
 import { CERT_ASSISTANT_MESSAGES } from "@/lib/admin/assistantCert";
+import type { ListAddReply, ListDeleteReply, ListEditReply } from "@/lib/admin/assistantLists";
 import type { CertAddProposal, CertDeletion, CertEditProposal } from "@/lib/admin/assistantCert";
 import { approveCertAdd, approveCertEdit, confirmCertDelete } from "@/lib/admin/assistantCertApprove";
 import { approveTaskEdit, confirmTaskDelete } from "@/lib/admin/assistantEditApprove";
@@ -15,6 +16,7 @@ import { formatDay } from "@/lib/admin/calendar";
 import { PRIORITY_LABELS } from "@/lib/admin/tasks";
 import { DeleteCard, EditCard } from "./AssistantChangeCards";
 import { CertAddCard, CertDeleteCard, CertEditCard } from "./AssistantCertCards";
+import { ListCard } from "./AssistantListCards";
 import { useLockedAction } from "./useLockedAction";
 import styles from "./panel.module.css";
 
@@ -34,7 +36,8 @@ type NewEntry =
   | { kind: "delete"; deletion: TaskDeletion; state: DeleteCardState }
   | { kind: "cert-add"; proposal: CertAddProposal; state: CertAddState }
   | { kind: "cert-edit"; edit: CertEditProposal; state: CertEditState }
-  | { kind: "cert-delete"; deletion: CertDeletion; state: CertDeleteState };
+  | { kind: "cert-delete"; deletion: CertDeletion; state: CertDeleteState }
+  | { kind: "list"; reply: ListAddReply | ListEditReply | ListDeleteReply };
 
 type Entry = NewEntry & { id: number };
 
@@ -99,6 +102,10 @@ export default function AssistantChat(): React.JSX.Element {
         if (reply.edit.note !== null) append({ kind: "assistant", text: reply.edit.note });
       } else if (reply.kind === "cert-delete") {
         append({ kind: "cert-delete", deletion: reply.deletion, state: "pending" });
+      } else if (reply.kind === "list-add" || reply.kind === "list-edit" || reply.kind === "list-delete") {
+        append({ kind: "list", reply });
+        const note = reply.kind === "list-add" ? reply.proposal.note : reply.kind === "list-edit" ? reply.edit.note : null;
+        if (note !== null) append({ kind: "assistant", text: note });
       } else {
         append({ kind: "assistant", text: reply.text });
       }
@@ -293,6 +300,14 @@ export default function AssistantChat(): React.JSX.Element {
                 setCertState(entry.id, "cert-delete", "cancelled");
                 append({ kind: "assistant", text: CERT_ASSISTANT_MESSAGES.cancelled });
               }}
+            />
+          ) : entry.kind === "list" ? (
+            <ListCard
+              key={entry.id}
+              reply={entry.reply}
+              busy={approval.busy}
+              run={approval.run}
+              say={(line) => append({ kind: "assistant", text: line })}
             />
           ) : (
             <p key={entry.id} className={entry.kind === "owner" ? styles.assistantOwner : styles.assistantReply}>

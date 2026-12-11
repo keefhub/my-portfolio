@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 import { TECH_MESSAGES, checkTechCategory } from "../src/lib/admin/techstack";
 
@@ -728,4 +728,655 @@ test("E2E-21: [guard] a list proposal changes nothing and publishes nothing", as
   await ask(request, TEDIT1, TEDITREPLY);
   expect(await snapshot()).toEqual(before);
   expect(received()).toHaveLength(3);
+});
+
+// ---- Step 3: the cards and the saves behind their buttons ----
+const PANEL = "/bright-warm-greenhouse/";
+const PUBLISH = "/api/admin/publish/";
+type Recorded = { method: string; path: string; body: string | null };
+async function ownerPage(
+  browser: Browser,
+  viewport?: { width: number; height: number },
+): Promise<{ page: Page; requests: Recorded[]; close: () => Promise<void> }> {
+  const base = test.info().project.use.baseURL ?? "http://localhost:3000";
+  const context = await browser.newContext({ baseURL: base, ...(viewport ? { viewport } : {}) });
+  const token = (await cookieOf(OWNER)).slice(SESSION_COOKIE.length + 1);
+  await context.addCookies([{ name: SESSION_COOKIE, value: token, url: base }]);
+  const page = await context.newPage();
+  const requests: Recorded[] = [];
+  page.on("request", (r) => {
+    const u = new URL(r.url());
+    requests.push({ method: r.method(), path: u.pathname + u.search, body: r.postData() });
+  });
+  await page.goto(PANEL);
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  return { page, requests, close: () => context.close() };
+}
+const logOf = (page: Page): Locator => page.getByRole("log", { name: "Assistant chat" });
+const grp = (page: Page, name: string): Locator => page.getByRole("group", { name, exact: true });
+const sub = (group: Locator, name: string): Locator => group.getByRole("group", { name, exact: true });
+const btn = (scope: Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+async function sendInstruction(page: Page, text: string): Promise<void> {
+  await page.getByRole("textbox", { name: "Instruction" }).fill(text);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+}
+const writes = (requests: Recorded[]): string[] =>
+  requests.filter((r) => r.method !== "GET").map((r) => r.method + " " + r.path.split("?")[0]);
+type ListEntry = { id: string; position: number; content: Record<string, unknown> };
+const entriesOf = async (request: APIRequestContext, url: string): Promise<ListEntry[]> =>
+  ((await listOf(request, url)) as { entries: ListEntry[] }).entries;
+function versionsOf(table: string, id: string): { data: Record<string, unknown> }[] {
+  const history = readDbFile().entryHistory as Record<string, Record<string, { data: Record<string, unknown> }[]>> | undefined;
+  return history?.[table]?.[id] ?? [];
+}
+const visitorText = async (request: APIRequestContext): Promise<string> => (await request.get("/")).text();
+const LM = (noun: string, Noun: string) => ({
+  added: Noun + " added.",
+  saved: Noun + " saved.",
+  deleted: Noun + " deleted.",
+  changed: "The " + noun + " changed since the proposal was made. Nothing was saved. Ask again for a fresh proposal.",
+  gone: "The " + noun + " no longer exists. Nothing was saved.",
+  changedDelete: "The " + noun + " changed since the proposal was made. Nothing was deleted. Ask again for a fresh proposal.",
+  goneDelete: "The " + noun + " no longer exists. Nothing was deleted.",
+  notSaved: "The " + noun + " was not saved. Try again.",
+  notDeleted: "The " + noun + " was not deleted. Try again.",
+});
+const XM = LM("experience entry", "Experience entry");
+const PM = LM("project", "Project");
+const TM = LM("tech stack category", "Tech stack category");
+const XADD_GROUP = "Proposed experience entry";
+const downReply = { status: 503, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) };
+
+test("E2E-25: an experience add shows a card and writes nothing", async ({ browser, request }) => {
+  setReply(XADDREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  const mark = requests.length;
+  await sendInstruction(page, XADD1);
+  const group = grp(page, XADD_GROUP);
+  await expect(group).toBeVisible();
+  await expect(group).toContainText('Add the experience entry "Cloud Engineer at Acme Pte Ltd"');
+  const rows: [string, string][] = [
+    ["Title", "Cloud Engineer"],
+    ["Company", "Acme Pte Ltd"],
+    ["Start month", "Mar 2024"],
+    ["End month", "none"],
+    ["Current job", "yes"],
+    ["Description", "I run the CI pipeline and cut deploy time"],
+    ["Detail lines", "none"],
+  ];
+  for (const [name, text] of rows) await expect(sub(group, name)).toContainText(text);
+  await expect(btn(group, "Approve")).toBeEnabled();
+  await expect(btn(group, "Reject")).toBeEnabled();
+  await expect(logOf(page)).toContainText(XADD1);
+  expect(await listOf(request, EXP)).toEqual({ entries: [] });
+  expect(writes(requests.slice(mark))).toEqual(["POST " + ROUTE]);
+  await close();
+});
+
+test("E2E-26: a project add shows a card and writes nothing", async ({ browser, request }) => {
+  setReply(PADDREPLY);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, PADD1);
+  const group = grp(page, "Proposed project");
+  await expect(group).toBeVisible();
+  await expect(group).toContainText('Add the project "Greenhouse Monitor"');
+  await expect(sub(group, "Short description")).toContainText("A Raspberry Pi that logs soil moisture.");
+  await expect(sub(group, "Tech")).toContainText("Python, SQLite");
+  await expect(sub(group, "GitHub link")).toContainText("none");
+  await expect(sub(group, "Demo link")).toContainText("none");
+  await expect(btn(group, "Approve")).toBeEnabled();
+  await expect(btn(group, "Reject")).toBeEnabled();
+  expect(await listOf(request, PROJ)).toEqual({ entries: [] });
+  await close();
+});
+
+test("E2E-27: Approve of an experience add saves one entry at the bottom", async ({ browser, request }) => {
+  const legacy = { year: "2020", title: "Analyst", company: "Beta", duration: "2020 - 2021", description: "x", details: [] };
+  await seed(request, EXP, legacy, 0);
+  setReply(XADDREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, XADD1);
+  const group = grp(page, XADD_GROUP);
+  await expect(group).toBeVisible();
+  const mark = requests.length;
+  await btn(group, "Approve").click();
+  await expect(logOf(page)).toContainText(XM.added);
+  await expect(group).toContainText("Saved");
+  const entries = await entriesOf(request, EXP);
+  expect(entries).toHaveLength(2);
+  expect(entries[0].position).toBe(0);
+  expect(entries[0].content).toMatchObject({ title: "Analyst", company: "Beta" });
+  expect(entries[1].position).toBe(1);
+  expect(entries[1].content).toEqual(X1);
+  const after = requests.slice(mark).filter((r) => r.method !== "GET");
+  expect(after.map((r) => r.method + " " + r.path)).toEqual(["POST " + EXP]);
+  expect(JSON.parse(after[0].body ?? "null")).toEqual({ content: X1, position: 1 });
+  expect(requests.some((r) => r.path.includes(PUBLISH) && r.method !== "GET")).toBe(false);
+  await close();
+});
+
+test("E2E-28: Approve of a project add saves one project", async ({ browser, request }) => {
+  setReply(PADDREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, PADD1);
+  const group = grp(page, "Proposed project");
+  await expect(group).toBeVisible();
+  const mark = requests.length;
+  await btn(group, "Approve").click();
+  await expect(logOf(page)).toContainText(PM.added);
+  await expect(group).toContainText("Saved");
+  const entries = await entriesOf(request, PROJ);
+  expect(entries.map((e) => [e.position, e.content])).toEqual([
+    [0, { title: "Greenhouse Monitor", shortDesc: "A Raspberry Pi that logs soil moisture.", description: [], tech: ["Python", "SQLite"], github: "", demo: "" }],
+  ]);
+  expect(writes(requests.slice(mark))).toEqual(["POST " + PROJ]);
+  await close();
+});
+
+test("E2E-29: an approved add is Not live and the visitor page is unchanged", async ({ browser, request }) => {
+  test.setTimeout(120000);
+  expect((await ownerSend(request, "POST", PUBLISH)).status).toBe(200);
+  await expect.poll(async () => (await visitorText(request)).includes("Cloud Engineer"), { timeout: 60000 }).toBe(false);
+  setReply(XADDREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, XADD1);
+  const group = grp(page, XADD_GROUP);
+  await expect(group).toBeVisible();
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  expect(await visitorText(request)).not.toContain("Cloud Engineer");
+  const id = (await entriesOf(request, EXP))[0].id;
+  const status = (await ownerSend(request, "GET", PUBLISH + "status/")).json as { changes: { section: string; id: string }[] };
+  expect(status.changes.some((c) => c.section === "experience" && c.id === id)).toBe(true);
+  await expect(page.getByRole("status").filter({ hasText: "1 change not live" }).first()).toBeVisible();
+  expect(requests.filter((r) => r.path.includes(PUBLISH) && !(r.method === "GET" && r.path.includes(PUBLISH + "status/")))).toEqual([]);
+  await close();
+});
+
+test("E2E-30: a tech stack change shows a before and after card and writes nothing", async ({ browser, request }) => {
+  await seed(request, TECH, T1, 0);
+  setReply(TEDITREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  const mark = requests.length;
+  await sendInstruction(page, TEDIT1);
+  const group = grp(page, "Proposed tech stack category change");
+  await expect(group).toBeVisible();
+  await expect(group).toContainText('Change to the tech stack category "Cloud"');
+  await expect(sub(group, "Tools")).toContainText("Before: AWS, Docker");
+  await expect(sub(group, "Tools")).toContainText("After: AWS, Docker, Terraform");
+  await expect(sub(group, "Category")).toContainText("Unchanged: Cloud");
+  await expect(btn(group, "Approve")).toBeEnabled();
+  await expect(btn(group, "Reject")).toBeEnabled();
+  expect((await entriesOf(request, TECH))[0].content.tools).toHaveLength(2);
+  expect(writes(requests.slice(mark))).toEqual(["POST " + ROUTE]);
+  await close();
+});
+
+test("E2E-31: Approve of a tech stack change saves one update with a saved version", async ({ browser, request }) => {
+  const id = await seed(request, TECH, T1, 0);
+  await seed(request, TECH, { category: "Data", tools: [{ name: "Postgres", icon: "/icons/pg.png" }] }, 1);
+  setReply(TEDITREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, TEDIT1);
+  const group = grp(page, "Proposed tech stack category change");
+  await expect(group).toBeVisible();
+  const mark = requests.length;
+  await btn(group, "Approve").click();
+  await expect(logOf(page)).toContainText(TM.saved);
+  await expect(group).toContainText("Saved");
+  const entries = await entriesOf(request, TECH);
+  expect(entries[0].content).toEqual({ category: "Cloud", tools: [...T1.tools, { name: "Terraform", icon: "" }] });
+  expect(entries[1].content).toEqual({ category: "Data", tools: [{ name: "Postgres", icon: "/icons/pg.png" }] });
+  expect(versionsOf("tech_categories", id).map((v) => (v.data.tools as unknown[]).length)).toEqual([2, 3]);
+  const after = requests.slice(mark).filter((r) => r.method !== "GET");
+  expect(after.map((r) => r.method + " " + r.path)).toEqual(["PUT " + TECH + "?id=" + id]);
+  await close();
+});
+
+test("E2E-32: a project change shows a before and after card and writes nothing", async ({ browser, request }) => {
+  await seed(request, PROJ, P1, 0);
+  setReply(PEDITREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  const mark = requests.length;
+  await sendInstruction(page, PEDIT1);
+  const group = grp(page, "Proposed project change");
+  await expect(group).toBeVisible();
+  await expect(group).toContainText('Change to the project "Greenhouse Monitor"');
+  await expect(sub(group, "Short description")).toContainText("Before: A Raspberry Pi that logs soil moisture.");
+  await expect(sub(group, "Short description")).toContainText("After: A Raspberry Pi that logs soil moisture and also sends a text alert when soil is dry.");
+  await expect(sub(group, "Title")).toContainText("Unchanged: Greenhouse Monitor");
+  await expect(sub(group, "Tech")).toContainText("Unchanged: Python, SQLite");
+  await expect(sub(group, "GitHub link")).toContainText("Unchanged: none");
+  await expect(sub(group, "Demo link")).toContainText("Unchanged: none");
+  await expect(btn(group, "Approve")).toBeEnabled();
+  await expect(btn(group, "Reject")).toBeEnabled();
+  expect((await entriesOf(request, PROJ))[0].content.shortDesc).toBe(P1.shortDesc);
+  expect(writes(requests.slice(mark))).toEqual(["POST " + ROUTE]);
+  await close();
+});
+
+test("E2E-33: Approve of a project change saves one update and keeps the paragraphs", async ({ browser, request }) => {
+  const id = await seed(request, PROJ, P1, 0);
+  await seed(request, PROJ, P2, 1);
+  setReply(PEDITREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, PEDIT1);
+  const group = grp(page, "Proposed project change");
+  await expect(group).toBeVisible();
+  const mark = requests.length;
+  await btn(group, "Approve").click();
+  await expect(logOf(page)).toContainText(PM.saved);
+  await expect(group).toContainText("Saved");
+  const newDesc = "A Raspberry Pi that logs soil moisture and also sends a text alert when soil is dry.";
+  const entries = await entriesOf(request, PROJ);
+  expect(entries[0].content).toEqual({ ...P1, shortDesc: newDesc });
+  expect(entries[1].content).toEqual(P2);
+  expect(versionsOf("projects", id).map((v) => v.data.shortDesc)).toEqual([P1.shortDesc, newDesc]);
+  const after = requests.slice(mark).filter((r) => r.method !== "GET");
+  expect(after.map((r) => r.method + " " + r.path)).toEqual(["PUT " + PROJ + "?id=" + id]);
+  await close();
+});
+
+test("E2E-34: a deletion card deletes nothing, and Approve only opens the confirmation", async ({ browser, request }) => {
+  await seed(request, EXP, X1, 0);
+  setReply(XDELREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  const mark = requests.length;
+  await sendInstruction(page, "delete my Acme job");
+  const group = grp(page, "Proposed experience entry deletion");
+  await expect(group).toBeVisible();
+  await expect(group).toContainText('Delete the experience entry "Cloud Engineer at Acme Pte Ltd"');
+  await expect(group).toContainText("Company");
+  await expect(group).toContainText("Acme Pte Ltd");
+  await expect(group).toContainText("Period");
+  await expect(group).toContainText("Mar 2024 – present");
+  await expect(group).toContainText("Description");
+  await expect(group).toContainText("I run the CI pipeline and cut deploy time");
+  await expect(btn(group, "Approve")).toBeEnabled();
+  await expect(btn(group, "Reject")).toBeEnabled();
+  await expect(btn(page.locator("body"), "Confirm delete")).toHaveCount(0);
+  await expect(grp(page, "Confirm deletion")).toHaveCount(0);
+  expect(await entriesOf(request, EXP)).toHaveLength(1);
+  await btn(group, "Approve").click();
+  const confirm = sub(group, "Confirm deletion");
+  await expect(confirm).toBeVisible();
+  await expect(confirm).toContainText('Delete "Cloud Engineer at Acme Pte Ltd"? This cannot be undone.');
+  await expect(btn(confirm, "Confirm delete")).toBeEnabled();
+  await expect(btn(confirm, "Cancel")).toBeEnabled();
+  await expect(btn(group, "Approve")).toBeDisabled();
+  await expect(btn(group, "Reject")).toBeDisabled();
+  expect(await entriesOf(request, EXP)).toHaveLength(1);
+  expect(writes(requests.slice(mark))).toEqual(["POST " + ROUTE]);
+  await close();
+});
+
+test("E2E-35: Confirm delete deletes one entry and the visitor page is unchanged", async ({ browser, request }) => {
+  test.setTimeout(120000);
+  const id = await seed(request, EXP, X1, 0);
+  expect((await ownerSend(request, "POST", PUBLISH)).status).toBe(200);
+  await expect.poll(async () => (await visitorText(request)).includes("Cloud Engineer"), { timeout: 60000 }).toBe(true);
+  setReply(XDELREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, "delete my Acme job");
+  const group = grp(page, "Proposed experience entry deletion");
+  await expect(group).toBeVisible();
+  await btn(group, "Approve").click();
+  const mark = requests.length;
+  await btn(sub(group, "Confirm deletion"), "Confirm delete").click();
+  await expect(logOf(page)).toContainText(XM.deleted);
+  await expect(group).toContainText("Deleted");
+  expect(await listOf(request, EXP)).toEqual({ entries: [] });
+  expect(requests.slice(mark).filter((r) => r.method !== "GET").map((r) => r.method + " " + r.path)).toEqual(["DELETE " + EXP + "?id=" + id]);
+  expect(await visitorText(request)).toContain("Cloud Engineer");
+  await close();
+});
+
+test("E2E-36: Reject and Cancel change nothing", async ({ browser, request }) => {
+  await seed(request, PROJ, P1, 0);
+  const expBefore = await listOf(request, EXP);
+  const projBefore = await listOf(request, PROJ);
+  const { page, requests, close } = await ownerPage(browser);
+  const mark = requests.length;
+  setReply(XADDREPLY);
+  await sendInstruction(page, XADD1);
+  const add = grp(page, XADD_GROUP);
+  await expect(add).toBeVisible();
+  await btn(add, "Reject").click();
+  await expect(add).toContainText("Rejected");
+  setReply(PEDITREPLY);
+  await sendInstruction(page, PEDIT1);
+  const edit = grp(page, "Proposed project change");
+  await expect(edit).toBeVisible();
+  await btn(edit, "Reject").click();
+  await expect(edit).toContainText("Rejected");
+  setReply(PDELREPLY);
+  await sendInstruction(page, PDEL1);
+  const del = grp(page, "Proposed project deletion");
+  await expect(del).toBeVisible();
+  await btn(del, "Approve").click();
+  await btn(sub(del, "Confirm deletion"), "Cancel").click();
+  await expect(del).toContainText("Cancelled");
+  for (const g of [add, edit, del]) {
+    await expect(btn(g, "Approve")).toBeDisabled();
+    await expect(btn(g, "Reject")).toBeDisabled();
+  }
+  await expect(logOf(page).getByText("Nothing was changed.", { exact: true })).toHaveCount(2);
+  await expect(logOf(page).getByText("Nothing was deleted.", { exact: true })).toHaveCount(1);
+  expect(await listOf(request, EXP)).toEqual(expBefore);
+  expect(await listOf(request, PROJ)).toEqual(projBefore);
+  expect(writes(requests.slice(mark))).toEqual(["POST " + ROUTE, "POST " + ROUTE, "POST " + ROUTE]);
+  await close();
+});
+
+test("E2E-37: [guard] several matches show a message and no card", async ({ browser, request }) => {
+  await seed(request, PROJ, P1, 0);
+  await seed(request, PROJ, P2, 1);
+  setReply({ kind: "list-delete", section: "projects", target: "Monitor" });
+  const { page, requests, close } = await ownerPage(browser);
+  const mark = requests.length;
+  await sendInstruction(page, "delete the Monitor project");
+  await expect(logOf(page)).toContainText('Which project do you mean: "Greenhouse Monitor" or "Pond Monitor"? Nothing was changed.');
+  await expect(page.getByRole("group", { name: /^Proposed/ })).toHaveCount(0);
+  expect(writes(requests.slice(mark))).toEqual(["POST " + ROUTE]);
+  expect(await entriesOf(request, PROJ)).toHaveLength(2);
+  await close();
+});
+
+test("E2E-38: field problems show on the card and block Approve", async ({ browser, request }) => {
+  const { page, close } = await ownerPage(browser);
+  setReply({ kind: "list-add", section: "experience", fields: { title: "Dev", company: "Acme", start: "2024-03", current: true }, leftOut: [] });
+  await sendInstruction(page, "add a job: Dev at Acme, March 2024 to now");
+  const first = grp(page, XADD_GROUP);
+  await expect(first).toBeVisible();
+  await expect(sub(first, "Description")).toContainText("none");
+  await expect(sub(first, "Description")).toContainText("Problem: Description is required");
+  await expect(sub(first, "Title")).not.toContainText("Problem:");
+  await expect(btn(first, "Approve")).toBeDisabled();
+  await expect(btn(first, "Reject")).toBeEnabled();
+  await btn(first, "Reject").click();
+  await expect(first).toContainText("Rejected");
+  expect(await listOf(request, EXP)).toEqual({ entries: [] });
+  setReply(XADDREPLY);
+  await sendInstruction(page, XADD1);
+  const second = grp(page, XADD_GROUP).last();
+  await expect(second).toContainText('Add the experience entry "Cloud Engineer at Acme Pte Ltd"');
+  await expect(btn(second, "Approve")).toBeEnabled();
+  await expect(second).not.toContainText("Problem:");
+  setReply({
+    kind: "list-add",
+    section: "experience",
+    fields: { title: "Dev", company: "Acme", start: "2025-06", end: "2024-03", description: "building tools" },
+    leftOut: [],
+  });
+  await sendInstruction(page, "add a job: Dev at Acme from June 2025 to March 2024, building tools");
+  const third = grp(page, XADD_GROUP).last();
+  await expect(third).toContainText("Problem: The end month cannot be before the start");
+  await expect(btn(third, "Approve")).toBeDisabled();
+  expect(await listOf(request, EXP)).toEqual({ entries: [] });
+  await close();
+});
+
+test("E2E-39: a left-out note follows the card and the card does not hold it", async ({ browser }) => {
+  setReply({
+    kind: "list-add",
+    section: "experience",
+    fields: { title: "Dev", company: "Acme", start: "2024-03", current: true, description: "building tools" },
+    leftOut: ["based in Singapore"],
+  });
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, "add a job: Dev at Acme, March 2024 to now, building tools, based in Singapore");
+  const group = grp(page, XADD_GROUP);
+  await expect(group).toBeVisible();
+  const note = 'An experience entry holds only its title, company, months, description and detail lines, so "based in Singapore" is left out.';
+  await expect(logOf(page)).toContainText(note);
+  await expect(group).not.toContainText("Singapore");
+  const text = (await logOf(page).innerText()).replace(/\s+/g, " ");
+  expect(text.indexOf("Add the experience entry")).toBeGreaterThanOrEqual(0);
+  expect(text.indexOf(note)).toBeGreaterThan(text.indexOf("Add the experience entry"));
+  await close();
+});
+
+test("E2E-40: a stale or vanished entry refuses Approve and Confirm delete", async ({ browser, request }) => {
+  const techContent = { category: "Cloud", tools: [{ name: "AWS", icon: "/icons/aws.png" }] };
+  // 1: changed after the proposal
+  let id = await seed(request, TECH, T1, 0);
+  setReply(TEDITREPLY);
+  let ui = await ownerPage(browser);
+  await sendInstruction(ui.page, TEDIT1);
+  let group = grp(ui.page, "Proposed tech stack category change");
+  await expect(group).toBeVisible();
+  expect((await ownerSend(request, "PUT", TECH + "?id=" + id, { content: techContent })).status).toBe(200);
+  let mark = ui.requests.length;
+  await btn(group, "Approve").click();
+  await expect(logOf(ui.page)).toContainText(TM.changed);
+  await expect(group).toContainText("Out of date");
+  await expect(btn(group, "Approve")).toBeDisabled();
+  await expect(btn(group, "Reject")).toBeDisabled();
+  expect((await entriesOf(request, TECH))[0].content.tools).toHaveLength(1);
+  expect(writes(ui.requests.slice(mark))).toEqual([]);
+  await ui.close();
+
+  // 2: gone
+  reset();
+  id = await seed(request, TECH, T1, 0);
+  setReply(TEDITREPLY);
+  ui = await ownerPage(browser);
+  await sendInstruction(ui.page, TEDIT1);
+  group = grp(ui.page, "Proposed tech stack category change");
+  await expect(group).toBeVisible();
+  expect((await ownerSend(request, "DELETE", TECH + "?id=" + id)).status).toBe(200);
+  mark = ui.requests.length;
+  await btn(group, "Approve").click();
+  await expect(logOf(ui.page)).toContainText(TM.gone);
+  expect(await listOf(request, TECH)).toEqual({ entries: [] });
+  expect(ui.requests.slice(mark).some((r) => r.method === "POST" && r.path.startsWith(TECH))).toBe(false);
+  await ui.close();
+
+  // 3: delete, changed
+  reset();
+  id = await seed(request, PROJ, P1, 0);
+  setReply(PDELREPLY);
+  ui = await ownerPage(browser);
+  await sendInstruction(ui.page, PDEL1);
+  group = grp(ui.page, "Proposed project deletion");
+  await expect(group).toBeVisible();
+  await btn(group, "Approve").click();
+  expect((await ownerSend(request, "PUT", PROJ + "?id=" + id, { content: { ...P1, demo: "https://example.com/demo" } })).status).toBe(200);
+  mark = ui.requests.length;
+  await btn(sub(group, "Confirm deletion"), "Confirm delete").click();
+  await expect(logOf(ui.page)).toContainText(PM.changedDelete);
+  await expect(group).toContainText("Out of date");
+  expect(await entriesOf(request, PROJ)).toHaveLength(1);
+  expect(ui.requests.slice(mark).some((r) => r.method === "DELETE")).toBe(false);
+  await ui.close();
+
+  // 4: delete, gone
+  reset();
+  id = await seed(request, PROJ, P1, 0);
+  setReply(PDELREPLY);
+  ui = await ownerPage(browser);
+  await sendInstruction(ui.page, PDEL1);
+  group = grp(ui.page, "Proposed project deletion");
+  await expect(group).toBeVisible();
+  await btn(group, "Approve").click();
+  expect((await ownerSend(request, "DELETE", PROJ + "?id=" + id)).status).toBe(200);
+  mark = ui.requests.length;
+  await btn(sub(group, "Confirm deletion"), "Confirm delete").click();
+  await expect(logOf(ui.page)).toContainText(PM.goneDelete);
+  expect(ui.requests.slice(mark).some((r) => r.method === "DELETE")).toBe(false);
+  await ui.close();
+});
+
+test("E2E-41: a failed save or delete leaves the card pending and a retry works", async ({ browser, request }) => {
+  const failing = (method: string) => async (route: import("@playwright/test").Route) => {
+    if (route.request().method() === method) await route.fulfill(downReply);
+    else await route.continue();
+  };
+  // add
+  setReply(XADDREPLY);
+  let ui = await ownerPage(browser);
+  await sendInstruction(ui.page, XADD1);
+  let group = grp(ui.page, XADD_GROUP);
+  await expect(group).toBeVisible();
+  await ui.page.route("**/api/admin/experience/**", failing("POST"));
+  await btn(group, "Approve").click();
+  await expect(logOf(ui.page)).toContainText(XM.notSaved);
+  expect(await listOf(request, EXP)).toEqual({ entries: [] });
+  await expect(group).toBeVisible();
+  await expect(btn(group, "Approve")).toBeEnabled();
+  await ui.page.unrouteAll();
+  await btn(group, "Approve").click();
+  await expect(logOf(ui.page)).toContainText(XM.added);
+  expect(await entriesOf(request, EXP)).toHaveLength(1);
+  await ui.close();
+
+  // change
+  reset();
+  await seed(request, TECH, T1, 0);
+  setReply(TEDITREPLY);
+  ui = await ownerPage(browser);
+  await sendInstruction(ui.page, TEDIT1);
+  group = grp(ui.page, "Proposed tech stack category change");
+  await expect(group).toBeVisible();
+  await ui.page.route("**/api/admin/tech-stack/**", failing("PUT"));
+  await btn(group, "Approve").click();
+  await expect(logOf(ui.page)).toContainText(TM.notSaved);
+  await expect(btn(group, "Approve")).toBeEnabled();
+  expect((await entriesOf(request, TECH))[0].content.tools).toHaveLength(2);
+  await ui.page.unrouteAll();
+  await btn(group, "Approve").click();
+  await expect(logOf(ui.page)).toContainText(TM.saved);
+  expect((await entriesOf(request, TECH))[0].content.tools).toHaveLength(3);
+  await ui.close();
+
+  // delete
+  reset();
+  await seed(request, PROJ, P1, 0);
+  setReply(PDELREPLY);
+  ui = await ownerPage(browser);
+  await sendInstruction(ui.page, PDEL1);
+  group = grp(ui.page, "Proposed project deletion");
+  await expect(group).toBeVisible();
+  await btn(group, "Approve").click();
+  await ui.page.route("**/api/admin/projects/**", failing("DELETE"));
+  await btn(sub(group, "Confirm deletion"), "Confirm delete").click();
+  await expect(logOf(ui.page)).toContainText(PM.notDeleted);
+  expect(await entriesOf(request, PROJ)).toHaveLength(1);
+  await expect(btn(sub(group, "Confirm deletion"), "Confirm delete")).toBeEnabled();
+  await ui.page.unrouteAll();
+  await btn(sub(group, "Confirm deletion"), "Confirm delete").click();
+  await expect(logOf(ui.page)).toContainText(PM.deleted);
+  expect(await listOf(request, PROJ)).toEqual({ entries: [] });
+  await ui.close();
+});
+
+test("E2E-42: a double press saves once", async ({ browser, request }) => {
+  setReply(XADDREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, XADD1);
+  const group = grp(page, XADD_GROUP);
+  await expect(group).toBeVisible();
+  await page.route("**/api/admin/experience/**", async (route) => {
+    if (route.request().method() === "POST") await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  const mark = requests.length;
+  await btn(group, "Approve").dblclick();
+  await expect(group).toContainText("Saved");
+  expect(requests.slice(mark).filter((r) => r.method === "POST" && r.path.startsWith(EXP))).toHaveLength(1);
+  await expect(logOf(page).getByText(XM.added, { exact: true })).toHaveCount(1);
+  expect(await entriesOf(request, EXP)).toHaveLength(1);
+  await close();
+});
+
+test("E2E-43: a reload drops the cards and the chat, and nothing is stored in the browser", async ({ browser, request }) => {
+  setReply(XADDREPLY);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, XADD1);
+  await expect(grp(page, XADD_GROUP)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  await expect(page.getByRole("group", { name: /^Proposed/ })).toHaveCount(0);
+  expect(await page.getByText(XADD1).count()).toBe(0);
+  const stored = await page.evaluate(() => {
+    const out: string[] = [];
+    for (const store of [window.localStorage, window.sessionStorage]) {
+      for (let i = 0; i < store.length; i++) {
+        const key = store.key(i) ?? "";
+        out.push(key, store.getItem(key) ?? "");
+      }
+    }
+    return out;
+  });
+  for (const text of stored) {
+    expect(text.toLowerCase()).not.toContain("assistant");
+    expect(text).not.toContain("Acme");
+  }
+  expect(await listOf(request, EXP)).toEqual({ entries: [] });
+  await close();
+});
+
+test("E2E-44: the cards fit a 375 px phone", async ({ browser, request }) => {
+  const a60 = "a".repeat(60);
+  await seed(request, PROJ, { ...P1, title: a60, shortDesc: "s".repeat(80), github: "https://example.com/" + "c".repeat(80) }, 0);
+  const { page, close } = await ownerPage(browser, { width: 375, height: 812 });
+  const fits = async (): Promise<void> => {
+    const result = await page.evaluate(() => {
+      const wide = document.documentElement.scrollWidth <= window.innerWidth;
+      const bad: string[] = [];
+      for (const b of Array.from(document.querySelectorAll('[role="log"] button'))) {
+        const r = b.getBoundingClientRect();
+        if (r.width > 0 && (r.x < 0 || r.x + r.width > 375)) bad.push((b.textContent ?? "") + ":" + r.x + ":" + r.width);
+      }
+      return { wide, bad };
+    });
+    expect(result.wide).toBe(true);
+    expect(result.bad).toEqual([]);
+  };
+  setReply({ kind: "list-edit", section: "projects", target: a60, set: { github: "https://example.com/" + "d".repeat(80) }, leftOut: [] });
+  await sendInstruction(page, "change the GitHub link of " + a60 + " to https://example.com/" + "d".repeat(80));
+  const edit = grp(page, "Proposed project change");
+  await expect(edit).toBeVisible();
+  await edit.scrollIntoViewIfNeeded();
+  await fits();
+  setReply({ kind: "list-delete", section: "projects", target: a60 });
+  await sendInstruction(page, "delete " + a60);
+  const del = grp(page, "Proposed project deletion");
+  await expect(del).toBeVisible();
+  await btn(del, "Approve").click();
+  await expect(btn(sub(del, "Confirm deletion"), "Confirm delete")).toBeVisible();
+  await del.scrollIntoViewIfNeeded();
+  await fits();
+  setReply({
+    kind: "list-add",
+    section: "experience",
+    fields: { title: "Dev", company: a60, start: "2024-03", current: true, description: "building tools" },
+    leftOut: [],
+  });
+  await sendInstruction(page, "add a job: Dev at " + a60 + ", March 2024 to now, building tools");
+  await expect(grp(page, XADD_GROUP)).toBeVisible();
+  await fits();
+  await close();
+});
+
+test("E2E-45: a name already in the list is a duplicate line and does not block Approve", async ({ browser, request }) => {
+  await seed(request, PROJ, P1, 0);
+  await seed(request, TECH, T1, 0);
+  setReply({ kind: "list-add", section: "projects", fields: { title: "greenhouse monitor" }, leftOut: [] });
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, "add a project greenhouse monitor");
+  const add = grp(page, "Proposed project");
+  await expect(add).toBeVisible();
+  await expect(add).toContainText('A project named "greenhouse monitor" is already in the list.');
+  await expect(btn(add, "Approve")).toBeEnabled();
+  await btn(add, "Approve").click();
+  await expect(add).toContainText("Saved");
+  expect((await entriesOf(request, PROJ)).map((e) => e.content.title)).toEqual(["Greenhouse Monitor", "greenhouse monitor"]);
+  setReply({ kind: "list-edit", section: "tech-stack", target: "Cloud", set: { addTools: ["docker"] }, leftOut: [] });
+  await sendInstruction(page, "add docker to my Cloud tools");
+  const edit = grp(page, "Proposed tech stack category change");
+  await expect(edit).toBeVisible();
+  await expect(edit).toContainText('The tool "docker" is already in the category.');
+  await expect(btn(edit, "Approve")).toBeEnabled();
+  await close();
 });

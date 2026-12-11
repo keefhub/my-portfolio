@@ -2,6 +2,9 @@ import { request } from "@/lib/admin/restClient";
 import type { AssistantReply, ProposalTag, TaskProposal } from "@/lib/admin/assistant";
 import type { LinkRow, TaskCore, TaskDeletion, TaskEdit, TaskState } from "@/lib/admin/assistantEdit";
 import type { CertAddProposal, CertDeletion, CertEditProposal, CertProblems } from "@/lib/admin/assistantCert";
+import type { ListAddProposal, ListDeletion, ListEditProposal } from "@/lib/admin/assistantLists";
+import { parseSectionContent } from "@/lib/admin/assistantListSections";
+import type { ListSection } from "@/lib/admin/assistantListSections";
 import type { CertificationContent as CertContent } from "@/lib/admin/certifications";
 import { TASK_REPEATS } from "@/lib/admin/taskRepeat";
 import { TASK_PRIORITIES } from "@/lib/admin/tasks";
@@ -20,7 +23,10 @@ export type AssistantClientReply =
   | { kind: "delete"; deletion: TaskDeletion }
   | { kind: "cert-add"; proposal: CertAddProposal }
   | { kind: "cert-edit"; edit: CertEditProposal }
-  | { kind: "cert-delete"; deletion: CertDeletion };
+  | { kind: "cert-delete"; deletion: CertDeletion }
+  | { kind: "list-add"; section: ListSection; proposal: ListAddProposal }
+  | { kind: "list-edit"; section: ListSection; edit: ListEditProposal }
+  | { kind: "list-delete"; section: ListSection; deletion: ListDeletion };
 
 export type AssistantStore = { send(instruction: string): Promise<AssistantClientReply> };
 
@@ -167,7 +173,67 @@ function isCertDeletion(value: unknown): value is CertDeletion {
   return isObject(value) && hasOnlyKeys(value, ["entryId", "before"]) && typeof value.entryId === "string" && isCertContent(value.before);
 }
 
+const SECTIONS: readonly string[] = ["experience", "projects", "tech-stack"];
+
+function isListProblems(value: unknown): value is Record<string, string> {
+  return isObject(value) && Object.values(value).every((item) => typeof item === "string");
+}
+
+function isDuplicates(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length <= 20 && value.every((item) => typeof item === "string");
+}
+
+function isListAdd(section: ListSection, value: unknown): value is ListAddProposal {
+  return (
+    isObject(value) &&
+    hasOnlyKeys(value, ["content", "problems", "duplicates", "note"]) &&
+    parseSectionContent(section, value.content) !== null &&
+    isListProblems(value.problems) &&
+    isDuplicates(value.duplicates) &&
+    (value.note === null || typeof value.note === "string")
+  );
+}
+
+function isListEdit(section: ListSection, value: unknown): value is ListEditProposal {
+  return (
+    isObject(value) &&
+    hasOnlyKeys(value, ["entryId", "before", "after", "problems", "duplicates", "note"]) &&
+    typeof value.entryId === "string" &&
+    parseSectionContent(section, value.before) !== null &&
+    parseSectionContent(section, value.after) !== null &&
+    isListProblems(value.problems) &&
+    isDuplicates(value.duplicates) &&
+    (value.note === null || typeof value.note === "string")
+  );
+}
+
+function isListDeletion(section: ListSection, value: unknown): value is ListDeletion {
+  return (
+    isObject(value) &&
+    hasOnlyKeys(value, ["entryId", "before"]) &&
+    typeof value.entryId === "string" &&
+    parseSectionContent(section, value.before) !== null
+  );
+}
+
+function readListReply(body: unknown): AssistantClientReply | null {
+  if (!isObject(body) || typeof body.section !== "string" || !SECTIONS.includes(body.section)) return null;
+  const section = body.section as ListSection;
+  if (body.kind === "list-add" && hasOnlyKeys(body, ["kind", "section", "proposal"]) && isListAdd(section, body.proposal)) {
+    return { kind: "list-add", section, proposal: body.proposal };
+  }
+  if (body.kind === "list-edit" && hasOnlyKeys(body, ["kind", "section", "edit"]) && isListEdit(section, body.edit)) {
+    return { kind: "list-edit", section, edit: body.edit };
+  }
+  if (body.kind === "list-delete" && hasOnlyKeys(body, ["kind", "section", "deletion"]) && isListDeletion(section, body.deletion)) {
+    return { kind: "list-delete", section, deletion: body.deletion };
+  }
+  return null;
+}
+
 function readReply(body: unknown): AssistantClientReply {
+  const listReply = readListReply(body);
+  if (listReply !== null) return listReply;
   if (isObject(body) && body.kind === "edit" && hasOnlyKeys(body, ["kind", "edit"]) && isEdit(body.edit)) {
     return { kind: "edit", edit: body.edit };
   }

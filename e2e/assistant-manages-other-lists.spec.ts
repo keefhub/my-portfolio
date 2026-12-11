@@ -380,6 +380,9 @@ test("E2E-08: an experience change keeps months when stored and leaves a legacy 
   const eb = asObj(asObj(b.json).edit);
   expect(eb.after).toEqual({ year: "2019", title: "Support Engineer", company: "Old Co", duration: "2019 - 2021", description: "Helped users", details: [] });
   expect(eb.problems).toEqual({});
+  const c = await ask(request, "my Acme job is over now", { kind: "list-edit", section: "experience", target: "Acme", set: { current: false }, leftOut: [] });
+  const ec = asObj(asObj(c.json).edit);
+  expect(ec.problems).toEqual({ endMonth: "End month is required" });
   expect(await listOf(request, EXP)).toEqual(before);
 });
 
@@ -566,6 +569,7 @@ test("E2E-14: a value the owner never typed gives the unclear message", async ({
     { instruction: "add a job: Dev at Acme from March 2024 to now, building tools", reply: { kind: "list-add", section: "experience", fields: { ...xfields, start: "2023-03", current: true }, leftOut: [] } },
     { instruction: "add a job: Dev at Acme from March 2024 to now, building tools", reply: { kind: "list-add", section: "experience", fields: { ...xfields, end: "2025-06", current: false }, leftOut: [] } },
     { instruction: "add a job: Dev at Acme from March 2024, building tools", reply: { kind: "list-add", section: "experience", fields: { ...xfields, current: true }, leftOut: [] } },
+    { instruction: "add a job: Dev at Acme from March 2024 to June 2025, building tools", reply: { kind: "list-add", section: "experience", fields: { ...xfields, start: "2025-03", end: "2025-06", current: false }, leftOut: [] } },
     { instruction: "add a project Alpha, a thing", reply: { kind: "list-add", section: "projects", fields: { title: "Alpha", description: "A thing built in 1999" }, leftOut: [] } },
     { instruction: "add a project Alpha, a thing", reply: { kind: "list-add", section: "projects", fields: { title: "Alpha", description: "See https://example.com/x" }, leftOut: [] } },
     { instruction: "add a project Alpha", reply: { kind: "list-add", section: "projects", fields: { title: "Alpha" }, leftOut: ["issued 1999"] } },

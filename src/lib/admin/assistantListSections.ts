@@ -372,14 +372,6 @@ export function buildEdit(
     working = { category: set.category !== undefined ? text(set.category) : t.category, tools };
   }
   const checked = runCheck(section, working);
-  const changed = new Set<string>();
-  const beforeRows = rowsOf(section, before);
-  for (const row of rowsOf(section, checked.content)) {
-    if (beforeRows.find((b) => b.key === row.key)?.value !== row.value) changed.add(row.key);
-  }
-  const problems: ListProblems = {};
-  for (const [key, message] of Object.entries(problemsOfErrors(section, checked.errors, newFrom))) {
-    if (changed.has(key)) problems[key] = message;
-  }
+  const problems: ListProblems = problemsOfErrors(section, checked.errors, newFrom);
   return { after: checked.content, problems, duplicates, missing };
 }

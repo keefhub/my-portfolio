@@ -204,9 +204,19 @@ const MONTH_FULL = ["january", "february", "march", "april", "may", "june", "jul
 
 function monthTyped(month: string, instruction: string): boolean {
   if (instruction.includes(month)) return true;
-  if (!instruction.includes(month.slice(0, 4))) return false;
-  const full = MONTH_FULL[Number(month.slice(5, 7)) - 1];
-  return new RegExp(`\\b(?:${full}|${full.slice(0, 3)})\\b`, "i").test(instruction);
+  const year = month.slice(0, 4);
+  const number = Number(month.slice(5, 7));
+  const full = MONTH_FULL[number - 1];
+  const name = `(?:${full}|${full.slice(0, 3)})`;
+  const gap = "[\\s.,]*(?:of\\s+)?";
+  const padded = String(number).padStart(2, "0");
+  const dated = [
+    `\\b${name}${gap}${year}\\b`,
+    `\\b${year}${gap}${name}\\b`,
+    `\\b0?${number}\\s*/\\s*${year}\\b`,
+    `\\b${year}\\s*/\\s*${padded}\\b`,
+  ];
+  return dated.some((pattern) => new RegExp(pattern, "i").test(instruction));
 }
 
 function typedIn(values: Record<string, unknown>, target: string | null, leftOut: readonly string[], instruction: string): boolean {

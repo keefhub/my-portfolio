@@ -81,22 +81,27 @@ Its record is `docs/requirements/<slug>-thermos.md`, committed after each round,
 and the result: one section per round with every finding, its class (**blocking** or **note**), its reason and its
 outcome (fixed in `<commit>`, note, open), and a last line `Result: pass` or `Result: stop`.
 
-1. **Input, by script.** Write `.run-logs/<slug>/thermos-<round>-input.md` without reading it: a `### Git / diff output`
-   section with `git diff develop...HEAD`, then a `### Changed file contents` section with each changed file under
-   its path (`git diff --name-only develop...HEAD`).
+1. **Input, by script.** `git fetch origin develop`, then write `.run-logs/<slug>/thermos-<round>-input.md` without
+   reading it: a `### Git / diff output` section with `git diff origin/develop...HEAD`, then a
+   `### Changed file contents` section with each changed file under its path
+   (`git diff --name-only origin/develop...HEAD`).
 2. **Review.** Dispatch the two reviewers `/thermos` names, in parallel, each with `model: "sonnet"`, handing them the
-   input file's path. Each writes its report to `.run-logs/<slug>/thermos-<round>-<reviewer>.md` and returns its
-   findings with file:line and severity.
+   input file's path. They are read-only: save each returned report as
+   `.run-logs/<slug>/thermos-<round>-<reviewer>.md`.
 3. **Sort,** from the two reports alone: deduplicate; a finding is **blocking** if either reviewer marks it so, or it
    is a bug, a security issue, a regression or a broken rule of `CLAUDE.md` § Never violate or § Invariants; the rest
-   are **notes**. Record the round.
-4. **Fix.** A blocking finding in files that a Step of some slice owns goes to the `pipeline-implementer`
-   (`model: "sonnet"`) in `MODE: fix`, with the record's path, the finding, and that Step's packet
-   (`npm run step:packet -- <slice> <N>`). Then `npm run check:task -- <slice> <N>` (the second review round stands in for its risk review), and on
-   `MECH: PASS` this session commits by explicit path, `fix(<slice>): <finding> (thermos)`, and pushes. A finding
-   no Step owns, or one whose fix would need a locked test edited or anything intent §4 does not approve, is not
-   fixed: it stays **open**. A fix that fails its gate twice stays open too.
-5. **Review again**, once (round 2), on the new diff.
+   are **notes**. Write the round into the record and **commit the record by path before any fix**, so the tree is
+   clean for the gate.
+4. **Fix (round 1 only).** For each blocking finding, find the Step that owns every file it names, by search, not by
+   reading: `grep -n '<path>' docs/features/<slice>/spec.md` against the Steps' `Files` lines. If one Step owns them
+   all, dispatch the `pipeline-implementer` (`model: "sonnet"`) in `MODE: fix` with the record's path, the finding,
+   and that Step's packet (`npm run step:packet -- <slice> <N>`); the fix may touch only that Step's files. Then
+   `npm run check:task -- <slice> <N>` (the second review round stands in for its risk review), and on `MECH: PASS`
+   this session commits by explicit path, `fix(<slice>): <finding> (thermos)`, and pushes. A finding no single Step
+   owns, or whose fix would need a locked test edited or anything intent §4 does not approve, is not fixed: it
+   stays **open**, as does a fix that fails its gate twice. Update the record with each outcome and commit it.
+5. **Review again**, once (round 2), with steps 1–3 on the new diff. Round 2 fixes nothing: a blocking finding it
+   raises stays **open**.
 6. **Result.** No open blocking finding: `Result: pass`. Otherwise `Result: stop`, and the run ends as a draft pull
    request (see "A stop is never a question") that lists the open findings. Notes are never fixed unasked.
 

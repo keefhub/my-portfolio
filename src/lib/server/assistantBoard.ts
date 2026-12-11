@@ -1,5 +1,14 @@
 import "server-only";
+import type { CertEntry } from "@/lib/admin/assistantCert";
 import type { BoardData } from "@/lib/admin/assistantEdit";
+import {
+  certificationFromData,
+  certificationShape,
+  certificationToData,
+  checkCertification,
+  type CertificationContent,
+} from "@/lib/admin/certifications";
+import { createListService } from "@/lib/server/listStore";
 import { createTaskChecklistService } from "@/lib/server/taskChecklistStore";
 import { createTaskColumnService } from "@/lib/server/taskColumnStore";
 import { createTaskLinkService } from "@/lib/server/taskLinkStore";
@@ -34,4 +43,18 @@ export async function readBoard(withChoices: boolean): Promise<BoardData> {
     links: linkRows,
     choices,
   };
+}
+
+const certifications = createListService<CertificationContent>({
+  table: "certifications",
+  shape: certificationShape,
+  check: checkCertification,
+  fromData: certificationFromData,
+  toData: certificationToData,
+});
+
+// The Certifications list in its order, read only.
+export async function readCertifications(): Promise<CertEntry[]> {
+  const entries = await certifications.list();
+  return entries.map((entry) => ({ id: entry.id, content: entry.content }));
 }

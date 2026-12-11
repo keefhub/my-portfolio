@@ -15,6 +15,9 @@ export async function POST(request: Request): Promise<Response> {
     if (result.kind === "proposal") return reply({ kind: "proposal", proposal: result.proposal, more: result.more }, 200);
     if (result.kind === "edit") return reply({ kind: "edit", edit: result.edit }, 200);
     if (result.kind === "delete") return reply({ kind: "delete", deletion: result.deletion }, 200);
+    if (result.kind === "cert-add") return reply({ kind: "cert-add", proposal: result.proposal }, 200);
+    if (result.kind === "cert-edit") return reply({ kind: "cert-edit", edit: result.edit }, 200);
+    if (result.kind === "cert-delete") return reply({ kind: "cert-delete", deletion: result.deletion }, 200);
     if (result.kind === "message") return reply({ kind: "message", reason: result.reason, text: result.text }, 200);
     if (result.kind === "invalid") return reply({ error: "invalid" }, 400);
     return reply({ error: "unavailable" }, 503);

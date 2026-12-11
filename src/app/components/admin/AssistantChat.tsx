@@ -4,17 +4,26 @@ import { useRef, useState } from "react";
 import { ASSISTANT_INSTRUCTION_LIMIT, ASSISTANT_MESSAGES } from "@/lib/admin/assistant";
 import type { TaskProposal } from "@/lib/admin/assistant";
 import { approveTaskProposal } from "@/lib/admin/assistantApprove";
+import { EDIT_MESSAGES } from "@/lib/admin/assistantEdit";
+import type { TaskDeletion, TaskEdit } from "@/lib/admin/assistantEdit";
+import { approveTaskEdit, confirmTaskDelete } from "@/lib/admin/assistantEditApprove";
 import { createHttpAssistantStore } from "@/lib/admin/assistantClient";
 import { formatDay } from "@/lib/admin/calendar";
 import { PRIORITY_LABELS } from "@/lib/admin/tasks";
+import { DeleteCard, EditCard } from "./AssistantChangeCards";
 import { useLockedAction } from "./useLockedAction";
 import styles from "./panel.module.css";
 
 type CardState = "pending" | "added" | "rejected" | "partial";
 
+type EditCardState = "pending" | "saved" | "rejected" | "partial" | "stale";
+type DeleteCardState = "pending" | "deleted" | "cancelled" | "stale";
+
 type NewEntry =
   | { kind: "owner" | "assistant"; text: string }
-  | { kind: "card"; proposal: TaskProposal; state: CardState };
+  | { kind: "card"; proposal: TaskProposal; state: CardState }
+  | { kind: "edit"; edit: TaskEdit; state: EditCardState }
+  | { kind: "delete"; deletion: TaskDeletion; state: DeleteCardState };
 
 type Entry = NewEntry & { id: number };
 
@@ -43,6 +52,14 @@ export default function AssistantChat(): React.JSX.Element {
     setEntries((current) => current.map((entry) => (entry.id === id && entry.kind === "card" ? { ...entry, state } : entry)));
   };
 
+  const setEditState = (id: number, state: EditCardState): void => {
+    setEntries((current) => current.map((entry) => (entry.id === id && entry.kind === "edit" ? { ...entry, state } : entry)));
+  };
+
+  const setDeleteState = (id: number, state: DeleteCardState): void => {
+    setEntries((current) => current.map((entry) => (entry.id === id && entry.kind === "delete" ? { ...entry, state } : entry)));
+  };
+
   async function send(): Promise<void> {
     const instruction = text.trim();
     if (instruction === "" || sendingRef.current) return;
@@ -55,6 +72,10 @@ export default function AssistantChat(): React.JSX.Element {
       if (reply.kind === "proposal") {
         append({ kind: "card", proposal: reply.proposal, state: "pending" });
         if (reply.more) append({ kind: "assistant", text: ASSISTANT_MESSAGES.more });
+      } else if (reply.kind === "edit") {
+        append({ kind: "edit", edit: reply.edit, state: "pending" });
+      } else if (reply.kind === "delete") {
+        append({ kind: "delete", deletion: reply.deletion, state: "pending" });
       } else {
         append({ kind: "assistant", text: reply.text });
       }
@@ -81,6 +102,45 @@ export default function AssistantChat(): React.JSX.Element {
     });
   }
 
+  async function approveEdit(id: number, edit: TaskEdit): Promise<void> {
+    await approval.run(async () => {
+      const result = await approveTaskEdit(edit);
+      if (result.ok) {
+        setEditState(id, "saved");
+        append({ kind: "assistant", text: EDIT_MESSAGES.saved });
+      } else if (result.kind === "partial") {
+        setEditState(id, "partial");
+        append({ kind: "assistant", text: EDIT_MESSAGES.partial });
+      } else if (result.kind === "changed") {
+        setEditState(id, "stale");
+        append({ kind: "assistant", text: EDIT_MESSAGES.changed });
+      } else if (result.kind === "gone") {
+        setEditState(id, "stale");
+        append({ kind: "assistant", text: EDIT_MESSAGES.gone });
+      } else {
+        append({ kind: "assistant", text: EDIT_MESSAGES.notSaved });
+      }
+    });
+  }
+
+  async function confirmDelete(id: number, deletion: TaskDeletion): Promise<void> {
+    await approval.run(async () => {
+      const result = await confirmTaskDelete(deletion);
+      if (result.ok) {
+        setDeleteState(id, "deleted");
+        append({ kind: "assistant", text: EDIT_MESSAGES.deleted });
+      } else if (result.kind === "changed") {
+        setDeleteState(id, "stale");
+        append({ kind: "assistant", text: EDIT_MESSAGES.changedDelete });
+      } else if (result.kind === "gone") {
+        setDeleteState(id, "stale");
+        append({ kind: "assistant", text: EDIT_MESSAGES.goneDelete });
+      } else {
+        append({ kind: "assistant", text: EDIT_MESSAGES.notDeleted });
+      }
+    });
+  }
+
   return (
     <section aria-labelledby="assistant-heading" className={styles.assistant}>
       <h3 id="assistant-heading" className={styles.heading}>
@@ -97,6 +157,30 @@ export default function AssistantChat(): React.JSX.Element {
               busy={approval.busy}
               onApprove={() => void approve(entry.id, entry.proposal)}
               onReject={() => setCardState(entry.id, "rejected")}
+            />
+          ) : entry.kind === "edit" ? (
+            <EditCard
+              key={entry.id}
+              edit={entry.edit}
+              state={entry.state}
+              busy={approval.busy}
+              onApprove={() => void approveEdit(entry.id, entry.edit)}
+              onReject={() => {
+                setEditState(entry.id, "rejected");
+                append({ kind: "assistant", text: EDIT_MESSAGES.rejected });
+              }}
+            />
+          ) : entry.kind === "delete" ? (
+            <DeleteCard
+              key={entry.id}
+              deletion={entry.deletion}
+              state={entry.state}
+              busy={approval.busy}
+              onConfirm={() => void confirmDelete(entry.id, entry.deletion)}
+              onCancel={() => {
+                setDeleteState(entry.id, "cancelled");
+                append({ kind: "assistant", text: EDIT_MESSAGES.cancelled });
+              }}
             />
           ) : (
             <p key={entry.id} className={entry.kind === "owner" ? styles.assistantOwner : styles.assistantReply}>

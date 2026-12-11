@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page, type Route } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
@@ -527,4 +527,469 @@ test("E2E-14: the route, the store and the board read never write, publish or fe
   expect(answer).toContain('export const ANSWER_MODEL = "claude-haiku-5-5"');
   expect(answer.split("claude-sonnet-5-5")).toHaveLength(2);
   expect(answer).toContain('\\"kind\\":\\"delete\\"');
+});
+
+// ---- Step 2: the cards and the saves behind their buttons ----
+const PANEL = "/bright-warm-greenhouse/";
+type Recorded = { method: string; path: string };
+async function ownerPage(
+  browser: Browser,
+  viewport?: { width: number; height: number },
+): Promise<{ page: Page; requests: Recorded[]; close: () => Promise<void> }> {
+  const base = test.info().project.use.baseURL ?? "http://localhost:3000";
+  const context = await browser.newContext({ baseURL: base, ...(viewport ? { viewport } : {}) });
+  const token = (await cookieOf(OWNER)).slice(SESSION_COOKIE.length + 1);
+  await context.addCookies([{ name: SESSION_COOKIE, value: token, url: base }]);
+  const page = await context.newPage();
+  const requests: Recorded[] = [];
+  page.on("request", (r) => {
+    const u = new URL(r.url());
+    requests.push({ method: r.method(), path: u.pathname + u.search });
+  });
+  await page.goto(PANEL);
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  return { page, requests, close: () => context.close() };
+}
+const logOf = (page: Page): Locator => page.getByRole("log", { name: "Assistant chat" });
+const changeCard = (page: Page): Locator => page.getByRole("group", { name: "Proposed change", exact: true });
+const deleteCard = (page: Page): Locator => page.getByRole("group", { name: "Proposed deletion", exact: true });
+const sub = (card: Locator, name: string): Locator => card.getByRole("group", { name, exact: true });
+async function sendInstruction(page: Page, text: string): Promise<void> {
+  await page.getByRole("textbox", { name: "Instruction" }).fill(text);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+}
+const writes = (requests: Recorded[]): string[] => requests.filter((r) => r.method !== "GET").map((r) => r.method + " " + r.path);
+const btn = (card: Locator, name: string): Locator => card.getByRole("button", { name, exact: true });
+type TaskRow = {
+  id: string;
+  title: string;
+  columnId: string;
+  priority: string;
+  points: number | null;
+  dueDate: string | null;
+  description: string;
+  finishedOn: string | null;
+};
+async function taskRows(request: APIRequestContext): Promise<TaskRow[]> {
+  return ((await ownerGet(request, TASKS)).json as { tasks: TaskRow[] }).tasks;
+}
+type TagsJson = { tags: { id: string; name: string; colour: number }[]; links: { taskId: string; tagId: string }[] };
+async function tagsGet(request: APIRequestContext): Promise<TagsJson> {
+  return (await ownerGet(request, TAGS)).json as TagsJson;
+}
+const SAVED = "Task saved.";
+const NOT_SAVED = "The task was not saved. Try again.";
+const CHANGED = "The task changed since the proposal was made. Nothing was saved. Ask again for a fresh proposal.";
+const GONE = "The task no longer exists. Nothing was saved.";
+const CHANGED_DEL = "The task changed since the proposal was made. Nothing was deleted. Ask again for a fresh proposal.";
+const GONE_DEL = "The task no longer exists. Nothing was deleted.";
+const DEL_INSTR = "delete the Renew the domain task";
+async function boardDelete(request: APIRequestContext): Promise<string> {
+  const id = await addTask(request, { title: "Renew the domain", priority: "high", dueDate: "2026-12-20", description: "" });
+  setReply({ kind: "delete", name: "Renew the domain" });
+  return id;
+}
+const FAIL_503 = { status: 503, contentType: "application/json", body: '{"error":"unavailable"}' };
+
+test("E2E-15: an edit proposal shows Before and After for every field and sends nothing but the instruction", async ({ browser, request }) => {
+  await boardB1(request);
+  setReply(EDIT1);
+  const { page, requests, close } = await ownerPage(browser);
+  const before = requests.length;
+  await sendInstruction(page, INSTR1);
+  const card = changeCard(page);
+  await expect(card).toBeVisible();
+  await expect(card).toContainText('Change to the task "Finish the SIT checks"');
+  await expect(sub(card, "Due date")).toContainText("Before: 14 Dec 2026");
+  await expect(sub(card, "Due date")).toContainText("After: 18 Dec 2026");
+  await expect(sub(card, "Tags")).toContainText("Before: infra");
+  await expect(sub(card, "Tags")).toContainText("After: infra, release (new)");
+  const unchanged: [string, string][] = [
+    ["Title", SIT],
+    ["Description", "empty"],
+    ["Priority", "Medium"],
+    ["Points", "none"],
+    ["Checklist", "empty"],
+    ["Sprint", "none"],
+    ["Links", "none"],
+    ["Repeats", "None"],
+  ];
+  for (const [name, value] of unchanged) await expect(sub(card, name)).toContainText("Unchanged: " + value);
+  await expect(btn(card, "Approve")).toBeEnabled();
+  await expect(btn(card, "Reject")).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Confirm delete" })).toHaveCount(0);
+  await expect(logOf(page)).toContainText(INSTR1);
+  expect((await taskRows(request))[0].dueDate).toBe("2026-12-14");
+  expect((await tagsGet(request)).tags.map((t) => t.name)).toEqual(["infra"]);
+  expect(writes(requests.slice(before))).toEqual(["POST " + ROUTE]);
+  await close();
+});
+
+test("E2E-16: Approve saves the change through the existing routes in order and never publishes", async ({ browser, request }) => {
+  const { taskId } = await boardB1(request);
+  const original = (await taskRows(request))[0];
+  setReply(EDIT1);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, INSTR1);
+  const card = changeCard(page);
+  await expect(card).toBeVisible();
+  const mark = requests.length;
+  await btn(card, "Approve").click();
+  await expect(logOf(page)).toContainText(SAVED);
+  await expect(card).toContainText("Saved");
+  const task = (await taskRows(request))[0];
+  expect(task.dueDate).toBe("2026-12-18");
+  expect(task.title).toBe(SIT);
+  expect(task.description).toBe("");
+  expect(task.priority).toBe("medium");
+  expect(task.columnId).toBe(original.columnId);
+  expect(task.finishedOn).toBeNull();
+  const tags = await tagsGet(request);
+  expect(tags.tags.map((t) => t.name).sort()).toEqual(["infra", "release"]);
+  expect(tags.tags.find((t) => t.name === "release")!.colour).toBe(1);
+  for (const t of tags.tags) expect(tags.links).toContainEqual({ taskId, tagId: t.id });
+  const after = writes(requests.slice(mark));
+  expect(after).toEqual(["PUT " + TASKS + "?id=" + taskId, "POST " + TAGS, "PATCH " + TAGS + "?taskId=" + taskId]);
+  expect(after.some((x) => x.includes("/api/admin/publish/"))).toBe(false);
+  await close();
+});
+
+test("E2E-17: Reject settles the card and sends nothing", async ({ browser, request }) => {
+  await boardB1(request);
+  const tasksBefore = await taskRows(request);
+  setReply(EDIT1);
+  const { page, requests, close } = await ownerPage(browser);
+  const mark = requests.length;
+  await sendInstruction(page, INSTR1);
+  const card = changeCard(page);
+  await expect(card).toBeVisible();
+  await btn(card, "Reject").click();
+  await expect(card).toContainText("Rejected");
+  await expect(btn(card, "Approve")).toBeDisabled();
+  await expect(btn(card, "Reject")).toBeDisabled();
+  await expect(logOf(page)).toContainText("Nothing was changed.");
+  expect(await taskRows(request)).toEqual(tasksBefore);
+  const tags = await tagsGet(request);
+  expect(tags.tags.map((t) => t.name)).toEqual(["infra"]);
+  expect(tags.links).toHaveLength(1);
+  expect(writes(requests.slice(mark))).toEqual(["POST " + ROUTE]);
+  await close();
+});
+
+test("E2E-18: description, checklist and sprint changes show Before and After and are saved", async ({ browser, request }) => {
+  const taskId = await addTask(request, { title: "Plan the release", description: "" });
+  await addSprint(request, "Sprint 3");
+  setReply({ kind: "edit", name: "Plan the release", set: { description: "a dry run first", sprint: "sprint 3" }, addChecklist: ["Tag the build"] });
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, "on Plan the release, describe it as a dry run first, add a checklist item Tag the build and put it in Sprint 3");
+  const card = changeCard(page);
+  await expect(card).toBeVisible();
+  await expect(sub(card, "Description")).toContainText("Before: empty");
+  await expect(sub(card, "Description")).toContainText("After: a dry run first");
+  await expect(sub(card, "Checklist")).toContainText("Before: empty");
+  await expect(sub(card, "Checklist")).toContainText("After: Tag the build");
+  await expect(sub(card, "Sprint")).toContainText("Before: none");
+  await expect(sub(card, "Sprint")).toContainText("After: Sprint 3");
+  await btn(card, "Approve").click();
+  await expect(logOf(page)).toContainText(SAVED);
+  expect((await taskRows(request))[0].description).toBe("a dry run first");
+  const items = ((await ownerGet(request, CHECKLIST)).json as { items: { taskId: string; text: string; done: boolean }[] }).items;
+  expect(items).toHaveLength(1);
+  expect(items[0].taskId).toBe(taskId);
+  expect(items[0].text).toBe("Tag the build");
+  expect(items[0].done).toBe(false);
+  const sp = (await ownerGet(request, SPRINTS)).json as { sprints: { id: string; name: string }[]; links: { taskId: string; sprintId: string }[] };
+  const sprint = sp.sprints.find((x) => x.name === "Sprint 3")!;
+  expect(sp.links).toContainEqual({ taskId, sprintId: sprint.id });
+  await close();
+});
+
+test("E2E-19: a deletion card names the task and Confirm delete deletes it with one request", async ({ browser, request }) => {
+  const taskId = await boardDelete(request);
+  const { page, requests, close } = await ownerPage(browser);
+  const mark = requests.length;
+  await sendInstruction(page, DEL_INSTR);
+  const card = deleteCard(page);
+  await expect(card).toBeVisible();
+  await expect(card).toContainText('Delete the task "Renew the domain"');
+  for (const t of ["Due date", "20 Dec 2026", "Priority", "High", "Column", "To do"]) await expect(card).toContainText(t);
+  await expect(btn(card, "Confirm delete")).toBeVisible();
+  await expect(btn(card, "Cancel")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Approve" })).toHaveCount(0);
+  expect(await taskRows(request)).toHaveLength(1);
+  await btn(card, "Confirm delete").click();
+  await expect(logOf(page)).toContainText("Task deleted.");
+  await expect(card).toContainText("Deleted");
+  expect((await ownerGet(request, TASKS)).json).toEqual({ tasks: [] });
+  expect(writes(requests.slice(mark))).toEqual(["POST " + ROUTE, "DELETE " + TASKS + "?id=" + taskId]);
+  await close();
+});
+
+test("E2E-20: Cancel on a deletion card deletes nothing", async ({ browser, request }) => {
+  await boardDelete(request);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, DEL_INSTR);
+  const card = deleteCard(page);
+  await expect(card).toBeVisible();
+  const earlier = await taskRows(request);
+  await btn(card, "Cancel").click();
+  await expect(logOf(page)).toContainText("Nothing was deleted.");
+  await expect(card).toContainText("Cancelled");
+  await expect(btn(card, "Confirm delete")).toBeDisabled();
+  await expect(btn(card, "Cancel")).toBeDisabled();
+  expect(await taskRows(request)).toEqual(earlier);
+  expect(requests.some((r) => r.method === "DELETE")).toBe(false);
+  await close();
+});
+
+test("E2E-21: Approve refuses an edit when the task changed since the proposal", async ({ browser, request }) => {
+  const { taskId } = await boardB1(request);
+  setReply(EDIT1);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, INSTR1);
+  const card = changeCard(page);
+  await expect(card).toBeVisible();
+  const r = await ownerSend(request, "PUT", TASKS + "?id=" + taskId, { title: SIT, description: "", priority: "high", dueDate: "2026-12-14" });
+  expect(r.status).toBe(200);
+  const mark = requests.length;
+  await btn(card, "Approve").click();
+  await expect(logOf(page)).toContainText(CHANGED);
+  await expect(card).toContainText("Out of date");
+  await expect(btn(card, "Approve")).toBeDisabled();
+  await expect(btn(card, "Reject")).toBeDisabled();
+  const task = (await taskRows(request))[0];
+  expect(task.priority).toBe("high");
+  expect(task.dueDate).toBe("2026-12-14");
+  expect((await tagsGet(request)).tags.map((t) => t.name)).not.toContain("release");
+  expect(writes(requests.slice(mark))).toEqual([]);
+  await close();
+});
+
+test("E2E-22: Approve refuses an edit when the task is gone", async ({ browser, request }) => {
+  const { taskId } = await boardB1(request);
+  setReply(EDIT1);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, INSTR1);
+  const card = changeCard(page);
+  await expect(card).toBeVisible();
+  expect((await ownerSend(request, "DELETE", TASKS + "?id=" + taskId)).status).toBe(200);
+  const mark = requests.length;
+  await btn(card, "Approve").click();
+  await expect(logOf(page)).toContainText(GONE);
+  await expect(card).toContainText("Out of date");
+  expect((await ownerGet(request, TASKS)).json).toEqual({ tasks: [] });
+  expect(writes(requests.slice(mark))).toEqual([]);
+  await close();
+});
+
+test("E2E-23: Confirm delete refuses when the task changed or is gone", async ({ browser, request }) => {
+  const taskId = await boardDelete(request);
+  let ctx = await ownerPage(browser);
+  await sendInstruction(ctx.page, DEL_INSTR);
+  let card = deleteCard(ctx.page);
+  await expect(card).toBeVisible();
+  const put = await ownerSend(request, "PUT", TASKS + "?id=" + taskId, { title: "Renew the domain", description: "", priority: "low", dueDate: "2026-12-20" });
+  expect(put.status).toBe(200);
+  let mark = ctx.requests.length;
+  await btn(card, "Confirm delete").click();
+  await expect(logOf(ctx.page)).toContainText(CHANGED_DEL);
+  await expect(card).toContainText("Out of date");
+  expect((await taskRows(request))[0].priority).toBe("low");
+  expect(ctx.requests.slice(mark).some((r) => r.method === "DELETE")).toBe(false);
+  await ctx.close();
+
+  reset();
+  const id2 = await boardDelete(request);
+  ctx = await ownerPage(browser);
+  await sendInstruction(ctx.page, DEL_INSTR);
+  card = deleteCard(ctx.page);
+  await expect(card).toBeVisible();
+  expect((await ownerSend(request, "DELETE", TASKS + "?id=" + id2)).status).toBe(200);
+  mark = ctx.requests.length;
+  await btn(card, "Confirm delete").click();
+  await expect(logOf(ctx.page)).toContainText(GONE_DEL);
+  expect(ctx.requests.slice(mark).some((r) => r.method === "DELETE")).toBe(false);
+  await ctx.close();
+});
+
+test("E2E-24: a failed save leaves the card pending and a retry saves", async ({ browser, request }) => {
+  await boardB1(request);
+  setReply(EDIT1);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, INSTR1);
+  const card = changeCard(page);
+  await expect(card).toBeVisible();
+  const handler = async (route: Route): Promise<void> => {
+    if (route.request().method() === "PUT") await route.fulfill(FAIL_503);
+    else await route.fallback();
+  };
+  await page.route("**/api/admin/tasks/**", handler);
+  await btn(card, "Approve").click();
+  await expect(logOf(page)).toContainText(NOT_SAVED);
+  await expect(card).toBeVisible();
+  await expect(btn(card, "Approve")).toBeEnabled();
+  expect((await taskRows(request))[0].dueDate).toBe("2026-12-14");
+  expect((await tagsGet(request)).tags.map((t) => t.name)).not.toContain("release");
+  await page.unroute("**/api/admin/tasks/**", handler);
+  await btn(card, "Approve").click();
+  await expect(logOf(page)).toContainText(SAVED);
+  const task = (await taskRows(request))[0];
+  expect(task.dueDate).toBe("2026-12-18");
+  const tags = await tagsGet(request);
+  const release = tags.tags.find((t) => t.name === "release");
+  expect(release).toBeTruthy();
+  expect(tags.links).toContainEqual({ taskId: task.id, tagId: release!.id });
+  await close();
+});
+
+test("E2E-25: a failure after the task was saved is undone, or reported as partial when the undo fails", async ({ browser, request }) => {
+  const reply = { kind: "edit", name: SIT, set: { due: { date: "2026-12-18" } }, addTags: ["release"], addChecklist: ["Tag the build"] };
+  const instr = "move Finish the SIT checks to 2026-12-18, add the tag release and a checklist item Tag the build";
+  const failChecklist = async (route: Route): Promise<void> => {
+    if (route.request().method() === "POST") await route.fulfill(FAIL_503);
+    else await route.fallback();
+  };
+  // first run: the undo works
+  const { taskId } = await boardB1(request);
+  const infra = (await tagsGet(request)).tags[0].id;
+  setReply(reply);
+  let ctx = await ownerPage(browser);
+  await sendInstruction(ctx.page, instr);
+  let card = changeCard(ctx.page);
+  await expect(card).toBeVisible();
+  await ctx.page.route("**/api/admin/tasks/checklist/**", failChecklist);
+  await btn(card, "Approve").click();
+  await expect(logOf(ctx.page)).toContainText(NOT_SAVED);
+  await expect(card).toBeVisible();
+  await expect(btn(card, "Approve")).toBeEnabled();
+  expect((await taskRows(request))[0].dueDate).toBe("2026-12-14");
+  const tags = await tagsGet(request);
+  expect(tags.links.filter((l) => l.taskId === taskId).map((l) => l.tagId)).toEqual([infra]);
+  expect((await ownerGet(request, CHECKLIST)).json).toEqual({ items: [] });
+  expect(tags.tags.map((t) => t.name)).toContain("release");
+  await ctx.close();
+  // second run: the undo fails
+  reset();
+  await boardB1(request);
+  setReply(reply);
+  ctx = await ownerPage(browser);
+  await sendInstruction(ctx.page, instr);
+  card = changeCard(ctx.page);
+  await expect(card).toBeVisible();
+  await ctx.page.route("**/api/admin/tasks/checklist/**", failChecklist);
+  let puts = 0;
+  await ctx.page.route("**/api/admin/tasks/**", async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    puts += 1;
+    if (puts === 1) return route.fallback();
+    return route.fulfill(FAIL_503);
+  });
+  await btn(card, "Approve").click();
+  await expect(logOf(ctx.page)).toContainText("The task was only partly changed. Open the Tasks board to check it.");
+  await expect(card).toContainText("Partly saved");
+  await expect(btn(card, "Approve")).toBeDisabled();
+  await expect(btn(card, "Reject")).toBeDisabled();
+  await ctx.close();
+});
+
+test("E2E-26: a double press of Approve saves once", async ({ browser, request }) => {
+  await boardB1(request);
+  setReply(EDIT1);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, INSTR1);
+  const card = changeCard(page);
+  await expect(card).toBeVisible();
+  await page.route("**/api/admin/tasks/**", async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    return route.continue();
+  });
+  const mark = requests.length;
+  await btn(card, "Approve").dblclick();
+  await expect(card).toContainText("Saved");
+  expect(writes(requests.slice(mark)).filter((w) => w.startsWith("PUT " + TASKS))).toHaveLength(1);
+  const text = await logOf(page).innerText();
+  expect(text.split(SAVED).length - 1).toBe(1);
+  expect((await taskRows(request))[0].dueDate).toBe("2026-12-18");
+  await close();
+});
+
+test("E2E-27: the proposal lives only in the open page", async ({ browser, request }) => {
+  await boardB1(request);
+  setReply(EDIT1);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, INSTR1);
+  await expect(changeCard(page)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  await expect(changeCard(page)).toHaveCount(0);
+  await expect(page.getByText(INSTR1)).toHaveCount(0);
+  const dump = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
+  expect(dump).not.toContain("assistant");
+  expect(dump).not.toContain("Finish the SIT checks");
+  expect((await taskRows(request))[0].dueDate).toBe("2026-12-14");
+  await close();
+});
+
+test("E2E-28: the cards fit a 375 px screen with long text", async ({ browser, request }) => {
+  const long = "a".repeat(60);
+  await addTask(request, { title: long, description: "d".repeat(150), dueDate: "2026-12-14" });
+  setReply({ kind: "edit", name: long, set: { title: "z".repeat(60) } });
+  const { page, close } = await ownerPage(browser, { width: 375, height: 812 });
+  await sendInstruction(page, "rename " + long + " to something");
+  const card = changeCard(page);
+  await expect(card).toBeVisible();
+  await card.scrollIntoViewIfNeeded();
+  const fits = async (names: string[]): Promise<void> => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    for (const n of names) {
+      const box = await page.getByRole("button", { name: n, exact: true }).first().boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+    }
+  };
+  await fits(["Approve", "Reject"]);
+  setReply({ kind: "delete", name: long });
+  await sendInstruction(page, "delete " + long);
+  const del = deleteCard(page);
+  await expect(del).toBeVisible();
+  await del.scrollIntoViewIfNeeded();
+  await fits(["Confirm delete", "Cancel"]);
+  await close();
+});
+
+test("E2E-29: [guard] a rule problem shows its message and no proposal card", async ({ browser, request }) => {
+  await boardB1(request);
+  setReply({ kind: "edit", name: SIT, set: { points: 5000 } });
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, "give Finish the SIT checks 5000 points");
+  await expect(logOf(page)).toContainText("Points must be a whole number from 0 to 999");
+  await expect(changeCard(page)).toHaveCount(0);
+  expect((await taskRows(request))[0].points).toBeNull();
+  await close();
+});
+
+test("E2E-30: an ambiguous or unknown task shows a message and no card", async ({ browser, request }) => {
+  const a = await addTask(request, { title: "Write SIT report" });
+  const b = await addTask(request, { title: "Review SIT report" });
+  const earlier = await taskRows(request);
+  setReply({ kind: "edit", name: "SIT report", set: { priority: "high" } });
+  let ctx = await ownerPage(browser);
+  await sendInstruction(ctx.page, "set the SIT report to high priority");
+  await expect(logOf(ctx.page)).toContainText('Which task do you mean: "Write SIT report" or "Review SIT report"? Nothing was changed.');
+  const none = async (page: Page): Promise<void> => {
+    for (const g of ["Proposed change", "Proposed deletion", "Proposed task"]) await expect(page.getByRole("group", { name: g, exact: true })).toHaveCount(0);
+  };
+  await none(ctx.page);
+  expect(await taskRows(request)).toEqual(earlier);
+  await ctx.close();
+  for (const id of [a, b]) expect((await ownerSend(request, "DELETE", TASKS + "?id=" + id)).status).toBe(200);
+  setReply({ kind: "edit", name: "invoices", set: { points: 5 } });
+  ctx = await ownerPage(browser);
+  await sendInstruction(ctx.page, "change the invoices task to 5 points");
+  await expect(logOf(ctx.page)).toContainText('No task matching "invoices" was found. Nothing was changed.');
+  await none(ctx.page);
+  expect(await taskRows(request)).toEqual([]);
+  await ctx.close();
 });

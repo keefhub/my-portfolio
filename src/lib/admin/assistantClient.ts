@@ -1,5 +1,7 @@
 import { request } from "@/lib/admin/restClient";
 import type { AssistantReply, ProposalTag, TaskProposal } from "@/lib/admin/assistant";
+import type { LinkRow, TaskCore, TaskDeletion, TaskEdit, TaskState } from "@/lib/admin/assistantEdit";
+import { TASK_REPEATS } from "@/lib/admin/taskRepeat";
 import { TASK_PRIORITIES } from "@/lib/admin/tasks";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
 
@@ -10,9 +12,14 @@ export class AssistantUnavailable extends Error {
   }
 }
 
-export type AssistantStore = { send(instruction: string): Promise<AssistantReply> };
+export type AssistantClientReply =
+  | AssistantReply
+  | { kind: "edit"; edit: TaskEdit }
+  | { kind: "delete"; deletion: TaskDeletion };
 
-const MESSAGE_LIMIT = 400;
+export type AssistantStore = { send(instruction: string): Promise<AssistantClientReply> };
+
+const MESSAGE_LIMIT = 1500;
 
 function isTag(value: unknown): value is ProposalTag {
   return isObject(value) && hasOnlyKeys(value, ["name", "isNew"]) && typeof value.name === "string" && typeof value.isNew === "boolean";
@@ -33,7 +40,90 @@ function isProposal(value: unknown): value is TaskProposal {
   );
 }
 
-function readReply(body: unknown): AssistantReply {
+const CORE_KEYS = ["title", "description", "priority", "dueDate", "points", "columnId", "finishedOn"];
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+function isLinkRow(value: unknown): value is LinkRow {
+  return (
+    isObject(value) &&
+    hasOnlyKeys(value, ["kind", "targetId", "title"]) &&
+    (value.kind === "note" || value.kind === "post") &&
+    typeof value.targetId === "string" &&
+    typeof value.title === "string"
+  );
+}
+
+function isCore(value: unknown): value is TaskCore {
+  return (
+    isObject(value) &&
+    hasOnlyKeys(value, CORE_KEYS) &&
+    typeof value.title === "string" &&
+    typeof value.description === "string" &&
+    typeof value.priority === "string" &&
+    (TASK_PRIORITIES as readonly string[]).includes(value.priority) &&
+    (value.dueDate === null || typeof value.dueDate === "string") &&
+    (value.points === null || typeof value.points === "number") &&
+    typeof value.columnId === "string" &&
+    (value.finishedOn === null || typeof value.finishedOn === "string")
+  );
+}
+
+function isState(value: unknown): value is TaskState {
+  return (
+    isObject(value) &&
+    hasOnlyKeys(value, [...CORE_KEYS, "tags", "checklist", "sprint", "repeats", "links"]) &&
+    isCore({
+      title: value.title,
+      description: value.description,
+      priority: value.priority,
+      dueDate: value.dueDate,
+      points: value.points,
+      columnId: value.columnId,
+      finishedOn: value.finishedOn,
+    }) &&
+    isStringArray(value.tags) &&
+    isStringArray(value.checklist) &&
+    (value.sprint === null || typeof value.sprint === "string") &&
+    typeof value.repeats === "string" &&
+    (TASK_REPEATS as readonly string[]).includes(value.repeats) &&
+    Array.isArray(value.links) &&
+    value.links.every(isLinkRow)
+  );
+}
+
+function isEdit(value: unknown): value is TaskEdit {
+  return (
+    isObject(value) &&
+    hasOnlyKeys(value, ["taskId", "before", "after", "newTags", "addLinks"]) &&
+    typeof value.taskId === "string" &&
+    isState(value.before) &&
+    isState(value.after) &&
+    isStringArray(value.newTags) &&
+    Array.isArray(value.addLinks) &&
+    value.addLinks.every(isLinkRow)
+  );
+}
+
+function isDeletion(value: unknown): value is TaskDeletion {
+  return (
+    isObject(value) &&
+    hasOnlyKeys(value, ["taskId", "before", "columnName"]) &&
+    typeof value.taskId === "string" &&
+    isCore(value.before) &&
+    typeof value.columnName === "string"
+  );
+}
+
+function readReply(body: unknown): AssistantClientReply {
+  if (isObject(body) && body.kind === "edit" && hasOnlyKeys(body, ["kind", "edit"]) && isEdit(body.edit)) {
+    return { kind: "edit", edit: body.edit };
+  }
+  if (isObject(body) && body.kind === "delete" && hasOnlyKeys(body, ["kind", "deletion"]) && isDeletion(body.deletion)) {
+    return { kind: "delete", deletion: body.deletion };
+  }
   if (isObject(body) && body.kind === "proposal" && hasOnlyKeys(body, ["kind", "proposal", "more"])) {
     if (isProposal(body.proposal) && typeof body.more === "boolean") {
       return { kind: "proposal", proposal: body.proposal, more: body.more };
@@ -41,7 +131,12 @@ function readReply(body: unknown): AssistantReply {
   }
   if (isObject(body) && body.kind === "message" && hasOnlyKeys(body, ["kind", "reason", "text"])) {
     const { reason, text } = body;
-    if ((reason === "cannot" || reason === "unclear" || reason === "rule") && typeof text === "string" && text.length <= MESSAGE_LIMIT) {
+    if ((reason === "cannot" ||
+        reason === "unclear" ||
+        reason === "rule" ||
+        reason === "ambiguous" ||
+        reason === "not-found" ||
+        reason === "nothing") && typeof text === "string" && text.length <= MESSAGE_LIMIT) {
       return { kind: "message", reason, text };
     }
   }

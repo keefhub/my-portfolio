@@ -6,11 +6,15 @@ import type { TaskProposal } from "@/lib/admin/assistant";
 import { approveTaskProposal } from "@/lib/admin/assistantApprove";
 import { EDIT_MESSAGES } from "@/lib/admin/assistantEdit";
 import type { TaskDeletion, TaskEdit } from "@/lib/admin/assistantEdit";
+import { CERT_ASSISTANT_MESSAGES } from "@/lib/admin/assistantCert";
+import type { CertAddProposal, CertDeletion, CertEditProposal } from "@/lib/admin/assistantCert";
+import { approveCertAdd, approveCertEdit, confirmCertDelete } from "@/lib/admin/assistantCertApprove";
 import { approveTaskEdit, confirmTaskDelete } from "@/lib/admin/assistantEditApprove";
 import { createHttpAssistantStore } from "@/lib/admin/assistantClient";
 import { formatDay } from "@/lib/admin/calendar";
 import { PRIORITY_LABELS } from "@/lib/admin/tasks";
 import { DeleteCard, EditCard } from "./AssistantChangeCards";
+import { CertAddCard, CertDeleteCard, CertEditCard } from "./AssistantCertCards";
 import { useLockedAction } from "./useLockedAction";
 import styles from "./panel.module.css";
 
@@ -19,11 +23,18 @@ type CardState = "pending" | "added" | "rejected" | "partial";
 type EditCardState = "pending" | "saved" | "rejected" | "partial" | "stale";
 type DeleteCardState = "pending" | "deleted" | "cancelled" | "stale";
 
+type CertAddState = "pending" | "added" | "rejected";
+type CertEditState = "pending" | "saved" | "rejected" | "stale";
+type CertDeleteState = "pending" | "confirming" | "deleted" | "cancelled" | "rejected" | "stale";
+
 type NewEntry =
   | { kind: "owner" | "assistant"; text: string }
   | { kind: "card"; proposal: TaskProposal; state: CardState }
   | { kind: "edit"; edit: TaskEdit; state: EditCardState }
-  | { kind: "delete"; deletion: TaskDeletion; state: DeleteCardState };
+  | { kind: "delete"; deletion: TaskDeletion; state: DeleteCardState }
+  | { kind: "cert-add"; proposal: CertAddProposal; state: CertAddState }
+  | { kind: "cert-edit"; edit: CertEditProposal; state: CertEditState }
+  | { kind: "cert-delete"; deletion: CertDeletion; state: CertDeleteState };
 
 type Entry = NewEntry & { id: number };
 
@@ -60,6 +71,10 @@ export default function AssistantChat(): React.JSX.Element {
     setEntries((current) => current.map((entry) => (entry.id === id && entry.kind === "delete" ? { ...entry, state } : entry)));
   };
 
+  const setCertState = (id: number, kind: "cert-add" | "cert-edit" | "cert-delete", state: string): void => {
+    setEntries((current) => current.map((entry) => (entry.id === id && entry.kind === kind ? ({ ...entry, state } as Entry) : entry)));
+  };
+
   async function send(): Promise<void> {
     const instruction = text.trim();
     if (instruction === "" || sendingRef.current) return;
@@ -76,6 +91,14 @@ export default function AssistantChat(): React.JSX.Element {
         append({ kind: "edit", edit: reply.edit, state: "pending" });
       } else if (reply.kind === "delete") {
         append({ kind: "delete", deletion: reply.deletion, state: "pending" });
+      } else if (reply.kind === "cert-add") {
+        append({ kind: "cert-add", proposal: reply.proposal, state: "pending" });
+        if (reply.proposal.note !== null) append({ kind: "assistant", text: reply.proposal.note });
+      } else if (reply.kind === "cert-edit") {
+        append({ kind: "cert-edit", edit: reply.edit, state: "pending" });
+        if (reply.edit.note !== null) append({ kind: "assistant", text: reply.edit.note });
+      } else if (reply.kind === "cert-delete") {
+        append({ kind: "cert-delete", deletion: reply.deletion, state: "pending" });
       } else {
         append({ kind: "assistant", text: reply.text });
       }
@@ -141,6 +164,54 @@ export default function AssistantChat(): React.JSX.Element {
     });
   }
 
+  async function approveCert(id: number, proposal: CertAddProposal): Promise<void> {
+    await approval.run(async () => {
+      const result = await approveCertAdd(proposal.content);
+      if (result.ok) {
+        setCertState(id, "cert-add", "added");
+        append({ kind: "assistant", text: CERT_ASSISTANT_MESSAGES.added });
+      } else {
+        append({ kind: "assistant", text: CERT_ASSISTANT_MESSAGES.notSaved });
+      }
+    });
+  }
+
+  async function approveCertChange(id: number, edit: CertEditProposal): Promise<void> {
+    await approval.run(async () => {
+      const result = await approveCertEdit(edit);
+      if (result.ok) {
+        setCertState(id, "cert-edit", "saved");
+        append({ kind: "assistant", text: CERT_ASSISTANT_MESSAGES.saved });
+      } else if (result.kind === "changed") {
+        setCertState(id, "cert-edit", "stale");
+        append({ kind: "assistant", text: CERT_ASSISTANT_MESSAGES.changed });
+      } else if (result.kind === "gone") {
+        setCertState(id, "cert-edit", "stale");
+        append({ kind: "assistant", text: CERT_ASSISTANT_MESSAGES.gone });
+      } else {
+        append({ kind: "assistant", text: CERT_ASSISTANT_MESSAGES.notSaved });
+      }
+    });
+  }
+
+  async function confirmCert(id: number, deletion: CertDeletion): Promise<void> {
+    await approval.run(async () => {
+      const result = await confirmCertDelete(deletion);
+      if (result.ok) {
+        setCertState(id, "cert-delete", "deleted");
+        append({ kind: "assistant", text: CERT_ASSISTANT_MESSAGES.deleted });
+      } else if (result.kind === "changed") {
+        setCertState(id, "cert-delete", "stale");
+        append({ kind: "assistant", text: CERT_ASSISTANT_MESSAGES.changedDelete });
+      } else if (result.kind === "gone") {
+        setCertState(id, "cert-delete", "stale");
+        append({ kind: "assistant", text: CERT_ASSISTANT_MESSAGES.goneDelete });
+      } else {
+        append({ kind: "assistant", text: CERT_ASSISTANT_MESSAGES.notDeleted });
+      }
+    });
+  }
+
   return (
     <section aria-labelledby="assistant-heading" className={styles.assistant}>
       <h3 id="assistant-heading" className={styles.heading}>
@@ -180,6 +251,47 @@ export default function AssistantChat(): React.JSX.Element {
               onCancel={() => {
                 setDeleteState(entry.id, "cancelled");
                 append({ kind: "assistant", text: EDIT_MESSAGES.cancelled });
+              }}
+            />
+          ) : entry.kind === "cert-add" ? (
+            <CertAddCard
+              key={entry.id}
+              proposal={entry.proposal}
+              state={entry.state}
+              busy={approval.busy}
+              onApprove={() => void approveCert(entry.id, entry.proposal)}
+              onReject={() => {
+                setCertState(entry.id, "cert-add", "rejected");
+                append({ kind: "assistant", text: CERT_ASSISTANT_MESSAGES.rejected });
+              }}
+            />
+          ) : entry.kind === "cert-edit" ? (
+            <CertEditCard
+              key={entry.id}
+              edit={entry.edit}
+              state={entry.state}
+              busy={approval.busy}
+              onApprove={() => void approveCertChange(entry.id, entry.edit)}
+              onReject={() => {
+                setCertState(entry.id, "cert-edit", "rejected");
+                append({ kind: "assistant", text: CERT_ASSISTANT_MESSAGES.rejected });
+              }}
+            />
+          ) : entry.kind === "cert-delete" ? (
+            <CertDeleteCard
+              key={entry.id}
+              deletion={entry.deletion}
+              state={entry.state}
+              busy={approval.busy}
+              onApprove={() => setCertState(entry.id, "cert-delete", "confirming")}
+              onReject={() => {
+                setCertState(entry.id, "cert-delete", "rejected");
+                append({ kind: "assistant", text: CERT_ASSISTANT_MESSAGES.rejectedDelete });
+              }}
+              onConfirm={() => void confirmCert(entry.id, entry.deletion)}
+              onCancel={() => {
+                setCertState(entry.id, "cert-delete", "cancelled");
+                append({ kind: "assistant", text: CERT_ASSISTANT_MESSAGES.cancelled });
               }}
             />
           ) : (

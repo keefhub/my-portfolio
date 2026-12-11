@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
@@ -425,4 +425,527 @@ test("E2E-15: cannot has the new text and a task proposal still works, nothing i
   expect(t.status).toBe(200);
   expect(t.json).toMatchObject({ kind: "proposal", proposal: { title: "Finish the SIT checks" } });
   expect(await status()).toEqual(before);
+});
+
+// ---------------------------------------------------------------- Step 2: the cards and the saves behind their buttons
+
+const PANEL = "/bright-warm-greenhouse/";
+const PUBLISH = "/api/admin/publish/";
+const STATUS = "/api/admin/publish/status/";
+const MSG = {
+  added: "Certification added.",
+  saved: "Certification saved.",
+  deleted: "Certification deleted.",
+  rejected: "Nothing was changed.",
+  cancelled: "Nothing was deleted.",
+  changed: "The certification changed since the proposal was made. Nothing was saved. Ask again for a fresh proposal.",
+  gone: "The certification no longer exists. Nothing was saved.",
+  changedDelete: "The certification changed since the proposal was made. Nothing was deleted. Ask again for a fresh proposal.",
+  goneDelete: "The certification no longer exists. Nothing was deleted.",
+  notSaved: "The certification was not saved. Try again.",
+  notDeleted: "The certification was not deleted. Try again.",
+};
+
+type Recorded = { method: string; path: string; body: string | null };
+async function ownerPage(
+  browser: Browser,
+  viewport?: { width: number; height: number },
+): Promise<{ page: Page; requests: Recorded[]; close: () => Promise<void> }> {
+  const base = test.info().project.use.baseURL ?? "http://localhost:3000";
+  const context = await browser.newContext({ baseURL: base, ...(viewport ? { viewport } : {}) });
+  const token = (await cookieOf(OWNER)).slice(SESSION_COOKIE.length + 1);
+  await context.addCookies([{ name: SESSION_COOKIE, value: token, url: base }]);
+  const page = await context.newPage();
+  const requests: Recorded[] = [];
+  page.on("request", (r) => {
+    const u = new URL(r.url());
+    requests.push({ method: r.method(), path: u.pathname + u.search, body: r.postData() });
+  });
+  await page.goto(PANEL);
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  return { page, requests, close: () => context.close() };
+}
+const logOf = (page: Page): Locator => page.getByRole("log", { name: "Assistant chat" });
+const addGroup = (page: Page): Locator => page.getByRole("group", { name: "Proposed certification", exact: true });
+const editGroup = (page: Page): Locator => page.getByRole("group", { name: "Proposed certification change", exact: true });
+const delGroup = (page: Page): Locator => page.getByRole("group", { name: "Proposed certification deletion", exact: true });
+const sub = (group: Locator, name: string): Locator => group.getByRole("group", { name, exact: true });
+const btn = (scope: Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+async function sendInstruction(page: Page, text: string): Promise<void> {
+  await page.getByRole("textbox", { name: "Instruction" }).fill(text);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+}
+const writes = (requests: Recorded[]): string[] =>
+  requests.filter((r) => r.method !== "GET").map((r) => r.method + " " + r.path.split("?")[0]);
+const writesFull = (requests: Recorded[]): string[] => requests.filter((r) => r.method !== "GET").map((r) => r.method + " " + r.path);
+type Entry = { id: string; position: number; content: Cert };
+const entriesOf = async (request: APIRequestContext): Promise<Entry[]> => ((await listOf(request)) as { entries: Entry[] }).entries;
+function certVersions(id: string): { data: Record<string, unknown> }[] {
+  const history = readDbFile().entryHistory as Record<string, Record<string, { data: Record<string, unknown> }[]>> | undefined;
+  return history?.certifications?.[id] ?? [];
+}
+const visitorText = async (request: APIRequestContext): Promise<string> => (await request.get("/")).text();
+const CERT_HEADING = /<h2[^>]*>Certifications<\/h2>/;
+
+test("E2E-16: an add proposal shows a card and writes nothing", async ({ browser, request }) => {
+  await C1(request);
+  setReply(ADDREPLY);
+  const before = await listOf(request);
+  const { page, requests, close } = await ownerPage(browser);
+  const mark = requests.length;
+  await sendInstruction(page, ADD1);
+  const group = addGroup(page);
+  await expect(group).toBeVisible();
+  await expect(group).toContainText('Add the certification "AWS Solutions Architect"');
+  await expect(sub(group, "Name")).toContainText("AWS Solutions Architect");
+  await expect(sub(group, "Link")).toContainText("https://example.com/aws-sa");
+  await expect(sub(group, "Badge")).toContainText("/certs/aws.png");
+  await expect(btn(group, "Approve")).toBeEnabled();
+  await expect(btn(group, "Reject")).toBeEnabled();
+  await expect(logOf(page)).toContainText(ADD1);
+  expect(await listOf(request)).toEqual(before);
+  expect((await entriesOf(request)).map((e) => e.content.name)).toEqual(["AWS Cloud Practitioner"]);
+  expect(writes(requests.slice(mark))).toEqual(["POST " + ROUTE]);
+  await close();
+});
+
+test("E2E-17: Approve of an add saves one entry through the section's route", async ({ browser, request }) => {
+  await C1(request);
+  setReply(ADDREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, ADD1);
+  const group = addGroup(page);
+  await expect(group).toBeVisible();
+  const mark = requests.length;
+  await btn(group, "Approve").click();
+  await expect(logOf(page)).toContainText(MSG.added);
+  await expect(group).toContainText("Saved");
+  const entries = await entriesOf(request);
+  expect(entries.map((e) => [e.position, e.content])).toEqual([
+    [0, CP],
+    [1, SA],
+  ]);
+  const after = requests.slice(mark).filter((r) => r.method !== "GET");
+  expect(after.map((r) => r.method + " " + r.path)).toEqual(["POST " + CERTS]);
+  expect(JSON.parse(after[0].body ?? "null")).toEqual({ content: SA, position: 1 });
+  expect(requests.some((r) => r.path.includes(PUBLISH) && r.method !== "GET")).toBe(false);
+  await close();
+});
+
+test("E2E-18: an approved add is Not live and the visitor page is unchanged", async ({ browser, request }) => {
+  expect((await ownerSend(request, "POST", PUBLISH)).status).toBe(200);
+  await expect.poll(async () => CERT_HEADING.test(await visitorText(request)), { timeout: 60000 }).toBe(false);
+  setReply(ADDREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, ADD1);
+  const group = addGroup(page);
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  expect(await visitorText(request)).not.toContain("AWS Solutions Architect");
+  const id = (await entriesOf(request))[0].id;
+  const status = (await ownerSend(request, "GET", STATUS)).json as { changes: unknown[] };
+  expect(status.changes).toContainEqual({ section: "certifications", id, title: "AWS Solutions Architect" });
+  await expect(page.getByRole("status").filter({ hasText: "1 change not live" }).first()).toBeVisible();
+  const publishCalls = requests.filter((r) => r.path.includes(PUBLISH) && !(r.method === "GET" && r.path === STATUS));
+  expect(publishCalls).toEqual([]);
+  await close();
+});
+
+test("E2E-19: a change proposal shows before and after and writes nothing", async ({ browser, request }) => {
+  await C1(request);
+  setReply(EDITREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  const mark = requests.length;
+  await sendInstruction(page, EDIT1);
+  const group = editGroup(page);
+  await expect(group).toBeVisible();
+  await expect(group).toContainText('Change to the certification "AWS Cloud Practitioner"');
+  await expect(sub(group, "Link")).toContainText("Before: https://example.com/old");
+  await expect(sub(group, "Link")).toContainText("After: https://example.com/new");
+  await expect(sub(group, "Name")).toContainText("Unchanged: AWS Cloud Practitioner");
+  await expect(sub(group, "Badge")).toContainText("Unchanged: /certs/aws-cp.png");
+  await expect(btn(group, "Approve")).toBeEnabled();
+  await expect(btn(group, "Reject")).toBeEnabled();
+  expect((await entriesOf(request))[0].content.url).toBe("https://example.com/old");
+  expect(writes(requests.slice(mark))).toEqual(["POST " + ROUTE]);
+  await close();
+});
+
+test("E2E-20: Approve of a change makes one PUT and one saved version", async ({ browser, request }) => {
+  const id = await C2(request);
+  setReply(EDITREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, EDIT1);
+  const group = editGroup(page);
+  await expect(group).toBeVisible();
+  const mark = requests.length;
+  await btn(group, "Approve").click();
+  await expect(logOf(page)).toContainText(MSG.saved);
+  await expect(group).toContainText("Saved");
+  const entries = await entriesOf(request);
+  expect(entries[0].content).toEqual({ ...CP, url: "https://example.com/new" });
+  expect(entries[1].content).toEqual(SA);
+  expect(certVersions(id).map((v) => v.data.url)).toEqual(["https://example.com/old", "https://example.com/new"]);
+  expect(writesFull(requests.slice(mark))).toEqual(["PUT " + CERTS + "?id=" + id]);
+  expect(requests.some((r) => r.path.includes(PUBLISH) && r.method !== "GET")).toBe(false);
+  await close();
+});
+
+test("E2E-21: Reject of an add and of a change writes nothing", async ({ browser, request }) => {
+  await C1(request);
+  const before = await listOf(request);
+  const { page, requests, close } = await ownerPage(browser);
+  const mark = requests.length;
+  setReply(ADDREPLY);
+  await sendInstruction(page, ADD1);
+  const add = addGroup(page);
+  await btn(add, "Reject").click();
+  await expect(add).toContainText("Rejected");
+  await expect(btn(add, "Approve")).toBeDisabled();
+  await expect(btn(add, "Reject")).toBeDisabled();
+  setReply(EDITREPLY);
+  await sendInstruction(page, EDIT1);
+  const edit = editGroup(page);
+  await btn(edit, "Reject").click();
+  await expect(edit).toContainText("Rejected");
+  await expect(btn(edit, "Approve")).toBeDisabled();
+  await expect(btn(edit, "Reject")).toBeDisabled();
+  await expect(logOf(page).getByText(MSG.rejected, { exact: true })).toHaveCount(2);
+  expect(await listOf(request)).toEqual(before);
+  expect(writes(requests.slice(mark))).toEqual(["POST " + ROUTE, "POST " + ROUTE]);
+  await close();
+});
+
+async function toConfirmation(page: Page): Promise<Locator> {
+  await sendInstruction(page, DEL1);
+  const group = delGroup(page);
+  await expect(group).toBeVisible();
+  await btn(group, "Approve").click();
+  await expect(sub(group, "Confirm deletion")).toBeVisible();
+  return group;
+}
+
+test("E2E-22: a deletion card only asks for a confirmation on Approve", async ({ browser, request }) => {
+  await C1(request);
+  setReply(DELREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  const mark = requests.length;
+  await sendInstruction(page, DEL1);
+  const group = delGroup(page);
+  await expect(group).toBeVisible();
+  await expect(group).toContainText('Delete the certification "AWS Cloud Practitioner"');
+  for (const t of ["Link", "https://example.com/old", "Badge", "/certs/aws-cp.png"]) await expect(group).toContainText(t);
+  await expect(btn(group, "Approve")).toBeEnabled();
+  await expect(btn(group, "Reject")).toBeEnabled();
+  await expect(btn(page.locator("body"), "Confirm delete")).toHaveCount(0);
+  await expect(sub(group, "Confirm deletion")).toHaveCount(0);
+  expect((await entriesOf(request)).length).toBe(1);
+  await btn(group, "Approve").click();
+  const confirm = sub(group, "Confirm deletion");
+  await expect(confirm).toContainText('Delete "AWS Cloud Practitioner"? This cannot be undone.');
+  await expect(btn(confirm, "Confirm delete")).toBeVisible();
+  await expect(btn(confirm, "Cancel")).toBeVisible();
+  await expect(btn(group, "Approve")).toBeDisabled();
+  await expect(btn(group, "Reject")).toBeDisabled();
+  expect((await entriesOf(request)).length).toBe(1);
+  expect(writes(requests.slice(mark))).toEqual(["POST " + ROUTE]);
+  await close();
+});
+
+test("E2E-23: Confirm delete deletes one entry and the visitor page is unchanged", async ({ browser, request }) => {
+  const id = await C1(request);
+  expect((await ownerSend(request, "POST", PUBLISH)).status).toBe(200);
+  await expect.poll(() => visitorText(request), { timeout: 60000 }).toContain("AWS Cloud Practitioner");
+  setReply(DELREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  const mark = requests.length;
+  const group = await toConfirmation(page);
+  await btn(sub(group, "Confirm deletion"), "Confirm delete").click();
+  await expect(logOf(page)).toContainText(MSG.deleted);
+  await expect(group).toContainText("Deleted");
+  expect(await listOf(request)).toEqual({ entries: [] });
+  expect(writesFull(requests.slice(mark))).toEqual(["POST " + ROUTE, "DELETE " + CERTS + "?id=" + id]);
+  expect(await visitorText(request)).toContain("AWS Cloud Practitioner");
+  await close();
+});
+
+test("E2E-24: Cancel in the confirmation deletes nothing", async ({ browser, request }) => {
+  const id = await C1(request);
+  expect((await ownerSend(request, "PUT", CERTS + "?id=" + id, { content: { ...CP, url: "https://example.com/second" } })).status).toBe(200);
+  const before = await listOf(request);
+  const count = certVersions(id).length;
+  setReply(DELREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  const mark = requests.length;
+  const group = await toConfirmation(page);
+  await btn(sub(group, "Confirm deletion"), "Cancel").click();
+  await expect(logOf(page)).toContainText(MSG.cancelled);
+  await expect(group).toContainText("Cancelled");
+  await expect(btn(group, "Approve")).toBeDisabled();
+  await expect(btn(group, "Reject")).toBeDisabled();
+  expect(await listOf(request)).toEqual(before);
+  expect(certVersions(id).length).toBe(count);
+  expect(writes(requests.slice(mark))).toEqual(["POST " + ROUTE]);
+  await close();
+});
+
+const LEFT_OUT_REPLY = { kind: "cert-add", name: "AWS Solutions Architect", link: null, badge: null, leftOut: ["March 2026"] };
+const LEFT_OUT_TEXT = "Add my AWS Solutions Architect cert, issued March 2026";
+
+test("E2E-25: a card with problems marks the fields and cannot be approved", async ({ browser, request }) => {
+  setReply(LEFT_OUT_REPLY);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, LEFT_OUT_TEXT);
+  const group = addGroup(page);
+  await expect(group).toBeVisible();
+  await expect(sub(group, "Link")).toContainText("none");
+  await expect(sub(group, "Link")).toContainText("Problem: Enter a link that starts with https://");
+  await expect(sub(group, "Badge")).toContainText("none");
+  await expect(sub(group, "Badge")).toContainText("Problem: Enter a badge image path that starts with /");
+  await expect(sub(group, "Name")).not.toContainText("Problem:");
+  await expect(btn(group, "Approve")).toBeDisabled();
+  await expect(btn(group, "Reject")).toBeEnabled();
+  await btn(group, "Reject").click();
+  await expect(group).toContainText("Rejected");
+  expect(await listOf(request)).toEqual({ entries: [] });
+  setReply(ADDREPLY);
+  await sendInstruction(page, ADD1);
+  const fresh = addGroup(page).last();
+  await expect(fresh).toContainText("AWS Solutions Architect");
+  await expect(btn(fresh, "Approve")).toBeEnabled();
+  await expect(fresh).not.toContainText("Problem:");
+  await close();
+});
+
+test("E2E-26: left-out details are named in a line after the card, not in a field", async ({ browser }) => {
+  setReply(LEFT_OUT_REPLY);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, LEFT_OUT_TEXT);
+  const group = addGroup(page);
+  await expect(group).toBeVisible();
+  const note = 'A certification holds no issue date or other extra detail, so "March 2026" is left out.';
+  await expect(logOf(page)).toContainText(note);
+  await expect(group).not.toContainText("March 2026");
+  const text = (await logOf(page).innerText()).replace(/\s+/g, " ");
+  expect(text.indexOf(note)).toBeGreaterThan(text.indexOf("Add the certification"));
+  await close();
+});
+
+test("E2E-27: Approve of a change is refused when the entry changed or is gone", async ({ browser, request }) => {
+  const id = await C1(request);
+  setReply(EDITREPLY);
+  let ui = await ownerPage(browser);
+  await sendInstruction(ui.page, EDIT1);
+  let group = editGroup(ui.page);
+  await expect(group).toBeVisible();
+  expect((await ownerSend(request, "PUT", CERTS + "?id=" + id, { content: { ...CP, url: "https://example.com/other" } })).status).toBe(200);
+  let mark = ui.requests.length;
+  await btn(group, "Approve").click();
+  await expect(logOf(ui.page)).toContainText(MSG.changed);
+  await expect(group).toContainText("Out of date");
+  await expect(btn(group, "Approve")).toBeDisabled();
+  await expect(btn(group, "Reject")).toBeDisabled();
+  expect((await entriesOf(request))[0].content.url).toBe("https://example.com/other");
+  expect(writes(ui.requests.slice(mark))).toEqual([]);
+  await ui.close();
+
+  reset();
+  const id2 = await C1(request);
+  setReply(EDITREPLY);
+  ui = await ownerPage(browser);
+  await sendInstruction(ui.page, EDIT1);
+  group = editGroup(ui.page);
+  await expect(group).toBeVisible();
+  expect((await ownerSend(request, "DELETE", CERTS + "?id=" + id2)).status).toBe(200);
+  mark = ui.requests.length;
+  await btn(group, "Approve").click();
+  await expect(logOf(ui.page)).toContainText(MSG.gone);
+  expect(await listOf(request)).toEqual({ entries: [] });
+  expect(ui.requests.slice(mark).some((r) => r.method === "POST" && r.path.startsWith(CERTS))).toBe(false);
+  await ui.close();
+});
+
+test("E2E-28: Confirm delete is refused when the entry changed or is gone", async ({ browser, request }) => {
+  const id = await C1(request);
+  setReply(DELREPLY);
+  let ui = await ownerPage(browser);
+  let group = await toConfirmation(ui.page);
+  expect((await ownerSend(request, "PUT", CERTS + "?id=" + id, { content: { ...CP, url: "https://example.com/other" } })).status).toBe(200);
+  let mark = ui.requests.length;
+  await btn(sub(group, "Confirm deletion"), "Confirm delete").click();
+  await expect(logOf(ui.page)).toContainText(MSG.changedDelete);
+  await expect(group).toContainText("Out of date");
+  const entries = await entriesOf(request);
+  expect(entries.length).toBe(1);
+  expect(entries[0].content.url).toBe("https://example.com/other");
+  expect(ui.requests.slice(mark).some((r) => r.method === "DELETE")).toBe(false);
+  await ui.close();
+
+  reset();
+  const id2 = await C1(request);
+  setReply(DELREPLY);
+  ui = await ownerPage(browser);
+  group = await toConfirmation(ui.page);
+  expect((await ownerSend(request, "DELETE", CERTS + "?id=" + id2)).status).toBe(200);
+  mark = ui.requests.length;
+  await btn(sub(group, "Confirm deletion"), "Confirm delete").click();
+  await expect(logOf(ui.page)).toContainText(MSG.goneDelete);
+  expect(ui.requests.slice(mark).some((r) => r.method === "DELETE")).toBe(false);
+  await ui.close();
+});
+
+test("E2E-29: a failed save or delete leaves the card pending and a retry works", async ({ browser, request }) => {
+  await C1(request);
+  const down = { status: 503, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) };
+  const { page, close } = await ownerPage(browser);
+  const failing = (method: string) => async (route: import("@playwright/test").Route) => {
+    if (route.request().method() === method) await route.fulfill(down);
+    else await route.continue();
+  };
+
+  setReply(ADDREPLY);
+  await sendInstruction(page, ADD1);
+  const add = addGroup(page);
+  await expect(add).toBeVisible();
+  await page.route("**/api/admin/certifications/**", failing("POST"));
+  await btn(add, "Approve").click();
+  await expect(logOf(page)).toContainText(MSG.notSaved);
+  expect((await entriesOf(request)).length).toBe(1);
+  await expect(btn(add, "Approve")).toBeEnabled();
+  await page.unrouteAll();
+  await btn(add, "Approve").click();
+  await expect(logOf(page)).toContainText(MSG.added);
+  expect((await entriesOf(request)).length).toBe(2);
+
+  setReply(EDITREPLY);
+  await sendInstruction(page, EDIT1);
+  const edit = editGroup(page);
+  await expect(edit).toBeVisible();
+  await page.route("**/api/admin/certifications/**", failing("PUT"));
+  await btn(edit, "Approve").click();
+  await expect(logOf(page)).toContainText(MSG.notSaved);
+  await expect(btn(edit, "Approve")).toBeEnabled();
+  expect((await entriesOf(request))[0].content.url).toBe("https://example.com/old");
+  await page.unrouteAll();
+  await btn(edit, "Approve").click();
+  await expect(logOf(page)).toContainText(MSG.saved);
+  expect((await entriesOf(request))[0].content.url).toBe("https://example.com/new");
+
+  setReply({ kind: "cert-delete", target: "AWS Solutions Architect" });
+  await sendInstruction(page, "Delete my AWS Solutions Architect cert");
+  const del = delGroup(page);
+  await expect(del).toBeVisible();
+  await btn(del, "Approve").click();
+  const confirm = sub(del, "Confirm deletion");
+  await page.route("**/api/admin/certifications/**", failing("DELETE"));
+  await btn(confirm, "Confirm delete").click();
+  await expect(logOf(page)).toContainText(MSG.notDeleted);
+  expect((await entriesOf(request)).length).toBe(2);
+  await expect(btn(confirm, "Confirm delete")).toBeEnabled();
+  await page.unrouteAll();
+  await btn(confirm, "Confirm delete").click();
+  await expect(logOf(page)).toContainText(MSG.deleted);
+  expect((await entriesOf(request)).length).toBe(1);
+  await close();
+});
+
+test("E2E-30: a double press of Approve saves once", async ({ browser, request }) => {
+  await C1(request);
+  setReply(ADDREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, ADD1);
+  const group = addGroup(page);
+  await expect(group).toBeVisible();
+  await page.route("**/api/admin/certifications/", async (route) => {
+    if (route.request().method() === "POST") await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  await btn(group, "Approve").dblclick();
+  await expect(group).toContainText("Saved");
+  expect(requests.filter((r) => r.method === "POST" && r.path === CERTS).length).toBe(1);
+  await expect(logOf(page).getByText(MSG.added, { exact: true })).toHaveCount(1);
+  expect((await entriesOf(request)).length).toBe(2);
+  await close();
+});
+
+test("E2E-31: the chat and its cards are not stored in the browser", async ({ browser, request }) => {
+  await C1(request);
+  setReply(ADDREPLY);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, ADD1);
+  await expect(addGroup(page)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  await expect(addGroup(page)).toHaveCount(0);
+  await expect(page.getByText(ADD1)).toHaveCount(0);
+  const stored = await page.evaluate(() => {
+    const all: string[] = [];
+    for (const s of [window.localStorage, window.sessionStorage]) {
+      for (let i = 0; i < s.length; i++) {
+        const k = s.key(i) ?? "";
+        all.push(k, s.getItem(k) ?? "");
+      }
+    }
+    return all;
+  });
+  for (const v of stored) {
+    expect(v.toLowerCase()).not.toContain("assistant");
+    expect(v).not.toContain("AWS Solutions Architect");
+  }
+  expect((await entriesOf(request)).map((e) => e.content.name)).toEqual(["AWS Cloud Practitioner"]);
+  await close();
+});
+
+test("E2E-32: the cards fit a 375 px screen", async ({ browser, request }) => {
+  const a = "a".repeat(60);
+  await seedCert(request, { name: a, icon: "/" + "b".repeat(80), url: "https://example.com/" + "c".repeat(80) }, 0);
+  const { page, close } = await ownerPage(browser, { width: 375, height: 812 });
+  const fits = async (scope: Locator, names: string[]): Promise<void> => {
+    for (const n of names) {
+      const box = await btn(scope, n).boundingBox();
+      expect(box, n).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  };
+  const newLink = "https://example.com/" + "d".repeat(80);
+  setReply({ kind: "cert-edit", target: a, set: { link: newLink } });
+  await sendInstruction(page, "change the link of " + a + " to " + newLink);
+  const edit = editGroup(page);
+  await expect(edit).toBeVisible();
+  await edit.scrollIntoViewIfNeeded();
+  await fits(edit, ["Approve", "Reject"]);
+  setReply({ kind: "cert-delete", target: a });
+  await sendInstruction(page, "delete " + a);
+  const del = delGroup(page);
+  await expect(del).toBeVisible();
+  await fits(del, ["Approve", "Reject"]);
+  await btn(del, "Approve").click();
+  const confirm = sub(del, "Confirm deletion");
+  await expect(confirm).toBeVisible();
+  await confirm.scrollIntoViewIfNeeded();
+  await fits(confirm, ["Confirm delete", "Cancel"]);
+  setReply({ kind: "cert-add", name: a, link: null, badge: null, leftOut: [] });
+  await sendInstruction(page, "add " + a);
+  const add = addGroup(page);
+  await expect(add).toBeVisible();
+  await add.scrollIntoViewIfNeeded();
+  await fits(add, ["Approve", "Reject"]);
+  await close();
+});
+
+test("E2E-33: a duplicate name is shown and does not block Approve", async ({ browser, request }) => {
+  await C1(request);
+  setReply({ kind: "cert-add", name: "aws cloud practitioner", link: "https://example.com/x", badge: "/x.png", leftOut: [] });
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, "add aws cloud practitioner, link https://example.com/x, badge /x.png");
+  const group = addGroup(page);
+  await expect(group).toBeVisible();
+  await expect(group).toContainText('A certification named "aws cloud practitioner" is already in the list.');
+  await expect(btn(group, "Approve")).toBeEnabled();
+  await btn(group, "Approve").click();
+  await expect(logOf(page)).toContainText(MSG.added);
+  expect((await entriesOf(request)).map((e) => e.content.name)).toEqual(["AWS Cloud Practitioner", "aws cloud practitioner"]);
+  await close();
 });

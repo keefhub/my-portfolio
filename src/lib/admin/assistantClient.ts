@@ -1,6 +1,8 @@
 import { request } from "@/lib/admin/restClient";
 import type { AssistantReply, ProposalTag, TaskProposal } from "@/lib/admin/assistant";
 import type { LinkRow, TaskCore, TaskDeletion, TaskEdit, TaskState } from "@/lib/admin/assistantEdit";
+import type { CertAddProposal, CertDeletion, CertEditProposal, CertProblems } from "@/lib/admin/assistantCert";
+import type { CertificationContent as CertContent } from "@/lib/admin/certifications";
 import { TASK_REPEATS } from "@/lib/admin/taskRepeat";
 import { TASK_PRIORITIES } from "@/lib/admin/tasks";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
@@ -15,7 +17,10 @@ export class AssistantUnavailable extends Error {
 export type AssistantClientReply =
   | AssistantReply
   | { kind: "edit"; edit: TaskEdit }
-  | { kind: "delete"; deletion: TaskDeletion };
+  | { kind: "delete"; deletion: TaskDeletion }
+  | { kind: "cert-add"; proposal: CertAddProposal }
+  | { kind: "cert-edit"; edit: CertEditProposal }
+  | { kind: "cert-delete"; deletion: CertDeletion };
 
 export type AssistantStore = { send(instruction: string): Promise<AssistantClientReply> };
 
@@ -117,12 +122,66 @@ function isDeletion(value: unknown): value is TaskDeletion {
   );
 }
 
+function isCertContent(value: unknown): value is CertContent {
+  return (
+    isObject(value) &&
+    hasOnlyKeys(value, ["name", "icon", "url"]) &&
+    typeof value.name === "string" &&
+    typeof value.icon === "string" &&
+    typeof value.url === "string"
+  );
+}
+
+function isCertProblems(value: unknown): value is CertProblems {
+  return (
+    isObject(value) &&
+    Object.keys(value).every((key) => key === "name" || key === "icon" || key === "url") &&
+    Object.values(value).every((item) => typeof item === "string")
+  );
+}
+
+function isCertAdd(value: unknown): value is CertAddProposal {
+  return (
+    isObject(value) &&
+    hasOnlyKeys(value, ["content", "problems", "duplicate", "note"]) &&
+    isCertContent(value.content) &&
+    isCertProblems(value.problems) &&
+    typeof value.duplicate === "boolean" &&
+    (value.note === null || typeof value.note === "string")
+  );
+}
+
+function isCertEdit(value: unknown): value is CertEditProposal {
+  return (
+    isObject(value) &&
+    hasOnlyKeys(value, ["entryId", "before", "after", "problems", "note"]) &&
+    typeof value.entryId === "string" &&
+    isCertContent(value.before) &&
+    isCertContent(value.after) &&
+    isCertProblems(value.problems) &&
+    (value.note === null || typeof value.note === "string")
+  );
+}
+
+function isCertDeletion(value: unknown): value is CertDeletion {
+  return isObject(value) && hasOnlyKeys(value, ["entryId", "before"]) && typeof value.entryId === "string" && isCertContent(value.before);
+}
+
 function readReply(body: unknown): AssistantClientReply {
   if (isObject(body) && body.kind === "edit" && hasOnlyKeys(body, ["kind", "edit"]) && isEdit(body.edit)) {
     return { kind: "edit", edit: body.edit };
   }
   if (isObject(body) && body.kind === "delete" && hasOnlyKeys(body, ["kind", "deletion"]) && isDeletion(body.deletion)) {
     return { kind: "delete", deletion: body.deletion };
+  }
+  if (isObject(body) && body.kind === "cert-add" && hasOnlyKeys(body, ["kind", "proposal"]) && isCertAdd(body.proposal)) {
+    return { kind: "cert-add", proposal: body.proposal };
+  }
+  if (isObject(body) && body.kind === "cert-edit" && hasOnlyKeys(body, ["kind", "edit"]) && isCertEdit(body.edit)) {
+    return { kind: "cert-edit", edit: body.edit };
+  }
+  if (isObject(body) && body.kind === "cert-delete" && hasOnlyKeys(body, ["kind", "deletion"]) && isCertDeletion(body.deletion)) {
+    return { kind: "cert-delete", deletion: body.deletion };
   }
   if (isObject(body) && body.kind === "proposal" && hasOnlyKeys(body, ["kind", "proposal", "more"])) {
     if (isProposal(body.proposal) && typeof body.more === "boolean") {

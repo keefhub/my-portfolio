@@ -48,6 +48,10 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-11T07:38:59.089Z | dispatch | - | feature-review | 1 | pass | claude-sonnet-5-5 | 14/2320/375305/72317 | 27.3s |
 | 2026-12-11T07:38:59.094Z | completion | 3 | - | - | review-pass | - | - | - |
 | 2026-12-11T07:48:12.090Z | completion | 3 | - | - | e2e-pass | - | - | - |
+| 2026-12-11T07:48:49.370Z | fault | - | feature-review | 2 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-11T07:49:13.291Z | fault | - | feature-review | 2 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-11T07:49:13.294Z | stop | - | - | - | review-incomplete | - | - | - |
+| 2026-12-11T07:58:11.999Z | completion | 3 | - | - | e2e-pass | - | - | - |
 
 ## Steps
 
@@ -57,7 +61,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2 | 2 | committed |
 | 3 | 3 | committed |
 
-Stops: spec-blocked, tests-not-red, tests-not-red
+Stops: spec-blocked, tests-not-red, tests-not-red, review-incomplete
 
 ## Decisions and deviations
 
@@ -88,8 +92,8 @@ Stops: spec-blocked, tests-not-red, tests-not-red
 
 ## Totals
 
-- Events: 42
-- Wall time: 2h 1m 52s (first to last event)
+- Events: 46
+- Wall time: 2h 11m 52s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |

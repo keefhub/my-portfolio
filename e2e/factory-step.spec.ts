@@ -595,6 +595,19 @@ test("E2E-68: revise: a spec writer that is BLOCKED is stop spec-blocked and com
   expect(fs.readFileSync(path.join(h.dir, "README.md"), "utf8")).toBe("owner edit\n");
 });
 
+test("E2E-82b: revise discards with the manifest after the writer too: a correction that adds a file the blocked worker changed restores it", () => {
+  const f = makeRepo();
+  const before = fs.readFileSync(path.join(f.dir, "src/b.ts"), "utf8");
+  const touched = { station: "implement", status: "BLOCKED", write: { "src/a.ts": "export const a = 0;\n", "src/b.ts": "export const b = 9;\n" } };
+  expect(factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, touched)).status).toBe(3);
+  const added = { station: "spec-revise", write: { "docs/features/demo/spec.md": SPEC.replace("  - add `src/a.ts`\n", "  - add `src/a.ts`\n  - change `src/b.ts`\n") } };
+  const r = factory(f, ["revise", "demo", "--brief", BLOCKED_REPORT, "--no-push"], plan(added));
+  expect(r.status, r.text).toBe(0);
+  expect(r.machine).toMatch(/^FACTORY: revise OK plan correction 1\/3 committed [0-9a-f]+; step 1 discarded \(not pushed\)$/);
+  expect(fs.readFileSync(path.join(f.dir, "src/b.ts"), "utf8")).toBe(before);
+  expect(git(f.dir, "status", "--porcelain").trim()).toBe("?? docs/features/demo/events.jsonl");
+});
+
 test("E2E-82: revise discards the blocked step with the manifest it had before the spec writer ran, even when the revision drops a file from the Step's Files", () => {
   const f = makeRepo();
   const blocked = factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, BLOCKED_IMPLEMENT));

@@ -145,7 +145,10 @@ export function cmdRevise(args: string[]): string {
     // The discard deletes the step's reports, the blocked worker's among them: copy them aside first (a refused
     // discard then leaves the originals in place, and a rerun may write the a1 names again).
     keepSuperseded(slug, blocked, revisions + corrections + 1);
-    const x = capture(() => discardStep(slug, blocked, manifest, true));
+    // Both manifests: the one before the writer (a dropped file is still the blocked work's) and the one after (a
+    // correction that adds a file the blocked worker already touched lets the discard restore it).
+    const both = [...new Set([...manifest, ...(stepManifest(slug, blocked) ?? [])])];
+    const x = capture(() => discardStep(slug, blocked, both, true));
     if (x.finish !== null) return stop(x.finish.verdict === "REFUSED" ? `refused-${x.finish.reason}` : "step-failed", [`${x.finish.verdict} ${x.finish.reason}`, ...x.lines]);
     // What is left must be the bookkeeping, the spec or the revised Step's own files; nothing else.
     const t = capture(() => cmdCheckTree([slug]));

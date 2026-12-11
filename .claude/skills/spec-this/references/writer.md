@@ -32,6 +32,8 @@ None of these is a stop; decide it `[auto]` and go on:
 - **A product question the story leaves open** (what the owner sees, a message's wording, a limit, an order). Take the smaller option, as in rule 1 above.
 - **In a revision after a blocked task**, a slip in the plan (a file missing from a Step's Files, a wrong Verify command, a Change line that contradicts a test row): correct Section 8 alone. That is a plan correction, and it costs no rule revision (the brief says how many of each are left).
 
+**A module a test loads in plain Node** (through `import()` of its path) cannot use the `@/` alias for a runtime import. Give it relative runtime imports, and write any isolation row that lists its imports to accept them (match the module path, not the `@/` spelling). Never pin a runtime `@/` import in a module another row loads in plain Node. Slices 5 and 6 each lost a revision to this conflict.
+
 **Verify commands.** A Verify command that runs more than one e2e spec file passes `--workers=1`. The older specs share one stand-in database and answer folder, so they overwrite each other's data when run in parallel. The spec check fails a command without it.
 
 ## Hard rules

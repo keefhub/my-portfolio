@@ -41,13 +41,20 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-11T13:20:35.644Z | completion | 4 | - | - | e2e-pass | - | - | - |
 | 2026-12-11T13:21:36.346Z | dispatch | - | feature-review | 1 | pass | claude-sonnet-5-5 | 8/6912/277561/195094 | 59.8s |
 | 2026-12-11T13:21:36.351Z | completion | 4 | - | - | review-pass | - | - | - |
+| 2026-12-11T13:24:45.322Z | dispatch | 2 | fix | 2 | done | claude-sonnet-5-5 | 22/4359/916566/80934 | 119.2s |
+| 2026-12-11T13:26:05.213Z | gate | 2 | - | - | pass | - | - | - |
+| 2026-12-11T13:26:39.873Z | dispatch | 2 | risk-review | 2 | pass | claude-sonnet-5-5 | 10/3695/248962/73579 | 33.9s |
+| 2026-12-11T13:26:40.029Z | commit | 2 | - | 2 | committed | - | - | - |
+| 2026-12-11T13:27:45.582Z | completion | 4 | - | - | e2e-pass | - | - | - |
+| 2026-12-11T13:28:50.280Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 6/7747/83636/189759 | 63.5s |
+| 2026-12-11T13:28:50.284Z | completion | 4 | - | - | review-pass | - | - | - |
 
 ## Steps
 
 | Step | Attempts | Outcome |
 | --- | --- | --- |
 | 1 | 1 | committed |
-| 2 | 1 | committed |
+| 2 | 2 | committed |
 | 3 | 1 | committed |
 | 4 | 1 | committed |
 
@@ -72,6 +79,9 @@ Stops: spec-blocked
 - Decision (implement a1): On an edit, problems are kept only for rows whose value changed. For a tech stack category, tool errors count only for newly added tools, which sit after the kept ones.
 - Decision (implement a1): `readListEntries` builds one `createListService` per table once at module level, using the same three definitions the routes use.
 - Deviation (implement a1): `npm run build` and Playwright failed here with `ERR_WORKER_INVALID_EXEC_ARGV`, because the environment's `NODE_OPTIONS` contains `--use-openssl-ca`. I ran them with `NODE_OPTIONS` emptied. No code or config changed because of it.
+- Decision (fix a2): `buildEdit` now returns every problem of the proposed entry from the section's own check, with no changed-row filter, so a stored entry that already had an invalid field also marks that row and disables Approve.
+- Decision (fix a2): `monthTyped` accepts these forms of one date: `<month name or 3-letter> <year>` (with optional spaces, dots, commas or `of`), `<year> <month name>`, `YYYY-MM`, `M/YYYY`, `MM/YYYY` and `YYYY/MM`.
+- Decision (fix a2): Two cases were added inside existing rows: E2E-14 gained a start month `2025-03` for 'March 2024 to June 2025' (expected unclear), and E2E-08 gained an assertion that `current: false` with no end month marks `endMonth` as 'End month is required'.
 
 ### Step 3
 
@@ -90,12 +100,12 @@ Stops: spec-blocked
 
 ## Totals
 
-- Events: 35
-- Wall time: 2h 37m 34s (first to last event)
+- Events: 42
+- Wall time: 2h 44m 48s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 480 | 334498 | 24176463 | 2056269 |
+| claude-sonnet-5-5 | 518 | 350299 | 25425627 | 2400541 |
 
 ## Completion
 
@@ -126,3 +136,7 @@ None.
 - Review note: in `buildEdit`, setting a current job to ended with no end month drops the "End month is required" mark, so the save fails at the route with a generic message (nothing is saved).
 - Review note: `monthTyped` checks the year and month name separately, so a month the owner never typed in that pairing can reach a card (the card shows it; the owner can reject it).
 - No e2e row presses Reject on a deletion card (spec Section 7 lists the gap).
+
+### Completion fix after the first review
+
+The first feature review (attempt 1) passed with two notes that were real defects, fixed through `step 2 --fix` (012ab20): ending a current job with no end month now marks the End month row and disables Approve, instead of a save that fails with no field marked; a month counts as typed only when its name and year appear together in the instruction. The build and all 47 tests passed again and the feature review passed on attempt 2 (9 files read, all six guards absence), with four notes, now follow-ups: a null field in a model reply gives 'unclear' instead of a marked field; list length limits are 50 in code where the spec says 20 (10 for details); a target of only © ® ™ gives an ambiguous list instead of 'unclear'; two copies of the name-normalising rule inside the feature.

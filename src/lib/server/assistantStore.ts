@@ -1,14 +1,16 @@
 import "server-only";
 import { WEEKDAYS, checkInstruction, dayOfWeek, readModelReply } from "@/lib/admin/assistant";
-import type { AssistantReply } from "@/lib/admin/assistant";
+import type { AssistantServerReply } from "@/lib/admin/assistant";
+import { editKind, editNeedsChoices, readEditReply } from "@/lib/admin/assistantEdit";
 import { singaporeDay } from "@/lib/admin/singaporeDay";
 import { assistantFromInstruction } from "@/lib/server/answer";
+import { readBoard } from "@/lib/server/assistantBoard";
 import { createTaskTagService } from "@/lib/server/taskTagStore";
 import { createTaskTimeService } from "@/lib/server/taskTimeStore";
 
 // Turns one instruction into a checked proposal or a plain message. It only reads; it writes nothing.
 
-export type AssistantResult = AssistantReply | { kind: "invalid" } | { kind: "unavailable" };
+export type AssistantResult = AssistantServerReply | { kind: "invalid" } | { kind: "unavailable" };
 
 const WEEKDAY_NAMES = ["Sunday", ...WEEKDAYS.map((name) => name.charAt(0).toUpperCase() + name.slice(1))];
 
@@ -31,6 +33,11 @@ export function createAssistantService(): { propose(body: unknown): Promise<Assi
       const weekday = WEEKDAY_NAMES[dayOfWeek(today)];
       const result = await assistantFromInstruction(instruction, { today, weekday, tagNames });
       if (!result.ok) return { kind: "unavailable" };
+      const kind = editKind(result.text);
+      if (kind !== null) {
+        const data = await readBoard(editNeedsChoices(result.text));
+        return readEditReply(result.text, data, { today, tagNames, instruction });
+      }
       return readModelReply(result.text, { today, tagNames, instruction });
     },
   };

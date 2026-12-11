@@ -13,6 +13,8 @@ export async function POST(request: Request): Promise<Response> {
   return guarded(async () => {
     const result = await service.propose(await readBody(request));
     if (result.kind === "proposal") return reply({ kind: "proposal", proposal: result.proposal, more: result.more }, 200);
+    if (result.kind === "edit") return reply({ kind: "edit", edit: result.edit }, 200);
+    if (result.kind === "delete") return reply({ kind: "delete", deletion: result.deletion }, 200);
     if (result.kind === "message") return reply({ kind: "message", reason: result.reason, text: result.text }, 200);
     if (result.kind === "invalid") return reply({ error: "invalid" }, 400);
     return reply({ error: "unavailable" }, 503);

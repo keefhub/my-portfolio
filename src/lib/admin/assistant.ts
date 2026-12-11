@@ -1,3 +1,4 @@
+import type { TaskDeletion, TaskEdit } from "@/lib/admin/assistantEdit";
 import { isDayText, shiftDay } from "@/lib/admin/calendar";
 import { CHECKLIST_ITEM_LIMIT, checkItemText, checklistProblemMessage } from "@/lib/admin/taskChecklist";
 import { checkTagName, tagKey, tagProblemMessage } from "@/lib/admin/taskTags";
@@ -33,9 +34,19 @@ export type TaskProposal = {
   checklist: string[];
 };
 
-export type AssistantReply =
-  | { kind: "proposal"; proposal: TaskProposal; more: boolean }
-  | { kind: "message"; reason: "cannot" | "unclear" | "rule"; text: string };
+export type AssistantMessage = {
+  kind: "message";
+  reason: "cannot" | "unclear" | "rule" | "ambiguous" | "not-found" | "nothing";
+  text: string;
+};
+
+export type AssistantReply = { kind: "proposal"; proposal: TaskProposal; more: boolean } | AssistantMessage;
+
+// What the route can answer: the client-visible reply plus the two checked change kinds.
+export type AssistantServerReply =
+  | AssistantReply
+  | { kind: "edit"; edit: TaskEdit }
+  | { kind: "delete"; deletion: TaskDeletion };
 
 export const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
@@ -70,17 +81,17 @@ function rule(text: string): AssistantReply {
   return { kind: "message", reason: "rule", text };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isStringList(value: unknown): value is string[] {
+export function isStringList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 
-type Due = null | { date: string } | { weekday: Weekday } | { relative: "today" | "tomorrow" };
+export type Due = null | { date: string } | { weekday: Weekday } | { relative: "today" | "tomorrow" };
 
-function readDue(value: unknown): { ok: true; due: Due } | { ok: false } {
+export function readDue(value: unknown): { ok: true; due: Due } | { ok: false } {
   if (value === undefined || value === null) return { ok: true, due: null };
   if (!isRecord(value)) return { ok: false };
   if (typeof value.date === "string") return { ok: true, due: { date: value.date } };
@@ -91,14 +102,14 @@ function readDue(value: unknown): { ok: true; due: Due } | { ok: false } {
   return { ok: false };
 }
 
-function dueDay(due: Due, today: string): string | null {
+export function dueDay(due: Due, today: string): string | null {
   if (due === null) return null;
   if ("date" in due) return due.date;
   if ("weekday" in due) return resolveWeekday(today, due.weekday);
   return due.relative === "today" ? today : shiftDay(today, 1);
 }
 
-function hasForeignPictograph(text: string, instruction: string): boolean {
+export function hasForeignPictograph(text: string, instruction: string): boolean {
   for (const character of Array.from(text)) {
     if (PICTOGRAPH.test(character) && !instruction.includes(character)) return true;
   }

@@ -9,7 +9,7 @@ export const STOPS: Record<string, string> = {
   "environment-not-ready": "before any work: `npm ci`, `npx next typegen` or the Playwright browser install failed",
   "spec-blocked": "the spec writer reported BLOCKED (the story cannot be specified without a decision no spec revision can settle); written by `revise`, or by the agent in the spec stage",
   // `revise`
-  "revisions-exhausted": "`revise` found two spec revisions already committed",
+  "revisions-exhausted": "`revise`: two rule revisions already committed and no plan correction could answer (none left, or the writer needed a rule change)",
   // `complete`
   "completion-e2e-failed": "the build and the feature's own e2e spec still fail after one completion fix",
   "completion-fix-failed": "a completion fix, or the fix of a Step, was blocked or its gate failed",

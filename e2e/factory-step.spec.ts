@@ -423,7 +423,10 @@ test("E2E-65: check-tree is OK for bookkeeping and the unfinished step's own wor
   expect(factory(g, ["check-tree", "demo"]).machine).toBe("FACTORY: check-tree OK clean apart from the work of step 2");
 });
 
-const REVISE = { station: "spec-revise", write: { "docs/features/demo/spec.md": SPEC + "\nStep 1 now says what it means.\n" } };
+// A rule revision changes the spec before Section 8; a plan correction changes only Section 8 (planCorrection.ts).
+const REVISE = { station: "spec-revise", write: { "docs/features/demo/spec.md": SPEC.replace("Do the thing.", "Do the thing, and say what it means.") } };
+const CORRECT = { station: "spec-revise", write: { "docs/features/demo/spec.md": SPEC.replace("`src/a.ts` does it.", "`src/a.ts` does it, as Step 1 means.") } };
+const SPEC_PATH = "docs/features/demo/spec.md";
 const BLOCKED_IMPLEMENT = { station: "implement", status: "BLOCKED", write: { "src/a.ts": "export const a = 0;\n" } };
 const BLOCKED_REPORT = ".run-logs/demo/reports/implement-1-a1.json";
 
@@ -437,7 +440,11 @@ test("E2E-66: revise: a BLOCKED step gets one spec revision, committed by path, 
   expect(r.machine).toMatch(/^FACTORY: revise OK revision 1\/2 committed [0-9a-f]+; step 1 discarded \(not pushed\)$/);
   const last = calls(f).at(-1) as string[];
   expect(last[1]).toContain("Factory station: spec-revise.");
-  expect(last[1]).toContain(`Brief: ${BLOCKED_REPORT}`);
+  expect(last[1]).toContain("Brief: .run-logs/demo/briefs/spec-revise-a1.md");
+  const reviseBrief = fs.readFileSync(path.join(f.dir, ".run-logs/demo/briefs/spec-revise-a1.md"), "utf8");
+  expect(reviseBrief).toContain(BLOCKED_REPORT);
+  expect(reviseBrief).toContain("plan correction");
+  expect(reviseBrief).not.toContain("rule revisions are used up");
   expect(subjects(f)[0]).toBe("docs(demo): revise the spec after a blocked task");
   expect(git(f.dir, "show", "--name-only", "--format=", "HEAD").trim()).toBe("docs/features/demo/spec.md");
   expect(git(f.dir, "log", "-1", "--format=%B")).toContain("Factory-Stage: revise");
@@ -449,7 +456,7 @@ test("E2E-66: revise: a BLOCKED step gets one spec revision, committed by path, 
   expect(runLogs(f, "reports/superseded")).toEqual(["implement-1-a1.r1.json", "tests-1-a1.r1.json"]);
   expect(JSON.parse(fs.readFileSync(path.join(f.dir, ".run-logs/demo/reports/superseded/implement-1-a1.r1.json"), "utf8")).status).toBe("BLOCKED");
   expect(r.text).toContain("reports/superseded/<name>.r1.json");
-  expect(factory(f, ["brief", "demo"]).text).toContain("spec revisions 1/2");
+  expect(factory(f, ["brief", "demo"]).text).toContain("spec revisions 1/2, plan corrections 0/3");
   const again = factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, IMPLEMENT));
   expect(again.status, again.text).toBe(0);
   expect(stations(f).slice(-2)).toEqual(["tests", "implement"]); // the tests were written again
@@ -495,9 +502,14 @@ test("E2E-66c: revise never overwrites an earlier spec-revise report: it takes t
   expect(runLogs(f, "reports")).toContain("spec-revise-feature-a3.json");
 });
 
-test("E2E-67: revise refuses a third revision (stop revisions-exhausted, no worker, a draft pull request with --pr) and a missing or unreadable brief", () => {
+const usedUp = (dir: string, corrections = 3): void => {
+  for (let i = 0; i < 2; i++) git(dir, "commit", "-q", "--allow-empty", "-m", "docs(demo): revise the spec after a blocked task");
+  for (let i = 0; i < corrections; i++) git(dir, "commit", "-q", "--allow-empty", "-m", "docs(demo): correct the plan after a blocked task");
+};
+
+test("E2E-67: revise refuses once both rule revisions and all three plan corrections are used (stop revisions-exhausted, no worker, a draft pull request with --pr) and a missing or unreadable brief", () => {
   const f = withOrigin();
-  for (let i = 0; i < 2; i++) git(f.dir, "commit", "-q", "--allow-empty", "-m", "docs(demo): revise the spec after a blocked task");
+  usedUp(f.dir);
   write(f.dir, BLOCKED_REPORT, JSON.stringify({ status: "BLOCKED", summary: "the Step does not say which column", files: [] }));
   const r = factory(f, ["revise", "demo", "--brief", BLOCKED_REPORT, "--pr"], plan(REVISE));
   expect(r.status, r.text).toBe(1);
@@ -510,7 +522,7 @@ test("E2E-67: revise refuses a third revision (stop revisions-exhausted, no work
   expect(ghCalls(f).some((a) => a.includes("POST"))).toBe(true);
   // --no-push keeps it local.
   const g = withOrigin();
-  for (let i = 0; i < 2; i++) git(g.dir, "commit", "-q", "--allow-empty", "-m", "docs(demo): revise the spec after a blocked task");
+  usedUp(g.dir);
   write(g.dir, BLOCKED_REPORT, "{}");
   expect(factory(g, ["revise", "demo", "--brief", BLOCKED_REPORT, "--pr", "--no-push"]).machine).toBe("FACTORY: revise FAIL revisions-exhausted");
   expect(ghCalls(g)).toEqual([]);
@@ -521,6 +533,42 @@ test("E2E-67: revise refuses a third revision (stop revisions-exhausted, no work
   const main = makeRepo("main");
   write(main.dir, BLOCKED_REPORT, "{}");
   expect(factory(main, ["revise", "demo", "--brief", BLOCKED_REPORT]).machine).toBe("FACTORY: revise REFUSED protected-branch-main");
+});
+
+test("E2E-89: revise: a change to Section 8 alone is a plan correction that costs no rule revision; with the rule revisions used, only a plan correction is accepted", () => {
+  // A plan correction: its own subject and stage, not counted as a revision.
+  const f = makeRepo();
+  expect(factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, BLOCKED_IMPLEMENT)).status).toBe(3);
+  const r = factory(f, ["revise", "demo", "--brief", BLOCKED_REPORT, "--no-push"], plan(CORRECT));
+  expect(r.status, r.text).toBe(0);
+  expect(r.machine).toMatch(/^FACTORY: revise OK plan correction 1\/3 committed [0-9a-f]+; step 1 discarded \(not pushed\)$/);
+  expect(subjects(f)[0]).toBe("docs(demo): correct the plan after a blocked task");
+  expect(git(f.dir, "log", "-1", "--format=%B")).toContain("Factory-Stage: correct");
+  expect(factory(f, ["brief", "demo"]).text).toContain("spec revisions 0/2, plan corrections 1/3");
+  expect(fs.existsSync(path.join(f.dir, "src/a.ts"))).toBe(false); // the step was discarded as after a revision
+  // Both rule revisions used: the writer is told so, and a plan correction still goes through.
+  const g = makeRepo();
+  usedUp(g.dir, 0);
+  expect(factory(g, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, BLOCKED_IMPLEMENT)).status).toBe(3);
+  const c = factory(g, ["revise", "demo", "--brief", BLOCKED_REPORT, "--no-push"], plan(CORRECT));
+  expect(c.status, c.text).toBe(0);
+  expect(c.machine).toContain("plan correction 1/3");
+  expect(fs.readFileSync(path.join(g.dir, ".run-logs/demo/briefs/spec-revise-a1.md"), "utf8")).toContain("rule revisions are used up");
+  // A rule change with no revision left is undone and stops; so does a writer that reports BLOCKED then.
+  const h = makeRepo();
+  usedUp(h.dir, 0);
+  write(h.dir, BLOCKED_REPORT, JSON.stringify({ status: "BLOCKED", summary: "needs a rule", files: [] }));
+  const x = factory(h, ["revise", "demo", "--brief", BLOCKED_REPORT, "--no-push"], plan(REVISE));
+  expect(x.status, x.text).toBe(1);
+  expect(x.machine).toBe("FACTORY: revise FAIL revisions-exhausted");
+  expect(fs.readFileSync(path.join(h.dir, SPEC_PATH), "utf8")).toBe(SPEC);
+  expect(fs.readFileSync(path.join(h.dir, ".run-logs/demo/stop.md"), "utf8")).toContain("the writer changed a rule");
+  const k = makeRepo();
+  usedUp(k.dir, 0);
+  write(k.dir, BLOCKED_REPORT, "{}");
+  const y = factory(k, ["revise", "demo", "--brief", BLOCKED_REPORT, "--no-push"], plan({ station: "spec-revise", status: "BLOCKED" }));
+  expect(y.machine).toBe("FACTORY: revise FAIL revisions-exhausted");
+  expect(subjects(k).filter((t) => t.includes("correct the plan"))).toEqual([]);
 });
 
 test("E2E-68: revise: a spec writer that is BLOCKED is stop spec-blocked and commits nothing; one that changes nothing still counts as a revision", () => {
@@ -555,7 +603,8 @@ test("E2E-82: revise discards the blocked step with the manifest it had before t
   const dropped = { station: "spec-revise", write: { "docs/features/demo/spec.md": SPEC.replace("  - add `src/a.ts`\n", "") } };
   const r = factory(f, ["revise", "demo", "--brief", BLOCKED_REPORT, "--no-push"], plan(dropped));
   expect(r.status, r.text).toBe(0);
-  expect(r.machine).toMatch(/^FACTORY: revise OK revision 1\/2 committed [0-9a-f]+; step 1 discarded \(not pushed\)$/);
+  // A change to a Step's Files alone is a plan correction (E2E-89).
+  expect(r.machine).toMatch(/^FACTORY: revise OK plan correction 1\/3 committed [0-9a-f]+; step 1 discarded \(not pushed\)$/);
   expect(fs.existsSync(path.join(f.dir, "src/a.ts"))).toBe(false); // gone, though the revised Step no longer lists it
   expect(git(f.dir, "status", "--porcelain").trim()).toBe("?? docs/features/demo/events.jsonl");
 });

@@ -6,12 +6,17 @@
 //                  `docs(<slug>): revise the spec after a blocked task` -> `discard` the blocked step (the first
 //                  uncommitted one: steps run in order) -> OK; the caller runs the same step again.
 //   revisions = 2: stop `revisions-exhausted`.   Writer BLOCKED: stop `spec-blocked`.
+// A revision that changes only the plan (Section 8 and the Version history, `planCorrection.ts`) is a plan correction:
+// committed as `docs(<slug>): correct the plan after a blocked task`, it does not count toward the two; up to three per
+// feature. With the two rule revisions used, the writer is told it may only correct the plan, and a writer that
+// changes a rule anyway is undone and stopped `revisions-exhausted`; so is one that reports BLOCKED then.
 // A stop is written the way `step` writes one (a draft pull request with `--pr`, none with `--no-push`) and the command
 // ends FAIL with its token; the caller never runs `stop` after it.
 
 import fs from "node:fs";
 import path from "node:path";
 import { revisionCount } from "./brief";
+import { MAX_CORRECTIONS, correctionCount, ruleText } from "./planCorrection";
 import { cmdDispatch } from "./dispatch";
 import { capture, checkSlug, git, gitLiteral, lastFeatureAttempt, parseArgs, readJson, refuse, requireWorkBranch, runDir, runId, say, takeLock, warn } from "./lib";
 import { listSteps, specPath } from "./spec";
@@ -63,12 +68,28 @@ export function cmdRevise(args: string[]): string {
   const manifest = blocked === null ? null : stepManifest(slug, blocked);
 
   const revisions = revisionCount(slug);
-  if (revisions >= MAX_REVISIONS) return stop("revisions-exhausted", [`${revisions} spec revisions are already committed`, ...summaryOf(brief)]);
+  const corrections = correctionCount(slug);
+  const planOnly = revisions >= MAX_REVISIONS;
+  const exhausted = (why: string, extra: string[]): never =>
+    stop("revisions-exhausted", [`${revisions} spec revisions and ${corrections} plan corrections are already committed`, why, ...extra]);
+  if (planOnly && corrections >= MAX_CORRECTIONS) return exhausted("no plan correction is left either", summaryOf(brief));
 
   // ---- the spec writer ----
   // The next free attempt number, not the revision count: the spec stage's review-apply revise already wrote a1.
   const attempt = lastFeatureAttempt(slug, "spec-revise") + 1;
-  const d = capture(() => cmdDispatch(["spec-revise", slug, "--attempt", String(attempt), "--brief", brief]));
+  const specBefore = git(["show", `HEAD:${specPath(slug)}`]).out;
+  const reviseBrief = path.join(runDir(slug), "briefs", `spec-revise-a${attempt}.md`);
+  fs.mkdirSync(path.dirname(reviseBrief), { recursive: true });
+  fs.writeFileSync(reviseBrief, [
+    `# Revise the spec after a blocked task`,
+    ``,
+    `The blocked worker's report: ${brief}. Read it first.`,
+    ``,
+    `Answer it with the smallest change. When a slip in the plan is the cause (a file missing from a Step's Files, a Verify command that is wrong, a Change line that contradicts a test row of the same Step), change only Section 8 and the Version history: that is a plan correction and costs no rule revision (${corrections} of ${MAX_CORRECTIONS} used). Change a rule, a test row, an acceptance criterion or a decision only when the report cannot be answered otherwise (rule revisions: ${revisions} of ${MAX_REVISIONS} used).`,
+    ...(planOnly ? [``, `The rule revisions are used up: change nothing outside Section 8 and the Version history. If the plan alone cannot answer the report, report BLOCKED with the reason.`] : []),
+    ``,
+  ].join("\n"));
+  const d = capture(() => cmdDispatch(["spec-revise", slug, "--attempt", String(attempt), "--brief", reviseBrief]));
   if (d.finish !== null) {
     if (d.finish.verdict === "REFUSED") throw d.finish; // refused before the worker ran: nothing to stop
     return stop("station-fault", d.lines);
@@ -76,17 +97,33 @@ export function cmdRevise(args: string[]): string {
   const reportFile = path.join(runDir(slug), "reports", `spec-revise-feature-a${attempt}.json`);
   const report = readJson<{ status?: string }>(reportFile);
   if (report === null) return stop("report-unreadable", [reportFile]);
-  if (report.status === "BLOCKED") return stop("spec-blocked", summaryOf(reportFile));
-
-  // ---- the commit: the spec and the impact analysis, by path, and nothing else ----
   const impact = `docs/features/${slug}/impact.md`;
   const paths = [specPath(slug), ...(fs.existsSync(impact) ? [impact] : [])];
+  if (report.status === "BLOCKED") {
+    if (planOnly) {
+      gitLiteral(["checkout", "HEAD", "--", ...paths]);
+      return exhausted("the writer could not answer with a plan correction", summaryOf(reportFile));
+    }
+    return stop("spec-blocked", summaryOf(reportFile));
+  }
+
+  // ---- a plan correction or a rule revision ----
+  const specAfter = fs.readFileSync(specPath(slug), "utf8");
+  const changed = specAfter !== specBefore || git(["status", "--porcelain", "--", impact]).out.trim() !== "";
+  // A writer that changed nothing is a rule revision, so the limit is still reached and the run cannot loop.
+  const correction = changed && ruleText(specAfter) === ruleText(specBefore) && corrections < MAX_CORRECTIONS;
+  if (planOnly && !correction) {
+    gitLiteral(["checkout", "HEAD", "--", ...paths]);
+    return exhausted(changed ? "the writer changed a rule, which no revision is left for (undone)" : "the writer changed nothing", summaryOf(reportFile));
+  }
+
+  // ---- the commit: the spec and the impact analysis, by path, and nothing else ----
   const staged = git(["diff", "--cached", "--name-only", "-z"]).out.split("\0").filter(Boolean);
   const stray = staged.filter((x) => !paths.includes(x));
   if (stray.length > 0) return stop("refused-staged-outside-the-step", [`REFUSED staged-outside-the-step ${stray.slice(0, 5).join(", ")}`]);
   const add = gitLiteral(["add", "--", ...paths]);
-  const subject = `docs(${slug}): revise the spec after a blocked task`;
-  const trailers = [`Factory-Run: ${runId(slug)}`, "Factory-Stage: revise"].join("\n");
+  const subject = correction ? `docs(${slug}): correct the plan after a blocked task` : `docs(${slug}): revise the spec after a blocked task`;
+  const trailers = [`Factory-Run: ${runId(slug)}`, `Factory-Stage: ${correction ? "correct" : "revise"}`].join("\n");
   // --allow-empty: a writer that changed nothing still counts as a revision, so the limit is reached and the run cannot loop.
   const commit = add.status !== 0 ? add : gitLiteral(["commit", "--only", "--allow-empty", "-m", subject, "-m", trailers, "--", ...paths]);
   if (commit.status !== 0) return stop("git-commit-failed", [(commit.err || commit.out).split("\n")[0]]);
@@ -107,12 +144,13 @@ export function cmdRevise(args: string[]): string {
   if (blocked !== null && manifest !== null) {
     // The discard deletes the step's reports, the blocked worker's among them: copy them aside first (a refused
     // discard then leaves the originals in place, and a rerun may write the a1 names again).
-    keepSuperseded(slug, blocked, revisions + 1);
+    keepSuperseded(slug, blocked, revisions + corrections + 1);
     const x = capture(() => discardStep(slug, blocked, manifest, true));
     if (x.finish !== null) return stop(x.finish.verdict === "REFUSED" ? `refused-${x.finish.reason}` : "step-failed", [`${x.finish.verdict} ${x.finish.reason}`, ...x.lines]);
     // What is left must be the bookkeeping, the spec or the revised Step's own files; nothing else.
     const t = capture(() => cmdCheckTree([slug]));
     if (t.finish !== null) return stop("dirty-tree", [`${t.finish.verdict} ${t.finish.reason}`, ...t.lines]);
   }
-  return `revision ${revisions + 1}/${MAX_REVISIONS} committed ${sha}${blocked === null ? "" : `; step ${blocked} discarded`}${pushed ? " and pushed" : " (not pushed)"}`;
+  const what = correction ? `plan correction ${corrections + 1}/${MAX_CORRECTIONS}` : `revision ${revisions + 1}/${MAX_REVISIONS}`;
+  return `${what} committed ${sha}${blocked === null ? "" : `; step ${blocked} discarded`}${pushed ? " and pushed" : " (not pushed)"}`;
 }

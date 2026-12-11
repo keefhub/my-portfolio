@@ -26,6 +26,14 @@ Stop instead (`STATUS: BLOCKED`, § Reporting back) only when:
 - two readings of a scenario would store different data or grant different permissions, and the story and standing context do not settle which;
 - the story is missing a scenario the spec cannot do without.
 
+None of these is a stop; decide it `[auto]` and go on:
+
+- **The story disagrees with an earlier feature's story, spec, test or standing document** (for example an older spec says a field is required and this story says it may be empty). The newer story wins, because it is the later ruling. Record the decision `[auto]`, list each earlier document and test to amend in `impact.md`, and put each one in a Step's Files with the change spelled out. Only a conflict with `OVERVIEW.md` §2 or a "Never violate" rule stops.
+- **A product question the story leaves open** (what the owner sees, a message's wording, a limit, an order). Take the smaller option, as in rule 1 above.
+- **In a revision after a blocked task**, a slip in the plan (a file missing from a Step's Files, a wrong Verify command, a Change line that contradicts a test row): correct Section 8 alone. That is a plan correction, and it costs no rule revision (the brief says how many of each are left).
+
+**Verify commands.** A Verify command that runs more than one e2e spec file passes `--workers=1`. The older specs share one stand-in database and answer folder, so they overwrite each other's data when run in parallel. The spec check fails a command without it.
+
 ## Hard rules
 
 - **One feature per invocation.** Analysis quality collapses when several stories are held in context and cross-contaminate each other's requirements. Never `cat docs/features/*/story.md` or glob the directory. Never open another `docs/features/<other-slug>/story.md` "for context".

@@ -106,6 +106,26 @@ test("E2E-43: step: a high tier or an escalated gate gets a risk review; a FAIL 
   expect(stations(g)).toContain("risk-review");
 });
 
+test("E2E-51b: step: the risk review gets the Step's diff and untracked files in an input brief and must list it in read; without it the step stops review-incomplete", () => {
+  const f = makeRepo();
+  const ok = factory(f, ["step", "demo", "2", "--no-push"], { ...plan({ station: "tests", write: { "e2e/demo2.spec.ts": 'test("E2E-02: b", () => {});\n' } }, { station: "implement", write: { "src/b.ts": "export const b = 2;\n"} }), FIX_TIER: "high" });
+  expect(ok.status, ok.text).toBe(0);
+  const riskCall = calls(f).find((a) => a[1].includes("Factory station: risk-review.")) as string[];
+  expect(riskCall[1]).toContain("Brief: .run-logs/demo/briefs/risk-review-2-input.md");
+  expect(riskCall[1]).toContain("Do not try to run git");
+  const input = fs.readFileSync(path.join(f.dir, ".run-logs/demo/briefs/risk-review-2-input.md"), "utf8");
+  expect(input).toContain("+export const b = 2;");
+  expect(input).toContain("### e2e/demo2.spec.ts"); // an untracked file of the Step, in full
+  expect(input).toContain("E2E-02: b");
+  expect(input).toContain(".run-logs/demo/gate-2.json");
+  const g = makeRepo();
+  const bad = factory(g, ["step", "demo", "2", "--no-push"], { ...plan({ station: "tests", write: { "e2e/demo2.spec.ts": 'test("E2E-02: b", () => {});\n' } }, { station: "implement", write: { "src/b.ts": "export const b = 2;\n" } }), FIX_TIER: "high", STUB_NOREAD: "1" });
+  expect(bad.status, bad.text).toBe(1);
+  expect(bad.machine).toBe("FACTORY: step FAIL review-incomplete");
+  expect(stations(g).filter((s) => s === "risk-review")).toHaveLength(2);
+  expect(subjects(g)).not.toContain("feat(demo): step 2 Change the other thing");
+});
+
 test("E2E-52: step: a review that fails on the second attempt too stops the run with risk-review-failed", () => {
   const g = makeRepo();
   const bad = factory(g, ["step", "demo", "1", "--no-push"], { ...plan(TESTS_RED, IMPLEMENT, { station: "risk-review", status: "FAIL" }), FIX_TIER: "high" });

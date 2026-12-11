@@ -281,7 +281,13 @@ test("E2E-71: complete --verify runs the build and the feature's own spec once, 
   expect(verifyCalls(f)).toEqual([["--log", ".run-logs/demo/completion-raw.log", "npm run build && npx playwright test e2e/demo.spec.ts"]]);
   expect(fs.readFileSync(path.join(f.dir, BRIEFS, "completion.txt"), "utf8")).toContain("VERIFY-DIGEST-LINE-5");
   expect(stations(f).slice(before)).toEqual(["feature-review"]);
-  expect(calls(f).at(-1)?.[1]).toContain(`Brief: ${BRIEFS}/completion.txt`);
+  expect(calls(f).at(-1)?.[1]).toContain(`Brief: ${BRIEFS}/feature-review-input.md`);
+  expect(calls(f).at(-1)?.[1]).toContain("Do not try to run git");
+  const input = fs.readFileSync(path.join(f.dir, BRIEFS, "feature-review-input.md"), "utf8");
+  expect(input).toContain(`${BRIEFS}/completion.txt`);
+  expect(input).toContain("src/a.ts");
+  expect(input).toContain("+export const b = 2;");
+  expect(input).not.toContain("diff --git a/docs/features/demo/events.jsonl");
   expect(completion(f)).toEqual(["e2e-pass", "review-pass"]);
   expect(fs.readFileSync(path.join(f.dir, "docs/features/demo/log.md"), "utf8")).toContain("## Events"); // rendered for the reviewer
   expectValidEvents(f);
@@ -298,7 +304,8 @@ test("E2E-72: complete: a failing e2e run gets one completion fix of the last St
   expect(fix).toContain(`Brief: ${BRIEFS}/completion.txt`);
   expect(subjects(f)[0]).toBe("fix(demo): step 2 completion fix");
   expect(verifyCalls(f)).toHaveLength(2);
-  expect((calls(f).at(-1) as string[])[1]).toContain(`Brief: ${BRIEFS}/completion-2.txt`);
+  expect((calls(f).at(-1) as string[])[1]).toContain(`Brief: ${BRIEFS}/feature-review-input.md`);
+  expect(fs.readFileSync(path.join(f.dir, BRIEFS, "feature-review-input.md"), "utf8")).toContain(`${BRIEFS}/completion-2.txt`);
   expect(completion(f)).toEqual(["e2e-fix", "e2e-pass", "review-pass"]);
 });
 
@@ -320,6 +327,25 @@ test("E2E-73: complete: an e2e run that still fails after the fix is stop comple
   expect(again.machine).toBe("FACTORY: complete FAIL completion-e2e-failed");
   expect(stations(f).filter((s) => s === "fix")).toHaveLength(1);
   expect(completion(f).filter((o) => o === "e2e-fix")).toHaveLength(1);
+});
+
+test("E2E-74b: complete: a feature review whose read lacks the input brief is retried once, then stops review-incomplete; one that lists it passes", () => {
+  const f = makeRepo();
+  allStepsDone(f);
+  const before = calls(f).length;
+  const bad = factory(f, ["complete", "demo", "--verify", "--no-push"], { STUB_NOREAD: "1" });
+  expect(bad.status, bad.text).toBe(1);
+  expect(bad.machine).toBe("FACTORY: complete FAIL review-incomplete");
+  expect(stations(f).slice(before)).toEqual(["feature-review", "feature-review"]); // retried once like a station fault
+  expect(fs.existsSync(path.join(f.dir, ".run-logs/demo/reports/feature-review-feature-a1.json"))).toBe(false);
+  expect(fs.readFileSync(path.join(f.dir, ".run-logs/demo/stop.md"), "utf8")).toContain("Reason: review-incomplete");
+  expect(completion(f)).not.toContain("review-pass");
+  // A review that names another file only is no better; a proper one passes.
+  const other = factory(f, ["complete", "demo", "--verify", "--no-push"], plan({ station: "feature-review", report: { read: ["docs/features/demo/spec.md"] } }));
+  expect(other.machine).toBe("FACTORY: complete FAIL review-incomplete");
+  const ok = factory(f, ["complete", "demo", "--verify", "--no-push"]);
+  expect(ok.status, ok.text).toBe(0);
+  expect(completion(f)).toContain("review-pass");
 });
 
 test("E2E-74: complete: a failing feature review gets one completion fix and one more review; a second FAIL is stop feature-review-failed, and a repeated run makes no second fix", () => {
@@ -437,7 +463,8 @@ test("E2E-78: complete: after a review fix the build and the feature's spec run 
   expect(ok.status, ok.text).toBe(0);
   expect(stations(f).slice(-3)).toEqual(["feature-review", "fix", "feature-review"]);
   expect(verifyCalls(f)).toHaveLength(2); // the first run, and the one after the fix
-  expect((calls(f).at(-1) as string[])[1]).toContain(`Brief: ${BRIEFS}/completion-2.txt`);
+  expect((calls(f).at(-1) as string[])[1]).toContain(`Brief: ${BRIEFS}/feature-review-input.md`);
+  expect(fs.readFileSync(path.join(f.dir, BRIEFS, "feature-review-input.md"), "utf8")).toContain(`${BRIEFS}/completion-2.txt`);
   const reviewPass = events(f).filter((e) => e.type === "completion" && e.outcome === "review-pass");
   expect(reviewPass).toHaveLength(1);
   expect(reviewPass[0].detail).toBe(git(f.dir, "rev-parse", "HEAD").trim());

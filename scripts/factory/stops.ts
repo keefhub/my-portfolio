@@ -23,6 +23,7 @@ export const STOPS: Record<string, string> = {
   "tests-not-red": "the test author's second attempt still did not give a proven red check",
   "task-failed-twice": "the gate failed after the one fix",
   "risk-review-failed": "the risk review failed after the one fix",
+  "review-incomplete": "a risk or feature review twice came back without listing the conveyor's input brief in `read` (it did not see the diff)",
   "station-fault": "a worker faulted twice (non-zero exit, timeout, error answer or an answer that does not match the report schema)",
   "report-unreadable": "a worker's report file could not be read",
   "gate-unreadable": "the gate's verdict file could not be read",

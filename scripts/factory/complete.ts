@@ -4,7 +4,7 @@
 //   --verify  Needs every Step committed. The build and the feature's own e2e spec (`npm run -s verify`, output in
 //             briefs/completion.txt); a failure gets ONE completion fix (`step <last> --fix`) and a second run into
 //             completion-2.txt; still failing: stop `completion-e2e-failed`. Then the feature review
-//             (`dispatch feature-review`, the run's output as its brief; log.md is rendered first, for the reviewer); a FAIL gets ONE completion fix
+//             (`dispatch feature-review`, with the conveyor's `briefs/feature-review-input.md` (digest path, changed files, the whole diff) as its brief; its `read` must list that file or the review is `review-incomplete`; log.md is rendered first, for the reviewer); a FAIL gets ONE completion fix
 //             (`step <last> --fix <the review report>`) and one more review; a second FAIL: stop `feature-review-failed`.
 //             A fix of the review is followed by a build and e2e run again before the second review.
 //             Each phase's one fix is recorded as a `completion` event (`e2e-fix`, `review-fix`), so no run, however
@@ -20,6 +20,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { cmdDispatch } from "./dispatch";
+import { writeFeatureReviewInput } from "./reviewInput";
 import { commitBookkeeping } from "./gates";
 import { writeLog } from "./log";
 import { appendEvent, capture, checkSlug, committedSteps, git, lastFeatureAttempt, parseArgs, readEvents, readJson, refuse, requireWorkBranch, runDir, say, sh, takeLock } from "./lib";
@@ -110,10 +111,11 @@ export function cmdComplete(args: string[]): string {
   const review = (): { pass: boolean; file: string; report: Review | null } => {
     const attempt = lastFeatureAttempt(slug, "feature-review") + 1;
     writeLog(slug); // the reviewer reads log.md (the events, the decisions); completion.md joins it at --finish
-    const c = capture(() => cmdDispatch(["feature-review", slug, "--attempt", String(attempt), "--brief", latest.file]));
+    const input = writeFeatureReviewInput(slug, latest.file); // the diff itself: the headless reviewer cannot run git
+    const c = capture(() => cmdDispatch(["feature-review", slug, "--attempt", String(attempt), "--brief", input]));
     if (c.finish !== null) {
       if (c.finish.verdict === "REFUSED") throw c.finish;
-      return stop("station-fault", c.lines);
+      return stop(c.finish.reason === "review-incomplete" ? "review-incomplete" : "station-fault", c.lines);
     }
     const file = path.join(runDir(slug), "reports", `feature-review-feature-a${attempt}.json`);
     const report = readJson<Review>(file);

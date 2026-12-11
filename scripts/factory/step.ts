@@ -27,6 +27,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { cmdDispatch } from "./dispatch";
+import { writeRiskReviewInput } from "./reviewInput";
 import { buildIfStale, cmdCommit, cmdGate, cmdRed, gatePath, type GateFile } from "./gates";
 import { blocked, capture, checkSlug, checkStep, committedSteps, lastAttempt, parseArgs, readEvents, readJson, refuse, requireWorkBranch, runDir, say, takeLock, writeBrief, type Finish } from "./lib";
 import { readStep, specHash, specPath } from "./spec";
@@ -185,8 +186,9 @@ export function cmdStep(args: string[]): string {
     const g = readJson<GateFile>(gatePath(slug, step));
     if (g === null) return stopAndFail("gate-unreadable", gate.lines);
     if (g.tier !== "high" && g.escalate.length === 0) break;
-    const review = run(cmdDispatch, ["risk-review", slug, String(step), "--attempt", String(attempt)]);
-    if (!review.ok) return stopAndFail("station-fault", review.lines);
+    const input = writeRiskReviewInput(slug, step); // the diff itself: the headless reviewer cannot run git
+    const review = run(cmdDispatch, ["risk-review", slug, String(step), "--attempt", String(attempt), "--brief", input]);
+    if (!review.ok) return stopAndFail(review.reason === "review-incomplete" ? "review-incomplete" : "station-fault", review.lines);
     const file = reportPath(slug, "risk-review", step, attempt);
     const report = readJson<Report>(file);
     if (report?.status === "PASS") break;

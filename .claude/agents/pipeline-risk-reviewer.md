@@ -13,6 +13,8 @@ The dispatch message gives you a feature slug, a step number, the path of the **
 
 Read the packet and the gate output in full. Read `CLAUDE.md` § Never violate and § Conventions if they are not already in your context. Open `spec.md` only to look up a `BR-` or `TS-` id the Step's **Satisfies** line cites.
 
+The conveyor's input brief (`.run-logs/<slug>/briefs/*-review-input.md` or `feature-review-input.md`, named in the dispatch message as `Brief:`) holds the diff: read it in full and do not try to run git. List in `read` every file you read, the brief included, and report FAIL rather than PASS when you could not see the diff.
+
 ## Baseline
 
 - The change under review is exactly `git diff HEAD` plus the untracked files `git status --short` lists, minus the unrelated paths the dispatch message names. Nothing else is yours to judge.

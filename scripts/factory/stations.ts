@@ -13,6 +13,7 @@ export type Station = {
   tools: string[]; // --allowedTools entries
   report: ReportKind;
   needsStep: boolean;
+  inputBrief?: boolean; // a review that must be given the conveyor's input brief and list it in `read`
 };
 
 const READ = ["Read", "Grep", "Glob"];
@@ -36,8 +37,8 @@ export const STATIONS: Record<string, Station> = {
   },
   implement: { agent: "pipeline-implementer", tier: "sonnet", maxTurns: 80, permission: "acceptEdits", tools: [...READ, "Edit", "Write", "Bash"], report: "implement-report", needsStep: true },
   fix: { agent: "pipeline-implementer", tier: "sonnet", maxTurns: 50, permission: "acceptEdits", tools: [...READ, "Edit", "Write", "Bash"], report: "implement-report", needsStep: true },
-  "risk-review": { agent: "pipeline-risk-reviewer", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: true },
-  "feature-review": { agent: "pipeline-feature-reviewer", tier: "sonnet", maxTurns: 60, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false },
+  "risk-review": { agent: "pipeline-risk-reviewer", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: true, inputBrief: true },
+  "feature-review": { agent: "pipeline-feature-reviewer", tier: "sonnet", maxTurns: 60, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false, inputBrief: true },
   "thermos-bugs": { agent: "thermo-nuclear-review-subagent", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false },
   "thermos-quality": { agent: "thermo-nuclear-code-quality-review-subagent", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false },
   search: { agent: "code-search", tier: "haiku", maxTurns: 15, permission: "dontAsk", tools: READ_ONLY, report: "search-report", needsStep: false },

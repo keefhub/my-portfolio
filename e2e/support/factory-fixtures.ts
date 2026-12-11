@@ -73,6 +73,9 @@ const prompt = argv[argv.indexOf("-p") + 1] || "";
 const station = (/Factory station: ([a-z-]+)\\./.exec(prompt) || [])[1];
 const attempt = Number((/Attempt: (\\d+)\\./.exec(prompt) || [])[1] || 1);
 const rule = JSON.parse(process.env.STUB_PLAN || "[]").find((r) => r.station === station && (r.attempt === undefined || r.attempt === attempt));
+// A review that was given the conveyor's input brief lists it in \`read\`, unless STUB_NOREAD is set (or the rule's report sets \`read\`).
+const briefPath = (/^Brief: (.*)$/m.exec(prompt) || [])[1];
+if ((station === "risk-review" || station === "feature-review") && briefPath && !process.env.STUB_NOREAD) out.read = [briefPath];
 if (rule) {
   if (rule.status) out.status = rule.status;
   if (rule.report) Object.assign(out, rule.report);

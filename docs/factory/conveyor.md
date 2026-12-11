@@ -30,6 +30,8 @@ The limits of a run (two attempts per Step, two spec revisions per feature, one 
 
 One headless `claude -p` worker. Refused if the agent file is missing, its `model:` differs from `stations.ts` or its `tools:` lack `StructuredOutput`. The prompt is paths and ids only. The answer is validated against `schemas/<report>.json`; a fault (non-zero exit, timeout, `is_error`, missing or invalid structured output) is retried once, then FAIL `station-fault`. A `--brief` is a file inside the repository, never `.git`, the agent settings, an `.env*` file or a run log other than `.run-logs/<slug>/briefs/` and `reports/`. Writes `.run-logs/<slug>/reports/<station>-<step|feature>-a<N>.json` (a risk review's also records the tree it read).
 
+**Review input.** The headless reviewers could not run git, so the conveyor writes the diff for them and passes it as `--brief`: `.run-logs/<slug>/briefs/risk-review-<N>-input.md` (the Step's `git diff HEAD`, the untracked files' contents, the packet and gate verdict paths) before each `risk-review`, and `.run-logs/<slug>/briefs/feature-review-input.md` (the completion digest's path, the files changed, and the whole `git diff <base>...HEAD` without `events.jsonl` and `log.md`; base is the parent of the oldest `docs(<slug>): add the spec` or `feat(<slug>)` commit, else `origin/develop`) before the `feature-review`. The prompt says "The diff is in the brief file; read it in full. Do not try to run git." The review report has an optional `read` array of paths; for these two stations given an input brief, a report whose `read` does not include the brief's path counts as a fault with the reason `review-incomplete`: retried once like a station fault, then FAIL `review-incomplete` and the stop of that name (`step` and `complete` write it instead of `station-fault`). Run without a `--brief` (a manual dispatch) no `read` is required.
+
 ## red
 
 `red <slug> <step>`
@@ -134,6 +136,7 @@ A stop is a `stop` event, `.run-logs/<slug>/stop.md` and, unless the run is `loc
 | `tests-not-red` | `step`: the test author's second attempt still gave no proven red check |
 | `task-failed-twice` | `step`: the gate failed after the one fix |
 | `risk-review-failed` | `step`: the risk review failed after the one fix |
+| `review-incomplete` | `step` or `complete --verify`: a risk or feature review came back twice without the conveyor's input brief in its `read`, so it never saw the diff |
 | `station-fault` | a worker faulted twice (non-zero exit, timeout, error answer or an answer that does not match its schema) |
 | `report-unreadable` | a worker's report file could not be read |
 | `gate-unreadable` | the gate's verdict file could not be read |

@@ -4,6 +4,7 @@
   "properties": {
     "status": { "enum": ["PASS", "FAIL"] },
     "summary": { "type": "string", "minLength": 1 },
+    "read": { "type": "array", "items": { "type": "string" } },
     "findings": {
       "type": "array",
       "items": {

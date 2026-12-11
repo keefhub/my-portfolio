@@ -71,6 +71,7 @@ A stop is a token from this table (the same list as `docs/factory/conveyor.md` Â
 | `tests-not-red` | `step` or the command it chains |
 | `task-failed-twice` | `step` or the command it chains |
 | `risk-review-failed` | `step` or the command it chains |
+| `review-incomplete` | `step` or `complete`: a review twice came back without the input brief in its `read` |
 | `station-fault` | `step` or the command it chains |
 | `report-unreadable` | `step` or the command it chains |
 | `gate-unreadable` | `step` or the command it chains |

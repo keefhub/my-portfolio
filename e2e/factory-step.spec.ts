@@ -418,7 +418,7 @@ test("E2E-66: revise: a BLOCKED step gets one spec revision, committed by path, 
   expect(blocked.text).toContain(BLOCKED_REPORT);
   const r = factory(f, ["revise", "demo", "--brief", BLOCKED_REPORT, "--no-push"], plan(REVISE));
   expect(r.status, r.text).toBe(0);
-  expect(r.machine).toMatch(/^FACTORY: revise OK revision 1\/2 committed [0-9a-f]+; step 1 discarded$/);
+  expect(r.machine).toMatch(/^FACTORY: revise OK revision 1\/2 committed [0-9a-f]+; step 1 discarded \(not pushed\)$/);
   const last = calls(f).at(-1) as string[];
   expect(last[1]).toContain("Factory station: spec-revise.");
   expect(last[1]).toContain(`Brief: ${BLOCKED_REPORT}`);
@@ -495,7 +495,7 @@ test("E2E-82: revise discards the blocked step with the manifest it had before t
   const dropped = { station: "spec-revise", write: { "docs/features/demo/spec.md": SPEC.replace("  - add `src/a.ts`\n", "") } };
   const r = factory(f, ["revise", "demo", "--brief", BLOCKED_REPORT, "--no-push"], plan(dropped));
   expect(r.status, r.text).toBe(0);
-  expect(r.machine).toMatch(/^FACTORY: revise OK revision 1\/2 committed [0-9a-f]+; step 1 discarded$/);
+  expect(r.machine).toMatch(/^FACTORY: revise OK revision 1\/2 committed [0-9a-f]+; step 1 discarded \(not pushed\)$/);
   expect(fs.existsSync(path.join(f.dir, "src/a.ts"))).toBe(false); // gone, though the revised Step no longer lists it
   expect(git(f.dir, "status", "--porcelain").trim()).toBe("?? docs/features/demo/events.jsonl");
 });
@@ -583,4 +583,121 @@ test("E2E-87: the tests station prompt says a build exists and a test that canno
   factory(f, ["dispatch", "tests", "demo", "1"], plan(TESTS_RED));
   expect(calls(f)[0][1]).toContain("do not run `npm run build`");
   expect(calls(f)[0][1]).toContain("not BLOCKED");
+});
+
+// ---- conveyor fixes: required `read`, saved faulted answers, guard verdicts, revise pushes -------------------------
+
+const GUARD_TITLE = "E2E-03: [guard] [passes] nothing forbidden is imported";
+const TESTS_WITH_GUARD = { station: "tests", write: { "e2e/demo2.spec.ts": `test("E2E-02: b", () => {});\ntest("${GUARD_TITLE}", () => {});\n` } };
+const IMPLEMENT_B = { station: "implement", write: { "src/b.ts": "export const b = 2;\n" } };
+const stepTwo = (f: ReturnType<typeof makeRepo>, env: Record<string, string> = {}, ...rules: Record<string, unknown>[]) =>
+  factory(f, ["step", "demo", "2", "--no-push"], { ...plan(TESTS_WITH_GUARD, IMPLEMENT_B, ...rules), FIX_TIER: "high", ...env });
+const schemaOf = (argv: string[]): { required: string[] } => JSON.parse(argv[argv.indexOf("--json-schema") + 1]) as { required: string[] };
+
+test("E2E-51c: dispatch: a review given an input brief gets a schema that requires read; other stations and a manual review keep it optional", () => {
+  const f = makeRepo();
+  expect(stepTwo(f).status).toBe(0);
+  const risk = calls(f).find((a) => a[1].includes("Factory station: risk-review.")) as string[];
+  expect(schemaOf(risk).required).toContain("read");
+  // Without a brief (a manual dispatch) and for a station that has no input brief, read stays optional.
+  write(f.dir, "docs/features/demo/impact.md", "x\n");
+  expect(factory(f, ["dispatch", "risk-review", "demo", "2", "--attempt", "9"]).status).toBe(0);
+  expect(schemaOf(calls(f).at(-1) as string[]).required).not.toContain("read");
+  expect(schemaOf(calls(f)[0]).required).not.toContain("read"); // the tests station
+  const shared = JSON.parse(fs.readFileSync(path.join(process.cwd(), "scripts/factory/schemas/review-report.json"), "utf8")) as { required: string[]; properties: Record<string, unknown> };
+  expect(shared.required).not.toContain("read");
+  expect(Object.keys(shared.properties)).toContain("guards");
+});
+
+test("E2E-51d: red records the step's guard tests; the risk review's index lists each as a GUARD line and the answer's verdicts pass the step", () => {
+  const f = makeRepo();
+  const r = stepTwo(f);
+  expect(r.status, r.text).toBe(0);
+  const guards = fs.readFileSync(path.join(f.dir, ".run-logs/demo/briefs/guards-2.md"), "utf8");
+  expect(guards).toContain(GUARD_TITLE);
+  expect(guards).toContain("e2e/demo2.spec.ts");
+  expect(guards).toContain('"passedAtRed":true');
+  const index = fs.readFileSync(path.join(f.dir, ".run-logs/demo/briefs/risk-review-2-input.md"), "utf8");
+  expect(index).toContain("## Guard tests to judge");
+  expect(index).toContain(`GUARD: ${GUARD_TITLE}`);
+  const risk = calls(f).find((a) => a[1].includes("Factory station: risk-review.")) as string[];
+  expect(risk[1]).toContain("Judge each test listed under Guard tests to judge: `absence` only if");
+  const report = JSON.parse(fs.readFileSync(path.join(f.dir, ".run-logs/demo/reports/risk-review-2-a1.json"), "utf8")) as { guards: { title: string; verdict: string }[] };
+  expect(report.guards).toEqual([expect.objectContaining({ title: GUARD_TITLE, verdict: "absence" })]);
+  // A step with no guard tests has no such section and no such prompt line.
+  const g = makeRepo();
+  expect(factory(g, ["step", "demo", "2", "--no-push"], { ...plan({ station: "tests", write: { "e2e/demo2.spec.ts": 'test("E2E-02: b", () => {});\n' } }, IMPLEMENT_B), FIX_TIER: "high" }).status).toBe(0);
+  expect(fs.readFileSync(path.join(g.dir, ".run-logs/demo/briefs/risk-review-2-input.md"), "utf8")).not.toContain("Guard tests to judge");
+  expect((calls(g).find((a) => a[1].includes("Factory station: risk-review.")) as string[])[1]).not.toContain("Judge each test");
+});
+
+test("E2E-51e: a review that gives no verdict for a listed guard is review-incomplete, retried once; the rejected answer is saved and named in the fault event", () => {
+  const f = makeRepo();
+  const r = stepTwo(f, {}, { station: "risk-review", report: { guards: [] } });
+  expect(r.status, r.text).toBe(1);
+  expect(r.machine).toBe("FACTORY: step FAIL review-incomplete");
+  expect(stations(f).filter((s) => s === "risk-review")).toHaveLength(2);
+  for (const t of [1, 2]) {
+    const file = path.join(f.dir, `.run-logs/demo/reports/risk-review-2-a1.fault-${t}.json`);
+    expect(fs.existsSync(file)).toBe(true);
+    expect((JSON.parse(fs.readFileSync(file, "utf8")) as { guards: unknown[] }).guards).toEqual([]);
+  }
+  expect(fs.existsSync(path.join(f.dir, ".run-logs/demo/reports/risk-review-2-a1.json"))).toBe(false);
+  const faults = events(f).filter((e) => e.type === "fault");
+  expect(faults).toHaveLength(2);
+  expect(String(faults[0].detail)).toContain("review-incomplete");
+  expect(String(faults[0].detail)).toContain("risk-review-2-a1.fault-1.json");
+  expectValidEvents(f);
+  // A verdict for another title is no verdict for this one.
+  const g = makeRepo();
+  expect(stepTwo(g, {}, { station: "risk-review", report: { guards: [{ title: "something else", verdict: "absence", why: "x" }] } }).machine).toBe("FACTORY: step FAIL review-incomplete");
+});
+
+test("E2E-51f: a faulted answer is saved whatever the fault: a missing read, and an answer that fails its schema", () => {
+  const f = makeRepo();
+  const r = stepTwo(f, { STUB_NOREAD: "1" });
+  expect(r.machine).toBe("FACTORY: step FAIL review-incomplete");
+  expect(fs.existsSync(path.join(f.dir, ".run-logs/demo/reports/risk-review-2-a1.fault-1.json"))).toBe(true);
+  const g = makeRepo();
+  const bad = factory(g, ["dispatch", "tests", "demo", "1"], { STUB_MODE: "invalid" });
+  expect(bad.status).toBe(1);
+  const saved = path.join(g.dir, ".run-logs/demo/reports/tests-1-a1.fault-1.json");
+  expect(fs.existsSync(saved)).toBe(true);
+  expect(String(events(g).at(-1)?.detail)).toContain("tests-1-a1.fault-2.json");
+  // An answer with no structured output at all has nothing to save.
+  const h = makeRepo();
+  factory(h, ["dispatch", "tests", "demo", "1"], { STUB_MODE: "nostructured" });
+  expect(fs.existsSync(path.join(h.dir, ".run-logs/demo/reports/tests-1-a1.fault-1.json"))).toBe(false);
+});
+
+test("E2E-51g: a vacuous verdict fails the risk review even when its status says PASS, with a synthesized blocking finding; the step then stops risk-review-failed", () => {
+  const f = makeRepo();
+  const r = stepTwo(f, { STUB_GUARDS: "vacuous" });
+  expect(r.status, r.text).toBe(1);
+  expect(r.machine).toBe("FACTORY: step FAIL risk-review-failed");
+  const report = JSON.parse(fs.readFileSync(path.join(f.dir, ".run-logs/demo/reports/risk-review-2-a1.json"), "utf8")) as { status: string; findings: { file: string; line: number; severity: string; summary: string }[] };
+  expect(report.status).toBe("FAIL");
+  expect(report.findings).toContainEqual({ file: "e2e/demo2.spec.ts", line: 0, severity: "blocking", summary: `vacuous-test "${GUARD_TITLE}": STUB-WHY-${GUARD_TITLE.length}` });
+  expect(stations(f)).toEqual(["tests", "implement", "risk-review", "fix", "risk-review"]); // the existing review-failed handling: one fix, one more review
+  expect(subjects(f)).not.toContain("feat(demo): step 2 Change the other thing");
+});
+
+test("E2E-66b: revise pushes its commit to origin like step does; --no-push does not; a failed push is stop push-failed", () => {
+  const f = withOrigin();
+  expect(factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, BLOCKED_IMPLEMENT)).status).toBe(3);
+  const r = factory(f, ["revise", "demo", "--brief", BLOCKED_REPORT], plan(REVISE));
+  expect(r.status, r.text).toBe(0);
+  expect(r.machine).toMatch(/^FACTORY: revise OK revision 1\/2 committed [0-9a-f]+; step 1 discarded and pushed$/);
+  expect(remoteHead(f)).toBe(git(f.dir, "rev-parse", "HEAD").trim());
+  // --no-push leaves the remote where it was.
+  const g = withOrigin();
+  expect(factory(g, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, BLOCKED_IMPLEMENT)).status).toBe(3);
+  expect(factory(g, ["revise", "demo", "--brief", BLOCKED_REPORT, "--no-push"], plan(REVISE)).machine).toMatch(/\(not pushed\)$/);
+  expect(remoteHead(g)).toBe("");
+  // No origin: the push fails and the run stops with that token (the commit stays).
+  const h = makeRepo();
+  expect(factory(h, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, BLOCKED_IMPLEMENT)).status).toBe(3);
+  const bad = factory(h, ["revise", "demo", "--brief", BLOCKED_REPORT], plan(REVISE));
+  expect(bad.machine).toBe("FACTORY: revise FAIL push-failed");
+  expect(subjects(h)[0]).toBe("docs(demo): revise the spec after a blocked task");
 });

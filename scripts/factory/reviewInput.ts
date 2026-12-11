@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { bookkeeping, git, gitLiteral, IGNORED, runDir, writeFileDeep } from "./lib";
 import { gatePath } from "./gates";
+import { guardSection, readAllGuards, readGuards } from "./guards";
 import { stepManifest } from "./tree";
 
 const FILE_CAP = 200_000;
@@ -149,6 +150,7 @@ export function writeFeatureReviewInput(slug: string, digest: string): string {
       "## Files changed by the slice",
       "",
       names.status === 0 ? fence(names.out) : "(the list could not be read)\n",
+      ...guardSection(readAllGuards(slug)),
     ].join("\n"),
   );
   return file;
@@ -191,6 +193,7 @@ export function writeRiskReviewInput(slug: string, step: number): string {
       "",
       ...partLines(parts),
       "",
+      ...guardSection(readGuards(slug, step)),
     ].join("\n"),
   );
   return file;

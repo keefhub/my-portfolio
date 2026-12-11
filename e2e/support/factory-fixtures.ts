@@ -82,6 +82,13 @@ if ((station === "risk-review" || station === "feature-review") && briefPath && 
   if (process.env.STUB_SKIPPART) parts = parts.slice(0, -1);
   out.read = [briefPath, ...parts];
 }
+// A review whose index lists guard tests (GUARD: lines) answers \`absence\` for each; STUB_GUARDS=vacuous answers \`vacuous\` instead and
+// STUB_GUARDS=none leaves \`guards\` out; a rule's report may set \`guards\` itself.
+if ((station === "risk-review" || station === "feature-review") && briefPath && process.env.STUB_GUARDS !== "none") {
+  let titles = [];
+  try { titles = [...fs.readFileSync(briefPath, "utf8").matchAll(/^GUARD: (.+)$/gm)].map((m) => m[1].trim()); } catch {}
+  if (titles.length > 0) out.guards = titles.map((title) => ({ title, verdict: process.env.STUB_GUARDS === "vacuous" ? "vacuous" : "absence", why: "STUB-WHY-" + title.length }));
+}
 if (rule) {
   if (rule.status) out.status = rule.status;
   if (rule.report) Object.assign(out, rule.report);

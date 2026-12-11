@@ -546,3 +546,33 @@ test("E2E-81: a pull request body drops failing lines that carry a token-like ru
   ];
   expect(failLines(text.join("\n"))).toEqual(["FAIL blocking src/b.ts:3 wrong column", "FAIL ordinary line about a column"]);
 });
+
+test("E2E-74c: complete: the feature review's index lists every guard of the slice; absence verdicts pass, a vacuous one fails the review with a synthesized finding and stops feature-review-failed", () => {
+  const title = "E2E-03: [guard] [passes] nothing forbidden is imported";
+  const guarded = (f: Fixture): void => {
+    expect(factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, IMPLEMENT)).status).toBe(0);
+    const two = factory(f, ["step", "demo", "2", "--no-push"], plan({ station: "tests", write: { "e2e/demo2.spec.ts": `test("E2E-02: b", () => {});\ntest("${title}", () => {});\n` } }, { station: "implement", write: { "src/b.ts": "export const b = 2;\n" } }));
+    expect(two.status, two.text).toBe(0);
+  };
+  const f = makeRepo();
+  guarded(f);
+  const ok = factory(f, ["complete", "demo", "--verify", "--no-push"]);
+  expect(ok.status, ok.text).toBe(0);
+  const index = fs.readFileSync(path.join(f.dir, ".run-logs/demo/briefs/feature-review-input.md"), "utf8");
+  expect(index).toContain("## Guard tests to judge");
+  expect(index).toContain(`GUARD: ${title}`);
+  expect(completion(f)).toContain("review-pass");
+  const g = makeRepo();
+  guarded(g);
+  const bad = factory(g, ["complete", "demo", "--verify", "--no-push"], { STUB_GUARDS: "vacuous" });
+  expect(bad.status, bad.text).toBe(1);
+  expect(bad.machine).toBe("FACTORY: complete FAIL feature-review-failed");
+  const report = JSON.parse(fs.readFileSync(path.join(g.dir, ".run-logs/demo/reports/feature-review-feature-a1.json"), "utf8")) as { status: string; findings: { summary: string }[] };
+  expect(report.status).toBe("FAIL");
+  expect(report.findings.map((x) => x.summary)).toContain(`vacuous-test "${title}": STUB-WHY-${title.length}`);
+  expect(completion(g)).not.toContain("review-pass");
+  // A review that leaves out the guards is incomplete.
+  const h = makeRepo();
+  guarded(h);
+  expect(factory(h, ["complete", "demo", "--verify", "--no-push"], plan({ station: "feature-review", report: { guards: [] } })).machine).toBe("FACTORY: complete FAIL review-incomplete");
+});

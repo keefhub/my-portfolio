@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { revisionCount } from "./brief";
 import { cmdDispatch } from "./dispatch";
-import { capture, checkSlug, git, gitLiteral, parseArgs, readJson, refuse, requireWorkBranch, runDir, runId, say, takeLock } from "./lib";
+import { capture, checkSlug, git, gitLiteral, parseArgs, readJson, refuse, requireWorkBranch, runDir, runId, say, takeLock, warn } from "./lib";
 import { listSteps, specPath } from "./spec";
 import { failWithStop } from "./stop";
 import { cmdCheckTree, currentStep, discardStep, stepManifest } from "./tree";
@@ -73,6 +73,16 @@ export function cmdRevise(args: string[]): string {
   if (commit.status !== 0) return stop("git-commit-failed", [(commit.err || commit.out).split("\n")[0]]);
   const sha = git(["rev-parse", "--short", "HEAD"]).out.trim();
   say(`committed ${sha}: ${subject}`);
+  // Pushed like `step` pushes its commits (a plain push of the branch), unless --no-push; the spec revision is in the history before the discard can stop.
+  const pushed = !p.bools.has("no-push");
+  if (!pushed) warn("--no-push: not pushed");
+  else {
+    const push = git(["push", "-u", "origin", "HEAD"]);
+    if (push.status !== 0) {
+      say(push.err.trim());
+      return stop("push-failed", [`push-failed (committed ${sha})`, push.err.trim().split("\n")[0] ?? ""]);
+    }
+  }
 
   // ---- the blocked step starts again from nothing ----
   if (blocked !== null && manifest !== null) {
@@ -82,5 +92,5 @@ export function cmdRevise(args: string[]): string {
     const t = capture(() => cmdCheckTree([slug]));
     if (t.finish !== null) return stop("dirty-tree", [`${t.finish.verdict} ${t.finish.reason}`, ...t.lines]);
   }
-  return `revision ${revisions + 1}/${MAX_REVISIONS} committed ${sha}${blocked === null ? "" : `; step ${blocked} discarded`}`;
+  return `revision ${revisions + 1}/${MAX_REVISIONS} committed ${sha}${blocked === null ? "" : `; step ${blocked} discarded`}${pushed ? " and pushed" : " (not pushed)"}`;
 }

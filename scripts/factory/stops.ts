@@ -36,7 +36,7 @@ export const STOPS: Record<string, string> = {
   "packet-failed": "`step:packet` failed",
   "git-add-failed": "`commit`: `git add` failed",
   "git-commit-failed": "`commit`: `git commit` failed",
-  "push-failed": "`commit` or `close`: the push failed",
+  "push-failed": "`commit`, `close` or `revise`: the push failed",
   "lock-not-taken": "the lock could not be taken",
   "event-invalid": "an event did not match its schema (a conveyor bug)",
   "step-failed": "any other failure of a chained command (the reason is in the detail)",

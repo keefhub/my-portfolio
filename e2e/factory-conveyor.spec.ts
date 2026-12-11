@@ -98,7 +98,9 @@ test("E2E-05: an invalid answer is a fault, retried once, then FAIL station-faul
   expect(calls(f)).toHaveLength(2);
   expect(events(f).map((e) => e.type)).toEqual(["fault", "fault"]);
   expect(events(f)[0].outcome).toBe("invalid-answer");
-  expect(fs.existsSync(path.join(f.dir, ".run-logs/demo/reports"))).toBe(false);
+  // No report, only the rejected answers kept for inspection (one per try), each named in its fault event.
+  expect(fs.readdirSync(path.join(f.dir, ".run-logs/demo/reports")).sort()).toEqual(["implement-1-a1.fault-1.json", "implement-1-a1.fault-2.json"]);
+  expect(String(events(f)[1].detail)).toContain("implement-1-a1.fault-2.json");
   expectValidEvents(f);
 });
 
@@ -296,7 +298,12 @@ test("E2E-16c: a [guard] new test may pass before the code; a passing non-guard 
   expect(bad.status).toBe(1);
   expect(bad.machine).toMatch(/^FACTORY: red FAIL tests-pass-before-code .*E2E-03: plain \[passes\]/);
   expect(bad.machine).not.toContain("E2E-02");
-  expect(bad.text).toContain("add `[guard]` to its title; otherwise make it fail for the reason its row describes.");
+  expect(bad.text).toContain("add `[guard]` to its title; a test of behaviour that passes before the code is a wrong test: rewrite it so it fails for the reason its row describes, never retitle it.");
+  // Red recorded the guards of the step: title, spec file and whether each passed at red.
+  const recorded = fs.readFileSync(path.join(f.dir, ".run-logs/demo/briefs/guards-1.md"), "utf8");
+  expect(recorded).toContain('"title":"E2E-02: guard [guard] [passes]"');
+  expect(recorded).toContain('"file":"e2e/demo.spec.ts"');
+  expect(recorded).toContain('"passedAtRed":true');
   // Every new test is a guard: OK with the note, recorded as guards-only.
   write(f.dir, "e2e/demo.spec.ts", 'test("E2E-01: a [guard] [passes]", () => {});\ntest("E2E-02: b [guard] [passes]", () => {});\n');
   const only = factory(f, ["red", "demo", "1"]);

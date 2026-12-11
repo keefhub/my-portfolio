@@ -26,6 +26,7 @@ import {
   warn,
   writeFileDeep,
 } from "./lib";
+import { writeGuards } from "./guards";
 import { logPath, writeLog } from "./log";
 import { inManifest, readStep, specHash, specPath } from "./spec";
 
@@ -125,6 +126,7 @@ export function cmdRed(args: string[]): string {
 
   const passing: string[] = [];
   const guards: string[] = [];
+  const guardList: { title: string; file: string; passedAtRed: boolean }[] = [];
   let failingNonGuard = 0;
   const unproven: string[] = [];
   const regression: string[] = [];
@@ -156,6 +158,7 @@ export function cmdRed(args: string[]): string {
         here++;
         const isGuard = spec.title.includes(GUARD_MARKER);
         if (!isGuard) hereNonGuard++;
+        if (isGuard) guardList.push({ title: spec.title, file, passedAtRed: t.status !== "unexpected" });
         if (t.status === "unexpected") { // the one status that proves a test fails
           if (!isGuard) failingNonGuard++;
           continue;
@@ -173,13 +176,14 @@ export function cmdRed(args: string[]): string {
     else if (read === 0) unproven.push(`no test ran: ${cmd}`);
     else if (r.status === 0 && hereNonGuard > 0) unproven.push(`exit 0 although every new test should fail: ${cmd}`);
   }
+  writeGuards(slug, step, guardList); // the reviews judge each one
   if (ran === 0 && unproven.length === 0) unproven.push("no new test ran (every test that ran already existed in HEAD)");
   if (existing > 0) say(`regression checks (existing tests, not judged): ${existing}`);
   for (const t of regression) say(`WARNING regression check did not pass: ${t}`);
   if (passing.length > 0) {
     for (const t of passing) say(`PASSES before the code: ${t}`);
     appendEvent({ type: "red", slug, step, outcome: "fail", detail: `${passing.length} passing` });
-    say("If a passing test is a guard that is already true by design (an absence check the earlier steps already established), add `[guard]` to its title; otherwise make it fail for the reason its row describes.");
+    say("If a passing test is a guard that is already true by design (an absence check the earlier steps already established), add `[guard]` to its title; a test of behaviour that passes before the code is a wrong test: rewrite it so it fails for the reason its row describes, never retitle it.");
     return fail(`tests-pass-before-code ${passing.map((t) => t.replace(/^.*\//, "")).join("; ").slice(0, 300)}`);
   }
   if (unproven.length > 0) {

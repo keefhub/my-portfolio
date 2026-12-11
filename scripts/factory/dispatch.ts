@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { appendEvent, checkSlug, checkStep, fail, lastFeatureAttempt, parseArgs, refuse, runDir, say, sh, takeLock, treeHash, warn, writeFileDeep, type Tokens } from "./lib";
+import { appendEvent, checkSlug, checkStep, fail, lastFeatureAttempt, parseArgs, refuse, runDir, say, sh, takeLock, treeHash, warn, writeFileDeep, type Tokens, packetFreshness } from "./lib";
 import { briefGuards } from "./guards";
 import { validate, type Schema } from "./schema";
 import { STATIONS } from "./stations";
@@ -114,8 +114,9 @@ export function cmdDispatch(args: string[]): string {
   fs.mkdirSync(path.join(runDir(slug), "briefs"), { recursive: true });
 
   const packet = step === null ? null : path.join(runDir(slug), `step-${step}.md`);
-  if (packet !== null && !fs.existsSync(packet)) {
-    say(`packet ${packet} is missing: running step:packet`);
+  const packetState = packet === null ? "fresh" : packetFreshness(slug, packet);
+  if (packet !== null && packetState !== "fresh") {
+    say(`packet ${packet} is ${packetState}: running step:packet`);
     const r = sh("npm", ["run", "-s", "step:packet", "--", slug, String(step)]);
     if (r.status !== 0 || !fs.existsSync(packet)) fail("packet-failed");
   }

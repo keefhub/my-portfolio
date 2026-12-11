@@ -25,6 +25,7 @@ import {
   treeHash,
   warn,
   writeFileDeep,
+  packetFreshness,
 } from "./lib";
 import { writeGuards } from "./guards";
 import { logPath, writeLog } from "./log";
@@ -233,8 +234,9 @@ export function cmdGate(args: string[]): string {
   takeLock();
 
   const packet = path.join(runDir(slug), `step-${step}.md`);
-  if (!fs.existsSync(packet)) {
-    say(`packet ${packet} is missing: running step:packet`);
+  const packetState = packetFreshness(slug, packet);
+  if (packetState !== "fresh") {
+    say(`packet ${packet} is ${packetState}: running step:packet`);
     const r = sh("npm", ["run", "-s", "step:packet", "--", slug, String(step)]);
     if (r.status !== 0) {
       say((r.stdout + r.stderr).split("\n").slice(-10).join("\n"));

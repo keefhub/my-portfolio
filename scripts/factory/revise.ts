@@ -16,7 +16,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { revisionCount } from "./brief";
-import { MAX_CORRECTIONS, correctionCount, ruleText } from "./planCorrection";
+import { MAX_CORRECTIONS, correctionCount, newScreens, ruleText } from "./planCorrection";
 import { cmdDispatch } from "./dispatch";
 import { capture, checkSlug, git, gitLiteral, lastFeatureAttempt, parseArgs, readJson, refuse, requireWorkBranch, runDir, runId, say, takeLock, warn } from "./lib";
 import { listSteps, specPath } from "./spec";
@@ -111,7 +111,9 @@ export function cmdRevise(args: string[]): string {
   const specAfter = fs.readFileSync(specPath(slug), "utf8");
   const changed = specAfter !== specBefore || git(["status", "--porcelain", "--", impact]).out.trim() !== "";
   // A writer that changed nothing is a rule revision, so the limit is still reached and the run cannot loop.
-  const correction = changed && ruleText(specAfter) === ruleText(specBefore) && corrections < MAX_CORRECTIONS;
+  const screens = newScreens(specBefore, specAfter, (p) => git(["cat-file", "-e", `HEAD:${p}`]).status === 0);
+  if (screens.length > 0) say(`the revision brings an existing screen into a Step (${screens.join(", ")}): a rule revision, not a plan correction`);
+  const correction = changed && screens.length === 0 && ruleText(specAfter) === ruleText(specBefore) && corrections < MAX_CORRECTIONS;
   if (planOnly && !correction) {
     gitLiteral(["checkout", "HEAD", "--", ...paths]);
     return exhausted(changed ? "the writer changed a rule, which no revision is left for (undone)" : "the writer changed nothing", summaryOf(reportFile));

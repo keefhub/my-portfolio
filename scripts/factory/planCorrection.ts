@@ -26,3 +26,17 @@ export function correctionCount(slug: string): number {
 }
 
 export const MAX_CORRECTIONS = 3;
+
+/** Paths a spec's Steps list under Files (`- add|change|delete \`path\``), in any Step. */
+export function listedPaths(spec: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of spec.matchAll(/^\s+- (?:add|change|delete|remove)\s+`([^`]+)`/gm)) out.add(m[1]);
+  return out;
+}
+
+/** Existing screens (files under src/app/ that the branch already holds) a revision newly brings into a Step. Changing
+ *  one is a change to what the owner sees, never a plan slip, so such a revision is a rule revision. */
+export function newScreens(before: string, after: string, exists: (p: string) => boolean): string[] {
+  const was = listedPaths(before);
+  return [...listedPaths(after)].filter((p) => !was.has(p) && p.startsWith("src/app/") && exists(p));
+}

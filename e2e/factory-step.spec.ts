@@ -571,6 +571,20 @@ test("E2E-89: revise: a change to Section 8 alone is a plan correction that cost
   expect(subjects(k).filter((t) => t.includes("correct the plan"))).toEqual([]);
 });
 
+test("E2E-89b: a revision that brings an existing screen (src/app/) into a Step is a rule revision, even when only Section 8 changed", () => {
+  const f = makeRepo();
+  write(f.dir, "src/app/page.tsx", "export default function P() { return null; }\n");
+  git(f.dir, "add", "src/app/page.tsx");
+  git(f.dir, "commit", "-q", "-m", "a screen");
+  expect(factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, BLOCKED_IMPLEMENT)).status).toBe(3);
+  const screen = { station: "spec-revise", write: { [SPEC_PATH]: SPEC.replace("  - add `src/a.ts`\n", "  - add `src/a.ts`\n  - change `src/app/page.tsx`\n") } };
+  const r = factory(f, ["revise", "demo", "--brief", BLOCKED_REPORT, "--no-push"], plan(screen));
+  expect(r.status, r.text).toBe(0);
+  expect(r.machine).toMatch(/^FACTORY: revise OK revision 1\/2 committed /);
+  expect(r.text).toContain("brings an existing screen into a Step (src/app/page.tsx)");
+  expect(subjects(f)[0]).toBe("docs(demo): revise the spec after a blocked task");
+});
+
 test("E2E-68: revise: a spec writer that is BLOCKED is stop spec-blocked and commits nothing; one that changes nothing still counts as a revision", () => {
   const f = makeRepo();
   write(f.dir, "src/a.ts", "export const a = 0;\n");

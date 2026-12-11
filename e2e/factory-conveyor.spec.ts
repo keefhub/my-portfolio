@@ -578,6 +578,23 @@ test("E2E-35: a red test command that outlasts its limit is not a proof", () => 
   expect(r.machine).toMatch(/^FACTORY: red FAIL red-not-proven timeout after /);
 });
 
+test("E2E-36b: a step packet older than spec.md is written again before a dispatch; a fresh one is kept", () => {
+  const f = makeRepo();
+  const packet = path.join(f.dir, ".run-logs/demo/step-1.md");
+  const spec = path.join(f.dir, "docs/features/demo/spec.md");
+  write(f.dir, ".run-logs/demo/step-1.md", "fresh packet\n");
+  fs.utimesSync(spec, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+  expect(factory(f, ["dispatch", "implement", "demo", "1"]).status).toBe(0);
+  expect(fs.readFileSync(packet, "utf8")).toBe("fresh packet\n");
+  // The spec changes after the packet was written (a revision or a review-driven change): the packet is stale.
+  fs.utimesSync(packet, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+  fs.utimesSync(spec, new Date(), new Date());
+  const r = factory(f, ["dispatch", "implement", "demo", "1"]);
+  expect(r.status, r.text).toBe(0);
+  expect(r.text).toContain("is older than the spec: running step:packet");
+  expect(fs.readFileSync(packet, "utf8")).toContain("PACKET-FILE-TEXT-31");
+});
+
 test("E2E-36: a --brief under .git, the agent settings or the run logs, or a directory, is refused", () => {
   const f = makeRepo();
   write(f.dir, ".claude/settings.json", "{}\n");

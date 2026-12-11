@@ -25,7 +25,9 @@ import {
   type TechCategoryContent,
 } from "@/lib/admin/techstack";
 import type { ProfileContent } from "@/lib/admin/profile";
+import type { NoteSummary } from "@/lib/admin/notes";
 import { readPostRecords, type StoredPost } from "@/lib/server/database";
+import { readNoteRecord, readNoteSummaries, type StoredNote } from "@/lib/server/noteDatabase";
 import { loadProfile } from "@/lib/server/profile";
 import { createListService } from "@/lib/server/listStore";
 import { createTaskChecklistService } from "@/lib/server/taskChecklistStore";
@@ -120,4 +122,15 @@ export async function readProfileForAssistant(): Promise<ProfileContent | null> 
 
 export async function readPostsForAssistant(): Promise<StoredPost[]> {
   return readPostRecords(false);
+}
+
+// The notes' titles and courses, read only. No note text is read here.
+export async function readNotesForAssistant(): Promise<NoteSummary[]> {
+  const rows = await readNoteSummaries();
+  return rows.map((row) => ({ id: row.id, title: row.title, course: row.course }));
+}
+
+// One stored note with its text, read only, for the note the instruction names.
+export async function readNoteForAssistant(id: string): Promise<StoredNote | null> {
+  return readNoteRecord(id);
 }

@@ -160,7 +160,7 @@ const UNCLEAR = "The assistant could not prepare a post change from that. Nothin
 const PUBLISHMSG = "The assistant cannot publish or unpublish a post. Publish with the Publish button. Nothing was changed.";
 const NOTHING = "That would not change the post. Nothing was changed.";
 const CANNOT =
-  "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, change the profile, and draft, change or delete a blog post.";
+  "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, change the profile, draft, change or delete a blog post, and add, change or delete a study note.";
 
 const message = (reason: string, text: string) => ({ kind: "message", reason, text });
 

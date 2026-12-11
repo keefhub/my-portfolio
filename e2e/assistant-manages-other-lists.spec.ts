@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
@@ -1379,4 +1380,71 @@ test("E2E-45: a name already in the list is a duplicate line and does not block 
   await expect(edit).toContainText('The tool "docker" is already in the category.');
   await expect(btn(edit, "Approve")).toBeEnabled();
   await close();
+});
+
+test("E2E-46: the standing documents name the list kinds", async () => {
+  const read = (file: string): string => fs.readFileSync(path.join(process.cwd(), file), "utf8");
+  const claude = read("CLAUDE.md");
+  const row = claude.split("\n").find((l) => l.startsWith("| `/api/admin/assistant/`")) ?? "";
+  expect(row).not.toBe("");
+  for (const phrase of [
+    "change one named task",
+    "delete one named task",
+    "add, change or delete one named certification",
+    "add, change or delete one named experience entry, project or tech stack category",
+  ]) expect(row).toContain(phrase);
+  const para = claude.split("\n").find((l) => l.startsWith("The Overview assistant")) ?? "";
+  expect(para).not.toBe("");
+  for (const phrase of ["to find the task by its title", "no task, column or note", "Certifications list", "Experience, Projects and Tech stack lists"]) expect(para).toContain(phrase);
+  expect(claude).toContain("claude-sonnet-5-5");
+  expect(claude).toContain("claude-haiku-5-5");
+  expect(read("Reference.md").split("\n").some((l) => l.includes("AssistantListCards"))).toBe(true);
+});
+
+test("E2E-47: [guard] the list assistant files stay isolated", async () => {
+  const root = process.cwd();
+  const tracked = execFileSync("git", ["ls-files", "src"], { cwd: root, encoding: "utf8" }).split("\n").filter((f) => /\.tsx?$/.test(f));
+  const files = new Set(tracked);
+  const NEW = [
+    "src/lib/admin/assistantLists.ts",
+    "src/lib/admin/assistantListSections.ts",
+    "src/lib/admin/assistantListApprove.ts",
+    "src/app/components/admin/AssistantListCards.tsx",
+  ];
+  for (const f of NEW) files.add(f);
+  const text = new Map<string, string>();
+  for (const f of files) if (fs.existsSync(path.join(root, f))) text.set(f, fs.readFileSync(path.join(root, f), "utf8"));
+  const having = (needle: string): string[] => [...text.entries()].filter(([, t]) => t.includes(needle)).map(([f]) => f).sort();
+  expect(having('@/lib/admin/assistantLists"')).toEqual([
+    "src/app/components/admin/AssistantChat.tsx",
+    "src/app/components/admin/AssistantListCards.tsx",
+    "src/lib/admin/assistantClient.ts",
+    "src/lib/admin/assistantListApprove.ts",
+    "src/lib/server/assistantStore.ts",
+  ]);
+  expect(having('@/lib/admin/assistantListSections"')).toEqual([
+    "src/app/components/admin/AssistantListCards.tsx",
+    "src/lib/admin/assistantClient.ts",
+    "src/lib/admin/assistantListApprove.ts",
+    "src/lib/admin/assistantLists.ts",
+    "src/lib/server/assistantBoard.ts",
+  ]);
+  expect(having('@/lib/admin/assistantListApprove"')).toEqual(["src/app/components/admin/AssistantListCards.tsx"]);
+  expect(having('./AssistantListCards"')).toEqual(["src/app/components/admin/AssistantChat.tsx"]);
+  for (const f of NEW) {
+    const t = text.get(f) ?? "";
+    expect(t, f + " exists").not.toBe("");
+    expect(/anthropic/i.test(t), f + " anthropic").toBe(false);
+    for (const banned of ["ANTHROPIC_API_KEY", "claude-sonnet-5-5", "console."]) expect(t.includes(banned), f + " " + banned).toBe(false);
+  }
+  for (const f of ["src/lib/admin/assistantLists.ts", "src/lib/admin/assistantListSections.ts"]) {
+    for (const i of (text.get(f) ?? "").match(/from\s+"[^"]+"/g) ?? []) {
+      for (const bad of ["lib/server", 'lib/admin/assistant"', 'lib/admin/assistantEdit"', 'lib/admin/assistantCert"']) expect(i, f).not.toContain(bad);
+    }
+  }
+  const outside = [...text.entries()]
+    .filter(([f, t]) => f.startsWith("src/app/") && !f.startsWith("src/app/api/admin/") && !f.startsWith("src/app/bright-warm-greenhouse/") && !f.startsWith("src/app/components/admin/") && t.includes("assistantList"))
+    .map(([f]) => f);
+  expect(outside).toEqual([]);
+  expect(having("claude-sonnet-5-5")).toEqual(["src/lib/server/answer.ts"]);
 });

@@ -3,6 +3,7 @@
 // e2e/factory-conveyor.spec.ts (E2E-30) runs both over every real spec and fails on any difference in Files and Risk only;
 // `commands` and `named` are not cross-checked against check-task.sh.
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 
 export type StepInfo = {
@@ -12,9 +13,19 @@ export type StepInfo = {
   risk: "high" | "low" | null; // the first word of the Risk line
   commands: string[]; // the Step's single-test commands, without a leading `npm run build && `
   named: string[]; // e2e/ paths the Step names outside Verify, Record and Stop-if
+  tests: string[]; // e2e/ paths of its Tests field and of its Verify commands: the test files the Step owns
 };
 
 export const specPath = (slug: string): string => `docs/features/${slug}/spec.md`;
+
+/** sha256 of the feature's spec.md (null when there is none): a recorded red check holds only for the spec it ran under. */
+export function specHash(slug: string): string | null {
+  try {
+    return crypto.createHash("sha256").update(fs.readFileSync(specPath(slug))).digest("hex");
+  } catch {
+    return null;
+  }
+}
 
 function section8(slug: string): string[] | null {
   let text: string;
@@ -88,8 +99,11 @@ export function readStep(slug: string, number: number): StepInfo | null {
     if (name === "verify" || name === "stop-if" || name.startsWith("record")) continue;
     for (const m of body.join("\n").matchAll(/(?:^|[^A-Za-z0-9_./-])(e2e\/[A-Za-z0-9_./-]+\.ts)/g)) named.add(m[1]);
   }
+  const E2E_PATH = /(?:^|[^A-Za-z0-9_./-])(e2e\/[A-Za-z0-9_./-]+\.ts)/g;
+  const tests = new Set<string>();
+  for (const text of [(fields.tests ?? []).join("\n"), commands.join("\n")]) for (const m of text.matchAll(E2E_PATH)) tests.add(m[1]);
   const risk = /^- \*\*Risk:\*\*\s*(high|low)/i.exec((fields.risk ?? [])[0] ?? "");
-  return { number, title, risk: risk ? (risk[1].toLowerCase() as "high" | "low") : null, files, commands, named: [...named] };
+  return { number, title, risk: risk ? (risk[1].toLowerCase() as "high" | "low") : null, files, commands, named: [...named], tests: [...tests] };
 }
 
 /** Whether `p` is declared by the manifest: exact, under a directory entry (`dir/`) or matching a `*` pattern. */

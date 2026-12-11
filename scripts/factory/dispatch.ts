@@ -73,9 +73,10 @@ function checkBrief(brief: string): void {
   if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) refuse("brief-outside-repo");
   const named = [...path.resolve(brief).split(path.sep), ...rel.split(path.sep)];
   if (named.some((seg) => seg.startsWith(".env"))) refuse("brief-is-an-env-file");
-  // Never the repository's own git data, the agent settings, or the run logs (a packet a worker could not trust).
+  // Never the repository's own git data, the agent settings, or the run logs (a packet a worker could not trust),
+  // except the briefs `factory step` writes itself under .run-logs/<slug>/briefs/ and the station reports under .run-logs/<slug>/reports/ (a fix is briefed with the report it answers).
   const relPosix = rel.split(path.sep).join("/");
-  if (relPosix === ".git" || relPosix.startsWith(".git/") || /^\.claude\/settings[^/]*$/.test(relPosix) || relPosix.startsWith(".run-logs/")) refuse("brief-is-protected");
+  if (relPosix === ".git" || relPosix.startsWith(".git/") || /^\.claude\/settings[^/]*$/.test(relPosix) || (relPosix.startsWith(".run-logs/") && !/^\.run-logs\/[a-z0-9-]+\/(briefs|reports)\/[^/]+$/.test(relPosix))) refuse("brief-is-protected");
 }
 
 export function cmdDispatch(args: string[]): string {
@@ -108,6 +109,7 @@ export function cmdDispatch(args: string[]): string {
   if (tools !== null && !tools.includes("StructuredOutput")) refuse(`agent-tools-lack-StructuredOutput ${station.agent}`);
 
   takeLock();
+  fs.mkdirSync(path.join(runDir(slug), "briefs"), { recursive: true });
 
   const packet = step === null ? null : path.join(runDir(slug), `step-${step}.md`);
   if (packet !== null && !fs.existsSync(packet)) {

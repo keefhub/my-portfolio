@@ -6,193 +6,10 @@ import { expect, test } from "@playwright/test";
 import { needsServer } from "../scripts/needs-server";
 import { validate, type Schema } from "../scripts/factory/schema";
 import { listSteps, readStep } from "../scripts/factory/spec";
+import { EVENT_SCHEMA, ROOT, calls, events, expectValidEvents, factory, git, makeRepo, stepOneChange, write } from "./support/factory-fixtures";
 
-// The conveyor CLI (scripts/factory/): node only, no browser, no Next server. Every test builds a throwaway git
-// repository under os.tmpdir() with a minimal spec, a stub `claude` (FACTORY_CLAUDE_BIN) that prints canned JSON, a
-// stub `npx` that fakes Playwright's JSON report, and stub step:packet / check:task scripts.
-
-const ROOT = process.cwd();
-const TSX = path.join(ROOT, "node_modules", "tsx", "dist", "cli.mjs");
-const CLI = path.join(ROOT, "scripts", "factory", "cli.ts");
-const EVENT_SCHEMA = JSON.parse(fs.readFileSync(path.join(ROOT, "scripts", "factory", "schemas", "event.json"), "utf8")) as Schema;
-
-const SPEC = `# Demo feature
-
-## 2. Design
-
-### 2.1 Approach
-
-Do the thing.
-
-## 8. Implementation plan
-
-## Phase A — One
-
-**Delivers:** E2E-01
-
-### Step 1 — Add the thing
-
-- **Satisfies:** TS-01
-- **Files:**
-  - add \`src/a.ts\`
-  - add \`e2e/demo.spec.ts\`
-- **Change:**
-  - \`src/a.ts\` does it.
-- **Risk:** low — small.
-- **Verify:**
-  - \`npx playwright test e2e/demo.spec.ts\` → 0 failed
-
-### Step 2 — Change the other thing
-
-- **Satisfies:** TS-02
-- **Files:**
-  - change \`src/b.ts\`
-- **Risk:** high — auth.
-- **Verify:**
-  - \`npx playwright test e2e/demo.spec.ts\` → 0 failed
-`;
-
-const CLAUDE_STUB = `#!/usr/bin/env node
-const fs = require("fs"), path = require("path");
-const dir = process.env.STUB_DIR, mode = process.env.STUB_MODE || "ok";
-const cf = path.join(dir, "count");
-const n = (fs.existsSync(cf) ? Number(fs.readFileSync(cf, "utf8")) : 0) + 1;
-fs.writeFileSync(cf, String(n));
-const argv = process.argv.slice(2);
-fs.appendFileSync(path.join(dir, "calls.jsonl"), JSON.stringify(argv) + "\\n");
-const schema = JSON.parse(argv[argv.indexOf("--json-schema") + 1]);
-const model = argv[argv.indexOf("--model") + 1] === "haiku" ? "claude-haiku-4-5" : "claude-sonnet-5-5";
-const out = {};
-for (const k of schema.required) {
-  const p = schema.properties[k];
-  out[k] = p.enum ? p.enum[0] : p.type === "array" ? [] : "STUB-SUMMARY-TEXT-77";
-}
-if (mode === "invalid") delete out.summary;
-const result = (extra) => ({ type: "result", subtype: "success", is_error: false, duration_ms: 1234, session_id: "sess-" + n,
-  usage: { input_tokens: 11, output_tokens: 22, cache_read_input_tokens: 33, cache_creation_input_tokens: 44 },
-  total_cost_usd: 0.5, modelUsage: { [model]: { inputTokens: 11, costUSD: 0.5 } }, ...extra });
-const print = (o) => process.stdout.write(JSON.stringify(o));
-if (mode === "slow") setTimeout(() => print(result({ structured_output: out })), 8000);
-else if (mode === "exit1") process.exit(1);
-else if (mode === "error" || (mode === "faultonce" && n === 1)) print(result({ is_error: true, subtype: "error_max_turns" }));
-else if (mode === "nostructured") print(result({ result: "prose" }));
-else print(result({ structured_output: out }));
-`;
-
-const NPX_STUB = `#!/usr/bin/env node
-// Fakes \`npx playwright test <files>\`: a test titled "[passes]" passes, any other fails.
-const fs = require("fs");
-const files = process.argv.slice(2).filter((a) => a.endsWith(".ts"));
-const mode = process.env.NPX_MODE || "";
-if (mode === "noreport") process.exit(1);
-if (mode === "hang") setTimeout(() => {}, 20000);
-else {
-const suites = []; let bad = 0;
-for (const file of files) {
-  const specs = [];
-  fs.readFileSync(file, "utf8").split("\\n").forEach((l, i) => {
-    const m = /test\\("([^"]+)"/.exec(l);
-    if (!m) return;
-    const ok = m[1].includes("[passes]");
-    if (!ok) bad++;
-    specs.push({ title: m[1], line: i + 1, tests: [{ status: mode === "skipped" ? "skipped" : ok ? "expected" : "unexpected" }] });
-  });
-  suites.push({ file, specs });
-}
-if (process.env.VERIFY_PLAYWRIGHT_JSON) fs.writeFileSync(process.env.VERIFY_PLAYWRIGHT_JSON, JSON.stringify({ suites, errors: mode === "errors" ? [{ message: "boom" }] : [] }));
-process.exit(bad > 0 ? 1 : 0);
-}
-`;
-
-const PACKET_STUB = `const fs = require("fs");
-const [slug, step] = process.argv.slice(2);
-fs.mkdirSync(".run-logs/" + slug, { recursive: true });
-fs.writeFileSync(".run-logs/" + slug + "/step-" + step + ".md", "PACKET-FILE-TEXT-31\\n");
-console.log("PACKET: .run-logs/" + slug + "/step-" + step + ".md (1 lines, E2E rows: 0)");
-`;
-
-const CHECK_STUB = `const mech = process.env.FIX_MECH || "PASS";
-if (process.env.FIX_TOUCH) require("fs").appendFileSync(process.env.FIX_TOUCH, "// touched while the check ran\\n");
-console.log("PASS RUN fixture");
-console.log("MECH: " + mech);
-console.log("TIER: " + (process.env.FIX_TIER || "low"));
-console.log("ESCALATE: " + (process.env.FIX_ESCALATE || "none"));
-process.exit(mech === "PASS" ? 0 : 1);
-`;
-
-type Fixture = { dir: string; stubDir: string; env: Record<string, string> };
-
-function write(dir: string, rel: string, text: string, mode?: number): void {
-  const file = path.join(dir, rel);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, text);
-  if (mode !== undefined) fs.chmodSync(file, mode);
-}
-function git(dir: string, ...args: string[]): string {
-  const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
-  expect(r.status, `git ${args.join(" ")}: ${r.stderr}`).toBe(0);
-  return r.stdout;
-}
-
-function makeRepo(branch = "work"): Fixture {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "factory-conveyor-"));
-  const dir = path.join(base, "repo");
-  const stubDir = path.join(base, "stub");
-  fs.mkdirSync(dir);
-  fs.mkdirSync(stubDir);
-  git(dir, "init", "-q", "-b", branch);
-  git(dir, "config", "user.email", "factory@example.test");
-  git(dir, "config", "user.name", "Factory Test");
-  write(dir, ".gitignore", ".run-logs/\nignored.log\n");
-  write(dir, "package.json", JSON.stringify({ name: "fixture", private: true, scripts: { "step:packet": "node tools/packet.js", "check:task": "node tools/check.js", build: "node tools/build.js" } }));
-  write(dir, "tools/build.js", 'require("fs").mkdirSync(".next", { recursive: true }); require("fs").writeFileSync(".next/BUILD_ID", "x");\n');
-  write(dir, "tools/packet.js", PACKET_STUB);
-  write(dir, "tools/check.js", CHECK_STUB);
-  write(dir, "docs/features/demo/spec.md", SPEC);
-  for (const [agent, model] of [["pipeline-implementer", "sonnet"], ["pipeline-test-author", "sonnet"], ["pipeline-risk-reviewer", "sonnet"], ["code-search", "haiku"]]) {
-    write(dir, `.claude/agents/${agent}.md`, `---\nname: ${agent}\ndescription: stub\nmodel: ${model}\n---\n\nbody\n`);
-  }
-  write(dir, "src/b.ts", "export const b = 1;\n");
-  write(dir, "README.md", "fixture\n");
-  git(dir, "add", ".gitignore", "package.json", "tools", "docs", ".claude", "src", "README.md");
-  git(dir, "commit", "-q", "-m", "fixture");
-  const bin = path.join(base, "bin");
-  write(base, "bin/npx", NPX_STUB, 0o755);
-  write(base, "stub/claude", CLAUDE_STUB, 0o755);
-  return {
-    dir,
-    stubDir,
-    env: { PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`, FACTORY_CLAUDE_BIN: path.join(stubDir, "claude"), STUB_DIR: stubDir, FACTORY_RUN: "" },
-  };
-}
-
-type Out = { status: number | null; text: string; machine: string };
-function factory(f: Fixture, args: string[], env: Record<string, string> = {}): Out {
-  const full: Record<string, string | undefined> = { ...process.env, ...f.env, ...env };
-  if (full.FACTORY_RUN === "") delete full.FACTORY_RUN;
-  const r = spawnSync(process.execPath, [TSX, CLI, ...args], { cwd: f.dir, env: full as NodeJS.ProcessEnv, encoding: "utf8", timeout: 60_000 });
-  const text = (r.stdout ?? "") + (r.stderr ?? "");
-  const machine = text.split("\n").filter((l) => l.startsWith("FACTORY: ")).pop() ?? "";
-  return { status: r.status, text, machine };
-}
-
-const calls = (f: Fixture): string[][] => {
-  const file = path.join(f.stubDir, "calls.jsonl");
-  return fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as string[]) : [];
-};
-const events = (f: Fixture): Record<string, unknown>[] => {
-  const file = path.join(f.dir, "docs/features/demo/events.jsonl");
-  return fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>) : [];
-};
-const expectValidEvents = (f: Fixture): void => {
-  for (const e of events(f)) expect(validate(e, EVENT_SCHEMA), JSON.stringify(e)).toEqual([]);
-};
-
-/** A change that belongs to Step 1 and a passing gate. */
-function stepOneChange(f: Fixture): void {
-  write(f.dir, "src/a.ts", "export const a = 1;\n");
-  write(f.dir, "e2e/demo.spec.ts", 'test("E2E-01: a", () => {});\n');
-}
+// The conveyor CLI (scripts/factory/), part 1: dispatch, red, gate, commit, the lock and the guards. Node only: no browser, no
+// Next server. The fixtures (a throwaway git repository with stub workers) are in e2e/support/factory-fixtures.ts.
 
 test("E2E-01: dispatch is refused when the agent file names another model than the table", () => {
   const f = makeRepo();
@@ -418,7 +235,7 @@ test("E2E-14: commit stages only declared paths and carries the trailers; the co
   expect(r.status, r.text).toBe(0);
   expect(r.machine).toMatch(/^FACTORY: commit OK committed [0-9a-f]+ \(not pushed\)/);
   const names = git(f.dir, "show", "--name-only", "--format=", "HEAD").split("\n").filter(Boolean).sort();
-  expect(names).toEqual(["docs/features/demo/events.jsonl", "e2e/demo.spec.ts", "src/a.ts"]);
+  expect(names).toEqual(["docs/features/demo/events.jsonl", "e2e/demo.spec.ts", "src/a.ts"]); // log.md is rendered by close, not here
   const message = git(f.dir, "log", "-1", "--format=%B");
   expect(message.split("\n")[0]).toBe("feat(demo): step 1 Add the thing");
   expect(message).toContain("Factory-Run: r-test-run");
@@ -426,7 +243,8 @@ test("E2E-14: commit stages only declared paths and carries the trailers; the co
   expect(message).toContain("Factory-Step: demo/1");
   expect(message).toContain("Factory-Attempt: 1");
   // The commit event is written after the commit exists, with its sha, and waits for the next commit.
-  expect(git(f.dir, "status", "--porcelain").trim()).toBe("M docs/features/demo/events.jsonl");
+  expect(git(f.dir, "status", "--porcelain").trim().split("\n").map((l) => l.trim()).sort()).toEqual(["M docs/features/demo/events.jsonl"]);
+  expect(fs.existsSync(path.join(f.dir, "docs/features/demo/log.md"))).toBe(false);
   const committed = git(f.dir, "show", "HEAD:docs/features/demo/events.jsonl").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { type: string });
   expect(committed.map((e) => e.type)).toEqual(["dispatch", "gate"]);
   const sha = git(f.dir, "rev-parse", "--short", "HEAD").trim();
@@ -488,40 +306,11 @@ test("E2E-18: the event schema rejects unknown fields, unknown types and missing
   const good = { v: 1, ts: "2026-12-11T03:14:07Z", run: "r-1", type: "dispatch", slug: "demo", step: 1, station: "implement", attempt: 1, outcome: "done", model: null, tokens: null, durationMs: null, session: null, detail: null };
   expect(validate(good, EVENT_SCHEMA)).toEqual([]);
   expect(validate({ ...good, costUsd: 1 }, EVENT_SCHEMA)).not.toEqual([]);
+  expect(validate({ ...good, type: "completion", station: null, outcome: "e2e-fix" }, EVENT_SCHEMA)).toEqual([]);
   expect(validate({ ...good, type: "wait" }, EVENT_SCHEMA)).not.toEqual([]);
   expect(validate({ ...good, ts: "yesterday" }, EVENT_SCHEMA)).not.toEqual([]);
   const { detail: _detail, ...missing } = good;
   expect(validate(missing, EVENT_SCHEMA)).not.toEqual([]);
-});
-
-test("E2E-19: stop writes stop.md and an event; brief reports progress, the last gate, the stop and the limits", () => {
-  const f = makeRepo();
-  const before = factory(f, ["brief", "demo"]);
-  expect(before.status, before.text).toBe(0);
-  expect(before.text).toContain("steps: 0/2 done");
-  expect(before.text).toContain("current step: 1, attempt 1");
-  expect(before.text).toContain("last gate: none");
-
-  stepOneChange(f);
-  factory(f, ["dispatch", "implement", "demo", "1", "--attempt", "2"]);
-  factory(f, ["gate", "demo", "1"]);
-  expect(factory(f, ["commit", "demo", "1", "--attempt", "2", "--no-push"]).status).toBe(0);
-  write(f.dir, "detail.txt", "the gate failed twice\n");
-  const stop = factory(f, ["stop", "demo", "task-failed-twice", "--detail", "detail.txt"]);
-  expect(stop.status, stop.text).toBe(0);
-  const stopText = fs.readFileSync(path.join(f.dir, ".run-logs/demo/stop.md"), "utf8");
-  expect(stopText).toContain("task-failed-twice");
-  expect(stopText).toContain("the gate failed twice");
-  expect(events(f).at(-1)).toMatchObject({ type: "stop", outcome: "task-failed-twice", step: null });
-
-  const after = factory(f, ["brief", "demo"]);
-  expect(after.text).toContain("steps: 1/2 done");
-  expect(after.text).toContain("current step: 2");
-  expect(after.text).toMatch(/last gate: step 1 MECH PASS, tier low/);
-  expect(after.text).toContain("open stop: task-failed-twice");
-  expect(after.text).toContain("spec revisions 0/2");
-  expect(after.machine).toBe("FACTORY: brief OK 1/2 steps done");
-  expectValidEvents(f);
 });
 
 test("E2E-20: an unknown command or a bad slug is REFUSED with exit 2", () => {
@@ -617,18 +406,6 @@ test("E2E-29: a run id that could break a trailer is refused; a --brief outside 
   expect(calls(f)).toEqual([]);
 });
 
-test("E2E-31: playwright skips its web server only for a run that names nothing but node-only specs, exactly", () => {
-  const run = (...a: string[]): boolean => needsServer(["node", "playwright", ...a]);
-  expect(run("test", "e2e/factory-conveyor.spec.ts")).toBe(false);
-  expect(run("test", "factory-conveyor.spec.ts", "--reporter=list")).toBe(false);
-  expect(run("test", "./e2e/factory-conveyor.spec.ts")).toBe(false);
-  expect(run("test")).toBe(true);
-  expect(run("test", "e2e/factory-conveyor.spec.ts", "e2e/admin.spec.ts")).toBe(true);
-  expect(run("test", "e2e/other-factory-conveyor.spec.ts")).toBe(true);
-  expect(run("test", "e2e/factory-conveyor.spec.ts", "-g", "E2E-01")).toBe(true); // a stray word keeps the server
-  expect(run("test", "conveyor")).toBe(true);
-});
-
 test("E2E-30: scripts/check-task.sh and the conveyor's spec reader agree on every Step of every real spec (Files and Risk)", () => {
   test.setTimeout(300_000);
   const shell = fs.readFileSync(path.join(ROOT, "scripts", "check-task.sh"), "utf8");
@@ -658,6 +435,20 @@ test("E2E-30: scripts/check-task.sh and the conveyor's spec reader agree on ever
   expect(diffs.slice(0, 5)).toEqual([]);
 });
 
+test("E2E-31: playwright skips its web server only for a run that names nothing but node-only specs, exactly", () => {
+  const run = (...a: string[]): boolean => needsServer(["node", "playwright", ...a]);
+  expect(run("test", "e2e/factory-conveyor.spec.ts")).toBe(false);
+  expect(run("test", "e2e/factory-step.spec.ts", "e2e/factory-stop.spec.ts")).toBe(false);
+  expect(run("test", "e2e/factory-conveyor.spec.ts", "factory-step.spec.ts", "./e2e/factory-stop.spec.ts")).toBe(false);
+  expect(run("test", "factory-conveyor.spec.ts", "--reporter=list")).toBe(false);
+  expect(run("test", "./e2e/factory-conveyor.spec.ts")).toBe(false);
+  expect(run("test")).toBe(true);
+  expect(run("test", "e2e/factory-conveyor.spec.ts", "e2e/admin.spec.ts")).toBe(true);
+  expect(run("test", "e2e/other-factory-conveyor.spec.ts")).toBe(true);
+  expect(run("test", "e2e/factory-conveyor.spec.ts", "-g", "E2E-01")).toBe(true); // a stray word keeps the server
+  expect(run("test", "conveyor")).toBe(true);
+});
+
 test("E2E-32: a Step that also changes a standing doc or the spec passes the gate and commits, as check-task.sh allows", () => {
   const f = makeRepo();
   stepOneChange(f);
@@ -674,30 +465,6 @@ test("E2E-32: a Step that also changes a standing doc or the spec passes the gat
   write(f.dir, "AGENTS-notes.md", "not an allowed doc\n");
   expect(factory(f, ["gate", "demo", "2"]).status).toBe(0);
   expect(factory(f, ["commit", "demo", "2", "--no-push"]).machine).toMatch(/^FACTORY: commit REFUSED path-outside-the-step AGENTS-notes\.md/);
-});
-
-test("E2E-33: close commits the events file alone and leaves the tree clean; it refuses protected branches", () => {
-  const f = makeRepo();
-  stepOneChange(f);
-  expect(factory(f, ["gate", "demo", "1"]).status).toBe(0);
-  expect(factory(f, ["commit", "demo", "1", "--no-push"]).status).toBe(0);
-  expect(git(f.dir, "status", "--porcelain").trim()).toBe("M docs/features/demo/events.jsonl");
-  write(f.dir, "src/b.ts", "export const b = 5;\n"); // not staged, not carried
-  git(f.dir, "add", "src/b.ts");
-  expect(factory(f, ["close", "demo", "--no-push"]).machine).toBe("FACTORY: close REFUSED staged-outside-the-step src/b.ts");
-  git(f.dir, "reset", "-q", "src/b.ts");
-  git(f.dir, "checkout", "--", "src/b.ts");
-  const r = factory(f, ["close", "demo", "--no-push"]);
-  expect(r.status, r.text).toBe(0);
-  expect(git(f.dir, "status", "--porcelain").trim()).toBe("");
-  expect(git(f.dir, "show", "--name-only", "--format=", "HEAD").trim()).toBe("docs/features/demo/events.jsonl");
-  const message = git(f.dir, "log", "-1", "--format=%B");
-  expect(message.split("\n")[0]).toBe("chore(demo): factory events");
-  expect(message).toContain("Factory-Stage: close");
-  expect(factory(f, ["close", "demo", "--no-push"]).machine).toBe("FACTORY: close OK events.jsonl is clean: nothing to close");
-  const g = makeRepo("main");
-  write(g.dir, "docs/features/demo/events.jsonl", "{}\n");
-  expect(factory(g, ["close", "demo", "--no-push"]).machine).toBe("FACTORY: close REFUSED protected-branch-main");
 });
 
 test("E2E-34: the gate is refused when CHECK_SKIP_RUN is set, and the test-only switch is passed on explicitly", () => {

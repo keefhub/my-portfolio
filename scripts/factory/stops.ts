@@ -1,0 +1,57 @@
+// Every stop token the conveyor and the factory-orchestrator agent may use. `stop` and every command that writes a
+// stop refuse a token that is not here, and e2e/factory-stop.spec.ts checks that docs/factory/conveyor.md (§ Stops)
+// and .claude/agents/factory-orchestrator.md (§ Stops) name exactly these tokens. A new token is added here first.
+
+/** The tokens of a stop, with who writes it and when. */
+export const STOPS: Record<string, string> = {
+  // the orchestrator agent, before any work
+  "dirty-tree": "before any work: the tree has changes that belong to neither the unfinished step nor the factory's own files (`check-tree`)",
+  "environment-not-ready": "before any work: `npm ci`, `npx next typegen` or the Playwright browser install failed",
+  "spec-blocked": "the spec writer reported BLOCKED (the story cannot be specified without a decision no spec revision can settle); written by `revise`, or by the agent in the spec stage",
+  // `revise`
+  "revisions-exhausted": "`revise` found two spec revisions already committed",
+  // `complete`
+  "completion-e2e-failed": "the build and the feature's own e2e spec still fail after one completion fix",
+  "completion-fix-failed": "a completion fix, or the fix of a Step, was blocked or its gate failed",
+  "feature-review-failed": "the feature review failed again after one completion fix",
+  "push-rejected": "the plain `git push` after the last commit was rejected",
+  // /agentic-run, outside the conveyor's own commands
+  "acceptance-failed": "`/agentic-accept` reported STOP: the intent's definition of done is not met",
+  "thermos-failed": "the thermos stage of `/agentic-run` ended `Result: stop` with an open blocking finding",
+  "needs-owner-decision": "a stop no pre-approved intent decision settles (a dependency, a setting, an outside service, a human-only item)",
+  // `step` (and the commands it chains)
+  "tests-not-red": "the test author's second attempt still did not give a proven red check",
+  "task-failed-twice": "the gate failed after the one fix",
+  "risk-review-failed": "the risk review failed after the one fix",
+  "station-fault": "a worker faulted twice (non-zero exit, timeout, error answer or an answer that does not match the report schema)",
+  "report-unreadable": "a worker's report file could not be read",
+  "gate-unreadable": "the gate's verdict file could not be read",
+  "build-failed": "`red` could not build first",
+  "tests-pass-before-code": "`red`: a locked test passes before any code",
+  "red-not-proven": "`red`: no proof that the tests run and fail",
+  "gate-output-unreadable": "`gate`: `check:task` printed no verdict",
+  "tree-changed-during-gate": "`gate`: the tree moved while the check ran",
+  "mech-fail": "`gate`: the mechanical check failed",
+  "packet-failed": "`step:packet` failed",
+  "git-add-failed": "`commit`: `git add` failed",
+  "git-commit-failed": "`commit`: `git commit` failed",
+  "push-failed": "`commit` or `close`: the push failed",
+  "lock-not-taken": "the lock could not be taken",
+  "event-invalid": "an event did not match its schema (a conveyor bug)",
+  "step-failed": "any other failure of a chained command (the reason is in the detail)",
+};
+
+/** `refused-<token>`: a refusal of a chained command after a worker had run (the token is the refusal's own). */
+export const REFUSED_PREFIX = "refused-";
+
+export const STOP_TOKENS = Object.keys(STOPS);
+
+const SHAPE = /^[a-z0-9][a-z0-9-]*$/;
+
+export const isKnownStop = (token: string): boolean => SHAPE.test(token) && (Object.hasOwn(STOPS, token) || (token.startsWith(REFUSED_PREFIX) && token.length > REFUSED_PREFIX.length));
+
+/** The stop token of a failed chained command's reason (its first word): itself when known, else `step-failed`. */
+export function stopTokenFor(reason: string): string {
+  const word = reason.split(" ")[0].toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+/, "");
+  return isKnownStop(word) ? word : "step-failed";
+}

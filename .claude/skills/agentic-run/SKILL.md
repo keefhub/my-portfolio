@@ -27,7 +27,7 @@ docs/requirements/<slug>.md  (Run order)
 3. **Pre-approved decisions are the whole safety boundary.** Only what intent §4 lists may be treated as a `[human]` ruling. Nothing else is ever approved on the user's behalf: no new dependency, environment variable name, external service or guessed choice beyond it.
 4. **Never write a secret.** Environment variable values, keys and tokens are the user's; intent §7 lists them as human-only. Never read or edit `.env`, and never set an environment variable or a secret anywhere.
 5. **Never merge, approve or close a pull request.** Never force push, to any branch. Never `git add -A`, `.` or `commit -a`.
-6. **This session is the only orchestrator.** It reads no story, spec, packet or source file; it hands paths. Every worker is a leaf subagent of the stage skill it runs.
+6. **This session orchestrates the slices; the build stage is the `factory-orchestrator` agent's.** It reads no story, spec, packet or source file; it hands paths and slugs. The acceptance, thermos and pull request stages stay in this session.
 7. **Do not stop to report progress, confirm a stage or ask whether to continue.**
 
 ## Before the first stage
@@ -45,7 +45,7 @@ Choose the stage from the disk, never from memory, exactly as `/run-this` does:
 | --- | --- |
 | no `story.md` | The decomposition is stale. Stop and offer `/agentic-discover <slug>`. |
 | `story.md`, no `spec.md` | Follow [`/spec-this`](../spec-this/SKILL.md) for this slice, with the rulings below. |
-| `spec.md`, no `docs(<slice>): mark implementation complete` commit | Follow [`/do-this`](../do-this/SKILL.md) for this slice. |
+| `spec.md`, no `docs(<slice>): mark implementation complete` commit | Hand the slice to the `factory-orchestrator` agent, as [`/do-this`](../do-this/SKILL.md) says, with `local` when the run is `local` (it runs the conveyor, `npm run factory -- step`, per task). |
 | that commit exists | Next slice. |
 
 After the last slice: no `docs/requirements/<slug>-acceptance.md`, run Acceptance; then the Thermos stage, as its
@@ -60,12 +60,11 @@ fix, push with a plain `git push -u origin HEAD` unless the run is `local`. A re
 
 `/spec-this` and `/do-this` list their stop conditions. When one hits, in this order:
 
-1. **Is the answer in the intent?** If the stop is a dependency, environment variable name, external service or choice that intent §4 approves, or a decision a hard constraint or non-goal settles, send the answer through `/spec-this <slice> revise` naming the intent line as a `[human: intent §N]` ruling, then resume the loop. Count it toward the spec's two automatic revisions as `/do-this` does.
+1. **Is the answer in the intent?** If the stop is a dependency, environment variable name, external service or choice that intent §4 approves, or a decision a hard constraint or non-goal settles, send the answer through `/spec-this <slice> revise` naming the intent line as a `[human: intent §N]` ruling, then resume the loop. Count it toward the spec's two automatic revisions as the `factory-orchestrator` does (its file, § Build stage).
 2. **Otherwise the run ends here, as a draft pull request.** Do not guess, loosen a test, skip a check or retry past the stage's own limit (a task failed twice, two revisions used up, the feature review failed twice, a rejected push, a missing human-only item).
 
-   - Push the branch (plain `git push`, unless `local`).
-   - Write the stop into `.run-logs/<slug>/stop.md`: the slice, the stage, the stop condition, the path of the failing digest (`.run-logs/…`), and the slices still pending.
-   - Open the pull request as a **draft** (see Pull request below) with that stop at the top of the body.
+   - Run `npm run factory -- stop <slice> <token> [--detail <file>] --pr` (the token is one of `scripts/factory/stops.ts`, listed in `docs/factory/conveyor.md` § Stops: `acceptance-failed`, `thermos-failed`, `needs-owner-decision`, or the more specific one that fits; `stop` refuses any other) (unless `local`, then without `--pr`): it writes `.run-logs/<slice>/stop.md`, pushes the branch and opens or updates the **draft** pull request into `develop`. A stop the conveyor or the `factory-orchestrator` already ran (every failed `step` is one) is not run again. Add the slice, the stage, the path of the failing digest and the slices still pending to `.run-logs/<slug>/stop.md` for the body.
+   - The pull request step below updates that draft with the stop at the top of the body; it never opens a second.
    - Print the same, and end the session's work. Re-running `/agentic-run <slug>` resumes from the disk once the user has fixed the cause, and finishes the same pull request.
 
 ## Acceptance
@@ -112,9 +111,9 @@ the pull request; `Result: stop`, the draft pull request already says what is le
 
 When every runnable slice is complete, acceptance passed and the thermos stage passed (or the run stopped, as a draft) and the run is not `local`:
 
-1. If a pull request for this branch exists (`gh pr list --head <branch>`), update it with `gh pr edit` (body, and `gh pr ready` once the run is complete and green) and report its URL. Never open a second one.
+1. If a pull request for this branch exists (`gh pr list --head <branch>`, which includes a draft opened by the conveyor's `stop --pr`), update it with `gh pr edit` (body, and `gh pr ready` once the run is complete and green) and report its URL. Never open a second one.
 2. Title: `feat(<slice>): <story title>` for one slice, `feat(<slug>): <goal name>` for several. The goal name is the first heading of the intent file.
-3. Body, with one section per slice in `Run order`, each from that slice's `Completion` entry in `log.md` (read only that entry: `sed -n '/Completion/,$p'`):
+3. Body, with one section per slice in `Run order`, each from that slice's `log.md`, reading only its `## Completion` section (`awk '/^## /{p=($0=="## Completion")} p' docs/features/<slice>/log.md`) and its `## Decisions and deviations` section (the same `awk` with that heading):
    - **Stop** (only if the run stopped): the contents of `.run-logs/<slug>/stop.md`, first.
    - **Summary** of the goal, from the intent.
    - **Per slice:** summary; verification (the e2e pass counts and the build result); deviations from the spec; the decisions made without a human (`grep -n '\[auto\]' docs/features/<slice>/spec.md` and the story's Assumptions, one per line, so the reviewer can audit them), and those the intent made (`[human: intent §N]`).

@@ -25,7 +25,7 @@ summary; that one is the on-demand detail.
 | `npm run test:e2e`  | Build once, then every Playwright spec in `e2e/` as its own isolated run (own port, own copy of `.next`, own stand-ins; `E2E_CONCURRENCY`, default 3, at a time; logs in `.run-logs/e2e-isolated/`) — slow, optional, on request only; not a gate, not in CI |
 | `npx playwright test e2e/<slug>.spec.ts` | One feature's own spec against the built site served by `next start` (build first) |
 
-`npm run factory -- <command>` is the conveyor CLI (`dispatch`, `red`, `gate`, `commit`, `stop`, `brief`, `close`; [scripts/factory/README.md](scripts/factory/README.md)).
+`npm run factory -- <command>` is the conveyor CLI (`dispatch`, `red`, `gate`, `commit`, `step`, `revise`, `complete`, `check-tree`, `discard`, `stop`, `brief`, `close`, `log`; [docs/factory/conveyor.md](docs/factory/conveyor.md), one section per command).
 
 The pipeline's own commands (`check:task`, `step:packet`, `check:spec`, `verify`) are in
 [.claude/repo-profile.md](.claude/repo-profile.md) § Verification commands.
@@ -271,7 +271,7 @@ uses `docs/` instead and never touches them.
 - **Never `git add -A`, `git add .`, or `git commit -a`.** Stage explicit paths.
 - **Playwright is the only test runner.** Specs live in `e2e/` and run against the built site (`next start`). Don't add Vitest, Jest or another runner without asking.
 - **Run only the feature's own e2e spec** (`npx playwright test e2e/<slug>.spec.ts`) — at feature completion and before pushing to `develop`. Never the full suite as a gate (too slow), and never e2e in CI.
-- **Models: orchestrator Opus, subagents Sonnet.** Every dispatched subagent passes `model: sonnet`; don't raise a subagent's tier. See the profile's Models section.
+- **Models: orchestrators Opus (the chat session and `factory-orchestrator`), workers Sonnet.** Every dispatched worker passes `model: sonnet`; don't raise a worker's tier. See the profile's Models section.
 - **Never commit or push to `develop`, `main` or `master`.** `master` is Vercel's production branch and deploys the live site. Work on a feature branch and open a pull request into `develop`; a human merges. `scripts/guard-bash.sh`, wired in `.claude/settings.json`, refuses direct pushes, force pushes, `git add -A`, `git commit -a`, `--no-verify`, `.env` access and a pull request to any other base.
 - **No secret values in the repo, pages or logs.** Settings are named, never valued. Never read, print or edit `.env*`; tests generate their own per-run values.
 
@@ -289,19 +289,21 @@ not part of the loop: make the change (`bugfix` for defects) and commit it on a 
 The chat session orchestrates; leaf subagents do the work. Roles and the escalation chain are in
 [.claude/repo-profile.md](.claude/repo-profile.md) § Model roles and escalation.
 
-- **The orchestrator runs on Opus and every subagent on Sonnet.** You pick Opus when you start the
-  session; the agent definitions in `.claude/agents/` and every dispatch pass `model: sonnet`.
-- **The chat session is the only orchestrator.** A subagent cannot spawn a subagent, so the session
-  dispatches every worker itself. It runs the scripts, commits and asks the user; it writes no
-  production code and no tests.
+- **The orchestrators run on Opus (the chat session and the `factory-orchestrator` agent) and every worker on Sonnet.**
+  You pick Opus when you start the session; the worker agent definitions in `.claude/agents/` and the
+  conveyor's station table say `sonnet`.
+- **The chat session starts a run; the `factory-orchestrator` agent (Opus) runs the build through the conveyor.**
+  `npm run factory -- step` runs one task end to end and starts each worker headlessly, so the chat
+  session does not dispatch them. Neither writes production code or tests; the session asks the user.
 - **Workers are handed paths, never pasted text.** The spec writer gets the path of `story.md`; a
   task's workers get the path of its step packet (`npm run step:packet`), which is the Step and its
   test rows copied out of `spec.md`. The orchestrator does not read the story, the spec or a packet,
   so its context stays small across a whole feature.
 - **One worker writes the tests, another makes them pass, a third reviews.** Independence comes from
   a fresh context, not from a stronger model.
-- **State is on disk.** `PROGRESS.md`, `log.md` and `.run-logs/<slug>/` make a run resumable: if a
-  session dies or its context grows too large, start a new one and run the same command.
+- **State is on disk.** The `Factory-*` commit trailers, `docs/features/<slug>/events.jsonl` and
+  `.run-logs/<slug>/` (reports, briefs, `stop.md`) make a run resumable, and `log.md` is rendered from them:
+  if a session dies or its context grows too large, start a new one and run the same command.
 - **The pipeline runs without the user.** An implementer makes its own implementation choices and
   reports them. A product question (what the visitor sees, what content is published) is decided by
   the spec writer and recorded in the spec as `[auto]`; a task blocked on the spec triggers an
@@ -334,7 +336,7 @@ audits a branch.
 - **`/help-discover-this`** is the only interactive way a new `story.md` gets written. Never hand-author a story, and never run `/spec-this` against a prose requirement. It never writes code or commits. When a story is vetted it offers `/run-this`. The other way a story gets written is `/agentic-discover`, which works from a ready intent file (see Autonomous runs).
 - **`/run-this`** chooses the next stage from what is on disk (no `spec.md` → the spec stage; a spec with no `docs(<slug>): mark implementation complete` commit → the build stage; otherwise the pull request), pushes after each stage with a plain `git push`, and opens one pull request into `develop` when every slug is complete. It never merges. `local` turns pushing and the pull request off. `/spec-this` and `/do-this` can also be run on their own.
 - **`/spec-this`** hands the story path to the `pipeline-spec-writer` subagent, which writes `spec.md` + `impact.md` (§8 is the implementation plan). The orchestrator then dispatches two read-only reviewers, once, and hands their reports back to the writer as paths. Thin features (≤2 scenarios, no new storage key or module boundary) get a short note and no review.
-- **`/do-this`** builds the whole feature in one session, task by task. Per task: `step:packet` writes the packet, the test author writes failing tests, the implementer makes them pass, the orchestrator runs the mechanical gate (`npm run check:task`) and commits. A risk reviewer reviews a task before its commit only when its Step says `Risk: high` or the task escalated. One feature review runs at the end, after the build and **the feature's own e2e spec** (never the full suite). It needs a clean working tree.
+- **`/do-this`** starts the `factory-orchestrator` agent, which builds the whole feature on the conveyor, task by task. Per task `npm run factory -- step` writes the packet, has the test author write failing tests, checks they fail, has the implementer make them pass, runs the mechanical gate (`npm run check:task`) and commits; a failed task stops with a draft pull request, and a blocked one goes to `npm run factory -- revise` (at most two spec revisions, then a stop). A risk reviewer reviews a task before its commit only when its Step says `Risk: high` or the task escalated. `npm run factory -- complete` then runs the build and **the feature's own e2e spec** (never the full suite) and one feature review, each with at most one completion fix limited to the last Step's own files, and ends with the `mark implementation complete` commit. It needs a clean working tree. The limits and the stop tokens are in code (`scripts/factory/`), documented command by command in `docs/factory/conveyor.md`.
 - **Four checks, no more:** locked tests, the mechanical gate, the risk review of a high-risk task, and the feature review (the profile § Gate risk tiers). `/thermos` and `/enhance-this-spec` are deeper reviews you run by hand when you want one; an autonomous run (`/ship-this`, `/agentic-run`) also runs the thermos review itself before its pull request.
 - **Decisions are recorded, not asked.** The spec writer tags each question it settled `[auto]` in the spec's Decisions; audit them with `grep -rn '\[auto\]' docs/features/`. A decision never drops or weakens a scenario of the story. A user's ruling is recorded as `[human]`.
 - **E2E is the feature's own spec only.** Behavioural checks are Playwright tests in `e2e/<slug>.spec.ts` (`E2E-NN:` titles) against the built site. Run `npx playwright test e2e/<slug>.spec.ts` at feature completion and before pushing to `develop`. The full suite (`npm run test:e2e`) is optional, on request, and never in CI. `compiler` and `manual` checks cover the rest; `manual` ones are reported as pending.
@@ -454,10 +456,10 @@ guard hook is unchanged.
 
 1. **Check status and the tree.** `git log --oneline --grep="^feat(<slug>)"` confirms the feature isn't already committed. The branch is a feature branch and the working tree is clean, apart from a story that was just written.
 2. **`/spec-this <slug>`** → `docs/features/<slug>/spec.md` and `impact.md`, committed. Open questions are decided and tagged `[auto]`.
-3. **`/do-this <slug>`** → runs every task of Section 8 in one session, then Completion. If the session dies, run the same command: `PROGRESS.md` says where to resume.
+3. **`/do-this <slug>`** → runs every task of Section 8 in one session, then Completion. If the session dies, run the same command: the commit trailers say where to resume (`npm run factory -- brief <slug>`).
    - **Finishes** (every task ticked, `docs(<slug>): mark implementation complete` committed) → next feature. Report any `manual` checks left pending; they were never run.
-   - **Blocked task.** A worker reports `BLOCKED` or a Stop-if condition → the spec writer decides it, the spec is revised and committed, and the task restarts. No question to the user.
-   - **Stops.** A task fails twice, two automatic revisions are used up, the spec writer is itself blocked, or the feature review fails twice → the run stops and asks the user. Do not retry blindly. An answer that changes what is built goes in through `/spec-this <slug> revise`, then `/do-this <slug>`.
+   - **Blocked task.** A worker reports `BLOCKED` or a Stop-if condition → `npm run factory -- revise` has the spec writer decide it, commits the revised spec and discards the task's work, and the task restarts. No question to the user.
+   - **Stops.** The reasons are listed in `docs/factory/conveyor.md` § Stops; each ends in a draft pull request and the run asks the user. Do not retry blindly. An answer that changes what is built goes in through `/spec-this <slug> revise`, then `/do-this <slug>`.
    - **Feature review.** After the last task, the build and the feature's own spec, one reviewer checks the whole feature's diff against the spec, including the tasks that had no reviewer. Blocking findings are fixed before the feature is marked complete.
 4. **Pull request** → one pull request into `develop`, opened by `/run-this`, following `.github/pull_request_template.md`. A human merges.
 

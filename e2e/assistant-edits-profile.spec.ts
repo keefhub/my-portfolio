@@ -248,6 +248,39 @@ test("E2E-07: a value the owner did not type, a wrong shape or a cut-off reply i
   expect(tm.json).toMatchObject({ kind: "profile-edit", edit: { after: { headline: "Engineer ™ Lead" } } });
 });
 
+test("E2E-07b: a missing set or leftOut and an unknown top-level key are read as in the spec; the limits hold", async ({ request }) => {
+  await seedProfile(request, PR1);
+  const ok = async (reply: unknown) => {
+    const r = await ask(request, HEAD1, reply);
+    expect(r.json, JSON.stringify(reply)).toEqual({ kind: "profile-edit", edit: { before: PR1, after: { ...PR1, headline: "Full-Stack Engineer" }, note: null } });
+  };
+  await ok({ kind: "profile-edit", set: { headline: "Full-Stack Engineer" } });
+  await ok({ kind: "profile-edit", set: { headline: "Full-Stack Engineer" }, leftOut: [], extra: 1 });
+  const none = await ask(request, "update my profile", { kind: "profile-edit" });
+  expect(none.json).toEqual(message("nothing", NOTHING));
+  for (const reply of [
+    { kind: "profile-edit", set: [], leftOut: [] },
+    { kind: "profile-edit", set: {}, leftOut: "x" },
+  ]) {
+    expect((await ask(request, HEAD1, reply)).json).toEqual(message("unclear", UNCLEAR));
+  }
+  const many = (n: number) => Array.from({ length: n }, (_, i) => `x${i}`);
+  const typed = many(11).join(" ");
+  const limits: [string, unknown][] = [
+    [typed, editReply({ addAbout: many(11) })],
+    ["add an about paragraph: aaa", editReply({ addAbout: ["a".repeat(2001)] })],
+    [typed, editReply({ social: many(11).map((l) => ({ label: l, url: "https://a.test" })) })],
+    ["add GitHub https://a.test", editReply({ social: [{ label: "", url: "https://a.test" }] })],
+    [`add ${"a".repeat(101)} https://a.test`, editReply({ social: [{ label: "a".repeat(101), url: "https://a.test" }] })],
+    [typed, editReply({ removeSocial: many(11) })],
+    ["remove my link", editReply({ removeSocial: [""] })],
+  ];
+  for (const [instruction, reply] of limits) {
+    expect((await ask(request, instruction, reply)).json, JSON.stringify(reply).slice(0, 80)).toEqual(message("unclear", UNCLEAR));
+  }
+  expect(await profileOf(request)).toEqual({ profile: PR1 });
+});
+
 test("E2E-08: several fields, a link replaced, a link removed and a link not found", async ({ request }) => {
   await seedProfile(request, PR1);
   const a = await ask(

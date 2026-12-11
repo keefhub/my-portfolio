@@ -144,23 +144,32 @@ function readDelta(set: unknown, instruction: string): Delta | null {
   }
   if ("addAbout" in set) {
     const list = stringList(set.addAbout);
-    if (list === null || !list.every((p) => p.trim() !== "" && prose(p, instruction))) return null;
+    if (
+      list === null ||
+      list.length > 10 ||
+      !list.every((p) => p.trim() !== "" && p.trim().length <= 2000 && prose(p, instruction))
+    ) {
+      return null;
+    }
     delta.addAbout = list;
   }
   if ("social" in set) {
     const list = set.social;
-    if (!Array.isArray(list)) return null;
+    if (!Array.isArray(list) || list.length > 10) return null;
     for (const item of list) {
       if (!isObject(item) || Object.keys(item).length !== 2) return null;
       const { label, url } = item;
       if (typeof label !== "string" || typeof url !== "string") return null;
+      if (label.trim() === "" || label.trim().length > 100) return null;
       if (!named(label, instruction) || !exact(url, instruction)) return null;
       delta.social.push({ label, url });
     }
   }
   if ("removeSocial" in set) {
     const list = stringList(set.removeSocial);
-    if (list === null || !list.every((label) => named(label, instruction))) return null;
+    if (list === null || list.length > 10 || !list.every((label) => label.trim() !== "" && named(label, instruction))) {
+      return null;
+    }
     delta.removeSocial = list;
   }
   return delta;
@@ -193,10 +202,8 @@ function readEdit(text: string, saved: ProfileContent | null, instruction: strin
     return message("unclear", M.unclear);
   }
   if (!isObject(parsed)) return message("unclear", M.unclear);
-  const keys = Object.keys(parsed);
-  if (keys.length !== 3 || !("set" in parsed) || !("leftOut" in parsed)) return message("unclear", M.unclear);
   if (strings(parsed).some((s) => hasForeignEmoji(s, instruction))) return message("unclear", M.unclear);
-  const leftOut = stringList(parsed.leftOut);
+  const leftOut = "leftOut" in parsed ? stringList(parsed.leftOut) : [];
   if (
     leftOut === null ||
     leftOut.length > 5 ||
@@ -204,7 +211,7 @@ function readEdit(text: string, saved: ProfileContent | null, instruction: strin
   ) {
     return message("unclear", M.unclear);
   }
-  const delta = readDelta(parsed.set, instruction);
+  const delta = readDelta("set" in parsed ? parsed.set : {}, instruction);
   if (delta === null) return message("unclear", M.unclear);
   if (saved === null) return message("not-found", M.noProfile);
 

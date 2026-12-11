@@ -24,6 +24,8 @@ import {
   techToData,
   type TechCategoryContent,
 } from "@/lib/admin/techstack";
+import type { ProfileContent } from "@/lib/admin/profile";
+import { loadProfile } from "@/lib/server/profile";
 import { createListService } from "@/lib/server/listStore";
 import { createTaskChecklistService } from "@/lib/server/taskChecklistStore";
 import { createTaskColumnService } from "@/lib/server/taskColumnStore";
@@ -108,4 +110,9 @@ export async function readListEntries(section: ListSection): Promise<ListItem[]>
         ? await projects.list()
         : await techCategories.list();
   return entries.map((entry) => ({ id: entry.id, content: entry.content }));
+}
+
+// The saved profile, read only, to build a proposal's old and new values.
+export async function readProfileForAssistant(): Promise<ProfileContent | null> {
+  return loadProfile();
 }

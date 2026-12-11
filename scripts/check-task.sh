@@ -195,6 +195,7 @@ while IFS= read -r -d '' rec; do
   if [[ "$xy" == R* || "$xy" == C* ]]; then IFS= read -r -d '' _old; fi
   [[ "$path" == .run-logs/* ]] && continue
   [ "$path" = "docs/features/$slug/events.jsonl" ] && continue # the conveyor's own event log (scripts/factory)
+  [ "$path" = "docs/features/$slug/log.md" ] && continue # rendered from that log by the conveyor, never by a worker
   if [ "$path" = AGENTS.md ]; then
     [[ "${xy:0:1}" =~ [MADRC] ]] && staged_agents=1
     continue # known-dirty path (next dev rewrites it); only a staged one is a failure

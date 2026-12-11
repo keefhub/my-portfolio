@@ -2,6 +2,7 @@ import { createECDH, randomBytes } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { defineConfig, devices, type ReporterDescription } from "@playwright/test";
+import { needsServer as needsServerFor } from "./scripts/needs-server";
 
 // Tests run against the production build in .next/ served by `next start` — run `npm run build` first
 // (or use `npm run test:e2e`, which does). The sign-in settings get fresh random values per run so that no
@@ -32,11 +33,8 @@ if (process.env.TEST_WORKER_INDEX === undefined) {
 const jsonReport = process.env.VERIFY_PLAYWRIGHT_JSON;
 const reporter: ReporterDescription[] = jsonReport ? [["list"], ["json", { outputFile: jsonReport }]] : [["list"]];
 
-// Specs that read and write files and run child processes only. When every spec named on the command line is one
-// of them, no `next start` is needed, so they run without a build.
-const NODE_ONLY_SPECS = ["factory-conveyor.spec.ts"];
-const named = process.argv.slice(2).filter((a) => /\.spec\.ts$/.test(a));
-const needsServer = named.length === 0 || named.some((a) => !NODE_ONLY_SPECS.some((n) => a.endsWith(n)));
+// Specs that read and write files and run child processes only need no `next start` (scripts/needs-server.ts).
+const needsServer = needsServerFor(process.argv);
 
 export default defineConfig({
   testDir: "./e2e",

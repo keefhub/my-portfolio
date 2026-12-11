@@ -1,6 +1,6 @@
 // The conveyor CLI. `npm run factory -- <command> ...`. Each command prints human lines and ends with one machine
 // line `FACTORY: <command> <OK|REFUSED|FAIL> <reason>`; exit 0 on OK, 1 on FAIL, 2 on REFUSED.
-// Design: docs/factory/orchestrator.md (§ Toolbox, § Station contract); events: docs/factory/telemetry.md.
+// Station table: stations.ts; report and event shapes: schemas/; details: scripts/factory/README.md.
 
 import fs from "node:fs";
 import path from "node:path";

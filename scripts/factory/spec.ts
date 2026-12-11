@@ -1,13 +1,14 @@
 // Reads Section 8 of a feature's spec.md: the Steps, their Files manifest and their Verify commands. It follows the
-// same block rules as scripts/check-task.sh and scripts/step-packet.sh.
+// same block rules as scripts/check-task.sh and scripts/step-packet.sh. That is a second parser of the same text, so
+// e2e/factory-conveyor.spec.ts runs both over every real spec and fails on any difference (Files and Risk).
 
 import fs from "node:fs";
 
 export type StepInfo = {
   number: number;
   title: string;
-  fields: Record<string, string[]>;
   files: { verb: string; path: string }[];
+  risk: "high" | "low" | null; // the first word of the Risk line
   commands: string[]; // the Step's single-test commands, without a leading `npm run build && `
   named: string[]; // e2e/ paths the Step names outside Verify, Record and Stop-if
 };
@@ -83,10 +84,11 @@ export function readStep(slug: string, number: number): StepInfo | null {
   }
   const named = new Set<string>();
   for (const [name, body] of Object.entries(fields)) {
-    if (name === "verify" || name === "record-(not-a-gate-command)" || name === "stop-if" || name.startsWith("record")) continue;
+    if (name === "verify" || name === "stop-if" || name.startsWith("record")) continue;
     for (const m of body.join("\n").matchAll(/(?:^|[^A-Za-z0-9_./-])(e2e\/[A-Za-z0-9_./-]+\.ts)/g)) named.add(m[1]);
   }
-  return { number, title, fields, files, commands, named: [...named] };
+  const risk = /^- \*\*Risk:\*\*\s*(high|low)/i.exec((fields.risk ?? [])[0] ?? "");
+  return { number, title, risk: risk ? (risk[1].toLowerCase() as "high" | "low") : null, files, commands, named: [...named] };
 }
 
 /** Whether `p` is declared by the manifest: exact, under a directory entry (`dir/`) or matching a `*` pattern. */

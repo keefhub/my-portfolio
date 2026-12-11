@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { appendEvent, checkSlug, checkStep, fail, parseArgs, refuse, runDir, say, sh, takeLock, warn, writeFileDeep, type Tokens } from "./lib";
+import { appendEvent, checkSlug, checkStep, fail, parseArgs, refuse, runDir, say, sh, takeLock, treeHash, warn, writeFileDeep, type Tokens } from "./lib";
 import { validate, type Schema } from "./schema";
 import { STATIONS } from "./stations";
 
@@ -63,6 +63,16 @@ function readAnswer(run: ReturnType<typeof sh>, schema: Schema, wallMs: number):
   };
 }
 
+/** A brief is a file inside the repository that is not an environment file. */
+function checkBrief(brief: string): void {
+  if (!fs.existsSync(brief)) refuse("brief-missing");
+  const root = fs.realpathSync(process.cwd());
+  const rel = path.relative(root, fs.realpathSync(path.resolve(brief)));
+  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) refuse("brief-outside-repo");
+  const named = [...path.resolve(brief).split(path.sep), ...rel.split(path.sep)];
+  if (named.some((seg) => seg.startsWith(".env"))) refuse("brief-is-an-env-file");
+}
+
 export function cmdDispatch(args: string[]): string {
   const p = parseArgs(args, ["attempt", "level", "brief", "timeout-min"]);
   const [stationName, slugArg, stepArg] = p.positional;
@@ -77,7 +87,7 @@ export function cmdDispatch(args: string[]): string {
   const level = p.flags.level;
   if (level !== undefined && !LEVELS.includes(level)) refuse("bad-level");
   const brief = p.flags.brief;
-  if (brief !== undefined && !fs.existsSync(brief)) refuse("brief-missing");
+  if (brief !== undefined) checkBrief(brief);
   const timeoutMin = p.flags["timeout-min"] === undefined ? 30 : Number(p.flags["timeout-min"]);
   if (!(timeoutMin > 0)) refuse("bad-timeout");
 
@@ -138,6 +148,8 @@ export function cmdDispatch(args: string[]): string {
   ];
   const bin = process.env.FACTORY_CLAUDE_BIN || "claude";
   const label = step === null ? "feature" : String(step);
+  // A risk review is only worth something for the tree it read; `commit` compares this hash to the current one.
+  const reviewedTree = stationName === "risk-review" ? treeHash(slug) : null;
 
   let last: Extract<Answer, { ok: false }> | null = null;
   for (let tryNo = 1; tryNo <= 2; tryNo++) {
@@ -147,7 +159,8 @@ export function cmdDispatch(args: string[]): string {
     const answer = readAnswer(run, schema, Date.now() - started);
     if (answer.ok) {
       const file = path.join(runDir(slug), "reports", `${stationName}-${label}-a${attempt}.json`);
-      writeFileDeep(file, JSON.stringify(answer.report, null, 2) + "\n");
+      const stored = reviewedTree === null ? answer.report : { ...answer.report, treeHash: reviewedTree };
+      writeFileDeep(file, JSON.stringify(stored, null, 2) + "\n");
       const status = String(answer.report.status);
       appendEvent({
         type: "dispatch",

@@ -3,7 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
+import { needsServer } from "../scripts/needs-server";
 import { validate, type Schema } from "../scripts/factory/schema";
+import { listSteps, readStep } from "../scripts/factory/spec";
 
 // The conveyor CLI (scripts/factory/): node only, no browser, no Next server. Every test builds a throwaway git
 // repository under os.tmpdir() with a minimal spec, a stub `claude` (FACTORY_CLAUDE_BIN) that prints canned JSON, a
@@ -81,6 +83,8 @@ const NPX_STUB = `#!/usr/bin/env node
 // Fakes \`npx playwright test <files>\`: a test titled "[passes]" passes, any other fails.
 const fs = require("fs");
 const files = process.argv.slice(2).filter((a) => a.endsWith(".ts"));
+const mode = process.env.NPX_MODE || "";
+if (mode === "noreport") process.exit(1);
 const suites = []; let bad = 0;
 for (const file of files) {
   const specs = [];
@@ -89,11 +93,11 @@ for (const file of files) {
     if (!m) return;
     const ok = m[1].includes("[passes]");
     if (!ok) bad++;
-    specs.push({ title: m[1], line: i + 1, tests: [{ status: ok ? "expected" : "unexpected" }] });
+    specs.push({ title: m[1], line: i + 1, tests: [{ status: mode === "skipped" ? "skipped" : ok ? "expected" : "unexpected" }] });
   });
   suites.push({ file, specs });
 }
-if (process.env.VERIFY_PLAYWRIGHT_JSON) fs.writeFileSync(process.env.VERIFY_PLAYWRIGHT_JSON, JSON.stringify({ suites }));
+if (process.env.VERIFY_PLAYWRIGHT_JSON) fs.writeFileSync(process.env.VERIFY_PLAYWRIGHT_JSON, JSON.stringify({ suites, errors: mode === "errors" ? [{ message: "boom" }] : [] }));
 process.exit(bad > 0 ? 1 : 0);
 `;
 
@@ -105,6 +109,7 @@ console.log("PACKET: .run-logs/" + slug + "/step-" + step + ".md (1 lines, E2E r
 `;
 
 const CHECK_STUB = `const mech = process.env.FIX_MECH || "PASS";
+if (process.env.FIX_TOUCH) require("fs").appendFileSync(process.env.FIX_TOUCH, "// touched while the check ran\\n");
 console.log("PASS RUN fixture");
 console.log("MECH: " + mech);
 console.log("TIER: " + (process.env.FIX_TIER || "low"));
@@ -356,21 +361,51 @@ test("E2E-12: commit is refused when a changed path is outside the Step's files"
   expect(git(f.dir, "log", "--oneline").split("\n").filter(Boolean)).toHaveLength(1);
 });
 
-test("E2E-13: a high-tier commit needs a PASS review report for this step and attempt", () => {
+test("E2E-13: a high-tier commit needs a PASS review report for this step and attempt, made on this tree", () => {
   const f = makeRepo();
   write(f.dir, "src/b.ts", "export const b = 2;\n");
   expect(factory(f, ["gate", "demo", "2"], { FIX_TIER: "high" }).status).toBe(0);
+  const tree = (JSON.parse(fs.readFileSync(path.join(f.dir, ".run-logs/demo/gate-2.json"), "utf8")) as { treeHash: string }).treeHash;
   const none = factory(f, ["commit", "demo", "2", "--no-push"]);
   expect(none.machine).toBe("FACTORY: commit REFUSED high-tier-needs-a-pass-review");
-  write(f.dir, ".run-logs/demo/reports/risk-review-2-a1.json", JSON.stringify({ status: "FAIL", summary: "x", findings: [] }));
+  write(f.dir, ".run-logs/demo/reports/risk-review-2-a1.json", JSON.stringify({ status: "FAIL", summary: "x", findings: [], treeHash: tree }));
   expect(factory(f, ["commit", "demo", "2", "--no-push"]).status).toBe(2);
-  write(f.dir, ".run-logs/demo/reports/risk-review-2-a1.json", JSON.stringify({ status: "PASS", summary: "x", findings: [] }));
+  write(f.dir, ".run-logs/demo/reports/risk-review-2-a1.json", JSON.stringify({ status: "PASS", summary: "x", findings: [], treeHash: tree }));
   expect(factory(f, ["commit", "demo", "2", "--attempt", "2", "--no-push"]).status).toBe(2); // the review is for attempt 1
   const ok = factory(f, ["commit", "demo", "2", "--no-push"]);
   expect(ok.status, ok.text).toBe(0);
 });
 
-test("E2E-14: commit stages only declared paths and carries the trailers; the commit event is in the commit", () => {
+test("E2E-22: a PASS review that did not record the tree, or recorded another one, does not let a high-tier commit through", () => {
+  const f = makeRepo();
+  write(f.dir, "src/b.ts", "export const b = 2;\n");
+  expect(factory(f, ["gate", "demo", "2"], { FIX_TIER: "high" }).status).toBe(0);
+  const report = ".run-logs/demo/reports/risk-review-2-a1.json";
+  write(f.dir, report, JSON.stringify({ status: "PASS", summary: "x", findings: [] }));
+  expect(factory(f, ["commit", "demo", "2", "--no-push"]).machine).toBe("FACTORY: commit REFUSED review-is-for-another-tree");
+  write(f.dir, report, JSON.stringify({ status: "PASS", summary: "x", findings: [], treeHash: "0".repeat(64) }));
+  expect(factory(f, ["commit", "demo", "2", "--no-push"]).machine).toBe("FACTORY: commit REFUSED review-is-for-another-tree");
+});
+
+test("E2E-23: dispatching the risk review records the tree it ran on, and a change after it makes the review stale", () => {
+  const f = makeRepo();
+  write(f.dir, "src/b.ts", "export const b = 2;\n");
+  expect(factory(f, ["dispatch", "risk-review", "demo", "2"]).status).toBe(0);
+  const review = JSON.parse(fs.readFileSync(path.join(f.dir, ".run-logs/demo/reports/risk-review-2-a1.json"), "utf8")) as { status: string; treeHash: string };
+  expect(review.status).toBe("PASS");
+  expect(review.treeHash).toMatch(/^[0-9a-f]{64}$/);
+  expect(factory(f, ["gate", "demo", "2"], { FIX_TIER: "high" }).status).toBe(0);
+  const gate = JSON.parse(fs.readFileSync(path.join(f.dir, ".run-logs/demo/gate-2.json"), "utf8")) as { treeHash: string };
+  expect(gate.treeHash).toBe(review.treeHash);
+  // The reviewed tree is changed after the review and the gate is run again: the review is stale.
+  write(f.dir, "src/b.ts", "export const b = 3;\n");
+  expect(factory(f, ["gate", "demo", "2"], { FIX_TIER: "high" }).status).toBe(0);
+  expect(factory(f, ["commit", "demo", "2", "--no-push"]).machine).toBe("FACTORY: commit REFUSED review-is-for-another-tree");
+  expect(factory(f, ["dispatch", "risk-review", "demo", "2"]).status).toBe(0);
+  expect(factory(f, ["commit", "demo", "2", "--no-push"]).status).toBe(0);
+});
+
+test("E2E-14: commit stages only declared paths and carries the trailers; the commit event follows the commit", () => {
   const f = makeRepo();
   stepOneChange(f);
   write(f.dir, "ignored.log", "git-ignored scratch\n");
@@ -387,9 +422,13 @@ test("E2E-14: commit stages only declared paths and carries the trailers; the co
   expect(message).toContain("Factory-Stage: task");
   expect(message).toContain("Factory-Step: demo/1");
   expect(message).toContain("Factory-Attempt: 1");
-  expect(git(f.dir, "status", "--porcelain")).toBe("");
+  // The commit event is written after the commit exists, with its sha, and waits for the next commit.
+  expect(git(f.dir, "status", "--porcelain").trim()).toBe("M docs/features/demo/events.jsonl");
   const committed = git(f.dir, "show", "HEAD:docs/features/demo/events.jsonl").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { type: string });
-  expect(committed.map((e) => e.type)).toEqual(["dispatch", "gate", "commit"]);
+  expect(committed.map((e) => e.type)).toEqual(["dispatch", "gate"]);
+  const sha = git(f.dir, "rev-parse", "--short", "HEAD").trim();
+  expect(events(f).map((e) => e.type)).toEqual(["dispatch", "gate", "commit"]);
+  expect(String(events(f)[2].detail)).toContain(sha);
   expectValidEvents(f);
 });
 
@@ -487,4 +526,131 @@ test("E2E-20: an unknown command or a bad slug is REFUSED with exit 2", () => {
   expect(factory(f, ["frobnicate"]).status).toBe(2);
   expect(factory(f, ["gate", "Bad Slug", "1"]).machine).toBe("FACTORY: gate REFUSED bad-slug");
   expect(factory(f, ["gate", "demo", "x"]).machine).toBe("FACTORY: gate REFUSED bad-step");
+});
+
+test("E2E-24: a red check with no test run, no report, a skipped test or a run error is not a proof", () => {
+  const f = makeRepo();
+  write(f.dir, "e2e/demo.spec.ts", "// no tests here\n");
+  const none = factory(f, ["red", "demo", "1"]);
+  expect(none.status).toBe(1);
+  expect(none.machine).toMatch(/^FACTORY: red FAIL red-not-proven no test ran/);
+  write(f.dir, "e2e/demo.spec.ts", 'test("E2E-01: first", () => {});\n');
+  const noReport = factory(f, ["red", "demo", "1"], { NPX_MODE: "noreport" });
+  expect(noReport.status).toBe(1);
+  expect(noReport.machine).toMatch(/^FACTORY: red FAIL red-not-proven no test report was written/);
+  const skipped = factory(f, ["red", "demo", "1"], { NPX_MODE: "skipped" });
+  expect(skipped.machine).toMatch(/^FACTORY: red FAIL red-not-proven skipped /);
+  const errors = factory(f, ["red", "demo", "1"], { NPX_MODE: "errors" });
+  expect(errors.machine).toMatch(/^FACTORY: red FAIL red-not-proven the test run reported 1 error/);
+  expect(events(f).map((e) => `${e.type}:${e.outcome}`)).toEqual(["red:fail", "red:fail", "red:fail", "red:fail"]);
+  expect(factory(f, ["red", "demo", "1"]).machine).toMatch(/^FACTORY: red OK/);
+});
+
+test("E2E-25: the gate records no pass when the tree moved while the check ran", () => {
+  const f = makeRepo();
+  stepOneChange(f);
+  const r = factory(f, ["gate", "demo", "1"], { FIX_TOUCH: path.join(f.dir, "src/a.ts") });
+  expect(r.status).toBe(1);
+  expect(r.machine).toBe("FACTORY: gate FAIL tree-changed-during-gate");
+  expect(fs.existsSync(path.join(f.dir, ".run-logs/demo/gate-1.json"))).toBe(false);
+  expect(factory(f, ["commit", "demo", "1", "--no-push"]).machine).toBe("FACTORY: commit REFUSED no-passing-gate");
+  expect(events(f).at(-1)).toMatchObject({ type: "gate", outcome: "fail", detail: "tree-changed-during-gate" });
+});
+
+test("E2E-26: a path staged out of band does not ride along; a failed commit leaves no commit event", () => {
+  const f = makeRepo();
+  stepOneChange(f);
+  write(f.dir, "AGENTS.md", "smuggled\n");
+  git(f.dir, "add", "AGENTS.md");
+  expect(factory(f, ["gate", "demo", "1"]).status).toBe(0);
+  const r = factory(f, ["commit", "demo", "1", "--no-push"]);
+  expect(r.status).toBe(2);
+  expect(r.machine).toMatch(/^FACTORY: commit REFUSED staged-outside-the-step AGENTS\.md/);
+  expect(git(f.dir, "log", "--oneline").split("\n").filter(Boolean)).toHaveLength(1);
+  git(f.dir, "reset", "-q", "AGENTS.md");
+  fs.rmSync(path.join(f.dir, "AGENTS.md"));
+
+  write(f.dir, ".git/hooks/pre-commit", "#!/bin/sh\necho refused by hook >&2\nexit 1\n", 0o755);
+  expect(factory(f, ["gate", "demo", "1"]).status).toBe(0);
+  const bad = factory(f, ["commit", "demo", "1", "--no-push"]);
+  expect(bad.status).toBe(1);
+  expect(bad.machine).toMatch(/^FACTORY: commit FAIL git-commit-failed/);
+  expect(git(f.dir, "log", "--oneline").split("\n").filter(Boolean)).toHaveLength(1);
+  expect(events(f).map((e) => e.type)).not.toContain("commit");
+  expect(events(f).at(-1)).toMatchObject({ type: "fault", outcome: "git-commit-failed" });
+  expectValidEvents(f);
+});
+
+test("E2E-27: a commit on a detached HEAD is refused", () => {
+  const f = makeRepo();
+  stepOneChange(f);
+  expect(factory(f, ["gate", "demo", "1"]).status).toBe(0);
+  git(f.dir, "checkout", "-q", "--detach");
+  expect(factory(f, ["commit", "demo", "1", "--no-push"]).machine).toBe("FACTORY: commit REFUSED detached-head");
+});
+
+test("E2E-28: a lock that cannot be taken fails the command instead of running without it", () => {
+  const f = makeRepo();
+  stepOneChange(f);
+  write(f.dir, ".run-logs/factory.lock/inner", "a directory where the lock file should be\n");
+  const r = factory(f, ["gate", "demo", "1"]);
+  expect(r.status).toBe(1);
+  expect(r.machine).toBe("FACTORY: gate FAIL lock-not-taken");
+  expect(fs.existsSync(path.join(f.dir, ".run-logs/demo/gate-1.json"))).toBe(false);
+});
+
+test("E2E-29: a run id that could break a trailer is refused; a --brief outside the repo or an env file is refused", () => {
+  const f = makeRepo();
+  stepOneChange(f);
+  expect(factory(f, ["gate", "demo", "1"], { FACTORY_RUN: "r-1\nFactory-Stage: forged" }).machine).toBe("FACTORY: gate REFUSED bad-factory-run");
+  expect(factory(f, ["gate", "demo", "1"], { FACTORY_RUN: "r-ok.1_2" }).status).toBe(0);
+  write(f.dir, ".env.local", "SECRET=1\n");
+  const env = factory(f, ["dispatch", "implement", "demo", "1", "--brief", ".env.local"]);
+  expect(env.machine).toBe("FACTORY: dispatch REFUSED brief-is-an-env-file");
+  const outside = path.join(path.dirname(f.dir), "outside.md");
+  fs.writeFileSync(outside, "x\n");
+  expect(factory(f, ["dispatch", "implement", "demo", "1", "--brief", outside]).machine).toBe("FACTORY: dispatch REFUSED brief-outside-repo");
+  expect(factory(f, ["dispatch", "implement", "demo", "1", "--brief", "../repo/../outside.md"]).machine).toBe("FACTORY: dispatch REFUSED brief-outside-repo");
+  expect(calls(f)).toEqual([]);
+});
+
+test("E2E-31: playwright skips its web server only for a run that names nothing but node-only specs, exactly", () => {
+  const run = (...a: string[]): boolean => needsServer(["node", "playwright", ...a]);
+  expect(run("test", "e2e/factory-conveyor.spec.ts")).toBe(false);
+  expect(run("test", "factory-conveyor.spec.ts", "--reporter=list")).toBe(false);
+  expect(run("test", "./e2e/factory-conveyor.spec.ts")).toBe(false);
+  expect(run("test")).toBe(true);
+  expect(run("test", "e2e/factory-conveyor.spec.ts", "e2e/admin.spec.ts")).toBe(true);
+  expect(run("test", "e2e/other-factory-conveyor.spec.ts")).toBe(true);
+  expect(run("test", "e2e/factory-conveyor.spec.ts", "-g", "E2E-01")).toBe(true); // a stray word keeps the server
+  expect(run("test", "conveyor")).toBe(true);
+});
+
+test("E2E-30: scripts/check-task.sh and the conveyor's spec reader agree on every Step of every real spec (Files and Risk)", () => {
+  test.setTimeout(300_000);
+  const shell = fs.readFileSync(path.join(ROOT, "scripts", "check-task.sh"), "utf8");
+  const cut = shell.indexOf("# ---- the diff");
+  expect(cut).toBeGreaterThan(0);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-parity-"));
+  const script = path.join(dir, "parse.sh");
+  // check-task.sh up to its own manifest and Risk parse, then print them instead of going on to the checks.
+  fs.writeFileSync(script, shell.slice(0, cut) + 'printf "FILE %s\\n" "${manifest[@]}"\necho "RISK ${risk:-none}"\nexit 0\n');
+  const slugs = fs.readdirSync(path.join(ROOT, "docs", "features"), { withFileTypes: true }).filter((e) => e.isDirectory() && fs.existsSync(path.join(ROOT, "docs/features", e.name, "spec.md"))).map((e) => e.name);
+  let compared = 0;
+  const diffs: string[] = [];
+  for (const slug of slugs) {
+    for (const n of listSteps(slug) ?? []) {
+      const info = readStep(slug, n);
+      const r = spawnSync("bash", [script, slug, String(n)], { cwd: ROOT, encoding: "utf8" });
+      const out = (r.stdout ?? "").split("\n");
+      const files = out.filter((l) => l.startsWith("FILE ")).map((l) => l.slice(5));
+      const risk = (out.find((l) => l.startsWith("RISK ")) ?? "RISK none").slice(5);
+      const mine = info?.files.map((x) => x.path) ?? [];
+      compared++;
+      if (JSON.stringify(files) !== JSON.stringify(mine)) diffs.push(`${slug}/${n} files: shell ${JSON.stringify(files)} vs cli ${JSON.stringify(mine)}`);
+      else if (files.length > 0 && risk !== (info?.risk ?? "none")) diffs.push(`${slug}/${n} risk: shell ${risk} vs cli ${info?.risk ?? "none"}`);
+    }
+  }
+  expect(compared).toBeGreaterThan(50);
+  expect(diffs.slice(0, 5)).toEqual([]);
 });

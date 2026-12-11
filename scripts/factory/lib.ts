@@ -98,6 +98,15 @@ export function writeFileDeep(file: string, text: string): void {
   fs.writeFileSync(file, text);
 }
 
+/** Scratch the conveyor never counts: git-ignored run logs, and AGENTS.md (the next dev server rewrites it). */
+export const IGNORED = (p: string): boolean => p.startsWith(".run-logs/") || p === "AGENTS.md";
+
+/** Run git with literal pathspecs, so a file name is never read as a glob or as `:(magic)`. */
+export function gitLiteral(args: string[]): { status: number; out: string; err: string } {
+  const r = sh("git", args, { env: { ...process.env, GIT_LITERAL_PATHSPECS: "1" } });
+  return { status: r.status ?? 1, out: r.stdout ?? "", err: r.stderr ?? "" };
+}
+
 /** Changed paths against HEAD (tracked changes and untracked, non-ignored files), the way check-task.sh sees them. */
 export function changedPaths(): string[] {
   const r = sh("git", ["status", "--porcelain", "-z", "-uall"]);
@@ -112,7 +121,7 @@ export function changedPaths(): string[] {
       const old = recs[++i];
       if (old) out.push(old);
     }
-    if (p.startsWith(".run-logs/") || p === "AGENTS.md") continue; // git-ignored scratch; next dev rewrites AGENTS.md
+    if (IGNORED(p)) continue;
     out.push(p);
   }
   return out;
@@ -128,7 +137,7 @@ export function treeHash(slug: string): string {
   h.update(diff.stdout ?? "");
   const untracked = (sh("git", ["ls-files", "--others", "--exclude-standard", "-z"]).stdout ?? "")
     .split("\0")
-    .filter((p) => p !== "" && !p.startsWith(".run-logs/") && p !== "AGENTS.md" && !skip.has(p))
+    .filter((p) => p !== "" && !IGNORED(p) && !skip.has(p))
     .sort();
   for (const p of untracked) {
     h.update(`\0untracked ${p}\0`);
@@ -154,39 +163,68 @@ function alive(pid: number): boolean {
   }
 }
 
-/** One runner per worktree. A lock whose pid is dead is taken over with a warning. */
+let releaseRegistered = false;
+
+function release(): void {
+  try {
+    if (fs.readFileSync(LOCK, "utf8").trim() === String(process.pid)) fs.rmSync(LOCK, { force: true });
+  } catch {
+    /* already gone */
+  }
+}
+
+/** One runner per worktree. A lock whose pid is dead is taken over with a warning. Throws (FAIL `lock-not-taken`)
+ *  when the lock could not be taken, so a command never runs without it. The lock is released on exit, SIGINT and SIGTERM. */
 export function takeLock(): void {
   fs.mkdirSync(path.dirname(LOCK), { recursive: true });
-  for (let tries = 0; tries < 3; tries++) {
+  let taken = false;
+  for (let tries = 0; tries < 3 && !taken; tries++) {
     try {
       fs.writeFileSync(LOCK, String(process.pid), { flag: "wx" });
-      break;
+      taken = true;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-      const pid = Number(fs.readFileSync(LOCK, "utf8").trim());
+      let seen: string;
+      try {
+        seen = fs.readFileSync(LOCK, "utf8").trim();
+      } catch {
+        continue; // gone, or not a file: try again
+      }
+      const pid = Number(seen);
       if (Number.isInteger(pid) && pid > 0 && pid !== process.pid && alive(pid)) refuse(`locked-by-pid-${pid}`);
       warn(`stale lock (pid ${Number.isFinite(pid) ? pid : "unreadable"} is not running): taking it over`);
-      fs.rmSync(LOCK, { force: true });
+      try {
+        // Only remove the file we judged stale: another runner may have replaced it since we read it.
+        if (fs.readFileSync(LOCK, "utf8").trim() === seen) fs.rmSync(LOCK, { force: true });
+      } catch {
+        /* could not remove it: the next try finds out */
+      }
     }
   }
-  const release = (): void => {
-    try {
-      if (fs.readFileSync(LOCK, "utf8").trim() === String(process.pid)) fs.rmSync(LOCK, { force: true });
-    } catch {
-      /* already gone */
+  if (!taken) fail("lock-not-taken");
+  if (!releaseRegistered) {
+    releaseRegistered = true;
+    process.on("exit", release);
+    for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) {
+      process.on(sig, () => {
+        release();
+        process.exit(code);
+      });
     }
-  };
-  process.on("exit", release);
+  }
 }
 
 // ---- run id and events --------------------------------------------------------------------------------------------
 
+/** A run id goes into a commit trailer and the event log, so it is a short plain token. */
+const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
 export function runId(slug: string): string {
-  if (process.env.FACTORY_RUN) return process.env.FACTORY_RUN;
+  if (process.env.FACTORY_RUN) return RUN_ID.test(process.env.FACTORY_RUN) ? process.env.FACTORY_RUN : refuse("bad-factory-run");
   const file = path.join(runDir(slug), "run-id");
   try {
     const have = fs.readFileSync(file, "utf8").trim();
-    if (have) return have;
+    if (RUN_ID.test(have)) return have;
   } catch {
     /* none yet */
   }

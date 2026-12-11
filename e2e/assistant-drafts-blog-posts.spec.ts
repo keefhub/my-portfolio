@@ -640,7 +640,11 @@ test("E2E-16: Approve saves the post as a draft through the Posts route", async 
   expect(list[0].content).toEqual(ADDED_WIRE);
   await page.getByRole("button", { name: "Posts", exact: true }).click();
   await expect(page.getByText("SIT checks notes").first()).toBeVisible();
-  await expect(page.getByText("Status: Draft").first()).toBeVisible();
+  const postRow = page
+    .getByRole("table", { name: "Blog posts list" })
+    .locator("tbody > tr")
+    .filter({ hasText: "SIT checks notes" });
+  expect((await postRow.locator("th, td").nth(2).textContent())?.trim()).toBe("Draft");
   expect(writes(requests.slice(mark))).toEqual(["POST /api/admin/assistant/", "POST /api/admin/blog-posts/"]);
   await close();
 });

@@ -294,13 +294,10 @@ export default function BlogPostsEditor(props: ListScreenHooks): React.JSX.Eleme
           key: "status",
           header: "Status",
           render: (content) => (
-            <span>
-              <span style={{ fontSize: "0.75rem", color: "var(--muted)", marginRight: "0.25rem" }}>Status: </span>
-              <StatusBadge
-                tone={content.status === "Published" ? "published" : "draft"}
-                text={content.status}
-              />
-            </span>
+            <StatusBadge
+              tone={content.status === "Published" ? "published" : "draft"}
+              text={content.status}
+            />
           ),
         },
       ]}

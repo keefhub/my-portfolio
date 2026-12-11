@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page, type Route } from "@playwright/test";
@@ -876,4 +877,94 @@ test("E2E-33: the Assistant region sits between My tasks and the section overvie
   );
   expect(order).toEqual({ mineFirst: true, listAfter: true });
   await close();
+});
+
+function filesUnder(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...filesUnder(full));
+    else out.push(full);
+  }
+  return out;
+}
+
+test("E2E-30: [guard] no built browser file carries the model name, the key setting or the service address", async () => {
+  const root = path.join(process.cwd(), ".next", "static");
+  expect(fs.existsSync(root), ".next/static exists").toBe(true);
+  const files = filesUnder(root);
+  expect(files.length).toBeGreaterThan(0);
+  for (const file of files) {
+    const text = fs.readFileSync(file, "latin1");
+    for (const needle of ["claude-sonnet", "ANTHROPIC_API_KEY", "api.anthropic.com", "x-api-key"]) {
+      expect(text.includes(needle), file + " contains " + needle).toBe(false);
+    }
+  }
+});
+
+test("E2E-34: [guard] no public page, feed or script carries the assistant", async ({ request }) => {
+  const secret = afterPrefix(process.env.ANTHROPIC_API_KEY ?? "");
+  expect(secret).not.toBe("");
+  const needles = ["/api/admin/assistant", "Proposed task", "claude-sonnet", secret];
+  const check = (what: string, text: string): void => {
+    for (const needle of needles) expect(text.includes(needle), what + " contains " + needle).toBe(false);
+  };
+  for (const url of ["/", "/blog/", "/rss.xml", "/sitemap.xml"]) {
+    const res = await request.get(url);
+    expect(res.status(), url).toBe(200);
+    const body = await res.text();
+    check(url, body);
+    if (url === "/" || url === "/blog/") {
+      const srcs = [...body.matchAll(/<script[^>]*\ssrc="(\/_next\/static\/[^"]+)"/g)].map((m) => m[1]);
+      for (const src of srcs) {
+        const script = await request.get(src);
+        expect(script.status(), src).toBe(200);
+        check(src, await script.text());
+      }
+    }
+  }
+});
+
+test("E2E-35: the standing documents are amended", async () => {
+  const read = (file: string): string => fs.readFileSync(path.join(process.cwd(), file), "utf8");
+  const claude = read("CLAUDE.md");
+  expect(claude).toContain("/api/admin/assistant/");
+  expect(claude).toContain("claude-sonnet-5-5");
+  expect(claude).toContain("The Overview assistant");
+  expect(claude).toContain("claude-haiku-5-5");
+  const lines = read("docs/features/OVERVIEW.md").split("\n");
+  const item14 = lines.find((line) => line.startsWith("14."));
+  const item19 = lines.find((line) => line.startsWith("19."));
+  expect(item14, "item 14").toBeDefined();
+  expect(item19, "item 19").toBeDefined();
+  expect(item14).toContain("claude-sonnet-5-5");
+  expect(item14).toContain("the Overview assistant");
+  expect(item19).toContain("the Overview assistant");
+  expect(read("Reference.md")).toContain("AssistantChat");
+});
+
+test("E2E-36: [guard] the assistant files are imported only where they should be", async () => {
+  const tracked = execFileSync("git", ["ls-files", "src"], { cwd: process.cwd(), encoding: "utf8" })
+    .split("\n")
+    .filter((file) => file !== "");
+  const allText = tracked.map((file) => ({ file, text: fs.readFileSync(path.join(process.cwd(), file), "utf8") }));
+  const sources = allText.filter((s) => /\.tsx?$/.test(s.file));
+  const where = (pred: (text: string) => boolean): string[] => sources.filter((s) => pred(s.text)).map((s) => s.file).sort();
+  const has = (needle: string) => (text: string): boolean => text.includes(needle);
+
+  expect(where((t) => /["'][^"'\n]*\/AssistantChat["']/.test(t))).toEqual(["src/app/components/admin/Overview.tsx"]);
+  expect(where((t) => has("@/lib/admin/assistantClient")(t) || has("@/lib/admin/assistantApprove")(t))).toEqual([
+    "src/app/components/admin/AssistantChat.tsx",
+  ]);
+  expect(where(has("@/lib/server/assistantStore"))).toEqual(["src/app/api/admin/assistant/route.ts"]);
+  expect(where(has('@/lib/admin/assistant"'))).toEqual(
+    [
+      "src/lib/admin/assistantClient.ts",
+      "src/lib/admin/assistantApprove.ts",
+      "src/lib/server/assistantStore.ts",
+      "src/app/components/admin/AssistantChat.tsx",
+    ].sort(),
+  );
+  expect(allText.filter((s) => s.text.includes("ANTHROPIC_API_KEY")).map((s) => s.file)).toEqual(["src/lib/server/answer.ts"]);
+  expect(allText.filter((s) => s.text.includes("claude-sonnet-5-5")).map((s) => s.file)).toEqual(["src/lib/server/answer.ts"]);
 });

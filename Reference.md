@@ -195,6 +195,7 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         "Not live" list (labelled "Not live changes", items "<Section>: <title>" or "Profile") whose items open
         their editors through the same open request as a search result
         └── MyTasksCard (src/app/components/admin/MyTasksCard.tsx): the My tasks card at the top of the Overview's cards: the three groups, the empty line, the error line and Open Tasks, shown by Overview
+        └── AssistantChat (src/app/components/admin/AssistantChat.tsx): the chat below the My tasks card: the instruction box, the proposal card with Approve and Reject; imports assistantClient.ts and assistantApprove.ts
     └── PublishButton (src/app/components/admin/PublishButton.tsx), in the top bar: POST /api/admin/publish/ via publishSite() (src/lib/admin/publish.ts); "Publishing…" while it runs,
         then a status or an alert message; one press at a time; under the button sit the two status lines
         (the not-live count and the last Publish time in UTC) from PublishStatus

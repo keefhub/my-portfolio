@@ -231,6 +231,7 @@ In `set` only the listed keys are allowed, each of its type (`name`, `headline`,
     - **`HEAD1`** is `change my headline to Full-Stack Engineer`; **`HEADREPLY`** is `{"kind":"profile-edit","set":{"headline":"Full-Stack Engineer"},"leftOut":[]}`; **`HEADAFTER`** is `PR1` with the headline `Full-Stack Engineer`.
     - **`UNCLEAR`**, **`PHOTO`**, **`DELPROF`**, **`NOPROFILE`**, **`NOTHING`**, **`CHANGED`**, **`NOTSAVED`** are the fixed texts of Decision 10 and 11. **`CANNOT`** is the new `cannot` text.
 19. **[auto]** Plain non-JSON reply text (for example `not json`) is not a profile reply: `profileKind` returns null for it and the existing task `unclear` text stays, because recognising profile intent from the instruction would change what slices 1 to 4 return. A reply is a profile reply when it parses as JSON with a profile `kind`, or when it is not valid JSON but its trimmed text starts with `{"kind":"profile-edit"` (a cut-off reply), which gets the profile `unclear` text. The story's "text that is not JSON" fault is tested with a cut-off profile reply (E2E-07 row n).
+20. **[auto]** The Verify commands that run the three older assistant spec files (`assistant-adds-task`, `assistant-manages-certifications`, `assistant-manages-other-lists`) carry `--workers=1`. The config runs files in parallel and the three share one stand-in database file and one answer directory, so parallel workers overwrite each other's seeded profile, certifications and tags (the serial run passes 118 of 118). The locked specs and the config stay untouched.
 
 ### 2.8 Do not touch
 
@@ -555,7 +556,7 @@ Orphan BR clauses: none (BR-03c is shown by E2E-14's `Profile saved.`; BR-05b by
 - **Risk:** high — implements who may see or read profile data (owner-first route) and the guards that keep a model-made value out of the profile.
 - **Verify:**
   - `npx playwright test e2e/assistant-edits-profile.spec.ts -g "E2E-01|E2E-02|E2E-03|E2E-04|E2E-05|E2E-06|E2E-07|E2E-08|E2E-09|E2E-10|E2E-11|E2E-12"` → 12 passed
-  - `npx playwright test e2e/assistant-adds-task.spec.ts e2e/assistant-manages-certifications.spec.ts e2e/assistant-manages-other-lists.spec.ts` → every test of the three files passes (whole files, no title filter: the pins of the `cannot` literal are not in titles)
+  - `npx playwright test e2e/assistant-adds-task.spec.ts e2e/assistant-manages-certifications.spec.ts e2e/assistant-manages-other-lists.spec.ts --workers=1` → every test of the three files passes (whole files, no title filter: the pins of the `cannot` literal are not in titles)
 - **Stop-if:** `assistantStore.ts` has no `certKind` or `listKind` branch; `ASSISTANT_MESSAGES.cannot` is not in `assistant.ts`; `loadProfile` is not exported by `src/lib/server/profile.ts`; the assistant's system text in `answer.ts` is not one string containing `\"kind\":\"cert-add\"`; a pin of slices 1 to 4 fails for a reason other than the `cannot` literal (report it, do not edit that spec).
 
 ## Phase B — The browser: the card, Approve with a fresh read
@@ -606,13 +607,14 @@ Orphan BR clauses: none (BR-03c is shown by E2E-14's `Profile saved.`; BR-05b by
 - **Verify:**
   - `npx playwright test e2e/assistant-edits-profile.spec.ts -g "E2E-23|E2E-24"` → 2 passed
   - `npx playwright test e2e/assistant-edits-profile.spec.ts` → every test of the file passes (24 passed)
-  - `npx playwright test e2e/assistant-adds-task.spec.ts e2e/assistant-manages-certifications.spec.ts e2e/assistant-manages-other-lists.spec.ts` → every test of the three files passes (whole files, no title filter)
+  - `npx playwright test e2e/assistant-adds-task.spec.ts e2e/assistant-manages-certifications.spec.ts e2e/assistant-manages-other-lists.spec.ts --workers=1` → every test of the three files passes (whole files, no title filter)
 - **Stop-if:** `CLAUDE.md` has no route row beginning `` | `/api/admin/assistant/` `` or no paragraph starting `The Overview assistant`; `Reference.md` has no `AssistantChat` line; any new `src` file contains the word for the provider in any capitalisation; a slice 1 to 4 importer pin or docs check fails because of this feature's imports or sentences (report it, do not edit those specs).
 
 ## Version history
 
 | Version | Date | Change |
 | ------- | ---- | ------ |
+| 0.1.3 | 2026-12-11 | The two Verify commands that run the three older assistant spec files pass `--workers=1`: those files share one stand-in database and answer directory, so parallel workers overwrite each other's seeded data; no rule changed (Decision 20) |
 | 0.1.2 | 2026-12-11 | Implementation block: plain non-JSON text such as `not json` is not a profile reply and keeps the task `unclear` text (slices 1 to 4 behaviour); the story's "text that is not JSON" fault is a cut-off profile reply, recognised by its `{"kind":"profile-edit"` start; E2E-07 row n and `profileKind` amended (Decision 19) |
 | 0.1.1 | 2026-12-11 | Review round: Verify commands run whole older spec files, insertion points and the profile entry shape stated; no rule changed |
 | 0.1.0 | 2026-12-11 | First full spec: seven scenarios, 25 business rules, three Steps; intent §4 recorded as [human: intent §4]; the brief's three points (every problem marked, typed-in dates, the `cannot` text) decided as [auto] |

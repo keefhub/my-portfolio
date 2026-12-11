@@ -51,16 +51,33 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-11T22:12:43.557Z | gate | 3 | - | - | pass | - | - | - |
 | 2026-12-11T22:12:43.693Z | commit | 3 | - | 1 | committed | - | - | - |
 | 2026-12-11T22:13:42.941Z | completion | 3 | - | - | e2e-pass | - | - | - |
+| 2026-12-11T22:14:16.629Z | dispatch | - | feature-review | 1 | fail | claude-sonnet-5-5 | 14/4266/793999/175758 | 32.8s |
+| 2026-12-11T22:14:16.630Z | completion | 3 | - | - | review-fix | - | - | - |
+| 2026-12-11T22:14:53.122Z | dispatch | 3 | fix | 2 | done | claude-sonnet-5-5 | 12/1755/394882/64844 | 35.8s |
+| 2026-12-11T22:17:30.067Z | gate | 3 | - | - | fail | - | - | - |
+| 2026-12-11T22:17:30.068Z | stop | - | - | - | completion-fix-failed | - | - | - |
+| 2026-12-11T22:18:57.299Z | dispatch | - | spec-revise | 7 | done | claude-sonnet-5-5 | 20/4955/698915/69264 | 30.8s |
+| 2026-12-11T22:20:55.788Z | dispatch | 2 | fix | 2 | done | claude-sonnet-5-5 | 20/2499/728536/66722 | 96.9s |
+| 2026-12-11T22:22:42.935Z | gate | 2 | - | - | pass | - | - | - |
+| 2026-12-11T22:22:56.940Z | dispatch | 2 | risk-review | 2 | fail | claude-sonnet-5-5 | 6/1718/99321/51410 | 12.9s |
+| 2026-12-11T22:22:56.941Z | stop | - | - | - | risk-review-failed | - | - | - |
+| 2026-12-11T22:29:00.347Z | dispatch | 2 | fix | 3 | done | claude-sonnet-5-5 | 10/1031/317542/63959 | 12.2s |
+| 2026-12-11T22:30:48.248Z | gate | 2 | - | - | pass | - | - | - |
+| 2026-12-11T22:31:08.468Z | dispatch | 2 | risk-review | 3 | pass | claude-sonnet-5-5 | 16/2281/392072/53881 | 19.4s |
+| 2026-12-11T22:31:08.623Z | commit | 2 | - | 3 | committed | - | - | - |
+| 2026-12-11T22:32:09.695Z | completion | 3 | - | - | e2e-pass | - | - | - |
+| 2026-12-11T22:32:53.459Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 10/5581/432212/178004 | 42.8s |
+| 2026-12-11T22:32:53.464Z | completion | 3 | - | - | review-pass | - | - | - |
 
 ## Steps
 
 | Step | Attempts | Outcome |
 | --- | --- | --- |
 | 1 | 1 | committed |
-| 2 | 2 | committed |
-| 3 | 1 | committed |
+| 2 | 3 | committed |
+| 3 | 2 | committed |
 
-Stops: refused-dirty-outside-the-step
+Stops: refused-dirty-outside-the-step, completion-fix-failed, risk-review-failed
 
 ## Decisions and deviations
 
@@ -79,6 +96,8 @@ Stops: refused-dirty-outside-the-step
 - Decision (implement a1): The delete card labels the post with its title and falls back to the address when the title is blank. The confirm question uses the same label.
 - Decision (implement a1): The change card shows a row's `Problem:` line whether the row changed or not, as Decision 15 says.
 - Deviation (implement a1): Build and Playwright were run with `env -u NODE_OPTIONS` because of the `--use-openssl-ca` problem above; no code was changed for it.
+- Decision (fix a2): E2E-16 reads the row through the table named "Blog posts list" and its `th, td` cells, the way cms-entry-lists E2E-02 does.
+- Decision (fix a2): I ran the build and the Playwright runs with NODE_OPTIONS emptied, because the sandbox's `--use-openssl-ca` in NODE_OPTIONS made `npm run build` fail.
 
 ### Step 3
 
@@ -89,12 +108,63 @@ Stops: refused-dirty-outside-the-step
 - Decision (implement a1): In assistantPostApprove.ts, errors are recognised by `error.name` (`ListConflictError`, `ListNotFoundError`) through a local `isNamed` helper, so the file needs no runtime import of listClient.
 - Decision (implement a1): In CLAUDE.md, the new blog post sentence goes at the end of the Overview assistant paragraph. The profile sentence was already that paragraph's final sentence, so there was nothing after it to go before.
 - Deviation (implement a1): assistantPostApprove.ts did not have the form the Step describes as already made. It used relative double-quoted imports, which E2E-29 would flag, so I rewrote its imports to the type-only alias form described above.
+- Decision (fix a2): I edited the older spec's assertions instead of changing BlogPostsEditor.tsx, because this feature's locked E2E-16 needs the visible text 'Status: Draft'. A CSS label would not satisfy getByText, so the cell text and the old assertions could not both stay.
+- Decision (fix a2): I left the two note-severity findings alone: the looser reader limits in assistantPosts.ts and the single-quote imports in assistantPostApprove.ts, which the spec sanctions.
+- Deviation (fix a2): The fix edits a test file (e2e/cms-entry-lists.spec.ts) from an older feature. The review brief offered this as a fix, and the old text was the expectation that the Step 2 change had made stale.
 
 ## Totals
 
-- Events: 45
-- Wall time: 1h 42m 10s (first to last event)
+- Events: 62
+- Wall time: 2h 1m 20s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 674 | 382404 | 29049390 | 2117401 |
+| claude-sonnet-5-5 | 782 | 406490 | 32906869 | 2841243 |
+
+## Completion
+
+### Summary
+
+Built assistant-drafts-blog-posts in three steps on `feat/overview-assistant`, on top of slices 1 to 5. The assistant now drafts a new blog post, or changes or deletes an existing one, from the Overview chat. Every change is shown on a card and saved only after Approve, through the existing Posts route; a deletion also needs a confirmation. A post the assistant adds is always a draft, and nothing is published.
+
+1. The route turns a post instruction into a checked, read-only proposal (cb0581a).
+2. The post cards, and the saves behind Approve and Delete (5b76a70).
+3. Amend the standing documents and prove the isolation (c7a3e63).
+
+Two rule revisions after blocked tasks:
+- b6c1edc: a new post's tags must be named in the instruction (E2E-11a matched Decision 9).
+- 017d292: the menu button is `Posts`.
+
+Three plan corrections, none of which changed a rule:
+- e3e3e35 changed Step 2's Files; it is the source of the Status label below.
+- 1ecae71: the no-publish check allows the read-only publish status call.
+- 0e24af1: Step 3 also changes the two modules whose imports E2E-29 lists.
+
+The third correction exposed a conveyor gap: its cleanup checked only the file list from before the writer ran, so it refused. That was fixed in 41d48c4, then the step was discarded by hand and Step 3 ran again from scratch.
+
+### Verification
+
+- Build: build ok.
+- The feature's own e2e spec (`e2e/assistant-drafts-blog-posts.spec.ts`): 29 passed, 0 failed, 0 flaky, 0 skipped (of 29).
+- `e2e/cms-entry-lists.spec.ts`, which reads the Posts list's Status cell: 25 passed (of 25).
+- Feature review: PASS on attempt 2, with the brief and every part read (11 files). Guard verdicts: E2E-01, E2E-03 and E2E-12 were all judged absence checks.
+
+### Manual checks pending
+
+None.
+
+### Follow-ups
+
+- Review note: the model-reply reader does not enforce the Section 2.3 length limits on title, excerpt, body, address and tags. The section's own check and the save still bound what is stored.
+- Review note: `assistantPosts.ts` and `assistantPostApprove.ts` use single-quoted relative runtime imports. This satisfies both E2E-29's import pattern and the plain-Node loads, but breaks the `@/` convention in those two files. A later change should move those tests off plain-Node loading.
+
+### Completion fix after the first review
+
+The first feature review (attempt 1) failed with one blocking finding. Plan correction 0.1.4 had added a `Status: ` label to the existing Posts list, to match the story's wording "Status: Draft". That repeated the column header, changed a screen the story never asked to change, and broke `e2e/cms-entry-lists.spec.ts`.
+
+- The conveyor's own completion fix tried to change the older test instead. The gate refused it, because that test is outside the step's files.
+- The orchestrator revised the spec (419f032, Decision 26 [auto]): the story's "Status: Draft" means the Status column shows Draft, and existing screens are not changed to match a story's wording.
+- `step 2 --fix` then restored the Status cell and made E2E-16 read the cell as `Draft`. Its first risk review was handed a step packet written before the spec change, and failed against the withdrawn plan.
+- The packet is now rewritten whenever the spec is newer (conveyor fix ec137c9), and the rerun passed (657ec2b).
+
+The build and all 29 tests passed again, and the feature review passed on attempt 2.

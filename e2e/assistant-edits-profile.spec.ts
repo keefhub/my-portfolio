@@ -1,7 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+type ProfileApproveResult = { ok: true } | { ok: false; kind: "not-saved" | "changed" | "gone" };
+type ProfileStoreLike = { load(): Promise<Profile | null>; save(content: Profile): Promise<void> };
+type ApproveFn = (edit: { before: Profile; after: Profile; note: string | null }, store: ProfileStoreLike) => Promise<ProfileApproveResult>;
+// The module is added by this Step; it is loaded at run time so the file compiles before it exists.
+const APPROVE_MODULE = "../src/lib/admin/assistantProfileApprove";
+const loadApprove = async (): Promise<ApproveFn> => ((await import(APPROVE_MODULE)) as { approveProfileEdit: ApproveFn }).approveProfileEdit;
 
 test.describe.configure({ mode: "default" });
 
@@ -335,4 +341,229 @@ test("E2E-12: the route, store and board only read; the answer text names every 
   for (const kind of ["profile-edit", "profile-photo", "profile-delete", "list-add", "cert-add", "delete"]) {
     expect(answer, kind).toContain('\\"kind\\":\\"' + kind + '\\"');
   }
+});
+
+// ---- Step 2: the card and the save behind Approve ----
+const PANEL = "/bright-warm-greenhouse/";
+const PUBLISH = "/api/admin/publish/";
+const HIST = "/api/admin/history/profile/";
+type Recorded = { method: string; path: string; body: string | null };
+async function ownerPage(
+  browser: Browser,
+  viewport?: { width: number; height: number },
+): Promise<{ page: Page; requests: Recorded[]; close: () => Promise<void> }> {
+  const base = test.info().project.use.baseURL ?? "http://localhost:3000";
+  const context = await browser.newContext({ baseURL: base, ...(viewport ? { viewport } : {}) });
+  const token = (await cookieOf(OWNER)).slice(SESSION_COOKIE.length + 1);
+  await context.addCookies([{ name: SESSION_COOKIE, value: token, url: base }]);
+  const page = await context.newPage();
+  const requests: Recorded[] = [];
+  page.on("request", (r) => {
+    const u = new URL(r.url());
+    requests.push({ method: r.method(), path: u.pathname + u.search, body: r.postData() });
+  });
+  await page.goto(PANEL);
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  return { page, requests, close: () => context.close() };
+}
+const logOf = (page: Page): Locator => page.getByRole("log", { name: "Assistant chat" });
+const grp = (page: Page, name: string): Locator => page.getByRole("group", { name, exact: true });
+const sub = (group: Locator, name: string): Locator => group.getByRole("group", { name, exact: true });
+const btn = (scope: Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+async function sendInstruction(page: Page, text: string): Promise<void> {
+  await page.getByRole("textbox", { name: "Instruction" }).fill(text);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+}
+const writes = (requests: Recorded[]): string[] =>
+  requests.filter((r) => r.method !== "GET").map((r) => r.method + " " + r.path.split("?")[0]);
+const visitorText = async (request: APIRequestContext): Promise<string> => (await request.get("/")).text();
+const CARD = "Proposed profile change";
+async function openCard(browser: Browser, request: APIRequestContext) {
+  await seedProfile(request, PR1);
+  setReply(HEADREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  const mark = requests.length;
+  await sendInstruction(page, HEAD1);
+  const group = grp(page, CARD);
+  await expect(group).toBeVisible();
+  return { page, requests, close, mark, group };
+}
+
+test("E2E-13: the card shows each field as Unchanged or Before and After", async ({ browser, request }) => {
+  const { page, requests, close, mark, group } = await openCard(browser, request);
+  await expect(group).toContainText("Change to the profile");
+  await expect(sub(group, "Headline")).toContainText("Before: Software Engineer");
+  await expect(sub(group, "Headline")).toContainText("After: Full-Stack Engineer");
+  await expect(sub(group, "Name")).toContainText("Unchanged: Keith Lim");
+  await expect(sub(group, "About")).toContainText("Unchanged: I build web apps.");
+  await expect(sub(group, "Email")).toContainText("Unchanged: keith@example.com");
+  await expect(sub(group, "Resume link")).toContainText("Unchanged: /resume.pdf");
+  await expect(sub(group, "Social links")).toContainText("Unchanged: GitHub: https://github.com/keith");
+  await expect(grp(page, "Photo")).toHaveCount(0);
+  await expect(btn(group, "Approve")).toBeEnabled();
+  await expect(btn(group, "Reject")).toBeEnabled();
+  expect(await profileOf(request)).toEqual({ profile: PR1 });
+  expect(writes(requests.slice(mark))).toEqual(["POST /api/admin/assistant/"]);
+  await close();
+});
+
+test("E2E-14: Approve saves the profile through the Profile route and records a version", async ({ browser, request }) => {
+  const { page, requests, close, mark, group } = await openCard(browser, request);
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  await expect(logOf(page)).toContainText("Profile saved.");
+  expect(await profileOf(request)).toEqual({ profile: HEADAFTER });
+  const hist = (await ownerSend(request, "GET", HIST)).json as { versions: { title: string; current: boolean }[] };
+  expect(hist.versions).toHaveLength(2);
+  expect(hist.versions[0]).toMatchObject({ title: "Full-Stack Engineer", current: true });
+  expect(hist.versions[1]).toMatchObject({ title: "Software Engineer", current: false });
+  const after = requests.slice(mark);
+  expect(writes(after)).toEqual(["POST /api/admin/assistant/", "PUT /api/admin/profile/"]);
+  const put = after.find((r) => r.method === "PUT");
+  expect(JSON.parse(put?.body ?? "null")).toEqual(HEADAFTER);
+  await close();
+});
+
+test("E2E-15: an approved change is Not live and the visitor page is unchanged", async ({ browser, request }) => {
+  test.setTimeout(120000);
+  await seedProfile(request, PR1);
+  expect((await ownerSend(request, "POST", PUBLISH)).status).toBe(200);
+  await expect.poll(async () => (await visitorText(request)).includes("Software Engineer"), { timeout: 60000 }).toBe(true);
+  setReply(HEADREPLY);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, HEAD1);
+  const group = grp(page, CARD);
+  await expect(group).toBeVisible();
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  const text = await visitorText(request);
+  expect(text).toContain("Software Engineer");
+  expect(text).not.toContain("Full-Stack Engineer");
+  const status = (await ownerSend(request, "GET", PUBLISH + "status/")).json as { changes: { section: string }[] };
+  expect(status.changes.some((c) => c.section === "profile")).toBe(true);
+  await expect(page.getByRole("status").filter({ hasText: "1 change not live" }).first()).toBeVisible();
+  expect(requests.filter((r) => r.path.includes(PUBLISH) && !(r.method === "GET" && r.path.includes(PUBLISH + "status/")))).toEqual([]);
+  await close();
+});
+
+test("E2E-16: Reject changes nothing", async ({ browser, request }) => {
+  const { page, requests, close, mark, group } = await openCard(browser, request);
+  await btn(group, "Reject").click();
+  await expect(group).toContainText("Rejected");
+  await expect(logOf(page)).toContainText("Nothing was changed.");
+  await expect(btn(group, "Approve")).toBeDisabled();
+  await expect(btn(group, "Reject")).toBeDisabled();
+  expect(await profileOf(request)).toEqual({ profile: PR1 });
+  const hist = (await ownerSend(request, "GET", HIST)).json as { versions: unknown[] };
+  expect(hist.versions).toHaveLength(1);
+  expect(writes(requests.slice(mark))).toEqual(["POST /api/admin/assistant/"]);
+  await close();
+});
+
+test("E2E-17: a profile that changed since the proposal is not overwritten", async ({ browser, request }) => {
+  const { page, requests, close, mark, group } = await openCard(browser, request);
+  await seedProfile(request, { ...PR1, headline: "Staff Engineer" });
+  await btn(group, "Approve").click();
+  await expect(logOf(page)).toContainText("The profile changed since the proposal was made. Nothing was saved. Ask again for a fresh proposal.");
+  await expect(group).toContainText("Out of date");
+  expect(((await profileOf(request)) as { profile: Profile }).profile.headline).toBe("Staff Engineer");
+  expect(writes(requests.slice(mark))).toEqual(["POST /api/admin/assistant/"]);
+  await close();
+});
+
+test("E2E-18: approveProfileEdit decides from a fresh read", async () => {
+  const approveProfileEdit = await loadApprove();
+  const edit = { before: PR1, after: HEADAFTER, note: null };
+  const run = async (load: () => Promise<Profile | null>, failSave = false) => {
+    const saved: unknown[] = [];
+    const result = await approveProfileEdit(edit, {
+      load,
+      save: async (content: Profile) => {
+        saved.push(content);
+        if (failSave) throw new Error("x");
+      },
+    });
+    return { result, saved };
+  };
+  const a = await run(async () => PR1);
+  expect(a.result).toEqual({ ok: true });
+  expect(a.saved).toEqual([HEADAFTER]);
+  const b = await run(async () => null);
+  expect(b.result).toEqual({ ok: false, kind: "gone" });
+  expect(b.saved).toHaveLength(0);
+  const c = await run(async () => ({ ...PR1, headline: "Staff Engineer" }));
+  expect(c.result).toEqual({ ok: false, kind: "changed" });
+  expect(c.saved).toHaveLength(0);
+  const d = await run(async () => {
+    throw new Error("x");
+  });
+  expect(d.result).toEqual({ ok: false, kind: "not-saved" });
+  expect(d.saved).toHaveLength(0);
+  const e = await run(async () => PR1, true);
+  expect(e.result).toEqual({ ok: false, kind: "not-saved" });
+  expect(e.saved).toHaveLength(1);
+});
+
+test("E2E-19: a failed save leaves the card pending and a retry saves", async ({ browser, request }) => {
+  const { page, close, group } = await openCard(browser, request);
+  let failed = false;
+  await page.route("**/api/admin/profile/", async (route) => {
+    if (route.request().method() === "PUT" && !failed) {
+      failed = true;
+      await route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"unavailable"}' });
+    } else {
+      await route.continue();
+    }
+  });
+  await btn(group, "Approve").click();
+  await expect(logOf(page)).toContainText("The profile was not saved. Try again.");
+  await expect(btn(group, "Approve")).toBeEnabled();
+  await expect(group).not.toContainText("Saved");
+  expect(await profileOf(request)).toEqual({ profile: PR1 });
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  expect(await profileOf(request)).toEqual({ profile: HEADAFTER });
+  await close();
+});
+
+test("E2E-20: a double click on Approve saves once", async ({ browser, request }) => {
+  const { requests, close, mark, group } = await openCard(browser, request);
+  await btn(group, "Approve").dblclick();
+  await expect(group).toContainText("Saved");
+  expect(requests.slice(mark).filter((r) => r.method === "PUT" && r.path === PROFILE)).toHaveLength(1);
+  await close();
+});
+
+test("E2E-21: a malformed proposal is unavailable and a proposal is not stored in the browser", async ({ browser, request }) => {
+  await seedProfile(request, PR1);
+  const a = await ownerPage(browser);
+  await a.page.route("**/api/admin/assistant/", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: '{"kind":"profile-edit","edit":{"before":{},"after":{},"note":null}}' }),
+  );
+  await sendInstruction(a.page, HEAD1);
+  await expect(logOf(a.page)).toContainText("The assistant is not available right now. Nothing was changed.");
+  await expect(grp(a.page, CARD)).toHaveCount(0);
+  await a.close();
+  setReply(HEADREPLY);
+  const b = await ownerPage(browser);
+  await sendInstruction(b.page, HEAD1);
+  await expect(grp(b.page, CARD)).toBeVisible();
+  await b.page.reload();
+  await expect(grp(b.page, CARD)).toHaveCount(0);
+  const stored = await b.page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]));
+  expect(stored).not.toContain("Full-Stack");
+  await b.close();
+});
+
+test("E2E-22: the card fits a 375 px phone", async ({ browser, request }) => {
+  await seedProfile(request, { ...PR1, about: ["x".repeat(400)] });
+  setReply(HEADREPLY);
+  const { page, close } = await ownerPage(browser, { width: 375, height: 812 });
+  await sendInstruction(page, HEAD1);
+  const group = grp(page, CARD);
+  await expect(group).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const box = await group.boundingBox();
+  expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(375);
+  await close();
 });

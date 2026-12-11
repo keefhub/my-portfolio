@@ -17,6 +17,8 @@ import { PRIORITY_LABELS } from "@/lib/admin/tasks";
 import { DeleteCard, EditCard } from "./AssistantChangeCards";
 import { CertAddCard, CertDeleteCard, CertEditCard } from "./AssistantCertCards";
 import { ListCard } from "./AssistantListCards";
+import { ProfileCard } from "./AssistantProfileCard";
+import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
 import { useLockedAction } from "./useLockedAction";
 import styles from "./panel.module.css";
 
@@ -37,7 +39,8 @@ type NewEntry =
   | { kind: "cert-add"; proposal: CertAddProposal; state: CertAddState }
   | { kind: "cert-edit"; edit: CertEditProposal; state: CertEditState }
   | { kind: "cert-delete"; deletion: CertDeletion; state: CertDeleteState }
-  | { kind: "list"; reply: ListAddReply | ListEditReply | ListDeleteReply };
+  | { kind: "list"; reply: ListAddReply | ListEditReply | ListDeleteReply }
+  | { kind: "profile"; edit: ProfileEditProposal };
 
 type Entry = NewEntry & { id: number };
 
@@ -106,6 +109,9 @@ export default function AssistantChat(): React.JSX.Element {
         append({ kind: "list", reply });
         const note = reply.kind === "list-add" ? reply.proposal.note : reply.kind === "list-edit" ? reply.edit.note : null;
         if (note !== null) append({ kind: "assistant", text: note });
+      } else if (reply.kind === "profile-edit") {
+        append({ kind: "profile", edit: reply.edit });
+        if (reply.edit.note !== null) append({ kind: "assistant", text: reply.edit.note });
       } else {
         append({ kind: "assistant", text: reply.text });
       }
@@ -305,6 +311,14 @@ export default function AssistantChat(): React.JSX.Element {
             <ListCard
               key={entry.id}
               reply={entry.reply}
+              busy={approval.busy}
+              run={approval.run}
+              say={(line) => append({ kind: "assistant", text: line })}
+            />
+          ) : entry.kind === "profile" ? (
+            <ProfileCard
+              key={entry.id}
+              edit={entry.edit}
               busy={approval.busy}
               run={approval.run}
               say={(line) => append({ kind: "assistant", text: line })}

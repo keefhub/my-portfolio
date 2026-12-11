@@ -3,6 +3,8 @@ import type { AssistantReply, ProposalTag, TaskProposal } from "@/lib/admin/assi
 import type { LinkRow, TaskCore, TaskDeletion, TaskEdit, TaskState } from "@/lib/admin/assistantEdit";
 import type { CertAddProposal, CertDeletion, CertEditProposal, CertProblems } from "@/lib/admin/assistantCert";
 import type { ListAddProposal, ListDeletion, ListEditProposal } from "@/lib/admin/assistantLists";
+import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
+import type { ProfileContent } from "@/lib/admin/profile";
 import { parseSectionContent } from "@/lib/admin/assistantListSections";
 import type { ListSection } from "@/lib/admin/assistantListSections";
 import type { CertificationContent as CertContent } from "@/lib/admin/certifications";
@@ -26,7 +28,8 @@ export type AssistantClientReply =
   | { kind: "cert-delete"; deletion: CertDeletion }
   | { kind: "list-add"; section: ListSection; proposal: ListAddProposal }
   | { kind: "list-edit"; section: ListSection; edit: ListEditProposal }
-  | { kind: "list-delete"; section: ListSection; deletion: ListDeletion };
+  | { kind: "list-delete"; section: ListSection; deletion: ListDeletion }
+  | { kind: "profile-edit"; edit: ProfileEditProposal };
 
 export type AssistantStore = { send(instruction: string): Promise<AssistantClientReply> };
 
@@ -231,9 +234,40 @@ function readListReply(body: unknown): AssistantClientReply | null {
   return null;
 }
 
+function isProfile(value: unknown): value is ProfileContent {
+  return (
+    isObject(value) &&
+    hasOnlyKeys(value, ["name", "headline", "about", "photo", "email", "resumeLink", "socialLinks"]) &&
+    typeof value.name === "string" &&
+    typeof value.headline === "string" &&
+    Array.isArray(value.about) &&
+    value.about.every((paragraph) => typeof paragraph === "string") &&
+    typeof value.photo === "string" &&
+    typeof value.email === "string" &&
+    typeof value.resumeLink === "string" &&
+    Array.isArray(value.socialLinks) &&
+    value.socialLinks.every(
+      (link) => isObject(link) && hasOnlyKeys(link, ["label", "url"]) && typeof link.label === "string" && typeof link.url === "string",
+    )
+  );
+}
+
+function isProfileEdit(value: unknown): value is ProfileEditProposal {
+  return (
+    isObject(value) &&
+    hasOnlyKeys(value, ["before", "after", "note"]) &&
+    isProfile(value.before) &&
+    isProfile(value.after) &&
+    (value.note === null || typeof value.note === "string")
+  );
+}
+
 function readReply(body: unknown): AssistantClientReply {
   const listReply = readListReply(body);
   if (listReply !== null) return listReply;
+  if (isObject(body) && body.kind === "profile-edit" && hasOnlyKeys(body, ["kind", "edit"]) && isProfileEdit(body.edit)) {
+    return { kind: "profile-edit", edit: body.edit };
+  }
   if (isObject(body) && body.kind === "edit" && hasOnlyKeys(body, ["kind", "edit"]) && isEdit(body.edit)) {
     return { kind: "edit", edit: body.edit };
   }

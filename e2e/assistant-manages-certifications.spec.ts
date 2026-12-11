@@ -999,7 +999,7 @@ test("E2E-35: [guard] the certification assistant files stay isolated", async ()
     expect(i).not.toContain('lib/admin/assistantEdit"');
   }
   const outside = [...text.entries()]
-    .filter(([f, t]) => f.startsWith("src/app/") && !f.startsWith("src/app/api/admin/") && !f.startsWith("src/app/bright-warm-greenhouse/") && !f.startsWith("src/app/components/admin/") && t.includes("assistantCert"))
+    .filter(([f, t]) => f.startsWith("src/app/") && !f.startsWith("src/app/api/admin/") && !f.startsWith("src/app/bright-warm-greenhouse/") && !f.startsWith("src/app/components/admin/") && (t.includes("assistantCert") || t.includes("assistantText")))
     .map(([f]) => f);
   expect(outside).toEqual([]);
   expect(having("claude-sonnet-5-5")).toEqual(["src/lib/server/answer.ts"]);

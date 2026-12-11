@@ -644,7 +644,7 @@ test("E2E-24: the profile assistant files stay isolated", async () => {
   expect(having('./AssistantProfileCard"')).toEqual(["src/app/components/admin/AssistantChat.tsx"]);
   const importsOf = (f: string): string[] =>
     ((text.get(f) ?? "").match(/from\s+"[^"]+"/g) ?? []).map((i) => i.replace(/^from\s+"|"$/g, ""));
-  expect([...new Set(importsOf("src/lib/admin/assistantProfile.ts"))].sort()).toEqual(["@/lib/admin/profile", "@/lib/admin/wire"]);
+  expect([...new Set(importsOf("src/lib/admin/assistantProfile.ts"))].sort()).toEqual(["@/lib/admin/assistantText", "@/lib/admin/profile", "@/lib/admin/wire"]);
   expect([...new Set(importsOf("src/lib/admin/assistantProfileApprove.ts"))].sort()).toEqual([
     "@/lib/admin/assistantProfile",
     "@/lib/admin/profile",
@@ -663,7 +663,7 @@ test("E2E-24: the profile assistant files stay isolated", async () => {
         f.startsWith("src/app/") &&
         !f.startsWith("src/app/components/admin/") &&
         !f.startsWith("src/app/api/admin/assistant/") &&
-        (t.includes("assistantProfile") || t.includes("AssistantProfileCard")),
+        (t.includes("assistantProfile") || t.includes("AssistantProfileCard") || t.includes("assistantText")),
     )
     .map(([f]) => f);
   expect(outside).toEqual([]);

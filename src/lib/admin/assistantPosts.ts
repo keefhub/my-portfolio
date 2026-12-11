@@ -1,6 +1,16 @@
 import type { BlogPostContent as BlogPostContentType } from "@/lib/admin/blogposts";
 import type * as ListModule from "@/lib/admin/list";
 import type * as Wire from "@/lib/admin/wire";
+import {
+  hasForeignEmoji,
+  leftOut as leftOutText,
+  leftOutTyped,
+  normalise,
+  targetTyped,
+  typedExactly,
+  typedIn as typedInValue,
+  which as whichText,
+} from './assistantText';
 import { blogPostFromData, checkBlogPost, parseTags, sortBlogPosts } from './blogposts';
 import { deleteQuestion } from './list';
 import { isObject } from './wire';
@@ -39,10 +49,11 @@ export type PostReply =
   | { kind: "post-delete"; deletion: PostDeletion }
   | PostMessage;
 
-function leftOutText(details: readonly string[]): string {
-  const marked = details.map((detail) => `"${detail}"`);
-  const list = marked.length === 1 ? marked[0] : `${marked.slice(0, -1).join(", ")} and ${marked[marked.length - 1]}`;
-  return `The assistant drafts a post's title, address, excerpt, tags, date and text and changes only a post's title, excerpt, tags and date, so ${list} ${marked.length === 1 ? "is" : "are"} left out.`;
+function postLeftOut(details: readonly string[]): string {
+  return leftOutText(
+    details,
+    "The assistant drafts a post's title, address, excerpt, tags, date and text and changes only a post's title, excerpt, tags and date",
+  );
 }
 
 export const POST_ASSISTANT_MESSAGES = {
@@ -64,13 +75,9 @@ export const POST_ASSISTANT_MESSAGES = {
     return `No post matching "${name}" was found. Nothing was changed.`;
   },
   which(labels: readonly string[]): string {
-    let list: string;
-    if (labels.length > 5) list = `${labels.slice(0, 5).join(", ")} and ${labels.length - 5} more`;
-    else if (labels.length <= 1) list = labels.join("");
-    else list = `${labels.slice(0, -1).join(", ")} or ${labels[labels.length - 1]}`;
-    return `Which post do you mean: ${list}? Nothing was changed.`;
+    return whichText("post", labels, false);
   },
-  leftOut: leftOutText,
+  leftOut: postLeftOut,
   taken(address: string): string {
     return `A post with the address "${address}" is already taken. Nothing was saved.`;
   },
@@ -118,20 +125,7 @@ export function sameContent(a: BlogPostContent, b: BlogPostContent): boolean {
 }
 
 const UNCLEAR: PostMessage = { kind: "message", reason: "unclear", text: POST_ASSISTANT_MESSAGES.unclear };
-const PICTOGRAPH = /\p{Extended_Pictographic}/u;
 const DAY_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
-
-function normalise(text: string): string {
-  return text.replace(/[©®™]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
-}
-
-function hasForeignEmoji(text: string, instruction: string): boolean {
-  for (const char of text) {
-    if (char === "©" || char === "®" || char === "™" || !PICTOGRAPH.test(char)) continue;
-    if (!instruction.includes(char)) return true;
-  }
-  return false;
-}
 
 function proseTyped(text: string, instruction: string): boolean {
   const words = [...(text.match(/\d+/g) ?? []), ...(text.match(/https?:\/\/\S+/g) ?? [])];
@@ -207,17 +201,10 @@ function parse(text: string): Parsed | null {
 }
 
 function typedIn(parsed: Parsed, instruction: string): boolean {
-  const said = normalise(instruction);
-  const named = (value: string): boolean => {
-    const wanted = normalise(value);
-    return wanted === "" ? value.trim() === "" : said.includes(wanted);
-  };
-  const exact = (value: string): boolean => value.trim() === "" || instruction.includes(value.trim());
+  const named = typedInValue(instruction);
+  const exact = typedExactly(instruction);
   const day = (value: string): boolean => value.trim() === "" || (DAY_SHAPE.test(value.trim()) && exact(value));
-  if (parsed.kind !== "post-add") {
-    const target = parsed.target;
-    if (target.length < 1 || target.length > 200 || target.trim() === "" || !named(target)) return false;
-  }
+  if (parsed.kind !== "post-add" && !targetTyped(parsed.target, named)) return false;
   if (!named(parsed.title) || !parsed.tags.every(named) || !day(parsed.date)) return false;
   if (parsed.address.trim() !== "") {
     const slug = slugOf(parsed.address);
@@ -230,7 +217,7 @@ function typedIn(parsed: Parsed, instruction: string): boolean {
   for (const prose of [parsed.excerpt, parsed.body, set.excerpt ?? ""]) {
     if (!proseTyped(prose, instruction)) return false;
   }
-  return parsed.leftOut.every((item) => item.length >= 1 && item.length <= 200 && item.trim() !== "" && named(item));
+  return leftOutTyped(parsed.leftOut, named);
 }
 
 function hasEmoji(parsed: Parsed, instruction: string): boolean {
@@ -292,7 +279,7 @@ export function readPostReply(
     const { instruction, today } = context;
     const parsed = parse(text);
     if (parsed === null || hasEmoji(parsed, instruction) || !typedIn(parsed, instruction)) return UNCLEAR;
-    const note = parsed.leftOut.length > 0 ? leftOutText(parsed.leftOut) : null;
+    const note = parsed.leftOut.length > 0 ? postLeftOut(parsed.leftOut) : null;
 
     if (parsed.kind === "post-add") {
       const title = parsed.title.trim();

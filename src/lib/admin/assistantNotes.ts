@@ -1,5 +1,7 @@
 import type { NoteContent, NoteSummary } from "./notes";
+import { hasForeignEmoji, joinWith, leftOut as leftOutText, leftOutTyped, normalise, typedIn as typedInValue, which as whichText } from "./assistantText";
 import { checkNote, courseKey } from "./notes";
+import { isObject } from "./wire";
 
 // Turns the model's reply about one study note into a checked proposal or a plain message.
 // Client-safe: it reads nothing, writes nothing and logs nothing. The model never sees a saved note.
@@ -20,11 +22,6 @@ export type NoteReply =
   | { kind: "note-edit"; edit: NoteEditProposal }
   | { kind: "note-delete"; deletion: NoteDeletion }
   | NoteMessage;
-
-function joinWith(items: readonly string[], last: string): string {
-  if (items.length <= 1) return items.join("");
-  return `${items.slice(0, -1).join(", ")} ${last} ${items[items.length - 1]}`;
-}
 
 export const NOTE_ASSISTANT_MESSAGES = {
   unclear: "The assistant could not prepare a note change from that. Nothing was changed. Try rewording it.",
@@ -48,9 +45,7 @@ export const NOTE_ASSISTANT_MESSAGES = {
     return `No note matching "${name}" was found. Nothing was changed.`;
   },
   which(labels: readonly string[]): string {
-    const list =
-      labels.length > 5 ? `${labels.slice(0, 5).join(", ")} and ${labels.length - 5} more` : joinWith(labels, "or");
-    return `Which note do you mean: ${list}? Nothing was changed.`;
+    return whichText("note", labels, false);
   },
   needs(parts: readonly string[]): string {
     return `To add a note I also need ${joinWith(parts, "and")}. Nothing was saved.`;
@@ -59,8 +54,7 @@ export const NOTE_ASSISTANT_MESSAGES = {
     return `The note cannot be saved: ${messages.join("; ")}. Nothing was saved.`;
   },
   leftOut(details: readonly string[]): string {
-    const marked = details.map((detail) => `"${detail}"`);
-    return `The assistant writes only a note's title, course and text, so ${joinWith(marked, "and")} ${marked.length === 1 ? "is" : "are"} left out.`;
+    return leftOutText(details, "The assistant writes only a note's title, course and text");
   },
   duplicate(title: string, course: string): string {
     return `A note titled "${title}" already exists in the course "${course}". A second note will be added.`;
@@ -69,10 +63,6 @@ export const NOTE_ASSISTANT_MESSAGES = {
 
 const KINDS = ["note-add", "note-edit", "note-delete"] as const;
 type Kind = (typeof KINDS)[number];
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 export function noteKind(text: string): Kind | null {
   try {
@@ -98,20 +88,6 @@ export function needsSearchSetUp(before: NoteContent, after: NoteContent): boole
 }
 
 const UNCLEAR: NoteMessage = { kind: "message", reason: "unclear", text: NOTE_ASSISTANT_MESSAGES.unclear };
-const PICTOGRAPH = /\p{Extended_Pictographic}/u;
-
-function normalise(text: string): string {
-  return text.replace(/[©®™]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
-}
-
-function hasForeignEmoji(text: string, instruction: string): boolean {
-  for (const char of text) {
-    if (char === "©" || char === "®" || char === "™" || !PICTOGRAPH.test(char)) continue;
-    if (!instruction.includes(char)) return true;
-  }
-  return false;
-}
-
 function proseTyped(text: string, instruction: string): boolean {
   const typed = [...(text.match(/\d+/g) ?? []), ...(text.match(/https?:\/\/\S+/g) ?? [])];
   if (!typed.every((word) => instruction.includes(word))) return false;
@@ -182,17 +158,13 @@ function parse(text: string): Parsed | null {
 }
 
 function typedIn(parsed: Parsed, instruction: string): boolean {
-  const said = normalise(instruction);
-  const named = (value: string): boolean => {
-    const wanted = normalise(value);
-    return wanted === "" ? value.trim() === "" : said.includes(wanted);
-  };
+  const named = typedInValue(instruction);
   const values = [parsed.title, parsed.course, parsed.target, parsed.targetCourse, parsed.set.title ?? "", parsed.set.course ?? ""];
   if (!values.every(named)) return false;
   for (const prose of [parsed.text, parsed.append, parsed.set.text ?? ""]) {
     if (!proseTyped(prose, instruction)) return false;
   }
-  return parsed.leftOut.every((item) => item.length >= 1 && item.length <= 200 && item.trim() !== "" && named(item));
+  return leftOutTyped(parsed.leftOut, named);
 }
 
 function hasEmoji(parsed: Parsed, instruction: string): boolean {

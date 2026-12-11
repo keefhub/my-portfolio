@@ -1447,7 +1447,7 @@ test("E2E-47: [guard] the list assistant files stay isolated", async () => {
     }
   }
   const outside = [...text.entries()]
-    .filter(([f, t]) => f.startsWith("src/app/") && !f.startsWith("src/app/api/admin/") && !f.startsWith("src/app/bright-warm-greenhouse/") && !f.startsWith("src/app/components/admin/") && t.includes("assistantList"))
+    .filter(([f, t]) => f.startsWith("src/app/") && !f.startsWith("src/app/api/admin/") && !f.startsWith("src/app/bright-warm-greenhouse/") && !f.startsWith("src/app/components/admin/") && (t.includes("assistantList") || t.includes("assistantText")))
     .map(([f]) => f);
   expect(outside).toEqual([]);
   expect(having("claude-sonnet-5-5")).toEqual(["src/lib/server/answer.ts"]);

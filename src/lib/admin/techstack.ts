@@ -11,7 +11,6 @@ export const TECH_MESSAGES = {
   categoryTooLong: "Category name must be 80 characters or fewer",
   itemRequired: "Item name is required",
   itemTooLong: "Item name must be 80 characters or fewer",
-  iconRequired: "Icon is required",
   iconInvalid: 'Icon path must start with "/"',
   emptyList: "No tech categories yet.",
   listLabel: "Tech categories list",

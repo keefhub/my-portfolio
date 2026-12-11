@@ -1,5 +1,15 @@
 import { CERT_MESSAGES, checkCertification, type CertificationContent } from "@/lib/admin/certifications";
 import { deleteQuestion } from "@/lib/admin/list";
+import {
+  hasForeignEmoji,
+  leftOut as leftOutText,
+  leftOutTyped,
+  normalise,
+  targetTyped,
+  typedExactly,
+  typedIn as typedInValue,
+  which as whichText,
+} from "@/lib/admin/assistantText";
 import { isObject } from "@/lib/admin/wire";
 
 // Turns the model's reply about one certification into a checked proposal or a plain message.
@@ -34,14 +44,8 @@ export type CertReply =
   | { kind: "cert-delete"; deletion: CertDeletion }
   | CertMessage;
 
-function quotedList(names: readonly string[]): string {
-  return names.map((name) => `"${name}"`).join(", ");
-}
-
-function leftOutText(details: readonly string[]): string {
-  const quoted = details.map((detail) => `"${detail}"`);
-  const list = quoted.length === 1 ? quoted[0] : `${quoted.slice(0, -1).join(", ")} and ${quoted[quoted.length - 1]}`;
-  return `A certification holds no issue date or other extra detail, so ${list} ${quoted.length === 1 ? "is" : "are"} left out.`;
+function certLeftOut(details: readonly string[]): string {
+  return leftOutText(details, "A certification holds no issue date or other extra detail");
 }
 
 export const CERT_ASSISTANT_MESSAGES = {
@@ -64,32 +68,13 @@ export const CERT_ASSISTANT_MESSAGES = {
     return `No certification matching "${name}" was found. Nothing was changed.`;
   },
   which(names: readonly string[]): string {
-    let list: string;
-    if (names.length > 5) {
-      list = `${quotedList(names.slice(0, 5))} and ${names.length - 5} more`;
-    } else if (names.length <= 1) {
-      list = quotedList(names);
-    } else {
-      list = `${quotedList(names.slice(0, -1))} or "${names[names.length - 1]}"`;
-    }
-    return `Which certification do you mean: ${list}? Nothing was changed.`;
+    return whichText("certification", names, true);
   },
-  leftOut: leftOutText,
+  leftOut: certLeftOut,
   confirm(name: string): string {
     return deleteQuestion(name);
   },
 };
-
-const MARKS = new Set(["©", "®", "™"]);
-const PICTOGRAPH = /\p{Extended_Pictographic}/u;
-
-export function hasForeignEmoji(text: string, instruction: string): boolean {
-  for (const char of text) {
-    if (MARKS.has(char) || !PICTOGRAPH.test(char)) continue;
-    if (!instruction.includes(char)) return true;
-  }
-  return false;
-}
 
 export function certKind(text: string): "cert-add" | "cert-edit" | "cert-delete" | null {
   try {
@@ -100,10 +85,6 @@ export function certKind(text: string): "cert-add" | "cert-edit" | "cert-delete"
   } catch {
     return null;
   }
-}
-
-function normalise(text: string): string {
-  return text.replace(/[©®™]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 }
 
 export function findCertification(
@@ -199,19 +180,15 @@ function parse(text: string, instruction: string): Parsed | null {
 }
 
 function typedIn(parsed: Parsed, instruction: string): boolean {
-  const said = normalise(instruction);
-  const named = (value: string): boolean => normalise(value) === "" ? value.trim() === "" : said.includes(normalise(value));
-  const exact = (value: string): boolean => value.trim() === "" || instruction.includes(value.trim());
-  if (parsed.kind !== "cert-add") {
-    const target = parsed.target;
-    if (target.length < 1 || target.length > 200 || target.trim() === "" || !named(target)) return false;
-  }
+  const named = typedInValue(instruction);
+  const exact = typedExactly(instruction);
+  if (parsed.kind !== "cert-add" && !targetTyped(parsed.target, named)) return false;
   if (!named(parsed.name)) return false;
   if (parsed.set.name !== undefined && !named(parsed.set.name)) return false;
   if (!exact(parsed.link) || !exact(parsed.badge)) return false;
   if (parsed.set.link !== undefined && !exact(parsed.set.link)) return false;
   if (parsed.set.badge !== undefined && !exact(parsed.set.badge)) return false;
-  return parsed.leftOut.every((item) => item.length >= 1 && item.length <= 200 && item.trim() !== "" && named(item));
+  return leftOutTyped(parsed.leftOut, named);
 }
 
 export function readCertReply(
@@ -223,7 +200,7 @@ export function readCertReply(
     const { instruction } = context;
     const parsed = parse(text, instruction);
     if (parsed === null || !typedIn(parsed, instruction)) return UNCLEAR;
-    const note = parsed.leftOut.length > 0 ? leftOutText(parsed.leftOut) : null;
+    const note = parsed.leftOut.length > 0 ? certLeftOut(parsed.leftOut) : null;
 
     if (parsed.kind === "cert-add") {
       const content: CertificationContent = {

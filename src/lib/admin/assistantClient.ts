@@ -16,7 +16,7 @@ import type { ListSection } from "@/lib/admin/assistantListSections";
 import type { CertificationContent as CertContent } from "@/lib/admin/certifications";
 import { TASK_REPEATS } from "@/lib/admin/taskRepeat";
 import { TASK_PRIORITIES } from "@/lib/admin/tasks";
-import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
+import { hasOnlyKeys, isObject, isStringList } from "@/lib/admin/wire";
 
 export class AssistantUnavailable extends Error {
   constructor() {
@@ -68,10 +68,6 @@ function isProposal(value: unknown): value is TaskProposal {
 
 const CORE_KEYS = ["title", "description", "priority", "dueDate", "points", "columnId", "finishedOn"];
 
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
-}
-
 function isLinkRow(value: unknown): value is LinkRow {
   return (
     isObject(value) &&
@@ -110,8 +106,8 @@ function isState(value: unknown): value is TaskState {
       columnId: value.columnId,
       finishedOn: value.finishedOn,
     }) &&
-    isStringArray(value.tags) &&
-    isStringArray(value.checklist) &&
+    isStringList(value.tags) &&
+    isStringList(value.checklist) &&
     (value.sprint === null || typeof value.sprint === "string") &&
     typeof value.repeats === "string" &&
     (TASK_REPEATS as readonly string[]).includes(value.repeats) &&
@@ -127,7 +123,7 @@ function isEdit(value: unknown): value is TaskEdit {
     typeof value.taskId === "string" &&
     isState(value.before) &&
     isState(value.after) &&
-    isStringArray(value.newTags) &&
+    isStringList(value.newTags) &&
     Array.isArray(value.addLinks) &&
     value.addLinks.every(isLinkRow)
   );

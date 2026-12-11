@@ -1,9 +1,11 @@
 import type { TaskDeletion, TaskEdit } from "@/lib/admin/assistantEdit";
+import { hasForeignPictograph } from "@/lib/admin/assistantText";
 import { isDayText, shiftDay } from "@/lib/admin/calendar";
 import { CHECKLIST_ITEM_LIMIT, checkItemText, checklistProblemMessage } from "@/lib/admin/taskChecklist";
 import { checkTagName, tagKey, tagProblemMessage } from "@/lib/admin/taskTags";
 import { DEFAULT_PRIORITY, TASK_PRIORITIES, checkTaskValues, taskProblemMessage } from "@/lib/admin/tasks";
 import type { TaskField, TaskPriority, TaskProblem } from "@/lib/admin/tasks";
+import { isObject, isStringList } from "@/lib/admin/wire";
 
 // The rules of the assistant that adds one task: what an instruction may be, and how the model's reply becomes a
 // checked proposal or a plain message. Client-safe: it reads nothing, sends nothing and logs nothing.
@@ -75,25 +77,16 @@ export function checkInstruction(value: unknown): string | null {
 type Context = { today: string; tagNames: readonly string[]; instruction: string };
 
 const UNCLEAR: AssistantReply = { kind: "message", reason: "unclear", text: ASSISTANT_MESSAGES.unclear };
-const PICTOGRAPH = /\p{Extended_Pictographic}/u;
 
 function rule(text: string): AssistantReply {
   return { kind: "message", reason: "rule", text };
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-export function isStringList(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 
 export type Due = null | { date: string } | { weekday: Weekday } | { relative: "today" | "tomorrow" };
 
 export function readDue(value: unknown): { ok: true; due: Due } | { ok: false } {
   if (value === undefined || value === null) return { ok: true, due: null };
-  if (!isRecord(value)) return { ok: false };
+  if (!isObject(value)) return { ok: false };
   if (typeof value.date === "string") return { ok: true, due: { date: value.date } };
   if (typeof value.weekday === "string" && (WEEKDAYS as readonly string[]).includes(value.weekday)) {
     return { ok: true, due: { weekday: value.weekday as Weekday } };
@@ -109,13 +102,6 @@ export function dueDay(due: Due, today: string): string | null {
   return due.relative === "today" ? today : shiftDay(today, 1);
 }
 
-export function hasForeignPictograph(text: string, instruction: string): boolean {
-  for (const character of Array.from(text)) {
-    if (PICTOGRAPH.test(character) && !instruction.includes(character)) return true;
-  }
-  return false;
-}
-
 const TASK_FIELD_ORDER: TaskField[] = ["title", "description", "dueDate", "points"];
 
 export function readModelReply(text: string, context: Context): AssistantReply {
@@ -125,7 +111,7 @@ export function readModelReply(text: string, context: Context): AssistantReply {
   } catch {
     return UNCLEAR;
   }
-  if (!isRecord(parsed)) return UNCLEAR;
+  if (!isObject(parsed)) return UNCLEAR;
   if (parsed.kind === "cannot") return { kind: "message", reason: "cannot", text: ASSISTANT_MESSAGES.cannot };
   if (parsed.kind !== "task") return UNCLEAR;
 

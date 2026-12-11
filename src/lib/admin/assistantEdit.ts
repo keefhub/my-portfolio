@@ -1,12 +1,6 @@
-import {
-  ASSISTANT_MESSAGES,
-  dueDay,
-  hasForeignPictograph,
-  isRecord,
-  isStringList,
-  readDue,
-} from "@/lib/admin/assistant";
+import { ASSISTANT_MESSAGES, dueDay, readDue } from "@/lib/admin/assistant";
 import type { AssistantServerReply, Due } from "@/lib/admin/assistant";
+import { hasForeignPictograph, which as whichText } from "@/lib/admin/assistantText";
 import { CHECKLIST_ITEM_LIMIT, checkItemText, checklistProblemMessage } from "@/lib/admin/taskChecklist";
 import type { ChecklistItem } from "@/lib/admin/taskChecklist";
 import type { TaskColumn } from "@/lib/admin/taskColumns";
@@ -20,6 +14,7 @@ import { checkTagName, tagKey, tagProblemMessage } from "@/lib/admin/taskTags";
 import type { TaskTag, TaskTagLink } from "@/lib/admin/taskTags";
 import { TASK_PRIORITIES, checkTaskValues, taskProblemMessage } from "@/lib/admin/tasks";
 import type { Task, TaskField, TaskPriority, TaskProblem } from "@/lib/admin/tasks";
+import { isObject, isStringList } from "@/lib/admin/wire";
 
 // The rules of the assistant that changes or deletes one named task: finding the task, building its state before and
 // after, and checking every task rule. Client-safe: it reads nothing, sends nothing and logs nothing.
@@ -67,10 +62,6 @@ export type BoardData = {
   choices: LinkChoice[];
 };
 
-function quoted(titles: readonly string[]): string {
-  return titles.map((title) => `"${title}"`).join(", ");
-}
-
 export const EDIT_MESSAGES = {
   rejected: "Nothing was changed.",
   cancelled: "Nothing was deleted.",
@@ -88,15 +79,7 @@ export const EDIT_MESSAGES = {
     return `No task matching "${name}" was found. Nothing was changed.`;
   },
   which(titles: readonly string[]): string {
-    let list: string;
-    if (titles.length > 5) {
-      list = `${quoted(titles.slice(0, 5))} and ${titles.length - 5} more`;
-    } else if (titles.length <= 1) {
-      list = quoted(titles);
-    } else {
-      list = `${quoted(titles.slice(0, -1))} or "${titles[titles.length - 1]}"`;
-    }
-    return `Which task do you mean: ${list}? Nothing was changed.`;
+    return whichText("task", titles, true);
   },
   sprintMissing(name: string): string {
     return `No sprint named "${name}" was found. Nothing was changed.`;
@@ -201,7 +184,7 @@ export function findTask(
 function parseKind(text: string): Record<string, unknown> | null {
   try {
     const parsed: unknown = JSON.parse(text.trim());
-    return isRecord(parsed) && (parsed.kind === "edit" || parsed.kind === "delete") ? parsed : null;
+    return isObject(parsed) && (parsed.kind === "edit" || parsed.kind === "delete") ? parsed : null;
   } catch {
     return null;
   }
@@ -247,7 +230,7 @@ type Set = {
 
 function readSet(value: unknown): Set | null {
   if (value === undefined) return {};
-  if (!isRecord(value)) return null;
+  if (!isObject(value)) return null;
   if (Object.keys(value).some((key) => !SET_KEYS.includes(key))) return null;
   const result: Set = {};
   if ("title" in value) {
@@ -287,7 +270,7 @@ function readLinkRequests(value: unknown): Array<{ kind: "note" | "post"; title:
   if (!Array.isArray(value)) return null;
   const requests: Array<{ kind: "note" | "post"; title: string }> = [];
   for (const entry of value) {
-    if (!isRecord(entry)) return null;
+    if (!isObject(entry)) return null;
     const keys = Object.keys(entry);
     if (keys.length !== 2 || !keys.includes("kind") || !keys.includes("title")) return null;
     if ((entry.kind !== "note" && entry.kind !== "post") || typeof entry.title !== "string") return null;

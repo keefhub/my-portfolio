@@ -914,7 +914,7 @@ test("E2E-29: the study note assistant files stay isolated", async () => {
         [...(text.get(f) ?? "").matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1].replace(/^(?:@\/lib\/admin\/|\.\/)/, "")),
       ),
     ].sort();
-  expect(moduleNames("src/lib/admin/assistantNotes.ts")).toEqual(["notes"]);
+  expect(moduleNames("src/lib/admin/assistantNotes.ts")).toEqual(["assistantText", "notes", "wire"]);
   expect(moduleNames("src/lib/admin/assistantNoteApprove.ts")).toEqual(["assistantNotes", "notes", "notesClient"]);
   const storeRe = /from\s+["']@\/lib\/server\/noteStore["']/;
   expect([...text.entries()].filter(([, t]) => storeRe.test(t)).map(([f]) => f).sort()).toEqual([
@@ -934,7 +934,7 @@ test("E2E-29: the study note assistant files stay isolated", async () => {
         f.startsWith("src/app/") &&
         !f.startsWith("src/app/components/admin/") &&
         !f.startsWith("src/app/api/admin/assistant/") &&
-        /assistantNotes|assistantNoteApprove|AssistantNoteCards/.test(t),
+        /assistantNotes|assistantNoteApprove|AssistantNoteCards|assistantText/.test(t),
     )
     .map(([f]) => f);
   expect(outside).toEqual([]);

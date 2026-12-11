@@ -1,5 +1,13 @@
 import { checkProfile, type ProfileContent, type SocialLink } from "@/lib/admin/profile";
-import { isObject } from "@/lib/admin/wire";
+import {
+  hasForeignEmoji,
+  leftOut as leftOutText,
+  leftOutTyped,
+  normalise,
+  typedExactly,
+  typedInLenient,
+} from "@/lib/admin/assistantText";
+import { isObject, isStringList } from "@/lib/admin/wire";
 
 // Turns the model's reply about the profile into a checked proposal or a plain message.
 // Client-safe: it reads nothing, writes nothing and logs nothing.
@@ -13,10 +21,8 @@ export type ProfileMessage = {
 };
 export type ProfileReply = { kind: "profile-edit"; edit: ProfileEditProposal } | ProfileMessage;
 
-function leftOutText(details: readonly string[]): string {
-  const quoted = details.map((detail) => `"${detail}"`);
-  const list = quoted.length === 1 ? quoted[0] : `${quoted.slice(0, -1).join(", ")} and ${quoted[quoted.length - 1]}`;
-  return `The assistant changes only the name, headline, about text, email, resume link and social links, so ${list} ${quoted.length === 1 ? "is" : "are"} left out.`;
+function profileLeftOut(details: readonly string[]): string {
+  return leftOutText(details, "The assistant changes only the name, headline, about text, email, resume link and social links");
 }
 
 export const PROFILE_ASSISTANT_MESSAGES = {
@@ -38,7 +44,7 @@ export const PROFILE_ASSISTANT_MESSAGES = {
   missing: (label: string): string => `"${label}" is not among the social links. Nothing was changed.`,
   socialInvalid: (label: string): string =>
     `${label === "" ? "A social link" : `The link "${label}"`} is not a full web address starting with https://. Nothing was changed.`,
-  leftOut: leftOutText,
+  leftOut: profileLeftOut,
 };
 
 type Kind = "profile-edit" | "profile-photo" | "profile-delete";
@@ -78,22 +84,11 @@ export function sameProfile(a: ProfileContent, b: ProfileContent): boolean {
   );
 }
 
-function normalise(text: string): string {
-  return text.replace(/[©®™]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
-}
 function named(value: string, instruction: string): boolean {
-  const v = normalise(value);
-  return v === "" || normalise(instruction).includes(v);
+  return typedInLenient(instruction)(value);
 }
 function exact(value: string, instruction: string): boolean {
-  const v = value.trim();
-  return v === "" || instruction.includes(v);
-}
-function hasForeignEmoji(text: string, instruction: string): boolean {
-  for (const ch of text) {
-    if (/\p{Extended_Pictographic}/u.test(ch) && !"©®™".includes(ch) && !instruction.includes(ch)) return true;
-  }
-  return false;
+  return typedExactly(instruction)(value);
 }
 function prose(text: string, instruction: string): boolean {
   const digits = text.match(/\d+/g) ?? [];
@@ -109,7 +104,7 @@ function strings(value: unknown, out: string[] = []): string[] {
 }
 
 function stringList(value: unknown): string[] | null {
-  return Array.isArray(value) && value.every((item) => typeof item === "string") ? (value as string[]) : null;
+  return isStringList(value) ? value : null;
 }
 
 type Delta = {
@@ -207,7 +202,7 @@ function readEdit(text: string, saved: ProfileContent | null, instruction: strin
   if (
     leftOut === null ||
     leftOut.length > 5 ||
-    !leftOut.every((d) => d.trim() !== "" && d.length <= 200 && named(d, instruction))
+    !leftOutTyped(leftOut, typedInLenient(instruction))
   ) {
     return message("unclear", M.unclear);
   }

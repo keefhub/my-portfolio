@@ -1050,7 +1050,7 @@ test("E2E-29: the blog post assistant files stay isolated", async () => {
         f.startsWith("src/app/") &&
         !f.startsWith("src/app/components/admin/") &&
         !f.startsWith("src/app/api/admin/assistant/") &&
-        (t.includes("assistantPosts") || t.includes("assistantPostApprove") || t.includes("AssistantPostCards")),
+        (t.includes("assistantPosts") || t.includes("assistantPostApprove") || t.includes("AssistantPostCards") || t.includes("assistantText")),
     )
     .map(([f]) => f);
   expect(outside).toEqual([]);

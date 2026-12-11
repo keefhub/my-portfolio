@@ -1,3 +1,12 @@
+import {
+  hasForeignEmoji,
+  leftOut as leftOutText,
+  leftOutTyped,
+  normalise,
+  targetTyped,
+  typedInLenient,
+  which as whichText,
+} from "@/lib/admin/assistantText";
 import { deleteQuestion } from "@/lib/admin/list";
 import { isMonthText } from "@/lib/admin/months";
 import {
@@ -42,10 +51,6 @@ export type ListAddReply = Extract<ListReply, { kind: "list-add" }>;
 export type ListEditReply = Extract<ListReply, { kind: "list-edit" }>;
 export type ListDeleteReply = Extract<ListReply, { kind: "list-delete" }>;
 
-function quoted(names: readonly string[]): string {
-  return names.map((name) => `"${name}"`).join(", ");
-}
-
 const HOLDS: Record<ListSection, string> = {
   experience: "its title, company, months, description and detail lines",
   projects: "its title, short description, tech names and two links",
@@ -79,43 +84,18 @@ export function LIST_MESSAGES(section: ListSection) {
       return `No ${noun} matching "${name}" was found. Nothing was changed.`;
     },
     which(labels: readonly string[]): string {
-      let list: string;
-      if (labels.length > 5) {
-        list = `${quoted(labels.slice(0, 5))} and ${labels.length - 5} more`;
-      } else if (labels.length <= 1) {
-        list = quoted(labels);
-      } else {
-        list = `${quoted(labels.slice(0, -1))} or "${labels[labels.length - 1]}"`;
-      }
-      return `Which ${noun} do you mean: ${list}? Nothing was changed.`;
+      return whichText(noun, labels, true);
     },
     missing(name: string, label: string): string {
       return `"${name}" is not in the ${noun} "${label}". Nothing was changed.`;
     },
     leftOut(details: readonly string[]): string {
-      const items = details.map((detail) => `"${detail}"`);
-      const list = items.length === 1 ? items[0] : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
-      return `${article} ${noun} holds only ${HOLDS[section]}, so ${list} ${items.length === 1 ? "is" : "are"} left out.`;
+      return leftOutText(details, `${article} ${noun} holds only ${HOLDS[section]}`);
     },
     confirm(label: string): string {
       return deleteQuestion(label);
     },
   };
-}
-
-const MARKS = new Set(["©", "®", "™"]);
-const PICTOGRAPH = /\p{Extended_Pictographic}/u;
-
-export function hasForeignEmoji(text: string, instruction: string): boolean {
-  for (const char of text) {
-    if (MARKS.has(char) || !PICTOGRAPH.test(char)) continue;
-    if (!instruction.includes(char)) return true;
-  }
-  return false;
-}
-
-export function normalise(text: string): string {
-  return text.replace(/[©®™]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 }
 
 function parsedObject(text: string): Record<string, unknown> | null {
@@ -220,16 +200,15 @@ function monthTyped(month: string, instruction: string): boolean {
 }
 
 function typedIn(values: Record<string, unknown>, target: string | null, leftOut: readonly string[], instruction: string): boolean {
-  const said = normalise(instruction);
-  const named = (value: string): boolean => value.trim() === "" || said.includes(normalise(value));
-  if (target !== null && (target.length < 1 || target.length > 200 || target.trim() === "" || !named(target))) return false;
+  const named = typedInLenient(instruction);
+  if (target !== null && !targetTyped(target, named)) return false;
   for (const [key, value] of Object.entries(values)) {
     if (NAME_KEYS.has(key) && !stringsOf(value).every(named)) return false;
     if (LINK_KEYS.has(key) && typeof value === "string" && value.trim() !== "" && !instruction.includes(value.trim())) return false;
     if ((key === "start" || key === "end") && !monthTyped(value as string, instruction)) return false;
     if (key === "current" && value === true && !CURRENT_WORDS.test(instruction)) return false;
   }
-  return leftOut.every((item) => item.length >= 1 && item.length <= 200 && item.trim() !== "" && named(item));
+  return leftOutTyped(leftOut, named);
 }
 
 function proseSafe(values: Record<string, unknown>, haystackOf: (key: string) => string): boolean {

@@ -48,7 +48,7 @@ export const STOP_TOKENS = Object.keys(STOPS);
 
 const SHAPE = /^[a-z0-9][a-z0-9-]*$/;
 
-export const isKnownStop = (token: string): boolean => SHAPE.test(token) && (token in STOPS || (token.startsWith(REFUSED_PREFIX) && token.length > REFUSED_PREFIX.length));
+export const isKnownStop = (token: string): boolean => SHAPE.test(token) && (Object.hasOwn(STOPS, token) || (token.startsWith(REFUSED_PREFIX) && token.length > REFUSED_PREFIX.length));
 
 /** The stop token of a failed chained command's reason (its first word): itself when known, else `step-failed`. */
 export function stopTokenFor(reason: string): string {

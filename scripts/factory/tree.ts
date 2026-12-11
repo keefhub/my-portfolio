@@ -2,7 +2,7 @@
 //
 // A dirty path is one of three things: the factory's own bookkeeping (`events.jsonl` and `log.md` of the slug,
 // AGENTS.md, next-env.d.ts, the run logs), the unfinished step's own work (a path its manifest declares: the Step's
-// Files, the e2e files it names, `package-lock.json` when it lists `package.json`), or anything else, which is the owner's
+// Files, the e2e files of its Tests and Verify lines, `package-lock.json` when it lists `package.json`), or anything else, which is the owner's
 // and is never touched. `discard` removes only the second kind and refuses, before changing anything, when there is a third.
 
 import fs from "node:fs";
@@ -15,7 +15,7 @@ export function stepManifest(slug: string, step: number): string[] | null {
   const info = readStep(slug, step);
   if (info === null) return null;
   const files = info.files.map((f) => f.path);
-  return [...files, ...info.named, ...(files.includes("package.json") ? ["package-lock.json"] : [])];
+  return [...files, ...info.tests, ...(files.includes("package.json") ? ["package-lock.json"] : [])];
 }
 
 /** The first Step of the spec that has no commit (null when every one has, or the spec has no Section 8). */
@@ -69,7 +69,8 @@ export function cmdCheckTree(args: string[]): string {
 }
 
 /** `factory discard <slug> <N|current>`: throws away Step N's uncommitted work, by path, and its run-log files.
- *  Refuses (`dirty-outside-the-step`, nothing changed) when any other path is dirty. Never `git clean`, never a glob. */
+ *  Refuses (`dirty-outside-the-step`, nothing changed) when any other path is dirty, and (`step-already-committed`) a
+ *  Step that has a commit. Never `git clean`, never a glob. */
 export function cmdDiscard(args: string[]): string {
   const p = parseArgs(args, []);
   const slug = checkSlug(p.positional[0]);
@@ -85,7 +86,13 @@ export function cmdDiscard(args: string[]): string {
   if (manifest === null) return refuse(`no-step-${step}-in-${specPath(slug)}`);
   requireWorkBranch();
   takeLock();
+  if (committedSteps(slug).has(step)) return refuse("step-already-committed");
+  return discardStep(slug, step, manifest, true);
+}
 
+/** The discard itself, with the manifest the caller worked out (`revise` computes it before the spec changes). With
+ *  `logs` false only the work tree is touched (a completion fix that was blocked keeps its reports for the stop). */
+export function discardStep(slug: string, step: number, manifest: string[], logs: boolean): string {
   const dirt = classify(slug, manifest);
   if (dirt.outside.length > 0) {
     for (const e of dirt.outside) say(`kept (not step ${step}'s): ${show(e)}`);
@@ -107,13 +114,14 @@ export function cmdDiscard(args: string[]): string {
       removed++;
       continue;
     }
-    if (e.orig !== undefined) {
+    // A rename's old path is put back, unless it is the factory's own bookkeeping or scratch: that is never restored.
+    if (e.orig !== undefined && !isNoise(slug, e.orig)) {
       lit(["restore", "--source=HEAD", "--staged", "--worktree", "--", e.orig]);
       say(`restored ${e.orig}`);
       restored++;
     }
-    if (e.xy[0] === "A" || e.orig !== undefined) {
-      lit(["rm", "-f", "-q", "--", e.path]); // new in the index: gone from the index and the work tree
+    if (e.xy[0] === "A" || e.xy[1] === "A" || e.orig !== undefined) {
+      lit(["rm", "-f", "-q", "--", e.path]); // new in the index (or marked intent-to-add): gone from the index and the work tree
       say(`removed ${e.path}`);
       removed++;
     } else {
@@ -124,22 +132,23 @@ export function cmdDiscard(args: string[]): string {
   }
   const left = classify(slug, manifest).step;
   if (left.length > 0) warn(`still dirty after the discard: ${left.map(show).join("; ")}`);
+  if (!logs) return `step ${step}: ${restored} restored, ${removed} removed`;
 
   // Step N's own run-log files: its reports, gate verdict, packet and briefs. Other steps' files and the lock stay.
   const dir = runDir(slug);
-  let logs = 0;
+  let deleted = 0;
   const drop = (sub: string, re: RegExp): void => {
     const d = path.join(dir, sub);
     if (!fs.existsSync(d)) return;
     for (const f of fs.readdirSync(d)) {
       if (!re.test(f)) continue;
       fs.rmSync(path.join(d, f), { force: true });
-      logs++;
+      deleted++;
     }
   };
   drop("reports", new RegExp(`^[a-z]+(?:-[a-z]+)*-${step}-a\\d+\\.json$`));
   drop("briefs", new RegExp(`^(?:red|fix|stop-detail)-${step}(?:-a\\d+)?\\.md$`));
   drop(".", new RegExp(`^(?:gate-${step}\\.json|step-${step}\\.md)$`));
-  say(`deleted ${logs} run-log file(s) of step ${step}`);
-  return `step ${step}: ${restored} restored, ${removed} removed, ${logs} run-log file(s) deleted`;
+  say(`deleted ${deleted} run-log file(s) of step ${step}`);
+  return `step ${step}: ${restored} restored, ${removed} removed, ${deleted} run-log file(s) deleted`;
 }

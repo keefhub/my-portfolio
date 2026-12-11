@@ -431,3 +431,62 @@ test("E2E-68: revise: a spec writer that is BLOCKED is stop spec-blocked and com
   expect(stuck.machine).toBe("FACTORY: revise FAIL refused-dirty-outside-the-step");
   expect(fs.readFileSync(path.join(h.dir, "README.md"), "utf8")).toBe("owner edit\n");
 });
+
+test("E2E-82: revise discards the blocked step with the manifest it had before the spec writer ran, even when the revision drops a file from the Step's Files", () => {
+  const f = makeRepo();
+  const blocked = factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, BLOCKED_IMPLEMENT));
+  expect(blocked.status, blocked.text).toBe(3);
+  expect(fs.existsSync(path.join(f.dir, "src/a.ts"))).toBe(true);
+  const dropped = { station: "spec-revise", write: { "docs/features/demo/spec.md": SPEC.replace("  - add `src/a.ts`\n", "") } };
+  const r = factory(f, ["revise", "demo", "--brief", BLOCKED_REPORT, "--no-push"], plan(dropped));
+  expect(r.status, r.text).toBe(0);
+  expect(r.machine).toMatch(/^FACTORY: revise OK revision 1\/2 committed [0-9a-f]+; step 1 discarded$/);
+  expect(fs.existsSync(path.join(f.dir, "src/a.ts"))).toBe(false); // gone, though the revised Step no longer lists it
+  expect(git(f.dir, "status", "--porcelain").trim()).toBe("?? docs/features/demo/events.jsonl");
+});
+
+test("E2E-83: discard refuses a Step that has a commit, and the manifest is the Step's Files plus the e2e files of its Tests and Verify lines only", () => {
+  const f = makeRepo();
+  expect(factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, IMPLEMENT)).status).toBe(0);
+  write(f.dir, "src/a.ts", "export const a = 5;\n");
+  const r = factory(f, ["discard", "demo", "1"]);
+  expect(r.machine).toBe("FACTORY: discard REFUSED step-already-committed");
+  expect(fs.readFileSync(path.join(f.dir, "src/a.ts"), "utf8")).toBe("export const a = 5;\n");
+
+  // An e2e path named only in the Change text is not the Step's to discard; one in its Verify command is.
+  const g = makeRepo();
+  write(g.dir, "docs/features/demo/spec.md", SPEC.replace("  - `src/a.ts` does it.", "  - `src/a.ts` does it, and leaves `e2e/other.spec.ts` alone."));
+  git(g.dir, "commit", "-q", "-am", "name another spec in the change");
+  write(g.dir, "e2e/other.spec.ts", "// the owner's\n");
+  write(g.dir, "e2e/demo.spec.ts", "// the step's\n");
+  expect(factory(g, ["check-tree", "demo"]).machine).toBe("FACTORY: check-tree REFUSED dirty-tree");
+  expect(factory(g, ["discard", "demo", "1"]).machine).toBe("FACTORY: discard REFUSED dirty-outside-the-step");
+  fs.rmSync(path.join(g.dir, "e2e/other.spec.ts"));
+  expect(factory(g, ["discard", "demo", "1"]).machine).toMatch(/^FACTORY: discard OK step 1: 0 restored, 1 removed/);
+});
+
+test("E2E-84: discard removes an intent-to-add file, and never restores a noise path that a rename left", () => {
+  const f = makeRepo();
+  write(f.dir, "src/a.ts", "export const a = 1;\n");
+  git(f.dir, "add", "-N", "src/a.ts");
+  expect(git(f.dir, "status", "--porcelain").trim()).toMatch(/^A src\/a\.ts$/);
+  const r = factory(f, ["discard", "demo", "1"]);
+  expect(r.status, r.text).toBe(0);
+  expect(r.machine).toMatch(/^FACTORY: discard OK step 1: 0 restored, 1 removed/);
+  expect(fs.existsSync(path.join(f.dir, "src/a.ts"))).toBe(false);
+  expect(git(f.dir, "status", "--porcelain").trim()).toBe("");
+
+  // A tracked bookkeeping file renamed onto the step's path: the new path goes, the old one is not brought back.
+  const g = makeRepo();
+  write(g.dir, "docs/features/demo/events.jsonl", "{}\n");
+  git(g.dir, "add", "docs/features/demo/events.jsonl");
+  git(g.dir, "commit", "-q", "-m", "events");
+  git(g.dir, "mv", "docs/features/demo/events.jsonl", "src/a.ts");
+  expect(git(g.dir, "status", "--porcelain")).toContain("R  docs/features/demo/events.jsonl -> src/a.ts");
+  const h = factory(g, ["discard", "demo", "1"]);
+  expect(h.status, h.text).toBe(0);
+  expect(h.text).not.toContain("restored docs/features/demo/events.jsonl");
+  expect(h.text).toContain("removed src/a.ts");
+  expect(fs.existsSync(path.join(g.dir, "src/a.ts"))).toBe(false);
+  expect(fs.existsSync(path.join(g.dir, "docs/features/demo/events.jsonl"))).toBe(false);
+});

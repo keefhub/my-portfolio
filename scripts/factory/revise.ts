@@ -16,7 +16,7 @@ import { cmdDispatch } from "./dispatch";
 import { capture, checkSlug, git, gitLiteral, parseArgs, readJson, refuse, requireWorkBranch, runDir, runId, say, takeLock } from "./lib";
 import { listSteps, specPath } from "./spec";
 import { failWithStop } from "./stop";
-import { cmdDiscard, currentStep } from "./tree";
+import { cmdCheckTree, currentStep, discardStep, stepManifest } from "./tree";
 
 
 export const MAX_REVISIONS = 2;
@@ -38,6 +38,11 @@ export function cmdRevise(args: string[]): string {
     const r = readJson<{ summary?: string }>(file);
     return [`report: ${file}`, ...(r?.summary === undefined ? [] : [r.summary])];
   };
+
+  // The blocked step and what it may leave in the tree are read from the spec as it is now: the writer may rewrite
+  // the Step's Files, and a manifest read afterwards would miss what the blocked work created.
+  const blocked = currentStep(slug);
+  const manifest = blocked === null ? null : stepManifest(slug, blocked);
 
   const revisions = revisionCount(slug);
   if (revisions >= MAX_REVISIONS) return stop("revisions-exhausted", [`${revisions} spec revisions are already committed`, ...summaryOf(brief)]);
@@ -70,10 +75,12 @@ export function cmdRevise(args: string[]): string {
   say(`committed ${sha}: ${subject}`);
 
   // ---- the blocked step starts again from nothing ----
-  const blocked = currentStep(slug);
-  if (blocked !== null) {
-    const x = capture(() => cmdDiscard([slug, String(blocked)]));
+  if (blocked !== null && manifest !== null) {
+    const x = capture(() => discardStep(slug, blocked, manifest, true));
     if (x.finish !== null) return stop(x.finish.verdict === "REFUSED" ? `refused-${x.finish.reason}` : "step-failed", [`${x.finish.verdict} ${x.finish.reason}`, ...x.lines]);
+    // What is left must be the bookkeeping, the spec or the revised Step's own files; nothing else.
+    const t = capture(() => cmdCheckTree([slug]));
+    if (t.finish !== null) return stop("dirty-tree", [`${t.finish.verdict} ${t.finish.reason}`, ...t.lines]);
   }
   return `revision ${revisions + 1}/${MAX_REVISIONS} committed ${sha}${blocked === null ? "" : `; step ${blocked} discarded`}`;
 }

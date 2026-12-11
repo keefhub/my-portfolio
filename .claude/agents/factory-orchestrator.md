@@ -49,7 +49,7 @@ For each `### Step N` not yet done, in order: `npm run factory -- step <slug> <N
 
 1. `npm run factory -- complete <slug> --verify --pr` (`--no-push` when `local`). It runs the build and the feature's own e2e spec, the feature review, and the one completion fix each phase is allowed. **FAIL**: a stop, report STOPPED. **OK**: go on. Its digests are `.run-logs/<slug>/briefs/completion.txt` (and `completion-2.txt` after a fix): read their `EXIT` and `[...]` lines only.
 2. Write `.run-logs/<slug>/completion.md` with a heredoc, under `###` headings: Summary (what was built, steps, commits, auto-revisions), Verification (the e2e counts and the build result, from the digest), Manual checks pending (the `E2E-` ids no test ran, or none), Follow-ups. If a completion fix was made, say what it fixed. No secret, environment value or internal URL.
-3. `npm run factory -- complete <slug> --finish` (`--no-push` when `local`). It renders `docs/features/<slug>/log.md`, commits it with `events.jsonl` as `docs(<slug>): mark implementation complete` and pushes. REFUSED `completion-summary-missing`: write the file. FAIL `push-rejected`: a stop, report STOPPED.
+3. `npm run factory -- complete <slug> --finish` (`--no-push` when `local`). It renders `docs/features/<slug>/log.md`, commits it with `events.jsonl` as `docs(<slug>): mark implementation complete` and pushes. REFUSED `completion-summary-missing`: write the file. REFUSED `completion-not-verified`: the review did not pass the code as it is; run `complete --verify` again. FAIL `push-rejected`: a stop, report STOPPED.
 
 ## Stops
 

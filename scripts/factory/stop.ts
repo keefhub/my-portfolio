@@ -51,13 +51,15 @@ export type StopMeta = { step?: number | null; attempt?: number | null; detailFi
 // A pull request body is read by people and kept: only what names the failure. No gate or test output, no environment value.
 const FAIL_LINE = /^\s*(?:FAIL\b|NOT PROVEN\b|PASSES before the code\b|REFUSED\b|MECH: FAIL|[\u2718\u00d7\u2717] |\d+\) )/;
 const ENV_LIKE = /\b[A-Z][A-Z0-9_]{2,}=\S|stand-in:|:\/\/|\/tmp\/|\/home\/|\/root\//;
+// A secret's shape: a long token-like run (a key, a JWT segment, a hash), `KEY: "value"` or a quoted JSON pair under a secret-sounding name, a bearer value.
+const SECRET_LIKE = /[A-Za-z0-9_-]{24,}|["']?[\w-]*(?:key|token|secret|passw|credential|auth)[\w-]*["']?\s*[:=]\s*["'][^"']+["']|\bbearer\s+\S{8,}/i;
 
-/** The failing lines of a detail text: at most 10, each cut at 200 characters, none that looks like an environment value or a path outside the repo. */
+/** The failing lines of a detail text: at most 10, each cut at 200 characters, none that looks like an environment value, a secret or a path outside the repo. */
 export function failLines(text: string): string[] {
   const out: string[] = [];
   for (const raw of text.split("\n")) {
     const line = raw.trimEnd();
-    if (!FAIL_LINE.test(line) || ENV_LIKE.test(line) || out.includes(line.slice(0, 200))) continue;
+    if (!FAIL_LINE.test(line) || ENV_LIKE.test(line) || SECRET_LIKE.test(line) || out.includes(line.slice(0, 200))) continue;
     out.push(line.slice(0, 200));
     if (out.length === 10) break;
   }

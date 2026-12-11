@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { failLines } from "../scripts/factory/stop";
 import { REFUSED_PREFIX, STOP_TOKENS, isKnownStop, stopTokenFor } from "../scripts/factory/stops";
 import { IMPLEMENT, ROOT, TESTS_RED, calls, events, expectValidEvents, factory, ghCalls, git, makeRepo, plan, remoteHead, stations, stepOneChange, subjects, withOrigin, write, type Fixture } from "./support/factory-fixtures";
 
@@ -221,6 +222,8 @@ test("E2E-69: stop refuses a token that stops.ts does not list; docs/factory/con
   expect(factory(f, ["stop", "demo", "refused-"]).machine).toBe("FACTORY: stop REFUSED unknown-stop-token");
   expect(isKnownStop("dirty-tree")).toBe(true);
   expect(isKnownStop("refused-anything-at-all")).toBe(true);
+  for (const inherited of ["constructor", "tostring", "hasownproperty", "valueof"]) expect(isKnownStop(inherited), inherited).toBe(false);
+  expect(isKnownStop("__proto__")).toBe(false);
   expect(stopTokenFor("mech-fail tier=high")).toBe("mech-fail");
   expect(stopTokenFor("a-reason-nobody-listed with words")).toBe("step-failed");
   expect(stopTokenFor("refused-path-outside-the-step src/x.ts")).toBe("refused-path-outside-the-step");
@@ -259,6 +262,13 @@ function allStepsDone(f: Fixture): void {
   expect(factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, IMPLEMENT)).status).toBe(0);
   const two = factory(f, ["step", "demo", "2", "--no-push"], plan({ station: "tests" }, { station: "implement", write: { "src/b.ts": "export const b = 2;\n" } }));
   expect(two.status, two.text).toBe(0);
+}
+
+/** Both Steps committed and the e2e run and feature review passed (what `--finish` needs). */
+function verified(f: Fixture): void {
+  allStepsDone(f);
+  const r = factory(f, ["complete", "demo", "--verify", "--no-push"]);
+  expect(r.status, r.text).toBe(0);
 }
 
 test("E2E-71: complete --verify runs the build and the feature's own spec once, then the feature review with that output as its brief", () => {
@@ -361,7 +371,7 @@ test("E2E-75: complete: a blocked or failing completion fix stops with completio
 
 test("E2E-76: complete --finish needs completion.md, commits the log with the events as `mark implementation complete` and pushes; a rejected push is stop push-rejected", () => {
   const f = withOrigin();
-  allStepsDone(f);
+  verified(f);
   expect(factory(f, ["complete", "demo", "--finish"]).machine).toBe("FACTORY: complete REFUSED completion-summary-missing");
   write(f.dir, ".run-logs/demo/completion.md", "## Summary\n\nAll steps done.\n");
   write(f.dir, ".run-logs/demo/stop.md", "an old stop\n");
@@ -380,17 +390,102 @@ test("E2E-76: complete --finish needs completion.md, commits the log with the ev
   expect(git(f.dir, "log", "--format=%s", "--grep=mark implementation complete").trim().split("\n")).toHaveLength(1);
 
   const g = makeRepo();
-  allStepsDone(g);
+  verified(g);
   write(g.dir, ".run-logs/demo/completion.md", "## Summary\n\nDone.\n");
   expect(factory(g, ["complete", "demo", "--finish", "--no-push"]).machine).toMatch(/^FACTORY: complete OK committed [0-9a-f]+ \(not pushed\)$/);
 
   const h = makeRepo();
   git(h.dir, "remote", "add", "origin", path.join(path.dirname(h.dir), "no-such-remote.git"));
-  allStepsDone(h);
+  verified(h);
   write(h.dir, ".run-logs/demo/completion.md", "## Summary\n\nDone.\n");
   const rejected = factory(h, ["complete", "demo", "--finish"]);
   expect(rejected.status).toBe(1);
   expect(rejected.machine).toBe("FACTORY: complete FAIL push-rejected");
   expect(subjects(h)[0]).toBe("docs(demo): mark implementation complete");
   expect(fs.readFileSync(path.join(h.dir, ".run-logs/demo/stop.md"), "utf8")).toContain("Reason: push-rejected");
+});
+
+test("E2E-77: complete --finish is refused `completion-not-verified` (stop.md kept) unless a feature review passed the code as it is; after a pass it commits", () => {
+  const f = makeRepo();
+  allStepsDone(f);
+  write(f.dir, ".run-logs/demo/completion.md", "## Summary\n\nDone.\n");
+  // Never verified.
+  expect(factory(f, ["complete", "demo", "--finish", "--no-push"]).machine).toBe("FACTORY: complete REFUSED completion-not-verified");
+  // The feature review failed twice: a stop, and --finish does not clear it.
+  const bad = factory(f, ["complete", "demo", "--verify", "--no-push"], plan(REVIEW_FAILS, FIX_B));
+  expect(bad.machine).toBe("FACTORY: complete FAIL feature-review-failed");
+  const refused = factory(f, ["complete", "demo", "--finish", "--no-push"]);
+  expect(refused.machine).toBe("FACTORY: complete REFUSED completion-not-verified");
+  expect(fs.readFileSync(path.join(f.dir, ".run-logs/demo/stop.md"), "utf8")).toContain("Reason: feature-review-failed");
+  expect(subjects(f)[0]).not.toBe("docs(demo): mark implementation complete");
+
+  // A review that passed, then code that changed after it: refused again; verified again: committed.
+  const g = makeRepo();
+  verified(g);
+  write(g.dir, ".run-logs/demo/completion.md", "## Summary\n\nDone.\n");
+  git(g.dir, "commit", "-q", "--allow-empty", "-m", "fix(demo): step 2 completion fix");
+  expect(factory(g, ["complete", "demo", "--finish", "--no-push"]).machine).toBe("FACTORY: complete REFUSED completion-not-verified");
+  expect(factory(g, ["complete", "demo", "--verify", "--no-push"]).status).toBe(0);
+  expect(factory(g, ["complete", "demo", "--finish", "--no-push"]).machine).toMatch(/^FACTORY: complete OK committed [0-9a-f]+ \(not pushed\)$/);
+  expect(subjects(g)[0]).toBe("docs(demo): mark implementation complete");
+});
+
+test("E2E-78: complete: after a review fix the build and the feature's spec run again before the second review; a failing run is stop completion-e2e-failed", () => {
+  const f = makeRepo();
+  allStepsDone(f);
+  const ok = factory(f, ["complete", "demo", "--verify", "--no-push"], plan({ ...REVIEW_FAILS, attempt: 1 }, FIX_B));
+  expect(ok.status, ok.text).toBe(0);
+  expect(stations(f).slice(-3)).toEqual(["feature-review", "fix", "feature-review"]);
+  expect(verifyCalls(f)).toHaveLength(2); // the first run, and the one after the fix
+  expect((calls(f).at(-1) as string[])[1]).toContain(`Brief: ${BRIEFS}/completion-2.txt`);
+  const reviewPass = events(f).filter((e) => e.type === "completion" && e.outcome === "review-pass");
+  expect(reviewPass).toHaveLength(1);
+  expect(reviewPass[0].detail).toBe(git(f.dir, "rev-parse", "HEAD").trim());
+
+  const g = makeRepo();
+  allStepsDone(g);
+  const bad = factory(g, ["complete", "demo", "--verify", "--no-push"], { ...plan({ ...REVIEW_FAILS, attempt: 1 }, FIX_B), VERIFY_PLAN: "[0,1]" });
+  expect(bad.machine).toBe("FACTORY: complete FAIL completion-e2e-failed");
+  expect(stations(g).filter((s) => s === "feature-review")).toHaveLength(1); // no second review of code that does not build
+  expect(completion(g)).toEqual(["e2e-pass", "review-fix"]);
+});
+
+test("E2E-79: complete --finish renews the log in a new commit when a completion fix came after the mark commit", () => {
+  const f = makeRepo();
+  verified(f);
+  write(f.dir, ".run-logs/demo/completion.md", "## Summary\n\nDone.\n");
+  expect(factory(f, ["complete", "demo", "--finish", "--no-push"]).status).toBe(0);
+  // Verify again after a new fix of the last Step: the fix commit follows the mark commit.
+  write(f.dir, "src/b.ts", "export const b = 7;\n");
+  git(f.dir, "commit", "-q", "-m", "fix(demo): step 2 completion fix", "--", "src/b.ts");
+  expect(factory(f, ["complete", "demo", "--finish", "--no-push"]).machine).toBe("FACTORY: complete REFUSED completion-not-verified");
+  expect(factory(f, ["complete", "demo", "--verify", "--no-push"]).status).toBe(0);
+  const r = factory(f, ["complete", "demo", "--finish", "--no-push"]);
+  expect(r.machine).toMatch(/^FACTORY: complete OK committed [0-9a-f]+ \(log renewed after a completion fix\) \(not pushed\)$/);
+  expect(subjects(f)[0]).toBe("chore(demo): factory log after a completion fix");
+  expect(git(f.dir, "status", "--porcelain").trim()).toBe("");
+  // And once only.
+  expect(factory(f, ["complete", "demo", "--finish", "--no-push"]).machine).toBe("FACTORY: complete OK already committed (not pushed)");
+});
+
+test("E2E-80: complete: a blocked completion fix has its dirty files discarded (the reports stay for the stop)", () => {
+  const f = makeRepo();
+  allStepsDone(f);
+  const blocked = factory(f, ["complete", "demo", "--verify", "--no-push"], { ...plan({ station: "fix", status: "BLOCKED", write: { "src/b.ts": "export const b = 99;\n" } }), VERIFY_PLAN: "[1]" });
+  expect(blocked.machine).toBe("FACTORY: complete FAIL completion-fix-failed");
+  expect(fs.readFileSync(path.join(f.dir, "src/b.ts"), "utf8")).toBe("export const b = 2;\n");
+  expect(git(f.dir, "status", "--porcelain").trim()).toBe("M docs/features/demo/events.jsonl");
+  expect(fs.readdirSync(path.join(f.dir, ".run-logs/demo/reports")).some((n) => n.startsWith("fix-2-"))).toBe(true);
+});
+
+test("E2E-81: a pull request body drops failing lines that carry a token-like run or a quoted secret", () => {
+  const text = [
+    "FAIL blocking src/b.ts:3 wrong column",
+    `FAIL blocking src/b.ts:4 key ${"Zq9".repeat(9)} leaked`,
+    'FAIL api_key: "hunter2" in the config',
+    'FAIL {"clientSecret": "abc"} in the answer',
+    "FAIL Authorization: Bearer abcdefgh12345678 sent",
+    "FAIL ordinary line about a column",
+  ];
+  expect(failLines(text.join("\n"))).toEqual(["FAIL blocking src/b.ts:3 wrong column", "FAIL ordinary line about a column"]);
 });

@@ -385,3 +385,52 @@ export async function summaryFromParts(
   const body = messageBody(SUMMARY_MAX_TOKENS, SUMMARY_SYSTEM_TEXT, userText);
   return dispatch(body, parts, budgetMs, SUMMARY_BUDGET_MS, () => builtInSummaryReply(parts));
 }
+
+// ---- the assistant: one instruction turned into one JSON reply by the larger model ----
+
+export const ASSISTANT_MODEL = "claude-sonnet-5-5";
+export type AssistantContext = { today: string; weekday: string; tagNames: readonly string[] };
+
+const ASSISTANT_MAX_TOKENS = 1024;
+const ASSISTANT_BUDGET_MS = 9000;
+
+const ASSISTANT_SYSTEM_TEXT =
+  "You turn one instruction from the site owner into one task for their Tasks board. Reply with one JSON object only, no code fence and no other text. For a task: {\"kind\":\"task\",\"title\":string,\"description\":string|null,\"priority\":\"low\"|\"medium\"|\"high\"|\"urgent\"|null,\"points\":number|null,\"due\":null|{\"date\":\"YYYY-MM-DD\"}|{\"weekday\":\"monday\"..\"sunday\"}|{\"relative\":\"today\"|\"tomorrow\"},\"tags\":string[],\"checklist\":string[],\"more\":boolean}. Use plain, specific wording taken from the instruction: no filler, no emoji, no invented facts. Leave every field the instruction does not state as null or empty. Capitalise the first letter of the title and keep it short. When the instruction names a board tag, use that tag's exact name. Give weekdays as weekday and calendar dates as date; never work out a date yourself. Propose only the first task and set more to true when several are asked for. For anything that is not adding one task to the Tasks board (publishing, images, Ask chats, usage counts, reminders, sign-in settings, editing or deleting, other sections) reply {\"kind\":\"cannot\"}.";
+
+async function assistantStandIn(directory: string, body: unknown, budgetMs: number): Promise<AnswerResult> {
+  try {
+    if ((await readMarker(directory, "unset")) !== null) return FAILED_NOT_SET_UP;
+    const replyText = await readMarker(directory, "assistant-reply");
+    const delay = integerOf(await readMarker(directory, "delay-ms"));
+    await appendReceived(directory, body);
+    if (delay !== null) {
+      await wait(Math.min(delay, budgetMs));
+      if (delay >= budgetMs) return FAILED_UNREACHABLE;
+    }
+    if ((await readMarker(directory, "down")) !== null) return FAILED_UNREACHABLE;
+    const text = (replyText !== null ? replyText : '{"kind":"cannot"}').trim();
+    return text === "" ? FAILED_UNREACHABLE : { ok: true, text };
+  } catch {
+    return FAILED_UNREACHABLE;
+  }
+}
+
+export async function assistantFromInstruction(
+  instruction: string,
+  context: AssistantContext,
+  budgetMs: number = ASSISTANT_BUDGET_MS,
+): Promise<AnswerResult> {
+  const userText =
+    "Today (Singapore): " + context.weekday + " " + context.today + "\n" +
+    "Board tags: " + (context.tagNames.length > 0 ? context.tagNames.join(", ") : "none") + "\n\n" +
+    "Instruction: " + instruction;
+  const body: MessageBody = {
+    ...messageBody(ASSISTANT_MAX_TOKENS, ASSISTANT_SYSTEM_TEXT, userText),
+    model: ASSISTANT_MODEL,
+  };
+  const current = keyMode(process.env.ANTHROPIC_API_KEY);
+  if (current.kind === "not-set-up") return FAILED_NOT_SET_UP;
+  if (current.kind === "stand-in") return assistantStandIn(current.directory, body, budgetMs);
+  if (!(budgetMs > 0)) return FAILED_UNREACHABLE;
+  return requestAnswer(current.key, body, budgetMs);
+}

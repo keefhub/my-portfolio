@@ -1,0 +1,20 @@
+import { getPanelState } from "@/lib/auth";
+import { guarded, ownerRefusal, readBody, reply } from "@/lib/server/adminRoute";
+import { createAssistantService } from "@/lib/server/assistantStore";
+
+export const dynamic = "force-dynamic";
+
+const service = createAssistantService();
+const refusal = ownerRefusal(getPanelState);
+
+export async function POST(request: Request): Promise<Response> {
+  const refused = await refusal();
+  if (refused) return refused;
+  return guarded(async () => {
+    const result = await service.propose(await readBody(request));
+    if (result.kind === "proposal") return reply({ kind: "proposal", proposal: result.proposal, more: result.more }, 200);
+    if (result.kind === "message") return reply({ kind: "message", reason: result.reason, text: result.text }, 200);
+    if (result.kind === "invalid") return reply({ error: "invalid" }, 400);
+    return reply({ error: "unavailable" }, 503);
+  });
+}

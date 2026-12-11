@@ -14,7 +14,8 @@
     "check:task": "bash scripts/check-task.sh",
     "step:packet": "bash scripts/step-packet.sh",
     "check:spec": "bash scripts/check-spec.sh",
-    "verify": "tsx scripts/verify/run.ts"
+    "verify": "tsx scripts/verify/run.ts",
+    "factory": "tsx scripts/factory/cli.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

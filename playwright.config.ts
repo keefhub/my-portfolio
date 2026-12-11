@@ -32,6 +32,12 @@ if (process.env.TEST_WORKER_INDEX === undefined) {
 const jsonReport = process.env.VERIFY_PLAYWRIGHT_JSON;
 const reporter: ReporterDescription[] = jsonReport ? [["list"], ["json", { outputFile: jsonReport }]] : [["list"]];
 
+// Specs that read and write files and run child processes only. When every spec named on the command line is one
+// of them, no `next start` is needed, so they run without a build.
+const NODE_ONLY_SPECS = ["factory-conveyor.spec.ts"];
+const named = process.argv.slice(2).filter((a) => /\.spec\.ts$/.test(a));
+const needsServer = named.length === 0 || named.some((a) => !NODE_ONLY_SPECS.some((n) => a.endsWith(n)));
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
@@ -43,11 +49,13 @@ export default defineConfig({
     trace: "off",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: {
-    command: `npx next start -p ${PORT}`,
-    env: { ...(process.env as Record<string, string>), NEXT_DIST_DIR: DIST_DIR },
-    url: `http://localhost:${PORT}/`,
-    reuseExistingServer: false,
-    timeout: 120000,
-  },
+  webServer: needsServer
+    ? {
+        command: `npx next start -p ${PORT}`,
+        env: { ...(process.env as Record<string, string>), NEXT_DIST_DIR: DIST_DIR },
+        url: `http://localhost:${PORT}/`,
+        reuseExistingServer: false,
+        timeout: 120000,
+      }
+    : undefined,
 });

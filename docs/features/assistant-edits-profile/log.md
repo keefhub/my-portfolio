@@ -48,6 +48,15 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-11T20:10:43.325Z | gate | 3 | - | - | pass | - | - | - |
 | 2026-12-11T20:10:43.836Z | commit | 3 | - | 1 | committed | - | - | - |
 | 2026-12-11T20:11:36.569Z | completion | 3 | - | - | e2e-pass | - | - | - |
+| 2026-12-11T20:12:07.807Z | dispatch | - | feature-review | 1 | pass | claude-sonnet-5-5 | 14/3734/542902/153111 | 30.3s |
+| 2026-12-11T20:12:07.813Z | completion | 3 | - | - | review-pass | - | - | - |
+| 2026-12-11T20:14:58.318Z | dispatch | 1 | fix | 2 | done | claude-sonnet-5-5 | 24/4000/933384/73086 | 115.2s |
+| 2026-12-11T20:17:34.065Z | gate | 1 | - | - | pass | - | - | - |
+| 2026-12-11T20:17:56.732Z | dispatch | 1 | risk-review | 2 | pass | claude-sonnet-5-5 | 10/3118/217570/62680 | 21.8s |
+| 2026-12-11T20:17:56.877Z | commit | 1 | - | 2 | committed | - | - | - |
+| 2026-12-11T20:19:16.552Z | completion | 3 | - | - | e2e-pass | - | - | - |
+| 2026-12-11T20:19:56.487Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 18/4481/883387/157893 | 38.9s |
+| 2026-12-11T20:19:56.492Z | completion | 3 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -72,6 +81,10 @@ Stops: revisions-exhausted
 - Decision (implement a1): `readProfileReply` wraps the whole body in try/catch and returns `unclear` for anything thrown.
 - Deviation (implement a1): The three older specs and `e2e/assistant-edits-profile.spec.ts` were already modified or present when I started, so I did not touch them.
 - Deviation (implement a1): `npm run build` fails in this sandbox with the preset `NODE_OPTIONS` (`--use-openssl-ca`), so I ran it with `NODE_OPTIONS=` cleared. That is an environment issue, not a code change.
+- Decision (fix a2): readEdit now treats a missing set as {} and a missing leftOut as [], and ignores unknown top-level keys. A set or leftOut of the wrong type still gives the unclear message.
+- Decision (fix a2): readDelta treats a reply outside the §2.3 limits as a wrong shape, so it gets the unclear message. The limits are: addAbout at most 10 paragraphs of 1 to 2000 characters after trimming; social at most 10 entries with a trimmed label of 1 to 100 characters; removeSocial at most 10 non-empty entries.
+- Decision (fix a2): I added a new test, E2E-07b, rather than editing E2E-07, so no existing test is weakened.
+- Decision (fix a2): The build only runs with NODE_OPTIONS unset, because --use-openssl-ca is rejected by Next's build worker. I ran build and Playwright with NODE_OPTIONS= and changed no config.
 
 ### Step 2
 
@@ -95,9 +108,40 @@ Stops: revisions-exhausted
 
 ## Totals
 
-- Events: 42
-- Wall time: 6h 27m 51s (first to last event)
+- Events: 51
+- Wall time: 6h 36m 11s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 522 | 249886 | 20794502 | 1714320 |
+| claude-sonnet-5-5 | 588 | 265219 | 23371745 | 2161090 |
+
+## Completion
+
+### Summary
+
+Built assistant-edits-profile in three steps on `feat/overview-assistant`, on top of slices 1 to 4. The assistant now proposes changes to the profile's name, headline, about text, email, resume link and social links. The server reads the saved profile only, sends none of it to the model, and shows the old and new values on a change card. Approve does a fresh read and a stale check, then saves through the existing Profile route. The photo is never set by the assistant, and nothing is published.
+
+1. The route turns a profile instruction into a checked, read-only proposal (4737b91). Every problem the profile check reports counts, even on a field the instruction did not touch; email, link and URL values must appear in the instruction exactly; the `cannot` text now ends "and change the profile."
+2. The change card and the save behind Approve (39234f1). One fix attempt after the gate refused a change outside the Step's Files.
+3. Amend the standing documents and prove the isolation (0eb4d01).
+
+Two automatic spec revisions (376b396: plain non-JSON text keeps the task `unclear` text, Decision 19; eee3710: the Verify commands that run the three older assistant spec files pass `--workers=1`, Decision 20). Step 3 then stopped `revisions-exhausted`: its isolation test pins the imports of Step 2's `assistantProfileApprove.ts`, which the plan had not listed in Step 3's Files. The owner approved the plan correction (a66c760), the unfinished work was discarded, and Step 3 ran again from nothing.
+
+### Verification
+
+- Build: build ok.
+- The feature's own e2e spec (`e2e/assistant-edits-profile.spec.ts`): 25 passed, 0 failed, 0 flaky, 0 skipped (of 25).
+- Feature review: PASS on attempt 2, with the brief and every part read (9 files). Guard verdicts: E2E-01, E2E-03 and E2E-10 all judged absence checks.
+
+### Manual checks pending
+
+None.
+
+### Follow-ups
+
+- Review note: `assistantProfileApprove.ts` keeps its own copy of `sameProfile` (so plain Node can load it) instead of importing the one Decision 13 names; the two must stay in step.
+- Review note: the profile card decides "changed" from display strings, so a proposal that differs only in whitespace the save trims shows every row Unchanged while Approve still writes the trimmed value.
+
+### Completion fix after the first review
+
+The first feature review (attempt 1) passed with notes, one of them a real defect, fixed through `step 1 --fix` (022bcb8): a model reply with no `leftOut`, no `set` or an extra top-level key now becomes a proposal as spec §2.3 says, instead of the `unclear` message; the §2.3 limits on about paragraphs, social links and removals are enforced. The build and all 25 tests passed again and the feature review passed on attempt 2.

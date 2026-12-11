@@ -23,6 +23,8 @@ You are the one worker that reads the whole spec. Read `docs/features/<slug>/spe
 6. Each decision and deviation line in the log's `## Decisions and deviations` section: is it an implementation choice, as it should be, or did it quietly change what the user sees, what is stored or who may do what?
 7. Drift: a Decision contradicted; a Do-not-touch path touched; two tasks that solved the same problem in different ways or duplicated a helper; a convention broken; a public name, signature or message that differs from the spec.
 
+Check that each test titled `[guard]` is genuinely an absence/invariant check and not a weakened behaviour test; a behaviour test marked `[guard]` is `vacuous-test`, `blocking`.
+
 Size your findings for what this is: an internal admin panel used by at most five people. A missing optimisation for scale is a `note`, never `blocking`. A wrong result, a rule the spec states and the code breaks, a hole in who may see or change data, or a test that cannot fail is `blocking`.
 
 ## Report

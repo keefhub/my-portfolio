@@ -281,6 +281,33 @@ test("E2E-16: the red check fails naming a test that passes before the code, and
   expectValidEvents(f);
 });
 
+test("E2E-16c: a [guard] new test may pass before the code; a passing non-guard still fails red; all-guard steps are OK", () => {
+  const f = makeRepo();
+  // A passing guard beside a failing non-guard: OK, the guard is reported and not counted as a failure.
+  write(f.dir, "e2e/demo.spec.ts", 'test("E2E-01: first", () => {});\ntest("E2E-02: nothing loads it [guard] [passes]", () => {});\n');
+  const ok = factory(f, ["red", "demo", "1"]);
+  expect(ok.status, ok.text).toBe(0);
+  expect(ok.machine).toMatch(/^FACTORY: red OK/);
+  expect(ok.text).toContain("guard (already true): ");
+  expect(ok.text).toContain("E2E-02: nothing loads it [guard] [passes]");
+  // A passing non-guard still fails red, names itself, and the brief says how to mark a guard.
+  write(f.dir, "e2e/demo.spec.ts", 'test("E2E-01: first", () => {});\ntest("E2E-02: guard [guard] [passes]", () => {});\ntest("E2E-03: plain [passes]", () => {});\n');
+  const bad = factory(f, ["red", "demo", "1"]);
+  expect(bad.status).toBe(1);
+  expect(bad.machine).toMatch(/^FACTORY: red FAIL tests-pass-before-code .*E2E-03: plain \[passes\]/);
+  expect(bad.machine).not.toContain("E2E-02");
+  expect(bad.text).toContain("add `[guard]` to its title; otherwise make it fail for the reason its row describes.");
+  // Every new test is a guard: OK with the note, recorded as guards-only.
+  write(f.dir, "e2e/demo.spec.ts", 'test("E2E-01: a [guard] [passes]", () => {});\ntest("E2E-02: b [guard] [passes]", () => {});\n');
+  const only = factory(f, ["red", "demo", "1"]);
+  expect(only.status, only.text).toBe(0);
+  expect(only.text).toContain("every new test is a guard; nothing proves the change");
+  const last = events(f).filter((e) => e.type === "red").pop();
+  expect(last?.outcome).toBe("pass");
+  expect(String(last?.detail)).toContain("guards-only");
+  expectValidEvents(f);
+});
+
 test("E2E-16b: red judges only the tests this step added: an existing test that passes is a regression check", () => {
   const f = makeRepo();
   write(f.dir, "e2e/old.spec.ts", 'test("E2E-90: old [passes]", () => {});\n');

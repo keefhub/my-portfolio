@@ -105,6 +105,9 @@ function isNewTest(file: string, title: string, heads: Map<string, string | null
 /** One test command of a red check may run this long; a longer one proves nothing. */
 export const RED_TIMEOUT_MS = Number(process.env.FACTORY_RED_TIMEOUT_MS) > 0 ? Number(process.env.FACTORY_RED_TIMEOUT_MS) : 30 * 60_000;
 
+/** A new test whose title carries this marker is an absence/invariant check that may already pass before the change. */
+export const GUARD_MARKER = "[guard]";
+
 export function cmdRed(args: string[]): string {
   const p = parseArgs(args, []);
   const slug = checkSlug(p.positional[0]);
@@ -121,6 +124,8 @@ export function cmdRed(args: string[]): string {
   }
 
   const passing: string[] = [];
+  const guards: string[] = [];
+  let failingNonGuard = 0;
   const unproven: string[] = [];
   const regression: string[] = [];
   const heads = new Map<string, string | null>();
@@ -136,6 +141,7 @@ export function cmdRed(args: string[]): string {
     }
     const json = readJson<{ suites?: PwSuite[]; errors?: unknown[] }>(report);
     let here = 0;
+    let hereNonGuard = 0;
     let read = 0;
     walk(json?.suites, (spec, file) => {
       for (const t of spec.tests ?? []) {
@@ -148,8 +154,14 @@ export function cmdRed(args: string[]): string {
           continue;
         }
         here++;
-        if (t.status === "unexpected") continue; // the one status that proves a test fails
+        const isGuard = spec.title.includes(GUARD_MARKER);
+        if (!isGuard) hereNonGuard++;
+        if (t.status === "unexpected") { // the one status that proves a test fails
+          if (!isGuard) failingNonGuard++;
+          continue;
+        }
         if (t.status === "skipped") unproven.push(`skipped ${where}`);
+        else if (isGuard && t.status === "expected") guards.push(where); // already true by design
         else passing.push(where); // expected, flaky (passed on retry) or anything else
       }
     });
@@ -159,7 +171,7 @@ export function cmdRed(args: string[]): string {
     if (json === null) unproven.push(`no test report was written (exit ${r.status}): ${cmd}`);
     else if (Array.isArray(json.errors) && json.errors.length > 0) unproven.push(`the test run reported ${json.errors.length} error(s): ${cmd}`);
     else if (read === 0) unproven.push(`no test ran: ${cmd}`);
-    else if (r.status === 0 && here > 0) unproven.push(`exit 0 although every new test should fail: ${cmd}`);
+    else if (r.status === 0 && hereNonGuard > 0) unproven.push(`exit 0 although every new test should fail: ${cmd}`);
   }
   if (ran === 0 && unproven.length === 0) unproven.push("no new test ran (every test that ran already existed in HEAD)");
   if (existing > 0) say(`regression checks (existing tests, not judged): ${existing}`);
@@ -167,6 +179,7 @@ export function cmdRed(args: string[]): string {
   if (passing.length > 0) {
     for (const t of passing) say(`PASSES before the code: ${t}`);
     appendEvent({ type: "red", slug, step, outcome: "fail", detail: `${passing.length} passing` });
+    say("If a passing test is a guard that is already true by design (an absence check the earlier steps already established), add `[guard]` to its title; otherwise make it fail for the reason its row describes.");
     return fail(`tests-pass-before-code ${passing.map((t) => t.replace(/^.*\//, "")).join("; ").slice(0, 300)}`);
   }
   if (unproven.length > 0) {
@@ -174,8 +187,14 @@ export function cmdRed(args: string[]): string {
     appendEvent({ type: "red", slug, step, outcome: "fail", detail: `not proven: ${unproven.length}` });
     return fail(`red-not-proven ${unproven.join("; ").slice(0, 300)}`);
   }
-  appendEvent({ type: "red", slug, step, outcome: "pass", detail: `${ran} failing new; spec=${specHash(slug) ?? "none"}` });
-  return `every new test fails (${ran} new test(s)${existing > 0 ? `, ${existing} regression check(s) ignored` : ""})`;
+  for (const g of guards) say(`guard (already true): ${g}`);
+  if (failingNonGuard === 0) {
+    say("every new test is a guard; nothing proves the change");
+    appendEvent({ type: "red", slug, step, outcome: "pass", detail: `guards-only; ${guards.length} guard(s); spec=${specHash(slug) ?? "none"}` });
+    return `every new test is a guard; nothing proves the change (${ran} new test(s))`;
+  }
+  appendEvent({ type: "red", slug, step, outcome: "pass", detail: `${ran - guards.length} failing new${guards.length > 0 ? `, ${guards.length} guard(s)` : ""}; spec=${specHash(slug) ?? "none"}` });
+  return `every new test fails (${ran} new test(s)${guards.length > 0 ? `, ${guards.length} guard(s) already true` : ""}${existing > 0 ? `, ${existing} regression check(s) ignored` : ""})`;
 }
 
 // ---- gate ---------------------------------------------------------------------------------------------------------

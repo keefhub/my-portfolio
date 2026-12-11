@@ -7,7 +7,7 @@ description: "Turn ONE feature story into a ready-to-implement specification (do
 
 Produces `docs/features/<slug>/spec.md` and `impact.md` from `docs/features/<slug>/story.md`. Section 8 of `spec.md` is the implementation plan that [`/do-this`](../do-this/SKILL.md) executes.
 
-**This session is the orchestrator.** It does not read `story.md` or write the spec. It dispatches leaf subagents, every one with `model: "sonnet"` (never raise it), passes each one paths, and reads only their short reports. The procedure the writer follows (the BA and SA roles, the phases, the gates, and how it decides instead of asking) is in [`references/writer.md`](references/writer.md); the orchestrator does not need to load it.
+**This session is the orchestrator.** It does not read `story.md` or write the spec. It dispatches the workers through the conveyor (`npm run factory -- dispatch <station> <slug>`; every worker is Sonnet, fixed in `scripts/factory/stations.ts`), passes each one paths, and reads only their short reports. The procedure the writer follows (the BA and SA roles, the phases, the gates, and how it decides instead of asking) is in [`references/writer.md`](references/writer.md); the orchestrator does not need to load it.
 
 ## Usage
 
@@ -38,36 +38,23 @@ The writer looks facts up with `git ls-files`, `git grep`, `Grep` and by opening
 
 ### 2. Write
 
-Dispatch `pipeline-spec-writer` (foreground):
-
-```
-Story: docs/features/<slug>/story.md
-MODE: write
-```
+`npm run factory -- dispatch spec-write <slug>` (the conveyor's station for `pipeline-spec-writer`; it passes the story path and the mode, validates the report and logs the dispatch). Its report is `.run-logs/<slug>/reports/spec-write-feature-a1.json`; exit 1 `station-fault` is retried once by the conveyor, then stops this stage.
 
 Read its report:
 
 - `STATUS: BLOCKED` → one of the writer's stop conditions holds. Put its `Blocked on:` line to the user and stop. This is the only question this stage asks.
 - `Kind: thin` → skip to step 5. A thin note has no review.
-- `SPEC-LINT:` not `PASS` → dispatch the writer once more in `MODE: revise` with `Ruling: clear the spec lint` and the lines quoted. Still failing: carry on and name the lines in the report; the reviewers will see them.
+- `SPEC-LINT:` not `PASS` → write `Ruling: clear the spec lint` and the lint lines quoted to `.run-logs/<slug>/briefs/lint-ruling.md` and run `npm run factory -- dispatch spec-revise <slug> --brief .run-logs/<slug>/briefs/lint-ruling.md`. Still failing: carry on and name the lines in the report; the reviewers will see them.
 
 ### 3. Review, once
 
 No script checks `impact.md`; the verifier checks every path, `file:line` citation, symbol and caller itself.
 
-Freeze the packet: `sha256sum` of `spec.md`, `impact.md`, `story.md` and the standing context, plus the spec's `Version` and `Date` (`head -n 12 spec.md`). Dispatch `spec-codebase-verifier` and `spec-cold-reader` in **one message**, each with only the packet paths, the hashes, the version and its role, as [`../enhance-this-spec/SKILL.md`](../enhance-this-spec/SKILL.md) § Round procedure steps 2 and 3 describe (no writer reasoning, no cross-visibility; reject a report that echoes the wrong hashes).
-
-Write each report, exactly as returned, to `.run-logs/<slug>/review-<agent>.md` (git-ignored). Do not reconcile them yourself: that needs the spec in context, and the writer already has it.
+Freeze the packet: `sha256sum` of `spec.md`, `impact.md`, `story.md` and the standing context, plus the spec's `Version` and `Date` (`head -n 12 spec.md`). Write the frozen packet's paths, hashes and version to `.run-logs/<slug>/briefs/review-packet.md`, then run `npm run factory -- dispatch spec-verify <slug> --brief .run-logs/<slug>/briefs/review-packet.md` and `npm run factory -- dispatch spec-cold-read <slug> --brief .run-logs/<slug>/briefs/review-packet.md`, one after the other (the conveyor runs one worker at a time). Each reviewer sees only the packet (no writer reasoning, no cross-visibility; see [`../enhance-this-spec/SKILL.md`](../enhance-this-spec/SKILL.md) § Round procedure steps 2 and 3); reject a report that echoes the wrong hashes. The reports are `.run-logs/<slug>/reports/spec-verify-feature-a1.json` and `spec-cold-read-feature-a1.json`. Do not reconcile them yourself: that needs the spec in context, and the writer already has it.
 
 ### 4. Apply
 
-Dispatch a fresh `pipeline-spec-writer`:
-
-```
-Story: docs/features/<slug>/story.md
-MODE: revise
-Reports: .run-logs/<slug>/review-spec-codebase-verifier.md, .run-logs/<slug>/review-spec-cold-reader.md
-```
+Write the two report paths to `.run-logs/<slug>/briefs/review-reports.md` and run `npm run factory -- dispatch spec-revise <slug> --brief .run-logs/<slug>/briefs/review-reports.md` (a fresh `pipeline-spec-writer` in revise mode).
 
 There is no second round. What the review did not settle, the writer settles and records as `[auto]`.
 
@@ -77,7 +64,7 @@ There is no second round. What the review did not settle, the writer settles and
 
 ## Revision
 
-`/spec-this <slug> revise`. Dispatch the writer in `MODE: revise` with `Ruling:` carrying the user's answer, quoted; it records it as a `[human]` Decision. For a spec the user edited by hand, run steps 3 and 4 over it instead. Commit as in step 5. Steps that are already committed are never renumbered. (`/do-this` dispatches the writer itself when a task is blocked; that path does not come through here.)
+`/spec-this <slug> revise`. Write `Ruling:` and the user's answer, quoted, to `.run-logs/<slug>/briefs/ruling.md` and run `npm run factory -- dispatch spec-revise <slug> --brief .run-logs/<slug>/briefs/ruling.md`; the writer records it as a `[human]` Decision. For a spec the user edited by hand, run steps 3 and 4 over it instead. Commit as in step 5. Steps that are already committed are never renumbered. (The `factory-orchestrator` dispatches `spec-revise` itself when a task is blocked; that path does not come through here.)
 
 ## Report
 

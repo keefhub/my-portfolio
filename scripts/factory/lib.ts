@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { validate, type Schema } from "./schema";
 
-export type Verdict = "OK" | "REFUSED" | "FAIL";
+export type Verdict = "OK" | "REFUSED" | "FAIL" | "BLOCKED";
 
 /** Thrown to end a command with a verdict other than OK. */
 export class Finish extends Error {
@@ -23,8 +23,37 @@ export const refuse = (reason: string): never => {
 export const fail = (reason: string): never => {
   throw new Finish("FAIL", reason);
 };
-export const say = (line: string): void => console.log(line);
-export const warn = (line: string): void => console.log(`WARN ${line}`);
+/** A worker reported BLOCKED: the spec needs a decision. Nothing failed and no stop is written. */
+export const blocked = (reason: string): never => {
+  throw new Finish("BLOCKED", reason);
+};
+
+// Everything the commands print is also kept (the last 2000 lines), so `step` can hand a failing command's output to
+// a worker as a brief and `stop --pr` can put `brief` into a pull request body.
+const printed: string[] = [];
+let printedTotal = 0;
+export const say = (line: string): void => {
+  console.log(line);
+  const parts = line.split("\n");
+  printed.push(...parts);
+  printedTotal += parts.length;
+  if (printed.length > 2000) printed.splice(0, printed.length - 2000);
+};
+export const warn = (line: string): void => say(`WARN ${line}`);
+/** Runs `fn` and returns what it printed, however it ended (the Finish it threw is returned too). */
+export function capture<T>(fn: () => T): { lines: string[]; result: T | null; finish: Finish | null } {
+  const start = printedTotal;
+  let result: T | null = null;
+  let finish: Finish | null = null;
+  try {
+    result = fn();
+  } catch (e) {
+    if (e instanceof Finish) finish = e;
+    else throw e;
+  }
+  const n = Math.min(printedTotal - start, printed.length);
+  return { lines: n === 0 ? [] : printed.slice(-n), result, finish };
+}
 
 export const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -177,6 +206,11 @@ function release(): void {
  *  when the lock could not be taken, so a command never runs without it. The lock is released on exit, SIGINT and SIGTERM. */
 export function takeLock(): void {
   fs.mkdirSync(path.dirname(LOCK), { recursive: true });
+  try {
+    if (fs.readFileSync(LOCK, "utf8").trim() === String(process.pid)) return; // this process already holds it (`step` chains commands)
+  } catch {
+    /* no lock yet */
+  }
   let taken = false;
   for (let tries = 0; tries < 3 && !taken; tries++) {
     // The pid is written to a private file first and hard-linked to the lock path, so the lock never exists empty.

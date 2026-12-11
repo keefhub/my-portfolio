@@ -26,7 +26,7 @@ which it runs unchanged, with a short interview in front and the thermos stage o
    | --- | --- |
    | no `docs/requirements/<slug>-intent.md`, or one not `Status: ready` | Follow [`/agentic-intent`](../agentic-intent/SKILL.md) in **short** mode for `<slug>`, with the owner's feature text as the opening statement. |
    | intent ready, no `docs/requirements/<slug>.md` | Follow [`/agentic-discover`](../agentic-discover/SKILL.md) for `<slug>`. |
-   | decomposition present | Follow [`/agentic-run`](../agentic-run/SKILL.md) for `<slug>` (with `local` if given). It runs to the pull request, the thermos stage included. |
+   | decomposition present | Follow [`/agentic-run`](../agentic-run/SKILL.md) for `<slug>` (with `local` if given). Its build stage hands each slice to the `factory-orchestrator` agent (the conveyor); a stop ends in the draft pull request that `npm run factory -- stop <slice> <reason> --pr` opens, which `/agentic-run` then updates, never duplicates. It runs to the pull request, the thermos stage included. |
 
    Read each skill when you reach it, not before. Go straight from one stage to the next.
 4. **Commit the intent.** `/agentic-intent` never commits: once the owner confirms the read-back, commit the

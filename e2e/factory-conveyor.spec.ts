@@ -68,6 +68,15 @@ for (const k of schema.required) {
   out[k] = p.enum ? p.enum[0] : p.type === "array" ? [] : "STUB-SUMMARY-TEXT-77";
 }
 if (mode === "invalid") delete out.summary;
+// STUB_PLAN: a JSON list of {station, attempt?, status?, write?: {path: text}} rules; the first match is applied.
+const prompt = argv[argv.indexOf("-p") + 1] || "";
+const station = (/Factory station: ([a-z-]+)\\./.exec(prompt) || [])[1];
+const attempt = Number((/Attempt: (\\d+)\\./.exec(prompt) || [])[1] || 1);
+const rule = JSON.parse(process.env.STUB_PLAN || "[]").find((r) => r.station === station && (r.attempt === undefined || r.attempt === attempt));
+if (rule) {
+  if (rule.status) out.status = rule.status;
+  for (const [file, text] of Object.entries(rule.write || {})) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); }
+}
 const result = (extra) => ({ type: "result", subtype: "success", is_error: false, duration_ms: 1234, session_id: "sess-" + n,
   usage: { input_tokens: 11, output_tokens: 22, cache_read_input_tokens: 33, cache_creation_input_tokens: 44 },
   total_cost_usd: 0.5, modelUsage: { [model]: { inputTokens: 11, costUSD: 0.5 } }, ...extra });
@@ -111,13 +120,31 @@ fs.writeFileSync(".run-logs/" + slug + "/step-" + step + ".md", "PACKET-FILE-TEX
 console.log("PACKET: .run-logs/" + slug + "/step-" + step + ".md (1 lines, E2E rows: 0)");
 `;
 
-const CHECK_STUB = `const mech = process.env.FIX_MECH || "PASS";
+const CHECK_STUB = `let mech = process.env.FIX_MECH || "PASS";
+if (process.env.FIX_NEED_FIXED && !require("fs").readFileSync("src/a.ts", "utf8").includes("fixed")) mech = "FAIL";
 if (process.env.FIX_TOUCH) require("fs").appendFileSync(process.env.FIX_TOUCH, "// touched while the check ran\\n");
 console.log("PASS RUN fixture");
 console.log("MECH: " + mech);
 console.log("TIER: " + (process.env.FIX_TIER || "low"));
 console.log("ESCALATE: " + (process.env.FIX_ESCALATE || "none"));
 process.exit(mech === "PASS" ? 0 : 1);
+`;
+
+const GH_STUB = `#!/usr/bin/env node
+// Fakes \`gh api\`: records argv; a GET of the pulls list answers the open pull requests; a POST opens one.
+const fs = require("fs"), path = require("path");
+const dir = process.env.STUB_DIR;
+const argv = process.argv.slice(2);
+fs.appendFileSync(path.join(dir, "gh.jsonl"), JSON.stringify(argv) + "\\n");
+const open = path.join(dir, "gh-open.json");
+const field = (name) => { for (let i = 0; i < argv.length; i++) if (argv[i].startsWith(name + "=")) return argv[i].slice(name.length + 1); return null; };
+const method = argv.includes("--method") ? argv[argv.indexOf("--method") + 1] : "GET";
+if (process.env.GH_FAIL) { process.stderr.write("gh: boom\\n"); process.exit(1); }
+if (method === "GET") process.stdout.write(fs.existsSync(open) ? fs.readFileSync(open, "utf8") : "[]");
+else if (method === "POST") {
+  fs.writeFileSync(open, JSON.stringify([{ number: 7, body: field("body") }]));
+  process.stdout.write(JSON.stringify({ number: 7, html_url: "https://example.test/pull/7" }));
+} else process.stdout.write(JSON.stringify({ number: 7 }));
 `;
 
 type Fixture = { dir: string; stubDir: string; env: Record<string, string> };
@@ -143,7 +170,7 @@ function makeRepo(branch = "work"): Fixture {
   git(dir, "init", "-q", "-b", branch);
   git(dir, "config", "user.email", "factory@example.test");
   git(dir, "config", "user.name", "Factory Test");
-  write(dir, ".gitignore", ".run-logs/\nignored.log\n");
+  write(dir, ".gitignore", ".run-logs/\nignored.log\n.next/\n");
   write(dir, "package.json", JSON.stringify({ name: "fixture", private: true, scripts: { "step:packet": "node tools/packet.js", "check:task": "node tools/check.js", build: "node tools/build.js" } }));
   write(dir, "tools/build.js", 'require("fs").mkdirSync(".next", { recursive: true }); require("fs").writeFileSync(".next/BUILD_ID", "x");\n');
   write(dir, "tools/packet.js", PACKET_STUB);
@@ -418,7 +445,7 @@ test("E2E-14: commit stages only declared paths and carries the trailers; the co
   expect(r.status, r.text).toBe(0);
   expect(r.machine).toMatch(/^FACTORY: commit OK committed [0-9a-f]+ \(not pushed\)/);
   const names = git(f.dir, "show", "--name-only", "--format=", "HEAD").split("\n").filter(Boolean).sort();
-  expect(names).toEqual(["docs/features/demo/events.jsonl", "e2e/demo.spec.ts", "src/a.ts"]);
+  expect(names).toEqual(["docs/features/demo/events.jsonl", "docs/features/demo/log.md", "e2e/demo.spec.ts", "src/a.ts"]);
   const message = git(f.dir, "log", "-1", "--format=%B");
   expect(message.split("\n")[0]).toBe("feat(demo): step 1 Add the thing");
   expect(message).toContain("Factory-Run: r-test-run");
@@ -426,7 +453,7 @@ test("E2E-14: commit stages only declared paths and carries the trailers; the co
   expect(message).toContain("Factory-Step: demo/1");
   expect(message).toContain("Factory-Attempt: 1");
   // The commit event is written after the commit exists, with its sha, and waits for the next commit.
-  expect(git(f.dir, "status", "--porcelain").trim()).toBe("M docs/features/demo/events.jsonl");
+  expect(git(f.dir, "status", "--porcelain").trim().split("\n").map((l) => l.trim()).sort()).toEqual(["M docs/features/demo/events.jsonl", "M docs/features/demo/log.md"]);
   const committed = git(f.dir, "show", "HEAD:docs/features/demo/events.jsonl").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { type: string });
   expect(committed.map((e) => e.type)).toEqual(["dispatch", "gate"]);
   const sha = git(f.dir, "rev-parse", "--short", "HEAD").trim();
@@ -676,12 +703,12 @@ test("E2E-32: a Step that also changes a standing doc or the spec passes the gat
   expect(factory(f, ["commit", "demo", "2", "--no-push"]).machine).toMatch(/^FACTORY: commit REFUSED path-outside-the-step AGENTS-notes\.md/);
 });
 
-test("E2E-33: close commits the events file alone and leaves the tree clean; it refuses protected branches", () => {
+test("E2E-33: close commits the events file and log.md alone and leaves the tree clean; it refuses protected branches", () => {
   const f = makeRepo();
   stepOneChange(f);
   expect(factory(f, ["gate", "demo", "1"]).status).toBe(0);
   expect(factory(f, ["commit", "demo", "1", "--no-push"]).status).toBe(0);
-  expect(git(f.dir, "status", "--porcelain").trim()).toBe("M docs/features/demo/events.jsonl");
+  expect(git(f.dir, "status", "--porcelain").trim().split("\n").map((l) => l.trim()).sort()).toEqual(["M docs/features/demo/events.jsonl", "M docs/features/demo/log.md"]);
   write(f.dir, "src/b.ts", "export const b = 5;\n"); // not staged, not carried
   git(f.dir, "add", "src/b.ts");
   expect(factory(f, ["close", "demo", "--no-push"]).machine).toBe("FACTORY: close REFUSED staged-outside-the-step src/b.ts");
@@ -690,7 +717,7 @@ test("E2E-33: close commits the events file alone and leaves the tree clean; it 
   const r = factory(f, ["close", "demo", "--no-push"]);
   expect(r.status, r.text).toBe(0);
   expect(git(f.dir, "status", "--porcelain").trim()).toBe("");
-  expect(git(f.dir, "show", "--name-only", "--format=", "HEAD").trim()).toBe("docs/features/demo/events.jsonl");
+  expect(git(f.dir, "show", "--name-only", "--format=", "HEAD").trim().split("\n").sort()).toEqual(["docs/features/demo/events.jsonl", "docs/features/demo/log.md"]);
   const message = git(f.dir, "log", "-1", "--format=%B");
   expect(message.split("\n")[0]).toBe("chore(demo): factory events");
   expect(message).toContain("Factory-Stage: close");
@@ -743,4 +770,254 @@ test("E2E-37: an empty lock file that is only just written counts as held, not s
   const r = factory(f, ["gate", "demo", "1"]);
   expect(r.status, r.text).toBe(0);
   expect(r.text).toContain("stale lock");
+});
+
+// ---- step, log, stop --pr and the push path -----------------------------------------------------------------------
+
+const TESTS_RED = { station: "tests", write: { "e2e/demo.spec.ts": 'test("E2E-01: a", () => {});\n' } };
+const TESTS_GREEN = { station: "tests", write: { "e2e/demo.spec.ts": 'test("E2E-01: [passes] a", () => {});\n' } };
+const IMPLEMENT = { station: "implement", write: { "src/a.ts": "export const a = 1;\n" } };
+const plan = (...rules: Record<string, unknown>[]): Record<string, string> => ({ STUB_PLAN: JSON.stringify(rules) });
+const stations = (f: Fixture): string[] => calls(f).map((a) => /Factory station: ([a-z-]+)\./.exec(a[1])?.[1] ?? "?");
+const subjects = (f: Fixture): string[] => git(f.dir, "log", "--format=%s").split("\n").filter(Boolean);
+
+test("E2E-38: step runs a Step end to end with stub workers: tests, red, implement, gate, commit", () => {
+  const f = makeRepo();
+  const r = factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, IMPLEMENT));
+  expect(r.status, r.text).toBe(0);
+  expect(r.machine).toMatch(/^FACTORY: step OK committed [0-9a-f]+ \(not pushed\) \(attempt 1\)/);
+  expect(stations(f)).toEqual(["tests", "implement"]);
+  expect(subjects(f)[0]).toBe("feat(demo): step 1 Add the thing");
+  expect(git(f.dir, "log", "-1", "--format=%B")).toContain("Factory-Step: demo/1");
+  expect(events(f).map((e) => `${e.type}:${e.outcome}`)).toEqual(["dispatch:done", "red:pass", "dispatch:done", "gate:pass", "commit:committed"]);
+  expectValidEvents(f);
+  // Resumable: the committed Step is not run again.
+  const again = factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, IMPLEMENT));
+  expect(again.machine).toBe("FACTORY: step OK already-done");
+  expect(calls(f)).toHaveLength(2);
+});
+
+test("E2E-39: step resumes after a recorded red check: the tests are not written or run again", () => {
+  const f = makeRepo();
+  expect(factory(f, ["dispatch", "tests", "demo", "1"], plan(TESTS_RED)).status).toBe(0);
+  expect(factory(f, ["red", "demo", "1"]).status).toBe(0);
+  const r = factory(f, ["step", "demo", "1", "--no-push"], plan(IMPLEMENT));
+  expect(r.status, r.text).toBe(0);
+  expect(stations(f)).toEqual(["tests", "implement"]); // the one tests call is the manual one
+  expect(events(f).filter((e) => e.type === "red")).toHaveLength(1);
+});
+
+test("E2E-40: step gives the test author a second attempt, with the red output as a brief, then stops tests-not-red", () => {
+  const f = makeRepo();
+  const r = factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_GREEN, IMPLEMENT));
+  expect(r.status, r.text).toBe(1);
+  expect(r.machine).toBe("FACTORY: step FAIL tests-not-red");
+  expect(stations(f)).toEqual(["tests", "tests"]);
+  const second = calls(f)[1][1];
+  expect(second).toContain("Attempt: 2.");
+  expect(second).toContain(".run-logs/demo/briefs/red-1-a1.md");
+  expect(fs.readFileSync(path.join(f.dir, ".run-logs/demo/briefs/red-1-a1.md"), "utf8")).toContain("PASSES before the code");
+  expect(fs.readFileSync(path.join(f.dir, ".run-logs/demo/stop.md"), "utf8")).toContain("tests-not-red");
+});
+
+test("E2E-41: step: a gate that fails twice is a fix with the gate output as the brief, then FAIL task-failed-twice and a stop", () => {
+  const f = makeRepo();
+  const r = factory(f, ["step", "demo", "1", "--no-push"], { ...plan(TESTS_RED, IMPLEMENT), FIX_MECH: "FAIL" });
+  expect(r.status, r.text).toBe(1);
+  expect(r.machine).toBe("FACTORY: step FAIL task-failed-twice");
+  expect(stations(f)).toEqual(["tests", "implement", "fix"]);
+  const fix = calls(f)[2][1];
+  expect(fix).toContain("Attempt: 2.");
+  expect(fix).toContain(".run-logs/demo/briefs/fix-1-a2.md");
+  expect(fs.readFileSync(path.join(f.dir, ".run-logs/demo/briefs/fix-1-a2.md"), "utf8")).toContain("MECH: FAIL");
+  expect(events(f).filter((e) => e.type === "gate").map((e) => e.outcome)).toEqual(["fail", "fail"]);
+  expect(fs.readFileSync(path.join(f.dir, ".run-logs/demo/stop.md"), "utf8")).toContain("task-failed-twice");
+  expect(subjects(f)).toEqual(["fixture"]);
+});
+
+test("E2E-42: step: a gate that fails once is fixed once, and the commit carries attempt 2", () => {
+  const f = makeRepo();
+  const fix = { station: "fix", write: { "src/a.ts": "export const a = 2; // fixed\n" } };
+  const r = factory(f, ["step", "demo", "1", "--no-push"], { ...plan(TESTS_RED, IMPLEMENT, fix), FIX_NEED_FIXED: "1" });
+  expect(r.status, r.text).toBe(0);
+  expect(r.machine).toMatch(/\(attempt 2\)$/);
+  expect(stations(f)).toEqual(["tests", "implement", "fix"]);
+  expect(git(f.dir, "log", "-1", "--format=%B")).toContain("Factory-Attempt: 2");
+  expect(events(f).filter((e) => e.type === "gate").map((e) => e.outcome)).toEqual(["fail", "pass"]);
+});
+
+test("E2E-43: step: a high tier or an escalated gate gets a risk review; a FAIL review is fixed once and reviewed again", () => {
+  const f = makeRepo();
+  const r = factory(f, ["step", "demo", "1", "--no-push"], { ...plan(TESTS_RED, IMPLEMENT, { station: "risk-review", attempt: 1, status: "FAIL" }, { station: "fix", write: { "src/a.ts": "export const a = 2;\n" } }), FIX_TIER: "high" });
+  expect(r.status, r.text).toBe(0);
+  expect(stations(f)).toEqual(["tests", "implement", "risk-review", "fix", "risk-review"]);
+  expect(calls(f)[3][1]).toContain(".run-logs/demo/briefs/fix-1-a2.md");
+  expect(git(f.dir, "log", "-1", "--format=%B")).toContain("Factory-Attempt: 2");
+  // A review that fails on the second attempt too stops the run.
+  const g = makeRepo();
+  const bad = factory(g, ["step", "demo", "1", "--no-push"], { ...plan(TESTS_RED, IMPLEMENT, { station: "risk-review", status: "FAIL" }), FIX_TIER: "high" });
+  expect(bad.status).toBe(1);
+  expect(bad.machine).toBe("FACTORY: step FAIL risk-review-failed");
+  expect(fs.existsSync(path.join(g.dir, ".run-logs/demo/stop.md"))).toBe(true);
+  // A low tier with nothing escalated gets no review.
+  const h = makeRepo();
+  expect(factory(h, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, IMPLEMENT)).status).toBe(0);
+  expect(stations(h)).not.toContain("risk-review");
+});
+
+test("E2E-44: step: a BLOCKED worker ends the run with exit 3 and no stop", () => {
+  const f = makeRepo();
+  const t = factory(f, ["step", "demo", "1", "--no-push"], plan({ station: "tests", status: "BLOCKED" }));
+  expect(t.status).toBe(3);
+  expect(t.machine).toBe("FACTORY: step BLOCKED tests-blocked");
+  expect(t.text).toContain(".run-logs/demo/reports/tests-1-a1.json");
+  expect(fs.existsSync(path.join(f.dir, ".run-logs/demo/stop.md"))).toBe(false);
+  const g = makeRepo();
+  const i = factory(g, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, { station: "implement", status: "BLOCKED" }));
+  expect(i.status).toBe(3);
+  expect(i.machine).toBe("FACTORY: step BLOCKED implement-blocked");
+  expect(fs.existsSync(path.join(g.dir, ".run-logs/demo/stop.md"))).toBe(false);
+});
+
+test("E2E-45: step is refused on a protected branch, a detached HEAD and an unknown Step, before any worker runs", () => {
+  const f = makeRepo("main");
+  expect(factory(f, ["step", "demo", "1"]).machine).toBe("FACTORY: step REFUSED protected-branch-main");
+  const g = makeRepo();
+  expect(factory(g, ["step", "demo", "9"]).machine).toMatch(/^FACTORY: step REFUSED no-step-9/);
+  git(g.dir, "checkout", "-q", "--detach");
+  expect(factory(g, ["step", "demo", "1"]).machine).toBe("FACTORY: step REFUSED detached-head");
+  expect(calls(f)).toEqual([]);
+  expect(calls(g)).toEqual([]);
+});
+
+test("E2E-46: a station fault inside step stops the run with station-fault", () => {
+  const f = makeRepo();
+  const r = factory(f, ["step", "demo", "1", "--no-push"], { STUB_MODE: "invalid" });
+  expect(r.status).toBe(1);
+  expect(r.machine).toBe("FACTORY: step FAIL station-fault");
+  expect(fs.readFileSync(path.join(f.dir, ".run-logs/demo/stop.md"), "utf8")).toContain("station-fault");
+});
+
+test("E2E-47: log renders log.md from the events: a row per event, a summary per step, totals; deterministic", () => {
+  const f = makeRepo();
+  const ev = (o: Record<string, unknown>): string =>
+    JSON.stringify({ v: 1, run: "r-1", slug: "demo", step: null, station: null, attempt: null, model: null, tokens: null, durationMs: null, session: null, detail: null, ...o });
+  write(
+    f.dir,
+    "docs/features/demo/events.jsonl",
+    [
+      ev({ ts: "2026-01-01T10:00:00.000Z", type: "dispatch", step: 1, station: "tests", attempt: 1, outcome: "done", model: "claude-sonnet-5-5", tokens: { in: 1, out: 2, cacheRead: 3, cacheWrite: 4 }, durationMs: 1500 }),
+      ev({ ts: "2026-01-01T10:01:00.000Z", type: "dispatch", step: 1, station: "fix", attempt: 2, outcome: "done", model: "claude-sonnet-5-5", tokens: { in: 10, out: 20, cacheRead: 30, cacheWrite: 40 }, durationMs: 800 }),
+      ev({ ts: "2026-01-01T10:02:05.000Z", type: "commit", step: 1, attempt: 2, outcome: "committed" }),
+      ev({ ts: "2026-01-01T10:03:00.000Z", type: "gate", step: 2, outcome: "fail" }),
+      ev({ ts: "2026-01-01T10:03:05.000Z", type: "stop", outcome: "task-failed-twice" }),
+    ].join("\n") + "\n",
+  );
+  const r = factory(f, ["log", "demo"]);
+  expect(r.status, r.text).toBe(0);
+  expect(r.machine).toBe("FACTORY: log OK wrote docs/features/demo/log.md");
+  const text = fs.readFileSync(path.join(f.dir, "docs/features/demo/log.md"), "utf8");
+  expect(text).toContain("| 2026-01-01T10:00:00.000Z | dispatch | 1 | tests | 1 | done | claude-sonnet-5-5 | 1/2/3/4 | 1.5s |");
+  expect(text).toContain("| 2026-01-01T10:03:05.000Z | stop | - | - | - | task-failed-twice | - | - | - |");
+  expect(text).toContain("| 1 | 2 | committed |");
+  expect(text).toContain("| 2 | 1 | gate fail |");
+  expect(text).toContain("Stops: task-failed-twice");
+  expect(text).toContain("Wall time: 3m 5s");
+  expect(text).toContain("| claude-sonnet-5-5 | 11 | 22 | 33 | 44 |");
+  expect(text.split("\n").filter((l) => l.startsWith("| 2026-")).length).toBe(5);
+  expect(factory(f, ["log", "demo"]).status).toBe(0);
+  expect(fs.readFileSync(path.join(f.dir, "docs/features/demo/log.md"), "utf8")).toBe(text);
+  expect(factory(makeRepo(), ["log", "demo"]).machine).toBe("FACTORY: log REFUSED no-events-for-demo");
+});
+
+test("E2E-48: log never carries prompt or report text", () => {
+  const f = makeRepo();
+  expect(factory(f, ["dispatch", "implement", "demo", "1"]).status).toBe(0);
+  expect(factory(f, ["log", "demo"]).status).toBe(0);
+  const text = fs.readFileSync(path.join(f.dir, "docs/features/demo/log.md"), "utf8");
+  expect(text).toContain("| dispatch | 1 | implement | 1 | done |");
+  expect(text).not.toContain("STUB-SUMMARY-TEXT-77");
+  expect(text).not.toContain("PACKET-FILE-TEXT-31");
+});
+
+/** A fixture whose `origin` is a bare repository at <base>/acme/demo.git, and a gh stub. */
+function withOrigin(branch = "work"): Fixture & { bare: string } {
+  const f = makeRepo(branch);
+  const base = path.dirname(f.dir);
+  const bare = path.join(base, "acme", "demo.git");
+  fs.mkdirSync(bare, { recursive: true });
+  const r = spawnSync("git", ["init", "-q", "--bare", bare], { encoding: "utf8" });
+  expect(r.status, r.stderr).toBe(0);
+  git(f.dir, "remote", "add", "origin", bare);
+  write(base, "stub/gh", GH_STUB, 0o755);
+  f.env.FACTORY_GH_BIN = path.join(f.stubDir, "gh");
+  return Object.assign(f, { bare });
+}
+const remoteHead = (f: { bare: string }, branch = "work"): string => spawnSync("git", ["--git-dir", f.bare, "rev-parse", "--verify", "-q", `refs/heads/${branch}`], { encoding: "utf8" }).stdout.trim();
+const ghCalls = (f: Fixture): string[][] => {
+  const file = path.join(f.stubDir, "gh.jsonl");
+  return fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as string[]) : [];
+};
+
+test("E2E-49: commit without --no-push pushes the branch to origin; close pushes its commit too", () => {
+  const f = withOrigin();
+  stepOneChange(f);
+  expect(factory(f, ["gate", "demo", "1"]).status).toBe(0);
+  const c = factory(f, ["commit", "demo", "1"]);
+  expect(c.status, c.text).toBe(0);
+  expect(c.machine).toMatch(/committed [0-9a-f]+ and pushed$/);
+  expect(remoteHead(f)).toBe(git(f.dir, "rev-parse", "HEAD").trim());
+  const before = remoteHead(f);
+  const close = factory(f, ["close", "demo"]);
+  expect(close.status, close.text).toBe(0);
+  expect(close.machine).toMatch(/and pushed$/);
+  expect(remoteHead(f)).toBe(git(f.dir, "rev-parse", "HEAD").trim());
+  expect(remoteHead(f)).not.toBe(before);
+  expect(git(f.dir, "log", "-1", "--format=%s").trim()).toBe("chore(demo): factory events");
+});
+
+test("E2E-50: stop --pr pushes the branch and opens a draft pull request into develop; a second one updates it", () => {
+  const f = withOrigin();
+  const first = factory(f, ["stop", "demo", "task-failed-twice", "--pr"]);
+  expect(first.status, first.text).toBe(0);
+  expect(first.machine).toBe("FACTORY: stop OK task-failed-twice; opened draft pull request https://example.test/pull/7");
+  expect(remoteHead(f)).toBe(git(f.dir, "rev-parse", "HEAD").trim());
+  const [list, post] = ghCalls(f);
+  expect(list[0]).toBe("api");
+  expect(list[1]).toContain("repos/acme/demo/pulls?head=acme%3Awork&state=open");
+  expect(post).toEqual(expect.arrayContaining(["--method", "POST", "repos/acme/demo/pulls", "base=develop", "head=work", "draft=true"]));
+  const body = post.find((a) => a.startsWith("body=")) ?? "";
+  expect(body).toContain("task-failed-twice");
+  expect(body).toContain("steps: 0/2 done"); // the brief output
+  expect(post.join(" ")).not.toMatch(/ready|merge/i);
+
+  const second = factory(f, ["stop", "demo", "risk-review-failed", "--pr"]);
+  expect(second.status, second.text).toBe(0);
+  expect(second.machine).toBe("FACTORY: stop OK risk-review-failed; updated draft pull request #7");
+  const all = ghCalls(f);
+  expect(all.filter((a) => a.includes("POST"))).toHaveLength(1);
+  const patch = all.find((a) => a.includes("PATCH")) ?? [];
+  expect(patch).toEqual(expect.arrayContaining(["--method", "PATCH", "repos/acme/demo/pulls/7"]));
+  const patched = patch.find((a) => a.startsWith("body=")) ?? "";
+  expect(patched).toContain("task-failed-twice"); // the first section stays
+  expect(patched).toContain("risk-review-failed");
+  expectValidEvents(f);
+});
+
+test("E2E-51: stop --pr is refused on a protected branch or a detached HEAD, writes nothing and calls nothing; a gh failure is FAIL", () => {
+  const f = withOrigin("main");
+  const r = factory(f, ["stop", "demo", "task-failed-twice", "--pr"]);
+  expect(r.machine).toBe("FACTORY: stop REFUSED protected-branch-main");
+  expect(fs.existsSync(path.join(f.dir, ".run-logs/demo/stop.md"))).toBe(false);
+  expect(ghCalls(f)).toEqual([]);
+  const g = withOrigin();
+  const bad = factory(g, ["stop", "demo", "task-failed-twice", "--pr"], { GH_FAIL: "1" });
+  expect(bad.status).toBe(1);
+  expect(bad.machine).toBe("FACTORY: stop FAIL gh-failed");
+  expect(fs.existsSync(path.join(g.dir, ".run-logs/demo/stop.md"))).toBe(true);
+  // Without --pr nothing is pushed and gh is never called.
+  const h = withOrigin();
+  expect(factory(h, ["stop", "demo", "task-failed-twice"]).status).toBe(0);
+  expect(ghCalls(h)).toEqual([]);
+  expect(remoteHead(h)).toBe("");
 });

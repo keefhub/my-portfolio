@@ -25,6 +25,7 @@ import {
   warn,
   writeFileDeep,
 } from "./lib";
+import { logPath, writeLog } from "./log";
 import { inManifest, readStep, specPath } from "./spec";
 
 // ---- red ----------------------------------------------------------------------------------------------------------
@@ -239,14 +240,19 @@ export function cmdCommit(args: string[]): string {
   if (outside.length > 0) return refuse(`path-outside-the-step ${outside.slice(0, 5).join(", ")}`);
   if (changed.length === 0) return refuse("nothing-to-commit");
 
+  // log.md is rendered from the events so far and travels with the commit (the commit event itself is not in it yet).
+  const log = logPath(slug).split(path.sep).join("/");
+  const withLog = writeLog(slug);
   // Nothing may ride along: whatever is already staged must be a path this commit declares.
-  const declared = new Set([...changed, eventsPath(slug)]);
+  const declared = new Set([...changed, eventsPath(slug), log]);
   const staged = git(["diff", "--cached", "--name-only", "-z"]).out.split("\0").filter(Boolean);
   const stray = staged.filter((x) => !declared.has(x));
   if (stray.length > 0) return refuse(`staged-outside-the-step ${stray.slice(0, 5).join(", ")}`);
 
   const events = eventsPath(slug);
-  const paths = fs.existsSync(events) && !changed.includes(events) ? [...changed, events] : changed;
+  const paths = [...changed];
+  if (fs.existsSync(events) && !paths.includes(events)) paths.push(events);
+  if (withLog && !paths.includes(log)) paths.push(log);
   const add = gitLiteral(["add", "--", ...paths]);
   if (add.status !== 0) {
     appendEvent({ type: "fault", slug, step, attempt, outcome: "git-add-failed", detail: add.err.split("\n")[0].slice(0, 200) });
@@ -266,6 +272,7 @@ export function cmdCommit(args: string[]): string {
   // The event is written once the commit exists, so a failed commit leaves no commit event. It stays in the work
   // tree and travels with the next commit (events.jsonl is always a path a commit may carry).
   appendEvent({ type: "commit", slug, step, station: null, attempt, outcome: "committed", detail: `${sha} ${changed.length} path(s)` });
+  writeLog(slug);
 
   if (p.bools.has("no-push")) {
     warn("--no-push: not pushed");
@@ -294,17 +301,20 @@ export function cmdClose(args: string[]): string {
   if (["develop", "main", "master"].includes(branch)) refuse(`protected-branch-${branch}`);
 
   const events = eventsPath(slug).split(path.sep).join("/");
-  const dirty = changedPaths().includes(events);
-  if (!dirty) return "events.jsonl is clean: nothing to close";
+  const log = logPath(slug).split(path.sep).join("/");
+  writeLog(slug);
+  const dirtyPaths = changedPaths();
+  const mine = [events, log].filter((f) => dirtyPaths.includes(f));
+  if (mine.length === 0) return "events.jsonl is clean: nothing to close";
   const staged = git(["diff", "--cached", "--name-only", "-z"]).out.split("\0").filter(Boolean);
-  const stray = staged.filter((x) => x !== events);
+  const stray = staged.filter((x) => !mine.includes(x));
   if (stray.length > 0) return refuse(`staged-outside-the-step ${stray.slice(0, 5).join(", ")}`);
 
   const subject = `chore(${slug}): factory events`;
   const trailers = [`Factory-Run: ${runId(slug)}`, "Factory-Stage: close"].join("\n");
-  const add = gitLiteral(["add", "--", events]);
+  const add = gitLiteral(["add", "--", ...mine]);
   if (add.status !== 0) fail(`git-add-failed ${add.err.split("\n")[0]}`);
-  const commit = gitLiteral(["commit", "--only", "-m", subject, "-m", trailers, "--", events]);
+  const commit = gitLiteral(["commit", "--only", "-m", subject, "-m", trailers, "--", ...mine]);
   if (commit.status !== 0) fail(`git-commit-failed ${(commit.err || commit.out).split("\n")[0]}`);
   const sha = git(["rev-parse", "--short", "HEAD"]).out.trim();
   say(`committed ${sha}: ${subject}`);

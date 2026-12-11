@@ -23,9 +23,12 @@ fact here when it changes.
 - **Orchestrator: Opus.** The chat session that runs the stage skills holds the plan, runs the
   scripts, makes the gate decisions and writes the commits. Whoever starts the session picks Opus;
   nothing in the repo sets it.
-- **Subagents: Sonnet, every one.** The agent definitions in `.claude/agents/` all say
-  `model: sonnet`, and every dispatch the skills write passes `model: sonnet`. Don't raise a
-  subagent's tier; retry or re-scope it instead.
+- **`factory-orchestrator`: Opus.** The agent `/do-this` dispatches to run one feature's spec and
+  build stages through the conveyor (`npm run factory`); it writes no code, tests or specs.
+- **Workers: Sonnet, every one.** The worker agent definitions in `.claude/agents/` all say
+  `model: sonnet`, the conveyor's station table (`scripts/factory/stations.ts`) fixes it, and every
+  other dispatch the skills write passes `model: sonnet`. Don't raise a worker's tier; retry or
+  re-scope it instead.
 
 ## Verification commands
 
@@ -105,7 +108,7 @@ changes; resolve it with `ls docs/features/<slug>`. No file name carries a date 
 | `story.md` | `/help-discover-this` Mode B, `/agentic-discover` | yes |
 | `spec.md`, `impact.md` | `/spec-this` (`spec.md` §8 is the implementation plan) | yes |
 | `PROGRESS.md` | `/do-this` — scratch run state | no (git-ignored) |
-| `log.md` | `/do-this` | yes |
+| `log.md` | rendered from `events.jsonl` by `npm run factory -- log <slug>` (run by the `factory-orchestrator` at Completion) | yes |
 | `.run-logs/<slug>/` (step packets, gate output, review reports, failed-attempt reports, `stop.md`) | `scripts/step-packet.sh`, `/do-this`, `/spec-this`, `/agentic-run` | no (git-ignored) |
 | `.run-logs/<slug>/reports/<station>-<step\|feature>-a<N>.json` (validated worker reports), `.run-logs/<slug>/gate-<step>.json` (gate verdict and tree hash), `.run-logs/<slug>/run-id`, `.run-logs/factory.lock` | `npm run factory` (`scripts/factory/`) | no (git-ignored) |
 | `docs/features/<slug>/events.jsonl` (one event per dispatch, fault, gate, red, commit, stop) | `npm run factory` | yes (with the next task; the last events by `npm run factory -- close <slug>` before the feature review) |
@@ -143,19 +146,20 @@ tiers, not from the layer).
 
 ## Model roles and escalation
 
-The chat session is the only orchestrator. A subagent cannot spawn a subagent, so every worker is a
-leaf dispatched from that session, and each is handed paths (the story, the step packet, a findings
+The chat session starts the run; the `factory-orchestrator` agent (Opus) drives a feature's spec and
+build stages through the conveyor, which starts each worker as a headless leaf (`dispatch`). Each worker is handed paths (the story, the step packet, a findings
 file), never pasted spec text. The orchestrator does not read the story, the spec or a packet. Each
 worker's brief is its agent definition in `.claude/agents/`; every worker is Sonnet (§ Models).
 
 | Role | Agent | Does | Never |
 | --- | --- | --- | --- |
-| Orchestrator (the chat session) | — | Runs the scripts, dispatches workers, commits, writes state; asks the user only at a stop condition | Writes production code or tests; reads the spec or a diff |
+| Orchestrator (the chat session) | — | Starts a stage, hands over the slug, runs acceptance, thermos and the pull request of `/agentic-run`, updates the docs the workers cannot, asks the user only at a stop condition | Writes production code or tests; reads the spec or a diff |
+| Factory orchestrator | `factory-orchestrator` (Opus) | Runs `npm run factory` for one slug: spec dispatches, `step` per task, spec revision on `BLOCKED`, Completion, `stop --pr` on a stop | Writes code, tests or specs; reads the story, spec, a packet or a diff; merges; pushes to a protected branch |
 | Spec writer | `pipeline-spec-writer` | Writes `spec.md` and `impact.md` from the story path; applies review findings from report paths; decides open questions itself and records them `[auto]`; revises the spec when a task is blocked on it | Rules against the story; commits |
 | Spec reviewers | `spec-codebase-verifier`, `spec-cold-reader` | The independent review of a spec, one round (`spec-traceability` joins only under `/enhance-this-spec`) | Edit files |
 | Test author | `pipeline-test-author` | Writes the failing tests for a Step's `E2E-` rows before any implementation | Writes production code |
 | Implementer | `pipeline-implementer` | Makes the locked tests pass to the Step's contract, making and reporting its own implementation choices; in fix mode, fixes named findings | Edits a test, makes a product decision, runs the mechanical gate, commits |
-| Risk reviewer | `pipeline-risk-reviewer` | The one independent review of a high-tier task's diff, before it is committed (`/do-this` Step 5) | Edit files; re-run typecheck, lint or the tests |
+| Risk reviewer | `pipeline-risk-reviewer` | The one independent review of a high-tier task's diff, before it is committed (the conveyor's `step`) | Edit files; re-run typecheck, lint or the tests |
 | Feature reviewer | `pipeline-feature-reviewer` | Reviews the whole feature once, after the last task, the build and the feature's own spec. The only LLM review of the low-tier tasks, and the one worker that reads the whole spec | Edit files |
 
 **Escalation chain for one task.** Attempt 1 → (on failure, a second mechanical-gate fail in the same

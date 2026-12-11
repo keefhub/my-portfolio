@@ -4,6 +4,10 @@ import type { LinkRow, TaskCore, TaskDeletion, TaskEdit, TaskState } from "@/lib
 import type { CertAddProposal, CertDeletion, CertEditProposal, CertProblems } from "@/lib/admin/assistantCert";
 import type { ListAddProposal, ListDeletion, ListEditProposal } from "@/lib/admin/assistantLists";
 import type { PostAddProposal, PostDeletion, PostEditProposal, PostProblems } from "@/lib/admin/assistantPosts";
+import type { NoteAddProposal, NoteDeletion, NoteEditProposal } from "@/lib/admin/assistantNotes";
+import { checkNote } from "@/lib/admin/notes";
+import type { NoteContent } from "@/lib/admin/notes";
+import { LIST_ID_PATTERN } from "@/lib/admin/list";
 import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
 import type { BlogPostContent } from "@/lib/admin/blogposts";
 import type { ProfileContent } from "@/lib/admin/profile";
@@ -34,7 +38,10 @@ export type AssistantClientReply =
   | { kind: "profile-edit"; edit: ProfileEditProposal }
   | { kind: "post-add"; proposal: PostAddProposal }
   | { kind: "post-edit"; edit: PostEditProposal }
-  | { kind: "post-delete"; deletion: PostDeletion };
+  | { kind: "post-delete"; deletion: PostDeletion }
+  | { kind: "note-add"; proposal: NoteAddProposal }
+  | { kind: "note-edit"; edit: NoteEditProposal }
+  | { kind: "note-delete"; deletion: NoteDeletion };
 
 export type AssistantStore = { send(instruction: string): Promise<AssistantClientReply> };
 
@@ -337,7 +344,64 @@ function readPostReply(body: unknown): AssistantClientReply | null {
   return null;
 }
 
+function isNoteContent(value: unknown): value is NoteContent {
+  return (
+    isObject(value) &&
+    hasOnlyKeys(value, ["title", "course", "text"]) &&
+    typeof value.title === "string" &&
+    typeof value.course === "string" &&
+    typeof value.text === "string"
+  );
+}
+
+function isNoteId(value: unknown): value is string {
+  return typeof value === "string" && LIST_ID_PATTERN.test(value);
+}
+
+function readNoteReply(body: unknown): AssistantClientReply | null {
+  if (!isObject(body)) return null;
+  if (body.kind === "note-add" && hasOnlyKeys(body, ["kind", "proposal"])) {
+    const proposal = body.proposal;
+    if (
+      isObject(proposal) &&
+      hasOnlyKeys(proposal, ["content", "duplicate", "note"]) &&
+      isNoteContent(proposal.content) &&
+      checkNote(proposal.content).ok &&
+      typeof proposal.duplicate === "boolean" &&
+      isNote(proposal.note)
+    ) {
+      return { kind: "note-add", proposal: proposal as NoteAddProposal };
+    }
+    return null;
+  }
+  if (body.kind === "note-edit" && hasOnlyKeys(body, ["kind", "edit"])) {
+    const edit = body.edit;
+    if (
+      isObject(edit) &&
+      hasOnlyKeys(edit, ["entryId", "before", "after", "note"]) &&
+      isNoteId(edit.entryId) &&
+      isNoteContent(edit.before) &&
+      isNoteContent(edit.after) &&
+      checkNote(edit.after).ok &&
+      isNote(edit.note)
+    ) {
+      return { kind: "note-edit", edit: edit as NoteEditProposal };
+    }
+    return null;
+  }
+  if (body.kind === "note-delete" && hasOnlyKeys(body, ["kind", "deletion"])) {
+    const deletion = body.deletion;
+    if (isObject(deletion) && hasOnlyKeys(deletion, ["entryId", "before"]) && isNoteId(deletion.entryId) && isNoteContent(deletion.before)) {
+      return { kind: "note-delete", deletion: deletion as NoteDeletion };
+    }
+    return null;
+  }
+  return null;
+}
+
 function readReply(body: unknown): AssistantClientReply {
+  const noteReply = readNoteReply(body);
+  if (noteReply !== null) return noteReply;
   const postReply = readPostReply(body);
   if (postReply !== null) return postReply;
   const listReply = readListReply(body);

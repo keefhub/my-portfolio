@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
@@ -356,4 +356,510 @@ test("E2E-14: the note path is read-only and keeps its boundaries", async () => 
   for (const k of ["note-add", "note-edit", "note-delete", "post-add", "profile-edit", "list-add", "cert-add", "delete"]) {
     expect(answer).toContain('\\"kind\\":\\"' + k + '\\"');
   }
+});
+
+// ---- Step 2: the cards and the saves behind Approve and Delete ----
+const PUBLISH = "/api/admin/publish/";
+const HIST = "/api/admin/history/study-notes/";
+const SEARCHING = "/api/admin/study-notes/searching/";
+type Recorded = { method: string; path: string; body: string | null };
+async function ownerPage(
+  browser: Browser,
+  viewport?: { width: number; height: number },
+): Promise<{ page: Page; requests: Recorded[]; close: () => Promise<void> }> {
+  const base = test.info().project.use.baseURL ?? "http://localhost:3000";
+  const context = await browser.newContext({ baseURL: base, ...(viewport ? { viewport } : {}) });
+  const token = (await cookieOf(OWNER)).slice(SESSION_COOKIE.length + 1);
+  await context.addCookies([{ name: SESSION_COOKIE, value: token, url: base }]);
+  const page = await context.newPage();
+  const requests: Recorded[] = [];
+  page.on("request", (r) => {
+    const u = new URL(r.url());
+    requests.push({ method: r.method(), path: u.pathname + u.search, body: r.postData() });
+  });
+  await page.goto("/bright-warm-greenhouse/");
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  return { page, requests, close: () => context.close() };
+}
+const logOf = (page: Page): Locator => page.getByRole("log", { name: "Assistant chat" });
+const grp = (page: Page, name: string): Locator => page.getByRole("group", { name, exact: true });
+const sub = (group: Locator, name: string): Locator => group.getByRole("group", { name, exact: true });
+const btn = (scope: Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+async function sendInstruction(page: Page, text: string): Promise<void> {
+  await page.getByRole("textbox", { name: "Instruction" }).fill(text);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+}
+const writes = (requests: Recorded[]): string[] =>
+  requests.filter((r) => r.method !== "GET").map((r) => r.method + " " + r.path.split("?")[0]);
+async function waitSearchable(request: APIRequestContext, id: string): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const r = await ownerSend(request, "GET", SEARCHING);
+        const states = (r.json as { states?: { id: string; searchable: boolean }[] } | null)?.states ?? [];
+        return states.find((x) => x.id === id)?.searchable === true;
+      },
+      { timeout: 60000 },
+    )
+    .toBe(true);
+}
+function searchInputs(): string[] {
+  if (!fs.existsSync(searchReceived())) return [];
+  return fs
+    .readFileSync(searchReceived(), "utf8")
+    .split("\n")
+    .filter((l) => l.trim() !== "")
+    .map((l) => JSON.stringify(JSON.parse(l)));
+}
+async function openKnowledge(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Knowledge base", exact: true }).click();
+}
+async function addCard(browser: Browser) {
+  setReply(ADDREPLY);
+  const o = await ownerPage(browser);
+  const mark = o.requests.length;
+  await sendInstruction(o.page, N1);
+  const group = grp(o.page, "Proposed note");
+  await expect(group).toBeVisible();
+  return { ...o, mark, group };
+}
+async function editCard(browser: Browser, request: APIRequestContext) {
+  const id1 = await seedNote(request, S1);
+  setReply(EDITREPLY);
+  const o = await ownerPage(browser);
+  const mark = o.requests.length;
+  await sendInstruction(o.page, N2);
+  const group = grp(o.page, "Proposed note change");
+  await expect(group).toBeVisible();
+  return { ...o, mark, group, id1 };
+}
+async function deleteCard(browser: Browser, request: APIRequestContext) {
+  const id1 = await seedNote(request, S1);
+  setReply(DELREPLY);
+  const o = await ownerPage(browser);
+  const mark = o.requests.length;
+  await sendInstruction(o.page, D1);
+  const group = grp(o.page, "Proposed note deletion");
+  await expect(group).toBeVisible();
+  return { ...o, mark, group, id1 };
+}
+
+test("E2E-15: a new note shows as a card with title, course and text and saves nothing yet", async ({ browser, request }) => {
+  const { requests, close, mark, group } = await addCard(browser);
+  await expect(group).toContainText('Add the note "Subnetting basics" under "Networking"');
+  await expect(sub(group, "Title")).toContainText("Subnetting basics");
+  await expect(sub(group, "Course")).toContainText("Networking");
+  await expect(sub(group, "Text")).toContainText("A /24 has 256 addresses, 254 of them usable");
+  await expect(btn(group, "Approve")).toBeEnabled();
+  await expect(btn(group, "Reject")).toBeEnabled();
+  expect(await listNotes(request)).toHaveLength(0);
+  expect(writes(requests.slice(mark))).toEqual(["POST /api/admin/assistant/"]);
+  expect(searchInputs()).toEqual([]);
+  await close();
+});
+
+test("E2E-16: Approve saves the note through the Knowledge base route and sets up searching", async ({ browser, request }) => {
+  test.setTimeout(120000);
+  const { page, requests, close, mark, group } = await addCard(browser);
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  await expect(logOf(page)).toContainText("Note saved.");
+  const list = (await listNotes(request)) as { id: string; title: string; course: string }[];
+  expect(list).toHaveLength(1);
+  expect(list[0].title).toBe("Subnetting basics");
+  expect(list[0].course).toBe("Networking");
+  expect((await getNote(request, list[0].id)) as { text: string }).toMatchObject({ text: S1.text });
+  await waitSearchable(request, list[0].id);
+  await openKnowledge(page);
+  await expect(page.getByRole("heading", { name: "Networking" }).first()).toBeVisible();
+  const noteButton = page.getByRole("button", { name: "Subnetting basics", exact: true });
+  await expect(noteButton.first()).toBeVisible();
+  await expect(page.getByText("Searchable", { exact: true }).first()).toBeVisible();
+  await noteButton.first().click();
+  await expect(page.getByRole("textbox", { name: "Text" })).toHaveValue(S1.text);
+  expect(writes(requests.slice(mark))).toEqual([
+    "POST /api/admin/assistant/",
+    "POST /api/admin/study-notes/",
+    "POST /api/admin/study-notes/searching/",
+  ]);
+  const inputs = searchInputs();
+  expect(inputs.length).toBeGreaterThanOrEqual(1);
+  expect(inputs.some((i) => i.includes("add a note called"))).toBe(false);
+  await close();
+});
+
+test("E2E-17: Reject and Cancel change nothing", async ({ browser, request }) => {
+  {
+    const { page, requests, close, mark, group } = await addCard(browser);
+    await btn(group, "Reject").click();
+    await expect(group).toContainText("Rejected");
+    await expect(logOf(page)).toContainText("Nothing was saved.");
+    await expect(btn(group, "Approve")).toBeDisabled();
+    await expect(btn(group, "Reject")).toBeDisabled();
+    expect(await listNotes(request)).toHaveLength(0);
+    expect(writes(requests.slice(mark))).toEqual(["POST /api/admin/assistant/"]);
+    await close();
+  }
+  reset();
+  {
+    const { page, requests, close, mark, group, id1 } = await editCard(browser, request);
+    const before = await getNote(request, id1);
+    await btn(group, "Reject").click();
+    await expect(group).toContainText("Rejected");
+    await expect(logOf(page)).toContainText("Nothing was saved.");
+    await expect(btn(group, "Approve")).toBeDisabled();
+    await expect(btn(group, "Reject")).toBeDisabled();
+    expect(await getNote(request, id1)).toEqual(before);
+    expect(writes(requests.slice(mark))).toEqual(["POST /api/admin/assistant/"]);
+    await close();
+  }
+  reset();
+  {
+    const { page, requests, close, mark, group, id1 } = await deleteCard(browser, request);
+    const before = await getNote(request, id1);
+    await btn(group, "Cancel").click();
+    await expect(group).toContainText("Cancelled");
+    await expect(logOf(page)).toContainText("Nothing was saved. The note was not deleted.");
+    await expect(btn(group, "Delete")).toBeDisabled();
+    await expect(btn(group, "Cancel")).toBeDisabled();
+    expect(await getNote(request, id1)).toEqual(before);
+    expect(await listNotes(request)).toHaveLength(1);
+    expect(writes(requests.slice(mark))).toEqual(["POST /api/admin/assistant/"]);
+    await close();
+  }
+});
+
+test("E2E-18: a change shows before and after, Approve saves it as a new version, never publishes", async ({ browser, request }) => {
+  test.setTimeout(120000);
+  const { page, requests, close, mark, group, id1 } = await editCard(browser, request);
+  await expect(group).toContainText('Change to the note "Subnetting basics" under "Networking"');
+  await expect(sub(group, "Title")).toContainText("Unchanged: Subnetting basics");
+  await expect(sub(group, "Course")).toContainText("Unchanged: Networking");
+  await expect(sub(group, "Text")).toContainText("Before: " + S1.text);
+  await expect(sub(group, "Text")).toContainText("After: " + S1.text);
+  await expect(sub(group, "Text")).toContainText("A /30 has 4 addresses, 2 of them usable");
+  expect(((await getNote(request, id1)) as { text: string }).text).toBe(S1.text);
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  await expect(logOf(page)).toContainText("Note saved.");
+  expect(((await getNote(request, id1)) as { text: string }).text).toBe(EDITAFTER.text);
+  await expect.poll(() => writes(requests.slice(mark)).length).toBe(3);
+  expect(writes(requests.slice(mark))).toEqual([
+    "POST /api/admin/assistant/",
+    "PUT /api/admin/study-notes/",
+    "POST /api/admin/study-notes/searching/",
+  ]);
+  expect(requests.slice(mark).filter((r) => r.method === "POST" && r.path === PUBLISH)).toEqual([]);
+  const hist = await ownerSend(request, "GET", HIST + "?id=" + id1);
+  const versions = (hist.json as { versions: { id: string; current: boolean }[] }).versions;
+  expect(versions).toHaveLength(2);
+  expect(versions[0].current).toBe(true);
+  const old = versions.find((v) => !v.current)!;
+  const restore = await ownerSend(request, "POST", HIST, { id: id1, versionId: old.id });
+  expect(restore.status).toBe(200);
+  expect(((await getNote(request, id1)) as { text: string }).text).toBe(S1.text);
+  await close();
+});
+
+test("E2E-19: a note saved while searching is down says it is not yet searchable", async ({ browser, request }) => {
+  fs.writeFileSync(path.join(SEARCH_DIR, "down"), "");
+  const { page, close, group } = await addCard(browser);
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  const log = logOf(page);
+  await expect(log).toContainText("Note saved.");
+  await expect(log).toContainText("The note is saved but is not yet searchable.");
+  const text = (await log.textContent()) ?? "";
+  expect(text.indexOf("Note saved.")).toBeLessThan(text.indexOf("The note is saved but is not yet searchable."));
+  const list = (await listNotes(request)) as { title: string; course: string }[];
+  expect(list).toHaveLength(1);
+  expect(list[0]).toMatchObject({ title: "Subnetting basics", course: "Networking" });
+  await openKnowledge(page);
+  await expect(page.getByText("Not yet searchable").first()).toBeVisible();
+  await expect(page.getByText("Searchable", { exact: true })).toHaveCount(0);
+  await close();
+});
+
+test("E2E-20: Delete asks to confirm, a double click deletes once", async ({ browser, request }) => {
+  const { page, requests, close, mark, group } = await deleteCard(browser, request);
+  await expect(group).toContainText('Delete the note "Subnetting basics" under "Networking"');
+  await expect(group).toContainText("Subnetting basics");
+  await expect(group).toContainText("Networking");
+  await expect(group).toContainText('Delete "Subnetting basics"? This cannot be undone.');
+  expect(await listNotes(request)).toHaveLength(1);
+  await btn(group, "Delete").dblclick();
+  await expect(group).toContainText("Deleted");
+  await expect(logOf(page)).toContainText("Note deleted.");
+  expect(await listNotes(request)).toHaveLength(0);
+  await openKnowledge(page);
+  await expect(page.getByRole("button", { name: "Subnetting basics", exact: true })).toHaveCount(0);
+  expect(requests.slice(mark).filter((r) => r.method === "DELETE" && r.path.split("?")[0] === NOTES)).toHaveLength(1);
+  await close();
+});
+
+test("E2E-21: two notes with the same title ask which one and show no card", async ({ browser, request }) => {
+  const a = await seedNote(request, S2);
+  const b = await seedNote(request, S3);
+  setReply({ kind: "note-edit", target: "Week 3", targetCourse: null, set: { text: "Cover joins" }, append: null, leftOut: [] });
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, "change the text of Week 3 to cover joins");
+  await expect(logOf(page)).toContainText('Which note do you mean: "Week 3" (Databases) or "Week 3" (Networking)? Nothing was changed.');
+  await expect(grp(page, "Proposed note change")).toHaveCount(0);
+  expect(((await getNote(request, a)) as { text: string }).text).toBe(S2.text);
+  expect(((await getNote(request, b)) as { text: string }).text).toBe(S3.text);
+  await close();
+});
+
+test("E2E-22: a note that changed or vanished since the proposal is refused", async ({ browser, request }) => {
+  {
+    const { page, requests, close, mark, group, id1 } = await editCard(browser, request);
+    const put = await ownerSend(request, "PUT", NOTES + "?id=" + id1, { note: { ...S1, text: "Newer text" } });
+    expect(put.status).toBe(200);
+    await btn(group, "Approve").click();
+    await expect(logOf(page)).toContainText(
+      "The note changed since the proposal was made. The change could not be saved and nothing was changed. Ask again for a fresh proposal.",
+    );
+    await expect(group).toContainText("Out of date");
+    expect(((await getNote(request, id1)) as { text: string }).text).toBe("Newer text");
+    expect(writes(requests.slice(mark))).toEqual(["POST /api/admin/assistant/"]);
+    await close();
+  }
+  reset();
+  {
+    const { page, requests, close, mark, group, id1 } = await deleteCard(browser, request);
+    const del = await ownerSend(request, "DELETE", NOTES + "?id=" + id1);
+    expect(del.status).toBe(200);
+    await btn(group, "Delete").click();
+    await expect(logOf(page)).toContainText("The note no longer exists. Nothing was deleted.");
+    await expect(group).toContainText("Out of date");
+    expect(writes(requests.slice(mark))).toEqual(["POST /api/admin/assistant/"]);
+    await close();
+  }
+  reset();
+  {
+    const { page, close, group, id1 } = await editCard(browser, request);
+    const del = await ownerSend(request, "DELETE", NOTES + "?id=" + id1);
+    expect(del.status).toBe(200);
+    await btn(group, "Approve").click();
+    await expect(logOf(page)).toContainText("The note no longer exists. The change could not be saved and nothing was changed.");
+    await expect(group).toContainText("Out of date");
+    await close();
+  }
+});
+
+test("E2E-23: approveNoteAdd, approveNoteEdit and confirmNoteDelete decide from a fresh read", async () => {
+  type Mod = {
+    approveNoteAdd: (c: unknown, s?: unknown) => Promise<unknown>;
+    approveNoteEdit: (e: unknown, s?: unknown) => Promise<unknown>;
+    confirmNoteDelete: (d: unknown, s?: unknown) => Promise<unknown>;
+  };
+  const APPROVE_MODULE = "../src/lib/admin/assistantNoteApprove";
+  const mod = (await import(APPROVE_MODULE)) as Mod;
+  const ID = "11111111-1111-4111-8111-111111111111";
+  const edit = { entryId: ID, before: S1, after: EDITAFTER, note: null };
+  const deletion = { entryId: ID, before: S1 };
+  const gone = (): Error => Object.assign(new Error("gone"), { name: "NoteGoneError" });
+  const fake = (get: () => Promise<unknown>, fail: "add" | "update" | "remove" | null = null) => {
+    const calls = { add: [] as unknown[][], update: [] as unknown[][], remove: [] as unknown[][] };
+    const store = {
+      get,
+      add: async (...a: unknown[]) => {
+        calls.add.push(a);
+        if (fail === "add") throw new Error("x");
+        return "abc";
+      },
+      update: async (...a: unknown[]) => {
+        calls.update.push(a);
+        if (fail === "update") throw new Error("x");
+      },
+      remove: async (...a: unknown[]) => {
+        calls.remove.push(a);
+        if (fail === "remove") throw new Error("x");
+      },
+    };
+    return { store, calls };
+  };
+  const ok = (n: Note) => async () => ({ id: ID, ...n });
+  let f = fake(ok(S1));
+  expect(await mod.approveNoteEdit(edit, f.store)).toEqual({ ok: true });
+  expect(f.calls.update).toEqual([[ID, EDITAFTER]]);
+  f = fake(async () => Promise.reject(gone()));
+  expect(await mod.approveNoteEdit(edit, f.store)).toEqual({ ok: false, kind: "gone" });
+  expect(f.calls.update).toHaveLength(0);
+  f = fake(ok({ ...S1, text: "Other" }));
+  expect(await mod.approveNoteEdit(edit, f.store)).toEqual({ ok: false, kind: "changed" });
+  expect(f.calls.update).toHaveLength(0);
+  f = fake(async () => Promise.reject(new Error("plain")));
+  expect(await mod.approveNoteEdit(edit, f.store)).toEqual({ ok: false, kind: "not-saved" });
+  expect(f.calls.update).toHaveLength(0);
+  f = fake(ok(S1), "update");
+  expect(await mod.approveNoteEdit(edit, f.store)).toEqual({ ok: false, kind: "not-saved" });
+  expect(f.calls.update).toHaveLength(1);
+  f = fake(ok(S1));
+  expect(await mod.approveNoteAdd(S1, f.store)).toEqual({ ok: true, id: "abc" });
+  expect(f.calls.add).toEqual([[S1]]);
+  f = fake(ok(S1), "add");
+  expect(await mod.approveNoteAdd(S1, f.store)).toEqual({ ok: false, kind: "not-saved" });
+  expect(f.calls.add).toHaveLength(1);
+  f = fake(ok(S1));
+  expect(await mod.confirmNoteDelete(deletion, f.store)).toEqual({ ok: true });
+  expect(f.calls.remove).toEqual([[ID]]);
+  f = fake(ok({ ...S1, title: "Other" }));
+  expect(await mod.confirmNoteDelete(deletion, f.store)).toEqual({ ok: false, kind: "changed" });
+  expect(f.calls.remove).toHaveLength(0);
+  f = fake(async () => Promise.reject(gone()));
+  expect(await mod.confirmNoteDelete(deletion, f.store)).toEqual({ ok: false, kind: "gone" });
+  expect(f.calls.remove).toHaveLength(0);
+  f = fake(ok(S1), "remove");
+  expect(await mod.confirmNoteDelete(deletion, f.store)).toEqual({ ok: false, kind: "not-deleted" });
+  expect(f.calls.remove).toHaveLength(1);
+});
+
+test("E2E-24: a failed save or delete leaves the card pending and can be tried again", async ({ browser, request }) => {
+  {
+    const { page, close, group } = await addCard(browser);
+    let failed = false;
+    await page.route("**/api/admin/study-notes/", async (route) => {
+      if (route.request().method() === "POST" && !failed) {
+        failed = true;
+        await route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"unavailable"}' });
+      } else await route.continue();
+    });
+    await btn(group, "Approve").click();
+    await expect(logOf(page)).toContainText("The note was not saved. Try again.");
+    await expect(btn(group, "Approve")).toBeEnabled();
+    await expect(group).not.toContainText("Saved");
+    expect(await listNotes(request)).toHaveLength(0);
+    await btn(group, "Approve").click();
+    await expect(group).toContainText("Saved");
+    expect(await listNotes(request)).toHaveLength(1);
+    await close();
+  }
+  reset();
+  {
+    const { page, close, group } = await deleteCard(browser, request);
+    let failed = false;
+    await page.route("**/api/admin/study-notes/**", async (route) => {
+      if (route.request().method() === "DELETE" && !failed) {
+        failed = true;
+        await route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"unavailable"}' });
+      } else await route.continue();
+    });
+    await btn(group, "Delete").click();
+    await expect(logOf(page)).toContainText("The note was not deleted. Try again.");
+    await expect(btn(group, "Delete")).toBeEnabled();
+    expect(await listNotes(request)).toHaveLength(1);
+    await btn(group, "Delete").click();
+    await expect(group).toContainText("Deleted");
+    expect(await listNotes(request)).toHaveLength(0);
+    await close();
+  }
+});
+
+test("E2E-25: a malformed proposal is unavailable and nothing is stored in the browser", async ({ browser }) => {
+  {
+    const { page, close } = await ownerPage(browser);
+    await page.route("**/api/admin/assistant/", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ kind: "note-add", proposal: { content: { title: "", course: "Networking", text: "T" }, duplicate: false, note: null } }),
+      }),
+    );
+    await sendInstruction(page, N1);
+    await expect(logOf(page)).toContainText("The assistant is not available right now. Nothing was changed.");
+    await expect(grp(page, "Proposed note")).toHaveCount(0);
+    await close();
+  }
+  {
+    setReply(ADDREPLY);
+    const { page, close } = await ownerPage(browser);
+    await sendInstruction(page, N1);
+    await expect(grp(page, "Proposed note")).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+    await expect(grp(page, "Proposed note")).toHaveCount(0);
+    const stored = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
+    expect(stored).not.toContain("Subnetting basics");
+    await close();
+  }
+});
+
+test("E2E-26: a very long change fits a 375 px screen and its text scrolls", async ({ browser, request }) => {
+  await seedNote(request, { title: "Subnetting basics", course: "Networking", text: "y".repeat(400) });
+  const long = "z".repeat(1900);
+  setReply({ kind: "note-edit", target: "Subnetting basics", targetCourse: null, set: {}, append: long, leftOut: [] });
+  const { page, close } = await ownerPage(browser, { width: 375, height: 812 });
+  await sendInstruction(page, "in Subnetting basics add " + long);
+  const group = grp(page, "Proposed note change");
+  await expect(group).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const box = await group.boundingBox();
+  expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+  const scrolls = await sub(group, "Text")
+    .locator("*")
+    .evaluateAll((els) =>
+      els.some((e) => (e.textContent ?? "").includes("zzzz") && (e.scrollHeight > e.clientHeight || getComputedStyle(e).overflowY === "auto")),
+    );
+  expect(scrolls).toBe(true);
+  await close();
+});
+
+test("E2E-27: a duplicate is flagged on the card and a second note is added", async ({ browser, request }) => {
+  await seedNote(request, S1);
+  setReply(ADDREPLY);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, N1);
+  const group = grp(page, "Proposed note");
+  await expect(group).toContainText('A note titled "Subnetting basics" already exists in the course "Networking". A second note will be added.');
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  const list = (await listNotes(request)) as { title: string }[];
+  expect(list).toHaveLength(2);
+  expect(list.every((n) => n.title === "Subnetting basics")).toBe(true);
+  await openKnowledge(page);
+  await expect(page.getByRole("button", { name: "Subnetting basics", exact: true })).toHaveCount(2);
+  await close();
+});
+
+test("E2E-30: searching is set up only when the title or text changed", async ({ browser, request }) => {
+  test.setTimeout(120000);
+  const NOTES_MODULE = "../src/lib/admin/assistantNotes";
+  const APPROVE_MODULE = "../src/lib/admin/assistantNoteApprove";
+  const { needsSearchSetUp } = (await import(NOTES_MODULE)) as {
+    needsSearchSetUp: (a: Note, b: Note) => boolean;
+  };
+  expect(needsSearchSetUp(S1, { ...S1, text: "New" })).toBe(true);
+  expect(needsSearchSetUp(S1, { ...S1, title: "New" })).toBe(true);
+  expect(needsSearchSetUp(S1, { ...S1, course: "Databases" })).toBe(false);
+  const { setUpNoteSearching } = (await import(APPROVE_MODULE)) as {
+    setUpNoteSearching: (id: string, s?: unknown) => Promise<string>;
+  };
+  const seen: string[] = [];
+  expect(
+    await setUpNoteSearching("abc", {
+      setUp: async (id: string) => {
+        seen.push(id);
+        return { searchable: true };
+      },
+    }),
+  ).toBe("searchable");
+  expect(seen).toEqual(["abc"]);
+  expect(await setUpNoteSearching("abc", { setUp: async () => ({ searchable: false, cause: "unreachable" }) })).toBe("not-yet");
+  expect(await setUpNoteSearching("abc", { setUp: async () => Promise.reject(new Error("x")) })).toBe("not-yet");
+
+  const id1 = await seedNote(request, S1);
+  await ownerSend(request, "POST", SEARCHING + "?id=" + id1);
+  await waitSearchable(request, id1);
+  setReply({ kind: "note-edit", target: "Subnetting basics", targetCourse: null, set: { course: "Databases" }, append: null, leftOut: [] });
+  const { page, requests, close } = await ownerPage(browser);
+  const mark = requests.length;
+  await sendInstruction(page, "move Subnetting basics to course Databases");
+  const group = grp(page, "Proposed note change");
+  await expect(group).toBeVisible();
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  expect(((await getNote(request, id1)) as { course: string }).course).toBe("Databases");
+  expect(writes(requests.slice(mark))).toEqual(["POST /api/admin/assistant/", "PUT /api/admin/study-notes/"]);
+  await close();
 });

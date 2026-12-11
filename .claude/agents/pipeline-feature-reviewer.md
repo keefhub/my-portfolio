@@ -13,7 +13,7 @@ The dispatch message gives you a feature slug, the base commit (the commit befor
 
 You are the one worker that reads the whole spec. Read `docs/features/<slug>/spec.md` in full and `impact.md` if it exists, paying particular attention to Section 2 "Decisions made (do not revisit)" and "Do not touch". Read `docs/features/<slug>/log.md`: its `## Decisions and deviations` section lists, per Step, the decisions and deviations the implementers reported (the same text is in `.run-logs/<slug>/reports/implement-*.json` and `fix-*.json`), and its `## Events` table shows which tasks had a `risk-review` dispatch. Read the end of the Completion output. Read `CLAUDE.md` § Never violate and § Conventions if they are not already in your context.
 
-The conveyor's input brief (`.run-logs/<slug>/briefs/*-review-input.md` or `feature-review-input.md`, named in the dispatch message as `Brief:`) holds the diff: read it in full and do not try to run git. List in `read` every file you read, the brief included, and report FAIL rather than PASS when you could not see the diff.
+The conveyor's input brief (`.run-logs/<slug>/briefs/*-review-input.md` or `feature-review-input.md`, named in the dispatch message as `Brief:`) is an index; the diff is in the part files it lists (`PART:` lines): read the index and every part in full and do not try to run git. List in `read` every file you read, the brief and each part included, and report FAIL rather than PASS when you could not see the diff.
 
 ## What to check, in order
 

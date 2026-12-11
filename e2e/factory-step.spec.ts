@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { FAILING, IMPLEMENT, SPEC, TESTS_GREEN, TESTS_RED, calls, events, expectValidEvents, factory, ghCalls, git, makeRepo, plan, remoteHead, stations, subjects, withOrigin, write } from "./support/factory-fixtures";
+import { FAILING, briefParts, IMPLEMENT, SPEC, TESTS_GREEN, TESTS_RED, calls, events, expectValidEvents, factory, ghCalls, git, makeRepo, plan, remoteHead, stations, subjects, withOrigin, write } from "./support/factory-fixtures";
 
 // The conveyor CLI (scripts/factory/), part 2: `step` (one task end to end, resume, the completion fix), `revise`, `discard` and
 // `check-tree`. Node only: no browser, no Next server.
@@ -113,17 +113,30 @@ test("E2E-51b: step: the risk review gets the Step's diff and untracked files in
   const riskCall = calls(f).find((a) => a[1].includes("Factory station: risk-review.")) as string[];
   expect(riskCall[1]).toContain("Brief: .run-logs/demo/briefs/risk-review-2-input.md");
   expect(riskCall[1]).toContain("Do not try to run git");
-  const input = fs.readFileSync(path.join(f.dir, ".run-logs/demo/briefs/risk-review-2-input.md"), "utf8");
+  const brief = briefParts(f, ".run-logs/demo/briefs/risk-review-2-input.md");
+  const input = brief.all;
+  expect(brief.parts).toHaveLength(1);
   expect(input).toContain("+export const b = 2;");
-  expect(input).toContain("### e2e/demo2.spec.ts"); // an untracked file of the Step, in full
+  expect(input).toContain("Untracked file e2e/demo2.spec.ts"); // an untracked file of the Step, in full
   expect(input).toContain("E2E-02: b");
-  expect(input).toContain(".run-logs/demo/gate-2.json");
+  expect(brief.index).toContain(".run-logs/demo/gate-2.json");
+  // A large diff is split over several parts of at most 60 KB.
+  const h = makeRepo();
+  const bigText = Array.from({ length: 3500 }, (_, i) => `export const w${i} = ${i};`).join("\n") + "\n";
+  const big = factory(h, ["step", "demo", "2", "--no-push"], { ...plan({ station: "tests", write: { "e2e/demo2.spec.ts": 'test("E2E-02: b", () => {});\n' } }, { station: "implement", write: { "src/b.ts": bigText } }), FIX_TIER: "high" });
+  expect(big.status, big.text).toBe(0);
+  const bb = briefParts(h, ".run-logs/demo/briefs/risk-review-2-input.md");
+  expect(bb.parts.length).toBeGreaterThanOrEqual(2);
+  for (const p of bb.parts) expect(p.bytes).toBeLessThanOrEqual(60_000);
   const g = makeRepo();
-  const bad = factory(g, ["step", "demo", "2", "--no-push"], { ...plan({ station: "tests", write: { "e2e/demo2.spec.ts": 'test("E2E-02: b", () => {});\n' } }, { station: "implement", write: { "src/b.ts": "export const b = 2;\n" } }), FIX_TIER: "high", STUB_NOREAD: "1" });
+  const miss = factory(g, ["step", "demo", "2", "--no-push"], { ...plan({ station: "tests", write: { "e2e/demo2.spec.ts": 'test("E2E-02: b", () => {});\n' } }, { station: "implement", write: { "src/b.ts": "export const b = 2;\n" } }), FIX_TIER: "high", STUB_SKIPPART: "1" });
+  expect(miss.machine).toBe("FACTORY: step FAIL review-incomplete"); // the index alone is not enough
+  const g2 = makeRepo();
+  const bad = factory(g2, ["step", "demo", "2", "--no-push"], { ...plan({ station: "tests", write: { "e2e/demo2.spec.ts": 'test("E2E-02: b", () => {});\n' } }, { station: "implement", write: { "src/b.ts": "export const b = 2;\n" } }), FIX_TIER: "high", STUB_NOREAD: "1" });
   expect(bad.status, bad.text).toBe(1);
   expect(bad.machine).toBe("FACTORY: step FAIL review-incomplete");
-  expect(stations(g).filter((s) => s === "risk-review")).toHaveLength(2);
-  expect(subjects(g)).not.toContain("feat(demo): step 2 Change the other thing");
+  expect(stations(g2).filter((s) => s === "risk-review")).toHaveLength(2);
+  expect(subjects(g2)).not.toContain("feat(demo): step 2 Change the other thing");
 });
 
 test("E2E-52: step: a review that fails on the second attempt too stops the run with risk-review-failed", () => {

@@ -73,9 +73,15 @@ const prompt = argv[argv.indexOf("-p") + 1] || "";
 const station = (/Factory station: ([a-z-]+)\\./.exec(prompt) || [])[1];
 const attempt = Number((/Attempt: (\\d+)\\./.exec(prompt) || [])[1] || 1);
 const rule = JSON.parse(process.env.STUB_PLAN || "[]").find((r) => r.station === station && (r.attempt === undefined || r.attempt === attempt));
-// A review that was given the conveyor's input brief lists it in \`read\`, unless STUB_NOREAD is set (or the rule's report sets \`read\`).
+// A review that was given the conveyor's input brief lists it and every part it names (PART: lines) in \`read\`, unless STUB_NOREAD is set
+// (nothing listed) or STUB_SKIPPART is set (the last part left out); a rule's report may set \`read\` itself.
 const briefPath = (/^Brief: (.*)$/m.exec(prompt) || [])[1];
-if ((station === "risk-review" || station === "feature-review") && briefPath && !process.env.STUB_NOREAD) out.read = [briefPath];
+if ((station === "risk-review" || station === "feature-review") && briefPath && !process.env.STUB_NOREAD) {
+  let parts = [];
+  try { parts = [...fs.readFileSync(briefPath, "utf8").matchAll(/^PART: (.+)$/gm)].map((m) => m[1].trim()); } catch {}
+  if (process.env.STUB_SKIPPART) parts = parts.slice(0, -1);
+  out.read = [briefPath, ...parts];
+}
 if (rule) {
   if (rule.status) out.status = rule.status;
   if (rule.report) Object.assign(out, rule.report);
@@ -275,3 +281,13 @@ export const ghCalls = (f: Fixture): string[][] => {
 };
 
 export const FAILING = { ...plan(TESTS_RED, IMPLEMENT), FIX_MECH: "FAIL" };
+
+/** A review input brief as written: the index, each part file named by its `PART:` lines (in order), and all their text joined. */
+export function briefParts(f: Fixture, indexRel: string): { index: string; parts: { path: string; text: string; bytes: number }[]; all: string } {
+  const index = fs.readFileSync(path.join(f.dir, indexRel), "utf8");
+  const parts = [...index.matchAll(/^PART: (.+)$/gm)].map((m) => {
+    const buf = fs.readFileSync(path.join(f.dir, m[1]!.trim()));
+    return { path: m[1]!.trim(), text: buf.toString("utf8"), bytes: buf.length };
+  });
+  return { index, parts, all: [index, ...parts.map((x) => x.text)].join("\n") };
+}

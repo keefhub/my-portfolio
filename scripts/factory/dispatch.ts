@@ -129,7 +129,7 @@ export function cmdDispatch(args: string[]): string {
     packet === null ? null : `Packet: ${packet}`,
     brief === undefined ? null : `Brief: ${brief}`,
     stationName === "tests" ? "A production build already exists; do not run `npm run build`. If a test cannot run for a reason outside the tests (no server, no build), report it as a note, not BLOCKED; the conveyor's red check runs them. A new test must fail before the code; only an absence/invariant check that earlier steps already made true may pass, and its title must then contain `[guard]`." : null,
-    station.inputBrief && brief !== undefined ? "The diff is in the brief file; read it in full. Do not try to run git. List in `read` every file you read, the brief included." : null,
+    station.inputBrief && brief !== undefined ? "The diff is in the brief file and the part files it lists; read every one in full. Do not try to run git. List in `read` every file you read, the brief and each part included." : null,
     "Read those files yourself. Return your result as the structured output.",
   ]
     .filter((l): l is string => l !== null)
@@ -166,9 +166,13 @@ export function cmdDispatch(args: string[]): string {
     const started = Date.now();
     const run = sh(bin, argv, { timeout: Math.round(timeoutMin * 60_000), input: "" });
     let answer = readAnswer(run, schema, Date.now() - started);
-    if (answer.ok && station.inputBrief && brief !== undefined && !readsBrief(answer.report.read, brief)) {
-      // A review that did not read the input brief never saw the diff: it counts as a fault, not as a pass.
-      answer = { ok: false, reason: "review-incomplete the answer's `read` does not list the input brief", session: answer.session, model: answer.model };
+    if (answer.ok && station.inputBrief && brief !== undefined) {
+      // A review that did not read the input brief and every part it lists never saw the whole diff: it counts as a fault, not as a pass.
+      const miss = missingReads(answer.report.read, brief);
+      if (miss.brief || miss.parts > 0) {
+        const what = [miss.brief ? "the input brief" : null, miss.parts > 0 ? `${miss.parts} of ${miss.total} part files` : null].filter((x): x is string => x !== null);
+        answer = { ok: false, reason: `review-incomplete the answer's \`read\` does not list ${what.join(" and ")}`, session: answer.session, model: answer.model };
+      }
     }
     if (answer.ok) {
       const file = path.join(runDir(slug), "reports", `${stationName}-${label}-a${attempt}.json`);
@@ -200,14 +204,22 @@ export function cmdDispatch(args: string[]): string {
   return fail(last?.reason.startsWith("review-incomplete") ? "review-incomplete" : "station-fault");
 }
 
-/** True when `read` (the reviewer's list of files it read) names the brief, as written or as an absolute path. */
-function readsBrief(read: unknown, brief: string): boolean {
-  if (!Array.isArray(read)) return false;
-  const want = path.posix.normalize(brief.split(path.sep).join("/"));
+/** The brief's `PART: <path>` lines (an index lists its part files; any other brief lists none). */
+function briefParts(brief: string): string[] {
+  try {
+    return [...fs.readFileSync(brief, "utf8").matchAll(/^PART: (.+)$/gm)].map((m) => m[1]!.trim());
+  } catch {
+    return [];
+  }
+}
+
+/** What the reviewer's `read` (the list of files it read) leaves out: the brief itself and how many of its parts; paths as written or absolute. */
+function missingReads(read: unknown, brief: string): { brief: boolean; parts: number; total: number } {
+  const norm = (r: string): string => path.posix.normalize(r.split(path.sep).join("/"));
   const root = process.cwd().split(path.sep).join("/");
-  return read.some((r) => {
-    if (typeof r !== "string") return false;
-    const n = path.posix.normalize(r.split(path.sep).join("/"));
-    return n === want || n === `${root}/${want}`;
-  });
+  const got = new Set<string>();
+  if (Array.isArray(read)) for (const r of read) if (typeof r === "string") got.add(norm(r));
+  const has = (p: string): boolean => got.has(norm(p)) || got.has(`${root}/${norm(p)}`);
+  const parts = briefParts(brief);
+  return { brief: !has(brief), parts: parts.filter((p) => !has(p)).length, total: parts.length };
 }

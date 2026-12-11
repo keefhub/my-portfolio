@@ -4,7 +4,7 @@
 //   --verify  Needs every Step committed. The build and the feature's own e2e spec (`npm run -s verify`, output in
 //             briefs/completion.txt); a failure gets ONE completion fix (`step <last> --fix`) and a second run into
 //             completion-2.txt; still failing: stop `completion-e2e-failed`. Then the feature review
-//             (`dispatch feature-review`, with the conveyor's `briefs/feature-review-input.md` (digest path, changed files, the whole diff) as its brief; its `read` must list that file or the review is `review-incomplete`; log.md is rendered first, for the reviewer); a FAIL gets ONE completion fix
+//             (`dispatch feature-review`, with the conveyor's `briefs/feature-review-input.md` index (digest path, changed files, part list; the slice's diff is in `-<k>.md` parts) as its brief; its `read` must list the index and every part or the review is `review-incomplete`; log.md is rendered first, for the reviewer); a FAIL gets ONE completion fix
 //             (`step <last> --fix <the review report>`) and one more review; a second FAIL: stop `feature-review-failed`.
 //             A fix of the review is followed by a build and e2e run again before the second review.
 //             Each phase's one fix is recorded as a `completion` event (`e2e-fix`, `review-fix`), so no run, however

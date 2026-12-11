@@ -3,7 +3,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { failLines } from "../scripts/factory/stop";
 import { REFUSED_PREFIX, STOP_TOKENS, isKnownStop, stopTokenFor } from "../scripts/factory/stops";
-import { IMPLEMENT, ROOT, TESTS_RED, calls, events, expectValidEvents, factory, ghCalls, git, makeRepo, plan, remoteHead, stations, stepOneChange, subjects, withOrigin, write, type Fixture } from "./support/factory-fixtures";
+import { IMPLEMENT, ROOT, briefParts, TESTS_RED, calls, events, expectValidEvents, factory, ghCalls, git, makeRepo, plan, remoteHead, stations, stepOneChange, subjects, withOrigin, write, type Fixture } from "./support/factory-fixtures";
 
 // The conveyor CLI (scripts/factory/), part 3: `stop` and the draft pull request, `log`, `close`, `complete`, the stop tokens.
 // Node only: no browser, no Next server.
@@ -274,6 +274,9 @@ function verified(f: Fixture): void {
 test("E2E-71: complete --verify runs the build and the feature's own spec once, then the feature review with that output as its brief", () => {
   const f = makeRepo();
   allStepsDone(f);
+  write(f.dir, "scripts/factory/only-the-conveyor.ts", "export const factoryOnly = 1;\n");
+  git(f.dir, "add", "scripts/factory/only-the-conveyor.ts");
+  git(f.dir, "commit", "-q", "-m", "fix(factory): a conveyor-only change");
   const before = calls(f).length;
   const r = factory(f, ["complete", "demo", "--verify", "--no-push"]);
   expect(r.status, r.text).toBe(0);
@@ -283,14 +286,37 @@ test("E2E-71: complete --verify runs the build and the feature's own spec once, 
   expect(stations(f).slice(before)).toEqual(["feature-review"]);
   expect(calls(f).at(-1)?.[1]).toContain(`Brief: ${BRIEFS}/feature-review-input.md`);
   expect(calls(f).at(-1)?.[1]).toContain("Do not try to run git");
-  const input = fs.readFileSync(path.join(f.dir, BRIEFS, "feature-review-input.md"), "utf8");
-  expect(input).toContain(`${BRIEFS}/completion.txt`);
-  expect(input).toContain("src/a.ts");
+  const brief = briefParts(f, `${BRIEFS}/feature-review-input.md`);
+  const input = brief.all;
+  expect(brief.parts).toHaveLength(1); // a small diff is still one part
+  expect(brief.index).toContain(`${BRIEFS}/completion.txt`);
+  expect(brief.index).toContain("src/a.ts");
   expect(input).toContain("+export const b = 2;");
   expect(input).not.toContain("diff --git a/docs/features/demo/events.jsonl");
+  expect(input).not.toContain("scripts/factory/only-the-conveyor.ts"); // a (a) conveyor-only commit is not the slice's business
+  expect((calls(f).at(-1) as string[])[1]).toContain("part files it lists");
   expect(completion(f)).toEqual(["e2e-pass", "review-pass"]);
   expect(fs.readFileSync(path.join(f.dir, "docs/features/demo/log.md"), "utf8")).toContain("## Events"); // rendered for the reviewer
   expectValidEvents(f);
+});
+
+test("E2E-71b: complete: a diff over 60 KB is split into several part files of at most 60 KB each, and the index lists them all", () => {
+  const f = makeRepo();
+  allStepsDone(f);
+  const lines = Array.from({ length: 6000 }, (_, i) => `export const v${i} = ${i};`).join("\n") + "\n";
+  write(f.dir, "src/big.ts", lines);
+  write(f.dir, "src/other.ts", "export const other = 1;\n");
+  git(f.dir, "add", "src/big.ts", "src/other.ts");
+  git(f.dir, "commit", "-q", "-m", "feat(demo): a big file");
+  const r = factory(f, ["complete", "demo", "--verify", "--no-push"]);
+  expect(r.status, r.text).toBe(0);
+  const brief = briefParts(f, `${BRIEFS}/feature-review-input.md`);
+  expect(brief.parts.length).toBeGreaterThanOrEqual(3);
+  for (const p of brief.parts) expect(p.bytes).toBeLessThanOrEqual(60_000);
+  expect(brief.parts.some((p) => p.text.includes("piece 2 of"))).toBe(true);
+  expect(brief.all).toContain("+export const v5999 = 5999;");
+  expect(brief.all).toContain("+export const other = 1;");
+  expect(fs.statSync(path.join(f.dir, `${BRIEFS}/feature-review-input.md`)).size).toBeLessThan(60_000);
 });
 
 test("E2E-72: complete: a failing e2e run gets one completion fix of the last Step and a second run; the review then reads the second run", () => {
@@ -340,6 +366,10 @@ test("E2E-74b: complete: a feature review whose read lacks the input brief is re
   expect(fs.existsSync(path.join(f.dir, ".run-logs/demo/reports/feature-review-feature-a1.json"))).toBe(false);
   expect(fs.readFileSync(path.join(f.dir, ".run-logs/demo/stop.md"), "utf8")).toContain("Reason: review-incomplete");
   expect(completion(f)).not.toContain("review-pass");
+  // A read that has the index but misses one part is incomplete too, and the fault says how many parts were missing.
+  const part = factory(f, ["complete", "demo", "--verify", "--no-push"], { STUB_SKIPPART: "1" });
+  expect(part.machine).toBe("FACTORY: complete FAIL review-incomplete");
+  expect(JSON.stringify(events(f))).toContain("1 of 1 part files");
   // A review that names another file only is no better; a proper one passes.
   const other = factory(f, ["complete", "demo", "--verify", "--no-push"], plan({ station: "feature-review", report: { read: ["docs/features/demo/spec.md"] } }));
   expect(other.machine).toBe("FACTORY: complete FAIL review-incomplete");

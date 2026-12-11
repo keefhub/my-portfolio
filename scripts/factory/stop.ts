@@ -2,11 +2,10 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { appendEvent, capture, checkSlug, fail, git, parseArgs, refuse, runDir, runId, say, sh, takeLock, writeFileDeep } from "./lib";
+import { appendEvent, capture, checkSlug, fail, git, parseArgs, refuse, requireWorkBranch, runDir, runId, say, sh, takeLock, writeFileDeep } from "./lib";
 import { cmdBrief } from "./brief";
 
 const REASON = /^[a-z0-9][a-z0-9-]*$/;
-const PROTECTED = ["develop", "main", "master"];
 
 /** Writes .run-logs/<slug>/stop.md and the `stop` event. Returns the text written. */
 export function writeStop(slug: string, reason: string, detailFile?: string): string {
@@ -45,8 +44,10 @@ function gh(args: string[]): { ok: boolean; out: string; err: string } {
 
 const MAX_BODY = 60_000;
 
-/** Pushes the branch and opens a draft pull request into develop, or appends the stop to the open one. */
-function openDraftPr(slug: string, reason: string, stopText: string, branch: string): string {
+/** Pushes the branch and opens a draft pull request into develop, or appends the stop to the open one.
+ *  Returns what happened, as "opened draft pull request <url>" or "updated draft pull request #N". Only commits are
+ *  pushed: work a failed step left uncommitted stays in the working tree. */
+export function openDraftPr(slug: string, reason: string, stopText: string, branch: string): string {
   const { owner, repo } = ownerRepo();
   const push = git(["push", "-u", "origin", "HEAD"]);
   if (push.status !== 0) {
@@ -80,15 +81,17 @@ function openDraftPr(slug: string, reason: string, stopText: string, branch: str
     fail("gh-answer-unreadable");
   }
   const existing = open.find((x) => typeof x.number === "number");
-  const clip = (t: string): string => (t.length > MAX_BODY ? t.slice(0, MAX_BODY) + "\n\n(cut)" : t);
+  const clip = (t: string, max: number): string => (t.length > max ? t.slice(0, max) + "\n\n(cut)" : t);
   if (existing !== undefined) {
-    const body = clip(`${(existing.body ?? "").trimEnd()}\n\n---\n\n${section}`);
+    // The newest section is kept whole (up to half the limit); it is the old body that gives way.
+    const newest = `\n\n---\n\n${clip(section, MAX_BODY / 2)}`;
+    const body = clip((existing.body ?? "").trimEnd(), Math.max(0, MAX_BODY - newest.length - 10)) + newest;
     const patched = gh(["api", "--method", "PATCH", `repos/${owner}/${repo}/pulls/${existing.number}`, "-f", `body=${body}`]);
     if (!patched.ok) {
       say(patched.err.split("\n")[0]);
       fail("gh-failed");
     }
-    return `${reason}; updated draft pull request #${existing.number}`;
+    return `updated draft pull request #${existing.number}`;
   }
   const created = gh([
     "api",
@@ -102,7 +105,7 @@ function openDraftPr(slug: string, reason: string, stopText: string, branch: str
     "-f",
     "base=develop",
     "-f",
-    `body=${clip(section)}`,
+    `body=${clip(section, MAX_BODY)}`,
     "-F",
     "draft=true",
   ]);
@@ -117,7 +120,16 @@ function openDraftPr(slug: string, reason: string, stopText: string, branch: str
     /* the pull request exists; the address is only for the human line */
   }
   say(`draft pull request: ${url || "(address not returned)"}`);
-  return `${reason}; opened draft pull request${url === "" ? "" : ` ${url}`}`;
+  return `opened draft pull request${url === "" ? "" : ` ${url}`}`;
+}
+
+/** The stop of a failed `step`: writes it and, when `branch` is given, opens or updates the draft pull request. A pull
+ *  request fault never hides the stop's own reason; the note it returns goes after the reason on the machine line. */
+export function recordStop(slug: string, reason: string, detailFile: string, branch: string | null): string {
+  const text = writeStop(slug, reason, detailFile);
+  if (branch === null) return "";
+  const c = capture(() => openDraftPr(slug, reason, text, branch));
+  return c.finish === null ? ` (${c.result})` : ` (draft pull request not opened: ${c.finish.reason})`;
 }
 
 export function cmdStop(args: string[]): string {
@@ -128,13 +140,10 @@ export function cmdStop(args: string[]): string {
   let branch = "";
   if (p.bools.has("pr")) {
     // Checked before anything is written: a stop on a protected branch or a detached HEAD opens no pull request.
-    const head = git(["symbolic-ref", "--short", "-q", "HEAD"]);
-    branch = head.out.trim();
-    if (head.status !== 0 || branch === "") return refuse("detached-head");
-    if (PROTECTED.includes(branch)) return refuse(`protected-branch-${branch}`);
+    branch = requireWorkBranch();
     takeLock();
   }
   const text = writeStop(slug, reason, p.flags.detail);
   if (!p.bools.has("pr")) return reason;
-  return openDraftPr(slug, reason, text, branch);
+  return `${reason}; ${openDraftPr(slug, reason, text, branch)}`;
 }

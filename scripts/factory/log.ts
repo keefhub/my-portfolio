@@ -1,9 +1,11 @@
-// `factory log`: renders docs/features/<slug>/log.md from events.jsonl. Deterministic (nothing but the events goes in:
-// no clock, no prompt text, no report text), so the same events always give the same file.
+// `factory log`: renders docs/features/<slug>/log.md. The one record of a run that reaches the pull request: the event
+// table, the steps, the decisions and deviations the DONE implementer/fix reports named, the totals and, when the
+// orchestrator wrote one, .run-logs/<slug>/completion.md. Deterministic (no clock; the same inputs give the same file);
+// never a prompt, a worker's summary or a gate's raw output. Rendered by `close` and on demand by `log`, not by `commit`.
 
 import fs from "node:fs";
 import path from "node:path";
-import { checkSlug, eventsPath, parseArgs, refuse, say, writeFileDeep } from "./lib";
+import { checkSlug, eventsPath, parseArgs, readEvents, readJson, refuse, runDir, say, writeFileDeep } from "./lib";
 
 type Ev = {
   ts: string;
@@ -29,18 +31,38 @@ function wall(ms: number): string {
   return h > 0 ? `${h}h ${m}m ${s % 60}s` : m > 0 ? `${m}m ${s % 60}s` : `${s}s`;
 }
 
-/** The text of log.md for these events (one JSON object per line; unreadable lines are skipped). */
-export function renderLog(slug: string, raw: string): string {
-  const evs: Ev[] = [];
-  for (const line of raw.split("\n")) {
-    if (line.trim() === "") continue;
-    try {
-      evs.push(JSON.parse(line) as Ev);
-    } catch {
-      /* a torn line is not part of the log */
+type ReportLike = { status?: string; decisions?: unknown; deviations?: unknown };
+
+/** "- Decision (implement a1): ..." lines of the DONE implement and fix reports of each Step, in step, station, attempt order. */
+function decisionLines(slug: string): string[] {
+  const dir = path.join(runDir(slug), "reports");
+  const names = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+  const found = names
+    .map((f) => /^(implement|fix)-(\d+)-a(\d+)\.json$/.exec(f))
+    .filter((m): m is RegExpExecArray => m !== null)
+    .map((m) => ({ file: m[0], station: m[1], step: Number(m[2]), attempt: Number(m[3]) }))
+    .sort((a, b) => a.step - b.step || (a.station === b.station ? 0 : a.station === "implement" ? -1 : 1) || a.attempt - b.attempt);
+  const out: string[] = [];
+  let current = 0;
+  for (const r of found) {
+    const report = readJson<ReportLike>(path.join(dir, r.file));
+    if (report === null || report.status !== "DONE") continue;
+    const items = (label: string, v: unknown): string[] =>
+      (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => `- ${label} (${r.station} a${r.attempt}): ${x.replace(/\s+/g, " ").trim()}`);
+    const lines = [...items("Decision", report.decisions), ...items("Deviation", report.deviations)];
+    if (lines.length === 0) continue;
+    if (r.step !== current) {
+      current = r.step;
+      out.push("", `### Step ${r.step}`, "");
     }
+    out.push(...lines);
   }
-  const out: string[] = [`# Factory log: ${slug}`, "", "Rendered by `npm run factory -- log` from events.jsonl. Do not edit.", ""];
+  return out;
+}
+
+/** The text of log.md for these events. */
+export function renderLog(slug: string, evs: Ev[]): string {
+  const out: string[] = [`# Factory log: ${slug}`, "", "Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE worker reports and completion.md. Do not edit.", ""];
 
   out.push("## Events", "", "| Time | Type | Step | Station | Attempt | Outcome | Model | Tokens in/out/cache read/cache write | Duration |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
   for (const e of evs) out.push(`| ${cell(e.ts)} | ${cell(e.type)} | ${cell(e.step)} | ${cell(e.station)} | ${cell(e.attempt)} | ${cell(e.outcome)} | ${cell(e.model)} | ${tok(e.tokens)} | ${dur(e.durationMs)} |`);
@@ -57,6 +79,11 @@ export function renderLog(slug: string, raw: string): string {
   }
   const stops = evs.filter((e) => e.type === "stop");
   if (stops.length > 0) out.push("", `Stops: ${stops.map((e) => e.outcome).join(", ")}`);
+
+  out.push("", "## Decisions and deviations", "");
+  const decisions = decisionLines(slug);
+  if (decisions.length === 0) out.push("None reported.");
+  else out.push(...decisions.slice(1));
 
   out.push("", "## Totals", "");
   const first = evs[0];
@@ -76,14 +103,20 @@ export function renderLog(slug: string, raw: string): string {
   }
   out.push("", "| Model | In | Out | Cache read | Cache write |", "| --- | --- | --- | --- | --- |");
   for (const [m, t] of [...byModel.entries()].sort((a, b) => a[0].localeCompare(b[0]))) out.push(`| ${cell(m)} | ${t.in} | ${t.out} | ${t.cacheRead} | ${t.cacheWrite} |`);
+  let completion: string | null = null;
+  try {
+    completion = fs.readFileSync(path.join(runDir(slug), "completion.md"), "utf8").trim();
+  } catch {
+    /* none yet: the section is left out */
+  }
+  if (completion !== null && completion !== "") out.push("", "## Completion", "", completion.replace(/^#{1,2} /gm, "### ")); // its own headings sit below ours
   return out.join("\n") + "\n";
 }
 
 /** Writes log.md when there are events; returns whether the file was written. */
 export function writeLog(slug: string): boolean {
-  const file = eventsPath(slug);
-  if (!fs.existsSync(file)) return false;
-  writeFileDeep(logPath(slug), renderLog(slug, fs.readFileSync(file, "utf8")));
+  if (!fs.existsSync(eventsPath(slug))) return false;
+  writeFileDeep(logPath(slug), renderLog(slug, readEvents(slug) as unknown as Ev[]));
   return true;
 }
 

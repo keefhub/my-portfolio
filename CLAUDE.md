@@ -289,8 +289,9 @@ not part of the loop: make the change (`bugfix` for defects) and commit it on a 
 The chat session orchestrates; leaf subagents do the work. Roles and the escalation chain are in
 [.claude/repo-profile.md](.claude/repo-profile.md) § Model roles and escalation.
 
-- **The orchestrator runs on Opus and every subagent on Sonnet.** You pick Opus when you start the
-  session; the agent definitions in `.claude/agents/` and every dispatch pass `model: sonnet`.
+- **The orchestrators run on Opus (the chat session and the `factory-orchestrator` agent) and every worker on Sonnet.**
+  You pick Opus when you start the session; the worker agent definitions in `.claude/agents/` and the
+  conveyor's station table say `sonnet`.
 - **The chat session starts a run; the `factory-orchestrator` agent (Opus) runs the build through the conveyor.**
   `npm run factory -- step` runs one task end to end and starts each worker headlessly, so the chat
   session does not dispatch them. Neither writes production code or tests; the session asks the user.
@@ -300,8 +301,9 @@ The chat session orchestrates; leaf subagents do the work. Roles and the escalat
   so its context stays small across a whole feature.
 - **One worker writes the tests, another makes them pass, a third reviews.** Independence comes from
   a fresh context, not from a stronger model.
-- **State is on disk.** `PROGRESS.md`, `log.md` and `.run-logs/<slug>/` make a run resumable: if a
-  session dies or its context grows too large, start a new one and run the same command.
+- **State is on disk.** The `Factory-*` commit trailers, `docs/features/<slug>/events.jsonl` and
+  `.run-logs/<slug>/` (reports, briefs, `stop.md`) make a run resumable, and `log.md` is rendered from them:
+  if a session dies or its context grows too large, start a new one and run the same command.
 - **The pipeline runs without the user.** An implementer makes its own implementation choices and
   reports them. A product question (what the visitor sees, what content is published) is decided by
   the spec writer and recorded in the spec as `[auto]`; a task blocked on the spec triggers an
@@ -454,10 +456,10 @@ guard hook is unchanged.
 
 1. **Check status and the tree.** `git log --oneline --grep="^feat(<slug>)"` confirms the feature isn't already committed. The branch is a feature branch and the working tree is clean, apart from a story that was just written.
 2. **`/spec-this <slug>`** → `docs/features/<slug>/spec.md` and `impact.md`, committed. Open questions are decided and tagged `[auto]`.
-3. **`/do-this <slug>`** → runs every task of Section 8 in one session, then Completion. If the session dies, run the same command: `PROGRESS.md` says where to resume.
+3. **`/do-this <slug>`** → runs every task of Section 8 in one session, then Completion. If the session dies, run the same command: the commit trailers say where to resume (`npm run factory -- brief <slug>`).
    - **Finishes** (every task ticked, `docs(<slug>): mark implementation complete` committed) → next feature. Report any `manual` checks left pending; they were never run.
    - **Blocked task.** A worker reports `BLOCKED` or a Stop-if condition → the spec writer decides it, the spec is revised and committed, and the task restarts. No question to the user.
-   - **Stops.** A task fails twice, two automatic revisions are used up, the spec writer is itself blocked, or the feature review fails twice → the run stops and asks the user. Do not retry blindly. An answer that changes what is built goes in through `/spec-this <slug> revise`, then `/do-this <slug>`.
+   - **Stops.** The reasons are listed in `docs/factory/conveyor.md` § Stops; each ends in a draft pull request and the run asks the user. Do not retry blindly. An answer that changes what is built goes in through `/spec-this <slug> revise`, then `/do-this <slug>`.
    - **Feature review.** After the last task, the build and the feature's own spec, one reviewer checks the whole feature's diff against the spec, including the tasks that had no reviewer. Blocking findings are fixed before the feature is marked complete.
 4. **Pull request** → one pull request into `develop`, opened by `/run-this`, following `.github/pull_request_template.md`. A human merges.
 

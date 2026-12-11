@@ -3,6 +3,7 @@
 // e2e/factory-conveyor.spec.ts (E2E-30) runs both over every real spec and fails on any difference in Files and Risk only;
 // `commands` and `named` are not cross-checked against check-task.sh.
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 
 export type StepInfo = {
@@ -15,6 +16,15 @@ export type StepInfo = {
 };
 
 export const specPath = (slug: string): string => `docs/features/${slug}/spec.md`;
+
+/** sha256 of the feature's spec.md (null when there is none): a recorded red check holds only for the spec it ran under. */
+export function specHash(slug: string): string | null {
+  try {
+    return crypto.createHash("sha256").update(fs.readFileSync(specPath(slug))).digest("hex");
+  } catch {
+    return null;
+  }
+}
 
 function section8(slug: string): string[] | null {
   let text: string;

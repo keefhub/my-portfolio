@@ -14,9 +14,9 @@ const HELP = `usage: npm run factory -- <command>
   dispatch <station> <slug> [step] [--attempt N] [--level L1..L4] [--brief <file>] [--timeout-min M]
   red <slug> <step>
   gate <slug> <step>
-  commit <slug> <step> [--attempt N] [--no-push]
+  commit <slug> <step> [--attempt N] [--no-push] [--completion-fix]
   close <slug> [--no-push]
-  step <slug> <N> [--no-push]
+  step <slug> <N> [--pr] [--no-push] [--fix <brief>]
   stop <slug> <reason> [--detail <file>] [--pr]
   log <slug>
   brief <slug>`;

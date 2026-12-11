@@ -39,7 +39,7 @@ Choose the stage from the disk, never from memory:
 | --- | --- |
 | no `story.md` | Stop. Offer `/help-discover-this <slug>`. |
 | `story.md`, no `spec.md` | Follow [`/spec-this`](../spec-this/SKILL.md) for this slug. |
-| `spec.md`, no `docs(<slug>): mark implementation complete` commit | Hand the slug to the `factory-orchestrator` agent, as [`/do-this`](../do-this/SKILL.md) says. |
+| `spec.md`, no `docs(<slug>): mark implementation complete` commit | Hand the slug to the `factory-orchestrator` agent, as [`/do-this`](../do-this/SKILL.md) says (with `local` when the run is `local`). |
 | that commit exists (`git log --oneline --grep="^docs(<slug>): mark implementation complete"`) | Next slug. |
 
 Read the skill file of a stage when you reach it, not before. After each stage, and after each feature completes, push with a plain `git push -u origin HEAD` unless the run is `local`. Never force. A rejected push is reported and not retried: the remote has commits this branch lacks, and that is the user's to reconcile.
@@ -49,7 +49,7 @@ Read the skill file of a stage when you reach it, not before. After each stage, 
 The run is meant to go from a vetted story to a pull request with nobody answering questions. Each stage decides what it can and records the decision where it can be audited:
 
 - the spec writer settles open questions itself and tags each one `[auto]` in the spec's Decisions;
-- an implementer makes implementation choices and reports them in `log.md`;
+- an implementer makes implementation choices and reports them; they reach `log.md` under `## Decisions and deviations`;
 - a task blocked on the spec triggers an automatic spec revision, at most twice per feature.
 
 A stop ends in the draft pull request that `npm run factory -- stop <slug> <reason> --pr` already opened (the orchestrator runs it); the pull request step below then updates that one and never opens a second.
@@ -64,7 +64,7 @@ When every slug is complete and the run is not `local`:
 
 1. If a pull request for this branch exists (`gh pr list --head <branch>`, including a draft the conveyor opened at a stop), update its body with `gh pr edit`, run `gh pr ready` once every slug is complete, report its URL and stop. Never open a second one.
 2. Title: `feat(<slug>): <story title>` for one slug, `feat: <slug>, <slug>` for several. The story title is the first heading of `story.md` (`head -n 1`).
-3. Body, from each feature's `Completion` entry in `log.md` (read only that entry: `sed -n '/Completion/,$p'`): Summary; Verification (the e2e pass counts and the build result); Deviations from the spec; Decisions made without a human (`grep -n '\[auto\]' docs/features/<slug>/spec.md`), listed one per line so the reviewer of the pull request can audit them, and any a human made (`[human]`); Manual checks still pending, stated plainly as never run; Follow-ups. No secret, environment value or internal URL.
+3. Body, from each feature's `log.md`, reading only two sections: `## Completion` (`awk '/^## /{p=($0=="## Completion")} p' docs/features/<slug>/log.md`: the summary, the verification, the manual checks pending, the follow-ups) and `## Decisions and deviations` (`awk '/^## /{p=($0=="## Decisions and deviations")} p' docs/features/<slug>/log.md`: the implementers' decisions and the deviations from the spec). The body: Summary; Verification (the e2e pass counts and the build result); Deviations from the spec; Decisions made without a human (`grep -n '\[auto\]' docs/features/<slug>/spec.md`), listed one per line so the reviewer of the pull request can audit them, and any a human made (`[human]`); Manual checks still pending, stated plainly as never run; Follow-ups. No secret, environment value or internal URL.
 4. `gh pr create --base develop --head <branch>`. The base is always `develop`; `scripts/guard-bash.sh` refuses any other.
 5. Never merge, approve or close a pull request. A human merges.
 

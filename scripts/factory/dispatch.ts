@@ -109,6 +109,7 @@ export function cmdDispatch(args: string[]): string {
   if (tools !== null && !tools.includes("StructuredOutput")) refuse(`agent-tools-lack-StructuredOutput ${station.agent}`);
 
   takeLock();
+  fs.mkdirSync(path.join(runDir(slug), "briefs"), { recursive: true });
 
   const packet = step === null ? null : path.join(runDir(slug), `step-${step}.md`);
   if (packet !== null && !fs.existsSync(packet)) {

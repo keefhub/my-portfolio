@@ -110,9 +110,42 @@ export function repoRoot(): string {
 }
 
 export const runDir = (slug: string): string => path.join(".run-logs", slug);
+
+const PROTECTED_BRANCHES = ["develop", "main", "master"];
+/** The branch a run may write to: REFUSED `detached-head` or `protected-branch-<name>` otherwise. */
+export function requireWorkBranch(): string {
+  const head = git(["symbolic-ref", "--short", "-q", "HEAD"]);
+  const branch = head.out.trim();
+  if (head.status !== 0 || branch === "") return refuse("detached-head");
+  if (PROTECTED_BRANCHES.includes(branch)) return refuse(`protected-branch-${branch}`);
+  return branch;
+}
 export const eventsPath = (slug: string): string => path.join("docs", "features", slug, "events.jsonl");
 /** The paths a commit may always carry, besides the Step's own files. */
 export const bookkeeping = (slug: string): string[] => ["events.jsonl", "log.md", "PROGRESS.md"].map((f) => path.posix.join("docs/features", slug, f));
+
+/** The Steps of `slug` that have a `Factory-Step: <slug>/<N>` trailer in the branch history. */
+export function committedSteps(slug: string): Set<number> {
+  const log = git(["log", "--format=%(trailers:key=Factory-Step,valueonly,separator=%x2C)"]).out;
+  const done = new Set<number>();
+  for (const v of log.split(/[\n,]/)) {
+    const m = new RegExp(`^${slug}/(\\d+)$`).exec(v.trim());
+    if (m) done.add(Number(m[1]));
+  }
+  return done;
+}
+
+/** The highest attempt number any worker report of this Step carries (0 when there is none). */
+export function lastAttempt(slug: string, step: number): number {
+  const dir = path.join(runDir(slug), "reports");
+  const names = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+  let max = 0;
+  for (const f of names) {
+    const m = new RegExp(`^(?:tests|implement|fix|risk-review)-${step}-a(\\d+)\\.json$`).exec(f);
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return max;
+}
 
 export function readJson<T>(file: string): T | null {
   try {
@@ -323,4 +356,24 @@ export function appendEvent(e: EventInput): void {
   const file = eventsPath(e.slug);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.appendFileSync(file, JSON.stringify(event) + "\n");
+}
+
+/** Every event of the slug, in order; a torn or unreadable line is skipped. */
+export function readEvents(slug: string): Record<string, unknown>[] {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(eventsPath(slug), "utf8");
+  } catch {
+    return [];
+  }
+  const out: Record<string, unknown>[] = [];
+  for (const line of raw.split("\n")) {
+    if (line.trim() === "") continue;
+    try {
+      out.push(JSON.parse(line) as Record<string, unknown>);
+    } catch {
+      /* a torn line is not an event */
+    }
+  }
+  return out;
 }

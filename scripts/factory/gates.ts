@@ -16,6 +16,7 @@ import {
   parseArgs,
   readJson,
   refuse,
+  requireWorkBranch,
   runDir,
   runId,
   say,
@@ -26,7 +27,7 @@ import {
   writeFileDeep,
 } from "./lib";
 import { logPath, writeLog } from "./log";
-import { inManifest, readStep, specPath } from "./spec";
+import { inManifest, readStep, specHash, specPath } from "./spec";
 
 // ---- red ----------------------------------------------------------------------------------------------------------
 
@@ -129,7 +130,7 @@ export function cmdRed(args: string[]): string {
     appendEvent({ type: "red", slug, step, outcome: "fail", detail: `not proven: ${unproven.length}` });
     return fail(`red-not-proven ${unproven.join("; ").slice(0, 300)}`);
   }
-  appendEvent({ type: "red", slug, step, outcome: "pass", detail: `${ran} failing` });
+  appendEvent({ type: "red", slug, step, outcome: "pass", detail: `${ran} failing; spec=${specHash(slug) ?? "none"}` });
   return `every listed test fails (${ran} test(s) read)`;
 }
 
@@ -204,17 +205,13 @@ export function cmdGate(args: string[]): string {
 const DOC_EDITS = ["CLAUDE.md", "Reference.md", ".claude/repo-profile.md"];
 
 export function cmdCommit(args: string[]): string {
-  const p = parseArgs(args, ["attempt"], ["no-push"]);
+  const p = parseArgs(args, ["attempt"], ["no-push", "completion-fix"]);
   const slug = checkSlug(p.positional[0]);
   const step = checkStep(p.positional[1]);
   const attempt = p.flags.attempt === undefined ? 1 : Number(p.flags.attempt);
   if (!Number.isInteger(attempt) || attempt < 1) refuse("bad-attempt");
   takeLock();
-
-  const head = git(["symbolic-ref", "--short", "-q", "HEAD"]);
-  const branch = head.out.trim();
-  if (head.status !== 0 || branch === "") return refuse("detached-head");
-  if (["develop", "main", "master"].includes(branch)) refuse(`protected-branch-${branch}`);
+  requireWorkBranch();
 
   const gate = readJson<GateFile>(gatePath(slug, step));
   if (gate === null || gate.mech !== "PASS") return refuse("no-passing-gate");
@@ -240,11 +237,9 @@ export function cmdCommit(args: string[]): string {
   if (outside.length > 0) return refuse(`path-outside-the-step ${outside.slice(0, 5).join(", ")}`);
   if (changed.length === 0) return refuse("nothing-to-commit");
 
-  // log.md is rendered from the events so far and travels with the commit (the commit event itself is not in it yet).
-  const log = logPath(slug).split(path.sep).join("/");
-  const withLog = writeLog(slug);
-  // Nothing may ride along: whatever is already staged must be a path this commit declares.
-  const declared = new Set([...changed, eventsPath(slug), log]);
+  // Nothing may ride along: whatever is already staged must be a path this commit declares. log.md is not written
+  // here: `close` renders it (and `log` on demand); a log.md that is dirty anyway is one of `changed`.
+  const declared = new Set([...changed, eventsPath(slug)]);
   const staged = git(["diff", "--cached", "--name-only", "-z"]).out.split("\0").filter(Boolean);
   const stray = staged.filter((x) => !declared.has(x));
   if (stray.length > 0) return refuse(`staged-outside-the-step ${stray.slice(0, 5).join(", ")}`);
@@ -252,15 +247,15 @@ export function cmdCommit(args: string[]): string {
   const events = eventsPath(slug);
   const paths = [...changed];
   if (fs.existsSync(events) && !paths.includes(events)) paths.push(events);
-  if (withLog && !paths.includes(log)) paths.push(log);
   const add = gitLiteral(["add", "--", ...paths]);
   if (add.status !== 0) {
     appendEvent({ type: "fault", slug, step, attempt, outcome: "git-add-failed", detail: add.err.split("\n")[0].slice(0, 200) });
     fail(`git-add-failed ${add.err.split("\n")[0]}`);
   }
 
-  const subject = `feat(${slug}): step ${step} ${info.title}`.slice(0, 100);
-  const trailers = [`Factory-Run: ${runId(slug)}`, "Factory-Stage: task", `Factory-Step: ${slug}/${step}`, `Factory-Attempt: ${attempt}`].join("\n");
+  const fixing = p.bools.has("completion-fix");
+  const subject = (fixing ? `fix(${slug}): step ${step} completion fix` : `feat(${slug}): step ${step} ${info.title}`).slice(0, 100);
+  const trailers = [`Factory-Run: ${runId(slug)}`, `Factory-Stage: ${fixing ? "completion-fix" : "task"}`, `Factory-Step: ${slug}/${step}`, `Factory-Attempt: ${attempt}`].join("\n");
   // --only: exactly these paths, whatever else the index holds.
   const commit = gitLiteral(["commit", "--only", "-m", subject, "-m", trailers, "--", ...paths]);
   if (commit.status !== 0) {
@@ -272,7 +267,6 @@ export function cmdCommit(args: string[]): string {
   // The event is written once the commit exists, so a failed commit leaves no commit event. It stays in the work
   // tree and travels with the next commit (events.jsonl is always a path a commit may carry).
   appendEvent({ type: "commit", slug, step, station: null, attempt, outcome: "committed", detail: `${sha} ${changed.length} path(s)` });
-  writeLog(slug);
 
   if (p.bools.has("no-push")) {
     warn("--no-push: not pushed");
@@ -295,10 +289,9 @@ export function cmdClose(args: string[]): string {
   const p = parseArgs(args, [], ["no-push"]);
   const slug = checkSlug(p.positional[0]);
   takeLock();
-  const head = git(["symbolic-ref", "--short", "-q", "HEAD"]);
-  const branch = head.out.trim();
-  if (head.status !== 0 || branch === "") return refuse("detached-head");
-  if (["develop", "main", "master"].includes(branch)) refuse(`protected-branch-${branch}`);
+  requireWorkBranch();
+  // A run that reaches `close` is no longer stopped; the stop events stay in events.jsonl.
+  fs.rmSync(path.join(runDir(slug), "stop.md"), { force: true });
 
   const events = eventsPath(slug).split(path.sep).join("/");
   const log = logPath(slug).split(path.sep).join("/");

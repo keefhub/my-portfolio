@@ -5,10 +5,21 @@
 //
 // One fix per step: the Step gets at most two attempts in all (implement, then one fix), whichever check failed first.
 //
+// `--fix <brief>` is the completion fix: the Step is already committed, one `fix` worker is briefed with the failure
+// (the feature's e2e run or the feature review), then gate, risk review when the gate asks for it, and a commit
+// `fix(<slug>): step <N> completion fix`. There is no second attempt: a failure stops the run.
+//
+// A step that fails ends in a stop with its real token (`stop.md`, a `stop` event) and, with `--pr`, a draft pull
+// request into develop (`--no-push` turns that off; `--pr` and `--no-push` together push nothing). Any REFUSED of a
+// chained command after a worker has run is a stop too (`refused-<token>`), since the work exists and the run ended.
+// BLOCKED (a worker says the spec needs a decision) is neither: exit 3, no stop. A previous stop.md is removed when
+// the step starts: a resumed run is no longer stopped (the stop events stay in events.jsonl).
+//
 // Resuming (run the same command again; nothing is repeated that already holds):
 //   - the Step has a `Factory-Step: <slug>/<N>` trailer in the branch history: OK `already-done`, nothing is run;
-//   - a `red` event with outcome `pass` for this Step in events.jsonl and a DONE tests report on disk: the tests and
-//     the red check are skipped (the tests stay exactly as they are);
+//   - a `red` event with outcome `pass` for this Step, recorded under the spec.md that is on disk now, and a DONE tests
+//     report: the tests and the red check are skipped (the tests stay exactly as they are). A spec that changed since
+//     (a revision after BLOCKED) runs the test author again;
 //   - then, an implement report that is DONE (attempt 1) means the first implementation is not run again, and a fix
 //     report of attempt 2 means the second attempt was already made. The gate and the reviews are always run again,
 //     since a verdict is only worth something for the tree it ran on.
@@ -17,50 +28,22 @@ import fs from "node:fs";
 import path from "node:path";
 import { cmdDispatch } from "./dispatch";
 import { cmdCommit, cmdGate, cmdRed, gatePath, type GateFile } from "./gates";
-import { blocked, capture, checkSlug, checkStep, eventsPath, fail, git, parseArgs, readJson, refuse, runDir, say, takeLock, writeFileDeep } from "./lib";
-import { readStep, specPath } from "./spec";
-import { writeStop } from "./stop";
+import { blocked, capture, checkSlug, checkStep, committedSteps, fail, lastAttempt, parseArgs, readEvents, readJson, refuse, requireWorkBranch, runDir, say, takeLock, writeFileDeep, type Finish } from "./lib";
+import { readStep, specHash, specPath } from "./spec";
+import { recordStop } from "./stop";
 
 type Report = { status?: string; summary?: string; findings?: { file: string; line: number; severity: string; summary: string }[] };
 type Ran = { ok: boolean; reason: string; lines: string[] };
 
 const reportPath = (slug: string, station: string, step: number, attempt: number): string => path.join(runDir(slug), "reports", `${station}-${step}-a${attempt}.json`);
 
-/** Runs one conveyor command in-process. A REFUSED ends `step` the same way; a FAIL comes back for the caller to judge. */
-function run(fn: (args: string[]) => string, args: string[]): Ran {
-  const c = capture(() => fn(args));
-  if (c.finish === null) return { ok: true, reason: String(c.result), lines: c.lines };
-  if (c.finish.verdict === "REFUSED") throw c.finish;
-  return { ok: false, reason: c.finish.reason, lines: c.lines };
-}
-
-function committedSteps(slug: string): Set<number> {
-  const log = git(["log", "--format=%(trailers:key=Factory-Step,valueonly,separator=%x2C)"]).out;
-  const done = new Set<number>();
-  for (const v of log.split(/[\n,]/)) {
-    const m = new RegExp(`^${slug}/(\\d+)$`).exec(v.trim());
-    if (m) done.add(Number(m[1]));
-  }
-  return done;
-}
-
-function redPassed(slug: string, step: number): boolean {
-  try {
-    return fs
-      .readFileSync(eventsPath(slug), "utf8")
-      .split("\n")
-      .filter(Boolean)
-      .some((l) => {
-        try {
-          const e = JSON.parse(l) as { type?: string; step?: number; outcome?: string };
-          return e.type === "red" && e.step === step && e.outcome === "pass";
-        } catch {
-          return false;
-        }
-      });
-  } catch {
-    return false;
-  }
+/** True when the Step's latest red check passed under the spec.md that is on disk now. */
+function redHolds(slug: string, step: number): boolean {
+  const reds = readEvents(slug).filter((e) => e.type === "red" && e.step === step);
+  const last = reds[reds.length - 1];
+  if (last === undefined || last.outcome !== "pass") return false;
+  const now = specHash(slug);
+  return now !== null && typeof last.detail === "string" && last.detail.includes(`spec=${now}`);
 }
 
 /** A brief is a file the next worker reads. Only the tail of a long output goes in. */
@@ -77,32 +60,51 @@ function findingLines(r: Report | null): string[] {
 }
 
 export function cmdStep(args: string[]): string {
-  const p = parseArgs(args, [], ["no-push"]);
+  const p = parseArgs(args, ["fix"], ["no-push", "pr"]);
   const slug = checkSlug(p.positional[0]);
   const step = checkStep(p.positional[1]);
   if (p.positional.length > 2) refuse("too-many-arguments");
   if (readStep(slug, step) === null) return refuse(`no-step-${step}-in-${specPath(slug)}`);
+  const completionFix = p.flags.fix;
+  const noPush = p.bools.has("no-push");
 
   // Refused up front: the whole run would end in a refused commit otherwise.
-  const head = git(["symbolic-ref", "--short", "-q", "HEAD"]);
-  const branch = head.out.trim();
-  if (head.status !== 0 || branch === "") return refuse("detached-head");
-  if (["develop", "main", "master"].includes(branch)) return refuse(`protected-branch-${branch}`);
+  const branch = requireWorkBranch();
   takeLock();
+  fs.mkdirSync(path.join(runDir(slug), "briefs"), { recursive: true });
 
-  if (committedSteps(slug).has(step)) return "already-done";
+  if (completionFix === undefined && committedSteps(slug).has(step)) return "already-done";
+  fs.rmSync(path.join(runDir(slug), "stop.md"), { force: true });
+
+  // Set once a worker has run (or, on a resume, once earlier workers' files are in the tree): from then on any
+  // REFUSED is a stop and not a plain refusal, since the work would otherwise be left behind with no word of it.
+  let workerRan = false;
 
   const stopAndFail = (reason: string, lines: string[]): never => {
     const token = reason.split(" ")[0].toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+/, "") || "failed";
     const detail = writeBrief(slug, `stop-detail-${step}`, `Step ${step} stopped: ${token}`, lines);
-    writeStop(slug, token, detail);
-    return fail(token);
+    const note = recordStop(slug, token, detail, p.bools.has("pr") && !noPush ? branch : null);
+    return fail(`${token}${note}`);
+  };
+
+  /** Runs one conveyor command in-process. A FAIL comes back for the caller to judge; a REFUSED is a pre-flight
+   *  refusal until a worker has run, and a stop after that. */
+  const run = (fn: (a: string[]) => string, a: string[]): Ran => {
+    const c = capture(() => fn(a));
+    if (c.finish === null) return { ok: true, reason: String(c.result), lines: c.lines };
+    const finish: Finish = c.finish;
+    if (finish.verdict === "REFUSED") {
+      if (!workerRan) throw finish;
+      return stopAndFail(`refused-${finish.reason}`, [`REFUSED ${finish.reason}`, ...c.lines]);
+    }
+    return { ok: false, reason: finish.reason, lines: c.lines };
   };
 
   /** One worker, with an optional brief. A station fault stops the run; BLOCKED ends it with exit 3 and no stop. */
   const worker = (station: string, attempt: number, brief?: string): Report => {
     const r = run(cmdDispatch, [station, slug, String(step), "--attempt", String(attempt), ...(brief === undefined ? [] : ["--brief", brief])]);
     if (!r.ok) return stopAndFail("station-fault", r.lines);
+    workerRan = true;
     const file = reportPath(slug, station, step, attempt);
     const report = readJson<Report>(file);
     if (report === null) return stopAndFail("report-unreadable", [file]);
@@ -113,28 +115,40 @@ export function cmdStep(args: string[]): string {
     return report;
   };
 
-  // ---- tests and red ----
-  const resumed = redPassed(slug, step) && readJson<Report>(reportPath(slug, "tests", step, 1))?.status === "DONE";
-  if (resumed) say(`resuming: step ${step} already has its tests and a recorded red check`);
-  else {
-    let brief: string | undefined;
-    for (let attempt = 1; ; attempt++) {
-      worker("tests", attempt, brief);
-      const red = run(cmdRed, [slug, String(step)]);
-      if (red.ok) break;
-      const token = red.reason.split(" ")[0];
-      if (token !== "tests-pass-before-code" && token !== "red-not-proven") return stopAndFail(red.reason, red.lines);
-      if (attempt >= 2) return stopAndFail("tests-not-red", red.lines);
-      brief = writeBrief(slug, `red-${step}-a${attempt}`, `The red check failed: ${red.reason}`, red.lines);
-    }
-  }
-
-  // ---- implement ----
   let attempt = 1;
-  const reports = (station: string, n: number): boolean => readJson<Report>(reportPath(slug, station, step, n))?.status === "DONE";
-  if (resumed && reports("fix", 2)) attempt = 2;
-  else if (resumed && reports("implement", 1)) say("resuming: the first implementation is already done");
-  else worker("implement", 1);
+  let gateFailToken = "task-failed-twice";
+  let resumed = false;
+
+  if (completionFix !== undefined) {
+    // ---- completion fix: one fix worker, then the same gate and review as any step, no second attempt ----
+    attempt = Math.max(2, lastAttempt(slug, step) + 1);
+    gateFailToken = "completion-fix-failed";
+    worker("fix", attempt, completionFix);
+  } else {
+    // ---- tests and red ----
+    resumed = readJson<Report>(reportPath(slug, "tests", step, 1))?.status === "DONE" && redHolds(slug, step);
+    if (resumed) {
+      workerRan = true;
+      say(`resuming: step ${step} already has its tests and a recorded red check`);
+    } else {
+      let brief: string | undefined;
+      for (let n = 1; ; n++) {
+        worker("tests", n, brief);
+        const red = run(cmdRed, [slug, String(step)]);
+        if (red.ok) break;
+        const token = red.reason.split(" ")[0];
+        if (token !== "tests-pass-before-code" && token !== "red-not-proven") return stopAndFail(red.reason, red.lines);
+        if (n >= 2) return stopAndFail("tests-not-red", red.lines);
+        brief = writeBrief(slug, `red-${step}-a${n}`, `The red check failed: ${red.reason}`, red.lines);
+      }
+    }
+
+    // ---- implement ----
+    const done = (station: string, n: number): boolean => readJson<Report>(reportPath(slug, station, step, n))?.status === "DONE";
+    if (resumed && done("fix", 2)) attempt = 2;
+    else if (resumed && done("implement", 1)) say("resuming: the first implementation is already done");
+    else worker("implement", 1);
+  }
 
   // ---- gate, fix, risk review ----
   const fix = (title: string, lines: string[]): void => {
@@ -144,7 +158,7 @@ export function cmdStep(args: string[]): string {
   for (;;) {
     const gate = run(cmdGate, [slug, String(step)]);
     if (!gate.ok) {
-      if (attempt >= 2) return stopAndFail("task-failed-twice", gate.lines);
+      if (attempt >= 2) return stopAndFail(gateFailToken, gate.lines);
       fix(`The gate failed: ${gate.reason}`, gate.lines);
       continue;
     }
@@ -161,8 +175,7 @@ export function cmdStep(args: string[]): string {
   }
 
   // ---- commit ----
-  const commit = run(cmdCommit, [slug, String(step), "--attempt", String(attempt), ...(p.bools.has("no-push") ? ["--no-push"] : [])]);
+  const commit = run(cmdCommit, [slug, String(step), "--attempt", String(attempt), ...(noPush ? ["--no-push"] : []), ...(completionFix === undefined ? [] : ["--completion-fix"])]);
   if (!commit.ok) return stopAndFail(commit.reason, commit.lines);
   return `${commit.reason} (attempt ${attempt})`;
 }
-

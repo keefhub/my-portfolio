@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Mechanical gate for one task of a feature plan. The /do-this orchestrator runs it once the implementer has
-# returned; a reviewer never sees a diff that fails it.
+# Mechanical gate for one task of a feature plan. The conveyor (`npm run factory -- gate`, run by `step`) runs it once the implementer
+# has returned; a reviewer never sees a diff that fails it.
 #
 # usage:
 #   npm run check:task -- <slug> <step> [--escalate <reason>[,<reason>...]]
@@ -306,7 +306,7 @@ else
   pass MANIFEST "every changed path is in the Step's Files"
 fi
 for p in "${doc_edits[@]}"; do
-  warn DOCS "$p changed: confirm it is the orchestrator's doc update (do-this Step 4), not the implementer's"
+  warn DOCS "$p changed: confirm it is the orchestrator's doc update (/do-this § Docs), not the implementer's"
 done
 for m in "${manifest[@]}"; do
   [[ "$m" == */ || "$m" == *'*'* ]] && continue

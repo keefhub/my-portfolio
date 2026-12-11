@@ -7,6 +7,8 @@ description: "Turn ONE feature story into a ready-to-implement specification (do
 
 Produces `docs/features/<slug>/spec.md` and `impact.md` from `docs/features/<slug>/story.md`. Section 8 of `spec.md` is the implementation plan that [`/do-this`](../do-this/SKILL.md) executes.
 
+Steps 2 to 5 below are also the spec stage of the [`factory-orchestrator`](../../agents/factory-orchestrator.md) agent, which follows them as written when `spec.md` is missing, so they stay self-contained.
+
 **This session is the orchestrator.** It does not read `story.md` or write the spec. It dispatches the workers through the conveyor (`npm run factory -- dispatch <station> <slug>`; every worker is Sonnet, fixed in `scripts/factory/stations.ts`), passes each one paths, and reads only their short reports. The procedure the writer follows (the BA and SA roles, the phases, the gates, and how it decides instead of asking) is in [`references/writer.md`](references/writer.md); the orchestrator does not need to load it.
 
 ## Usage

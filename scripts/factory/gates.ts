@@ -1,0 +1,321 @@
+// `factory red`, `factory gate` and `factory commit`: the checks between the workers and the history.
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  appendEvent,
+  bookkeeping,
+  changedPaths,
+  checkSlug,
+  checkStep,
+  eventsPath,
+  fail,
+  git,
+  gitLiteral,
+  parseArgs,
+  readJson,
+  refuse,
+  runDir,
+  runId,
+  say,
+  sh,
+  takeLock,
+  treeHash,
+  warn,
+  writeFileDeep,
+} from "./lib";
+import { inManifest, readStep, specPath } from "./spec";
+
+// ---- red ----------------------------------------------------------------------------------------------------------
+
+type PwSpec = { title: string; file?: string; line?: number; tests?: { status?: string }[] };
+type PwSuite = { file?: string; specs?: PwSpec[]; suites?: PwSuite[] };
+
+function walk(suites: PwSuite[] | undefined, fn: (s: PwSpec, file: string) => void, file = ""): void {
+  for (const suite of suites ?? []) {
+    const f = suite.file ?? file;
+    for (const spec of suite.specs ?? []) fn(spec, spec.file ?? f);
+    walk(suite.suites, fn, f);
+  }
+}
+
+function newestMtime(dir: string): number {
+  let newest = 0;
+  const stack = [dir];
+  while (stack.length > 0) {
+    const d = stack.pop() as string;
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) stack.push(p);
+      else newest = Math.max(newest, fs.statSync(p).mtimeMs);
+    }
+  }
+  return newest;
+}
+
+/** The build is needed when src/ exists and `.next` is missing or older than the newest file in src/. */
+function buildNeeded(): string | null {
+  if (!fs.existsSync("src")) return null;
+  let built = 0;
+  try {
+    built = fs.statSync(path.join(".next", "BUILD_ID")).mtimeMs;
+  } catch {
+    return ".next has no build";
+  }
+  return newestMtime("src") > built ? ".next is older than the last change to src/" : null;
+}
+
+/** One test command of a red check may run this long; a longer one proves nothing. */
+export const RED_TIMEOUT_MS = Number(process.env.FACTORY_RED_TIMEOUT_MS) > 0 ? Number(process.env.FACTORY_RED_TIMEOUT_MS) : 30 * 60_000;
+
+export function cmdRed(args: string[]): string {
+  const p = parseArgs(args, []);
+  const slug = checkSlug(p.positional[0]);
+  const step = checkStep(p.positional[1]);
+  const info = readStep(slug, step);
+  if (info === null) return refuse(`no-step-${step}-in-${specPath(slug)}`);
+  if (info.commands.length === 0) return refuse("no-test-commands");
+  takeLock();
+
+  const why = buildNeeded();
+  if (why !== null) {
+    say(`building first: ${why}`);
+    const b = sh("npm", ["run", "build"]);
+    if (b.status !== 0) {
+      say((b.stdout + b.stderr).split("\n").slice(-20).join("\n"));
+      fail("build-failed");
+    }
+  }
+
+  const passing: string[] = [];
+  const unproven: string[] = [];
+  let ran = 0;
+  for (const cmd of info.commands) {
+    const report = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "factory-red-")), "report.json");
+    const r = sh("bash", ["-c", cmd], { env: { ...process.env, VERIFY_PLAYWRIGHT_JSON: report }, timeout: RED_TIMEOUT_MS, killSignal: "SIGKILL" });
+    if (r.error && (r.error as NodeJS.ErrnoException).code === "ETIMEDOUT") {
+      unproven.push(`timeout after ${RED_TIMEOUT_MS / 60_000} min: ${cmd}`);
+      say(`${cmd} -> timed out`);
+      continue;
+    }
+    const json = readJson<{ suites?: PwSuite[]; errors?: unknown[] }>(report);
+    let here = 0;
+    walk(json?.suites, (spec, file) => {
+      for (const t of spec.tests ?? []) {
+        here++;
+        const where = `${file}:${spec.line ?? 0} ${spec.title}`;
+        if (t.status === "unexpected") continue; // the one status that proves a test fails
+        if (t.status === "skipped") unproven.push(`skipped ${where}`);
+        else passing.push(where); // expected, flaky (passed on retry) or anything else
+      }
+    });
+    ran += here;
+    say(`${cmd} -> exit ${r.status}, ${here} test(s) read`);
+    // A red check is a proof that tests ran and failed. Anything less is not one.
+    if (json === null) unproven.push(`no test report was written (exit ${r.status}): ${cmd}`);
+    else if (Array.isArray(json.errors) && json.errors.length > 0) unproven.push(`the test run reported ${json.errors.length} error(s): ${cmd}`);
+    else if (here === 0) unproven.push(`no test ran: ${cmd}`);
+    else if (r.status === 0) unproven.push(`exit 0 although every test should fail: ${cmd}`);
+  }
+  if (passing.length > 0) {
+    for (const t of passing) say(`PASSES before the code: ${t}`);
+    appendEvent({ type: "red", slug, step, outcome: "fail", detail: `${passing.length} passing` });
+    return fail(`tests-pass-before-code ${passing.map((t) => t.replace(/^.*\//, "")).join("; ").slice(0, 300)}`);
+  }
+  if (unproven.length > 0) {
+    for (const u of unproven) say(`NOT PROVEN: ${u}`);
+    appendEvent({ type: "red", slug, step, outcome: "fail", detail: `not proven: ${unproven.length}` });
+    return fail(`red-not-proven ${unproven.join("; ").slice(0, 300)}`);
+  }
+  appendEvent({ type: "red", slug, step, outcome: "pass", detail: `${ran} failing` });
+  return `every listed test fails (${ran} test(s) read)`;
+}
+
+// ---- gate ---------------------------------------------------------------------------------------------------------
+
+export type GateFile = { slug: string; step: number; mech: "PASS" | "FAIL"; tier: "high" | "low"; escalate: string[]; treeHash: string; ts: string };
+export const gatePath = (slug: string, step: number): string => path.join(runDir(slug), `gate-${step}.json`);
+
+export function cmdGate(args: string[]): string {
+  const p = parseArgs(args, []);
+  const slug = checkSlug(p.positional[0]);
+  const step = checkStep(p.positional[1]);
+  // The check's own test-fixture switch skips typecheck, lint, build and the tests: a verdict made that way is no proof.
+  if (process.env.CHECK_SKIP_RUN !== undefined) return refuse("check-skip-run-set");
+  takeLock();
+
+  const packet = path.join(runDir(slug), `step-${step}.md`);
+  if (!fs.existsSync(packet)) {
+    say(`packet ${packet} is missing: running step:packet`);
+    const r = sh("npm", ["run", "-s", "step:packet", "--", slug, String(step)]);
+    if (r.status !== 0) {
+      say((r.stdout + r.stderr).split("\n").slice(-10).join("\n"));
+      fail("packet-failed");
+    }
+  }
+  const before = treeHash(slug);
+  // Only the factory-test-only switch reaches check:task, and only by this explicit line.
+  const checkEnv: NodeJS.ProcessEnv = { ...process.env };
+  delete checkEnv.CHECK_SKIP_RUN;
+  if (process.env.FACTORY_TEST_SKIP_RUN === "1") checkEnv.CHECK_SKIP_RUN = "1";
+  const run = sh("npm", ["run", "-s", "check:task", "--", slug, String(step)], { timeout: 90 * 60_000, env: checkEnv });
+  const output = (run.stdout ?? "") + (run.stderr ?? "");
+  say(output.trimEnd());
+  const lines = output.split("\n");
+  const last = (key: string): string | null => {
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const m = new RegExp(`^${key}:\\s*(.*?)\\s*$`).exec(lines[i]);
+      if (m) return m[1];
+    }
+    return null;
+  };
+  const mech = last("MECH");
+  const tier = last("TIER");
+  const esc = last("ESCALATE");
+  if ((mech !== "PASS" && mech !== "FAIL") || (tier !== "high" && tier !== "low") || esc === null) {
+    return fail("gate-output-unreadable");
+  }
+  // The verdict belongs to the tree it ran on: a tree that moved while the check ran proves nothing.
+  const after = treeHash(slug);
+  if (after !== before) {
+    fs.rmSync(gatePath(slug, step), { force: true });
+    appendEvent({ type: "gate", slug, step, outcome: "fail", detail: "tree-changed-during-gate" });
+    return fail("tree-changed-during-gate");
+  }
+  const gate: GateFile = {
+    slug,
+    step,
+    mech,
+    tier,
+    escalate: esc === "none" || esc === "" ? [] : esc.split(",").map((s) => s.trim()).filter(Boolean),
+    treeHash: after,
+    ts: new Date().toISOString(),
+  };
+  writeFileDeep(gatePath(slug, step), JSON.stringify(gate, null, 2) + "\n");
+  appendEvent({ type: "gate", slug, step, outcome: mech.toLowerCase(), detail: `tier=${tier} escalate=${gate.escalate.join(",") || "none"}` });
+  if (mech === "FAIL") return fail(`mech-fail tier=${tier}`);
+  return `mech pass tier=${tier} escalate=${gate.escalate.join(",") || "none"}`;
+}
+
+// ---- commit -------------------------------------------------------------------------------------------------------
+
+const DOC_EDITS = ["CLAUDE.md", "Reference.md", ".claude/repo-profile.md"];
+
+export function cmdCommit(args: string[]): string {
+  const p = parseArgs(args, ["attempt"], ["no-push"]);
+  const slug = checkSlug(p.positional[0]);
+  const step = checkStep(p.positional[1]);
+  const attempt = p.flags.attempt === undefined ? 1 : Number(p.flags.attempt);
+  if (!Number.isInteger(attempt) || attempt < 1) refuse("bad-attempt");
+  takeLock();
+
+  const head = git(["symbolic-ref", "--short", "-q", "HEAD"]);
+  const branch = head.out.trim();
+  if (head.status !== 0 || branch === "") return refuse("detached-head");
+  if (["develop", "main", "master"].includes(branch)) refuse(`protected-branch-${branch}`);
+
+  const gate = readJson<GateFile>(gatePath(slug, step));
+  if (gate === null || gate.mech !== "PASS") return refuse("no-passing-gate");
+  const now = treeHash(slug);
+  if (gate.treeHash !== now) return refuse("tree-changed-since-gate");
+
+  if (gate.tier === "high") {
+    const review = readJson<{ status?: string; treeHash?: string }>(path.join(runDir(slug), "reports", `risk-review-${step}-a${attempt}.json`));
+    if (review?.status !== "PASS") return refuse("high-tier-needs-a-pass-review");
+    if (review.treeHash !== now) return refuse("review-is-for-another-tree");
+  }
+
+  const info = readStep(slug, step);
+  if (info === null) return refuse(`no-step-${step}-in-${specPath(slug)}`);
+  const manifest = info.files.map((f) => f.path);
+  // The same set scripts/check-task.sh accepts (its MANIFEST block): the Step's Files, the lockfile that goes with
+  // package.json, the feature's spec and impact, and the three standing docs the orchestrator may update. Plus what
+  // the conveyor adds: the e2e files the Step names and the slug's bookkeeping.
+  const allowed = [...manifest, ...info.named, ...bookkeeping(slug), `docs/features/${slug}/spec.md`, `docs/features/${slug}/impact.md`, ...DOC_EDITS];
+  if (manifest.includes("package.json")) allowed.push("package-lock.json");
+  const changed = [...new Set(changedPaths())];
+  const outside = changed.filter((c) => !inManifest(c, allowed));
+  if (outside.length > 0) return refuse(`path-outside-the-step ${outside.slice(0, 5).join(", ")}`);
+  if (changed.length === 0) return refuse("nothing-to-commit");
+
+  // Nothing may ride along: whatever is already staged must be a path this commit declares.
+  const declared = new Set([...changed, eventsPath(slug)]);
+  const staged = git(["diff", "--cached", "--name-only", "-z"]).out.split("\0").filter(Boolean);
+  const stray = staged.filter((x) => !declared.has(x));
+  if (stray.length > 0) return refuse(`staged-outside-the-step ${stray.slice(0, 5).join(", ")}`);
+
+  const events = eventsPath(slug);
+  const paths = fs.existsSync(events) && !changed.includes(events) ? [...changed, events] : changed;
+  const add = gitLiteral(["add", "--", ...paths]);
+  if (add.status !== 0) {
+    appendEvent({ type: "fault", slug, step, attempt, outcome: "git-add-failed", detail: add.err.split("\n")[0].slice(0, 200) });
+    fail(`git-add-failed ${add.err.split("\n")[0]}`);
+  }
+
+  const subject = `feat(${slug}): step ${step} ${info.title}`.slice(0, 100);
+  const trailers = [`Factory-Run: ${runId(slug)}`, "Factory-Stage: task", `Factory-Step: ${slug}/${step}`, `Factory-Attempt: ${attempt}`].join("\n");
+  // --only: exactly these paths, whatever else the index holds.
+  const commit = gitLiteral(["commit", "--only", "-m", subject, "-m", trailers, "--", ...paths]);
+  if (commit.status !== 0) {
+    appendEvent({ type: "fault", slug, step, attempt, outcome: "git-commit-failed", detail: (commit.err || commit.out).split("\n")[0].slice(0, 200) });
+    fail(`git-commit-failed ${(commit.err || commit.out).split("\n")[0]}`);
+  }
+  const sha = git(["rev-parse", "--short", "HEAD"]).out.trim();
+  say(`committed ${sha}: ${subject}`);
+  // The event is written once the commit exists, so a failed commit leaves no commit event. It stays in the work
+  // tree and travels with the next commit (events.jsonl is always a path a commit may carry).
+  appendEvent({ type: "commit", slug, step, station: null, attempt, outcome: "committed", detail: `${sha} ${changed.length} path(s)` });
+
+  if (p.bools.has("no-push")) {
+    warn("--no-push: not pushed");
+    return `committed ${sha} (not pushed)`;
+  }
+  const push = git(["push", "-u", "origin", "HEAD"]);
+  if (push.status !== 0) {
+    say(push.err.trim());
+    fail(`push-failed (committed ${sha})`);
+  }
+  return `committed ${sha} and pushed`;
+}
+
+// ---- close --------------------------------------------------------------------------------------------------------
+
+/** The last commit event is written after the last commit, so events.jsonl is left dirty. `close` commits that file
+ *  alone as a bookkeeping commit. Chosen over folding it into the commit command because the commit event can only
+ *  be written once a commit exists, so no commit can carry its own event. */
+export function cmdClose(args: string[]): string {
+  const p = parseArgs(args, [], ["no-push"]);
+  const slug = checkSlug(p.positional[0]);
+  takeLock();
+  const head = git(["symbolic-ref", "--short", "-q", "HEAD"]);
+  const branch = head.out.trim();
+  if (head.status !== 0 || branch === "") return refuse("detached-head");
+  if (["develop", "main", "master"].includes(branch)) refuse(`protected-branch-${branch}`);
+
+  const events = eventsPath(slug).split(path.sep).join("/");
+  const dirty = changedPaths().includes(events);
+  if (!dirty) return "events.jsonl is clean: nothing to close";
+  const staged = git(["diff", "--cached", "--name-only", "-z"]).out.split("\0").filter(Boolean);
+  const stray = staged.filter((x) => x !== events);
+  if (stray.length > 0) return refuse(`staged-outside-the-step ${stray.slice(0, 5).join(", ")}`);
+
+  const subject = `chore(${slug}): factory events`;
+  const trailers = [`Factory-Run: ${runId(slug)}`, "Factory-Stage: close"].join("\n");
+  const add = gitLiteral(["add", "--", events]);
+  if (add.status !== 0) fail(`git-add-failed ${add.err.split("\n")[0]}`);
+  const commit = gitLiteral(["commit", "--only", "-m", subject, "-m", trailers, "--", events]);
+  if (commit.status !== 0) fail(`git-commit-failed ${(commit.err || commit.out).split("\n")[0]}`);
+  const sha = git(["rev-parse", "--short", "HEAD"]).out.trim();
+  say(`committed ${sha}: ${subject}`);
+  if (p.bools.has("no-push")) {
+    warn("--no-push: not pushed");
+    return `committed ${sha} (not pushed)`;
+  }
+  const push = git(["push", "-u", "origin", "HEAD"]);
+  if (push.status !== 0) {
+    say(push.err.trim());
+    fail(`push-failed (committed ${sha})`);
+  }
+  return `committed ${sha} and pushed`;
+}

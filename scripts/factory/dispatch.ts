@@ -1,0 +1,193 @@
+// `factory dispatch`: one headless worker on its fixed model, its answer validated against the station's schema.
+
+import fs from "node:fs";
+import path from "node:path";
+import { appendEvent, checkSlug, checkStep, fail, parseArgs, refuse, runDir, say, sh, takeLock, treeHash, warn, writeFileDeep, type Tokens } from "./lib";
+import { validate, type Schema } from "./schema";
+import { STATIONS } from "./stations";
+
+const LEVELS = ["L1", "L2", "L3", "L4"];
+
+/** The `tools:` line of an agent file's front matter (null when it has none, which means every tool). */
+function agentTools(file: string): string[] | null {
+  const fm = /^---\n([\s\S]*?)\n---/.exec(fs.readFileSync(file, "utf8"));
+  const m = fm ? /^tools:\s*(.*)$/m.exec(fm[1]) : null;
+  return m ? m[1].split(",").map((t) => t.trim()) : null;
+}
+
+/** The `model:` line of an agent file's front matter, or null when the file has none. */
+function agentModel(file: string): string | null {
+  const text = fs.readFileSync(file, "utf8");
+  const fm = /^---\n([\s\S]*?)\n---/.exec(text);
+  const m = fm ? /^model:\s*(\S+)\s*$/m.exec(fm[1]) : null;
+  return m ? m[1] : null;
+}
+
+type Answer = { ok: true; report: Record<string, unknown>; session: string | null; model: string | null; tokens: Tokens | null; durationMs: number }
+  | { ok: false; reason: string; session: string | null; model: string | null };
+
+function num(v: unknown): number {
+  return typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0;
+}
+
+/** Reads the `claude --output-format json` answer. Anything but a clean, schema-valid structured answer is a fault. */
+function readAnswer(run: ReturnType<typeof sh>, schema: Schema, wallMs: number): Answer {
+  const timedOut = (run.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+  let json: Record<string, unknown> | null = null;
+  try {
+    json = JSON.parse(String(run.stdout ?? "")) as Record<string, unknown>;
+  } catch {
+    json = null;
+  }
+  const session = json && typeof json.session_id === "string" ? json.session_id : null;
+  const usage = (json?.usage ?? {}) as Record<string, unknown>;
+  const used = json?.modelUsage && typeof json.modelUsage === "object" ? Object.keys(json.modelUsage as object) : [];
+  const model = used[0] ?? null;
+  const bad = (reason: string): Answer => ({ ok: false, reason, session, model });
+  if (timedOut) return bad("timeout");
+  if (run.error) return bad(`spawn-error-${(run.error as NodeJS.ErrnoException).code ?? "unknown"}`);
+  if (run.status !== 0) return bad(`exit-${run.status}`);
+  if (json === null) return bad("unreadable-output");
+  if (json.is_error === true) return bad(`is-error-${typeof json.subtype === "string" ? json.subtype : "unknown"}`);
+  const out = json.structured_output;
+  if (out === null || typeof out !== "object" || Array.isArray(out)) return bad("no-structured-output");
+  const errors = validate(out, schema);
+  if (errors.length > 0) return bad(`invalid-answer ${errors.slice(0, 3).join("; ")}`);
+  return {
+    ok: true,
+    report: out as Record<string, unknown>,
+    session,
+    model,
+    tokens: { in: num(usage.input_tokens), out: num(usage.output_tokens), cacheRead: num(usage.cache_read_input_tokens), cacheWrite: num(usage.cache_creation_input_tokens) },
+    durationMs: num(json.duration_ms) || wallMs,
+  };
+}
+
+/** A brief is a file inside the repository that is not an environment file. */
+function checkBrief(brief: string): void {
+  if (!fs.existsSync(brief)) refuse("brief-missing");
+  const root = fs.realpathSync(process.cwd());
+  const real = fs.realpathSync(path.resolve(brief));
+  if (!fs.statSync(real).isFile()) refuse("brief-not-a-file");
+  const rel = path.relative(root, real);
+  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) refuse("brief-outside-repo");
+  const named = [...path.resolve(brief).split(path.sep), ...rel.split(path.sep)];
+  if (named.some((seg) => seg.startsWith(".env"))) refuse("brief-is-an-env-file");
+  // Never the repository's own git data, the agent settings, or the run logs (a packet a worker could not trust).
+  const relPosix = rel.split(path.sep).join("/");
+  if (relPosix === ".git" || relPosix.startsWith(".git/") || /^\.claude\/settings[^/]*$/.test(relPosix) || relPosix.startsWith(".run-logs/")) refuse("brief-is-protected");
+}
+
+export function cmdDispatch(args: string[]): string {
+  const p = parseArgs(args, ["attempt", "level", "brief", "timeout-min"]);
+  const [stationName, slugArg, stepArg] = p.positional;
+  if (p.positional.length > 3) refuse("too-many-arguments");
+  const station = STATIONS[stationName ?? ""];
+  if (!station) return refuse(`unknown-station-${stationName ?? "none"}`);
+  const slug = checkSlug(slugArg);
+  const step = stepArg === undefined ? null : checkStep(stepArg);
+  if (station.needsStep && step === null) refuse(`${stationName}-needs-a-step`);
+  const attempt = p.flags.attempt === undefined ? 1 : Number(p.flags.attempt);
+  if (!Number.isInteger(attempt) || attempt < 1) refuse("bad-attempt");
+  const level = p.flags.level;
+  if (level !== undefined && !LEVELS.includes(level)) refuse("bad-level");
+  const brief = p.flags.brief;
+  if (brief !== undefined) checkBrief(brief);
+  const timeoutMin = p.flags["timeout-min"] === undefined ? 30 : Number(p.flags["timeout-min"]);
+  if (!(timeoutMin > 0)) refuse("bad-timeout");
+
+  // The tier table is the law: the agent file must exist and name the same model.
+  const agentFile = path.join(".claude", "agents", `${station.agent}.md`);
+  if (!fs.existsSync(agentFile)) refuse(`agent-file-missing ${agentFile}`);
+  const fileModel = agentModel(agentFile);
+  if (fileModel !== station.tier) refuse(`model-mismatch ${station.agent} says ${fileModel ?? "none"}, table says ${station.tier}`);
+
+  // An agent with a `tools:` list gets only those tools, and the structured answer is itself a tool: without it
+  // the worker answers in prose and every call would be a fault.
+  const tools = agentTools(agentFile);
+  if (tools !== null && !tools.includes("StructuredOutput")) refuse(`agent-tools-lack-StructuredOutput ${station.agent}`);
+
+  takeLock();
+
+  const packet = step === null ? null : path.join(runDir(slug), `step-${step}.md`);
+  if (packet !== null && !fs.existsSync(packet)) {
+    say(`packet ${packet} is missing: running step:packet`);
+    const r = sh("npm", ["run", "-s", "step:packet", "--", slug, String(step)]);
+    if (r.status !== 0 || !fs.existsSync(packet)) fail("packet-failed");
+  }
+
+  // Paths and ids only, never file contents.
+  const prompt = [
+    `Factory station: ${stationName}.`,
+    `Feature slug: ${slug}.`,
+    `Feature directory: docs/features/${slug}/`,
+    step === null ? "Step: none (feature level)." : `Step: ${step}.`,
+    `Attempt: ${attempt}.`,
+    level === undefined ? null : `Level: ${level}.`,
+    packet === null ? null : `Packet: ${packet}`,
+    brief === undefined ? null : `Brief: ${brief}`,
+    "Read those files yourself. Return your result as the structured output.",
+  ]
+    .filter((l): l is string => l !== null)
+    .join("\n");
+
+  const schemaFile = path.join(__dirname, "schemas", `${station.report}.json`);
+  const schema = JSON.parse(fs.readFileSync(schemaFile, "utf8")) as Schema;
+  const argv = [
+    "-p",
+    prompt,
+    "--agent",
+    station.agent,
+    "--model",
+    station.tier,
+    "--json-schema",
+    JSON.stringify(schema),
+    "--output-format",
+    "json",
+    "--max-turns",
+    String(station.maxTurns),
+    "--permission-mode",
+    station.permission,
+    "--allowedTools",
+    station.tools.join(","),
+  ];
+  const bin = process.env.FACTORY_CLAUDE_BIN || "claude";
+  const label = step === null ? "feature" : String(step);
+  // A risk review is only worth something for the tree it read; `commit` compares this hash to the current one.
+  const reviewedTree = stationName === "risk-review" ? treeHash(slug) : null;
+
+  let last: Extract<Answer, { ok: false }> | null = null;
+  for (let tryNo = 1; tryNo <= 2; tryNo++) {
+    say(`dispatch ${stationName} ${slug} ${label} attempt ${attempt} (try ${tryNo}/2, ${station.tier}, up to ${timeoutMin} min)`);
+    const started = Date.now();
+    const run = sh(bin, argv, { timeout: Math.round(timeoutMin * 60_000), input: "" });
+    const answer = readAnswer(run, schema, Date.now() - started);
+    if (answer.ok) {
+      const file = path.join(runDir(slug), "reports", `${stationName}-${label}-a${attempt}.json`);
+      const stored = reviewedTree === null ? answer.report : { ...answer.report, treeHash: reviewedTree };
+      writeFileDeep(file, JSON.stringify(stored, null, 2) + "\n");
+      const status = String(answer.report.status);
+      appendEvent({
+        type: "dispatch",
+        slug,
+        step,
+        station: stationName,
+        attempt,
+        outcome: status.toLowerCase(),
+        model: answer.model,
+        tokens: answer.tokens,
+        durationMs: answer.durationMs,
+        session: answer.session,
+        detail: level === undefined ? null : `level=${level}`,
+      });
+      say(`status: ${status}`);
+      say(`REPORT: ${file}`);
+      return `${stationName} ${slug} ${label} a${attempt} status=${status}`;
+    }
+    last = answer;
+    warn(`station fault (${answer.reason.split(" ")[0]}) on try ${tryNo}`);
+    appendEvent({ type: "fault", slug, step, station: stationName, attempt, outcome: answer.reason.split(" ")[0], model: answer.model, session: answer.session, detail: answer.reason.slice(0, 200) });
+  }
+  say(`last fault: ${last?.reason ?? "unknown"}`);
+  return fail("station-fault");
+}

@@ -1,0 +1,44 @@
+// The one table of stations: station -> agent file, model tier, turn cap, permission mode, allowed tools, report kind.
+// `factory dispatch` refuses to run when the agent file's `model:` front matter differs from `tier` here, so the
+// Opus/Sonnet/Haiku rule is enforced by code, not remembered.
+
+export type Tier = "sonnet" | "haiku";
+export type ReportKind = "spec-report" | "test-report" | "implement-report" | "review-report" | "search-report";
+
+export type Station = {
+  agent: string; // .claude/agents/<agent>.md
+  tier: Tier;
+  maxTurns: number;
+  permission: "acceptEdits" | "dontAsk";
+  tools: string[]; // --allowedTools entries
+  report: ReportKind;
+  needsStep: boolean;
+};
+
+const READ = ["Read", "Grep", "Glob"];
+const GIT_READ = ["Bash(git log *)", "Bash(git show *)", "Bash(git diff *)", "Bash(git status *)", "Bash(git grep *)", "Bash(ls *)", "Bash(wc *)", "Bash(find *)"];
+const READ_ONLY = [...READ, ...GIT_READ];
+const SPEC_WRITE = [...READ, "Edit(docs/features/**)", "Write(docs/features/**)", "Bash(npm run check:spec*)", ...GIT_READ];
+
+export const STATIONS: Record<string, Station> = {
+  "spec-write": { agent: "pipeline-spec-writer", tier: "sonnet", maxTurns: 60, permission: "acceptEdits", tools: SPEC_WRITE, report: "spec-report", needsStep: false },
+  "spec-revise": { agent: "pipeline-spec-writer", tier: "sonnet", maxTurns: 60, permission: "acceptEdits", tools: SPEC_WRITE, report: "spec-report", needsStep: false },
+  "spec-verify": { agent: "spec-codebase-verifier", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false },
+  "spec-cold-read": { agent: "spec-cold-reader", tier: "sonnet", maxTurns: 30, permission: "dontAsk", tools: READ, report: "review-report", needsStep: false },
+  tests: {
+    agent: "pipeline-test-author",
+    tier: "sonnet",
+    maxTurns: 40,
+    permission: "acceptEdits",
+    tools: [...READ, "Edit(e2e/**)", "Write(e2e/**)", "Bash(npx playwright test*)", "Bash(npm run -s verify*)", ...GIT_READ],
+    report: "test-report",
+    needsStep: true,
+  },
+  implement: { agent: "pipeline-implementer", tier: "sonnet", maxTurns: 80, permission: "acceptEdits", tools: [...READ, "Edit", "Write", "Bash"], report: "implement-report", needsStep: true },
+  fix: { agent: "pipeline-implementer", tier: "sonnet", maxTurns: 50, permission: "acceptEdits", tools: [...READ, "Edit", "Write", "Bash"], report: "implement-report", needsStep: true },
+  "risk-review": { agent: "pipeline-risk-reviewer", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: true },
+  "feature-review": { agent: "pipeline-feature-reviewer", tier: "sonnet", maxTurns: 60, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false },
+  "thermos-bugs": { agent: "thermo-nuclear-review-subagent", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false },
+  "thermos-quality": { agent: "thermo-nuclear-code-quality-review-subagent", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false },
+  search: { agent: "code-search", tier: "haiku", maxTurns: 15, permission: "dontAsk", tools: READ_ONLY, report: "search-report", needsStep: false },
+};

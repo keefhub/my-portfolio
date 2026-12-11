@@ -1,7 +1,7 @@
 ---
 name: pipeline-risk-reviewer
 description: Read-only independent review of one high-tier task's uncommitted diff. Dispatched by /do-this with the path of the step packet and the mechanical gate output; never edits anything.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Bash, StructuredOutput
 model: sonnet
 ---
 

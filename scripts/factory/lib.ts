@@ -1,0 +1,292 @@
+// Shared pieces of the conveyor CLI: outcome type, git helpers, the lock, the run id and the event log.
+
+import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { validate, type Schema } from "./schema";
+
+export type Verdict = "OK" | "REFUSED" | "FAIL";
+
+/** Thrown to end a command with a verdict other than OK. */
+export class Finish extends Error {
+  constructor(
+    public verdict: Verdict,
+    public reason: string,
+  ) {
+    super(reason);
+  }
+}
+export const refuse = (reason: string): never => {
+  throw new Finish("REFUSED", reason);
+};
+export const fail = (reason: string): never => {
+  throw new Finish("FAIL", reason);
+};
+export const say = (line: string): void => console.log(line);
+export const warn = (line: string): void => console.log(`WARN ${line}`);
+
+export const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+export function checkSlug(slug: string | undefined): string {
+  if (slug === undefined || !SLUG.test(slug)) return refuse("bad-slug");
+  return slug;
+}
+export function checkStep(step: string | undefined): number {
+  if (step === undefined || !/^[1-9][0-9]*$/.test(step)) return refuse("bad-step");
+  return Number(step);
+}
+
+// ---- arguments ----------------------------------------------------------------------------------------------------
+
+export type Parsed = { positional: string[]; flags: Record<string, string>; bools: Set<string> };
+
+/** `--name value` / `--name=value` for the names in `valued`; `--name` alone for the names in `boolean`. */
+export function parseArgs(args: string[], valued: string[], boolean: string[] = []): Parsed {
+  const out: Parsed = { positional: [], flags: {}, bools: new Set() };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (!a.startsWith("--")) {
+      out.positional.push(a);
+      continue;
+    }
+    const eq = a.indexOf("=");
+    const name = a.slice(2, eq === -1 ? undefined : eq);
+    const inline = eq === -1 ? undefined : a.slice(eq + 1);
+    if (boolean.includes(name)) out.bools.add(name);
+    else if (valued.includes(name)) {
+      const value = inline ?? args[++i];
+      if (value === undefined) refuse(`missing-value-for-${name}`);
+      out.flags[name] = value;
+    } else refuse(`unknown-flag-${name}`);
+  }
+  return out;
+}
+
+// ---- git and files ------------------------------------------------------------------------------------------------
+
+export function sh(cmd: string, args: string[], opts: Partial<SpawnSyncOptionsWithStringEncoding> = {}) {
+  return spawnSync(cmd, args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, ...opts });
+}
+
+export function git(args: string[]): { status: number; out: string; err: string } {
+  const r = sh("git", args);
+  return { status: r.status ?? 1, out: r.stdout ?? "", err: r.stderr ?? "" };
+}
+
+export function repoRoot(): string {
+  const r = git(["rev-parse", "--show-toplevel"]);
+  if (r.status !== 0) return refuse("not-a-git-repo");
+  return r.out.trim();
+}
+
+export const runDir = (slug: string): string => path.join(".run-logs", slug);
+export const eventsPath = (slug: string): string => path.join("docs", "features", slug, "events.jsonl");
+/** The paths a commit may always carry, besides the Step's own files. */
+export const bookkeeping = (slug: string): string[] => ["events.jsonl", "log.md", "PROGRESS.md"].map((f) => path.posix.join("docs/features", slug, f));
+
+export function readJson<T>(file: string): T | null {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8")) as T;
+  } catch {
+    return null;
+  }
+}
+
+export function writeFileDeep(file: string, text: string): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+}
+
+/** Scratch the conveyor never counts: git-ignored run logs, and AGENTS.md (the next dev server rewrites it). */
+export const IGNORED = (p: string): boolean => p.startsWith(".run-logs/") || p === "AGENTS.md";
+
+/** Run git with literal pathspecs, so a file name is never read as a glob or as `:(magic)`. */
+export function gitLiteral(args: string[]): { status: number; out: string; err: string } {
+  const r = sh("git", args, { env: { ...process.env, GIT_LITERAL_PATHSPECS: "1" } });
+  return { status: r.status ?? 1, out: r.stdout ?? "", err: r.stderr ?? "" };
+}
+
+/** Changed paths against HEAD (tracked changes and untracked, non-ignored files), the way check-task.sh sees them. */
+export function changedPaths(): string[] {
+  const r = sh("git", ["status", "--porcelain", "-z", "-uall"]);
+  const recs = (r.stdout ?? "").split("\0");
+  const out: string[] = [];
+  for (let i = 0; i < recs.length; i++) {
+    const rec = recs[i];
+    if (rec.length < 4) continue;
+    const xy = rec.slice(0, 2);
+    const p = rec.slice(3);
+    if (xy[0] === "R" || xy[0] === "C") {
+      const old = recs[++i];
+      if (old) out.push(old);
+    }
+    if (IGNORED(p)) continue;
+    out.push(p);
+  }
+  return out;
+}
+
+/** Hash of `git diff HEAD` and every untracked, non-ignored file. The slug's bookkeeping files are left out: the
+ *  conveyor itself appends to them after the gate has run. */
+export function treeHash(slug: string): string {
+  const skip = new Set(bookkeeping(slug));
+  const h = crypto.createHash("sha256");
+  const exclude = [...skip].map((p) => `:(exclude)${p}`);
+  const diff = sh("git", ["diff", "HEAD", "--binary", "--no-color", "--no-ext-diff", "--", ".", ":(exclude).run-logs", ":(exclude)AGENTS.md", ...exclude]);
+  h.update(diff.stdout ?? "");
+  const untracked = (sh("git", ["ls-files", "--others", "--exclude-standard", "-z"]).stdout ?? "")
+    .split("\0")
+    .filter((p) => p !== "" && !IGNORED(p) && !skip.has(p))
+    .sort();
+  for (const p of untracked) {
+    h.update(`\0untracked ${p}\0`);
+    try {
+      h.update(fs.readFileSync(p));
+    } catch {
+      h.update("unreadable");
+    }
+  }
+  return h.digest("hex");
+}
+
+// ---- the lock -----------------------------------------------------------------------------------------------------
+
+const LOCK = path.join(".run-logs", "factory.lock");
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+let releaseRegistered = false;
+
+function release(): void {
+  try {
+    if (fs.readFileSync(LOCK, "utf8").trim() === String(process.pid)) fs.rmSync(LOCK, { force: true });
+  } catch {
+    /* already gone */
+  }
+}
+
+/** One runner per worktree. A lock whose pid is dead is taken over with a warning. Throws (FAIL `lock-not-taken`)
+ *  when the lock could not be taken, so a command never runs without it. The lock is released on exit, SIGINT and SIGTERM. */
+export function takeLock(): void {
+  fs.mkdirSync(path.dirname(LOCK), { recursive: true });
+  let taken = false;
+  for (let tries = 0; tries < 3 && !taken; tries++) {
+    // The pid is written to a private file first and hard-linked to the lock path, so the lock never exists empty.
+    const tmp = `${LOCK}.${process.pid}.tmp`;
+    try {
+      fs.writeFileSync(tmp, String(process.pid));
+      fs.linkSync(tmp, LOCK);
+      taken = true;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      let seen: string;
+      try {
+        seen = fs.readFileSync(LOCK, "utf8").trim();
+      } catch {
+        continue; // gone, or not a file: try again
+      }
+      const pid = Number(seen);
+      // An empty or unreadable lock this young may be a runner of an older version mid-write: treat it as held.
+      if (seen === "" || !Number.isInteger(pid)) {
+        try {
+          if (Date.now() - fs.statSync(LOCK).mtimeMs < 5000) refuse("locked-by-unreadable-lock");
+        } catch (err) {
+          if (err instanceof Finish) throw err;
+          continue;
+        }
+      }
+      if (Number.isInteger(pid) && pid > 0 && pid !== process.pid && alive(pid)) refuse(`locked-by-pid-${pid}`);
+      warn(`stale lock (pid ${Number.isFinite(pid) ? pid : "unreadable"} is not running): taking it over`);
+      try {
+        // Only remove the file we judged stale: another runner may have replaced it since we read it.
+        if (fs.readFileSync(LOCK, "utf8").trim() === seen) fs.rmSync(LOCK, { force: true });
+      } catch {
+        /* could not remove it: the next try finds out */
+      }
+    } finally {
+      fs.rmSync(tmp, { force: true });
+    }
+  }
+  if (!taken) fail("lock-not-taken");
+  if (!releaseRegistered) {
+    releaseRegistered = true;
+    process.on("exit", release);
+    for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) {
+      process.on(sig, () => {
+        release();
+        process.exit(code);
+      });
+    }
+  }
+}
+
+// ---- run id and events --------------------------------------------------------------------------------------------
+
+/** A run id goes into a commit trailer and the event log, so it is a short plain token. */
+const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
+export function runId(slug: string): string {
+  if (process.env.FACTORY_RUN) return RUN_ID.test(process.env.FACTORY_RUN) ? process.env.FACTORY_RUN : refuse("bad-factory-run");
+  const file = path.join(runDir(slug), "run-id");
+  try {
+    const have = fs.readFileSync(file, "utf8").trim();
+    if (RUN_ID.test(have)) return have;
+  } catch {
+    /* none yet */
+  }
+  const now = new Date().toISOString();
+  const id = `r-${now.slice(0, 10).replace(/-/g, "")}-${now.slice(11, 16).replace(":", "")}-${crypto.randomBytes(2).toString("hex")}`;
+  writeFileDeep(file, id + "\n");
+  return id;
+}
+
+export type EventType = "dispatch" | "fault" | "gate" | "red" | "commit" | "stop";
+export type Tokens = { in: number; out: number; cacheRead: number; cacheWrite: number };
+export type EventInput = {
+  type: EventType;
+  slug: string;
+  outcome: string;
+  step?: number | null;
+  station?: string | null;
+  attempt?: number | null;
+  model?: string | null;
+  tokens?: Tokens | null;
+  durationMs?: number | null;
+  session?: string | null;
+  detail?: string | null;
+};
+
+const eventSchema = (): Schema => JSON.parse(fs.readFileSync(path.join(__dirname, "schemas", "event.json"), "utf8")) as Schema;
+
+/** Validate and append one event. A malformed event is a conveyor bug: it fails loudly. */
+export function appendEvent(e: EventInput): void {
+  const event = {
+    v: 1,
+    ts: new Date().toISOString(),
+    run: runId(e.slug),
+    type: e.type,
+    slug: e.slug,
+    step: e.step ?? null,
+    station: e.station ?? null,
+    attempt: e.attempt ?? null,
+    outcome: e.outcome,
+    model: e.model ?? null,
+    tokens: e.tokens ?? null,
+    durationMs: e.durationMs ?? null,
+    session: e.session ?? null,
+    detail: e.detail ?? null,
+  };
+  const errors = validate(event, eventSchema());
+  if (errors.length > 0) fail(`event-invalid ${errors.join("; ")}`);
+  const file = eventsPath(e.slug);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.appendFileSync(file, JSON.stringify(event) + "\n");
+}

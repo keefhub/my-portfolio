@@ -1,7 +1,7 @@
 ---
 name: thermo-nuclear-review-subagent
 description: Read-only deep audit of a branch diff for bugs, regressions, security issues, dev-workflow breakage and CLAUDE.md rule violations. Dispatched by /thermos with the diff and changed files in the prompt; never edits anything.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Bash, StructuredOutput
 model: sonnet
 ---
 

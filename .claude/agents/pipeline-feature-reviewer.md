@@ -1,7 +1,7 @@
 ---
 name: pipeline-feature-reviewer
 description: Read-only review of a finished feature, once, after its last task is committed and the build and the feature's own spec have run. Checks the whole diff against the spec. Dispatched by /do-this; never edits anything.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Bash, StructuredOutput
 model: sonnet
 ---
 

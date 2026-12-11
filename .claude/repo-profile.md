@@ -1,7 +1,7 @@
 # Repo profile — my-portfolio
 
 The pipeline skills (`/help-discover-this`, `/run-this`, `/spec-this`, `/enhance-this-spec`,
-`/do-this`, `/thermos`, and the autonomous `/agentic-intent`, `/agentic-discover`, `/agentic-run`,
+`/do-this`, `/thermos`, and the autonomous `/ship-this`, `/agentic-intent`, `/agentic-discover`, `/agentic-run`,
 `/agentic-accept`) cite this file for every repo-specific fact instead of carrying copies. Fix a
 fact here when it changes.
 
@@ -225,4 +225,5 @@ Review yield is logged in a fixed shape (`Findings:` in each task entry and in t
    `scripts/check-task.sh`) for the next two features, then re-evaluate.
 
 **Calibration.** `/thermos` on a finished branch is the independent measure of what these checks let
-through. Run it when you want that measure; it is not part of the pipeline.
+through. Run it when you want that measure; the interactive pipeline does not run it, and an autonomous run
+(`/ship-this`, `/agentic-run`) runs its two reviewers before the pull request.

@@ -419,7 +419,7 @@ test("E2E-15: cannot has the new text and a task proposal still works, nothing i
   expect(r.json).toEqual({
     kind: "message",
     reason: "cannot",
-    text: "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, and change the profile.",
+    text: "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, change the profile, and draft, change or delete a blog post.",
   });
   setReply({ kind: "task", title: "Finish the SIT checks", description: null, priority: null, points: null, due: null, tags: [], checklist: [], more: false });
   const t = await ownerPost(request, "add a task to finish the SIT checks");

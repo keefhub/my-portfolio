@@ -25,6 +25,7 @@ import {
   type TechCategoryContent,
 } from "@/lib/admin/techstack";
 import type { ProfileContent } from "@/lib/admin/profile";
+import { readPostRecords, type StoredPost } from "@/lib/server/database";
 import { loadProfile } from "@/lib/server/profile";
 import { createListService } from "@/lib/server/listStore";
 import { createTaskChecklistService } from "@/lib/server/taskChecklistStore";
@@ -115,4 +116,8 @@ export async function readListEntries(section: ListSection): Promise<ListItem[]>
 // The saved profile, read only, to build a proposal's old and new values.
 export async function readProfileForAssistant(): Promise<ProfileContent | null> {
   return loadProfile();
+}
+
+export async function readPostsForAssistant(): Promise<StoredPost[]> {
+  return readPostRecords(false);
 }

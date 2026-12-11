@@ -107,7 +107,7 @@ const DELPROF = "The assistant cannot delete the profile. Use the Profile sectio
 const NOPROFILE = "There is no saved profile to change, and the assistant cannot create one. Open the Profile section. Nothing was changed.";
 const NOTHING = "That would not change the profile. Nothing was changed.";
 const CANNOT =
-  "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, and change the profile.";
+  "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, change the profile, and draft, change or delete a blog post.";
 
 async function seedProfile(request: APIRequestContext, content: unknown): Promise<void> {
   const r = await ownerSend(request, "PUT", PROFILE, content);

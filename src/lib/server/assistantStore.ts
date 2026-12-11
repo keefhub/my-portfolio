@@ -4,16 +4,17 @@ import type { AssistantServerReply } from "@/lib/admin/assistant";
 import { editKind, editNeedsChoices, readEditReply } from "@/lib/admin/assistantEdit";
 import { certKind, readCertReply, type CertReply } from "@/lib/admin/assistantCert";
 import { listKind, listSection, readListReply, type ListReply } from "@/lib/admin/assistantLists";
+import { postKind, readPostReply, type PostReply } from "@/lib/admin/assistantPosts";
 import { profileKind, readProfileReply, type ProfileReply } from "@/lib/admin/assistantProfile";
 import { singaporeDay } from "@/lib/admin/singaporeDay";
 import { assistantFromInstruction } from "@/lib/server/answer";
-import { readBoard, readCertifications, readListEntries, readProfileForAssistant } from "@/lib/server/assistantBoard";
+import { readBoard, readCertifications, readListEntries, readPostsForAssistant, readProfileForAssistant } from "@/lib/server/assistantBoard";
 import { createTaskTagService } from "@/lib/server/taskTagStore";
 import { createTaskTimeService } from "@/lib/server/taskTimeStore";
 
 // Turns one instruction into a checked proposal or a plain message. It only reads; it writes nothing.
 
-export type AssistantResult = AssistantServerReply | CertReply | ListReply | ProfileReply | { kind: "invalid" } | { kind: "unavailable" };
+export type AssistantResult = AssistantServerReply | CertReply | ListReply | ProfileReply | PostReply | { kind: "invalid" } | { kind: "unavailable" };
 
 const WEEKDAY_NAMES = ["Sunday", ...WEEKDAYS.map((name) => name.charAt(0).toUpperCase() + name.slice(1))];
 
@@ -49,6 +50,11 @@ export function createAssistantService(): { propose(body: unknown): Promise<Assi
         return readProfileReply(result.text, profile === "profile-edit" ? await readProfileForAssistant() : null, {
           instruction,
         });
+      }
+      const post = postKind(result.text);
+      if (post !== null) {
+        const records = post === "post-edit" || post === "post-delete" ? await readPostsForAssistant() : [];
+        return readPostReply(result.text, records, { instruction, today });
       }
       const kind = editKind(result.text);
       if (kind !== null) {

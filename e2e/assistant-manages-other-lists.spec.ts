@@ -81,7 +81,7 @@ async function seed(request: APIRequestContext, url: string, content: unknown, p
 }
 
 const CANNOT =
-  "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, and change the profile.";
+  "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, change the profile, and draft, change or delete a blog post.";
 
 test.beforeEach(() => reset());
 

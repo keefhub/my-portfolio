@@ -598,11 +598,13 @@ Orphan BR clauses: none (BR-03c is shown by E2E-14's `Profile saved.`; BR-05b by
   - change `CLAUDE.md`
   - change `Reference.md`
   - change `e2e/assistant-edits-profile.spec.ts`
+  - change `src/lib/admin/assistantProfileApprove.ts`
 - **Reuse:** the importer-walk helpers of `e2e/assistant-manages-other-lists.spec.ts` at its isolation row (copy them into the spec file).
 - **Change:**
   - `CLAUDE.md`: in the `/api/admin/assistant/` route row, add that for a profile instruction the server also reads the saved profile (read only) to show the old and new value, that a profile change is `profile-edit`, and that it writes nothing and never publishes; in the paragraph beginning `The Overview assistant:` add one sentence containing exactly `the saved profile is read on the server and none of it is sent to Anthropic`, that an approved profile change is saved by the browser after Approve through the existing Profile route with the saved version that route records, that the photo is never set by the assistant, and that nothing is published; the sentence begins "To change the profile the server also reads the saved profile (read only) to show its old and new value" (so it contains the words `change the profile`) and goes at the end of that paragraph's certification and list sentences, before its final sentence. Add the new module names `assistantProfile` to that paragraph. Do not touch any other line, the settings list or the model names.
   - `Reference.md`: on the `AssistantChat` line (Reference.md:198, one long line) append at the end of that line `also AssistantProfileCard.tsx (the change card of the profile), assistantProfile.ts and assistantProfileApprove.ts`.
   - `e2e/assistant-edits-profile.spec.ts` gains `E2E-23` and `E2E-24` as written in Section 4.
+  - `src/lib/admin/assistantProfileApprove.ts`: its imports become the `@/lib/admin/...` alias form of Decision 16 (`@/lib/admin/profile`, `@/lib/admin/assistantProfile`, `@/lib/admin/restClient`, `@/lib/admin/publishStatus`), as type imports or lazy `import()` inside the default store, so a caller that passes its own store still loads the file in plain Node; no behaviour changes.
 - **Risk:** low — documents and one static test; no runtime behaviour.
 - **Verify:**
   - `npx playwright test e2e/assistant-edits-profile.spec.ts -g "E2E-23|E2E-24"` → 2 passed
@@ -614,6 +616,7 @@ Orphan BR clauses: none (BR-03c is shown by E2E-14's `Profile saved.`; BR-05b by
 
 | Version | Date | Change |
 | ------- | ---- | ------ |
+| 0.1.4 | 2026-12-11 | Step 3's Files gain `src/lib/admin/assistantProfileApprove.ts`: E2E-24 (Decision 16) pins that module's imports to the alias form, which Step 2 left relative; the owner approved this plan correction after the two automatic revisions were used; no rule changed |
 | 0.1.3 | 2026-12-11 | The two Verify commands that run the three older assistant spec files pass `--workers=1`: those files share one stand-in database and answer directory, so parallel workers overwrite each other's seeded data; no rule changed (Decision 20) |
 | 0.1.2 | 2026-12-11 | Implementation block: plain non-JSON text such as `not json` is not a profile reply and keeps the task `unclear` text (slices 1 to 4 behaviour); the story's "text that is not JSON" fault is a cut-off profile reply, recognised by its `{"kind":"profile-edit"` start; E2E-07 row n and `profileKind` amended (Decision 19) |
 | 0.1.1 | 2026-12-11 | Review round: Verify commands run whole older spec files, insertion points and the profile entry shape stated; no rule changed |

@@ -1,7 +1,7 @@
 # Factory design — 1. The orchestrator
 
-Status: **decided** (2026-12-10). Parts: 1 orchestrator, 2 [telemetry](telemetry.md), 3 [learning](learning.md), 4 [parallel work](parallel-work.md), 5 [verification](verification.md), 6 [after the merge](after-merge.md), 7 [intake](intake.md);
-next: build plan.
+Status: **decided** (2026-12-10). Parts: 1 orchestrator, 2 [telemetry](telemetry.md), 3 [learning](learning.md), 4 [parallel work](parallel-work.md), 5 [verification](verification.md), 6 [after the merge](after-merge.md), 7 [intake](intake.md), 8 [build plan](build-plan.md) (draft);
+next: the owner reviews the build plan.
 
 ## Problem
 

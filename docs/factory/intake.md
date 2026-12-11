@@ -1,90 +1,80 @@
-# Factory design — 7. Intake and the queue
+# Factory design — 7. Intake: one command, one interview
 
-Status: **decided** (2026-12-11), with one open point (I1) for the build plan.
+Status: **decided** (2026-12-11). Replaces the queue design of the same day, which the owner withdrew.
 
-## Purpose
+## What the owner wants
 
-Today a feature exists only in a chat with the owner, so nothing can start the factory without the owner in the
-loop. This part gives every piece of work one stored place, one path from idea to pull request, and the rules
-for what runs next, so that a run can be started by hand or by a trigger.
+> I input my feature, it runs end to end, till it finishes opening a PR, with code already reviewed by the
+> thermos skill.
+
+So there is no queue, no trigger, no lanes and no pull-request limit. Work enters the factory in one way: the
+owner types a feature and answers one short interview. From then on the run is hands-off until a pull request
+into `develop` is open, already reviewed by `/thermos`. The other parts (manager, telemetry, memory, parallel
+work, verification, after the merge) run inside that path unchanged; they never depended on how work arrives.
 
 ## Decisions taken (2026-12-11, by the owner)
 
 | # | Decision |
 | --- | --- |
-| Q1 | The queue lives in **GitHub Issues**: one issue per item, its stage and lane as labels. |
-| Q2 | **Critical** means the production site is broken (down, wrong, or showing the wrong content) or there is a security or data problem (a leak, an exposed secret, data lost or corrupted). Nothing else jumps the queue. |
-| Q3 | Critical work **runs alongside** a running feature, on its own branch. The feature is not paused. |
-| Q4 | A run starts **when an item becomes ready** and a slot is free; a daily sweep picks up anything missed. The owner can also start one by hand. |
-| Q5 | The **Opus manager sizes** every item. |
-| Q6 | At most **2 unmerged factory pull requests**; at 2, normal work waits. The limit is a setting and may grow. |
+| I1 | One command takes a feature in plain words and runs it to an open pull request. |
+| I2 | **One short interview** before the run, then no questions. |
+| I3 | The finished branch is reviewed by `/thermos` before the pull request; blocking findings are fixed and checked again. |
+| I4 | No queue, no trigger, no lanes. One feature at a time, started by the owner. |
+| I5 | The six designed parts stay; they run inside this path. |
 
-## Where work comes from
+## The run
 
-| Source | Becomes an issue by | Needs the owner? |
-| --- | --- | --- |
-| The owner's idea (chat, phone, a one-line note) | the owner, or Claude when asked in chat | yes: vetting |
-| An intent for a hands-off goal | `/agentic-intent` | yes: the interview |
-| An escape found after merge | `deployed.yml` (part 6), label `factory-escape` | no |
-| A chore the factory found (a doubtful test, a stale doc) | the manager, as a proposal | yes: approval |
+```
+/ship-this "<feature in plain words>"
+  1. interview      a few questions, then a read-back the owner confirms       (asks the owner)
+  2. intent         docs/requirements/<slug>-intent.md, ready                  ── hands-off from here ──
+  3. discover       stories, one per slice
+  4. build          per slice: spec, tests, code, gate, commit; feature review
+  5. acceptance     the intent's definition of done as tests
+  6. thermos        bugs/security + code quality review of the whole branch; fix loop
+  7. pull request   one PR into develop, with the thermos verdict; never merged by the run
+```
 
-## Stages (labels)
+Steps 2–5 are today's `/agentic-intent`, `/agentic-discover`, `/agentic-run` and `/agentic-accept`. The new parts
+are the single entry, the shorter interview and step 6.
 
-One `stage:` label at a time; the manager moves it, except where marked.
+## The interview (I2)
 
-| Label | Meaning | Who moves it on |
-| --- | --- | --- |
-| `stage:idea` | Raw idea, not yet a story | the owner, through `/help-discover-this` |
-| `stage:vetted` | `story.md` (or the intent's stories) committed; issue links it | the manager, after the readiness checklist (part 5, rung 0) |
-| `stage:ready` | Sized and queued | the trigger, when a slot is free |
-| `stage:running` | A run owns it; the issue links the branch | the conveyor, at the pull request |
-| `stage:pr` | Pull request open, waiting for the owner | GitHub, at merge (closes the issue) |
-| `stage:blocked` | A stop no rule settles; the issue holds the question | the owner, by answering |
+At most one round of questions, grouped, each with a recommended answer so the owner can accept them all:
 
-A story that fails the readiness checklist goes back to `stage:idea` with the gaps listed. The factory never
-vets a story by itself and never starts an item in `stage:idea` or `stage:blocked`.
+1. **Edge cases.** The handful the agent finds most likely to matter, each with its proposed behaviour.
+2. **Must never happen.** What would make this a bad change (data loss, a public page changing, a cost).
+3. **Done means.** The observable result the owner will check.
+4. **Approvals.** Any new dependency, outside service, setting or table the feature needs. Only what is approved
+   here may be added; anything else found later stops the run (as the intent's pre-approved decisions do today).
 
-## Sizing
+Then a read-back of the whole intent; the run starts when the owner confirms it. A feature the agent judges too
+large for one pull request is split there, with the owner's agreement, into features run one after another.
 
-At `stage:vetted` the manager reads the story and records on the issue, as a comment and as labels:
+## The thermos stage (I3)
 
-- `size:S|M|L` — S is one task, M a handful, L a fork-join feature (part 4).
-- `level:L1..L4` — how much is delegated (part 1).
-- `mode:interactive|autonomous` — autonomous only when an intent file's pre-approved decisions cover it.
-- `lane:normal|critical`.
+After acceptance passes, before any pull request:
 
-An item too large for one pull request is split into several issues, ordered, each sized on its own.
+1. **Review.** The two read-only reviewers of `/thermos` (bugs and security; code quality) review
+   `git diff develop...HEAD` with the changed files, in parallel. The run dispatches them directly: the `/thermos`
+   skill itself is manual-only.
+2. **Sort.** The manager classes every finding: **blocking** (a bug, a security issue, a broken rule of
+   `CLAUDE.md`, a regression, a maintainability defect the reviewer calls blocking) or **note**.
+3. **Fix.** Blocking findings go to an implementer as a task, with the finding as its brief. The gate runs as for
+   any task (typecheck, lint, build, the feature's own e2e specs and the affected specs), then a commit.
+4. **Review again**, once, on the new diff. At most two review rounds.
+5. **Result.** Clean: a ready pull request with the verdict and every note. Still blocking after two rounds: a
+   **draft** pull request that lists what is left and why, never a ready one.
 
-## Lanes and order
+A fix may never weaken a test or a check (part 5). Notes are listed in the pull request, not fixed unasked.
 
-- **Normal lane**: one item runs at a time, first in first out by when it became ready. The owner reorders by
-  setting `priority:high` on an issue; nothing else changes the order.
-- **Critical lane**: an item that meets Q2. The manager may classify an escape as critical from the evidence
-  (the failing smoke check, the probe, the issue) and says why on the issue; the owner can remove the label. A
-  critical item starts at once on its own branch beside any running feature (Q3), may go over the
-  pull-request limit (Q6), and is a bugfix: L1 or L2, a reproducing test first, the full gate.
-- At most one critical run at a time; a second critical item waits for it.
+## What the pull request carries
 
-## Starting a run
-
-- **By hand**: the owner says "run next" or names an issue; the session runs it as the manager.
-- **On ready**: when an item reaches `stage:ready`, it starts if its lane has a free slot and the pull-request
-  limit allows it.
-- **Daily sweep**: once a day the manager checks the queue, starts what is startable, and reports stuck items
-  (blocked for over 3 days, a pull request open for over 7).
-
-The trigger never vets, never answers a blocked question, never merges and never changes a label the owner set.
-
-## Open point for the build plan
-
-**I1. How "on ready" reaches a Claude session.** GitHub cannot wake a Claude cloud session directly. Two ways:
-(a) a scheduled Claude task every hour (the shortest interval) checks the queue: no new secret or workflow, up to
-an hour's delay; (b) a GitHub Actions workflow on the label event runs Claude Code with an owner-set token: starts
-at once, but adds a workflow (an entry in `docs/approved-dependencies.json`) and a secret. Decide in part 8.
+One section per slice (as today), plus: the thermos verdict and each finding with its outcome (fixed, note, left
+open), every `[auto]` decision the run made, the checks run and their results, and any `manual` checks pending.
 
 ## What this changes in earlier parts
 
-- Part 1: the manager's inputs are issues, not chat; its stop questions are posted on the issue (`stage:blocked`).
-- Part 2: each issue's stage changes are telemetry events (`intake`, `sized`, `started`, `blocked`).
-- Part 6: an escape issue enters this queue; the 3-hourly healer becomes the critical lane's trigger.
-- CLAUDE.md's implementation-order table becomes a view generated from the queue, not edited by hand.
+- Part 1: the manager's input is the confirmed intent; it asks the owner only at a stop no rule settles.
+- Part 5: the thermos stage is the last rung before the pull request, after rung 3 (the full suite).
+- Part 6: an escape after merge is fixed by a bugfix run that ends in its own pull request; no queue is needed.

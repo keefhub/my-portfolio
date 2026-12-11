@@ -52,6 +52,11 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-11T07:49:13.291Z | fault | - | feature-review | 2 | review-incomplete | claude-sonnet-5-5 | - | - |
 | 2026-12-11T07:49:13.294Z | stop | - | - | - | review-incomplete | - | - | - |
 | 2026-12-11T07:58:11.999Z | completion | 3 | - | - | e2e-pass | - | - | - |
+| 2026-12-11T07:58:53.558Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 12/5026/506131/175017 | 40.8s |
+| 2026-12-11T07:58:53.564Z | completion | 3 | - | - | review-pass | - | - | - |
+| 2026-12-11T09:24:05.854Z | completion | 3 | - | - | e2e-pass | - | - | - |
+| 2026-12-11T09:24:47.508Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 16/4147/867407/180546 | 40.5s |
+| 2026-12-11T09:24:47.516Z | completion | 3 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -92,12 +97,12 @@ Stops: spec-blocked, tests-not-red, tests-not-red, review-incomplete
 
 ## Totals
 
-- Events: 46
-- Wall time: 2h 11m 52s (first to last event)
+- Events: 51
+- Wall time: 3h 38m 28s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 390 | 238838 | 16028330 | 1696890 |
+| claude-sonnet-5-5 | 418 | 248011 | 17401868 | 2052453 |
 
 ## Completion
 
@@ -115,13 +120,15 @@ One automatic spec revision was made after a blocked task (6bfca94). Step 3 had 
 
 - Build: build ok.
 - The feature's own e2e spec (`e2e/assistant-adds-task.spec.ts`): 36 passed, 0 failed, 0 flaky, 0 skipped (of 36). The run exited 0.
-- Feature review: PASS on the first attempt. No completion fix was needed.
+- Feature review: PASS on attempt 3, with no completion fix needed. Attempt 1 passed without seeing the diff (the reviewer could not run git) and was not counted; attempt 2 was refused by the conveyor for not listing what it read. Attempt 3 read the slice diff in full and judged the three `[guard]` tests (E2E-30, E2E-34, E2E-36) absence checks. Conveyor fixes: cdb9cc4, 6b89f94, 3c9a9aa.
 
 ### Manual checks pending
 
 None.
 
 ### Follow-ups
+
+- The emoji guard (`\p{Extended_Pictographic}`) also matches © ® ™, so a title the model writes with them is refused as unclear unless the instruction has them too.
 
 - The known `ThemeProvider.tsx:25` lint error is still there and is unrelated to this feature.
 - The draft pull request still needs a human to review it, mark it ready and merge it into `develop`.

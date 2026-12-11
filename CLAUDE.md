@@ -25,7 +25,7 @@ summary; that one is the on-demand detail.
 | `npm run test:e2e`  | Build once, then every Playwright spec in `e2e/` as its own isolated run (own port, own copy of `.next`, own stand-ins; `E2E_CONCURRENCY`, default 3, at a time; logs in `.run-logs/e2e-isolated/`) — slow, optional, on request only; not a gate, not in CI |
 | `npx playwright test e2e/<slug>.spec.ts` | One feature's own spec against the built site served by `next start` (build first) |
 
-`npm run factory -- <command>` is the conveyor CLI (`dispatch`, `red`, `gate`, `commit`, `stop`, `brief`; [scripts/factory/README.md](scripts/factory/README.md)).
+`npm run factory -- <command>` is the conveyor CLI (`dispatch`, `red`, `gate`, `commit`, `stop`, `brief`, `close`; [scripts/factory/README.md](scripts/factory/README.md)).
 
 The pipeline's own commands (`check:task`, `step:packet`, `check:spec`, `verify`) are in
 [.claude/repo-profile.md](.claude/repo-profile.md) § Verification commands.

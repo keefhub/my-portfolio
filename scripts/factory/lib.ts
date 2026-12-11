@@ -179,8 +179,11 @@ export function takeLock(): void {
   fs.mkdirSync(path.dirname(LOCK), { recursive: true });
   let taken = false;
   for (let tries = 0; tries < 3 && !taken; tries++) {
+    // The pid is written to a private file first and hard-linked to the lock path, so the lock never exists empty.
+    const tmp = `${LOCK}.${process.pid}.tmp`;
     try {
-      fs.writeFileSync(LOCK, String(process.pid), { flag: "wx" });
+      fs.writeFileSync(tmp, String(process.pid));
+      fs.linkSync(tmp, LOCK);
       taken = true;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
@@ -191,6 +194,15 @@ export function takeLock(): void {
         continue; // gone, or not a file: try again
       }
       const pid = Number(seen);
+      // An empty or unreadable lock this young may be a runner of an older version mid-write: treat it as held.
+      if (seen === "" || !Number.isInteger(pid)) {
+        try {
+          if (Date.now() - fs.statSync(LOCK).mtimeMs < 5000) refuse("locked-by-unreadable-lock");
+        } catch (err) {
+          if (err instanceof Finish) throw err;
+          continue;
+        }
+      }
       if (Number.isInteger(pid) && pid > 0 && pid !== process.pid && alive(pid)) refuse(`locked-by-pid-${pid}`);
       warn(`stale lock (pid ${Number.isFinite(pid) ? pid : "unreadable"} is not running): taking it over`);
       try {
@@ -199,6 +211,8 @@ export function takeLock(): void {
       } catch {
         /* could not remove it: the next try finds out */
       }
+    } finally {
+      fs.rmSync(tmp, { force: true });
     }
   }
   if (!taken) fail("lock-not-taken");

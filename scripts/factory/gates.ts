@@ -66,6 +66,9 @@ function buildNeeded(): string | null {
   return newestMtime("src") > built ? ".next is older than the last change to src/" : null;
 }
 
+/** One test command of a red check may run this long; a longer one proves nothing. */
+export const RED_TIMEOUT_MS = Number(process.env.FACTORY_RED_TIMEOUT_MS) > 0 ? Number(process.env.FACTORY_RED_TIMEOUT_MS) : 30 * 60_000;
+
 export function cmdRed(args: string[]): string {
   const p = parseArgs(args, []);
   const slug = checkSlug(p.positional[0]);
@@ -90,7 +93,12 @@ export function cmdRed(args: string[]): string {
   let ran = 0;
   for (const cmd of info.commands) {
     const report = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "factory-red-")), "report.json");
-    const r = sh("bash", ["-c", cmd], { env: { ...process.env, VERIFY_PLAYWRIGHT_JSON: report } });
+    const r = sh("bash", ["-c", cmd], { env: { ...process.env, VERIFY_PLAYWRIGHT_JSON: report }, timeout: RED_TIMEOUT_MS, killSignal: "SIGKILL" });
+    if (r.error && (r.error as NodeJS.ErrnoException).code === "ETIMEDOUT") {
+      unproven.push(`timeout after ${RED_TIMEOUT_MS / 60_000} min: ${cmd}`);
+      say(`${cmd} -> timed out`);
+      continue;
+    }
     const json = readJson<{ suites?: PwSuite[]; errors?: unknown[] }>(report);
     let here = 0;
     walk(json?.suites, (spec, file) => {
@@ -133,6 +141,8 @@ export function cmdGate(args: string[]): string {
   const p = parseArgs(args, []);
   const slug = checkSlug(p.positional[0]);
   const step = checkStep(p.positional[1]);
+  // The check's own test-fixture switch skips typecheck, lint, build and the tests: a verdict made that way is no proof.
+  if (process.env.CHECK_SKIP_RUN !== undefined) return refuse("check-skip-run-set");
   takeLock();
 
   const packet = path.join(runDir(slug), `step-${step}.md`);
@@ -145,7 +155,11 @@ export function cmdGate(args: string[]): string {
     }
   }
   const before = treeHash(slug);
-  const run = sh("npm", ["run", "-s", "check:task", "--", slug, String(step)], { timeout: 90 * 60_000 });
+  // Only the factory-test-only switch reaches check:task, and only by this explicit line.
+  const checkEnv: NodeJS.ProcessEnv = { ...process.env };
+  delete checkEnv.CHECK_SKIP_RUN;
+  if (process.env.FACTORY_TEST_SKIP_RUN === "1") checkEnv.CHECK_SKIP_RUN = "1";
+  const run = sh("npm", ["run", "-s", "check:task", "--", slug, String(step)], { timeout: 90 * 60_000, env: checkEnv });
   const output = (run.stdout ?? "") + (run.stderr ?? "");
   say(output.trimEnd());
   const lines = output.split("\n");
@@ -186,6 +200,8 @@ export function cmdGate(args: string[]): string {
 
 // ---- commit -------------------------------------------------------------------------------------------------------
 
+const DOC_EDITS = ["CLAUDE.md", "Reference.md", ".claude/repo-profile.md"];
+
 export function cmdCommit(args: string[]): string {
   const p = parseArgs(args, ["attempt"], ["no-push"]);
   const slug = checkSlug(p.positional[0]);
@@ -213,7 +229,10 @@ export function cmdCommit(args: string[]): string {
   const info = readStep(slug, step);
   if (info === null) return refuse(`no-step-${step}-in-${specPath(slug)}`);
   const manifest = info.files.map((f) => f.path);
-  const allowed = [...manifest, ...info.named, ...bookkeeping(slug)];
+  // The same set scripts/check-task.sh accepts (its MANIFEST block): the Step's Files, the lockfile that goes with
+  // package.json, the feature's spec and impact, and the three standing docs the orchestrator may update. Plus what
+  // the conveyor adds: the e2e files the Step names and the slug's bookkeeping.
+  const allowed = [...manifest, ...info.named, ...bookkeeping(slug), `docs/features/${slug}/spec.md`, `docs/features/${slug}/impact.md`, ...DOC_EDITS];
   if (manifest.includes("package.json")) allowed.push("package-lock.json");
   const changed = [...new Set(changedPaths())];
   const outside = changed.filter((c) => !inManifest(c, allowed));
@@ -248,6 +267,47 @@ export function cmdCommit(args: string[]): string {
   // tree and travels with the next commit (events.jsonl is always a path a commit may carry).
   appendEvent({ type: "commit", slug, step, station: null, attempt, outcome: "committed", detail: `${sha} ${changed.length} path(s)` });
 
+  if (p.bools.has("no-push")) {
+    warn("--no-push: not pushed");
+    return `committed ${sha} (not pushed)`;
+  }
+  const push = git(["push", "-u", "origin", "HEAD"]);
+  if (push.status !== 0) {
+    say(push.err.trim());
+    fail(`push-failed (committed ${sha})`);
+  }
+  return `committed ${sha} and pushed`;
+}
+
+// ---- close --------------------------------------------------------------------------------------------------------
+
+/** The last commit event is written after the last commit, so events.jsonl is left dirty. `close` commits that file
+ *  alone as a bookkeeping commit. Chosen over folding it into the commit command because the commit event can only
+ *  be written once a commit exists, so no commit can carry its own event. */
+export function cmdClose(args: string[]): string {
+  const p = parseArgs(args, [], ["no-push"]);
+  const slug = checkSlug(p.positional[0]);
+  takeLock();
+  const head = git(["symbolic-ref", "--short", "-q", "HEAD"]);
+  const branch = head.out.trim();
+  if (head.status !== 0 || branch === "") return refuse("detached-head");
+  if (["develop", "main", "master"].includes(branch)) refuse(`protected-branch-${branch}`);
+
+  const events = eventsPath(slug).split(path.sep).join("/");
+  const dirty = changedPaths().includes(events);
+  if (!dirty) return "events.jsonl is clean: nothing to close";
+  const staged = git(["diff", "--cached", "--name-only", "-z"]).out.split("\0").filter(Boolean);
+  const stray = staged.filter((x) => x !== events);
+  if (stray.length > 0) return refuse(`staged-outside-the-step ${stray.slice(0, 5).join(", ")}`);
+
+  const subject = `chore(${slug}): factory events`;
+  const trailers = [`Factory-Run: ${runId(slug)}`, "Factory-Stage: close"].join("\n");
+  const add = gitLiteral(["add", "--", events]);
+  if (add.status !== 0) fail(`git-add-failed ${add.err.split("\n")[0]}`);
+  const commit = gitLiteral(["commit", "--only", "-m", subject, "-m", trailers, "--", events]);
+  if (commit.status !== 0) fail(`git-commit-failed ${(commit.err || commit.out).split("\n")[0]}`);
+  const sha = git(["rev-parse", "--short", "HEAD"]).out.trim();
+  say(`committed ${sha}: ${subject}`);
   if (p.bools.has("no-push")) {
     warn("--no-push: not pushed");
     return `committed ${sha} (not pushed)`;

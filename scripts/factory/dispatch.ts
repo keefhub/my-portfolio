@@ -67,10 +67,15 @@ function readAnswer(run: ReturnType<typeof sh>, schema: Schema, wallMs: number):
 function checkBrief(brief: string): void {
   if (!fs.existsSync(brief)) refuse("brief-missing");
   const root = fs.realpathSync(process.cwd());
-  const rel = path.relative(root, fs.realpathSync(path.resolve(brief)));
+  const real = fs.realpathSync(path.resolve(brief));
+  if (!fs.statSync(real).isFile()) refuse("brief-not-a-file");
+  const rel = path.relative(root, real);
   if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) refuse("brief-outside-repo");
   const named = [...path.resolve(brief).split(path.sep), ...rel.split(path.sep)];
   if (named.some((seg) => seg.startsWith(".env"))) refuse("brief-is-an-env-file");
+  // Never the repository's own git data, the agent settings, or the run logs (a packet a worker could not trust).
+  const relPosix = rel.split(path.sep).join("/");
+  if (relPosix === ".git" || relPosix.startsWith(".git/") || /^\.claude\/settings[^/]*$/.test(relPosix) || relPosix.startsWith(".run-logs/")) refuse("brief-is-protected");
 }
 
 export function cmdDispatch(args: string[]): string {

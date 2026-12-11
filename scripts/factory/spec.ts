@@ -1,6 +1,7 @@
 // Reads Section 8 of a feature's spec.md: the Steps, their Files manifest and their Verify commands. It follows the
 // same block rules as scripts/check-task.sh and scripts/step-packet.sh. That is a second parser of the same text, so
-// e2e/factory-conveyor.spec.ts runs both over every real spec and fails on any difference (Files and Risk).
+// e2e/factory-conveyor.spec.ts (E2E-30) runs both over every real spec and fails on any difference in Files and Risk only;
+// `commands` and `named` are not cross-checked against check-task.sh.
 
 import fs from "node:fs";
 

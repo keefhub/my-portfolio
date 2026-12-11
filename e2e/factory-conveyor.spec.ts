@@ -85,6 +85,8 @@ const fs = require("fs");
 const files = process.argv.slice(2).filter((a) => a.endsWith(".ts"));
 const mode = process.env.NPX_MODE || "";
 if (mode === "noreport") process.exit(1);
+if (mode === "hang") setTimeout(() => {}, 20000);
+else {
 const suites = []; let bad = 0;
 for (const file of files) {
   const specs = [];
@@ -99,6 +101,7 @@ for (const file of files) {
 }
 if (process.env.VERIFY_PLAYWRIGHT_JSON) fs.writeFileSync(process.env.VERIFY_PLAYWRIGHT_JSON, JSON.stringify({ suites, errors: mode === "errors" ? [{ message: "boom" }] : [] }));
 process.exit(bad > 0 ? 1 : 0);
+}
 `;
 
 const PACKET_STUB = `const fs = require("fs");
@@ -653,4 +656,91 @@ test("E2E-30: scripts/check-task.sh and the conveyor's spec reader agree on ever
   }
   expect(compared).toBeGreaterThan(50);
   expect(diffs.slice(0, 5)).toEqual([]);
+});
+
+test("E2E-32: a Step that also changes a standing doc or the spec passes the gate and commits, as check-task.sh allows", () => {
+  const f = makeRepo();
+  stepOneChange(f);
+  write(f.dir, "CLAUDE.md", "doc update\n");
+  write(f.dir, "docs/features/demo/impact.md", "impact\n");
+  expect(factory(f, ["gate", "demo", "1"]).status).toBe(0);
+  const r = factory(f, ["commit", "demo", "1", "--no-push"]);
+  expect(r.status, r.text).toBe(0);
+  const names = git(f.dir, "show", "--name-only", "--format=", "HEAD").split("\n").filter(Boolean);
+  expect(names).toContain("CLAUDE.md");
+  expect(names).toContain("docs/features/demo/impact.md");
+  // A doc that check-task.sh does not allow is still outside the Step.
+  write(f.dir, "src/b.ts", "export const b = 9;\n");
+  write(f.dir, "AGENTS-notes.md", "not an allowed doc\n");
+  expect(factory(f, ["gate", "demo", "2"]).status).toBe(0);
+  expect(factory(f, ["commit", "demo", "2", "--no-push"]).machine).toMatch(/^FACTORY: commit REFUSED path-outside-the-step AGENTS-notes\.md/);
+});
+
+test("E2E-33: close commits the events file alone and leaves the tree clean; it refuses protected branches", () => {
+  const f = makeRepo();
+  stepOneChange(f);
+  expect(factory(f, ["gate", "demo", "1"]).status).toBe(0);
+  expect(factory(f, ["commit", "demo", "1", "--no-push"]).status).toBe(0);
+  expect(git(f.dir, "status", "--porcelain").trim()).toBe("M docs/features/demo/events.jsonl");
+  write(f.dir, "src/b.ts", "export const b = 5;\n"); // not staged, not carried
+  git(f.dir, "add", "src/b.ts");
+  expect(factory(f, ["close", "demo", "--no-push"]).machine).toBe("FACTORY: close REFUSED staged-outside-the-step src/b.ts");
+  git(f.dir, "reset", "-q", "src/b.ts");
+  git(f.dir, "checkout", "--", "src/b.ts");
+  const r = factory(f, ["close", "demo", "--no-push"]);
+  expect(r.status, r.text).toBe(0);
+  expect(git(f.dir, "status", "--porcelain").trim()).toBe("");
+  expect(git(f.dir, "show", "--name-only", "--format=", "HEAD").trim()).toBe("docs/features/demo/events.jsonl");
+  const message = git(f.dir, "log", "-1", "--format=%B");
+  expect(message.split("\n")[0]).toBe("chore(demo): factory events");
+  expect(message).toContain("Factory-Stage: close");
+  expect(factory(f, ["close", "demo", "--no-push"]).machine).toBe("FACTORY: close OK events.jsonl is clean: nothing to close");
+  const g = makeRepo("main");
+  write(g.dir, "docs/features/demo/events.jsonl", "{}\n");
+  expect(factory(g, ["close", "demo", "--no-push"]).machine).toBe("FACTORY: close REFUSED protected-branch-main");
+});
+
+test("E2E-34: the gate is refused when CHECK_SKIP_RUN is set, and the test-only switch is passed on explicitly", () => {
+  const f = makeRepo();
+  stepOneChange(f);
+  const r = factory(f, ["gate", "demo", "1"], { CHECK_SKIP_RUN: "1" });
+  expect(r.status).toBe(2);
+  expect(r.machine).toBe("FACTORY: gate REFUSED check-skip-run-set");
+  expect(fs.existsSync(path.join(f.dir, ".run-logs/demo/gate-1.json"))).toBe(false);
+  write(f.dir, "tools/check.js", 'console.log("SEEN " + process.env.CHECK_SKIP_RUN);\nconsole.log("MECH: PASS");\nconsole.log("TIER: low");\nconsole.log("ESCALATE: none");\n');
+  expect(factory(f, ["gate", "demo", "1"]).text).toContain("SEEN undefined");
+  expect(factory(f, ["gate", "demo", "1"], { FACTORY_TEST_SKIP_RUN: "1" }).text).toContain("SEEN 1");
+});
+
+test("E2E-35: a red test command that outlasts its limit is not a proof", () => {
+  const f = makeRepo();
+  write(f.dir, "e2e/demo.spec.ts", 'test("E2E-01: first", () => {});\n');
+  const r = factory(f, ["red", "demo", "1"], { NPX_MODE: "hang", FACTORY_RED_TIMEOUT_MS: "1500" });
+  expect(r.status).toBe(1);
+  expect(r.machine).toMatch(/^FACTORY: red FAIL red-not-proven timeout after /);
+});
+
+test("E2E-36: a --brief under .git, the agent settings or the run logs, or a directory, is refused", () => {
+  const f = makeRepo();
+  write(f.dir, ".claude/settings.json", "{}\n");
+  write(f.dir, ".claude/settings.local.json", "{}\n");
+  write(f.dir, ".run-logs/demo/step-1.md", "packet\n");
+  const refused = (b: string): string => factory(f, ["dispatch", "implement", "demo", "1", "--brief", b]).machine;
+  expect(refused(".git/HEAD")).toBe("FACTORY: dispatch REFUSED brief-is-protected");
+  expect(refused(".claude/settings.json")).toBe("FACTORY: dispatch REFUSED brief-is-protected");
+  expect(refused(".claude/settings.local.json")).toBe("FACTORY: dispatch REFUSED brief-is-protected");
+  expect(refused(".run-logs/demo/step-1.md")).toBe("FACTORY: dispatch REFUSED brief-is-protected");
+  expect(refused("src")).toBe("FACTORY: dispatch REFUSED brief-not-a-file");
+});
+
+test("E2E-37: an empty lock file that is only just written counts as held, not stale", () => {
+  const f = makeRepo();
+  stepOneChange(f);
+  write(f.dir, ".run-logs/factory.lock", "");
+  expect(factory(f, ["gate", "demo", "1"]).machine).toBe("FACTORY: gate REFUSED locked-by-unreadable-lock");
+  const old = new Date(Date.now() - 60_000);
+  fs.utimesSync(path.join(f.dir, ".run-logs/factory.lock"), old, old);
+  const r = factory(f, ["gate", "demo", "1"]);
+  expect(r.status, r.text).toBe(0);
+  expect(r.text).toContain("stale lock");
 });

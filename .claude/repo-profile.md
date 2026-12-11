@@ -104,7 +104,7 @@ changes; resolve it with `ls docs/features/<slug>`. No file name carries a date 
 | `log.md` | `/do-this` | yes |
 | `.run-logs/<slug>/` (step packets, gate output, review reports, failed-attempt reports, `stop.md`) | `scripts/step-packet.sh`, `/do-this`, `/spec-this`, `/agentic-run` | no (git-ignored) |
 | `.run-logs/<slug>/reports/<station>-<step\|feature>-a<N>.json` (validated worker reports), `.run-logs/<slug>/gate-<step>.json` (gate verdict and tree hash), `.run-logs/<slug>/run-id`, `.run-logs/factory.lock` | `npm run factory` (`scripts/factory/`) | no (git-ignored) |
-| `docs/features/<slug>/events.jsonl` (one event per dispatch, fault, gate, red, commit, stop) | `npm run factory` | yes (with the task) |
+| `docs/features/<slug>/events.jsonl` (one event per dispatch, fault, gate, red, commit, stop) | `npm run factory` | yes (with the next task; the last events by `npm run factory -- close <slug>` before the feature review) |
 
 `requirement/` (singular) and `spec/` (singular) are the older `/user-story-creator` output folders
 and stay as they are. The pipeline never reads or writes them.

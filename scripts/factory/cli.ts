@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { cmdDispatch } from "./dispatch";
-import { cmdCommit, cmdGate, cmdRed, type GateFile } from "./gates";
+import { cmdClose, cmdCommit, cmdGate, cmdRed, type GateFile } from "./gates";
 import { appendEvent, checkSlug, Finish, git, parseArgs, readJson, refuse, repoRoot, runDir, runId, say, treeHash, writeFileDeep } from "./lib";
 import { listSteps } from "./spec";
 
@@ -14,6 +14,7 @@ const HELP = `usage: npm run factory -- <command>
   red <slug> <step>
   gate <slug> <step>
   commit <slug> <step> [--attempt N] [--no-push]
+  close <slug> [--no-push]
   stop <slug> <reason> [--detail <file>]
   brief <slug>`;
 
@@ -94,7 +95,7 @@ function main(argv: string[]): number {
       return refuse("no-command");
     }
     process.chdir(repoRoot());
-    const run = { dispatch: cmdDispatch, red: cmdRed, gate: cmdGate, commit: cmdCommit, stop: cmdStop, brief: cmdBrief }[command];
+    const run = { dispatch: cmdDispatch, red: cmdRed, gate: cmdGate, commit: cmdCommit, close: cmdClose, stop: cmdStop, brief: cmdBrief }[command];
     if (run === undefined) {
       say(HELP);
       return refuse("unknown-command");

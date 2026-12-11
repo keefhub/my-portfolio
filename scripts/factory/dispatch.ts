@@ -128,6 +128,7 @@ export function cmdDispatch(args: string[]): string {
     level === undefined ? null : `Level: ${level}.`,
     packet === null ? null : `Packet: ${packet}`,
     brief === undefined ? null : `Brief: ${brief}`,
+    stationName === "tests" ? "A production build already exists; do not run `npm run build`. If a test cannot run for a reason outside the tests (no server, no build), report it as a note, not BLOCKED; the conveyor's red check runs them." : null,
     "Read those files yourself. Return your result as the structured output.",
   ]
     .filter((l): l is string => l !== null)

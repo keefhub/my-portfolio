@@ -1,7 +1,7 @@
 // `factory step <slug> <N>`: one task end to end, so the rules (attempt limits, what triggers a risk review, when a
 // stop is written) live in code and not in a skill's prose. The skills call this one command per task.
 //
-//   tests (test author) -> red -> implement -> gate -> [fix -> gate] -> [risk-review -> [fix -> gate -> risk-review]] -> commit
+//   [build when .next is stale] -> tests (test author) -> red -> implement -> gate -> [fix -> gate] -> [risk-review -> [fix -> gate -> risk-review]] -> commit
 //
 // One fix per step: the Step gets at most two attempts in all (implement, then one fix), whichever check failed first.
 //
@@ -27,7 +27,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { cmdDispatch } from "./dispatch";
-import { cmdCommit, cmdGate, cmdRed, gatePath, type GateFile } from "./gates";
+import { buildIfStale, cmdCommit, cmdGate, cmdRed, gatePath, type GateFile } from "./gates";
 import { blocked, capture, checkSlug, checkStep, committedSteps, lastAttempt, parseArgs, readEvents, readJson, refuse, requireWorkBranch, runDir, say, takeLock, writeBrief, type Finish } from "./lib";
 import { readStep, specHash, specPath } from "./spec";
 import { failWithStop } from "./stop";
@@ -119,6 +119,9 @@ export function cmdStep(args: string[]): string {
       workerRan = true;
       say(`resuming: step ${step} already has its tests and a recorded red check`);
     } else {
+      // The headless test author cannot build, and without a build no Playwright server starts: the conveyor builds first.
+      const build = buildIfStale(path.join(runDir(slug), "build-raw.log"));
+      if (!build.ok) return stopAndFail("build-failed", build.lines);
       let brief: string | undefined;
       for (let n = 1; ; n++) {
         worker("tests", n, brief);

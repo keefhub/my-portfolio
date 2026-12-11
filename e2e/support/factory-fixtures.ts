@@ -133,6 +133,14 @@ process.exit(mech === "PASS" ? 0 : 1);
 // Fakes `npm run -s verify`: the Nth call exits with the Nth number of VERIFY_PLAN (a JSON list; 0 when the list ends).
 const VERIFY_STUB = `const fs = require("fs"), path = require("path");
 const dir = process.env.STUB_DIR;
+// \`step\` builds through verify before the test author: that call is recorded apart, never counted in VERIFY_PLAN, and makes .next.
+if (process.argv[process.argv.length - 1] === "npm run build") {
+  fs.appendFileSync(path.join(dir, "build.jsonl"), JSON.stringify(process.argv.slice(2)) + "\\n");
+  if (process.env.BUILD_FAILS) { console.log("BUILD-DIGEST-LINE"); process.exit(1); }
+  fs.mkdirSync(".next", { recursive: true });
+  fs.writeFileSync(".next/BUILD_ID", "x");
+  process.exit(0);
+}
 const cf = path.join(dir, "verify-count");
 const n = (fs.existsSync(cf) ? Number(fs.readFileSync(cf, "utf8")) : 0) + 1;
 fs.writeFileSync(cf, String(n));

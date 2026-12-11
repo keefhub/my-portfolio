@@ -68,6 +68,20 @@ function buildNeeded(): string | null {
   return newestMtime("src") > built ? ".next is older than the last change to src/" : null;
 }
 
+/**
+ * Builds when `buildNeeded` says so, in this process, with the environment the conveyor itself has. `log` set: through
+ * the `verify` script (the whole output in that log, a digest here); unset: `npm run build` directly. `lines` holds the
+ * tail of the output of a failed build.
+ */
+export function buildIfStale(log?: string): { ok: boolean; built: boolean; lines: string[] } {
+  const why = buildNeeded();
+  if (why === null) return { ok: true, built: false, lines: [] };
+  say(`building first: ${why}`);
+  const b = log === undefined ? sh("npm", ["run", "build"]) : sh("npm", ["run", "-s", "verify", "--", "--log", log, "npm run build"]);
+  if (b.status === 0) return { ok: true, built: true, lines: [] };
+  return { ok: false, built: true, lines: (b.stdout + b.stderr).split("\n").slice(-90) };
+}
+
 /** One test command of a red check may run this long; a longer one proves nothing. */
 export const RED_TIMEOUT_MS = Number(process.env.FACTORY_RED_TIMEOUT_MS) > 0 ? Number(process.env.FACTORY_RED_TIMEOUT_MS) : 30 * 60_000;
 
@@ -80,14 +94,10 @@ export function cmdRed(args: string[]): string {
   if (info.commands.length === 0) return refuse("no-test-commands");
   takeLock();
 
-  const why = buildNeeded();
-  if (why !== null) {
-    say(`building first: ${why}`);
-    const b = sh("npm", ["run", "build"]);
-    if (b.status !== 0) {
-      say((b.stdout + b.stderr).split("\n").slice(-20).join("\n"));
-      fail("build-failed");
-    }
+  const built = buildIfStale();
+  if (!built.ok) {
+    say(built.lines.join("\n"));
+    fail("build-failed");
   }
 
   const passing: string[] = [];

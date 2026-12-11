@@ -490,3 +490,42 @@ test("E2E-84: discard removes an intent-to-add file, and never restores a noise 
   expect(fs.existsSync(path.join(g.dir, "src/a.ts"))).toBe(false);
   expect(fs.existsSync(path.join(g.dir, "docs/features/demo/events.jsonl"))).toBe(false);
 });
+
+const buildCalls = (f: { stubDir: string }): string[][] => {
+  const file = path.join(f.stubDir, "build.jsonl");
+  return fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as string[]) : [];
+};
+
+test("E2E-85: step builds before the test author when .next is stale, and not when it is fresh", () => {
+  const stale = makeRepo();
+  const r = factory(stale, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, IMPLEMENT));
+  expect(r.status, r.text).toBe(0);
+  expect(r.text).toContain("building first: .next has no build");
+  expect(buildCalls(stale)).toEqual([["--log", ".run-logs/demo/build-raw.log", "npm run build"]]);
+  expect(stations(stale)).toEqual(["tests", "implement"]);
+
+  const fresh = makeRepo();
+  write(fresh.dir, ".next/BUILD_ID", "x");
+  const future = new Date(Date.now() + 60_000);
+  fs.utimesSync(path.join(fresh.dir, ".next/BUILD_ID"), future, future);
+  const ok = factory(fresh, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, IMPLEMENT));
+  expect(ok.status, ok.text).toBe(0);
+  expect(ok.text).not.toContain("building first");
+  expect(buildCalls(fresh)).toEqual([]);
+});
+
+test("E2E-86: step: a failed build before the test author stops build-failed and dispatches no worker", () => {
+  const f = makeRepo();
+  const r = factory(f, ["step", "demo", "1", "--no-push"], { ...plan(TESTS_RED, IMPLEMENT), BUILD_FAILS: "1" });
+  expect(r.status, r.text).toBe(1);
+  expect(r.machine).toBe("FACTORY: step FAIL build-failed");
+  expect(stations(f)).toEqual([]);
+  expect(fs.readFileSync(path.join(f.dir, ".run-logs/demo/stop.md"), "utf8")).toContain("build-failed");
+});
+
+test("E2E-87: the tests station prompt says a build exists and a test that cannot run is a note, not BLOCKED", () => {
+  const f = makeRepo();
+  factory(f, ["dispatch", "tests", "demo", "1"], plan(TESTS_RED));
+  expect(calls(f)[0][1]).toContain("do not run `npm run build`");
+  expect(calls(f)[0][1]).toContain("not BLOCKED");
+});

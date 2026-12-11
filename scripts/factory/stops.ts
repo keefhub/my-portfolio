@@ -26,7 +26,7 @@ export const STOPS: Record<string, string> = {
   "station-fault": "a worker faulted twice (non-zero exit, timeout, error answer or an answer that does not match the report schema)",
   "report-unreadable": "a worker's report file could not be read",
   "gate-unreadable": "the gate's verdict file could not be read",
-  "build-failed": "`red` could not build first",
+  "build-failed": "`red`, or `step` before the test author, could not build first",
   "tests-pass-before-code": "`red`: a locked test passes before any code",
   "red-not-proven": "`red`: no proof that the tests run and fail",
   "gate-output-unreadable": "`gate`: `check:task` printed no verdict",

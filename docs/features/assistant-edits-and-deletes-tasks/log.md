@@ -47,16 +47,28 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-11T08:59:19.109Z | fault | - | feature-review | 1 | review-incomplete | claude-sonnet-5-5 | - | - |
 | 2026-12-11T08:59:19.112Z | stop | - | - | - | review-incomplete | - | - | - |
 | 2026-12-11T09:12:10.211Z | completion | 3 | - | - | e2e-pass | - | - | - |
+| 2026-12-11T09:13:09.664Z | dispatch | - | feature-review | 1 | pass | claude-sonnet-5-5 | 16/6785/909539/207191 | 58.7s |
+| 2026-12-11T09:13:09.673Z | completion | 3 | - | - | review-pass | - | - | - |
+| 2026-12-11T09:14:51.354Z | dispatch | 2 | fix | 2 | done | claude-sonnet-5-5 | 16/3133/560962/66038 | 82.5s |
+| 2026-12-11T09:16:15.813Z | gate | 2 | - | - | fail | - | - | - |
+| 2026-12-11T09:16:15.816Z | stop | - | - | - | completion-fix-failed | - | - | - |
+| 2026-12-11T09:19:41.936Z | dispatch | 2 | fix | 3 | done | claude-sonnet-5-5 | 14/2151/479632/65773 | 111.7s |
+| 2026-12-11T09:21:01.633Z | gate | 2 | - | - | pass | - | - | - |
+| 2026-12-11T09:21:24.482Z | dispatch | 2 | risk-review | 3 | pass | claude-sonnet-5-5 | 8/2022/151499/56055 | 22.1s |
+| 2026-12-11T09:21:24.612Z | commit | 2 | - | 3 | committed | - | - | - |
+| 2026-12-11T09:22:20.843Z | completion | 3 | - | - | e2e-pass | - | - | - |
+| 2026-12-11T09:22:57.317Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 6/4615/82861/146988 | 35.5s |
+| 2026-12-11T09:22:57.326Z | completion | 3 | - | - | review-pass | - | - | - |
 
 ## Steps
 
 | Step | Attempts | Outcome |
 | --- | --- | --- |
 | 1 | 3 | committed |
-| 2 | 2 | committed |
+| 2 | 3 | committed |
 | 3 | 2 | committed |
 
-Stops: risk-review-failed, review-incomplete
+Stops: risk-review-failed, review-incomplete, completion-fix-failed
 
 ## Decisions and deviations
 
@@ -84,6 +96,13 @@ Stops: risk-review-failed, review-incomplete
 - Decision (implement a1): The new CSS classes `assistantChangeCard`, `assistantField` and `assistantFieldLine` are added at the end of `panel.module.css`. The deletion card reuses the existing `assistantRows` and `assistantRow` classes.
 - Decision (implement a1): `e2e/assistant-edits-and-deletes-tasks.spec.ts` was not edited. It already held E2E-15 to E2E-30, so its modified status in git comes from the test author.
 - Deviation (implement a1): In this sandbox `NODE_OPTIONS` contains `--use-openssl-ca`, which Next's build worker rejects. `npm run build` and the Playwright web server only worked with `NODE_OPTIONS=` set empty for those commands. No repo file was changed for this.
+- Decision (fix a2): Each Field now carries a `changed` flag built from the real values: strings, numbers and nulls with `!==`, and tags by `tagKey` element by element.
+- Decision (fix a2): Checklist items are compared one by one and links by kind, target id and title, so a '; ' inside an item cannot make two different lists look the same.
+- Decision (fix a2): The display text, field order, labels and wording are unchanged, and no new UI was added.
+- Decision (fix a2): I added no new e2e row, because the Step's test rows are fixed. The 16 existing card rows still pass. The text-collision cases (description changed from "" to the word "empty", a sprint named "none", a '; ' inside an item) are not covered by any existing row.
+- Decision (fix a2): `npm run build` failed here with `--use-openssl-ca is not allowed in NODE_OPTIONS`, so I built and ran Playwright with `env -u NODE_OPTIONS`. This is an environment quirk, not a code change.
+- Decision (fix a3): `fields()` gives each field a `changed` flag taken from the raw values. Title, description, priority, due date, points, sprint and repeats are compared with `!==`, so null and the text `none` are different. Tags are compared one by one by `tagKey`, and checklist items and links one by one, so an item containing `; ` cannot collapse two lists into one. The display strings are used for display only. Field order, labels and wording are unchanged and no UI was added.
+- Decision (fix a3): A bare `npm run build` failed here because the sandbox sets `NODE_OPTIONS=--use-openssl-ca`, which the build workers reject. I cleared `NODE_OPTIONS` for the build and the Playwright runs; no repo file changed for this.
 
 ### Step 3
 
@@ -94,9 +113,37 @@ Stops: risk-review-failed, review-incomplete
 
 ## Totals
 
-- Events: 41
-- Wall time: 1h 1m 17s (first to last event)
+- Events: 53
+- Wall time: 1h 12m 4s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 368 | 180088 | 14102854 | 1384948 |
+| claude-sonnet-5-5 | 428 | 198794 | 16287347 | 1926993 |
+
+## Completion
+
+### Summary
+
+Built assistant-edits-and-deletes-tasks in three steps on `feat/overview-assistant`:
+
+1. The route turns an instruction into a checked change or deletion of one named task (42703f9, a completion fix after the risk review found the old system prompt left in `answer.ts`).
+2. The change card and the deletion card, with saves through the existing task routes (c825d20; completion fix b98cf1b: the card now decides "Unchanged" from the real values, not the displayed text, so a description changed to the word "empty" or a sprint named "none" shows as changed).
+3. Amend the standing documents and prove the isolation (5519082).
+
+One automatic spec revision after a blocked task (775f73d): E2E-25's route mock used `route.continue()` where it needed `route.fallback()`.
+
+### Verification
+
+- Build: build ok.
+- The feature's own e2e spec (`e2e/assistant-edits-and-deletes-tasks.spec.ts`): 32 passed, 0 failed, 0 flaky, 0 skipped (of 32).
+- Feature review: PASS (attempt 2, after the card fix), with the diff read in full and all five `[guard]` tests (E2E-01, 03, 13, 29, 32) judged absence checks. The first two review runs were refused by the conveyor because the reviewer did not list what it read (fixed in the conveyor, 3c9a9aa).
+
+### Manual checks pending
+
+None.
+
+### Follow-ups
+
+- The deletion failure path (BR-18c, "The task was not deleted. Try again.") has no e2e row.
+- A failed board read after the model answers is not mapped to the 503 "unavailable" message (nothing is written either way).
+- The `cannot` message still says the assistant "can add a task"; reword it once the later slices widen what it can do.

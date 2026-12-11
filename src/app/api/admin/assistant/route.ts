@@ -18,6 +18,11 @@ export async function POST(request: Request): Promise<Response> {
     if (result.kind === "cert-add") return reply({ kind: "cert-add", proposal: result.proposal }, 200);
     if (result.kind === "cert-edit") return reply({ kind: "cert-edit", edit: result.edit }, 200);
     if (result.kind === "cert-delete") return reply({ kind: "cert-delete", deletion: result.deletion }, 200);
+    if (result.kind === "list-add") return reply({ kind: "list-add", section: result.section, proposal: result.proposal }, 200);
+    if (result.kind === "list-edit") return reply({ kind: "list-edit", section: result.section, edit: result.edit }, 200);
+    if (result.kind === "list-delete") {
+      return reply({ kind: "list-delete", section: result.section, deletion: result.deletion }, 200);
+    }
     if (result.kind === "message") return reply({ kind: "message", reason: result.reason, text: result.text }, 200);
     if (result.kind === "invalid") return reply({ error: "invalid" }, 400);
     return reply({ error: "unavailable" }, 503);

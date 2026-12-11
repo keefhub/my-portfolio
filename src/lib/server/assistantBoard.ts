@@ -1,5 +1,6 @@
 import "server-only";
 import type { CertEntry } from "@/lib/admin/assistantCert";
+import type { ListItem, ListSection } from "@/lib/admin/assistantListSections";
 import type { BoardData } from "@/lib/admin/assistantEdit";
 import {
   certificationFromData,
@@ -8,6 +9,21 @@ import {
   checkCertification,
   type CertificationContent,
 } from "@/lib/admin/certifications";
+import {
+  checkExperience,
+  experienceFromData,
+  experienceShape,
+  experienceToData,
+  type ExperienceContent,
+} from "@/lib/admin/experience";
+import { checkProject, projectFromData, projectShape, projectToData, type ProjectContent } from "@/lib/admin/projects";
+import {
+  checkTechCategory,
+  techFromData,
+  techShape,
+  techToData,
+  type TechCategoryContent,
+} from "@/lib/admin/techstack";
 import { createListService } from "@/lib/server/listStore";
 import { createTaskChecklistService } from "@/lib/server/taskChecklistStore";
 import { createTaskColumnService } from "@/lib/server/taskColumnStore";
@@ -56,5 +72,40 @@ const certifications = createListService<CertificationContent>({
 // The Certifications list in its order, read only.
 export async function readCertifications(): Promise<CertEntry[]> {
   const entries = await certifications.list();
+  return entries.map((entry) => ({ id: entry.id, content: entry.content }));
+}
+
+const experience = createListService<ExperienceContent>({
+  table: "experience",
+  shape: experienceShape,
+  check: checkExperience,
+  fromData: experienceFromData,
+  toData: experienceToData,
+});
+
+const projects = createListService<ProjectContent>({
+  table: "projects",
+  shape: projectShape,
+  check: checkProject,
+  fromData: projectFromData,
+  toData: projectToData,
+});
+
+const techCategories = createListService<TechCategoryContent>({
+  table: "tech_categories",
+  shape: techShape,
+  check: checkTechCategory,
+  fromData: techFromData,
+  toData: techToData,
+});
+
+// One list section's entries in its order, read only.
+export async function readListEntries(section: ListSection): Promise<ListItem[]> {
+  const entries =
+    section === "experience"
+      ? await experience.list()
+      : section === "projects"
+        ? await projects.list()
+        : await techCategories.list();
   return entries.map((entry) => ({ id: entry.id, content: entry.content }));
 }

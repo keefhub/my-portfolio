@@ -1,5 +1,5 @@
 import type { TaskDeletion, TaskEdit } from "@/lib/admin/assistantEdit";
-import { hasForeignPictograph } from "@/lib/admin/assistantText";
+import { hasForeignPictographOrMark } from "@/lib/admin/assistantText";
 import { isDayText, shiftDay } from "@/lib/admin/calendar";
 import { CHECKLIST_ITEM_LIMIT, checkItemText, checklistProblemMessage } from "@/lib/admin/taskChecklist";
 import { checkTagName, tagKey, tagProblemMessage } from "@/lib/admin/taskTags";
@@ -129,7 +129,7 @@ export function readModelReply(text: string, context: Context): AssistantReply {
   const tagList = tags ?? [];
   const items = checklist ?? [];
   const words = [title, description ?? "", ...tagList, ...items];
-  if (words.some((word) => hasForeignPictograph(word, context.instruction))) return UNCLEAR;
+  if (words.some((word) => hasForeignPictographOrMark(word, context.instruction))) return UNCLEAR;
 
   const checked = checkTaskValues({
     title,

@@ -4,15 +4,15 @@
 const PICTOGRAPH = /\p{Extended_Pictographic}/u;
 const MARKS = new Set(["©", "®", "™"]);
 
-// A pictograph (the marks (c), (r) and TM included) that the instruction did not contain.
-export function hasForeignPictograph(text: string, instruction: string): boolean {
+// Flags any pictograph the instruction did not contain; the marks © ® ™ count as pictographs unless typed.
+export function hasForeignPictographOrMark(text: string, instruction: string): boolean {
   for (const character of Array.from(text)) {
     if (PICTOGRAPH.test(character) && !instruction.includes(character)) return true;
   }
   return false;
 }
 
-// As above, but the marks (c), (r) and TM are allowed.
+// Flags any emoji the instruction did not contain; the marks © ® ™ are always allowed.
 export function hasForeignEmoji(text: string, instruction: string): boolean {
   for (const char of text) {
     if (MARKS.has(char) || !PICTOGRAPH.test(char)) continue;

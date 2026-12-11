@@ -1,5 +1,5 @@
 import type { NoteContent, NoteSummary } from "./notes";
-import { hasForeignEmoji, joinWith, leftOut as leftOutText, leftOutTyped, normalise, typedIn as typedInValue, which as whichText } from "./assistantText";
+import { hasForeignEmoji, joinWith, leftOut as leftOutText, leftOutTyped, normalise, typedIn, which as whichText } from "./assistantText";
 import { checkNote, courseKey } from "./notes";
 import { isObject } from "./wire";
 
@@ -157,8 +157,8 @@ function parse(text: string): Parsed | null {
   return out;
 }
 
-function typedIn(parsed: Parsed, instruction: string): boolean {
-  const named = typedInValue(instruction);
+function proposalTyped(parsed: Parsed, instruction: string): boolean {
+  const named = typedIn(instruction);
   const values = [parsed.title, parsed.course, parsed.target, parsed.targetCourse, parsed.set.title ?? "", parsed.set.course ?? ""];
   if (!values.every(named)) return false;
   for (const prose of [parsed.text, parsed.append, parsed.set.text ?? ""]) {
@@ -212,7 +212,7 @@ export async function readNoteReply(
   try {
     const { instruction } = context;
     const parsed = parse(text);
-    if (parsed === null || hasEmoji(parsed, instruction) || !typedIn(parsed, instruction)) return UNCLEAR;
+    if (parsed === null || hasEmoji(parsed, instruction) || !proposalTyped(parsed, instruction)) return UNCLEAR;
     const note = parsed.leftOut.length > 0 ? NOTE_ASSISTANT_MESSAGES.leftOut(parsed.leftOut) : null;
 
     if (parsed.kind === "note-add") {

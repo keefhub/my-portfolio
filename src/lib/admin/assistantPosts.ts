@@ -8,7 +8,7 @@ import {
   normalise,
   targetTyped,
   typedExactly,
-  typedIn as typedInValue,
+  typedIn,
   which as whichText,
 } from './assistantText';
 import { blogPostFromData, checkBlogPost, parseTags, sortBlogPosts } from './blogposts';
@@ -200,8 +200,8 @@ function parse(text: string): Parsed | null {
   return out;
 }
 
-function typedIn(parsed: Parsed, instruction: string): boolean {
-  const named = typedInValue(instruction);
+function proposalTyped(parsed: Parsed, instruction: string): boolean {
+  const named = typedIn(instruction);
   const exact = typedExactly(instruction);
   const day = (value: string): boolean => value.trim() === "" || (DAY_SHAPE.test(value.trim()) && exact(value));
   if (parsed.kind !== "post-add" && !targetTyped(parsed.target, named)) return false;
@@ -278,7 +278,7 @@ export function readPostReply(
     }
     const { instruction, today } = context;
     const parsed = parse(text);
-    if (parsed === null || hasEmoji(parsed, instruction) || !typedIn(parsed, instruction)) return UNCLEAR;
+    if (parsed === null || hasEmoji(parsed, instruction) || !proposalTyped(parsed, instruction)) return UNCLEAR;
     const note = parsed.leftOut.length > 0 ? postLeftOut(parsed.leftOut) : null;
 
     if (parsed.kind === "post-add") {

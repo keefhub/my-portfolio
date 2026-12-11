@@ -7,6 +7,7 @@ import {
   experienceToData,
   type ExperienceContent,
 } from "@/lib/admin/experience";
+import { normalise } from "@/lib/admin/assistantText";
 import { NONE_TEXT } from "@/lib/admin/list";
 import { formatMonth } from "@/lib/admin/months";
 import {
@@ -156,8 +157,7 @@ export function parseSectionContent(section: ListSection, value: unknown): Secti
 }
 
 function sameName(a: string, b: string): boolean {
-  const flat = (text: string): string => text.replace(/[©®™]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
-  return flat(a) === flat(b);
+  return normalise(a) === normalise(b);
 }
 
 function strings(value: unknown): string[] {

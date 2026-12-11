@@ -1,6 +1,6 @@
 import { ASSISTANT_MESSAGES, dueDay, readDue } from "@/lib/admin/assistant";
 import type { AssistantServerReply, Due } from "@/lib/admin/assistant";
-import { hasForeignPictograph, which as whichText } from "@/lib/admin/assistantText";
+import { hasForeignPictographOrMark, which as whichText } from "@/lib/admin/assistantText";
 import { CHECKLIST_ITEM_LIMIT, checkItemText, checklistProblemMessage } from "@/lib/admin/taskChecklist";
 import type { ChecklistItem } from "@/lib/admin/taskChecklist";
 import type { TaskColumn } from "@/lib/admin/taskColumns";
@@ -329,7 +329,7 @@ export function readEditReply(text: string, board: BoardData, context: Context):
     ...lists.addChecklist,
     ...lists.removeTags,
   ];
-  if (words.some((word) => hasForeignPictograph(word, context.instruction))) return UNCLEAR;
+  if (words.some((word) => hasForeignPictographOrMark(word, context.instruction))) return UNCLEAR;
 
   let sprintName: string | null | undefined;
   if (set.sprint !== undefined) {

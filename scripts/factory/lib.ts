@@ -122,7 +122,7 @@ export function requireWorkBranch(): string {
 }
 export const eventsPath = (slug: string): string => path.join("docs", "features", slug, "events.jsonl");
 /** The paths a commit may always carry, besides the Step's own files. */
-export const bookkeeping = (slug: string): string[] => ["events.jsonl", "log.md", "PROGRESS.md"].map((f) => path.posix.join("docs/features", slug, f));
+export const bookkeeping = (slug: string): string[] => ["events.jsonl", "log.md"].map((f) => path.posix.join("docs/features", slug, f));
 
 /** The Steps of `slug` that have a `Factory-Step: <slug>/<N>` trailer in the branch history. */
 export function committedSteps(slug: string): Set<number> {
@@ -169,24 +169,52 @@ export function gitLiteral(args: string[]): { status: number; out: string; err: 
   return { status: r.status ?? 1, out: r.stdout ?? "", err: r.stderr ?? "" };
 }
 
-/** Changed paths against HEAD (tracked changes and untracked, non-ignored files), the way check-task.sh sees them. */
-export function changedPaths(): string[] {
+export type StatusEntry = { xy: string; path: string; orig?: string };
+
+/** `git status --porcelain -z -uall` as entries (untracked files one by one). A rename or copy carries its old path in
+ *  `orig`. Run-log scratch and AGENTS.md are left out. */
+export function statusEntries(): StatusEntry[] {
   const r = sh("git", ["status", "--porcelain", "-z", "-uall"]);
   const recs = (r.stdout ?? "").split("\0");
-  const out: string[] = [];
+  const out: StatusEntry[] = [];
   for (let i = 0; i < recs.length; i++) {
     const rec = recs[i];
     if (rec.length < 4) continue;
     const xy = rec.slice(0, 2);
     const p = rec.slice(3);
-    if (xy[0] === "R" || xy[0] === "C") {
-      const old = recs[++i];
-      if (old) out.push(old);
-    }
+    const orig = xy[0] === "R" || xy[0] === "C" ? recs[++i] || undefined : undefined;
     if (IGNORED(p)) continue;
-    out.push(p);
+    out.push({ xy, path: p, ...(orig === undefined ? {} : { orig }) });
   }
   return out;
+}
+
+/** Changed paths against HEAD (tracked changes and untracked, non-ignored files), the way check-task.sh sees them. */
+export function changedPaths(): string[] {
+  return statusEntries().flatMap((e) => (e.orig === undefined ? [e.path] : [e.orig, e.path]));
+}
+
+/** Files the conveyor itself or the toolchain rewrites between steps: dirt that is never a step's work and never the owner's. */
+export const isNoise = (slug: string, p: string): boolean => IGNORED(p) || p === "next-env.d.ts" || bookkeeping(slug).includes(p);
+
+/** A brief is a file the next worker reads (`.run-logs/<slug>/briefs/<name>.md`). Only the tail of a long output goes in. */
+export function writeBrief(slug: string, name: string, title: string, lines: string[]): string {
+  const file = path.join(runDir(slug), "briefs", `${name}.md`);
+  const tail = lines.slice(-150).join("\n").slice(-20_000);
+  writeFileDeep(file, `# ${title}\n\n\`\`\`\n${tail}\n\`\`\`\n`);
+  return file;
+}
+
+/** The highest attempt of a feature-level station's report (`<station>-feature-a<N>.json`; 0 when there is none). */
+export function lastFeatureAttempt(slug: string, station: string): number {
+  const dir = path.join(runDir(slug), "reports");
+  const names = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+  let max = 0;
+  for (const f of names) {
+    const m = new RegExp(`^${station}-feature-a(\\d+)\\.json$`).exec(f);
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return max;
 }
 
 /** Hash of `git diff HEAD` and every untracked, non-ignored file. The slug's bookkeeping files are left out: the
@@ -315,7 +343,7 @@ export function runId(slug: string): string {
   return id;
 }
 
-export type EventType = "dispatch" | "fault" | "gate" | "red" | "commit" | "stop";
+export type EventType = "dispatch" | "fault" | "gate" | "red" | "commit" | "stop" | "completion";
 export type Tokens = { in: number; out: number; cacheRead: number; cacheWrite: number };
 export type EventInput = {
   type: EventType;

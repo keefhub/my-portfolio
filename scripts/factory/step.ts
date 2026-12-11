@@ -28,9 +28,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { cmdDispatch } from "./dispatch";
 import { cmdCommit, cmdGate, cmdRed, gatePath, type GateFile } from "./gates";
-import { blocked, capture, checkSlug, checkStep, committedSteps, fail, lastAttempt, parseArgs, readEvents, readJson, refuse, requireWorkBranch, runDir, say, takeLock, writeFileDeep, type Finish } from "./lib";
+import { blocked, capture, checkSlug, checkStep, committedSteps, lastAttempt, parseArgs, readEvents, readJson, refuse, requireWorkBranch, runDir, say, takeLock, writeBrief, type Finish } from "./lib";
 import { readStep, specHash, specPath } from "./spec";
-import { recordStop } from "./stop";
+import { failWithStop } from "./stop";
 
 type Report = { status?: string; summary?: string; findings?: { file: string; line: number; severity: string; summary: string }[] };
 type Ran = { ok: boolean; reason: string; lines: string[] };
@@ -44,14 +44,6 @@ function redHolds(slug: string, step: number): boolean {
   if (last === undefined || last.outcome !== "pass") return false;
   const now = specHash(slug);
   return now !== null && typeof last.detail === "string" && last.detail.includes(`spec=${now}`);
-}
-
-/** A brief is a file the next worker reads. Only the tail of a long output goes in. */
-function writeBrief(slug: string, name: string, title: string, lines: string[]): string {
-  const file = path.join(runDir(slug), "briefs", `${name}.md`);
-  const tail = lines.slice(-150).join("\n").slice(-20_000);
-  writeFileDeep(file, `# ${title}\n\n\`\`\`\n${tail}\n\`\`\`\n`);
-  return file;
 }
 
 function findingLines(r: Report | null): string[] {
@@ -80,12 +72,8 @@ export function cmdStep(args: string[]): string {
   // REFUSED is a stop and not a plain refusal, since the work would otherwise be left behind with no word of it.
   let workerRan = false;
 
-  const stopAndFail = (reason: string, lines: string[]): never => {
-    const token = reason.split(" ")[0].toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+/, "") || "failed";
-    const detail = writeBrief(slug, `stop-detail-${step}`, `Step ${step} stopped: ${token}`, lines);
-    const note = recordStop(slug, token, detail, p.bools.has("pr") && !noPush ? branch : null);
-    return fail(`${token}${note}`);
-  };
+  const stopAndFail = (reason: string, lines: string[]): never =>
+    failWithStop(slug, reason, lines, { detailName: `stop-detail-${step}`, branch: p.bools.has("pr") && !noPush ? branch : null, step, attempt });
 
   /** Runs one conveyor command in-process. A FAIL comes back for the caller to judge; a REFUSED is a pre-flight
    *  refusal until a worker has run, and a stop after that. */

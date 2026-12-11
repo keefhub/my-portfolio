@@ -282,9 +282,37 @@ export function cmdCommit(args: string[]): string {
 
 // ---- close --------------------------------------------------------------------------------------------------------
 
+/** Renders log.md, then commits the slug's `events.jsonl` and `log.md` (whichever is dirty) and nothing else, with
+ *  `--only` and literal pathspecs. Returns the short sha, or null when both are clean and `allowEmpty` is not set (with
+ *  it the commit is made empty: the `mark implementation complete` commit must exist whatever the files hold). Refused
+ *  when anything else is staged. Never pushes. */
+export function commitBookkeeping(slug: string, o: { subject: string; stage: string; allowEmpty: boolean }): string | null {
+  const events = eventsPath(slug).split(path.sep).join("/");
+  const log = logPath(slug).split(path.sep).join("/");
+  writeLog(slug);
+  const dirtyPaths = changedPaths();
+  const mine = [events, log].filter((f) => dirtyPaths.includes(f));
+  if (mine.length === 0 && !o.allowEmpty) return null;
+  const staged = git(["diff", "--cached", "--name-only", "-z"]).out.split("\0").filter(Boolean);
+  const stray = staged.filter((x) => !mine.includes(x));
+  if (stray.length > 0) return refuse(`staged-outside-the-step ${stray.slice(0, 5).join(", ")}`);
+
+  const trailers = [`Factory-Run: ${runId(slug)}`, `Factory-Stage: ${o.stage}`].join("\n");
+  if (mine.length > 0) {
+    const add = gitLiteral(["add", "--", ...mine]);
+    if (add.status !== 0) fail(`git-add-failed ${add.err.split("\n")[0]}`);
+  }
+  const commit = mine.length > 0 ? gitLiteral(["commit", "--only", "-m", o.subject, "-m", trailers, "--", ...mine]) : gitLiteral(["commit", "--allow-empty", "-m", o.subject, "-m", trailers]);
+  if (commit.status !== 0) fail(`git-commit-failed ${(commit.err || commit.out).split("\n")[0]}`);
+  const sha = git(["rev-parse", "--short", "HEAD"]).out.trim();
+  say(`committed ${sha}: ${o.subject}`);
+  return sha;
+}
+
 /** The last commit event is written after the last commit, so events.jsonl is left dirty. `close` commits that file
  *  alone as a bookkeeping commit. Chosen over folding it into the commit command because the commit event can only
- *  be written once a commit exists, so no commit can carry its own event. */
+ *  be written once a commit exists, so no commit can carry its own event. (`complete --finish` makes the same commit
+ *  as the feature's `mark implementation complete` commit instead.) */
 export function cmdClose(args: string[]): string {
   const p = parseArgs(args, [], ["no-push"]);
   const slug = checkSlug(p.positional[0]);
@@ -293,24 +321,8 @@ export function cmdClose(args: string[]): string {
   // A run that reaches `close` is no longer stopped; the stop events stay in events.jsonl.
   fs.rmSync(path.join(runDir(slug), "stop.md"), { force: true });
 
-  const events = eventsPath(slug).split(path.sep).join("/");
-  const log = logPath(slug).split(path.sep).join("/");
-  writeLog(slug);
-  const dirtyPaths = changedPaths();
-  const mine = [events, log].filter((f) => dirtyPaths.includes(f));
-  if (mine.length === 0) return "events.jsonl is clean: nothing to close";
-  const staged = git(["diff", "--cached", "--name-only", "-z"]).out.split("\0").filter(Boolean);
-  const stray = staged.filter((x) => !mine.includes(x));
-  if (stray.length > 0) return refuse(`staged-outside-the-step ${stray.slice(0, 5).join(", ")}`);
-
-  const subject = `chore(${slug}): factory events`;
-  const trailers = [`Factory-Run: ${runId(slug)}`, "Factory-Stage: close"].join("\n");
-  const add = gitLiteral(["add", "--", ...mine]);
-  if (add.status !== 0) fail(`git-add-failed ${add.err.split("\n")[0]}`);
-  const commit = gitLiteral(["commit", "--only", "-m", subject, "-m", trailers, "--", ...mine]);
-  if (commit.status !== 0) fail(`git-commit-failed ${(commit.err || commit.out).split("\n")[0]}`);
-  const sha = git(["rev-parse", "--short", "HEAD"]).out.trim();
-  say(`committed ${sha}: ${subject}`);
+  const sha = commitBookkeeping(slug, { subject: `chore(${slug}): factory events`, stage: "close", allowEmpty: false });
+  if (sha === null) return "events.jsonl is clean: nothing to close";
   if (p.bools.has("no-push")) {
     warn("--no-push: not pushed");
     return `committed ${sha} (not pushed)`;

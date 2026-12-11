@@ -6,6 +6,11 @@ import type { GateFile } from "./gates";
 import { checkSlug, committedSteps, git, lastAttempt, parseArgs, readJson, refuse, runDir, say, treeHash } from "./lib";
 import { listSteps } from "./spec";
 
+/** Spec revisions made so far: the commits `revise` makes after a blocked task. */
+export function revisionCount(slug: string): number {
+  return git(["log", "--format=%H", "-E", `--grep=^docs\\(${slug}\\): revise the spec after a blocked task`]).out.split("\n").filter(Boolean).length;
+}
+
 export function cmdBrief(args: string[]): string {
   const p = parseArgs(args, []);
   const slug = checkSlug(p.positional[0]);
@@ -16,8 +21,7 @@ export function cmdBrief(args: string[]): string {
   const doneCount = steps.filter((s) => done.has(s)).length;
   const current = steps.find((s) => !done.has(s)) ?? null;
 
-  // Spec revisions are the commits the factory-orchestrator makes after a blocked task, counted as it counts them.
-  const revisions = git(["log", "--format=%H", "-E", `--grep=^docs\\(${slug}\\): revise the spec after a blocked task`]).out.split("\n").filter(Boolean).length;
+  const revisions = revisionCount(slug);
 
   say(`steps: ${doneCount}/${steps.length} done`);
   if (current === null) say("current step: none (all steps committed)");

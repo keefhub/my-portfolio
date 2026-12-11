@@ -2,14 +2,16 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { appendEvent, capture, checkSlug, fail, git, parseArgs, refuse, requireWorkBranch, runDir, runId, say, sh, takeLock, writeFileDeep } from "./lib";
+import { appendEvent, capture, checkSlug, fail, git, parseArgs, refuse, requireWorkBranch, runDir, runId, say, sh, takeLock, writeBrief, writeFileDeep } from "./lib";
 import { cmdBrief } from "./brief";
+import { isKnownStop, stopTokenFor } from "./stops";
 
 const REASON = /^[a-z0-9][a-z0-9-]*$/;
 
-/** Writes .run-logs/<slug>/stop.md and the `stop` event. Returns the text written. */
+/** Writes .run-logs/<slug>/stop.md and the `stop` event. Returns the text written. The reason is a token of stops.ts. */
 export function writeStop(slug: string, reason: string, detailFile?: string): string {
   if (!REASON.test(reason)) return refuse("bad-reason");
+  if (!isKnownStop(reason)) return refuse("unknown-stop-token");
   if (detailFile !== undefined && !fs.existsSync(detailFile)) return refuse("detail-missing");
   const body = [
     `# Stop: ${slug}`,
@@ -44,10 +46,46 @@ function gh(args: string[]): { ok: boolean; out: string; err: string } {
 
 const MAX_BODY = 60_000;
 
+export type StopMeta = { step?: number | null; attempt?: number | null; detailFile?: string };
+
+// A pull request body is read by people and kept: only what names the failure. No gate or test output, no environment value.
+const FAIL_LINE = /^\s*(?:FAIL\b|NOT PROVEN\b|PASSES before the code\b|REFUSED\b|MECH: FAIL|[\u2718\u00d7\u2717] |\d+\) )/;
+const ENV_LIKE = /\b[A-Z][A-Z0-9_]{2,}=\S|stand-in:|:\/\/|\/tmp\/|\/home\/|\/root\//;
+
+/** The failing lines of a detail text: at most 10, each cut at 200 characters, none that looks like an environment value or a path outside the repo. */
+export function failLines(text: string): string[] {
+  const out: string[] = [];
+  for (const raw of text.split("\n")) {
+    const line = raw.trimEnd();
+    if (!FAIL_LINE.test(line) || ENV_LIKE.test(line) || out.includes(line.slice(0, 200))) continue;
+    out.push(line.slice(0, 200));
+    if (out.length === 10) break;
+  }
+  return out;
+}
+
+function prFacts(slug: string, reason: string, meta: StopMeta): string[] {
+  const facts = [`- Token: \`${reason}\``, `- Run: ${runId(slug)}`];
+  if (meta.step != null) facts.push(`- Step: ${meta.step}`);
+  if (meta.attempt != null) facts.push(`- Attempt: ${meta.attempt}`);
+  if (meta.detailFile !== undefined) {
+    facts.push(`- Detail: \`${meta.detailFile}\` (in the run's working directory; it is not committed)`);
+    let text = "";
+    try {
+      text = fs.readFileSync(meta.detailFile, "utf8");
+    } catch {
+      /* the path is still worth naming */
+    }
+    const lines = failLines(text);
+    if (lines.length > 0) facts.push("", "Failing lines:", "", "```", ...lines, "```");
+  }
+  return facts;
+}
+
 /** Pushes the branch and opens a draft pull request into develop, or appends the stop to the open one.
  *  Returns what happened, as "opened draft pull request <url>" or "updated draft pull request #N". Only commits are
  *  pushed: work a failed step left uncommitted stays in the working tree. */
-export function openDraftPr(slug: string, reason: string, stopText: string, branch: string): string {
+export function openDraftPr(slug: string, reason: string, meta: StopMeta, branch: string): string {
   const { owner, repo } = ownerRepo();
   const push = git(["push", "-u", "origin", "HEAD"]);
   if (push.status !== 0) {
@@ -58,7 +96,7 @@ export function openDraftPr(slug: string, reason: string, stopText: string, bran
   const section = [
     `## Factory stop: ${reason}`,
     "",
-    stopText.trimEnd(),
+    ...prFacts(slug, reason, meta),
     "",
     "## Brief",
     "",
@@ -123,13 +161,22 @@ export function openDraftPr(slug: string, reason: string, stopText: string, bran
   return `opened draft pull request${url === "" ? "" : ` ${url}`}`;
 }
 
-/** The stop of a failed `step`: writes it and, when `branch` is given, opens or updates the draft pull request. A pull
+/** The stop of a failed command: writes it and, when `branch` is given, opens or updates the draft pull request. A pull
  *  request fault never hides the stop's own reason; the note it returns goes after the reason on the machine line. */
-export function recordStop(slug: string, reason: string, detailFile: string, branch: string | null): string {
-  const text = writeStop(slug, reason, detailFile);
+export function recordStop(slug: string, reason: string, detailFile: string, branch: string | null, meta: StopMeta = {}): string {
+  writeStop(slug, reason, detailFile);
   if (branch === null) return "";
-  const c = capture(() => openDraftPr(slug, reason, text, branch));
+  const c = capture(() => openDraftPr(slug, reason, { ...meta, detailFile }, branch));
   return c.finish === null ? ` (${c.result})` : ` (draft pull request not opened: ${c.finish.reason})`;
+}
+
+/** Ends a run that failed after work was done: the real stop token (an unknown one becomes `step-failed`, the reason
+ *  kept in the detail), the detail file, `stop.md`, the event and, with `branch`, the draft pull request. Always throws FAIL. */
+export function failWithStop(slug: string, reason: string, lines: string[], o: { detailName: string; branch: string | null; step?: number | null; attempt?: number | null }): never {
+  const token = stopTokenFor(reason);
+  const detail = writeBrief(slug, o.detailName, `Stopped: ${token}`, token === reason.split(" ")[0] ? lines : [`reason: ${reason}`, ...lines]);
+  const note = recordStop(slug, token, detail, o.branch, { step: o.step, attempt: o.attempt });
+  return fail(`${token}${note}`);
 }
 
 export function cmdStop(args: string[]): string {
@@ -137,13 +184,14 @@ export function cmdStop(args: string[]): string {
   const slug = checkSlug(p.positional[0]);
   const reason = p.positional[1];
   if (reason === undefined || !REASON.test(reason)) return refuse("bad-reason");
+  if (!isKnownStop(reason)) return refuse("unknown-stop-token");
   let branch = "";
   if (p.bools.has("pr")) {
     // Checked before anything is written: a stop on a protected branch or a detached HEAD opens no pull request.
     branch = requireWorkBranch();
     takeLock();
   }
-  const text = writeStop(slug, reason, p.flags.detail);
+  writeStop(slug, reason, p.flags.detail);
   if (!p.bools.has("pr")) return reason;
-  return `${reason}; ${openDraftPr(slug, reason, text, branch)}`;
+  return `${reason}; ${openDraftPr(slug, reason, { detailFile: p.flags.detail }, branch)}`;
 }

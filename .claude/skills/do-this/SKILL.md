@@ -12,7 +12,7 @@ Build one feature from Section 8 of `docs/features/<slug>/spec.md`. Each `### St
 ```
 /do-this <slug>            # build every task not yet committed, then Completion
 /do-this <slug> local      # the same, but never push and never open a pull request
-/do-this <slug> restart    # a fresh start: committed steps stay, the unfinished step's work and .run-logs/<slug>/ are discarded
+/do-this <slug> restart    # a fresh start: committed steps stay; `npm run factory -- discard <slug> current` throws away the unfinished step's own uncommitted work and run-log files (never anything else)
 ```
 
 The run goes on, without asking, until the feature is complete or a stop. If the session dies, run the same command.
@@ -26,7 +26,7 @@ The run goes on, without asking, until the feature is complete or a stop. If the
    Agent(subagent_type: "factory-orchestrator", prompt: "Slug: <slug> [local] [restart]")
    ```
 
-   Its setup (branch, tree, environment), spec stage, per-task `npm run factory -- step`, spec revisions on `BLOCKED`, Completion and stops are in its file; do not repeat them here.
+   Its setup (branch, `check-tree`, environment), spec stage, per-task `npm run factory -- step`, `revise` on `BLOCKED`, `complete` and stops are in its file; the limits behind them are in the commands (`docs/factory/conveyor.md`). Do not repeat them here.
 3. Read its report (`STATUS`, steps done, auto-revisions, the stop token and detail path, the pull request, manual checks pending).
 
 ## Docs
@@ -43,4 +43,4 @@ The stop's reasons are listed in [docs/factory/conveyor.md § Stops](../../../do
 
 ## Thin specs
 
-A thin spec has no Section 8, so there is no packet and no conveyor run. It is short by definition: dispatch `pipeline-implementer` (`model: "sonnet"`) once per item of its **Implementation order** list with the path of `spec.md` and the item's number, run `npm run -s verify -- npm run typecheck` and the same for `lint`, `build` and `test` yourself (read each digest, not its log), commit by explicit path, skip the risk review, then run `npm run factory -- dispatch feature-review <slug>` and finish as the agent's Completion does (steps 2 to 5 of its file's Completion section).
+A thin spec has no Section 8, so there is no packet and no conveyor run. It is short by definition: dispatch `pipeline-implementer` (`model: "sonnet"`) once per item of its **Implementation order** list with the path of `spec.md` and the item's number, run `npm run -s verify -- npm run typecheck` and the same for `lint`, `build` and `test` yourself (read each digest, not its log), commit by explicit path, skip the risk review, then run `npm run factory -- dispatch feature-review <slug> --brief <the build and test digests>`, write `.run-logs/<slug>/completion.md` (Summary, Verification, Manual checks pending, Follow-ups), run `npm run factory -- close <slug>` (it renders `log.md` and commits it with `events.jsonl`; `--no-push` when `local`), then `git commit --allow-empty -m "docs(<slug>): mark implementation complete"` and `git push -u origin HEAD` (not when `local`). `complete` is for a spec with Steps and refuses one without.

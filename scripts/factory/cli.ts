@@ -2,13 +2,16 @@
 // line `FACTORY: <command> <OK|REFUSED|FAIL> <reason>`; exit 0 on OK, 1 on FAIL, 2 on REFUSED, 3 on BLOCKED.
 // Station table: stations.ts; report and event shapes: schemas/; details: docs/factory/conveyor.md.
 
-import { cmdDispatch } from "./dispatch";
 import { cmdBrief } from "./brief";
+import { cmdComplete } from "./complete";
+import { cmdDispatch } from "./dispatch";
 import { cmdClose, cmdCommit, cmdGate, cmdRed } from "./gates";
 import { Finish, refuse, repoRoot, say } from "./lib";
 import { cmdLog } from "./log";
+import { cmdRevise } from "./revise";
 import { cmdStep } from "./step";
 import { cmdStop } from "./stop";
+import { cmdCheckTree, cmdDiscard } from "./tree";
 
 const HELP = `usage: npm run factory -- <command>
   dispatch <station> <slug> [step] [--attempt N] [--level L1..L4] [--brief <file>] [--timeout-min M]
@@ -17,7 +20,12 @@ const HELP = `usage: npm run factory -- <command>
   commit <slug> <step> [--attempt N] [--no-push] [--completion-fix]
   close <slug> [--no-push]
   step <slug> <N> [--pr] [--no-push] [--fix <brief>]
-  stop <slug> <reason> [--detail <file>] [--pr]
+  stop <slug> <token> [--detail <file>] [--pr]
+  revise <slug> --brief <report> [--pr] [--no-push]
+  complete <slug> --verify [--pr] [--no-push]
+  complete <slug> --finish [--no-push]
+  check-tree <slug>
+  discard <slug> <N|current>
   log <slug>
   brief <slug>`;
 
@@ -30,7 +38,7 @@ function main(argv: string[]): number {
       return refuse("no-command");
     }
     process.chdir(repoRoot());
-    const run = { dispatch: cmdDispatch, red: cmdRed, gate: cmdGate, commit: cmdCommit, close: cmdClose, step: cmdStep, stop: cmdStop, log: cmdLog, brief: cmdBrief }[command];
+    const run = { dispatch: cmdDispatch, red: cmdRed, gate: cmdGate, commit: cmdCommit, close: cmdClose, step: cmdStep, stop: cmdStop, revise: cmdRevise, complete: cmdComplete, "check-tree": cmdCheckTree, discard: cmdDiscard, log: cmdLog, brief: cmdBrief }[command];
     if (run === undefined) {
       say(HELP);
       return refuse("unknown-command");

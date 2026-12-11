@@ -16,7 +16,7 @@ Read the packet and the gate output in full. Read `CLAUDE.md` § Never violate a
 ## Baseline
 
 - The change under review is exactly `git diff HEAD` plus the untracked files `git status --short` lists, minus the unrelated paths the dispatch message names. Nothing else is yours to judge.
-- The commit does not exist yet. `PROGRESS.md` and `log.md` are written after you pass. Their absence, an unticked checkbox and a missing commit are the correct state and never a finding.
+- The commit does not exist yet. `log.md` is written after you pass. Their absence, an unticked checkbox and a missing commit are the correct state and never a finding.
 - A script has already passed this diff: typecheck, lint, build, the tests, the Step's file manifest, silenced checks, forbidden imports, test ids, raw colours. Do not re-run any of them. Your job is what a script cannot see.
 - If your reading of the repo disagrees with the diff, re-read against `git show HEAD:<path>` before reporting.
 

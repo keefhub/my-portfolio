@@ -52,7 +52,7 @@ The run is meant to go from a vetted story to a pull request with nobody answeri
 - an implementer makes implementation choices and reports them; they reach `log.md` under `## Decisions and deviations`;
 - a task blocked on the spec triggers an automatic spec revision, at most twice per feature.
 
-A stop ends in the draft pull request that `npm run factory -- stop <slug> <reason> --pr` already opened (the orchestrator runs it); the pull request step below then updates that one and never opens a second.
+A stop ends in the draft pull request that `npm run factory -- stop <slug> <token> --pr` already opened (the orchestrator runs it); the pull request step below then updates that one and never opens a second.
 
 A stage stops only on its own stop conditions (its skill lists them): the story cannot be specified without a new dependency, a secret, or a ruling on stored data or permissions; a task failed twice; the feature review failed twice. Then ask the user in the chat, with the options and your recommendation. When the answer changes what is built, send it through `/spec-this <slug> revise` before resuming, so it is in the spec the workers read. Then carry on from the table above.
 

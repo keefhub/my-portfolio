@@ -7,7 +7,7 @@
     "v": { "enum": [1] },
     "ts": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$" },
     "run": { "type": "string", "minLength": 1 },
-    "type": { "enum": ["dispatch", "fault", "gate", "red", "commit", "stop"] },
+    "type": { "enum": ["dispatch", "fault", "gate", "red", "commit", "stop", "completion"] },
     "slug": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
     "step": { "type": ["integer", "null"], "minimum": 1 },
     "station": { "type": ["string", "null"] },

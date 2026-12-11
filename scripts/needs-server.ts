@@ -1,7 +1,7 @@
 // Whether a Playwright run needs `next start`. Used by playwright.config.ts; kept apart so a test can call it.
 
 /** Specs that read and write files and run child processes only: with these alone no server is needed. */
-export const NODE_ONLY_SPECS = ["factory-conveyor.spec.ts"];
+export const NODE_ONLY_SPECS = ["factory-conveyor.spec.ts", "factory-step.spec.ts", "factory-stop.spec.ts"];
 
 const isNodeOnly = (arg: string): boolean => {
   const a = arg.replace(/^\.\//, "");

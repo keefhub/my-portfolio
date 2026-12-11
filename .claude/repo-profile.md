@@ -107,11 +107,10 @@ changes; resolve it with `ls docs/features/<slug>`. No file name carries a date 
 | `docs/requirements/<slug>-thermos.md` | `/agentic-run` (thermos stage) | yes |
 | `story.md` | `/help-discover-this` Mode B, `/agentic-discover` | yes |
 | `spec.md`, `impact.md` | `/spec-this` (`spec.md` §8 is the implementation plan) | yes |
-| `PROGRESS.md` | no longer written: a run's state is the `Factory-*` commit trailers, `events.jsonl` and `.run-logs/<slug>/` | no (git-ignored) |
-| `log.md` | rendered by `npm run factory -- close <slug>` (and `log` on demand) from `events.jsonl`, the DONE implementer/fix reports (decisions and deviations) and `.run-logs/<slug>/completion.md`; read by section: `## Decisions and deviations`, `## Completion` | yes |
+| `log.md` | rendered by `npm run factory -- complete <slug> --finish` (and `close`, `log` on demand) from `events.jsonl`, the DONE implementer/fix reports (decisions and deviations) and `.run-logs/<slug>/completion.md`; read by section: `## Decisions and deviations`, `## Completion` | yes |
 | `.run-logs/<slug>/` (step packets, gate output, review reports, briefs, `stop.md`, `completion.md`) | `scripts/step-packet.sh`, `npm run factory`, `/spec-this`, `/agentic-run`; `completion.md` by the `factory-orchestrator` | no (git-ignored) |
 | `.run-logs/<slug>/reports/<station>-<step\|feature>-a<N>.json` (validated worker reports), `.run-logs/<slug>/gate-<step>.json` (gate verdict and tree hash), `.run-logs/<slug>/run-id`, `.run-logs/factory.lock` | `npm run factory` (`scripts/factory/`) | no (git-ignored) |
-| `docs/features/<slug>/events.jsonl` (one event per dispatch, fault, gate, red, commit, stop) | `npm run factory` | yes (with the next task; the last events by `npm run factory -- close <slug>` before the feature review) |
+| `docs/features/<slug>/events.jsonl` (one event per dispatch, fault, gate, red, commit, stop, completion) | `npm run factory` | yes (with the next task; the last events by `npm run factory -- complete <slug> --finish`) |
 
 `requirement/` (singular) and `spec/` (singular) are the older `/user-story-creator` output folders
 and stay as they are. The pipeline never reads or writes them.
@@ -154,7 +153,7 @@ worker's brief is its agent definition in `.claude/agents/`; every worker is Son
 | Role | Agent | Does | Never |
 | --- | --- | --- | --- |
 | Orchestrator (the chat session) | — | Starts a stage, hands over the slug, runs acceptance, thermos and the pull request of `/agentic-run`, updates the docs the workers cannot, asks the user only at a stop condition | Writes production code or tests; reads the spec or a diff |
-| Factory orchestrator | `factory-orchestrator` (Opus) | Runs `npm run factory` for one slug: spec dispatches, `step` per task, spec revision on `BLOCKED`, Completion, `stop --pr` on a stop | Writes code, tests or specs; reads the story, spec, a packet or a diff; merges; pushes to a protected branch |
+| Factory orchestrator | `factory-orchestrator` (Opus) | Runs `npm run factory` for one slug: `check-tree`, spec dispatches, `step` per task, `revise` on `BLOCKED`, `complete`, writes `completion.md`; never restores or deletes a file itself (`discard` does, by path) | Writes code, tests or specs; reads the story, spec, a packet or a diff; merges; pushes to a protected branch |
 | Spec writer | `pipeline-spec-writer` | Writes `spec.md` and `impact.md` from the story path; applies review findings from report paths; decides open questions itself and records them `[auto]`; revises the spec when a task is blocked on it | Rules against the story; commits |
 | Spec reviewers | `spec-codebase-verifier`, `spec-cold-reader` | The independent review of a spec, one round (`spec-traceability` joins only under `/enhance-this-spec`) | Edit files |
 | Test author | `pipeline-test-author` | Writes the failing tests for a Step's `E2E-` rows before any implementation | Writes production code |
@@ -169,9 +168,9 @@ worker reports `.run-logs/<slug>/reports/<station>-<step>-a<N>.json` carry the a
 survives a restarted session.
 
 **A blocked task is not a failed attempt and not a question for the user.** When a worker reports
-`BLOCKED` or a Stop-if condition, the `factory-orchestrator` hands the question to the spec writer, which decides it
-(`[auto]`), amends the Step, and the task starts again from a fresh packet. At most two such
-auto-revisions per feature; after that, or when the writer itself is blocked, the run stops.
+`BLOCKED` or a Stop-if condition, `npm run factory -- revise` (run by the `factory-orchestrator`) hands the question to the spec writer, which decides it
+(`[auto]`), amends the Step; the command commits the revision, discards the task's own work and run-log files, and the task starts again from a fresh packet. The command counts the
+auto-revisions: at most two per feature; after that, or when the writer itself is blocked, the run stops.
 
 **The pipeline is meant to run without the user.** The only stops are the ones in
 `docs/factory/conveyor.md` § Stops (a story that cannot be specified without a new dependency, a
@@ -187,7 +186,7 @@ the work; they are not review points. The one review of the whole feature runs a
 
 ## Known-dirty paths
 
-The `factory-orchestrator`'s setup may ignore these, and nothing may stage them:
+`npm run factory -- check-tree` and `discard` treat these as bookkeeping, and nothing may stage them:
 
 - `AGENTS.md` — rewritten by `next dev` if it ever appears; never stage it.
 - `next-env.d.ts` — generated by Next, already git-ignored.

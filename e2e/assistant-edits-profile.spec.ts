@@ -567,3 +567,71 @@ test("E2E-22: the card fits a 375 px phone", async ({ browser, request }) => {
   expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(375);
   await close();
 });
+
+// ---- Step 3: the standing documents and the isolation ----
+test("E2E-23: the standing documents name the profile change", async () => {
+  const read = (file: string): string => fs.readFileSync(path.join(process.cwd(), file), "utf8");
+  const claude = read("CLAUDE.md");
+  expect(claude).toContain("change the profile");
+  expect(claude).toContain("assistantProfile");
+  expect(claude).toContain("the saved profile is read on the server and none of it is sent to Anthropic");
+  const row = claude.split("\n").find((l) => l.startsWith("| `/api/admin/assistant/`")) ?? "";
+  expect(row).not.toBe("");
+  expect(row).toContain("change the profile");
+  const line = read("Reference.md").split("\n").find((l) => l.includes("AssistantChat")) ?? "";
+  expect(line).not.toBe("");
+  for (const name of ["AssistantProfileCard.tsx", "assistantProfile.ts", "assistantProfileApprove.ts"]) expect(line, name).toContain(name);
+});
+
+test("E2E-24: the profile assistant files stay isolated", async () => {
+  const root = process.cwd();
+  const text = new Map<string, string>();
+  const walk = (dir: string): void => {
+    for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+      const rel = dir + "/" + entry.name;
+      if (entry.isDirectory()) walk(rel);
+      else if (/\.tsx?$/.test(entry.name)) text.set(rel, fs.readFileSync(path.join(root, rel), "utf8"));
+    }
+  };
+  walk("src");
+  const NEW = [
+    "src/lib/admin/assistantProfile.ts",
+    "src/lib/admin/assistantProfileApprove.ts",
+    "src/app/components/admin/AssistantProfileCard.tsx",
+  ];
+  const having = (needle: string): string[] => [...text.entries()].filter(([, t]) => t.includes(needle)).map(([f]) => f).sort();
+  expect(having('@/lib/admin/assistantProfile"')).toEqual([
+    "src/app/components/admin/AssistantChat.tsx",
+    "src/app/components/admin/AssistantProfileCard.tsx",
+    "src/lib/admin/assistantClient.ts",
+    "src/lib/admin/assistantProfileApprove.ts",
+    "src/lib/server/assistantStore.ts",
+  ]);
+  expect(having('@/lib/admin/assistantProfileApprove"')).toEqual(["src/app/components/admin/AssistantProfileCard.tsx"]);
+  expect(having('./AssistantProfileCard"')).toEqual(["src/app/components/admin/AssistantChat.tsx"]);
+  const importsOf = (f: string): string[] =>
+    ((text.get(f) ?? "").match(/from\s+"[^"]+"/g) ?? []).map((i) => i.replace(/^from\s+"|"$/g, ""));
+  expect([...new Set(importsOf("src/lib/admin/assistantProfile.ts"))].sort()).toEqual(["@/lib/admin/profile", "@/lib/admin/wire"]);
+  expect([...new Set(importsOf("src/lib/admin/assistantProfileApprove.ts"))].sort()).toEqual([
+    "@/lib/admin/assistantProfile",
+    "@/lib/admin/profile",
+    "@/lib/admin/publishStatus",
+    "@/lib/admin/restClient",
+  ]);
+  for (const f of NEW) {
+    const t = text.get(f) ?? "";
+    expect(t, f + " exists").not.toBe("");
+    expect(/anthropic/i.test(t), f + " provider name").toBe(false);
+    expect(t.includes("console."), f + " console").toBe(false);
+  }
+  const outside = [...text.entries()]
+    .filter(
+      ([f, t]) =>
+        f.startsWith("src/app/") &&
+        !f.startsWith("src/app/components/admin/") &&
+        !f.startsWith("src/app/api/admin/assistant/") &&
+        (t.includes("assistantProfile") || t.includes("AssistantProfileCard")),
+    )
+    .map(([f]) => f);
+  expect(outside).toEqual([]);
+});

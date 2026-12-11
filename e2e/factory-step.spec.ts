@@ -45,6 +45,28 @@ test("E2E-40: step gives the test author a second attempt, with the red output a
   expect(fs.readFileSync(path.join(f.dir, ".run-logs/demo/stop.md"), "utf8")).toContain("tests-not-red");
 });
 
+test("E2E-40b: a rerun after tests-not-red keeps the earlier reports, judges red on the tree first and continues at attempt 3", () => {
+  const f = makeRepo();
+  expect(factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_GREEN, IMPLEMENT)).machine).toBe("FACTORY: step FAIL tests-not-red");
+  expect(fs.existsSync(path.join(f.dir, ".run-logs/demo/reports/tests-1-a1.json"))).toBe(true);
+  expect(fs.existsSync(path.join(f.dir, ".run-logs/demo/reports/tests-1-a2.json"))).toBe(true);
+  // Rerun: the stop is cleared, red still fails on the tree, so the test author runs as attempt 3 (never over a report).
+  const again = factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, IMPLEMENT));
+  expect(again.status, again.text).toBe(0);
+  expect(stations(f)).toEqual(["tests", "tests", "tests", "implement"]);
+  expect(calls(f)[2][1]).toContain("Attempt: 3.");
+  expect(fs.existsSync(path.join(f.dir, ".run-logs/demo/stop.md"))).toBe(false);
+});
+
+test("E2E-40c: a rerun whose tests already fail on the tree writes no tests again", () => {
+  const f = makeRepo();
+  expect(factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_GREEN, IMPLEMENT)).machine).toBe("FACTORY: step FAIL tests-not-red");
+  write(f.dir, "e2e/demo.spec.ts", 'test("E2E-01: a", () => {});\n'); // the owner fixed the tests by hand
+  const again = factory(f, ["step", "demo", "1", "--no-push"], plan(IMPLEMENT));
+  expect(again.status, again.text).toBe(0);
+  expect(stations(f)).toEqual(["tests", "tests", "implement"]);
+});
+
 test("E2E-41: step: a gate that fails twice is a fix with the gate output as the brief, then FAIL task-failed-twice and a stop", () => {
   const f = makeRepo();
   const r = factory(f, ["step", "demo", "1", "--no-push"], { ...plan(TESTS_RED, IMPLEMENT), FIX_MECH: "FAIL" });

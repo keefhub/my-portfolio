@@ -46,9 +46,10 @@ Do the thing.
 - **Satisfies:** TS-02
 - **Files:**
   - change \`src/b.ts\`
+  - add \`e2e/demo2.spec.ts\`
 - **Risk:** high — auth.
 - **Verify:**
-  - \`npx playwright test e2e/demo.spec.ts\` → 0 failed
+  - \`npx playwright test e2e/demo2.spec.ts\` → 0 failed
 `;
 
 const CLAUDE_STUB = `#!/usr/bin/env node

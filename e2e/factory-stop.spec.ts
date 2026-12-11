@@ -260,7 +260,7 @@ const REVIEW_FAILS = { station: "feature-review", status: "FAIL", report: { summ
 /** Both Steps of the demo spec, committed. */
 function allStepsDone(f: Fixture): void {
   expect(factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, IMPLEMENT)).status).toBe(0);
-  const two = factory(f, ["step", "demo", "2", "--no-push"], plan({ station: "tests" }, { station: "implement", write: { "src/b.ts": "export const b = 2;\n" } }));
+  const two = factory(f, ["step", "demo", "2", "--no-push"], plan({ station: "tests", write: { "e2e/demo2.spec.ts": 'test("E2E-02: b", () => {});\n' } }, { station: "implement", write: { "src/b.ts": "export const b = 2;\n" } }));
   expect(two.status, two.text).toBe(0);
 }
 

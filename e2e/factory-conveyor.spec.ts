@@ -281,6 +281,31 @@ test("E2E-16: the red check fails naming a test that passes before the code, and
   expectValidEvents(f);
 });
 
+test("E2E-16b: red judges only the tests this step added: an existing test that passes is a regression check", () => {
+  const f = makeRepo();
+  write(f.dir, "e2e/old.spec.ts", 'test("E2E-90: old [passes]", () => {});\n');
+  git(f.dir, "add", "e2e/old.spec.ts");
+  git(f.dir, "commit", "-q", "-m", "old spec");
+  // One command runs the committed spec and the new one: the old test passes, the new ones fail.
+  const spec = fs.readFileSync(path.join(f.dir, "docs/features/demo/spec.md"), "utf8");
+  write(f.dir, "docs/features/demo/spec.md", spec.replace("npx playwright test e2e/demo.spec.ts", "npx playwright test e2e/demo.spec.ts e2e/old.spec.ts"));
+  write(f.dir, "e2e/demo.spec.ts", 'test("E2E-01: first", () => {});\n');
+  const mixed = factory(f, ["red", "demo", "1"]);
+  expect(mixed.status, mixed.text).toBe(0);
+  expect(mixed.machine).toMatch(/^FACTORY: red OK/);
+  expect(mixed.text).toContain("regression checks (existing tests, not judged): 1");
+  // A new test that passes fails red, naming it.
+  write(f.dir, "e2e/demo.spec.ts", 'test("E2E-01: first", () => {});\ntest("E2E-02: second [passes]", () => {});\n');
+  const bad = factory(f, ["red", "demo", "1"]);
+  expect(bad.status).toBe(1);
+  expect(bad.machine).toMatch(/^FACTORY: red FAIL tests-pass-before-code .*E2E-02: second \[passes\]/);
+  expect(bad.machine).not.toContain("E2E-90");
+  // Only existing tests ran: nothing new is proven.
+  write(f.dir, "e2e/demo.spec.ts", "// no tests yet\n");
+  const none = factory(f, ["red", "demo", "1"]);
+  expect(none.machine).toMatch(/^FACTORY: red FAIL red-not-proven /);
+});
+
 test("E2E-17: a lock whose pid is dead is taken over with a warning; a live one refuses", async () => {
   const f = makeRepo();
   stepOneChange(f);

@@ -82,6 +82,26 @@ export function buildIfStale(log?: string): { ok: boolean; built: boolean; lines
   return { ok: false, built: true, lines: (b.stdout + b.stderr).split("\n").slice(-90) };
 }
 
+/**
+ * True when a test is new in this step: its spec file is not in HEAD, or the test's own title is not quoted in the
+ * HEAD copy of that file. The report's file path is relative to Playwright's test directory, so `e2e/` is tried too.
+ */
+function isNewTest(file: string, title: string, heads: Map<string, string | null>): boolean {
+  let head = heads.get(file);
+  if (head === undefined) {
+    head = null;
+    for (const cand of [file, path.posix.join("e2e", file)]) {
+      if (!fs.existsSync(cand)) continue;
+      const r = sh("git", ["show", `HEAD:${cand}`]);
+      head = r.status === 0 ? String(r.stdout ?? "") : null;
+      break;
+    }
+    heads.set(file, head);
+  }
+  if (head === null) return true;
+  return !["\"", "'", "`"].some((q) => head.includes(q + title + q));
+}
+
 /** One test command of a red check may run this long; a longer one proves nothing. */
 export const RED_TIMEOUT_MS = Number(process.env.FACTORY_RED_TIMEOUT_MS) > 0 ? Number(process.env.FACTORY_RED_TIMEOUT_MS) : 30 * 60_000;
 
@@ -102,7 +122,10 @@ export function cmdRed(args: string[]): string {
 
   const passing: string[] = [];
   const unproven: string[] = [];
+  const regression: string[] = [];
+  const heads = new Map<string, string | null>();
   let ran = 0;
+  let existing = 0;
   for (const cmd of info.commands) {
     const report = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "factory-red-")), "report.json");
     const r = sh("bash", ["-c", cmd], { env: { ...process.env, VERIFY_PLAYWRIGHT_JSON: report }, timeout: RED_TIMEOUT_MS, killSignal: "SIGKILL" });
@@ -113,23 +136,34 @@ export function cmdRed(args: string[]): string {
     }
     const json = readJson<{ suites?: PwSuite[]; errors?: unknown[] }>(report);
     let here = 0;
+    let read = 0;
     walk(json?.suites, (spec, file) => {
       for (const t of spec.tests ?? []) {
-        here++;
+        read++;
         const where = `${file}:${spec.line ?? 0} ${spec.title}`;
+        // A test that already existed in HEAD is a regression check: it is not judged here, the gate catches regressions.
+        if (!isNewTest(file, spec.title, heads)) {
+          if (t.status !== "expected") regression.push(`${t.status ?? "unknown"} ${where}`);
+          existing++;
+          continue;
+        }
+        here++;
         if (t.status === "unexpected") continue; // the one status that proves a test fails
         if (t.status === "skipped") unproven.push(`skipped ${where}`);
         else passing.push(where); // expected, flaky (passed on retry) or anything else
       }
     });
     ran += here;
-    say(`${cmd} -> exit ${r.status}, ${here} test(s) read`);
+    say(`${cmd} -> exit ${r.status}, ${read} test(s) read, ${here} new`);
     // A red check is a proof that tests ran and failed. Anything less is not one.
     if (json === null) unproven.push(`no test report was written (exit ${r.status}): ${cmd}`);
     else if (Array.isArray(json.errors) && json.errors.length > 0) unproven.push(`the test run reported ${json.errors.length} error(s): ${cmd}`);
-    else if (here === 0) unproven.push(`no test ran: ${cmd}`);
-    else if (r.status === 0) unproven.push(`exit 0 although every test should fail: ${cmd}`);
+    else if (read === 0) unproven.push(`no test ran: ${cmd}`);
+    else if (r.status === 0 && here > 0) unproven.push(`exit 0 although every new test should fail: ${cmd}`);
   }
+  if (ran === 0 && unproven.length === 0) unproven.push("no new test ran (every test that ran already existed in HEAD)");
+  if (existing > 0) say(`regression checks (existing tests, not judged): ${existing}`);
+  for (const t of regression) say(`WARNING regression check did not pass: ${t}`);
   if (passing.length > 0) {
     for (const t of passing) say(`PASSES before the code: ${t}`);
     appendEvent({ type: "red", slug, step, outcome: "fail", detail: `${passing.length} passing` });
@@ -140,8 +174,8 @@ export function cmdRed(args: string[]): string {
     appendEvent({ type: "red", slug, step, outcome: "fail", detail: `not proven: ${unproven.length}` });
     return fail(`red-not-proven ${unproven.join("; ").slice(0, 300)}`);
   }
-  appendEvent({ type: "red", slug, step, outcome: "pass", detail: `${ran} failing; spec=${specHash(slug) ?? "none"}` });
-  return `every listed test fails (${ran} test(s) read)`;
+  appendEvent({ type: "red", slug, step, outcome: "pass", detail: `${ran} failing new; spec=${specHash(slug) ?? "none"}` });
+  return `every new test fails (${ran} new test(s)${existing > 0 ? `, ${existing} regression check(s) ignored` : ""})`;
 }
 
 // ---- gate ---------------------------------------------------------------------------------------------------------

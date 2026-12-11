@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page, type Route } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
@@ -12,7 +12,6 @@ const DB_FILE = afterPrefix(process.env.POSTGRES_URL ?? "");
 const ANSWER_DIR = afterPrefix(process.env.ANTHROPIC_API_KEY ?? "");
 
 const PANEL = "/bright-warm-greenhouse/";
-void PANEL;
 const ROUTE = "/api/admin/assistant/";
 const SESSION_COOKIE = "authjs.session-token";
 type Claims = { sub: string; email: string; name: string; emailVerified: boolean };
@@ -422,4 +421,459 @@ test("E2E-13: the route is POST only, owner-first and writes nothing; the model 
   expect(answer).toContain('export const ANSWER_MODEL = "claude-haiku-5-5"');
   expect(answer.split("claude-sonnet-5-5")).toHaveLength(2);
   expect(answer).toContain('export const ASSISTANT_MODEL = "claude-sonnet-5-5"');
+});
+
+// ---- Phase B: the chat in the Overview ----
+
+const EMOJI = /\p{Extended_Pictographic}/u;
+const MORE = "Only the first task is proposed. Ask for the others after you approve it.";
+const CANNOT = "The assistant cannot do that yet. It can add a task to the Tasks board.";
+const UNAVAILABLE = "The assistant is not available right now. Nothing was changed.";
+const UNCLEAR = "The assistant could not prepare a task from that. Nothing was changed. Try rewording it.";
+const ADDED = "Task added to the Tasks board.";
+const NOT_SAVED = "The task was not saved. Try again.";
+
+type Recorded = { method: string; path: string };
+async function ownerPage(
+  browser: Browser,
+  viewport?: { width: number; height: number },
+): Promise<{ page: Page; requests: Recorded[]; close: () => Promise<void> }> {
+  const base = test.info().project.use.baseURL ?? "http://localhost:3000";
+  const context = await browser.newContext({ baseURL: base, ...(viewport ? { viewport } : {}) });
+  const token = (await cookieOf(OWNER)).slice(SESSION_COOKIE.length + 1);
+  await context.addCookies([{ name: SESSION_COOKIE, value: token, url: base }]);
+  const page = await context.newPage();
+  const requests: Recorded[] = [];
+  page.on("request", (r) => {
+    requests.push({ method: r.method(), path: new URL(r.url()).pathname });
+  });
+  await page.goto(PANEL);
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  return { page, requests, close: () => context.close() };
+}
+const logOf = (page: Page): Locator => page.getByRole("log", { name: "Assistant chat" });
+const groupOf = (page: Page): Locator => page.getByRole("group", { name: "Proposed task" });
+async function sendInstruction(page: Page, text: string): Promise<void> {
+  await page.getByRole("textbox", { name: "Instruction" }).fill(text);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+}
+const writes = (requests: Recorded[]): string[] => requests.filter((r) => r.method !== "GET").map((r) => r.method + " " + r.path);
+type TaskRow = {
+  id: string;
+  title: string;
+  columnId: string;
+  priority: string;
+  points: number | null;
+  dueDate: string | null;
+  description: string;
+  finishedOn: string | null;
+};
+async function tasksOf(request: APIRequestContext): Promise<TaskRow[]> {
+  return ((await ownerGet(request, TASKS)).json as { tasks: TaskRow[] }).tasks;
+}
+async function columnsOf(request: APIRequestContext): Promise<{ id: string; name: string }[]> {
+  return ((await ownerGet(request, COLUMNS)).json as { columns: { id: string; name: string }[] }).columns;
+}
+async function addOther(request: APIRequestContext): Promise<void> {
+  const cols = await columnsOf(request);
+  const r = await send(request, await cookieOf(OWNER), "POST", TASKS, {
+    columnId: cols[1].id,
+    title: "Other task",
+    description: "",
+    priority: "low",
+    dueDate: null,
+  });
+  expect(r.status).toBe(200);
+}
+type TagsJson = { tags: { id: string; name: string; colour: number }[]; links: { taskId: string; tagId: string }[] };
+const tagsGet = async (request: APIRequestContext): Promise<TagsJson> => (await ownerGet(request, TAGS)).json as TagsJson;
+
+test("E2E-14: nothing is saved until Approve, then one task is saved through the existing routes", async ({ browser, request }) => {
+  await addTag(request, "infra");
+  await addOther(request);
+  setReply(FULL);
+  const { page, requests, close } = await ownerPage(browser);
+  const before = requests.length;
+  await sendInstruction(page, INSTR_FULL);
+  const group = groupOf(page);
+  await expect(group).toBeVisible();
+  for (const t of ["Finish the SIT checks", "Due date", "18 Dec 2026", "Priority", "High", "Points", "3", "Tags", "infra"]) {
+    await expect(group).toContainText(t);
+  }
+  await expect(logOf(page)).toContainText(INSTR_FULL);
+  expect((await tasksOf(request)).map((t) => t.title)).toEqual(["Other task"]);
+  expect(writes(requests.slice(before))).toEqual(["POST " + ROUTE]);
+  const afterSend = requests.length;
+  await group.getByRole("button", { name: "Approve" }).click();
+  await expect(logOf(page)).toContainText(ADDED);
+  await expect(group).toContainText("Added");
+  const tasks = await tasksOf(request);
+  const cols = await columnsOf(request);
+  const made = tasks.find((t) => t.title === "Finish the SIT checks");
+  expect(made).toBeTruthy();
+  expect(made!.columnId).toBe(cols.find((c) => c.name === "To do")!.id);
+  expect(made!.priority).toBe("high");
+  expect(made!.points).toBe(3);
+  expect(made!.dueDate).toBe("2026-12-18");
+  expect(made!.description).toBe("");
+  expect(made!.finishedOn).toBeNull();
+  const other = tasks.find((t) => t.title === "Other task")!;
+  expect(other.priority).toBe("low");
+  expect(other.columnId).toBe(cols[1].id);
+  const tags = await tagsGet(request);
+  const infra = tags.tags.find((t) => t.name === "infra")!;
+  expect(tags.links).toContainEqual({ taskId: made!.id, tagId: infra.id });
+  const after = writes(requests.slice(afterSend));
+  expect(after).toEqual(["POST " + TASKS, "PATCH " + TAGS]);
+  expect(after.some((x) => x.includes("/api/admin/publish/"))).toBe(false);
+  await close();
+});
+
+test("E2E-15: only the fields the instruction implied are shown, with a weekday resolved", async ({ browser }) => {
+  setReply({ ...REPLY, title: "Book the venue", due: { weekday: "friday" } });
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, "add a task to book the venue by Friday");
+  const group = groupOf(page);
+  await expect(group).toContainText("Book the venue");
+  await expect(group).toContainText("18 Dec 2026");
+  const text = await group.innerText();
+  for (const t of ["Priority", "Points", "Tags", "Description", "Checklist"]) expect(text).not.toContain(t);
+  expect(await logOf(page).innerText()).not.toMatch(EMOJI);
+  await close();
+});
+
+test("E2E-16: Reject saves nothing and settles the card", async ({ browser, request }) => {
+  await addTag(request, "infra");
+  await addOther(request);
+  setReply(FULL);
+  const { page, close } = await ownerPage(browser);
+  const before = await tasksOf(request);
+  await sendInstruction(page, INSTR_FULL);
+  const group = groupOf(page);
+  await expect(group).toBeVisible();
+  await group.getByRole("button", { name: "Reject" }).click();
+  await expect(group).toContainText("Rejected");
+  await expect(group.getByRole("button", { name: "Approve" })).toBeDisabled();
+  await expect(group.getByRole("button", { name: "Reject" })).toBeDisabled();
+  expect(await tasksOf(request)).toEqual(before);
+  expect(before.map((t) => t.title)).toEqual(["Other task"]);
+  expect((await tagsGet(request)).links).toEqual([]);
+  await close();
+});
+
+test("E2E-17: a request that is not a task is a plain message and nothing is published", async ({ browser, request }) => {
+  setReply({ kind: "cannot" });
+  const status = await ownerGet(request, "/api/admin/publish/status/");
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, "publish the site");
+  await expect(logOf(page)).toContainText("publish the site");
+  await expect(logOf(page)).toContainText(CANNOT);
+  await expect(groupOf(page)).toHaveCount(0);
+  expect(writes(requests).filter((w) => w.includes("/api/admin/publish/"))).toEqual([]);
+  expect((await ownerGet(request, "/api/admin/publish/status/")).json).toEqual(status.json);
+  await close();
+});
+
+test("E2E-18: instructions about other areas are a plain message and write nothing there", async ({ browser }) => {
+  for (const instruction of [
+    "replace the profile photo",
+    "delete my last Ask chat",
+    "reset the usage counts",
+    "turn off the task reminders",
+    "change the sign-in settings",
+  ]) {
+    setReply({ kind: "cannot" });
+    const { page, requests, close } = await ownerPage(browser);
+    await sendInstruction(page, instruction);
+    await expect(logOf(page)).toContainText(CANNOT);
+    await expect(groupOf(page)).toHaveCount(0);
+    expect(writes(requests), instruction).toEqual(["POST " + ROUTE]);
+    await close();
+  }
+});
+
+test("E2E-19: an unreachable or not-set-up service shows the unavailable message", async ({ browser, request }) => {
+  const { page, close } = await ownerPage(browser);
+  fs.writeFileSync(path.join(ANSWER_DIR, "down"), "1");
+  await sendInstruction(page, SIMPLE);
+  await expect(logOf(page)).toContainText(SIMPLE);
+  await expect(logOf(page)).toContainText(UNAVAILABLE);
+  await expect(groupOf(page)).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Instruction" })).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
+  expect((await ownerGet(request, TASKS)).json).toEqual({ tasks: [] });
+  fs.rmSync(path.join(ANSWER_DIR, "down"), { force: true });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  fs.writeFileSync(path.join(ANSWER_DIR, "unset"), "1");
+  await sendInstruction(page, SIMPLE);
+  await expect(logOf(page)).toContainText(SIMPLE);
+  await expect(logOf(page)).toContainText(UNAVAILABLE);
+  await expect(groupOf(page)).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Instruction" })).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
+  expect((await ownerGet(request, TASKS)).json).toEqual({ tasks: [] });
+  await close();
+});
+
+test("E2E-20: a proposal that breaks a task rule shows the rule message", async ({ browser, request }) => {
+  setReply({ ...REPLY, points: 5000 });
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, "add a task to finish the SIT checks, 5000 points");
+  await expect(logOf(page)).toContainText("Points must be a whole number from 0 to 999");
+  await expect(groupOf(page)).toHaveCount(0);
+  expect((await ownerGet(request, TASKS)).json).toEqual({ tasks: [] });
+  await close();
+});
+
+test("E2E-21: a failed save leaves the card to try again", async ({ browser, request }) => {
+  await addTag(request, "infra");
+  setReply(FULL);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, INSTR_FULL);
+  const group = groupOf(page);
+  await expect(group).toBeVisible();
+  const failing = async (route: Route): Promise<void> => {
+    if (route.request().method() === "POST") {
+      await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) });
+    } else {
+      await route.continue();
+    }
+  };
+  await page.route("**/api/admin/tasks/", failing);
+  await group.getByRole("button", { name: "Approve" }).click();
+  await expect(logOf(page)).toContainText(NOT_SAVED);
+  await expect(group).toBeVisible();
+  await expect(group.getByRole("button", { name: "Approve" })).toBeEnabled();
+  expect((await ownerGet(request, TASKS)).json).toEqual({ tasks: [] });
+  await page.unroute("**/api/admin/tasks/", failing);
+  await group.getByRole("button", { name: "Approve" }).click();
+  await expect(logOf(page)).toContainText(ADDED);
+  expect((await tasksOf(request)).map((t) => t.title)).toEqual(["Finish the SIT checks"]);
+  await close();
+});
+
+test("E2E-22: the description and checklist are shown and saved", async ({ browser, request }) => {
+  setReply({ ...REPLY, title: "Move the blog", description: "Check feeds after the move", checklist: ["Export posts", "Update links"] });
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(
+    page,
+    "add a task to move the blog, description: check feeds after the move, checklist: export posts, update links",
+  );
+  const group = groupOf(page);
+  for (const t of ["Description", "Check feeds after the move", "Checklist"]) await expect(group).toContainText(t);
+  for (const name of ["Export posts", "Update links"]) {
+    const box = group.getByRole("checkbox", { name });
+    await expect(box).toBeDisabled();
+    await expect(box).not.toBeChecked();
+  }
+  await group.getByRole("button", { name: "Approve" }).click();
+  await expect(logOf(page)).toContainText(ADDED);
+  const made = (await tasksOf(request)).find((t) => t.title === "Move the blog")!;
+  expect(made.description).toBe("Check feeds after the move");
+  const all = ((await ownerGet(request, CHECKLIST)).json as { items: { taskId: string; text: string; done: boolean }[] }).items;
+  const items = all.filter((i) => i.taskId === made.id);
+  expect(items.map((i) => i.text)).toEqual(["Export posts", "Update links"]);
+  expect(items.every((i) => i.done === false)).toBe(true);
+  await close();
+});
+
+test("E2E-23: a new tag is created on Approve and an existing one is reused ignoring capitals", async ({ browser, request }) => {
+  await addTag(request, "infra");
+  const { page, close } = await ownerPage(browser);
+  setReply({ ...REPLY, tags: ["Release"] });
+  await sendInstruction(page, "add a task to finish the SIT checks, tag Release");
+  const group = groupOf(page);
+  await expect(group).toContainText("Release (new)");
+  expect((await tagsGet(request)).tags.map((t) => t.name)).not.toContain("Release");
+  await group.getByRole("button", { name: "Approve" }).click();
+  await expect(group).toContainText("Added");
+  let t = await tagsGet(request);
+  const release = t.tags.find((x) => x.name === "Release")!;
+  expect(release.colour).toBe(1);
+  expect(t.tags.map((x) => x.name).sort()).toEqual(["Release", "infra"]);
+  const first = (await tasksOf(request))[0];
+  expect(t.links).toContainEqual({ taskId: first.id, tagId: release.id });
+  setReply({ ...REPLY, tags: ["INFRA"] });
+  await sendInstruction(page, "add a task to finish the SIT checks, tag INFRA");
+  const second = groupOf(page).last();
+  await expect(second).toContainText("infra");
+  await expect(second).not.toContainText("(new)");
+  await second.getByRole("button", { name: "Approve" }).click();
+  await expect(second).toContainText("Added");
+  t = await tagsGet(request);
+  expect(t.tags.map((x) => x.name).sort()).toEqual(["Release", "infra"]);
+  const infra = t.tags.find((x) => x.name === "infra")!;
+  const secondTask = (await tasksOf(request)).find((x) => x.id !== first.id)!;
+  expect(t.links).toContainEqual({ taskId: secondTask.id, tagId: infra.id });
+  await close();
+});
+
+test("E2E-24: a double press on Approve saves one task", async ({ browser, request }) => {
+  await addTag(request, "infra");
+  setReply(FULL);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, INSTR_FULL);
+  const group = groupOf(page);
+  await expect(group).toBeVisible();
+  await page.route("**/api/admin/tasks/", async (route) => {
+    if (route.request().method() === "POST") await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  await group.getByRole("button", { name: "Approve" }).dblclick();
+  await expect(group).toContainText("Added");
+  expect((await tasksOf(request)).map((x) => x.title)).toEqual(["Finish the SIT checks"]);
+  expect(requests.filter((r) => r.method === "POST" && r.path === TASKS)).toHaveLength(1);
+  expect((await logOf(page).innerText()).split(ADDED).length - 1).toBe(1);
+  await close();
+});
+
+test("E2E-25: a failed tag link removes the new task again", async ({ browser, request }) => {
+  await addTag(request, "infra");
+  setReply(FULL);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, INSTR_FULL);
+  const group = groupOf(page);
+  await expect(group).toBeVisible();
+  await page.route("**/api/admin/tasks/tags/**", async (route) => {
+    if (route.request().method() === "PATCH") {
+      await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) });
+    } else {
+      await route.continue();
+    }
+  });
+  await group.getByRole("button", { name: "Approve" }).click();
+  await expect(logOf(page)).toContainText(NOT_SAVED);
+  expect((await ownerGet(request, TASKS)).json).toEqual({ tasks: [] });
+  await expect(group).toBeVisible();
+  await expect(group.getByRole("button", { name: "Approve" })).toBeEnabled();
+  await close();
+});
+
+test("E2E-26: Send is disabled for an empty or blank instruction and the box has a limit", async ({ browser }) => {
+  const { page, close } = await ownerPage(browser);
+  const box = page.getByRole("textbox", { name: "Instruction" });
+  const button = page.getByRole("button", { name: "Send", exact: true });
+  await expect(button).toBeDisabled();
+  await box.fill("   ");
+  await expect(button).toBeDisabled();
+  await box.fill("");
+  await box.fill("a");
+  await expect(button).toBeEnabled();
+  await expect(box).toHaveAttribute("maxlength", "2000");
+  await close();
+});
+
+test("E2E-27: an unparsable or emoji reply is the unclear message", async ({ browser, request }) => {
+  const { page, close } = await ownerPage(browser);
+  setReply("Sure, done!");
+  await sendInstruction(page, SIMPLE);
+  await expect(logOf(page)).toContainText(UNCLEAR);
+  setReply({ ...REPLY, title: "Finish the SIT checks ✅" });
+  await sendInstruction(page, SIMPLE);
+  await expect(logOf(page).getByText(UNCLEAR)).toHaveCount(2);
+  await expect(groupOf(page)).toHaveCount(0);
+  expect((await ownerGet(request, TASKS)).json).toEqual({ tasks: [] });
+  await close();
+});
+
+test("E2E-28: several tasks asked for shows one card and the more message", async ({ browser }) => {
+  setReply({ ...REPLY, more: true });
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, "add a task to finish the SIT checks and another to book the venue");
+  await expect(groupOf(page)).toHaveCount(1);
+  await expect(logOf(page)).toContainText(MORE);
+  await close();
+});
+
+test("E2E-29: the chat is kept nowhere and is gone after a reload", async ({ browser, request }) => {
+  await addTag(request, "infra");
+  setReply(FULL);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, INSTR_FULL);
+  await expect(groupOf(page)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  await expect(page.getByText(INSTR_FULL)).toHaveCount(0);
+  await expect(groupOf(page)).toHaveCount(0);
+  const stores = await page.evaluate(() => {
+    const out: string[] = [];
+    for (const s of [window.localStorage, window.sessionStorage]) {
+      for (let i = 0; i < s.length; i++) {
+        const k = s.key(i)!;
+        out.push(k + "=" + s.getItem(k));
+      }
+    }
+    return out;
+  });
+  for (const entry of stores) {
+    expect(entry.toLowerCase()).not.toContain("assistant");
+    expect(entry).not.toContain("Finish the SIT checks");
+  }
+  expect(received()).toHaveLength(1);
+  expect((await ownerGet(request, TASKS)).json).toEqual({ tasks: [] });
+  await close();
+});
+
+test("E2E-31: a long word never widens the page at 375 px", async ({ browser }) => {
+  setReply({ ...REPLY, title: "Finish the SIT checks " + "a".repeat(40), description: "d".repeat(150) });
+  const { page, close } = await ownerPage(browser, { width: 375, height: 812 });
+  await sendInstruction(page, SIMPLE);
+  const group = groupOf(page);
+  await expect(group).toBeVisible();
+  await group.scrollIntoViewIfNeeded();
+  const widths = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
+  expect(widths.scroll).toBeLessThanOrEqual(widths.inner);
+  for (const name of ["Approve", "Reject"]) {
+    const box = (await group.getByRole("button", { name }).boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(375);
+  }
+  await close();
+});
+
+test("E2E-32: no response or page text carries the stand-in path or the key", async ({ browser, request }) => {
+  await addTag(request, "infra");
+  setReply(FULL);
+  const { page, close } = await ownerPage(browser);
+  const bodies: string[] = [];
+  page.on("response", async (res) => {
+    try {
+      bodies.push(await res.text());
+    } catch {
+      // a response without a readable body
+    }
+  });
+  await sendInstruction(page, INSTR_FULL);
+  await expect(groupOf(page)).toBeVisible();
+  await groupOf(page).getByRole("button", { name: "Approve" }).click();
+  await expect(logOf(page)).toContainText(ADDED);
+  const html = await page.content();
+  const inner = await page.evaluate(() => document.body.innerText);
+  for (const secret of [ANSWER_DIR, setting("ANTHROPIC_API_KEY")]) {
+    expect(secret).not.toBe("");
+    for (const body of bodies) expect(body).not.toContain(secret);
+    expect(inner).not.toContain(secret);
+    expect(html).not.toContain(secret);
+  }
+  await close();
+});
+
+test("E2E-33: the Assistant region sits between My tasks and the section overview", async ({ browser }) => {
+  const { page, close } = await ownerPage(browser);
+  const region = page.getByRole("region", { name: "Assistant" });
+  await expect(region).toBeVisible();
+  const mine = await page.getByRole("group", { name: "My tasks", exact: true }).elementHandle();
+  const list = await page.locator('ul[aria-label="Section overview"]').elementHandle();
+  expect(mine).not.toBeNull();
+  expect(list).not.toBeNull();
+  const order = await region.evaluate(
+    (el, [a, b]) => ({
+      mineFirst: !!((a as Element).compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING),
+      listAfter: !!(el.compareDocumentPosition(b as Element) & Node.DOCUMENT_POSITION_FOLLOWING),
+    }),
+    [mine, list],
+  );
+  expect(order).toEqual({ mineFirst: true, listAfter: true });
+  await close();
 });

@@ -963,6 +963,7 @@ test("E2E-36: [guard] the assistant files are imported only where they should be
       "src/lib/admin/assistantApprove.ts",
       "src/lib/server/assistantStore.ts",
       "src/app/components/admin/AssistantChat.tsx",
+      "src/lib/admin/assistantEdit.ts",
     ].sort(),
   );
   expect(allText.filter((s) => s.text.includes("ANTHROPIC_API_KEY")).map((s) => s.file)).toEqual(["src/lib/server/answer.ts"]);

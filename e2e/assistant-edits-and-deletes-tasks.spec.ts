@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page, type Route } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
@@ -992,4 +993,71 @@ test("E2E-30: an ambiguous or unknown task shows a message and no card", async (
   await none(ctx.page);
   expect(await taskRows(request)).toEqual([]);
   await ctx.close();
+});
+
+test("E2E-31: the standing documents name the change and delete proposals", async () => {
+  const read = (file: string): string => fs.readFileSync(path.join(process.cwd(), file), "utf8");
+  const claude = read("CLAUDE.md");
+  const row = claude.split("\n").find((line) => line.startsWith("| `/api/admin/assistant/`"));
+  expect(row, "the assistant route row").toBeDefined();
+  expect(row).toContain("change one named task");
+  expect(row).toContain("delete one named task");
+  const paragraph = claude.split("\n").find((line) => line.startsWith("The Overview assistant"));
+  expect(paragraph, "the assistant paragraph").toBeDefined();
+  expect(paragraph).toContain("to find the task by its title");
+  expect(paragraph).toContain("no task, column or note");
+  expect(claude).toContain("claude-sonnet-5-5");
+  expect(claude).toContain("claude-haiku-5-5");
+  expect(read("Reference.md").split("\n").some((line) => line.includes("AssistantChangeCards"))).toBe(true);
+});
+
+test("E2E-32: [guard] the new assistant files are imported only where they should be", async () => {
+  const tracked = execFileSync("git", ["ls-files", "src"], { cwd: process.cwd(), encoding: "utf8" })
+    .split("\n")
+    .filter((file) => file !== "");
+  const extra = [
+    "src/lib/admin/assistantEdit.ts",
+    "src/lib/admin/assistantEditApprove.ts",
+    "src/lib/server/assistantBoard.ts",
+    "src/app/components/admin/AssistantChangeCards.tsx",
+  ];
+  const files = Array.from(new Set([...tracked, ...extra])).filter((file) => /\.tsx?$/.test(file));
+  const sources = files.map((file) => ({ file, text: fs.readFileSync(path.join(process.cwd(), file), "utf8") }));
+  const where = (needle: string): string[] => sources.filter((s) => s.text.includes(needle)).map((s) => s.file).sort();
+
+  expect(where('@/lib/admin/assistantEdit"')).toEqual(
+    [
+      "src/lib/admin/assistant.ts",
+      "src/lib/admin/assistantClient.ts",
+      "src/lib/admin/assistantEditApprove.ts",
+      "src/lib/server/assistantBoard.ts",
+      "src/lib/server/assistantStore.ts",
+      "src/app/components/admin/AssistantChangeCards.tsx",
+      "src/app/components/admin/AssistantChat.tsx",
+    ].sort(),
+  );
+  expect(where('@/lib/server/assistantBoard"')).toEqual(["src/lib/server/assistantStore.ts"]);
+  const chat = ["src/app/components/admin/AssistantChat.tsx"];
+  expect(where('@/lib/admin/assistantEditApprove"')).toEqual(chat);
+  expect(where('./AssistantChangeCards"')).toEqual(chat);
+  expect(where('@/lib/admin/assistant"')).toEqual(
+    [
+      "src/lib/admin/assistantClient.ts",
+      "src/lib/admin/assistantApprove.ts",
+      "src/lib/server/assistantStore.ts",
+      "src/app/components/admin/AssistantChat.tsx",
+      "src/lib/admin/assistantEdit.ts",
+    ].sort(),
+  );
+  for (const file of extra) {
+    const text = sources.find((s) => s.file === file)?.text ?? "";
+    expect(text, file).not.toMatch(/anthropic/i);
+    expect(text, file).not.toContain("ANTHROPIC_API_KEY");
+    expect(text, file).not.toContain("claude-sonnet-5-5");
+    expect(text, file).not.toContain("console.");
+  }
+  const edit = sources.find((s) => s.file === "src/lib/admin/assistantEdit.ts")?.text ?? "";
+  const importPaths = Array.from(edit.matchAll(/from\s+["']([^"']+)["']/g)).map((m) => m[1]);
+  expect(importPaths.filter((p) => p.includes("lib/server"))).toEqual([]);
+  expect(where("claude-sonnet-5-5")).toEqual(["src/lib/server/answer.ts"]);
 });

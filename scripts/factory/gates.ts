@@ -221,7 +221,7 @@ export function cmdRed(args: string[]): string {
 
 // ---- gate ---------------------------------------------------------------------------------------------------------
 
-export type GateFile = { slug: string; step: number; mech: "PASS" | "FAIL"; tier: "high" | "low"; escalate: string[]; treeHash: string; ts: string };
+export type GateFile = { slug: string; step: number; mech: "PASS" | "FAIL"; tier: "high" | "low"; escalate: string[]; warnings?: string[]; treeHash: string; ts: string };
 export const gatePath = (slug: string, step: number): string => path.join(runDir(slug), `gate-${step}.json`);
 
 export function cmdGate(args: string[]): string {
@@ -257,6 +257,11 @@ export function cmdGate(args: string[]): string {
     }
     return null;
   };
+  const warnings = lines.filter((l) => l.startsWith("WARN ")).map((l) => l.trim());
+  if (warnings.length > 0) {
+    say(`WARNINGS to judge (${warnings.length}):`);
+    for (const w of warnings) say(`  ${w}`);
+  }
   const mech = last("MECH");
   const tier = last("TIER");
   const esc = last("ESCALATE");
@@ -276,6 +281,7 @@ export function cmdGate(args: string[]): string {
     mech,
     tier,
     escalate: esc === "none" || esc === "" ? [] : esc.split(",").map((s) => s.trim()).filter(Boolean),
+    warnings,
     treeHash: after,
     ts: new Date().toISOString(),
   };

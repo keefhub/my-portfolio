@@ -444,11 +444,39 @@ test("E2E-66: revise: a BLOCKED step gets one spec revision, committed by path, 
   // The blocked step's work and run-log files are gone (the spec reviser's own report stays).
   expect(fs.existsSync(path.join(f.dir, "src/a.ts"))).toBe(false);
   expect(fs.existsSync(path.join(f.dir, "e2e/demo.spec.ts"))).toBe(false);
-  expect(runLogs(f, "reports")).toEqual(["spec-revise-feature-a1.json"]);
+  expect(runLogs(f, "reports")).toEqual(["spec-revise-feature-a1.json", "superseded"]);
+  // The blocked worker's reports were kept, not lost, and the output says where.
+  expect(runLogs(f, "reports/superseded")).toEqual(["implement-1-a1.r1.json", "tests-1-a1.r1.json"]);
+  expect(JSON.parse(fs.readFileSync(path.join(f.dir, ".run-logs/demo/reports/superseded/implement-1-a1.r1.json"), "utf8")).status).toBe("BLOCKED");
+  expect(r.text).toContain("reports/superseded/<name>.r1.json");
   expect(factory(f, ["brief", "demo"]).text).toContain("spec revisions 1/2");
   const again = factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, IMPLEMENT));
   expect(again.status, again.text).toBe(0);
   expect(stations(f).slice(-2)).toEqual(["tests", "implement"]); // the tests were written again
+  // The rerun wrote a1 fresh (DONE), and the superseded copies are untouched.
+  const fresh = JSON.parse(fs.readFileSync(path.join(f.dir, ".run-logs/demo/reports/implement-1-a1.json"), "utf8")) as { status: string };
+  expect(fresh.status).toBe("DONE");
+  expect(JSON.parse(fs.readFileSync(path.join(f.dir, ".run-logs/demo/reports/superseded/implement-1-a1.r1.json"), "utf8")).status).toBe("BLOCKED");
+});
+
+test("E2E-88: gate and step print each WARN line of check:task, and the risk review's index lists them under Gate warnings", () => {
+  const f = makeRepo();
+  const warn = "W1 first thing|W2 second thing";
+  const r = factory(f, ["step", "demo", "1", "--no-push"], { ...plan(TESTS_RED, IMPLEMENT), FIX_TIER: "high", FIX_WARN: warn });
+  expect(r.status, r.text).toBe(0);
+  expect(r.text).toContain("WARNINGS to judge (2):");
+  expect(r.text).toContain("  WARN W1 first thing");
+  expect(r.text).toContain("  WARN W2 second thing");
+  const gate = JSON.parse(fs.readFileSync(path.join(f.dir, ".run-logs/demo/gate-1.json"), "utf8")) as { warnings: string[] };
+  expect(gate.warnings).toEqual(["WARN W1 first thing", "WARN W2 second thing"]);
+  const brief = briefParts(f, ".run-logs/demo/briefs/risk-review-1-input.md");
+  expect(brief.index).toContain("## Gate warnings");
+  expect(brief.index).toContain("- WARN W1 first thing");
+  expect(brief.index).toContain("- WARN W2 second thing");
+  // No warnings: no section.
+  const g = makeRepo();
+  expect(factory(g, ["step", "demo", "1", "--no-push"], { ...plan(TESTS_RED, IMPLEMENT), FIX_TIER: "high" }).status).toBe(0);
+  expect(briefParts(g, ".run-logs/demo/briefs/risk-review-1-input.md").index).not.toContain("Gate warnings");
 });
 
 test("E2E-66c: revise never overwrites an earlier spec-revise report: it takes the next free attempt number", () => {

@@ -6,8 +6,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { bookkeeping, git, gitLiteral, IGNORED, runDir, writeFileDeep } from "./lib";
-import { gatePath } from "./gates";
+import { bookkeeping, git, gitLiteral, IGNORED, readJson, runDir, writeFileDeep } from "./lib";
+import { gatePath, type GateFile } from "./gates";
 import { guardSection, readAllGuards, readGuards } from "./guards";
 import { stepManifest } from "./tree";
 
@@ -194,7 +194,16 @@ export function writeRiskReviewInput(slug: string, step: number): string {
       ...partLines(parts),
       "",
       ...guardSection(readGuards(slug, step)),
+      ...gateWarningSection(slug, step),
     ].join("\n"),
   );
   return file;
+}
+
+/** The gate's WARN lines, for the reviewer to judge (empty when there are none). */
+function gateWarningSection(slug: string, step: number): string[] {
+  const g = readJson<GateFile>(gatePath(slug, step));
+  const w = g?.warnings ?? [];
+  if (w.length === 0) return [];
+  return ["", "## Gate warnings", "", "The mechanical check printed these warnings. Judge each: is it a real problem in this Step's work or harmless?", "", ...w.map((x) => `- ${x}`), ""];
 }

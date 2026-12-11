@@ -21,6 +21,24 @@ import { cmdCheckTree, currentStep, discardStep, stepManifest } from "./tree";
 
 export const MAX_REVISIONS = 2;
 
+/** Copies step N's worker reports to `reports/superseded/<name>.r<revision>.json`; returns how many. */
+function keepSuperseded(slug: string, step: number, revision: number): number {
+  const dir = path.join(runDir(slug), "reports");
+  if (!fs.existsSync(dir)) return 0;
+  const re = new RegExp(`^([a-z]+(?:-[a-z]+)*-${step}-a\\d+)\\.json$`);
+  let n = 0;
+  for (const f of fs.readdirSync(dir)) {
+    const m = re.exec(f);
+    if (m === null) continue;
+    const to = path.join(dir, "superseded", `${m[1]}.r${revision}.json`);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(path.join(dir, f), to);
+    n++;
+  }
+  if (n > 0) say(`kept ${n} report(s) of step ${step} in ${path.join(dir, "superseded")}/<name>.r${revision}.json`);
+  return n;
+}
+
 export function cmdRevise(args: string[]): string {
   const p = parseArgs(args, ["brief"], ["pr", "no-push"]);
   const slug = checkSlug(p.positional[0]);
@@ -87,6 +105,9 @@ export function cmdRevise(args: string[]): string {
 
   // ---- the blocked step starts again from nothing ----
   if (blocked !== null && manifest !== null) {
+    // The discard deletes the step's reports, the blocked worker's among them: copy them aside first (a refused
+    // discard then leaves the originals in place, and a rerun may write the a1 names again).
+    keepSuperseded(slug, blocked, revisions + 1);
     const x = capture(() => discardStep(slug, blocked, manifest, true));
     if (x.finish !== null) return stop(x.finish.verdict === "REFUSED" ? `refused-${x.finish.reason}` : "step-failed", [`${x.finish.verdict} ${x.finish.reason}`, ...x.lines]);
     // What is left must be the bookkeeping, the spec or the revised Step's own files; nothing else.

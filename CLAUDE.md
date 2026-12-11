@@ -428,6 +428,13 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 79 | [turn-on-task-reminders](docs/features/turn-on-task-reminders/story.md) | Carries the service worker, the push key and the subscriptions; the sender needs a subscription to send to |
 | 80 | [send-the-daily-task-reminder](docs/features/send-the-daily-task-reminder/story.md) | Needs subscriptions and the Singapore due-day rule; carries the cron and `web-push` |
 | 81 | [ask-from-tasks](docs/features/ask-from-tasks/story.md) | Last, because task text is only complete once checklists and notes exist, and it amends rule 10 |
+| 82 | [assistant-adds-task](docs/features/assistant-adds-task/story.md) | Carries everything the others reuse: the chat, the owner-only route, the Sonnet call and its stand-in, the proposal card, Approve and Reject, the failure message, and the amendments to the standing rules |
+| 83 | [assistant-edits-and-deletes-tasks](docs/features/assistant-edits-and-deletes-tasks/story.md) | Settles the edit (old and new) and delete-confirm patterns on the section the first slice already covers |
+| 84 | [assistant-manages-certifications](docs/features/assistant-manages-certifications/story.md) | First list section; reuses the edit and delete patterns, and proves saved versions and "public site unchanged until Publish" |
+| 85 | [assistant-manages-other-lists](docs/features/assistant-manages-other-lists/story.md) | Same pattern across experience, projects and tech stack; small once certifications exist |
+| 86 | [assistant-edits-profile](docs/features/assistant-edits-profile/story.md) | One record, edit only; reuses the list edit pattern |
+| 87 | [assistant-drafts-blog-posts](docs/features/assistant-drafts-blog-posts/story.md) | Adds the draft rule and the post slug rule; independent of the two slices before it |
+| 88 | [assistant-writes-study-notes](docs/features/assistant-writes-study-notes/story.md) | Last; a note save triggers the searching set-up, which the proposal must not bypass |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

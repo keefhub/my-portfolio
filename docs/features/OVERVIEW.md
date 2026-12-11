@@ -134,3 +134,10 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Turn reminders on or off in this browser | [turn-on-task-reminders](turn-on-task-reminders/story.md) |
 | Get one reminder at 08:00 | [send-the-daily-task-reminder](send-the-daily-task-reminder/story.md) |
 | Ask about my tasks | [ask-from-tasks](ask-from-tasks/story.md) |
+| Add a task from a chat instruction | [assistant-adds-task](assistant-adds-task/story.md) |
+| Change or delete a task from the chat | [assistant-edits-and-deletes-tasks](assistant-edits-and-deletes-tasks/story.md) |
+| Add, change or delete a certification from the chat | [assistant-manages-certifications](assistant-manages-certifications/story.md) |
+| Add, change or delete experience, projects and tech stack from the chat | [assistant-manages-other-lists](assistant-manages-other-lists/story.md) |
+| Change the profile from the chat | [assistant-edits-profile](assistant-edits-profile/story.md) |
+| Draft or change a blog post from the chat | [assistant-drafts-blog-posts](assistant-drafts-blog-posts/story.md) |
+| Create, change or delete a study note from the chat | [assistant-writes-study-notes](assistant-writes-study-notes/story.md) |

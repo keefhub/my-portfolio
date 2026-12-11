@@ -42,8 +42,7 @@ export function checkTechCategory(input: TechCategoryContent): ListCheck<TechCat
     const icon = item.icon.trim();
     if (name === "") errors[itemErrorKey(i, "name")] = TECH_MESSAGES.itemRequired;
     else if (name.length > TECH_NAME_MAX) errors[itemErrorKey(i, "name")] = TECH_MESSAGES.itemTooLong;
-    if (icon === "") errors[itemErrorKey(i, "icon")] = TECH_MESSAGES.iconRequired;
-    else if (!ICON_PATH.test(icon) && !ICON_UPLOADED.test(icon)) {
+    if (icon !== "" && !ICON_PATH.test(icon) && !ICON_UPLOADED.test(icon)) {
       errors[itemErrorKey(i, "icon")] = TECH_MESSAGES.iconInvalid;
     }
     return { name, icon };

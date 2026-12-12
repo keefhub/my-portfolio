@@ -527,12 +527,32 @@
   gap: 0.5rem;
 }
 
-
-
 .assistantFieldLine {
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.assistantLinePre {
+  white-space: pre-wrap;
+}
+
+.assistantLineWrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.assistantLineScroll {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.assistantNoteCompare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.5rem;
 }
 
 .assistantCard {

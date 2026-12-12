@@ -76,16 +76,14 @@ export function Card(props: { label: string; title: string; task?: boolean; chil
   );
 }
 
-const WRAP: React.CSSProperties = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" };
-
-const LINE_STYLES = {
+const LINE_CLASSES = {
   plain: undefined,
-  pre: { whiteSpace: "pre-wrap" } as React.CSSProperties,
-  wrap: WRAP,
-  scroll: { ...WRAP, maxHeight: "12rem", overflowY: "auto" } as React.CSSProperties,
+  pre: styles.assistantLinePre,
+  wrap: styles.assistantLineWrap,
+  scroll: styles.assistantLineScroll,
 };
 
-export type LineStyle = keyof typeof LINE_STYLES;
+export type LineStyle = keyof typeof LINE_CLASSES;
 
 export function Field(props: { name: string; children: React.ReactNode }): React.JSX.Element {
   return (
@@ -97,7 +95,7 @@ export function Field(props: { name: string; children: React.ReactNode }): React
 
 export function Line(props: { text: string; style?: LineStyle }): React.JSX.Element {
   return (
-    <p className={styles.assistantFieldLine} style={LINE_STYLES[props.style ?? "plain"]}>
+    <p className={[styles.assistantFieldLine, LINE_CLASSES[props.style ?? "plain"]].filter(Boolean).join(" ")}>
       {props.text}
     </p>
   );
@@ -139,9 +137,13 @@ export function Rows(props: { rows: ReadonlyArray<{ label: string; value: React.
   );
 }
 
+function isSettledState(state: CardState): state is keyof typeof CARD_STATE_TEXT {
+  return state in CARD_STATE_TEXT;
+}
+
 export function Settled(props: { state: CardState }): React.JSX.Element | null {
-  if (!(props.state in CARD_STATE_TEXT)) return null;
-  return <p className={styles.text}>{CARD_STATE_TEXT[props.state as keyof typeof CARD_STATE_TEXT]}</p>;
+  if (!isSettledState(props.state)) return null;
+  return <p className={styles.text}>{CARD_STATE_TEXT[props.state]}</p>;
 }
 
 export function Buttons(props: {

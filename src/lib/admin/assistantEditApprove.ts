@@ -89,14 +89,16 @@ export async function approveTaskEdit(edit: TaskEdit, stores: EditStores = DEFAU
   const { before, after } = edit;
 
   let afterSprintId: string | null = null;
-  if (after.sprint !== null) {
-    const sprint = board.sprints.find((item) => sprintKey(item.name) === sprintKey(after.sprint as string));
+  const afterSprint = after.sprint;
+  if (afterSprint !== null) {
+    const sprint = board.sprints.find((item) => sprintKey(item.name) === sprintKey(afterSprint));
     if (sprint === undefined) return { ok: false, kind: "changed" };
     afterSprintId = sprint.id;
   }
   let beforeSprintId: string | null = null;
-  if (before.sprint !== null) {
-    const sprint = board.sprints.find((item) => sprintKey(item.name) === sprintKey(before.sprint as string));
+  const beforeSprint = before.sprint;
+  if (beforeSprint !== null) {
+    const sprint = board.sprints.find((item) => sprintKey(item.name) === sprintKey(beforeSprint));
     beforeSprintId = sprint === undefined ? null : sprint.id;
   }
 

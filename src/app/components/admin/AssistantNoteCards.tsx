@@ -6,6 +6,7 @@ import type { NoteReply } from "@/lib/admin/assistantNotes";
 import { deleteQuestion } from "@/lib/admin/list";
 import { Buttons, Card, Changed, Field, Line, Settled, changeOutcome, useApprovalCard } from "./AssistantCardParts";
 import type { CardContext } from "./AssistantCardParts";
+import styles from "./panel.module.css";
 
 type Reply = Extract<NoteReply, { kind: "note-add" | "note-edit" | "note-delete" }>;
 
@@ -76,7 +77,7 @@ function EditCard(props: Props<"note-edit">): React.JSX.Element {
         {before.text === after.text ? (
           <Line text={`Unchanged: ${before.text}`} style="scroll" />
         ) : (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(14rem, 1fr))", gap: "0.5rem" }}>
+          <div className={styles.assistantNoteCompare}>
             <Line text={`Before: ${before.text}`} style="scroll" />
             <Line text={`After: ${after.text}`} style="scroll" />
           </div>

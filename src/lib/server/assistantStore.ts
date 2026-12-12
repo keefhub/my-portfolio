@@ -59,7 +59,7 @@ const CUT_OFF_KINDS = [PROFILE_CUT_OFF_KIND, ...postKinds, ...noteKinds, ...subs
 function onlyInstruction(body: unknown): unknown {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return undefined;
   const keys = Object.keys(body);
-  return keys.length === 1 && keys[0] === "instruction" ? (body as { instruction: unknown }).instruction : undefined;
+  return keys.length === 1 && "instruction" in body ? body.instruction : undefined;
 }
 
 export function createAssistantService(): { propose(body: unknown): Promise<AssistantResult> } {

@@ -1,19 +1,19 @@
 import type { BlogPostContent } from "@/lib/admin/blogposts";
 import type { PostDeletion, PostEditProposal } from "@/lib/admin/assistantPosts";
 import type { ListStore } from "@/lib/admin/list";
-import type { createHttpListStore as CreateStore } from "@/lib/admin/listClient";
 import { approveAdd, approveEdit, confirmDelete, isNamed } from "./assistantApproveCore";
 import type { AddResult, ApproveStore, DeleteResult, EditResult } from "./assistantApproveCore";
-import { sameContent } from './assistantPosts';
+import { sameContent } from "./assistantPosts";
 
 export type PostStore = Pick<ListStore<BlogPostContent>, "load" | "add" | "update" | "remove">;
 
 let httpStore: PostStore | null = null;
 
+// The client store and the post mapping load on first use, so the specs that pass their own store run in plain Node.
 async function defaultStore(): Promise<PostStore> {
   if (httpStore === null) {
-    const create: typeof CreateStore = (await import('./listClient')).createHttpListStore;
-    const { blogPostFromData, blogPostToData } = await import('./blogposts');
+    const create = (await import("./listClient")).createHttpListStore;
+    const { blogPostFromData, blogPostToData } = await import("./blogposts");
     httpStore = create<BlogPostContent>("/api/admin/blog-posts/", blogPostFromData, blogPostToData);
   }
   return httpStore;

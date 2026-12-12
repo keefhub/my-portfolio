@@ -1,7 +1,7 @@
 "use client";
 
 import { approveListAdd, approveListEdit, confirmListDelete } from "@/lib/admin/assistantListApprove";
-import { deletionRowsOf, labelOf, nameOf, nounOf, rowsOf } from "@/lib/admin/assistantListSections";
+import { changedRowKeys, sectionOf } from "@/lib/admin/assistantListSections";
 import type { ListSection, SectionContent } from "@/lib/admin/assistantListSections";
 import { LIST_MESSAGES } from "@/lib/admin/assistantLists";
 import type { ListAddReply, ListDeleteReply, ListEditReply } from "@/lib/admin/assistantLists";
@@ -11,9 +11,9 @@ import type { CardContext } from "./AssistantCardParts";
 type Props<R> = CardContext & { reply: R };
 
 function addTitle(section: ListSection, content: SectionContent): string {
-  const noun = nounOf(section);
-  if (nameOf(section, content).trim() === "") return `Add ${section === "experience" ? "an" : "a"} ${noun}`;
-  return `Add the ${noun} "${labelOf(section, content)}"`;
+  const { noun, article, name, label } = sectionOf(section);
+  if (name(content).trim() === "") return `Add ${article} ${noun}`;
+  return `Add the ${noun} "${label(content)}"`;
 }
 
 function Duplicates(props: { lines: readonly string[] }): React.JSX.Element {
@@ -31,6 +31,7 @@ function AddCard(props: Props<ListAddReply>): React.JSX.Element {
   const { section } = reply;
   const { content, problems, duplicates } = reply.proposal;
   const messages = LIST_MESSAGES(section);
+  const { noun, rows } = sectionOf(section);
   const card = useApprovalCard(context);
 
   const approve = (): Promise<void> =>
@@ -40,8 +41,8 @@ function AddCard(props: Props<ListAddReply>): React.JSX.Element {
     });
 
   return (
-    <Card label={`Proposed ${nounOf(section)}`} title={addTitle(section, content)}>
-      {rowsOf(section, content).map((row) => (
+    <Card label={`Proposed ${noun}`} title={addTitle(section, content)}>
+      {rows(content).map((row) => (
         <Field key={row.key} name={row.label}>
           <Line text={row.value} />
           <Problem message={problems[row.key]} />
@@ -63,9 +64,11 @@ function EditCard(props: Props<ListEditReply>): React.JSX.Element {
   const { reply, ...context } = props;
   const { section, edit } = reply;
   const messages = LIST_MESSAGES(section);
+  const { noun, rows, label } = sectionOf(section);
   const card = useApprovalCard(context);
-  const before = rowsOf(section, edit.before);
-  const after = rowsOf(section, edit.after);
+  const before = rows(edit.before);
+  const after = rows(edit.after);
+  const changedKeys = changedRowKeys(section, edit.before, edit.after);
   const { problems } = edit;
 
   const approve = (): Promise<void> =>
@@ -80,12 +83,12 @@ function EditCard(props: Props<ListEditReply>): React.JSX.Element {
     });
 
   return (
-    <Card label={`Proposed ${nounOf(section)} change`} title={`Change to the ${nounOf(section)} "${labelOf(section, edit.before)}"`}>
+    <Card label={`Proposed ${noun} change`} title={`Change to the ${noun} "${label(edit.before)}"`}>
       {before.map((row, index) => {
         const next = after[index];
         return (
           <Field key={row.key} name={row.label}>
-            <Changed before={row.value} after={next.value} changed={row.raw !== next.raw} problem={problems[row.key]} />
+            <Changed before={row.value} after={next.value} changed={changedKeys.includes(row.key)} problem={problems[row.key]} />
           </Field>
         );
       })}
@@ -105,7 +108,8 @@ function DeleteCard(props: Props<ListDeleteReply>): React.JSX.Element {
   const { reply, ...context } = props;
   const { section, deletion } = reply;
   const messages = LIST_MESSAGES(section);
-  const label = labelOf(section, deletion.before);
+  const { noun, deletionRows, label: labelOf } = sectionOf(section);
+  const label = labelOf(deletion.before);
   const card = useApprovalCard(context);
 
   const confirm = (): Promise<void> =>
@@ -120,8 +124,8 @@ function DeleteCard(props: Props<ListDeleteReply>): React.JSX.Element {
     });
 
   return (
-    <Card label={`Proposed ${nounOf(section)} deletion`} title={`Delete the ${nounOf(section)} "${label}"`}>
-      <Rows rows={deletionRowsOf(section, deletion.before)} />
+    <Card label={`Proposed ${noun} deletion`} title={`Delete the ${noun} "${label}"`}>
+      <Rows rows={deletionRows(deletion.before)} />
       {card.state === "confirming" && (
         <ConfirmDelete
           question={messages.confirm(label)}

@@ -1430,3 +1430,24 @@ test("E2E-47: [guard] the list assistant files stay isolated", async () => {
   const leaves = ["src/lib/admin/assistantLists.ts", "src/lib/admin/assistantListSections.ts"];
   expect(importsOfModules(leaves, ["src/lib/admin/assistant", "src/lib/admin/assistantEdit", "src/lib/admin/assistantCert"])).toEqual([]);
 });
+
+test("E2E-49: a stored certification name with stray spaces is kept as stored when only its link is edited", async ({ request }) => {
+  const stored = { name: " AWS Cloud Practitioner ", icon: "/certs/aws.png", url: "https://example.com/old" };
+  // The route trims on save, so the stored value with spaces is written straight into the stand-in database.
+  const id = await seed(request, "/api/admin/certifications/", { ...stored, name: "AWS Cloud Practitioner" }, 0);
+  const file = readDbFile();
+  const records = file.certifications as { id: string; data: Record<string, unknown> }[];
+  records.find((record) => record.id === id)!.data.name = stored.name;
+  fs.writeFileSync(DB_FILE, JSON.stringify(file));
+  const r = await ask(request, "change the link of AWS Cloud Practitioner to https://example.com/new", {
+    kind: "cert-edit",
+    target: "AWS Cloud Practitioner",
+    set: { link: "https://example.com/new" },
+  });
+  const edit = asObj(asObj(r.json).edit);
+  expect(asObj(r.json).kind).toBe("list-edit");
+  expect(edit.entryId).toBe(id);
+  expect(edit.before).toEqual(stored);
+  expect(edit.after).toEqual({ ...stored, url: "https://example.com/new" });
+  expect(edit.problems).toEqual({});
+});

@@ -9,7 +9,7 @@ import { SUBSCRIPTION_CURRENCIES, SUBSCRIPTION_FIELDS, SUBSCRIPTION_PERIODS, che
 import { checkNote } from "@/lib/admin/notes";
 import { LIST_ID_PATTERN } from "@/lib/admin/list";
 import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
-import { LIST_SECTIONS, parseSectionContent } from "@/lib/admin/assistantListSections";
+import { LIST_SECTIONS, sectionOf as descriptorOf } from "@/lib/admin/assistantListSections";
 import type { ListSection, SectionContent } from "@/lib/admin/assistantListSections";
 import { TASK_REPEATS } from "@/lib/admin/taskRepeat";
 import { TASK_PRIORITIES } from "@/lib/admin/tasks";
@@ -110,7 +110,7 @@ const taskDeletion = shape({ taskId: isString, before: taskCore, columnName: isS
 // ---- List sections: what a section's content must look like depends on the reply's own section.
 
 function sectionContent(section: ListSection): Guard<SectionContent> {
-  return (value): value is SectionContent => parseSectionContent(section, value) !== null;
+  return (value): value is SectionContent => descriptorOf(section).parse(value) !== null;
 }
 
 const duplicates = where(listOf(isString), (list) => list.length <= 20);

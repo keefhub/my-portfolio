@@ -14,10 +14,8 @@ import {
   LIST_SECTIONS,
   buildAdd,
   buildEdit,
-  labelOf,
-  namesOf,
-  nounOf,
-  rulesOf,
+  changedRowKeys,
+  sectionOf,
   sameSectionContent,
   type ListItem,
   type ListProblems,
@@ -53,23 +51,16 @@ export type ListAddReply = Extract<ListReply, { kind: "list-add" }>;
 export type ListEditReply = Extract<ListReply, { kind: "list-edit" }>;
 export type ListDeleteReply = Extract<ListReply, { kind: "list-delete" }>;
 
-const HOLDS: Record<ListSection, string> = {
-  experience: "only its title, company, months, description and detail lines",
-  projects: "only its title, short description, tech names and two links",
-  "tech-stack": "only a category name and tool names",
-  certifications: "no issue date or other extra detail",
-};
-
 function capital(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 export function LIST_MESSAGES(section: ListSection) {
-  const noun = nounOf(section);
+  const d = sectionOf(section);
+  const noun = d.noun;
   const Noun = capital(noun);
-  const article = section === "experience" ? "An" : "A";
   return {
-    unclear: `The assistant could not prepare a ${section === "certifications" ? noun : "list"} change from that. Nothing was changed. Try rewording it.`,
+    unclear: d.unclear,
     nothing: `That would not change the ${noun}. Nothing was changed.`,
     rejected: "Nothing was changed.",
     cancelled: "Nothing was deleted.",
@@ -93,7 +84,7 @@ export function LIST_MESSAGES(section: ListSection) {
       return `"${name}" is not in the ${noun} "${label}". Nothing was changed.`;
     },
     leftOut(details: readonly string[]): string {
-      return leftOutText(details, `${article} ${noun} holds ${HOLDS[section]}`);
+      return leftOutText(details, `${capital(d.article)} ${noun} holds ${d.holds}`);
     },
     confirm(label: string): string {
       return deleteQuestion(label);
@@ -128,7 +119,7 @@ function listKindOf(parsed: Record<string, unknown>): "list-add" | "list-edit" |
   return kind === "list-add" || kind === "list-edit" || kind === "list-delete" ? kind : null;
 }
 
-function sectionOf(parsed: { body: Record<string, unknown>; certification: boolean }): ListSection | null {
+function replySection(parsed: { body: Record<string, unknown>; certification: boolean }): ListSection | null {
   if (parsed.certification) return "certifications";
   return NAMED_SECTIONS.find((known) => known === parsed.body.section) ?? null;
 }
@@ -139,7 +130,8 @@ export function findEntry(
   entries: readonly ListItem[],
 ): { kind: "one"; entry: ListItem } | { kind: "none" } | { kind: "many"; entries: ListItem[] } {
   const wanted = normalise(target);
-  const names = (entry: ListItem): string[] => namesOf(section, entry.content).map(normalise);
+  const { names: namesOf } = sectionOf(section);
+  const names = (entry: ListItem): string[] => namesOf(entry.content).map(normalise);
   const equal = entries.filter((entry) => names(entry).includes(wanted));
   const matches = equal.length > 0 ? equal : entries.filter((entry) => names(entry).some((name) => name.includes(wanted)));
   if (matches.length === 0) return { kind: "none" };
@@ -224,7 +216,7 @@ function typedIn(
   leftOut: readonly string[],
   instruction: string,
 ): boolean {
-  const named = rulesOf(section).strictNames ? typedInStrict(instruction) : typedInLenient(instruction);
+  const named = sectionOf(section).rules.strictNames ? typedInStrict(instruction) : typedInLenient(instruction);
   if (target !== null && !targetTyped(target, named)) return false;
   for (const [key, value] of Object.entries(values)) {
     if (NAME_KEYS.has(key) && !stringsOf(value).every(named)) return false;
@@ -247,12 +239,6 @@ function proseSafe(values: Record<string, unknown>, haystackOf: (key: string) =>
   return true;
 }
 
-function oldProse(before: SectionContent, key: string): string {
-  const old = before as unknown as Record<string, unknown>;
-  if (key === "description") return stringsOf(old.shortDesc ?? old.description).join(" ");
-  return stringsOf(old.details).join(" ");
-}
-
 // The entries of a section are read only when the reply names a section; a failed read is not an unclear reply.
 export async function readListReply(
   value: unknown,
@@ -260,7 +246,7 @@ export async function readListReply(
   context: { instruction: string },
 ): Promise<ListReply> {
   const parsed = parsedReply(value);
-  const section = parsed === null ? null : sectionOf(parsed);
+  const section = parsed === null ? null : replySection(parsed);
   const entries = section === null ? [] : await load(section);
   const unclear: ListMessage = { kind: "message", reason: "unclear", text: LIST_MESSAGES(section ?? "projects").unclear };
   try {
@@ -269,7 +255,7 @@ export async function readListReply(
     const kind = raw === null ? null : listKindOf(raw);
     if (kind === null || section === null || raw === null) return unclear;
     const messages = LIST_MESSAGES(section);
-    const rules = rulesOf(section);
+    const { rules, label, prose } = sectionOf(section);
 
     let leftOut: string[] = [];
     if ((kind !== "list-delete" || rules.leftOutOnDelete) && raw.leftOut !== undefined) {
@@ -309,19 +295,19 @@ export async function readListReply(
     const found = findEntry(section, wanted, entries);
     if (found.kind === "none") return { kind: "message", reason: "not-found", text: messages.notFound(wanted) };
     if (found.kind === "many") {
-      const labels = found.entries.map((entry) => labelOf(section, entry.content));
+      const labels = found.entries.map((entry) => label(entry.content));
       return { kind: "message", reason: "ambiguous", text: messages.which(labels) };
     }
     const { entry } = found;
     if (kind === "list-delete") {
       return { kind: "list-delete", section, deletion: { entryId: entry.id, before: entry.content } };
     }
-    if (!proseSafe(values, (key) => `${instruction} ${oldProse(entry.content, key)}`)) return unclear;
+    if (!proseSafe(values, (key) => `${instruction} ${prose(entry.content, key)}`)) return unclear;
     const built = buildEdit(section, entry.content, values);
     if (built.missing !== null) {
-      return { kind: "message", reason: "not-found", text: messages.missing(built.missing, labelOf(section, entry.content)) };
+      return { kind: "message", reason: "not-found", text: messages.missing(built.missing, label(entry.content)) };
     }
-    if (sameSectionContent(section, entry.content, built.after)) {
+    if (sameSectionContent(section, entry.content, built.after) || changedRowKeys(section, entry.content, built.after).length === 0) {
       return { kind: "message", reason: "nothing", text: messages.nothing };
     }
     return {

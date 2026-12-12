@@ -412,6 +412,8 @@ The Subscriptions section (menu id `subscriptions`, after Tasks) is `Subscriptio
 
 Change and delete: a stored entry is a `SubscriptionEntry` (the subscription plus its `id`). The browser store gains `change(id, subscription)` and `remove(id)` (a 404 is reported as `SubscriptionGone`, a known 400 as `SubscriptionRejected`), which call the route's `PUT ?id=` and `DELETE ?id=`; each begins with the owner check and the entry-id pattern, then the service's `change` (the add body check, then an `update` of the six columns, or the same replacement in the stand-in list; no row means 404) and `remove` (`delete … where id = $1`). The section shows Edit and Delete on each entry: Edit opens the add form pre-filled, Delete opens an in-place confirmation. No saved version is written and nothing is published.
 
+Monthly totals: `SubscriptionTotals` (`src/app/components/admin/SubscriptionTotals.tsx`) is the block `SubscriptionsSection` renders above its entries from the loaded list through `monthlyTotals` (`src/lib/admin/subscriptionTotals.ts`): one total per currency that has a subscription, in the order SGD, USD, EUR, GBP, MYR, AUD, JPY, a yearly price counted as a twelfth and the sum rounded once, half up, to two decimals. It calls no route and stores nothing.
+
 ---
 
 ## Blog Subsystem

@@ -264,3 +264,37 @@ test("E2E-08: seven currencies of large amounts fit 375 px in both themes", asyn
   }
   await context.close();
 });
+
+test("E2E-09: [guard] the Overview and the public pages never show the monthly totals", async ({ browser, request }) => {
+  dbReset();
+  await seed(request, await ownerCookie(), NETFLIX);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await page.goto(PANEL);
+  await expect(adminMenu(page)).toBeVisible();
+  expect(await page.locator("body").innerText()).not.toContain("Monthly totals");
+  await context.close();
+  for (const path of ["/", "/rss.xml"]) {
+    const res = await request.get(path);
+    expect([path, res.status()]).toEqual([path, 200]);
+    expect([path, (await res.text()).includes("Monthly totals")]).toEqual([path, false]);
+  }
+});
+
+test("E2E-10: the totals add no route, store call or migration, and the docs name them", async () => {
+  const read = (p: string): string => fs.readFileSync(p, "utf8");
+  const route = read("src/app/api/admin/subscriptions/route.ts");
+  const exported = Array.from(route.matchAll(/export\s+(?:async\s+)?function\s+(\w+)/g))
+    .map((m) => m[1])
+    .sort();
+  expect(exported).toEqual(["DELETE", "GET", "POST", "PUT"]);
+  for (const file of ["src/lib/admin/subscriptionTotals.ts", "src/app/components/admin/SubscriptionTotals.tsx"]) {
+    const text = read(file);
+    for (const banned of ["fetch(", "/api/", "process.env"]) expect([file, text.includes(banned)]).toEqual([file, false]);
+  }
+  const migrations = fs.readdirSync("supabase/migrations").filter((n) => /^\d{14}_subscriptions\.sql$/.test(n));
+  expect(migrations).toEqual(["20261212000000_subscriptions.sql"]);
+  const claude = read("CLAUDE.md");
+  expect(claude).toContain("monthly totals");
+  expect(claude).toContain("src/lib/admin/subscriptionTotals.ts");
+  expect(read("Reference.md")).toContain("SubscriptionTotals");
+});

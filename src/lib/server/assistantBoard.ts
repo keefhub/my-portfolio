@@ -1,5 +1,4 @@
 import "server-only";
-import type { CertEntry } from "@/lib/admin/assistantCert";
 import type { ListItem, ListSection } from "@/lib/admin/assistantListSections";
 import type { BoardData } from "@/lib/admin/assistantEdit";
 import {
@@ -74,12 +73,6 @@ const certifications = createListService<CertificationContent>({
   toData: certificationToData,
 });
 
-// The Certifications list in its order, read only.
-export async function readCertifications(): Promise<CertEntry[]> {
-  const entries = await certifications.list();
-  return entries.map((entry) => ({ id: entry.id, content: entry.content }));
-}
-
 const experience = createListService<ExperienceContent>({
   table: "experience",
   shape: experienceShape,
@@ -111,7 +104,9 @@ export async function readListEntries(section: ListSection): Promise<ListItem[]>
       ? await experience.list()
       : section === "projects"
         ? await projects.list()
-        : await techCategories.list();
+        : section === "certifications"
+          ? await certifications.list()
+          : await techCategories.list();
   return entries.map((entry) => ({ id: entry.id, content: entry.content }));
 }
 

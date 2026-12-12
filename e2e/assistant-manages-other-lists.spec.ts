@@ -99,7 +99,7 @@ test("E2E-20: cannot names the new lists, a task and a certification proposal st
   setReply({ kind: "cert-add", name: "AWS Solutions Architect", link: "https://example.com/aws-sa", badge: "/certs/aws.png", leftOut: [] });
   const c = await ownerPost(request, "Add my AWS Solutions Architect cert, link https://example.com/aws-sa, badge /certs/aws.png");
   expect(c.status).toBe(200);
-  expect(c.json).toMatchObject({ kind: "cert-add" });
+  expect(c.json).toMatchObject({ kind: "list-add" });
   expect(await status()).toEqual(before);
 });
 

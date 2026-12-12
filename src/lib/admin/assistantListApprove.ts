@@ -1,6 +1,8 @@
 import { sameSectionContent } from "@/lib/admin/assistantListSections";
 import type { ListSection, SectionContent } from "@/lib/admin/assistantListSections";
 import type { ListDeletion, ListEditProposal } from "@/lib/admin/assistantLists";
+import { certificationFromData, certificationToData } from "@/lib/admin/certifications";
+import type { CertificationContent } from "@/lib/admin/certifications";
 import { experienceFromData, experienceToData } from "@/lib/admin/experience";
 import type { ExperienceContent } from "@/lib/admin/experience";
 import { bottomPosition } from "@/lib/admin/list";
@@ -19,6 +21,9 @@ export type ListStoreOf = Pick<ListStore<SectionContent>, "load" | "add" | "upda
 function defaultStore(section: ListSection): ListStoreOf {
   if (section === "experience") {
     return createHttpListStore<SectionContent>("/api/admin/experience/", experienceFromData, (content) => experienceToData(content as ExperienceContent));
+  }
+  if (section === "certifications") {
+    return createHttpListStore<SectionContent>("/api/admin/certifications/", certificationFromData, (content) => certificationToData(content as CertificationContent));
   }
   if (section === "projects") {
     return createHttpListStore<SectionContent>("/api/admin/projects/", projectFromData, (content) => projectToData(content as ProjectContent));

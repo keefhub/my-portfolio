@@ -4,6 +4,7 @@ import {
   leftOutTyped,
   normalise,
   targetTyped,
+  typedIn as typedInStrict,
   typedInLenient,
   which as whichText,
 } from "@/lib/admin/assistantText";
@@ -16,6 +17,7 @@ import {
   labelOf,
   namesOf,
   nounOf,
+  rulesOf,
   sameSectionContent,
   type ListItem,
   type ListProblems,
@@ -24,7 +26,7 @@ import {
 } from "@/lib/admin/assistantListSections";
 import { isObject } from "@/lib/admin/wire";
 
-// Turns the model's reply about one experience entry, project or tech stack category into a checked
+// Turns the model's reply about one experience entry, project, tech stack category or certification into a checked
 // proposal or a plain message. Client-safe: it reads nothing and writes nothing.
 
 export type ListAddProposal = { content: SectionContent; problems: ListProblems; duplicates: string[]; note: string | null };
@@ -52,9 +54,10 @@ export type ListEditReply = Extract<ListReply, { kind: "list-edit" }>;
 export type ListDeleteReply = Extract<ListReply, { kind: "list-delete" }>;
 
 const HOLDS: Record<ListSection, string> = {
-  experience: "its title, company, months, description and detail lines",
-  projects: "its title, short description, tech names and two links",
-  "tech-stack": "a category name and tool names",
+  experience: "only its title, company, months, description and detail lines",
+  projects: "only its title, short description, tech names and two links",
+  "tech-stack": "only a category name and tool names",
+  certifications: "no issue date or other extra detail",
 };
 
 function capital(text: string): string {
@@ -66,7 +69,7 @@ export function LIST_MESSAGES(section: ListSection) {
   const Noun = capital(noun);
   const article = section === "experience" ? "An" : "A";
   return {
-    unclear: "The assistant could not prepare a list change from that. Nothing was changed. Try rewording it.",
+    unclear: `The assistant could not prepare a ${section === "certifications" ? noun : "list"} change from that. Nothing was changed. Try rewording it.`,
     nothing: `That would not change the ${noun}. Nothing was changed.`,
     rejected: "Nothing was changed.",
     cancelled: "Nothing was deleted.",
@@ -90,7 +93,7 @@ export function LIST_MESSAGES(section: ListSection) {
       return `"${name}" is not in the ${noun} "${label}". Nothing was changed.`;
     },
     leftOut(details: readonly string[]): string {
-      return leftOutText(details, `${article} ${noun} holds only ${HOLDS[section]}`);
+      return leftOutText(details, `${article} ${noun} holds ${HOLDS[section]}`);
     },
     confirm(label: string): string {
       return deleteQuestion(label);
@@ -98,13 +101,33 @@ export function LIST_MESSAGES(section: ListSection) {
   };
 }
 
-function parsedObject(text: string): Record<string, unknown> | null {
+// The model names a certification change with its own kinds (cert-add, cert-edit, cert-delete) and flat keys.
+// This is the one place they are read as the list kinds of the certifications section.
+const CERT_KINDS = { "cert-add": "list-add", "cert-edit": "list-edit", "cert-delete": "list-delete" } as const;
+// The sections the model names itself with section; certifications are named by the cert kinds only.
+const NAMED_SECTIONS = LIST_SECTIONS.filter((known) => known !== "certifications");
+
+function parsedReply(text: string): { body: Record<string, unknown>; certification: boolean } | null {
+  let parsed: unknown;
   try {
-    const parsed: unknown = JSON.parse(text.trim());
-    return isObject(parsed) ? parsed : null;
+    parsed = JSON.parse(text.trim());
   } catch {
     return null;
   }
+  if (!isObject(parsed)) return null;
+  const kind = parsed.kind;
+  if (kind !== "cert-add" && kind !== "cert-edit" && kind !== "cert-delete") return { body: parsed, certification: false };
+  const listed = CERT_KINDS[kind];
+  if (kind !== "cert-add") return { body: { ...parsed, kind: listed, section: "certifications" }, certification: true };
+  const fields: Record<string, unknown> = {};
+  for (const key of ["name", "link", "badge"]) {
+    if (parsed[key] !== undefined) fields[key] = parsed[key];
+  }
+  return { body: { kind: listed, section: "certifications", fields, leftOut: parsed.leftOut }, certification: true };
+}
+
+function parsedObject(text: string): Record<string, unknown> | null {
+  return parsedReply(text)?.body ?? null;
 }
 
 export function listKind(text: string): "list-add" | "list-edit" | "list-delete" | null {
@@ -113,8 +136,10 @@ export function listKind(text: string): "list-add" | "list-edit" | "list-delete"
 }
 
 export function listSection(text: string): ListSection | null {
-  const section = parsedObject(text)?.section;
-  return LIST_SECTIONS.find((known) => known === section) ?? null;
+  const parsed = parsedReply(text);
+  if (parsed === null) return null;
+  if (parsed.certification) return "certifications";
+  return NAMED_SECTIONS.find((known) => known === parsed.body.section) ?? null;
 }
 
 export function findEntry(
@@ -134,20 +159,22 @@ export function findEntry(
 type FieldKind = "text" | "month" | "flag" | "list";
 
 const ADD_FIELDS: Record<ListSection, Record<string, FieldKind>> = {
+  certifications: { name: "text", link: "text", badge: "text" },
   experience: { title: "text", company: "text", start: "month", end: "month", current: "flag", description: "text", details: "list" },
   projects: { title: "text", description: "text", tech: "list", github: "text", demo: "text" },
   "tech-stack": { category: "text", tools: "list" },
 };
-const NULLABLE_ADD = new Set(["end", "github", "demo"]);
+const NULLABLE_ADD = new Set(["end", "github", "demo", "link", "badge"]);
 
 const SET_FIELDS: Record<ListSection, Record<string, FieldKind>> = {
+  certifications: { name: "text", link: "text", badge: "text" },
   experience: { title: "text", company: "text", description: "text", start: "month", end: "month", current: "flag", addDetails: "list" },
   projects: { title: "text", description: "text", github: "text", demo: "text", addTech: "list", removeTech: "list" },
   "tech-stack": { category: "text", addTools: "list", removeTools: "list" },
 };
 
-const NAME_KEYS = new Set(["title", "company", "category", "tech", "tools", "addTech", "removeTech", "addTools", "removeTools"]);
-const LINK_KEYS = new Set(["github", "demo"]);
+const NAME_KEYS = new Set(["name", "title", "company", "category", "tech", "tools", "addTech", "removeTech", "addTools", "removeTools"]);
+const LINK_KEYS = new Set(["github", "demo", "link", "badge"]);
 const PROSE_KEYS = new Set(["description", "details", "addDetails"]);
 const LIST_MAX = 50;
 const LEFT_OUT_MAX = 5;
@@ -199,8 +226,14 @@ function monthTyped(month: string, instruction: string): boolean {
   return dated.some((pattern) => new RegExp(pattern, "i").test(instruction));
 }
 
-function typedIn(values: Record<string, unknown>, target: string | null, leftOut: readonly string[], instruction: string): boolean {
-  const named = typedInLenient(instruction);
+function typedIn(
+  section: ListSection,
+  values: Record<string, unknown>,
+  target: string | null,
+  leftOut: readonly string[],
+  instruction: string,
+): boolean {
+  const named = rulesOf(section).strictNames ? typedInStrict(instruction) : typedInLenient(instruction);
   if (target !== null && !targetTyped(target, named)) return false;
   for (const [key, value] of Object.entries(values)) {
     if (NAME_KEYS.has(key) && !stringsOf(value).every(named)) return false;
@@ -230,7 +263,7 @@ function oldProse(before: SectionContent, key: string): string {
 }
 
 export function readListReply(text: string, entries: readonly ListItem[], context: { instruction: string }): ListReply {
-  const unclear: ListMessage = { kind: "message", reason: "unclear", text: LIST_MESSAGES("projects").unclear };
+  const unclear: ListMessage = { kind: "message", reason: "unclear", text: LIST_MESSAGES(listSection(text) ?? "projects").unclear };
   try {
     const { instruction } = context;
     const kind = listKind(text);
@@ -238,9 +271,10 @@ export function readListReply(text: string, entries: readonly ListItem[], contex
     const raw = parsedObject(text);
     if (kind === null || section === null || raw === null) return unclear;
     const messages = LIST_MESSAGES(section);
+    const rules = rulesOf(section);
 
     let leftOut: string[] = [];
-    if (kind !== "list-delete" && raw.leftOut !== undefined) {
+    if ((kind !== "list-delete" || rules.leftOutOnDelete) && raw.leftOut !== undefined) {
       if (!Array.isArray(raw.leftOut) || raw.leftOut.length > LEFT_OUT_MAX || !raw.leftOut.every((item) => typeof item === "string")) {
         return unclear;
       }
@@ -254,7 +288,7 @@ export function readListReply(text: string, entries: readonly ListItem[], contex
     let values: Record<string, unknown> = {};
     if (kind === "list-add") {
       const read = readValues(raw.fields, ADD_FIELDS[section], NULLABLE_ADD);
-      if (read === null) return unclear;
+      if (read === null || rules.requiredAdd.some((key) => typeof read[key] !== "string")) return unclear;
       values = read;
     } else if (kind === "list-edit") {
       const read = readValues(raw.set === undefined ? {} : raw.set, SET_FIELDS[section], new Set());
@@ -264,7 +298,7 @@ export function readListReply(text: string, entries: readonly ListItem[], contex
 
     const shown = [...Object.values(values).flatMap(stringsOf), ...leftOut, ...(target === null ? [] : [target])];
     if (shown.some((value) => hasForeignEmoji(value, instruction))) return unclear;
-    if (!typedIn(values, target, leftOut, instruction)) return unclear;
+    if (!typedIn(section, values, target, leftOut, instruction)) return unclear;
     const note = leftOut.length > 0 ? messages.leftOut(leftOut) : null;
 
     if (kind === "list-add") {

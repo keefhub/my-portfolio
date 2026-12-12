@@ -348,7 +348,7 @@ test("E2E-11: cannot names the profile and the earlier proposals still work", as
   });
   expect((b.json as { kind: string }).kind).toBe("proposal");
   const c = await ask(request, "add my AWS Cloud Practitioner cert", { kind: "cert-add", name: "AWS Cloud Practitioner", link: null, badge: null, leftOut: [] });
-  expect((c.json as { kind: string }).kind).toBe("cert-add");
+  expect((c.json as { kind: string }).kind).toBe("list-add");
 });
 
 test("E2E-12: the route, store and board only read; the answer text names every kind", async () => {

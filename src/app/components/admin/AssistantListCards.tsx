@@ -133,7 +133,7 @@ function EditCard(props: Omit<Props, "reply"> & { reply: ListEditReply }): React
       <p className={styles.assistantCardTitle}>{`Change to the ${nounOf(section)} "${labelOf(section, edit.before)}"`}</p>
       {before.map((row, index) => {
         const next = after[index];
-        const changed = row.value !== next.value;
+        const changed = (row.raw ?? row.value) !== (next.raw ?? next.value);
         return (
           <div key={row.key} role="group" aria-label={row.label} className={styles.assistantCertField}>
             {changed ? (

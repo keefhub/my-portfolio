@@ -503,3 +503,90 @@ test("E2E-13: Subscriptions is the last menu item and the last Overview card, on
   await expect(mainBar(phone).getByRole("button", { name: "Subscriptions" })).toHaveCount(0);
   await narrow.context.close();
 });
+
+test("E2E-08 [guard]: no public page and not the publish status holds a subscription", async ({ request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const added = await send(request, owner, "POST", API, body({ name: "Netflix", price: 15.9, day: 14 }));
+  expect(added.status).toBe(200);
+  for (const url of ["/", "/blog/", "/rss.xml", "/sitemap.xml", "/robots.txt"]) {
+    const res = await send(request, null, "GET", url);
+    expect([url, res.status]).toEqual([url, 200]);
+    expect(res.text, url).not.toContain("Netflix");
+  }
+  const status = await send(request, owner, "GET", "/api/admin/publish/status/");
+  expect(status.status).toBe(200);
+  expect(status.text).not.toContain("Netflix");
+});
+
+test("E2E-14: the storage is private, the route checks the owner first and no public file knows subscriptions", async () => {
+  const read = (path: string): string => fs.readFileSync(path, "utf8");
+  const squash = (text: string): string => text.replace(/\s+/g, " ");
+  const migration = read("supabase/migrations/20261212000000_subscriptions.sql");
+  const sql = read("src/lib/server/subscriptionSql.ts");
+  const route = read("src/app/api/admin/subscriptions/route.ts");
+
+  expect(migration).toContain("create table if not exists subscriptions");
+  expect(migration).toContain("alter table subscriptions enable row level security");
+  const migrationCode = migration
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith("--"))
+    .join("\n");
+  expect(migrationCode.toLowerCase()).not.toContain("insert");
+  const block = /SUBSCRIPTION_SCHEMA_STATEMENTS[^=]*=\s*\[([\s\S]*?)\n\];/.exec(sql);
+  expect(block).not.toBeNull();
+  const statements = [...(block?.[1] ?? "").matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
+  expect(statements.length).toBeGreaterThanOrEqual(2);
+  for (const statement of statements) expect(squash(migration)).toContain(squash(statement));
+
+  for (const fn of ["GET", "POST"]) {
+    const start = route.indexOf(`export async function ${fn}`);
+    expect(start, fn).toBeGreaterThan(-1);
+    const rest = route.slice(start);
+    const inner = rest.slice(rest.indexOf("{", rest.indexOf(")")) + 1);
+    expect(inner.trimStart().startsWith("const refused = await refusal();"), fn).toBe(true);
+  }
+  expect(route).toContain("ownerRefusal(getPanelState)");
+  expect(route.indexOf("ownerRefusal(getPanelState)")).toBeLessThan(route.indexOf("export async function GET"));
+  expect(route).toContain('export const dynamic = "force-dynamic"');
+  expect(route).not.toContain("process.env");
+
+  const forbidden = [
+    "subscriptionStore",
+    "subscriptionSql",
+    "SubscriptionsSection",
+    "subscriptionsClient",
+    "@/lib/admin/subscriptions",
+    "api/admin/subscriptions",
+  ];
+  const walk = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
+  const all = [...walk("src"), ...walk("public")];
+  const watched = new Set<string>([
+    "src/app/page.tsx",
+    "src/app/layout.tsx",
+    "src/app/blog/page.tsx",
+    "src/app/blog/[slug]/page.tsx",
+    "src/app/rss.xml/route.ts",
+    "src/app/sitemap.ts",
+    "src/app/robots.ts",
+    "src/lib/server/keptRead.ts",
+    "src/lib/server/embedding.ts",
+    "src/lib/server/answer.ts",
+    "public/reminder-worker.js",
+  ]);
+  for (const f of all) {
+    if (/^src\/lib\/server\/public[^/]*\.ts$/.test(f)) watched.add(f);
+    if (/^src\/app\/api\/admin\/(publish|assistant|study-notes)\//.test(f)) watched.add(f);
+  }
+  for (const f of watched) {
+    const text = read(f);
+    for (const word of forbidden) expect(text.includes(word), `${f} mentions ${word}`).toBe(false);
+  }
+  const importers = all.filter((f) => /\.(ts|tsx|js)$/.test(f) && read(f).includes("@/lib/server/subscriptionStore"));
+  expect(importers).toEqual(["src/app/api/admin/subscriptions/route.ts"]);
+
+  expect(read("CLAUDE.md")).toContain("/api/admin/subscriptions/");
+  expect(read("CLAUDE.md")).toContain("subscriptions` table");
+  expect(read("Reference.md")).toContain("SubscriptionsSection");
+});

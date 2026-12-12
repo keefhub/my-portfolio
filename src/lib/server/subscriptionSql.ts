@@ -13,3 +13,7 @@ const COLUMNS =
 export const SUBSCRIPTIONS_LIST_SQL = `select ${COLUMNS} from subscriptions order by seq`;
 
 export const SUBSCRIPTIONS_INSERT_SQL = `insert into subscriptions (id, name, price_cents, currency, period, renewal_day, renewal_month) values ($1, $2, $3::integer, $4, $5, $6::integer, $7::integer) returning ${COLUMNS}`;
+
+export const SUBSCRIPTIONS_UPDATE_SQL = `update subscriptions set name = $2, price_cents = $3::integer, currency = $4, period = $5, renewal_day = $6::integer, renewal_month = $7::integer where id = $1 returning ${COLUMNS}`;
+
+export const SUBSCRIPTIONS_DELETE_SQL = "delete from subscriptions where id = $1 returning id";

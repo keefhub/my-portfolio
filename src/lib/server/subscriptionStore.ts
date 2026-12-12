@@ -12,13 +12,16 @@ import {
   type SubscriptionPeriod,
   type SubscriptionProblem,
 } from "@/lib/admin/subscriptions";
+import { LIST_ID_PATTERN } from "@/lib/admin/list";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
 import { clientFor, ownSchemaRunner, standInWriteQueue } from "@/lib/server/database";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";
 import {
   SUBSCRIPTION_SCHEMA_STATEMENTS,
+  SUBSCRIPTIONS_DELETE_SQL,
   SUBSCRIPTIONS_INSERT_SQL,
   SUBSCRIPTIONS_LIST_SQL,
+  SUBSCRIPTIONS_UPDATE_SQL,
 } from "@/lib/server/subscriptionSql";
 
 // The owner's subscriptions: list and add. Talks only to its own table.
@@ -26,6 +29,11 @@ import {
 export type SubscriptionService = {
   list(): Promise<Subscription[]>;
   add(body: unknown): Promise<{ subscription: Subscription } | { problem: SubscriptionProblem | "invalid" }>;
+  change(
+    id: unknown,
+    body: unknown,
+  ): Promise<{ subscription: Subscription } | { problem: SubscriptionProblem | "invalid" | "not-found" }>;
+  remove(id: unknown): Promise<"deleted" | "invalid" | "not-found">;
 };
 
 const KEY = "subscriptions";
@@ -80,6 +88,40 @@ function toSubscription(row: StoredRow): Subscription {
   };
 }
 
+type Checked = { values: Omit<Subscription, "id"> } | { problem: SubscriptionProblem | "invalid" };
+
+// The body shape, then the rules; shared by add and change.
+function checkBody(body: unknown): Checked {
+  if (
+    !isObject(body) ||
+    !hasOnlyKeys(body, [...SUBSCRIPTION_FIELDS]) ||
+    typeof body.name !== "string" ||
+    (body.price !== null && typeof body.price !== "number") ||
+    typeof body.currency !== "string" ||
+    typeof body.period !== "string" ||
+    typeof body.day !== "number" ||
+    (body.month !== null && typeof body.month !== "number")
+  ) {
+    return { problem: "invalid" };
+  }
+  const checked = checkSubscription({
+    name: body.name,
+    price: body.price,
+    currency: body.currency,
+    period: body.period,
+    day: body.day,
+    month: body.month,
+  });
+  if (!checked.ok) {
+    for (const field of SUBSCRIPTION_FIELDS) {
+      const problem = checked.problems[field];
+      if (problem !== undefined) return { problem };
+    }
+    return { problem: "invalid" };
+  }
+  return { values: checked.values };
+}
+
 export function createSubscriptionService(): SubscriptionService {
   const serialise = standInWriteQueue();
 
@@ -101,33 +143,8 @@ export function createSubscriptionService(): SubscriptionService {
     },
 
     async add(body) {
-      if (
-        !isObject(body) ||
-        !hasOnlyKeys(body, [...SUBSCRIPTION_FIELDS]) ||
-        typeof body.name !== "string" ||
-        (body.price !== null && typeof body.price !== "number") ||
-        typeof body.currency !== "string" ||
-        typeof body.period !== "string" ||
-        typeof body.day !== "number" ||
-        (body.month !== null && typeof body.month !== "number")
-      ) {
-        return { problem: "invalid" };
-      }
-      const checked = checkSubscription({
-        name: body.name,
-        price: body.price,
-        currency: body.currency,
-        period: body.period,
-        day: body.day,
-        month: body.month,
-      });
-      if (!checked.ok) {
-        for (const field of SUBSCRIPTION_FIELDS) {
-          const problem = checked.problems[field];
-          if (problem !== undefined) return { problem };
-        }
-        return { problem: "invalid" };
-      }
+      const checked = checkBody(body);
+      if ("problem" in checked) return checked;
       const { values } = checked;
       const id = randomUUID();
       const cents = Math.round(values.price * 100);
@@ -163,6 +180,66 @@ export function createSubscriptionService(): SubscriptionService {
         const stored = readStored(rows[0]);
         if (stored === null) throw new Error("The subscription was not stored.");
         return { subscription: toSubscription(stored) };
+      });
+    },
+
+    async change(id, body) {
+      if (typeof id !== "string" || !LIST_ID_PATTERN.test(id)) return { problem: "invalid" };
+      const checked = checkBody(body);
+      if ("problem" in checked) return checked;
+      const { values } = checked;
+      const cents = Math.round(values.price * 100);
+      return runSubscriptions("write", async (setting, path) => {
+        if (path !== null) {
+          return serialise(async () => {
+            const raw = await readStandInList(path, KEY);
+            const index = raw.findIndex((element) => isObject(element) && element.id === id);
+            if (index < 0) return { problem: "not-found" as const };
+            const next = [...raw];
+            next[index] = {
+              id,
+              name: values.name,
+              key: subscriptionKey(values.name),
+              priceCents: cents,
+              currency: values.currency,
+              period: values.period,
+              day: values.day,
+              month: values.month,
+            };
+            await writeStandInList(path, KEY, next);
+            return { subscription: { id, ...values } };
+          });
+        }
+        const rows = await clientFor(setting).unsafe<unknown[]>(SUBSCRIPTIONS_UPDATE_SQL, [
+          id,
+          values.name,
+          cents,
+          values.currency,
+          values.period,
+          values.day,
+          values.month,
+        ]);
+        if (rows.length === 0) return { problem: "not-found" as const };
+        const stored = readStored(rows[0]);
+        if (stored === null) throw new Error("The subscription was not stored.");
+        return { subscription: toSubscription(stored) };
+      });
+    },
+
+    async remove(id) {
+      if (typeof id !== "string" || !LIST_ID_PATTERN.test(id)) return "invalid";
+      return runSubscriptions("write", async (setting, path) => {
+        if (path !== null) {
+          return serialise(async () => {
+            const raw = await readStandInList(path, KEY);
+            const kept = raw.filter((element) => !(isObject(element) && element.id === id));
+            if (kept.length === raw.length) return "not-found" as const;
+            await writeStandInList(path, KEY, kept);
+            return "deleted" as const;
+          });
+        }
+        const rows = await clientFor(setting).unsafe<unknown[]>(SUBSCRIPTIONS_DELETE_SQL, [id]);
+        return rows.length === 0 ? ("not-found" as const) : ("deleted" as const);
       });
     },
   };

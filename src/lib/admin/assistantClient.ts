@@ -1,22 +1,35 @@
 import { request } from "@/lib/admin/restClient";
-import type { AssistantReply, ProposalTag, TaskProposal } from "@/lib/admin/assistant";
-import type { LinkRow, TaskCore, TaskDeletion, TaskEdit, TaskState } from "@/lib/admin/assistantEdit";
+import type { AssistantReply } from "@/lib/admin/assistant";
+import type { TaskDeletion, TaskEdit } from "@/lib/admin/assistantEdit";
 import type { ListAddProposal, ListDeletion, ListEditProposal } from "@/lib/admin/assistantLists";
-import type { PostAddProposal, PostDeletion, PostEditProposal, PostProblems } from "@/lib/admin/assistantPosts";
+import type { PostAddProposal, PostDeletion, PostEditProposal } from "@/lib/admin/assistantPosts";
 import type { NoteAddProposal, NoteDeletion, NoteEditProposal } from "@/lib/admin/assistantNotes";
 import type { SubscriptionAddProposal, SubscriptionDeletion, SubscriptionDraft, SubscriptionEditProposal } from "@/lib/admin/assistantSubscriptions";
-import { SUBSCRIPTION_FIELDS, checkSubscription } from "@/lib/admin/subscriptions";
+import { SUBSCRIPTION_CURRENCIES, SUBSCRIPTION_FIELDS, SUBSCRIPTION_PERIODS, checkSubscription } from "@/lib/admin/subscriptions";
 import { checkNote } from "@/lib/admin/notes";
-import type { NoteContent } from "@/lib/admin/notes";
 import { LIST_ID_PATTERN } from "@/lib/admin/list";
 import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
-import type { BlogPostContent } from "@/lib/admin/blogposts";
-import type { ProfileContent } from "@/lib/admin/profile";
 import { LIST_SECTIONS, parseSectionContent } from "@/lib/admin/assistantListSections";
-import type { ListSection } from "@/lib/admin/assistantListSections";
+import type { ListSection, SectionContent } from "@/lib/admin/assistantListSections";
 import { TASK_REPEATS } from "@/lib/admin/taskRepeat";
 import { TASK_PRIORITIES } from "@/lib/admin/tasks";
-import { hasOnlyKeys, isObject, isStringList } from "@/lib/admin/wire";
+import {
+  isBoolean,
+  isNumber,
+  isObject,
+  isString,
+  isStringList,
+  isStringRecord,
+  listOf,
+  literal,
+  nullable,
+  oneOf,
+  optionalStrings,
+  shape,
+  where,
+  withField,
+} from "@/lib/admin/wire";
+import type { Guard } from "@/lib/admin/wire";
 
 export class AssistantUnavailable extends Error {
   constructor() {
@@ -47,334 +60,159 @@ export type AssistantStore = { send(instruction: string): Promise<AssistantClien
 
 const MESSAGE_LIMIT = 1500;
 
-function isTag(value: unknown): value is ProposalTag {
-  return isObject(value) && hasOnlyKeys(value, ["name", "isNew"]) && typeof value.name === "string" && typeof value.isNew === "boolean";
+type Kind = AssistantClientReply["kind"];
+type Reply<K extends Kind> = Extract<AssistantClientReply, { kind: K }>;
+
+// A reply's own text, a note or nothing.
+const optionalText = nullable(isString);
+
+// ---- Tasks
+
+const proposalTag = shape({ name: isString, isNew: isBoolean });
+
+const taskProposal = shape({
+  title: isString,
+  description: isString,
+  priority: nullable(oneOf(TASK_PRIORITIES)),
+  points: nullable(isNumber),
+  dueDate: nullable(isString),
+  tags: listOf(proposalTag),
+  checklist: isStringList,
+});
+
+const linkRow = shape({ kind: oneOf(["note", "post"]), targetId: isString, title: isString });
+
+const CORE_GUARDS = {
+  title: isString,
+  description: isString,
+  priority: oneOf(TASK_PRIORITIES),
+  dueDate: nullable(isString),
+  points: nullable(isNumber),
+  columnId: isString,
+  finishedOn: nullable(isString),
+};
+
+const taskCore = shape(CORE_GUARDS);
+
+const taskState = shape({
+  ...CORE_GUARDS,
+  tags: isStringList,
+  checklist: isStringList,
+  sprint: nullable(isString),
+  repeats: oneOf(TASK_REPEATS),
+  links: listOf(linkRow),
+});
+
+const taskEdit = shape({ taskId: isString, before: taskState, after: taskState, newTags: isStringList, addLinks: listOf(linkRow) });
+
+const taskDeletion = shape({ taskId: isString, before: taskCore, columnName: isString });
+
+// ---- List sections: what a section's content must look like depends on the reply's own section.
+
+function sectionContent(section: ListSection): Guard<SectionContent> {
+  return (value): value is SectionContent => parseSectionContent(section, value) !== null;
 }
 
-function isProposal(value: unknown): value is TaskProposal {
-  if (!isObject(value) || !hasOnlyKeys(value, ["title", "description", "priority", "points", "dueDate", "tags", "checklist"])) return false;
-  return (
-    typeof value.title === "string" &&
-    typeof value.description === "string" &&
-    (value.priority === null || (typeof value.priority === "string" && (TASK_PRIORITIES as readonly string[]).includes(value.priority))) &&
-    (value.points === null || typeof value.points === "number") &&
-    (value.dueDate === null || typeof value.dueDate === "string") &&
-    Array.isArray(value.tags) &&
-    value.tags.every(isTag) &&
-    Array.isArray(value.checklist) &&
-    value.checklist.every((item) => typeof item === "string")
-  );
+const duplicates = where(listOf(isString), (list) => list.length <= 20);
+
+function listAdd(section: ListSection) {
+  return shape({
+    kind: literal("list-add"),
+    section: literal(section),
+    proposal: shape({ content: sectionContent(section), problems: isStringRecord, duplicates, note: optionalText }),
+  });
 }
 
-const CORE_KEYS = ["title", "description", "priority", "dueDate", "points", "columnId", "finishedOn"];
-
-function isLinkRow(value: unknown): value is LinkRow {
-  return (
-    isObject(value) &&
-    hasOnlyKeys(value, ["kind", "targetId", "title"]) &&
-    (value.kind === "note" || value.kind === "post") &&
-    typeof value.targetId === "string" &&
-    typeof value.title === "string"
-  );
+function listEdit(section: ListSection) {
+  return shape({
+    kind: literal("list-edit"),
+    section: literal(section),
+    edit: shape({
+      entryId: isString,
+      before: sectionContent(section),
+      after: sectionContent(section),
+      problems: isStringRecord,
+      duplicates,
+      note: optionalText,
+    }),
+  });
 }
 
-function isCore(value: unknown): value is TaskCore {
-  return (
-    isObject(value) &&
-    hasOnlyKeys(value, CORE_KEYS) &&
-    typeof value.title === "string" &&
-    typeof value.description === "string" &&
-    typeof value.priority === "string" &&
-    (TASK_PRIORITIES as readonly string[]).includes(value.priority) &&
-    (value.dueDate === null || typeof value.dueDate === "string") &&
-    (value.points === null || typeof value.points === "number") &&
-    typeof value.columnId === "string" &&
-    (value.finishedOn === null || typeof value.finishedOn === "string")
-  );
+function listDelete(section: ListSection) {
+  return shape({
+    kind: literal("list-delete"),
+    section: literal(section),
+    deletion: shape({ entryId: isString, before: sectionContent(section) }),
+  });
 }
 
-function isState(value: unknown): value is TaskState {
-  return (
-    isObject(value) &&
-    hasOnlyKeys(value, [...CORE_KEYS, "tags", "checklist", "sprint", "repeats", "links"]) &&
-    isCore({
-      title: value.title,
-      description: value.description,
-      priority: value.priority,
-      dueDate: value.dueDate,
-      points: value.points,
-      columnId: value.columnId,
-      finishedOn: value.finishedOn,
-    }) &&
-    isStringList(value.tags) &&
-    isStringList(value.checklist) &&
-    (value.sprint === null || typeof value.sprint === "string") &&
-    typeof value.repeats === "string" &&
-    (TASK_REPEATS as readonly string[]).includes(value.repeats) &&
-    Array.isArray(value.links) &&
-    value.links.every(isLinkRow)
-  );
-}
+const sectionOf = oneOf(LIST_SECTIONS);
 
-function isEdit(value: unknown): value is TaskEdit {
-  return (
-    isObject(value) &&
-    hasOnlyKeys(value, ["taskId", "before", "after", "newTags", "addLinks"]) &&
-    typeof value.taskId === "string" &&
-    isState(value.before) &&
-    isState(value.after) &&
-    isStringList(value.newTags) &&
-    Array.isArray(value.addLinks) &&
-    value.addLinks.every(isLinkRow)
-  );
-}
+// ---- Profile
 
-function isDeletion(value: unknown): value is TaskDeletion {
-  return (
-    isObject(value) &&
-    hasOnlyKeys(value, ["taskId", "before", "columnName"]) &&
-    typeof value.taskId === "string" &&
-    isCore(value.before) &&
-    typeof value.columnName === "string"
-  );
-}
+const profile = shape({
+  name: isString,
+  headline: isString,
+  about: isStringList,
+  photo: isString,
+  email: isString,
+  resumeLink: isString,
+  socialLinks: listOf(shape({ label: isString, url: isString })),
+});
 
-function isListProblems(value: unknown): value is Record<string, string> {
-  return isObject(value) && Object.values(value).every((item) => typeof item === "string");
-}
+const profileEdit = shape({ before: profile, after: profile, note: optionalText });
 
-function isDuplicates(value: unknown): value is string[] {
-  return Array.isArray(value) && value.length <= 20 && value.every((item) => typeof item === "string");
-}
+// ---- Blog posts
 
-function isListAdd(section: ListSection, value: unknown): value is ListAddProposal {
-  return (
-    isObject(value) &&
-    hasOnlyKeys(value, ["content", "problems", "duplicates", "note"]) &&
-    parseSectionContent(section, value.content) !== null &&
-    isListProblems(value.problems) &&
-    isDuplicates(value.duplicates) &&
-    (value.note === null || typeof value.note === "string")
-  );
-}
+const POST_ENTRY_ID = /^[a-z0-9-]+$/;
+const postEntryId = where(isString, (id) => POST_ENTRY_ID.test(id));
+const postProblems = optionalStrings(["title", "excerpt", "date", "slug", "body"]);
 
-function isListEdit(section: ListSection, value: unknown): value is ListEditProposal {
-  return (
-    isObject(value) &&
-    hasOnlyKeys(value, ["entryId", "before", "after", "problems", "duplicates", "note"]) &&
-    typeof value.entryId === "string" &&
-    parseSectionContent(section, value.before) !== null &&
-    parseSectionContent(section, value.after) !== null &&
-    isListProblems(value.problems) &&
-    isDuplicates(value.duplicates) &&
-    (value.note === null || typeof value.note === "string")
-  );
-}
+const postContent = shape({
+  title: isString,
+  excerpt: isString,
+  date: isString,
+  slug: isString,
+  tags: isString,
+  coverImage: isString,
+  coverAlt: isString,
+  body: isString,
+  featured: isBoolean,
+  status: oneOf(["Draft", "Published"]),
+});
 
-function isListDeletion(section: ListSection, value: unknown): value is ListDeletion {
-  return (
-    isObject(value) &&
-    hasOnlyKeys(value, ["entryId", "before"]) &&
-    typeof value.entryId === "string" &&
-    parseSectionContent(section, value.before) !== null
-  );
-}
-
-function readListReply(body: unknown): AssistantClientReply | null {
-  if (!isObject(body) || typeof body.section !== "string" || !(LIST_SECTIONS as readonly string[]).includes(body.section)) return null;
-  const section = body.section as ListSection;
-  if (body.kind === "list-add" && hasOnlyKeys(body, ["kind", "section", "proposal"]) && isListAdd(section, body.proposal)) {
-    return { kind: "list-add", section, proposal: body.proposal };
-  }
-  if (body.kind === "list-edit" && hasOnlyKeys(body, ["kind", "section", "edit"]) && isListEdit(section, body.edit)) {
-    return { kind: "list-edit", section, edit: body.edit };
-  }
-  if (body.kind === "list-delete" && hasOnlyKeys(body, ["kind", "section", "deletion"]) && isListDeletion(section, body.deletion)) {
-    return { kind: "list-delete", section, deletion: body.deletion };
-  }
-  return null;
-}
-
-function isProfile(value: unknown): value is ProfileContent {
-  return (
-    isObject(value) &&
-    hasOnlyKeys(value, ["name", "headline", "about", "photo", "email", "resumeLink", "socialLinks"]) &&
-    typeof value.name === "string" &&
-    typeof value.headline === "string" &&
-    Array.isArray(value.about) &&
-    value.about.every((paragraph) => typeof paragraph === "string") &&
-    typeof value.photo === "string" &&
-    typeof value.email === "string" &&
-    typeof value.resumeLink === "string" &&
-    Array.isArray(value.socialLinks) &&
-    value.socialLinks.every(
-      (link) => isObject(link) && hasOnlyKeys(link, ["label", "url"]) && typeof link.label === "string" && typeof link.url === "string",
-    )
-  );
-}
-
-function isProfileEdit(value: unknown): value is ProfileEditProposal {
-  return (
-    isObject(value) &&
-    hasOnlyKeys(value, ["before", "after", "note"]) &&
-    isProfile(value.before) &&
-    isProfile(value.after) &&
-    (value.note === null || typeof value.note === "string")
-  );
-}
-
-const CONTENT_STRINGS = ["title", "excerpt", "date", "slug", "tags", "coverImage", "coverAlt", "body"];
-const PROBLEM_KEYS = ["title", "excerpt", "date", "slug", "body"];
-const ENTRY_ID = /^[a-z0-9-]+$/;
-
-function isPostContent(value: unknown): value is BlogPostContent {
-  return (
-    isObject(value) &&
-    hasOnlyKeys(value, [...CONTENT_STRINGS, "featured", "status"]) &&
-    CONTENT_STRINGS.every((key) => typeof value[key] === "string") &&
-    typeof value.featured === "boolean" &&
-    (value.status === "Draft" || value.status === "Published")
-  );
-}
-
-function isPostProblems(value: unknown): value is PostProblems {
-  return isObject(value) && Object.keys(value).every((key) => PROBLEM_KEYS.includes(key)) && Object.values(value).every((item) => typeof item === "string");
-}
-
-function isOptionalText(value: unknown): boolean {
-  return value === null || typeof value === "string";
-}
-
-function readPostReply(body: unknown): AssistantClientReply | null {
-  if (!isObject(body)) return null;
-  if (body.kind === "post-add" && hasOnlyKeys(body, ["kind", "proposal"])) {
-    const proposal = body.proposal;
-    if (
-      isObject(proposal) &&
-      hasOnlyKeys(proposal, ["content", "problems", "note"]) &&
-      isPostContent(proposal.content) &&
-      proposal.content.status === "Draft" &&
-      isPostProblems(proposal.problems) &&
-      isOptionalText(proposal.note)
-    ) {
-      return { kind: "post-add", proposal: proposal as PostAddProposal };
-    }
-    return null;
-  }
-  if (body.kind === "post-edit" && hasOnlyKeys(body, ["kind", "edit"])) {
-    const edit = body.edit;
-    if (
-      isObject(edit) &&
-      hasOnlyKeys(edit, ["entryId", "before", "after", "problems", "note"]) &&
-      typeof edit.entryId === "string" &&
-      ENTRY_ID.test(edit.entryId) &&
-      isPostContent(edit.before) &&
-      isPostContent(edit.after) &&
-      isPostProblems(edit.problems) &&
-      isOptionalText(edit.note)
-    ) {
-      return { kind: "post-edit", edit: edit as PostEditProposal };
-    }
-    return null;
-  }
-  if (body.kind === "post-delete" && hasOnlyKeys(body, ["kind", "deletion"])) {
-    const deletion = body.deletion;
-    if (
-      isObject(deletion) &&
-      hasOnlyKeys(deletion, ["entryId", "before"]) &&
-      typeof deletion.entryId === "string" &&
-      ENTRY_ID.test(deletion.entryId) &&
-      isPostContent(deletion.before)
-    ) {
-      return { kind: "post-delete", deletion: deletion as PostDeletion };
-    }
-    return null;
-  }
-  return null;
-}
-
-function isNoteContent(value: unknown): value is NoteContent {
-  return (
-    isObject(value) &&
-    hasOnlyKeys(value, ["title", "course", "text"]) &&
-    typeof value.title === "string" &&
-    typeof value.course === "string" &&
-    typeof value.text === "string"
-  );
-}
+// ---- Study notes
 
 // An entry id as the list routes hold it (notes and subscriptions).
-function isEntryId(value: unknown): value is string {
-  return typeof value === "string" && LIST_ID_PATTERN.test(value);
-}
+const listEntryId = where(isString, (id) => LIST_ID_PATTERN.test(id));
 
-function readNoteReply(body: unknown): AssistantClientReply | null {
-  if (!isObject(body)) return null;
-  if (body.kind === "note-add" && hasOnlyKeys(body, ["kind", "proposal"])) {
-    const proposal = body.proposal;
-    if (
-      isObject(proposal) &&
-      hasOnlyKeys(proposal, ["content", "duplicate", "note"]) &&
-      isNoteContent(proposal.content) &&
-      checkNote(proposal.content).ok &&
-      typeof proposal.duplicate === "boolean" &&
-      isOptionalText(proposal.note)
-    ) {
-      return { kind: "note-add", proposal: proposal as NoteAddProposal };
-    }
-    return null;
-  }
-  if (body.kind === "note-edit" && hasOnlyKeys(body, ["kind", "edit"])) {
-    const edit = body.edit;
-    if (
-      isObject(edit) &&
-      hasOnlyKeys(edit, ["entryId", "before", "after", "note"]) &&
-      isEntryId(edit.entryId) &&
-      isNoteContent(edit.before) &&
-      isNoteContent(edit.after) &&
-      checkNote(edit.after).ok &&
-      isOptionalText(edit.note)
-    ) {
-      return { kind: "note-edit", edit: edit as NoteEditProposal };
-    }
-    return null;
-  }
-  if (body.kind === "note-delete" && hasOnlyKeys(body, ["kind", "deletion"])) {
-    const deletion = body.deletion;
-    if (isObject(deletion) && hasOnlyKeys(deletion, ["entryId", "before"]) && isEntryId(deletion.entryId) && isNoteContent(deletion.before)) {
-      return { kind: "note-delete", deletion: deletion as NoteDeletion };
-    }
-    return null;
-  }
-  return null;
-}
+const noteContent = shape({ title: isString, course: isString, text: isString });
+const checkedNote = where(noteContent, (content) => checkNote(content).ok);
 
-function isSubValues(value: unknown): value is SubscriptionDeletion["before"] {
-  return (
-    isObject(value) &&
-    hasOnlyKeys(value, [...SUBSCRIPTION_FIELDS]) &&
-    typeof value.name === "string" &&
-    typeof value.price === "number" &&
-    typeof value.currency === "string" &&
-    typeof value.period === "string" &&
-    typeof value.day === "number" &&
-    (value.month === null || typeof value.month === "number") &&
-    checkSubscription({ name: value.name, price: value.price, currency: value.currency, period: value.period, day: value.day, month: value.month }).ok
-  );
-}
+// ---- Subscriptions
 
-function isSubDraft(value: unknown): value is SubscriptionDraft {
-  return (
-    isObject(value) &&
-    hasOnlyKeys(value, [...SUBSCRIPTION_FIELDS]) &&
-    typeof value.name === "string" &&
-    (value.price === null || typeof value.price === "number") &&
-    (value.currency === null || typeof value.currency === "string") &&
-    (value.period === null || typeof value.period === "string") &&
-    (value.day === null || typeof value.day === "number") &&
-    (value.month === null || typeof value.month === "number")
-  );
-}
+const subValues = where(
+  shape({
+    name: isString,
+    price: isNumber,
+    currency: oneOf(SUBSCRIPTION_CURRENCIES),
+    period: oneOf(SUBSCRIPTION_PERIODS),
+    day: isNumber,
+    month: nullable(isNumber),
+  }),
+  (values) => checkSubscription(values).ok,
+);
+
+const subDraft = shape({
+  name: isString,
+  price: nullable(isNumber),
+  currency: nullable(isString),
+  period: nullable(isString),
+  day: nullable(isNumber),
+  month: nullable(isNumber),
+});
+
+const subProblems = optionalStrings(SUBSCRIPTION_FIELDS);
 
 function subRejected(draft: SubscriptionDraft): string[] {
   const checked = checkSubscription({
@@ -388,93 +226,103 @@ function subRejected(draft: SubscriptionDraft): string[] {
   return checked.ok ? [] : Object.keys(checked.problems);
 }
 
-function isSubProblemsOf(value: unknown, draft: SubscriptionDraft): boolean {
-  if (!isObject(value) || !Object.values(value).every((item) => typeof item === "string")) return false;
-  const keys = Object.keys(value).sort();
+// The problems a draft shows are exactly the fields that fail the subscription rules.
+function problemsMatch(problems: object, draft: SubscriptionDraft): boolean {
+  const keys = Object.keys(problems).sort();
   const expected = subRejected(draft).sort();
   return keys.length === expected.length && keys.every((key, index) => key === expected[index]);
 }
 
-function readSubReply(body: unknown): AssistantClientReply | null {
-  if (!isObject(body)) return null;
-  if (body.kind === "sub-add" && hasOnlyKeys(body, ["kind", "proposal"])) {
-    const p = body.proposal;
-    if (
-      isObject(p) &&
-      hasOnlyKeys(p, ["content", "problems", "duplicate", "note"]) &&
-      isSubDraft(p.content) &&
-      isSubProblemsOf(p.problems, p.content) &&
-      typeof p.duplicate === "boolean" &&
-      isOptionalText(p.note)
-    ) {
-      return { kind: "sub-add", proposal: p as SubscriptionAddProposal };
-    }
-    return null;
-  }
-  if (body.kind === "sub-edit" && hasOnlyKeys(body, ["kind", "edit"])) {
-    const e = body.edit;
-    if (
-      isObject(e) &&
-      hasOnlyKeys(e, ["entryId", "before", "after", "problems", "note"]) &&
-      isEntryId(e.entryId) &&
-      isSubValues(e.before) &&
-      isSubDraft(e.after) &&
-      isSubProblemsOf(e.problems, e.after) &&
-      isOptionalText(e.note)
-    ) {
-      return { kind: "sub-edit", edit: e as SubscriptionEditProposal };
-    }
-    return null;
-  }
-  if (body.kind === "sub-delete" && hasOnlyKeys(body, ["kind", "deletion"])) {
-    const d = body.deletion;
-    if (isObject(d) && hasOnlyKeys(d, ["entryId", "before"]) && isEntryId(d.entryId) && isSubValues(d.before)) {
-      return { kind: "sub-delete", deletion: d as SubscriptionDeletion };
-    }
-    return null;
-  }
-  return null;
+// ---- The reply of each kind
+
+const messageReply = shape({
+  kind: literal("message"),
+  reason: oneOf(["cannot", "unclear", "rule", "ambiguous", "not-found", "nothing"]),
+  text: where(isString, (text) => text.length <= MESSAGE_LIMIT),
+});
+
+// Runs a shape check and hands the value back typed, or null.
+function checked<T>(guard: Guard<T>): (body: unknown) => T | null {
+  return (body) => (guard(body) ? body : null);
 }
 
-// Replies of the sections that have their own reader, found by the kind's prefix ("post-add" -> "post").
-const SECTION_READERS: Record<string, (body: unknown) => AssistantClientReply | null> = {
-  sub: readSubReply,
-  note: readNoteReply,
-  post: readPostReply,
-  list: readListReply,
+// One check for each kind of reply; a kind added to the union without an entry is a type error.
+const REPLY_CHECKS: { [K in Kind]: (body: unknown) => Reply<K> | null } = {
+  proposal: checked(shape({ kind: literal("proposal"), proposal: taskProposal, more: isBoolean })),
+  message: checked(messageReply),
+  edit: checked(shape({ kind: literal("edit"), edit: taskEdit })),
+  delete: checked(shape({ kind: literal("delete"), deletion: taskDeletion })),
+  "list-add": checked(withField("section", sectionOf, listAdd)),
+  "list-edit": checked(withField("section", sectionOf, listEdit)),
+  "list-delete": checked(withField("section", sectionOf, listDelete)),
+  "profile-edit": checked(shape({ kind: literal("profile-edit"), edit: profileEdit })),
+  "post-add": checked(
+    shape({
+      kind: literal("post-add"),
+      proposal: shape({
+        content: where(postContent, (content) => content.status === "Draft"),
+        problems: postProblems,
+        note: optionalText,
+      }),
+    }),
+  ),
+  "post-edit": checked(
+    shape({
+      kind: literal("post-edit"),
+      edit: shape({ entryId: postEntryId, before: postContent, after: postContent, problems: postProblems, note: optionalText }),
+    }),
+  ),
+  "post-delete": checked(
+    shape({ kind: literal("post-delete"), deletion: shape({ entryId: postEntryId, before: postContent }) }),
+  ),
+  "note-add": checked(
+    shape({
+      kind: literal("note-add"),
+      proposal: shape({ content: checkedNote, duplicate: isBoolean, note: optionalText }),
+    }),
+  ),
+  "note-edit": checked(
+    shape({
+      kind: literal("note-edit"),
+      edit: shape({ entryId: listEntryId, before: noteContent, after: checkedNote, note: optionalText }),
+    }),
+  ),
+  "note-delete": checked(
+    shape({ kind: literal("note-delete"), deletion: shape({ entryId: listEntryId, before: noteContent }) }),
+  ),
+  "sub-add": checked(
+    shape({
+      kind: literal("sub-add"),
+      proposal: where(
+        shape({ content: subDraft, problems: subProblems, duplicate: isBoolean, note: optionalText }),
+        (proposal) => problemsMatch(proposal.problems, proposal.content),
+      ),
+    }),
+  ),
+  "sub-edit": checked(
+    shape({
+      kind: literal("sub-edit"),
+      edit: where(
+        shape({ entryId: listEntryId, before: subValues, after: subDraft, problems: subProblems, note: optionalText }),
+        (edit) => problemsMatch(edit.problems, edit.after),
+      ),
+    }),
+  ),
+  "sub-delete": checked(
+    shape({ kind: literal("sub-delete"), deletion: shape({ entryId: listEntryId, before: subValues }) }),
+  ),
 };
 
+function isKind(kind: string): kind is Kind {
+  return Object.hasOwn(REPLY_CHECKS, kind);
+}
+
 function readReply(body: unknown): AssistantClientReply {
-  if (isObject(body) && typeof body.kind === "string") {
-    const prefix = body.kind.split("-")[0];
-    if (Object.hasOwn(SECTION_READERS, prefix)) {
-      const sectionReply = SECTION_READERS[prefix](body);
-      if (sectionReply !== null) return sectionReply;
-    }
-  }
-  if (isObject(body) && body.kind === "profile-edit" && hasOnlyKeys(body, ["kind", "edit"]) && isProfileEdit(body.edit)) {
-    return { kind: "profile-edit", edit: body.edit };
-  }
-  if (isObject(body) && body.kind === "edit" && hasOnlyKeys(body, ["kind", "edit"]) && isEdit(body.edit)) {
-    return { kind: "edit", edit: body.edit };
-  }
-  if (isObject(body) && body.kind === "delete" && hasOnlyKeys(body, ["kind", "deletion"]) && isDeletion(body.deletion)) {
-    return { kind: "delete", deletion: body.deletion };
-  }
-  if (isObject(body) && body.kind === "proposal" && hasOnlyKeys(body, ["kind", "proposal", "more"])) {
-    if (isProposal(body.proposal) && typeof body.more === "boolean") {
-      return { kind: "proposal", proposal: body.proposal, more: body.more };
-    }
-  }
-  if (isObject(body) && body.kind === "message" && hasOnlyKeys(body, ["kind", "reason", "text"])) {
-    const { reason, text } = body;
-    if ((reason === "cannot" ||
-        reason === "unclear" ||
-        reason === "rule" ||
-        reason === "ambiguous" ||
-        reason === "not-found" ||
-        reason === "nothing") && typeof text === "string" && text.length <= MESSAGE_LIMIT) {
-      return { kind: "message", reason, text };
+  if (isObject(body)) {
+    const kind = body.kind;
+    if (typeof kind === "string" && isKind(kind)) {
+      const reply = REPLY_CHECKS[kind](body);
+      if (reply !== null) return reply;
     }
   }
   throw new AssistantUnavailable();

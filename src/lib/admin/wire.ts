@@ -37,3 +37,60 @@ export function readNoteSource(value: unknown): StudySource {
 export function isNotSetUpReply(body: unknown): boolean {
   return isObject(body) && hasOnlyKeys(body, ["error"]) && body.error === "not-set-up";
 }
+
+// Shape checks for a JSON reply: each one is a type guard, so a value that passes is typed without a cast.
+// A reply keeps the exact keys its shape names; a missing or extra key refuses it.
+
+export type Guard<T> = (value: unknown) => value is T;
+type GuardType<G> = G extends Guard<infer T> ? T : never;
+
+export const isString: Guard<string> = (value): value is string => typeof value === "string";
+export const isBoolean: Guard<boolean> = (value): value is boolean => typeof value === "boolean";
+export const isNumber: Guard<number> = (value): value is number => typeof value === "number";
+
+export function nullable<T>(guard: Guard<T>): Guard<T | null> {
+  return (value): value is T | null => value === null || guard(value);
+}
+
+export function listOf<T>(guard: Guard<T>): Guard<T[]> {
+  return (value): value is T[] => Array.isArray(value) && value.every(guard);
+}
+
+export function literal<T extends string>(expected: T): Guard<T> {
+  return (value): value is T => value === expected;
+}
+
+export function oneOf<const T extends readonly string[]>(allowed: T): Guard<T[number]> {
+  return (value): value is T[number] => typeof value === "string" && allowed.includes(value);
+}
+
+// An object with exactly these keys, each passing its own guard.
+export function shape<S extends Record<string, Guard<unknown>>>(guards: S): Guard<{ [K in keyof S]: GuardType<S[K]> }> {
+  const keys = Object.keys(guards);
+  return (value): value is { [K in keyof S]: GuardType<S[K]> } =>
+    isObject(value) && hasOnlyKeys(value, keys) && keys.every((key) => guards[key](value[key]));
+}
+
+// An object that may hold any of these keys, each a string, and no other key.
+export function optionalStrings<const K extends readonly string[]>(keys: K): Guard<{ [P in K[number]]?: string }> {
+  return (value): value is { [P in K[number]]?: string } =>
+    isObject(value) && Object.keys(value).every((key) => keys.includes(key)) && Object.values(value).every(isString);
+}
+
+// An object of any keys whose values are all strings.
+export const isStringRecord: Guard<Record<string, string>> = (value): value is Record<string, string> =>
+  isObject(value) && Object.values(value).every(isString);
+
+// A guard that also needs an extra test; U names what the test proves, when that is narrower than T.
+export function where<T, U extends T = T>(guard: Guard<T>, test: (value: T) => boolean): Guard<U> {
+  return (value): value is U => guard(value) && test(value);
+}
+
+// A guard whose next check depends on a field of the value itself.
+export function withField<F extends string, T>(field: string, fieldGuard: Guard<F>, build: (fieldValue: F) => Guard<T>): Guard<T> {
+  return (value): value is T => {
+    if (!isObject(value)) return false;
+    const fieldValue = value[field];
+    return fieldGuard(fieldValue) && build(fieldValue)(value);
+  };
+}

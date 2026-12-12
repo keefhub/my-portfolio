@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
-import { commonAssistantViolations, filesStillPresent, importsOfModules } from "./support/assistantLayering";
+import { commonAssistantViolations, filesStillPresent, importsOfModules, assistantServerWriteImports, assistantServerOwnQueries } from "./support/assistantLayering";
 
 test.describe.configure({ mode: "default" });
 
@@ -407,7 +407,8 @@ test("E2E-14: the route, the store and the board read never write, publish or fe
     }
   }
   expect(board.startsWith('import "server-only";')).toBe(true);
-  expect(board).toContain("readListEntries");
+  expect(assistantServerWriteImports()).toEqual([]);
+  expect(assistantServerOwnQueries()).toEqual([]);
   const answer = read("src/lib/server/answer.ts");
   expect(answer).toContain('export const ANSWER_MODEL = "claude-haiku-5-5"');
   expect(answer.split("claude-sonnet-5-5")).toHaveLength(2);

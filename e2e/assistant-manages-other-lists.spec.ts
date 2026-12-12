@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
-import { commonAssistantViolations, importsOfModules } from "./support/assistantLayering";
+import { commonAssistantViolations, importsOfModules, assistantServerWriteImports, assistantServerOwnQueries } from "./support/assistantLayering";
 import { TECH_MESSAGES, checkTechCategory } from "../src/lib/admin/techstack";
 
 test.describe.configure({ mode: "default" });
@@ -711,7 +711,8 @@ test("E2E-19: the route is owner-first POST only, the store and the board read o
     }
   }
   expect(board.startsWith('import "server-only";')).toBe(true);
-  expect(board).toContain("readListEntries");
+  expect(assistantServerWriteImports()).toEqual([]);
+  expect(assistantServerOwnQueries()).toEqual([]);
   expect(answer).toContain('export const ANSWER_MODEL = "claude-haiku-5-5"');
   expect(answer.split("claude-sonnet-5-5").length - 1).toBe(1);
   for (const kind of ["list-add", "list-edit", "list-delete", "cert-add", "delete"]) expect(answer).toContain('\\"kind\\":\\"' + kind + '\\"');

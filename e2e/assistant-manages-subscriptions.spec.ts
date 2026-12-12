@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
-import { commonAssistantViolations } from "./support/assistantLayering";
+import { commonAssistantViolations, assistantServerWriteImports, assistantServerOwnQueries } from "./support/assistantLayering";
 
 test.describe.configure({ mode: "default" });
 
@@ -384,9 +384,8 @@ test("E2E-13: the route and store only read, the owner check comes first and the
     }
   }
   expect(board.startsWith('import "server-only";')).toBe(true);
-  expect(board).toContain("readSubscriptionsForAssistant");
-  expect(board).toContain("createSubscriptionService");
-  expect(store).toContain("subscriptionKind");
+  expect(assistantServerWriteImports()).toEqual([]);
+  expect(assistantServerOwnQueries()).toEqual([]);
   for (const [name, text] of [["route", route], ["answer", answer]] as const) {
     for (const bad of ["subscriptionStore", "subscriptionSql", "SubscriptionsSection", "subscriptionsClient", "@/lib/admin/subscriptions", "api/admin/subscriptions"]) {
       expect(text.includes(bad), `${name} contains ${bad}`).toBe(false);

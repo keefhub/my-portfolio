@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
-import { commonAssistantViolations } from "./support/assistantLayering";
+import { commonAssistantViolations, assistantServerStoreImports, assistantServerWriteImports, assistantServerOwnQueries } from "./support/assistantLayering";
 
 type PostRecordLike = { slug: string; published: boolean; data: Record<string, unknown> };
 type ReadPostReply = (
@@ -518,10 +518,11 @@ test("E2E-14: the route, store and board only read; the answer text names every 
     }
   }
   expect(board.startsWith('import "server-only";')).toBe(true);
-  expect(board).toContain("readPostsForAssistant");
-  expect(board).toContain("readPostRecords");
-  expect(board).not.toContain("postStore");
-  expect(store).toContain("postKind");
+  // The rules those names stood for: the assistant reads posts through the database read functions, never a post
+  // store of its own, never writes, and never queries the database itself.
+  expect(assistantServerStoreImports(["src/lib/server/postStore"])).toEqual([]);
+  expect(assistantServerWriteImports()).toEqual([]);
+  expect(assistantServerOwnQueries()).toEqual([]);
 
   expect(answer).toContain('export const ANSWER_MODEL = "claude-haiku-5-5"');
   expect(answer.split("claude-sonnet-5-5")).toHaveLength(2);

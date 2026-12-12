@@ -164,6 +164,63 @@ export function filesStillPresent(files: string[]): string[] {
   return files.filter((f) => fs.existsSync(path.join(ROOT, f)));
 }
 
+// The server side of the assistant: the files the assistant owns under src/lib/server.
+export function assistantServerFiles(): string[] {
+  return assistantFiles().filter((f) => inDir(f, "src/lib/server"));
+}
+
+// Every named import of a file, as "name from specifier" (aliases resolve to the exported name).
+function namedImports(text: string): { name: string; spec: string }[] {
+  return [...text.matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*["']([^"']+)["']/g)].flatMap((m) =>
+    m[1]
+      .split(",")
+      .map((part) => part.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0].trim())
+      .filter((name) => name.length > 0)
+      .map((name) => ({ name, spec: m[2] })),
+  );
+}
+
+// Rule: the assistant only reads. Its server files import no function of a server module that writes (an insert,
+// update, delete, write, reorder, record, save, put, remove, add, change or publish entry point).
+const WRITE_NAME = /^(insert|update|delete|write|reorder|record|save|put|remove|add|change|publish|revalidate|set|restore)[A-Z_]?/;
+export function assistantServerWriteImports(): string[] {
+  const files = assistantServerFiles();
+  return sources()
+    .filter((s) => files.includes(s.file))
+    .flatMap((s) =>
+      namedImports(s.text)
+        .filter((i) => i.spec.startsWith("@/lib/server/") || i.spec.startsWith("."))
+        .filter((i) => WRITE_NAME.test(i.name))
+        .map((i) => s.file + " imports " + i.name + " from " + i.spec),
+    )
+    .sort();
+}
+
+// Rule: the assistant reads stored records through the existing server services, not by a query of its own. Its
+// server files hold no SQL text, import no database package and import no connection helper of the database module.
+const SQL_TEXT = /\b(select\s+[\w*",.\s]+\s+from|insert\s+into|update\s+["\w.]+\s+set|delete\s+from|create\s+table|alter\s+table)\b/i;
+const CONNECTION_NAMES = ["query", "run", "clientFor", "ownSchemaRunner", "runSearch", "runChats", "standInWriteQueue"];
+export function assistantServerOwnQueries(): string[] {
+  const files = assistantServerFiles();
+  return sources()
+    .filter((s) => files.includes(s.file))
+    .flatMap((s) => [
+      ...(SQL_TEXT.test(s.text) ? [s.file + " holds SQL text"] : []),
+      ...specifiers(s.text)
+        .filter((spec) => spec === "postgres" || spec.startsWith("postgres/") || /\/sql$|Sql$/.test(spec))
+        .map((spec) => s.file + " imports " + spec),
+      ...namedImports(s.text)
+        .filter((i) => /\/database$/.test(i.spec) && CONNECTION_NAMES.includes(i.name))
+        .map((i) => s.file + " imports the connection helper " + i.name),
+    ])
+    .sort();
+}
+
+// Rule: a post or a note is read through the database read functions, never through a store module of its own.
+export function assistantServerStoreImports(modules: string[]): string[] {
+  return importsOfModules(assistantServerFiles(), modules);
+}
+
 // The rules every assistant slice's guard states. Returns only the rules that are broken, each with its offenders.
 export function commonAssistantViolations(): Record<string, string[]> {
   const found: Record<string, string[]> = {};
@@ -183,5 +240,7 @@ export function commonAssistantViolations(): Record<string, string[]> {
   add("the key setting and model name are read only by the answer service", holdersOutsideAnswerService());
   add("assistant files name no provider and do not log", providerNameOrLoggingInAssistantFiles());
   add("the assistant never calls the publish route", assistantFilesCallingPublish());
+  add("the assistant's server files import no function that writes", assistantServerWriteImports());
+  add("the assistant's server files hold no SQL text and no connection of their own", assistantServerOwnQueries());
   return found;
 }

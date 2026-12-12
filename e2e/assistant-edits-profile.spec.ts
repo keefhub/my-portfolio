@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
-import { commonAssistantViolations } from "./support/assistantLayering";
+import { commonAssistantViolations, assistantServerWriteImports, assistantServerOwnQueries } from "./support/assistantLayering";
 type ProfileApproveResult = { ok: true } | { ok: false; kind: "not-saved" | "changed" | "gone" };
 type ProfileStoreLike = { load(): Promise<Profile | null>; save(content: Profile): Promise<void> };
 type ApproveFn = (edit: { before: Profile; after: Profile; note: string | null }, store: ProfileStoreLike) => Promise<ProfileApproveResult>;
@@ -368,8 +368,8 @@ test("E2E-12: the route, store and board only read; the answer text names every 
     }
   }
   expect(board.startsWith('import "server-only";')).toBe(true);
-  expect(board).toContain("readProfileForAssistant");
-  expect(store).toContain("profileKind");
+  expect(assistantServerWriteImports()).toEqual([]);
+  expect(assistantServerOwnQueries()).toEqual([]);
   expect(answer).toContain('export const ANSWER_MODEL = "claude-haiku-5-5"');
   expect(answer.split("claude-sonnet-5-5")).toHaveLength(2);
   for (const kind of ["profile-edit", "profile-photo", "profile-delete", "list-add", "cert-add", "delete"]) {

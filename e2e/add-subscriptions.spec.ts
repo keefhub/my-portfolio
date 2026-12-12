@@ -1,6 +1,7 @@
 import fs from "node:fs";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 // The tests of this file share one stand-in database file, so every test starts with dbReset().
@@ -268,4 +269,237 @@ test("E2E-12: a failure in the subscription storage reaches no other route", asy
   const broken = await send(request, owner, "GET", API);
   expect(broken.status).toBe(503);
   dbFix();
+});
+
+// ---- Browser rows (Step 2) ----
+
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+async function newOwnerContext(browser: Browser, width: number, height = 800): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({ baseURL: base, viewport: { width, height } });
+  const [name, ...rest] = (await ownerCookie()).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  return { context, page: await context.newPage() };
+}
+const btn = (scope: Locator | Page, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const adminMenu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "Main sections" });
+const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
+const screenOf = (page: Page): Locator => page.locator('section[aria-label="Subscriptions section"]');
+const listOf = (page: Page): Locator => page.getByRole("list", { name: "Subscriptions", exact: true });
+const itemsOf = (page: Page): Locator => listOf(page).getByRole("listitem");
+const storedSubs = (): Array<Record<string, unknown>> => (readDbFile().subscriptions as Array<Record<string, unknown>> | undefined) ?? [];
+
+async function openDesk(page: Page): Promise<void> {
+  await page.goto(PANEL);
+  await btn(adminMenu(page), "Subscriptions").click();
+}
+async function openPhone(page: Page): Promise<void> {
+  await page.goto(PANEL);
+  await btn(mainBar(page), "Menu").click();
+  await btn(sheetOf(page), "Subscriptions").click();
+  await expect(sheetOf(page)).toBeHidden();
+}
+type Fill = { name?: string; price?: string; currency?: string; period?: string; month?: string; day?: string };
+async function fillForm(page: Page, f: Fill): Promise<void> {
+  const s = screenOf(page);
+  if (f.name !== undefined) await s.getByLabel("Name", { exact: true }).fill(f.name);
+  if (f.price !== undefined) await s.getByLabel("Price", { exact: true }).fill(f.price);
+  if (f.currency !== undefined) await s.getByLabel("Currency", { exact: true }).selectOption(f.currency);
+  if (f.period !== undefined) await s.getByLabel("Billing period", { exact: true }).selectOption({ label: f.period });
+  if (f.month !== undefined) await s.getByLabel("Renewal month", { exact: true }).selectOption({ label: f.month });
+  if (f.day !== undefined) await s.getByLabel("Renewal day", { exact: true }).fill(f.day);
+}
+async function addOne(page: Page, f: Fill): Promise<void> {
+  await btn(screenOf(page), "Add subscription").click();
+  await fillForm(page, f);
+  await btn(screenOf(page), "Save").click();
+  await expect(screenOf(page).getByText("Subscription added")).toBeVisible();
+}
+async function noOverflow(page: Page, label: string): Promise<void> {
+  const r = await page.evaluate(() => {
+    const d = document.documentElement;
+    const sec = document.querySelector('section[aria-label="Subscriptions section"]');
+    return { dw: d.scrollWidth, dc: d.clientWidth, sw: sec ? sec.scrollWidth : -1, sc: sec ? sec.clientWidth : 0 };
+  });
+  expect(r.dw, label + ": page").toBeLessThanOrEqual(r.dc);
+  expect(r.sw, label + ": section exists").toBeGreaterThanOrEqual(0);
+  expect(r.sw, label + ": section").toBeLessThanOrEqual(r.sc);
+}
+
+test("E2E-01: the owner opens Subscriptions and sees the empty list", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await expect(page.getByRole("heading", { level: 2, name: "Subscriptions", exact: true })).toBeVisible();
+  await expect(page.getByText("No subscriptions yet")).toBeVisible();
+  await expect(btn(page, "Add subscription")).toBeVisible();
+  await expect(btn(page, "Add subscription")).toBeEnabled();
+  await expect(itemsOf(page)).toHaveCount(0);
+  await expect(btn(adminMenu(page), "Subscriptions")).toHaveText("Subscriptions");
+  await expect(btn(adminMenu(page), "Subscriptions")).toHaveAttribute("aria-current", "page");
+  await context.close();
+});
+
+test("E2E-02: the owner adds a subscription and it is still there after a reload", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await btn(screenOf(page), "Add subscription").click();
+  await fillForm(page, { name: "Netflix", price: "15.90", day: "14" });
+  await btn(screenOf(page), "Save").click();
+  await expect(page.getByText("Subscription added")).toBeVisible();
+  await expect(screenOf(page).getByLabel("Name", { exact: true })).toHaveCount(0);
+  await expect(itemsOf(page)).toHaveCount(1);
+  const item = itemsOf(page).first();
+  await expect(item.getByRole("heading", { level: 3, name: "Netflix", exact: true })).toBeVisible();
+  for (const t of ["SGD 15.90", "Monthly", "Renews on day 14"]) await expect(item).toContainText(t);
+  await page.reload();
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(itemsOf(page)).toHaveCount(1);
+  await expect(itemsOf(page).first().getByRole("heading", { level: 3, name: "Netflix", exact: true })).toBeVisible();
+  for (const t of ["SGD 15.90", "Monthly", "Renews on day 14"]) await expect(itemsOf(page).first()).toContainText(t);
+  const stored = storedSubs();
+  expect(stored).toHaveLength(1);
+  expect(stored[0]).toMatchObject({ name: "Netflix", priceCents: 1590, currency: "SGD", period: "monthly", day: 14, month: null });
+  await context.close();
+});
+
+test("E2E-03: a yearly entry and a 100-letter name fit a 375 px dark screen", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await newOwnerContext(browser, 375, 812);
+  await openPhone(page);
+  await toTheme(page, "dark");
+  await addOne(page, { name: "Domain", price: "120", currency: "USD", period: "Yearly", month: "March", day: "3" });
+  for (const t of ["Domain", "USD 120.00", "Yearly", "Renews on 3 March"]) await expect(listOf(page)).toContainText(t);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await noOverflow(page, "first");
+  const long = "W".repeat(100);
+  await addOne(page, { name: long, price: "5", currency: "EUR", period: "Monthly", day: "1" });
+  await expect(itemsOf(page)).toHaveCount(2);
+  await expect(itemsOf(page).nth(0).getByRole("heading", { level: 3 })).toHaveText("Domain");
+  await expect(itemsOf(page).nth(1).getByRole("heading", { level: 3 })).toHaveText(long);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await noOverflow(page, "second");
+  await context.close();
+});
+
+test("E2E-05: a form that breaks a rule shows the problem at its field and sends nothing", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await btn(screenOf(page), "Add subscription").click();
+  const s = screenOf(page);
+  const DAY = "The renewal day must be a whole number from 1 to 31.";
+  const rows: Array<[string, Fill, string]> = [
+    ["a", { name: "", price: "10", day: "5" }, "A subscription needs a name."],
+    ["b", { name: "Spotify", price: "", day: "5" }, "Enter a price, for example 15.90."],
+    ["c", { price: "-1" }, "The price cannot be negative."],
+    ["d", { price: "abc" }, "The price must be a number, for example 15.90."],
+    ["e", { price: "10", day: "32" }, DAY],
+    ["f", { day: "0" }, DAY],
+    ["g", { period: "Yearly", price: "10", day: "5" }, "Choose the month of the renewal."],
+  ];
+  for (const [label, fill, text] of rows) {
+    await fillForm(page, fill);
+    await btn(s, "Save").click();
+    await expect(s.getByText(text, { exact: true }).first(), label).toBeVisible();
+    await expect(itemsOf(page), label).toHaveCount(0);
+    expect(storedSubs(), label).toHaveLength(0);
+    await expect(s.getByLabel("Name", { exact: true }), label).toHaveValue(label === "a" ? "" : "Spotify");
+  }
+  const options = (label: string): Promise<string[]> => s.getByLabel(label, { exact: true }).locator("option").allTextContents();
+  expect(await options("Currency")).toEqual(["SGD", "USD", "EUR", "GBP", "MYR", "AUD", "JPY"]);
+  await fillForm(page, { name: "Spotify", price: "10", period: "Monthly", day: "5" });
+  expect(await options("Billing period")).toEqual(["Monthly", "Yearly"]);
+  await btn(s, "Save").click();
+  await expect(itemsOf(page)).toHaveCount(1);
+  await expect(itemsOf(page).first().getByRole("heading", { level: 3, name: "Spotify", exact: true })).toBeVisible();
+  await context.close();
+});
+
+test("E2E-06: a failed save keeps the form open with what was typed and stores nothing", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await expect(page.getByText("No subscriptions yet")).toBeVisible();
+  dbBreak();
+  await btn(screenOf(page), "Add subscription").click();
+  await fillForm(page, { name: "Netflix", price: "15.90", currency: "SGD", period: "Monthly", day: "14" });
+  await btn(screenOf(page), "Save").click();
+  await expect(page.getByRole("alert").filter({ hasText: "The subscription could not be saved." })).toBeVisible();
+  const s = screenOf(page);
+  await expect(s.getByLabel("Name", { exact: true })).toHaveValue("Netflix");
+  await expect(s.getByLabel("Price", { exact: true })).toHaveValue("15.90");
+  await expect(s.getByLabel("Currency", { exact: true })).toHaveValue("SGD");
+  await expect(s.getByLabel("Billing period", { exact: true })).toHaveValue("monthly");
+  await expect(s.getByLabel("Renewal day", { exact: true })).toHaveValue("14");
+  await expect(itemsOf(page).filter({ hasText: "Netflix" })).toHaveCount(0);
+  dbFix();
+  await page.reload();
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(page.getByText("No subscriptions yet")).toBeVisible();
+  expect(storedSubs()).toHaveLength(0);
+  await context.close();
+});
+
+test("E2E-09: a list that cannot be loaded shows only the failure and the menu stays usable", async ({ browser }) => {
+  dbReset();
+  dbBreak();
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await page.goto(PANEL);
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(page.getByText("The subscriptions could not be loaded.")).toBeVisible();
+  await expect(page.getByText("No subscriptions yet")).not.toBeVisible();
+  await expect(btn(page, "Add subscription")).toHaveCount(0);
+  await expect(adminMenu(page).getByRole("button")).toHaveCount(11);
+  for (const b of await adminMenu(page).getByRole("button").all()) await expect(b).toBeEnabled();
+  await context.close();
+});
+
+test("E2E-11: a double tap on Save adds one subscription", async ({ browser, request }) => {
+  dbReset();
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await btn(screenOf(page), "Add subscription").click();
+  await fillForm(page, { name: "Spotify", price: "9.99", currency: "SGD", period: "Monthly", day: "5" });
+  await btn(screenOf(page), "Save").click({ clickCount: 2 });
+  await expect(page.getByText("Subscription added")).toBeVisible();
+  await expect(itemsOf(page)).toHaveCount(1);
+  await expect(itemsOf(page).first().getByRole("heading", { level: 3, name: "Spotify", exact: true })).toBeVisible();
+  await page.reload();
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(itemsOf(page)).toHaveCount(1);
+  expect(subsOf(await send(request, await ownerCookie(), "GET", API))).toHaveLength(1);
+  await context.close();
+});
+
+test("E2E-13: Subscriptions is the last menu item and the last Overview card, on a wide and a narrow screen", async ({ browser }) => {
+  dbReset();
+  const wide = await newOwnerContext(browser, 1280);
+  const page = wide.page;
+  await page.goto(PANEL);
+  const buttons = adminMenu(page).getByRole("button");
+  await expect(buttons).toHaveCount(11);
+  await expect(buttons.last()).toHaveText("Subscriptions");
+  await expect(buttons.nth(9)).toHaveText(/^Tasks/);
+  const cards = page.getByRole("list", { name: "Section overview" }).getByRole("listitem");
+  await expect(cards).toHaveCount(10);
+  const last = cards.last();
+  await expect(last.getByRole("heading", { level: 3, name: "Subscriptions", exact: true })).toBeVisible();
+  await expect(last).toContainText("Your paid subscriptions and when they renew.");
+  await expect(last).not.toContainText("Entries:");
+  await last.getByRole("button").first().click();
+  await expect(screenOf(page)).toBeVisible();
+  await wide.context.close();
+
+  const narrow = await newOwnerContext(browser, 375, 812);
+  const phone = narrow.page;
+  await phone.goto(PANEL);
+  await btn(mainBar(phone), "Menu").click();
+  const sheetButtons = sheetOf(phone).getByRole("navigation", { name: "Admin sections" }).getByRole("button");
+  await expect(sheetButtons).toHaveCount(11);
+  await expect(sheetButtons.last()).toHaveText(/^Subscriptions/);
+  await expect(mainBar(phone).getByRole("button", { name: "Subscriptions" })).toHaveCount(0);
+  await narrow.context.close();
 });

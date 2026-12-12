@@ -5,7 +5,7 @@
 |                  |                                                                   |
 | ---------------- | ----------------------------------------------------------------- |
 | Feature          | Add subscriptions to a private list in the admin panel            |
-| Version          | 0.2.0                                                             |
+| Version          | 0.2.1                                                             |
 | Spec source      | `docs/features/add-subscriptions/story.md`                        |
 | Standing context | OVERVIEW §1–3 (`docs/features/OVERVIEW.md`); intent `docs/requirements/subscriptions-tracker-intent.md` §2.4, §3, §4, §5 |
 | Domain entry     | the story has no `domain:` line; the fallback is the nearest built pattern, the sprints family (`src/app/api/admin/tasks/sprints/route.ts` with `src/lib/server/taskSprintStore.ts`) |
@@ -491,7 +491,7 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
   - `e2e/add-subscriptions.spec.ts` gains `E2E-01`, `E2E-02`, `E2E-03`, `E2E-05`, `E2E-06`, `E2E-09`, `E2E-11` and `E2E-13` as written in Section 4.
 - **Risk:** low — screen, wording and layout; who may see or change data is held by Step 1, and the mechanical gate plus the feature review cover this Step.
 - **Verify:**
-  - `npx playwright test e2e/add-subscriptions.spec.ts -g "E2E-01|E2E-02|E2E-03|E2E-05|E2E-06|E2E-09|E2E-11|E2E-13" --reporter=list` → 8 passed (each of the eight ids shown as passed, none skipped)
+  - `npx playwright test e2e/add-subscriptions.spec.ts -g "E2E-01|E2E-02|E2E-03|E2E-05|E2E-06|E2E-09|E2E-11|E2E-13"` → 8 passed (each of the eight ids shown as passed, none skipped)
 - **Stop-if:** `SectionId` is not the only place a section id must be listed (a switch with no default that fails typecheck outside the files above).
 
 ### Step 3 — Update the first five earlier specs for the eleventh menu row
@@ -576,3 +576,4 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
 | ------- | ---- | ------ |
 | 0.1.0 | 2026-12-12 | First full specification. |
 | 0.2.0 | 2026-12-12 | Phase 10 round: Step 2 split (earlier specs moved to Steps 3 and 4 with a per-file edit list, the sign-in filter at `:658` added), Step 1 inlines the types and SQL and names its helper model, docs are Step 5, Verify counts. |
+| 0.2.1 | 2026-12-12 | Plan correction (Section 8 only): removed `--reporter=list` from Step 2's Verify command, because a reporter flag replaces the JSON reporter the conveyor's red check reads. |

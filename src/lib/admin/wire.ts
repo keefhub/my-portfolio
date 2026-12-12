@@ -81,9 +81,9 @@ export function optionalStrings<const K extends readonly string[]>(keys: K): Gua
 export const isStringRecord: Guard<Record<string, string>> = (value): value is Record<string, string> =>
   isObject(value) && Object.values(value).every(isString);
 
-// A guard that also needs an extra test; U names what the test proves, when that is narrower than T.
-export function where<T, U extends T = T>(guard: Guard<T>, test: (value: T) => boolean): Guard<U> {
-  return (value): value is U => guard(value) && test(value);
+// A guard that also needs an extra test.
+export function where<T>(guard: Guard<T>, test: (value: T) => boolean): Guard<T> {
+  return (value): value is T => guard(value) && test(value);
 }
 
 // A guard whose next check depends on a field of the value itself.

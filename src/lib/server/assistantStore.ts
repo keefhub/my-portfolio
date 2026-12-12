@@ -1,12 +1,13 @@
 import "server-only";
 import { WEEKDAYS, checkInstruction, dayOfWeek, readModelReply } from "@/lib/admin/assistant";
 import type { AssistantServerReply } from "@/lib/admin/assistant";
-import { editKind, editNeedsChoices, readEditReply } from "@/lib/admin/assistantEdit";
-import { listKind, listSection, readListReply, type ListReply } from "@/lib/admin/assistantLists";
-import { noteKind, readNoteReply, type NoteReply } from "@/lib/admin/assistantNotes";
-import { readSubscriptionReply, subscriptionKind, type SubscriptionReply } from "@/lib/admin/assistantSubscriptions";
-import { postKind, readPostReply, type PostReply } from "@/lib/admin/assistantPosts";
-import { profileKind, readProfileReply, type ProfileReply } from "@/lib/admin/assistantProfile";
+import { editKinds, readEditReply } from "@/lib/admin/assistantEdit";
+import { listKinds, readListReply, type ListReply } from "@/lib/admin/assistantLists";
+import { noteKinds, readNoteReply, type NoteReply } from "@/lib/admin/assistantNotes";
+import { parseModelText, type ModelReply } from "@/lib/admin/assistantParse";
+import { postKinds, readPostParsed, type PostReply } from "@/lib/admin/assistantPosts";
+import { PROFILE_CUT_OFF_KIND, profileKinds, readProfileReply, type ProfileReply } from "@/lib/admin/assistantProfile";
+import { readSubscriptionReply, subscriptionKinds, type SubscriptionReply } from "@/lib/admin/assistantSubscriptions";
 import { singaporeDay } from "@/lib/admin/singaporeDay";
 import { assistantFromInstruction } from "@/lib/server/answer";
 import { readBoard, readListEntries, readNoteForAssistant, readNotesForAssistant, readPostsForAssistant, readProfileForAssistant, readSubscriptionsForAssistant } from "@/lib/server/assistantBoard";
@@ -18,6 +19,36 @@ import { createTaskTimeService } from "@/lib/server/taskTimeStore";
 export type AssistantResult = AssistantServerReply | ListReply | ProfileReply | PostReply | NoteReply | SubscriptionReply | { kind: "invalid" } | { kind: "unavailable" };
 
 const WEEKDAY_NAMES = ["Sunday", ...WEEKDAYS.map((name) => name.charAt(0).toUpperCase() + name.slice(1))];
+
+type Context = { today: string; tagNames: string[]; instruction: string };
+type Handler = (reply: ModelReply, context: Context) => Promise<AssistantResult> | AssistantResult;
+
+// Each kind the model may send is read by one handler, which reads the records it needs and the matching reader checks the reply.
+const handlers = new Map<string, Handler>();
+function claim(kinds: readonly string[], handler: Handler): void {
+  for (const kind of kinds) {
+    if (handlers.has(kind)) throw new Error(`The kind ${kind} is claimed twice.`);
+    handlers.set(kind, handler);
+  }
+}
+claim(listKinds, (reply, { instruction }) => readListReply(reply.value, readListEntries, { instruction }));
+claim(profileKinds, async (reply, { instruction }) =>
+  readProfileReply(reply, reply.kind === "profile-edit" ? await readProfileForAssistant() : null, { instruction }),
+);
+claim(postKinds, async (reply, { instruction, today }) => {
+  const records = reply.kind === "post-edit" || reply.kind === "post-delete" ? await readPostsForAssistant() : [];
+  return readPostParsed(reply, records, { instruction, today });
+});
+claim(noteKinds, async (reply, { instruction }) =>
+  readNoteReply(reply.value, await readNotesForAssistant(), { instruction }, readNoteForAssistant),
+);
+claim(subscriptionKinds, async (reply, { instruction }) =>
+  readSubscriptionReply(reply.value, reply.kind === "sub-many" ? [] : await readSubscriptionsForAssistant(), { instruction }),
+);
+claim(editKinds, (reply, context) => readEditReply(reply.value, readBoard, context));
+
+// A reply cut off before its end still belongs to the module its first words name.
+const CUT_OFF_KINDS = [PROFILE_CUT_OFF_KIND, ...postKinds, ...noteKinds, ...subscriptionKinds];
 
 function onlyInstruction(body: unknown): unknown {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return undefined;
@@ -38,36 +69,10 @@ export function createAssistantService(): { propose(body: unknown): Promise<Assi
       const weekday = WEEKDAY_NAMES[dayOfWeek(today)];
       const result = await assistantFromInstruction(instruction, { today, weekday, tagNames });
       if (!result.ok) return { kind: "unavailable" };
-      if (listKind(result.text) !== null) {
-        const section = listSection(result.text);
-        const entries = section === null ? [] : await readListEntries(section);
-        return readListReply(result.text, entries, { instruction });
-      }
-      const profile = profileKind(result.text);
-      if (profile !== null) {
-        return readProfileReply(result.text, profile === "profile-edit" ? await readProfileForAssistant() : null, {
-          instruction,
-        });
-      }
-      const post = postKind(result.text);
-      if (post !== null) {
-        const records = post === "post-edit" || post === "post-delete" ? await readPostsForAssistant() : [];
-        return readPostReply(result.text, records, { instruction, today });
-      }
-      if (noteKind(result.text) !== null) {
-        return readNoteReply(result.text, await readNotesForAssistant(), { instruction }, readNoteForAssistant);
-      }
-      const subscription = subscriptionKind(result.text);
-      if (subscription !== null) {
-        const stored = subscription === "sub-many" ? [] : await readSubscriptionsForAssistant();
-        return readSubscriptionReply(result.text, stored, { instruction });
-      }
-      const kind = editKind(result.text);
-      if (kind !== null) {
-        const data = await readBoard(editNeedsChoices(result.text));
-        return readEditReply(result.text, data, { today, tagNames, instruction });
-      }
-      return readModelReply(result.text, { today, tagNames, instruction });
+      const reply = parseModelText(result.text, CUT_OFF_KINDS);
+      const context = { today, tagNames, instruction };
+      const handler = reply.kind === null ? undefined : handlers.get(reply.kind);
+      return handler === undefined ? readModelReply(reply.value, context) : handler(reply, context);
     },
   };
 }

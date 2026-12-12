@@ -79,20 +79,7 @@ export const SUBSCRIPTION_ASSISTANT_MESSAGES = {
 const KINDS = ["sub-add", "sub-edit", "sub-delete", "sub-many"] as const;
 type Kind = (typeof KINDS)[number];
 
-export function subscriptionKind(text: string): Kind | null {
-  try {
-    const trimmed = text.trim();
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      if (!isObject(parsed)) return null;
-      return KINDS.find((kind) => kind === parsed.kind) ?? null;
-    } catch {
-      return KINDS.find((kind) => trimmed.startsWith(`{"kind":"${kind}"`)) ?? null;
-    }
-  } catch {
-    return null;
-  }
-}
+export const subscriptionKinds: readonly string[] = KINDS;
 
 export function sameSubscription(a: SubscriptionValues, b: SubscriptionValues): boolean {
   return (
@@ -176,13 +163,7 @@ function optional<T>(value: unknown, test: (v: unknown) => v is T): T | null | u
 const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const isString = (v: unknown): v is string => typeof v === "string";
 
-function parse(text: string): Parsed | null {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text.trim());
-  } catch {
-    return null;
-  }
+function parse(raw: unknown): Parsed | null {
   if (!isObject(raw)) return null;
   const kind = KINDS.find((candidate) => candidate === raw.kind);
   if (kind === undefined) return null;
@@ -342,13 +323,13 @@ function labelsOf(matches: readonly Subscription[]): string[] {
 }
 
 export function readSubscriptionReply(
-  text: string,
+  value: unknown,
   subscriptions: readonly Subscription[],
   context: { instruction: string },
 ): SubscriptionReply {
   try {
     const { instruction } = context;
-    const parsed = parse(text);
+    const parsed = parse(value);
     if (parsed === null || hasEmoji(parsed, instruction) || !proposalTyped(parsed, instruction)) return UNCLEAR;
     if (parsed.kind === "sub-many") {
       return { kind: "message", reason: "cannot", text: SUBSCRIPTION_ASSISTANT_MESSAGES.many };

@@ -64,20 +64,7 @@ export const NOTE_ASSISTANT_MESSAGES = {
 const KINDS = ["note-add", "note-edit", "note-delete"] as const;
 type Kind = (typeof KINDS)[number];
 
-export function noteKind(text: string): Kind | null {
-  try {
-    const trimmed = text.trim();
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      if (!isObject(parsed)) return null;
-      return KINDS.find((kind) => kind === parsed.kind) ?? null;
-    } catch {
-      return KINDS.find((kind) => trimmed.startsWith(`{"kind":"${kind}"`)) ?? null;
-    }
-  } catch {
-    return null;
-  }
-}
+export const noteKinds: readonly string[] = KINDS;
 
 export function sameNote(a: NoteContent, b: NoteContent): boolean {
   return a.title.trim() === b.title.trim() && a.course.trim() === b.course.trim() && a.text === b.text;
@@ -113,13 +100,7 @@ function optionalText(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
-function parse(text: string): Parsed | null {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text.trim());
-  } catch {
-    return null;
-  }
+function parse(raw: unknown): Parsed | null {
   if (!isObject(raw)) return null;
   const kind = KINDS.find((candidate) => candidate === raw.kind);
   if (kind === undefined) return null;
@@ -204,14 +185,14 @@ function find(parsed: Parsed, notes: readonly NoteSummary[]): NoteSummary[] {
 }
 
 export async function readNoteReply(
-  text: string,
+  value: unknown,
   notes: readonly NoteSummary[],
   context: { instruction: string },
   load: (id: string) => Promise<NoteRecord | null>,
 ): Promise<NoteReply> {
   try {
     const { instruction } = context;
-    const parsed = parse(text);
+    const parsed = parse(value);
     if (parsed === null || hasEmoji(parsed, instruction) || !proposalTyped(parsed, instruction)) return UNCLEAR;
     const note = parsed.leftOut.length > 0 ? NOTE_ASSISTANT_MESSAGES.leftOut(parsed.leftOut) : null;
 

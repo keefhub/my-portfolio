@@ -104,13 +104,8 @@ export function dueDay(due: Due, today: string): string | null {
 
 const TASK_FIELD_ORDER: TaskField[] = ["title", "description", "dueDate", "points"];
 
-export function readModelReply(text: string, context: Context): AssistantReply {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text.trim());
-  } catch {
-    return UNCLEAR;
-  }
+// A reply that could not be parsed has no value and is unclear here, as is every kind no other module reads.
+export function readModelReply(parsed: unknown, context: Context): AssistantReply {
   if (!isObject(parsed)) return UNCLEAR;
   if (parsed.kind === "cannot") return { kind: "message", reason: "cannot", text: ASSISTANT_MESSAGES.cannot };
   if (parsed.kind !== "task") return UNCLEAR;

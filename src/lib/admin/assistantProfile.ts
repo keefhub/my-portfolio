@@ -47,25 +47,9 @@ export const PROFILE_ASSISTANT_MESSAGES = {
   leftOut: profileLeftOut,
 };
 
-type Kind = "profile-edit" | "profile-photo" | "profile-delete";
-const KINDS: readonly string[] = ["profile-edit", "profile-photo", "profile-delete"];
-const CUT_OFF_START = '{"kind":"profile-edit"';
-
-export function profileKind(text: string): Kind | null {
-  try {
-    const trimmed = text.trim();
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      return isObject(parsed) && typeof parsed.kind === "string" && KINDS.includes(parsed.kind)
-        ? (parsed.kind as Kind)
-        : null;
-    } catch {
-      return trimmed.startsWith(CUT_OFF_START) ? "profile-edit" : null;
-    }
-  } catch {
-    return null;
-  }
-}
+export const profileKinds: readonly string[] = ["profile-edit", "profile-photo", "profile-delete"];
+// The one profile kind a reply that was cut off before its end is still read as.
+export const PROFILE_CUT_OFF_KIND = "profile-edit";
 
 function sameLinks(a: readonly SocialLink[], b: readonly SocialLink[]): boolean {
   return a.length === b.length && a.every((link, i) => link.label === b[i].label && link.url === b[i].url);
@@ -188,14 +172,8 @@ function firstProblem(applied: ProfileContent): ProfileMessage | null {
   return message("unclear", M.unclear);
 }
 
-function readEdit(text: string, saved: ProfileContent | null, instruction: string): ProfileReply {
+function readEdit(parsed: unknown, saved: ProfileContent | null, instruction: string): ProfileReply {
   const M = PROFILE_ASSISTANT_MESSAGES;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text.trim());
-  } catch {
-    return message("unclear", M.unclear);
-  }
   if (!isObject(parsed)) return message("unclear", M.unclear);
   if (strings(parsed).some((s) => hasForeignEmoji(s, instruction))) return message("unclear", M.unclear);
   const leftOut = "leftOut" in parsed ? stringList(parsed.leftOut) : [];
@@ -243,15 +221,14 @@ function readEdit(text: string, saved: ProfileContent | null, instruction: strin
 }
 
 export function readProfileReply(
-  text: string,
+  reply: { kind: string | null; value: unknown },
   saved: ProfileContent | null,
   context: { instruction: string },
 ): ProfileReply {
   try {
-    const kind = profileKind(text);
-    if (kind === "profile-photo") return message("cannot", PROFILE_ASSISTANT_MESSAGES.photo);
-    if (kind === "profile-delete") return message("cannot", PROFILE_ASSISTANT_MESSAGES.deleteProfile);
-    return readEdit(text, saved, context.instruction);
+    if (reply.kind === "profile-photo") return message("cannot", PROFILE_ASSISTANT_MESSAGES.photo);
+    if (reply.kind === "profile-delete") return message("cannot", PROFILE_ASSISTANT_MESSAGES.deleteProfile);
+    return readEdit(reply.value, saved, context.instruction);
   } catch {
     return message("unclear", PROFILE_ASSISTANT_MESSAGES.unclear);
   }

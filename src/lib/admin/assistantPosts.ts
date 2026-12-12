@@ -13,6 +13,8 @@ import {
 } from './assistantText';
 import { blogPostFromData, checkBlogPost, parseTags, sortBlogPosts } from './blogposts';
 import { deleteQuestion } from './list';
+import { parseModelText } from './assistantParse';
+import type { ModelReply } from './assistantParse';
 import { isObject } from './wire';
 
 // Type-only aliases keep the module list readable; the runtime imports above are relative so plain Node resolves them.
@@ -86,19 +88,7 @@ export const POST_ASSISTANT_MESSAGES = {
   },
 };
 
-const KINDS = ["post-add", "post-edit", "post-delete", "post-publish"] as const;
-type Kind = (typeof KINDS)[number];
-
-export function postKind(text: string): Kind | null {
-  const trimmed = text.trim();
-  try {
-    const parsed: unknown = JSON.parse(trimmed);
-    if (!isObject(parsed)) return null;
-    return KINDS.find((kind) => kind === parsed.kind) ?? null;
-  } catch {
-    return KINDS.find((kind) => trimmed.startsWith(`{"kind":"${kind}"`)) ?? null;
-  }
-}
+export const postKinds: readonly string[] = ["post-add", "post-edit", "post-delete", "post-publish"];
 
 export function slugOf(text: string): string {
   return text
@@ -156,13 +146,7 @@ function optionalText(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
-function parse(text: string): Parsed | null {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text.trim());
-  } catch {
-    return null;
-  }
+function parse(raw: unknown): Parsed | null {
   if (!isObject(raw)) return null;
   const kind = raw.kind;
   if (kind !== "post-add" && kind !== "post-edit" && kind !== "post-delete") return null;
@@ -267,17 +251,26 @@ function find(target: string, entries: readonly PostEntry[]): PostEntry[] {
   );
 }
 
+// The reply text read here as the assistant store reads it, for a caller that holds only the text.
 export function readPostReply(
   text: string,
   records: readonly PostRecord[],
   context: { instruction: string; today: string },
 ): PostReply {
+  return readPostParsed(parseModelText(text, postKinds), records, context);
+}
+
+export function readPostParsed(
+  reply: ModelReply,
+  records: readonly PostRecord[],
+  context: { instruction: string; today: string },
+): PostReply {
   try {
-    if (postKind(text) === "post-publish") {
+    if (reply.kind === "post-publish") {
       return { kind: "message", reason: "cannot", text: POST_ASSISTANT_MESSAGES.publish };
     }
     const { instruction, today } = context;
-    const parsed = parse(text);
+    const parsed = parse(reply.value);
     if (parsed === null || hasEmoji(parsed, instruction) || !proposalTyped(parsed, instruction)) return UNCLEAR;
     const note = parsed.leftOut.length > 0 ? postLeftOut(parsed.leftOut) : null;
 

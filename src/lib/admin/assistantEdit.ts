@@ -181,23 +181,14 @@ export function findTask(
   return { kind: "many", tasks: matches };
 }
 
-function parseKind(text: string): Record<string, unknown> | null {
-  try {
-    const parsed: unknown = JSON.parse(text.trim());
-    return isObject(parsed) && (parsed.kind === "edit" || parsed.kind === "delete") ? parsed : null;
-  } catch {
-    return null;
-  }
+export const editKinds: readonly string[] = ["edit", "delete"];
+
+function editReplyOf(value: unknown): Record<string, unknown> | null {
+  return isObject(value) && (value.kind === "edit" || value.kind === "delete") ? value : null;
 }
 
-export function editKind(text: string): "edit" | "delete" | null {
-  const parsed = parseKind(text);
-  return parsed === null ? null : (parsed.kind as "edit" | "delete");
-}
-
-export function editNeedsChoices(text: string): boolean {
-  const parsed = parseKind(text);
-  return parsed !== null && parsed.kind === "edit" && Array.isArray(parsed.addLinks) && parsed.addLinks.length > 0;
+function needsChoices(parsed: Record<string, unknown>): boolean {
+  return parsed.kind === "edit" && Array.isArray(parsed.addLinks) && parsed.addLinks.length > 0;
 }
 
 type Context = { today: string; tagNames: readonly string[]; instruction: string };
@@ -279,9 +270,15 @@ function readLinkRequests(value: unknown): Array<{ kind: "note" | "post"; title:
   return requests;
 }
 
-export function readEditReply(text: string, board: BoardData, context: Context): AssistantServerReply {
-  const parsed = parseKind(text);
+// The board is read only for a reply that is an edit or a delete, with the link choices only when the edit asks for links.
+export async function readEditReply(
+  value: unknown,
+  load: (needsLinkChoices: boolean) => Promise<BoardData>,
+  context: Context,
+): Promise<AssistantServerReply> {
+  const parsed = editReplyOf(value);
   if (parsed === null) return UNCLEAR;
+  const board = await load(needsChoices(parsed));
   const instruction = norm(context.instruction);
   const rawName = typedName(parsed.name, instruction);
   if (rawName === null) return UNCLEAR;

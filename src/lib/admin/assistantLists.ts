@@ -107,13 +107,7 @@ const CERT_KINDS = { "cert-add": "list-add", "cert-edit": "list-edit", "cert-del
 // The sections the model names itself with section; certifications are named by the cert kinds only.
 const NAMED_SECTIONS = LIST_SECTIONS.filter((known) => known !== "certifications");
 
-function parsedReply(text: string): { body: Record<string, unknown>; certification: boolean } | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text.trim());
-  } catch {
-    return null;
-  }
+function parsedReply(parsed: unknown): { body: Record<string, unknown>; certification: boolean } | null {
   if (!isObject(parsed)) return null;
   const kind = parsed.kind;
   if (kind !== "cert-add" && kind !== "cert-edit" && kind !== "cert-delete") return { body: parsed, certification: false };
@@ -126,18 +120,15 @@ function parsedReply(text: string): { body: Record<string, unknown>; certificati
   return { body: { kind: listed, section: "certifications", fields, leftOut: parsed.leftOut }, certification: true };
 }
 
-function parsedObject(text: string): Record<string, unknown> | null {
-  return parsedReply(text)?.body ?? null;
-}
+// Every kind the model may send for a list change, the certification kinds included.
+export const listKinds: readonly string[] = ["list-add", "list-edit", "list-delete", ...Object.keys(CERT_KINDS)];
 
-export function listKind(text: string): "list-add" | "list-edit" | "list-delete" | null {
-  const kind = parsedObject(text)?.kind;
+function listKindOf(parsed: Record<string, unknown>): "list-add" | "list-edit" | "list-delete" | null {
+  const kind = parsed.kind;
   return kind === "list-add" || kind === "list-edit" || kind === "list-delete" ? kind : null;
 }
 
-export function listSection(text: string): ListSection | null {
-  const parsed = parsedReply(text);
-  if (parsed === null) return null;
+function sectionOf(parsed: { body: Record<string, unknown>; certification: boolean }): ListSection | null {
   if (parsed.certification) return "certifications";
   return NAMED_SECTIONS.find((known) => known === parsed.body.section) ?? null;
 }
@@ -262,13 +253,20 @@ function oldProse(before: SectionContent, key: string): string {
   return stringsOf(old.details).join(" ");
 }
 
-export function readListReply(text: string, entries: readonly ListItem[], context: { instruction: string }): ListReply {
-  const unclear: ListMessage = { kind: "message", reason: "unclear", text: LIST_MESSAGES(listSection(text) ?? "projects").unclear };
+// The entries of a section are read only when the reply names a section; a failed read is not an unclear reply.
+export async function readListReply(
+  value: unknown,
+  load: (section: ListSection) => Promise<readonly ListItem[]>,
+  context: { instruction: string },
+): Promise<ListReply> {
+  const parsed = parsedReply(value);
+  const section = parsed === null ? null : sectionOf(parsed);
+  const entries = section === null ? [] : await load(section);
+  const unclear: ListMessage = { kind: "message", reason: "unclear", text: LIST_MESSAGES(section ?? "projects").unclear };
   try {
     const { instruction } = context;
-    const kind = listKind(text);
-    const section = listSection(text);
-    const raw = parsedObject(text);
+    const raw = parsed?.body ?? null;
+    const kind = raw === null ? null : listKindOf(raw);
     if (kind === null || section === null || raw === null) return unclear;
     const messages = LIST_MESSAGES(section);
     const rules = rulesOf(section);

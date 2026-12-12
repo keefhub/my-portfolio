@@ -64,7 +64,7 @@ function EditCard(props: Props<ListEditReply>): React.JSX.Element {
   const { reply, ...context } = props;
   const { section, edit } = reply;
   const messages = LIST_MESSAGES(section);
-  const { noun, rows, label } = sectionOf(section);
+  const { noun, rows, label, rules } = sectionOf(section);
   const card = useApprovalCard(context);
   const before = rows(edit.before);
   const after = rows(edit.after);
@@ -77,7 +77,7 @@ function EditCard(props: Props<ListEditReply>): React.JSX.Element {
       return changeOutcome(result, "saved", {
         done: messages.saved,
         changed: messages.changed,
-        gone: messages.gone,
+        gone: messages.gone(label(edit.before)),
         failed: messages.notSaved,
       });
     });
@@ -88,7 +88,7 @@ function EditCard(props: Props<ListEditReply>): React.JSX.Element {
         const next = after[index];
         return (
           <Field key={row.key} name={row.label}>
-            <Changed before={row.value} after={next.value} changed={changedKeys.includes(row.key)} problem={problems[row.key]} />
+            <Changed before={row.value} after={next.value} changed={changedKeys.includes(row.key) || (rules.problemMarksChanged === true && problems[row.key] !== undefined)} problem={problems[row.key]} />
           </Field>
         );
       })}
@@ -118,7 +118,7 @@ function DeleteCard(props: Props<ListDeleteReply>): React.JSX.Element {
       return changeOutcome(result, "deleted", {
         done: messages.deleted,
         changed: messages.changedDelete,
-        gone: messages.goneDelete,
+        gone: messages.goneDelete(label),
         failed: messages.notDeleted,
       });
     });

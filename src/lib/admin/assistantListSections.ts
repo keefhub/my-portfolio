@@ -6,6 +6,8 @@ import { certificationsSection } from "@/lib/admin/assistantSectionCertification
 import { experienceSection } from "@/lib/admin/assistantSectionExperience";
 import { projectsSection } from "@/lib/admin/assistantSectionProjects";
 import { techStackSection } from "@/lib/admin/assistantSectionTechStack";
+import { subscriptionsSection } from "@/lib/admin/assistantSectionSubscriptions";
+import type { SubscriptionDraft } from "@/lib/admin/assistantSubscriptionStore";
 import type { EditWork, ListProblems, SectionDescriptor } from "@/lib/admin/assistantSectionKit";
 
 // What each list section holds, how the assistant shows it and how it builds a checked change.
@@ -19,6 +21,7 @@ type ContentMap = {
   projects: ProjectContent;
   "tech-stack": TechCategoryContent;
   certifications: CertificationContent;
+  subscriptions: SubscriptionDraft;
 };
 
 export type ListSection = keyof ContentMap;
@@ -26,13 +29,14 @@ export type ContentOf<S extends ListSection> = ContentMap[S];
 export type SectionContent = ContentOf<ListSection>;
 export type ListItem = { id: string; content: SectionContent };
 
-export const LIST_SECTIONS: readonly ListSection[] = ["experience", "projects", "tech-stack", "certifications"];
+export const LIST_SECTIONS: readonly ListSection[] = ["experience", "projects", "tech-stack", "certifications", "subscriptions"];
 
 const SECTIONS: { [S in ListSection]: SectionDescriptor<ContentOf<S>> } = {
   experience: experienceSection,
   projects: projectsSection,
   "tech-stack": techStackSection,
   certifications: certificationsSection,
+  subscriptions: subscriptionsSection,
 };
 
 // The one way into a section. The descriptors are typed by their own content; a caller holds a section name and content
@@ -80,7 +84,7 @@ export function buildAdd(
   const result = d.check(d.blank(fields));
   const duplicates: string[] = [];
   if (entries.some((entry) => d.sameEntry(entry.content, result.content))) {
-    duplicates.push(`A ${d.noun} named "${d.label(result.content)}" is already in the list.`);
+    duplicates.push(d.duplicate?.(result.content) ?? `A ${d.noun} named "${d.label(result.content)}" is already in the list.`);
   }
   return { content: result.content, problems: problemsOfErrors(d, result.errors, 0), duplicates };
 }

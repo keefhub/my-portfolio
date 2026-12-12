@@ -1,0 +1,208 @@
+import { MONTH_NAMES, SUBSCRIPTION_FIELDS, checkDraft, periodText, subscriptionKey, subscriptionProblemMessage } from "@/lib/admin/subscriptions";
+import { typedInLenient } from "@/lib/admin/assistantText";
+import { subscriptionApprove, type SubscriptionDraft } from "@/lib/admin/assistantSubscriptionStore";
+import { hasOnlyKeys, keepFields, text } from "@/lib/admin/assistantSectionKit";
+import type { Errors, SectionDescriptor, SectionRow } from "@/lib/admin/assistantSectionKit";
+import { isObject } from "@/lib/admin/wire";
+
+// The subscriptions section of the assistant. A subscription has its own route and store (assistantSubscriptionStore.ts),
+// and its fields can be unset in a proposal, so the draft holds nulls where a stored subscription holds values.
+
+export type { SubscriptionDraft } from "@/lib/admin/assistantSubscriptionStore";
+
+// The reply to a request about more than one subscription: one at a time.
+export const SUBSCRIPTIONS_MANY = "The assistant handles one subscription at a time. Ask for one, then ask for the next. Nothing was changed.";
+
+const KEYS = SUBSCRIPTION_FIELDS;
+const LABELS: Record<(typeof KEYS)[number], string> = {
+  name: "Name",
+  price: "Price",
+  currency: "Currency",
+  period: "Billing period",
+  day: "Renewal day",
+  month: "Renewal month",
+};
+const NOT_GIVEN = "Not given";
+
+function priceValue(price: number | null): string {
+  if (price === null) return NOT_GIVEN;
+  return Math.abs(price * 100 - Math.round(price * 100)) < 1e-7 ? price.toFixed(2) : String(price);
+}
+
+function periodValue(period: string | null): string {
+  if (period === null || period === "") return NOT_GIVEN;
+  if (period === "monthly" || period === "yearly") return periodText(period);
+  return period;
+}
+
+function monthValue(month: number | null): string {
+  return month === null ? "None" : (MONTH_NAMES[month - 1] ?? String(month));
+}
+
+function numberOrNullValue(value: unknown): number | null | undefined {
+  if (value === null) return null;
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function textOrNullValue(value: unknown): string | null | undefined {
+  if (value === null) return null;
+  return typeof value === "string" ? value : undefined;
+}
+
+// A wire or stored draft, or null when a field is not what a draft holds.
+function parseDraft(value: unknown): SubscriptionDraft | null {
+  if (!isObject(value) || !hasOnlyKeys(value, KEYS) || typeof value.name !== "string") return null;
+  const price = numberOrNullValue(value.price);
+  const currency = textOrNullValue(value.currency);
+  const period = textOrNullValue(value.period);
+  const day = numberOrNullValue(value.day);
+  const month = numberOrNullValue(value.month);
+  if (price === undefined || currency === undefined || period === undefined || day === undefined || month === undefined) return null;
+  return { name: value.name, price, currency, period, day, month };
+}
+
+function numberText(value: number | null): string {
+  return value === null ? "" : String(value);
+}
+
+function rows(c: SubscriptionDraft): SectionRow[] {
+  const values: Record<(typeof KEYS)[number], { value: string; raw: string }> = {
+    name: { value: c.name.trim() === "" ? NOT_GIVEN : c.name, raw: c.name.trim() },
+    price: { value: priceValue(c.price), raw: numberText(c.price) },
+    currency: { value: c.currency === null || c.currency === "" ? NOT_GIVEN : c.currency, raw: c.currency ?? "" },
+    period: { value: periodValue(c.period), raw: c.period ?? "" },
+    day: { value: c.day === null ? NOT_GIVEN : String(c.day), raw: numberText(c.day) },
+    month: { value: monthValue(c.month), raw: numberText(c.month) },
+  };
+  return KEYS.map((key) => ({ key, label: LABELS[key], ...values[key] }));
+}
+
+function trim(c: SubscriptionDraft): SubscriptionDraft {
+  return { ...c, name: c.name.trim() };
+}
+
+function numberOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function upper(value: unknown): string | null {
+  const t = text(value).trim();
+  return t === "" ? null : t.toUpperCase();
+}
+
+function lower(value: unknown): string | null {
+  const t = text(value).trim();
+  return t === "" ? null : t.toLowerCase();
+}
+
+const MONTH_REGEX = /\bmonth(?:ly|s)?\b|\/\s*mo\b/i;
+const YEAR_REGEX = /\b(?:year|yearly|annual|annually|annum)\b|\/\s*yr\b/i;
+
+// A number counts as typed when the instruction holds it; a month also when its name or three-letter name is typed.
+function typedValues(values: Record<string, unknown>, instruction: string): boolean {
+  const named = typedInLenient(instruction);
+  const numbers = (instruction.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
+  const numberTyped = (value: unknown): boolean => typeof value !== "number" || numbers.includes(Math.abs(value));
+  const words: string[] = instruction.toLowerCase().match(/[a-z]+/g) ?? [];
+  const monthTyped = (value: unknown): boolean => {
+    if (typeof value !== "number" || numberTyped(value)) return true;
+    const name: string | undefined = MONTH_NAMES[value - 1];
+    return name !== undefined && (words.includes(name.toLowerCase()) || words.includes(name.slice(0, 3).toLowerCase()));
+  };
+  const periodTyped = (value: unknown): boolean => {
+    const period = text(value);
+    const key = period.trim().toLowerCase();
+    if (key === "") return true;
+    if (key === "monthly") return MONTH_REGEX.test(instruction);
+    if (key === "yearly") return YEAR_REGEX.test(instruction);
+    return named(period);
+  };
+  return (
+    named(text(values.name)) &&
+    named(text(values.currency)) &&
+    periodTyped(values.period) &&
+    numberTyped(values.price) &&
+    numberTyped(values.day) &&
+    monthTyped(values.month)
+  );
+}
+
+export const subscriptionsSection: SectionDescriptor<SubscriptionDraft> = {
+  noun: "subscription",
+  article: "a",
+  holds: "only a name, a price, a currency, a billing period and a renewal day",
+  unclear: "The assistant could not prepare a subscription change from that. Nothing was changed. Try rewording it.",
+  endpoint: "/api/admin/subscriptions/",
+  rules: {
+    strictNames: false,
+    leftOutOnDelete: false,
+    requiredAdd: ["name"],
+    problemsOnChangedOnly: false,
+    containsOnDelete: true,
+    problemMarksChanged: true,
+    problemsEqualRejected: true,
+    blankTargetFindsNothing: true,
+    listEntryIds: true,
+  },
+  rowKeys: KEYS,
+  toolProblems: false,
+  label: (c) => c.name,
+  name: (c) => c.name,
+  names: (c) => [c.name],
+  rows,
+  // A monthly subscription has no renewal month to show on a deletion.
+  deletionRows: (c) => rows(c).filter((row) => row.key !== "month" || c.month !== null).map(({ label, value }) => ({ label, value })),
+  toData: (c) => ({ name: c.name.trim(), price: c.price, currency: c.currency, period: c.period, day: c.day, month: c.month }),
+  fromData: (data) => parseDraft(data) ?? { name: "", price: null, currency: null, period: null, day: null, month: null },
+  parse: parseDraft,
+  trim,
+  check: (working) => {
+    const result = checkDraft(working);
+    const errors: Errors = {};
+    if (!result.ok) {
+      for (const field of KEYS) {
+        const problem = result.problems[field];
+        if (problem !== undefined) errors[field] = subscriptionProblemMessage(problem);
+      }
+    }
+    return { content: trim(working), errors };
+  },
+  blank: (fields) => ({
+    name: text(fields.name).trim(),
+    price: numberOrNull(fields.price),
+    currency: upper(fields.currency),
+    period: lower(fields.period),
+    day: numberOrNull(fields.day),
+    month: numberOrNull(fields.month),
+  }),
+  sameEntry: (a, b) => subscriptionKey(b.name) !== "" && subscriptionKey(a.name) === subscriptionKey(b.name),
+  edit: (c, set) => ({
+    working: {
+      name: set.name !== undefined ? text(set.name).trim() : c.name,
+      price: set.price !== undefined ? numberOrNull(set.price) : c.price,
+      currency: set.currency !== undefined ? text(set.currency).trim().toUpperCase() : c.currency,
+      period: set.period !== undefined ? text(set.period).trim().toLowerCase() : c.period,
+      day: set.day !== undefined ? numberOrNull(set.day) : c.day,
+      month: set.month !== undefined ? numberOrNull(set.month) : c.month,
+    },
+    newFrom: 0,
+    duplicates: [],
+    missing: null,
+  }),
+  prose: () => "",
+  keepStored: (before, after, baseline) => keepFields(before, after, baseline, KEYS),
+  approve: () => subscriptionApprove(),
+  typed: typedValues,
+  disambiguate: (contents) =>
+    contents.map((c) =>
+      contents.filter((other) => other.name === c.name).length > 1
+        ? `${c.name} (${c.currency ?? ""} ${(c.price ?? 0).toFixed(2)}, ${periodValue(c.period)})`
+        : c.name,
+    ),
+  duplicate: (c) => `A subscription named "${c.name.trim()}" already exists. A second one will be added.`,
+  messages: {
+    rejected: "Nothing was saved.",
+    gone: (label) => `"${label}" no longer exists. The change could not be saved and nothing was changed.`,
+    goneDelete: (label) => `"${label}" no longer exists. Nothing was deleted.`,
+  },
+};

@@ -3,20 +3,20 @@ import { WEEKDAYS, checkInstruction, dayOfWeek, readModelReply } from "@/lib/adm
 import type { AssistantServerReply } from "@/lib/admin/assistant";
 import { editKinds, readEditReply } from "@/lib/admin/assistantEdit";
 import { listKinds, readListReply, type ListReply } from "@/lib/admin/assistantLists";
+import { SUBSCRIPTIONS_MANY, subscriptionsSection } from "@/lib/admin/assistantSectionSubscriptions";
 import { noteKinds, readNoteReply, type NoteReply } from "@/lib/admin/assistantNotes";
 import { parseModelText, type ModelReply } from "@/lib/admin/assistantParse";
 import { postKinds, readPostParsed, type PostReply } from "@/lib/admin/assistantPosts";
 import { PROFILE_CUT_OFF_KIND, profileKinds, readProfileReply, type ProfileReply } from "@/lib/admin/assistantProfile";
-import { readSubscriptionReply, subscriptionKinds, type SubscriptionReply } from "@/lib/admin/assistantSubscriptions";
 import { singaporeDay } from "@/lib/admin/singaporeDay";
 import { assistantFromInstruction } from "@/lib/server/answer";
-import { readBoard, readListEntries, readNoteForAssistant, readNotesForAssistant, readPostsForAssistant, readProfileForAssistant, readSubscriptionsForAssistant } from "@/lib/server/assistantBoard";
+import { readBoard, readListEntries, readNoteForAssistant, readNotesForAssistant, readPostsForAssistant, readProfileForAssistant } from "@/lib/server/assistantBoard";
 import { createTaskTagService } from "@/lib/server/taskTagStore";
 import { createTaskTimeService } from "@/lib/server/taskTimeStore";
 
 // Turns one instruction into a checked proposal or a plain message. It only reads; it writes nothing.
 
-export type AssistantResult = AssistantServerReply | ListReply | ProfileReply | PostReply | NoteReply | SubscriptionReply | { kind: "invalid" } | { kind: "unavailable" };
+export type AssistantResult = AssistantServerReply | ListReply | ProfileReply | PostReply | NoteReply | { kind: "invalid" } | { kind: "unavailable" };
 
 const WEEKDAY_NAMES = ["Sunday", ...WEEKDAYS.map((name) => name.charAt(0).toUpperCase() + name.slice(1))];
 
@@ -31,7 +31,7 @@ function claim(kinds: readonly string[], handler: Handler): void {
     handlers.set(kind, handler);
   }
 }
-claim(listKinds, (reply, { instruction }) => readListReply(reply.value, readListEntries, { instruction }));
+claim(listKinds, (reply, { instruction }) => readListReply(reply.value, readListEntries, { instruction, kind: reply.kind ?? undefined }));
 claim(profileKinds, async (reply, { instruction }) =>
   readProfileReply(reply, reply.kind === "profile-edit" ? await readProfileForAssistant() : null, { instruction }),
 );
@@ -42,10 +42,16 @@ claim(postKinds, async (reply, { instruction, today }) => {
 claim(noteKinds, async (reply, { instruction }) =>
   readNoteReply(reply.value, await readNotesForAssistant(), { instruction }, readNoteForAssistant),
 );
-claim(subscriptionKinds, async (reply, { instruction }) =>
-  readSubscriptionReply(reply.value, reply.kind === "sub-many" ? [] : await readSubscriptionsForAssistant(), { instruction }),
+// More than one subscription is asked for one at a time; a reply cut off after its kind is unclear.
+claim(["sub-many"], (reply): AssistantResult =>
+  reply.value === undefined
+    ? { kind: "message", reason: "unclear", text: subscriptionsSection.unclear }
+    : { kind: "message", reason: "cannot", text: SUBSCRIPTIONS_MANY },
 );
 claim(editKinds, (reply, context) => readEditReply(reply.value, readBoard, context));
+
+// The kinds the model names a subscription change with; the list reader reads all of them but "sub-many".
+const subscriptionKinds = ["sub-add", "sub-edit", "sub-delete", "sub-many"];
 
 // A reply cut off before its end still belongs to the module its first words name.
 const CUT_OFF_KINDS = [PROFILE_CUT_OFF_KIND, ...postKinds, ...noteKinds, ...subscriptionKinds];

@@ -133,8 +133,8 @@ test("E2E-02: an add instruction gives a read-only sub-add proposal", async ({ r
   expect(r.status).toBe(200);
   expect(r.headers["cache-control"]).toContain("no-store");
   expect(r.json).toEqual({
-    kind: "sub-add",
-    proposal: { content: { name: "Netflix", price: 15.9, currency: "SGD", period: "monthly", day: 14, month: null }, problems: {}, duplicate: false, note: null },
+    kind: "list-add", section: "subscriptions",
+    proposal: { content: { name: "Netflix", price: 15.9, currency: "SGD", period: "monthly", day: 14, month: null }, problems: {}, duplicates: [], note: null },
   });
   expect(await listSubs(request)).toHaveLength(0);
 });
@@ -149,7 +149,7 @@ test("E2E-03: only the typed instruction and the date reach the answer service, 
   expect(sent).toContain("zeppelin is now 80");
   expect(sent).toContain("2026-12-12");
   for (const bad of ["Quentin", "77.77", "EUR", idq]) expect(sent).not.toContain(bad);
-  expect(kindOf(r)).toBe("sub-edit");
+  expect(kindOf(r)).toBe("list-edit");
   expect((r.json as { edit: { entryId: string } }).edit.entryId).toBe(idq);
 });
 
@@ -164,7 +164,7 @@ test("E2E-04: a value the section would refuse is marked on the proposal and not
     setReply({ kind: "sub-add", name: "Hulu", price: row.p, currency: row.c, period: row.t, day: row.d, month: null, leftOut: [] });
     const r = await ownerPost(request, row.instruction);
     expect(r.status, row.instruction).toBe(200);
-    expect(kindOf(r), row.instruction).toBe("sub-add");
+    expect(kindOf(r), row.instruction).toBe("list-add");
     const proposal = (r.json as { proposal: { content: unknown; problems: unknown } }).proposal;
     expect(proposal.content, row.instruction).toEqual({ name: "Hulu", price: row.p, currency: row.c, period: row.t, day: row.d, month: null });
     expect(proposal.problems, row.instruction).toEqual(row.problems);
@@ -201,7 +201,7 @@ test("E2E-05: a missing value is marked, never guessed", async ({ request }) => 
   for (const [i, row] of rows.entries()) {
     setReply({ kind: "sub-add", ...row.reply, leftOut: [] });
     const r = await ownerPost(request, row.instruction);
-    expect(kindOf(r), "row " + (i + 1)).toBe("sub-add");
+    expect(kindOf(r), "row " + (i + 1)).toBe("list-add");
     const proposal = (r.json as { proposal: { content: unknown; problems: unknown } }).proposal;
     expect(proposal.problems, "row " + (i + 1)).toEqual(row.problems);
     if (row.content !== undefined) expect(proposal.content, "row " + (i + 1)).toEqual(row.content);
@@ -236,11 +236,11 @@ test("E2E-06: a reply that is not what the owner typed or is malformed is unclea
   }
   setReply({ ...ADDREPLY, id: "x", published: true });
   const extra = await ownerPost(request, N1);
-  expect(kindOf(extra)).toBe("sub-add");
+  expect(kindOf(extra)).toBe("list-add");
   expect((extra.json as { proposal: { content: unknown } }).proposal.content).toEqual(NET);
   setReply({ kind: "sub-add", name: "Café ™ Plus", price: 5, currency: "SGD", period: "monthly", day: 2, month: null, leftOut: [] });
   const cafe = await ownerPost(request, "Add Café ™ Plus, SGD 5 a month, renews on the 2nd");
-  expect(kindOf(cafe)).toBe("sub-add");
+  expect(kindOf(cafe)).toBe("list-add");
   expect((cafe.json as { proposal: { content: { name: string } } }).proposal.content.name).toBe("Café ™ Plus");
 });
 
@@ -249,8 +249,9 @@ test("E2E-07: a change instruction gives a sub-edit proposal and changes nothing
   setReply(EDITREPLY);
   const r = await ownerPost(request, N2);
   expect(r.json).toEqual({
-    kind: "sub-edit",
-    edit: { entryId: id1, before: NET, after: { name: "Netflix", price: 18.5, currency: "SGD", period: "monthly", day: 14, month: null }, problems: {}, note: null },
+    kind: "list-edit",
+    section: "subscriptions",
+    edit: { entryId: id1, before: NET, after: { name: "Netflix", price: 18.5, currency: "SGD", period: "monthly", day: 14, month: null }, problems: {}, duplicates: [], note: null },
   });
   expect(await listSubs(request)).toEqual([{ id: id1, ...NET }]);
 });
@@ -267,7 +268,7 @@ test("E2E-08: set keys replace fields in code and the rest keeps its stored valu
   for (const row of rows) {
     setReply({ kind: "sub-edit", target: "Netflix", set: row.set, leftOut: [] });
     const r = await ownerPost(request, row.instruction);
-    expect(kindOf(r), row.instruction).toBe("sub-edit");
+    expect(kindOf(r), row.instruction).toBe("list-edit");
     const edit = (r.json as { edit: { entryId: string; before: unknown; after: unknown; problems: unknown } }).edit;
     expect(edit.entryId, row.instruction).toBe(id1);
     expect(edit.before, row.instruction).toEqual(NET);
@@ -303,7 +304,7 @@ test("E2E-09: the named subscription is found, or the owner is asked, and nothin
   const d1 = await seedSub(request, NET);
   setReply({ kind: "sub-delete", target: "NETFLIX" });
   const d = await ownerPost(request, "delete NETFLIX please");
-  expect(kindOf(d)).toBe("sub-delete");
+  expect(kindOf(d)).toBe("list-delete");
   expect(entryOf(d)).toBe(d1);
   // (e)
   setReply({ kind: "sub-delete", target: "Hulu" });
@@ -339,7 +340,7 @@ test("E2E-10: a delete instruction gives a sub-delete proposal and deletes nothi
   await seedSub(request, NET);
   setReply(DELREPLY);
   const r = await ownerPost(request, D1);
-  expect(r.json).toEqual({ kind: "sub-delete", deletion: { entryId: idold, before: OLDMAG } });
+  expect(r.json).toEqual({ kind: "list-delete", section: "subscriptions", deletion: { entryId: idold, before: OLDMAG } });
   expect(await listSubs(request)).toHaveLength(2);
 });
 
@@ -684,8 +685,20 @@ test("E2E-23: approveSubscriptionAdd, approveSubscriptionEdit and confirmSubscri
     approveSubscriptionEdit: (e: unknown, s?: unknown) => Promise<unknown>;
     confirmSubscriptionDelete: (d: unknown, s?: unknown) => Promise<unknown>;
   };
-  const APPROVE_MODULE = "../src/lib/admin/assistantSubscriptionApprove";
-  const mod = (await import(APPROVE_MODULE)) as Mod;
+  // The subscriptions section approves through the shared section approve and its own store (descriptor approve).
+  const SECTION_APPROVE_MODULE = "../src/lib/admin/assistantSectionApprove";
+  const SUBSCRIPTION_STORE_MODULE = "../src/lib/admin/assistantSubscriptionStore";
+  const section = (await import(SECTION_APPROVE_MODULE)) as {
+    approveSectionAdd: (a: unknown, c: unknown) => Promise<unknown>;
+    approveSectionEdit: (a: unknown, e: unknown) => Promise<unknown>;
+    confirmSectionDelete: (a: unknown, d: unknown) => Promise<unknown>;
+  };
+  const { subscriptionApprove } = (await import(SUBSCRIPTION_STORE_MODULE)) as { subscriptionApprove: (s?: unknown) => unknown };
+  const mod: Mod = {
+    approveSubscriptionAdd: (c, s) => section.approveSectionAdd(subscriptionApprove(s), c),
+    approveSubscriptionEdit: (e, s) => section.approveSectionEdit(subscriptionApprove(s), e),
+    confirmSubscriptionDelete: (d, s) => section.confirmSectionDelete(subscriptionApprove(s), d),
+  };
   const ID = "11111111-1111-4111-8111-111111111111";
   const edit = { entryId: ID, before: NET, after: { ...NET, price: 18.5 }, problems: {}, note: null };
   const deletion = { entryId: ID, before: NET };
@@ -815,8 +828,9 @@ test("E2E-25: a malformed proposal is unavailable and nothing is stored in the b
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
-          kind: "sub-add",
-          proposal: { content: { name: "Netflix", price: 15.9, currency: "SGD", period: "monthly", day: 14, month: null }, problems: { price: "x" }, duplicate: false, note: null },
+          kind: "list-add",
+          section: "subscriptions",
+          proposal: { content: { name: "Netflix", price: 15.9, currency: "SGD", period: "monthly", day: 14, month: null }, problems: { price: "x" }, duplicates: [], note: null },
         }),
       }),
     );
@@ -887,16 +901,15 @@ test("E2E-28: the standing documents name the subscription change", async () => 
   const read = (file: string): string => fs.readFileSync(path.join(process.cwd(), file), "utf8");
   const claude = read("CLAUDE.md");
   expect(claude).toContain("subscription");
-  expect(claude).toContain("assistantSubscriptions");
+  expect(claude).toContain("subscriptions are proposed by the assistant");
+  expect(claude).toContain("assistantSectionSubscriptions");
   expect(claude).toContain("no stored subscription name, price or id is sent to Anthropic");
   const row = claude.split("\n").find((l) => l.startsWith("| `/api/admin/assistant/`")) ?? "";
   expect(row).not.toBe("");
   expect(row).toContain("subscription");
   const line = read("Reference.md").split("\n").find((l) => l.includes("AssistantChat")) ?? "";
   expect(line).not.toBe("");
-  for (const name of ["AssistantSubscriptionCards.tsx", "assistantSubscriptions.ts", "assistantSubscriptionApprove.ts"]) {
-    expect(line, name).toContain(name);
-  }
+  expect(line).toContain("assistantSectionSubscriptions.ts");
 });
 
 test("E2E-29: [guard] the subscription assistant files stay isolated", async () => {

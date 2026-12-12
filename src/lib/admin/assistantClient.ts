@@ -4,8 +4,6 @@ import type { TaskDeletion, TaskEdit } from "@/lib/admin/assistantEdit";
 import type { ListAddProposal, ListDeletion, ListEditProposal } from "@/lib/admin/assistantLists";
 import type { PostAddProposal, PostDeletion, PostEditProposal } from "@/lib/admin/assistantPosts";
 import type { NoteAddProposal, NoteDeletion, NoteEditProposal } from "@/lib/admin/assistantNotes";
-import type { SubscriptionAddProposal, SubscriptionDeletion, SubscriptionDraft, SubscriptionEditProposal } from "@/lib/admin/assistantSubscriptions";
-import { SUBSCRIPTION_CURRENCIES, SUBSCRIPTION_FIELDS, SUBSCRIPTION_PERIODS, checkDraft, checkSubscription } from "@/lib/admin/subscriptions";
 import { checkNote } from "@/lib/admin/notes";
 import { LIST_ID_PATTERN } from "@/lib/admin/list";
 import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
@@ -51,10 +49,7 @@ export type AssistantClientReply =
   | { kind: "post-delete"; deletion: PostDeletion }
   | { kind: "note-add"; proposal: NoteAddProposal }
   | { kind: "note-edit"; edit: NoteEditProposal }
-  | { kind: "note-delete"; deletion: NoteDeletion }
-  | { kind: "sub-add"; proposal: SubscriptionAddProposal }
-  | { kind: "sub-edit"; edit: SubscriptionEditProposal }
-  | { kind: "sub-delete"; deletion: SubscriptionDeletion };
+  | { kind: "note-delete"; deletion: NoteDeletion };
 
 export type AssistantStore = { send(instruction: string): Promise<AssistantClientReply> };
 
@@ -115,11 +110,39 @@ function sectionContent(section: ListSection): Guard<SectionContent> {
 
 const duplicates = where(listOf(isString), (list) => list.length <= 20);
 
+// A section whose rule says so (the subscriptions): the problems of a proposal are exactly the fields its own check rejects,
+// and a stored entry passes the check.
+function rejectedFields(section: ListSection, content: SectionContent): string[] {
+  return Object.entries(descriptorOf(section).check(content).errors)
+    .filter(([, message]) => message !== undefined)
+    .map(([key]) => key)
+    .sort();
+}
+
+function problemsFit(section: ListSection, content: SectionContent, problems: Record<string, string>): boolean {
+  if (descriptorOf(section).rules.problemsEqualRejected !== true) return true;
+  const keys = Object.keys(problems).sort();
+  const expected = rejectedFields(section, content);
+  return keys.length === expected.length && keys.every((key, index) => key === expected[index]);
+}
+
+function storedFits(section: ListSection, content: SectionContent): boolean {
+  return descriptorOf(section).rules.problemsEqualRejected !== true || rejectedFields(section, content).length === 0;
+}
+
+// The entry id of a reply: any text, or an id of the list route for a section whose rule says so.
+function entryIdOf(section: ListSection): Guard<string> {
+  return descriptorOf(section).rules.listEntryIds === true ? listEntryId : isString;
+}
+
 function listAdd(section: ListSection) {
   return shape({
     kind: literal("list-add"),
     section: literal(section),
-    proposal: shape({ content: sectionContent(section), problems: isStringRecord, duplicates, note: optionalText }),
+    proposal: where(
+      shape({ content: sectionContent(section), problems: isStringRecord, duplicates, note: optionalText }),
+      (proposal) => problemsFit(section, proposal.content, proposal.problems),
+    ),
   });
 }
 
@@ -127,14 +150,17 @@ function listEdit(section: ListSection) {
   return shape({
     kind: literal("list-edit"),
     section: literal(section),
-    edit: shape({
-      entryId: isString,
-      before: sectionContent(section),
-      after: sectionContent(section),
-      problems: isStringRecord,
-      duplicates,
-      note: optionalText,
-    }),
+    edit: where(
+      shape({
+        entryId: entryIdOf(section),
+        before: sectionContent(section),
+        after: sectionContent(section),
+        problems: isStringRecord,
+        duplicates,
+        note: optionalText,
+      }),
+      (edit) => storedFits(section, edit.before) && problemsFit(section, edit.after, edit.problems),
+    ),
   });
 }
 
@@ -142,7 +168,10 @@ function listDelete(section: ListSection) {
   return shape({
     kind: literal("list-delete"),
     section: literal(section),
-    deletion: shape({ entryId: isString, before: sectionContent(section) }),
+    deletion: where(
+      shape({ entryId: entryIdOf(section), before: sectionContent(section) }),
+      (deletion) => storedFits(section, deletion.before),
+    ),
   });
 }
 
@@ -183,48 +212,11 @@ const postContent = shape({
 
 // ---- Study notes
 
-// An entry id as the list routes hold it (notes and subscriptions).
+// An entry id as the list routes hold it.
 const listEntryId = where(isString, (id) => LIST_ID_PATTERN.test(id));
 
 const noteContent = shape({ title: isString, course: isString, text: isString });
 const checkedNote = where(noteContent, (content) => checkNote(content).ok);
-
-// ---- Subscriptions
-
-const subValues = where(
-  shape({
-    name: isString,
-    price: isNumber,
-    currency: oneOf(SUBSCRIPTION_CURRENCIES),
-    period: oneOf(SUBSCRIPTION_PERIODS),
-    day: isNumber,
-    month: nullable(isNumber),
-  }),
-  (values) => checkSubscription(values).ok,
-);
-
-const subDraft = shape({
-  name: isString,
-  price: nullable(isNumber),
-  currency: nullable(isString),
-  period: nullable(isString),
-  day: nullable(isNumber),
-  month: nullable(isNumber),
-});
-
-const subProblems = optionalStrings(SUBSCRIPTION_FIELDS);
-
-function subRejected(draft: SubscriptionDraft): string[] {
-  const checked = checkDraft(draft);
-  return checked.ok ? [] : Object.keys(checked.problems);
-}
-
-// The problems a draft shows are exactly the fields that fail the subscription rules.
-function problemsMatch(problems: object, draft: SubscriptionDraft): boolean {
-  const keys = Object.keys(problems).sort();
-  const expected = subRejected(draft).sort();
-  return keys.length === expected.length && keys.every((key, index) => key === expected[index]);
-}
 
 // ---- The reply of each kind
 
@@ -282,27 +274,6 @@ const REPLY_CHECKS: { [K in Kind]: (body: unknown) => Reply<K> | null } = {
   ),
   "note-delete": checked(
     shape({ kind: literal("note-delete"), deletion: shape({ entryId: listEntryId, before: noteContent }) }),
-  ),
-  "sub-add": checked(
-    shape({
-      kind: literal("sub-add"),
-      proposal: where(
-        shape({ content: subDraft, problems: subProblems, duplicate: isBoolean, note: optionalText }),
-        (proposal) => problemsMatch(proposal.problems, proposal.content),
-      ),
-    }),
-  ),
-  "sub-edit": checked(
-    shape({
-      kind: literal("sub-edit"),
-      edit: where(
-        shape({ entryId: listEntryId, before: subValues, after: subDraft, problems: subProblems, note: optionalText }),
-        (edit) => problemsMatch(edit.problems, edit.after),
-      ),
-    }),
-  ),
-  "sub-delete": checked(
-    shape({ kind: literal("sub-delete"), deletion: shape({ entryId: listEntryId, before: subValues }) }),
   ),
 };
 

@@ -1,6 +1,7 @@
 import { normalise } from "@/lib/admin/assistantText";
 import { NONE_TEXT } from "@/lib/admin/list";
 import type { FieldErrors, ListCheck } from "@/lib/admin/list";
+import type { SectionApprove } from "@/lib/admin/assistantSectionApprove";
 
 // What every list section's descriptor is made of, and the small helpers the descriptors share.
 // Client-safe: it reads nothing and writes nothing.
@@ -19,6 +20,28 @@ export type SectionRules = {
   requiredAdd: readonly string[];
   // An edit shows a problem only on a field the change altered.
   problemsOnChangedOnly: boolean;
+  // The rules below are the subscriptions section's; a section that leaves them out keeps the default of each.
+  // A delete finds the entries whose name contains the target and never prefers an exact name, so "Netflix" with
+  // "Netflix Kids" saved asks which one; the default prefers an exact name.
+  containsOnDelete?: boolean;
+  // A row with a problem is shown as changed on an edit card even when its value did not change (a yearly period with no
+  // month leaves the month "None" and still needs the owner's eye); the default shows a problem on a changed row only.
+  problemMarksChanged?: boolean;
+  // The problems of a proposal are exactly the fields the section's own check rejects, and a stored entry passes the check;
+  // the browser reads a reply that breaks either as unusable. The default reads the problems as they come.
+  problemsEqualRejected?: boolean;
+  // A target that normalises to nothing (such as a lone (c) mark) finds no entry and answers not-found; the default would
+  // match every entry whose name contains the empty text.
+  blankTargetFindsNothing?: boolean;
+  // The entry id of a reply must look like an id of the section's list route (LIST_ID_PATTERN); the default accepts any text.
+  listEntryIds?: boolean;
+};
+
+// What a section says in its own words where it differs from the shared wording; each is given or left to the default.
+export type SectionMessages = {
+  rejected?: string;
+  gone?(label: string): string;
+  goneDelete?(label: string): string;
 };
 
 // raw is the value the save would store for the row, trimmed as the save trims it; "changed" is decided from it, never from value.
@@ -63,6 +86,16 @@ export type SectionDescriptor<C> = {
   prose(content: C, key: string): string;
   // The checked content with the stored value of every field that only differs from the stored one by spacing.
   keepStored(before: C, after: C, baseline: C): C;
+  // Optional, for a section that differs; the shared code does not know which section it is.
+  // How the section approves: its own store and compare. Without it the position-based list route of `endpoint` is used.
+  approve?(): SectionApprove<C>;
+  // Whether the typed values (as the reply gave them) are in the instruction, beyond the shared name and link checks.
+  typed?(values: Record<string, unknown>, instruction: string): boolean;
+  // The lines that tell entries of one name apart when the owner is asked which one is meant.
+  disambiguate?(contents: readonly C[]): string[];
+  // The line shown when an add repeats an entry already in the list.
+  duplicate?(content: C): string;
+  messages?: SectionMessages;
 };
 
 export function orNone(text: string): string {

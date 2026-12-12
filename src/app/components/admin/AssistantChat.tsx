@@ -11,14 +11,12 @@ import type { ListAddReply, ListDeleteReply, ListEditReply } from "@/lib/admin/a
 import type { NoteReply } from "@/lib/admin/assistantNotes";
 import type { PostReply } from "@/lib/admin/assistantPosts";
 import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
-import type { SubscriptionReply } from "@/lib/admin/assistantSubscriptions";
 import { DeleteCard, EditCard, ProposalCard } from "./AssistantChangeCards";
 import type { CardContext } from "./AssistantCardParts";
 import { ListCard } from "./AssistantListCards";
 import { NoteCard } from "./AssistantNoteCards";
 import { PostCard } from "./AssistantPostCards";
 import { ProfileCard } from "./AssistantProfileCard";
-import { SubscriptionCard } from "./AssistantSubscriptionCards";
 import { useLockedAction } from "./useLockedAction";
 import styles from "./panel.module.css";
 
@@ -30,8 +28,7 @@ type CardReply =
   | ListDeleteReply
   | { kind: "profile-edit"; edit: ProfileEditProposal }
   | Extract<PostReply, { kind: "post-add" | "post-edit" | "post-delete" }>
-  | Extract<NoteReply, { kind: "note-add" | "note-edit" | "note-delete" }>
-  | Extract<SubscriptionReply, { kind: "sub-add" | "sub-edit" | "sub-delete" }>;
+  | Extract<NoteReply, { kind: "note-add" | "note-edit" | "note-delete" }>;
 type CardKind = CardReply["kind"];
 type CardProps<K extends CardKind> = CardContext & { reply: Extract<CardReply, { kind: K }> };
 
@@ -54,9 +51,6 @@ const CARDS: { [K in CardKind]: (props: CardProps<K>) => React.JSX.Element } = {
   "note-add": NoteCard,
   "note-edit": NoteCard,
   "note-delete": NoteCard,
-  "sub-add": SubscriptionCard,
-  "sub-edit": SubscriptionCard,
-  "sub-delete": SubscriptionCard,
 };
 
 // The map's entries are checked one by one above; looking one up by a reply's own kind needs this one cast.
@@ -73,20 +67,17 @@ function noteOf(reply: CardReply): string | null {
     case "list-add":
     case "post-add":
     case "note-add":
-    case "sub-add":
       return reply.proposal.note;
     case "list-edit":
     case "profile-edit":
     case "post-edit":
     case "note-edit":
-    case "sub-edit":
       return reply.edit.note;
     case "edit":
     case "delete":
     case "list-delete":
     case "post-delete":
     case "note-delete":
-    case "sub-delete":
       return null;
     default: {
       const unreachable: never = reply;

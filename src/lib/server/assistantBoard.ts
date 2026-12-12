@@ -101,6 +101,13 @@ const techCategories = createListService<TechCategoryContent>({
 
 // One list section's entries in its order, read only.
 export async function readListEntries(section: ListSection): Promise<ListItem[]> {
+  if (section === "subscriptions") {
+    const subscriptions = await readSubscriptionsForAssistant();
+    return subscriptions.map(({ id, name, price, currency, period, day, month }) => ({
+      id,
+      content: { name, price, currency, period, day, month },
+    }));
+  }
   const entries =
     section === "experience"
       ? await experience.list()

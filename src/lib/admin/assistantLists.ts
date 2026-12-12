@@ -22,6 +22,7 @@ import {
   type ListSection,
   type SectionContent,
 } from "@/lib/admin/assistantListSections";
+import { kindSection, parsedReply, type ParsedListReply } from "@/lib/admin/assistantListKinds";
 import { isObject } from "@/lib/admin/wire";
 
 // Turns the model's reply about one experience entry, project, tech stack category or certification into a checked
@@ -55,6 +56,8 @@ function capital(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+export { listKinds } from "@/lib/admin/assistantListKinds";
+
 export function LIST_MESSAGES(section: ListSection) {
   const d = sectionOf(section);
   const noun = d.noun;
@@ -62,16 +65,16 @@ export function LIST_MESSAGES(section: ListSection) {
   return {
     unclear: d.unclear,
     nothing: `That would not change the ${noun}. Nothing was changed.`,
-    rejected: "Nothing was changed.",
+    rejected: d.messages?.rejected ?? "Nothing was changed.",
     cancelled: "Nothing was deleted.",
     rejectedDelete: "Nothing was deleted.",
     added: `${Noun} added.`,
     saved: `${Noun} saved.`,
     deleted: `${Noun} deleted.`,
     changed: `The ${noun} changed since the proposal was made. Nothing was saved. Ask again for a fresh proposal.`,
-    gone: `The ${noun} no longer exists. Nothing was saved.`,
+    gone: (label: string): string => d.messages?.gone?.(label) ?? `The ${noun} no longer exists. Nothing was saved.`,
     changedDelete: `The ${noun} changed since the proposal was made. Nothing was deleted. Ask again for a fresh proposal.`,
-    goneDelete: `The ${noun} no longer exists. Nothing was deleted.`,
+    goneDelete: (label: string): string => d.messages?.goneDelete?.(label) ?? `The ${noun} no longer exists. Nothing was deleted.`,
     notSaved: `The ${noun} was not saved. Try again.`,
     notDeleted: `The ${noun} was not deleted. Try again.`,
     notFound(name: string): string {
@@ -92,35 +95,16 @@ export function LIST_MESSAGES(section: ListSection) {
   };
 }
 
-// The model names a certification change with its own kinds (cert-add, cert-edit, cert-delete) and flat keys.
-// This is the one place they are read as the list kinds of the certifications section.
-const CERT_KINDS = { "cert-add": "list-add", "cert-edit": "list-edit", "cert-delete": "list-delete" } as const;
-// The sections the model names itself with section; certifications are named by the cert kinds only.
-const NAMED_SECTIONS = LIST_SECTIONS.filter((known) => known !== "certifications");
-
-function parsedReply(parsed: unknown): { body: Record<string, unknown>; certification: boolean } | null {
-  if (!isObject(parsed)) return null;
-  const kind = parsed.kind;
-  if (kind !== "cert-add" && kind !== "cert-edit" && kind !== "cert-delete") return { body: parsed, certification: false };
-  const listed = CERT_KINDS[kind];
-  if (kind !== "cert-add") return { body: { ...parsed, kind: listed, section: "certifications" }, certification: true };
-  const fields: Record<string, unknown> = {};
-  for (const key of ["name", "link", "badge"]) {
-    if (parsed[key] !== undefined) fields[key] = parsed[key];
-  }
-  return { body: { kind: listed, section: "certifications", fields, leftOut: parsed.leftOut }, certification: true };
-}
-
-// Every kind the model may send for a list change, the certification kinds included.
-export const listKinds: readonly string[] = ["list-add", "list-edit", "list-delete", ...Object.keys(CERT_KINDS)];
+// The sections the model names itself with section; certifications and subscriptions are named by their own kinds only.
+const NAMED_SECTIONS = LIST_SECTIONS.filter((known) => known !== "certifications" && known !== "subscriptions");
 
 function listKindOf(parsed: Record<string, unknown>): "list-add" | "list-edit" | "list-delete" | null {
   const kind = parsed.kind;
   return kind === "list-add" || kind === "list-edit" || kind === "list-delete" ? kind : null;
 }
 
-function replySection(parsed: { body: Record<string, unknown>; certification: boolean }): ListSection | null {
-  if (parsed.certification) return "certifications";
+function replySection(parsed: ParsedListReply): ListSection | null {
+  if (parsed.fixed !== null) return parsed.fixed;
   return NAMED_SECTIONS.find((known) => known === parsed.body.section) ?? null;
 }
 
@@ -128,32 +112,36 @@ export function findEntry(
   section: ListSection,
   target: string,
   entries: readonly ListItem[],
+  forDelete = false,
 ): { kind: "one"; entry: ListItem } | { kind: "none" } | { kind: "many"; entries: ListItem[] } {
   const wanted = normalise(target);
-  const { names: namesOf } = sectionOf(section);
+  const { names: namesOf, rules } = sectionOf(section);
+  if (wanted === "" && rules.blankTargetFindsNothing === true) return { kind: "none" };
   const names = (entry: ListItem): string[] => namesOf(entry.content).map(normalise);
-  const equal = entries.filter((entry) => names(entry).includes(wanted));
+  const equal = forDelete && sectionOf(section).rules.containsOnDelete ? [] : entries.filter((entry) => names(entry).includes(wanted));
   const matches = equal.length > 0 ? equal : entries.filter((entry) => names(entry).some((name) => name.includes(wanted)));
   if (matches.length === 0) return { kind: "none" };
   if (matches.length === 1) return { kind: "one", entry: matches[0] };
   return { kind: "many", entries: matches };
 }
 
-type FieldKind = "text" | "month" | "flag" | "list";
+type FieldKind = "text" | "month" | "flag" | "list" | "number" | "nullableNumber";
 
 const ADD_FIELDS: Record<ListSection, Record<string, FieldKind>> = {
   certifications: { name: "text", link: "text", badge: "text" },
   experience: { title: "text", company: "text", start: "month", end: "month", current: "flag", description: "text", details: "list" },
   projects: { title: "text", description: "text", tech: "list", github: "text", demo: "text" },
   "tech-stack": { category: "text", tools: "list" },
+  subscriptions: { name: "text", price: "number", currency: "text", period: "text", day: "number", month: "number" },
 };
-const NULLABLE_ADD = new Set(["end", "github", "demo", "link", "badge"]);
+const NULLABLE_ADD = new Set(["end", "github", "demo", "link", "badge", "price", "currency", "period", "day", "month"]);
 
 const SET_FIELDS: Record<ListSection, Record<string, FieldKind>> = {
   certifications: { name: "text", link: "text", badge: "text" },
   experience: { title: "text", company: "text", description: "text", start: "month", end: "month", current: "flag", addDetails: "list" },
   projects: { title: "text", description: "text", github: "text", demo: "text", addTech: "list", removeTech: "list" },
   "tech-stack": { category: "text", addTools: "list", removeTools: "list" },
+  subscriptions: { name: "text", price: "number", currency: "text", period: "text", day: "number", month: "nullableNumber" },
 };
 
 const NAME_KEYS = new Set(["name", "title", "company", "category", "tech", "tools", "addTech", "removeTech", "addTools", "removeTools"]);
@@ -176,6 +164,8 @@ function readValues(
     if (kind === "text" && typeof value !== "string") return null;
     if (kind === "month" && !(typeof value === "string" && isMonthText(value))) return null;
     if (kind === "flag" && typeof value !== "boolean") return null;
+    if (kind === "number" && !(typeof value === "number" && Number.isFinite(value))) return null;
+    if (kind === "nullableNumber" && value !== null && !(typeof value === "number" && Number.isFinite(value))) return null;
     if (kind === "list") {
       if (!Array.isArray(value) || value.length > LIST_MAX || !value.every((item) => typeof item === "string")) return null;
     }
@@ -224,6 +214,8 @@ function typedIn(
     if ((key === "start" || key === "end") && !monthTyped(value as string, instruction)) return false;
     if (key === "current" && value === true && !CURRENT_WORDS.test(instruction)) return false;
   }
+  const { typed } = sectionOf(section);
+  if (typed !== undefined && !typed(values, instruction)) return false;
   return leftOutTyped(leftOut, named);
 }
 
@@ -243,19 +235,21 @@ function proseSafe(values: Record<string, unknown>, haystackOf: (key: string) =>
 export async function readListReply(
   value: unknown,
   load: (section: ListSection) => Promise<readonly ListItem[]>,
-  context: { instruction: string },
+  context: { instruction: string; kind?: string },
 ): Promise<ListReply> {
   const parsed = parsedReply(value);
   const section = parsed === null ? null : replySection(parsed);
   const entries = section === null ? [] : await load(section);
-  const unclear: ListMessage = { kind: "message", reason: "unclear", text: LIST_MESSAGES(section ?? "projects").unclear };
+  // A reply cut off after its kind is unclear in the words of the section the kind names.
+  const unclearOf = section ?? kindSection(context.kind) ?? "projects";
+  const unclear: ListMessage = { kind: "message", reason: "unclear", text: LIST_MESSAGES(unclearOf).unclear };
   try {
     const { instruction } = context;
     const raw = parsed?.body ?? null;
     const kind = raw === null ? null : listKindOf(raw);
     if (kind === null || section === null || raw === null) return unclear;
     const messages = LIST_MESSAGES(section);
-    const { rules, label, prose } = sectionOf(section);
+    const { rules, label, prose, disambiguate } = sectionOf(section);
 
     let leftOut: string[] = [];
     if ((kind !== "list-delete" || rules.leftOutOnDelete) && raw.leftOut !== undefined) {
@@ -292,10 +286,11 @@ export async function readListReply(
     }
 
     const wanted = (target as string).trim();
-    const found = findEntry(section, wanted, entries);
+    const found = findEntry(section, wanted, entries, kind === "list-delete");
     if (found.kind === "none") return { kind: "message", reason: "not-found", text: messages.notFound(wanted) };
     if (found.kind === "many") {
-      const labels = found.entries.map((entry) => label(entry.content));
+      const contents = found.entries.map((entry) => entry.content);
+      const labels = disambiguate?.(contents) ?? contents.map(label);
       return { kind: "message", reason: "ambiguous", text: messages.which(labels) };
     }
     const { entry } = found;

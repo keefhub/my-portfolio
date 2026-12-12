@@ -410,6 +410,8 @@ Summaries have their own owner-only route /api/admin/study-notes/summary/ (POST 
 
 The Subscriptions section (menu id `subscriptions`, after Tasks) is `SubscriptionsSection` (`src/app/components/admin/SubscriptionsSection.tsx`), mounted by the panel through its `ADMIN_SECTIONS` row. Data flow: `SubscriptionsSection` -> `subscriptionsClient` (`src/lib/admin/subscriptionsClient.ts`, the browser store) -> the owner-only route `/api/admin/subscriptions/` (GET, POST; the owner check first) -> `subscriptionStore` (`src/lib/server/subscriptionStore.ts`, the service with its own first-use runner) -> the `subscriptions` table through `subscriptionSql` (`src/lib/server/subscriptionSql.ts`), or the stand-in file key `subscriptions` in the test run. The rules (types, currency and period lists, `checkSubscription`, display text, messages) are in `src/lib/admin/subscriptions.ts`, shared by the browser and the server. Nothing about it is published, searched, counted or sent to an outside service.
 
+Change and delete: a stored entry is a `SubscriptionEntry` (the subscription plus its `id`). The browser store gains `change(id, subscription)` and `remove(id)` (a 404 is reported as `SubscriptionGone`, a known 400 as `SubscriptionRejected`), which call the route's `PUT ?id=` and `DELETE ?id=`; each begins with the owner check and the entry-id pattern, then the service's `change` (the add body check, then an `update` of the six columns, or the same replacement in the stand-in list; no row means 404) and `remove` (`delete … where id = $1`). The section shows Edit and Delete on each entry: Edit opens the add form pre-filled, Delete opens an in-place confirmation. No saved version is written and nothing is published.
+
 ---
 
 ## Blog Subsystem

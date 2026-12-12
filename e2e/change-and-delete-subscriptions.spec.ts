@@ -545,3 +545,40 @@ test("E2E-11: a long name and the confirmation fit 375 px in both themes and wor
   expect(storedSubs()).toHaveLength(1);
   await context.close();
 });
+
+test("E2E-13: the route's shape, the owner check first, no saved versions, no migration and the docs name change and delete", async () => {
+  const read = (path: string): string => fs.readFileSync(path, "utf8");
+  const route = read("src/app/api/admin/subscriptions/route.ts");
+  const store = read("src/lib/server/subscriptionStore.ts");
+  const sql = read("src/lib/server/subscriptionSql.ts");
+  const claude = read("CLAUDE.md");
+  const reference = read("Reference.md");
+
+  const exported = [...route.matchAll(/export async function (\w+)/g)].map((m) => m[1]);
+  expect([...exported].sort()).toEqual(["DELETE", "GET", "POST", "PUT"]);
+
+  for (const name of ["GET", "POST", "PUT", "DELETE"]) {
+    const at = route.indexOf("export async function " + name);
+    expect(at, name).toBeGreaterThanOrEqual(0);
+    const open = route.indexOf("{", route.indexOf(")", at));
+    expect(route.slice(open + 1).trimStart().startsWith("const refused = await refusal();"), name).toBe(true);
+  }
+  const firstExport = route.indexOf("export async function");
+  const guardAt = route.indexOf("ownerRefusal(getPanelState)");
+  expect(guardAt).toBeGreaterThanOrEqual(0);
+  expect(guardAt).toBeLessThan(firstExport);
+  expect(route).not.toContain("process.env");
+
+  expect(store).not.toContain("entry_versions");
+  expect(store).not.toContain("recordVersion");
+  expect(sql).toContain("update subscriptions set");
+  expect(sql).toContain("delete from subscriptions where id = $1");
+
+  const migrations = fs.readdirSync("supabase/migrations").filter((f) => /^\d{14}_subscriptions\.sql$/.test(f));
+  expect(migrations).toEqual(["20261212000000_subscriptions.sql"]);
+
+  const line = claude.split("\n").find((l) => l.includes("/api/admin/subscriptions/")) ?? "";
+  expect(line).toContain("PUT?id=");
+  expect(line).toContain("DELETE?id=");
+  expect(reference).toContain("SubscriptionEntry");
+});

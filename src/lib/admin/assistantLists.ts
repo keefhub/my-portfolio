@@ -12,15 +12,10 @@ import {
   type SectionContent,
 } from "@/lib/admin/assistantListSections";
 import { isLeftOut, proseSafe, readAddValues, readSetValues, stringsOf, valuesTyped } from "@/lib/admin/assistantListFields";
-import { kindSection, namedByKind, parsedReply, type ParsedListReply } from "@/lib/admin/assistantListKinds";
-import {
-  findTarget,
-  hasForeignEmojiIn,
-  notFoundText,
-  nothingText,
-  readSafelyAsync,
-  type Found,
-} from "@/lib/admin/assistantReader";
+import { kindSection, listKinds, namedByKind, parsedReply, type ParsedListReply } from "@/lib/admin/assistantListKinds";
+import { findTarget, notFoundText, nothingText, readGuarded, type Found } from "@/lib/admin/assistantReader";
+import type { ModelReply } from "@/lib/admin/assistantParse";
+import type { ReaderContext, ReplyFamily } from "@/lib/admin/assistantFamily";
 import { isString } from "@/lib/admin/wire";
 import { DEFAULT_LIST_UNCLEAR } from "@/lib/admin/assistantSectionKit";
 import type { ListProblems } from "@/lib/admin/assistantSectionKit";
@@ -40,7 +35,7 @@ export type ListEditProposal = {
 export type ListDeletion = { entryId: string; before: SectionContent };
 export type ListMessage = {
   kind: "message";
-  reason: "unclear" | "not-found" | "ambiguous" | "nothing";
+  reason: "unclear" | "cannot" | "not-found" | "ambiguous" | "nothing";
   text: string;
 };
 export type ListReply =
@@ -55,8 +50,6 @@ export type ListDeleteReply = Extract<ListReply, { kind: "list-delete" }>;
 function capital(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
-
-export { listKinds } from "@/lib/admin/assistantListKinds";
 
 export function listMessages(section: ListSection) {
   const d = sectionOf(section);
@@ -117,6 +110,7 @@ export function findEntry(section: ListSection, target: string, entries: readonl
   });
 }
 
+type SectionParts = Parts & { section: ListSection };
 type Parts = { kind: "list-add" | "list-edit" | "list-delete"; target: string | null; values: Record<string, unknown>; leftOut: string[] };
 
 // The left-out details, the target and the values of a reply, or null when any of them does not fit.
@@ -137,14 +131,15 @@ function readParts(kind: Parts["kind"], section: ListSection, raw: Record<string
 }
 
 // Step 1, parse: the parts of a reply that was typed in the instruction, or null when the reply is unclear.
-function parseParts(section: ListSection, body: Record<string, unknown> | null, instruction: string): Parts | null {
+function listParts(section: ListSection | null, body: Record<string, unknown> | null): SectionParts | null {
   const kind = body === null ? null : listKindOf(body);
-  if (kind === null || body === null) return null;
+  if (section === null || kind === null || body === null) return null;
   const parts = readParts(kind, section, body);
-  if (parts === null) return null;
-  const { values, target, leftOut } = parts;
-  if (hasForeignEmojiIn([...Object.values(values).flatMap(stringsOf), ...leftOut, ...(target === null ? [] : [target])], instruction)) return null;
-  return valuesTyped(section, values, target, leftOut, instruction) ? parts : null;
+  return parts === null ? null : { ...parts, section };
+}
+
+function partsTexts({ values, leftOut, target }: SectionParts): string[] {
+  return [...Object.values(values).flatMap(stringsOf), ...leftOut, ...(target === null ? [] : [target])];
 }
 
 // Step 3, build the answer for an entry or a new one; null when the reply's prose carries numbers or links nobody typed.
@@ -177,26 +172,57 @@ function buildReply(section: ListSection, parts: Parts, instruction: string, ent
   return { kind: "list-edit", section, edit: { entryId: entry.id, before: entry.content, after: built.after, problems, duplicates, note } };
 }
 
+// The sections that answer a request about more than one entry with a text of their own.
+const MANY = LIST_SECTIONS.flatMap((section) => {
+  const many = sectionOf(section).modelKinds?.many;
+  return many === undefined ? [] : [{ section, ...many }];
+});
+
+// The kinds the sections name their changes with.
+const modelKinds = LIST_SECTIONS.flatMap((section) => sectionOf(section).modelKinds ?? []);
+
+export const listFamily: ReplyFamily<ListReply> = {
+  kinds: [...listKinds, ...MANY.map((many) => many.kind)],
+  cutOffKinds: modelKinds.flatMap((kinds) =>
+    kinds.cutOff === true ? [kinds.add, kinds.edit, kinds.delete, ...(kinds.many === undefined ? [] : [kinds.many.kind])] : [],
+  ),
+  async read(reply, ctx: ReaderContext) {
+    // More than one entry is asked for one at a time; a reply cut off after its kind is unclear.
+    const many = MANY.find((item) => item.kind === reply.kind);
+    if (many !== undefined) {
+      return reply.value === undefined
+        ? { kind: "message", reason: "unclear", text: sectionOf(many.section).unclear }
+        : { kind: "message", reason: "cannot", text: many.text };
+    }
+    return readListReply(reply, ctx);
+  },
+};
+
 // The entries of a section are read only when the reply names a section; a failed read is not an unclear reply.
 export async function readListReply(
-  value: unknown,
-  load: (section: ListSection) => Promise<readonly ListItem[]>,
-  context: { instruction: string; kind?: string },
+  reply: ModelReply,
+  context: { instruction: string; readListEntries(section: ListSection): Promise<readonly ListItem[]> },
 ): Promise<ListReply> {
-  const parsed = parsedReply(value);
+  const parsed = parsedReply(reply.value);
   const section = parsed === null ? null : replySection(parsed);
-  const entries = section === null ? [] : await load(section);
+  const entries = section === null ? [] : await context.readListEntries(section);
   // A reply cut off after its kind is unclear in the words of the section the kind names.
-  const unclearOf = section ?? kindSection(context.kind);
+  const unclearOf = section ?? kindSection(reply.kind);
   const unclear: ListMessage = { kind: "message", reason: "unclear", text: unclearOf === null ? DEFAULT_LIST_UNCLEAR : listMessages(unclearOf).unclear };
-  return readSafelyAsync(async (): Promise<ListReply> => {
-    if (section === null) return unclear;
-    const { instruction } = context;
-    const parts = parseParts(section, parsed === null ? null : parsed.body, instruction);
-    if (parts === null) return unclear;
-    // Step 2, locate: the entry a target names (a delete may find differently).
-    const located: Found<ListItem> =
-      parts.target === null ? { kind: "none" } : findEntry(section, parts.target.trim(), entries, parts.kind === "list-delete");
-    return buildReply(section, parts, instruction, entries, located) ?? unclear;
-  }, unclear);
+  return readGuarded(
+    {
+      parse: () => listParts(section, parsed === null ? null : parsed.body),
+      texts: partsTexts,
+      typed: ({ section, values, target, leftOut }, ctx) => valuesTyped(section, values, target, leftOut, ctx.instruction),
+      unclear,
+      build: ({ section, ...parts }, ctx): ListReply => {
+        // Step 2, locate: the entry a target names (a delete may find differently).
+        const located: Found<ListItem> =
+          parts.target === null ? { kind: "none" } : findEntry(section, parts.target.trim(), entries, parts.kind === "list-delete");
+        return buildReply(section, parts, ctx.instruction, entries, located) ?? unclear;
+      },
+    },
+    reply,
+    context,
+  );
 }

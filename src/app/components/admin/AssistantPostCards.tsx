@@ -42,6 +42,7 @@ export function postAddSpec(reply: Reply<"post-add">): ChangeCardSpec {
   return {
     label: "Proposed post",
     title: content.title.trim() === "" ? "Add a post" : `Add the post "${content.title}"`,
+    note: reply.proposal.note,
     body: postRows(content).map((row) => (
       <Field key={row.label} name={row.label}>
         <Line text={row.value} style={row.key === "body" ? "pre" : "plain"} />
@@ -66,6 +67,7 @@ export function postEditSpec(reply: Reply<"post-edit">): ChangeCardSpec {
   return {
     label: "Proposed post change",
     title: `Change to the post "${edit.before.title}"`,
+    note: edit.note,
     body: before.map((row, index) => (
       <Field key={row.label} name={row.label}>
         <Changed before={row.value} after={after[index].value} />

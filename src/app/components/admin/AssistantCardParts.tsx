@@ -181,6 +181,8 @@ export function ConfirmDelete(props: { question: string; busy: boolean; onConfir
 export type ChangeCardSpec = {
   label: string;
   title: string;
+  // The chat line shown beside the card, or none.
+  note?: string | null;
   // The task proposal's card: it only switches the card's background.
   task?: boolean;
   // The rows or fields between the title and the settled line.

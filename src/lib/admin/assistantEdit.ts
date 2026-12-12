@@ -1,6 +1,8 @@
 import { ASSISTANT_MESSAGES, dueDay, readDue } from "@/lib/admin/assistant";
 import type { AssistantServerReply, Due } from "@/lib/admin/assistant";
-import { findTarget, firstProblem, hasForeignEmojiIn, notFoundText, nothingText } from "@/lib/admin/assistantReader";
+import { findTarget, firstProblem, notFoundText, nothingText, readGuarded } from "@/lib/admin/assistantReader";
+import type { ModelReply } from "@/lib/admin/assistantParse";
+import type { ReaderContext, ReplyFamily } from "@/lib/admin/assistantFamily";
 import { byLinkKey, byTagKey, linkKey, norm, sameState, stateOf } from "@/lib/admin/assistantTaskState";
 import type { BoardData, LinkRow, TaskCore, TaskState } from "@/lib/admin/assistantTaskState";
 import { which as whichText } from "@/lib/admin/assistantText";
@@ -11,7 +13,7 @@ import { sprintKey } from "@/lib/admin/taskSprints";
 import { checkTagName, tagKey, tagProblemMessage } from "@/lib/admin/taskTags";
 import { TASK_PRIORITIES, checkTaskValues, taskProblemMessage } from "@/lib/admin/tasks";
 import type { TaskField } from "@/lib/admin/tasks";
-import { isObject, isString, isStringList, listOf, nullable, oneOf, optional, partial, pick, shape, isNumber } from "@/lib/admin/wire";
+import { isObject, isString, isStringList, listOf, nullable, oneOf, optional, partial, pick, shape, isNumber, type Guard } from "@/lib/admin/wire";
 
 // The rules of the assistant that changes or deletes one named task: finding the task, building its state before and
 // after, and checking every task rule. Client-safe: it reads nothing, sends nothing and logs nothing.
@@ -46,7 +48,7 @@ export const EDIT_MESSAGES = {
   },
 };
 
-export const editKinds: readonly string[] = ["edit", "delete"];
+const editKinds: readonly string[] = ["edit", "delete"];
 
 function editReplyOf(value: unknown): Record<string, unknown> | null {
   return isObject(value) && (value.kind === "edit" || value.kind === "delete") ? value : null;
@@ -55,8 +57,6 @@ function editReplyOf(value: unknown): Record<string, unknown> | null {
 function needsChoices(parsed: Record<string, unknown>): boolean {
   return parsed.kind === "edit" && Array.isArray(parsed.addLinks) && parsed.addLinks.length > 0;
 }
-
-type Context = { today: string; tagNames: readonly string[]; instruction: string };
 
 const UNCLEAR: AssistantServerReply = { kind: "message", reason: "unclear", text: ASSISTANT_MESSAGES.unclear };
 const TASK_FIELD_ORDER: TaskField[] = ["title", "description", "dueDate", "points"];
@@ -101,14 +101,21 @@ function dueChange(value: unknown): { due: Due } | undefined {
 }
 
 // The board is read only for a reply that is an edit or a delete, with the link choices only when the edit asks for links.
+export const editFamily: ReplyFamily<AssistantServerReply> = {
+  kinds: editKinds,
+  cutOffKinds: [],
+  read: (reply, ctx) => readEditReply(reply, ctx),
+};
+
+// The task is found, and a delete answered, before the gate: an edit whose task is not found or is ambiguous answers so
+// whatever its fields hold. The gate then guards the fields of an edit; an error in the build reaches the caller.
 export async function readEditReply(
-  value: unknown,
-  load: (needsLinkChoices: boolean) => Promise<BoardData>,
-  context: Context,
+  reply: ModelReply,
+  context: Pick<ReaderContext, "instruction" | "today" | "readBoard">,
 ): Promise<AssistantServerReply> {
-  const parsed = editReplyOf(value);
+  const parsed = editReplyOf(reply.value);
   if (parsed === null) return UNCLEAR;
-  const board = await load(needsChoices(parsed));
+  const board = await context.readBoard(needsChoices(parsed));
   const instruction = norm(context.instruction);
   const rawName = typedName(parsed.name, instruction);
   if (rawName === null) return UNCLEAR;
@@ -119,45 +126,57 @@ export async function readEditReply(
   if (found.kind === "many") return { kind: "message", reason: "ambiguous", text: EDIT_MESSAGES.which(found.labels) };
   const task = found.item;
 
-  if (parsed.kind === "delete") {
-    const before = stateOf(task.id, board);
-    if (before === null) return UNCLEAR;
-    const core: TaskCore = {
-      title: before.title,
-      description: before.description,
-      priority: before.priority,
-      dueDate: before.dueDate,
-      points: before.points,
-      columnId: before.columnId,
-      finishedOn: before.finishedOn,
-    };
-    const column = board.columns.find((item) => item.id === task.columnId);
-    return { kind: "delete", deletion: { taskId: task.id, before: core, columnName: column === undefined ? "" : column.name } };
-  }
+  if (parsed.kind === "delete") return deletionOf(task.id, task.columnId, board);
 
-  if (!EDIT_FIELDS(parsed)) return UNCLEAR;
-  const set = parsed.set ?? {};
-  const addTags = parsed.addTags ?? [];
-  const removeTags = parsed.removeTags ?? [];
-  const addChecklist = parsed.addChecklist ?? [];
-  const requests = parsed.addLinks ?? [];
+  return readGuarded(
+    {
+      parse: () => (EDIT_FIELDS(parsed) ? parsed : null),
+      texts: ({ set = {}, addTags = [], removeTags = [], addChecklist = [] }) => [
+        ...(set.title !== undefined ? [set.title] : []),
+        ...(typeof set.description === "string" ? [set.description] : []),
+        ...addTags,
+        ...addChecklist,
+        ...removeTags,
+      ],
+      marks: true,
+      typed: ({ set = {}, addLinks = [] }) =>
+        (typeof set.sprint !== "string" || typedName(set.sprint, instruction) !== null) &&
+        addLinks.every((request) => typedName(request.title, instruction) !== null),
+      unclear: UNCLEAR,
+      safe: false,
+      build: (fields, ctx): AssistantServerReply => buildEdit(task.id, fields, board, ctx),
+    },
+    reply,
+    context,
+  );
+}
 
-  const words = [
-    ...(set.title !== undefined ? [set.title] : []),
-    ...(typeof set.description === "string" ? [set.description] : []),
-    ...addTags,
-    ...addChecklist,
-    ...removeTags,
-  ];
-  if (hasForeignEmojiIn(words, context.instruction, true)) return UNCLEAR;
+function deletionOf(taskId: string, columnId: string, board: BoardData): AssistantServerReply {
+  const before = stateOf(taskId, board);
+  if (before === null) return UNCLEAR;
+  const core: TaskCore = {
+    title: before.title,
+    description: before.description,
+    priority: before.priority,
+    dueDate: before.dueDate,
+    points: before.points,
+    columnId: before.columnId,
+    finishedOn: before.finishedOn,
+  };
+  const column = board.columns.find((item) => item.id === columnId);
+  return { kind: "delete", deletion: { taskId, before: core, columnName: column === undefined ? "" : column.name } };
+}
 
+type EditFields = typeof EDIT_FIELDS extends Guard<infer T> ? T : never;
+
+function buildEdit(taskId: string, fields: EditFields, board: BoardData, context: { today: string }): AssistantServerReply {
+  const set = fields.set ?? {};
+  const addTags = fields.addTags ?? [];
+  const removeTags = fields.removeTags ?? [];
+  const addChecklist = fields.addChecklist ?? [];
+  const requests = fields.addLinks ?? [];
   const sprintName = set.sprint;
-  if (typeof sprintName === "string" && typedName(sprintName, instruction) === null) return UNCLEAR;
-  for (const request of requests) {
-    if (typedName(request.title, instruction) === null) return UNCLEAR;
-  }
-
-  const before = stateOf(task.id, board);
+  const before = stateOf(taskId, board);
   if (before === null) return UNCLEAR;
   const after: TaskState = { ...before, tags: [...before.tags], checklist: [...before.checklist], links: [...before.links] };
 
@@ -233,5 +252,5 @@ export async function readEditReply(
   after.points = checked.values.points ?? null;
 
   if (sameState(before, after)) return { kind: "message", reason: "nothing", text: EDIT_MESSAGES.nothing };
-  return { kind: "edit", edit: { taskId: task.id, before, after, newTags, addLinks } };
+  return { kind: "edit", edit: { taskId, before, after, newTags, addLinks } };
 }

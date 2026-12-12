@@ -1,7 +1,9 @@
 import { checkProfile, type ProfileContent, type SocialLink } from "@/lib/admin/profile";
 import { leftOut as leftOutText, normalise } from "@/lib/admin/assistantText";
-import { hasForeignEmojiIn, message, nothingText, readSafely, typedChecks } from "@/lib/admin/assistantReader";
-import { isObject, isString, isStringList, listOf, optional, partial, pick, shape, where } from "@/lib/admin/wire";
+import { message, nothingText, readGuarded, typedChecks } from "@/lib/admin/assistantReader";
+import type { ModelReply } from "@/lib/admin/assistantParse";
+import type { ReaderContext, ReplyFamily } from "@/lib/admin/assistantFamily";
+import { isObject, isString, isStringList, listOf, optional, partial, pick, shape, where, type Guard } from "@/lib/admin/wire";
 
 // Turns the model's reply about the profile into a checked proposal or a plain message.
 // Client-safe: it reads nothing, writes nothing and logs nothing.
@@ -41,9 +43,7 @@ export const PROFILE_ASSISTANT_MESSAGES = {
   leftOut: profileLeftOut,
 };
 
-export const profileKinds: readonly string[] = ["profile-edit", "profile-photo", "profile-delete"];
-// The one profile kind a reply that was cut off before its end is still read as.
-export const PROFILE_CUT_OFF_KIND = "profile-edit";
+const profileKinds: readonly string[] = ["profile-edit", "profile-photo", "profile-delete"];
 
 function sameLinks(a: readonly SocialLink[], b: readonly SocialLink[]): boolean {
   return a.length === b.length && a.every((link, i) => link.label === b[i].label && link.url === b[i].url);
@@ -107,20 +107,40 @@ function firstProblem(applied: ProfileContent): ProfileMessage | null {
   return message("unclear", M.unclear);
 }
 
-const READ = pick({ leftOut: optional(where(isStringList, (list) => list.length <= 5)), set: optional(isObject) });
+// The shape of the keys a set may hold, before any of them is checked against the instruction (setGuard does that).
+const SET_SHAPE = partial({
+  name: isString,
+  headline: isString,
+  email: isString,
+  resumeLink: isString,
+  addAbout: isStringList,
+  social: listOf(shape({ label: isString, url: isString })),
+  removeSocial: isStringList,
+});
 
-function readEdit(parsed: unknown, saved: ProfileContent | null, instruction: string): ProfileReply {
+const READ = pick({ leftOut: optional(where(isStringList, (list) => list.length <= 5)), set: optional(SET_SHAPE) });
+
+function readEdit(reply: ModelReply, saved: ProfileContent | null, instruction: string): ProfileReply {
   const M = PROFILE_ASSISTANT_MESSAGES;
-  if (!isObject(parsed)) return message("unclear", M.unclear);
-  if (hasForeignEmojiIn(strings(parsed), instruction)) return message("unclear", M.unclear);
-  if (!READ(parsed)) return message("unclear", M.unclear);
-  const leftOut = parsed.leftOut ?? [];
-  if (!typedChecks(instruction, "lenient").leftOut(leftOut)) return message("unclear", M.unclear);
-  const set = parsed.set ?? {};
-  if (!setGuard(instruction)(set)) return message("unclear", M.unclear);
+  return readGuarded(
+    {
+      parse: ({ value }) => (READ(value) ? value : null),
+      texts: (parsed) => strings(parsed),
+      typed: ({ leftOut = [], set = {} }, ctx) => typedChecks(ctx.instruction, "lenient").leftOut(leftOut) && setGuard(ctx.instruction)(set),
+      unclear: message("unclear", M.unclear),
+      build: (parsed): ProfileReply => buildReply(parsed.set ?? {}, parsed.leftOut ?? [], saved),
+    },
+    reply,
+    { instruction },
+  );
+}
+
+type SetValues = typeof SET_SHAPE extends Guard<infer T> ? T : never;
+
+function buildReply(set: SetValues, leftOut: readonly string[], saved: ProfileContent | null): ProfileReply {
+  const M = PROFILE_ASSISTANT_MESSAGES;
   const { name, headline, email, resumeLink, addAbout = [], social = [], removeSocial = [] } = set;
   if (saved === null) return message("not-found", M.noProfile);
-
   const applied: ProfileContent = {
     ...saved,
     about: [...saved.about],
@@ -153,14 +173,19 @@ function readEdit(parsed: unknown, saved: ProfileContent | null, instruction: st
   };
 }
 
-export function readProfileReply(
-  reply: { kind: string | null; value: unknown },
-  saved: ProfileContent | null,
-  context: { instruction: string },
-): ProfileReply {
-  return readSafely((): ProfileReply => {
-    if (reply.kind === "profile-photo") return message("cannot", PROFILE_ASSISTANT_MESSAGES.photo);
-    if (reply.kind === "profile-delete") return message("cannot", PROFILE_ASSISTANT_MESSAGES.deleteProfile);
-    return readEdit(reply.value, saved, context.instruction);
-  }, message("unclear", PROFILE_ASSISTANT_MESSAGES.unclear));
+export function readProfileReply(reply: ModelReply, saved: ProfileContent | null, context: { instruction: string }): ProfileReply {
+  const M = PROFILE_ASSISTANT_MESSAGES;
+  if (reply.kind === "profile-photo") return message("cannot", M.photo);
+  if (reply.kind === "profile-delete") return message("cannot", M.deleteProfile);
+  return readEdit(reply, saved, context.instruction);
 }
+
+// The saved profile is read only for a change; a failed read is not an unclear reply.
+export const profileFamily: ReplyFamily<ProfileReply> = {
+  kinds: profileKinds,
+  // A reply cut off before its end is still read as a profile change.
+  cutOffKinds: ["profile-edit"],
+  async read(reply, ctx: ReaderContext) {
+    return readProfileReply(reply, reply.kind === "profile-edit" ? await ctx.readProfileForAssistant() : null, ctx);
+  },
+};

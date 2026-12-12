@@ -15,6 +15,7 @@ export function noteAddSpec(reply: Reply<"note-add">): ChangeCardSpec {
   return {
     label: "Proposed note",
     title: `Add the note "${content.title}" under "${content.course}"`,
+    note: reply.proposal.note,
     body: (
       <>
         <Field name="Title">
@@ -46,6 +47,7 @@ export function noteEditSpec(reply: Reply<"note-edit">): ChangeCardSpec {
   return {
     label: "Proposed note change",
     title: `Change to the note "${before.title}" under "${before.course}"`,
+    note: edit.note,
     body: (
       <>
         <Field name="Title">

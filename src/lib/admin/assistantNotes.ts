@@ -1,6 +1,8 @@
 import type { NoteContent, NoteSummary } from "./notes";
 import { joinWith, leftOut as leftOutText, normalise, which as whichText } from "./assistantText";
-import { findTarget, hasForeignEmojiIn, message, notFoundText, nothingText, readSafelyAsync, typedChecks } from "./assistantReader";
+import { findTarget, message, notFoundText, nothingText, readGuardedAsync, typedChecks } from "./assistantReader";
+import type { ReaderContext, ReplyFamily } from "./assistantFamily";
+import type { ModelReply } from "./assistantParse";
 import { checkNote, courseKey } from "./notes";
 import { isObject, isString, isStringList, nullable, oneOf, optional, pick, where } from "./wire";
 
@@ -141,10 +143,10 @@ function proposalTyped(parsed: Parsed, instruction: string): boolean {
   return leftOut(parsed.leftOut);
 }
 
-function hasEmoji(parsed: Parsed, instruction: string): boolean {
+function textsOf(parsed: Parsed): string[] {
   const { target, targetCourse, title, course, text, append, leftOut, set } = parsed;
   const setTexts = [set.title, set.course, set.text].filter(isString);
-  return hasForeignEmojiIn([target, targetCourse, title, course, text, append, ...leftOut, ...setTexts], instruction);
+  return [target, targetCourse, title, course, text, append, ...leftOut, ...setTexts];
 }
 
 function problemOf(content: NoteContent): NoteMessage | null {
@@ -173,65 +175,87 @@ function find(parsed: Parsed, notes: readonly NoteSummary[]) {
   );
 }
 
-export async function readNoteReply(
-  value: unknown,
+// The notes' titles are read for every note reply; a failed read is not an unclear reply.
+export const noteFamily: ReplyFamily<NoteReply> = {
+  kinds: noteKinds,
+  cutOffKinds: noteKinds,
+  async read(reply, ctx: ReaderContext) {
+    return readNoteReply(reply, await ctx.readNotesForAssistant(), ctx);
+  },
+};
+
+// The one note a change or delete names is read inside the safety net, so a failed read is the unclear answer.
+export function readNoteReply(
+  reply: ModelReply,
   notes: readonly NoteSummary[],
-  context: { instruction: string },
+  context: { instruction: string; readNoteForAssistant(id: string): Promise<NoteRecord | null> },
+): Promise<NoteReply> {
+  return readGuardedAsync(
+    {
+      parse: (r) => parse(r.value),
+      texts: textsOf,
+      typed: (parsed, { instruction }) => proposalTyped(parsed, instruction),
+      unclear: UNCLEAR,
+      build: (parsed, { readNoteForAssistant }): Promise<NoteReply> => buildReply(parsed, notes, readNoteForAssistant),
+    },
+    reply,
+    context,
+  );
+}
+
+async function buildReply(
+  parsed: Parsed,
+  notes: readonly NoteSummary[],
   load: (id: string) => Promise<NoteRecord | null>,
 ): Promise<NoteReply> {
-  return readSafelyAsync(async (): Promise<NoteReply> => {
-    const { instruction } = context;
-    const parsed = parse(value);
-    if (parsed === null || hasEmoji(parsed, instruction) || !proposalTyped(parsed, instruction)) return UNCLEAR;
-    const note = parsed.leftOut.length > 0 ? NOTE_ASSISTANT_MESSAGES.leftOut(parsed.leftOut) : null;
+  const note = parsed.leftOut.length > 0 ? NOTE_ASSISTANT_MESSAGES.leftOut(parsed.leftOut) : null;
 
-    if (parsed.kind === "note-add") {
-      const missing: string[] = [];
-      if (parsed.title.trim() === "") missing.push("a title");
-      if (parsed.course.trim() === "") missing.push("a course");
-      if (parsed.text.trim() === "") missing.push("the note text");
-      if (missing.length > 0) {
-        return { kind: "message", reason: "unclear", text: NOTE_ASSISTANT_MESSAGES.needs(missing) };
-      }
-      const content: NoteContent = { title: parsed.title.trim(), course: parsed.course.trim(), text: parsed.text.trim() };
-      const problem = problemOf(content);
-      if (problem !== null) return problem;
-      const duplicate = notes.some(
-        (stored) =>
-          stored.title.trim().toLowerCase() === content.title.toLowerCase() &&
-          courseKey(stored.course) === courseKey(content.course),
-      );
-      return { kind: "note-add", proposal: { content, duplicate, note } };
+  if (parsed.kind === "note-add") {
+    const missing: string[] = [];
+    if (parsed.title.trim() === "") missing.push("a title");
+    if (parsed.course.trim() === "") missing.push("a course");
+    if (parsed.text.trim() === "") missing.push("the note text");
+    if (missing.length > 0) {
+      return { kind: "message", reason: "unclear", text: NOTE_ASSISTANT_MESSAGES.needs(missing) };
     }
-
-    const target = parsed.target.trim();
-    if (target === "") return UNCLEAR;
-    const course = parsed.targetCourse.trim() === "" ? null : parsed.targetCourse.trim();
-    const notFound = message("not-found", NOTE_ASSISTANT_MESSAGES.notFound(target, course));
-    const found = find(parsed, notes);
-    if (found.kind === "none") return notFound;
-    if (found.kind === "many") return message("ambiguous", NOTE_ASSISTANT_MESSAGES.which(found.labels));
-    const entryId = found.item.id;
-    const record = await load(entryId);
-    if (record === null) return notFound;
-    const before: NoteContent = { title: record.title, course: record.course, text: record.body };
-    if (parsed.kind === "note-delete") return { kind: "note-delete", deletion: { entryId, before } };
-
-    const set = parsed.set;
-    const append = parsed.append.trim();
-    if (set.title === undefined && set.course === undefined && set.text === undefined && append === "") {
-      return message("nothing", NOTE_ASSISTANT_MESSAGES.nothing);
-    }
-    let body = set.text !== undefined ? set.text.trim() : before.text;
-    if (append !== "") body = `${body.trimEnd()}\n\n${append}`;
-    const after: NoteContent = {
-      title: set.title !== undefined ? set.title.trim() : before.title,
-      course: set.course !== undefined ? set.course.trim() : before.course,
-      text: body,
-    };
-    if (sameNote(before, after)) return message("nothing", NOTE_ASSISTANT_MESSAGES.nothing);
-    const problem = problemOf(after);
+    const content: NoteContent = { title: parsed.title.trim(), course: parsed.course.trim(), text: parsed.text.trim() };
+    const problem = problemOf(content);
     if (problem !== null) return problem;
-    return { kind: "note-edit", edit: { entryId, before, after, note } };
-  }, UNCLEAR);
+    const duplicate = notes.some(
+      (stored) =>
+        stored.title.trim().toLowerCase() === content.title.toLowerCase() &&
+        courseKey(stored.course) === courseKey(content.course),
+    );
+    return { kind: "note-add", proposal: { content, duplicate, note } };
+  }
+
+  const target = parsed.target.trim();
+  if (target === "") return UNCLEAR;
+  const course = parsed.targetCourse.trim() === "" ? null : parsed.targetCourse.trim();
+  const notFound = message("not-found", NOTE_ASSISTANT_MESSAGES.notFound(target, course));
+  const found = find(parsed, notes);
+  if (found.kind === "none") return notFound;
+  if (found.kind === "many") return message("ambiguous", NOTE_ASSISTANT_MESSAGES.which(found.labels));
+  const entryId = found.item.id;
+  const record = await load(entryId);
+  if (record === null) return notFound;
+  const before: NoteContent = { title: record.title, course: record.course, text: record.body };
+  if (parsed.kind === "note-delete") return { kind: "note-delete", deletion: { entryId, before } };
+
+  const set = parsed.set;
+  const append = parsed.append.trim();
+  if (set.title === undefined && set.course === undefined && set.text === undefined && append === "") {
+    return message("nothing", NOTE_ASSISTANT_MESSAGES.nothing);
+  }
+  let body = set.text !== undefined ? set.text.trim() : before.text;
+  if (append !== "") body = `${body.trimEnd()}\n\n${append}`;
+  const after: NoteContent = {
+    title: set.title !== undefined ? set.title.trim() : before.title,
+    course: set.course !== undefined ? set.course.trim() : before.course,
+    text: body,
+  };
+  if (sameNote(before, after)) return message("nothing", NOTE_ASSISTANT_MESSAGES.nothing);
+  const problem = problemOf(after);
+  if (problem !== null) return problem;
+  return { kind: "note-edit", edit: { entryId, before, after, note } };
 }

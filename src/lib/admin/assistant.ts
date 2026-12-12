@@ -1,11 +1,13 @@
-import { firstProblem, hasForeignEmojiIn } from "@/lib/admin/assistantReader";
+import type { ReaderContext } from "@/lib/admin/assistantFamily";
+import type { ModelReply } from "@/lib/admin/assistantParse";
+import { firstProblem, readGuarded } from "@/lib/admin/assistantReader";
 import type { TaskDeletion, TaskEdit } from "@/lib/admin/assistantTaskState";
 import { isDayText, shiftDay } from "@/lib/admin/calendar";
 import { CHECKLIST_ITEM_LIMIT, checkItemText, checklistProblemMessage } from "@/lib/admin/taskChecklist";
 import { checkTagName, tagKey, tagProblemMessage } from "@/lib/admin/taskTags";
 import { DEFAULT_PRIORITY, TASK_PRIORITIES, checkTaskValues, taskProblemMessage } from "@/lib/admin/tasks";
 import type { TaskField, TaskPriority } from "@/lib/admin/tasks";
-import { isBoolean, isNumber, isObject, isString, isStringList, nullable, oneOf, optional, pick } from "@/lib/admin/wire";
+import { isBoolean, isNumber, isObject, isString, isStringList, nullable, oneOf, optional, pick, type Guard } from "@/lib/admin/wire";
 
 // The rules of the assistant that adds one task: what an instruction may be, and how the model's reply becomes a
 // checked proposal or a plain message. Client-safe: it reads nothing, sends nothing and logs nothing.
@@ -74,8 +76,6 @@ export function checkInstruction(value: unknown): string | null {
   return Array.from(text).length > ASSISTANT_INSTRUCTION_LIMIT ? null : text;
 }
 
-type Context = { today: string; tagNames: readonly string[]; instruction: string };
-
 const UNCLEAR: AssistantReply = { kind: "message", reason: "unclear", text: ASSISTANT_MESSAGES.unclear };
 
 function rule(text: string): AssistantReply {
@@ -121,25 +121,43 @@ const taskReply = pick({
 
 const isPriority = oneOf(TASK_PRIORITIES);
 
+// The fields of a task reply with its due day read, or null when the reply is not a task.
+function readTask(reply: ModelReply): { fields: GuardedTask; due: Due } | null {
+  const { value } = reply;
+  if (!isObject(value) || value.kind !== "task" || !taskReply(value)) return null;
+  const due = readDue(value.due);
+  return due.ok ? { fields: value, due: due.due } : null;
+}
+
+type GuardedTask = typeof taskReply extends Guard<infer T> ? T : never;
+
 // A reply that could not be parsed has no value and is unclear here, as is every kind no other module reads.
-export function readModelReply(parsed: unknown, context: Context): AssistantReply {
-  if (!isObject(parsed)) return UNCLEAR;
-  if (parsed.kind === "cannot") return { kind: "message", reason: "cannot", text: ASSISTANT_MESSAGES.cannot };
-  if (parsed.kind !== "task" || !taskReply(parsed)) return UNCLEAR;
+export function readModelReply(reply: ModelReply, context: Pick<ReaderContext, "instruction" | "today" | "tagNames">): AssistantReply {
+  if (isObject(reply.value) && reply.value.kind === "cannot") return { kind: "message", reason: "cannot", text: ASSISTANT_MESSAGES.cannot };
+  return readGuarded(
+    {
+      parse: readTask,
+      texts: ({ fields }) => [fields.title, fields.description ?? "", ...(fields.tags ?? []), ...(fields.checklist ?? [])],
+      marks: true,
+      unclear: UNCLEAR,
+      safe: false,
+      build: ({ fields, due }, ctx): AssistantReply => buildProposal(fields, due, ctx),
+    },
+    reply,
+    context,
+  );
+}
 
-  const { title, description, priority, points, tags, checklist, more } = parsed;
-  const readDueValue = readDue(parsed.due);
-  if (!readDueValue.ok) return UNCLEAR;
-
+function buildProposal(fields: GuardedTask, due: Due, context: { today: string; tagNames: readonly string[] }): AssistantReply {
+  const { title, description, priority, points, tags, checklist, more } = fields;
   const tagList = tags ?? [];
   const items = checklist ?? [];
-  if (hasForeignEmojiIn([title, description ?? "", ...tagList, ...items], context.instruction, true)) return UNCLEAR;
 
   const checked = checkTaskValues({
     title,
     description: description ?? "",
     priority: DEFAULT_PRIORITY,
-    dueDate: dueDay(readDueValue.due, context.today),
+    dueDate: dueDay(due, context.today),
     points: points ?? null,
   });
   if (!checked.ok) {

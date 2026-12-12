@@ -225,7 +225,14 @@ export const subscriptionsSection: SectionDescriptor<SubscriptionDraft> = {
       // no month leaves the month "None" and still needs the owner's eye).
       rowChanged: (key, changedKeys, problems) => changedKeys.includes(key) || problems[key] !== undefined,
     },
-    modelKinds: { add: "sub-add", edit: "sub-edit", delete: "sub-delete", flattenSet: true },
+    modelKinds: {
+      add: "sub-add",
+      edit: "sub-edit",
+      delete: "sub-delete",
+      flattenSet: true,
+      cutOff: true,
+      many: { kind: "sub-many", text: SUBSCRIPTIONS_MANY },
+    },
     approve: () => subscriptionApprove(),
     typed: typedValues,
     disambiguate: (contents) =>

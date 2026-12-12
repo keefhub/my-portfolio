@@ -83,7 +83,16 @@ export function fieldKeys(fields: readonly SectionField[], on: "add" | "set"): s
 
 // The kinds the model names this section's changes with (cert-add, sub-edit, ...) instead of naming it with section.
 // The add's fields are read from the section's add keys; flattenSet also reads the edit's set from its set keys.
-export type ModelKinds = { add: string; edit: string; delete: string; flattenSet?: true };
+// cutOff: a reply cut off after one of these kinds is still read as it; many: the kind of a request about more than one
+// entry, which is answered with the given text and changes nothing.
+export type ModelKinds = {
+  add: string;
+  edit: string;
+  delete: string;
+  flattenSet?: true;
+  cutOff?: true;
+  many?: { kind: string; text: string };
+};
 
 // What a section says in its own words where it differs from the shared wording; each is given or left to the default.
 export type SectionMessages = {

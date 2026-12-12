@@ -1,3 +1,4 @@
+import type { ModelReply } from "./assistantParse";
 import { hasForeignEmoji, hasForeignPictographOrMark, leftOutTyped, normalise as normaliseText, targetTyped, typedExactly, typedIn, typedInLenient } from "./assistantText";
 
 // The steps every model-reply reader shares: the emoji check, the typed-in checks, finding the stored record a reply names,
@@ -10,9 +11,68 @@ export function message<R extends string>(reason: R, text: string): { kind: "mes
 
 // Whether any string holds an emoji the instruction did not contain. With marks counted, the marks (c) (r) (tm) count as
 // emoji unless typed (the task readers); otherwise they are always allowed (every other reader).
-export function hasForeignEmojiIn(texts: readonly string[], instruction: string, marksCount = false): boolean {
+function hasForeignEmojiIn(texts: readonly string[], instruction: string, marksCount: boolean): boolean {
   const check = marksCount ? hasForeignPictographOrMark : hasForeignEmoji;
   return texts.some((text) => check(text, instruction));
+}
+
+// The one safety gate every reader of a model reply goes through, in this order: parse the reply, check that no text of it
+// holds an emoji the instruction did not contain, check that what it names was typed in the instruction, and only then build
+// the answer. A reply that fails a step is the reader's unclear answer. A reader's order of other steps (finding the record
+// a reply names) is its own and runs outside the gate; the task editor finds its task before it calls the gate.
+//   texts: every string of the parsed reply; marks: the marks (c) (r) (tm) count as emoji (the task readers);
+//   typed: omitted when the reader checks nothing else; safe: false lets an error of build reach the caller instead of
+//   becoming the unclear answer (the task readers).
+export type Guard<C extends { instruction: string }, P, R> = {
+  parse(reply: ModelReply, ctx: C): P | null;
+  texts(parsed: P): readonly string[];
+  marks?: boolean;
+  typed?(parsed: P, ctx: C): boolean;
+  unclear: R;
+  safe?: boolean;
+};
+
+function admitted<C extends { instruction: string }, P, R>(guard: Guard<C, P, R>, reply: ModelReply, ctx: C): P | null {
+  const parsed = guard.parse(reply, ctx);
+  if (parsed === null) return null;
+  if (hasForeignEmojiIn(guard.texts(parsed), ctx.instruction, guard.marks === true)) return null;
+  if (guard.typed !== undefined && !guard.typed(parsed, ctx)) return null;
+  return parsed;
+}
+
+export function readGuarded<C extends { instruction: string }, P, R>(
+  guard: Guard<C, P, R> & { build(parsed: P, ctx: C): R },
+  reply: ModelReply,
+  ctx: C,
+): R {
+  const run = (): R => {
+    const parsed = admitted(guard, reply, ctx);
+    return parsed === null ? guard.unclear : guard.build(parsed, ctx);
+  };
+  if (guard.safe === false) return run();
+  try {
+    return run();
+  } catch {
+    return guard.unclear;
+  }
+}
+
+// The same gate for a build that reads a record while it builds (a failed read is then the unclear answer, as any error is).
+export async function readGuardedAsync<C extends { instruction: string }, P, R>(
+  guard: Guard<C, P, R> & { build(parsed: P, ctx: C): Promise<R> },
+  reply: ModelReply,
+  ctx: C,
+): Promise<R> {
+  const run = async (): Promise<R> => {
+    const parsed = admitted(guard, reply, ctx);
+    return parsed === null ? guard.unclear : guard.build(parsed, ctx);
+  };
+  if (guard.safe === false) return run();
+  try {
+    return await run();
+  } catch {
+    return guard.unclear;
+  }
 }
 
 export type TypedChecks = {
@@ -79,21 +139,4 @@ export function firstProblem<K extends string, P>(order: readonly K[], problems:
     if (problem !== undefined) return problem;
   }
   return null;
-}
-
-// A reader's work, with a thrown parse error turned into its unclear reply. A failed record read made outside is not caught here.
-export function readSafely<T, U>(read: () => T, unclear: U): T | U {
-  try {
-    return read();
-  } catch {
-    return unclear;
-  }
-}
-
-export async function readSafelyAsync<T, U>(read: () => Promise<T>, unclear: U): Promise<T | U> {
-  try {
-    return await read();
-  } catch {
-    return unclear;
-  }
 }

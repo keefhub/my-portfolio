@@ -32,6 +32,7 @@ export function profileEditSpec(edit: ProfileEditProposal): ChangeCardSpec {
   return {
     label: "Proposed profile change",
     title: "Change to the profile",
+    note: edit.note,
     body: before.map((row, index) => (
       <Field key={row.label} name={row.label}>
         <Changed before={row.value} after={after[index].value} style="wrap" />

@@ -76,8 +76,9 @@ type ProposalView = {
 
 export function proposalSpec(
   proposal: ProposalView,
+  more: boolean,
   save: (proposal: ProposalView) => Promise<AddResult>,
-  messages: { added: string; partial: string; notSaved: string },
+  messages: { added: string; partial: string; notSaved: string; more: string },
 ): ChangeCardSpec {
   const rows: Array<{ label: string; value: React.ReactNode }> = [];
   if (proposal.dueDate !== null) rows.push({ label: "Due date", value: formatDay(proposal.dueDate) });
@@ -107,6 +108,7 @@ export function proposalSpec(
   return {
     label: "Proposed task",
     title: proposal.title,
+    note: more ? messages.more : null,
     task: true,
     body: rows.length > 0 && <Rows rows={rows} />,
     // Rejecting a proposal says nothing in the chat.

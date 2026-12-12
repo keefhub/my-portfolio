@@ -7,7 +7,8 @@ import { blogPostFromData, checkBlogPost, parseTags, sortBlogPosts } from "./blo
 import { deleteQuestion } from "./list";
 import { parseModelText } from "./assistantParse";
 import type { ModelReply } from "./assistantParse";
-import { findTarget, hasForeignEmojiIn, message, notFoundText, nothingText, readSafely, typedChecks } from "./assistantReader";
+import { findTarget, message, notFoundText, nothingText, readGuarded, typedChecks } from "./assistantReader";
+import type { ReaderContext, ReplyFamily } from "./assistantFamily";
 import { isObject, isString, isStringList, nullable, optional, pick, where } from "./wire";
 
 // Turns the model's reply about one blog post into a checked proposal or a plain message.
@@ -173,10 +174,10 @@ function proposalTyped(parsed: Parsed, instruction: string): boolean {
   return leftOut(parsed.leftOut);
 }
 
-function hasEmoji(parsed: Parsed, instruction: string): boolean {
+function textsOf(parsed: Parsed): string[] {
   const { target, title, address, excerpt, date, body, tags, leftOut, set } = parsed;
   const setTexts = [set.title, set.excerpt, set.date].filter(isString);
-  return hasForeignEmojiIn([target, title, address, excerpt, date, body, ...tags, ...leftOut, ...setTexts, ...(set.tags ?? [])], instruction);
+  return [target, title, address, excerpt, date, body, ...tags, ...leftOut, ...setTexts, ...(set.tags ?? [])];
 }
 
 function problemsOf(content: BlogPostContent): PostProblems {
@@ -208,60 +209,79 @@ export function readPostReply(
   return readPostParsed(parseModelText(text, postKinds), records, context);
 }
 
+// The records are read only for a change or a delete of a saved post; a failed read is not an unclear reply.
+export const postFamily: ReplyFamily<PostReply> = {
+  kinds: postKinds,
+  cutOffKinds: postKinds,
+  async read(reply, ctx: ReaderContext) {
+    const records = reply.kind === "post-edit" || reply.kind === "post-delete" ? await ctx.readPostsForAssistant() : [];
+    return readPostParsed(reply, records, ctx);
+  },
+};
+
 export function readPostParsed(
   reply: ModelReply,
   records: readonly PostRecord[],
   context: { instruction: string; today: string },
 ): PostReply {
-  return readSafely((): PostReply => {
-    if (reply.kind === "post-publish") return message("cannot", POST_ASSISTANT_MESSAGES.publish);
-    const { instruction, today } = context;
-    const parsed = parse(reply.value);
-    if (parsed === null || hasEmoji(parsed, instruction) || !proposalTyped(parsed, instruction)) return UNCLEAR;
-    const note = parsed.leftOut.length > 0 ? postLeftOut(parsed.leftOut) : null;
+  if (reply.kind === "post-publish") return message("cannot", POST_ASSISTANT_MESSAGES.publish);
+  return readGuarded(
+    {
+      parse: (r) => parse(r.value),
+      texts: textsOf,
+      typed: (parsed, { instruction }) => proposalTyped(parsed, instruction),
+      unclear: UNCLEAR,
+      build: (parsed, { today }): PostReply => buildReply(parsed, records, today),
+    },
+    reply,
+    context,
+  );
+}
 
-    if (parsed.kind === "post-add") {
-      const title = parsed.title.trim();
-      const address = parsed.address.trim();
-      const content: BlogPostContent = {
-        title,
-        excerpt: parsed.excerpt.trim(),
-        date: parsed.date.trim() === "" ? today : parsed.date.trim(),
-        slug: address !== "" ? slugOf(address) : slugOf(title),
-        tags: parseTags(parsed.tags.join(", ")).join(", "),
-        coverImage: "",
-        coverAlt: "",
-        body: parsed.body.trim(),
-        featured: false,
-        status: "Draft",
-      };
-      return { kind: "post-add", proposal: { content, problems: problemsOf(content), note } };
-    }
+function buildReply(parsed: Parsed, records: readonly PostRecord[], today: string): PostReply {
+  const note = parsed.leftOut.length > 0 ? postLeftOut(parsed.leftOut) : null;
 
-    const target = parsed.target.trim();
-    const slug = slugOf(target);
-    const found = findTarget(entriesOf(records), target, {
-      names: (entry) => [entry.content.title],
-      label: (entry) => `"${entry.content.title}" (${entry.content.slug})`,
-      extra:
-        slug === "" ? undefined : { equal: (entry) => entry.content.slug === slug, contains: (entry) => entry.content.slug.includes(slug) },
-    });
-    if (found.kind === "none") return message("not-found", POST_ASSISTANT_MESSAGES.notFound(target));
-    if (found.kind === "many") return message("ambiguous", POST_ASSISTANT_MESSAGES.which(found.labels));
-    const entry = found.item;
-    if (parsed.kind === "post-delete") {
-      return { kind: "post-delete", deletion: { entryId: entry.id, before: entry.content } };
-    }
-    const before = entry.content;
-    const set = parsed.set;
-    const after: BlogPostContent = {
-      ...before,
-      title: set.title !== undefined && set.title.trim() !== "" ? set.title.trim() : before.title,
-      excerpt: set.excerpt !== undefined ? set.excerpt.trim() : before.excerpt,
-      tags: set.tags !== undefined ? parseTags(set.tags.join(", ")).join(", ") : before.tags,
-      date: set.date !== undefined && set.date.trim() !== "" ? set.date.trim() : before.date,
+  if (parsed.kind === "post-add") {
+    const title = parsed.title.trim();
+    const address = parsed.address.trim();
+    const content: BlogPostContent = {
+      title,
+      excerpt: parsed.excerpt.trim(),
+      date: parsed.date.trim() === "" ? today : parsed.date.trim(),
+      slug: address !== "" ? slugOf(address) : slugOf(title),
+      tags: parseTags(parsed.tags.join(", ")).join(", "),
+      coverImage: "",
+      coverAlt: "",
+      body: parsed.body.trim(),
+      featured: false,
+      status: "Draft",
     };
-    if (sameContent(before, after)) return message("nothing", POST_ASSISTANT_MESSAGES.nothing);
-    return { kind: "post-edit", edit: { entryId: entry.id, before, after, problems: problemsOf(after), note } };
-  }, UNCLEAR);
+    return { kind: "post-add", proposal: { content, problems: problemsOf(content), note } };
+  }
+
+  const target = parsed.target.trim();
+  const slug = slugOf(target);
+  const found = findTarget(entriesOf(records), target, {
+    names: (entry) => [entry.content.title],
+    label: (entry) => `"${entry.content.title}" (${entry.content.slug})`,
+    extra:
+      slug === "" ? undefined : { equal: (entry) => entry.content.slug === slug, contains: (entry) => entry.content.slug.includes(slug) },
+  });
+  if (found.kind === "none") return message("not-found", POST_ASSISTANT_MESSAGES.notFound(target));
+  if (found.kind === "many") return message("ambiguous", POST_ASSISTANT_MESSAGES.which(found.labels));
+  const entry = found.item;
+  if (parsed.kind === "post-delete") {
+    return { kind: "post-delete", deletion: { entryId: entry.id, before: entry.content } };
+  }
+  const before = entry.content;
+  const set = parsed.set;
+  const after: BlogPostContent = {
+    ...before,
+    title: set.title !== undefined && set.title.trim() !== "" ? set.title.trim() : before.title,
+    excerpt: set.excerpt !== undefined ? set.excerpt.trim() : before.excerpt,
+    tags: set.tags !== undefined ? parseTags(set.tags.join(", ")).join(", ") : before.tags,
+    date: set.date !== undefined && set.date.trim() !== "" ? set.date.trim() : before.date,
+  };
+  if (sameContent(before, after)) return message("nothing", POST_ASSISTANT_MESSAGES.nothing);
+  return { kind: "post-edit", edit: { entryId: entry.id, before, after, problems: problemsOf(after), note } };
 }

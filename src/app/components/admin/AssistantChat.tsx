@@ -12,7 +12,7 @@ import type { NoteReply } from "@/lib/admin/assistantNotes";
 import type { PostReply } from "@/lib/admin/assistantPosts";
 import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
 import { ChangeCard } from "./AssistantCardParts";
-import type { CardContext, ChangeCardSpec } from "./AssistantCardParts";
+import type { ChangeCardSpec } from "./AssistantCardParts";
 import { proposalSpec, taskDeleteSpec, taskEditSpec } from "./AssistantChangeCards";
 import { listAddSpec, listDeleteSpec, listEditSpec } from "./AssistantListCards";
 import { noteAddSpec, noteDeleteSpec, noteEditSpec } from "./AssistantNoteCards";
@@ -30,37 +30,35 @@ type CardReply =
   | { kind: "profile-edit"; edit: ProfileEditProposal }
   | Extract<PostReply, { kind: "post-add" | "post-edit" | "post-delete" }>
   | Extract<NoteReply, { kind: "note-add" | "note-edit" | "note-delete" }>;
-// One approval card for every kind of reply; the switch is exhaustive, so a kind added to the union without a case is a type error.
-function ReplyCard(props: CardContext & { reply: CardReply }): React.JSX.Element {
-  const { reply, ...context } = props;
-  const card = (spec: ChangeCardSpec): React.JSX.Element => <ChangeCard {...context} spec={spec} />;
+// The approval card of every kind of reply; the switch is exhaustive, so a kind added to the union without a case is a type error.
+function specOf(reply: CardReply): ChangeCardSpec {
   switch (reply.kind) {
     case "proposal":
-      return card(proposalSpec(reply.proposal, approveTaskProposal, ASSISTANT_MESSAGES));
+      return proposalSpec(reply.proposal, reply.more, approveTaskProposal, ASSISTANT_MESSAGES);
     case "edit":
-      return card(taskEditSpec(reply.edit, approveTaskEdit, EDIT_MESSAGES));
+      return taskEditSpec(reply.edit, approveTaskEdit, EDIT_MESSAGES);
     case "delete":
-      return card(taskDeleteSpec(reply.deletion, confirmTaskDelete, EDIT_MESSAGES));
+      return taskDeleteSpec(reply.deletion, confirmTaskDelete, EDIT_MESSAGES);
     case "list-add":
-      return card(listAddSpec(reply));
+      return listAddSpec(reply);
     case "list-edit":
-      return card(listEditSpec(reply));
+      return listEditSpec(reply);
     case "list-delete":
-      return card(listDeleteSpec(reply));
+      return listDeleteSpec(reply);
     case "profile-edit":
-      return card(profileEditSpec(reply.edit));
+      return profileEditSpec(reply.edit);
     case "post-add":
-      return card(postAddSpec(reply));
+      return postAddSpec(reply);
     case "post-edit":
-      return card(postEditSpec(reply));
+      return postEditSpec(reply);
     case "post-delete":
-      return card(postDeleteSpec(reply));
+      return postDeleteSpec(reply);
     case "note-add":
-      return card(noteAddSpec(reply));
+      return noteAddSpec(reply);
     case "note-edit":
-      return card(noteEditSpec(reply));
+      return noteEditSpec(reply);
     case "note-delete":
-      return card(noteDeleteSpec(reply));
+      return noteDeleteSpec(reply);
     default: {
       const unreachable: never = reply;
       return unreachable;
@@ -68,34 +66,7 @@ function ReplyCard(props: CardContext & { reply: CardReply }): React.JSX.Element
   }
 }
 
-// The line the chat shows beside a card: the "only the first task" note, or the note the reply carries.
-function noteOf(reply: CardReply): string | null {
-  switch (reply.kind) {
-    case "proposal":
-      return reply.more ? ASSISTANT_MESSAGES.more : null;
-    case "list-add":
-    case "post-add":
-    case "note-add":
-      return reply.proposal.note;
-    case "list-edit":
-    case "profile-edit":
-    case "post-edit":
-    case "note-edit":
-      return reply.edit.note;
-    case "edit":
-    case "delete":
-    case "list-delete":
-    case "post-delete":
-    case "note-delete":
-      return null;
-    default: {
-      const unreachable: never = reply;
-      return unreachable;
-    }
-  }
-}
-
-type NewEntry = { kind: "owner" | "assistant"; text: string } | { kind: "card"; reply: CardReply };
+type NewEntry = { kind: "owner" | "assistant"; text: string } | { kind: "card"; spec: ChangeCardSpec };
 
 type Entry = NewEntry & { id: number };
 
@@ -126,8 +97,9 @@ export default function AssistantChat(): React.JSX.Element {
       if (reply.kind === "message") {
         append({ kind: "assistant", text: reply.text });
       } else {
-        append({ kind: "card", reply });
-        const note = noteOf(reply);
+        const spec = specOf(reply);
+        append({ kind: "card", spec });
+        const note = spec.note ?? null;
         if (note !== null) append({ kind: "assistant", text: note });
       }
     } catch {
@@ -147,9 +119,9 @@ export default function AssistantChat(): React.JSX.Element {
       <div role="log" aria-label="Assistant chat" className={styles.assistantLog}>
         {entries.map((entry) =>
           entry.kind === "card" ? (
-            <ReplyCard
+            <ChangeCard
               key={entry.id}
-              reply={entry.reply}
+              spec={entry.spec}
               busy={approval.busy}
               run={approval.run}
               say={(line) => append({ kind: "assistant", text: line })}

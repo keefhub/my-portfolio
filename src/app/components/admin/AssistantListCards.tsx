@@ -32,6 +32,7 @@ export function listAddSpec(reply: ListAddReply): ChangeCardSpec {
   return {
     label: `Proposed ${noun}`,
     title: addTitle(section, content),
+    note: reply.proposal.note,
     body: (
       <>
         {rows(content).map((row) => (
@@ -63,6 +64,7 @@ export function listEditSpec(reply: ListEditReply): ChangeCardSpec {
   return {
     label: `Proposed ${noun} change`,
     title: `Change to the ${noun} "${label(edit.before)}"`,
+    note: edit.note,
     body: (
       <>
         {before.map((row, index) => (

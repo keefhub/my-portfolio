@@ -1,3 +1,4 @@
+import { CERT_MESSAGES, certificationBadgeText, certificationLinkText, certificationToData, checkCertification, certificationShape, type CertificationContent } from "@/lib/admin/certifications";
 import {
   checkExperience,
   experienceEditorFromData,
@@ -34,28 +35,52 @@ import { isObject } from "@/lib/admin/wire";
 // What each list section holds, how the assistant shows it and how it builds a checked change.
 // Client-safe: it reads nothing and writes nothing.
 
-export type ListSection = "experience" | "projects" | "tech-stack";
-export type SectionContent = ExperienceContent | ProjectContent | TechCategoryContent;
+export type ListSection = "experience" | "projects" | "tech-stack" | "certifications";
+export type SectionContent = ExperienceContent | ProjectContent | TechCategoryContent | CertificationContent;
 export type ListItem = { id: string; content: SectionContent };
 export type ListProblems = Record<string, string>;
 
-export const LIST_SECTIONS: readonly ListSection[] = ["experience", "projects", "tech-stack"];
+export const LIST_SECTIONS: readonly ListSection[] = ["experience", "projects", "tech-stack", "certifications"];
+
+// How a section's reply is read where the sections differ; the reader in assistantLists.ts has no section tests of its own.
+export type SectionRules = {
+  // A name that normalises to nothing counts as typed only when it is blank.
+  strictNames: boolean;
+  // A delete reply's leftOut is read and checked like an add's.
+  leftOutOnDelete: boolean;
+  // Add fields that must be present as text.
+  requiredAdd: readonly string[];
+};
+
+const RULES: Record<ListSection, SectionRules> = {
+  experience: { strictNames: false, leftOutOnDelete: false, requiredAdd: [] },
+  projects: { strictNames: false, leftOutOnDelete: false, requiredAdd: [] },
+  "tech-stack": { strictNames: false, leftOutOnDelete: false, requiredAdd: [] },
+  certifications: { strictNames: true, leftOutOnDelete: true, requiredAdd: ["name"] },
+};
+
+export function rulesOf(section: ListSection): SectionRules {
+  return RULES[section];
+}
 
 export function nounOf(section: ListSection): string {
   if (section === "experience") return "experience entry";
   if (section === "projects") return "project";
+  if (section === "certifications") return "certification";
   return "tech stack category";
 }
 
 export function labelOf(section: ListSection, content: SectionContent): string {
   if (section === "experience") return experienceLabel(content as ExperienceContent);
   if (section === "projects") return projectLabel(content as ProjectContent);
+  if (section === "certifications") return (content as CertificationContent).name;
   return techLabel(content as TechCategoryContent);
 }
 
 export function nameOf(section: ListSection, content: SectionContent): string {
   if (section === "experience") return (content as ExperienceContent).title;
   if (section === "projects") return (content as ProjectContent).title;
+  if (section === "certifications") return (content as CertificationContent).name;
   return (content as TechCategoryContent).category;
 }
 
@@ -74,7 +99,15 @@ function orNone(text: string): string {
 export function rowsOf(
   section: ListSection,
   content: SectionContent,
-): { key: string; label: string; value: string }[] {
+): { key: string; label: string; value: string; raw?: string }[] {
+  if (section === "certifications") {
+    const c = content as CertificationContent;
+    return [
+      { key: "name", label: "Name", value: orNone(c.name), raw: c.name },
+      { key: "url", label: "Link", value: certificationLinkText(c), raw: c.url },
+      { key: "icon", label: "Badge", value: certificationBadgeText(c, null), raw: c.icon },
+    ];
+  }
   if (section === "experience") {
     const x = content as ExperienceContent;
     const current = x.current === true;
@@ -106,6 +139,13 @@ export function rowsOf(
 }
 
 export function deletionRowsOf(section: ListSection, content: SectionContent): { label: string; value: string }[] {
+  if (section === "certifications") {
+    const c = content as CertificationContent;
+    return [
+      { label: "Link", value: certificationLinkText(c) },
+      { label: "Badge", value: certificationBadgeText(c, null) },
+    ];
+  }
   if (section === "experience") {
     const x = content as ExperienceContent;
     return [
@@ -130,6 +170,7 @@ export function deletionRowsOf(section: ListSection, content: SectionContent): {
 function toData(section: ListSection, content: SectionContent): unknown {
   if (section === "experience") return experienceToData(content as ExperienceContent);
   if (section === "projects") return projectToData(content as ProjectContent);
+  if (section === "certifications") return certificationToData(content as CertificationContent);
   return techToData(content as TechCategoryContent);
 }
 
@@ -141,6 +182,7 @@ const OWN_KEYS: Record<ListSection, readonly string[]> = {
   experience: ["year", "title", "company", "duration", "description", "details", "startMonth", "endMonth", "current"],
   projects: ["title", "shortDesc", "description", "tech", "github", "demo"],
   "tech-stack": ["category", "tools"],
+  certifications: ["name", "icon", "url"],
 };
 
 export function parseSectionContent(section: ListSection, value: unknown): SectionContent | null {
@@ -153,6 +195,7 @@ export function parseSectionContent(section: ListSection, value: unknown): Secti
   }
   if (section === "experience") return experienceShape(value);
   if (section === "projects") return projectShape(value);
+  if (section === "certifications") return certificationShape(value);
   return techShape(value);
 }
 
@@ -192,6 +235,10 @@ function trimmed(section: ListSection, content: SectionContent): SectionContent 
       demo: p.demo.trim(),
     };
   }
+  if (section === "certifications") {
+    const c = content as CertificationContent;
+    return { name: c.name.trim(), icon: c.icon.trim(), url: c.url.trim() };
+  }
   const t = content as TechCategoryContent;
   return { category: t.category.trim(), tools: t.tools.map((tool) => ({ name: tool.name.trim(), icon: tool.icon.trim() })) };
 }
@@ -208,6 +255,14 @@ function runCheck(section: ListSection, working: SectionContent): Checked {
     const result = checkProject(working as ProjectContent);
     return result.ok ? { content: result.content, errors: {} } : { content: trimmed(section, working), errors: result.errors };
   }
+  if (section === "certifications") {
+    const result = checkCertification(working as CertificationContent);
+    if (result.ok) return { content: result.content, errors: {} };
+    // An empty badge reads as an invalid path, as on the Certifications editor's save.
+    const errors: Errors = { ...result.errors };
+    if (errors.icon === CERT_MESSAGES.iconRequired) errors.icon = CERT_MESSAGES.iconInvalid;
+    return { content: trimmed(section, working), errors };
+  }
   const result = checkTechCategory(working as TechCategoryContent);
   return result.ok ? { content: result.content, errors: {} } : { content: trimmed(section, working), errors: result.errors };
 }
@@ -216,6 +271,7 @@ const ROW_KEYS: Record<ListSection, readonly string[]> = {
   experience: ["title", "company", "description", "startMonth", "endMonth"],
   projects: ["title", "github", "demo"],
   "tech-stack": ["category"],
+  certifications: ["name", "icon", "url"],
 };
 
 // Maps the section's own errors to the rows. Tool errors count only for tools from index newFrom on.
@@ -264,6 +320,8 @@ export function buildAdd(
       endMonth: text(fields.end),
       current: fields.current === true,
     };
+  } else if (section === "certifications") {
+    working = { name: text(fields.name), icon: text(fields.badge), url: text(fields.link) };
   } else if (section === "projects") {
     working = {
       title: text(fields.title),
@@ -336,6 +394,21 @@ export function buildEdit(
   let newFrom = 0;
   if (section === "experience") {
     working = workingExperience(before as ExperienceContent, set);
+  } else if (section === "certifications") {
+    const c = before as CertificationContent;
+    const after: CertificationContent = {
+      name: set.name !== undefined ? text(set.name).trim() : c.name,
+      icon: set.badge !== undefined ? text(set.badge).trim() : c.icon,
+      url: set.link !== undefined ? text(set.link).trim() : c.url,
+    };
+    // The change keeps the fields it did not set as stored, and checks only the fields it did change.
+    const problems: ListProblems = {};
+    const all = problemsOfErrors(section, runCheck(section, after).errors, 0);
+    for (const field of ["name", "icon", "url"] as const) {
+      const message = all[field];
+      if (message !== undefined && after[field] !== c[field]) problems[field] = message;
+    }
+    return { after, problems, duplicates, missing };
   } else if (section === "projects") {
     const p = before as ProjectContent;
     const removed = removeNames(p.tech, strings(set.removeTech), (name) => name);

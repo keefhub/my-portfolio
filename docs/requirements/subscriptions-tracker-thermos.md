@@ -21,3 +21,24 @@ Reports: `.run-logs/subscriptions-tracker/thermos-1-bugs.md`, `.run-logs/subscri
 | 9 | Check constraints duplicated in `subscriptionSql.ts` and the migration | quality | note | Required by CLAUDE.md until the runtime step is retired | note |
 | 10 | Reminder body carries subscription names through the browser push service | bugs | note | Allowed by intent §2.4 and CLAUDE.md | note |
 | 11 | Stale follow-up about E2E-02 in `docs/features/add-subscriptions/log.md:131` | bugs | note | The test passes; the log line is history | note |
+
+## Round 2
+
+Reviewed the diff after d24a5c5 and 4114928 (input `.run-logs/subscriptions-tracker/thermos-2-input.md`; reports `thermos-2-bugs.md`, `thermos-2-quality.md`). Round 2 fixes nothing.
+
+Round 1 blocking findings: 1a resolved (both reviewers); 2 resolved in `assistantClient.ts` (both reviewers), and the `AssistantChat.tsx` branching is reduced to one, but the table that replaced it raised R2-1. The bugs reviewer found no change in behaviour from either refactor (same accepted and rejected reply kinds, same stand-in and SQL writes, 404 kept on a missing row) and no blocking finding; typecheck and lint clean.
+
+| # | Finding | Reviewer | Class | Reason | Outcome |
+|---|---------|----------|-------|--------|---------|
+| R2-1 | `AssistantChat.tsx:44-51,86-89`: `SECTION_CARDS` is cast `as unknown as Record<string, ComponentType<SectionCardProps>>`, hiding that each card takes a narrower reply than the section union, and the card is picked by the kind's prefix with nothing type-checking the convention; a new or renamed section compiles and fails at render. The code before 4114928 was type-safe. Suggested fix: narrowing guards or a `switch` on kind, each rendering its card with no cast | quality (bugs: same point as a note) | blocking | Marked blocking by the quality reviewer; a loss of compile-time checking the refactor itself introduced, with no requirement that justifies it | open |
+| R2-2 | `assistantClient.ts:498-540`: `readReply` mixes the prefix table with eight inline `kind ===` branches | quality | note | Maintainability only | note |
+| R2-3 | `assistantClient.ts:491-501`: `SECTION_READERS` typed `Record<string, …>`, guarded only by `Object.hasOwn` | quality | note | The guard is present and correct (bugs reviewer) | note |
+| R2-4 | `AssistantChat.tsx:53-55`: `sectionNote` probes `"proposal" in reply` / `"edit" in reply` instead of a discriminant | quality | note | Goes away with R2-1's fix | note |
+| R2-5 | `subscriptionStore.ts:164,170`: stand-in record passed as untyped `unknown` | quality | note | Maintainability only | note |
+| R2-6 | `subscriptionStore.ts:92-94`: `toParams` column order must match the SQL by position, with no comment | quality | note | Maintainability only | note |
+| R2-7 | `subscriptionStore.ts:27`: header comment says "list and add" but the service also changes and removes | quality | note | Comment only | note |
+| R2-8 | `change-and-delete-subscriptions.spec.ts` is the spec that exercises the refactored store paths | bugs | note | It was run after d24a5c5: 14/14 | note |
+
+Round 1 notes 1b, 1c and 3-11 are unchanged in severity.
+
+Result: stop

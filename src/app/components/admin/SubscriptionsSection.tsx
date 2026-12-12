@@ -32,6 +32,7 @@ import {
   labelStyle,
   Notice,
 } from "./formParts";
+import { readSingaporeToday } from "@/lib/admin/subscriptionClock";
 import SubscriptionEntry from "./SubscriptionEntry";
 import SubscriptionTotals from "./SubscriptionTotals";
 import styles from "./subscriptions.module.css";
@@ -45,6 +46,7 @@ function fieldOf(problem: SubscriptionProblem): SubscriptionField {
 
 export default function SubscriptionsSection(props: {
   store?: SubscriptionsStore;
+  readToday?: () => Promise<string | null>;
 }): React.JSX.Element {
   const [store] = useState<SubscriptionsStore>(
     () => props.store ?? createHttpSubscriptionsStore(),
@@ -52,6 +54,8 @@ export default function SubscriptionsSection(props: {
   const [loadState, setLoadState] = useState<"loading" | "failed" | "ready">(
     "loading",
   );
+  const [today, setToday] = useState<string | null>(null);
+  const [readToday] = useState(() => props.readToday ?? readSingaporeToday);
   const [list, setList] = useState<Subscription[]>([]);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -96,6 +100,18 @@ export default function SubscriptionsSection(props: {
       live = false;
     };
   }, [store]);
+
+  useEffect(() => {
+    let live = true;
+    readToday()
+      .then((day) => {
+        if (live) setToday(day);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [readToday]);
 
   function openForm(): void {
     setName("");
@@ -413,6 +429,7 @@ export default function SubscriptionsSection(props: {
               confirming={confirmingId === item.id}
               busy={deleteBusy}
               failed={deleteFailed && confirmingId === item.id}
+              today={today}
               onEdit={() => openEdit(item)}
               onAskDelete={() => askDelete(item.id)}
               onCancelDelete={cancelDelete}

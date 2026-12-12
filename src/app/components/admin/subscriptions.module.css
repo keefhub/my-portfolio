@@ -159,3 +159,16 @@
   border-radius: var(--radius-md);
   color: var(--foreground);
 }
+
+.soon {
+  margin: 0;
+  padding: 2px 8px;
+  align-self: flex-start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  color: var(--foreground);
+  background: var(--surface-alt);
+  border: 1px solid var(--accent-secondary);
+  border-radius: var(--radius-md);
+}

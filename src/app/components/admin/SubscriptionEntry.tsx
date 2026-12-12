@@ -10,6 +10,12 @@ import {
   subscriptionDeleteQuestion,
   type Subscription,
 } from "@/lib/admin/subscriptions";
+import {
+  COMING_UP_TEXT,
+  isComingUp,
+  nextRenewal,
+  renewalDateText,
+} from "@/lib/admin/subscriptionRenewal";
 import { buttonStyle, errorStyle } from "./formParts";
 import styles from "./subscriptions.module.css";
 
@@ -18,12 +24,13 @@ export default function SubscriptionEntry(props: {
   confirming: boolean;
   busy: boolean;
   failed: boolean;
+  today: string | null;
   onEdit: () => void;
   onAskDelete: () => void;
   onCancelDelete: () => void;
   onConfirmDelete: () => void;
 }): React.JSX.Element {
-  const { item, confirming, busy, failed, onEdit, onAskDelete, onCancelDelete, onConfirmDelete } = props;
+  const { item, confirming, busy, failed, today, onEdit, onAskDelete, onCancelDelete, onConfirmDelete } = props;
   const cancelRef = useRef<HTMLButtonElement>(null);
   const deleteRef = useRef<HTMLButtonElement>(null);
   const cancelHandler = useRef(onCancelDelete);
@@ -50,12 +57,19 @@ export default function SubscriptionEntry(props: {
     return () => document.removeEventListener("keydown", onKey);
   }, [confirming]);
 
+  const next = today === null ? null : nextRenewal(item, today);
   return (
     <li className={styles.entry}>
       <h3 className={styles.entryName}>{item.name}</h3>
       <p className={styles.entryText}>{priceText(item)}</p>
       <p className={styles.entryText}>{periodText(item.period)}</p>
       <p className={styles.entryText}>{renewalText(item)}</p>
+      {today !== null && next !== null ? (
+        <>
+          <p className={styles.entryText}>{renewalDateText(next)}</p>
+          {isComingUp(next, today) ? <p className={styles.soon}>{COMING_UP_TEXT}</p> : null}
+        </>
+      ) : null}
       <div className={styles.entryActions}>
         <button type="button" style={buttonStyle} aria-label={`Edit ${item.name}`} onClick={onEdit}>
           Edit

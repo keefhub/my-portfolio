@@ -414,6 +414,8 @@ Change and delete: a stored entry is a `SubscriptionEntry` (the subscription plu
 
 Monthly totals: `SubscriptionTotals` (`src/app/components/admin/SubscriptionTotals.tsx`) is the block `SubscriptionsSection` renders above its entries from the loaded list through `monthlyTotals` (`src/lib/admin/subscriptionTotals.ts`): one total per currency that has a subscription, in the order SGD, USD, EUR, GBP, MYR, AUD, JPY, a yearly price counted as a twelfth and the sum rounded once, half up, to two decimals. It calls no route and stores nothing.
 
+Next renewal: `subscriptionRenewal` (`src/lib/admin/subscriptionRenewal.ts`: `nextRenewal`, `isComingUp`, `renewalDateText`) and `subscriptionClock` (`src/lib/admin/subscriptionClock.ts`: `readSingaporeToday`) are what `SubscriptionsSection` and `SubscriptionEntry` use for the "Renews D Mon YYYY" line and the "Coming up soon" mark. The mark shows for a renewal today and the 7 days after it; a renewal day a month lacks falls on that month's last day. The clock call goes only to the existing time route; nothing is stored.
+
 ---
 
 ## Blog Subsystem

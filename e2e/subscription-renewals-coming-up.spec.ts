@@ -277,3 +277,47 @@ test("E2E-10: the clock is read once per load of the section", async ({ browser,
   await expectRenews(page, "Netflix", "Renews 10 Jul 2026", 0);
   await context.close();
 });
+
+test("E2E-11: [guard] the Overview and the public pages never show the mark", async ({ browser, request }) => {
+  dbReset();
+  dbSetClock(at("2026-06-10"));
+  const owner = await ownerCookie();
+  await seed(request, owner, monthly("Netflix", 10));
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await expectRenews(page, "Netflix", "Renews 10 Jun 2026", 1);
+  await page.goto(PANEL);
+  await expect(adminMenu(page)).toBeVisible();
+  expect(await page.locator("body").innerText()).not.toContain("Coming up soon");
+  await context.close();
+  for (const path of ["/", "/rss.xml"]) {
+    const res = await request.get(path);
+    expect([path, res.status()]).toEqual([path, 200]);
+    expect([path, (await res.text()).includes("Coming up soon")]).toEqual([path, false]);
+  }
+  const list = await request.fetch(API, { headers: { cookie: owner }, maxRedirects: 0 });
+  expect(list.status()).toBe(200);
+  const items = ((await list.json()) as { subscriptions: Array<Record<string, unknown>> }).subscriptions;
+  expect(items).toHaveLength(1);
+  expect(Object.keys(items[0]).sort()).toEqual(["currency", "day", "id", "month", "name", "period", "price"]);
+});
+
+test("E2E-12: the dates add no route, store call or migration, and the docs name them", async () => {
+  const read = (p: string): string => fs.readFileSync(p, "utf8");
+  const route = read("src/app/api/admin/subscriptions/route.ts");
+  const exported = Array.from(route.matchAll(/export\s+(?:async\s+)?function\s+(\w+)/g))
+    .map((m) => m[1])
+    .sort();
+  expect(exported).toEqual(["DELETE", "GET", "POST", "PUT"]);
+  const renewal = read("src/lib/admin/subscriptionRenewal.ts");
+  for (const banned of ["fetch(", "/api/", "process.env", "new Date()"]) expect([banned, renewal.includes(banned)]).toEqual([banned, false]);
+  const clock = read("src/lib/admin/subscriptionClock.ts");
+  expect(clock).toContain("createHttpTaskTimeStore");
+  expect(clock.includes("fetch(")).toBe(false);
+  const migrations = fs.readdirSync("supabase/migrations").filter((n) => /^\d{14}_subscriptions\.sql$/.test(n));
+  expect(migrations).toEqual(["20261212000000_subscriptions.sql"]);
+  const claude = read("CLAUDE.md");
+  expect(claude).toContain("next renewal");
+  expect(claude).toContain("src/lib/admin/subscriptionRenewal.ts");
+  expect(read("Reference.md")).toContain("subscriptionRenewal");
+});

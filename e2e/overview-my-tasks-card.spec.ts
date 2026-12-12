@@ -476,7 +476,7 @@ test("E2E-07: each of the three reads failing alone shows the error line and not
       await expect(myCard(page).getByText(/^Overdue \d+$/), pattern).toHaveCount(0);
       await expect(moreOf(page, NOTHING), pattern).toHaveCount(0);
       await expect(myOpen(page), pattern).toBeVisible();
-      await expect(sectionCards(page), pattern).toHaveCount(9);
+      await expect(sectionCards(page), pattern).toHaveCount(10);
     } finally {
       await context.close();
     }
@@ -574,7 +574,7 @@ test("E2E-10: the card sits between the greeting and the section list, outside i
     await openOverview(page);
     const cards = sectionCards(page);
     const list = page.getByRole("list", { name: "Section overview", exact: true });
-    await expect(cards).toHaveCount(9);
+    await expect(cards).toHaveCount(10);
     await expect(list.getByRole("heading", { level: 3 })).toHaveText([
       "Profile",
       "Experience",
@@ -585,13 +585,14 @@ test("E2E-10: the card sits between the greeting and the section list, outside i
       "Images",
       "Knowledge base",
       "Tasks",
+      "Subscriptions",
     ]);
-    await expect(cards.last().getByRole("heading", { level: 3 })).toHaveText("Tasks");
-    await expect(cards.last()).toContainText("Your to-dos on a board of columns.");
-    await expect(cards.last()).not.toContainText("Entries:");
+    await expect(cards.nth(-2).getByRole("heading", { level: 3 })).toHaveText("Tasks");
+    await expect(cards.nth(-2)).toContainText("Your to-dos on a board of columns.");
+    await expect(cards.nth(-2)).not.toContainText("Entries:");
     await expect(list.getByRole("group", { name: "My tasks" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Open Tasks", exact: true })).toHaveCount(2);
-    await expect(cards.last().getByRole("button", { name: "Open Tasks", exact: true })).toHaveCount(1);
+    await expect(cards.nth(-2).getByRole("button", { name: "Open Tasks", exact: true })).toHaveCount(1);
     await expect(page.getByText("Welcome back. Pick a section to edit your site.")).toBeVisible();
     const heading = await overviewHeading(page).boundingBox();
     const card = await myCard(page).boundingBox();
@@ -601,7 +602,7 @@ test("E2E-10: the card sits between the greeting and the section list, outside i
     expect(listBox).not.toBeNull();
     expect(heading!.y + heading!.height).toBeLessThanOrEqual(card!.y + 1);
     expect(card!.y + card!.height).toBeLessThanOrEqual(listBox!.y + 1);
-    await btn(cards.last(), "Open Tasks").click();
+    await btn(cards.nth(-2), "Open Tasks").click();
     await expect(screenOf(page)).toBeVisible();
   } finally {
     await context.close();
@@ -669,8 +670,8 @@ test("E2E-12: the exact-text constants of the two earlier specs carry the empty 
     const joined = "Welcome back. Pick a section to edit your site." + words + " Profile Your name, photo, about text and links.";
     expect(text.split(joined).length - 1, file).toBe(1);
     expect(text.split("My tasks").length - 1, file).toBe(1);
-    expect(text.startsWith("Admin Publish No changes waiting Not published since this update Overview Profile Experience 0 Projects 0 Certifications 0 Tech stack 0 Posts 0 Images 0 Knowledge base Tasks Sign out Overview Welcome back."), file).toBe(true);
-    expect(text.endsWith("Tasks Your to-dos on a board of columns. Open Tasks"), file).toBe(true);
+    expect(text.startsWith("Admin Publish No changes waiting Not published since this update Overview Profile Experience 0 Projects 0 Certifications 0 Tech stack 0 Posts 0 Images 0 Knowledge base Tasks Subscriptions Sign out Overview Welcome back."), file).toBe(true);
+    expect(text.endsWith("Tasks Your to-dos on a board of columns. Open Tasks Subscriptions Your paid subscriptions and when they renew. Open Subscriptions"), file).toBe(true);
     expect(text.replace(words, ""), file).toContain("Pick a section to edit your site. Profile Your name");
   }
 });

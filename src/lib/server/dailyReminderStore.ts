@@ -1,5 +1,5 @@
 import "server-only";
-import { dueItemsOf, payloadOf } from "@/lib/admin/dailyReminder";
+import { dueItemsOf, reminderPayloadOf, renewalsDueOf } from "@/lib/admin/dailyReminder";
 import { clientFor, standInWriteQueue } from "@/lib/server/database";
 import { runDailyReminder } from "@/lib/server/taskRunners";
 import { createPushSender, type PushSender } from "@/lib/server/pushSender";
@@ -8,6 +8,7 @@ import { createReminderService } from "@/lib/server/reminderStore";
 import { readStandInValue, writeStandInValue } from "@/lib/server/standin";
 import { createTaskDoneColumnService } from "@/lib/server/taskDoneColumnStore";
 import { finishDay } from "@/lib/server/taskFinish";
+import { createSubscriptionService } from "@/lib/server/subscriptionStore";
 import { createTaskService } from "@/lib/server/taskStore";
 
 // The daily run: find what is due, claim the Singapore day once, send one message per browser, drop the gone ones.
@@ -20,6 +21,7 @@ export function createDailyReminderService(sender: PushSender = createPushSender
   const reminders = createReminderService();
   const tasks = createTaskService();
   const doneColumn = createTaskDoneColumnService();
+  const subscriptions = createSubscriptionService();
   const serialise = standInWriteQueue();
 
   return {
@@ -29,7 +31,10 @@ export function createDailyReminderService(sender: PushSender = createPushSender
 
       const day = await runDailyReminder("read", async (_setting, path) => finishDay(path));
       const { doneColumnId } = await doneColumn.get();
-      const payload = payloadOf(dueItemsOf(await tasks.list(), doneColumnId, day));
+      const taskItems = dueItemsOf(await tasks.list(), doneColumnId, day);
+      // A subscription read that fails leaves the task part to go out alone.
+      const renewals = renewalsDueOf(await Promise.resolve().then(() => subscriptions.list()).catch(() => []), day);
+      const payload = reminderPayloadOf(taskItems, renewals);
       if (payload === null) return "nothing-due";
 
       const browsers = await reminders.held();

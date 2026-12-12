@@ -101,7 +101,7 @@ const DELREPLY = { kind: "note-delete", target: "Subnetting basics", targetCours
 const UNCLEAR = "The assistant could not prepare a note change from that. Nothing was changed. Try rewording it.";
 const NOTHING = "That would not change the note. Nothing was changed.";
 const CANNOT =
-  "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, change the profile, draft, change or delete a blog post, and add, change or delete a study note.";
+  "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, change the profile, draft, change or delete a blog post, add, change or delete a study note, and add, change or delete a subscription.";
 const msg = (reason: string, text: string) => ({ kind: "message", reason, text });
 
 async function seedNote(request: APIRequestContext, note: Note): Promise<string> {

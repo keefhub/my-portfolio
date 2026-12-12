@@ -25,11 +25,13 @@ import {
   type TechCategoryContent,
 } from "@/lib/admin/techstack";
 import type { ProfileContent } from "@/lib/admin/profile";
+import type { Subscription } from "@/lib/admin/subscriptions";
 import type { NoteSummary } from "@/lib/admin/notes";
 import { readPostRecords, type StoredPost } from "@/lib/server/database";
 import { readNoteRecord, readNoteSummaries, type StoredNote } from "@/lib/server/noteDatabase";
 import { loadProfile } from "@/lib/server/profile";
 import { createListService } from "@/lib/server/listStore";
+import { createSubscriptionService } from "@/lib/server/subscriptionStore";
 import { createTaskChecklistService } from "@/lib/server/taskChecklistStore";
 import { createTaskColumnService } from "@/lib/server/taskColumnStore";
 import { createTaskLinkService } from "@/lib/server/taskLinkStore";
@@ -133,4 +135,9 @@ export async function readNotesForAssistant(): Promise<NoteSummary[]> {
 // One stored note with its text, read only, for the note the instruction names.
 export async function readNoteForAssistant(id: string): Promise<StoredNote | null> {
   return readNoteRecord(id);
+}
+
+// The subscriptions in the section's own order, read only, to find the one the instruction names.
+export async function readSubscriptionsForAssistant(): Promise<Subscription[]> {
+  return createSubscriptionService().list();
 }

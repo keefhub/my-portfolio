@@ -12,6 +12,7 @@ import type { CertAddProposal, CertDeletion, CertEditProposal } from "@/lib/admi
 import { approveCertAdd, approveCertEdit, confirmCertDelete } from "@/lib/admin/assistantCertApprove";
 import { approveTaskEdit, confirmTaskDelete } from "@/lib/admin/assistantEditApprove";
 import { createHttpAssistantStore } from "@/lib/admin/assistantClient";
+import type { AssistantClientReply } from "@/lib/admin/assistantClient";
 import { formatDay } from "@/lib/admin/calendar";
 import { PRIORITY_LABELS } from "@/lib/admin/tasks";
 import { DeleteCard, EditCard } from "./AssistantChangeCards";
@@ -19,12 +20,64 @@ import { CertAddCard, CertDeleteCard, CertEditCard } from "./AssistantCertCards"
 import { ListCard } from "./AssistantListCards";
 import { NoteCard } from "./AssistantNoteCards";
 import { PostCard } from "./AssistantPostCards";
+import { SubscriptionCard } from "./AssistantSubscriptionCards";
+import type { SubscriptionReply } from "@/lib/admin/assistantSubscriptions";
 import type { NoteReply } from "@/lib/admin/assistantNotes";
 import type { PostReply } from "@/lib/admin/assistantPosts";
 import { ProfileCard } from "./AssistantProfileCard";
 import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
 import { useLockedAction } from "./useLockedAction";
 import styles from "./panel.module.css";
+
+type SectionReply =
+  | Extract<PostReply, { kind: "post-add" | "post-edit" | "post-delete" }>
+  | Extract<NoteReply, { kind: "note-add" | "note-edit" | "note-delete" }>
+  | Extract<SubscriptionReply, { kind: "sub-add" | "sub-edit" | "sub-delete" }>;
+
+type SectionCardProps = {
+  reply: SectionReply;
+  busy: boolean;
+  run: ReturnType<typeof useLockedAction>["run"];
+  say: (line: string) => void;
+};
+
+function isSectionReply(reply: AssistantClientReply): reply is SectionReply {
+  switch (reply.kind) {
+    case "post-add":
+    case "post-edit":
+    case "post-delete":
+    case "note-add":
+    case "note-edit":
+    case "note-delete":
+    case "sub-add":
+    case "sub-edit":
+    case "sub-delete":
+      return true;
+    default:
+      return false;
+  }
+}
+
+function sectionNote(reply: SectionReply): string | null {
+  switch (reply.kind) {
+    case "post-add":
+    case "note-add":
+    case "sub-add":
+      return reply.proposal.note;
+    case "post-edit":
+    case "note-edit":
+    case "sub-edit":
+      return reply.edit.note;
+    case "post-delete":
+    case "note-delete":
+    case "sub-delete":
+      return null;
+    default: {
+      const unreachable: never = reply;
+      return unreachable;
+    }
+  }
+}
 
 type CardState = "pending" | "added" | "rejected" | "partial";
 
@@ -45,8 +98,7 @@ type NewEntry =
   | { kind: "cert-delete"; deletion: CertDeletion; state: CertDeleteState }
   | { kind: "list"; reply: ListAddReply | ListEditReply | ListDeleteReply }
   | { kind: "profile"; edit: ProfileEditProposal }
-  | { kind: "post"; reply: Extract<PostReply, { kind: "post-add" | "post-edit" | "post-delete" }> }
-  | { kind: "note"; reply: Extract<NoteReply, { kind: "note-add" | "note-edit" | "note-delete" }> };
+  | { kind: "section"; reply: SectionReply };
 
 type Entry = NewEntry & { id: number };
 
@@ -55,6 +107,28 @@ const STATE_TEXT: Record<Exclude<CardState, "pending">, string> = {
   rejected: "Rejected",
   partial: "Saved without all its parts",
 };
+
+function SectionCard(props: SectionCardProps): React.JSX.Element {
+  const { reply, ...rest } = props;
+  switch (reply.kind) {
+    case "post-add":
+    case "post-edit":
+    case "post-delete":
+      return <PostCard {...rest} reply={reply} />;
+    case "note-add":
+    case "note-edit":
+    case "note-delete":
+      return <NoteCard {...rest} reply={reply} />;
+    case "sub-add":
+    case "sub-edit":
+    case "sub-delete":
+      return <SubscriptionCard {...rest} reply={reply} />;
+    default: {
+      const unreachable: never = reply;
+      return unreachable;
+    }
+  }
+}
 
 const store = createHttpAssistantStore();
 
@@ -118,13 +192,9 @@ export default function AssistantChat(): React.JSX.Element {
       } else if (reply.kind === "profile-edit") {
         append({ kind: "profile", edit: reply.edit });
         if (reply.edit.note !== null) append({ kind: "assistant", text: reply.edit.note });
-      } else if (reply.kind === "post-add" || reply.kind === "post-edit" || reply.kind === "post-delete") {
-        append({ kind: "post", reply });
-        const note = reply.kind === "post-add" ? reply.proposal.note : reply.kind === "post-edit" ? reply.edit.note : null;
-        if (note !== null) append({ kind: "assistant", text: note });
-      } else if (reply.kind === "note-add" || reply.kind === "note-edit" || reply.kind === "note-delete") {
-        append({ kind: "note", reply });
-        const note = reply.kind === "note-add" ? reply.proposal.note : reply.kind === "note-edit" ? reply.edit.note : null;
+      } else if (isSectionReply(reply)) {
+        append({ kind: "section", reply });
+        const note = sectionNote(reply);
         if (note !== null) append({ kind: "assistant", text: note });
       } else {
         append({ kind: "assistant", text: reply.text });
@@ -337,16 +407,8 @@ export default function AssistantChat(): React.JSX.Element {
               run={approval.run}
               say={(line) => append({ kind: "assistant", text: line })}
             />
-          ) : entry.kind === "post" ? (
-            <PostCard
-              key={entry.id}
-              reply={entry.reply}
-              busy={approval.busy}
-              run={approval.run}
-              say={(line) => append({ kind: "assistant", text: line })}
-            />
-          ) : entry.kind === "note" ? (
-            <NoteCard
+          ) : entry.kind === "section" ? (
+            <SectionCard
               key={entry.id}
               reply={entry.reply}
               busy={approval.busy}

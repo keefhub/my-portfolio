@@ -674,7 +674,7 @@ test("E2E-16: a board that cannot be loaded shows only the failure and the panel
   await expect(screenOf(page).getByText("No columns yet")).toHaveCount(0);
   await expect(listOf(page).getByRole("listitem")).toHaveCount(0);
   await expect(btn(page, "Sign out")).toBeVisible();
-  await expect(adminMenu(page).getByRole("button")).toHaveCount(10);
+  await expect(adminMenu(page).getByRole("button")).toHaveCount(11);
   dbFix();
   await btn(adminMenu(page), "Overview").click();
   await btn(adminMenu(page), "Tasks").click();
@@ -697,10 +697,11 @@ test("E2E-18: Tasks is the last menu item and the last Overview card, on a wide 
     "Images",
     "Knowledge base",
     "Tasks",
+    "Subscriptions",
   ].map((label) => new RegExp("^" + label)));
   const cards = page.getByRole("list", { name: "Section overview" }).getByRole("listitem");
-  await expect(cards).toHaveCount(9);
-  const last = cards.last();
+  await expect(cards).toHaveCount(10);
+  const last = cards.nth(-2);
   await expect(last.getByRole("heading", { level: 3, name: "Tasks", exact: true })).toBeVisible();
   await expect(last).toContainText("Your to-dos on a board of columns.");
   await expect(last).not.toContainText("Entries:");
@@ -715,8 +716,8 @@ test("E2E-18: Tasks is the last menu item and the last Overview card, on a wide 
   await expect(mainBar(phone).getByRole("button")).toHaveText(["Overview", "Profile", "Posts", "Images", "Menu"]);
   await btn(mainBar(phone), "Menu").click();
   const sheetButtons = sheetOf(phone).getByRole("navigation", { name: "Admin sections" }).getByRole("button");
-  await expect(sheetButtons).toHaveCount(10);
-  await expect(sheetButtons.last()).toHaveText(/^Tasks/);
+  await expect(sheetButtons).toHaveCount(11);
+  await expect(sheetButtons.nth(-2)).toHaveText(/^Tasks/);
   await btn(sheetOf(phone), "Tasks").click();
   await expect(sheetOf(phone)).toBeHidden();
   await expect(screenOf(phone)).toBeVisible();

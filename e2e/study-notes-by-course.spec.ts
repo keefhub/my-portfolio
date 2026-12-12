@@ -953,10 +953,10 @@ test("E2E-22: the Knowledge base section is the last menu item, the last Overvie
   const { page } = wide;
   await expect(h2(page, "Overview")).toBeVisible();
   const items = adminMenu(page).getByRole("listitem");
-  await expect(items).toHaveCount(10);
+  await expect(items).toHaveCount(11);
   await expect(items.nth(8)).toHaveText("Knowledge base");
   const cards = page.getByRole("list", { name: "Section overview" }).getByRole("listitem");
-  await expect(cards).toHaveCount(9);
+  await expect(cards).toHaveCount(10);
   await expect(cards.nth(7).getByRole("heading", { level: 3 })).toHaveText("Knowledge base");
   await expect(cards.nth(7)).toContainText("Your study notes, grouped by course.");
   await expect(cards.nth(7)).not.toContainText("Entries");

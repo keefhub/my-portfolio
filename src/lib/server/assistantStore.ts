@@ -5,17 +5,18 @@ import { editKind, editNeedsChoices, readEditReply } from "@/lib/admin/assistant
 import { certKind, readCertReply, type CertReply } from "@/lib/admin/assistantCert";
 import { listKind, listSection, readListReply, type ListReply } from "@/lib/admin/assistantLists";
 import { noteKind, readNoteReply, type NoteReply } from "@/lib/admin/assistantNotes";
+import { readSubscriptionReply, subscriptionKind, type SubscriptionReply } from "@/lib/admin/assistantSubscriptions";
 import { postKind, readPostReply, type PostReply } from "@/lib/admin/assistantPosts";
 import { profileKind, readProfileReply, type ProfileReply } from "@/lib/admin/assistantProfile";
 import { singaporeDay } from "@/lib/admin/singaporeDay";
 import { assistantFromInstruction } from "@/lib/server/answer";
-import { readBoard, readCertifications, readListEntries, readNoteForAssistant, readNotesForAssistant, readPostsForAssistant, readProfileForAssistant } from "@/lib/server/assistantBoard";
+import { readBoard, readCertifications, readListEntries, readNoteForAssistant, readNotesForAssistant, readPostsForAssistant, readProfileForAssistant, readSubscriptionsForAssistant } from "@/lib/server/assistantBoard";
 import { createTaskTagService } from "@/lib/server/taskTagStore";
 import { createTaskTimeService } from "@/lib/server/taskTimeStore";
 
 // Turns one instruction into a checked proposal or a plain message. It only reads; it writes nothing.
 
-export type AssistantResult = AssistantServerReply | CertReply | ListReply | ProfileReply | PostReply | NoteReply | { kind: "invalid" } | { kind: "unavailable" };
+export type AssistantResult = AssistantServerReply | CertReply | ListReply | ProfileReply | PostReply | NoteReply | SubscriptionReply | { kind: "invalid" } | { kind: "unavailable" };
 
 const WEEKDAY_NAMES = ["Sunday", ...WEEKDAYS.map((name) => name.charAt(0).toUpperCase() + name.slice(1))];
 
@@ -59,6 +60,11 @@ export function createAssistantService(): { propose(body: unknown): Promise<Assi
       }
       if (noteKind(result.text) !== null) {
         return readNoteReply(result.text, await readNotesForAssistant(), { instruction }, readNoteForAssistant);
+      }
+      const subscription = subscriptionKind(result.text);
+      if (subscription !== null) {
+        const stored = subscription === "sub-many" ? [] : await readSubscriptionsForAssistant();
+        return readSubscriptionReply(result.text, stored, { instruction });
       }
       const kind = editKind(result.text);
       if (kind !== null) {

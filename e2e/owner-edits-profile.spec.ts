@@ -680,7 +680,7 @@ test("E2E-13: no public page or script carries the database setting, the stand-i
 const SAVE_FAILED = "The profile could not be saved. Try again, and check that you are signed in as the owner.";
 const LOAD_FAILED = "The profile could not be loaded.";
 const NO_PROFILE = "No profile has been saved yet.";
-const SECTION_LABELS = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images", "Knowledge base", "Tasks"];
+const SECTION_LABELS = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images", "Knowledge base", "Tasks", "Subscriptions"];
 
 async function ownerContext(
   browser: Browser,

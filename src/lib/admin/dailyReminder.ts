@@ -1,4 +1,6 @@
-import { formatDay } from "@/lib/admin/calendar";
+import { formatDay, shiftDay } from "@/lib/admin/calendar";
+import { nextRenewal } from "@/lib/admin/subscriptionRenewal";
+import { type Subscription } from "@/lib/admin/subscriptions";
 import { dueState } from "@/lib/admin/taskDue";
 import { type Task } from "@/lib/admin/tasks";
 
@@ -11,6 +13,9 @@ export const SECRET_MIN_LENGTH = 16;
 
 export type DueItem = { title: string; dueDate: string };
 export type ReminderPayload = { title: string; body: string; url: string };
+
+export const RENEWAL_REMINDER_DAYS = 3;
+export type RenewalItem = { name: string; inDays: 0 | 3 };
 
 export function dueItemsOf(tasks: readonly Task[], doneColumnId: string | null, today: string): DueItem[] {
   const items: DueItem[] = [];
@@ -40,6 +45,27 @@ export function payloadOf(items: readonly DueItem[]): ReminderPayload | null {
   else if (extra > 1) lines.push("and " + extra + " more are due");
   const title = items.length === 1 ? "1 task overdue or due today" : items.length + " tasks overdue or due today";
   return { title, body: lines.join("\n"), url: REMINDER_BOARD_URL };
+}
+
+export function renewalsDueOf(subscriptions: readonly Subscription[], today: string): RenewalItem[] {
+  const ahead = shiftDay(today, RENEWAL_REMINDER_DAYS);
+  const now: RenewalItem[] = [];
+  const soon: RenewalItem[] = [];
+  for (const sub of subscriptions) {
+    const next = nextRenewal(sub, today);
+    if (next === today) now.push({ name: sub.name, inDays: 0 });
+    else if (next === ahead) soon.push({ name: sub.name, inDays: 3 });
+  }
+  return [...now, ...soon];
+}
+
+export function reminderPayloadOf(items: readonly DueItem[], renewals: readonly RenewalItem[]): ReminderPayload | null {
+  const tasks = payloadOf(items);
+  if (renewals.length === 0) return tasks;
+  const lines = renewals.map((r) => shortTitle(r.name) + (r.inDays === 0 ? " renews today" : " renews in 3 days"));
+  const renewalTitle = renewals.length === 1 ? "1 subscription renewing" : renewals.length + " subscriptions renewing";
+  if (tasks === null) return { title: renewalTitle, body: lines.join("\n"), url: REMINDER_BOARD_URL };
+  return { title: tasks.title + " and " + renewalTitle, body: [tasks.body, ...lines].join("\n"), url: REMINDER_BOARD_URL };
 }
 
 export function secretOf(raw: string | undefined): string | null {

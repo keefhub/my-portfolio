@@ -30,7 +30,7 @@ Round 1 blocking findings: 1a resolved (both reviewers); 2 resolved in `assistan
 
 | # | Finding | Reviewer | Class | Reason | Outcome |
 |---|---------|----------|-------|--------|---------|
-| R2-1 | `AssistantChat.tsx:44-51,86-89`: `SECTION_CARDS` is cast `as unknown as Record<string, ComponentType<SectionCardProps>>`, hiding that each card takes a narrower reply than the section union, and the card is picked by the kind's prefix with nothing type-checking the convention; a new or renamed section compiles and fails at render. The code before 4114928 was type-safe. Suggested fix: narrowing guards or a `switch` on kind, each rendering its card with no cast | quality (bugs: same point as a note) | blocking | Marked blocking by the quality reviewer; a loss of compile-time checking the refactor itself introduced, with no requirement that justifies it | open |
+| R2-1 | `AssistantChat.tsx:44-51,86-89`: `SECTION_CARDS` is cast `as unknown as Record<string, ComponentType<SectionCardProps>>`, hiding that each card takes a narrower reply than the section union, and the card is picked by the kind's prefix with nothing type-checking the convention; a new or renamed section compiles and fails at render. The code before 4114928 was type-safe. Suggested fix: narrowing guards or a `switch` on kind, each rendering its card with no cast | quality (bugs: same point as a note) | blocking | Marked blocking by the quality reviewer; a loss of compile-time checking the refactor itself introduced, with no requirement that justifies it | open after round 2; fixed at the owner's request (see Owner follow-up) |
 | R2-2 | `assistantClient.ts:498-540`: `readReply` mixes the prefix table with eight inline `kind ===` branches | quality | note | Maintainability only | note |
 | R2-3 | `assistantClient.ts:491-501`: `SECTION_READERS` typed `Record<string, …>`, guarded only by `Object.hasOwn` | quality | note | The guard is present and correct (bugs reviewer) | note |
 | R2-4 | `AssistantChat.tsx:53-55`: `sectionNote` probes `"proposal" in reply` / `"edit" in reply` instead of a discriminant | quality | note | Goes away with R2-1's fix | note |
@@ -41,4 +41,14 @@ Round 1 blocking findings: 1a resolved (both reviewers); 2 resolved in `assistan
 
 Round 1 notes 1b, 1c and 3-11 are unchanged in severity.
 
-Result: stop
+Result: stop (round 2)
+
+## Owner follow-up
+
+After the stop, the owner asked for R2-1 to be fixed. `AssistantChat.tsx` now narrows on `reply.kind`, with `switch` statements and exhaustive `never` defaults in `isSectionReply`, `sectionNote` and `SectionCard`. The `SECTION_CARDS` table, its cast and the prefix lookup are gone. A new or renamed section kind is now a compile error, and a made-up kind is rejected by the guard instead of failing at render.
+
+- Gate: `check:task -- assistant-manages-subscriptions 2` MECH: PASS. The tier is high, so an independent risk review ran on the diff: PASS, no findings.
+- Checks: typecheck, lint and build are clean. Run one by one, these specs pass: assistant-manages-subscriptions 29/29, assistant-writes-study-notes 30/30, assistant-drafts-blog-posts 29/29 and subscriptions-tracker-acceptance 28/28.
+- No blocking finding is left open. The notes stay as listed.
+
+Result: pass

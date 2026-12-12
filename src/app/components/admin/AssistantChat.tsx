@@ -12,6 +12,7 @@ import type { CertAddProposal, CertDeletion, CertEditProposal } from "@/lib/admi
 import { approveCertAdd, approveCertEdit, confirmCertDelete } from "@/lib/admin/assistantCertApprove";
 import { approveTaskEdit, confirmTaskDelete } from "@/lib/admin/assistantEditApprove";
 import { createHttpAssistantStore } from "@/lib/admin/assistantClient";
+import type { AssistantClientReply } from "@/lib/admin/assistantClient";
 import { formatDay } from "@/lib/admin/calendar";
 import { PRIORITY_LABELS } from "@/lib/admin/tasks";
 import { DeleteCard, EditCard } from "./AssistantChangeCards";
@@ -40,18 +41,42 @@ type SectionCardProps = {
   say: (line: string) => void;
 };
 
-// The card of each section reply, found by the kind's prefix ("post-add" -> "post").
-const SECTION_CARDS = { post: PostCard, note: NoteCard, sub: SubscriptionCard } as unknown as Record<
-  string,
-  React.ComponentType<SectionCardProps>
->;
-
-function isSectionReply(reply: { kind: string }): reply is SectionReply {
-  return Object.hasOwn(SECTION_CARDS, reply.kind.split("-")[0]);
+function isSectionReply(reply: AssistantClientReply): reply is SectionReply {
+  switch (reply.kind) {
+    case "post-add":
+    case "post-edit":
+    case "post-delete":
+    case "note-add":
+    case "note-edit":
+    case "note-delete":
+    case "sub-add":
+    case "sub-edit":
+    case "sub-delete":
+      return true;
+    default:
+      return false;
+  }
 }
 
 function sectionNote(reply: SectionReply): string | null {
-  return "proposal" in reply ? reply.proposal.note : "edit" in reply ? reply.edit.note : null;
+  switch (reply.kind) {
+    case "post-add":
+    case "note-add":
+    case "sub-add":
+      return reply.proposal.note;
+    case "post-edit":
+    case "note-edit":
+    case "sub-edit":
+      return reply.edit.note;
+    case "post-delete":
+    case "note-delete":
+    case "sub-delete":
+      return null;
+    default: {
+      const unreachable: never = reply;
+      return unreachable;
+    }
+  }
 }
 
 type CardState = "pending" | "added" | "rejected" | "partial";
@@ -84,8 +109,25 @@ const STATE_TEXT: Record<Exclude<CardState, "pending">, string> = {
 };
 
 function SectionCard(props: SectionCardProps): React.JSX.Element {
-  const Card = SECTION_CARDS[props.reply.kind.split("-")[0]];
-  return <Card {...props} />;
+  const { reply, ...rest } = props;
+  switch (reply.kind) {
+    case "post-add":
+    case "post-edit":
+    case "post-delete":
+      return <PostCard {...rest} reply={reply} />;
+    case "note-add":
+    case "note-edit":
+    case "note-delete":
+      return <NoteCard {...rest} reply={reply} />;
+    case "sub-add":
+    case "sub-edit":
+    case "sub-delete":
+      return <SubscriptionCard {...rest} reply={reply} />;
+    default: {
+      const unreachable: never = reply;
+      return unreachable;
+    }
+  }
 }
 
 const store = createHttpAssistantStore();

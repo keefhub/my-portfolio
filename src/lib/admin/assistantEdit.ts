@@ -1,66 +1,20 @@
 import { ASSISTANT_MESSAGES, dueDay, readDue } from "@/lib/admin/assistant";
 import type { AssistantServerReply, Due } from "@/lib/admin/assistant";
-import { hasForeignPictographOrMark, which as whichText } from "@/lib/admin/assistantText";
+import { findTarget, firstProblem, hasForeignEmojiIn, notFoundText, nothingText } from "@/lib/admin/assistantReader";
+import { byLinkKey, byTagKey, linkKey, norm, sameState, stateOf } from "@/lib/admin/assistantTaskState";
+import type { BoardData, LinkRow, TaskCore, TaskState } from "@/lib/admin/assistantTaskState";
+import { which as whichText } from "@/lib/admin/assistantText";
 import { CHECKLIST_ITEM_LIMIT, checkItemText, checklistProblemMessage } from "@/lib/admin/taskChecklist";
-import type { ChecklistItem } from "@/lib/admin/taskChecklist";
-import type { TaskColumn } from "@/lib/admin/taskColumns";
 import { LINK_LIMIT, LINK_MESSAGES } from "@/lib/admin/taskLinks";
-import type { LinkChoice, TaskLink } from "@/lib/admin/taskLinks";
-import { TASK_REPEATS, isTaskRepeat } from "@/lib/admin/taskRepeat";
-import type { ActiveRepeat, TaskRepeat } from "@/lib/admin/taskRepeat";
-import { sprintKey, sprintOfTask } from "@/lib/admin/taskSprints";
-import type { TaskSprint, TaskSprintLink } from "@/lib/admin/taskSprints";
+import { isTaskRepeat } from "@/lib/admin/taskRepeat";
+import { sprintKey } from "@/lib/admin/taskSprints";
 import { checkTagName, tagKey, tagProblemMessage } from "@/lib/admin/taskTags";
-import type { TaskTag, TaskTagLink } from "@/lib/admin/taskTags";
 import { TASK_PRIORITIES, checkTaskValues, taskProblemMessage } from "@/lib/admin/tasks";
-import type { Task, TaskField, TaskPriority, TaskProblem } from "@/lib/admin/tasks";
-import { isObject, isStringList } from "@/lib/admin/wire";
+import type { TaskField } from "@/lib/admin/tasks";
+import { isObject, isString, isStringList, listOf, nullable, oneOf, optional, partial, pick, shape, isNumber } from "@/lib/admin/wire";
 
 // The rules of the assistant that changes or deletes one named task: finding the task, building its state before and
 // after, and checking every task rule. Client-safe: it reads nothing, sends nothing and logs nothing.
-
-export type LinkRow = { kind: "note" | "post"; targetId: string; title: string };
-
-export type TaskCore = {
-  title: string;
-  description: string;
-  priority: TaskPriority;
-  dueDate: string | null;
-  points: number | null;
-  columnId: string;
-  finishedOn: string | null;
-};
-
-export type TaskState = TaskCore & {
-  tags: string[];
-  checklist: string[];
-  sprint: string | null;
-  repeats: TaskRepeat;
-  links: LinkRow[];
-};
-
-export type TaskEdit = {
-  taskId: string;
-  before: TaskState;
-  after: TaskState;
-  newTags: string[];
-  addLinks: LinkRow[];
-};
-
-export type TaskDeletion = { taskId: string; before: TaskCore; columnName: string };
-
-export type BoardData = {
-  tasks: Task[];
-  columns: TaskColumn[];
-  tags: TaskTag[];
-  tagLinks: TaskTagLink[];
-  items: ChecklistItem[];
-  sprints: TaskSprint[];
-  sprintLinks: TaskSprintLink[];
-  repeats: Array<{ taskId: string; period: ActiveRepeat }>;
-  links: TaskLink[];
-  choices: LinkChoice[];
-};
 
 export const EDIT_MESSAGES = {
   rejected: "Nothing was changed.",
@@ -74,9 +28,9 @@ export const EDIT_MESSAGES = {
   notSaved: "The task was not saved. Try again.",
   notDeleted: "The task was not deleted. Try again.",
   partial: "The task was only partly changed. Open the Tasks board to check it.",
-  nothing: "That would not change the task. Nothing was changed.",
+  nothing: nothingText("task"),
   notFound(name: string): string {
-    return `No task matching "${name}" was found. Nothing was changed.`;
+    return notFoundText("task", name);
   },
   which(titles: readonly string[]): string {
     return whichText("task", titles, true);
@@ -92,95 +46,6 @@ export const EDIT_MESSAGES = {
   },
 };
 
-export const notFound = EDIT_MESSAGES.notFound;
-export const which = EDIT_MESSAGES.which;
-
-function linkKey(row: { kind: string; targetId: string }): string {
-  return `${row.kind}:${row.targetId}`;
-}
-
-function byTagKey(a: string, b: string): number {
-  const x = tagKey(a);
-  const y = tagKey(b);
-  return x < y ? -1 : x > y ? 1 : 0;
-}
-
-function byLinkKey(a: LinkRow, b: LinkRow): number {
-  const x = linkKey(a);
-  const y = linkKey(b);
-  return x < y ? -1 : x > y ? 1 : 0;
-}
-
-// Two texts are the same when they match after trimming, collapsing whitespace and lower-casing.
-function norm(text: string): string {
-  return text.trim().replace(/\s+/g, " ").toLowerCase();
-}
-
-export function stateOf(taskId: string, board: BoardData): TaskState | null {
-  const task = board.tasks.find((item) => item.id === taskId);
-  if (task === undefined) return null;
-  const tagIds = new Set(board.tagLinks.filter((link) => link.taskId === taskId).map((link) => link.tagId));
-  const tags = board.tags.filter((tag) => tagIds.has(tag.id)).map((tag) => tag.name).sort(byTagKey);
-  const sprint = sprintOfTask(board.sprints, board.sprintLinks, taskId);
-  const repeat = board.repeats.find((row) => row.taskId === taskId);
-  const links: LinkRow[] = board.links
-    .filter((link) => link.taskId === taskId)
-    .map((link) => ({ kind: link.kind, targetId: link.targetId, title: link.title }))
-    .sort(byLinkKey);
-  return {
-    title: task.title,
-    description: task.description,
-    priority: task.priority,
-    dueDate: task.dueDate,
-    points: task.points,
-    columnId: task.columnId,
-    finishedOn: task.finishedOn,
-    tags,
-    checklist: board.items.filter((item) => item.taskId === taskId).map((item) => item.text),
-    sprint: sprint === null ? null : sprint.name,
-    repeats: repeat === undefined ? "none" : repeat.period,
-    links,
-  };
-}
-
-export function sameCore(a: TaskCore, b: TaskCore): boolean {
-  return (
-    a.title === b.title &&
-    a.description === b.description &&
-    a.priority === b.priority &&
-    a.dueDate === b.dueDate &&
-    a.points === b.points &&
-    a.columnId === b.columnId &&
-    a.finishedOn === b.finishedOn
-  );
-}
-
-function sameList(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((value, index) => value === b[index]);
-}
-
-export function sameState(a: TaskState, b: TaskState): boolean {
-  if (!sameCore(a, b)) return false;
-  if (!sameList(a.tags.map(tagKey), b.tags.map(tagKey))) return false;
-  if (!sameList(a.checklist, b.checklist)) return false;
-  if ((a.sprint === null) !== (b.sprint === null)) return false;
-  if (a.sprint !== null && b.sprint !== null && sprintKey(a.sprint) !== sprintKey(b.sprint)) return false;
-  if (a.repeats !== b.repeats) return false;
-  return sameList(a.links.map(linkKey), b.links.map(linkKey));
-}
-
-export function findTask(
-  name: string,
-  tasks: readonly Task[],
-): { kind: "one"; task: Task } | { kind: "none" } | { kind: "many"; tasks: Task[] } {
-  const wanted = norm(name);
-  const equal = tasks.filter((task) => norm(task.title) === wanted);
-  const matches = equal.length > 0 ? equal : tasks.filter((task) => norm(task.title).includes(wanted));
-  if (matches.length === 0) return { kind: "none" };
-  if (matches.length === 1) return { kind: "one", task: matches[0] };
-  return { kind: "many", tasks: matches };
-}
-
 export const editKinds: readonly string[] = ["edit", "delete"];
 
 function editReplyOf(value: unknown): Record<string, unknown> | null {
@@ -194,9 +59,9 @@ function needsChoices(parsed: Record<string, unknown>): boolean {
 type Context = { today: string; tagNames: readonly string[]; instruction: string };
 
 const UNCLEAR: AssistantServerReply = { kind: "message", reason: "unclear", text: ASSISTANT_MESSAGES.unclear };
-const SET_KEYS = ["title", "description", "priority", "points", "due", "sprint", "repeats"];
 const TASK_FIELD_ORDER: TaskField[] = ["title", "description", "dueDate", "points"];
 const PRIORITY_MESSAGE = "Priority must be low, medium, high or urgent.";
+const isPriority = oneOf(TASK_PRIORITIES);
 
 function rule(text: string): AssistantServerReply {
   return { kind: "message", reason: "rule", text };
@@ -209,65 +74,30 @@ function typedName(value: unknown, instruction: string): string | null {
   return instruction.includes(norm(value)) ? value : null;
 }
 
-type Set = {
-  title?: string;
-  description?: string | null;
-  priority?: string;
-  points?: number | null;
-  due?: { due: Due };
-  sprint?: string | null;
-  repeats?: TaskRepeat;
-};
+const isDue = (value: unknown): value is unknown => readDue(value).ok;
 
-function readSet(value: unknown): Set | null {
-  if (value === undefined) return {};
-  if (!isObject(value)) return null;
-  if (Object.keys(value).some((key) => !SET_KEYS.includes(key))) return null;
-  const result: Set = {};
-  if ("title" in value) {
-    if (typeof value.title !== "string") return null;
-    result.title = value.title;
-  }
-  if ("description" in value) {
-    if (value.description !== null && typeof value.description !== "string") return null;
-    result.description = value.description as string | null;
-  }
-  if ("priority" in value) {
-    if (typeof value.priority !== "string") return null;
-    result.priority = value.priority;
-  }
-  if ("points" in value) {
-    if (value.points !== null && typeof value.points !== "number") return null;
-    result.points = value.points as number | null;
-  }
-  if ("due" in value) {
-    const due = readDue(value.due);
-    if (!due.ok) return null;
-    result.due = { due: due.due };
-  }
-  if ("sprint" in value) {
-    if (value.sprint !== null && typeof value.sprint !== "string") return null;
-    result.sprint = value.sprint as string | null;
-  }
-  if ("repeats" in value) {
-    if (!isTaskRepeat(value.repeats)) return null;
-    result.repeats = value.repeats;
-  }
-  return result;
-}
+// What the model may change about a task, under set; a key it does not name makes the reply unclear.
+const SET = partial({
+  title: isString,
+  description: nullable(isString),
+  priority: isString,
+  points: nullable(isNumber),
+  due: isDue,
+  sprint: nullable(isString),
+  repeats: isTaskRepeat,
+});
 
-function readLinkRequests(value: unknown): Array<{ kind: "note" | "post"; title: string }> | null {
-  if (value === undefined) return [];
-  if (!Array.isArray(value)) return null;
-  const requests: Array<{ kind: "note" | "post"; title: string }> = [];
-  for (const entry of value) {
-    if (!isObject(entry)) return null;
-    const keys = Object.keys(entry);
-    if (keys.length !== 2 || !keys.includes("kind") || !keys.includes("title")) return null;
-    if ((entry.kind !== "note" && entry.kind !== "post") || typeof entry.title !== "string") return null;
-    requests.push({ kind: entry.kind, title: entry.title });
-  }
-  return requests;
+const EDIT_FIELDS = pick({
+  set: optional(SET),
+  addTags: optional(isStringList),
+  removeTags: optional(isStringList),
+  addChecklist: optional(isStringList),
+  addLinks: optional(listOf(shape({ kind: oneOf(["note", "post"]), title: isString }))),
+});
+
+function dueChange(value: unknown): { due: Due } | undefined {
+  const read = readDue(value);
+  return value === undefined || !read.ok ? undefined : { due: read.due };
 }
 
 // The board is read only for a reply that is an edit or a delete, with the link choices only when the edit asks for links.
@@ -284,12 +114,10 @@ export async function readEditReply(
   if (rawName === null) return UNCLEAR;
   const name = rawName.trim();
 
-  const found = findTask(name, board.tasks);
+  const found = findTarget(board.tasks, name, { names: (task) => [task.title], label: (task) => task.title, normalise: norm });
   if (found.kind === "none") return { kind: "message", reason: "not-found", text: EDIT_MESSAGES.notFound(name) };
-  if (found.kind === "many") {
-    return { kind: "message", reason: "ambiguous", text: EDIT_MESSAGES.which(found.tasks.map((task) => task.title)) };
-  }
-  const task = found.task;
+  if (found.kind === "many") return { kind: "message", reason: "ambiguous", text: EDIT_MESSAGES.which(found.labels) };
+  const task = found.item;
 
   if (parsed.kind === "delete") {
     const before = stateOf(task.id, board);
@@ -307,33 +135,24 @@ export async function readEditReply(
     return { kind: "delete", deletion: { taskId: task.id, before: core, columnName: column === undefined ? "" : column.name } };
   }
 
-  const set = readSet(parsed.set);
-  if (set === null) return UNCLEAR;
-  const lists: Record<"addTags" | "removeTags" | "addChecklist", string[]> = { addTags: [], removeTags: [], addChecklist: [] };
-  for (const key of ["addTags", "removeTags", "addChecklist"] as const) {
-    const value = parsed[key];
-    if (value === undefined) continue;
-    if (!isStringList(value)) return UNCLEAR;
-    lists[key] = value;
-  }
-  const requests = readLinkRequests(parsed.addLinks);
-  if (requests === null) return UNCLEAR;
+  if (!EDIT_FIELDS(parsed)) return UNCLEAR;
+  const set = parsed.set ?? {};
+  const addTags = parsed.addTags ?? [];
+  const removeTags = parsed.removeTags ?? [];
+  const addChecklist = parsed.addChecklist ?? [];
+  const requests = parsed.addLinks ?? [];
 
   const words = [
     ...(set.title !== undefined ? [set.title] : []),
     ...(typeof set.description === "string" ? [set.description] : []),
-    ...lists.addTags,
-    ...lists.addChecklist,
-    ...lists.removeTags,
+    ...addTags,
+    ...addChecklist,
+    ...removeTags,
   ];
-  if (words.some((word) => hasForeignPictographOrMark(word, context.instruction))) return UNCLEAR;
+  if (hasForeignEmojiIn(words, context.instruction, true)) return UNCLEAR;
 
-  let sprintName: string | null | undefined;
-  if (set.sprint !== undefined) {
-    if (set.sprint === null) sprintName = null;
-    else if (typedName(set.sprint, instruction) === null) return UNCLEAR;
-    else sprintName = set.sprint;
-  }
+  const sprintName = set.sprint;
+  if (typeof sprintName === "string" && typedName(sprintName, instruction) === null) return UNCLEAR;
   for (const request of requests) {
     if (typedName(request.title, instruction) === null) return UNCLEAR;
   }
@@ -345,12 +164,12 @@ export async function readEditReply(
   if (sprintName !== undefined) {
     if (sprintName === null) after.sprint = null;
     else {
-      const sprint = board.sprints.find((item) => sprintKey(item.name) === sprintKey(sprintName as string));
+      const sprint = board.sprints.find((item) => sprintKey(item.name) === sprintKey(sprintName));
       if (sprint === undefined) return rule(EDIT_MESSAGES.sprintMissing(sprintName.trim()));
       after.sprint = sprint.name;
     }
   }
-  if (set.repeats !== undefined && (TASK_REPEATS as readonly string[]).includes(set.repeats)) after.repeats = set.repeats;
+  if (set.repeats !== undefined) after.repeats = set.repeats;
 
   // Links.
   const addLinks: LinkRow[] = [];
@@ -369,9 +188,9 @@ export async function readEditReply(
 
   // Tags.
   const newTags: string[] = [];
-  const removed = new Set(lists.removeTags.map(tagKey));
+  const removed = new Set(removeTags.map(tagKey));
   after.tags = after.tags.filter((tag) => !removed.has(tagKey(tag)));
-  for (const raw of lists.addTags) {
+  for (const raw of addTags) {
     const tag = checkTagName(raw, []);
     if (!tag.ok) return rule(tagProblemMessage(tag.problem));
     const key = tagKey(tag.name);
@@ -383,7 +202,7 @@ export async function readEditReply(
   after.tags.sort(byTagKey);
 
   // Checklist.
-  for (const raw of lists.addChecklist) {
+  for (const raw of addChecklist) {
     const item = checkItemText(raw);
     if (!item.ok) return rule(checklistProblemMessage(item.problem));
     after.checklist.push(item.text);
@@ -391,21 +210,22 @@ export async function readEditReply(
   if (after.checklist.length > CHECKLIST_ITEM_LIMIT) return rule(checklistProblemMessage("too-many"));
 
   // Task values.
+  const due = dueChange(set.due);
   const checked = checkTaskValues({
     title: set.title !== undefined ? set.title : before.title,
     description: set.description !== undefined ? (set.description ?? "") : before.description,
     priority: before.priority,
-    dueDate: set.due !== undefined ? dueDay(set.due.due, context.today) : before.dueDate,
+    dueDate: due !== undefined ? dueDay(due.due, context.today) : before.dueDate,
     points: set.points !== undefined ? set.points : before.points,
   });
   if (!checked.ok) {
-    const field = TASK_FIELD_ORDER.find((key) => checked.problems[key] !== undefined) as TaskField;
-    return rule(taskProblemMessage(checked.problems[field] as TaskProblem));
+    const problem = firstProblem(TASK_FIELD_ORDER, checked.problems);
+    return problem === null ? UNCLEAR : rule(taskProblemMessage(problem));
   }
   if (set.priority !== undefined) {
     const lowered = set.priority.toLowerCase();
-    if (!(TASK_PRIORITIES as readonly string[]).includes(lowered)) return rule(PRIORITY_MESSAGE);
-    after.priority = lowered as TaskPriority;
+    if (!isPriority(lowered)) return rule(PRIORITY_MESSAGE);
+    after.priority = lowered;
   }
   after.title = checked.values.title;
   after.description = checked.values.description;

@@ -1,6 +1,6 @@
 import { request } from "@/lib/admin/restClient";
 import type { AssistantReply } from "@/lib/admin/assistant";
-import type { TaskDeletion, TaskEdit } from "@/lib/admin/assistantEdit";
+import type { TaskDeletion, TaskEdit } from "@/lib/admin/assistantTaskState";
 import type { ListAddProposal, ListDeletion, ListEditProposal } from "@/lib/admin/assistantLists";
 import type { PostAddProposal, PostDeletion, PostEditProposal } from "@/lib/admin/assistantPosts";
 import type { NoteAddProposal, NoteDeletion, NoteEditProposal } from "@/lib/admin/assistantNotes";
@@ -9,8 +9,7 @@ import { LIST_ID_PATTERN } from "@/lib/admin/list";
 import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
 import { LIST_SECTIONS, sectionOf as descriptorOf } from "@/lib/admin/assistantListSections";
 import type { ListSection, SectionContent } from "@/lib/admin/assistantListSections";
-import { TASK_REPEATS } from "@/lib/admin/taskRepeat";
-import { TASK_PRIORITIES } from "@/lib/admin/tasks";
+import { taskDeletion, taskEdit, taskProposal } from "@/lib/admin/assistantTaskWire";
 import {
   isBoolean,
   isNumber,
@@ -60,47 +59,6 @@ type Reply<K extends Kind> = Extract<AssistantClientReply, { kind: K }>;
 
 // A reply's own text, a note or nothing.
 const optionalText = nullable(isString);
-
-// ---- Tasks
-
-const proposalTag = shape({ name: isString, isNew: isBoolean });
-
-const taskProposal = shape({
-  title: isString,
-  description: isString,
-  priority: nullable(oneOf(TASK_PRIORITIES)),
-  points: nullable(isNumber),
-  dueDate: nullable(isString),
-  tags: listOf(proposalTag),
-  checklist: isStringList,
-});
-
-const linkRow = shape({ kind: oneOf(["note", "post"]), targetId: isString, title: isString });
-
-const CORE_GUARDS = {
-  title: isString,
-  description: isString,
-  priority: oneOf(TASK_PRIORITIES),
-  dueDate: nullable(isString),
-  points: nullable(isNumber),
-  columnId: isString,
-  finishedOn: nullable(isString),
-};
-
-const taskCore = shape(CORE_GUARDS);
-
-const taskState = shape({
-  ...CORE_GUARDS,
-  tags: isStringList,
-  checklist: isStringList,
-  sprint: nullable(isString),
-  repeats: oneOf(TASK_REPEATS),
-  links: listOf(linkRow),
-});
-
-const taskEdit = shape({ taskId: isString, before: taskState, after: taskState, newTags: isStringList, addLinks: listOf(linkRow) });
-
-const taskDeletion = shape({ taskId: isString, before: taskCore, columnName: isString });
 
 // ---- List sections: what a section's content must look like depends on the reply's own section.
 

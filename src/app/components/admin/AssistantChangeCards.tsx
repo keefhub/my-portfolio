@@ -1,7 +1,7 @@
 "use client";
 
 import type { AddResult, DeleteResult, EditResult } from "@/lib/admin/assistantApproveCore";
-import type { LinkRow, TaskDeletion, TaskEdit, TaskState } from "@/lib/admin/assistantEdit";
+import type { LinkRow, TaskDeletion, TaskEdit, TaskState } from "@/lib/admin/assistantTaskState";
 import { formatDay } from "@/lib/admin/calendar";
 import { REPEAT_LABELS } from "@/lib/admin/taskRepeat";
 import { tagKey } from "@/lib/admin/taskTags";

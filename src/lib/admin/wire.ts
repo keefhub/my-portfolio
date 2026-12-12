@@ -94,3 +94,21 @@ export function withField<F extends string, T>(field: string, fieldGuard: Guard<
     return fieldGuard(fieldValue) && build(fieldValue)(value);
   };
 }
+
+// A guard for a key that may be missing.
+export function optional<T>(guard: Guard<T>): Guard<T | undefined> {
+  return (value): value is T | undefined => value === undefined || guard(value);
+}
+
+// An object that keeps these keys, each passing its own guard (use optional() for one that may be missing), and ignores
+// every other key.
+export function pick<S extends Record<string, Guard<unknown>>>(guards: S): Guard<{ [K in keyof S]: GuardType<S[K]> }> {
+  const keys = Object.keys(guards);
+  return (value): value is { [K in keyof S]: GuardType<S[K]> } => isObject(value) && keys.every((key) => guards[key](value[key]));
+}
+
+// An object that may hold any of these keys, each passing its own guard, and no other key.
+export function partial<S extends Record<string, Guard<unknown>>>(guards: S): Guard<{ [K in keyof S]?: GuardType<S[K]> }> {
+  return (value): value is { [K in keyof S]?: GuardType<S[K]> } =>
+    isObject(value) && Object.keys(value).every((key) => Object.hasOwn(guards, key) && guards[key](value[key]));
+}

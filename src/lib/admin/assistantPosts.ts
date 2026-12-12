@@ -1,27 +1,14 @@
 import type { BlogPostContent as BlogPostContentType } from "@/lib/admin/blogposts";
 import type * as ListModule from "@/lib/admin/list";
 import type * as Wire from "@/lib/admin/wire";
-import {
-  hasForeignEmoji,
-  leftOut as leftOutText,
-  leftOutTyped,
-  normalise,
-  targetTyped,
-  typedExactly,
-  typedIn,
-  which as whichText,
-} from './assistantText';
-import { blogPostFromData, checkBlogPost, parseTags, sortBlogPosts } from './blogposts';
-import { deleteQuestion } from './list';
-import { parseModelText } from './assistantParse';
-import type { ModelReply } from './assistantParse';
-import { isObject } from './wire';
-
-// Type-only aliases keep the module list readable; the runtime imports above are relative so plain Node resolves them.
-type BlogPostContent = BlogPostContentType;
-type DeleteQuestionFn = typeof ListModule.deleteQuestion;
-type IsObjectFn = typeof Wire.isObject;
-export type PostModuleFns = { deleteQuestion: DeleteQuestionFn; isObject: IsObjectFn };
+import type { BlogPostContent } from "./blogposts";
+import { leftOut as leftOutText, which as whichText } from "./assistantText";
+import { blogPostFromData, checkBlogPost, parseTags, sortBlogPosts } from "./blogposts";
+import { deleteQuestion } from "./list";
+import { parseModelText } from "./assistantParse";
+import type { ModelReply } from "./assistantParse";
+import { findTarget, hasForeignEmojiIn, message, notFoundText, nothingText, readSafely, typedChecks } from "./assistantReader";
+import { isObject, isString, isStringList, nullable, optional, pick, where } from "./wire";
 
 // Turns the model's reply about one blog post into a checked proposal or a plain message.
 // Client-safe: it reads nothing and writes nothing.
@@ -61,7 +48,7 @@ function postLeftOut(details: readonly string[]): string {
 export const POST_ASSISTANT_MESSAGES = {
   unclear: "The assistant could not prepare a post change from that. Nothing was changed. Try rewording it.",
   publish: "The assistant cannot publish or unpublish a post. Publish with the Publish button. Nothing was changed.",
-  nothing: "That would not change the post. Nothing was changed.",
+  nothing: nothingText("post"),
   added: "Post saved as a draft.",
   saved: "Post saved.",
   deleted: "Post deleted.",
@@ -74,7 +61,7 @@ export const POST_ASSISTANT_MESSAGES = {
   notSaved: "The post was not saved. Try again.",
   notDeleted: "The post was not deleted. Try again.",
   notFound(name: string): string {
-    return `No post matching "${name}" was found. Nothing was changed.`;
+    return notFoundText("post", name);
   },
   which(labels: readonly string[]): string {
     return whichText("post", labels, false);
@@ -135,60 +122,42 @@ type Parsed = {
   leftOut: string[];
 };
 
-function stringList(value: unknown): string[] | null {
-  if (value === undefined) return [];
-  if (!Array.isArray(value) || !value.every((item) => typeof item === "string")) return null;
-  return value as string[];
-}
-
-function optionalText(value: unknown): string | null {
-  if (value === undefined || value === null) return "";
-  return typeof value === "string" ? value : null;
-}
+const leftOutOf = optional(where(isStringList, (list) => list.length <= 5));
+const textOf = optional(nullable(isString));
+const ADD = pick({ leftOut: leftOutOf, title: isString, address: textOf, excerpt: textOf, date: textOf, body: textOf, tags: optional(isStringList) });
+const TARGETED = pick({ leftOut: leftOutOf, target: isString });
+const EDIT = pick({
+  leftOut: leftOutOf,
+  target: isString,
+  set: optional(pick({ title: optional(isString), excerpt: optional(isString), date: optional(isString), tags: optional(isStringList) })),
+});
 
 function parse(raw: unknown): Parsed | null {
   if (!isObject(raw)) return null;
   const kind = raw.kind;
   if (kind !== "post-add" && kind !== "post-edit" && kind !== "post-delete") return null;
   const out: Parsed = { kind, target: "", title: "", address: "", excerpt: "", tags: [], date: "", body: "", set: {}, leftOut: [] };
-  const leftOut = stringList(raw.leftOut);
-  if (leftOut === null || leftOut.length > 5) return null;
-  out.leftOut = leftOut;
   if (kind === "post-add") {
-    if (typeof raw.title !== "string") return null;
-    const address = optionalText(raw.address);
-    const excerpt = optionalText(raw.excerpt);
-    const date = optionalText(raw.date);
-    const body = optionalText(raw.body);
-    const tags = stringList(raw.tags);
-    if (address === null || excerpt === null || date === null || body === null || tags === null) return null;
-    Object.assign(out, { title: raw.title, address, excerpt, date, body, tags });
-    return out;
+    if (!ADD(raw)) return null;
+    const { leftOut, title, address, excerpt, date, body, tags } = raw;
+    return { ...out, leftOut: leftOut ?? [], title, address: address ?? "", excerpt: excerpt ?? "", date: date ?? "", body: body ?? "", tags: tags ?? [] };
   }
-  if (typeof raw.target !== "string") return null;
-  out.target = raw.target;
-  if (kind === "post-delete") return out;
-  const set = raw.set === undefined ? {} : raw.set;
-  if (!isObject(set)) return null;
-  for (const key of ["title", "excerpt", "date"] as const) {
-    const value = set[key];
-    if (value === undefined) continue;
-    if (typeof value !== "string") return null;
-    out.set[key] = value;
-  }
-  if (set.tags !== undefined) {
-    const tags = stringList(set.tags);
-    if (tags === null) return null;
-    out.set.tags = tags;
-  }
-  return out;
+  if (kind === "post-delete") return TARGETED(raw) ? { ...out, leftOut: raw.leftOut ?? [], target: raw.target } : null;
+  if (!EDIT(raw)) return null;
+  const { title, excerpt, date, tags } = raw.set ?? {};
+  const set: Parsed["set"] = {
+    ...(title !== undefined && { title }),
+    ...(excerpt !== undefined && { excerpt }),
+    ...(date !== undefined && { date }),
+    ...(tags !== undefined && { tags }),
+  };
+  return { ...out, leftOut: raw.leftOut ?? [], target: raw.target, set };
 }
 
 function proposalTyped(parsed: Parsed, instruction: string): boolean {
-  const named = typedIn(instruction);
-  const exact = typedExactly(instruction);
+  const { named, exact, target, leftOut } = typedChecks(instruction, "strict");
   const day = (value: string): boolean => value.trim() === "" || (DAY_SHAPE.test(value.trim()) && exact(value));
-  if (parsed.kind !== "post-add" && !targetTyped(parsed.target, named)) return false;
+  if (parsed.kind !== "post-add" && !target(parsed.target)) return false;
   if (!named(parsed.title) || !parsed.tags.every(named) || !day(parsed.date)) return false;
   if (parsed.address.trim() !== "") {
     const slug = slugOf(parsed.address);
@@ -201,22 +170,13 @@ function proposalTyped(parsed: Parsed, instruction: string): boolean {
   for (const prose of [parsed.excerpt, parsed.body, set.excerpt ?? ""]) {
     if (!proseTyped(prose, instruction)) return false;
   }
-  return leftOutTyped(parsed.leftOut, named);
+  return leftOut(parsed.leftOut);
 }
 
 function hasEmoji(parsed: Parsed, instruction: string): boolean {
-  const strings = [
-    parsed.target,
-    parsed.title,
-    parsed.address,
-    parsed.excerpt,
-    parsed.date,
-    parsed.body,
-    ...parsed.tags,
-    ...parsed.leftOut,
-    ...Object.values(parsed.set).flat(),
-  ];
-  return strings.some((value) => hasForeignEmoji(value as string, instruction));
+  const { target, title, address, excerpt, date, body, tags, leftOut, set } = parsed;
+  const setTexts = [set.title, set.excerpt, set.date].filter(isString);
+  return hasForeignEmojiIn([target, title, address, excerpt, date, body, ...tags, ...leftOut, ...setTexts, ...(set.tags ?? [])], instruction);
 }
 
 function problemsOf(content: BlogPostContent): PostProblems {
@@ -239,18 +199,6 @@ function entriesOf(records: readonly PostRecord[]): PostEntry[] {
   return sortBlogPosts(entries);
 }
 
-function find(target: string, entries: readonly PostEntry[]): PostEntry[] {
-  const wanted = normalise(target);
-  const slug = slugOf(target);
-  const equal = entries.filter(
-    (entry) => normalise(entry.content.title) === wanted || (slug !== "" && entry.content.slug === slug),
-  );
-  if (equal.length > 0) return equal;
-  return entries.filter(
-    (entry) => normalise(entry.content.title).includes(wanted) || (slug !== "" && entry.content.slug.includes(slug)),
-  );
-}
-
 // The reply text read here as the assistant store reads it, for a caller that holds only the text.
 export function readPostReply(
   text: string,
@@ -265,10 +213,8 @@ export function readPostParsed(
   records: readonly PostRecord[],
   context: { instruction: string; today: string },
 ): PostReply {
-  try {
-    if (reply.kind === "post-publish") {
-      return { kind: "message", reason: "cannot", text: POST_ASSISTANT_MESSAGES.publish };
-    }
+  return readSafely((): PostReply => {
+    if (reply.kind === "post-publish") return message("cannot", POST_ASSISTANT_MESSAGES.publish);
     const { instruction, today } = context;
     const parsed = parse(reply.value);
     if (parsed === null || hasEmoji(parsed, instruction) || !proposalTyped(parsed, instruction)) return UNCLEAR;
@@ -293,15 +239,16 @@ export function readPostParsed(
     }
 
     const target = parsed.target.trim();
-    const matches = find(target, entriesOf(records));
-    if (matches.length === 0) {
-      return { kind: "message", reason: "not-found", text: POST_ASSISTANT_MESSAGES.notFound(target) };
-    }
-    if (matches.length > 1) {
-      const labels = matches.map((entry) => `"${entry.content.title}" (${entry.content.slug})`);
-      return { kind: "message", reason: "ambiguous", text: POST_ASSISTANT_MESSAGES.which(labels) };
-    }
-    const entry = matches[0];
+    const slug = slugOf(target);
+    const found = findTarget(entriesOf(records), target, {
+      names: (entry) => [entry.content.title],
+      label: (entry) => `"${entry.content.title}" (${entry.content.slug})`,
+      extra:
+        slug === "" ? undefined : { equal: (entry) => entry.content.slug === slug, contains: (entry) => entry.content.slug.includes(slug) },
+    });
+    if (found.kind === "none") return message("not-found", POST_ASSISTANT_MESSAGES.notFound(target));
+    if (found.kind === "many") return message("ambiguous", POST_ASSISTANT_MESSAGES.which(found.labels));
+    const entry = found.item;
     if (parsed.kind === "post-delete") {
       return { kind: "post-delete", deletion: { entryId: entry.id, before: entry.content } };
     }
@@ -314,11 +261,7 @@ export function readPostParsed(
       tags: set.tags !== undefined ? parseTags(set.tags.join(", ")).join(", ") : before.tags,
       date: set.date !== undefined && set.date.trim() !== "" ? set.date.trim() : before.date,
     };
-    if (sameContent(before, after)) {
-      return { kind: "message", reason: "nothing", text: POST_ASSISTANT_MESSAGES.nothing };
-    }
+    if (sameContent(before, after)) return message("nothing", POST_ASSISTANT_MESSAGES.nothing);
     return { kind: "post-edit", edit: { entryId: entry.id, before, after, problems: problemsOf(after), note } };
-  } catch {
-    return UNCLEAR;
-  }
+  }, UNCLEAR);
 }

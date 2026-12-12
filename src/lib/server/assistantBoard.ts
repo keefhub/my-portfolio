@@ -1,6 +1,6 @@
 import "server-only";
 import type { ListItem, ListSection } from "@/lib/admin/assistantListSections";
-import type { BoardData } from "@/lib/admin/assistantEdit";
+import type { BoardData } from "@/lib/admin/assistantTaskState";
 import {
   certificationFromData,
   certificationShape,

@@ -1,7 +1,7 @@
 import { confirmDelete } from "@/lib/admin/assistantApproveCore";
 import type { DeleteResult, EditResult } from "@/lib/admin/assistantApproveCore";
-import { sameCore, sameState, stateOf } from "@/lib/admin/assistantEdit";
-import type { BoardData, TaskDeletion, TaskEdit } from "@/lib/admin/assistantEdit";
+import { sameCore, sameState, stateOf } from "@/lib/admin/assistantTaskState";
+import type { BoardData, TaskDeletion, TaskEdit } from "@/lib/admin/assistantTaskState";
 import type { ChecklistItem } from "@/lib/admin/taskChecklist";
 import type { LinkChoice, TaskLink } from "@/lib/admin/taskLinks";
 import type { ActiveRepeat } from "@/lib/admin/taskRepeat";

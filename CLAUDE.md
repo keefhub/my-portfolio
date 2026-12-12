@@ -438,6 +438,12 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 86 | [assistant-edits-profile](docs/features/assistant-edits-profile/story.md) | One record, edit only; reuses the list edit pattern |
 | 87 | [assistant-drafts-blog-posts](docs/features/assistant-drafts-blog-posts/story.md) | Adds the draft rule and the post slug rule; independent of the two slices before it |
 | 88 | [assistant-writes-study-notes](docs/features/assistant-writes-study-notes/story.md) | Last; a note save triggers the searching set-up, which the proposal must not bypass |
+| 89 | [add-subscriptions](docs/features/add-subscriptions/story.md) | Carries the table, owner-only route, menu entry and form that every other subscriptions slice sits on |
+| 90 | [change-and-delete-subscriptions](docs/features/change-and-delete-subscriptions/story.md) | Completes the store the assistant saves through; proves the confirmed-delete rule |
+| 91 | [subscription-monthly-totals](docs/features/subscription-monthly-totals/story.md) | Needs rows to total; independent of renewals |
+| 92 | [subscription-renewals-coming-up](docs/features/subscription-renewals-coming-up/story.md) | Introduces the next-renewal rule (month-end) that the reminder reuses |
+| 93 | [subscription-renewal-reminders](docs/features/subscription-renewal-reminders/story.md) | Needs the next-renewal rule and extends the daily reminder |
+| 94 | [assistant-manages-subscriptions](docs/features/assistant-manages-subscriptions/story.md) | Last: needs add, change and delete routes to save through |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

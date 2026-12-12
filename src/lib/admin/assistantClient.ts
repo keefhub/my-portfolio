@@ -5,6 +5,8 @@ import type { CertAddProposal, CertDeletion, CertEditProposal, CertProblems } fr
 import type { ListAddProposal, ListDeletion, ListEditProposal } from "@/lib/admin/assistantLists";
 import type { PostAddProposal, PostDeletion, PostEditProposal, PostProblems } from "@/lib/admin/assistantPosts";
 import type { NoteAddProposal, NoteDeletion, NoteEditProposal } from "@/lib/admin/assistantNotes";
+import type { SubscriptionAddProposal, SubscriptionDeletion, SubscriptionDraft, SubscriptionEditProposal } from "@/lib/admin/assistantSubscriptions";
+import { SUBSCRIPTION_FIELDS, checkSubscription } from "@/lib/admin/subscriptions";
 import { checkNote } from "@/lib/admin/notes";
 import type { NoteContent } from "@/lib/admin/notes";
 import { LIST_ID_PATTERN } from "@/lib/admin/list";
@@ -41,7 +43,10 @@ export type AssistantClientReply =
   | { kind: "post-delete"; deletion: PostDeletion }
   | { kind: "note-add"; proposal: NoteAddProposal }
   | { kind: "note-edit"; edit: NoteEditProposal }
-  | { kind: "note-delete"; deletion: NoteDeletion };
+  | { kind: "note-delete"; deletion: NoteDeletion }
+  | { kind: "sub-add"; proposal: SubscriptionAddProposal }
+  | { kind: "sub-edit"; edit: SubscriptionEditProposal }
+  | { kind: "sub-delete"; deletion: SubscriptionDeletion };
 
 export type AssistantStore = { send(instruction: string): Promise<AssistantClientReply> };
 
@@ -288,7 +293,7 @@ function isPostProblems(value: unknown): value is PostProblems {
   return isObject(value) && Object.keys(value).every((key) => PROBLEM_KEYS.includes(key)) && Object.values(value).every((item) => typeof item === "string");
 }
 
-function isNote(value: unknown): boolean {
+function isOptionalText(value: unknown): boolean {
   return value === null || typeof value === "string";
 }
 
@@ -302,7 +307,7 @@ function readPostReply(body: unknown): AssistantClientReply | null {
       isPostContent(proposal.content) &&
       proposal.content.status === "Draft" &&
       isPostProblems(proposal.problems) &&
-      isNote(proposal.note)
+      isOptionalText(proposal.note)
     ) {
       return { kind: "post-add", proposal: proposal as PostAddProposal };
     }
@@ -318,7 +323,7 @@ function readPostReply(body: unknown): AssistantClientReply | null {
       isPostContent(edit.before) &&
       isPostContent(edit.after) &&
       isPostProblems(edit.problems) &&
-      isNote(edit.note)
+      isOptionalText(edit.note)
     ) {
       return { kind: "post-edit", edit: edit as PostEditProposal };
     }
@@ -350,7 +355,8 @@ function isNoteContent(value: unknown): value is NoteContent {
   );
 }
 
-function isNoteId(value: unknown): value is string {
+// An entry id as the list routes hold it (notes and subscriptions).
+function isEntryId(value: unknown): value is string {
   return typeof value === "string" && LIST_ID_PATTERN.test(value);
 }
 
@@ -364,7 +370,7 @@ function readNoteReply(body: unknown): AssistantClientReply | null {
       isNoteContent(proposal.content) &&
       checkNote(proposal.content).ok &&
       typeof proposal.duplicate === "boolean" &&
-      isNote(proposal.note)
+      isOptionalText(proposal.note)
     ) {
       return { kind: "note-add", proposal: proposal as NoteAddProposal };
     }
@@ -375,11 +381,11 @@ function readNoteReply(body: unknown): AssistantClientReply | null {
     if (
       isObject(edit) &&
       hasOnlyKeys(edit, ["entryId", "before", "after", "note"]) &&
-      isNoteId(edit.entryId) &&
+      isEntryId(edit.entryId) &&
       isNoteContent(edit.before) &&
       isNoteContent(edit.after) &&
       checkNote(edit.after).ok &&
-      isNote(edit.note)
+      isOptionalText(edit.note)
     ) {
       return { kind: "note-edit", edit: edit as NoteEditProposal };
     }
@@ -387,7 +393,7 @@ function readNoteReply(body: unknown): AssistantClientReply | null {
   }
   if (body.kind === "note-delete" && hasOnlyKeys(body, ["kind", "deletion"])) {
     const deletion = body.deletion;
-    if (isObject(deletion) && hasOnlyKeys(deletion, ["entryId", "before"]) && isNoteId(deletion.entryId) && isNoteContent(deletion.before)) {
+    if (isObject(deletion) && hasOnlyKeys(deletion, ["entryId", "before"]) && isEntryId(deletion.entryId) && isNoteContent(deletion.before)) {
       return { kind: "note-delete", deletion: deletion as NoteDeletion };
     }
     return null;
@@ -395,13 +401,109 @@ function readNoteReply(body: unknown): AssistantClientReply | null {
   return null;
 }
 
+function isSubValues(value: unknown): value is SubscriptionDeletion["before"] {
+  return (
+    isObject(value) &&
+    hasOnlyKeys(value, [...SUBSCRIPTION_FIELDS]) &&
+    typeof value.name === "string" &&
+    typeof value.price === "number" &&
+    typeof value.currency === "string" &&
+    typeof value.period === "string" &&
+    typeof value.day === "number" &&
+    (value.month === null || typeof value.month === "number") &&
+    checkSubscription({ name: value.name, price: value.price, currency: value.currency, period: value.period, day: value.day, month: value.month }).ok
+  );
+}
+
+function isSubDraft(value: unknown): value is SubscriptionDraft {
+  return (
+    isObject(value) &&
+    hasOnlyKeys(value, [...SUBSCRIPTION_FIELDS]) &&
+    typeof value.name === "string" &&
+    (value.price === null || typeof value.price === "number") &&
+    (value.currency === null || typeof value.currency === "string") &&
+    (value.period === null || typeof value.period === "string") &&
+    (value.day === null || typeof value.day === "number") &&
+    (value.month === null || typeof value.month === "number")
+  );
+}
+
+function subRejected(draft: SubscriptionDraft): string[] {
+  const checked = checkSubscription({
+    name: draft.name,
+    price: draft.price,
+    currency: draft.currency ?? "",
+    period: draft.period ?? "",
+    day: draft.day ?? Number.NaN,
+    month: draft.month,
+  });
+  return checked.ok ? [] : Object.keys(checked.problems);
+}
+
+function isSubProblemsOf(value: unknown, draft: SubscriptionDraft): boolean {
+  if (!isObject(value) || !Object.values(value).every((item) => typeof item === "string")) return false;
+  const keys = Object.keys(value).sort();
+  const expected = subRejected(draft).sort();
+  return keys.length === expected.length && keys.every((key, index) => key === expected[index]);
+}
+
+function readSubReply(body: unknown): AssistantClientReply | null {
+  if (!isObject(body)) return null;
+  if (body.kind === "sub-add" && hasOnlyKeys(body, ["kind", "proposal"])) {
+    const p = body.proposal;
+    if (
+      isObject(p) &&
+      hasOnlyKeys(p, ["content", "problems", "duplicate", "note"]) &&
+      isSubDraft(p.content) &&
+      isSubProblemsOf(p.problems, p.content) &&
+      typeof p.duplicate === "boolean" &&
+      isOptionalText(p.note)
+    ) {
+      return { kind: "sub-add", proposal: p as SubscriptionAddProposal };
+    }
+    return null;
+  }
+  if (body.kind === "sub-edit" && hasOnlyKeys(body, ["kind", "edit"])) {
+    const e = body.edit;
+    if (
+      isObject(e) &&
+      hasOnlyKeys(e, ["entryId", "before", "after", "problems", "note"]) &&
+      isEntryId(e.entryId) &&
+      isSubValues(e.before) &&
+      isSubDraft(e.after) &&
+      isSubProblemsOf(e.problems, e.after) &&
+      isOptionalText(e.note)
+    ) {
+      return { kind: "sub-edit", edit: e as SubscriptionEditProposal };
+    }
+    return null;
+  }
+  if (body.kind === "sub-delete" && hasOnlyKeys(body, ["kind", "deletion"])) {
+    const d = body.deletion;
+    if (isObject(d) && hasOnlyKeys(d, ["entryId", "before"]) && isEntryId(d.entryId) && isSubValues(d.before)) {
+      return { kind: "sub-delete", deletion: d as SubscriptionDeletion };
+    }
+    return null;
+  }
+  return null;
+}
+
+// Replies of the sections that have their own reader, found by the kind's prefix ("post-add" -> "post").
+const SECTION_READERS: Record<string, (body: unknown) => AssistantClientReply | null> = {
+  sub: readSubReply,
+  note: readNoteReply,
+  post: readPostReply,
+  list: readListReply,
+};
+
 function readReply(body: unknown): AssistantClientReply {
-  const noteReply = readNoteReply(body);
-  if (noteReply !== null) return noteReply;
-  const postReply = readPostReply(body);
-  if (postReply !== null) return postReply;
-  const listReply = readListReply(body);
-  if (listReply !== null) return listReply;
+  if (isObject(body) && typeof body.kind === "string") {
+    const prefix = body.kind.split("-")[0];
+    if (Object.hasOwn(SECTION_READERS, prefix)) {
+      const sectionReply = SECTION_READERS[prefix](body);
+      if (sectionReply !== null) return sectionReply;
+    }
+  }
   if (isObject(body) && body.kind === "profile-edit" && hasOnlyKeys(body, ["kind", "edit"]) && isProfileEdit(body.edit)) {
     return { kind: "profile-edit", edit: body.edit };
   }

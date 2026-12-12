@@ -8,7 +8,8 @@ export type SectionId =
   | "blog-posts"
   | "images"
   | "knowledge-base"
-  | "tasks";
+  | "tasks"
+  | "subscriptions";
 
 export type CountedId = "experience" | "projects" | "certifications" | "tech-stack" | "blog-posts";
 
@@ -31,6 +32,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   { id: "images", label: "Images", counted: false, onBar: true, description: "Uploaded pictures for your content." },
   { id: "knowledge-base", label: "Knowledge base", counted: false, onBar: false, description: "Your study notes, grouped by course." },
   { id: "tasks", label: "Tasks", counted: false, onBar: false, description: "Your to-dos on a board of columns." },
+  { id: "subscriptions", label: "Subscriptions", counted: false, onBar: false, description: "Your paid subscriptions and when they renew." },
 ];
 
 export const DEFAULT_SECTION: SectionId = "overview";

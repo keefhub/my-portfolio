@@ -141,3 +141,9 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Change the profile from the chat | [assistant-edits-profile](assistant-edits-profile/story.md) |
 | Draft or change a blog post from the chat | [assistant-drafts-blog-posts](assistant-drafts-blog-posts/story.md) |
 | Create, change or delete a study note from the chat | [assistant-writes-study-notes](assistant-writes-study-notes/story.md) |
+| Add subscriptions to a private list in the admin panel | [add-subscriptions](add-subscriptions/story.md) |
+| Change or delete a subscription | [change-and-delete-subscriptions](change-and-delete-subscriptions/story.md) |
+| See the monthly total of subscriptions per currency | [subscription-monthly-totals](subscription-monthly-totals/story.md) |
+| See each subscription's next renewal and what is coming up soon | [subscription-renewals-coming-up](subscription-renewals-coming-up/story.md) |
+| Be told about subscription renewals in the daily notification | [subscription-renewal-reminders](subscription-renewal-reminders/story.md) |
+| Add, change or delete a subscription from the chat | [assistant-manages-subscriptions](assistant-manages-subscriptions/story.md) |

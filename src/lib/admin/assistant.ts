@@ -13,7 +13,7 @@ import { isObject, isStringList } from "@/lib/admin/wire";
 export const ASSISTANT_INSTRUCTION_LIMIT = 2000;
 
 export const ASSISTANT_MESSAGES = {
-  cannot: "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, change the profile, draft, change or delete a blog post, and add, change or delete a study note.",
+  cannot: "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, change the profile, draft, change or delete a blog post, add, change or delete a study note, and add, change or delete a subscription.",
   unavailable: "The assistant is not available right now. Nothing was changed.",
   unclear: "The assistant could not prepare a task from that. Nothing was changed. Try rewording it.",
   more: "Only the first task is proposed. Ask for the others after you approve it.",

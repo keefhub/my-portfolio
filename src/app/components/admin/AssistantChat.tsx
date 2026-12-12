@@ -19,12 +19,40 @@ import { CertAddCard, CertDeleteCard, CertEditCard } from "./AssistantCertCards"
 import { ListCard } from "./AssistantListCards";
 import { NoteCard } from "./AssistantNoteCards";
 import { PostCard } from "./AssistantPostCards";
+import { SubscriptionCard } from "./AssistantSubscriptionCards";
+import type { SubscriptionReply } from "@/lib/admin/assistantSubscriptions";
 import type { NoteReply } from "@/lib/admin/assistantNotes";
 import type { PostReply } from "@/lib/admin/assistantPosts";
 import { ProfileCard } from "./AssistantProfileCard";
 import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
 import { useLockedAction } from "./useLockedAction";
 import styles from "./panel.module.css";
+
+type SectionReply =
+  | Extract<PostReply, { kind: "post-add" | "post-edit" | "post-delete" }>
+  | Extract<NoteReply, { kind: "note-add" | "note-edit" | "note-delete" }>
+  | Extract<SubscriptionReply, { kind: "sub-add" | "sub-edit" | "sub-delete" }>;
+
+type SectionCardProps = {
+  reply: SectionReply;
+  busy: boolean;
+  run: ReturnType<typeof useLockedAction>["run"];
+  say: (line: string) => void;
+};
+
+// The card of each section reply, found by the kind's prefix ("post-add" -> "post").
+const SECTION_CARDS = { post: PostCard, note: NoteCard, sub: SubscriptionCard } as unknown as Record<
+  string,
+  React.ComponentType<SectionCardProps>
+>;
+
+function isSectionReply(reply: { kind: string }): reply is SectionReply {
+  return Object.hasOwn(SECTION_CARDS, reply.kind.split("-")[0]);
+}
+
+function sectionNote(reply: SectionReply): string | null {
+  return "proposal" in reply ? reply.proposal.note : "edit" in reply ? reply.edit.note : null;
+}
 
 type CardState = "pending" | "added" | "rejected" | "partial";
 
@@ -45,8 +73,7 @@ type NewEntry =
   | { kind: "cert-delete"; deletion: CertDeletion; state: CertDeleteState }
   | { kind: "list"; reply: ListAddReply | ListEditReply | ListDeleteReply }
   | { kind: "profile"; edit: ProfileEditProposal }
-  | { kind: "post"; reply: Extract<PostReply, { kind: "post-add" | "post-edit" | "post-delete" }> }
-  | { kind: "note"; reply: Extract<NoteReply, { kind: "note-add" | "note-edit" | "note-delete" }> };
+  | { kind: "section"; reply: SectionReply };
 
 type Entry = NewEntry & { id: number };
 
@@ -55,6 +82,11 @@ const STATE_TEXT: Record<Exclude<CardState, "pending">, string> = {
   rejected: "Rejected",
   partial: "Saved without all its parts",
 };
+
+function SectionCard(props: SectionCardProps): React.JSX.Element {
+  const Card = SECTION_CARDS[props.reply.kind.split("-")[0]];
+  return <Card {...props} />;
+}
 
 const store = createHttpAssistantStore();
 
@@ -118,13 +150,9 @@ export default function AssistantChat(): React.JSX.Element {
       } else if (reply.kind === "profile-edit") {
         append({ kind: "profile", edit: reply.edit });
         if (reply.edit.note !== null) append({ kind: "assistant", text: reply.edit.note });
-      } else if (reply.kind === "post-add" || reply.kind === "post-edit" || reply.kind === "post-delete") {
-        append({ kind: "post", reply });
-        const note = reply.kind === "post-add" ? reply.proposal.note : reply.kind === "post-edit" ? reply.edit.note : null;
-        if (note !== null) append({ kind: "assistant", text: note });
-      } else if (reply.kind === "note-add" || reply.kind === "note-edit" || reply.kind === "note-delete") {
-        append({ kind: "note", reply });
-        const note = reply.kind === "note-add" ? reply.proposal.note : reply.kind === "note-edit" ? reply.edit.note : null;
+      } else if (isSectionReply(reply)) {
+        append({ kind: "section", reply });
+        const note = sectionNote(reply);
         if (note !== null) append({ kind: "assistant", text: note });
       } else {
         append({ kind: "assistant", text: reply.text });
@@ -337,16 +365,8 @@ export default function AssistantChat(): React.JSX.Element {
               run={approval.run}
               say={(line) => append({ kind: "assistant", text: line })}
             />
-          ) : entry.kind === "post" ? (
-            <PostCard
-              key={entry.id}
-              reply={entry.reply}
-              busy={approval.busy}
-              run={approval.run}
-              say={(line) => append({ kind: "assistant", text: line })}
-            />
-          ) : entry.kind === "note" ? (
-            <NoteCard
+          ) : entry.kind === "section" ? (
+            <SectionCard
               key={entry.id}
               reply={entry.reply}
               busy={approval.busy}

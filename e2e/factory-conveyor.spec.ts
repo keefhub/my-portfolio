@@ -98,7 +98,9 @@ test("E2E-05: an invalid answer is a fault, retried once, then FAIL station-faul
   expect(calls(f)).toHaveLength(2);
   expect(events(f).map((e) => e.type)).toEqual(["fault", "fault"]);
   expect(events(f)[0].outcome).toBe("invalid-answer");
-  expect(fs.existsSync(path.join(f.dir, ".run-logs/demo/reports"))).toBe(false);
+  // No report, only the rejected answers kept for inspection (one per try), each named in its fault event.
+  expect(fs.readdirSync(path.join(f.dir, ".run-logs/demo/reports")).sort()).toEqual(["implement-1-a1.fault-1.json", "implement-1-a1.fault-2.json"]);
+  expect(String(events(f)[1].detail)).toContain("implement-1-a1.fault-2.json");
   expectValidEvents(f);
 });
 
@@ -279,6 +281,95 @@ test("E2E-16: the red check fails naming a test that passes before the code, and
   expect(factory(f, ["red", "demo", "1"]).text).toContain("building first: .next is older than the last change to src/");
   expect(events(f).map((e) => `${e.type}:${e.outcome}`)).toEqual(["red:fail", "red:pass", "red:pass"]);
   expectValidEvents(f);
+});
+
+test("E2E-16c: a [guard] new test may pass before the code; a passing non-guard still fails red; all-guard steps are OK", () => {
+  const f = makeRepo();
+  // A passing guard beside a failing non-guard: OK, the guard is reported and not counted as a failure.
+  write(f.dir, "e2e/demo.spec.ts", 'test("E2E-01: first", () => {});\ntest("E2E-02: nothing loads it [guard] [passes]", () => {});\n');
+  const ok = factory(f, ["red", "demo", "1"]);
+  expect(ok.status, ok.text).toBe(0);
+  expect(ok.machine).toMatch(/^FACTORY: red OK/);
+  expect(ok.text).toContain("guard (already true): ");
+  expect(ok.text).toContain("E2E-02: nothing loads it [guard] [passes]");
+  // A passing non-guard still fails red, names itself, and the brief says how to mark a guard.
+  write(f.dir, "e2e/demo.spec.ts", 'test("E2E-01: first", () => {});\ntest("E2E-02: guard [guard] [passes]", () => {});\ntest("E2E-03: plain [passes]", () => {});\n');
+  const bad = factory(f, ["red", "demo", "1"]);
+  expect(bad.status).toBe(1);
+  expect(bad.machine).toMatch(/^FACTORY: red FAIL tests-pass-before-code .*E2E-03: plain \[passes\]/);
+  expect(bad.machine).not.toContain("E2E-02");
+  expect(bad.text).toContain("add `[guard]` to its title; a test of behaviour that passes before the code is a wrong test: rewrite it so it fails for the reason its row describes, never retitle it.");
+  // Red recorded the guards of the step: title, spec file and whether each passed at red.
+  const recorded = fs.readFileSync(path.join(f.dir, ".run-logs/demo/briefs/guards-1.md"), "utf8");
+  expect(recorded).toContain('"title":"E2E-02: guard [guard] [passes]"');
+  expect(recorded).toContain('"file":"e2e/demo.spec.ts"');
+  expect(recorded).toContain('"passedAtRed":true');
+  // Every new test is a guard: OK with the note, recorded as guards-only.
+  write(f.dir, "e2e/demo.spec.ts", 'test("E2E-01: a [guard] [passes]", () => {});\ntest("E2E-02: b [guard] [passes]", () => {});\n');
+  const only = factory(f, ["red", "demo", "1"]);
+  expect(only.status, only.text).toBe(0);
+  expect(only.text).toContain("every new test is a guard; nothing proves the change");
+  const last = events(f).filter((e) => e.type === "red").pop();
+  expect(last?.outcome).toBe("pass");
+  expect(String(last?.detail)).toContain("guards-only");
+  expectValidEvents(f);
+});
+
+test("E2E-16b: red judges only the tests this step added: an existing test that passes is a regression check", () => {
+  const f = makeRepo();
+  write(f.dir, "e2e/old.spec.ts", 'test("E2E-90: old [passes]", () => {});\n');
+  git(f.dir, "add", "e2e/old.spec.ts");
+  git(f.dir, "commit", "-q", "-m", "old spec");
+  // One command runs the committed spec and the new one: the old test passes, the new ones fail.
+  const spec = fs.readFileSync(path.join(f.dir, "docs/features/demo/spec.md"), "utf8");
+  write(f.dir, "docs/features/demo/spec.md", spec.replace("npx playwright test e2e/demo.spec.ts", "npx playwright test e2e/demo.spec.ts e2e/old.spec.ts"));
+  write(f.dir, "e2e/demo.spec.ts", 'test("E2E-01: first", () => {});\n');
+  const mixed = factory(f, ["red", "demo", "1"]);
+  expect(mixed.status, mixed.text).toBe(0);
+  expect(mixed.machine).toMatch(/^FACTORY: red OK/);
+  expect(mixed.text).toContain("regression checks (existing tests, not judged): 1");
+  // A new test that passes fails red, naming it.
+  write(f.dir, "e2e/demo.spec.ts", 'test("E2E-01: first", () => {});\ntest("E2E-02: second [passes]", () => {});\n');
+  const bad = factory(f, ["red", "demo", "1"]);
+  expect(bad.status).toBe(1);
+  expect(bad.machine).toMatch(/^FACTORY: red FAIL tests-pass-before-code .*E2E-02: second \[passes\]/);
+  expect(bad.machine).not.toContain("E2E-90");
+  // Only existing tests ran: nothing new is proven.
+  write(f.dir, "e2e/demo.spec.ts", "// no tests yet\n");
+  const none = factory(f, ["red", "demo", "1"]);
+  expect(none.machine).toMatch(/^FACTORY: red FAIL red-not-proven /);
+});
+
+test("E2E-16e: a guard that red sees twice (the Step lists its spec in two commands) is recorded once", () => {
+  const f = makeRepo();
+  const spec = fs.readFileSync(path.join(f.dir, "docs/features/demo/spec.md"), "utf8");
+  write(f.dir, "docs/features/demo/spec.md", spec.replace("npx playwright test e2e/demo.spec.ts", "npx playwright test e2e/demo.spec.ts`, `npx playwright test e2e/demo.spec.ts"));
+  write(f.dir, "e2e/demo.spec.ts", 'test("E2E-01: first", () => {});\ntest("E2E-02: absent [guard] [passes]", () => {});\n');
+  const r = factory(f, ["red", "demo", "1"]);
+  expect(r.status, r.text).toBe(0);
+  const recorded = fs.readFileSync(path.join(f.dir, ".run-logs/demo/briefs/guards-1.md"), "utf8");
+  expect(recorded.match(/^GUARD /gm)).toHaveLength(1);
+});
+
+test("E2E-16f: red runs typecheck first: a type error in a new test file is tests-do-not-typecheck, one outside the tests is only reported", () => {
+  const f = makeRepo();
+  const pkg = JSON.parse(fs.readFileSync(path.join(f.dir, "package.json"), "utf8"));
+  pkg.scripts.typecheck = "node tools/tc.js";
+  write(f.dir, "package.json", JSON.stringify(pkg));
+  write(f.dir, "tools/tc.js", 'const fs = require("fs"); const o = fs.existsSync("tc.out") ? fs.readFileSync("tc.out", "utf8") : ""; process.stdout.write(o); process.exit(o ? 2 : 0);\n');
+  git(f.dir, "add", "package.json", "tools");
+  git(f.dir, "commit", "-q", "-m", "typecheck script");
+  write(f.dir, "e2e/demo.spec.ts", 'test("E2E-01: first", () => {});\n');
+  // A type error in a test file the step added: red fails with its own reason, before any test runs.
+  write(f.dir, "tc.out", "e2e/demo.spec.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.\n");
+  const bad = factory(f, ["red", "demo", "1"]);
+  expect(bad.status).toBe(1);
+  expect(bad.machine).toMatch(/^FACTORY: red FAIL tests-do-not-typecheck e2e\/demo\.spec\.ts\(1,7\): error TS2322/);
+  // A type error only in a file that is not the step's test: reported, red goes on.
+  write(f.dir, "tc.out", "src/b.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.\n");
+  const ok = factory(f, ["red", "demo", "1"]);
+  expect(ok.status, ok.text).toBe(0);
+  expect(ok.text).toContain("WARNING type error outside the step's test files");
 });
 
 test("E2E-17: a lock whose pid is dead is taken over with a warning; a live one refuses", async () => {
@@ -485,6 +576,23 @@ test("E2E-35: a red test command that outlasts its limit is not a proof", () => 
   const r = factory(f, ["red", "demo", "1"], { NPX_MODE: "hang", FACTORY_RED_TIMEOUT_MS: "1500" });
   expect(r.status).toBe(1);
   expect(r.machine).toMatch(/^FACTORY: red FAIL red-not-proven timeout after /);
+});
+
+test("E2E-36b: a step packet older than spec.md is written again before a dispatch; a fresh one is kept", () => {
+  const f = makeRepo();
+  const packet = path.join(f.dir, ".run-logs/demo/step-1.md");
+  const spec = path.join(f.dir, "docs/features/demo/spec.md");
+  write(f.dir, ".run-logs/demo/step-1.md", "fresh packet\n");
+  fs.utimesSync(spec, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+  expect(factory(f, ["dispatch", "implement", "demo", "1"]).status).toBe(0);
+  expect(fs.readFileSync(packet, "utf8")).toBe("fresh packet\n");
+  // The spec changes after the packet was written (a revision or a review-driven change): the packet is stale.
+  fs.utimesSync(packet, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+  fs.utimesSync(spec, new Date(), new Date());
+  const r = factory(f, ["dispatch", "implement", "demo", "1"]);
+  expect(r.status, r.text).toBe(0);
+  expect(r.text).toContain("is older than the spec: running step:packet");
+  expect(fs.readFileSync(packet, "utf8")).toContain("PACKET-FILE-TEXT-31");
 });
 
 test("E2E-36: a --brief under .git, the agent settings or the run logs, or a directory, is refused", () => {

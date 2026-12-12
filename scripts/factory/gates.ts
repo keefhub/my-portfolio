@@ -25,7 +25,9 @@ import {
   treeHash,
   warn,
   writeFileDeep,
+  packetFreshness,
 } from "./lib";
+import { writeGuards } from "./guards";
 import { logPath, writeLog } from "./log";
 import { inManifest, readStep, specHash, specPath } from "./spec";
 
@@ -68,8 +70,45 @@ function buildNeeded(): string | null {
   return newestMtime("src") > built ? ".next is older than the last change to src/" : null;
 }
 
+/**
+ * Builds when `buildNeeded` says so, in this process, with the environment the conveyor itself has. `log` set: through
+ * the `verify` script (the whole output in that log, a digest here); unset: `npm run build` directly. `lines` holds the
+ * tail of the output of a failed build.
+ */
+export function buildIfStale(log?: string): { ok: boolean; built: boolean; lines: string[] } {
+  const why = buildNeeded();
+  if (why === null) return { ok: true, built: false, lines: [] };
+  say(`building first: ${why}`);
+  const b = log === undefined ? sh("npm", ["run", "build"]) : sh("npm", ["run", "-s", "verify", "--", "--log", log, "npm run build"]);
+  if (b.status === 0) return { ok: true, built: true, lines: [] };
+  return { ok: false, built: true, lines: (b.stdout + b.stderr).split("\n").slice(-90) };
+}
+
+/**
+ * True when a test is new in this step: its spec file is not in HEAD, or the test's own title is not quoted in the
+ * HEAD copy of that file. The report's file path is relative to Playwright's test directory, so `e2e/` is tried too.
+ */
+function isNewTest(file: string, title: string, heads: Map<string, string | null>): boolean {
+  let head = heads.get(file);
+  if (head === undefined) {
+    head = null;
+    for (const cand of [file, path.posix.join("e2e", file)]) {
+      if (!fs.existsSync(cand)) continue;
+      const r = sh("git", ["show", `HEAD:${cand}`]);
+      head = r.status === 0 ? String(r.stdout ?? "") : null;
+      break;
+    }
+    heads.set(file, head);
+  }
+  if (head === null) return true;
+  return !["\"", "'", "`"].some((q) => head.includes(q + title + q));
+}
+
 /** One test command of a red check may run this long; a longer one proves nothing. */
 export const RED_TIMEOUT_MS = Number(process.env.FACTORY_RED_TIMEOUT_MS) > 0 ? Number(process.env.FACTORY_RED_TIMEOUT_MS) : 30 * 60_000;
+
+/** A new test whose title carries this marker is an absence/invariant check that may already pass before the change. */
+export const GUARD_MARKER = "[guard]";
 
 export function cmdRed(args: string[]): string {
   const p = parseArgs(args, []);
@@ -80,19 +119,39 @@ export function cmdRed(args: string[]): string {
   if (info.commands.length === 0) return refuse("no-test-commands");
   takeLock();
 
-  const why = buildNeeded();
-  if (why !== null) {
-    say(`building first: ${why}`);
-    const b = sh("npm", ["run", "build"]);
-    if (b.status !== 0) {
-      say((b.stdout + b.stderr).split("\n").slice(-20).join("\n"));
-      fail("build-failed");
+  const built = buildIfStale();
+  if (!built.ok) {
+    say(built.lines.join("\n"));
+    fail("build-failed");
+  }
+
+  // Playwright transpiles without type checks: a test file that fails `tsc` would pass red and then fail the implement gate.
+  // A type error in a test file the step added or changed is the test author's; one elsewhere is reported and red goes on.
+  const tc = sh("npm", ["run", "-s", "typecheck"], { timeout: RED_TIMEOUT_MS, killSignal: "SIGKILL" });
+  if (tc.status !== 0) {
+    const errors = (String(tc.stdout ?? "") + String(tc.stderr ?? "")).split("\n").filter((l) => /^\S.*\(\d+,\d+\): error TS\d+/.test(l));
+    const mine = new Set(changedPaths());
+    const inTests = errors.filter((l) => {
+      const file = l.slice(0, l.indexOf("(")).replace(/\\/g, "/").replace(/^\.\//, "");
+      return mine.has(file) && /(^e2e\/|\.(spec|test)\.[cm]?[jt]sx?$)/.test(file);
+    });
+    for (const l of errors.filter((x) => !inTests.includes(x))) say(`WARNING type error outside the step's test files (not the test author's): ${l}`);
+    if (inTests.length > 0) {
+      for (const l of inTests) say(`TYPE ERROR in a test file: ${l}`);
+      appendEvent({ type: "red", slug, step, outcome: "fail", detail: `tests do not typecheck: ${inTests.length}` });
+      return fail(`tests-do-not-typecheck ${inTests.join("; ").slice(0, 300)}`);
     }
   }
 
   const passing: string[] = [];
+  const guards: string[] = [];
+  const guardList: { title: string; file: string; passedAtRed: boolean }[] = [];
+  let failingNonGuard = 0;
   const unproven: string[] = [];
+  const regression: string[] = [];
+  const heads = new Map<string, string | null>();
   let ran = 0;
+  let existing = 0;
   for (const cmd of info.commands) {
     const report = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "factory-red-")), "report.json");
     const r = sh("bash", ["-c", cmd], { env: { ...process.env, VERIFY_PLAYWRIGHT_JSON: report }, timeout: RED_TIMEOUT_MS, killSignal: "SIGKILL" });
@@ -103,26 +162,47 @@ export function cmdRed(args: string[]): string {
     }
     const json = readJson<{ suites?: PwSuite[]; errors?: unknown[] }>(report);
     let here = 0;
+    let hereNonGuard = 0;
+    let read = 0;
     walk(json?.suites, (spec, file) => {
       for (const t of spec.tests ?? []) {
-        here++;
+        read++;
         const where = `${file}:${spec.line ?? 0} ${spec.title}`;
-        if (t.status === "unexpected") continue; // the one status that proves a test fails
+        // A test that already existed in HEAD is a regression check: it is not judged here, the gate catches regressions.
+        if (!isNewTest(file, spec.title, heads)) {
+          if (t.status !== "expected") regression.push(`${t.status ?? "unknown"} ${where}`);
+          existing++;
+          continue;
+        }
+        here++;
+        const isGuard = spec.title.includes(GUARD_MARKER);
+        if (!isGuard) hereNonGuard++;
+        if (isGuard && !guardList.some((g) => g.title === spec.title && g.file === file)) guardList.push({ title: spec.title, file, passedAtRed: t.status !== "unexpected" });
+        if (t.status === "unexpected") { // the one status that proves a test fails
+          if (!isGuard) failingNonGuard++;
+          continue;
+        }
         if (t.status === "skipped") unproven.push(`skipped ${where}`);
+        else if (isGuard && t.status === "expected") guards.push(where); // already true by design
         else passing.push(where); // expected, flaky (passed on retry) or anything else
       }
     });
     ran += here;
-    say(`${cmd} -> exit ${r.status}, ${here} test(s) read`);
+    say(`${cmd} -> exit ${r.status}, ${read} test(s) read, ${here} new`);
     // A red check is a proof that tests ran and failed. Anything less is not one.
     if (json === null) unproven.push(`no test report was written (exit ${r.status}): ${cmd}`);
     else if (Array.isArray(json.errors) && json.errors.length > 0) unproven.push(`the test run reported ${json.errors.length} error(s): ${cmd}`);
-    else if (here === 0) unproven.push(`no test ran: ${cmd}`);
-    else if (r.status === 0) unproven.push(`exit 0 although every test should fail: ${cmd}`);
+    else if (read === 0) unproven.push(`no test ran: ${cmd}`);
+    else if (r.status === 0 && hereNonGuard > 0) unproven.push(`exit 0 although every new test should fail: ${cmd}`);
   }
+  writeGuards(slug, step, guardList); // the reviews judge each one
+  if (ran === 0 && unproven.length === 0) unproven.push("no new test ran (every test that ran already existed in HEAD)");
+  if (existing > 0) say(`regression checks (existing tests, not judged): ${existing}`);
+  for (const t of regression) say(`WARNING regression check did not pass: ${t}`);
   if (passing.length > 0) {
     for (const t of passing) say(`PASSES before the code: ${t}`);
     appendEvent({ type: "red", slug, step, outcome: "fail", detail: `${passing.length} passing` });
+    say("If a passing test is a guard that is already true by design (an absence check the earlier steps already established), add `[guard]` to its title; a test of behaviour that passes before the code is a wrong test: rewrite it so it fails for the reason its row describes, never retitle it.");
     return fail(`tests-pass-before-code ${passing.map((t) => t.replace(/^.*\//, "")).join("; ").slice(0, 300)}`);
   }
   if (unproven.length > 0) {
@@ -130,13 +210,19 @@ export function cmdRed(args: string[]): string {
     appendEvent({ type: "red", slug, step, outcome: "fail", detail: `not proven: ${unproven.length}` });
     return fail(`red-not-proven ${unproven.join("; ").slice(0, 300)}`);
   }
-  appendEvent({ type: "red", slug, step, outcome: "pass", detail: `${ran} failing; spec=${specHash(slug) ?? "none"}` });
-  return `every listed test fails (${ran} test(s) read)`;
+  for (const g of guards) say(`guard (already true): ${g}`);
+  if (failingNonGuard === 0) {
+    say("every new test is a guard; nothing proves the change");
+    appendEvent({ type: "red", slug, step, outcome: "pass", detail: `guards-only; ${guards.length} guard(s); spec=${specHash(slug) ?? "none"}` });
+    return `every new test is a guard; nothing proves the change (${ran} new test(s))`;
+  }
+  appendEvent({ type: "red", slug, step, outcome: "pass", detail: `${ran - guards.length} failing new${guards.length > 0 ? `, ${guards.length} guard(s)` : ""}; spec=${specHash(slug) ?? "none"}` });
+  return `every new test fails (${ran} new test(s)${guards.length > 0 ? `, ${guards.length} guard(s) already true` : ""}${existing > 0 ? `, ${existing} regression check(s) ignored` : ""})`;
 }
 
 // ---- gate ---------------------------------------------------------------------------------------------------------
 
-export type GateFile = { slug: string; step: number; mech: "PASS" | "FAIL"; tier: "high" | "low"; escalate: string[]; treeHash: string; ts: string };
+export type GateFile = { slug: string; step: number; mech: "PASS" | "FAIL"; tier: "high" | "low"; escalate: string[]; warnings?: string[]; treeHash: string; ts: string };
 export const gatePath = (slug: string, step: number): string => path.join(runDir(slug), `gate-${step}.json`);
 
 export function cmdGate(args: string[]): string {
@@ -148,8 +234,9 @@ export function cmdGate(args: string[]): string {
   takeLock();
 
   const packet = path.join(runDir(slug), `step-${step}.md`);
-  if (!fs.existsSync(packet)) {
-    say(`packet ${packet} is missing: running step:packet`);
+  const packetState = packetFreshness(slug, packet);
+  if (packetState !== "fresh") {
+    say(`packet ${packet} is ${packetState}: running step:packet`);
     const r = sh("npm", ["run", "-s", "step:packet", "--", slug, String(step)]);
     if (r.status !== 0) {
       say((r.stdout + r.stderr).split("\n").slice(-10).join("\n"));
@@ -172,6 +259,11 @@ export function cmdGate(args: string[]): string {
     }
     return null;
   };
+  const warnings = lines.filter((l) => l.startsWith("WARN ")).map((l) => l.trim());
+  if (warnings.length > 0) {
+    say(`WARNINGS to judge (${warnings.length}):`);
+    for (const w of warnings) say(`  ${w}`);
+  }
   const mech = last("MECH");
   const tier = last("TIER");
   const esc = last("ESCALATE");
@@ -191,6 +283,7 @@ export function cmdGate(args: string[]): string {
     mech,
     tier,
     escalate: esc === "none" || esc === "" ? [] : esc.split(",").map((s) => s.trim()).filter(Boolean),
+    warnings,
     treeHash: after,
     ts: new Date().toISOString(),
   };

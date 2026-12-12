@@ -4,6 +4,19 @@
   "properties": {
     "status": { "enum": ["PASS", "FAIL"] },
     "summary": { "type": "string", "minLength": 1 },
+    "read": { "type": "array", "items": { "type": "string" } },
+    "guards": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["title", "verdict", "why"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1 },
+          "verdict": { "enum": ["absence", "vacuous"] },
+          "why": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
     "findings": {
       "type": "array",
       "items": {

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { GateFile } from "./gates";
 import { checkSlug, committedSteps, git, lastAttempt, parseArgs, readJson, refuse, runDir, say, treeHash } from "./lib";
+import { MAX_CORRECTIONS, correctionCount } from "./planCorrection";
 import { listSteps } from "./spec";
 
 /** Spec revisions made so far: the commits `revise` makes after a blocked task. */
@@ -43,6 +44,6 @@ export function cmdBrief(args: string[]): string {
   else say("open stops: none");
 
   const stepAttempts = current === null ? 0 : lastAttempt(slug, current);
-  say(`limits used: attempts for the current step ${stepAttempts}/2, spec revisions ${revisions}/2`);
+  say(`limits used: attempts for the current step ${stepAttempts}/2, spec revisions ${revisions}/2, plan corrections ${correctionCount(slug)}/${MAX_CORRECTIONS}`);
   return `${doneCount}/${steps.length} steps done`;
 }

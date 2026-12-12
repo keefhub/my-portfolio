@@ -15,7 +15,7 @@ The dispatch message gives you the path of one `story.md` (its folder name is th
 
 You cannot ask the user anything, and the pipeline is meant to run without them. Wherever this procedure says to ask, or a gate or a reviewer raises a question, **decide it yourself**:
 
-1. Take the smaller option that still satisfies every scenario in `story.md`, and record it in Section 2 "Decisions made (do not revisit)" tagged `[auto]`, with one line on what was decided and why. A human audits these afterwards by searching for `[auto]`, so make each one findable.
+1. Take the smaller option that still satisfies every scenario in `story.md`, and record it in Section 2 "Decisions made (do not revisit)" tagged `[auto]`, with one line on what was decided and why. A human audits these afterwards by searching for `[auto]`, so make each one findable. Only a ruling the intent file itself makes is tagged `[human: intent §N]`; a point a brief or ruling file leaves "for the spec writer to decide" is yours, so it is `[auto]`, never `[human: brief ruling]`.
 2. **Size the answer for this application:** an internal admin panel used by at most five people (`CLAUDE.md` § Domain facts). A question that only matters at enterprise scale (heavy concurrency, very large data sets, multi-tenancy, SSO, compliance-grade audit, internationalisation) gets the simple answer and an `[auto]` line, never a design for scale.
 3. **Never rule against the story.** A decision may not drop, weaken or add a scenario.
 
@@ -25,6 +25,16 @@ Stop instead (`STATUS: BLOCKED`, § Reporting back) only when:
 - it needs a new runtime dependency, a new environment variable or a secret;
 - two readings of a scenario would store different data or grant different permissions, and the story and standing context do not settle which;
 - the story is missing a scenario the spec cannot do without.
+
+None of these is a stop; decide it `[auto]` and go on:
+
+- **The story disagrees with an earlier feature's story, spec, test or standing document** (for example an older spec says a field is required and this story says it may be empty). The newer story wins, because it is the later ruling. Record the decision `[auto]`, list each earlier document and test to amend in `impact.md`, and put each one in a Step's Files with the change spelled out. Only a conflict with `OVERVIEW.md` §2 or a "Never violate" rule stops.
+- **A product question the story leaves open** (what the owner sees, a message's wording, a limit, an order). Take the smaller option, as in rule 1 above.
+- **In a revision after a blocked task**, a slip in the plan (a file missing from a Step's Files, a wrong Verify command, a Change line that contradicts a test row): correct Section 8 alone. Never change an existing screen to match a story's wording or a test row; fix the row. That is a plan correction, and it costs no rule revision (the brief says how many of each are left).
+
+**A module a test loads in plain Node** (through `import()` of its path) cannot use the `@/` alias for a runtime import. Give it relative runtime imports, and write any isolation row that lists its imports to accept them (match the module path, not the `@/` spelling). Never pin a runtime `@/` import in a module another row loads in plain Node. Slices 5 and 6 each lost a revision to this conflict.
+
+**Verify commands.** A Verify command that runs more than one e2e spec file passes `--workers=1`. The older specs share one stand-in database and answer folder, so they overwrite each other's data when run in parallel. The spec check fails a command without it.
 
 ## Hard rules
 

@@ -405,3 +405,12 @@ export function readEvents(slug: string): Record<string, unknown>[] {
   }
   return out;
 }
+
+/** A step packet is copied out of spec.md, so it is stale once the spec is newer than it (a revision, a plan
+ *  correction or a review-driven change): a reviewer handed a stale packet judges the work against a withdrawn plan. */
+export function packetFreshness(slug: string, packet: string): "missing" | "older than the spec" | "fresh" {
+  if (!fs.existsSync(packet)) return "missing";
+  const spec = path.join("docs", "features", slug, "spec.md");
+  if (fs.existsSync(spec) && fs.statSync(spec).mtimeMs > fs.statSync(packet).mtimeMs) return "older than the spec";
+  return "fresh";
+}

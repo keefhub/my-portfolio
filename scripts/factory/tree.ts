@@ -147,7 +147,7 @@ export function discardStep(slug: string, step: number, manifest: string[], logs
     }
   };
   drop("reports", new RegExp(`^[a-z]+(?:-[a-z]+)*-${step}-a\\d+\\.json$`));
-  drop("briefs", new RegExp(`^(?:red|fix|stop-detail)-${step}(?:-a\\d+)?\\.md$`));
+  drop("briefs", new RegExp(`^(?:red|fix|stop-detail|guards)-${step}(?:-a\\d+)?\\.md$`));
   drop(".", new RegExp(`^(?:gate-${step}\\.json|step-${step}\\.md)$`));
   say(`deleted ${deleted} run-log file(s) of step ${step}`);
   return `step ${step}: ${restored} restored, ${removed} removed, ${deleted} run-log file(s) deleted`;

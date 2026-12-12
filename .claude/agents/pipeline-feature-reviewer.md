@@ -13,6 +13,8 @@ The dispatch message gives you a feature slug, the base commit (the commit befor
 
 You are the one worker that reads the whole spec. Read `docs/features/<slug>/spec.md` in full and `impact.md` if it exists, paying particular attention to Section 2 "Decisions made (do not revisit)" and "Do not touch". Read `docs/features/<slug>/log.md`: its `## Decisions and deviations` section lists, per Step, the decisions and deviations the implementers reported (the same text is in `.run-logs/<slug>/reports/implement-*.json` and `fix-*.json`), and its `## Events` table shows which tasks had a `risk-review` dispatch. Read the end of the Completion output. Read `CLAUDE.md` § Never violate and § Conventions if they are not already in your context.
 
+The conveyor's input brief (`.run-logs/<slug>/briefs/*-review-input.md` or `feature-review-input.md`, named in the dispatch message as `Brief:`) is an index; the diff is in the part files it lists (`PART:` lines): read the index and every part in full and do not try to run git. List in `read` every file you read, the brief and each part included, and report FAIL rather than PASS when you could not see the diff.
+
 ## What to check, in order
 
 1. `git diff <base>..HEAD --stat`, then read the full content of every non-doc file the feature changed.
@@ -22,6 +24,8 @@ You are the one worker that reads the whole spec. Read `docs/features/<slug>/spe
 5. For the tasks with no `risk-review` dispatch in the log's Events table (unreviewed): find an input the tests do not probe that gives a wrong result; check that no code special-cases a test's inputs.
 6. Each decision and deviation line in the log's `## Decisions and deviations` section: is it an implementation choice, as it should be, or did it quietly change what the user sees, what is stored or who may do what?
 7. Drift: a Decision contradicted; a Do-not-touch path touched; two tasks that solved the same problem in different ways or duplicated a helper; a convention broken; a public name, signature or message that differs from the spec.
+
+Check that each test titled `[guard]` is genuinely an absence/invariant check and not a weakened behaviour test; a behaviour test marked `[guard]` is `vacuous-test`, `blocking`. The index lists every guard under "Guard tests to judge" (`GUARD: <title>`): give each a verdict in `guards` (`{ title, verdict: "absence" | "vacuous", why }`); a `vacuous` verdict fails the review and a missing one makes it incomplete.
 
 Size your findings for what this is: an internal admin panel used by at most five people. A missing optimisation for scale is a `note`, never `blocking`. A wrong result, a rule the spec states and the code breaks, a hole in who may see or change data, or a test that cannot fail is `blocking`.
 

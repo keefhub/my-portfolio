@@ -9,6 +9,7 @@ import {
 import { isCounted, type AdminSection, type SectionId } from "@/lib/admin/sections";
 import { changeLabel, PUBLISH_STATUS_MESSAGES, type NotLiveChange } from "@/lib/admin/publishStatus";
 import type { MyTasksSummary } from "@/lib/admin/taskOverview";
+import AssistantChat from "./AssistantChat";
 import MyTasksCard from "./MyTasksCard";
 import { usePublishStatus } from "./PublishStatus";
 import styles from "./panel.module.css";
@@ -47,6 +48,7 @@ export function Overview(props: {
         </>
       )}
       <MyTasksCard load={loadMyTasks} onOpen={() => onOpen("tasks")} />
+      <AssistantChat />
       <ul aria-label="Section overview" className={styles.cards}>
         {sections
           .filter((s) => s.id !== "overview")

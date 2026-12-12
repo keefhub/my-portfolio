@@ -2,7 +2,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { appendEvent, checkSlug, checkStep, fail, parseArgs, refuse, runDir, say, sh, takeLock, treeHash, warn, writeFileDeep, type Tokens } from "./lib";
+import { appendEvent, checkSlug, checkStep, fail, lastFeatureAttempt, parseArgs, refuse, runDir, say, sh, takeLock, treeHash, warn, writeFileDeep, type Tokens, packetFreshness } from "./lib";
+import { briefGuards } from "./guards";
 import { validate, type Schema } from "./schema";
 import { STATIONS } from "./stations";
 
@@ -24,7 +25,7 @@ function agentModel(file: string): string | null {
 }
 
 type Answer = { ok: true; report: Record<string, unknown>; session: string | null; model: string | null; tokens: Tokens | null; durationMs: number }
-  | { ok: false; reason: string; session: string | null; model: string | null };
+  | { ok: false; reason: string; session: string | null; model: string | null; raw?: unknown };
 
 function num(v: unknown): number {
   return typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0;
@@ -43,7 +44,7 @@ function readAnswer(run: ReturnType<typeof sh>, schema: Schema, wallMs: number):
   const usage = (json?.usage ?? {}) as Record<string, unknown>;
   const used = json?.modelUsage && typeof json.modelUsage === "object" ? Object.keys(json.modelUsage as object) : [];
   const model = used[0] ?? null;
-  const bad = (reason: string): Answer => ({ ok: false, reason, session, model });
+  const bad = (reason: string, raw?: unknown): Answer => ({ ok: false, reason, session, model, ...(raw === undefined ? {} : { raw }) });
   if (timedOut) return bad("timeout");
   if (run.error) return bad(`spawn-error-${(run.error as NodeJS.ErrnoException).code ?? "unknown"}`);
   if (run.status !== 0) return bad(`exit-${run.status}`);
@@ -52,7 +53,7 @@ function readAnswer(run: ReturnType<typeof sh>, schema: Schema, wallMs: number):
   const out = json.structured_output;
   if (out === null || typeof out !== "object" || Array.isArray(out)) return bad("no-structured-output");
   const errors = validate(out, schema);
-  if (errors.length > 0) return bad(`invalid-answer ${errors.slice(0, 3).join("; ")}`);
+  if (errors.length > 0) return bad(`invalid-answer ${errors.slice(0, 3).join("; ")}`, out);
   return {
     ok: true,
     report: out as Record<string, unknown>,
@@ -88,7 +89,8 @@ export function cmdDispatch(args: string[]): string {
   const slug = checkSlug(slugArg);
   const step = stepArg === undefined ? null : checkStep(stepArg);
   if (station.needsStep && step === null) refuse(`${stationName}-needs-a-step`);
-  const attempt = p.flags.attempt === undefined ? 1 : Number(p.flags.attempt);
+  // A spec-revise without --attempt takes the next free number: an earlier revise report is never overwritten.
+  const attempt = p.flags.attempt === undefined ? (stationName === "spec-revise" ? lastFeatureAttempt(slug, "spec-revise") + 1 : 1) : Number(p.flags.attempt);
   if (!Number.isInteger(attempt) || attempt < 1) refuse("bad-attempt");
   const level = p.flags.level;
   if (level !== undefined && !LEVELS.includes(level)) refuse("bad-level");
@@ -112,11 +114,14 @@ export function cmdDispatch(args: string[]): string {
   fs.mkdirSync(path.join(runDir(slug), "briefs"), { recursive: true });
 
   const packet = step === null ? null : path.join(runDir(slug), `step-${step}.md`);
-  if (packet !== null && !fs.existsSync(packet)) {
-    say(`packet ${packet} is missing: running step:packet`);
+  const packetState = packet === null ? "fresh" : packetFreshness(slug, packet);
+  if (packet !== null && packetState !== "fresh") {
+    say(`packet ${packet} is ${packetState}: running step:packet`);
     const r = sh("npm", ["run", "-s", "step:packet", "--", slug, String(step)]);
     if (r.status !== 0 || !fs.existsSync(packet)) fail("packet-failed");
   }
+
+  const guards = station.inputBrief && brief !== undefined ? briefGuards(brief) : [];
 
   // Paths and ids only, never file contents.
   const prompt = [
@@ -128,13 +133,21 @@ export function cmdDispatch(args: string[]): string {
     level === undefined ? null : `Level: ${level}.`,
     packet === null ? null : `Packet: ${packet}`,
     brief === undefined ? null : `Brief: ${brief}`,
+    stationName === "tests" ? "A production build already exists; do not run `npm run build`. If a test cannot run for a reason outside the tests (no server, no build), report it as a note, not BLOCKED; the conveyor's red check runs them. A new test must fail before the code; only an absence/invariant check that earlier steps already made true may pass, and its title must then contain `[guard]`. A test of behaviour that passes before the code is a wrong test: rewrite it so it fails, never retitle it `[guard]`." : null,
+    station.inputBrief && brief !== undefined && guards.length > 0
+      ? "Judge each test listed under Guard tests to judge: `absence` only if it checks that something forbidden is absent or unchanged (a file, import, call, write, string), `vacuous` if it asserts behaviour that should have needed the change, or would pass with the feature missing. Give each a verdict in `guards`."
+      : null,
+    station.inputBrief && brief !== undefined ? "The diff is in the brief file and the part files it lists; read every one in full. Do not try to run git. List in `read` every file you read, the brief and each part included." : null,
     "Read those files yourself. Return your result as the structured output.",
   ]
     .filter((l): l is string => l !== null)
     .join("\n");
 
   const schemaFile = path.join(__dirname, "schemas", `${station.report}.json`);
-  const schema = JSON.parse(fs.readFileSync(schemaFile, "utf8")) as Schema;
+  const baseSchema = JSON.parse(fs.readFileSync(schemaFile, "utf8")) as Schema;
+  // A review given the conveyor's input brief must say what it read: `read` is required in the schema passed to the worker
+  // (a manual dispatch without a brief, and every other station, keeps the shared schema where it is optional).
+  const schema: Schema = station.inputBrief && brief !== undefined ? { ...baseSchema, required: [...new Set([...(baseSchema.required ?? []), "read"])] } : baseSchema;
   const argv = [
     "-p",
     prompt,
@@ -163,7 +176,42 @@ export function cmdDispatch(args: string[]): string {
     say(`dispatch ${stationName} ${slug} ${label} attempt ${attempt} (try ${tryNo}/2, ${station.tier}, up to ${timeoutMin} min)`);
     const started = Date.now();
     const run = sh(bin, argv, { timeout: Math.round(timeoutMin * 60_000), input: "" });
-    const answer = readAnswer(run, schema, Date.now() - started);
+    let answer = readAnswer(run, schema, Date.now() - started);
+    if (answer.ok && station.inputBrief && brief !== undefined) {
+      // A review that did not read the input brief and every part it lists never saw the whole diff: it counts as a fault, not as a pass.
+      const miss = missingReads(answer.report.read, brief);
+      if (miss.brief || miss.parts > 0) {
+        const what = [miss.brief ? "the input brief" : null, miss.parts > 0 ? `${miss.parts} of ${miss.total} part files` : null].filter((x): x is string => x !== null);
+        answer = { ok: false, reason: `review-incomplete the answer's \`read\` does not list ${what.join(" and ")}`, session: answer.session, model: answer.model, raw: answer.report };
+      }
+    }
+    if (answer.ok && guards.length > 0) {
+      // Every guard test the index lists needs a verdict; a `vacuous` one fails the review whatever its status says.
+      const given = new Map<string, { verdict: string; why: string }>();
+      const list = answer.report.guards;
+      if (Array.isArray(list)) for (const g of list) if (g && typeof g === "object") given.set(String((g as Record<string, unknown>).title ?? "").trim(), { verdict: String((g as Record<string, unknown>).verdict), why: String((g as Record<string, unknown>).why ?? "") });
+      const titles = [...new Set(guards.map((g) => g.title))];
+      const missing = titles.filter((t) => !given.has(t));
+      if (missing.length > 0) {
+        answer = { ok: false, reason: `review-incomplete the answer's \`guards\` lacks a verdict for ${missing.length} of ${titles.length} guard tests`, session: answer.session, model: answer.model, raw: answer.report };
+      } else {
+        const vacuous = guards.filter((g, i) => given.get(g.title)?.verdict === "vacuous" && guards.findIndex((x) => x.title === g.title) === i);
+        if (vacuous.length > 0) {
+          const findings = Array.isArray(answer.report.findings) ? (answer.report.findings as unknown[]) : [];
+          answer = {
+            ...answer,
+            report: {
+              ...answer.report,
+              status: "FAIL",
+              findings: [
+                ...findings,
+                ...vacuous.map((g) => ({ file: g.file, line: 0, severity: "blocking", summary: `vacuous-test "${g.title}": ${given.get(g.title)?.why ?? ""}` })),
+              ],
+            },
+          };
+        }
+      }
+    }
     if (answer.ok) {
       const file = path.join(runDir(slug), "reports", `${stationName}-${label}-a${attempt}.json`);
       const stored = reviewedTree === null ? answer.report : { ...answer.report, treeHash: reviewedTree };
@@ -188,8 +236,36 @@ export function cmdDispatch(args: string[]): string {
     }
     last = answer;
     warn(`station fault (${answer.reason.split(" ")[0]}) on try ${tryNo}`);
-    appendEvent({ type: "fault", slug, step, station: stationName, attempt, outcome: answer.reason.split(" ")[0], model: answer.model, session: answer.session, detail: answer.reason.slice(0, 200) });
+    // A structured answer that was rejected is kept, so a stop can be inspected.
+    let saved = "";
+    if (answer.raw !== undefined) {
+      const faultFile = path.join(runDir(slug), "reports", `${stationName}-${label}-a${attempt}.fault-${tryNo}.json`);
+      writeFileDeep(faultFile, JSON.stringify(answer.raw, null, 2) + "\n");
+      saved = ` [saved ${faultFile}]`;
+      say(`FAULT ANSWER: ${faultFile}`);
+    }
+    appendEvent({ type: "fault", slug, step, station: stationName, attempt, outcome: answer.reason.split(" ")[0], model: answer.model, session: answer.session, detail: answer.reason.slice(0, Math.max(0, 200 - saved.length)) + saved });
   }
   say(`last fault: ${last?.reason ?? "unknown"}`);
-  return fail("station-fault");
+  return fail(last?.reason.startsWith("review-incomplete") ? "review-incomplete" : "station-fault");
+}
+
+/** The brief's `PART: <path>` lines (an index lists its part files; any other brief lists none). */
+function briefParts(brief: string): string[] {
+  try {
+    return [...fs.readFileSync(brief, "utf8").matchAll(/^PART: (.+)$/gm)].map((m) => m[1]!.trim());
+  } catch {
+    return [];
+  }
+}
+
+/** What the reviewer's `read` (the list of files it read) leaves out: the brief itself and how many of its parts; paths as written or absolute. */
+function missingReads(read: unknown, brief: string): { brief: boolean; parts: number; total: number } {
+  const norm = (r: string): string => path.posix.normalize(r.split(path.sep).join("/"));
+  const root = process.cwd().split(path.sep).join("/");
+  const got = new Set<string>();
+  if (Array.isArray(read)) for (const r of read) if (typeof r === "string") got.add(norm(r));
+  const has = (p: string): boolean => got.has(norm(p)) || got.has(`${root}/${norm(p)}`);
+  const parts = briefParts(brief);
+  return { brief: !has(brief), parts: parts.filter((p) => !has(p)).length, total: parts.length };
 }

@@ -1,7 +1,7 @@
 // `factory step <slug> <N>`: one task end to end, so the rules (attempt limits, what triggers a risk review, when a
 // stop is written) live in code and not in a skill's prose. The skills call this one command per task.
 //
-//   tests (test author) -> red -> implement -> gate -> [fix -> gate] -> [risk-review -> [fix -> gate -> risk-review]] -> commit
+//   [build when .next is stale] -> tests (test author) -> red -> implement -> gate -> [fix -> gate] -> [risk-review -> [fix -> gate -> risk-review]] -> commit
 //
 // One fix per step: the Step gets at most two attempts in all (implement, then one fix), whichever check failed first.
 //
@@ -27,10 +27,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { cmdDispatch } from "./dispatch";
-import { cmdCommit, cmdGate, cmdRed, gatePath, type GateFile } from "./gates";
+import { writeRiskReviewInput } from "./reviewInput";
+import { buildIfStale, cmdCommit, cmdGate, cmdRed, gatePath, type GateFile } from "./gates";
 import { blocked, capture, checkSlug, checkStep, committedSteps, lastAttempt, parseArgs, readEvents, readJson, refuse, requireWorkBranch, runDir, say, takeLock, writeBrief, type Finish } from "./lib";
 import { readStep, specHash, specPath } from "./spec";
 import { failWithStop } from "./stop";
+
+/** The red failures the test author may retry, with the red output as the brief; any other is a stop. */
+const RED_RETRY = new Set(["tests-pass-before-code", "red-not-proven", "tests-do-not-typecheck"]);
 
 type Report = { status?: string; summary?: string; findings?: { file: string; line: number; severity: string; summary: string }[] };
 type Ran = { ok: boolean; reason: string; lines: string[] };
@@ -44,6 +48,17 @@ function redHolds(slug: string, step: number): boolean {
   if (last === undefined || last.outcome !== "pass") return false;
   const now = specHash(slug);
   return now !== null && typeof last.detail === "string" && last.detail.includes(`spec=${now}`);
+}
+
+/** The highest attempt number of a test author's report for this Step (0 when none). */
+function lastTestsAttempt(slug: string, step: number): number {
+  const dir = path.join(runDir(slug), "reports");
+  let max = 0;
+  for (const f of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+    const m = new RegExp(`^tests-${step}-a(\\d+)\\.json$`).exec(f);
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return max;
 }
 
 function findingLines(r: Report | null): string[] {
@@ -119,14 +134,35 @@ export function cmdStep(args: string[]): string {
       workerRan = true;
       say(`resuming: step ${step} already has its tests and a recorded red check`);
     } else {
+      // The headless test author cannot build, and without a build no Playwright server starts: the conveyor builds first.
+      const build = buildIfStale(path.join(runDir(slug), "build-raw.log"));
+      if (!build.ok) return stopAndFail("build-failed", build.lines);
       let brief: string | undefined;
-      for (let n = 1; ; n++) {
+      // A rerun after a stop (`tests-not-red`: the Step's latest red event failed) finds the test author's files in the
+      // tree and its reports on disk. Red is judged on that tree first: when it holds, the tests are kept and no test author runs. When it does not, the test
+      // author continues from the next attempt number (never over a report that exists), two tries per run.
+      const reds = readEvents(slug).filter((e) => e.type === "red" && e.step === step);
+      let first = reds.length > 0 && reds[reds.length - 1].outcome === "fail" ? lastTestsAttempt(slug, step) + 1 : 1;
+      if (first > 1) {
+        const again = run(cmdRed, [slug, String(step)]);
+        if (again.ok) {
+          workerRan = true;
+          say(`resuming: step ${step} has tests from an earlier run and red holds on them`);
+          first = 0;
+        } else {
+          const token = again.reason.split(" ")[0];
+          if (!RED_RETRY.has(token)) return stopAndFail(again.reason, again.lines);
+          workerRan = true;
+          brief = writeBrief(slug, `red-${step}-a${first - 1}`, `The red check failed: ${again.reason}`, again.lines);
+        }
+      }
+      for (let n = first, tries = 1; first > 0; n++, tries++) {
         worker("tests", n, brief);
         const red = run(cmdRed, [slug, String(step)]);
         if (red.ok) break;
         const token = red.reason.split(" ")[0];
-        if (token !== "tests-pass-before-code" && token !== "red-not-proven") return stopAndFail(red.reason, red.lines);
-        if (n >= 2) return stopAndFail("tests-not-red", red.lines);
+        if (!RED_RETRY.has(token)) return stopAndFail(red.reason, red.lines);
+        if (tries >= 2) return stopAndFail("tests-not-red", red.lines);
         brief = writeBrief(slug, `red-${step}-a${n}`, `The red check failed: ${red.reason}`, red.lines);
       }
     }
@@ -153,8 +189,9 @@ export function cmdStep(args: string[]): string {
     const g = readJson<GateFile>(gatePath(slug, step));
     if (g === null) return stopAndFail("gate-unreadable", gate.lines);
     if (g.tier !== "high" && g.escalate.length === 0) break;
-    const review = run(cmdDispatch, ["risk-review", slug, String(step), "--attempt", String(attempt)]);
-    if (!review.ok) return stopAndFail("station-fault", review.lines);
+    const input = writeRiskReviewInput(slug, step); // the diff itself: the headless reviewer cannot run git
+    const review = run(cmdDispatch, ["risk-review", slug, String(step), "--attempt", String(attempt), "--brief", input]);
+    if (!review.ok) return stopAndFail(review.reason === "review-incomplete" ? "review-incomplete" : "station-fault", review.lines);
     const file = reportPath(slug, "risk-review", step, attempt);
     const report = readJson<Report>(file);
     if (report?.status === "PASS") break;

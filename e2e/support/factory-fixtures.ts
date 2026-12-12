@@ -46,9 +46,10 @@ Do the thing.
 - **Satisfies:** TS-02
 - **Files:**
   - change \`src/b.ts\`
+  - add \`e2e/demo2.spec.ts\`
 - **Risk:** high — auth.
 - **Verify:**
-  - \`npx playwright test e2e/demo.spec.ts\` → 0 failed
+  - \`npx playwright test e2e/demo2.spec.ts\` → 0 failed
 `;
 
 const CLAUDE_STUB = `#!/usr/bin/env node
@@ -72,6 +73,22 @@ const prompt = argv[argv.indexOf("-p") + 1] || "";
 const station = (/Factory station: ([a-z-]+)\\./.exec(prompt) || [])[1];
 const attempt = Number((/Attempt: (\\d+)\\./.exec(prompt) || [])[1] || 1);
 const rule = JSON.parse(process.env.STUB_PLAN || "[]").find((r) => r.station === station && (r.attempt === undefined || r.attempt === attempt));
+// A review that was given the conveyor's input brief lists it and every part it names (PART: lines) in \`read\`, unless STUB_NOREAD is set
+// (nothing listed) or STUB_SKIPPART is set (the last part left out); a rule's report may set \`read\` itself.
+const briefPath = (/^Brief: (.*)$/m.exec(prompt) || [])[1];
+if ((station === "risk-review" || station === "feature-review") && briefPath && !process.env.STUB_NOREAD) {
+  let parts = [];
+  try { parts = [...fs.readFileSync(briefPath, "utf8").matchAll(/^PART: (.+)$/gm)].map((m) => m[1].trim()); } catch {}
+  if (process.env.STUB_SKIPPART) parts = parts.slice(0, -1);
+  out.read = [briefPath, ...parts];
+}
+// A review whose index lists guard tests (GUARD: lines) answers \`absence\` for each; STUB_GUARDS=vacuous answers \`vacuous\` instead and
+// STUB_GUARDS=none leaves \`guards\` out; a rule's report may set \`guards\` itself.
+if ((station === "risk-review" || station === "feature-review") && briefPath && process.env.STUB_GUARDS !== "none") {
+  let titles = [];
+  try { titles = [...fs.readFileSync(briefPath, "utf8").matchAll(/^GUARD: (.+)$/gm)].map((m) => m[1].trim()); } catch {}
+  if (titles.length > 0) out.guards = titles.map((title) => ({ title, verdict: process.env.STUB_GUARDS === "vacuous" ? "vacuous" : "absence", why: "STUB-WHY-" + title.length }));
+}
 if (rule) {
   if (rule.status) out.status = rule.status;
   if (rule.report) Object.assign(out, rule.report);
@@ -124,6 +141,9 @@ const CHECK_STUB = `let mech = process.env.FIX_MECH || "PASS";
 if (process.env.FIX_NEED_FIXED && !require("fs").readFileSync("src/a.ts", "utf8").includes("fixed")) mech = "FAIL";
 if (process.env.FIX_TOUCH) require("fs").appendFileSync(process.env.FIX_TOUCH, "// touched while the check ran\\n");
 console.log("PASS RUN fixture");
+const warns = (process.env.FIX_WARN || "").split("|").filter(Boolean);
+for (const w of warns) console.log("WARN " + w);
+if (warns.length) console.log("WARNINGS " + warns.length + ": clear or answer each in the log");
 console.log("MECH: " + mech);
 console.log("TIER: " + (process.env.FIX_TIER || "low"));
 console.log("ESCALATE: " + (process.env.FIX_ESCALATE || "none"));
@@ -133,6 +153,14 @@ process.exit(mech === "PASS" ? 0 : 1);
 // Fakes `npm run -s verify`: the Nth call exits with the Nth number of VERIFY_PLAN (a JSON list; 0 when the list ends).
 const VERIFY_STUB = `const fs = require("fs"), path = require("path");
 const dir = process.env.STUB_DIR;
+// \`step\` builds through verify before the test author: that call is recorded apart, never counted in VERIFY_PLAN, and makes .next.
+if (process.argv[process.argv.length - 1] === "npm run build") {
+  fs.appendFileSync(path.join(dir, "build.jsonl"), JSON.stringify(process.argv.slice(2)) + "\\n");
+  if (process.env.BUILD_FAILS) { console.log("BUILD-DIGEST-LINE"); process.exit(1); }
+  fs.mkdirSync(".next", { recursive: true });
+  fs.writeFileSync(".next/BUILD_ID", "x");
+  process.exit(0);
+}
 const cf = path.join(dir, "verify-count");
 const n = (fs.existsSync(cf) ? Number(fs.readFileSync(cf, "utf8")) : 0) + 1;
 fs.writeFileSync(cf, String(n));
@@ -263,3 +291,13 @@ export const ghCalls = (f: Fixture): string[][] => {
 };
 
 export const FAILING = { ...plan(TESTS_RED, IMPLEMENT), FIX_MECH: "FAIL" };
+
+/** A review input brief as written: the index, each part file named by its `PART:` lines (in order), and all their text joined. */
+export function briefParts(f: Fixture, indexRel: string): { index: string; parts: { path: string; text: string; bytes: number }[]; all: string } {
+  const index = fs.readFileSync(path.join(f.dir, indexRel), "utf8");
+  const parts = [...index.matchAll(/^PART: (.+)$/gm)].map((m) => {
+    const buf = fs.readFileSync(path.join(f.dir, m[1]!.trim()));
+    return { path: m[1]!.trim(), text: buf.toString("utf8"), bytes: buf.length };
+  });
+  return { index, parts, all: [index, ...parts.map((x) => x.text)].join("\n") };
+}

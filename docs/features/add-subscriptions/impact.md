@@ -67,7 +67,7 @@ Per `references/blast-radius.md`. Skipped entries: none; the screen files and th
 
 **Risks**
 
-- R-1 Earlier specs list or count the menu rows and the Overview cards (`e2e/cms-panel-shell.spec.ts:127,149,159,210,211,306,634` and nine other files); the eleventh row breaks them if they are not updated in the same Step as the section. Likelihood certain × cost: a failing mechanical gate on every later task. Carried by TS-09 and Steps 3 and 4.
+- R-1 Earlier specs list or count the menu rows and the Overview cards (`e2e/cms-panel-shell.spec.ts:127,149,159,210,211,306,634` and nine other files); the eleventh row breaks them if they are not updated in the same Step as the section. Likelihood certain × cost: a failing mechanical gate on every later task. Carried by TS-09 and Step 3.
 - R-2 `price_cents` as `bigint` is returned by the driver as a string; reading it as a number would give `"1590"`. Carried by TS-02 (the SQL casts to `integer`, the largest value is 100,000,000, which fits).
 - R-3 The word "subscription" already means a browser push subscription in `reminder*` files; a source-reading test that greps for the bare word would match them. Carried by TS-10 (the test greps for the module names, not the word).
 - R-4 The migration cannot be run here. Carried by Decision D-10 and the Validate job.

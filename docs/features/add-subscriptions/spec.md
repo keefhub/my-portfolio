@@ -5,7 +5,7 @@
 |                  |                                                                   |
 | ---------------- | ----------------------------------------------------------------- |
 | Feature          | Add subscriptions to a private list in the admin panel            |
-| Version          | 0.2.3                                                             |
+| Version          | 0.2.4                                                             |
 | Spec source      | `docs/features/add-subscriptions/story.md`                        |
 | Standing context | OVERVIEW §1–3 (`docs/features/OVERVIEW.md`); intent `docs/requirements/subscriptions-tracker-intent.md` §2.4, §3, §4, §5 |
 | Domain entry     | the story has no `domain:` line; the fallback is the nearest built pattern, the sprints family (`src/app/api/admin/tasks/sprints/route.ts` with `src/lib/server/taskSprintStore.ts`) |
@@ -400,7 +400,7 @@ Conventions for every row: the file is `e2e/add-subscriptions.spec.ts`; sign-in,
 | AC-05 | BR-06a, BR-06b, BR-06c, BR-05a, BR-05c, BR-05d, BR-05h, BR-05i | TS-01, TS-05, TS-07 | 2 | E2E-05 | Specified |
 | AC-06 | BR-07a, BR-07b | TS-04, TS-05, TS-07 | 2 | E2E-06 | Specified |
 | AC-07 | BR-08a, BR-08b | TS-04 | 1 | E2E-07 | Specified |
-| AC-08 | BR-09a, BR-09b | TS-10 | 5 | E2E-08 | Specified |
+| AC-08 | BR-09a, BR-09b | TS-10 | 3 | E2E-08 | Specified |
 | AC-09 | BR-07c | TS-04, TS-07 | 2 | E2E-09 | Specified |
 | AC-10 | BR-05b, BR-05e, BR-05k, BR-10, BR-11 | TS-01, TS-03 | 1 | E2E-10 | Specified |
 | AC-11 | BR-12 | TS-07 | 2 | E2E-11 | Specified |
@@ -494,33 +494,11 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
   - `npx playwright test e2e/add-subscriptions.spec.ts -g "E2E-01|E2E-02|E2E-03|E2E-05|E2E-06|E2E-09|E2E-11|E2E-13"` → 8 passed (each of the eight ids shown as passed, none skipped)
 - **Stop-if:** `SectionId` is not the only place a section id must be listed (a switch with no default that fails typecheck outside the files above).
 
-### Step 3 — No change: folded into Step 5
-
-- **Satisfies:** none of its own
-- **Depends on:** Step 2
-- **Files:** none
-- **Reuse:** none.
-- **Change:** none. Its edits of the earlier specs are made in Step 5, because a Step with no new test cannot pass the red check.
-- **Risk:** low — no change.
-- **Verify:** none (nothing to run).
-- **Stop-if:** none; this Step changes nothing.
-
-### Step 4 — No change: folded into Step 5
-
-- **Satisfies:** none of its own
-- **Depends on:** Step 3
-- **Files:** none
-- **Reuse:** none.
-- **Change:** none. Its edits of the earlier specs are made in Step 5.
-- **Risk:** low — no change.
-- **Verify:** none (nothing to run).
-- **Stop-if:** none; this Step changes nothing.
-
 ## Phase C — Public-site checks, the earlier specs and docs
 
 **Delivers:** TS-09, TS-10, TS-11; E2E-08, E2E-14
 
-### Step 5 — Update the earlier specs, prove the public site is clean and name the feature in the docs
+### Step 3 — Update the earlier specs, prove the public site is clean and name the feature in the docs
 
 - **Satisfies:** TS-09, TS-10, TS-11
 - **Depends on:** Step 2
@@ -555,7 +533,7 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
   - `CLAUDE.md`: one new row in the Routes table after the `/api/admin/tasks/…` rows: `/api/admin/subscriptions/` → `src/app/api/admin/subscriptions/route.ts` — the owner-only subscriptions list (GET, POST); the owner check runs first, before the body or any database call; a subscription has a name (1 to 100 characters), a price (0 to 1,000,000 with at most two decimals), a currency (SGD, USD, EUR, GBP, MYR, AUD or JPY), a billing period (monthly or yearly) and a renewal day, with a renewal month for a yearly one; the list is ordered by name ignoring capitals; dynamic. In Content storage, one new sentence: the subscriptions are stored in Supabase in the `subscriptions` table (created by `supabase/migrations/20261212000000_subscriptions.sql` and on first use, with its own first-use step; stand-in key `subscriptions`), appear only in the admin panel's Subscriptions section, are not published, not tracked by Publish, not in global search or the menu counts, not sent to any outside service and on no public page, feed or sitemap. Additions only: no existing sentence is rewritten; the "Implementation order" table is not touched.
   - `Reference.md`: one new `###` subsection titled "Subscriptions" at the end of the section that describes the admin panel (find it with `grep -n "^#" Reference.md`; if none fits, at the end of the file), naming `SubscriptionsSection`, `subscriptionsClient`, `subscriptionStore`, `subscriptionSql`, `subscriptions.ts` and the route, and the data flow (browser store → route → service → table or stand-in). Additions only.
   - `e2e/add-subscriptions.spec.ts` gains `E2E-08` and `E2E-14` as written in Section 4.
-- **Risk:** low — documentation and read-only checks; the code they check was written and reviewed in Steps 1 to 4.
+- **Risk:** low — documentation and read-only checks; the code they check was written and reviewed in Steps 1 and 2.
 - **Verify:** (the first command holds this Step's new tests, E2E-14 fails before the docs are written; the rest run existing tests only, as separate commands)
   - `npx playwright test e2e/add-subscriptions.spec.ts` → all 14 tests pass
   - `npx playwright test e2e/repo-policy.spec.ts` → passes
@@ -581,4 +559,5 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
 | 0.2.0 | 2026-12-12 | Phase 10 round: Step 2 split (earlier specs moved to Steps 3 and 4 with a per-file edit list, the sign-in filter at `:658` added), Step 1 inlines the types and SQL and names its helper model, docs are Step 5, Verify counts. |
 | 0.2.1 | 2026-12-12 | Plan correction (Section 8 only): removed `--reporter=list` from Step 2's Verify command, because a reporter flag replaces the JSON reporter the conveyor's red check reads. |
 | 0.2.3 | 2026-12-12 | Plan correction (Section 8 only): Steps 3 and 4 had no new test, so the red check could not pass; their earlier-spec edits are folded into Step 5 (which keeps E2E-14, failing before the docs), Steps 3 and 4 become empty placeholders, the earlier specs run as separate Verify commands, E2E-ACC-06 to 10 join the hosting spec's `--grep-invert` (templated titles misread as new), and E2E-ACC-02's per-screen heading list is named. |
+| 0.2.4 | 2026-12-12 | Plan correction (Section 8 only): the empty placeholder Steps 3 and 4 are deleted (the conveyor cannot run a Step with no Verify command) and the former Step 5 is now Step 3; Files, Change lines, Verify commands and test rows are unchanged. |
 | 0.2.2 | 2026-12-12 | Plan correction (Section 8 only): `e2e/owner-google-sign-in.spec.ts` moved from Step 4 to Step 3, because the overview spec reads its `T_OWNER`; Step 3 lists the overview spec's `cards.nth(-2)` and `endsWith` edits and skips the known-drift hosting tests ACC-04/16/35/36 in Verify; Step 4 tolerates the same drift in the sign-in spec. |

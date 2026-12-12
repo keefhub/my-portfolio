@@ -14,10 +14,25 @@ export class SubscriptionRejected extends Rejected<SubscriptionProblem> {
   }
 }
 
+export class SubscriptionGone extends Error {
+  constructor() {
+    super("SubscriptionGone");
+    this.name = "SubscriptionGone";
+  }
+}
+
 export type SubscriptionsStore = {
   list(): Promise<Subscription[]>;
   add(input: SubscriptionValues): Promise<Subscription>;
+  change(id: string, input: SubscriptionValues): Promise<Subscription>;
+  remove(id: string): Promise<void>;
 };
+
+function isGone(reply: { status: number; body: unknown }): boolean {
+  return (
+    reply.status === 404 && isObject(reply.body) && hasOnlyKeys(reply.body, ["error"]) && reply.body.error === "not-found"
+  );
+}
 
 const DEFAULT_URL = "/api/admin/subscriptions/";
 
@@ -77,6 +92,32 @@ export function createHttpSubscriptionsStore(url: string = DEFAULT_URL): Subscri
       rejectIfRefused<SubscriptionProblem>(reply, { 400: PROBLEMS }, (p) => new SubscriptionRejected(p));
       if (reply.status !== 200) throw requestFailure();
       return readEnvelope(reply.body, "subscription", readSubscription);
+    },
+    async change(id, input) {
+      const reply = await request(`${url}?id=${encodeURIComponent(id)}`, "PUT", {
+        name: input.name,
+        price: input.price,
+        currency: input.currency,
+        period: input.period,
+        day: input.day,
+        month: input.month,
+      });
+      rejectIfRefused<SubscriptionProblem>(reply, { 400: PROBLEMS }, (p) => new SubscriptionRejected(p));
+      if (isGone(reply)) throw new SubscriptionGone();
+      if (reply.status !== 200) throw requestFailure();
+      return readEnvelope(reply.body, "subscription", readSubscription);
+    },
+    async remove(id) {
+      const reply = await request(`${url}?id=${encodeURIComponent(id)}`, "DELETE");
+      if (isGone(reply)) throw new SubscriptionGone();
+      if (
+        reply.status !== 200 ||
+        !isObject(reply.body) ||
+        !hasOnlyKeys(reply.body, ["deleted"]) ||
+        reply.body.deleted !== true
+      ) {
+        throw requestFailure();
+      }
     },
   };
 }

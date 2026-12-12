@@ -1,5 +1,6 @@
 import fs from "node:fs";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { toTheme } from "./support/theme";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
@@ -268,4 +269,279 @@ test("E2E-14: a delete removes exactly one entry and a missing or malformed id i
     expect([reply.status, reply.json]).toEqual([400, { error: "invalid" }]);
   }
   expect(subsOf(await send(request, owner, "GET", API)).map((x) => x.name)).toEqual(["B", "C"]);
+});
+
+// ---- Browser rows (Step 2) ----
+
+const PANEL = "/bright-warm-greenhouse/";
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+async function newOwnerContext(browser: Browser, width: number, height = 800): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({ baseURL: base, viewport: { width, height } });
+  const [name, ...rest] = (await ownerCookie()).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  return { context, page: await context.newPage() };
+}
+const btn = (scope: Locator | Page, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const adminMenu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "Main sections" });
+const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
+const screenOf = (page: Page): Locator => page.locator('section[aria-label="Subscriptions section"]');
+const listOf = (page: Page): Locator => page.getByRole("list", { name: "Subscriptions", exact: true });
+const itemsOf = (page: Page): Locator => listOf(page).getByRole("listitem");
+const storedSubs = (): Array<Record<string, unknown>> => (readDbFile().subscriptions as Array<Record<string, unknown>> | undefined) ?? [];
+const editForm = (page: Page): Locator => screenOf(page).locator('[aria-label="Edit subscription"]');
+const confirmGroup = (page: Page): Locator => screenOf(page).getByRole("group", { name: "Confirm delete" });
+const field = (page: Page, label: string): Locator => screenOf(page).getByLabel(label, { exact: true });
+
+async function openDesk(page: Page): Promise<void> {
+  await page.goto(PANEL);
+  await btn(adminMenu(page), "Subscriptions").click();
+}
+async function openPhone(page: Page): Promise<void> {
+  await page.goto(PANEL);
+  await btn(mainBar(page), "Menu").click();
+  await btn(sheetOf(page), "Subscriptions").click();
+  await expect(sheetOf(page)).toBeHidden();
+}
+async function noOverflow(page: Page, label: string): Promise<void> {
+  const r = await page.evaluate(() => {
+    const d = document.documentElement;
+    const sec = document.querySelector('section[aria-label="Subscriptions section"]');
+    return { dw: d.scrollWidth, dc: d.clientWidth, sw: sec ? sec.scrollWidth : -1, sc: sec ? sec.clientWidth : 0 };
+  });
+  expect(r.dw, label + ": page").toBeLessThanOrEqual(r.dc);
+  expect(r.sw, label + ": section exists").toBeGreaterThanOrEqual(0);
+  expect(r.sw, label + ": section").toBeLessThanOrEqual(r.sc);
+}
+const OLD_MAGAZINE = (): Body => ({ name: "Old Magazine", price: 4.5, currency: "GBP", period: "monthly", day: 1, month: null });
+
+test("E2E-01: the owner edits a price and it is still there after a reload", async ({ browser, request }) => {
+  dbReset();
+  await seed(request, await ownerCookie(), NETFLIX());
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await btn(screenOf(page), "Edit Netflix").click();
+  await expect(editForm(page)).toBeVisible();
+  await expect(field(page, "Price")).toHaveValue("15.00");
+  await field(page, "Price").fill("18.50");
+  await btn(screenOf(page), "Save").click();
+  await expect(screenOf(page).getByText("Subscription saved")).toBeVisible();
+  await expect(editForm(page)).toHaveCount(0);
+  await expect(itemsOf(page)).toHaveCount(1);
+  await expect(itemsOf(page).first()).toContainText("SGD 18.50");
+  await expect(itemsOf(page).first()).toContainText("Monthly");
+  await page.reload();
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(itemsOf(page)).toHaveCount(1);
+  await expect(itemsOf(page).first()).toContainText("SGD 18.50");
+  const stored = storedSubs();
+  expect(stored).toHaveLength(1);
+  expect(stored[0]).toMatchObject({ priceCents: 1850 });
+  await context.close();
+});
+
+test("E2E-02: the owner changes a monthly entry to yearly and the day is kept", async ({ browser, request }) => {
+  dbReset();
+  await seed(request, await ownerCookie(), { name: "Spotify", price: 10, currency: "EUR", period: "monthly", day: 5, month: null });
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await btn(screenOf(page), "Edit Spotify").click();
+  await field(page, "Billing period").selectOption({ label: "Yearly" });
+  const month = field(page, "Renewal month");
+  await expect(month).toBeVisible();
+  await expect(month.locator("option", { hasText: "Choose a month" })).toHaveCount(1);
+  await month.selectOption({ label: "March" });
+  await expect(field(page, "Renewal day")).toHaveValue("5");
+  await btn(screenOf(page), "Save").click();
+  await expect(itemsOf(page)).toHaveCount(1);
+  for (const t of ["EUR 10.00", "Yearly", "Renews on 5 March"]) await expect(itemsOf(page).first()).toContainText(t);
+  await expect(page.getByRole("heading", { level: 3, name: "Spotify", exact: true })).toHaveCount(1);
+  const stored = storedSubs();
+  expect(stored).toHaveLength(1);
+  expect(stored[0]).toMatchObject({ period: "yearly", month: 3, day: 5 });
+  await context.close();
+});
+
+test("E2E-03: an edit that breaks a rule shows the message, sends nothing and keeps what was typed", async ({ browser, request }) => {
+  dbReset();
+  await seed(request, await ownerCookie(), NETFLIX());
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  let puts = 0;
+  page.on("request", (r) => {
+    if (r.method() === "PUT") puts += 1;
+  });
+  await btn(screenOf(page), "Edit Netflix").click();
+  await field(page, "Name").fill("");
+  await field(page, "Price").fill("19.99");
+  await btn(screenOf(page), "Save").click();
+  await expect(screenOf(page).getByText("A subscription needs a name.")).toBeVisible();
+  await expect(editForm(page)).toBeVisible();
+  await expect(field(page, "Name")).toHaveValue("");
+  await expect(field(page, "Price")).toHaveValue("19.99");
+  expect(puts).toBe(0);
+  await page.reload();
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(itemsOf(page)).toHaveCount(1);
+  for (const t of ["Netflix", "SGD 15.00", "Monthly"]) await expect(itemsOf(page).first()).toContainText(t);
+  expect(storedSubs()[0]).toMatchObject({ priceCents: 1500 });
+  await context.close();
+});
+
+test("E2E-06: the owner deletes an entry after confirming", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  await seed(request, owner, OLD_MAGAZINE());
+  await seed(request, owner, NETFLIX());
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await btn(screenOf(page), "Delete Old Magazine").click();
+  await expect(confirmGroup(page)).toBeVisible();
+  await expect(confirmGroup(page)).toContainText('Delete "Old Magazine"? This cannot be undone.');
+  expect(storedSubs()).toHaveLength(2);
+  await btn(confirmGroup(page), "Confirm delete").click();
+  await expect(screenOf(page).getByText("Subscription deleted")).toBeVisible();
+  await expect(itemsOf(page)).toHaveCount(1);
+  await expect(itemsOf(page).first().getByRole("heading", { level: 3 })).toHaveText("Netflix");
+  await expect(screenOf(page).getByText("Old Magazine")).toHaveCount(0);
+  await page.reload();
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(itemsOf(page)).toHaveCount(1);
+  await expect(itemsOf(page).first()).toContainText("Netflix");
+  const stored = storedSubs();
+  expect(stored).toHaveLength(1);
+  expect(stored[0]).toMatchObject({ name: "Netflix" });
+  await context.close();
+});
+
+test("E2E-07: cancelling the confirmation deletes nothing", async ({ browser, request }) => {
+  dbReset();
+  await seed(request, await ownerCookie(), OLD_MAGAZINE());
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  let deletes = 0;
+  page.on("request", (r) => {
+    if (r.method() === "DELETE") deletes += 1;
+  });
+  await btn(screenOf(page), "Delete Old Magazine").click();
+  await expect(confirmGroup(page)).toBeVisible();
+  await btn(confirmGroup(page), "Cancel").click();
+  await expect(confirmGroup(page)).toHaveCount(0);
+  await expect(itemsOf(page)).toHaveCount(1);
+  for (const t of ["Old Magazine", "GBP 4.50", "Monthly", "Renews on day 1"]) await expect(itemsOf(page).first()).toContainText(t);
+  expect(deletes).toBe(0);
+  await page.reload();
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(itemsOf(page)).toHaveCount(1);
+  await expect(itemsOf(page).first()).toContainText("Old Magazine");
+  expect(storedSubs()).toHaveLength(1);
+  await context.close();
+});
+
+test("E2E-08: an entry deleted elsewhere is reported as gone on edit and on delete", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  await seed(request, owner, OLD_MAGAZINE());
+  await seed(request, owner, NETFLIX());
+  const a = await newOwnerContext(browser, 1280);
+  const b = await newOwnerContext(browser, 1280);
+  await openDesk(a.page);
+  await openDesk(b.page);
+  await btn(screenOf(a.page), "Delete Old Magazine").click();
+  await btn(confirmGroup(a.page), "Confirm delete").click();
+  await expect(screenOf(a.page).getByText("Subscription deleted")).toBeVisible();
+
+  await btn(screenOf(b.page), "Edit Old Magazine").click();
+  await field(b.page, "Price").fill("5");
+  await btn(screenOf(b.page), "Save").click();
+  await expect(screenOf(b.page).getByText('"Old Magazine" no longer exists.')).toBeVisible();
+  await expect(editForm(b.page)).toHaveCount(0);
+  await expect(itemsOf(b.page)).toHaveCount(1);
+  await expect(itemsOf(b.page).first().getByRole("heading", { level: 3 })).toHaveText("Netflix");
+  await expect(screenOf(b.page).getByText("Subscription saved")).toHaveCount(0);
+  expect(storedSubs()).toHaveLength(1);
+
+  const o2 = await seed(request, owner, OLD_MAGAZINE());
+  await b.page.reload();
+  await btn(adminMenu(b.page), "Subscriptions").click();
+  await expect(itemsOf(b.page)).toHaveCount(2);
+  const del = await send(request, owner, "DELETE", withId(o2.id));
+  expect(del.status).toBe(200);
+  await btn(screenOf(b.page), "Delete Old Magazine").click();
+  await btn(confirmGroup(b.page), "Confirm delete").click();
+  await expect(screenOf(b.page).getByText('"Old Magazine" no longer exists.')).toBeVisible();
+  await expect(confirmGroup(b.page)).toHaveCount(0);
+  await expect(itemsOf(b.page)).toHaveCount(1);
+  await expect(itemsOf(b.page).first()).toContainText("Netflix");
+  await expect(screenOf(b.page).getByText("Subscription deleted")).toHaveCount(0);
+  await a.context.close();
+  await b.context.close();
+});
+
+test("E2E-10: a save or a delete that cannot reach the database keeps everything and can be retried", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  await seed(request, owner, NETFLIX());
+  await seed(request, owner, OLD_MAGAZINE());
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await btn(screenOf(page), "Edit Netflix").click();
+  await field(page, "Price").fill("18.5");
+  dbBreak();
+  await btn(screenOf(page), "Save").click();
+  await expect(screenOf(page).getByText("The subscription could not be saved.")).toBeVisible();
+  await expect(editForm(page)).toBeVisible();
+  await expect(field(page, "Price")).toHaveValue("18.5");
+  dbFix();
+  await btn(editForm(page), "Cancel").click();
+  await expect(itemsOf(page).filter({ hasText: "Netflix" })).toContainText("SGD 15.00");
+  expect(storedSubs().find((s) => s.name === "Netflix")).toMatchObject({ priceCents: 1500 });
+
+  await btn(screenOf(page), "Delete Old Magazine").click();
+  dbBreak();
+  await btn(confirmGroup(page), "Confirm delete").click();
+  await expect(confirmGroup(page).getByText("The subscription could not be deleted.")).toBeVisible();
+  await expect(confirmGroup(page)).toBeVisible();
+  await expect(itemsOf(page)).toHaveCount(2);
+  dbFix();
+  await btn(confirmGroup(page), "Confirm delete").click();
+  await expect(screenOf(page).getByText("Subscription deleted")).toBeVisible();
+  await expect(itemsOf(page)).toHaveCount(1);
+  await expect(itemsOf(page).first()).toContainText("Netflix");
+  await context.close();
+});
+
+test("E2E-11: a long name and the confirmation fit 375 px in both themes and work from the keyboard", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const long = "W".repeat(100);
+  await seed(request, owner, { name: long, price: 5, currency: "EUR", period: "monthly", day: 1, month: null });
+  await seed(request, owner, { name: "Domain", price: 120, currency: "USD", period: "yearly", day: 3, month: 3 });
+  const { context, page } = await newOwnerContext(browser, 375, 812);
+  await openPhone(page);
+  await toTheme(page, "dark");
+  await btn(screenOf(page), "Edit " + long).click();
+  await noOverflow(page, "edit dark");
+  await btn(editForm(page), "Cancel").click();
+  await btn(screenOf(page), "Delete " + long).click();
+  await expect(confirmGroup(page)).toBeVisible();
+  await noOverflow(page, "confirm dark");
+  await toTheme(page, "light");
+  await noOverflow(page, "confirm light");
+  await expect(btn(confirmGroup(page), "Cancel")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirmGroup(page)).toHaveCount(0);
+  await expect(btn(screenOf(page), "Delete " + long)).toBeFocused();
+
+  await btn(screenOf(page), "Delete Domain").focus();
+  await page.keyboard.press("Enter");
+  await expect(btn(confirmGroup(page), "Cancel")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(btn(confirmGroup(page), "Confirm delete")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(screenOf(page).getByText("Subscription deleted")).toBeVisible();
+  await expect(itemsOf(page)).toHaveCount(1);
+  expect(storedSubs()).toHaveLength(1);
+  await context.close();
 });

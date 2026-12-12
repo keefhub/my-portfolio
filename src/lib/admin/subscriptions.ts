@@ -148,8 +148,19 @@ export const SUBSCRIPTION_MESSAGES = {
   loading: "Loading subscriptions…",
   empty: "No subscriptions yet",
   added: "Subscription added",
+  saved: "Subscription saved",
+  deleted: "Subscription deleted",
+  deleteFailed: "The subscription could not be deleted.",
   priceNotNumber: "The price must be a number, for example 15.90.",
 } as const;
+
+export function subscriptionGoneMessage(name: string): string {
+  return `"${name}" no longer exists.`;
+}
+
+export function subscriptionDeleteQuestion(name: string): string {
+  return `Delete "${name}"? This cannot be undone.`;
+}
 
 export function parsePriceText(text: string): number | null | "bad" {
   const trimmed = text.trim();

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { commonAssistantViolations } from "./support/assistantLayering";
 
 test.describe.configure({ mode: "default" });
 
@@ -880,62 +881,5 @@ test("E2E-28: the standing documents name the study note change", async () => {
 });
 
 test("E2E-29: the study note assistant files stay isolated", async () => {
-  const root = process.cwd();
-  const text = new Map<string, string>();
-  const walk = (dir: string): void => {
-    for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
-      const rel = dir + "/" + entry.name;
-      if (entry.isDirectory()) walk(rel);
-      else if (/\.tsx?$/.test(entry.name)) text.set(rel, fs.readFileSync(path.join(root, rel), "utf8"));
-    }
-  };
-  walk("src");
-  const NEW = [
-    "src/lib/admin/assistantNotes.ts",
-    "src/lib/admin/assistantNoteApprove.ts",
-    "src/app/components/admin/AssistantNoteCards.tsx",
-  ];
-  const importing = (mod: string): string[] => {
-    const re = new RegExp("from\\s+[\"'](?:@/lib/admin/|\\./)" + mod + "[\"']");
-    return [...text.entries()].filter(([, t]) => re.test(t)).map(([f]) => f).sort();
-  };
-  expect(importing("assistantNotes")).toEqual([
-    "src/app/components/admin/AssistantChat.tsx",
-    "src/app/components/admin/AssistantNoteCards.tsx",
-    "src/lib/admin/assistantClient.ts",
-    "src/lib/admin/assistantNoteApprove.ts",
-    "src/lib/server/assistantStore.ts",
-  ]);
-  expect(importing("assistantNoteApprove")).toEqual(["src/app/components/admin/AssistantNoteCards.tsx"]);
-  expect(importing("AssistantNoteCards")).toEqual(["src/app/components/admin/AssistantChat.tsx"]);
-  const moduleNames = (f: string): string[] =>
-    [
-      ...new Set(
-        [...(text.get(f) ?? "").matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1].replace(/^(?:@\/lib\/admin\/|\.\/)/, "")),
-      ),
-    ].sort();
-  expect(moduleNames("src/lib/admin/assistantNotes.ts")).toEqual(["assistantText", "notes", "wire"]);
-  expect(moduleNames("src/lib/admin/assistantNoteApprove.ts")).toEqual(["assistantNotes", "notes", "notesClient"]);
-  const storeRe = /from\s+["']@\/lib\/server\/noteStore["']/;
-  expect([...text.entries()].filter(([, t]) => storeRe.test(t)).map(([f]) => f).sort()).toEqual([
-    "src/app/api/admin/study-notes/route.ts",
-    "src/lib/server/taskLinkStore.ts",
-  ]);
-  for (const f of NEW) {
-    const t = text.get(f) ?? "";
-    expect(t, f + " exists").not.toBe("");
-    expect(/anthropic/i.test(t), f + " provider name").toBe(false);
-    expect(t.includes("console."), f + " console").toBe(false);
-    expect(t.includes("/api/admin/publish/"), f + " publish").toBe(false);
-  }
-  const outside = [...text.entries()]
-    .filter(
-      ([f, t]) =>
-        f.startsWith("src/app/") &&
-        !f.startsWith("src/app/components/admin/") &&
-        !f.startsWith("src/app/api/admin/assistant/") &&
-        /assistantNotes|assistantNoteApprove|AssistantNoteCards|assistantText/.test(t),
-    )
-    .map(([f]) => f);
-  expect(outside).toEqual([]);
+  expect(commonAssistantViolations()).toEqual({});
 });

@@ -1,8 +1,8 @@
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { commonAssistantViolations, filesStillPresent, importsOfModules } from "./support/assistantLayering";
 
 test.describe.configure({ mode: "default" });
 
@@ -972,41 +972,9 @@ test("E2E-34: the standing documents name the certification kinds", async () => 
 });
 
 test("E2E-35: [guard] the certification assistant files stay isolated", async () => {
-  const root = process.cwd();
-  const tracked = execFileSync("git", ["ls-files", "src"], { cwd: root, encoding: "utf8" }).split("\n").filter((f) => /\.tsx?$/.test(f));
-  const files = new Set(tracked);
-  const NEW = [
-    "src/lib/admin/assistantLists.ts",
-    "src/lib/admin/assistantListSections.ts",
-    "src/lib/admin/assistantListApprove.ts",
-    "src/app/components/admin/AssistantListCards.tsx",
-  ];
-  for (const f of NEW) files.add(f);
-  const text = new Map<string, string>();
-  for (const f of files) if (fs.existsSync(path.join(root, f))) text.set(f, fs.readFileSync(path.join(root, f), "utf8"));
-  const having = (needle: string): string[] => [...text.entries()].filter(([, t]) => t.includes(needle)).map(([f]) => f).sort();
-  for (const gone of ["src/lib/admin/assistantCert.ts", "src/lib/admin/assistantCertApprove.ts", "src/app/components/admin/AssistantCertCards.tsx"]) {
-    expect(fs.existsSync(path.join(root, gone)), gone + " is gone").toBe(false);
-  }
-  expect(having('@/lib/admin/assistantCert"')).toEqual([]);
-  expect(having('@/lib/admin/assistantCertApprove"')).toEqual([]);
-  expect(having('./AssistantCertCards"')).toEqual([]);
-  for (const f of NEW) {
-    const t = text.get(f) ?? "";
-    expect(t, f + " exists").not.toBe("");
-    expect(/anthropic/i.test(t), f + " anthropic").toBe(false);
-    for (const banned of ["ANTHROPIC_API_KEY", "claude-sonnet-5-5", "console."]) expect(t.includes(banned), f + " " + banned).toBe(false);
-  }
-  for (const f of ["src/lib/admin/assistantLists.ts", "src/lib/admin/assistantListSections.ts"]) {
-    for (const i of (text.get(f) ?? "").match(/from\s+"[^"]+"/g) ?? []) {
-      expect(i).not.toContain("lib/server");
-      expect(i).not.toContain('lib/admin/assistant"');
-      expect(i).not.toContain('lib/admin/assistantEdit"');
-    }
-  }
-  const outside = [...text.entries()]
-    .filter(([f, t]) => f.startsWith("src/app/") && !f.startsWith("src/app/api/admin/") && !f.startsWith("src/app/bright-warm-greenhouse/") && !f.startsWith("src/app/components/admin/") && (t.includes("assistantList") || t.includes("assistantText")))
-    .map(([f]) => f);
-  expect(outside).toEqual([]);
-  expect(having("claude-sonnet-5-5")).toEqual(["src/lib/server/answer.ts"]);
+  expect(commonAssistantViolations()).toEqual({});
+  const gone = ["src/lib/admin/assistantCert.ts", "src/lib/admin/assistantCertApprove.ts", "src/app/components/admin/AssistantCertCards.tsx"];
+  expect(filesStillPresent(gone)).toEqual([]);
+  const leaves = ["src/lib/admin/assistantLists.ts", "src/lib/admin/assistantListSections.ts"];
+  expect(importsOfModules(leaves, ["src/lib/admin/assistant", "src/lib/admin/assistantEdit", "src/lib/admin/assistantCert"])).toEqual([]);
 });

@@ -1,8 +1,8 @@
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page, type Route } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { commonAssistantViolations } from "./support/assistantLayering";
 
 test.describe.configure({ mode: "default" });
 // The rows share one stand-in database file and one stand-in answer directory, so every test starts with reset().
@@ -944,28 +944,5 @@ test("E2E-35: the standing documents are amended", async () => {
 });
 
 test("E2E-36: [guard] the assistant files are imported only where they should be", async () => {
-  const tracked = execFileSync("git", ["ls-files", "src"], { cwd: process.cwd(), encoding: "utf8" })
-    .split("\n")
-    .filter((file) => file !== "");
-  const allText = tracked.map((file) => ({ file, text: fs.readFileSync(path.join(process.cwd(), file), "utf8") }));
-  const sources = allText.filter((s) => /\.tsx?$/.test(s.file));
-  const where = (pred: (text: string) => boolean): string[] => sources.filter((s) => pred(s.text)).map((s) => s.file).sort();
-  const has = (needle: string) => (text: string): boolean => text.includes(needle);
-
-  expect(where((t) => /["'][^"'\n]*\/AssistantChat["']/.test(t))).toEqual(["src/app/components/admin/Overview.tsx"]);
-  expect(where((t) => has("@/lib/admin/assistantClient")(t) || has("@/lib/admin/assistantApprove")(t))).toEqual([
-    "src/app/components/admin/AssistantChat.tsx",
-  ]);
-  expect(where(has("@/lib/server/assistantStore"))).toEqual(["src/app/api/admin/assistant/route.ts"]);
-  expect(where(has('@/lib/admin/assistant"'))).toEqual(
-    [
-      "src/lib/admin/assistantClient.ts",
-      "src/lib/admin/assistantApprove.ts",
-      "src/lib/server/assistantStore.ts",
-      "src/app/components/admin/AssistantChat.tsx",
-      "src/lib/admin/assistantEdit.ts",
-    ].sort(),
-  );
-  expect(allText.filter((s) => s.text.includes("ANTHROPIC_API_KEY")).map((s) => s.file)).toEqual(["src/lib/server/answer.ts"]);
-  expect(allText.filter((s) => s.text.includes("claude-sonnet-5-5")).map((s) => s.file)).toEqual(["src/lib/server/answer.ts"]);
+  expect(commonAssistantViolations()).toEqual({});
 });

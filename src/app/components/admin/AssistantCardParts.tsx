@@ -181,7 +181,7 @@ export function ConfirmDelete(props: { question: string; busy: boolean; onConfir
 export type ChangeCardSpec = {
   label: string;
   title: string;
-  // The task proposal's wider card.
+  // The task proposal's card: it only switches the card's background.
   task?: boolean;
   // The rows or fields between the title and the settled line.
   body: React.ReactNode;

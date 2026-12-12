@@ -9,7 +9,7 @@ import {
   type ProjectContent,
 } from "@/lib/admin/projects";
 import { isObject } from "@/lib/admin/wire";
-import { checked, keysWithin, keepFields, lines, orNone, removeNames, sameName, strings, text } from "@/lib/admin/assistantSectionKit";
+import { DEFAULT_LIST_UNCLEAR, checked, keysWithin, keepFields, lines, orNone, removeNames, sameName, strings, text } from "@/lib/admin/assistantSectionKit";
 import type { SectionDescriptor } from "@/lib/admin/assistantSectionKit";
 
 const KEYS = ["title", "shortDesc", "description", "tech", "github", "demo"] as const;
@@ -29,8 +29,17 @@ export const projectsSection: SectionDescriptor<ProjectContent> = {
   noun: "project",
   article: "a",
   holds: "only its title, short description, tech names and two links",
-  unclear: "The assistant could not prepare a list change from that. Nothing was changed. Try rewording it.",
+  unclear: DEFAULT_LIST_UNCLEAR,
   endpoint: "/api/admin/projects/",
+  fields: [
+    { key: "title", kind: "text", role: "name", on: "both" },
+    { key: "description", kind: "text", role: "prose", on: "both" },
+    { key: "github", kind: "text", role: "link", on: "both", nullOnAdd: true },
+    { key: "demo", kind: "text", role: "link", on: "both", nullOnAdd: true },
+    { key: "tech", kind: "list", role: "name", on: "add" },
+    { key: "addTech", kind: "list", role: "name", on: "set" },
+    { key: "removeTech", kind: "list", role: "name", on: "set" },
+  ],
   rowKeys: ["title", "github", "demo"],
   label: projectLabel,
   name: (p) => p.title,

@@ -9,7 +9,7 @@ import {
   type CertificationContent,
 } from "@/lib/admin/certifications";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
-import { checked, keepFields, orNone, sameName, text } from "@/lib/admin/assistantSectionKit";
+import { checked, keepFields, keysWithin, orNone, sameName, text } from "@/lib/admin/assistantSectionKit";
 import type { Errors, SectionDescriptor } from "@/lib/admin/assistantSectionKit";
 
 const KEYS = ["name", "icon", "url"] as const;
@@ -24,6 +24,11 @@ export const certificationsSection: SectionDescriptor<CertificationContent> = {
   holds: "no issue date or other extra detail",
   unclear: "The assistant could not prepare a certification change from that. Nothing was changed. Try rewording it.",
   endpoint: "/api/admin/certifications/",
+  fields: [
+    { key: "name", kind: "text", role: "name", on: "both" },
+    { key: "link", kind: "text", role: "link", on: "both", nullOnAdd: true },
+    { key: "badge", kind: "text", role: "link", on: "both", nullOnAdd: true },
+  ],
   rowKeys: KEYS,
   label: (c) => c.name,
   name: (c) => c.name,
@@ -65,6 +70,7 @@ export const certificationsSection: SectionDescriptor<CertificationContent> = {
   prose: () => "",
   keepStored: (before, after, baseline) => keepFields(before, after, baseline, KEYS),
   extras: {
+    modelKinds: { add: "cert-add", edit: "cert-edit", delete: "cert-delete" },
     rules: {
       // A certification name is only the model's own words, so a name made of nothing but symbols must not pass as typed.
       typing: "strict",
@@ -72,6 +78,8 @@ export const certificationsSection: SectionDescriptor<CertificationContent> = {
       leftOutOnDelete: true,
       // A certification needs a name on add; the other sections can be added from whatever is given.
       requiredAdd: ["name"],
+      // The browser takes a certification's problems on name, icon and url only, as it did before the assistant held other lists.
+      acceptsProblems: (problems) => keysWithin(problems, KEYS),
       // A stored certification link or badge that is already invalid must not block a change to another field.
       shownProblems: (problems, changedKeys) => Object.fromEntries(Object.entries(problems).filter(([key]) => changedKeys.includes(key))),
     },

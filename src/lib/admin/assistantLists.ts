@@ -2,7 +2,6 @@ import { leftOut as leftOutText, which as whichText } from "@/lib/admin/assistan
 import { deleteQuestion } from "@/lib/admin/list";
 import {
   LIST_SECTIONS,
-  UNNAMED_SECTION,
   buildAdd,
   buildEdit,
   changedRowKeys,
@@ -23,6 +22,7 @@ import {
   type Found,
 } from "@/lib/admin/assistantReader";
 import { isString } from "@/lib/admin/wire";
+import { DEFAULT_LIST_UNCLEAR } from "@/lib/admin/assistantSectionKit";
 import type { ListProblems } from "@/lib/admin/assistantSectionKit";
 
 // Turns the model's reply about one experience entry, project, tech stack category or certification into a checked
@@ -155,7 +155,7 @@ function buildReply(section: ListSection, parts: Parts, instruction: string, ent
   const note = leftOut.length > 0 ? messages.leftOut(leftOut) : null;
 
   if (target === null) {
-    if (!proseSafe(values, () => instruction)) return null;
+    if (!proseSafe(section, values, () => instruction)) return null;
     return { kind: "list-add", section, proposal: { ...buildAdd(section, values, entries), note } };
   }
   if (located.kind === "none") return { kind: "message", reason: "not-found", text: messages.notFound(target.trim()) };
@@ -165,7 +165,7 @@ function buildReply(section: ListSection, parts: Parts, instruction: string, ent
   }
   const entry = located.item;
   if (kind === "list-delete") return { kind: "list-delete", section, deletion: { entryId: entry.id, before: entry.content } };
-  if (!proseSafe(values, (key) => `${instruction} ${prose(entry.content, key)}`)) return null;
+  if (!proseSafe(section, values, (key) => `${instruction} ${prose(entry.content, key)}`)) return null;
   const built = buildEdit(section, entry.content, values);
   if (built.missing !== null) {
     return { kind: "message", reason: "not-found", text: messages.missing(built.missing, label(entry.content)) };
@@ -187,8 +187,8 @@ export async function readListReply(
   const section = parsed === null ? null : replySection(parsed);
   const entries = section === null ? [] : await load(section);
   // A reply cut off after its kind is unclear in the words of the section the kind names.
-  const unclearOf = section ?? kindSection(context.kind) ?? UNNAMED_SECTION;
-  const unclear: ListMessage = { kind: "message", reason: "unclear", text: listMessages(unclearOf).unclear };
+  const unclearOf = section ?? kindSection(context.kind);
+  const unclear: ListMessage = { kind: "message", reason: "unclear", text: unclearOf === null ? DEFAULT_LIST_UNCLEAR : listMessages(unclearOf).unclear };
   return readSafelyAsync(async (): Promise<ListReply> => {
     if (section === null) return unclear;
     const { instruction } = context;

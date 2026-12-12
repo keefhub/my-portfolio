@@ -8,7 +8,6 @@ import { checkNote } from "@/lib/admin/notes";
 import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
 import { LIST_SECTIONS, sectionOf as descriptorOf } from "@/lib/admin/assistantListSections";
 import type { ListSection, SectionContent } from "@/lib/admin/assistantListSections";
-import { listEntryId } from "@/lib/admin/assistantSectionKit";
 import { taskDeletion, taskEdit, taskProposal } from "@/lib/admin/assistantTaskWire";
 import {
   isBoolean,
@@ -17,6 +16,7 @@ import {
   isString,
   isStringList,
   isStringRecord,
+  listEntryId,
   listOf,
   literal,
   nullable,
@@ -121,7 +121,7 @@ function listDelete(section: ListSection) {
   });
 }
 
-const sectionOf = oneOf(LIST_SECTIONS);
+const isListSection = oneOf(LIST_SECTIONS);
 
 // ---- Profile
 
@@ -170,21 +170,21 @@ const messageReply = shape({
 });
 
 // Runs a shape check and hands the value back typed, or null.
-function checked<T>(guard: Guard<T>): (body: unknown) => T | null {
+function guarded<T>(guard: Guard<T>): (body: unknown) => T | null {
   return (body) => (guard(body) ? body : null);
 }
 
 // One check for each kind of reply; a kind added to the union without an entry is a type error.
 const REPLY_CHECKS: { [K in Kind]: (body: unknown) => Reply<K> | null } = {
-  proposal: checked(shape({ kind: literal("proposal"), proposal: taskProposal, more: isBoolean })),
-  message: checked(messageReply),
-  edit: checked(shape({ kind: literal("edit"), edit: taskEdit })),
-  delete: checked(shape({ kind: literal("delete"), deletion: taskDeletion })),
-  "list-add": checked(withField("section", sectionOf, listAdd)),
-  "list-edit": checked(withField("section", sectionOf, listEdit)),
-  "list-delete": checked(withField("section", sectionOf, listDelete)),
-  "profile-edit": checked(shape({ kind: literal("profile-edit"), edit: profileEdit })),
-  "post-add": checked(
+  proposal: guarded(shape({ kind: literal("proposal"), proposal: taskProposal, more: isBoolean })),
+  message: guarded(messageReply),
+  edit: guarded(shape({ kind: literal("edit"), edit: taskEdit })),
+  delete: guarded(shape({ kind: literal("delete"), deletion: taskDeletion })),
+  "list-add": guarded(withField("section", isListSection, listAdd)),
+  "list-edit": guarded(withField("section", isListSection, listEdit)),
+  "list-delete": guarded(withField("section", isListSection, listDelete)),
+  "profile-edit": guarded(shape({ kind: literal("profile-edit"), edit: profileEdit })),
+  "post-add": guarded(
     shape({
       kind: literal("post-add"),
       proposal: shape({
@@ -194,28 +194,28 @@ const REPLY_CHECKS: { [K in Kind]: (body: unknown) => Reply<K> | null } = {
       }),
     }),
   ),
-  "post-edit": checked(
+  "post-edit": guarded(
     shape({
       kind: literal("post-edit"),
       edit: shape({ entryId: postEntryId, before: postContent, after: postContent, problems: postProblems, note: optionalText }),
     }),
   ),
-  "post-delete": checked(
+  "post-delete": guarded(
     shape({ kind: literal("post-delete"), deletion: shape({ entryId: postEntryId, before: postContent }) }),
   ),
-  "note-add": checked(
+  "note-add": guarded(
     shape({
       kind: literal("note-add"),
       proposal: shape({ content: checkedNote, duplicate: isBoolean, note: optionalText }),
     }),
   ),
-  "note-edit": checked(
+  "note-edit": guarded(
     shape({
       kind: literal("note-edit"),
       edit: shape({ entryId: listEntryId, before: noteContent, after: checkedNote, note: optionalText }),
     }),
   ),
-  "note-delete": checked(
+  "note-delete": guarded(
     shape({ kind: literal("note-delete"), deletion: shape({ entryId: listEntryId, before: noteContent }) }),
   ),
 };

@@ -1,13 +1,8 @@
-import type { CertificationContent } from "@/lib/admin/certifications";
-import type { ExperienceContent } from "@/lib/admin/experience";
-import type { ProjectContent } from "@/lib/admin/projects";
-import type { TechCategoryContent } from "@/lib/admin/techstack";
 import { certificationsSection } from "@/lib/admin/assistantSectionCertifications";
 import { experienceSection } from "@/lib/admin/assistantSectionExperience";
 import { projectsSection } from "@/lib/admin/assistantSectionProjects";
 import { techStackSection } from "@/lib/admin/assistantSectionTechStack";
 import { subscriptionsSection } from "@/lib/admin/assistantSectionSubscriptions";
-import type { SubscriptionDraft } from "@/lib/admin/assistantSubscriptionStore";
 import { DEFAULT_RULES } from "@/lib/admin/assistantSectionKit";
 import type {
   EditWork,
@@ -22,23 +17,14 @@ import type {
 // A section is one descriptor (assistantSection*.ts); everything below reaches it through sectionOf and has no test on the
 // section's name. Client-safe: it reads nothing and writes nothing.
 
-type ContentMap = {
-  experience: ExperienceContent;
-  projects: ProjectContent;
-  "tech-stack": TechCategoryContent;
-  certifications: CertificationContent;
-  subscriptions: SubscriptionDraft;
-};
+// What a section's entry holds, read from its descriptor.
+type ContentMap = { [S in keyof typeof SECTIONS]: (typeof SECTIONS)[S] extends Section<infer C> ? C : never };
 
-export type ListSection = keyof ContentMap;
+export type ListSection = keyof typeof SECTIONS;
 export type ContentOf<S extends ListSection> = ContentMap[S];
 export type SectionContent = ContentOf<ListSection>;
 export type ListItem = { id: string; content: SectionContent };
 
-export const LIST_SECTIONS: readonly ListSection[] = ["experience", "projects", "tech-stack", "certifications", "subscriptions"];
-
-// The section whose wording an unclear reply uses when the reply names no section (its message is the shared one).
-export const UNNAMED_SECTION: ListSection = "projects";
 
 // A descriptor with its extras given their defaults: what the shared code reads.
 export type Section<C> = SectionRequired<C> &
@@ -60,13 +46,22 @@ function resolve<C>(descriptor: SectionDescriptor<C>): Section<C> {
 // Each section's operations are typed by its own content. The members are declared as methods, so a section's operations are
 // also operations on the union of every section's content, and a caller that holds a section name and content of that
 // section (a pairing the types cannot follow across a variable name) reaches them through sectionOf without a cast.
-const SECTIONS: { [S in ListSection]: Section<ContentOf<S>> } = {
+// ADDING A SECTION: write its descriptor (assistantSection<Name>.ts) and add one line here; ListSection, ContentMap and
+// LIST_SECTIONS follow from it. The model's instruction text in answer.ts (the server folder's answer module) must also say
+// what the model may send for the new section (its kind or section name and its keys); nothing here reads that text.
+const SECTIONS = {
   experience: resolve(experienceSection),
   projects: resolve(projectsSection),
   "tech-stack": resolve(techStackSection),
   certifications: resolve(certificationsSection),
   subscriptions: resolve(subscriptionsSection),
 };
+
+function isListSection(name: string): name is ListSection {
+  return Object.hasOwn(SECTIONS, name);
+}
+
+export const LIST_SECTIONS: readonly ListSection[] = Object.keys(SECTIONS).filter(isListSection);
 
 // The one way into a section.
 export function sectionOf(section: ListSection): Section<SectionContent> {

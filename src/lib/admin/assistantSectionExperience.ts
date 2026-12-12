@@ -10,7 +10,7 @@ import {
 import { NONE_TEXT } from "@/lib/admin/list";
 import { formatMonth } from "@/lib/admin/months";
 import { isObject } from "@/lib/admin/wire";
-import { checked, keysWithin, keepFields, lines, orNone, sameName, strings, text } from "@/lib/admin/assistantSectionKit";
+import { DEFAULT_LIST_UNCLEAR, checked, keysWithin, keepFields, lines, orNone, sameName, strings, text } from "@/lib/admin/assistantSectionKit";
 import type { SectionDescriptor } from "@/lib/admin/assistantSectionKit";
 
 const KEYS = ["year", "title", "company", "duration", "description", "details", "startMonth", "endMonth", "current"] as const;
@@ -35,8 +35,18 @@ export const experienceSection: SectionDescriptor<ExperienceContent> = {
   noun: "experience entry",
   article: "an",
   holds: "only its title, company, months, description and detail lines",
-  unclear: "The assistant could not prepare a list change from that. Nothing was changed. Try rewording it.",
+  unclear: DEFAULT_LIST_UNCLEAR,
   endpoint: "/api/admin/experience/",
+  fields: [
+    { key: "title", kind: "text", role: "name", on: "both" },
+    { key: "company", kind: "text", role: "name", on: "both" },
+    { key: "description", kind: "text", role: "prose", on: "both" },
+    { key: "start", kind: "month", role: "month", on: "both" },
+    { key: "end", kind: "month", role: "month", on: "both", nullOnAdd: true },
+    { key: "current", kind: "flag", role: "current", on: "both" },
+    { key: "details", kind: "list", role: "prose", on: "add" },
+    { key: "addDetails", kind: "list", role: "prose", on: "set" },
+  ],
   rowKeys: ["title", "company", "description", "startMonth", "endMonth"],
   label: experienceLabel,
   name: (x) => x.title,

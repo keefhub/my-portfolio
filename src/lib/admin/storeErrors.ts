@@ -4,18 +4,25 @@
 
 export type StoreErrorCode = "gone" | "conflict";
 
-const CODES: Record<string, StoreErrorCode> = {
+const CODES = {
   NoteGoneError: "gone",
   SubscriptionGone: "gone",
   ListNotFoundError: "gone",
   ListConflictError: "conflict",
-};
+} satisfies Record<string, StoreErrorCode>;
+
+// The names of the store errors; the constructor takes exactly these.
+type StoreErrorName = keyof typeof CODES;
+
+function isStoreErrorName(name: string): name is StoreErrorName {
+  return Object.hasOwn(CODES, name);
+}
 
 // The base of the store error classes: it sets the name and the code together, so a class cannot have one without the other.
 export class StoreError extends Error {
   readonly code: StoreErrorCode;
 
-  constructor(name: "NoteGoneError" | "SubscriptionGone" | "ListNotFoundError" | "ListConflictError", message: string) {
+  constructor(name: StoreErrorName, message: string) {
     super(message);
     this.name = name;
     this.code = CODES[name];
@@ -23,10 +30,11 @@ export class StoreError extends Error {
 }
 
 // The code of an error: its own `code`, else (for an error built without the class, as the specs' stand-ins are) the code of
-// the store error name it carries. Null for any other error.
+// the store error name it carries (the by-name fallback stays: the locked specs build their stand-in errors by name only).
+// Null for any other error.
 export function storeErrorCode(error: unknown): StoreErrorCode | null {
   if (!(error instanceof Error)) return null;
   const own: unknown = Reflect.get(error, "code");
   if (own === "gone" || own === "conflict") return own;
-  return Object.hasOwn(CODES, error.name) ? CODES[error.name] : null;
+  return isStoreErrorName(error.name) ? CODES[error.name] : null;
 }

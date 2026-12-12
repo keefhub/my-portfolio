@@ -9,7 +9,7 @@ import {
 } from "@/lib/admin/techstack";
 import { NONE_TEXT } from "@/lib/admin/list";
 import { isObject } from "@/lib/admin/wire";
-import { checked, keysWithin, keepFields, orNone, removeNames, sameName, strings, text } from "@/lib/admin/assistantSectionKit";
+import { DEFAULT_LIST_UNCLEAR, checked, keysWithin, keepFields, orNone, removeNames, sameName, strings, text } from "@/lib/admin/assistantSectionKit";
 import type { SectionDescriptor } from "@/lib/admin/assistantSectionKit";
 
 const KEYS = ["category", "tools"] as const;
@@ -26,8 +26,14 @@ export const techStackSection: SectionDescriptor<TechCategoryContent> = {
   noun: "tech stack category",
   article: "a",
   holds: "only a category name and tool names",
-  unclear: "The assistant could not prepare a list change from that. Nothing was changed. Try rewording it.",
+  unclear: DEFAULT_LIST_UNCLEAR,
   endpoint: "/api/admin/tech-stack/",
+  fields: [
+    { key: "category", kind: "text", role: "name", on: "both" },
+    { key: "tools", kind: "list", role: "name", on: "add" },
+    { key: "addTools", kind: "list", role: "name", on: "set" },
+    { key: "removeTools", kind: "list", role: "name", on: "set" },
+  ],
   rowKeys: ["category"],
   label: techLabel,
   name: (t) => t.category,

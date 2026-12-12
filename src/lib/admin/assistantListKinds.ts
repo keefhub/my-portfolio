@@ -1,27 +1,34 @@
+import { LIST_SECTIONS, sectionOf } from "@/lib/admin/assistantListSections";
 import type { ListSection } from "@/lib/admin/assistantListSections";
+import { fieldKeys } from "@/lib/admin/assistantSectionKit";
 import { isObject } from "@/lib/admin/wire";
 
-// The model names a certification change and a subscription change with kinds of their own (cert-add, sub-edit, ...) and
-// flat keys. This is the one place they are read as the list kinds of those sections, with the section fixed.
+// A section may be named by kinds of its own (cert-add, sub-edit, ...) with flat keys: its descriptor says which
+// (modelKinds) and its fields say the keys. This is the one place they are read as the list kinds, with the section fixed.
 
 type ListKind = "list-add" | "list-edit" | "list-delete";
-type Mapped = { section: ListSection; add: readonly string[]; set: readonly string[] };
+type Mapped = { kind: ListKind; section: ListSection; add: readonly string[]; set: readonly string[] };
 
-const KIND_SECTIONS: Record<string, Mapped & { kind: ListKind }> = {
-  "cert-add": { kind: "list-add", section: "certifications", add: ["name", "link", "badge"], set: [] },
-  "cert-edit": { kind: "list-edit", section: "certifications", add: [], set: [] },
-  "cert-delete": { kind: "list-delete", section: "certifications", add: [], set: [] },
-  "sub-add": { kind: "list-add", section: "subscriptions", add: ["name", "price", "currency", "period", "day", "month"], set: [] },
-  "sub-edit": { kind: "list-edit", section: "subscriptions", add: [], set: ["name", "price", "currency", "period", "day", "month"] },
-  "sub-delete": { kind: "list-delete", section: "subscriptions", add: [], set: [] },
-};
+function mappedKinds(section: ListSection): [string, Mapped][] {
+  const { modelKinds, fields } = sectionOf(section);
+  if (modelKinds === undefined) return [];
+  const add = fieldKeys(fields, "add");
+  const set = modelKinds.flattenSet === true ? fieldKeys(fields, "set") : [];
+  return [
+    [modelKinds.add, { kind: "list-add", section, add, set: [] }],
+    [modelKinds.edit, { kind: "list-edit", section, add: [], set }],
+    [modelKinds.delete, { kind: "list-delete", section, add: [], set: [] }],
+  ];
+}
+
+const KIND_SECTIONS: Record<string, Mapped> = Object.fromEntries(LIST_SECTIONS.flatMap(mappedKinds));
 
 // Every kind the model may send for a list change, those of certifications and subscriptions included.
 export const listKinds: readonly string[] = ["list-add", "list-edit", "list-delete", ...Object.keys(KIND_SECTIONS)];
 
 // Whether the model names a section's changes with kinds of its own (cert-add, sub-edit, ...) instead of naming it with section.
 export function namedByKind(section: ListSection): boolean {
-  return Object.values(KIND_SECTIONS).some((mapped) => mapped.section === section);
+  return sectionOf(section).modelKinds !== undefined;
 }
 
 // The section a model kind belongs to by its own name, or null for the kinds that name their section.
@@ -44,7 +51,7 @@ export function parsedReply(parsed: unknown): ParsedListReply | null {
     }
     return { body: { kind: mapped.kind, section, fields, leftOut: parsed.leftOut }, fixed: section };
   }
-  // A subscription change reads only the keys it knows; the rest of the set is left out as before.
+  // A change that flattens its set reads only the keys the section knows; the rest of the set is left out.
   if (mapped.set.length > 0 && isObject(parsed.set)) {
     const set: Record<string, unknown> = {};
     for (const key of mapped.set) {

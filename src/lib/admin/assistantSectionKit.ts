@@ -1,8 +1,8 @@
 import { normalise } from "@/lib/admin/assistantText";
-import { LIST_ID_PATTERN, NONE_TEXT } from "@/lib/admin/list";
+import { NONE_TEXT } from "@/lib/admin/list";
 import type { FieldErrors, ListCheck } from "@/lib/admin/list";
 import type { SectionApprove } from "@/lib/admin/assistantSectionApprove";
-import { isString, where } from "@/lib/admin/wire";
+import { isString } from "@/lib/admin/wire";
 import type { Guard } from "@/lib/admin/wire";
 
 // What every list section's descriptor is made of, and the small helpers the descriptors share.
@@ -50,8 +50,40 @@ export const DEFAULT_RULES: SectionRules<unknown> = {
   rowChanged: (key, changedKeys) => changedKeys.includes(key),
 };
 
-// An entry id as the list routes hold it.
-export const listEntryId: Guard<string> = where(isString, (id) => LIST_ID_PATTERN.test(id));
+// The text of a list reply that says it could not prepare a change: the one every section without its own wording uses, and
+// the one a reply that names no section gets.
+export const DEFAULT_LIST_UNCLEAR = "The assistant could not prepare a list change from that. Nothing was changed. Try rewording it.";
+
+// How a value of a field must look, wherever the model sends it (fields of an add, set of an edit).
+export type FieldKind = "text" | "month" | "flag" | "list" | "number" | "nullableNumber";
+
+// What the typed-in check does with a field's value: a name must be typed in the instruction (every string of it), a link
+// must appear in it, a month must be typed as that month, current must be backed by a word like "now", prose may keep only
+// the numbers and addresses the instruction or the stored text holds, plain values have no shared check (the section's own
+// `typed` extra reads them). The role belongs to the section: two sections may use one key for different things.
+export type FieldRole = "name" | "link" | "prose" | "month" | "current" | "plain";
+
+// One key the model may send for the section, declared once. add and set say where the key is taken (an add's fields, an
+// edit's set); the same key may be declared twice when an add and an edit call it differently (details, addDetails).
+export type SectionField = {
+  key: string;
+  kind: FieldKind;
+  role: FieldRole;
+  on: "add" | "set" | "both";
+  // On an add, a null for this key is dropped (the key may be left empty).
+  nullOnAdd?: true;
+  // The kind of the value on an edit, when it differs from the add's.
+  setKind?: FieldKind;
+};
+
+// The keys a section takes on an add or on an edit.
+export function fieldKeys(fields: readonly SectionField[], on: "add" | "set"): string[] {
+  return fields.filter((field) => field.on === "both" || field.on === on).map((field) => field.key);
+}
+
+// The kinds the model names this section's changes with (cert-add, sub-edit, ...) instead of naming it with section.
+// The add's fields are read from the section's add keys; flattenSet also reads the edit's set from its set keys.
+export type ModelKinds = { add: string; edit: string; delete: string; flattenSet?: true };
 
 // What a section says in its own words where it differs from the shared wording; each is given or left to the default.
 export type SectionMessages = {
@@ -77,6 +109,8 @@ export type SectionRequired<C> = {
   unclear: string;
   // The list route the approve store talks to.
   endpoint: string;
+  // The keys the model may send (see SectionField).
+  fields: readonly SectionField[];
   // The row keys a problem can be shown on.
   rowKeys: readonly string[];
   label(content: C): string;
@@ -117,6 +151,8 @@ export type SectionExtras<C> = {
   // The line shown when an add repeats an entry already in the list.
   duplicate?(content: C): string;
   messages?: SectionMessages;
+  // Set when the model names this section's changes with kinds of its own.
+  modelKinds?: ModelKinds;
 };
 
 // A section's descriptor: the required members, and the optional extras apart.

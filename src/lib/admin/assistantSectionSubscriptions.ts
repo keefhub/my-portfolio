@@ -1,9 +1,9 @@
 import { MONTH_NAMES, SUBSCRIPTION_FIELDS, checkDraft, periodText, subscriptionKey, subscriptionProblemMessage } from "@/lib/admin/subscriptions";
 import { typedInLenient } from "@/lib/admin/assistantText";
 import { subscriptionApprove, type SubscriptionDraft } from "@/lib/admin/assistantSubscriptionStore";
-import { keysWithin, keepFields, listEntryId, text } from "@/lib/admin/assistantSectionKit";
+import { keysWithin, keepFields, text } from "@/lib/admin/assistantSectionKit";
 import type { Checked, Errors, SectionDescriptor, SectionRow } from "@/lib/admin/assistantSectionKit";
-import { isObject } from "@/lib/admin/wire";
+import { isObject, listEntryId, requestFailure } from "@/lib/admin/wire";
 
 // The subscriptions section of the assistant. A subscription has its own route and store (assistantSubscriptionStore.ts),
 // and its fields can be unset in a proposal, so the draft holds nulls where a stored subscription holds values.
@@ -158,6 +158,15 @@ export const subscriptionsSection: SectionDescriptor<SubscriptionDraft> = {
   holds: "only a name, a price, a currency, a billing period and a renewal day",
   unclear: "The assistant could not prepare a subscription change from that. Nothing was changed. Try rewording it.",
   endpoint: "/api/admin/subscriptions/",
+  fields: [
+    { key: "name", kind: "text", role: "name", on: "both" },
+    { key: "price", kind: "number", role: "plain", on: "both", nullOnAdd: true },
+    { key: "currency", kind: "text", role: "plain", on: "both", nullOnAdd: true },
+    { key: "period", kind: "text", role: "plain", on: "both", nullOnAdd: true },
+    { key: "day", kind: "number", role: "plain", on: "both", nullOnAdd: true },
+    // The renewal month is a number here; an edit may also clear it with null.
+    { key: "month", kind: "number", role: "plain", on: "both", nullOnAdd: true, setKind: "nullableNumber" },
+  ],
   rowKeys: KEYS,
   label: (c) => c.name,
   name: (c) => c.name,
@@ -166,7 +175,12 @@ export const subscriptionsSection: SectionDescriptor<SubscriptionDraft> = {
   // A monthly subscription has no renewal month to show on a deletion.
   deletionRows: (c) => rows(c).filter((row) => row.key !== "month" || c.month !== null).map(({ label, value }) => ({ label, value })),
   toData: (c) => ({ name: c.name.trim(), price: c.price, currency: c.currency, period: c.period, day: c.day, month: c.month }),
-  fromData: (data) => parseDraft(data) ?? { name: "", price: null, currency: null, period: null, day: null, month: null },
+  // A record that is not a draft is a failed read, as the list store treats a record it cannot read; it is never shown as a blank draft.
+  fromData: (data) => {
+    const draft = parseDraft(data);
+    if (draft === null) throw requestFailure();
+    return draft;
+  },
   parse: parseDraft,
   trim,
   check,
@@ -211,6 +225,7 @@ export const subscriptionsSection: SectionDescriptor<SubscriptionDraft> = {
       // no month leaves the month "None" and still needs the owner's eye).
       rowChanged: (key, changedKeys, problems) => changedKeys.includes(key) || problems[key] !== undefined,
     },
+    modelKinds: { add: "sub-add", edit: "sub-edit", delete: "sub-delete", flattenSet: true },
     approve: () => subscriptionApprove(),
     typed: typedValues,
     disambiguate: (contents) =>

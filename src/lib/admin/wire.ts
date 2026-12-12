@@ -1,6 +1,7 @@
 // Client-safe checks shared by the browser stores of the owner-only routes: the study notes, the task board and the reminders.
 
 import type { StudySource } from "@/lib/admin/study";
+import { LIST_ID_PATTERN } from "./list";
 
 const REQUEST_FAILED = "The request failed.";
 
@@ -85,6 +86,9 @@ export const isStringRecord: Guard<Record<string, string>> = (value): value is R
 export function where<T>(guard: Guard<T>, test: (value: T) => boolean): Guard<T> {
   return (value): value is T => guard(value) && test(value);
 }
+
+// An entry id as the list routes hold it.
+export const listEntryId: Guard<string> = where(isString, (id) => LIST_ID_PATTERN.test(id));
 
 // A guard whose next check depends on a field of the value itself.
 export function withField<F extends string, T>(field: string, fieldGuard: Guard<F>, build: (fieldValue: F) => Guard<T>): Guard<T> {

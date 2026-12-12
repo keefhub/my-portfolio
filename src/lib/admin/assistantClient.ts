@@ -293,7 +293,7 @@ function isPostProblems(value: unknown): value is PostProblems {
   return isObject(value) && Object.keys(value).every((key) => PROBLEM_KEYS.includes(key)) && Object.values(value).every((item) => typeof item === "string");
 }
 
-function isNote(value: unknown): boolean {
+function isOptionalText(value: unknown): boolean {
   return value === null || typeof value === "string";
 }
 
@@ -307,7 +307,7 @@ function readPostReply(body: unknown): AssistantClientReply | null {
       isPostContent(proposal.content) &&
       proposal.content.status === "Draft" &&
       isPostProblems(proposal.problems) &&
-      isNote(proposal.note)
+      isOptionalText(proposal.note)
     ) {
       return { kind: "post-add", proposal: proposal as PostAddProposal };
     }
@@ -323,7 +323,7 @@ function readPostReply(body: unknown): AssistantClientReply | null {
       isPostContent(edit.before) &&
       isPostContent(edit.after) &&
       isPostProblems(edit.problems) &&
-      isNote(edit.note)
+      isOptionalText(edit.note)
     ) {
       return { kind: "post-edit", edit: edit as PostEditProposal };
     }
@@ -355,7 +355,8 @@ function isNoteContent(value: unknown): value is NoteContent {
   );
 }
 
-function isNoteId(value: unknown): value is string {
+// An entry id as the list routes hold it (notes and subscriptions).
+function isEntryId(value: unknown): value is string {
   return typeof value === "string" && LIST_ID_PATTERN.test(value);
 }
 
@@ -369,7 +370,7 @@ function readNoteReply(body: unknown): AssistantClientReply | null {
       isNoteContent(proposal.content) &&
       checkNote(proposal.content).ok &&
       typeof proposal.duplicate === "boolean" &&
-      isNote(proposal.note)
+      isOptionalText(proposal.note)
     ) {
       return { kind: "note-add", proposal: proposal as NoteAddProposal };
     }
@@ -380,11 +381,11 @@ function readNoteReply(body: unknown): AssistantClientReply | null {
     if (
       isObject(edit) &&
       hasOnlyKeys(edit, ["entryId", "before", "after", "note"]) &&
-      isNoteId(edit.entryId) &&
+      isEntryId(edit.entryId) &&
       isNoteContent(edit.before) &&
       isNoteContent(edit.after) &&
       checkNote(edit.after).ok &&
-      isNote(edit.note)
+      isOptionalText(edit.note)
     ) {
       return { kind: "note-edit", edit: edit as NoteEditProposal };
     }
@@ -392,7 +393,7 @@ function readNoteReply(body: unknown): AssistantClientReply | null {
   }
   if (body.kind === "note-delete" && hasOnlyKeys(body, ["kind", "deletion"])) {
     const deletion = body.deletion;
-    if (isObject(deletion) && hasOnlyKeys(deletion, ["entryId", "before"]) && isNoteId(deletion.entryId) && isNoteContent(deletion.before)) {
+    if (isObject(deletion) && hasOnlyKeys(deletion, ["entryId", "before"]) && isEntryId(deletion.entryId) && isNoteContent(deletion.before)) {
       return { kind: "note-delete", deletion: deletion as NoteDeletion };
     }
     return null;
@@ -456,7 +457,7 @@ function readSubReply(body: unknown): AssistantClientReply | null {
       isSubDraft(p.content) &&
       isSubProblemsOf(p.problems, p.content) &&
       typeof p.duplicate === "boolean" &&
-      isNote(p.note)
+      isOptionalText(p.note)
     ) {
       return { kind: "sub-add", proposal: p as SubscriptionAddProposal };
     }
@@ -467,11 +468,11 @@ function readSubReply(body: unknown): AssistantClientReply | null {
     if (
       isObject(e) &&
       hasOnlyKeys(e, ["entryId", "before", "after", "problems", "note"]) &&
-      isNoteId(e.entryId) &&
+      isEntryId(e.entryId) &&
       isSubValues(e.before) &&
       isSubDraft(e.after) &&
       isSubProblemsOf(e.problems, e.after) &&
-      isNote(e.note)
+      isOptionalText(e.note)
     ) {
       return { kind: "sub-edit", edit: e as SubscriptionEditProposal };
     }
@@ -479,7 +480,7 @@ function readSubReply(body: unknown): AssistantClientReply | null {
   }
   if (body.kind === "sub-delete" && hasOnlyKeys(body, ["kind", "deletion"])) {
     const d = body.deletion;
-    if (isObject(d) && hasOnlyKeys(d, ["entryId", "before"]) && isNoteId(d.entryId) && isSubValues(d.before)) {
+    if (isObject(d) && hasOnlyKeys(d, ["entryId", "before"]) && isEntryId(d.entryId) && isSubValues(d.before)) {
       return { kind: "sub-delete", deletion: d as SubscriptionDeletion };
     }
     return null;
@@ -487,15 +488,22 @@ function readSubReply(body: unknown): AssistantClientReply | null {
   return null;
 }
 
+// Replies of the sections that have their own reader, found by the kind's prefix ("post-add" -> "post").
+const SECTION_READERS: Record<string, (body: unknown) => AssistantClientReply | null> = {
+  sub: readSubReply,
+  note: readNoteReply,
+  post: readPostReply,
+  list: readListReply,
+};
+
 function readReply(body: unknown): AssistantClientReply {
-  const subReply = readSubReply(body);
-  if (subReply !== null) return subReply;
-  const noteReply = readNoteReply(body);
-  if (noteReply !== null) return noteReply;
-  const postReply = readPostReply(body);
-  if (postReply !== null) return postReply;
-  const listReply = readListReply(body);
-  if (listReply !== null) return listReply;
+  if (isObject(body) && typeof body.kind === "string") {
+    const prefix = body.kind.split("-")[0];
+    if (Object.hasOwn(SECTION_READERS, prefix)) {
+      const sectionReply = SECTION_READERS[prefix](body);
+      if (sectionReply !== null) return sectionReply;
+    }
+  }
   if (isObject(body) && body.kind === "profile-edit" && hasOnlyKeys(body, ["kind", "edit"]) && isProfileEdit(body.edit)) {
     return { kind: "profile-edit", edit: body.edit };
   }

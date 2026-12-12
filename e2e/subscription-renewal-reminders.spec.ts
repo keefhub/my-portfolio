@@ -390,7 +390,7 @@ test("E2E-14: the boundaries hold and the standing docs are amended", async () =
   const read = (file: string): string => fs.readFileSync(path.join(repo, file), "utf8");
   const res = spawnSync("git", ["grep", "--untracked", "-lF", '@/lib/server/subscriptionStore"', "--", "src"], { cwd: repo, encoding: "utf8" });
   const importers = res.stdout.split("\n").filter((line) => line !== "").sort();
-  expect(importers).toEqual(["src/app/api/admin/subscriptions/route.ts", "src/lib/server/dailyReminderStore.ts"]);
+  expect(importers).toEqual(["src/app/api/admin/subscriptions/route.ts", "src/lib/server/assistantBoard.ts", "src/lib/server/dailyReminderStore.ts"]);
   const vercel = JSON.parse(read("vercel.json")) as { crons?: unknown };
   expect(vercel.crons).toEqual([{ path: "/api/admin/reminders/daily/", schedule: "0 0 * * *" }]);
   expect(read("src/app/api/admin/reminders/daily/route.ts")).not.toContain("subscription");

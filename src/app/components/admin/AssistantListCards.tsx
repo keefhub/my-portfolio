@@ -3,7 +3,7 @@
 import { approveListAdd, approveListEdit, confirmListDelete } from "@/lib/admin/assistantListApprove";
 import { changedRowKeys, sectionOf } from "@/lib/admin/assistantListSections";
 import type { ListSection, SectionContent } from "@/lib/admin/assistantListSections";
-import { LIST_MESSAGES } from "@/lib/admin/assistantLists";
+import { listMessages } from "@/lib/admin/assistantLists";
 import type { ListAddReply, ListDeleteReply, ListEditReply } from "@/lib/admin/assistantLists";
 import { Changed, Field, Line, Problem, Rows, changeOutcome } from "./AssistantCardParts";
 import type { ChangeCardSpec } from "./AssistantCardParts";
@@ -27,7 +27,7 @@ function Duplicates(props: { lines: readonly string[] }): React.JSX.Element {
 export function listAddSpec(reply: ListAddReply): ChangeCardSpec {
   const { section } = reply;
   const { content, problems, duplicates } = reply.proposal;
-  const messages = LIST_MESSAGES(section);
+  const messages = listMessages(section);
   const { noun, rows } = sectionOf(section);
   return {
     label: `Proposed ${noun}`,
@@ -54,7 +54,7 @@ export function listAddSpec(reply: ListAddReply): ChangeCardSpec {
 
 export function listEditSpec(reply: ListEditReply): ChangeCardSpec {
   const { section, edit } = reply;
-  const messages = LIST_MESSAGES(section);
+  const messages = listMessages(section);
   const { noun, rows, label, rules } = sectionOf(section);
   const before = rows(edit.before);
   const after = rows(edit.after);
@@ -70,7 +70,7 @@ export function listEditSpec(reply: ListEditReply): ChangeCardSpec {
             <Changed
               before={row.value}
               after={after[index].value}
-              changed={changedKeys.includes(row.key) || (rules.problemMarksChanged === true && problems[row.key] !== undefined)}
+              changed={rules.rowChanged(row.key, changedKeys, problems)}
               problem={problems[row.key]}
             />
           </Field>
@@ -92,7 +92,7 @@ export function listEditSpec(reply: ListEditReply): ChangeCardSpec {
 
 export function listDeleteSpec(reply: ListDeleteReply): ChangeCardSpec {
   const { section, deletion } = reply;
-  const messages = LIST_MESSAGES(section);
+  const messages = listMessages(section);
   const { noun, deletionRows, label: labelOf } = sectionOf(section);
   const label = labelOf(deletion.before);
   return {

@@ -1,8 +1,8 @@
 import { MONTH_NAMES, SUBSCRIPTION_FIELDS, checkDraft, periodText, subscriptionKey, subscriptionProblemMessage } from "@/lib/admin/subscriptions";
 import { typedInLenient } from "@/lib/admin/assistantText";
 import { subscriptionApprove, type SubscriptionDraft } from "@/lib/admin/assistantSubscriptionStore";
-import { hasOnlyKeys, keepFields, text } from "@/lib/admin/assistantSectionKit";
-import type { Errors, SectionDescriptor, SectionRow } from "@/lib/admin/assistantSectionKit";
+import { keysWithin, keepFields, listEntryId, text } from "@/lib/admin/assistantSectionKit";
+import type { Checked, Errors, SectionDescriptor, SectionRow } from "@/lib/admin/assistantSectionKit";
 import { isObject } from "@/lib/admin/wire";
 
 // The subscriptions section of the assistant. A subscription has its own route and store (assistantSubscriptionStore.ts),
@@ -51,7 +51,7 @@ function textOrNullValue(value: unknown): string | null | undefined {
 
 // A wire or stored draft, or null when a field is not what a draft holds.
 function parseDraft(value: unknown): SubscriptionDraft | null {
-  if (!isObject(value) || !hasOnlyKeys(value, KEYS) || typeof value.name !== "string") return null;
+  if (!isObject(value) || !keysWithin(value, KEYS) || typeof value.name !== "string") return null;
   const price = numberOrNullValue(value.price);
   const currency = textOrNullValue(value.currency);
   const period = textOrNullValue(value.period);
@@ -127,25 +127,38 @@ function typedValues(values: Record<string, unknown>, instruction: string): bool
   );
 }
 
+function check(working: SubscriptionDraft): Checked<SubscriptionDraft> {
+  const result = checkDraft(working);
+  const errors: Errors = {};
+  if (!result.ok) {
+    for (const field of KEYS) {
+      const problem = result.problems[field];
+      if (problem !== undefined) errors[field] = subscriptionProblemMessage(problem);
+    }
+  }
+  return { content: trim(working), errors };
+}
+
+// The fields the section's own check rejects, sorted.
+function rejectedFields(content: SubscriptionDraft): string[] {
+  return Object.entries(check(content).errors)
+    .filter(([, message]) => message !== undefined)
+    .map(([key]) => key)
+    .sort();
+}
+
+function sameKeys(keys: readonly string[], expected: readonly string[]): boolean {
+  const sorted = [...keys].sort();
+  return sorted.length === expected.length && sorted.every((key, index) => key === expected[index]);
+}
+
 export const subscriptionsSection: SectionDescriptor<SubscriptionDraft> = {
   noun: "subscription",
   article: "a",
   holds: "only a name, a price, a currency, a billing period and a renewal day",
   unclear: "The assistant could not prepare a subscription change from that. Nothing was changed. Try rewording it.",
   endpoint: "/api/admin/subscriptions/",
-  rules: {
-    strictNames: false,
-    leftOutOnDelete: false,
-    requiredAdd: ["name"],
-    problemsOnChangedOnly: false,
-    containsOnDelete: true,
-    problemMarksChanged: true,
-    problemsEqualRejected: true,
-    blankTargetFindsNothing: true,
-    listEntryIds: true,
-  },
   rowKeys: KEYS,
-  toolProblems: false,
   label: (c) => c.name,
   name: (c) => c.name,
   names: (c) => [c.name],
@@ -156,17 +169,7 @@ export const subscriptionsSection: SectionDescriptor<SubscriptionDraft> = {
   fromData: (data) => parseDraft(data) ?? { name: "", price: null, currency: null, period: null, day: null, month: null },
   parse: parseDraft,
   trim,
-  check: (working) => {
-    const result = checkDraft(working);
-    const errors: Errors = {};
-    if (!result.ok) {
-      for (const field of KEYS) {
-        const problem = result.problems[field];
-        if (problem !== undefined) errors[field] = subscriptionProblemMessage(problem);
-      }
-    }
-    return { content: trim(working), errors };
-  },
+  check,
   blank: (fields) => ({
     name: text(fields.name).trim(),
     price: numberOrNull(fields.price),
@@ -191,18 +194,36 @@ export const subscriptionsSection: SectionDescriptor<SubscriptionDraft> = {
   }),
   prose: () => "",
   keepStored: (before, after, baseline) => keepFields(before, after, baseline, KEYS),
-  approve: () => subscriptionApprove(),
-  typed: typedValues,
-  disambiguate: (contents) =>
-    contents.map((c) =>
-      contents.filter((other) => other.name === c.name).length > 1
-        ? `${c.name} (${c.currency ?? ""} ${(c.price ?? 0).toFixed(2)}, ${periodValue(c.period)})`
-        : c.name,
-    ),
-  duplicate: (c) => `A subscription named "${c.name.trim()}" already exists. A second one will be added.`,
-  messages: {
-    rejected: "Nothing was saved.",
-    gone: (label) => `"${label}" no longer exists. The change could not be saved and nothing was changed.`,
-    goneDelete: (label) => `"${label}" no longer exists. Nothing was deleted.`,
+  extras: {
+    rules: {
+      // A subscription needs a name on add.
+      requiredAdd: ["name"],
+      // A delete finds the entries whose name contains the target and never prefers an exact name, so "Netflix" with
+      // "Netflix Kids" saved asks which one; a target that normalises to nothing (such as a lone (c) mark) finds no entry.
+      findOptions: (forDelete) => ({ containsOnly: forDelete, blankFindsNothing: true }),
+      // The entry id of a reply must look like an id of the section's list route.
+      entryId: listEntryId,
+      // The problems of a proposal are exactly the fields the section's own check rejects, and a stored entry passes the
+      // check; the browser reads a reply that breaks either as unusable.
+      acceptsProblems: (problems, content) => sameKeys(Object.keys(problems), rejectedFields(content)),
+      acceptsStored: (content) => rejectedFields(content).length === 0,
+      // A row with a problem is shown as changed on an edit card even when its value did not change (a yearly period with
+      // no month leaves the month "None" and still needs the owner's eye).
+      rowChanged: (key, changedKeys, problems) => changedKeys.includes(key) || problems[key] !== undefined,
+    },
+    approve: () => subscriptionApprove(),
+    typed: typedValues,
+    disambiguate: (contents) =>
+      contents.map((c) =>
+        contents.filter((other) => other.name === c.name).length > 1
+          ? `${c.name} (${c.currency ?? ""} ${(c.price ?? 0).toFixed(2)}, ${periodValue(c.period)})`
+          : c.name,
+      ),
+    duplicate: (c) => `A subscription named "${c.name.trim()}" already exists. A second one will be added.`,
+    messages: {
+      rejected: "Nothing was saved.",
+      gone: (label) => `"${label}" no longer exists. The change could not be saved and nothing was changed.`,
+      goneDelete: (label) => `"${label}" no longer exists. Nothing was deleted.`,
+    },
   },
 };

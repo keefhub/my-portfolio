@@ -1,20 +1,19 @@
 import { announceContentChange } from "./publishStatus";
+import { StoreError } from "./storeErrors";
 import type { ListEntry, ListStore } from "@/lib/admin/list";
 
 const FAILED = "The request failed.";
 const TIMEOUT_MS = 15000;
 
-export class ListConflictError extends Error {
+export class ListConflictError extends StoreError {
   constructor() {
-    super(FAILED);
-    this.name = "ListConflictError";
+    super("ListConflictError", FAILED);
   }
 }
 
-export class ListNotFoundError extends Error {
+export class ListNotFoundError extends StoreError {
   constructor() {
-    super(FAILED);
-    this.name = "ListNotFoundError";
+    super("ListNotFoundError", FAILED);
   }
 }
 

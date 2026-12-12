@@ -101,7 +101,7 @@ export function valuesTyped(
   leftOut: readonly string[],
   instruction: string,
 ): boolean {
-  const { named, target: targetIsTyped, leftOut: leftOutIsTyped } = typedChecks(instruction, sectionOf(section).rules.strictNames ? "strict" : "lenient");
+  const { named, target: targetIsTyped, leftOut: leftOutIsTyped } = typedChecks(instruction, sectionOf(section).rules.typing);
   if (target !== null && !targetIsTyped(target)) return false;
   for (const [key, value] of Object.entries(values)) {
     if (NAME_KEYS.has(key) && !stringsOf(value).every(named)) return false;

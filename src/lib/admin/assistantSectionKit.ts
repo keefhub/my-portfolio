@@ -1,7 +1,9 @@
 import { normalise } from "@/lib/admin/assistantText";
-import { NONE_TEXT } from "@/lib/admin/list";
+import { LIST_ID_PATTERN, NONE_TEXT } from "@/lib/admin/list";
 import type { FieldErrors, ListCheck } from "@/lib/admin/list";
 import type { SectionApprove } from "@/lib/admin/assistantSectionApprove";
+import { isString, where } from "@/lib/admin/wire";
+import type { Guard } from "@/lib/admin/wire";
 
 // What every list section's descriptor is made of, and the small helpers the descriptors share.
 // Client-safe: it reads nothing and writes nothing.
@@ -10,32 +12,46 @@ export type ListProblems = Record<string, string>;
 export type Errors = FieldErrors;
 export type Checked<C> = { content: C; errors: Errors };
 
-// How a section's reply is read where the sections differ; the reader in assistantLists.ts has no section tests of its own.
-export type SectionRules = {
-  // A name that normalises to nothing counts as typed only when it is blank.
-  strictNames: boolean;
+// What the section's reply reading finds a target with.
+export type FindOptions = { containsOnly: boolean; blankFindsNothing: boolean };
+
+// How a section's reply is read and shown where sections differ. The shared code calls these and has no section tests of its
+// own; a section gives only the ones it changes (DEFAULT_RULES holds the rest).
+export type SectionRules<C> = {
+  // Typed-in strictness: strict, a name that normalises to nothing counts as typed only when it is blank; lenient, it counts.
+  typing: "strict" | "lenient";
   // A delete reply's leftOut is read and checked like an add's.
   leftOutOnDelete: boolean;
-  // Add fields that must be present as text.
+  // Add fields that must be present as text (plain data).
   requiredAdd: readonly string[];
-  // An edit shows a problem only on a field the change altered.
-  problemsOnChangedOnly: boolean;
-  // The rules below are the subscriptions section's; a section that leaves them out keeps the default of each.
-  // A delete finds the entries whose name contains the target and never prefers an exact name, so "Netflix" with
-  // "Netflix Kids" saved asks which one; the default prefers an exact name.
-  containsOnDelete?: boolean;
-  // A row with a problem is shown as changed on an edit card even when its value did not change (a yearly period with no
-  // month leaves the month "None" and still needs the owner's eye); the default shows a problem on a changed row only.
-  problemMarksChanged?: boolean;
-  // The problems of a proposal are exactly the fields the section's own check rejects, and a stored entry passes the check;
-  // the browser reads a reply that breaks either as unusable. The default reads the problems as they come.
-  problemsEqualRejected?: boolean;
-  // A target that normalises to nothing (such as a lone (c) mark) finds no entry and answers not-found; the default would
-  // match every entry whose name contains the empty text.
-  blankTargetFindsNothing?: boolean;
-  // The entry id of a reply must look like an id of the section's list route (LIST_ID_PATTERN); the default accepts any text.
-  listEntryIds?: boolean;
+  // How a target is found. The default prefers an exact name on a delete too and lets a blank target match every entry.
+  findOptions(forDelete: boolean): FindOptions;
+  // The guard of a reply's entry id in the browser. The default accepts any text.
+  entryId: Guard<string>;
+  // Whether the browser accepts a proposal's problems for its content; a reply that breaks it reads as unusable.
+  acceptsProblems(problems: ListProblems, content: C): boolean;
+  // Whether the browser accepts a stored entry of a reply.
+  acceptsStored(content: C): boolean;
+  // The problems an edit card shows, given the row keys the change altered. The default shows them all.
+  shownProblems(problems: ListProblems, changedKeys: readonly string[]): ListProblems;
+  // Whether an edit card marks a row as changed. The default marks the rows whose value changed.
+  rowChanged(key: string, changedKeys: readonly string[], problems: ListProblems): boolean;
 };
+
+export const DEFAULT_RULES: SectionRules<unknown> = {
+  typing: "lenient",
+  leftOutOnDelete: false,
+  requiredAdd: [],
+  findOptions: () => ({ containsOnly: false, blankFindsNothing: false }),
+  entryId: isString,
+  acceptsProblems: () => true,
+  acceptsStored: () => true,
+  shownProblems: (problems) => problems,
+  rowChanged: (key, changedKeys) => changedKeys.includes(key),
+};
+
+// An entry id as the list routes hold it.
+export const listEntryId: Guard<string> = where(isString, (id) => LIST_ID_PATTERN.test(id));
 
 // What a section says in its own words where it differs from the shared wording; each is given or left to the default.
 export type SectionMessages = {
@@ -50,7 +66,8 @@ export type DeletionRow = { label: string; value: string };
 
 export type EditWork<C> = { working: C; newFrom: number; duplicates: string[]; missing: string | null };
 
-export type SectionDescriptor<C> = {
+// What every section must give: the minimum a new section's author writes.
+export type SectionRequired<C> = {
   // "experience entry", "project", ...; article is "a" or "an" before it.
   noun: string;
   article: "a" | "an";
@@ -60,11 +77,8 @@ export type SectionDescriptor<C> = {
   unclear: string;
   // The list route the approve store talks to.
   endpoint: string;
-  rules: SectionRules;
   // The row keys a problem can be shown on.
   rowKeys: readonly string[];
-  // Whether a tool error (tools.N.name) is shown on the tools row.
-  toolProblems: boolean;
   label(content: C): string;
   name(content: C): string;
   names(content: C): string[];
@@ -86,7 +100,14 @@ export type SectionDescriptor<C> = {
   prose(content: C, key: string): string;
   // The checked content with the stored value of every field that only differs from the stored one by spacing.
   keepStored(before: C, after: C, baseline: C): C;
-  // Optional, for a section that differs; the shared code does not know which section it is.
+};
+
+// What a section may add where it differs; the shared code does not know which section it is.
+export type SectionExtras<C> = {
+  rules?: Partial<SectionRules<C>>;
+  // The row a section's own check error belongs to, or null when it shows on no row; the default is the error's own key
+  // when it is one of rowKeys. newFrom is the first new item of a list the edit grew.
+  problemRow?(errorKey: string, newFrom: number): string | null;
   // How the section approves: its own store and compare. Without it the position-based list route of `endpoint` is used.
   approve?(): SectionApprove<C>;
   // Whether the typed values (as the reply gave them) are in the instruction, beyond the shared name and link checks.
@@ -97,6 +118,9 @@ export type SectionDescriptor<C> = {
   duplicate?(content: C): string;
   messages?: SectionMessages;
 };
+
+// A section's descriptor: the required members, and the optional extras apart.
+export type SectionDescriptor<C> = SectionRequired<C> & { extras?: SectionExtras<C> };
 
 export function orNone(text: string): string {
   return text.trim() === "" ? NONE_TEXT : text;
@@ -138,7 +162,7 @@ export function keepFields<C extends object, K extends keyof C>(before: C, after
   return out;
 }
 
-// A value with only the listed keys, or null when it has another.
-export function hasOnlyKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
+// Whether a value has no key outside the list (a subset check; wire.ts's hasOnlyKeys is the exact-key check: no other key and none missing).
+export function keysWithin(value: Record<string, unknown>, keys: readonly string[]): boolean {
   return Object.keys(value).every((key) => keys.includes(key));
 }

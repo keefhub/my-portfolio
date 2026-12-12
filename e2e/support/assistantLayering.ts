@@ -131,7 +131,7 @@ export function filesHolding(needle: string): string[] {
   return allSources().filter((s) => s.text.includes(needle)).map((s) => s.file).sort();
 }
 export function holdersOutsideAnswerService(): string[] {
-  return ["ANTHROPIC_API_KEY", "claude-sonnet-5-5"].flatMap((needle) =>
+  return ["ANTHROPIC_API_KEY", "claude-sonnet-5-5", "claude-haiku-5-5"].flatMap((needle) =>
     filesHolding(needle).filter((f) => f !== "src/lib/server/answer.ts").map((f) => f + " holds " + needle),
   );
 }
@@ -171,7 +171,7 @@ export function assistantServerFiles(): string[] {
 
 // Every named import of a file, as "name from specifier" (aliases resolve to the exported name).
 function namedImports(text: string): { name: string; spec: string }[] {
-  return [...text.matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*["']([^"']+)["']/g)].flatMap((m) =>
+  return [...text.matchAll(/import\s+(?:type\s+)?(?:\w+\s*,\s*)?\{([^}]*)\}\s*from\s*["']([^"']+)["']/g)].flatMap((m) =>
     m[1]
       .split(",")
       .map((part) => part.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0].trim())
@@ -180,19 +180,43 @@ function namedImports(text: string): { name: string; spec: string }[] {
   );
 }
 
+// Every namespace (`import * as x`) and default (`import x`) import of a file, as the specifier it comes from.
+function wholeModuleImports(text: string): string[] {
+  return [...text.matchAll(/import\s+(?:type\s+)?(?:\*\s+as\s+\w+|\w+)\s*(?:,\s*\{[^}]*\})?\s*from\s*["']([^"']+)["']/g)].map((m) => m[1]);
+}
+
+// The names a module exports (functions, constants, classes and `export { a, b }` lists).
+function exportedNames(text: string): string[] {
+  const declared = [...text.matchAll(/export\s+(?:async\s+)?(?:function\*?|const|let|var|class)\s+(\w+)/g)].map((m) => m[1]);
+  const listed = [...text.matchAll(/export\s+(?:type\s+)?\{([^}]*)\}/g)].flatMap((m) =>
+    m[1].split(",").map((part) => part.trim().split(/\s+as\s+/).pop()?.trim() ?? ""),
+  );
+  return [...declared, ...listed].filter((name) => name.length > 0);
+}
+
 // Rule: the assistant only reads. Its server files import no function of a server module that writes (an insert,
-// update, delete, write, reorder, record, save, put, remove, add, change or publish entry point).
+// update, delete, write, reorder, record, save, put, remove, add, change or publish entry point). A namespace or default
+// import takes every export, so it is refused unless the module exports no such function.
 const WRITE_NAME = /^(insert|update|delete|write|reorder|record|save|put|remove|add|change|publish|revalidate|set|restore)[A-Z_]?/;
+const isServerModule = (spec: string): boolean => spec.startsWith("@/lib/server/") || spec.startsWith(".");
 export function assistantServerWriteImports(): string[] {
   const files = assistantServerFiles();
   return sources()
     .filter((s) => files.includes(s.file))
-    .flatMap((s) =>
-      namedImports(s.text)
-        .filter((i) => i.spec.startsWith("@/lib/server/") || i.spec.startsWith("."))
+    .flatMap((s) => [
+      ...namedImports(s.text)
+        .filter((i) => isServerModule(i.spec))
         .filter((i) => WRITE_NAME.test(i.name))
         .map((i) => s.file + " imports " + i.name + " from " + i.spec),
-    )
+      ...wholeModuleImports(s.text)
+        .filter(isServerModule)
+        .flatMap((spec) => {
+          const wanted = stripExt(target(s.file, spec));
+          const text = sources().find((x) => stripExt(x.file) === wanted)?.text ?? "";
+          const writers = exportedNames(text).filter((name) => WRITE_NAME.test(name));
+          return writers.length > 0 ? [s.file + " imports the whole of " + spec + ", which exports " + writers.join(", ")] : [];
+        }),
+    ])
     .sort();
 }
 

@@ -19,6 +19,11 @@ const KIND_SECTIONS: Record<string, Mapped & { kind: ListKind }> = {
 // Every kind the model may send for a list change, those of certifications and subscriptions included.
 export const listKinds: readonly string[] = ["list-add", "list-edit", "list-delete", ...Object.keys(KIND_SECTIONS)];
 
+// Whether the model names a section's changes with kinds of its own (cert-add, sub-edit, ...) instead of naming it with section.
+export function namedByKind(section: ListSection): boolean {
+  return Object.values(KIND_SECTIONS).some((mapped) => mapped.section === section);
+}
+
 // The section a model kind belongs to by its own name, or null for the kinds that name their section.
 export function kindSection(kind: string | null | undefined): ListSection | null {
   return kind === null || kind === undefined ? null : (KIND_SECTIONS[kind]?.section ?? null);

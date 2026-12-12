@@ -9,7 +9,7 @@ import {
   type ProjectContent,
 } from "@/lib/admin/projects";
 import { isObject } from "@/lib/admin/wire";
-import { checked, hasOnlyKeys, keepFields, lines, orNone, removeNames, sameName, strings, text } from "@/lib/admin/assistantSectionKit";
+import { checked, keysWithin, keepFields, lines, orNone, removeNames, sameName, strings, text } from "@/lib/admin/assistantSectionKit";
 import type { SectionDescriptor } from "@/lib/admin/assistantSectionKit";
 
 const KEYS = ["title", "shortDesc", "description", "tech", "github", "demo"] as const;
@@ -31,9 +31,7 @@ export const projectsSection: SectionDescriptor<ProjectContent> = {
   holds: "only its title, short description, tech names and two links",
   unclear: "The assistant could not prepare a list change from that. Nothing was changed. Try rewording it.",
   endpoint: "/api/admin/projects/",
-  rules: { strictNames: false, leftOutOnDelete: false, requiredAdd: [], problemsOnChangedOnly: false },
   rowKeys: ["title", "github", "demo"],
-  toolProblems: false,
   label: projectLabel,
   name: (p) => p.title,
   names: (p) => [p.title],
@@ -52,7 +50,7 @@ export const projectsSection: SectionDescriptor<ProjectContent> = {
   ],
   toData: projectToData,
   fromData: projectFromData,
-  parse: (value) => (isObject(value) && hasOnlyKeys(value, KEYS) ? projectShape(value) : null),
+  parse: (value) => (isObject(value) && keysWithin(value, KEYS) ? projectShape(value) : null),
   trim,
   check: (working) => checked(checkProject(working), working, trim),
   blank: (fields) => ({

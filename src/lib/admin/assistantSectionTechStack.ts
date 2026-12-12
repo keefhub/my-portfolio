@@ -9,7 +9,7 @@ import {
 } from "@/lib/admin/techstack";
 import { NONE_TEXT } from "@/lib/admin/list";
 import { isObject } from "@/lib/admin/wire";
-import { checked, hasOnlyKeys, keepFields, orNone, removeNames, sameName, strings, text } from "@/lib/admin/assistantSectionKit";
+import { checked, keysWithin, keepFields, orNone, removeNames, sameName, strings, text } from "@/lib/admin/assistantSectionKit";
 import type { SectionDescriptor } from "@/lib/admin/assistantSectionKit";
 
 const KEYS = ["category", "tools"] as const;
@@ -28,9 +28,7 @@ export const techStackSection: SectionDescriptor<TechCategoryContent> = {
   holds: "only a category name and tool names",
   unclear: "The assistant could not prepare a list change from that. Nothing was changed. Try rewording it.",
   endpoint: "/api/admin/tech-stack/",
-  rules: { strictNames: false, leftOutOnDelete: false, requiredAdd: [], problemsOnChangedOnly: false },
   rowKeys: ["category"],
-  toolProblems: true,
   label: techLabel,
   name: (t) => t.category,
   names: (t) => [t.category],
@@ -47,10 +45,10 @@ export const techStackSection: SectionDescriptor<TechCategoryContent> = {
   toData: techToData,
   fromData: techFromData,
   parse: (value) => {
-    if (!isObject(value) || !hasOnlyKeys(value, KEYS)) return null;
+    if (!isObject(value) || !keysWithin(value, KEYS)) return null;
     if (Array.isArray(value.tools)) {
       for (const tool of value.tools) {
-        if (!isObject(tool) || !hasOnlyKeys(tool, ["name", "icon"])) return null;
+        if (!isObject(tool) || !keysWithin(tool, ["name", "icon"])) return null;
       }
     }
     return techShape(value);
@@ -74,4 +72,12 @@ export const techStackSection: SectionDescriptor<TechCategoryContent> = {
   },
   prose: () => "",
   keepStored: (before, after, baseline) => keepFields(before, after, baseline, KEYS),
+  extras: {
+    // A tool's name or badge error shows on the Tools row, for the tools the edit added only.
+    problemRow: (errorKey, newFrom) => {
+      if (errorKey === "category") return errorKey;
+      const match = /^tools\.(\d+)\.(name|icon)$/.exec(errorKey);
+      return match !== null && Number(match[1]) >= newFrom ? "tools" : null;
+    },
+  },
 };

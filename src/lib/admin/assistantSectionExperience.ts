@@ -10,7 +10,7 @@ import {
 import { NONE_TEXT } from "@/lib/admin/list";
 import { formatMonth } from "@/lib/admin/months";
 import { isObject } from "@/lib/admin/wire";
-import { checked, hasOnlyKeys, keepFields, lines, orNone, sameName, strings, text } from "@/lib/admin/assistantSectionKit";
+import { checked, keysWithin, keepFields, lines, orNone, sameName, strings, text } from "@/lib/admin/assistantSectionKit";
 import type { SectionDescriptor } from "@/lib/admin/assistantSectionKit";
 
 const KEYS = ["year", "title", "company", "duration", "description", "details", "startMonth", "endMonth", "current"] as const;
@@ -37,9 +37,7 @@ export const experienceSection: SectionDescriptor<ExperienceContent> = {
   holds: "only its title, company, months, description and detail lines",
   unclear: "The assistant could not prepare a list change from that. Nothing was changed. Try rewording it.",
   endpoint: "/api/admin/experience/",
-  rules: { strictNames: false, leftOutOnDelete: false, requiredAdd: [], problemsOnChangedOnly: false },
   rowKeys: ["title", "company", "description", "startMonth", "endMonth"],
-  toolProblems: false,
   label: experienceLabel,
   name: (x) => x.title,
   names: (x) => [x.title, x.company, `${x.title} at ${x.company}`],
@@ -67,7 +65,7 @@ export const experienceSection: SectionDescriptor<ExperienceContent> = {
   ],
   toData: experienceToData,
   fromData: experienceFromData,
-  parse: (value) => (isObject(value) && hasOnlyKeys(value, KEYS) ? experienceShape(value) : null),
+  parse: (value) => (isObject(value) && keysWithin(value, KEYS) ? experienceShape(value) : null),
   trim,
   check: (working) => checked(checkExperience(working), working, trim),
   blank: (fields) => ({

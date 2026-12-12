@@ -5,10 +5,10 @@ import type { ListAddProposal, ListDeletion, ListEditProposal } from "@/lib/admi
 import type { PostAddProposal, PostDeletion, PostEditProposal } from "@/lib/admin/assistantPosts";
 import type { NoteAddProposal, NoteDeletion, NoteEditProposal } from "@/lib/admin/assistantNotes";
 import { checkNote } from "@/lib/admin/notes";
-import { LIST_ID_PATTERN } from "@/lib/admin/list";
 import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
 import { LIST_SECTIONS, sectionOf as descriptorOf } from "@/lib/admin/assistantListSections";
 import type { ListSection, SectionContent } from "@/lib/admin/assistantListSections";
+import { listEntryId } from "@/lib/admin/assistantSectionKit";
 import { taskDeletion, taskEdit, taskProposal } from "@/lib/admin/assistantTaskWire";
 import {
   isBoolean,
@@ -68,29 +68,17 @@ function sectionContent(section: ListSection): Guard<SectionContent> {
 
 const duplicates = where(listOf(isString), (list) => list.length <= 20);
 
-// A section whose rule says so (the subscriptions): the problems of a proposal are exactly the fields its own check rejects,
-// and a stored entry passes the check.
-function rejectedFields(section: ListSection, content: SectionContent): string[] {
-  return Object.entries(descriptorOf(section).check(content).errors)
-    .filter(([, message]) => message !== undefined)
-    .map(([key]) => key)
-    .sort();
-}
-
 function problemsFit(section: ListSection, content: SectionContent, problems: Record<string, string>): boolean {
-  if (descriptorOf(section).rules.problemsEqualRejected !== true) return true;
-  const keys = Object.keys(problems).sort();
-  const expected = rejectedFields(section, content);
-  return keys.length === expected.length && keys.every((key, index) => key === expected[index]);
+  return descriptorOf(section).rules.acceptsProblems(problems, content);
 }
 
 function storedFits(section: ListSection, content: SectionContent): boolean {
-  return descriptorOf(section).rules.problemsEqualRejected !== true || rejectedFields(section, content).length === 0;
+  return descriptorOf(section).rules.acceptsStored(content);
 }
 
-// The entry id of a reply: any text, or an id of the list route for a section whose rule says so.
+// The entry id of a reply, as the section's own rule reads it.
 function entryIdOf(section: ListSection): Guard<string> {
-  return descriptorOf(section).rules.listEntryIds === true ? listEntryId : isString;
+  return descriptorOf(section).rules.entryId;
 }
 
 function listAdd(section: ListSection) {
@@ -169,9 +157,6 @@ const postContent = shape({
 });
 
 // ---- Study notes
-
-// An entry id as the list routes hold it.
-const listEntryId = where(isString, (id) => LIST_ID_PATTERN.test(id));
 
 const noteContent = shape({ title: isString, course: isString, text: isString });
 const checkedNote = where(noteContent, (content) => checkNote(content).ok);

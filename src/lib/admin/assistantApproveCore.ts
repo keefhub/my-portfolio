@@ -1,6 +1,8 @@
 // The one approve path of the Overview assistant: a fresh read, a compare with what the card showed, one write.
 // Relative imports only and no runtime import of a client store: the specs load the section modules in plain Node.
 
+import { storeErrorCode } from "./storeErrors";
+
 export type AddResult = { ok: true; id: string } | { ok: false; kind: "not-saved" | "taken" | "partial" };
 export type EditResult = { ok: true } | { ok: false; kind: "not-saved" | "partial" | "changed" | "gone" };
 export type DeleteResult = { ok: true } | { ok: false; kind: "not-deleted" | "changed" | "gone" };
@@ -14,16 +16,15 @@ export type ApproveStore<Stored, Written = Stored> = {
   remove(id: string): Promise<void>;
 };
 
-// The stores signal "the record is gone" by the name of the error they throw (a 404 reply); a record missing from
-// the read is gone too. The names are matched, not the classes, because the client stores load only on first use.
-const GONE_ERRORS: readonly string[] = ["NoteGoneError", "SubscriptionGone", "ListNotFoundError"];
-
+// The stores signal "the record is gone" (a 404 reply) or "it collides with a stored one" (409) by the code of the error
+// they throw (storeErrors.ts); a record missing from the read is gone too. The codes are read, not the classes, because
+// the client stores load only on first use.
 export function isGone(error: unknown): boolean {
-  return error instanceof Error && GONE_ERRORS.includes(error.name);
+  return storeErrorCode(error) === "gone";
 }
 
-export function isNamed(error: unknown, name: string): boolean {
-  return error instanceof Error && error.name === name;
+export function isConflict(error: unknown): boolean {
+  return storeErrorCode(error) === "conflict";
 }
 
 // `taken` names the error that means the new record collides with a stored one (a post address).

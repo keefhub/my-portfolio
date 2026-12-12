@@ -33,6 +33,7 @@ import {
   Notice,
 } from "./formParts";
 import SubscriptionEntry from "./SubscriptionEntry";
+import SubscriptionTotals from "./SubscriptionTotals";
 import styles from "./subscriptions.module.css";
 
 type Notice_ = { kind: "status" | "alert"; text: string };
@@ -402,6 +403,7 @@ export default function SubscriptionsSection(props: {
       {list.length === 0 ? (
         <p className={styles.note}>{SUBSCRIPTION_MESSAGES.empty}</p>
       ) : null}
+      <SubscriptionTotals list={list} />
       {
         <ul aria-label="Subscriptions" className={styles.list}>
           {list.map((item) => (

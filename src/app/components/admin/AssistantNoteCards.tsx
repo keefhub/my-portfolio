@@ -1,240 +1,128 @@
 "use client";
 
-import { useState } from "react";
 import { approveNoteAdd, approveNoteEdit, confirmNoteDelete, setUpNoteSearching } from "@/lib/admin/assistantNoteApprove";
 import { NOTE_ASSISTANT_MESSAGES as MESSAGES, needsSearchSetUp } from "@/lib/admin/assistantNotes";
 import type { NoteReply } from "@/lib/admin/assistantNotes";
 import { deleteQuestion } from "@/lib/admin/list";
-import type { useLockedAction } from "./useLockedAction";
-import styles from "./panel.module.css";
-
-type CardState = "pending" | "saved" | "deleted" | "rejected" | "cancelled" | "stale";
-
-const STATE_TEXT: Record<Exclude<CardState, "pending">, string> = {
-  saved: "Saved",
-  deleted: "Deleted",
-  rejected: "Rejected",
-  cancelled: "Cancelled",
-  stale: "Out of date",
-};
+import { Buttons, Card, Changed, Field, Line, Settled, changeOutcome, useApprovalCard } from "./AssistantCardParts";
+import type { CardContext } from "./AssistantCardParts";
 
 type Reply = Extract<NoteReply, { kind: "note-add" | "note-edit" | "note-delete" }>;
 
-type Props = {
-  reply: Reply;
-  busy: boolean;
-  run: ReturnType<typeof useLockedAction>["run"];
-  say(text: string): void;
-};
+type Props<K extends Reply["kind"] = Reply["kind"]> = CardContext & { reply: Extract<Reply, { kind: K }> };
 
-type Inner<K extends Reply["kind"]> = Omit<Props, "reply"> & { reply: Extract<Reply, { kind: K }> };
-
-const WRAP: React.CSSProperties = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" };
-const SCROLL: React.CSSProperties = { ...WRAP, maxHeight: "12rem", overflowY: "auto" };
-
-function Field(props: { name: string; children: React.ReactNode }): React.JSX.Element {
-  return (
-    <div role="group" aria-label={props.name} className={styles.assistantCertField}>
-      {props.children}
-    </div>
-  );
-}
-
-function Line(props: { text: string; scroll?: boolean }): React.JSX.Element {
-  return (
-    <p className={styles.assistantFieldLine} style={props.scroll ? SCROLL : WRAP}>
-      {props.text}
-    </p>
-  );
-}
-
-function Settled(props: { state: CardState }): React.JSX.Element | null {
-  if (props.state === "pending") return null;
-  return <p className={styles.text}>{STATE_TEXT[props.state]}</p>;
-}
-
-function Buttons(props: {
-  disabled: boolean;
-  first: string;
-  second: string;
-  onFirst(): void;
-  onSecond(): void;
-}): React.JSX.Element {
-  return (
-    <div className={styles.assistantActions}>
-      <button type="button" className={styles.cardButton} disabled={props.disabled} onClick={props.onFirst}>
-        {props.first}
-      </button>
-      <button type="button" className={styles.cardButton} disabled={props.disabled} onClick={props.onSecond}>
-        {props.second}
-      </button>
-    </div>
-  );
-}
-
-function AddCard(props: Inner<"note-add">): React.JSX.Element {
-  const { reply, busy, run, say } = props;
+function AddCard(props: Props<"note-add">): React.JSX.Element {
+  const { reply, ...context } = props;
   const { content, duplicate } = reply.proposal;
-  const [state, setState] = useState<CardState>("pending");
-  const settled = state !== "pending";
+  const card = useApprovalCard(context);
 
   const approve = (): Promise<void> =>
-    run(async () => {
+    card.approve(async (apply) => {
       const result = await approveNoteAdd(content);
-      if (!result.ok) {
-        say(MESSAGES.notSaved);
-        return;
-      }
-      setState("saved");
-      say(MESSAGES.saved);
-      if ((await setUpNoteSearching(result.id)) === "not-yet") say(MESSAGES.notSearchable);
+      if (!result.ok) return { say: MESSAGES.notSaved };
+      apply({ state: "saved", say: MESSAGES.saved });
+      if ((await setUpNoteSearching(result.id)) === "not-yet") apply({ say: MESSAGES.notSearchable });
     });
 
   return (
-    <div role="group" aria-label="Proposed note" className={styles.assistantCertCard}>
-      <p className={styles.assistantCardTitle}>{`Add the note "${content.title}" under "${content.course}"`}</p>
+    <Card label="Proposed note" title={`Add the note "${content.title}" under "${content.course}"`}>
       <Field name="Title">
-        <Line text={content.title} />
+        <Line text={content.title} style="wrap" />
       </Field>
       <Field name="Course">
-        <Line text={content.course} />
+        <Line text={content.course} style="wrap" />
       </Field>
       <Field name="Text">
-        <Line text={content.text} scroll />
+        <Line text={content.text} style="scroll" />
       </Field>
-      {duplicate && <p className={styles.assistantFieldLine}>{MESSAGES.duplicate(content.title, content.course)}</p>}
-      <Settled state={state} />
-      <Buttons
-        disabled={busy || settled}
-        first="Approve"
-        second="Reject"
-        onFirst={() => void approve()}
-        onSecond={() => {
-          setState("rejected");
-          say(MESSAGES.rejected);
-        }}
-      />
-    </div>
+      {duplicate && <Line text={MESSAGES.duplicate(content.title, content.course)} />}
+      <Settled state={card.state} />
+      <Buttons disabled={card.disabled} onFirst={() => void approve()} onSecond={() => card.settle("rejected", MESSAGES.rejected)} />
+    </Card>
   );
 }
 
-function Changed(props: { before: string; after: string; scroll?: boolean }): React.JSX.Element {
-  if (props.before === props.after) return <Line text={`Unchanged: ${props.before}`} scroll={props.scroll} />;
-  return (
-    <>
-      <Line text={`Before: ${props.before}`} scroll={props.scroll} />
-      <Line text={`After: ${props.after}`} scroll={props.scroll} />
-    </>
-  );
-}
-
-function EditCard(props: Inner<"note-edit">): React.JSX.Element {
-  const { reply, busy, run, say } = props;
+function EditCard(props: Props<"note-edit">): React.JSX.Element {
+  const { reply, ...context } = props;
   const { edit } = reply;
   const { before, after } = edit;
-  const [state, setState] = useState<CardState>("pending");
-  const settled = state !== "pending";
+  const card = useApprovalCard(context);
 
   const approve = (): Promise<void> =>
-    run(async () => {
+    card.approve(async (apply) => {
       const result = await approveNoteEdit(edit);
-      if (result.ok) {
-        setState("saved");
-        say(MESSAGES.saved);
-        if (needsSearchSetUp(before, after) && (await setUpNoteSearching(edit.entryId)) === "not-yet") {
-          say(MESSAGES.notSearchable);
-        }
-      } else if (result.kind === "changed") {
-        setState("stale");
-        say(MESSAGES.changed);
-      } else if (result.kind === "gone") {
-        setState("stale");
-        say(MESSAGES.gone);
-      } else {
-        say(MESSAGES.notSaved);
+      apply(
+        changeOutcome(result, "saved", {
+          done: MESSAGES.saved,
+          changed: MESSAGES.changed,
+          gone: MESSAGES.gone,
+          failed: MESSAGES.notSaved,
+        }),
+      );
+      if (result.ok && needsSearchSetUp(before, after) && (await setUpNoteSearching(edit.entryId)) === "not-yet") {
+        apply({ say: MESSAGES.notSearchable });
       }
     });
 
   return (
-    <div role="group" aria-label="Proposed note change" className={styles.assistantCertCard}>
-      <p className={styles.assistantCardTitle}>{`Change to the note "${before.title}" under "${before.course}"`}</p>
+    <Card label="Proposed note change" title={`Change to the note "${before.title}" under "${before.course}"`}>
       <Field name="Title">
-        <Changed before={before.title} after={after.title} />
+        <Changed before={before.title} after={after.title} style="wrap" />
       </Field>
       <Field name="Course">
-        <Changed before={before.course} after={after.course} />
+        <Changed before={before.course} after={after.course} style="wrap" />
       </Field>
       <Field name="Text">
         {before.text === after.text ? (
-          <Line text={`Unchanged: ${before.text}`} scroll />
+          <Line text={`Unchanged: ${before.text}`} style="scroll" />
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(14rem, 1fr))", gap: "0.5rem" }}>
-            <Line text={`Before: ${before.text}`} scroll />
-            <Line text={`After: ${after.text}`} scroll />
+            <Line text={`Before: ${before.text}`} style="scroll" />
+            <Line text={`After: ${after.text}`} style="scroll" />
           </div>
         )}
       </Field>
-      <Settled state={state} />
-      <Buttons
-        disabled={busy || settled}
-        first="Approve"
-        second="Reject"
-        onFirst={() => void approve()}
-        onSecond={() => {
-          setState("rejected");
-          say(MESSAGES.rejected);
-        }}
-      />
-    </div>
+      <Settled state={card.state} />
+      <Buttons disabled={card.disabled} onFirst={() => void approve()} onSecond={() => card.settle("rejected", MESSAGES.rejected)} />
+    </Card>
   );
 }
 
-function DeleteCard(props: Inner<"note-delete">): React.JSX.Element {
-  const { reply, busy, run, say } = props;
+function DeleteCard(props: Props<"note-delete">): React.JSX.Element {
+  const { reply, ...context } = props;
   const { deletion } = reply;
   const { before } = deletion;
-  const [state, setState] = useState<CardState>("pending");
-  const settled = state !== "pending";
+  const card = useApprovalCard(context);
 
   const confirm = (): Promise<void> =>
-    run(async () => {
+    card.approve(async () => {
       const result = await confirmNoteDelete(deletion);
-      if (result.ok) {
-        setState("deleted");
-        say(MESSAGES.deleted);
-      } else if (result.kind === "changed") {
-        setState("stale");
-        say(MESSAGES.changedDelete);
-      } else if (result.kind === "gone") {
-        setState("stale");
-        say(MESSAGES.goneDelete);
-      } else {
-        say(MESSAGES.notDeleted);
-      }
+      return changeOutcome(result, "deleted", {
+        done: MESSAGES.deleted,
+        changed: MESSAGES.changedDelete,
+        gone: MESSAGES.goneDelete,
+        failed: MESSAGES.notDeleted,
+      });
     });
 
   return (
-    <div role="group" aria-label="Proposed note deletion" className={styles.assistantCertCard}>
-      <p className={styles.assistantCardTitle}>{`Delete the note "${before.title}" under "${before.course}"`}</p>
+    <Card label="Proposed note deletion" title={`Delete the note "${before.title}" under "${before.course}"`}>
       <Field name="Title">
-        <Line text={before.title} />
+        <Line text={before.title} style="wrap" />
       </Field>
       <Field name="Course">
-        <Line text={before.course} />
+        <Line text={before.course} style="wrap" />
       </Field>
-      <p className={styles.assistantFieldLine}>{deleteQuestion(before.title)}</p>
-      <Settled state={state} />
+      <Line text={deleteQuestion(before.title)} />
+      <Settled state={card.state} />
       <Buttons
-        disabled={busy || settled}
+        disabled={card.disabled}
         first="Delete"
         second="Cancel"
         onFirst={() => void confirm()}
-        onSecond={() => {
-          setState("cancelled");
-          say(MESSAGES.cancelled);
-        }}
+        onSecond={() => card.settle("cancelled", MESSAGES.cancelled)}
       />
-    </div>
+    </Card>
   );
 }
 

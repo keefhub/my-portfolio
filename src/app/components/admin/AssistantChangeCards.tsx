@@ -5,29 +5,19 @@ import { formatDay } from "@/lib/admin/calendar";
 import { REPEAT_LABELS } from "@/lib/admin/taskRepeat";
 import { tagKey } from "@/lib/admin/taskTags";
 import { PRIORITY_LABELS } from "@/lib/admin/tasks";
+import type { TaskPriority } from "@/lib/admin/tasks";
+import { Buttons, Card, Changed, Field, Rows, Settled, changeOutcome, useApprovalCard } from "./AssistantCardParts";
+import type { CardContext } from "./AssistantCardParts";
 import styles from "./panel.module.css";
 
-type EditState = "pending" | "saved" | "rejected" | "partial" | "stale";
-type DeleteState = "pending" | "deleted" | "cancelled" | "stale";
-
-const EDIT_STATE_TEXT: Record<Exclude<EditState, "pending">, string> = {
-  saved: "Saved",
-  rejected: "Rejected",
-  partial: "Partly saved",
-  stale: "Out of date",
-};
-
-const DELETE_STATE_TEXT: Record<Exclude<DeleteState, "pending">, string> = {
-  deleted: "Deleted",
-  cancelled: "Cancelled",
-  stale: "Out of date",
-};
+// What the chat saves a task with; the cards never import the approve modules (the chat passes them in).
+type SaveResult = { ok: true } | { ok: false; kind: string };
 
 function linkText(link: LinkRow): string {
   return `${link.kind === "note" ? "Note" : "Post"}: ${link.title}`;
 }
 
-type Field = { label: string; before: string; after: string; changed: boolean };
+type FieldRow = { label: string; before: string; after: string; changed: boolean };
 
 function sameList<T>(a: T[], b: T[], same: (x: T, y: T) => boolean): boolean {
   return a.length === b.length && a.every((item, index) => same(item, b[index]));
@@ -37,7 +27,7 @@ function sameLink(a: LinkRow, b: LinkRow): boolean {
   return a.kind === b.kind && a.targetId === b.targetId && a.title === b.title;
 }
 
-function fields(edit: TaskEdit): Field[] {
+function fields(edit: TaskEdit): FieldRow[] {
   const { before, after, newTags } = edit;
   const orEmpty = (text: string): string => (text === "" ? "empty" : text);
   const day = (value: string | null): string => (value === null ? "none" : formatDay(value));
@@ -74,78 +64,135 @@ function fields(edit: TaskEdit): Field[] {
   ];
 }
 
-export function EditCard(props: {
-  edit: TaskEdit;
-  state: EditState;
-  busy: boolean;
-  onApprove(): void;
-  onReject(): void;
-}): React.JSX.Element {
-  const { edit, state, busy, onApprove, onReject } = props;
-  const settled = state !== "pending";
+type ProposalView = {
+  title: string;
+  description: string;
+  priority: TaskPriority | null;
+  points: number | null;
+  dueDate: string | null;
+  tags: Array<{ name: string; isNew: boolean }>;
+  checklist: string[];
+};
+
+export function ProposalCard(
+  props: CardContext & {
+    proposal: ProposalView;
+    save(proposal: ProposalView): Promise<SaveResult>;
+    messages: { added: string; partial: string; notSaved: string };
+  },
+): React.JSX.Element {
+  const { proposal, save, messages, ...context } = props;
+  const card = useApprovalCard(context);
+  const rows: Array<{ label: string; value: React.ReactNode }> = [];
+  if (proposal.dueDate !== null) rows.push({ label: "Due date", value: formatDay(proposal.dueDate) });
+  if (proposal.priority !== null) rows.push({ label: "Priority", value: PRIORITY_LABELS[proposal.priority] });
+  if (proposal.points !== null) rows.push({ label: "Points", value: String(proposal.points) });
+  if (proposal.tags.length > 0) {
+    rows.push({ label: "Tags", value: proposal.tags.map((tag) => (tag.isNew ? `${tag.name} (new)` : tag.name)).join(", ") });
+  }
+  if (proposal.description !== "") rows.push({ label: "Description", value: proposal.description });
+  if (proposal.checklist.length > 0) {
+    rows.push({
+      label: "Checklist",
+      value: (
+        <ul className={styles.assistantChecklist}>
+          {proposal.checklist.map((item, index) => (
+            <li key={index}>
+              <label>
+                <input type="checkbox" disabled checked={false} readOnly /> {item}
+              </label>
+            </li>
+          ))}
+        </ul>
+      ),
+    });
+  }
+
+  const approve = (): Promise<void> =>
+    card.approve(async () => {
+      const result = await save(proposal);
+      if (result.ok) return { state: "added", say: messages.added };
+      if (result.kind === "partial") return { state: "incomplete", say: messages.partial };
+      return { say: messages.notSaved };
+    });
+
   return (
-    <div role="group" aria-label="Proposed change" className={styles.assistantChangeCard}>
-      <p className={styles.assistantCardTitle}>{`Change to the task "${edit.before.title}"`}</p>
-      {fields(edit).map((field) => (
-        <div key={field.label} role="group" aria-label={field.label} className={styles.assistantField}>
-          {!field.changed ? (
-            <p className={styles.assistantFieldLine}>{`Unchanged: ${field.before}`}</p>
-          ) : (
-            <>
-              <p className={styles.assistantFieldLine}>{`Before: ${field.before}`}</p>
-              <p className={styles.assistantFieldLine}>{`After: ${field.after}`}</p>
-            </>
-          )}
-        </div>
-      ))}
-      {settled && <p className={styles.text}>{EDIT_STATE_TEXT[state]}</p>}
-      <div className={styles.assistantActions}>
-        <button type="button" className={styles.cardButton} disabled={busy || settled} onClick={onApprove}>
-          Approve
-        </button>
-        <button type="button" className={styles.cardButton} disabled={busy || settled} onClick={onReject}>
-          Reject
-        </button>
-      </div>
-    </div>
+    <Card label="Proposed task" title={proposal.title} task>
+      {rows.length > 0 && <Rows rows={rows} />}
+      <Settled state={card.state} />
+      <Buttons disabled={card.disabled} onFirst={() => void approve()} onSecond={() => card.settle("rejected")} />
+    </Card>
   );
 }
 
-export function DeleteCard(props: {
-  deletion: TaskDeletion;
-  state: DeleteState;
-  busy: boolean;
-  onConfirm(): void;
-  onCancel(): void;
-}): React.JSX.Element {
-  const { deletion, state, busy, onConfirm, onCancel } = props;
-  const settled = state !== "pending";
-  const { before } = deletion;
-  const rows: Array<{ label: string; value: string }> = [
-    { label: "Due date", value: before.dueDate === null ? "none" : formatDay(before.dueDate) },
-    { label: "Priority", value: PRIORITY_LABELS[before.priority] },
-    { label: "Column", value: deletion.columnName },
-  ];
+export function EditCard(
+  props: CardContext & {
+    edit: TaskEdit;
+    save(edit: TaskEdit): Promise<SaveResult>;
+    messages: { saved: string; partial: string; changed: string; gone: string; notSaved: string; rejected: string };
+  },
+): React.JSX.Element {
+  const { edit, save, messages, ...context } = props;
+  const card = useApprovalCard(context);
+
+  const approve = (): Promise<void> =>
+    card.approve(async () => {
+      const result = await save(edit);
+      if (!result.ok && result.kind === "partial") return { state: "partial", say: messages.partial };
+      return changeOutcome(result, "saved", { done: messages.saved, changed: messages.changed, gone: messages.gone, failed: messages.notSaved });
+    });
+
   return (
-    <div role="group" aria-label="Proposed deletion" className={styles.assistantChangeCard}>
-      <p className={styles.assistantCardTitle}>{`Delete the task "${before.title}"`}</p>
-      <dl className={styles.assistantRows}>
-        {rows.map((row) => (
-          <div key={row.label} className={styles.assistantRow}>
-            <dt>{row.label}</dt>
-            <dd>{row.value}</dd>
-          </div>
-        ))}
-      </dl>
-      {settled && <p className={styles.text}>{DELETE_STATE_TEXT[state]}</p>}
-      <div className={styles.assistantActions}>
-        <button type="button" className={styles.cardButton} disabled={busy || settled} onClick={onConfirm}>
-          Confirm delete
-        </button>
-        <button type="button" className={styles.cardButton} disabled={busy || settled} onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </div>
+    <Card label="Proposed change" title={`Change to the task "${edit.before.title}"`}>
+      {fields(edit).map((field) => (
+        <Field key={field.label} name={field.label}>
+          <Changed before={field.before} after={field.after} changed={field.changed} />
+        </Field>
+      ))}
+      <Settled state={card.state} />
+      <Buttons disabled={card.disabled} onFirst={() => void approve()} onSecond={() => card.settle("rejected", messages.rejected)} />
+    </Card>
+  );
+}
+
+export function DeleteCard(
+  props: CardContext & {
+    deletion: TaskDeletion;
+    confirm(deletion: TaskDeletion): Promise<SaveResult>;
+    messages: { deleted: string; changedDelete: string; goneDelete: string; notDeleted: string; cancelled: string };
+  },
+): React.JSX.Element {
+  const { deletion, confirm, messages, ...context } = props;
+  const card = useApprovalCard(context);
+  const { before } = deletion;
+
+  const run = (): Promise<void> =>
+    card.approve(async () =>
+      changeOutcome(await confirm(deletion), "deleted", {
+        done: messages.deleted,
+        changed: messages.changedDelete,
+        gone: messages.goneDelete,
+        failed: messages.notDeleted,
+      }),
+    );
+
+  return (
+    <Card label="Proposed deletion" title={`Delete the task "${before.title}"`}>
+      <Rows
+        rows={[
+          { label: "Due date", value: before.dueDate === null ? "none" : formatDay(before.dueDate) },
+          { label: "Priority", value: PRIORITY_LABELS[before.priority] },
+          { label: "Column", value: deletion.columnName },
+        ]}
+      />
+      <Settled state={card.state} />
+      <Buttons
+        disabled={card.disabled}
+        first="Confirm delete"
+        second="Cancel"
+        onFirst={() => void run()}
+        onSecond={() => card.settle("cancelled", messages.cancelled)}
+      />
+    </Card>
   );
 }

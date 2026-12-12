@@ -2,68 +2,88 @@
 
 import { useRef, useState } from "react";
 import { ASSISTANT_INSTRUCTION_LIMIT, ASSISTANT_MESSAGES } from "@/lib/admin/assistant";
-import type { TaskProposal } from "@/lib/admin/assistant";
 import { approveTaskProposal } from "@/lib/admin/assistantApprove";
 import { EDIT_MESSAGES } from "@/lib/admin/assistantEdit";
-import type { TaskDeletion, TaskEdit } from "@/lib/admin/assistantEdit";
-import type { ListAddReply, ListDeleteReply, ListEditReply } from "@/lib/admin/assistantLists";
 import { approveTaskEdit, confirmTaskDelete } from "@/lib/admin/assistantEditApprove";
 import { createHttpAssistantStore } from "@/lib/admin/assistantClient";
 import type { AssistantClientReply } from "@/lib/admin/assistantClient";
-import { formatDay } from "@/lib/admin/calendar";
-import { PRIORITY_LABELS } from "@/lib/admin/tasks";
-import { DeleteCard, EditCard } from "./AssistantChangeCards";
+import type { ListAddReply, ListDeleteReply, ListEditReply } from "@/lib/admin/assistantLists";
+import type { NoteReply } from "@/lib/admin/assistantNotes";
+import type { PostReply } from "@/lib/admin/assistantPosts";
+import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
+import type { SubscriptionReply } from "@/lib/admin/assistantSubscriptions";
+import { DeleteCard, EditCard, ProposalCard } from "./AssistantChangeCards";
+import type { CardContext } from "./AssistantCardParts";
 import { ListCard } from "./AssistantListCards";
 import { NoteCard } from "./AssistantNoteCards";
 import { PostCard } from "./AssistantPostCards";
-import { SubscriptionCard } from "./AssistantSubscriptionCards";
-import type { SubscriptionReply } from "@/lib/admin/assistantSubscriptions";
-import type { NoteReply } from "@/lib/admin/assistantNotes";
-import type { PostReply } from "@/lib/admin/assistantPosts";
 import { ProfileCard } from "./AssistantProfileCard";
-import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
+import { SubscriptionCard } from "./AssistantSubscriptionCards";
 import { useLockedAction } from "./useLockedAction";
 import styles from "./panel.module.css";
 
-type SectionReply =
+// Every reply that is not a plain message is shown as one approval card.
+type CardReply =
+  | Extract<AssistantClientReply, { kind: "proposal" | "edit" | "delete" }>
+  | ListAddReply
+  | ListEditReply
+  | ListDeleteReply
+  | { kind: "profile-edit"; edit: ProfileEditProposal }
   | Extract<PostReply, { kind: "post-add" | "post-edit" | "post-delete" }>
   | Extract<NoteReply, { kind: "note-add" | "note-edit" | "note-delete" }>
   | Extract<SubscriptionReply, { kind: "sub-add" | "sub-edit" | "sub-delete" }>;
+type CardKind = CardReply["kind"];
+type CardProps<K extends CardKind> = CardContext & { reply: Extract<CardReply, { kind: K }> };
 
-type SectionCardProps = {
-  reply: SectionReply;
-  busy: boolean;
-  run: ReturnType<typeof useLockedAction>["run"];
-  say: (line: string) => void;
+// One component for each kind of reply; a kind added to the union without an entry is a type error.
+const CARDS: { [K in CardKind]: (props: CardProps<K>) => React.JSX.Element } = {
+  proposal: ({ reply, ...context }) => (
+    <ProposalCard proposal={reply.proposal} save={approveTaskProposal} messages={ASSISTANT_MESSAGES} {...context} />
+  ),
+  edit: ({ reply, ...context }) => <EditCard edit={reply.edit} save={approveTaskEdit} messages={EDIT_MESSAGES} {...context} />,
+  delete: ({ reply, ...context }) => (
+    <DeleteCard deletion={reply.deletion} confirm={confirmTaskDelete} messages={EDIT_MESSAGES} {...context} />
+  ),
+  "list-add": ListCard,
+  "list-edit": ListCard,
+  "list-delete": ListCard,
+  "profile-edit": ({ reply, ...context }) => <ProfileCard edit={reply.edit} {...context} />,
+  "post-add": PostCard,
+  "post-edit": PostCard,
+  "post-delete": PostCard,
+  "note-add": NoteCard,
+  "note-edit": NoteCard,
+  "note-delete": NoteCard,
+  "sub-add": SubscriptionCard,
+  "sub-edit": SubscriptionCard,
+  "sub-delete": SubscriptionCard,
 };
 
-function isSectionReply(reply: AssistantClientReply): reply is SectionReply {
-  switch (reply.kind) {
-    case "post-add":
-    case "post-edit":
-    case "post-delete":
-    case "note-add":
-    case "note-edit":
-    case "note-delete":
-    case "sub-add":
-    case "sub-edit":
-    case "sub-delete":
-      return true;
-    default:
-      return false;
-  }
+// The map's entries are checked one by one above; looking one up by a reply's own kind needs this one cast.
+function ReplyCard(props: CardProps<CardKind>): React.JSX.Element {
+  const Component = CARDS[props.reply.kind] as (props: CardProps<CardKind>) => React.JSX.Element;
+  return <Component {...props} />;
 }
 
-function sectionNote(reply: SectionReply): string | null {
+// The line the chat shows beside a card: the "only the first task" note, or the note the reply carries.
+function noteOf(reply: CardReply): string | null {
   switch (reply.kind) {
+    case "proposal":
+      return reply.more ? ASSISTANT_MESSAGES.more : null;
+    case "list-add":
     case "post-add":
     case "note-add":
     case "sub-add":
       return reply.proposal.note;
+    case "list-edit":
+    case "profile-edit":
     case "post-edit":
     case "note-edit":
     case "sub-edit":
       return reply.edit.note;
+    case "edit":
+    case "delete":
+    case "list-delete":
     case "post-delete":
     case "note-delete":
     case "sub-delete":
@@ -75,49 +95,9 @@ function sectionNote(reply: SectionReply): string | null {
   }
 }
 
-type CardState = "pending" | "added" | "rejected" | "partial";
-
-type EditCardState = "pending" | "saved" | "rejected" | "partial" | "stale";
-type DeleteCardState = "pending" | "deleted" | "cancelled" | "stale";
-
-type NewEntry =
-  | { kind: "owner" | "assistant"; text: string }
-  | { kind: "card"; proposal: TaskProposal; state: CardState }
-  | { kind: "edit"; edit: TaskEdit; state: EditCardState }
-  | { kind: "delete"; deletion: TaskDeletion; state: DeleteCardState }
-  | { kind: "list"; reply: ListAddReply | ListEditReply | ListDeleteReply }
-  | { kind: "profile"; edit: ProfileEditProposal }
-  | { kind: "section"; reply: SectionReply };
+type NewEntry = { kind: "owner" | "assistant"; text: string } | { kind: "card"; reply: CardReply };
 
 type Entry = NewEntry & { id: number };
-
-const STATE_TEXT: Record<Exclude<CardState, "pending">, string> = {
-  added: "Added",
-  rejected: "Rejected",
-  partial: "Saved without all its parts",
-};
-
-function SectionCard(props: SectionCardProps): React.JSX.Element {
-  const { reply, ...rest } = props;
-  switch (reply.kind) {
-    case "post-add":
-    case "post-edit":
-    case "post-delete":
-      return <PostCard {...rest} reply={reply} />;
-    case "note-add":
-    case "note-edit":
-    case "note-delete":
-      return <NoteCard {...rest} reply={reply} />;
-    case "sub-add":
-    case "sub-edit":
-    case "sub-delete":
-      return <SubscriptionCard {...rest} reply={reply} />;
-    default: {
-      const unreachable: never = reply;
-      return unreachable;
-    }
-  }
-}
 
 const store = createHttpAssistantStore();
 
@@ -134,18 +114,6 @@ export default function AssistantChat(): React.JSX.Element {
     setEntries((current) => [...current, ...withIds]);
   };
 
-  const setCardState = (id: number, state: CardState): void => {
-    setEntries((current) => current.map((entry) => (entry.id === id && entry.kind === "card" ? { ...entry, state } : entry)));
-  };
-
-  const setEditState = (id: number, state: EditCardState): void => {
-    setEntries((current) => current.map((entry) => (entry.id === id && entry.kind === "edit" ? { ...entry, state } : entry)));
-  };
-
-  const setDeleteState = (id: number, state: DeleteCardState): void => {
-    setEntries((current) => current.map((entry) => (entry.id === id && entry.kind === "delete" ? { ...entry, state } : entry)));
-  };
-
   async function send(): Promise<void> {
     const instruction = text.trim();
     if (instruction === "" || sendingRef.current) return;
@@ -155,26 +123,12 @@ export default function AssistantChat(): React.JSX.Element {
     append({ kind: "owner", text: instruction });
     try {
       const reply = await store.send(instruction);
-      if (reply.kind === "proposal") {
-        append({ kind: "card", proposal: reply.proposal, state: "pending" });
-        if (reply.more) append({ kind: "assistant", text: ASSISTANT_MESSAGES.more });
-      } else if (reply.kind === "edit") {
-        append({ kind: "edit", edit: reply.edit, state: "pending" });
-      } else if (reply.kind === "delete") {
-        append({ kind: "delete", deletion: reply.deletion, state: "pending" });
-      } else if (reply.kind === "list-add" || reply.kind === "list-edit" || reply.kind === "list-delete") {
-        append({ kind: "list", reply });
-        const note = reply.kind === "list-add" ? reply.proposal.note : reply.kind === "list-edit" ? reply.edit.note : null;
-        if (note !== null) append({ kind: "assistant", text: note });
-      } else if (reply.kind === "profile-edit") {
-        append({ kind: "profile", edit: reply.edit });
-        if (reply.edit.note !== null) append({ kind: "assistant", text: reply.edit.note });
-      } else if (isSectionReply(reply)) {
-        append({ kind: "section", reply });
-        const note = sectionNote(reply);
-        if (note !== null) append({ kind: "assistant", text: note });
-      } else {
+      if (reply.kind === "message") {
         append({ kind: "assistant", text: reply.text });
+      } else {
+        append({ kind: "card", reply });
+        const note = noteOf(reply);
+        if (note !== null) append({ kind: "assistant", text: note });
       }
     } catch {
       append({ kind: "assistant", text: ASSISTANT_MESSAGES.unavailable });
@@ -182,60 +136,6 @@ export default function AssistantChat(): React.JSX.Element {
       sendingRef.current = false;
       setSending(false);
     }
-  }
-
-  async function approve(id: number, proposal: TaskProposal): Promise<void> {
-    await approval.run(async () => {
-      const result = await approveTaskProposal(proposal);
-      if (result.ok) {
-        setCardState(id, "added");
-        append({ kind: "assistant", text: ASSISTANT_MESSAGES.added });
-      } else if (result.kind === "partial") {
-        setCardState(id, "partial");
-        append({ kind: "assistant", text: ASSISTANT_MESSAGES.partial });
-      } else {
-        append({ kind: "assistant", text: ASSISTANT_MESSAGES.notSaved });
-      }
-    });
-  }
-
-  async function approveEdit(id: number, edit: TaskEdit): Promise<void> {
-    await approval.run(async () => {
-      const result = await approveTaskEdit(edit);
-      if (result.ok) {
-        setEditState(id, "saved");
-        append({ kind: "assistant", text: EDIT_MESSAGES.saved });
-      } else if (result.kind === "partial") {
-        setEditState(id, "partial");
-        append({ kind: "assistant", text: EDIT_MESSAGES.partial });
-      } else if (result.kind === "changed") {
-        setEditState(id, "stale");
-        append({ kind: "assistant", text: EDIT_MESSAGES.changed });
-      } else if (result.kind === "gone") {
-        setEditState(id, "stale");
-        append({ kind: "assistant", text: EDIT_MESSAGES.gone });
-      } else {
-        append({ kind: "assistant", text: EDIT_MESSAGES.notSaved });
-      }
-    });
-  }
-
-  async function confirmDelete(id: number, deletion: TaskDeletion): Promise<void> {
-    await approval.run(async () => {
-      const result = await confirmTaskDelete(deletion);
-      if (result.ok) {
-        setDeleteState(id, "deleted");
-        append({ kind: "assistant", text: EDIT_MESSAGES.deleted });
-      } else if (result.kind === "changed") {
-        setDeleteState(id, "stale");
-        append({ kind: "assistant", text: EDIT_MESSAGES.changedDelete });
-      } else if (result.kind === "gone") {
-        setDeleteState(id, "stale");
-        append({ kind: "assistant", text: EDIT_MESSAGES.goneDelete });
-      } else {
-        append({ kind: "assistant", text: EDIT_MESSAGES.notDeleted });
-      }
-    });
   }
 
   return (
@@ -247,56 +147,7 @@ export default function AssistantChat(): React.JSX.Element {
       <div role="log" aria-label="Assistant chat" className={styles.assistantLog}>
         {entries.map((entry) =>
           entry.kind === "card" ? (
-            <ProposalCard
-              key={entry.id}
-              proposal={entry.proposal}
-              state={entry.state}
-              busy={approval.busy}
-              onApprove={() => void approve(entry.id, entry.proposal)}
-              onReject={() => setCardState(entry.id, "rejected")}
-            />
-          ) : entry.kind === "edit" ? (
-            <EditCard
-              key={entry.id}
-              edit={entry.edit}
-              state={entry.state}
-              busy={approval.busy}
-              onApprove={() => void approveEdit(entry.id, entry.edit)}
-              onReject={() => {
-                setEditState(entry.id, "rejected");
-                append({ kind: "assistant", text: EDIT_MESSAGES.rejected });
-              }}
-            />
-          ) : entry.kind === "delete" ? (
-            <DeleteCard
-              key={entry.id}
-              deletion={entry.deletion}
-              state={entry.state}
-              busy={approval.busy}
-              onConfirm={() => void confirmDelete(entry.id, entry.deletion)}
-              onCancel={() => {
-                setDeleteState(entry.id, "cancelled");
-                append({ kind: "assistant", text: EDIT_MESSAGES.cancelled });
-              }}
-            />
-          ) : entry.kind === "list" ? (
-            <ListCard
-              key={entry.id}
-              reply={entry.reply}
-              busy={approval.busy}
-              run={approval.run}
-              say={(line) => append({ kind: "assistant", text: line })}
-            />
-          ) : entry.kind === "profile" ? (
-            <ProfileCard
-              key={entry.id}
-              edit={entry.edit}
-              busy={approval.busy}
-              run={approval.run}
-              say={(line) => append({ kind: "assistant", text: line })}
-            />
-          ) : entry.kind === "section" ? (
-            <SectionCard
+            <ReplyCard
               key={entry.id}
               reply={entry.reply}
               busy={approval.busy}
@@ -329,64 +180,5 @@ export default function AssistantChat(): React.JSX.Element {
         Send
       </button>
     </section>
-  );
-}
-
-function ProposalCard(props: {
-  proposal: TaskProposal;
-  state: CardState;
-  busy: boolean;
-  onApprove: () => void;
-  onReject: () => void;
-}): React.JSX.Element {
-  const { proposal, state, busy, onApprove, onReject } = props;
-  const settled = state !== "pending";
-  const rows: Array<{ label: string; value: React.ReactNode }> = [];
-  if (proposal.dueDate !== null) rows.push({ label: "Due date", value: formatDay(proposal.dueDate) });
-  if (proposal.priority !== null) rows.push({ label: "Priority", value: PRIORITY_LABELS[proposal.priority] });
-  if (proposal.points !== null) rows.push({ label: "Points", value: String(proposal.points) });
-  if (proposal.tags.length > 0) {
-    rows.push({ label: "Tags", value: proposal.tags.map((tag) => (tag.isNew ? `${tag.name} (new)` : tag.name)).join(", ") });
-  }
-  if (proposal.description !== "") rows.push({ label: "Description", value: proposal.description });
-  if (proposal.checklist.length > 0) {
-    rows.push({
-      label: "Checklist",
-      value: (
-        <ul className={styles.assistantChecklist}>
-          {proposal.checklist.map((item, index) => (
-            <li key={index}>
-              <label>
-                <input type="checkbox" disabled checked={false} readOnly /> {item}
-              </label>
-            </li>
-          ))}
-        </ul>
-      ),
-    });
-  }
-  return (
-    <div role="group" aria-label="Proposed task" className={styles.assistantCard}>
-      <p className={styles.assistantCardTitle}>{proposal.title}</p>
-      {rows.length > 0 && (
-        <dl className={styles.assistantRows}>
-          {rows.map((row) => (
-            <div key={row.label} className={styles.assistantRow}>
-              <dt>{row.label}</dt>
-              <dd>{row.value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {settled && <p className={styles.text}>{STATE_TEXT[state]}</p>}
-      <div className={styles.assistantActions}>
-        <button type="button" className={styles.cardButton} disabled={busy || settled} onClick={onApprove}>
-          Approve
-        </button>
-        <button type="button" className={styles.cardButton} disabled={busy || settled} onClick={onReject}>
-          Reject
-        </button>
-      </div>
-    </div>
   );
 }

@@ -1,214 +1,128 @@
 "use client";
 
-import { useState } from "react";
 import { approveSubscriptionAdd, approveSubscriptionEdit, confirmSubscriptionDelete } from "@/lib/admin/assistantSubscriptionApprove";
 import { SUBSCRIPTION_ASSISTANT_MESSAGES as MESSAGES, subscriptionRows } from "@/lib/admin/assistantSubscriptions";
-import type { SubscriptionProblems, SubscriptionReply } from "@/lib/admin/assistantSubscriptions";
+import type { SubscriptionReply } from "@/lib/admin/assistantSubscriptions";
 import { subscriptionDeleteQuestion } from "@/lib/admin/subscriptions";
-import styles from "./panel.module.css";
-
-type CardState = "pending" | "confirming" | "saved" | "deleted" | "rejected" | "cancelled" | "stale";
-
-const STATE_TEXT: Record<Exclude<CardState, "pending" | "confirming">, string> = {
-  saved: "Saved",
-  deleted: "Deleted",
-  rejected: "Rejected",
-  cancelled: "Cancelled",
-  stale: "Out of date",
-};
+import { Buttons, Card, Changed, ConfirmDelete, Field, Line, Problem, Rows, Settled, changeOutcome, useApprovalCard } from "./AssistantCardParts";
+import type { CardContext } from "./AssistantCardParts";
 
 type Reply = Extract<SubscriptionReply, { kind: "sub-add" | "sub-edit" | "sub-delete" }>;
-type Props = {
-  reply: Reply;
-  busy: boolean;
-  run(action: () => Promise<void>): Promise<void>;
-  say(text: string): void;
-};
+type Props<K extends Reply["kind"] = Reply["kind"]> = CardContext & { reply: Extract<Reply, { kind: K }> };
 
-function Buttons(props: { disabled: boolean; approveOff?: boolean; onApprove(): void; onReject(): void }): React.JSX.Element {
-  return (
-    <div className={styles.assistantActions}>
-      <button type="button" className={styles.cardButton} disabled={props.disabled || props.approveOff === true} onClick={props.onApprove}>
-        Approve
-      </button>
-      <button type="button" className={styles.cardButton} disabled={props.disabled} onClick={props.onReject}>
-        Reject
-      </button>
-    </div>
-  );
-}
-
-function Settled(props: { state: CardState }): React.JSX.Element | null {
-  if (props.state === "pending" || props.state === "confirming") return null;
-  return <p className={styles.text}>{STATE_TEXT[props.state]}</p>;
-}
-
-function AddCard(props: Omit<Props, "reply"> & { reply: Extract<Reply, { kind: "sub-add" }> }): React.JSX.Element {
-  const { reply, busy, run, say } = props;
+function AddCard(props: Props<"sub-add">): React.JSX.Element {
+  const { reply, ...context } = props;
   const { content, problems, duplicate } = reply.proposal;
-  const [state, setState] = useState<CardState>("pending");
+  const card = useApprovalCard(context);
   const name = content.name.trim();
 
   const approve = (): Promise<void> =>
-    run(async () => {
+    card.approve(async () => {
       const result = await approveSubscriptionAdd(content);
-      if (result.ok) {
-        setState("saved");
-        say(MESSAGES.added);
-      } else {
-        say(MESSAGES.notSaved);
-      }
+      return result.ok ? { state: "saved", say: MESSAGES.added } : { say: MESSAGES.notSaved };
     });
 
   return (
-    <div role="group" aria-label="Proposed subscription" className={styles.assistantCertCard}>
-      <p className={styles.assistantCardTitle}>{name === "" ? "Add a subscription" : `Add the subscription "${name}"`}</p>
+    <Card label="Proposed subscription" title={name === "" ? "Add a subscription" : `Add the subscription "${name}"`}>
       {subscriptionRows(content).map((row) => (
-        <div key={row.key} role="group" aria-label={row.label} className={styles.assistantCertField}>
-          <p className={styles.assistantFieldLine}>{row.value}</p>
-          {problems[row.key] !== undefined && <p className={styles.assistantFieldLine}>{`Problem: ${problems[row.key]}`}</p>}
-        </div>
+        <Field key={row.key} name={row.label}>
+          <Line text={row.value} />
+          <Problem message={problems[row.key]} />
+        </Field>
       ))}
-      {duplicate && <p className={styles.assistantFieldLine}>{MESSAGES.duplicate(name)}</p>}
-      <Settled state={state} />
+      {duplicate && <Line text={MESSAGES.duplicate(name)} />}
+      <Settled state={card.state} />
       <Buttons
-        disabled={busy || state !== "pending"}
+        disabled={card.disabled}
         approveOff={Object.keys(problems).length > 0}
-        onApprove={() => void approve()}
-        onReject={() => {
-          setState("rejected");
-          say(MESSAGES.rejected);
-        }}
+        onFirst={() => void approve()}
+        onSecond={() => card.settle("rejected", MESSAGES.rejected)}
       />
-    </div>
+    </Card>
   );
 }
 
-function EditCard(props: Omit<Props, "reply"> & { reply: Extract<Reply, { kind: "sub-edit" }> }): React.JSX.Element {
-  const { reply, busy, run, say } = props;
+function EditCard(props: Props<"sub-edit">): React.JSX.Element {
+  const { reply, ...context } = props;
   const { edit } = reply;
-  const [state, setState] = useState<CardState>("pending");
+  const card = useApprovalCard(context);
   const before = subscriptionRows(edit.before);
   const after = subscriptionRows(edit.after);
-  const problems: SubscriptionProblems = edit.problems;
+  const { problems } = edit;
 
   const approve = (): Promise<void> =>
-    run(async () => {
+    card.approve(async () => {
       const result = await approveSubscriptionEdit(edit);
-      if (result.ok) {
-        setState("saved");
-        say(MESSAGES.saved);
-      } else if (result.kind === "changed") {
-        setState("stale");
-        say(MESSAGES.changed);
-      } else if (result.kind === "gone") {
-        setState("stale");
-        say(MESSAGES.gone(edit.before.name));
-      } else {
-        say(MESSAGES.notSaved);
-      }
+      return changeOutcome(result, "saved", {
+        done: MESSAGES.saved,
+        changed: MESSAGES.changed,
+        gone: MESSAGES.gone(edit.before.name),
+        failed: MESSAGES.notSaved,
+      });
     });
 
   return (
-    <div role="group" aria-label="Proposed subscription change" className={styles.assistantCertCard}>
-      <p className={styles.assistantCardTitle}>{`Change to the subscription "${edit.before.name}"`}</p>
+    <Card label="Proposed subscription change" title={`Change to the subscription "${edit.before.name}"`}>
       {before.map((row, index) => {
         const next = after[index];
-        const changed = row.value !== next.value || problems[row.key] !== undefined;
         return (
-          <div key={row.key} role="group" aria-label={row.label} className={styles.assistantCertField}>
-            {changed ? (
-              <>
-                <p className={styles.assistantFieldLine}>{`Before: ${row.value}`}</p>
-                <p className={styles.assistantFieldLine}>{`After: ${next.value}`}</p>
-                {problems[row.key] !== undefined && <p className={styles.assistantFieldLine}>{`Problem: ${problems[row.key]}`}</p>}
-              </>
-            ) : (
-              <p className={styles.assistantFieldLine}>{`Unchanged: ${row.value}`}</p>
-            )}
-          </div>
+          <Field key={row.key} name={row.label}>
+            <Changed
+              before={row.value}
+              after={next.value}
+              changed={row.value !== next.value || problems[row.key] !== undefined}
+              problem={problems[row.key]}
+            />
+          </Field>
         );
       })}
-      <Settled state={state} />
+      <Settled state={card.state} />
       <Buttons
-        disabled={busy || state !== "pending"}
+        disabled={card.disabled}
         approveOff={Object.keys(problems).length > 0}
-        onApprove={() => void approve()}
-        onReject={() => {
-          setState("rejected");
-          say(MESSAGES.rejected);
-        }}
+        onFirst={() => void approve()}
+        onSecond={() => card.settle("rejected", MESSAGES.rejected)}
       />
-    </div>
+    </Card>
   );
 }
 
-function DeleteCard(props: Omit<Props, "reply"> & { reply: Extract<Reply, { kind: "sub-delete" }> }): React.JSX.Element {
-  const { reply, busy, run, say } = props;
+function DeleteCard(props: Props<"sub-delete">): React.JSX.Element {
+  const { reply, ...context } = props;
   const { deletion } = reply;
   const name = deletion.before.name;
-  const [state, setState] = useState<CardState>("pending");
+  const card = useApprovalCard(context);
   const rows = subscriptionRows(deletion.before).filter((row) => row.key !== "month" || deletion.before.month !== null);
 
   const confirm = (): Promise<void> =>
-    run(async () => {
+    card.approve(async () => {
       const result = await confirmSubscriptionDelete(deletion);
-      if (result.ok) {
-        setState("deleted");
-        say(MESSAGES.deleted);
-      } else if (result.kind === "changed") {
-        setState("stale");
-        say(MESSAGES.changedDelete);
-      } else if (result.kind === "gone") {
-        setState("stale");
-        say(MESSAGES.goneDelete(name));
-      } else {
-        say(MESSAGES.notDeleted);
-      }
+      return changeOutcome(result, "deleted", {
+        done: MESSAGES.deleted,
+        changed: MESSAGES.changedDelete,
+        gone: MESSAGES.goneDelete(name),
+        failed: MESSAGES.notDeleted,
+      });
     });
 
   return (
-    <div role="group" aria-label="Proposed subscription deletion" className={styles.assistantCertCard}>
-      <p className={styles.assistantCardTitle}>{`Delete the subscription "${name}"`}</p>
-      <dl className={styles.assistantRows}>
-        {rows.map((row) => (
-          <div key={row.key} className={styles.assistantRow}>
-            <dt>{row.label}</dt>
-            <dd>{row.value}</dd>
-          </div>
-        ))}
-      </dl>
-      {state === "confirming" && (
-        <div role="group" aria-label="Confirm deletion" className={styles.assistantCertConfirm}>
-          <p className={styles.assistantFieldLine}>{subscriptionDeleteQuestion(name)}</p>
-          <div className={styles.assistantActions}>
-            <button type="button" className={styles.cardButton} disabled={busy} onClick={() => void confirm()}>
-              Confirm delete
-            </button>
-            <button
-              type="button"
-              className={styles.cardButton}
-              disabled={busy}
-              onClick={() => {
-                setState("cancelled");
-                say(MESSAGES.cancelled);
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
+    <Card label="Proposed subscription deletion" title={`Delete the subscription "${name}"`}>
+      <Rows rows={rows} />
+      {card.state === "confirming" && (
+        <ConfirmDelete
+          question={subscriptionDeleteQuestion(name)}
+          busy={context.busy}
+          onConfirm={() => void confirm()}
+          onCancel={() => card.settle("cancelled", MESSAGES.cancelled)}
+        />
       )}
-      <Settled state={state} />
+      <Settled state={card.state} />
       <Buttons
-        disabled={busy || state !== "pending"}
-        onApprove={() => setState("confirming")}
-        onReject={() => {
-          setState("rejected");
-          say(MESSAGES.rejectedDelete);
-        }}
+        disabled={card.disabled}
+        onFirst={() => card.settle("confirming")}
+        onSecond={() => card.settle("rejected", MESSAGES.rejectedDelete)}
       />
-    </div>
+    </Card>
   );
 }
 

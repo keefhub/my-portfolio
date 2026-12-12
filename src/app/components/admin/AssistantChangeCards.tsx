@@ -7,8 +7,8 @@ import { REPEAT_LABELS } from "@/lib/admin/taskRepeat";
 import { tagKey } from "@/lib/admin/taskTags";
 import { PRIORITY_LABELS } from "@/lib/admin/tasks";
 import type { TaskPriority } from "@/lib/admin/tasks";
-import { Buttons, Card, Changed, Field, Rows, Settled, changeOutcome, useApprovalCard } from "./AssistantCardParts";
-import type { CardContext } from "./AssistantCardParts";
+import { Changed, Field, Rows, changeOutcome } from "./AssistantCardParts";
+import type { ChangeCardSpec } from "./AssistantCardParts";
 import styles from "./panel.module.css";
 
 // What the chat saves a task with; the cards never import the approve modules (the chat passes them in).
@@ -74,15 +74,11 @@ type ProposalView = {
   checklist: string[];
 };
 
-export function ProposalCard(
-  props: CardContext & {
-    proposal: ProposalView;
-    save(proposal: ProposalView): Promise<AddResult>;
-    messages: { added: string; partial: string; notSaved: string };
-  },
-): React.JSX.Element {
-  const { proposal, save, messages, ...context } = props;
-  const card = useApprovalCard(context);
+export function proposalSpec(
+  proposal: ProposalView,
+  save: (proposal: ProposalView) => Promise<AddResult>,
+  messages: { added: string; partial: string; notSaved: string },
+): ChangeCardSpec {
   const rows: Array<{ label: string; value: React.ReactNode }> = [];
   if (proposal.dueDate !== null) rows.push({ label: "Due date", value: formatDay(proposal.dueDate) });
   if (proposal.priority !== null) rows.push({ label: "Priority", value: PRIORITY_LABELS[proposal.priority] });
@@ -108,76 +104,54 @@ export function ProposalCard(
     });
   }
 
-  const approve = (): Promise<void> =>
-    card.approve(async () => {
+  return {
+    label: "Proposed task",
+    title: proposal.title,
+    task: true,
+    body: rows.length > 0 && <Rows rows={rows} />,
+    // Rejecting a proposal says nothing in the chat.
+    declined: { state: "rejected" },
+    approve: async () => {
       const result = await save(proposal);
       if (result.ok) return { state: "added", say: messages.added };
       if (result.kind === "partial") return { state: "incomplete", say: messages.partial };
       return { say: messages.notSaved };
-    });
-
-  return (
-    <Card label="Proposed task" title={proposal.title} task>
-      {rows.length > 0 && <Rows rows={rows} />}
-      <Settled state={card.state} />
-      <Buttons disabled={card.disabled} onFirst={() => void approve()} onSecond={() => card.settle("rejected")} />
-    </Card>
-  );
+    },
+  };
 }
 
-export function EditCard(
-  props: CardContext & {
-    edit: TaskEdit;
-    save(edit: TaskEdit): Promise<EditResult>;
-    messages: { saved: string; partial: string; changed: string; gone: string; notSaved: string; rejected: string };
-  },
-): React.JSX.Element {
-  const { edit, save, messages, ...context } = props;
-  const card = useApprovalCard(context);
-
-  const approve = (): Promise<void> =>
-    card.approve(async () => {
+export function taskEditSpec(
+  edit: TaskEdit,
+  save: (edit: TaskEdit) => Promise<EditResult>,
+  messages: { saved: string; partial: string; changed: string; gone: string; notSaved: string; rejected: string },
+): ChangeCardSpec {
+  return {
+    label: "Proposed change",
+    title: `Change to the task "${edit.before.title}"`,
+    body: fields(edit).map((field) => (
+      <Field key={field.label} name={field.label}>
+        <Changed before={field.before} after={field.after} changed={field.changed} />
+      </Field>
+    )),
+    declined: { state: "rejected", say: messages.rejected },
+    approve: async () => {
       const result = await save(edit);
       if (!result.ok && result.kind === "partial") return { state: "partial", say: messages.partial };
       return changeOutcome(result, "saved", { done: messages.saved, changed: messages.changed, gone: messages.gone, failed: messages.notSaved });
-    });
-
-  return (
-    <Card label="Proposed change" title={`Change to the task "${edit.before.title}"`}>
-      {fields(edit).map((field) => (
-        <Field key={field.label} name={field.label}>
-          <Changed before={field.before} after={field.after} changed={field.changed} />
-        </Field>
-      ))}
-      <Settled state={card.state} />
-      <Buttons disabled={card.disabled} onFirst={() => void approve()} onSecond={() => card.settle("rejected", messages.rejected)} />
-    </Card>
-  );
+    },
+  };
 }
 
-export function DeleteCard(
-  props: CardContext & {
-    deletion: TaskDeletion;
-    confirm(deletion: TaskDeletion): Promise<DeleteResult>;
-    messages: { deleted: string; changedDelete: string; goneDelete: string; notDeleted: string; cancelled: string };
-  },
-): React.JSX.Element {
-  const { deletion, confirm, messages, ...context } = props;
-  const card = useApprovalCard(context);
+export function taskDeleteSpec(
+  deletion: TaskDeletion,
+  confirm: (deletion: TaskDeletion) => Promise<DeleteResult>,
+  messages: { deleted: string; changedDelete: string; goneDelete: string; notDeleted: string; cancelled: string },
+): ChangeCardSpec {
   const { before } = deletion;
-
-  const run = (): Promise<void> =>
-    card.approve(async () =>
-      changeOutcome(await confirm(deletion), "deleted", {
-        done: messages.deleted,
-        changed: messages.changedDelete,
-        gone: messages.goneDelete,
-        failed: messages.notDeleted,
-      }),
-    );
-
-  return (
-    <Card label="Proposed deletion" title={`Delete the task "${before.title}"`}>
+  return {
+    label: "Proposed deletion",
+    title: `Delete the task "${before.title}"`,
+    body: (
       <Rows
         rows={[
           { label: "Due date", value: before.dueDate === null ? "none" : formatDay(before.dueDate) },
@@ -185,14 +159,15 @@ export function DeleteCard(
           { label: "Column", value: deletion.columnName },
         ]}
       />
-      <Settled state={card.state} />
-      <Buttons
-        disabled={card.disabled}
-        first="Confirm delete"
-        second="Cancel"
-        onFirst={() => void run()}
-        onSecond={() => card.settle("cancelled", messages.cancelled)}
-      />
-    </Card>
-  );
+    ),
+    labels: { first: "Confirm delete", second: "Cancel" },
+    declined: { state: "cancelled", say: messages.cancelled },
+    approve: async () =>
+      changeOutcome(await confirm(deletion), "deleted", {
+        done: messages.deleted,
+        changed: messages.changedDelete,
+        gone: messages.goneDelete,
+        failed: messages.notDeleted,
+      }),
+  };
 }

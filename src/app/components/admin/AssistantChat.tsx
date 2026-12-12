@@ -11,12 +11,13 @@ import type { ListAddReply, ListDeleteReply, ListEditReply } from "@/lib/admin/a
 import type { NoteReply } from "@/lib/admin/assistantNotes";
 import type { PostReply } from "@/lib/admin/assistantPosts";
 import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
-import { DeleteCard, EditCard, ProposalCard } from "./AssistantChangeCards";
-import type { CardContext } from "./AssistantCardParts";
-import { ListCard } from "./AssistantListCards";
-import { NoteCard } from "./AssistantNoteCards";
-import { PostCard } from "./AssistantPostCards";
-import { ProfileCard } from "./AssistantProfileCard";
+import { ChangeCard } from "./AssistantCardParts";
+import type { CardContext, ChangeCardSpec } from "./AssistantCardParts";
+import { proposalSpec, taskDeleteSpec, taskEditSpec } from "./AssistantChangeCards";
+import { listAddSpec, listDeleteSpec, listEditSpec } from "./AssistantListCards";
+import { noteAddSpec, noteDeleteSpec, noteEditSpec } from "./AssistantNoteCards";
+import { postAddSpec, postDeleteSpec, postEditSpec } from "./AssistantPostCards";
+import { profileEditSpec } from "./AssistantProfileCard";
 import { useLockedAction } from "./useLockedAction";
 import styles from "./panel.module.css";
 
@@ -29,34 +30,42 @@ type CardReply =
   | { kind: "profile-edit"; edit: ProfileEditProposal }
   | Extract<PostReply, { kind: "post-add" | "post-edit" | "post-delete" }>
   | Extract<NoteReply, { kind: "note-add" | "note-edit" | "note-delete" }>;
-type CardKind = CardReply["kind"];
-type CardProps<K extends CardKind> = CardContext & { reply: Extract<CardReply, { kind: K }> };
-
-// One component for each kind of reply; a kind added to the union without an entry is a type error.
-const CARDS: { [K in CardKind]: (props: CardProps<K>) => React.JSX.Element } = {
-  proposal: ({ reply, ...context }) => (
-    <ProposalCard proposal={reply.proposal} save={approveTaskProposal} messages={ASSISTANT_MESSAGES} {...context} />
-  ),
-  edit: ({ reply, ...context }) => <EditCard edit={reply.edit} save={approveTaskEdit} messages={EDIT_MESSAGES} {...context} />,
-  delete: ({ reply, ...context }) => (
-    <DeleteCard deletion={reply.deletion} confirm={confirmTaskDelete} messages={EDIT_MESSAGES} {...context} />
-  ),
-  "list-add": ListCard,
-  "list-edit": ListCard,
-  "list-delete": ListCard,
-  "profile-edit": ({ reply, ...context }) => <ProfileCard edit={reply.edit} {...context} />,
-  "post-add": PostCard,
-  "post-edit": PostCard,
-  "post-delete": PostCard,
-  "note-add": NoteCard,
-  "note-edit": NoteCard,
-  "note-delete": NoteCard,
-};
-
-// The map's entries are checked one by one above; looking one up by a reply's own kind needs this one cast.
-function ReplyCard(props: CardProps<CardKind>): React.JSX.Element {
-  const Component = CARDS[props.reply.kind] as (props: CardProps<CardKind>) => React.JSX.Element;
-  return <Component {...props} />;
+// One approval card for every kind of reply; the switch is exhaustive, so a kind added to the union without a case is a type error.
+function ReplyCard(props: CardContext & { reply: CardReply }): React.JSX.Element {
+  const { reply, ...context } = props;
+  const card = (spec: ChangeCardSpec): React.JSX.Element => <ChangeCard {...context} spec={spec} />;
+  switch (reply.kind) {
+    case "proposal":
+      return card(proposalSpec(reply.proposal, approveTaskProposal, ASSISTANT_MESSAGES));
+    case "edit":
+      return card(taskEditSpec(reply.edit, approveTaskEdit, EDIT_MESSAGES));
+    case "delete":
+      return card(taskDeleteSpec(reply.deletion, confirmTaskDelete, EDIT_MESSAGES));
+    case "list-add":
+      return card(listAddSpec(reply));
+    case "list-edit":
+      return card(listEditSpec(reply));
+    case "list-delete":
+      return card(listDeleteSpec(reply));
+    case "profile-edit":
+      return card(profileEditSpec(reply.edit));
+    case "post-add":
+      return card(postAddSpec(reply));
+    case "post-edit":
+      return card(postEditSpec(reply));
+    case "post-delete":
+      return card(postDeleteSpec(reply));
+    case "note-add":
+      return card(noteAddSpec(reply));
+    case "note-edit":
+      return card(noteEditSpec(reply));
+    case "note-delete":
+      return card(noteDeleteSpec(reply));
+    default: {
+      const unreachable: never = reply;
+      return unreachable;
+    }
+  }
 }
 
 // The line the chat shows beside a card: the "only the first task" note, or the note the reply carries.

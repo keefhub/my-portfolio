@@ -28,6 +28,8 @@ export type Outcome = { state?: CardState; say?: string };
 
 type Apply = (outcome: Outcome) => void;
 
+// approve takes an action that either returns the Outcome (the usual way) or, only where an intermediate state must land
+// before a later await (the note add: "Saved" shows before its search set-up runs), calls apply itself.
 export function useApprovalCard(context: CardContext): {
   state: CardState;
   disabled: boolean;
@@ -172,5 +174,54 @@ export function ConfirmDelete(props: { question: string; busy: boolean; onConfir
       <Line text={props.question} />
       <Buttons disabled={props.busy} first="Confirm delete" second="Cancel" onFirst={props.onConfirm} onSecond={props.onCancel} />
     </div>
+  );
+}
+
+// What differs between the approval cards of every kind; ChangeCard has no branch on the kind of reply.
+export type ChangeCardSpec = {
+  label: string;
+  title: string;
+  // The task proposal's wider card.
+  task?: boolean;
+  // The rows or fields between the title and the settled line.
+  body: React.ReactNode;
+  // Approve is off while the proposal has problems.
+  approveOff?: boolean;
+  // The two button labels where they are not Approve and Reject.
+  labels?: { first: string; second: string };
+  // What the second button settles, and the chat line it adds (none says nothing).
+  declined: { state: "rejected" | "cancelled"; say?: string };
+  // A delete that asks first: the first button opens the question, Cancel there settles with cancelSay.
+  confirm?: { question: string; cancelSay: string };
+  approve(apply: (outcome: Outcome) => void): Promise<Outcome | void>;
+};
+
+export function ChangeCard(props: CardContext & { spec: ChangeCardSpec }): React.JSX.Element {
+  const { spec, ...context } = props;
+  const { confirm, declined, labels } = spec;
+  const card = useApprovalCard(context);
+  const run = (): void => void card.approve(spec.approve);
+
+  return (
+    <Card label={spec.label} title={spec.title} task={spec.task}>
+      {spec.body}
+      {confirm !== undefined && card.state === "confirming" && (
+        <ConfirmDelete
+          question={confirm.question}
+          busy={context.busy}
+          onConfirm={run}
+          onCancel={() => card.settle("cancelled", confirm.cancelSay)}
+        />
+      )}
+      <Settled state={card.state} />
+      <Buttons
+        disabled={card.disabled}
+        approveOff={spec.approveOff}
+        first={labels?.first}
+        second={labels?.second}
+        onFirst={confirm === undefined ? run : () => card.settle("confirming")}
+        onSecond={() => card.settle(declined.state, declined.say)}
+      />
+    </Card>
   );
 }

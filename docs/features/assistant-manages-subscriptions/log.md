@@ -39,6 +39,12 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-12T12:20:43.374Z | gate | 3 | - | - | fail | - | - | - |
 | 2026-12-12T12:20:43.376Z | stop | - | - | - | completion-fix-failed | - | - | - |
 | 2026-12-12T12:22:44.925Z | completion | 3 | - | - | e2e-pass | - | - | - |
+| 2026-12-12T12:23:28.477Z | fault | - | feature-review | 2 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-12T12:24:04.924Z | dispatch | - | feature-review | 2 | fail | claude-sonnet-5-5 | 10/4682/591296/7124 | 35.7s |
+| 2026-12-12T12:24:04.927Z | stop | - | - | - | feature-review-failed | - | - | - |
+| 2026-12-12T13:01:48.724Z | completion | 3 | - | - | e2e-pass | - | - | - |
+| 2026-12-12T13:02:14.666Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 10/3143/429354/168021 | 24.5s |
+| 2026-12-12T13:02:14.670Z | completion | 3 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -48,7 +54,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2 | 2 | committed |
 | 3 | 2 | committed |
 
-Stops: completion-fix-failed
+Stops: completion-fix-failed, feature-review-failed
 
 ## Decisions and deviations
 
@@ -77,9 +83,36 @@ Stops: completion-fix-failed
 
 ## Totals
 
-- Events: 33
-- Wall time: 46m 43s (first to last event)
+- Events: 39
+- Wall time: 1h 26m 13s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 320 | 219073 | 14904300 | 1530258 |
+| claude-sonnet-5-5 | 340 | 226898 | 15924950 | 1705403 |
+
+## Completion
+
+### Summary
+
+The Overview assistant can now propose adding, changing or deleting one named subscription. The server only reads the subscriptions to find the named one and show its old values; nothing is saved until the owner presses Approve, a delete also needs the separate confirmation, and the browser saves through the existing Subscriptions route. Only the owner's typed instruction goes to Anthropic; no stored subscription name, price or id is sent. No new dependency, setting or outside service was added.
+
+- Spec: 369e7ee (version 0.2.0), reviewed once by the verifier and the cold reader; findings applied.
+- Step 1 (0fac185): the route turns a subscription instruction into a checked `sub-add`, `sub-edit` or `sub-delete` proposal. Risk review passed.
+- Step 2 (a78fce9): the subscription cards and the saves behind Approve and Confirm deletion. Risk review passed on attempt 2; the gate fix dropped the `[guard]` marker from E2E-20's title so it matched the gate's `E2E-20:` pattern.
+- Step 3 (58eed15): the standing documents amended and the isolation proved.
+- Auto-revisions: 0.
+
+### Verification
+
+- Build: build ok.
+- Feature e2e spec `e2e/assistant-manages-subscriptions.spec.ts`: 29 passed, 0 failed, 0 flaky, 0 skipped (of 29).
+- Feature review: FAIL on attempts 1 and 2, PASS on attempt 3. Both failures were the same single finding: E2E-20 judged a behaviour test marked `[guard]`, read from `.run-logs/assistant-manages-subscriptions/briefs/guards-2.md`, which still listed the test's pre-fix title. The committed test carries no `[guard]` marker, and Step 2's risk review had already judged the guard sound (its behaviour comes from Step 1's server code). With the owner's approval, the stale E2E-20 line was removed from that guard list (backup kept as `guards-2.md.stale-backup`) and the review rerun; no code or test changed. The reviewers found no code defect on any attempt.
+
+### Manual checks pending
+
+None. Every E2E row ran.
+
+### Follow-ups
+
+- Conveyor: the guard list written by `red` is not refreshed when a later fix retitles a test, so the feature review can be handed a stale guard. Proposed fix in the factory improvement proposal (test identity from the runner; refresh guards after any fix).
+- To audit: the 20 `[auto]` decisions in the spec's Decisions.

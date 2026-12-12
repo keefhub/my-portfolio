@@ -10,7 +10,8 @@ Give the owner one private place in the admin panel where every paid subscriptio
 its price, currency, billing period and renewal day, so they can see at a glance what they spend each
 month in each currency (yearly plans counted at their monthly share), see which renewals are coming
 up in the next week, and be reminded a few days before a subscription renews, so no renewal is a
-surprise.
+surprise. The owner can also add, change or delete a subscription by asking the Overview assistant,
+which proposes the change for the owner to approve, as it already does for the other sections.
 
 ## 2. Business context
 
@@ -43,6 +44,8 @@ else uses it or is affected by it; visitors to the public site never see it.
 - "Coming up soon" means renewing today or within the next 7 days, counted in Singapore days, like the task board. [human: interview]
 - The existing 8am (Singapore) daily notification also lists the subscriptions that renew in 3 days and those that renew today; on a day with renewals and no due tasks it is sent for the renewals alone, and still at most one notification per Singapore day. [human: interview]
 - A cancelled subscription is deleted; there is no inactive state. A delete asks for confirmation and is permanent. [human: interview]
+- The Overview assistant can propose adding, changing or deleting one named subscription; nothing is saved until the owner presses Approve, and a delete also needs the separate confirmation the other sections use. The assistant never saves on its own. [human: follow-up request]
+- Only the owner's typed instruction is sent to Anthropic, as for the other sections; the stored subscriptions are read on the server to find the named one and show its old values, and are never sent. [human: follow-up request, auto: follows the assistant's existing rule]
 
 ### 2.5 What happens when it goes wrong
 
@@ -58,7 +61,7 @@ currencies, or a renewal reminder sent on the wrong day.
 - No inactive, paused or trial states, and no history of past charges or price changes.
 - No email or text reminders; only the existing browser notification.
 - No billing periods other than monthly and yearly (no weekly or quarterly).
-- No subscription data in Publish, global search, the Overview assistant, Ask, or the Overview cards.
+- No subscription data in Publish, global search, Ask, or the Overview cards (the Overview assistant is in scope, §2.4).
 
 ## 4. Pre-approved decisions
 
@@ -73,7 +76,8 @@ currencies, or a renewal reminder sent on the wrong day.
 ## 5. Hard constraints
 
 - A request for subscriptions from anyone but the owner's verified Google account is refused, before any database call.
-- No subscription data appears on any public page, feed or sitemap, in Publish or the Not live list, or is sent to any outside service.
+- No subscription data appears on any public page, feed or sitemap, in Publish or the Not live list, or is sent to any outside service; the only text that may name a subscription and leave the site is the owner's own typed instruction to the Overview assistant, sent to Anthropic.
+- The Overview assistant never saves, changes or deletes a subscription without the owner's Approve, and never deletes one without the separate confirmation.
 - A subscription is never removed except by the owner's confirmed delete.
 - A total never adds amounts of different currencies together.
 - A currency outside SGD, USD, EUR, GBP, MYR, AUD and JPY, a billing period other than monthly or yearly, a negative or missing price, an empty name or a renewal day that is not a valid day is refused by the server.
@@ -91,6 +95,7 @@ currencies, or a renewal reminder sent on the wrong day.
 - [ ] A subscription renewing within the next 7 Singapore days is marked as coming up soon; one renewing in 8 days is not.
 - [ ] A monthly plan renewing on day 31 shows its next renewal on the last day of a shorter month.
 - [ ] When the daily reminder runs 3 days before a subscription's renewal, and on the renewal day, the notification names it; on other days it does not.
+- [ ] Asking the Overview assistant to add, change or delete a named subscription shows a proposal (old and new values for a change); after Approve (and, for a delete, the confirmation) the Subscriptions section shows the change, and after Reject nothing changes.
 - [ ] No public page, feed or sitemap contains a subscription's name.
 
 ## 7. Human-only items
@@ -101,6 +106,7 @@ currencies, or a renewal reminder sent on the wrong day.
 
 Follow the Tasks precedent: owner-only route under `/api/admin/`, a `*Sql.ts` first-use step plus a
 migration, the stand-in for tests, and the Singapore day only from `src/lib/admin/singaporeDay.ts`.
+The assistant part follows the `assistantNotes` / certification proposal pattern of `/api/admin/assistant/`, saving through the subscriptions route.
 The renewal reminder extends `src/lib/server/dailyReminderStore.ts` and the existing daily route; the
 reply still names no title or date. Inferred rather than said: §2.1–2.3, the end-of-month rule, the
 one-notification-per-day rule carried over from the task reminder. Single owner, a few dozen rows at

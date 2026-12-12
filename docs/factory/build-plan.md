@@ -102,3 +102,10 @@ green twice in a row, about 12 minutes. Everything below relies on it.
 | --- | --- |
 | B1 | The command is named `/ship-this`. |
 | B2 | Once step 1 works, features run straight away; steps 2 onward are built in between, alongside real features. |
+
+## Decisions taken (2026-12-12, by the owner, after the first run)
+
+| # | Decision |
+| --- | --- |
+| B3 | Quality is the gate; throughput is not a goal. The order after step 2 is set by [run-1-review.md](run-1-review.md): finish PR #26, then its improvements 1 to 7, then steps 3 to 6. |
+| B4 | Sequential: one slice at a time, one step at a time. Step 7 (parallel parts) is parked. |

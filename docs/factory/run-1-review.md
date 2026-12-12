@@ -1,0 +1,120 @@
+# Factory design — 9. Review of the first run
+
+Status: **decided** (2026-12-12). Source: the overview-assistant run, PR #26 (7 slices, 2026-12-11).
+
+## What the owner ruled
+
+| # | Ruling |
+| --- | --- |
+| R1 | **Quality is the gate; throughput is not a goal.** A run that finishes with known structural debt has not finished. |
+| R2 | **Sequential.** Slices run one at a time, and so do the steps inside a slice. Parallel work (build plan step 7) is parked until a run of several features ships with no deferred quality finding. |
+| R3 | **Step by step.** Each improvement below lands as its own pull request and is proven by a real feature before the next one starts. |
+
+## What went wrong, and why the design allowed it
+
+| What happened in run 1 | Why the design let it happen |
+| --- | --- |
+| Seven slices produced seven copies of the same helpers, a parallel certifications stack and four approval models in one chat screen. The final quality review said "do not merge as is". | Each spec writer sees one story only (on purpose, to keep context small). No step designs the whole goal, and every review before the end sees one slice's diff. |
+| "The model never sees saved text" cut the "tidy up / rewrite" ability the owner asked for. A plan correction changed the Posts list to read "Status: Draft". | The spec writer's rule is "take the smaller option" so the run never stops. Nothing checks that a decision keeps what the intent asks for. |
+| About a dozen revisions and corrections were spent on spec rows that contradicted the real app: a "Blog posts" button that is "Posts", a status shown as a badge not text, `@/` imports that tests loading by path cannot resolve (twice). | No check compares a spec's claims about the app with the code. The spec reviewers read parts of the spec and returned no proof of the version they read. |
+| A real bug (a valid profile change refused as "unclear") was labelled a "note" by the feature review. A regression in an older spec (the Posts list) was found by luck. | Severity is the reviewer's word. Completion runs only the slice's own spec. |
+| The orchestrator killed a running step with a short timeout, tried to open a pull request it should not have, and left commits and completion-fix briefs for a person to write. | The procedure is prose that a model follows, not code. |
+| The owner had to ask "what is it doing" and "why is it slow". | No status view. |
+
+## The improvements, in order
+
+Each is one pull request into `develop`, reviewed by two thermos rounds with no blocking finding, then proven by the
+next real feature. Nothing starts before the one above it has merged.
+
+### 0. Finish PR #26 to the standard (before any factory change)
+
+The four restructurings deferred in round 1, one commit each, the full assistant test set run in isolation after
+each, then two fresh thermos rounds:
+
+1. Certifications folded into the generic list sections; the three certification files deleted.
+2. One table-driven reply check in place of `assistantClient.ts`'s hand-written ladder.
+3. The model reply parsed once and dispatched through one table in `assistantStore.ts` and the route.
+4. One self-contained card model in `AssistantChat.tsx`.
+
+Then a slice is added only if the owner agrees: the model may read the one record being changed, which the intent
+allows. That gives back "tidy up / shorten / rewrite".
+
+**Done when:** both thermos rounds report no blocking and no should-fix finding, and every assistant spec and the
+acceptance spec pass.
+
+### 1. One design for the whole goal
+
+- A new station between `agentic-discover` and the first spec: `design`. It reads the intent, the decomposition
+  and the code it extends, then writes `docs/requirements/<slug>-design.md`. That file holds:
+  - the modules and their boundaries;
+  - the shared helpers;
+  - the extension points (for example "a section registers its reader, its card and its route entry in one table");
+  - the file layout;
+  - what each slice adds to it.
+- Every spec writer gets the design as a required input. The spec check fails a spec that creates a module or a
+  helper the design does not name, or copies one it does.
+- A design reviewer (read-only) checks the design against the intent and the code before any slice starts.
+- **Proof from run 1:** the design would have named the list-section registry, the shared text helpers and the
+  single card model up front.
+
+### 2. Decisions keep what the intent asks for
+
+- The spec writer's rule becomes: take the smaller option **that keeps every capability the intent or the story
+  names**. A decision that removes or narrows a capability is tagged `[auto: narrows]` and goes at the top of the
+  pull request under "Decisions that narrow what you asked for".
+- A `[auto: narrows]` decision on a definition-of-done line is not allowed; it stops the run (a draft pull request
+  with the question), because only the owner can drop part of the goal.
+- An existing screen is never changed to match a story's wording (already in `writer.md`; the conveyor treats a
+  newly listed `src/app/` file as a rule revision, ec137c9).
+
+### 3. Specs are checked against the code
+
+- `spec-verify` must grep every label, button name, heading, selector, route, import path and file a spec row or
+  Step names, and list each with its file and line or `NOT FOUND`. Any `NOT FOUND` that the spec does not create is
+  a blocking finding.
+- Each spec reviewer echoes the packet's sha256. The conveyor rejects a report with a missing or wrong hash, and
+  a report whose `read` does not cover the whole spec.
+- The test harness resolves `@/` for modules a test loads by path, so the import conflict cannot be written.
+
+### 4. Reviews that block what is wrong, and tests beyond the slice
+
+- A review finding that describes wrong behaviour (a wrong result, a refused valid input, a lost or overwritten
+  write) is blocking whatever its label. The review schema gains `kind: behaviour | structure | style`; any
+  `behaviour` finding blocks.
+- Completion runs, besides the slice's own spec, every older spec that names a file, route or screen the slice
+  changed (affected-spec selection, build plan step 3).
+- **A quality review after every slice:** the thermos quality reviewer runs on the goal's whole diff so far, with
+  the design as its yardstick. Its blocking findings are fixed (`step --fix`) before the next slice starts.
+
+### 5. The whole slice in one command
+
+- `factory run <slug>` does the spec stage, every step, revisions and corrections, completion, the fix of blocking
+  findings, and `complete --finish`. Models do only the work itself.
+- Writing the completion-fix brief from blocking findings becomes code, not a person's job.
+- The orchestrator agent shrinks to "run `factory run` for each slice in order, report each stop".
+- Timeouts, flags and pushes are decided in code, so no model can kill a step or open a pull request by mistake.
+
+### 6. A status view the owner can read
+
+- `factory status` and a page (an artifact, refreshed after every event) show:
+  - the slice and step;
+  - what is running and for how long;
+  - the limits used;
+  - the last finding;
+  - what would stop the run next.
+
+### 7. Smaller fixes, bundled into one pull request
+
+- `red` checks that every E2E id a Step names has a titled test, before the implementer runs.
+- The conveyor clears `NODE_OPTIONS` for the worker build.
+- Each e2e spec always gets its own stand-in database, also when several specs run in one Playwright process.
+- Assistant details move from `CLAUDE.md` to `Reference.md` (`CLAUDE.md` is loaded into every session and grew by a
+  paragraph per slice).
+- Thermos also reviews the factory code in a pull request that changes it.
+
+## How the build plan changes
+
+- Improvements 1 to 4 come before build plan steps 3 to 6, because they decide the quality of what ships. Step 3's
+  affected-spec selection is pulled into improvement 4.
+- Build plan step 7 (parallel parts) is parked by R2.
+- Speed work (spec the next slice while one builds, build reuse) is dropped by R1.

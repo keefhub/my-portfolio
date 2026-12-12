@@ -1386,6 +1386,26 @@ test("E2E-45: a name already in the list is a duplicate line and does not block 
   await close();
 });
 
+test("E2E-48: a list edit card decides changed from the values, not the displayed text", async ({ browser, request }) => {
+  // A project with no tech shows "none"; adding a tech named "none" shows "none" too, but stores a value.
+  const id = await seed(request, PROJ, { ...P1, tech: [] }, 0);
+  setReply({ kind: "list-edit", section: "projects", target: "Greenhouse Monitor", set: { addTech: ["none"] }, leftOut: [] });
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, "add none to the Greenhouse Monitor tech");
+  const group = grp(page, "Proposed project change");
+  await expect(group).toBeVisible();
+  await expect(sub(group, "Tech")).toContainText("Before: none");
+  await expect(sub(group, "Tech")).toContainText("After: none");
+  await expect(sub(group, "Tech")).not.toContainText("Unchanged");
+  await expect(sub(group, "Title")).toContainText("Unchanged: Greenhouse Monitor");
+  const mark = requests.length;
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  expect((await entriesOf(request, PROJ))[0].content.tech).toEqual(["none"]);
+  expect(requests.slice(mark).filter((r) => r.method !== "GET").map((r) => r.method + " " + r.path)).toEqual(["PUT " + PROJ + "?id=" + id]);
+  await close();
+});
+
 test("E2E-46: the standing documents name the list kinds", async () => {
   const read = (file: string): string => fs.readFileSync(path.join(process.cwd(), file), "utf8");
   const claude = read("CLAUDE.md");

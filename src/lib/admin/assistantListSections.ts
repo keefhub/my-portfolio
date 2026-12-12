@@ -50,13 +50,28 @@ export type SectionRules = {
   leftOutOnDelete: boolean;
   // Add fields that must be present as text.
   requiredAdd: readonly string[];
+  // An edit shows a problem only on a field the change altered.
+  problemsOnChangedOnly: boolean;
 };
 
+// Experience, projects and the tech stack share the first three defaults; only certifications differ, and each
+// difference is kept as the Certifications assistant behaved before it joined the list sections.
+const DEFAULT_RULES: SectionRules = { strictNames: false, leftOutOnDelete: false, requiredAdd: [], problemsOnChangedOnly: false };
+
 const RULES: Record<ListSection, SectionRules> = {
-  experience: { strictNames: false, leftOutOnDelete: false, requiredAdd: [] },
-  projects: { strictNames: false, leftOutOnDelete: false, requiredAdd: [] },
-  "tech-stack": { strictNames: false, leftOutOnDelete: false, requiredAdd: [] },
-  certifications: { strictNames: true, leftOutOnDelete: true, requiredAdd: ["name"] },
+  experience: DEFAULT_RULES,
+  projects: DEFAULT_RULES,
+  "tech-stack": DEFAULT_RULES,
+  certifications: {
+    // A certification name is only the model's own words, so a name made of nothing but symbols must not pass as typed.
+    strictNames: true,
+    // A certification delete reply may carry leftOut details, which are checked like an add's.
+    leftOutOnDelete: true,
+    // A certification needs a name on add; the other sections can be added from whatever is given.
+    requiredAdd: ["name"],
+    // A stored certification link or badge that is already invalid must not block a change to another field.
+    problemsOnChangedOnly: true,
+  },
 };
 
 export function rulesOf(section: ListSection): SectionRules {
@@ -96,45 +111,59 @@ function orNone(text: string): string {
   return text.trim() === "" ? NONE_TEXT : text;
 }
 
-export function rowsOf(
-  section: ListSection,
-  content: SectionContent,
-): { key: string; label: string; value: string; raw?: string }[] {
+// raw is the value the save would store for the row, trimmed as the save trims it; "changed" is decided from it, never from value.
+export type SectionRow = { key: string; label: string; value: string; raw: string };
+
+function lines(items: readonly string[]): string {
+  return JSON.stringify(items.map((item) => item.trim()).filter((item) => item !== ""));
+}
+
+export function rowsOf(section: ListSection, content: SectionContent): SectionRow[] {
   if (section === "certifications") {
     const c = content as CertificationContent;
     return [
-      { key: "name", label: "Name", value: orNone(c.name), raw: c.name },
-      { key: "url", label: "Link", value: certificationLinkText(c), raw: c.url },
-      { key: "icon", label: "Badge", value: certificationBadgeText(c, null), raw: c.icon },
+      { key: "name", label: "Name", value: orNone(c.name), raw: c.name.trim() },
+      { key: "url", label: "Link", value: certificationLinkText(c), raw: c.url.trim() },
+      { key: "icon", label: "Badge", value: certificationBadgeText(c, null), raw: c.icon.trim() },
     ];
   }
   if (section === "experience") {
     const x = content as ExperienceContent;
     const current = x.current === true;
     return [
-      { key: "title", label: "Title", value: orNone(x.title) },
-      { key: "company", label: "Company", value: orNone(x.company) },
-      { key: "startMonth", label: "Start month", value: orNone(formatMonth(x.startMonth ?? "")) },
-      { key: "endMonth", label: "End month", value: current ? NONE_TEXT : orNone(formatMonth(x.endMonth ?? "")) },
-      { key: "current", label: "Current job", value: current ? "yes" : "no" },
-      { key: "description", label: "Description", value: orNone(x.description) },
-      { key: "details", label: "Detail lines", value: x.details.length === 0 ? NONE_TEXT : x.details.join("; ") },
+      { key: "title", label: "Title", value: orNone(x.title), raw: x.title.trim() },
+      { key: "company", label: "Company", value: orNone(x.company), raw: x.company.trim() },
+      { key: "startMonth", label: "Start month", value: orNone(formatMonth(x.startMonth ?? "")), raw: (x.startMonth ?? "").trim() },
+      {
+        key: "endMonth",
+        label: "End month",
+        value: current ? NONE_TEXT : orNone(formatMonth(x.endMonth ?? "")),
+        raw: current ? "" : (x.endMonth ?? "").trim(),
+      },
+      { key: "current", label: "Current job", value: current ? "yes" : "no", raw: String(current) },
+      { key: "description", label: "Description", value: orNone(x.description), raw: x.description.trim() },
+      { key: "details", label: "Detail lines", value: x.details.length === 0 ? NONE_TEXT : x.details.join("; "), raw: lines(x.details) },
     ];
   }
   if (section === "projects") {
     const p = content as ProjectContent;
     return [
-      { key: "title", label: "Title", value: orNone(p.title) },
-      { key: "description", label: "Short description", value: projectDescriptionText(p) },
-      { key: "tech", label: "Tech", value: projectTechText(p) },
-      { key: "github", label: "GitHub link", value: orNone(p.github) },
-      { key: "demo", label: "Demo link", value: orNone(p.demo) },
+      { key: "title", label: "Title", value: orNone(p.title), raw: p.title.trim() },
+      { key: "description", label: "Short description", value: projectDescriptionText(p), raw: p.shortDesc.trim() },
+      { key: "tech", label: "Tech", value: projectTechText(p), raw: lines(p.tech) },
+      { key: "github", label: "GitHub link", value: orNone(p.github), raw: p.github.trim() },
+      { key: "demo", label: "Demo link", value: orNone(p.demo), raw: p.demo.trim() },
     ];
   }
   const t = content as TechCategoryContent;
   return [
-    { key: "category", label: "Category", value: orNone(t.category) },
-    { key: "tools", label: "Tools", value: t.tools.length === 0 ? NONE_TEXT : t.tools.map((tool) => tool.name).join(", ") },
+    { key: "category", label: "Category", value: orNone(t.category), raw: t.category.trim() },
+    {
+      key: "tools",
+      label: "Tools",
+      value: t.tools.length === 0 ? NONE_TEXT : t.tools.map((tool) => tool.name).join(", "),
+      raw: JSON.stringify(t.tools.map((tool) => ({ name: tool.name.trim(), icon: tool.icon.trim() }))),
+    },
   ];
 }
 
@@ -383,68 +412,77 @@ function removeNames<T>(items: readonly T[], names: readonly string[], nameOfIte
   return { kept, missing };
 }
 
+type EditWork = { working: SectionContent; newFrom: number; duplicates: string[]; missing: string | null };
+
+function workingProject(p: ProjectContent, set: Record<string, unknown>): EditWork {
+  const duplicates: string[] = [];
+  const removed = removeNames(p.tech, strings(set.removeTech), (name) => name);
+  const added = strings(set.addTech).map((name) => name.trim());
+  const tech = [...removed.kept];
+  for (const name of added) {
+    if (tech.some((existing) => sameName(existing, name))) {
+      duplicates.push(`The tech name "${name}" is already in the project.`);
+    }
+    tech.push(name);
+  }
+  const working: ProjectContent = {
+    ...p,
+    title: set.title !== undefined ? text(set.title) : p.title,
+    shortDesc: set.description !== undefined ? text(set.description) : p.shortDesc,
+    github: set.github !== undefined ? text(set.github) : p.github,
+    demo: set.demo !== undefined ? text(set.demo) : p.demo,
+    tech,
+  };
+  return { working, newFrom: 0, duplicates, missing: removed.missing };
+}
+
+function workingTech(t: TechCategoryContent, set: Record<string, unknown>): EditWork {
+  const duplicates: string[] = [];
+  const removed = removeNames<TechItem>(t.tools, strings(set.removeTools), (tool) => tool.name);
+  const tools: TechItem[] = [...removed.kept];
+  const newFrom = tools.length;
+  for (const raw of strings(set.addTools)) {
+    const name = raw.trim();
+    if (tools.some((tool) => sameName(tool.name, name))) {
+      duplicates.push(`The tool "${name}" is already in the category.`);
+    }
+    tools.push({ name, icon: "" });
+  }
+  const working: TechCategoryContent = { category: set.category !== undefined ? text(set.category) : t.category, tools };
+  return { working, newFrom, duplicates, missing: removed.missing };
+}
+
+function workingCertification(c: CertificationContent, set: Record<string, unknown>): EditWork {
+  const working: CertificationContent = {
+    name: set.name !== undefined ? text(set.name) : c.name,
+    icon: set.badge !== undefined ? text(set.badge) : c.icon,
+    url: set.link !== undefined ? text(set.link) : c.url,
+  };
+  return { working, newFrom: 0, duplicates: [], missing: null };
+}
+
+// A field not set keeps its stored value in every section; the section's own check trims what the save trims.
+function editWork(section: ListSection, before: SectionContent, set: Record<string, unknown>): EditWork {
+  if (section === "experience") {
+    return { working: workingExperience(before as ExperienceContent, set), newFrom: 0, duplicates: [], missing: null };
+  }
+  if (section === "projects") return workingProject(before as ProjectContent, set);
+  if (section === "certifications") return workingCertification(before as CertificationContent, set);
+  return workingTech(before as TechCategoryContent, set);
+}
+
 export function buildEdit(
   section: ListSection,
   before: SectionContent,
   set: Record<string, unknown>,
 ): { after: SectionContent; problems: ListProblems; duplicates: string[]; missing: string | null } {
-  const duplicates: string[] = [];
-  let missing: string | null = null;
-  let working: SectionContent;
-  let newFrom = 0;
-  if (section === "experience") {
-    working = workingExperience(before as ExperienceContent, set);
-  } else if (section === "certifications") {
-    const c = before as CertificationContent;
-    const after: CertificationContent = {
-      name: set.name !== undefined ? text(set.name).trim() : c.name,
-      icon: set.badge !== undefined ? text(set.badge).trim() : c.icon,
-      url: set.link !== undefined ? text(set.link).trim() : c.url,
-    };
-    // The change keeps the fields it did not set as stored, and checks only the fields it did change.
-    const problems: ListProblems = {};
-    const all = problemsOfErrors(section, runCheck(section, after).errors, 0);
-    for (const field of ["name", "icon", "url"] as const) {
-      const message = all[field];
-      if (message !== undefined && after[field] !== c[field]) problems[field] = message;
-    }
-    return { after, problems, duplicates, missing };
-  } else if (section === "projects") {
-    const p = before as ProjectContent;
-    const removed = removeNames(p.tech, strings(set.removeTech), (name) => name);
-    missing = removed.missing;
-    const added = strings(set.addTech).map((name) => name.trim());
-    const tech = [...removed.kept];
-    for (const name of added) {
-      if (tech.some((existing) => sameName(existing, name))) {
-        duplicates.push(`The tech name "${name}" is already in the project.`);
-      }
-      tech.push(name);
-    }
-    working = {
-      ...p,
-      title: set.title !== undefined ? text(set.title) : p.title,
-      shortDesc: set.description !== undefined ? text(set.description) : p.shortDesc,
-      github: set.github !== undefined ? text(set.github) : p.github,
-      demo: set.demo !== undefined ? text(set.demo) : p.demo,
-      tech,
-    };
-  } else {
-    const t = before as TechCategoryContent;
-    const removed = removeNames<TechItem>(t.tools, strings(set.removeTools), (tool) => tool.name);
-    missing = removed.missing;
-    const tools: TechItem[] = [...removed.kept];
-    newFrom = tools.length;
-    for (const raw of strings(set.addTools)) {
-      const name = raw.trim();
-      if (tools.some((tool) => sameName(tool.name, name))) {
-        duplicates.push(`The tool "${name}" is already in the category.`);
-      }
-      tools.push({ name, icon: "" });
-    }
-    working = { category: set.category !== undefined ? text(set.category) : t.category, tools };
-  }
+  const { working, newFrom, duplicates, missing } = editWork(section, before, set);
   const checked = runCheck(section, working);
-  const problems: ListProblems = problemsOfErrors(section, checked.errors, newFrom);
+  let problems: ListProblems = problemsOfErrors(section, checked.errors, newFrom);
+  if (RULES[section].problemsOnChangedOnly) {
+    const was = new Map(rowsOf(section, before).map((row) => [row.key, row.raw]));
+    const now = new Map(rowsOf(section, checked.content).map((row) => [row.key, row.raw]));
+    problems = Object.fromEntries(Object.entries(problems).filter(([key]) => was.get(key) !== now.get(key)));
+  }
   return { after: checked.content, problems, duplicates, missing };
 }

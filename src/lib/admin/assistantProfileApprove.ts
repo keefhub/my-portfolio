@@ -1,3 +1,5 @@
+import { approveEdit } from "./assistantApproveCore";
+import type { EditResult } from "./assistantApproveCore";
 import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
 import type { ProfileContent } from "@/lib/admin/profile";
 import type * as PublishStatus from "@/lib/admin/publishStatus";
@@ -7,8 +9,6 @@ export type ProfileStore = {
   load(): Promise<ProfileContent | null>;
   save(content: ProfileContent): Promise<void>;
 };
-
-export type ProfileApproveResult = { ok: true } | { ok: false; kind: "not-saved" | "changed" | "gone" };
 
 // A local comparison: assistantProfile.ts uses the "@/" alias, which plain Node cannot load.
 const sameProfile = (a: ProfileContent, b: ProfileContent): boolean =>
@@ -39,17 +39,23 @@ const defaultStore: ProfileStore = {
   },
 };
 
-export async function approveProfileEdit(
-  edit: ProfileEditProposal,
-  store: ProfileStore = defaultStore,
-): Promise<ProfileApproveResult> {
-  try {
-    const loaded = await store.load();
-    if (loaded === null) return { ok: false, kind: "gone" };
-    if (!sameProfile(loaded, edit.before)) return { ok: false, kind: "changed" };
-    await store.save(edit.after);
-    return { ok: true };
-  } catch {
-    return { ok: false, kind: "not-saved" };
-  }
+// The profile is one record: a store that holds none (null) reads as an empty list, so the core answers gone.
+const PROFILE_ID = "profile";
+
+export function approveProfileEdit(edit: ProfileEditProposal, store: ProfileStore = defaultStore): Promise<EditResult> {
+  return approveEdit<ProfileContent, ProfileContent, ProfileContent>(
+    {
+      load: async () => {
+        const loaded = await store.load();
+        return loaded === null ? [] : [{ id: PROFILE_ID, content: loaded }];
+      },
+      add: () => Promise.reject(new Error("The profile is never added.")),
+      change: (_id, content) => store.save(content),
+      remove: () => Promise.reject(new Error("The profile is never deleted.")),
+    },
+    PROFILE_ID,
+    edit.before,
+    edit.after,
+    sameProfile,
+  );
 }

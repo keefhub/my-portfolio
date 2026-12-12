@@ -5,7 +5,7 @@ import type { ListAddProposal, ListDeletion, ListEditProposal } from "@/lib/admi
 import type { PostAddProposal, PostDeletion, PostEditProposal } from "@/lib/admin/assistantPosts";
 import type { NoteAddProposal, NoteDeletion, NoteEditProposal } from "@/lib/admin/assistantNotes";
 import type { SubscriptionAddProposal, SubscriptionDeletion, SubscriptionDraft, SubscriptionEditProposal } from "@/lib/admin/assistantSubscriptions";
-import { SUBSCRIPTION_CURRENCIES, SUBSCRIPTION_FIELDS, SUBSCRIPTION_PERIODS, checkSubscription } from "@/lib/admin/subscriptions";
+import { SUBSCRIPTION_CURRENCIES, SUBSCRIPTION_FIELDS, SUBSCRIPTION_PERIODS, checkDraft, checkSubscription } from "@/lib/admin/subscriptions";
 import { checkNote } from "@/lib/admin/notes";
 import { LIST_ID_PATTERN } from "@/lib/admin/list";
 import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
@@ -215,14 +215,7 @@ const subDraft = shape({
 const subProblems = optionalStrings(SUBSCRIPTION_FIELDS);
 
 function subRejected(draft: SubscriptionDraft): string[] {
-  const checked = checkSubscription({
-    name: draft.name,
-    price: draft.price,
-    currency: draft.currency ?? "",
-    period: draft.period ?? "",
-    day: draft.day ?? Number.NaN,
-    month: draft.month,
-  });
+  const checked = checkDraft(draft);
   return checked.ok ? [] : Object.keys(checked.problems);
 }
 

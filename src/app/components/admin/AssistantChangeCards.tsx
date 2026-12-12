@@ -1,5 +1,6 @@
 "use client";
 
+import type { AddResult, DeleteResult, EditResult } from "@/lib/admin/assistantApproveCore";
 import type { LinkRow, TaskDeletion, TaskEdit, TaskState } from "@/lib/admin/assistantEdit";
 import { formatDay } from "@/lib/admin/calendar";
 import { REPEAT_LABELS } from "@/lib/admin/taskRepeat";
@@ -11,7 +12,6 @@ import type { CardContext } from "./AssistantCardParts";
 import styles from "./panel.module.css";
 
 // What the chat saves a task with; the cards never import the approve modules (the chat passes them in).
-type SaveResult = { ok: true } | { ok: false; kind: string };
 
 function linkText(link: LinkRow): string {
   return `${link.kind === "note" ? "Note" : "Post"}: ${link.title}`;
@@ -77,7 +77,7 @@ type ProposalView = {
 export function ProposalCard(
   props: CardContext & {
     proposal: ProposalView;
-    save(proposal: ProposalView): Promise<SaveResult>;
+    save(proposal: ProposalView): Promise<AddResult>;
     messages: { added: string; partial: string; notSaved: string };
   },
 ): React.JSX.Element {
@@ -128,7 +128,7 @@ export function ProposalCard(
 export function EditCard(
   props: CardContext & {
     edit: TaskEdit;
-    save(edit: TaskEdit): Promise<SaveResult>;
+    save(edit: TaskEdit): Promise<EditResult>;
     messages: { saved: string; partial: string; changed: string; gone: string; notSaved: string; rejected: string };
   },
 ): React.JSX.Element {
@@ -158,7 +158,7 @@ export function EditCard(
 export function DeleteCard(
   props: CardContext & {
     deletion: TaskDeletion;
-    confirm(deletion: TaskDeletion): Promise<SaveResult>;
+    confirm(deletion: TaskDeletion): Promise<DeleteResult>;
     messages: { deleted: string; changedDelete: string; goneDelete: string; notDeleted: string; cancelled: string };
   },
 ): React.JSX.Element {

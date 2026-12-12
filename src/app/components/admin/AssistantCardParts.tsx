@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { DeleteResult, EditResult } from "@/lib/admin/assistantApproveCore";
 import type { LockedAction } from "./useLockedAction";
 import styles from "./panel.module.css";
 
@@ -53,11 +54,9 @@ export function useApprovalCard(context: CardContext): {
   };
 }
 
-type Result = { ok: true } | { ok: false; kind: string };
-
 // The outcome of a save or a delete that can come back changed or gone.
 export function changeOutcome(
-  result: Result,
+  result: EditResult | DeleteResult,
   done: "saved" | "deleted",
   lines: { done: string; changed: string; gone: string; failed: string },
 ): Outcome {

@@ -1,6 +1,6 @@
 import type { Subscription, SubscriptionField, SubscriptionValues } from "./subscriptions";
 import { hasForeignEmoji, leftOut as leftOutText, leftOutTyped, normalise, targetTyped, typedInLenient, which as whichText } from "./assistantText";
-import { MONTH_NAMES, checkSubscription, periodText, priceText, subscriptionKey, subscriptionProblemMessage } from "./subscriptions";
+import { MONTH_NAMES, checkDraft, periodText, priceText, subscriptionKey, subscriptionProblemMessage } from "./subscriptions";
 import { isObject } from "./wire";
 
 // Turns the model's reply about one subscription into a checked proposal or a plain message.
@@ -277,14 +277,7 @@ function hasEmoji(parsed: Parsed, instruction: string): boolean {
 }
 
 function problemsOf(draft: SubscriptionDraft): SubscriptionProblems {
-  const checked = checkSubscription({
-    name: draft.name,
-    price: draft.price,
-    currency: draft.currency ?? "",
-    period: draft.period ?? "",
-    day: draft.day ?? Number.NaN,
-    month: draft.month,
-  });
+  const checked = checkDraft(draft);
   if (checked.ok) return {};
   const out: SubscriptionProblems = {};
   for (const field of ["name", "price", "currency", "period", "day", "month"] as const) {

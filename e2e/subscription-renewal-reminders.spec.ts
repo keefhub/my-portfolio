@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 import * as reminder from "../src/lib/admin/dailyReminder";
@@ -382,4 +383,23 @@ test("E2E-13: no browser or no sender is answered before anything is recorded", 
   expect(b.json).toEqual({ result: "not-set-up" });
   expect(receivedLines()).toEqual([]);
   expect(lastSent()).toBeUndefined();
+});
+
+test("E2E-14: the boundaries hold and the standing docs are amended", async () => {
+  const repo = process.cwd();
+  const read = (file: string): string => fs.readFileSync(path.join(repo, file), "utf8");
+  const res = spawnSync("git", ["grep", "--untracked", "-lF", '@/lib/server/subscriptionStore"', "--", "src"], { cwd: repo, encoding: "utf8" });
+  const importers = res.stdout.split("\n").filter((line) => line !== "").sort();
+  expect(importers).toEqual(["src/app/api/admin/subscriptions/route.ts", "src/lib/server/dailyReminderStore.ts"]);
+  const vercel = JSON.parse(read("vercel.json")) as { crons?: unknown };
+  expect(vercel.crons).toEqual([{ path: "/api/admin/reminders/daily/", schedule: "0 0 * * *" }]);
+  expect(read("src/app/api/admin/reminders/daily/route.ts")).not.toContain("subscription");
+  expect(fs.readdirSync(path.join(repo, "src/app/api/admin/reminders")).sort()).toEqual(["daily", "route.ts"]);
+  expect(fs.readdirSync(path.join(repo, "supabase/migrations")).filter((f) => f.includes("renewal"))).toEqual([]);
+  const claude = read("CLAUDE.md");
+  expect(claude).toContain("renew in 3 days or today");
+  expect(claude).toContain("renewalsDueOf");
+  expect(claude).not.toContain("not in global search, Ask, the menu counts, the Overview or a reminder");
+  expect(claude).not.toContain("not sent to any outside service and on no public page, feed or sitemap. A change or a delete of a subscription");
+  expect(read("Reference.md")).toContain("renewalsDueOf");
 });

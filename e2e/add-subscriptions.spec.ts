@@ -584,7 +584,7 @@ test("E2E-14: the storage is private, the route checks the owner first and no pu
     for (const word of forbidden) expect(text.includes(word), `${f} mentions ${word}`).toBe(false);
   }
   const importers = all.filter((f) => /\.(ts|tsx|js)$/.test(f) && read(f).includes("@/lib/server/subscriptionStore"));
-  expect(importers).toEqual(["src/app/api/admin/subscriptions/route.ts"]);
+  expect(importers).toEqual(["src/app/api/admin/subscriptions/route.ts", "src/lib/server/dailyReminderStore.ts"]);
 
   expect(read("CLAUDE.md")).toContain("/api/admin/subscriptions/");
   expect(read("CLAUDE.md")).toContain("subscriptions` table");

@@ -2,6 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { TASK_KINDS } from "../src/lib/admin/assistant";
+import { ASSISTANT_FAMILIES } from "../src/lib/admin/assistantFamilies";
+import { LIST_SECTIONS } from "../src/lib/admin/assistantListSections";
 
 // Intent acceptance for the Overview assistant. Ids: §5.n = hard constraint n, §6.n = definition-of-done line n
 // of docs/requirements/overview-assistant-intent.md. The answer service is the stand-in the slice specs use.
@@ -753,4 +756,19 @@ test("E2E-ACC-19: no public page, feed, sitemap or public script carries the ass
       }
     }
   }
+});
+
+test("E2E-ACC-20: the model's instruction text names every reply kind and every list section the assistant reads", async () => {
+  const answer = fs.readFileSync(path.join(process.cwd(), "src/lib/server/answer.ts"), "utf8");
+  const start = answer.indexOf("const ASSISTANT_SYSTEM_TEXT =");
+  const end = answer.indexOf('";\n', start);
+  expect(start).toBeGreaterThan(-1);
+  expect(end).toBeGreaterThan(start);
+  const text = answer.slice(start, end);
+
+  const kinds = [...new Set([...ASSISTANT_FAMILIES.flatMap((family) => family.kinds), ...TASK_KINDS])];
+  expect(kinds.length).toBeGreaterThan(10);
+  for (const kind of kinds) expect(text, "kind " + kind).toContain('\\"kind\\":\\"' + kind + '\\"');
+  expect(LIST_SECTIONS.length).toBeGreaterThan(0);
+  for (const section of LIST_SECTIONS) expect(text, "section " + section).toContain(section);
 });

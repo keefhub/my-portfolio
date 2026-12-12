@@ -121,10 +121,15 @@ const taskReply = pick({
 
 const isPriority = oneOf(TASK_PRIORITIES);
 
+// The kinds the task reader accepts: a task to add, and the refusal.
+export const TASK_KIND = "task";
+export const CANNOT_KIND = "cannot";
+export const TASK_KINDS: readonly string[] = [TASK_KIND, CANNOT_KIND];
+
 // The fields of a task reply with its due day read, or null when the reply is not a task.
 function readTask(reply: ModelReply): { fields: GuardedTask; due: Due } | null {
   const { value } = reply;
-  if (!isObject(value) || value.kind !== "task" || !taskReply(value)) return null;
+  if (!isObject(value) || value.kind !== TASK_KIND || !taskReply(value)) return null;
   const due = readDue(value.due);
   return due.ok ? { fields: value, due: due.due } : null;
 }
@@ -133,7 +138,7 @@ type GuardedTask = typeof taskReply extends Guard<infer T> ? T : never;
 
 // A reply that could not be parsed has no value and is unclear here, as is every kind no other module reads.
 export function readModelReply(reply: ModelReply, context: Pick<ReaderContext, "instruction" | "today" | "tagNames">): AssistantReply {
-  if (isObject(reply.value) && reply.value.kind === "cannot") return { kind: "message", reason: "cannot", text: ASSISTANT_MESSAGES.cannot };
+  if (isObject(reply.value) && reply.value.kind === CANNOT_KIND) return { kind: "message", reason: "cannot", text: ASSISTANT_MESSAGES.cannot };
   return readGuarded(
     {
       parse: readTask,

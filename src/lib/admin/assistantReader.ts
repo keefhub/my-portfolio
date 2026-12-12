@@ -23,7 +23,7 @@ function hasForeignEmojiIn(texts: readonly string[], instruction: string, marksC
 //   texts: every string of the parsed reply; marks: the marks (c) (r) (tm) count as emoji (the task readers);
 //   typed: omitted when the reader checks nothing else; safe: false lets an error of build reach the caller instead of
 //   becoming the unclear answer (the task readers).
-export type Guard<C extends { instruction: string }, P, R> = {
+export type ReaderGuard<C extends { instruction: string }, P, R> = {
   parse(reply: ModelReply, ctx: C): P | null;
   texts(parsed: P): readonly string[];
   marks?: boolean;
@@ -32,7 +32,7 @@ export type Guard<C extends { instruction: string }, P, R> = {
   safe?: boolean;
 };
 
-function admitted<C extends { instruction: string }, P, R>(guard: Guard<C, P, R>, reply: ModelReply, ctx: C): P | null {
+function admitted<C extends { instruction: string }, P, R>(guard: ReaderGuard<C, P, R>, reply: ModelReply, ctx: C): P | null {
   const parsed = guard.parse(reply, ctx);
   if (parsed === null) return null;
   if (hasForeignEmojiIn(guard.texts(parsed), ctx.instruction, guard.marks === true)) return null;
@@ -41,7 +41,7 @@ function admitted<C extends { instruction: string }, P, R>(guard: Guard<C, P, R>
 }
 
 export function readGuarded<C extends { instruction: string }, P, R>(
-  guard: Guard<C, P, R> & { build(parsed: P, ctx: C): R },
+  guard: ReaderGuard<C, P, R> & { build(parsed: P, ctx: C): R },
   reply: ModelReply,
   ctx: C,
 ): R {
@@ -59,7 +59,7 @@ export function readGuarded<C extends { instruction: string }, P, R>(
 
 // The same gate for a build that reads a record while it builds (a failed read is then the unclear answer, as any error is).
 export async function readGuardedAsync<C extends { instruction: string }, P, R>(
-  guard: Guard<C, P, R> & { build(parsed: P, ctx: C): Promise<R> },
+  guard: ReaderGuard<C, P, R> & { build(parsed: P, ctx: C): Promise<R> },
   reply: ModelReply,
   ctx: C,
 ): Promise<R> {

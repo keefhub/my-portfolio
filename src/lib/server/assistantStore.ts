@@ -1,13 +1,10 @@
 import "server-only";
 import { WEEKDAYS, checkInstruction, dayOfWeek, readModelReply } from "@/lib/admin/assistant";
-import type { AssistantServerReply } from "@/lib/admin/assistant";
-import { editFamily } from "@/lib/admin/assistantEdit";
+import type { AssistantReply } from "@/lib/admin/assistant";
+import type { AssistantClientReply } from "@/lib/admin/assistantClient";
+import { ASSISTANT_FAMILIES } from "@/lib/admin/assistantFamilies";
 import type { ReaderContext, ReplyFamily } from "@/lib/admin/assistantFamily";
-import { listFamily, type ListReply } from "@/lib/admin/assistantLists";
-import { noteFamily, type NoteReply } from "@/lib/admin/assistantNotes";
 import { parseModelText } from "@/lib/admin/assistantParse";
-import { postFamily, type PostReply } from "@/lib/admin/assistantPosts";
-import { profileFamily, type ProfileReply } from "@/lib/admin/assistantProfile";
 import { singaporeDay } from "@/lib/admin/singaporeDay";
 import { assistantFromInstruction } from "@/lib/server/answer";
 import { readBoard, readListEntries, readNoteForAssistant, readNotesForAssistant, readPostsForAssistant, readProfileForAssistant } from "@/lib/server/assistantBoard";
@@ -16,13 +13,23 @@ import { createTaskTimeService } from "@/lib/server/taskTimeStore";
 
 // Turns one instruction into a checked proposal or a plain message. It only reads; it writes nothing.
 
-export type AssistantResult = AssistantServerReply | ListReply | ProfileReply | PostReply | NoteReply | { kind: "invalid" } | { kind: "unavailable" };
+// What a family's reader answers.
+type ResultOf<F> = F extends ReplyFamily<infer R> ? R : never;
+
+// Every reply the service can send: what each registered family answers, the task reader's reply and the two plain refusals.
+export type AssistantResult = ResultOf<(typeof ASSISTANT_FAMILIES)[number]> | AssistantReply | { kind: "invalid" } | { kind: "unavailable" };
+
+// The reply kinds the server can send and the ones the browser checks must be the same set: a kind on only one side is a
+// type error here.
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+type MustBeTrue<T extends true> = T;
+export type ReplyKindsMatch = MustBeTrue<Same<Exclude<AssistantResult["kind"], "invalid" | "unavailable">, AssistantClientReply["kind"]>>;
 
 const WEEKDAY_NAMES = ["Sunday", ...WEEKDAYS.map((name) => name.charAt(0).toUpperCase() + name.slice(1))];
 
 // Each kind the model may send belongs to one family, which reads the records it needs and checks the reply; the table and
 // the kinds a cut-off reply is read as both come from what the families declare. A kind no family claims is read as a task.
-const families: readonly ReplyFamily<AssistantResult>[] = [listFamily, profileFamily, postFamily, noteFamily, editFamily];
+const families: readonly ReplyFamily<AssistantResult>[] = ASSISTANT_FAMILIES;
 const table = new Map<string, ReplyFamily<AssistantResult>>();
 function claim(family: ReplyFamily<AssistantResult>): void {
   for (const kind of family.cutOffKinds) {

@@ -22,14 +22,7 @@ import { useLockedAction } from "./useLockedAction";
 import styles from "./panel.module.css";
 
 // Every reply that is not a plain message is shown as one approval card.
-type CardReply =
-  | Extract<AssistantClientReply, { kind: "proposal" | "edit" | "delete" }>
-  | ListAddReply
-  | ListEditReply
-  | ListDeleteReply
-  | { kind: "profile-edit"; edit: ProfileEditProposal }
-  | Extract<PostReply, { kind: "post-add" | "post-edit" | "post-delete" }>
-  | Extract<NoteReply, { kind: "note-add" | "note-edit" | "note-delete" }>;
+type CardReply = Exclude<AssistantClientReply, { kind: "message" }>;
 // The approval card of every kind of reply; the switch is exhaustive, so a kind added to the union without a case is a type error.
 function specOf(reply: CardReply): ChangeCardSpec {
   switch (reply.kind) {

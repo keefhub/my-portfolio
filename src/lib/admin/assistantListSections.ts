@@ -47,8 +47,10 @@ function resolve<C>(descriptor: SectionDescriptor<C>): Section<C> {
 // also operations on the union of every section's content, and a caller that holds a section name and content of that
 // section (a pairing the types cannot follow across a variable name) reaches them through sectionOf without a cast.
 // ADDING A SECTION: write its descriptor (assistantSection<Name>.ts) and add one line here; ListSection, ContentMap and
-// LIST_SECTIONS follow from it. The model's instruction text in answer.ts (the server folder's answer module) must also say
-// what the model may send for the new section (its kind or section name and its keys); nothing here reads that text.
+// LIST_SECTIONS follow from it, and so do the browser's reply checks and approval. Two more places need the section: the
+// server folder's assistantBoard module (SECTION_READERS, how its entries are read; a type error until it is added) and the
+// model's instruction text in the server folder's answer module, which must say what the model may send for the new section
+// (its kind or section name and its keys; a test reads that text and fails while a kind or a section is missing from it).
 const SECTIONS = {
   experience: resolve(experienceSection),
   projects: resolve(projectsSection),

@@ -1,5 +1,5 @@
 import "server-only";
-import type { ListItem, ListSection } from "@/lib/admin/assistantListSections";
+import type { ListItem, ListSection, SectionContent } from "@/lib/admin/assistantListSections";
 import type { BoardData } from "@/lib/admin/assistantTaskState";
 import {
   certificationFromData,
@@ -99,24 +99,30 @@ const techCategories = createListService<TechCategoryContent>({
   toData: techToData,
 });
 
-// One list section's entries in its order, read only.
-export async function readListEntries(section: ListSection): Promise<ListItem[]> {
-  if (section === "subscriptions") {
+// One list section's entries as list items, read only.
+function entriesOf<C extends SectionContent>(service: { list(): Promise<{ id: string; content: C }[]> }): () => Promise<ListItem[]> {
+  return async () => (await service.list()).map((entry) => ({ id: entry.id, content: entry.content }));
+}
+
+// How each list section's entries are read, in the section's own order. The type names every section, so a section added
+// without an entry here is a type error and never reads another section's table.
+const SECTION_READERS: Record<ListSection, () => Promise<ListItem[]>> = {
+  experience: entriesOf(experience),
+  projects: entriesOf(projects),
+  "tech-stack": entriesOf(techCategories),
+  certifications: entriesOf(certifications),
+  subscriptions: async () => {
     const subscriptions = await readSubscriptionsForAssistant();
     return subscriptions.map(({ id, name, price, currency, period, day, month }) => ({
       id,
       content: { name, price, currency, period, day, month },
     }));
-  }
-  const entries =
-    section === "experience"
-      ? await experience.list()
-      : section === "projects"
-        ? await projects.list()
-        : section === "certifications"
-          ? await certifications.list()
-          : await techCategories.list();
-  return entries.map((entry) => ({ id: entry.id, content: entry.content }));
+  },
+};
+
+// One list section's entries in its order, read only.
+export function readListEntries(section: ListSection): Promise<ListItem[]> {
+  return SECTION_READERS[section]();
 }
 
 // The saved profile, read only, to build a proposal's old and new values.

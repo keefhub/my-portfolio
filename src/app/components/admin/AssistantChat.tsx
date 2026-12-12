@@ -19,6 +19,8 @@ import { CertAddCard, CertDeleteCard, CertEditCard } from "./AssistantCertCards"
 import { ListCard } from "./AssistantListCards";
 import { NoteCard } from "./AssistantNoteCards";
 import { PostCard } from "./AssistantPostCards";
+import { SubscriptionCard } from "./AssistantSubscriptionCards";
+import type { SubscriptionReply } from "@/lib/admin/assistantSubscriptions";
 import type { NoteReply } from "@/lib/admin/assistantNotes";
 import type { PostReply } from "@/lib/admin/assistantPosts";
 import { ProfileCard } from "./AssistantProfileCard";
@@ -46,7 +48,8 @@ type NewEntry =
   | { kind: "list"; reply: ListAddReply | ListEditReply | ListDeleteReply }
   | { kind: "profile"; edit: ProfileEditProposal }
   | { kind: "post"; reply: Extract<PostReply, { kind: "post-add" | "post-edit" | "post-delete" }> }
-  | { kind: "note"; reply: Extract<NoteReply, { kind: "note-add" | "note-edit" | "note-delete" }> };
+  | { kind: "note"; reply: Extract<NoteReply, { kind: "note-add" | "note-edit" | "note-delete" }> }
+  | { kind: "subscription"; reply: Extract<SubscriptionReply, { kind: "sub-add" | "sub-edit" | "sub-delete" }> };
 
 type Entry = NewEntry & { id: number };
 
@@ -125,6 +128,10 @@ export default function AssistantChat(): React.JSX.Element {
       } else if (reply.kind === "note-add" || reply.kind === "note-edit" || reply.kind === "note-delete") {
         append({ kind: "note", reply });
         const note = reply.kind === "note-add" ? reply.proposal.note : reply.kind === "note-edit" ? reply.edit.note : null;
+        if (note !== null) append({ kind: "assistant", text: note });
+      } else if (reply.kind === "sub-add" || reply.kind === "sub-edit" || reply.kind === "sub-delete") {
+        append({ kind: "subscription", reply });
+        const note = reply.kind === "sub-add" ? reply.proposal.note : reply.kind === "sub-edit" ? reply.edit.note : null;
         if (note !== null) append({ kind: "assistant", text: note });
       } else {
         append({ kind: "assistant", text: reply.text });
@@ -347,6 +354,14 @@ export default function AssistantChat(): React.JSX.Element {
             />
           ) : entry.kind === "note" ? (
             <NoteCard
+              key={entry.id}
+              reply={entry.reply}
+              busy={approval.busy}
+              run={approval.run}
+              say={(line) => append({ kind: "assistant", text: line })}
+            />
+          ) : entry.kind === "subscription" ? (
+            <SubscriptionCard
               key={entry.id}
               reply={entry.reply}
               busy={approval.busy}

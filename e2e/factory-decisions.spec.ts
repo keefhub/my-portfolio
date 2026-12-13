@@ -268,3 +268,110 @@ test("E2E-11: [guard] step on a slice with only well-formed non-§6 narrowing ta
   expect(r.machine).toMatch(/^FACTORY: step OK committed /);
   expect(stations(f)).toEqual(["tests", "implement"]);
 });
+
+// Hardening (docs/factory/decisions.md § Hardening, thermos round 1).
+
+test("E2E-12: a tag inside a longer or mixed fence is not listed; a tag after the real close is", () => {
+  const f = makeRepo();
+  const story = [
+    "# Story", "", "## Assumptions", "",
+    "````", "```", "- Inside long fence. [auto: narrows intent §2]", "````", "",
+    "```", "~~~", "- Inside backtick fence. [auto: narrows intent §3]", "```", "",
+    "- After the close. [auto: narrows intent §4]", "",
+  ].join("\n");
+  slice(f, "demo", story, null);
+  const r = factory(f, ["decisions", "demo"]);
+  expect(r.status, r.text).toBe(0);
+  expect(r.text).not.toContain("Inside long fence");
+  expect(r.text).not.toContain("Inside backtick fence");
+  expect(r.text).toMatch(new RegExp(`^NARROWS demo story\\.md:${lineOf(story, "After the close")} intent §4 — .*After the close\\.`, "m"));
+  expect(r.machine).toBe("FACTORY: decisions OK 1 narrowing(s)");
+});
+
+test("E2E-13: an unclosed fence is MALFORMED unclosed fence at its opening line and ends FAIL narrows-malformed", () => {
+  const f = makeRepo();
+  const story = "# Story\n\n## Assumptions\n\n- Before. [auto: narrows intent §2]\n\n```\n- Hidden. [auto: narrows intent §3]\n";
+  slice(f, "demo", story, null);
+  const r = factory(f, ["decisions", "demo"]);
+  expect(r.status, r.text).toBe(1);
+  expect(r.text).toMatch(new RegExp(`^MALFORMED demo story\\.md:${lineOf(story, "```")} .*unclosed fence`, "m"));
+  expect(r.machine).toBe("FACTORY: decisions FAIL narrows-malformed");
+});
+
+test("E2E-14: near-miss tags are each MALFORMED", () => {
+  const tags = ["[Auto: narrows intent §2]", "[auto:narrows intent §2]", "[auto: narrow story]", "[auto:  narrows intent §2]"];
+  const f = makeRepo();
+  slice(f, "demo", `# Story\n\n## Assumptions\n\n${tags.map((t) => `- A choice ${t}`).join("\n")}\n`, SPEC);
+  const r = factory(f, ["decisions", "demo"]);
+  expect(r.status, r.text).toBe(1);
+  const bad = r.text.split("\n").filter((l) => l.startsWith("MALFORMED "));
+  expect(bad).toHaveLength(4);
+  tags.forEach((t, i) => expect(bad[i]).toContain(`story.md:${5 + i}`));
+  expect(r.machine).toBe("FACTORY: decisions FAIL narrows-malformed");
+});
+
+test("E2E-15: §06 is MALFORMED; §6.10 is narrows-done", () => {
+  const f = makeRepo();
+  slice(f, "demo", "# Story\n\n## Assumptions\n\n- Leading zero. [auto: narrows intent §06]\n", null);
+  const r = factory(f, ["decisions", "demo"]);
+  expect(r.status, r.text).toBe(1);
+  expect(r.text).toMatch(/^MALFORMED demo story\.md:5 /m);
+  expect(r.machine).toBe("FACTORY: decisions FAIL narrows-malformed");
+  const g = makeRepo();
+  slice(g, "demo", "# Story\n\n## Assumptions\n\n- Sub six. [auto: narrows intent §6.10]\n", null);
+  const d = factory(g, ["decisions", "demo"]);
+  expect(d.status, d.text).toBe(1);
+  expect(d.text).toMatch(/^NARROWS demo story\.md:5 intent §6\.10 /m);
+  expect(d.machine).toBe("FACTORY: decisions FAIL narrows-done");
+});
+
+test("E2E-16: a tag inside an inline code span is not listed; the same tag in plain text on the same line is", () => {
+  const f = makeRepo();
+  const story = "# Story\n\n## Assumptions\n\n- Write `[auto: narrows intent §2]` to tag, and really [auto: narrows intent §3] here.\n";
+  slice(f, "demo", story, null);
+  const r = factory(f, ["decisions", "demo"]);
+  expect(r.status, r.text).toBe(0);
+  const lines = r.text.split("\n").filter((l) => l.startsWith("NARROWS "));
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toContain("story.md:5 intent §3");
+  expect(r.machine).toBe("FACTORY: decisions OK 1 narrowing(s)");
+});
+
+test("E2E-17: decisions on a slug with a spec and no story reads the spec; with neither it is REFUSED no-story", () => {
+  const f = makeRepo();
+  write(f.dir, "docs/features/demo/spec.md", SPEC.replace("Do the thing.", "Do the thing.\n\n- Narrowed. [auto: narrows story]"));
+  git(f.dir, "add", "docs/features/demo/spec.md");
+  git(f.dir, "commit", "-q", "-m", "spec only");
+  const r = factory(f, ["decisions", "demo"]);
+  expect(r.status, r.text).toBe(0);
+  expect(r.text).toMatch(/^NARROWS demo spec\.md:\d+ story — /m);
+  expect(r.machine).toBe("FACTORY: decisions OK 1 narrowing(s)");
+  const n = factory(makeRepo(), ["decisions", "ghost"]);
+  expect(n.machine).toBe("FACTORY: decisions REFUSED no-story-ghost");
+});
+
+test("E2E-18: decisions --check prints only the NARROWS lines and the last line, matching check:spec", () => {
+  const specs = [SPEC, SPEC.replace("Do the thing.", "Do the thing.\n\n- A. [auto: narrows intent §2]"), SPEC.replace("Do the thing.", "Do the thing.\n\n- B. [auto: narrows]"), SPEC.replace("Do the thing.", "Do the thing.\n\n- C. [auto: narrows intent §6]")];
+  for (const spec of specs) {
+    const f = makeRepo();
+    slice(f, "demo", STORY_PLAIN, spec);
+    const c = factory(f, ["decisions", "demo", "--check"]);
+    const body = c.text.trim().split("\n");
+    const last = body.pop();
+    expect(last, c.text).toMatch(/^FACTORY: decisions (OK|FAIL)/);
+    expect(body.length).toBeGreaterThan(0);
+    for (const l of body) expect(l, c.text).toMatch(/^(PASS|FAIL|WARN) NARROWS /);
+    const lint = checkSpec(f, "demo").split("\n").filter((l) => /^(PASS|FAIL|WARN) NARROWS /.test(l));
+    expect(lint).toEqual(body);
+  }
+});
+
+test("E2E-19: check:spec on a slice with a spec and no story prints PASS NARROWS", () => {
+  const f = makeRepo();
+  slice(f, "solo", "# unused\n", SPEC);
+  fs.rmSync(path.join(f.dir, "docs/features/solo/story.md"));
+  write(f.dir, "docs/features/solo/spec.md", SPEC);
+  const out = checkSpec(f, "solo");
+  expect(out).toMatch(/^PASS NARROWS /m);
+  expect(out).not.toMatch(/^FAIL NARROWS /m);
+});

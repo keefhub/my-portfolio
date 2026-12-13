@@ -60,12 +60,12 @@ Only additive new tables; `subscriptions` is not altered, so existing rows are u
 
 | # | Slug | Why here | Status |
 | --- | --- | --- | --- |
-| 1 | `manage-subscription-tags` | First: carries the tag table, the owner-only tags route and the tag area every later slice uses | pending |
-| 2 | `tag-a-subscription` | Needs tags to exist; settles the link table so the assistant's six-value change cannot clear a tag | pending |
-| 3 | `filter-subscriptions-by-tag` | Needs tagged subscriptions to filter | pending |
-| 4 | `set-monthly-income` | Independent of tags; must exist before the chart can show income | pending |
-| 5 | `subscription-spend-pie` | Needs tags on subscriptions and the income currency; brings the chart, the Recharts use and the standing-rule amendment | pending |
-| 6 | `subscription-pie-left-over` | Adds the Left over slice and over-budget message on the chart that exists | pending |
+| 1 | `manage-subscription-tags` | First: carries the tag table, the owner-only tags route and the tag area every later slice uses | written |
+| 2 | `tag-a-subscription` | Needs tags to exist; settles the link table so the assistant's six-value change cannot clear a tag | written |
+| 3 | `filter-subscriptions-by-tag` | Needs tagged subscriptions to filter | written |
+| 4 | `set-monthly-income` | Independent of tags; must exist before the chart can show income | written |
+| 5 | `subscription-spend-pie` | Needs tags on subscriptions and the income currency; brings the chart, the Recharts use and the standing-rule amendment | written |
+| 6 | `subscription-pie-left-over` | Adds the Left over slice and over-budget message on the chart that exists | written |
 
 ## Coverage of the intent
 

@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "serial" });
 // The tests of this file share one stand-in database file, so every test starts with dbReset().
@@ -234,4 +235,258 @@ test("E2E-11: the migration and the schema statements agree and insert nothing",
   expect(statements.length).toBeGreaterThanOrEqual(2);
   const squashed = squash(migration);
   for (const statement of statements) expect(squashed).toContain(statement);
+});
+
+// ---- Browser rows (Step 2) ----
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+async function newOwnerContext(browser: Browser, width: number, height = 800): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({ baseURL: base, viewport: { width, height } });
+  await context.addCookies([{ name: SESSION_COOKIE, value: await tokenOf(OWNER()), url: base }]);
+  return { context, page: await context.newPage() };
+}
+const btn = (scope: Locator | Page, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const adminMenu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "Main sections" });
+const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
+const tagsArea = (page: Page): Locator => page.getByRole("group", { name: "Subscription tags", exact: true });
+const box = (page: Page): Locator => page.getByRole("group", { name: "Monthly income", exact: true });
+const amountField = (page: Page): Locator => box(page).getByLabel("Income amount", { exact: true });
+const currencyField = (page: Page): Locator => box(page).getByLabel("Income currency", { exact: true });
+const saveButton = (page: Page): Locator => box(page).getByRole("button", { name: "Save income", exact: true });
+
+async function openDesk(page: Page): Promise<void> {
+  await page.goto(PANEL);
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(tagsArea(page)).toBeVisible();
+}
+async function openPhone(page: Page): Promise<void> {
+  await page.goto(PANEL);
+  await btn(mainBar(page), "Menu").click();
+  await btn(sheetOf(page), "Subscriptions").click();
+  await expect(sheetOf(page)).toBeHidden();
+  await expect(tagsArea(page)).toBeVisible();
+}
+async function fillAndSave(page: Page, amount: string, currency?: string): Promise<void> {
+  await amountField(page).fill(amount);
+  if (currency !== undefined) await currencyField(page).selectOption(currency);
+  await saveButton(page).click();
+}
+async function putIncome(request: APIRequestContext, amount: number, currency: string): Promise<void> {
+  expect((await send(request, await ownerCookie(), "PUT", API, { amount, currency })).status).toBe(200);
+}
+const getIncome = async (request: APIRequestContext): Promise<unknown> => (await send(request, await ownerCookie(), "GET", API)).json;
+
+test("E2E-01: a saved income shows at once and after a reload", async ({ browser }) => {
+  const rows: Array<[string, string, string, string]> = [
+    ["4200", "SGD", "SGD 4,200.00", "4200.00"],
+    ["1234.56", "JPY", "JPY 1,234.56", "1234.56"],
+    ["0", "USD", "USD 0.00", "0.00"],
+    ["1000000000", "EUR", "EUR 1,000,000,000.00", "1000000000.00"],
+  ];
+  for (const [amount, currency, shown, field] of rows) {
+    dbReset();
+    const { context, page } = await newOwnerContext(browser, 1280);
+    await openDesk(page);
+    await fillAndSave(page, amount, currency);
+    await expect(box(page)).toContainText(shown);
+    await expect(box(page)).toContainText("Income saved");
+    await page.reload();
+    await openDesk(page);
+    await expect(box(page)).toContainText(shown);
+    await expect(amountField(page)).toHaveValue(field);
+    await expect(currencyField(page)).toHaveValue(currency);
+    await expect(box(page)).not.toContainText("Monthly income is not set");
+    await context.close();
+  }
+});
+
+test("E2E-02: saving again replaces the income", async ({ browser, request }) => {
+  dbReset();
+  await putIncome(request, 4200, "SGD");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await fillAndSave(page, "3000", "USD");
+  await expect(box(page)).toContainText("USD 3,000.00");
+  await expect(box(page)).not.toContainText("SGD 4,200.00");
+  await expect(box(page)).not.toContainText("4,200");
+  await page.reload();
+  await openDesk(page);
+  await expect(box(page)).toContainText("USD 3,000.00");
+  await expect(box(page)).not.toContainText("SGD 4,200.00");
+  await expect(box(page)).not.toContainText("4,200");
+  expect(await getIncome(request)).toEqual({ income: { amount: 3000, currency: "USD" } });
+  expect((readDbFile()["subscription_income"] as unknown[]).length).toBe(1);
+  await context.close();
+});
+
+test("E2E-03: with no income the block says so and offers the form", async ({ browser, request }) => {
+  dbReset();
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await expect(box(page)).toContainText("Monthly income is not set");
+  await expect(amountField(page)).toHaveValue("");
+  await expect(currencyField(page)).toHaveValue("SGD");
+  await expect(saveButton(page)).toBeVisible();
+  await expect(saveButton(page)).toBeEnabled();
+  expect(await getIncome(request)).toEqual({ income: null });
+  await context.close();
+});
+
+test("E2E-04: a refused value shows its message, sends nothing and keeps the income", async ({ browser, request }) => {
+  dbReset();
+  await putIncome(request, 4200, "SGD");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  const puts: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "PUT") puts.push(r.url());
+  });
+  await openDesk(page);
+  await expect(box(page)).toContainText("SGD 4,200.00");
+  const cases: Array<[string, string]> = [
+    ["-5", "The income cannot be negative."],
+    ["abc", "The income must be a number, for example 4200."],
+    ["", "Enter the monthly income, for example 4200."],
+    ["12.345", "The income can have at most two decimals."],
+    ["1000000000.01", "The income can be at most 1,000,000,000."],
+  ];
+  for (const [amount, message] of cases) {
+    await fillAndSave(page, amount);
+    await expect(box(page).getByRole("alert")).toHaveText(message);
+    await expect(amountField(page)).toHaveValue(amount);
+    await expect(currencyField(page)).toHaveValue("SGD");
+    await expect(box(page)).toContainText("SGD 4,200.00");
+  }
+  expect(puts.length).toBe(0);
+  await page.reload();
+  await openDesk(page);
+  await expect(box(page)).toContainText("SGD 4,200.00");
+  await context.close();
+});
+
+test("E2E-08: a failed save says so, keeps what was typed and stores nothing", async ({ browser, request }) => {
+  dbReset();
+  await putIncome(request, 3000, "USD");
+  let { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await expect(box(page)).toContainText("USD 3,000.00");
+  dbSetFlag("subscriptionIncomeUnreachable");
+  await fillAndSave(page, "5000", "SGD");
+  await expect(box(page).getByRole("alert")).toHaveText("The income could not be saved.");
+  await expect(amountField(page)).toHaveValue("5000");
+  await expect(currencyField(page)).toHaveValue("SGD");
+  dbUnsetFlag("subscriptionIncomeUnreachable");
+  await page.reload();
+  await openDesk(page);
+  await expect(box(page)).toContainText("USD 3,000.00");
+  await context.close();
+
+  dbReset();
+  ({ context, page } = await newOwnerContext(browser, 1280));
+  await openDesk(page);
+  await expect(box(page)).toContainText("Monthly income is not set");
+  dbSetFlag("subscriptionIncomeUnreachable");
+  await fillAndSave(page, "5000", "SGD");
+  await expect(box(page).getByRole("alert")).toHaveText("The income could not be saved.");
+  await expect(amountField(page)).toHaveValue("5000");
+  await expect(currencyField(page)).toHaveValue("SGD");
+  dbUnsetFlag("subscriptionIncomeUnreachable");
+  await page.reload();
+  await openDesk(page);
+  await expect(box(page)).toContainText("Monthly income is not set");
+  await context.close();
+});
+
+test("E2E-09: on a phone the income block stays inside the screen in both themes", async ({ browser, request }) => {
+  dbReset();
+  await putIncome(request, 1000000000, "EUR");
+  const { context, page } = await newOwnerContext(browser, 375, 800);
+  await openPhone(page);
+  const measure = async (): Promise<void> => {
+    const flags = await page.evaluate(() => {
+      const sec = document.querySelector('section[aria-label="Subscriptions section"]');
+      return [document.documentElement.scrollWidth <= document.documentElement.clientWidth, sec ? sec.scrollWidth <= sec.clientWidth : false];
+    });
+    expect(flags).toEqual([true, true]);
+    await expect(box(page)).toContainText("EUR 1,000,000,000.00");
+    for (const part of [box(page), amountField(page), currencyField(page), saveButton(page)]) {
+      await part.scrollIntoViewIfNeeded();
+      const b = await part.boundingBox();
+      expect(b).not.toBeNull();
+      expect(b!.x).toBeGreaterThanOrEqual(0);
+      expect(b!.x + b!.width).toBeLessThanOrEqual(375);
+    }
+  };
+  for (const theme of ["light", "dark"] as const) {
+    await toTheme(page, theme);
+    await measure();
+    await fillAndSave(page, "abc");
+    await measure();
+    await expect(box(page).getByRole("alert")).toHaveText("The income must be a number, for example 4200.");
+    await expect(box(page).getByRole("alert")).toBeVisible();
+  }
+  await context.close();
+});
+
+test("E2E-10: when the income cannot be read the block says so and the list still shows", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const spotify = { name: "Spotify", price: 10, currency: "SGD", period: "monthly", day: 5, month: null };
+  expect((await send(request, owner, "POST", SUBS_API, spotify)).status).toBe(200);
+  dbSetFlag("subscriptionIncomeUnreachable");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await expect(box(page).getByRole("alert")).toHaveText("The income could not be loaded.");
+  await expect(box(page)).not.toContainText("Monthly income is not set");
+  await expect(amountField(page)).toHaveCount(0);
+  await expect(saveButton(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 3, name: "Spotify" })).toBeVisible();
+  await context.close();
+});
+
+test("E2E-12: a save wins over an income set elsewhere meanwhile", async ({ browser, request }) => {
+  dbReset();
+  await putIncome(request, 3000, "USD");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await expect(box(page)).toContainText("USD 3,000.00");
+  await putIncome(request, 4200, "SGD");
+  await fillAndSave(page, "5000", "SGD");
+  await expect(box(page)).toContainText("SGD 5,000.00");
+  await expect(box(page)).not.toContainText("USD 3,000.00");
+  await page.reload();
+  await openDesk(page);
+  await expect(box(page)).toContainText("SGD 5,000.00");
+  expect(await getIncome(request)).toEqual({ income: { amount: 5000, currency: "SGD" } });
+  expect((readDbFile()["subscription_income"] as unknown[]).length).toBe(1);
+  await context.close();
+});
+
+test("E2E-13: a refusal by the route shows its message and any other failure the general one", async ({ browser, request }) => {
+  dbReset();
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await expect(box(page)).toContainText("Monthly income is not set");
+  const answer = { status: 400, body: { error: "amount-too-large" } as unknown };
+  const isApi = (url: URL): boolean => url.pathname === API;
+  await page.route(isApi, async (route) => {
+    if (route.request().method() !== "PUT") return route.continue();
+    return route.fulfill({ status: answer.status, contentType: "application/json", body: JSON.stringify(answer.body) });
+  });
+  await fillAndSave(page, "4200");
+  await expect(box(page).getByRole("alert")).toHaveText("The income can be at most 1,000,000,000.");
+  await expect(amountField(page)).toHaveValue("4200");
+  answer.body = { error: "invalid" };
+  await saveButton(page).click();
+  await expect(box(page).getByRole("alert")).toHaveText("The income could not be saved.");
+  await expect(amountField(page)).toHaveValue("4200");
+  answer.status = 503;
+  answer.body = { error: "unavailable" };
+  await saveButton(page).click();
+  await expect(box(page).getByRole("alert")).toHaveText("The income could not be saved.");
+  await expect(amountField(page)).toHaveValue("4200");
+  await page.unroute(isApi);
+  expect(await getIncome(request)).toEqual({ income: null });
+  await expect(box(page)).toContainText("Monthly income is not set");
+  await context.close();
 });

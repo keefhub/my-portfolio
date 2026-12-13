@@ -46,6 +46,8 @@ import {
   type SubscriptionFilterChoice,
 } from "@/lib/admin/subscriptionFilter";
 import { useSubscriptionTags, type SubscriptionTagsStore } from "./useSubscriptionTags";
+import { useSubscriptionIncome, type SubscriptionIncomeStore } from "./useSubscriptionIncome";
+import SubscriptionIncome from "./SubscriptionIncome";
 import styles from "./subscriptions.module.css";
 
 type Notice_ = { kind: "status" | "alert"; text: string };
@@ -59,8 +61,10 @@ export default function SubscriptionsSection(props: {
   store?: SubscriptionsStore;
   readToday?: () => Promise<string | null>;
   tagStore?: SubscriptionTagsStore;
+  incomeStore?: SubscriptionIncomeStore;
 }): React.JSX.Element {
   const tags = useSubscriptionTags(props.tagStore);
+  const income = useSubscriptionIncome(props.incomeStore);
   const [store] = useState<SubscriptionsStore>(
     () => props.store ?? createHttpSubscriptionsStore(),
   );
@@ -441,6 +445,7 @@ export default function SubscriptionsSection(props: {
         <p className={styles.note}>{SUBSCRIPTION_MESSAGES.empty}</p>
       ) : null}
       <SubscriptionTotals list={list} />
+      <SubscriptionIncome load={income.load} income={income.income} busy={income.busy} onSave={income.save} />
       <SubscriptionTagManager
         load={tags.load}
         tags={tags.tags}

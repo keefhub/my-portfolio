@@ -313,3 +313,55 @@
   color: var(--foreground-soft);
   overflow-wrap: anywhere;
 }
+
+.incomeBox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.incomeHeading {
+  margin: 0;
+  min-width: 0;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.incomeLine {
+  margin: 0;
+  min-width: 0;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.incomeForm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.incomeFields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.incomeFields > * {
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .incomeFields {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}

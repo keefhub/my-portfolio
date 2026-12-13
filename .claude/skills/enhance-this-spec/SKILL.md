@@ -25,7 +25,7 @@ Resolve the slug with `ls docs/features/<slug>`. **If `spec.md` does not exist, 
 
 | Agent | Model | Reads | Checks |
 | --- | --- | --- | --- |
-| `spec-traceability` | opus | the full packet | the matrix, rebuilt independently; compound-rule clauses and orphans counted |
+| `spec-traceability` | sonnet | the full packet | the matrix, rebuilt independently; compound-rule clauses and orphans counted |
 | `spec-codebase-verifier` | sonnet | the full packet + the repo (git read-only) | every change / extend / already-landed claim against the real repo |
 | `spec-cold-reader` | sonnet | `spec.md` only + the repo | Section 8 as the implementer with no other context |
 

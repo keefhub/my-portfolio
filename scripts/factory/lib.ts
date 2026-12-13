@@ -120,7 +120,20 @@ export function requireWorkBranch(): string {
   if (PROTECTED_BRANCHES.includes(branch)) return refuse(`protected-branch-${branch}`);
   return branch;
 }
-export const eventsPath = (slug: string): string => path.join("docs", "features", slug, "events.jsonl");
+/** What a slug names: a feature (`docs/features/<slug>/`) or a goal (the design stage's, `docs/requirements/<slug>-intent.md`). */
+export type Scope = { kind: "feature" | "goal"; slug: string };
+export const featureScope = (slug: string): Scope => ({ kind: "feature", slug });
+export const goalScope = (slug: string): Scope => ({ kind: "goal", slug });
+/** A plain slug is a feature: that is what almost every command is given. */
+export const scopeOf = (s: string | Scope): Scope => (typeof s === "string" ? featureScope(s) : s);
+/** Only the `stop` command asks this (it is given a bare slug): a goal has an intent file and no feature directory. */
+export const scopeOfSlug = (slug: string): Scope =>
+  fs.existsSync(path.join("docs", "requirements", `${slug}-intent.md`)) && !fs.existsSync(path.join("docs", "features", slug)) ? goalScope(slug) : featureScope(slug);
+/** A feature's events live beside its spec; a goal's (the design stage's) in `docs/requirements/<goal>-events.jsonl`. */
+export const eventsPath = (s: string | Scope): string => {
+  const scope = scopeOf(s);
+  return scope.kind === "goal" ? path.join("docs", "requirements", `${scope.slug}-events.jsonl`) : path.join("docs", "features", scope.slug, "events.jsonl");
+};
 /** The paths a commit may always carry, besides the Step's own files. */
 export const bookkeeping = (slug: string): string[] => ["events.jsonl", "log.md"].map((f) => path.posix.join("docs/features", slug, f));
 
@@ -194,8 +207,11 @@ export function changedPaths(): string[] {
   return statusEntries().flatMap((e) => (e.orig === undefined ? [e.path] : [e.orig, e.path]));
 }
 
+/** A goal's events file: the design stage's own bookkeeping, written by every goal-level worker and stop. */
+const GOAL_EVENTS = /^docs\/requirements\/[a-z0-9]+(?:-[a-z0-9]+)*-events\.jsonl$/;
+
 /** Files the conveyor itself or the toolchain rewrites between steps: dirt that is never a step's work and never the owner's. */
-export const isNoise = (slug: string, p: string): boolean => IGNORED(p) || p === "next-env.d.ts" || bookkeeping(slug).includes(p);
+export const isNoise = (slug: string, p: string): boolean => IGNORED(p) || p === "next-env.d.ts" || bookkeeping(slug).includes(p) || GOAL_EVENTS.test(p);
 
 /** A brief is a file the next worker reads (`.run-logs/<slug>/briefs/<name>.md`). Only the tail of a long output goes in. */
 export function writeBrief(slug: string, name: string, title: string, lines: string[]): string {
@@ -205,13 +221,14 @@ export function writeBrief(slug: string, name: string, title: string, lines: str
   return file;
 }
 
-/** The highest attempt of a feature-level station's report (`<station>-feature-a<N>.json`; 0 when there is none). */
-export function lastFeatureAttempt(slug: string, station: string): number {
+/** The highest attempt of a feature-level or goal-level station's report (`<station>-<feature|goal>-a<N>.json`; 0 when there is none). */
+export function lastFeatureAttempt(s: string | Scope, station: string): number {
+  const { slug, kind: level } = scopeOf(s);
   const dir = path.join(runDir(slug), "reports");
   const names = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
   let max = 0;
   for (const f of names) {
-    const m = new RegExp(`^${station}-feature-a(\\d+)\\.json$`).exec(f);
+    const m = new RegExp(`^${station}-${level}-a(\\d+)\\.json$`).exec(f);
     if (m) max = Math.max(max, Number(m[1]));
   }
   return max;
@@ -347,7 +364,7 @@ export type EventType = "dispatch" | "fault" | "gate" | "red" | "commit" | "stop
 export type Tokens = { in: number; out: number; cacheRead: number; cacheWrite: number };
 export type EventInput = {
   type: EventType;
-  slug: string;
+  slug: string | Scope; // a goal's events go to its own file
   outcome: string;
   step?: number | null;
   station?: string | null;
@@ -363,12 +380,13 @@ const eventSchema = (): Schema => JSON.parse(fs.readFileSync(path.join(__dirname
 
 /** Validate and append one event. A malformed event is a conveyor bug: it fails loudly. */
 export function appendEvent(e: EventInput): void {
+  const scope = scopeOf(e.slug);
   const event = {
     v: 1,
     ts: new Date().toISOString(),
-    run: runId(e.slug),
+    run: runId(scope.slug),
     type: e.type,
-    slug: e.slug,
+    slug: scope.slug,
     step: e.step ?? null,
     station: e.station ?? null,
     attempt: e.attempt ?? null,
@@ -381,16 +399,16 @@ export function appendEvent(e: EventInput): void {
   };
   const errors = validate(event, eventSchema());
   if (errors.length > 0) fail(`event-invalid ${errors.join("; ")}`);
-  const file = eventsPath(e.slug);
+  const file = eventsPath(scope);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.appendFileSync(file, JSON.stringify(event) + "\n");
 }
 
 /** Every event of the slug, in order; a torn or unreadable line is skipped. */
-export function readEvents(slug: string): Record<string, unknown>[] {
+export function readEvents(s: string | Scope): Record<string, unknown>[] {
   let raw: string;
   try {
-    raw = fs.readFileSync(eventsPath(slug), "utf8");
+    raw = fs.readFileSync(eventsPath(s), "utf8");
   } catch {
     return [];
   }
@@ -413,4 +431,56 @@ export function packetFreshness(slug: string, packet: string): "missing" | "olde
   const spec = path.join("docs", "features", slug, "spec.md");
   if (fs.existsSync(spec) && fs.statSync(spec).mtimeMs > fs.statSync(packet).mtimeMs) return "older than the spec";
   return "fresh";
+}
+
+// ---- Playwright's JSON report -------------------------------------------------------------------------------------------
+
+export type PwSpec = { title: string; file?: string; line?: number; tests?: { status?: string }[] };
+export type PwSuite = { file?: string; specs?: PwSpec[]; suites?: PwSuite[] };
+
+/** Calls `fn` for every spec of a JSON report's suites (nested suites included) with the file it belongs to. */
+export function walkPlaywright(suites: PwSuite[] | undefined, fn: (s: PwSpec, file: string) => void, file = ""): void {
+  for (const suite of suites ?? []) {
+    const f = suite.file ?? file;
+    for (const spec of suite.specs ?? []) fn(spec, spec.file ?? f);
+    walkPlaywright(suite.suites, fn, f);
+  }
+}
+
+// ---- one commit, one push ---------------------------------------------------------------------------------------------------
+
+export type CommitResult = { ok: true; sha: string } | { ok: false; reason: "staged-outside" | "git-add-failed" | "git-commit-failed"; detail: string[] };
+
+/**
+ * The conveyor's one commit of given paths: nothing else may be staged, the paths are added by literal pathspec and committed
+ * with `--only`, with the trailers `Factory-Run`, `Factory-Stage: <stage>` and any `extra` ones. With no path and `allowEmpty`
+ * an empty commit is made. Prints `committed <sha>: <subject>`. The caller decides what each failure means.
+ */
+export function commitPaths(o: { slug: string; paths: string[]; subject: string; stage: string; extra?: string[]; allowEmpty?: boolean }): CommitResult {
+  const staged = git(["diff", "--cached", "--name-only", "-z"]).out.split("\0").filter(Boolean);
+  const stray = staged.filter((x) => !o.paths.includes(x));
+  if (stray.length > 0) return { ok: false, reason: "staged-outside", detail: stray.slice(0, 5) };
+  const trailers = [`Factory-Run: ${runId(o.slug)}`, `Factory-Stage: ${o.stage}`, ...(o.extra ?? [])].join("\n");
+  if (o.paths.length > 0) {
+    const add = gitLiteral(["add", "--", ...o.paths]);
+    if (add.status !== 0) return { ok: false, reason: "git-add-failed", detail: [add.err.split("\n")[0]] };
+  }
+  const args = o.paths.length > 0 ? ["commit", "--only", ...(o.allowEmpty ? ["--allow-empty"] : []), "-m", o.subject, "-m", trailers, "--", ...o.paths] : ["commit", "--allow-empty", "-m", o.subject, "-m", trailers];
+  const commit = gitLiteral(args);
+  if (commit.status !== 0) return { ok: false, reason: "git-commit-failed", detail: [(commit.err || commit.out).split("\n")[0]] };
+  const sha = git(["rev-parse", "--short", "HEAD"]).out.trim();
+  say(`committed ${sha}: ${o.subject}`);
+  return { ok: true, sha };
+}
+
+/** The conveyor's one push: a plain push of the branch. A failure prints git's reason; the caller names the stop. */
+export function pushHead(): boolean {
+  const push = git(["push", "-u", "origin", "HEAD"]);
+  if (push.status !== 0) say(push.err.trim());
+  return push.status === 0;
+}
+
+/** The stop token and detail lines of a failed `commitPaths`: one mapping for every caller. A refusal because other paths were staged is `refused-staged-outside-the-step`. */
+export function commitFailure(r: Extract<CommitResult, { ok: false }>): { token: string; lines: string[] } {
+  return r.reason === "staged-outside" ? { token: "refused-staged-outside-the-step", lines: [`REFUSED staged-outside-the-step ${r.detail.join(", ")}`] } : { token: r.reason, lines: r.detail };
 }

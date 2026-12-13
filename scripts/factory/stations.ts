@@ -2,7 +2,7 @@
 // `factory dispatch` refuses to run when the agent file's `model:` front matter differs from `tier` here, so the
 // Opus/Sonnet/Haiku rule is enforced by code, not remembered.
 
-export type Tier = "sonnet" | "haiku";
+export type Tier = "opus" | "sonnet" | "haiku";
 export type ReportKind = "spec-report" | "test-report" | "implement-report" | "review-report" | "search-report";
 
 export type Station = {
@@ -13,7 +13,11 @@ export type Station = {
   tools: string[]; // --allowedTools entries
   report: ReportKind;
   needsStep: boolean;
+  scope?: "goal"; // a goal-level station: its slug is the goal's (the intent file's), and its events go to docs/requirements/<goal>-events.jsonl; absent = a feature's
+  readsDesign?: boolean; // the prompt names the design that names the slice, when there is one
+  promptLine?: string; // a line of this station's own for the prompt (`{goal}` is the goal's slug)
   inputBrief?: boolean; // a review that must be given the conveyor's input brief and list it in `read`
+  briefKeys?: string[]; // the brief lines that name a file the review must read (`<Key>: <path>`), besides `PART:` lines
 };
 
 const READ = ["Read", "Grep", "Glob"];
@@ -21,9 +25,12 @@ const GIT_READ = ["Bash(git log *)", "Bash(git show *)", "Bash(git diff *)", "Ba
 const READ_ONLY = [...READ, ...GIT_READ];
 const SPEC_WRITE = [...READ, "Edit(docs/features/**)", "Write(docs/features/**)", "Bash(npm run check:spec*)", ...GIT_READ];
 
+// `{goal}` in a tool entry is the goal's slug, filled in at dispatch: a goal-level worker may write its own files and no others.
+const DESIGN_WRITE = [...READ, "Edit(docs/requirements/{goal}-design.md)", "Write(docs/requirements/{goal}-design.md)", "Edit(docs/factory/extension-points.md)", "Write(docs/factory/extension-points.md)", "Bash(npm run factory -- design-lint*)", ...GIT_READ];
+
 export const STATIONS: Record<string, Station> = {
-  "spec-write": { agent: "pipeline-spec-writer", tier: "sonnet", maxTurns: 60, permission: "acceptEdits", tools: SPEC_WRITE, report: "spec-report", needsStep: false },
-  "spec-revise": { agent: "pipeline-spec-writer", tier: "sonnet", maxTurns: 60, permission: "acceptEdits", tools: SPEC_WRITE, report: "spec-report", needsStep: false },
+  "spec-write": { agent: "pipeline-spec-writer", tier: "sonnet", maxTurns: 60, permission: "acceptEdits", tools: SPEC_WRITE, report: "spec-report", needsStep: false, readsDesign: true },
+  "spec-revise": { agent: "pipeline-spec-writer", tier: "sonnet", maxTurns: 60, permission: "acceptEdits", tools: SPEC_WRITE, report: "spec-report", needsStep: false, readsDesign: true },
   "spec-verify": { agent: "spec-codebase-verifier", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false },
   "spec-cold-read": { agent: "spec-cold-reader", tier: "sonnet", maxTurns: 30, permission: "dontAsk", tools: READ, report: "review-report", needsStep: false },
   tests: {
@@ -41,5 +48,19 @@ export const STATIONS: Record<string, Station> = {
   "feature-review": { agent: "pipeline-feature-reviewer", tier: "sonnet", maxTurns: 60, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false, inputBrief: true },
   "thermos-bugs": { agent: "thermo-nuclear-review-subagent", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false },
   "thermos-quality": { agent: "thermo-nuclear-code-quality-review-subagent", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false },
+  // The designer answers in the spec writer's report shape (status, summary, files, decisions) on purpose: one schema, one reader.
+  design: { agent: "pipeline-designer", tier: "opus", maxTurns: 80, permission: "acceptEdits", tools: DESIGN_WRITE, report: "spec-report", needsStep: false, scope: "goal" },
+  "design-review": { agent: "design-reviewer", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false, scope: "goal", inputBrief: true, briefKeys: ["Intent", "Decomposition", "Story", "Design", "Map"] },
+  "design-tests": {
+    agent: "pipeline-test-author",
+    tier: "sonnet",
+    maxTurns: 40,
+    permission: "acceptEdits",
+    tools: [...READ, "Edit(e2e/{goal}-design.spec.ts)", "Write(e2e/{goal}-design.spec.ts)", "Bash(npx playwright test*)", "Bash(npm run -s verify*)", ...GIT_READ],
+    report: "test-report",
+    needsStep: false,
+    scope: "goal",
+    promptLine: "Write e2e/{goal}-design.spec.ts only: one test per rule of the design's Boundaries, titled `DESIGN-B<n>: <the rule>`; every test must pass on the current tree.",
+  },
   search: { agent: "code-search", tier: "haiku", maxTurns: 15, permission: "dontAsk", tools: READ_ONLY, report: "search-report", needsStep: false },
 };

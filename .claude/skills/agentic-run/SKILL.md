@@ -14,7 +14,9 @@ The autonomous counterpart of [`/run-this`](../run-this/SKILL.md). It reuses `/s
 
 ```
 docs/requirements/<slug>.md  (Run order)
-  -> per slice: /spec-this -> /do-this        one branch, commits grouped by slice
+  -> design stage                             one design for the whole goal, reviewed; npm run factory -- design <slug>
+  -> per slice: /spec-this -> /do-this        one branch, commits grouped by slice; each spec and gate held to the design
+  -> design complete                          every file the design adds exists, its boundary tests pass
   -> /agentic-accept <slug>                   the intent's definition of done, once
   -> thermos stage                            bugs/security + code-quality review of the branch; blocking findings fixed
   -> one pull request into develop            ready if all green, draft if anything stopped
@@ -37,6 +39,12 @@ docs/requirements/<slug>.md  (Run order)
 3. `git status --short`: only files this run produced are acceptable. Any other dirty tracked file: stop and list it.
 4. **The runnable list** is `Run order` in the decomposition: slices with status `written`, in order. A `BLOCKED` slice, and every slice that depends on one, is skipped and listed in the pull request. If the list is empty, stop.
 
+## Design stage, before the first slice
+
+No commit with the trailers `Factory-Stage: design` and `Factory-Goal: <slug>`: run `npm run factory -- design <slug> --pr` (`--no-push` instead of `--pr` when `local`). It writes `docs/requirements/<slug>-design.md` (the designer, on Opus), lints it, has it reviewed, writes the design's boundary tests (`e2e/<slug>-design.spec.ts`) and commits them; [`docs/factory/design-stage.md`](../../../docs/factory/design-stage.md) is the whole procedure. **OK** (or `already-done`): go on to the loop. **FAIL**: the conveyor wrote the stop (`design-failed`) and, with `--pr`, the draft pull request: end the run. **REFUSED**: report the reason and end the run.
+
+A goal whose first slice was specced before the design stage existed has no design and needs none: if any slice of the goal already has a `spec.md` and there is no design commit, skip this stage and say so in the pull request.
+
 ## The loop, per slice
 
 Choose the stage from the disk, never from memory, exactly as `/run-this` does:
@@ -48,7 +56,7 @@ Choose the stage from the disk, never from memory, exactly as `/run-this` does:
 | `spec.md`, no `docs(<slice>): mark implementation complete` commit | Hand the slice to the `factory-orchestrator` agent, as [`/do-this`](../do-this/SKILL.md) says, with `local` when the run is `local` (it runs the conveyor, `npm run factory -- step`, per task). |
 | that commit exists | Next slice. |
 
-After the last slice: no `docs/requirements/<slug>-acceptance.md`, run Acceptance; then the Thermos stage, as its
+After the last slice, when the goal has a design: `npm run factory -- design <slug> --check-complete`. **FAIL** is the stop `design-incomplete` (the conveyor writes it): end the run. Then: no `docs/requirements/<slug>-acceptance.md`, run Acceptance; then the Thermos stage, as its
 record says; then the Pull request.
 
 Read a stage's skill file when you reach it, not before. After each stage, each completed slice and each thermos

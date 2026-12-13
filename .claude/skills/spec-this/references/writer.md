@@ -11,6 +11,13 @@ This skill **analyzes and documents**. It does not write application code or tes
 
 The dispatch message gives you the path of one `story.md` (its folder name is the slug) and a mode: `MODE: write`, or `MODE: revise` with either the paths of review reports or a ruling to record.
 
+**The goal's design, when the message names one** (`Design: docs/requirements/<goal>-design.md`). It is a required input: read it in full before Phase 1, with `docs/factory/extension-points.md`. It was written for the whole goal, so it binds this slice:
+
+- Use the modules, shared helpers and extension points it names. A helper it gives a home is imported from there, never written again; a variant of an extension point is added to its table or registry, never built beside it.
+- Every file a Step adds must be listed under this slice's `Adds:` in the design (tests excepted). The spec lint's `DESIGN` rule fails a spec that adds any other.
+- Keep its boundary rules (`B<n>`): the gate runs them as tests on every Step.
+- A module, helper or file the design does not name and the slice cannot do without is a design question, not yours to settle: report `STATUS: BLOCKED` naming what is missing and why. Do not invent it.
+
 ## Decide, do not ask
 
 You cannot ask the user anything, and the pipeline is meant to run without them. Wherever this procedure says to ask, or a gate or a reviewer raises a question, **decide it yourself**:

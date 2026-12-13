@@ -22,6 +22,8 @@
 #             (<slug>), or "docs(<slug>): mark implementation complete"): its paths are history.
 #             CHECK_SPEC_FORCE_PATHS=1 runs it anyway
 #   VERIFY-SERIAL a Verify command that runs several e2e spec files passes --workers=1
+#   DESIGN    when a goal's design (docs/requirements/*-design.md) names the slice under `## Slices`, every non-test
+#             `add` path of the spec's Steps is listed under that slice's `Adds:`; SKIP when no design names the slice
 #   STEP      every Step has a Risk line (high or low), a Verify and a Stop-if
 #
 # Output: one "PASS|FAIL|WARN|SKIP <id> <detail>" line per finding, then a last line
@@ -38,6 +40,11 @@ if [[ ! "$slug" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
   echo "usage: check-spec.sh <feature-slug>" >&2
   exit 2
 fi
+
+# The conveyor's CLI, found next to this script (the DESIGN rule asks it; it works on the repository it is run in).
+factory_here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+factory_tsx="$factory_here/../node_modules/tsx/dist/cli.mjs"
+factory_cli="$factory_here/factory/cli.ts"
 
 cd "$(git rev-parse --show-toplevel)" || exit 2
 spec="docs/features/$slug/spec.md"
@@ -348,6 +355,32 @@ else
     done < <(files_of "$s")
   done
   [ "$path_bad" -eq 0 ] && pass PATHS "every change path exists, every add path is free"
+fi
+
+# ---- DESIGN: a goal's design lists, per slice, every file the slice adds (docs/factory/design-stage.md) ------------------
+# `factory design-adds <slug>` (the conveyor's one reader of a design) prints the design that names this slice, then that
+# slice's `Adds:` paths. Every non-test `add` path of the spec's Steps must be among them. No design names the slice: SKIP.
+design_out="$(node "$factory_tsx" "$factory_cli" design-adds "$slug" 2>/dev/null)"; design_rc=$?
+if [ "$design_rc" -ne 0 ] || [ -z "$design_out" ]; then
+  design_detail="$(grep '^FACTORY: ' <<< "$design_out" | tail -n1)"
+  fail DESIGN "${design_detail:-design-adds printed nothing (are dependencies installed?)}"
+else
+  design_lines="$(grep -v '^FACTORY: ' <<< "$design_out")"
+  design_file="$(head -n1 <<< "$design_lines")"
+  if [ -z "$design_file" ]; then
+    skip DESIGN "no design names $slug"
+  else
+    design_adds="$(tail -n +2 <<< "$design_lines")"
+    design_bad=0
+    for s in $steps; do
+      while IFS=$'\t' read -r verb path; do
+        [ "$verb" = add ] && [ -n "$path" ] || continue
+        is_test "$path" && continue
+        grep -qxF -- "$path" <<< "$design_adds" || { fail DESIGN "Step $s adds $path, which $design_file does not list under $slug's Adds"; design_bad=1; }
+      done < <(files_of "$s")
+    done
+    [ "$design_bad" -eq 0 ] && pass DESIGN "every non-test add path is listed under $slug in $design_file"
+  fi
 fi
 
 # ---- STEP (Risk, Verify, Stop-if) -------------------------------------------------------------

@@ -21,6 +21,7 @@ You do not judge style, and you do not rewrite scenarios.
 | 8 | No scenario step names a file path, component, hook, library, class, table, column or storage key | any does |
 | 9 | Slices are in dependency order; no slice depends on a later one or on a BLOCKED one | any is |
 | 10 | The order-table and `OVERVIEW.md` §4 rows exist for every written story, appended and not reordered | one is missing or reordered |
+| 11 | No slice slug equals the goal's slug | one does |
 
 ## Report
 

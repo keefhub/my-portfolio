@@ -82,6 +82,12 @@ if ((station === "risk-review" || station === "feature-review") && briefPath && 
   if (process.env.STUB_SKIPPART) parts = parts.slice(0, -1);
   out.read = [briefPath, ...parts];
 }
+// A design review lists the brief and every path the brief names (lines like "Intent: <path>", "Story: <path>") in read, unless STUB_NOREAD is set.
+if (station === "design-review" && briefPath && !process.env.STUB_NOREAD) {
+  let named = [];
+  try { named = [...fs.readFileSync(briefPath, "utf8").matchAll(/^[A-Za-z]+: (\\S+\\.[a-z]+)$/gm)].map((m) => m[1]); } catch {}
+  out.read = [briefPath, ...named];
+}
 // A review whose index lists guard tests (GUARD: lines) answers \`absence\` for each; STUB_GUARDS=vacuous answers \`vacuous\` instead and
 // STUB_GUARDS=none leaves \`guards\` out; a rule's report may set \`guards\` itself.
 if ((station === "risk-review" || station === "feature-review") && briefPath && process.env.STUB_GUARDS !== "none") {
@@ -93,6 +99,9 @@ if (rule) {
   if (rule.status) out.status = rule.status;
   if (rule.report) Object.assign(out, rule.report);
   for (const [file, text] of Object.entries(rule.write || {})) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); }
+  // A rule may also delete files (\`remove\`: a list of paths) and rename them (\`rename\`: {from: to}), the way a stray worker might.
+  for (const file of rule.remove || []) fs.rmSync(file, { force: true });
+  for (const [from, to] of Object.entries(rule.rename || {})) fs.renameSync(from, to);
 }
 const result = (extra) => ({ type: "result", subtype: "success", is_error: false, duration_ms: 1234, session_id: "sess-" + n,
   usage: { input_tokens: 11, output_tokens: 22, cache_read_input_tokens: 33, cache_creation_input_tokens: 44 },
@@ -166,6 +175,20 @@ const n = (fs.existsSync(cf) ? Number(fs.readFileSync(cf, "utf8")) : 0) + 1;
 fs.writeFileSync(cf, String(n));
 fs.appendFileSync(path.join(dir, "verify.jsonl"), JSON.stringify(process.argv.slice(2)) + "\\n");
 const code = JSON.parse(process.env.VERIFY_PLAN || "[]")[n - 1] || 0;
+// Like Playwright's JSON reporter: every test of the spec files in the command, passed for a passing run, failed otherwise; [runtime-skip] titles and skipped tests as skipped.
+if (process.env.VERIFY_PLAYWRIGHT_JSON && !process.env.VERIFY_NO_REPORT) {
+  const suites = [];
+  for (const file of new Set(process.argv.slice(2).join(" ").match(/e2e\\/\\S+\\.spec\\.ts/g) || [])) {
+    if (!fs.existsSync(file)) continue;
+    const specs = [];
+    fs.readFileSync(file, "utf8").split("\\n").forEach((l, i) => {
+      const t = /test(?:\\.\\w+)?\\("([^"]+)"/.exec(l);
+      if (t) specs.push({ title: t[1], line: i + 1, tests: [{ status: t[1].includes("[runtime-skip]") || /test\\.(skip|fixme)/.test(l) ? "skipped" : code === 0 ? "expected" : "unexpected" }] });
+    });
+    suites.push({ file, specs });
+  }
+  fs.writeFileSync(process.env.VERIFY_PLAYWRIGHT_JSON, JSON.stringify({ suites, errors: [] }));
+}
 console.log("VERIFY-DIGEST-LINE-5");
 console.log("EXIT " + code);
 console.log("[playwright] " + (code === 0 ? "3 passed" : "1 failed"));

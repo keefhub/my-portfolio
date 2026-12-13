@@ -275,7 +275,7 @@ uses `docs/` instead and never touches them.
 - **Never `git add -A`, `git add .`, or `git commit -a`.** Stage explicit paths.
 - **Playwright is the only test runner.** Specs live in `e2e/` and run against the built site (`next start`). Don't add Vitest, Jest or another runner without asking.
 - **Run only the feature's own e2e spec** (`npx playwright test e2e/<slug>.spec.ts`) — at feature completion and before pushing to `develop`. Never the full suite as a gate (too slow), and never e2e in CI.
-- **Models: orchestrators Opus (the chat session and `factory-orchestrator`), workers Sonnet.** Every dispatched worker passes `model: sonnet`; don't raise a worker's tier. See the profile's Models section.
+- **Models: orchestrators Opus (the chat session and `factory-orchestrator`), workers Sonnet except the designer (`pipeline-designer`, Opus, owner's ruling), file/code search Haiku.** Every other dispatched worker passes `model: sonnet`; every search goes to the `code-search` agent with `model: haiku`, never to `Explore` or `general-purpose`. Don't raise a worker's tier. See the profile's Models section.
 - **Never commit or push to `develop`, `main` or `master`.** `master` is Vercel's production branch and deploys the live site. Work on a feature branch and open a pull request into `develop`; a human merges. `scripts/guard-bash.sh`, wired in `.claude/settings.json`, refuses direct pushes, force pushes, `git add -A`, `git commit -a`, `--no-verify`, `.env` access and a pull request to any other base.
 - **No secret values in the repo, pages or logs.** Settings are named, never valued. Never read, print or edit `.env*`; tests generate their own per-run values.
 
@@ -293,8 +293,8 @@ not part of the loop: make the change (`bugfix` for defects) and commit it on a 
 The chat session orchestrates; leaf subagents do the work. Roles and the escalation chain are in
 [.claude/repo-profile.md](.claude/repo-profile.md) § Model roles and escalation.
 
-- **The orchestrators run on Opus (the chat session and the `factory-orchestrator` agent) and every worker on Sonnet.**
-  You pick Opus when you start the session; the worker agent definitions in `.claude/agents/` and the
+- **The orchestrators run on Opus (the chat session and the `factory-orchestrator` agent), the designer on Opus, and every other worker on Sonnet.**
+  `.claude/settings.json` sets Opus for the session; lookups go to the `code-search` agent (Haiku); the worker agent definitions in `.claude/agents/` and the
   conveyor's station table say `sonnet`.
 - **The chat session starts a run; the `factory-orchestrator` agent (Opus) runs the build through the conveyor.**
   `npm run factory -- step` runs one task end to end and starts each worker headlessly, so the chat
@@ -458,7 +458,7 @@ guard hook is unchanged.
 /ship-this "<feature>"      the usual way in: a short interview, then the skills below, hands-off, to a pull request
 /agentic-intent <slug>      the user is interviewed once; writes docs/requirements/<slug>-intent.md
 /agentic-discover <slug>    decomposes the goal, writes the stories ([auto] / [human: intent §N])
-/agentic-run <slug>         spec, build, acceptance, thermos review; one branch, one pull request into develop
+/agentic-run <slug>         design (one for the whole goal), spec, build, acceptance, thermos review; one branch, one pull request into develop
 /agentic-accept <slug>      the intent's definition of done as end-to-end tests (run by /agentic-run)
 ```
 

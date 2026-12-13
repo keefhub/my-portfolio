@@ -20,15 +20,29 @@ fact here when it changes.
 
 ## Models
 
+Three tiers, fixed by role. Never raise or lower a role's tier; retry or re-scope the work instead.
+
+| Role | Model | Set by |
+| --- | --- | --- |
+| Orchestrators (the chat session and `factory-orchestrator`) | **Opus** | `"model": "opus"` in `.claude/settings.json`; a session started on another model switches to Opus before orchestrating |
+| Designer (`pipeline-designer`: one design per goal, the design stage) | **Opus** | `model: opus` in its definition and `tier: "opus"` in `scripts/factory/stations.ts`; the one worker not on Sonnet (owner's ruling, 2026-12-13) |
+| Implementer and every other worker that writes or reviews (spec writer, test author, implementer, every reviewer) | **Sonnet** | `model: sonnet` in each definition in `.claude/agents/`, and `model: "sonnet"` on every dispatch |
+| File and code search | **Haiku** | the `code-search` agent (`.claude/agents/code-search.md`, `model: haiku`), dispatched with `model: "haiku"` |
+
 - **Orchestrator: Opus.** The chat session that runs the stage skills holds the plan, runs the
-  scripts, makes the gate decisions and writes the commits. Whoever starts the session picks Opus;
-  nothing in the repo sets it.
+  scripts, makes the gate decisions and writes the commits. `"model": "opus"` in `.claude/settings.json` sets it.
 - **`factory-orchestrator`: Opus.** The agent `/do-this` dispatches to run one feature's spec and
   build stages through the conveyor (`npm run factory`); it writes no code, tests or specs.
-- **Workers: Sonnet, every one.** The worker agent definitions in `.claude/agents/` all say
+- **Designer: Opus.** `pipeline-designer` writes the one design of a goal that every slice builds on
+  (`docs/factory/design-stage.md`); it is the one worker on Opus, by the owner's ruling.
+- **Workers: Sonnet, every other one.** The other worker agent definitions in `.claude/agents/` say
   `model: sonnet`, the conveyor's station table (`scripts/factory/stations.ts`) fixes it, and every
   other dispatch the skills write passes `model: sonnet`. Don't raise a worker's tier; retry or
   re-scope it instead.
+- **Search: Haiku.** A lookup (where a symbol, route, file, test or string lives; who calls what) goes
+  to `code-search` with `model: "haiku"`, never to the built-in `Explore` or `general-purpose`
+  agents. A search that needs judgement is a review, not a search: it stays with the Sonnet reviewer
+  that owns it.
 
 ## Verification commands
 

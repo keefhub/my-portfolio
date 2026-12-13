@@ -129,7 +129,9 @@ A safety check must fail loudly rather than pass silently. These rules replace a
 7. **The way out of a `narrows-done` stop.** The owner answers through `/spec-this <slug> revise` (a ruling) or by
    amending the intent's §6. The writer then records the ruling as `[human: ruling]` on that decision in place of the
    tag (or removes the decision when the amended intent no longer asks for the capability); the next `step` then runs.
-   `writer.md` says so in its revision rules.
+   `writer.md` says so in its revision rules. A tag in `story.md` (the slice author's Assumptions) is outside the spec
+   writer's files: the owner's ruling is recorded there by hand, or by re-running `/agentic-discover` for the slice; the
+   stop detail names the file and line of every offending tag.
 
 | ID | Checks |
 | --- | --- |

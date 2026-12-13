@@ -8,8 +8,8 @@ Inputs: `.run-logs/subscription-tags-and-budget/thermos-1-input.md` (three parts
 
 | # | From | Finding | Class | Reason | Outcome |
 | - | ---- | ------- | ----- | ------ | ------- |
-| Q3 | quality | `SubscriptionEntry.tsx` gained five tag props (14 in all) and hosts the tag choice | blocking | marked blocking by the reviewer (prop drilling into a shared component) | pending: fix in tag-a-subscription Step 2 |
-| Q5 | quality | `subscriptionTagStore.ts` carries a stand-in body and a SQL body in each of four methods, a near-copy of the task-tag service | blocking | marked blocking by the reviewer | pending: fix in tag-a-subscription Step 1, limited to the store file (read, write and find helpers); a shared tag service would touch the task-tag files, which no Step of this goal owns |
+| Q3 | quality | `SubscriptionEntry.tsx` gained five tag props (14 in all) and hosts the tag choice | blocking | marked blocking by the reviewer (prop drilling into a shared component) | fixed in f9b2fef |
+| Q5 | quality | `subscriptionTagStore.ts` carries a stand-in body and a SQL body in each of four methods, a near-copy of the task-tag service | blocking | marked blocking by the reviewer | fixed in 3ca9810 (helpers inside the store file; a shared tag service would touch the task-tag files, which no Step of this goal owns) |
 | Q1 | quality | render-time `setChoice` duplicates `effectiveChoice` | note | cleanup | note |
 | Q2 | quality | `buildBudget` called only for the failed constant; income-state mapping inline | note | cleanup | note |
 | Q4 | quality | repeated CSS blocks; bare-element selector; `.filterButtonOn` border width shifts layout | note | cosmetic | note |

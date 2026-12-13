@@ -120,10 +120,11 @@ export function requireWorkBranch(): string {
   if (PROTECTED_BRANCHES.includes(branch)) return refuse(`protected-branch-${branch}`);
   return branch;
 }
-/** A goal (the intent file's slug) has `docs/requirements/<goal>-intent.md` and no feature directory of its own. */
+/** A goal is a slug that has `docs/requirements/<slug>-intent.md` and no feature directory. Only the `stop` command asks this
+ *  (a stop does not know which kind of slug it is given); everything else knows from the station or command it is. */
 export const isGoal = (slug: string): boolean => fs.existsSync(path.join("docs", "requirements", `${slug}-intent.md`)) && !fs.existsSync(path.join("docs", "features", slug));
-/** A feature's events live beside its spec; a goal's (the design stage's) in `docs/requirements/<goal>-events.jsonl`. */
-export const eventsPath = (slug: string): string => (isGoal(slug) ? path.join("docs", "requirements", `${slug}-events.jsonl`) : path.join("docs", "features", slug, "events.jsonl"));
+/** A feature's events live beside its spec; a goal's (the design stage's) in `docs/requirements/<goal>-events.jsonl`. The caller says which. */
+export const eventsPath = (slug: string, goal = false): string => (goal ? path.join("docs", "requirements", `${slug}-events.jsonl`) : path.join("docs", "features", slug, "events.jsonl"));
 /** The paths a commit may always carry, besides the Step's own files. */
 export const bookkeeping = (slug: string): string[] => ["events.jsonl", "log.md"].map((f) => path.posix.join("docs/features", slug, f));
 
@@ -208,13 +209,13 @@ export function writeBrief(slug: string, name: string, title: string, lines: str
   return file;
 }
 
-/** The highest attempt of a feature-level station's report (`<station>-feature-a<N>.json`; 0 when there is none). */
-export function lastFeatureAttempt(slug: string, station: string): number {
+/** The highest attempt of a feature-level (or, with `level: "goal"`, goal-level) station's report (`<station>-<level>-a<N>.json`; 0 when there is none). */
+export function lastFeatureAttempt(slug: string, station: string, level: "feature" | "goal" = "feature"): number {
   const dir = path.join(runDir(slug), "reports");
   const names = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
   let max = 0;
   for (const f of names) {
-    const m = new RegExp(`^${station}-feature-a(\\d+)\\.json$`).exec(f);
+    const m = new RegExp(`^${station}-${level}-a(\\d+)\\.json$`).exec(f);
     if (m) max = Math.max(max, Number(m[1]));
   }
   return max;
@@ -360,6 +361,7 @@ export type EventInput = {
   durationMs?: number | null;
   session?: string | null;
   detail?: string | null;
+  goal?: boolean; // a goal-level event (the design stage's): written to docs/requirements/<slug>-events.jsonl
 };
 
 const eventSchema = (): Schema => JSON.parse(fs.readFileSync(path.join(__dirname, "schemas", "event.json"), "utf8")) as Schema;
@@ -384,16 +386,16 @@ export function appendEvent(e: EventInput): void {
   };
   const errors = validate(event, eventSchema());
   if (errors.length > 0) fail(`event-invalid ${errors.join("; ")}`);
-  const file = eventsPath(e.slug);
+  const file = eventsPath(e.slug, e.goal === true);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.appendFileSync(file, JSON.stringify(event) + "\n");
 }
 
 /** Every event of the slug, in order; a torn or unreadable line is skipped. */
-export function readEvents(slug: string): Record<string, unknown>[] {
+export function readEvents(slug: string, goal = false): Record<string, unknown>[] {
   let raw: string;
   try {
-    raw = fs.readFileSync(eventsPath(slug), "utf8");
+    raw = fs.readFileSync(eventsPath(slug, goal), "utf8");
   } catch {
     return [];
   }
@@ -418,18 +420,19 @@ export function packetFreshness(slug: string, packet: string): "missing" | "olde
   return "fresh";
 }
 
-
 // ---- the design a slice belongs to (docs/factory/design-stage.md) ---------------------------------------------------
 
 export const designPathOf = (goal: string): string => `docs/requirements/${goal}-design.md`;
 export const designSpecPath = (goal: string): string => `e2e/${goal}-design.spec.ts`;
-export const goalOfDesign = (file: string): string => path.basename(file).replace(/-design\.md$/, "");
+export type DesignRef = { file: string; goal: string };
 
-/** The lines under a `## <heading>` of a markdown text, up to the next `## ` heading (empty when the heading is absent). */
+/** The lines under a `## <heading>` of a markdown text, up to the next `## ` heading (empty when the heading is absent).
+ *  Headings are read with surrounding blanks and a trailing carriage return ignored; the lines come back without the `\r`. */
 export function sectionLines(text: string, heading: string): string[] {
   const out: string[] = [];
   let on = false;
-  for (const line of text.split("\n")) {
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/\r$/, "");
     if (/^## /.test(line)) {
       on = line.slice(3).trim() === heading;
       continue;
@@ -447,13 +450,13 @@ export const sliceHeadings = (text: string): string[] =>
     .map((m) => m[1]);
 
 /** Every `docs/requirements/*-design.md` that names `slice` under `## Slices`. */
-export function designsNaming(slice: string): string[] {
+export function designsNaming(slice: string): DesignRef[] {
   const dir = path.join("docs", "requirements");
   const names = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith("-design.md")).sort() : [];
-  const out: string[] = [];
+  const out: DesignRef[] = [];
   for (const f of names) {
     try {
-      if (sliceHeadings(fs.readFileSync(path.join(dir, f), "utf8")).includes(slice)) out.push(`docs/requirements/${f}`);
+      if (sliceHeadings(fs.readFileSync(path.join(dir, f), "utf8")).includes(slice)) out.push({ file: `docs/requirements/${f}`, goal: f.replace(/-design\.md$/, "") });
     } catch {
       /* an unreadable design names nothing */
     }
@@ -462,16 +465,71 @@ export function designsNaming(slice: string): string[] {
 }
 
 /** The design that names `slice`, or null; REFUSED `design-ambiguous` when two do. */
-export function designFor(slice: string): string | null {
+export function designFor(slice: string): DesignRef | null {
   const found = designsNaming(slice);
-  if (found.length > 1) return refuse(`design-ambiguous ${found.join(", ")}`);
+  if (found.length > 1) return refuse(`design-ambiguous ${found.map((d) => d.file).join(", ")}`);
   return found[0] ?? null;
 }
 
-/** Runs the goal's design spec through `verify`. The digest lines come back; the whole output is in `log`. */
-export function runDesignSpec(goal: string, log: string): { ok: boolean; lines: string[] } {
+const testsOf = (suites: unknown, out: { title: string; statuses: string[] }[] = []): { title: string; statuses: string[] }[] => {
+  if (!Array.isArray(suites)) return out;
+  for (const suite of suites as { specs?: { title?: string; tests?: { status?: string }[] }[]; suites?: unknown }[]) {
+    for (const spec of suite.specs ?? []) out.push({ title: spec.title ?? "", statuses: (spec.tests ?? []).map((t) => t.status ?? "unknown") });
+    testsOf(suite.suites, out);
+  }
+  return out;
+};
+
+/** Runs the goal's design spec through `verify`. The digest lines come back; the whole output is in `log`. `passed` is the
+ *  numbers of the `DESIGN-B<n>:` tests the JSON report says passed (null when no report was written). */
+export function runDesignSpec(goal: string, log: string): { ok: boolean; lines: string[]; passed: number[] | null } {
   const spec = designSpecPath(goal);
-  if (!fs.existsSync(spec)) return { ok: false, lines: [`FAIL the design spec ${spec} does not exist`] };
-  const r = sh("npm", ["run", "-s", "verify", "--", "--log", log, `npx playwright test ${spec}`], { timeout: 30 * 60_000, killSignal: "SIGKILL" });
-  return { ok: r.status === 0 && !r.error, lines: ((r.stdout ?? "") + (r.stderr ?? "")).split("\n").filter((l, i, a) => l !== "" || i < a.length - 1) };
+  if (!fs.existsSync(spec)) return { ok: false, lines: [`FAIL the design spec ${spec} does not exist`], passed: null };
+  // Where `verify` writes the Playwright JSON report: next to the log (the stub verifies of the tests read the same variable).
+  const json = path.resolve(`${log.replace(/\.[^./\\]+$/, "")}.playwright.json`);
+  fs.rmSync(json, { force: true });
+  const r = sh("npm", ["run", "-s", "verify", "--", "--log", log, `npx playwright test ${spec}`], { timeout: 30 * 60_000, killSignal: "SIGKILL", env: { ...process.env, VERIFY_PLAYWRIGHT_JSON: json } });
+  const report = readJson<{ suites?: unknown }>(json);
+  const passed =
+    report === null
+      ? null
+      : testsOf(report.suites)
+          .filter((t) => t.statuses.length > 0 && t.statuses.every((x) => x === "expected"))
+          .map((t) => /^DESIGN-B(\d+):/.exec(t.title))
+          .filter((m): m is RegExpExecArray => m !== null)
+          .map((m) => Number(m[1]));
+  return { ok: r.status === 0 && !r.error, lines: ((r.stdout ?? "") + (r.stderr ?? "")).split("\n").filter((l, i, a) => l !== "" || i < a.length - 1), passed };
+}
+
+// ---- one commit, one push ---------------------------------------------------------------------------------------------------
+
+export type CommitResult = { ok: true; sha: string } | { ok: false; reason: "staged-outside" | "git-add-failed" | "git-commit-failed"; detail: string[] };
+
+/**
+ * The conveyor's one commit of given paths: nothing else may be staged, the paths are added by literal pathspec and committed
+ * with `--only`, with the trailers `Factory-Run`, `Factory-Stage: <stage>` and any `extra` ones. With no path and `allowEmpty`
+ * an empty commit is made. Prints `committed <sha>: <subject>`. The caller decides what each failure means.
+ */
+export function commitPaths(o: { slug: string; paths: string[]; subject: string; stage: string; extra?: string[]; allowEmpty?: boolean }): CommitResult {
+  const staged = git(["diff", "--cached", "--name-only", "-z"]).out.split("\0").filter(Boolean);
+  const stray = staged.filter((x) => !o.paths.includes(x));
+  if (stray.length > 0) return { ok: false, reason: "staged-outside", detail: stray.slice(0, 5) };
+  const trailers = [`Factory-Run: ${runId(o.slug)}`, `Factory-Stage: ${o.stage}`, ...(o.extra ?? [])].join("\n");
+  if (o.paths.length > 0) {
+    const add = gitLiteral(["add", "--", ...o.paths]);
+    if (add.status !== 0) return { ok: false, reason: "git-add-failed", detail: [add.err.split("\n")[0]] };
+  }
+  const args = o.paths.length > 0 ? ["commit", "--only", ...(o.allowEmpty ? ["--allow-empty"] : []), "-m", o.subject, "-m", trailers, "--", ...o.paths] : ["commit", "--allow-empty", "-m", o.subject, "-m", trailers];
+  const commit = gitLiteral(args);
+  if (commit.status !== 0) return { ok: false, reason: "git-commit-failed", detail: [(commit.err || commit.out).split("\n")[0]] };
+  const sha = git(["rev-parse", "--short", "HEAD"]).out.trim();
+  say(`committed ${sha}: ${o.subject}`);
+  return { ok: true, sha };
+}
+
+/** The conveyor's one push: a plain push of the branch. A failure prints git's reason; the caller names the stop. */
+export function pushHead(): boolean {
+  const push = git(["push", "-u", "origin", "HEAD"]);
+  if (push.status !== 0) say(push.err.trim());
+  return push.status === 0;
 }

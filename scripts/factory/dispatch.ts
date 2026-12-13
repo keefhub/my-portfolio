@@ -99,7 +99,7 @@ export function cmdDispatch(args: string[]): string {
   const brief = p.flags.brief;
   if (brief !== undefined) checkBrief(brief);
   // A spec writer is told which design names its slice; two designs naming it is a refusal before anything runs.
-  const design = goal ? designPathOf(slug) : stationName === "spec-write" || stationName === "spec-revise" ? designFor(slug) : null;
+  const design = goal ? designPathOf(slug) : stationName === "spec-write" || stationName === "spec-revise" ? (designFor(slug)?.file ?? null) : null;
   const timeoutMin = p.flags["timeout-min"] === undefined ? 30 : Number(p.flags["timeout-min"]);
   if (!(timeoutMin > 0)) refuse("bad-timeout");
 
@@ -156,7 +156,11 @@ export function cmdDispatch(args: string[]): string {
     station.inputBrief && brief !== undefined && guards.length > 0
       ? "Judge each test listed under Guard tests to judge: `absence` only if it checks that something forbidden is absent or unchanged (a file, import, call, write, string), `vacuous` if it asserts behaviour that should have needed the change, or would pass with the feature missing. Give each a verdict in `guards`."
       : null,
-    station.inputBrief && brief !== undefined ? "The diff is in the brief file and the part files it lists; read every one in full. Do not try to run git. List in `read` every file you read, the brief and each part included." : null,
+    station.inputBrief && brief !== undefined
+      ? goal
+        ? "The brief file names the files to review; read every one in full. List in `read` every file you read, the brief included."
+        : "The diff is in the brief file and the part files it lists; read every one in full. Do not try to run git. List in `read` every file you read, the brief and each part included."
+      : null,
     "Read those files yourself. Return your result as the structured output.",
   ]
     .filter((l): l is string => l !== null)
@@ -183,7 +187,7 @@ export function cmdDispatch(args: string[]): string {
     "--permission-mode",
     station.permission,
     "--allowedTools",
-    station.tools.join(","),
+    station.tools.map((t) => t.replaceAll("{goal}", slug)).join(","),
   ];
   const bin = process.env.FACTORY_CLAUDE_BIN || "claude";
   const label = goal ? "goal" : step === null ? "feature" : String(step);
@@ -198,7 +202,7 @@ export function cmdDispatch(args: string[]): string {
     let answer = readAnswer(run, schema, Date.now() - started);
     if (answer.ok && station.inputBrief && brief !== undefined) {
       // A review that did not read the input brief and every part it lists never saw the whole diff: it counts as a fault, not as a pass.
-      const miss = missingReads(answer.report.read, brief);
+      const miss = missingReads(answer.report.read, brief, station.briefKeys);
       if (miss.brief || miss.parts > 0) {
         const what = [miss.brief ? "the input brief" : null, miss.parts > 0 ? `${miss.parts} of ${miss.total} part files` : null].filter((x): x is string => x !== null);
         answer = { ok: false, reason: `review-incomplete the answer's \`read\` does not list ${what.join(" and ")}`, session: answer.session, model: answer.model, raw: answer.report };
@@ -248,6 +252,7 @@ export function cmdDispatch(args: string[]): string {
         durationMs: answer.durationMs,
         session: answer.session,
         detail: level === undefined ? null : `level=${level}`,
+        goal,
       });
       say(`status: ${status}`);
       say(`REPORT: ${file}`);
@@ -263,28 +268,29 @@ export function cmdDispatch(args: string[]): string {
       saved = ` [saved ${faultFile}]`;
       say(`FAULT ANSWER: ${faultFile}`);
     }
-    appendEvent({ type: "fault", slug, step, station: stationName, attempt, outcome: answer.reason.split(" ")[0], model: answer.model, session: answer.session, detail: answer.reason.slice(0, Math.max(0, 200 - saved.length)) + saved });
+    appendEvent({ type: "fault", slug, step, station: stationName, attempt, outcome: answer.reason.split(" ")[0], model: answer.model, session: answer.session, detail: answer.reason.slice(0, Math.max(0, 200 - saved.length)) + saved, goal });
   }
   say(`last fault: ${last?.reason ?? "unknown"}`);
   return fail(last?.reason.startsWith("review-incomplete") ? "review-incomplete" : "station-fault");
 }
 
-/** The brief's `PART: <path>` lines (an index lists its part files; any other brief lists none). */
-function briefParts(brief: string): string[] {
+/** The files a review's brief names: its `PART: <path>` lines and any `<Key>: <path>` line of the station's `briefKeys` (any other brief lists none). */
+function briefParts(brief: string, keys: string[] = []): string[] {
+  const key = ["PART", ...keys].join("|");
   try {
-    return [...fs.readFileSync(brief, "utf8").matchAll(/^PART: (.+)$/gm)].map((m) => m[1]!.trim());
+    return [...fs.readFileSync(brief, "utf8").matchAll(new RegExp(`^(?:${key}): (.+)$`, "gm"))].map((m) => m[1]!.trim());
   } catch {
     return [];
   }
 }
 
 /** What the reviewer's `read` (the list of files it read) leaves out: the brief itself and how many of its parts; paths as written or absolute. */
-function missingReads(read: unknown, brief: string): { brief: boolean; parts: number; total: number } {
+function missingReads(read: unknown, brief: string, keys?: string[]): { brief: boolean; parts: number; total: number } {
   const norm = (r: string): string => path.posix.normalize(r.split(path.sep).join("/"));
   const root = process.cwd().split(path.sep).join("/");
   const got = new Set<string>();
   if (Array.isArray(read)) for (const r of read) if (typeof r === "string") got.add(norm(r));
   const has = (p: string): boolean => got.has(norm(p)) || got.has(`${root}/${norm(p)}`);
-  const parts = briefParts(brief);
+  const parts = briefParts(brief, keys);
   return { brief: !has(brief), parts: parts.filter((p) => !has(p)).length, total: parts.length };
 }

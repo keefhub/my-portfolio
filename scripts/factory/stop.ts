@@ -2,14 +2,14 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { appendEvent, capture, checkSlug, fail, git, parseArgs, refuse, requireWorkBranch, runDir, runId, say, sh, takeLock, writeBrief, writeFileDeep } from "./lib";
+import { appendEvent, capture, checkSlug, fail, git, isGoal, parseArgs, pushHead, refuse, requireWorkBranch, runDir, runId, say, sh, takeLock, writeBrief, writeFileDeep } from "./lib";
 import { cmdBrief } from "./brief";
 import { isKnownStop, stopTokenFor } from "./stops";
 
 const REASON = /^[a-z0-9][a-z0-9-]*$/;
 
 /** Writes .run-logs/<slug>/stop.md and the `stop` event. Returns the text written. The reason is a token of stops.ts. */
-export function writeStop(slug: string, reason: string, detailFile?: string): string {
+export function writeStop(slug: string, reason: string, detailFile?: string, goal = false): string {
   if (!REASON.test(reason)) return refuse("bad-reason");
   if (!isKnownStop(reason)) return refuse("unknown-stop-token");
   if (detailFile !== undefined && !fs.existsSync(detailFile)) return refuse("detail-missing");
@@ -24,7 +24,7 @@ export function writeStop(slug: string, reason: string, detailFile?: string): st
   ].join("\n");
   const file = path.join(runDir(slug), "stop.md");
   writeFileDeep(file, body);
-  appendEvent({ type: "stop", slug, outcome: reason, detail: detailFile === undefined ? null : path.basename(detailFile) });
+  appendEvent({ type: "stop", slug, outcome: reason, detail: detailFile === undefined ? null : path.basename(detailFile), goal });
   say(`wrote ${file}`);
   return body;
 }
@@ -89,11 +89,7 @@ function prFacts(slug: string, reason: string, meta: StopMeta): string[] {
  *  pushed: work a failed step left uncommitted stays in the working tree. */
 export function openDraftPr(slug: string, reason: string, meta: StopMeta, branch: string): string {
   const { owner, repo } = ownerRepo();
-  const push = git(["push", "-u", "origin", "HEAD"]);
-  if (push.status !== 0) {
-    say(push.err.trim());
-    fail("push-failed");
-  }
+  if (!pushHead()) fail("push-failed");
   const briefLines = capture(() => cmdBrief([slug]));
   const section = [
     `## Factory stop: ${reason}`,
@@ -165,8 +161,8 @@ export function openDraftPr(slug: string, reason: string, meta: StopMeta, branch
 
 /** The stop of a failed command: writes it and, when `branch` is given, opens or updates the draft pull request. A pull
  *  request fault never hides the stop's own reason; the note it returns goes after the reason on the machine line. */
-export function recordStop(slug: string, reason: string, detailFile: string, branch: string | null, meta: StopMeta = {}): string {
-  writeStop(slug, reason, detailFile);
+export function recordStop(slug: string, reason: string, detailFile: string, branch: string | null, meta: StopMeta = {}, goal = false): string {
+  writeStop(slug, reason, detailFile, goal);
   if (branch === null) return "";
   const c = capture(() => openDraftPr(slug, reason, { ...meta, detailFile }, branch));
   return c.finish === null ? ` (${c.result})` : ` (draft pull request not opened: ${c.finish.reason})`;
@@ -174,10 +170,10 @@ export function recordStop(slug: string, reason: string, detailFile: string, bra
 
 /** Ends a run that failed after work was done: the real stop token (an unknown one becomes `step-failed`, the reason
  *  kept in the detail), the detail file, `stop.md`, the event and, with `branch`, the draft pull request. Always throws FAIL. */
-export function failWithStop(slug: string, reason: string, lines: string[], o: { detailName: string; branch: string | null; step?: number | null; attempt?: number | null }): never {
+export function failWithStop(slug: string, reason: string, lines: string[], o: { detailName: string; branch: string | null; step?: number | null; attempt?: number | null; goal?: boolean }): never {
   const token = stopTokenFor(reason);
   const detail = writeBrief(slug, o.detailName, `Stopped: ${token}`, token === reason.split(" ")[0] ? lines : [`reason: ${reason}`, ...lines]);
-  const note = recordStop(slug, token, detail, o.branch, { step: o.step, attempt: o.attempt });
+  const note = recordStop(slug, token, detail, o.branch, { step: o.step, attempt: o.attempt }, o.goal === true);
   return fail(`${token}${note}`);
 }
 
@@ -193,7 +189,7 @@ export function cmdStop(args: string[]): string {
     branch = requireWorkBranch();
     takeLock();
   }
-  writeStop(slug, reason, p.flags.detail);
+  writeStop(slug, reason, p.flags.detail, isGoal(slug));
   if (!p.bools.has("pr")) return reason;
   return `${reason}; ${openDraftPr(slug, reason, { detailFile: p.flags.detail }, branch)}`;
 }

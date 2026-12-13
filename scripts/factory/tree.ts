@@ -5,6 +5,7 @@
 // Files, the e2e files of its Tests and Verify lines, `package-lock.json` when it lists `package.json`), or anything else, which is the owner's
 // and is never touched. `discard` removes only the second kind and refuses, before changing anything, when there is a third.
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { checkSlug, checkStep, committedSteps, gitLiteral, isNoise, parseArgs, refuse, fail, requireWorkBranch, runDir, say, statusEntries, takeLock, warn, writeBrief, type StatusEntry } from "./lib";
@@ -24,6 +25,32 @@ export function currentStep(slug: string): number | null {
   if (steps === null) return null;
   const done = committedSteps(slug);
   return steps.find((s) => !done.has(s)) ?? null;
+}
+
+/** The dirty paths of the work tree with a hash of each one's content (`absent` for a deleted file), run-log scratch left out. */
+export function dirtySnapshot(): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const e of statusEntries()) {
+    for (const p of e.orig === undefined ? [e.path] : [e.orig, e.path]) {
+      let h = "absent";
+      try {
+        h = crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+      } catch {
+        /* deleted, or a directory */
+      }
+      out.set(p, h);
+    }
+  }
+  return out;
+}
+
+/** The paths that changed since `before` (a snapshot) and are not in `allowed`: what a worker touched outside its files. */
+export function strayChanges(before: Map<string, string>, allowed: string[]): string[] {
+  const now = dirtySnapshot();
+  const stray: string[] = [];
+  for (const [p, h] of now) if (before.get(p) !== h && !allowed.includes(p)) stray.push(p);
+  for (const p of before.keys()) if (!now.has(p) && !allowed.includes(p)) stray.push(p); // a dirty path that was put back is still a touch
+  return stray.sort();
 }
 
 type Dirt = { step: StatusEntry[]; outside: StatusEntry[] };

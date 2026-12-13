@@ -3,7 +3,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { checkSlug, designPathOf, fail, parseArgs, refuse, say, sectionLines, sliceHeadings } from "./lib";
+import { checkSlug, designFor, designPathOf, fail, parseArgs, refuse, say, sectionLines, sliceHeadings } from "./lib";
 
 /** The `##` sections of a design, in their fixed order (the header above them is the file's first part). */
 export const SECTIONS = ["Modules", "Shared helpers", "Extension points", "Boundaries", "Slices"];
@@ -77,7 +77,7 @@ export function lintDesign(goal: string): Lint {
     bad("DL-1", `${file} does not exist`);
     return { ok: false, broken, lines };
   }
-  const text = fs.readFileSync(file, "utf8");
+  const text = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
 
   // DL-1: the sections, in order, each once.
   const headings = text.split("\n").filter((l) => /^## /.test(l)).map((l) => l.slice(3).trim());
@@ -141,25 +141,29 @@ export function lintDesign(goal: string): Lint {
   }
 
   // DL-6: Boundaries numbered B1, B2, ...
-  const bullets = sectionLines(text, "Boundaries").filter((l) => /^\s*-/.test(l));
-  if (bullets.length === 0) bad("DL-6", "## Boundaries has no rule");
-  bullets.forEach((l, i) => {
-    const m = /^\s*-\s+B(\d+):/.exec(l);
-    if (!m) bad("DL-6", `a Boundaries line does not start "B<n>:": ${l.trim().slice(0, 80)}`);
-    else if (Number(m[1]) !== i + 1) bad("DL-6", `Boundaries line ${i + 1} is numbered B${m[1]} (want B${i + 1})`);
+  const rules = boundaryRules(text);
+  if (rules.length === 0) bad("DL-6", "## Boundaries has no rule");
+  rules.forEach((r, i) => {
+    if (r.n === null) bad("DL-6", `a Boundaries line does not start "B<n>:": ${r.line.trim().slice(0, 80)}`);
+    else if (r.n !== i + 1) bad("DL-6", `Boundaries line ${i + 1} is numbered B${r.n} (want B${i + 1})`);
   });
 
   broken.sort((a, b) => Number(a.slice(3)) - Number(b.slice(3)));
   return { ok: broken.length === 0, broken, lines };
 }
 
-/** The numbers of the Boundaries rules of a design text (`B<n>:` lines). */
-export function boundaryNumbers(design: string): number[] {
+/** The bullet lines of `## Boundaries`, each with its `B<n>` number (null when the line has none). The one reader of the section. */
+export function boundaryRules(design: string): { line: string; n: number | null }[] {
   return sectionLines(design, "Boundaries")
-    .map((l) => /^\s*-\s+B(\d+):/.exec(l))
-    .filter((m): m is RegExpExecArray => m !== null)
-    .map((m) => Number(m[1]));
+    .filter((l) => /^\s*-/.test(l))
+    .map((line) => {
+      const m = /^\s*-\s+B(\d+):/.exec(line);
+      return { line, n: m ? Number(m[1]) : null };
+    });
 }
+
+/** The numbers of the Boundaries rules of a design text (`B<n>:` lines). */
+export const boundaryNumbers = (design: string): number[] => boundaryRules(design).flatMap((r) => (r.n === null ? [] : [r.n]));
 
 export function cmdDesignLint(args: string[]): string {
   const p = parseArgs(args, []);
@@ -169,4 +173,18 @@ export function cmdDesignLint(args: string[]): string {
   for (const l of r.lines) say(l);
   if (!r.ok) return fail(r.broken[0]);
   return `${path.basename(designPathOf(goal))}: every rule holds`;
+}
+
+/** `factory design-adds <slice>`: the design that names the slice, then its `Adds:` paths, one per line. Nothing is printed when
+ *  no design names the slice; two designs naming it is REFUSED `design-ambiguous`. The one reader `check:spec` asks. */
+export function cmdDesignAdds(args: string[]): string {
+  const p = parseArgs(args, []);
+  const slice = checkSlug(p.positional[0]);
+  if (p.positional.length > 1) refuse("too-many-arguments");
+  const design = designFor(slice);
+  if (design === null) return "no design names the slice";
+  say(design.file);
+  const block = sliceBlocks(fs.readFileSync(design.file, "utf8")).find((b) => b.slug === slice);
+  for (const a of block?.adds ?? []) say(a);
+  return `${design.file}: ${block?.adds.length ?? 0} path(s)`;
 }

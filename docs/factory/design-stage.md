@@ -157,7 +157,8 @@ These rules are part of the contract; they close what the first review found.
    `design-failed` naming the paths, and nothing is committed.
 2. **No vacuous boundary test.** The design spec may not contain `.skip`, `.fixme`, `.fail` or `.only`. It runs with
    Playwright's JSON reporter: the number of passed tests titled `DESIGN-B<n>:` must equal the number of Boundaries
-   rules, with none skipped. Anything else counts as a failing design-tests attempt.
+   rules, with none skipped. A run that leaves no JSON report, and anything else, counts as a failing design-tests
+   attempt.
 3. **The review must read and must agree with itself.** `design-review` is given its brief like any review that must
    list `read`: a report that does not list the brief and every path the brief names is a station fault. A `PASS`
    with a `blocking` finding counts as `FAIL`.

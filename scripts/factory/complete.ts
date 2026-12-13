@@ -23,7 +23,7 @@ import { cmdDispatch } from "./dispatch";
 import { writeFeatureReviewInput } from "./reviewInput";
 import { commitBookkeeping } from "./gates";
 import { writeLog } from "./log";
-import { appendEvent, capture, checkSlug, committedSteps, git, lastFeatureAttempt, parseArgs, readEvents, readJson, refuse, requireWorkBranch, runDir, say, sh, takeLock } from "./lib";
+import { appendEvent, capture, checkSlug, committedSteps, git, lastFeatureAttempt, parseArgs, pushHead, readEvents, readJson, refuse, requireWorkBranch, runDir, say, sh, takeLock } from "./lib";
 import { listSteps, specPath } from "./spec";
 import { discardStep, stepManifest } from "./tree";
 import { failWithStop } from "./stop";
@@ -177,7 +177,6 @@ function finish(slug: string, noPush: boolean, stop: (reason: string, lines: str
     committed = "already committed";
   }
   if (noPush) return `${committed} (not pushed)`;
-  const push = git(["push", "-u", "origin", "HEAD"]);
-  if (push.status !== 0) return stop("push-rejected", [push.err.trim()]);
+  if (!pushHead()) return stop("push-rejected", ["the push was rejected (git's reason is printed above)"]);
   return `${committed} and pushed`;
 }

@@ -41,6 +41,11 @@ if [[ ! "$slug" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
   exit 2
 fi
 
+# The conveyor's CLI, found next to this script (the DESIGN rule asks it; it works on the repository it is run in).
+factory_here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+factory_tsx="$factory_here/../node_modules/tsx/dist/cli.mjs"
+factory_cli="$factory_here/factory/cli.ts"
+
 cd "$(git rev-parse --show-toplevel)" || exit 2
 spec="docs/features/$slug/spec.md"
 [ -f "$spec" ] || { echo "no $spec" >&2; exit 2; }
@@ -353,40 +358,28 @@ else
 fi
 
 # ---- DESIGN: a goal's design lists, per slice, every file the slice adds (docs/factory/design-stage.md) ------------------
-# The design that names this slice (`### <slug>` under `## Slices` of docs/requirements/*-design.md): every non-test `add`
-# path of the spec's Steps must be under that slice's `Adds:`. No design names the slice: SKIP.
-design_files=()
-for d in docs/requirements/*-design.md; do
-  [ -f "$d" ] || continue
-  awk -v s="$slug" '
-    /^## / { insl = ($0 == "## Slices"); next }
-    insl && $0 == "### " s { found = 1 }
-    END { exit !found }
-  ' "$d" && design_files+=("$d")
-done
-if [ "${#design_files[@]}" -eq 0 ]; then
-  skip DESIGN "no design names $slug"
-elif [ "${#design_files[@]}" -gt 1 ]; then
-  fail DESIGN "${#design_files[@]} designs name $slug: ${design_files[*]}"
+# `factory design-adds <slug>` (the conveyor's one reader of a design) prints the design that names this slice, then that
+# slice's `Adds:` paths. Every non-test `add` path of the spec's Steps must be among them. No design names the slice: SKIP.
+design_out="$(node "$factory_tsx" "$factory_cli" design-adds "$slug" 2>&1)"; design_rc=$?
+if [ "$design_rc" -ne 0 ]; then
+  fail DESIGN "$(grep '^FACTORY: ' <<< "$design_out" | tail -n1)"
 else
-  design_bad=0
-  design_adds="$(awk -v s="$slug" '
-    /^## / { insl = ($0 == "## Slices"); inslice = 0; field = ""; next }
-    !insl { next }
-    /^### / { inslice = ($0 == "### " s); field = ""; next }
-    !inslice { next }
-    /^Adds:[[:space:]]*$/ { field = "adds"; next }
-    /^[A-Za-z][A-Za-z ]*:/ { field = ""; next }
-    field == "adds" && /^[[:space:]]*-[[:space:]]+`[^`]+`/ { p = $0; sub(/^[^`]*`/, "", p); sub(/`.*/, "", p); print p }
-  ' "${design_files[0]}")"
-  for s in $steps; do
-    while IFS=$'\t' read -r verb path; do
-      [ "$verb" = add ] && [ -n "$path" ] || continue
-      is_test "$path" && continue
-      grep -qxF -- "$path" <<< "$design_adds" || { fail DESIGN "Step $s adds $path, which ${design_files[0]} does not list under $slug's Adds"; design_bad=1; }
-    done < <(files_of "$s")
-  done
-  [ "$design_bad" -eq 0 ] && pass DESIGN "every non-test add path is listed under $slug in ${design_files[0]}"
+  design_lines="$(grep -v '^FACTORY: ' <<< "$design_out")"
+  design_file="$(head -n1 <<< "$design_lines")"
+  if [ -z "$design_file" ]; then
+    skip DESIGN "no design names $slug"
+  else
+    design_adds="$(tail -n +2 <<< "$design_lines")"
+    design_bad=0
+    for s in $steps; do
+      while IFS=$'\t' read -r verb path; do
+        [ "$verb" = add ] && [ -n "$path" ] || continue
+        is_test "$path" && continue
+        grep -qxF -- "$path" <<< "$design_adds" || { fail DESIGN "Step $s adds $path, which $design_file does not list under $slug's Adds"; design_bad=1; }
+      done < <(files_of "$s")
+    done
+    [ "$design_bad" -eq 0 ] && pass DESIGN "every non-test add path is listed under $slug in $design_file"
+  fi
 fi
 
 # ---- STEP (Risk, Verify, Stop-if) -------------------------------------------------------------

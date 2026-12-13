@@ -27,19 +27,17 @@
 import fs from "node:fs";
 import path from "node:path";
 import { cmdDispatch } from "./dispatch";
+import { createRunner, findingLines, reportFileOf, type Report } from "./runner";
 import { writeRiskReviewInput } from "./reviewInput";
 import { buildIfStale, cmdCommit, cmdGate, cmdRed, gatePath, type GateFile } from "./gates";
-import { blocked, capture, checkSlug, checkStep, committedSteps, lastAttempt, parseArgs, readEvents, readJson, refuse, requireWorkBranch, runDir, say, takeLock, writeBrief, type Finish } from "./lib";
+import { blocked, capture, checkSlug, checkStep, committedSteps, lastAttempt, parseArgs, readEvents, readJson, refuse, requireWorkBranch, runDir, say, takeLock, writeBrief } from "./lib";
 import { readStep, specHash, specPath } from "./spec";
 import { failWithStop } from "./stop";
 
 /** The red failures the test author may retry, with the red output as the brief; any other is a stop. */
 const RED_RETRY = new Set(["tests-pass-before-code", "red-not-proven", "tests-do-not-typecheck"]);
 
-type Report = { status?: string; summary?: string; findings?: { file: string; line: number; severity: string; summary: string }[] };
-type Ran = { ok: boolean; reason: string; lines: string[] };
-
-const reportPath = (slug: string, station: string, step: number, attempt: number): string => path.join(runDir(slug), "reports", `${station}-${step}-a${attempt}.json`);
+const reportPath = (slug: string, station: string, step: number, attempt: number): string => reportFileOf(slug, station, step, attempt);
 
 /** True when the Step's latest red check passed under the spec.md that is on disk now. */
 function redHolds(slug: string, step: number): boolean {
@@ -61,11 +59,6 @@ function lastTestsAttempt(slug: string, step: number): number {
   return max;
 }
 
-function findingLines(r: Report | null): string[] {
-  if (r === null) return ["(the review report could not be read)"];
-  return [r.summary ?? "", ...(r.findings ?? []).map((f) => `${f.severity} ${f.file}:${f.line} ${f.summary}`)];
-}
-
 export function cmdStep(args: string[]): string {
   const p = parseArgs(args, ["fix"], ["no-push", "pr"]);
   const slug = checkSlug(p.positional[0]);
@@ -83,34 +76,17 @@ export function cmdStep(args: string[]): string {
   if (completionFix === undefined && committedSteps(slug).has(step)) return "already-done";
   fs.rmSync(path.join(runDir(slug), "stop.md"), { force: true });
 
-  // Set once a worker has run (or, on a resume, once earlier workers' files are in the tree): from then on any
-  // REFUSED is a stop and not a plain refusal, since the work would otherwise be left behind with no word of it.
-  let workerRan = false;
-
+  // Once a worker has run (or, on a resume, once earlier workers' files are in the tree) any REFUSED of a chained command
+  // is a stop and not a plain refusal, since the work would otherwise be left behind with no word of it.
   const stopAndFail = (reason: string, lines: string[]): never =>
     failWithStop(slug, reason, lines, { detailName: `stop-detail-${step}`, branch: p.bools.has("pr") && !noPush ? branch : null, step, attempt });
-
-  /** Runs one conveyor command in-process. A FAIL comes back for the caller to judge; a REFUSED is a pre-flight
-   *  refusal until a worker has run, and a stop after that. */
-  const run = (fn: (a: string[]) => string, a: string[]): Ran => {
-    const c = capture(() => fn(a));
-    if (c.finish === null) return { ok: true, reason: String(c.result), lines: c.lines };
-    const finish: Finish = c.finish;
-    if (finish.verdict === "REFUSED") {
-      if (!workerRan) throw finish;
-      return stopAndFail(`refused-${finish.reason}`, [`REFUSED ${finish.reason}`, ...c.lines]);
-    }
-    return { ok: false, reason: finish.reason, lines: c.lines };
-  };
+  const runner = createRunner(stopAndFail);
+  const run = runner.run;
 
   /** One worker, with an optional brief. A station fault stops the run; BLOCKED ends it with exit 3 and no stop. */
   const worker = (station: string, attempt: number, brief?: string): Report => {
-    const r = run(cmdDispatch, [station, slug, String(step), "--attempt", String(attempt), ...(brief === undefined ? [] : ["--brief", brief])]);
-    if (!r.ok) return stopAndFail("station-fault", r.lines);
-    workerRan = true;
     const file = reportPath(slug, station, step, attempt);
-    const report = readJson<Report>(file);
-    if (report === null) return stopAndFail("report-unreadable", [file]);
+    const report = runner.worker([station, slug, String(step), "--attempt", String(attempt), ...(brief === undefined ? [] : ["--brief", brief])], file);
     if (report.status === "BLOCKED") {
       say(`REPORT: ${file}`);
       return blocked(`${station}-blocked`);
@@ -131,7 +107,7 @@ export function cmdStep(args: string[]): string {
     // ---- tests and red ----
     resumed = readJson<Report>(reportPath(slug, "tests", step, 1))?.status === "DONE" && redHolds(slug, step);
     if (resumed) {
-      workerRan = true;
+      runner.markRan();
       say(`resuming: step ${step} already has its tests and a recorded red check`);
     } else {
       // The headless test author cannot build, and without a build no Playwright server starts: the conveyor builds first.
@@ -146,13 +122,13 @@ export function cmdStep(args: string[]): string {
       if (first > 1) {
         const again = run(cmdRed, [slug, String(step)]);
         if (again.ok) {
-          workerRan = true;
+          runner.markRan();
           say(`resuming: step ${step} has tests from an earlier run and red holds on them`);
           first = 0;
         } else {
           const token = again.reason.split(" ")[0];
           if (!RED_RETRY.has(token)) return stopAndFail(again.reason, again.lines);
-          workerRan = true;
+          runner.markRan();
           brief = writeBrief(slug, `red-${step}-a${first - 1}`, `The red check failed: ${again.reason}`, again.lines);
         }
       }

@@ -18,7 +18,7 @@ import path from "node:path";
 import { revisionCount } from "./brief";
 import { MAX_CORRECTIONS, correctionCount, newScreens, ruleText } from "./planCorrection";
 import { cmdDispatch } from "./dispatch";
-import { capture, checkSlug, git, gitLiteral, lastFeatureAttempt, parseArgs, readJson, refuse, requireWorkBranch, runDir, runId, say, takeLock, warn } from "./lib";
+import { capture, checkSlug, commitPaths, git, gitLiteral, lastFeatureAttempt, parseArgs, pushHead, readJson, refuse, requireWorkBranch, runDir, say, takeLock, warn } from "./lib";
 import { listSteps, specPath } from "./spec";
 import { failWithStop } from "./stop";
 import { cmdCheckTree, currentStep, discardStep, stepManifest } from "./tree";
@@ -120,27 +120,15 @@ export function cmdRevise(args: string[]): string {
   }
 
   // ---- the commit: the spec and the impact analysis, by path, and nothing else ----
-  const staged = git(["diff", "--cached", "--name-only", "-z"]).out.split("\0").filter(Boolean);
-  const stray = staged.filter((x) => !paths.includes(x));
-  if (stray.length > 0) return stop("refused-staged-outside-the-step", [`REFUSED staged-outside-the-step ${stray.slice(0, 5).join(", ")}`]);
-  const add = gitLiteral(["add", "--", ...paths]);
   const subject = correction ? `docs(${slug}): correct the plan after a blocked task` : `docs(${slug}): revise the spec after a blocked task`;
-  const trailers = [`Factory-Run: ${runId(slug)}`, `Factory-Stage: ${correction ? "correct" : "revise"}`].join("\n");
-  // --allow-empty: a writer that changed nothing still counts as a revision, so the limit is reached and the run cannot loop.
-  const commit = add.status !== 0 ? add : gitLiteral(["commit", "--only", "--allow-empty", "-m", subject, "-m", trailers, "--", ...paths]);
-  if (commit.status !== 0) return stop("git-commit-failed", [(commit.err || commit.out).split("\n")[0]]);
-  const sha = git(["rev-parse", "--short", "HEAD"]).out.trim();
-  say(`committed ${sha}: ${subject}`);
+  // allowEmpty: a writer that changed nothing still counts as a revision, so the limit is reached and the run cannot loop.
+  const made = commitPaths({ slug, paths, subject, stage: correction ? "correct" : "revise", allowEmpty: true });
+  if (!made.ok) return made.reason === "staged-outside" ? stop("refused-staged-outside-the-step", [`REFUSED staged-outside-the-step ${made.detail.join(", ")}`]) : stop("git-commit-failed", made.detail);
+  const sha = made.sha;
   // Pushed like `step` pushes its commits (a plain push of the branch), unless --no-push; the spec revision is in the history before the discard can stop.
   const pushed = !p.bools.has("no-push");
   if (!pushed) warn("--no-push: not pushed");
-  else {
-    const push = git(["push", "-u", "origin", "HEAD"]);
-    if (push.status !== 0) {
-      say(push.err.trim());
-      return stop("push-failed", [`push-failed (committed ${sha})`, push.err.trim().split("\n")[0] ?? ""]);
-    }
-  }
+  else if (!pushHead()) return stop("push-failed", [`push-failed (committed ${sha})`]);
 
   // ---- the blocked step starts again from nothing ----
   if (blocked !== null && manifest !== null) {

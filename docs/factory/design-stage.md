@@ -171,7 +171,7 @@ These rules are part of the contract; they close what the first review found.
 7. **Smaller points.** A design-tests worker reporting BLOCKED uses its second attempt like a failing run.
    `already-done` looks only at the current branch's history. The design commit's event is written only after the
    commit succeeds. Every stop the stage writes uses a token of `stops.ts`. `--check-complete` also fails when the
-   design commit is missing or the design's Status is not `reviewed`.
+   design's Status is not `reviewed` (only the conveyor sets it, after a passing review).
 8. **Shared routines.** The design stage commits and pushes through the conveyor's one commit routine and runs workers
    through the same runner as `step`; neither is copied.
 
@@ -206,5 +206,5 @@ Node only, on the throwaway repositories and stub workers of `e2e/support/factor
 | E2E-24 | a design whose `### <slice>` and `## Slices` headings carry trailing blanks or `\r` is read the same by the lint, dispatch, the gate and `check:spec` (DESIGN does not SKIP); `design-adds` prints its paths |
 | E2E-25 | `design` is refused `goal-slug-is-a-feature` when `docs/features/<goal>/` exists |
 | E2E-26 | design-tests BLOCKED gets a second attempt; a design commit on another branch does not make `design` answer `already-done` |
-| E2E-27 | `--check-complete` fails `design-incomplete` when the design commit is missing or the Status is not `reviewed` |
+| E2E-27 | `--check-complete` fails `design-incomplete` when the design's Status is not `reviewed` |
 | E2E-17 | the new tokens are in `stops.ts`, and `docs/factory/conveyor.md` § Stops and `factory-orchestrator.md` § Stops name exactly the tokens of `stops.ts` (the existing check, kept passing) |

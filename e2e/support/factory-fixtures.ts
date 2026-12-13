@@ -173,7 +173,7 @@ fs.writeFileSync(cf, String(n));
 fs.appendFileSync(path.join(dir, "verify.jsonl"), JSON.stringify(process.argv.slice(2)) + "\\n");
 const code = JSON.parse(process.env.VERIFY_PLAN || "[]")[n - 1] || 0;
 // Like Playwright's JSON reporter: every test of the spec files in the command, passed for a passing run, failed otherwise; [runtime-skip] titles and skipped tests as skipped.
-if (process.env.VERIFY_PLAYWRIGHT_JSON) {
+if (process.env.VERIFY_PLAYWRIGHT_JSON && !process.env.VERIFY_NO_REPORT) {
   const suites = [];
   for (const file of new Set(process.argv.slice(2).join(" ").match(/e2e\\/\\S+\\.spec\\.ts/g) || [])) {
     if (!fs.existsSync(file)) continue;

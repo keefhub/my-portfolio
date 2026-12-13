@@ -863,3 +863,15 @@ test("E2E-27: --check-complete fails design-incomplete when the design's Status 
   expect(d.machine).toMatch(/^FACTORY: design FAIL design-incomplete/);
   expect(fs.readFileSync(path.join(draft.dir, STOP_FILE), "utf8")).toContain("design-incomplete");
 });
+
+test("E2E-28: a design-tests run that leaves no JSON report is a failing attempt; failing twice is stop design-failed", () => {
+  const f = makeDesignRepo();
+  const r = factory(f, DESIGN_RUN, { ...plan(DESIGNER_OK, DTESTS_OK), VERIFY_NO_REPORT: "1" });
+  expect(r.status, r.text).toBe(1);
+  expect(r.machine).toMatch(/^FACTORY: design FAIL design-failed/);
+  expect(stations(f)).toEqual(["design", "design-review", "design-tests", "design-tests"]);
+  expect(verifyCalls(f).length).toBeGreaterThanOrEqual(1);
+  expect(fs.readFileSync(path.join(f.dir, STOP_FILE), "utf8")).toContain("design-failed");
+  expect(designCommits(f)).toBe("");
+  expect(commitCount(f)).toBe(2);
+});

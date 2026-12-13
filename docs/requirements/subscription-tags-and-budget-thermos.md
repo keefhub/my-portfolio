@@ -31,7 +31,7 @@ Inputs: `.run-logs/subscription-tags-and-budget/thermos-2-input.md` (three parts
 
 | # | From | Finding | Class | Reason | Outcome |
 | - | ---- | ------- | ----- | ------ | ------- |
-| R2-Q1 | quality | `SubscriptionTagManager.tsx` `finish()` decides that a tag is gone by comparing the outcome's message text with `subscriptionTagGoneMessage(goneName)`; the hook's `TagOutcome` should carry a typed `gone` flag | blocking | marked blocking by the reviewer (control flow on message text) | open |
+| R2-Q1 | quality | `SubscriptionTagManager.tsx` `finish()` decides that a tag is gone by comparing the outcome's message text with `subscriptionTagGoneMessage(goneName)`; the hook's `TagOutcome` should carry a typed `gone` flag | blocking | marked blocking by the reviewer (control flow on message text) | fixed in c3de02f at the owner's request after round 2 (outside the round's rules: it touches the Step 1 type and the Step 2 manager and hook); verified by typecheck, lint, build and all 14 subscription specs, 218 passed |
 | R2-Q2 | quality | the tag manager twins `TagManager.tsx`; `remove()` could use `readDeleteReply` | note | reuse | note |
 | R2-Q3 | quality | `buildBudget` failed mode | note | same as Q2 | note |
 | R2-Q4 | quality | income state modelled three times; "set" with no income is representable | note | typing | note |
@@ -41,4 +41,4 @@ Inputs: `.run-logs/subscription-tags-and-budget/thermos-2-input.md` (three parts
 | R2-Q8 | quality | "Left over" twice; income cents rounded twice; render-time `setChoice` | note | same as Q1 and Q9 | note |
 | R2-B1..3 | bugs | shares can total 99% or 101%; render-time `setChoice`; tag line appears once tags load | note | same as Q9, Q1; cosmetic | note |
 
-Result: stop
+Result: pass (after the owner-requested fix of R2-Q1; no blocking finding is open)

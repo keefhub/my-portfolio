@@ -54,6 +54,9 @@ acceptance spec pass.
 - Every spec writer gets the design as a required input. The spec check fails a spec that creates a module or a
   helper the design does not name, or copies one it does.
 - A design reviewer (read-only) checks the design against the intent and the code before any slice starts.
+- **The designer runs on Opus** (owner's ruling, 2026-12-13): the design is the one document every slice builds on.
+  It is the only worker not on Sonnet, so the pull request that adds it also amends the model rule in `CLAUDE.md`
+  § Never violate and the profile's Models section to name this one exception. The design reviewer stays on Sonnet.
 - The design also requires, from what the item 0 cleanup showed:
   - **Rules as tests.** Each boundary the design names becomes a layering test before the first slice, as
     `e2e/support/assistantLayering.ts` does for the assistant.

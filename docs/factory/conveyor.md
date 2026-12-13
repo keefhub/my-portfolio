@@ -24,7 +24,7 @@ The limits of a run (two attempts per Step, two spec revisions per feature, one 
 | [`log`](#log) | Renders `docs/features/<slug>/log.md` |
 | [`brief`](#brief) | Where a feature stands |
 | [`design`](design-stage.md) | One design for a goal, before its first slice: designer, lint, review, boundary tests, commit; `--check-complete` before acceptance |
-| [`design-lint`](design-stage.md#the-design-file) | Checks a design file's fixed shape (rules DL-1 to DL-6) |
+| [`design-lint`](design-stage.md#the-design-file) | Checks a design file's fixed shape (rules DL-1 to DL-7) |
 | [`design-adds`](design-stage.md#hardening-thermos-round-1) | Prints the design that names a slice and its `Adds:` paths; `check:spec`'s DESIGN rule reads the design through it |
 
 ## dispatch

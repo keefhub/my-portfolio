@@ -36,6 +36,9 @@ vertical-slice split, the four sizing tests, slugs and order) as written there, 
   split is wrong. Slices are placed after the last existing row of the `CLAUDE.md` order table; never
   between or before existing rows.
 - Slugs are free (`ls docs/features/<slug>` finds nothing), kebab-case, and never encode order.
+- A slice slug is never the goal's slug, even when the goal has one slice: the design stage keeps
+  goal files under the goal slug and refuses a goal whose slug is a feature (`goal-slug-is-a-feature`),
+  which would end the run before its first slice.
 
 ## Stop instead of writing
 

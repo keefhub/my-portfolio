@@ -123,6 +123,7 @@ When every runnable slice is complete, acceptance passed and the thermos stage p
 2. Title: `feat(<slice>): <story title>` for one slice, `feat(<slug>): <goal name>` for several. The goal name is the first heading of the intent file.
 3. Body, with one section per slice in `Run order`, each from that slice's `log.md`, reading only its `## Completion` section (`awk '/^## /{p=($0=="## Completion")} p' docs/features/<slice>/log.md`) and its `## Decisions and deviations` section (the same `awk` with that heading):
    - **Stop** (only if the run stopped): the contents of `.run-logs/<slug>/stop.md`, first.
+   - **Decisions that narrow what you asked for:** the output of `npm run factory -- decisions <every slice in Run order> --markdown`, verbatim, before anything else but the Stop.
    - **Summary** of the goal, from the intent.
    - **Per slice:** summary; verification (the e2e pass counts and the build result); deviations from the spec; the decisions made without a human (`grep -n '\[auto\]' docs/features/<slice>/spec.md` and the story's Assumptions, one per line, so the reviewer can audit them), and those the intent made (`[human: intent §N]`).
    - **Thermos review:** the verdict, then every finding with its class and outcome, from

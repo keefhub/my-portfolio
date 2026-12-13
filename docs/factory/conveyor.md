@@ -25,6 +25,7 @@ The limits of a run (two attempts per Step, two spec revisions per feature, one 
 | [`brief`](#brief) | Where a feature stands |
 | [`design`](design-stage.md) | One design for a goal, before its first slice: designer, lint, review, boundary tests, commit; `--check-complete` before acceptance |
 | [`design-lint`](design-stage.md#the-design-file) | Checks a design file's fixed shape (rules DL-1 to DL-7) |
+| [`decisions`](decisions.md) | Lists the decisions that narrow what was asked (`[auto: narrows …]`); `--markdown` prints the pull request's first section; `--check` prints the spec lint's NARROWS lines; `step` and `check:spec`'s NARROWS rule read it |
 | [`design-adds`](design-stage.md#hardening-thermos-round-1) | Prints the design that names a slice and its `Adds:` paths; `check:spec`'s DESIGN rule reads the design through it |
 
 ## dispatch
@@ -136,6 +137,8 @@ A stop is a `stop` event, `.run-logs/<slug>/stop.md` and, unless the run is `loc
 | `feature-review-failed` | `complete --verify`: the feature review failed again after one completion fix |
 | `push-rejected` | `complete --finish`: the push after the last commit was rejected |
 | `design-failed` | `design`: the designer was blocked, or the lint, the review or the design tests still failed after the second attempt |
+| `narrows-done` | `step`: a decision in the story or spec narrows the intent's definition of done (§6); only the owner can drop part of it |
+| `narrows-malformed` | `step`: a `[auto: narrows …]` tag in the story or spec is malformed |
 | `design-incomplete` | `design --check-complete`: a path the design adds is missing, or the design's boundary tests fail |
 | `acceptance-failed` | `/agentic-run`: `/agentic-accept` reported STOP, the intent's definition of done is not met |
 | `thermos-failed` | `/agentic-run`: the thermos stage ended `Result: stop` with an open blocking finding |

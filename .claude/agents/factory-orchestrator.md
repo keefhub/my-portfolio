@@ -70,6 +70,8 @@ A stop is a token from this table (the same list as `docs/factory/conveyor.md` Â
 | `acceptance-failed` | `/agentic-run` (never you) |
 | `thermos-failed` | `/agentic-run` (never you) |
 | `needs-owner-decision` | `/agentic-run` (never you) |
+| `narrows-done` | `step` (never you) |
+| `narrows-malformed` | `step` (never you) |
 | `tests-not-red` | `step` or the command it chains |
 | `task-failed-twice` | `step` or the command it chains |
 | `risk-review-failed` | `step` or the command it chains |

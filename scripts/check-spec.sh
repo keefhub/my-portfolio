@@ -24,6 +24,8 @@
 #   VERIFY-SERIAL a Verify command that runs several e2e spec files passes --workers=1
 #   DESIGN    when a goal's design (docs/requirements/*-design.md) names the slice under `## Slices`, every non-test
 #             `add` path of the spec's Steps is listed under that slice's `Adds:`; SKIP when no design names the slice
+#   NARROWS   `factory decisions <slug> --check` (docs/factory/decisions.md): PASS with the count of tagged narrowing decisions; FAIL per
+#             malformed `[auto: narrows ...]` tag; WARN per tag that narrows the definition of done (§6; the build then stops for the owner)
 #   STEP      every Step has a Risk line (high or low), a Verify and a Stop-if
 #
 # Output: one "PASS|FAIL|WARN|SKIP <id> <detail>" line per finding, then a last line
@@ -381,6 +383,20 @@ else
     done
     [ "$design_bad" -eq 0 ] && pass DESIGN "every non-test add path is listed under $slug in $design_file"
   fi
+fi
+
+# ---- NARROWS: decisions that narrow what was asked are tagged, and never the definition of done (docs/factory/decisions.md) ----
+# `factory decisions <slug> --check` prints this rule's own PASS/FAIL/WARN lines (the malformed and §6 rules live there only);
+# they are printed as they are and counted. A §6 tag is a warning, not a failure: the stop is the owner's question.
+narrows_out="$(node "$factory_tsx" "$factory_cli" decisions "$slug" --check 2>"$tmp/narrows.err")"
+narrows_lines="$(grep -E '^(PASS|FAIL|WARN) NARROWS ' <<< "$narrows_out")"
+if [ -z "$narrows_lines" ]; then
+  narrows_err="$(grep -v '^[[:space:]]*$' "$tmp/narrows.err" | tail -n1)"
+  fail NARROWS "factory decisions printed nothing (are dependencies installed?)${narrows_err:+: $narrows_err}"
+else
+  echo "$narrows_lines"
+  fails=$((fails + $(grep -c '^FAIL ' <<< "$narrows_lines")))
+  warns=$((warns + $(grep -c '^WARN ' <<< "$narrows_lines")))
 fi
 
 # ---- STEP (Risk, Verify, Stop-if) -------------------------------------------------------------

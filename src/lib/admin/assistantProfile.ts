@@ -1,13 +1,9 @@
 import { checkProfile, type ProfileContent, type SocialLink } from "@/lib/admin/profile";
-import {
-  hasForeignEmoji,
-  leftOut as leftOutText,
-  leftOutTyped,
-  normalise,
-  typedExactly,
-  typedInLenient,
-} from "@/lib/admin/assistantText";
-import { isObject, isStringList } from "@/lib/admin/wire";
+import { leftOut as leftOutText, normalise } from "@/lib/admin/assistantText";
+import { message, nothingText, readGuarded, typedChecks } from "@/lib/admin/assistantReader";
+import type { ModelReply } from "@/lib/admin/assistantParse";
+import type { ReaderContext, ReplyFamily } from "@/lib/admin/assistantFamily";
+import { isObject, isString, isStringList, listOf, optional, partial, pick, shape, where, type Guard } from "@/lib/admin/wire";
 
 // Turns the model's reply about the profile into a checked proposal or a plain message.
 // Client-safe: it reads nothing, writes nothing and logs nothing.
@@ -31,7 +27,7 @@ export const PROFILE_ASSISTANT_MESSAGES = {
   deleteProfile: "The assistant cannot delete the profile. Use the Profile section. Nothing was changed.",
   noProfile:
     "There is no saved profile to change, and the assistant cannot create one. Open the Profile section. Nothing was changed.",
-  nothing: "That would not change the profile. Nothing was changed.",
+  nothing: nothingText("profile"),
   nameRequired: "The name cannot be empty. Nothing was changed.",
   headlineRequired: "The headline cannot be empty. Nothing was changed.",
   emailInvalid: "The email is not a valid address. Nothing was changed.",
@@ -47,25 +43,7 @@ export const PROFILE_ASSISTANT_MESSAGES = {
   leftOut: profileLeftOut,
 };
 
-type Kind = "profile-edit" | "profile-photo" | "profile-delete";
-const KINDS: readonly string[] = ["profile-edit", "profile-photo", "profile-delete"];
-const CUT_OFF_START = '{"kind":"profile-edit"';
-
-export function profileKind(text: string): Kind | null {
-  try {
-    const trimmed = text.trim();
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      return isObject(parsed) && typeof parsed.kind === "string" && KINDS.includes(parsed.kind)
-        ? (parsed.kind as Kind)
-        : null;
-    } catch {
-      return trimmed.startsWith(CUT_OFF_START) ? "profile-edit" : null;
-    }
-  } catch {
-    return null;
-  }
-}
+const profileKinds: readonly string[] = ["profile-edit", "profile-photo", "profile-delete"];
 
 function sameLinks(a: readonly SocialLink[], b: readonly SocialLink[]): boolean {
   return a.length === b.length && a.every((link, i) => link.label === b[i].label && link.url === b[i].url);
@@ -84,12 +62,6 @@ export function sameProfile(a: ProfileContent, b: ProfileContent): boolean {
   );
 }
 
-function named(value: string, instruction: string): boolean {
-  return typedInLenient(instruction)(value);
-}
-function exact(value: string, instruction: string): boolean {
-  return typedExactly(instruction)(value);
-}
 function prose(text: string, instruction: string): boolean {
   const digits = text.match(/\d+/g) ?? [];
   const urls = text.match(/https?:\/\/\S+/g) ?? [];
@@ -103,75 +75,22 @@ function strings(value: unknown, out: string[] = []): string[] {
   return out;
 }
 
-function stringList(value: unknown): string[] | null {
-  return isStringList(value) ? value : null;
-}
+const LIST_MAX = 10;
+const short = (list: readonly unknown[]): boolean => list.length <= LIST_MAX;
 
-type Delta = {
-  name?: string;
-  headline?: string;
-  email?: string;
-  resumeLink?: string;
-  addAbout: string[];
-  social: SocialLink[];
-  removeSocial: string[];
-};
-
-const SET_KEYS = ["name", "headline", "email", "resumeLink", "addAbout", "social", "removeSocial"];
-
-function readDelta(set: unknown, instruction: string): Delta | null {
-  if (!isObject(set)) return null;
-  if (!Object.keys(set).every((key) => SET_KEYS.includes(key))) return null;
-  const delta: Delta = { addAbout: [], social: [], removeSocial: [] };
-  for (const key of ["name", "headline"] as const) {
-    if (key in set) {
-      const value = set[key];
-      if (typeof value !== "string" || !named(value, instruction)) return null;
-      delta[key] = value;
-    }
-  }
-  for (const key of ["email", "resumeLink"] as const) {
-    if (key in set) {
-      const value = set[key];
-      if (typeof value !== "string" || !exact(value, instruction)) return null;
-      delta[key] = value;
-    }
-  }
-  if ("addAbout" in set) {
-    const list = stringList(set.addAbout);
-    if (
-      list === null ||
-      list.length > 10 ||
-      !list.every((p) => p.trim() !== "" && p.trim().length <= 2000 && prose(p, instruction))
-    ) {
-      return null;
-    }
-    delta.addAbout = list;
-  }
-  if ("social" in set) {
-    const list = set.social;
-    if (!Array.isArray(list) || list.length > 10) return null;
-    for (const item of list) {
-      if (!isObject(item) || Object.keys(item).length !== 2) return null;
-      const { label, url } = item;
-      if (typeof label !== "string" || typeof url !== "string") return null;
-      if (label.trim() === "" || label.trim().length > 100) return null;
-      if (!named(label, instruction) || !exact(url, instruction)) return null;
-      delta.social.push({ label, url });
-    }
-  }
-  if ("removeSocial" in set) {
-    const list = stringList(set.removeSocial);
-    if (list === null || list.length > 10 || !list.every((label) => label.trim() !== "" && named(label, instruction))) {
-      return null;
-    }
-    delta.removeSocial = list;
-  }
-  return delta;
-}
-
-function message(reason: ProfileMessage["reason"], text: string): ProfileMessage {
-  return { kind: "message", reason, text };
+// What the model may change, under set, with every value typed in the instruction; a key it does not name makes the reply unclear.
+function setGuard(instruction: string) {
+  const { named, exact } = typedChecks(instruction, "lenient");
+  const labelOk = (label: string): boolean => label.trim() !== "" && named(label);
+  return partial({
+    name: where(isString, named),
+    headline: where(isString, named),
+    email: where(isString, exact),
+    resumeLink: where(isString, exact),
+    addAbout: where(isStringList, (list) => short(list) && list.every((p) => p.trim() !== "" && p.trim().length <= 2000 && prose(p, instruction))),
+    social: where(listOf(shape({ label: isString, url: isString })), (list) => short(list) && list.every((link) => link.label.trim() !== "" && link.label.trim().length <= 100 && named(link.label) && exact(link.url))),
+    removeSocial: where(isStringList, (list) => short(list) && list.every(labelOk)),
+  });
 }
 
 function firstProblem(applied: ProfileContent): ProfileMessage | null {
@@ -188,50 +107,62 @@ function firstProblem(applied: ProfileContent): ProfileMessage | null {
   return message("unclear", M.unclear);
 }
 
-function readEdit(text: string, saved: ProfileContent | null, instruction: string): ProfileReply {
-  const M = PROFILE_ASSISTANT_MESSAGES;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text.trim());
-  } catch {
-    return message("unclear", M.unclear);
-  }
-  if (!isObject(parsed)) return message("unclear", M.unclear);
-  if (strings(parsed).some((s) => hasForeignEmoji(s, instruction))) return message("unclear", M.unclear);
-  const leftOut = "leftOut" in parsed ? stringList(parsed.leftOut) : [];
-  if (
-    leftOut === null ||
-    leftOut.length > 5 ||
-    !leftOutTyped(leftOut, typedInLenient(instruction))
-  ) {
-    return message("unclear", M.unclear);
-  }
-  const delta = readDelta("set" in parsed ? parsed.set : {}, instruction);
-  if (delta === null) return message("unclear", M.unclear);
-  if (saved === null) return message("not-found", M.noProfile);
+// The shape of the keys a set may hold, before any of them is checked against the instruction (setGuard does that).
+const SET_SHAPE = partial({
+  name: isString,
+  headline: isString,
+  email: isString,
+  resumeLink: isString,
+  addAbout: isStringList,
+  social: listOf(shape({ label: isString, url: isString })),
+  removeSocial: isStringList,
+});
 
+const READ = pick({ leftOut: optional(where(isStringList, (list) => list.length <= 5)), set: optional(SET_SHAPE) });
+
+function readEdit(reply: ModelReply, saved: ProfileContent | null, instruction: string): ProfileReply {
+  const M = PROFILE_ASSISTANT_MESSAGES;
+  return readGuarded(
+    {
+      parse: ({ value }) => (READ(value) ? value : null),
+      texts: (parsed) => strings(parsed),
+      typed: ({ leftOut = [], set = {} }, ctx) => typedChecks(ctx.instruction, "lenient").leftOut(leftOut) && setGuard(ctx.instruction)(set),
+      unclear: message("unclear", M.unclear),
+      build: (parsed): ProfileReply => buildReply(parsed.set ?? {}, parsed.leftOut ?? [], saved),
+    },
+    reply,
+    { instruction },
+  );
+}
+
+type SetValues = typeof SET_SHAPE extends Guard<infer T> ? T : never;
+
+function buildReply(set: SetValues, leftOut: readonly string[], saved: ProfileContent | null): ProfileReply {
+  const M = PROFILE_ASSISTANT_MESSAGES;
+  const { name, headline, email, resumeLink, addAbout = [], social = [], removeSocial = [] } = set;
+  if (saved === null) return message("not-found", M.noProfile);
   const applied: ProfileContent = {
     ...saved,
     about: [...saved.about],
     socialLinks: saved.socialLinks.map((link) => ({ ...link })),
   };
-  if (delta.name !== undefined) applied.name = delta.name.trim();
-  if (delta.headline !== undefined) applied.headline = delta.headline.trim();
-  if (delta.email !== undefined) applied.email = delta.email.trim();
-  if (delta.resumeLink !== undefined) applied.resumeLink = delta.resumeLink.trim();
-  for (const label of delta.removeSocial) {
+  if (name !== undefined) applied.name = name.trim();
+  if (headline !== undefined) applied.headline = headline.trim();
+  if (email !== undefined) applied.email = email.trim();
+  if (resumeLink !== undefined) applied.resumeLink = resumeLink.trim();
+  for (const label of removeSocial) {
     const key = normalise(label);
     if (!applied.socialLinks.some((link) => normalise(link.label) === key)) return message("not-found", M.missing(label));
     applied.socialLinks = applied.socialLinks.filter((link) => normalise(link.label) !== key);
   }
-  for (const link of delta.social) {
+  for (const link of social) {
     const key = normalise(link.label);
     const url = link.url.trim();
     const existing = applied.socialLinks.find((item) => normalise(item.label) === key);
     if (existing) existing.url = url;
     else applied.socialLinks.push({ label: link.label.trim(), url });
   }
-  for (const paragraph of delta.addAbout) applied.about.push(paragraph.trim());
+  for (const paragraph of addAbout) applied.about.push(paragraph.trim());
 
   if (sameProfile(applied, saved)) return message("nothing", M.nothing);
   const problem = firstProblem(applied);
@@ -242,17 +173,19 @@ function readEdit(text: string, saved: ProfileContent | null, instruction: strin
   };
 }
 
-export function readProfileReply(
-  text: string,
-  saved: ProfileContent | null,
-  context: { instruction: string },
-): ProfileReply {
-  try {
-    const kind = profileKind(text);
-    if (kind === "profile-photo") return message("cannot", PROFILE_ASSISTANT_MESSAGES.photo);
-    if (kind === "profile-delete") return message("cannot", PROFILE_ASSISTANT_MESSAGES.deleteProfile);
-    return readEdit(text, saved, context.instruction);
-  } catch {
-    return message("unclear", PROFILE_ASSISTANT_MESSAGES.unclear);
-  }
+export function readProfileReply(reply: ModelReply, saved: ProfileContent | null, context: { instruction: string }): ProfileReply {
+  const M = PROFILE_ASSISTANT_MESSAGES;
+  if (reply.kind === "profile-photo") return message("cannot", M.photo);
+  if (reply.kind === "profile-delete") return message("cannot", M.deleteProfile);
+  return readEdit(reply, saved, context.instruction);
 }
+
+// The saved profile is read only for a change; a failed read is not an unclear reply.
+export const profileFamily: ReplyFamily<ProfileReply> = {
+  kinds: profileKinds,
+  // A reply cut off before its end is still read as a profile change.
+  cutOffKinds: ["profile-edit"],
+  async read(reply, ctx: ReaderContext) {
+    return readProfileReply(reply, reply.kind === "profile-edit" ? await ctx.readProfileForAssistant() : null, ctx);
+  },
+};

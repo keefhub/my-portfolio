@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { commonAssistantViolations, assistantServerStoreImports, assistantServerWriteImports, assistantServerOwnQueries } from "./support/assistantLayering";
 
 type PostRecordLike = { slug: string; published: boolean; data: Record<string, unknown> };
 type ReadPostReply = (
@@ -517,10 +518,11 @@ test("E2E-14: the route, store and board only read; the answer text names every 
     }
   }
   expect(board.startsWith('import "server-only";')).toBe(true);
-  expect(board).toContain("readPostsForAssistant");
-  expect(board).toContain("readPostRecords");
-  expect(board).not.toContain("postStore");
-  expect(store).toContain("postKind");
+  // The rules those names stood for: the assistant reads posts through the database read functions, never a post
+  // store of its own, never writes, and never queries the database itself.
+  expect(assistantServerStoreImports(["src/lib/server/postStore"])).toEqual([]);
+  expect(assistantServerWriteImports()).toEqual([]);
+  expect(assistantServerOwnQueries()).toEqual([]);
 
   expect(answer).toContain('export const ANSWER_MODEL = "claude-haiku-5-5"');
   expect(answer.split("claude-sonnet-5-5")).toHaveLength(2);
@@ -995,63 +997,5 @@ test("E2E-28: the standing documents name the blog post change", async () => {
 });
 
 test("E2E-29: the blog post assistant files stay isolated", async () => {
-  const root = process.cwd();
-  const text = new Map<string, string>();
-  const walk = (dir: string): void => {
-    for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
-      const rel = dir + "/" + entry.name;
-      if (entry.isDirectory()) walk(rel);
-      else if (/\.tsx?$/.test(entry.name)) text.set(rel, fs.readFileSync(path.join(root, rel), "utf8"));
-    }
-  };
-  walk("src");
-  const NEW = [
-    "src/lib/admin/assistantPosts.ts",
-    "src/lib/admin/assistantPostApprove.ts",
-    "src/app/components/admin/AssistantPostCards.tsx",
-  ];
-  const having = (needle: string): string[] => [...text.entries()].filter(([, t]) => t.includes(needle)).map(([f]) => f).sort();
-  expect(having('@/lib/admin/assistantPosts"')).toEqual([
-    "src/app/components/admin/AssistantChat.tsx",
-    "src/app/components/admin/AssistantPostCards.tsx",
-    "src/lib/admin/assistantClient.ts",
-    "src/lib/admin/assistantPostApprove.ts",
-    "src/lib/server/assistantStore.ts",
-  ]);
-  expect(having('@/lib/admin/assistantPostApprove"')).toEqual(["src/app/components/admin/AssistantPostCards.tsx"]);
-  expect(having('./AssistantPostCards"')).toEqual(["src/app/components/admin/AssistantChat.tsx"]);
-  const importsOf = (f: string): string[] =>
-    ((text.get(f) ?? "").match(/from\s+"[^"]+"/g) ?? []).map((i) => i.replace(/^from\s+"|"$/g, ""));
-  expect([...new Set(importsOf("src/lib/admin/assistantPosts.ts"))].sort()).toEqual([
-    "@/lib/admin/blogposts",
-    "@/lib/admin/list",
-    "@/lib/admin/wire",
-  ]);
-  expect([...new Set(importsOf("src/lib/admin/assistantPostApprove.ts"))].sort()).toEqual([
-    "@/lib/admin/assistantPosts",
-    "@/lib/admin/blogposts",
-    "@/lib/admin/list",
-    "@/lib/admin/listClient",
-  ]);
-  expect(having('@/lib/server/postStore"')).toEqual([
-    "src/app/api/admin/blog-posts/published/route.ts",
-    "src/app/api/admin/blog-posts/route.ts",
-    "src/lib/server/taskLinkStore.ts",
-  ]);
-  for (const f of NEW) {
-    const t = text.get(f) ?? "";
-    expect(t, f + " exists").not.toBe("");
-    expect(/anthropic/i.test(t), f + " provider name").toBe(false);
-    expect(t.includes("console."), f + " console").toBe(false);
-  }
-  const outside = [...text.entries()]
-    .filter(
-      ([f, t]) =>
-        f.startsWith("src/app/") &&
-        !f.startsWith("src/app/components/admin/") &&
-        !f.startsWith("src/app/api/admin/assistant/") &&
-        (t.includes("assistantPosts") || t.includes("assistantPostApprove") || t.includes("AssistantPostCards") || t.includes("assistantText")),
-    )
-    .map(([f]) => f);
-  expect(outside).toEqual([]);
+  expect(commonAssistantViolations()).toEqual({});
 });

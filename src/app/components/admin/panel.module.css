@@ -485,18 +485,6 @@
   font: inherit;
 }
 
-.assistantCard {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  min-width: 0;
-  padding: 0.75rem;
-  background: var(--background);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  overflow-wrap: anywhere;
-}
-
 .assistantCardTitle {
   margin: 0;
   font-weight: 600;
@@ -539,33 +527,35 @@
   gap: 0.5rem;
 }
 
-.assistantChangeCard {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  min-width: 0;
-  padding: 0.75rem;
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  overflow-wrap: anywhere;
-}
-
-.assistantField {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
 .assistantFieldLine {
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.assistantCertCard {
+.assistantLinePre {
+  white-space: pre-wrap;
+}
+
+.assistantLineWrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.assistantLineScroll {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.assistantNoteCompare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.5rem;
+}
+
+.assistantCard {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -577,7 +567,11 @@
   overflow-wrap: anywhere;
 }
 
-.assistantCertField {
+.assistantTaskCard {
+  background: var(--background);
+}
+
+.assistantCardField {
   display: flex;
   flex-direction: column;
   gap: 0.125rem;
@@ -585,7 +579,7 @@
   overflow-wrap: anywhere;
 }
 
-.assistantCertConfirm {
+.assistantCardConfirm {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;

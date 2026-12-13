@@ -7,6 +7,7 @@ import {
 } from "@/lib/admin/subscriptions";
 import { readEnvelope, readList, rejectIfRefused, Rejected, request } from "@/lib/admin/restClient";
 import { hasOnlyKeys, isObject, requestFailure } from "@/lib/admin/wire";
+import { StoreError } from "@/lib/admin/storeErrors";
 
 export class SubscriptionRejected extends Rejected<SubscriptionProblem> {
   constructor(problem: SubscriptionProblem) {
@@ -14,10 +15,9 @@ export class SubscriptionRejected extends Rejected<SubscriptionProblem> {
   }
 }
 
-export class SubscriptionGone extends Error {
+export class SubscriptionGone extends StoreError {
   constructor() {
-    super("SubscriptionGone");
-    this.name = "SubscriptionGone";
+    super("SubscriptionGone", "SubscriptionGone");
   }
 }
 

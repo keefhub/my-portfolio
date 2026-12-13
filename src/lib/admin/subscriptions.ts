@@ -138,6 +138,25 @@ const PROBLEM_MESSAGES: Record<SubscriptionProblem, string> = {
   "month-unexpected": "A monthly subscription has no renewal month.",
 };
 
+// The rules applied to an assistant draft, whose unset fields count as empty.
+export function checkDraft(draft: {
+  name: string;
+  price: number | null;
+  currency: string | null;
+  period: string | null;
+  day: number | null;
+  month: number | null;
+}): ReturnType<typeof checkSubscription> {
+  return checkSubscription({
+    name: draft.name,
+    price: draft.price,
+    currency: draft.currency ?? "",
+    period: draft.period ?? "",
+    day: draft.day ?? Number.NaN,
+    month: draft.month,
+  });
+}
+
 export function subscriptionProblemMessage(problem: SubscriptionProblem): string {
   return PROBLEM_MESSAGES[problem];
 }

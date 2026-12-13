@@ -1,249 +1,98 @@
-import {
-  checkExperience,
-  experienceEditorFromData,
-  experienceFromData,
-  experienceLabel,
-  experienceShape,
-  experienceToData,
-  type ExperienceContent,
-} from "@/lib/admin/experience";
-import { normalise } from "@/lib/admin/assistantText";
-import { NONE_TEXT } from "@/lib/admin/list";
-import { formatMonth } from "@/lib/admin/months";
-import {
-  checkProject,
-  projectDescriptionText,
-  projectFromData,
-  projectLabel,
-  projectShape,
-  projectTechText,
-  projectToData,
-  type ProjectContent,
-} from "@/lib/admin/projects";
-import {
-  checkTechCategory,
-  techFromData,
-  techLabel,
-  techShape,
-  techToData,
-  type TechCategoryContent,
-  type TechItem,
-} from "@/lib/admin/techstack";
-import { isObject } from "@/lib/admin/wire";
+import { certificationsSection } from "@/lib/admin/assistantSectionCertifications";
+import { experienceSection } from "@/lib/admin/assistantSectionExperience";
+import { projectsSection } from "@/lib/admin/assistantSectionProjects";
+import { techStackSection } from "@/lib/admin/assistantSectionTechStack";
+import { subscriptionsSection } from "@/lib/admin/assistantSectionSubscriptions";
+import { DEFAULT_RULES } from "@/lib/admin/assistantSectionKit";
+import type {
+  EditWork,
+  ListProblems,
+  SectionDescriptor,
+  SectionExtras,
+  SectionRequired,
+  SectionRules,
+} from "@/lib/admin/assistantSectionKit";
 
 // What each list section holds, how the assistant shows it and how it builds a checked change.
-// Client-safe: it reads nothing and writes nothing.
+// A section is one descriptor (assistantSection*.ts); everything below reaches it through sectionOf and has no test on the
+// section's name. Client-safe: it reads nothing and writes nothing.
 
-export type ListSection = "experience" | "projects" | "tech-stack";
-export type SectionContent = ExperienceContent | ProjectContent | TechCategoryContent;
+// What a section's entry holds, read from its descriptor.
+type ContentMap = { [S in keyof typeof SECTIONS]: (typeof SECTIONS)[S] extends Section<infer C> ? C : never };
+
+export type ListSection = keyof typeof SECTIONS;
+export type ContentOf<S extends ListSection> = ContentMap[S];
+export type SectionContent = ContentOf<ListSection>;
 export type ListItem = { id: string; content: SectionContent };
-export type ListProblems = Record<string, string>;
 
-export const LIST_SECTIONS: readonly ListSection[] = ["experience", "projects", "tech-stack"];
 
-export function nounOf(section: ListSection): string {
-  if (section === "experience") return "experience entry";
-  if (section === "projects") return "project";
-  return "tech stack category";
+// A descriptor with its extras given their defaults: what the shared code reads.
+export type Section<C> = SectionRequired<C> &
+  Omit<SectionExtras<C>, "rules" | "problemRow"> & {
+    rules: SectionRules<C>;
+    problemRow(errorKey: string, newFrom: number): string | null;
+  };
+
+function resolve<C>(descriptor: SectionDescriptor<C>): Section<C> {
+  const { extras = {}, ...required } = descriptor;
+  return {
+    ...required,
+    ...extras,
+    rules: { ...DEFAULT_RULES, ...extras.rules },
+    problemRow: extras.problemRow ?? ((errorKey) => (required.rowKeys.includes(errorKey) ? errorKey : null)),
+  };
 }
 
-export function labelOf(section: ListSection, content: SectionContent): string {
-  if (section === "experience") return experienceLabel(content as ExperienceContent);
-  if (section === "projects") return projectLabel(content as ProjectContent);
-  return techLabel(content as TechCategoryContent);
+// Each section's operations are typed by its own content. The members are declared as methods, so a section's operations are
+// also operations on the union of every section's content, and a caller that holds a section name and content of that
+// section (a pairing the types cannot follow across a variable name) reaches them through sectionOf without a cast.
+// ADDING A SECTION: write its descriptor (assistantSection<Name>.ts) and add one line here; ListSection, ContentMap and
+// LIST_SECTIONS follow from it, and so do the browser's reply checks and approval. Two more places need the section: the
+// server folder's assistantBoard module (SECTION_READERS, how its entries are read; a type error until it is added) and the
+// model's instruction text in the server folder's answer module, which must say what the model may send for the new section
+// (its kind or section name and its keys; a test reads that text and fails while a kind or a section is missing from it).
+const SECTIONS = {
+  experience: resolve(experienceSection),
+  projects: resolve(projectsSection),
+  "tech-stack": resolve(techStackSection),
+  certifications: resolve(certificationsSection),
+  subscriptions: resolve(subscriptionsSection),
+};
+
+function isListSection(name: string): name is ListSection {
+  return Object.hasOwn(SECTIONS, name);
 }
 
-export function nameOf(section: ListSection, content: SectionContent): string {
-  if (section === "experience") return (content as ExperienceContent).title;
-  if (section === "projects") return (content as ProjectContent).title;
-  return (content as TechCategoryContent).category;
-}
+export const LIST_SECTIONS: readonly ListSection[] = Object.keys(SECTIONS).filter(isListSection);
 
-export function namesOf(section: ListSection, content: SectionContent): string[] {
-  if (section === "experience") {
-    const x = content as ExperienceContent;
-    return [x.title, x.company, `${x.title} at ${x.company}`];
-  }
-  return [nameOf(section, content)];
-}
-
-function orNone(text: string): string {
-  return text.trim() === "" ? NONE_TEXT : text;
-}
-
-export function rowsOf(
-  section: ListSection,
-  content: SectionContent,
-): { key: string; label: string; value: string }[] {
-  if (section === "experience") {
-    const x = content as ExperienceContent;
-    const current = x.current === true;
-    return [
-      { key: "title", label: "Title", value: orNone(x.title) },
-      { key: "company", label: "Company", value: orNone(x.company) },
-      { key: "startMonth", label: "Start month", value: orNone(formatMonth(x.startMonth ?? "")) },
-      { key: "endMonth", label: "End month", value: current ? NONE_TEXT : orNone(formatMonth(x.endMonth ?? "")) },
-      { key: "current", label: "Current job", value: current ? "yes" : "no" },
-      { key: "description", label: "Description", value: orNone(x.description) },
-      { key: "details", label: "Detail lines", value: x.details.length === 0 ? NONE_TEXT : x.details.join("; ") },
-    ];
-  }
-  if (section === "projects") {
-    const p = content as ProjectContent;
-    return [
-      { key: "title", label: "Title", value: orNone(p.title) },
-      { key: "description", label: "Short description", value: projectDescriptionText(p) },
-      { key: "tech", label: "Tech", value: projectTechText(p) },
-      { key: "github", label: "GitHub link", value: orNone(p.github) },
-      { key: "demo", label: "Demo link", value: orNone(p.demo) },
-    ];
-  }
-  const t = content as TechCategoryContent;
-  return [
-    { key: "category", label: "Category", value: orNone(t.category) },
-    { key: "tools", label: "Tools", value: t.tools.length === 0 ? NONE_TEXT : t.tools.map((tool) => tool.name).join(", ") },
-  ];
-}
-
-export function deletionRowsOf(section: ListSection, content: SectionContent): { label: string; value: string }[] {
-  if (section === "experience") {
-    const x = content as ExperienceContent;
-    return [
-      { label: "Company", value: orNone(x.company) },
-      { label: "Period", value: orNone(x.duration) },
-      { label: "Description", value: orNone(x.description) },
-    ];
-  }
-  if (section === "projects") {
-    const p = content as ProjectContent;
-    return [
-      { label: "Short description", value: projectDescriptionText(p) },
-      { label: "Tech", value: projectTechText(p) },
-      { label: "GitHub link", value: orNone(p.github) },
-      { label: "Demo link", value: orNone(p.demo) },
-    ];
-  }
-  const t = content as TechCategoryContent;
-  return [{ label: "Tools", value: t.tools.length === 0 ? NONE_TEXT : t.tools.map((tool) => tool.name).join(", ") }];
-}
-
-function toData(section: ListSection, content: SectionContent): unknown {
-  if (section === "experience") return experienceToData(content as ExperienceContent);
-  if (section === "projects") return projectToData(content as ProjectContent);
-  return techToData(content as TechCategoryContent);
+// The one way into a section.
+export function sectionOf(section: ListSection): Section<SectionContent> {
+  return SECTIONS[section];
 }
 
 export function sameSectionContent(section: ListSection, a: SectionContent, b: SectionContent): boolean {
-  return JSON.stringify(toData(section, a)) === JSON.stringify(toData(section, b));
+  const { toData } = sectionOf(section);
+  return JSON.stringify(toData(a)) === JSON.stringify(toData(b));
 }
 
-const OWN_KEYS: Record<ListSection, readonly string[]> = {
-  experience: ["year", "title", "company", "duration", "description", "details", "startMonth", "endMonth", "current"],
-  projects: ["title", "shortDesc", "description", "tech", "github", "demo"],
-  "tech-stack": ["category", "tools"],
-};
-
-export function parseSectionContent(section: ListSection, value: unknown): SectionContent | null {
-  if (!isObject(value)) return null;
-  if (!Object.keys(value).every((key) => OWN_KEYS[section].includes(key))) return null;
-  if (section === "tech-stack" && Array.isArray(value.tools)) {
-    for (const tool of value.tools) {
-      if (!isObject(tool) || !Object.keys(tool).every((key) => key === "name" || key === "icon")) return null;
-    }
-  }
-  if (section === "experience") return experienceShape(value);
-  if (section === "projects") return projectShape(value);
-  return techShape(value);
+// The keys of the rows whose saved value differs. The card's Changed marks and the "nothing to change" reply both read this.
+export function changedRowKeys(section: ListSection, before: SectionContent, after: SectionContent): string[] {
+  const { rows } = sectionOf(section);
+  const was = new Map(rows(before).map((row) => [row.key, row.raw]));
+  return rows(after)
+    .filter((row) => was.get(row.key) !== row.raw)
+    .map((row) => row.key);
 }
-
-function sameName(a: string, b: string): boolean {
-  return normalise(a) === normalise(b);
-}
-
-function strings(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
-}
-
-function text(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-
-function trimmed(section: ListSection, content: SectionContent): SectionContent {
-  if (section === "experience") {
-    const x = content as ExperienceContent;
-    return {
-      ...x,
-      year: x.year.trim(),
-      title: x.title.trim(),
-      company: x.company.trim(),
-      duration: x.duration.trim(),
-      description: x.description.trim(),
-      details: x.details.map((line) => line.trim()).filter((line) => line !== ""),
-    };
-  }
-  if (section === "projects") {
-    const p = content as ProjectContent;
-    return {
-      title: p.title.trim(),
-      shortDesc: p.shortDesc.trim(),
-      description: p.description.map((line) => line.trim()).filter((line) => line !== ""),
-      tech: p.tech.map((name) => name.trim()).filter((name) => name !== ""),
-      github: p.github.trim(),
-      demo: p.demo.trim(),
-    };
-  }
-  const t = content as TechCategoryContent;
-  return { category: t.category.trim(), tools: t.tools.map((tool) => ({ name: tool.name.trim(), icon: tool.icon.trim() })) };
-}
-
-type Errors = Record<string, string | undefined>;
-type Checked = { content: SectionContent; errors: Errors };
-
-function runCheck(section: ListSection, working: SectionContent): Checked {
-  if (section === "experience") {
-    const result = checkExperience(working as ExperienceContent);
-    return result.ok ? { content: result.content, errors: {} } : { content: trimmed(section, working), errors: result.errors };
-  }
-  if (section === "projects") {
-    const result = checkProject(working as ProjectContent);
-    return result.ok ? { content: result.content, errors: {} } : { content: trimmed(section, working), errors: result.errors };
-  }
-  const result = checkTechCategory(working as TechCategoryContent);
-  return result.ok ? { content: result.content, errors: {} } : { content: trimmed(section, working), errors: result.errors };
-}
-
-const ROW_KEYS: Record<ListSection, readonly string[]> = {
-  experience: ["title", "company", "description", "startMonth", "endMonth"],
-  projects: ["title", "github", "demo"],
-  "tech-stack": ["category"],
-};
 
 // Maps the section's own errors to the rows. Tool errors count only for tools from index newFrom on.
-function problemsOfErrors(section: ListSection, errors: Errors, newFrom: number): ListProblems {
+function problemsOfErrors(d: Section<SectionContent>, errors: Record<string, string | undefined>, newFrom: number): ListProblems {
   const problems: ListProblems = {};
   for (const [key, message] of Object.entries(errors)) {
     if (message === undefined) continue;
-    if (ROW_KEYS[section].includes(key)) {
-      problems[key] = message;
-      continue;
-    }
-    if (section !== "tech-stack") continue;
-    const match = /^tools\.(\d+)\.(name|icon)$/.exec(key);
-    if (match !== null && Number(match[1]) >= newFrom && problems.tools === undefined) problems.tools = message;
+    const row = d.problemRow(key, newFrom);
+    if (row !== null && problems[row] === undefined) problems[row] = message;
   }
   return problems;
-}
-
-function duplicateOfEntry(section: ListSection, content: SectionContent, entries: readonly ListItem[]): boolean {
-  if (section === "experience") {
-    const x = content as ExperienceContent;
-    return entries.some((entry) => {
-      const e = entry.content as ExperienceContent;
-      return sameName(e.title, x.title) && sameName(e.company, x.company);
-    });
-  }
-  const name = nameOf(section, content);
-  return entries.some((entry) => sameName(nameOf(section, entry.content), name));
 }
 
 export function buildAdd(
@@ -251,78 +100,13 @@ export function buildAdd(
   fields: Record<string, unknown>,
   entries: readonly ListItem[],
 ): { content: SectionContent; problems: ListProblems; duplicates: string[] } {
-  let working: SectionContent;
-  if (section === "experience") {
-    working = {
-      year: "",
-      title: text(fields.title),
-      company: text(fields.company),
-      duration: "",
-      description: text(fields.description),
-      details: strings(fields.details),
-      startMonth: text(fields.start),
-      endMonth: text(fields.end),
-      current: fields.current === true,
-    };
-  } else if (section === "projects") {
-    working = {
-      title: text(fields.title),
-      shortDesc: text(fields.description),
-      description: [],
-      tech: strings(fields.tech),
-      github: text(fields.github),
-      demo: text(fields.demo),
-    };
-  } else {
-    working = { category: text(fields.category), tools: strings(fields.tools).map((name) => ({ name, icon: "" })) };
-  }
-  const checked = runCheck(section, working);
+  const d = sectionOf(section);
+  const result = d.check(d.blank(fields));
   const duplicates: string[] = [];
-  if (duplicateOfEntry(section, checked.content, entries)) {
-    duplicates.push(`A ${nounOf(section)} named "${labelOf(section, checked.content)}" is already in the list.`);
+  if (entries.some((entry) => d.sameEntry(entry.content, result.content))) {
+    duplicates.push(d.duplicate?.(result.content) ?? `A ${d.noun} named "${d.label(result.content)}" is already in the list.`);
   }
-  return { content: checked.content, problems: problemsOfErrors(section, checked.errors, 0), duplicates };
-}
-
-function monthMode(before: ExperienceContent, set: Record<string, unknown>): boolean {
-  return (
-    typeof before.startMonth === "string" ||
-    set.start !== undefined ||
-    set.end !== undefined ||
-    set.current !== undefined
-  );
-}
-
-function workingExperience(before: ExperienceContent, set: Record<string, unknown>): ExperienceContent {
-  const month = monthMode(before, set);
-  const base: ExperienceContent = month
-    ? experienceEditorFromData(experienceToData(before))
-    : experienceFromData(experienceToData(before));
-  const working: ExperienceContent = { ...base, details: [...base.details] };
-  if (set.title !== undefined) working.title = text(set.title);
-  if (set.company !== undefined) working.company = text(set.company);
-  if (set.description !== undefined) working.description = text(set.description);
-  working.details.push(...strings(set.addDetails));
-  if (month) {
-    if (set.start !== undefined) working.startMonth = text(set.start);
-    if (set.end !== undefined) {
-      working.endMonth = text(set.end);
-      working.current = false;
-    }
-    if (set.current === true) {
-      working.current = true;
-      working.endMonth = "";
-    } else if (set.current === false) {
-      working.current = false;
-    }
-  }
-  return working;
-}
-
-function removeNames<T>(items: readonly T[], names: readonly string[], nameOfItem: (item: T) => string): { kept: T[]; missing: string | null } {
-  const missing = names.find((name) => !items.some((item) => sameName(nameOfItem(item), name))) ?? null;
-  const kept = items.filter((item) => !names.some((name) => sameName(nameOfItem(item), name)));
-  return { kept, missing };
+  return { content: result.content, problems: problemsOfErrors(d, result.errors, 0), duplicates };
 }
 
 export function buildEdit(
@@ -330,48 +114,11 @@ export function buildEdit(
   before: SectionContent,
   set: Record<string, unknown>,
 ): { after: SectionContent; problems: ListProblems; duplicates: string[]; missing: string | null } {
-  const duplicates: string[] = [];
-  let missing: string | null = null;
-  let working: SectionContent;
-  let newFrom = 0;
-  if (section === "experience") {
-    working = workingExperience(before as ExperienceContent, set);
-  } else if (section === "projects") {
-    const p = before as ProjectContent;
-    const removed = removeNames(p.tech, strings(set.removeTech), (name) => name);
-    missing = removed.missing;
-    const added = strings(set.addTech).map((name) => name.trim());
-    const tech = [...removed.kept];
-    for (const name of added) {
-      if (tech.some((existing) => sameName(existing, name))) {
-        duplicates.push(`The tech name "${name}" is already in the project.`);
-      }
-      tech.push(name);
-    }
-    working = {
-      ...p,
-      title: set.title !== undefined ? text(set.title) : p.title,
-      shortDesc: set.description !== undefined ? text(set.description) : p.shortDesc,
-      github: set.github !== undefined ? text(set.github) : p.github,
-      demo: set.demo !== undefined ? text(set.demo) : p.demo,
-      tech,
-    };
-  } else {
-    const t = before as TechCategoryContent;
-    const removed = removeNames<TechItem>(t.tools, strings(set.removeTools), (tool) => tool.name);
-    missing = removed.missing;
-    const tools: TechItem[] = [...removed.kept];
-    newFrom = tools.length;
-    for (const raw of strings(set.addTools)) {
-      const name = raw.trim();
-      if (tools.some((tool) => sameName(tool.name, name))) {
-        duplicates.push(`The tool "${name}" is already in the category.`);
-      }
-      tools.push({ name, icon: "" });
-    }
-    working = { category: set.category !== undefined ? text(set.category) : t.category, tools };
-  }
-  const checked = runCheck(section, working);
-  const problems: ListProblems = problemsOfErrors(section, checked.errors, newFrom);
-  return { after: checked.content, problems, duplicates, missing };
+  const d = sectionOf(section);
+  const { working, newFrom, duplicates, missing }: EditWork<SectionContent> = d.edit(before, set);
+  const result = d.check(working);
+  const problems = d.rules.shownProblems(problemsOfErrors(d, result.errors, newFrom), changedRowKeys(section, before, result.content));
+  // A field the edit did not set keeps its stored value, spacing included: the save's trimming is not a change.
+  const baseline = d.trim(d.edit(before, {}).working);
+  return { after: d.keepStored(before, result.content, baseline), problems, duplicates, missing };
 }

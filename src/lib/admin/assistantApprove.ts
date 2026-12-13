@@ -1,3 +1,4 @@
+import type { AddResult } from "@/lib/admin/assistantApproveCore";
 import type { TaskProposal } from "@/lib/admin/assistant";
 import type { ChecklistItem } from "@/lib/admin/taskChecklist";
 import type { TaskColumn } from "@/lib/admin/taskColumns";
@@ -6,8 +7,6 @@ import { tagKey } from "@/lib/admin/taskTags";
 import type { TagColour, TaskTag } from "@/lib/admin/taskTags";
 import { DEFAULT_PRIORITY } from "@/lib/admin/tasks";
 import type { Task, TaskValues } from "@/lib/admin/tasks";
-
-export type ApproveResult = { ok: true } | { ok: false; kind: "not-saved" | "partial" };
 
 export type ApproveStores = {
   columns: { list(): Promise<TaskColumn[]> };
@@ -25,7 +24,7 @@ const NEW_TAG_COLOUR: TagColour = 1;
 
 // Saves an approved proposal through the existing task stores, in the order of the Tasks section's own saves.
 // A failure after the task exists removes it again, so the board never keeps a half-made task.
-export async function approveTaskProposal(proposal: TaskProposal, stores: ApproveStores = DEFAULT_STORES): Promise<ApproveResult> {
+export async function approveTaskProposal(proposal: TaskProposal, stores: ApproveStores = DEFAULT_STORES): Promise<AddResult> {
   let taskId: string | null = null;
   try {
     const columns = await stores.columns.list();
@@ -59,7 +58,7 @@ export async function approveTaskProposal(proposal: TaskProposal, stores: Approv
 
     if (proposal.tags.length > 0) await stores.tags.setForTask(task.id, tagIds);
     for (const text of proposal.checklist) await stores.checklist.add(task.id, text);
-    return { ok: true };
+    return { ok: true, id: task.id };
   } catch {
     if (taskId === null) return { ok: false, kind: "not-saved" };
     try {

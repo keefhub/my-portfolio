@@ -1,62 +1,42 @@
 import type { BlogPostContent } from "@/lib/admin/blogposts";
 import type { PostDeletion, PostEditProposal } from "@/lib/admin/assistantPosts";
 import type { ListStore } from "@/lib/admin/list";
-import type { createHttpListStore as CreateStore } from "@/lib/admin/listClient";
-import { sameContent } from './assistantPosts';
+import { approveAdd, approveEdit, confirmDelete, isConflict } from "./assistantApproveCore";
+import type { AddResult, ApproveStore, DeleteResult, EditResult } from "./assistantApproveCore";
+import { sameContent } from "./assistantPosts";
 
 export type PostStore = Pick<ListStore<BlogPostContent>, "load" | "add" | "update" | "remove">;
-export type PostAddResult = { ok: true } | { ok: false; kind: "taken" | "not-saved" };
-export type PostEditResult = { ok: true } | { ok: false; kind: "not-saved" | "changed" | "gone" };
-export type PostDeleteResult = { ok: true } | { ok: false; kind: "not-deleted" | "changed" | "gone" };
 
 let httpStore: PostStore | null = null;
 
+// The client store and the post mapping load on first use, so the specs that pass their own store run in plain Node.
 async function defaultStore(): Promise<PostStore> {
   if (httpStore === null) {
-    const create: typeof CreateStore = (await import('./listClient')).createHttpListStore;
-    const { blogPostFromData, blogPostToData } = await import('./blogposts');
+    const create = (await import("./listClient")).createHttpListStore;
+    const { blogPostFromData, blogPostToData } = await import("./blogposts");
     httpStore = create<BlogPostContent>("/api/admin/blog-posts/", blogPostFromData, blogPostToData);
   }
   return httpStore;
 }
 
-function isNamed(error: unknown, name: string): boolean {
-  return error instanceof Error && error.name === name;
+function adapt(store: PostStore | undefined): ApproveStore<BlogPostContent> {
+  const used = async (): Promise<PostStore> => store ?? defaultStore();
+  return {
+    load: async () => (await used()).load(),
+    add: async (content) => (await used()).add(content, 0),
+    change: async (id, content) => (await used()).update(id, content),
+    remove: async (id) => (await used()).remove(id),
+  };
 }
 
-export async function approvePostAdd(content: BlogPostContent, store?: PostStore): Promise<PostAddResult> {
-  try {
-    await (store ?? (await defaultStore())).add(content, 0);
-    return { ok: true };
-  } catch (error) {
-    return { ok: false, kind: isNamed(error, "ListConflictError") ? "taken" : "not-saved" };
-  }
+export function approvePostAdd(content: BlogPostContent, store?: PostStore): Promise<AddResult> {
+  return approveAdd(adapt(store), content, isConflict);
 }
 
-export async function approvePostEdit(edit: PostEditProposal, store?: PostStore): Promise<PostEditResult> {
-  try {
-    const used = store ?? (await defaultStore());
-    const entries = await used.load();
-    const entry = entries.find((item) => item.id === edit.entryId);
-    if (entry === undefined) return { ok: false, kind: "gone" };
-    if (!sameContent(entry.content, edit.before)) return { ok: false, kind: "changed" };
-    await used.update(edit.entryId, edit.after);
-    return { ok: true };
-  } catch (error) {
-    return { ok: false, kind: isNamed(error, "ListNotFoundError") ? "gone" : "not-saved" };
-  }
+export function approvePostEdit(edit: PostEditProposal, store?: PostStore): Promise<EditResult> {
+  return approveEdit(adapt(store), edit.entryId, edit.before, edit.after, sameContent);
 }
 
-export async function confirmPostDelete(deletion: PostDeletion, store?: PostStore): Promise<PostDeleteResult> {
-  try {
-    const used = store ?? (await defaultStore());
-    const entries = await used.load();
-    const entry = entries.find((item) => item.id === deletion.entryId);
-    if (entry === undefined) return { ok: false, kind: "gone" };
-    if (!sameContent(entry.content, deletion.before)) return { ok: false, kind: "changed" };
-    await used.remove(deletion.entryId);
-    return { ok: true };
-  } catch (error) {
-    return { ok: false, kind: isNamed(error, "ListNotFoundError") ? "gone" : "not-deleted" };
-  }
+export function confirmPostDelete(deletion: PostDeletion, store?: PostStore): Promise<DeleteResult> {
+  return confirmDelete(adapt(store), deletion.entryId, deletion.before, sameContent);
 }

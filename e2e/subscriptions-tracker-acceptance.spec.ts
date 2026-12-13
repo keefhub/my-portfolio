@@ -840,9 +840,9 @@ test("E2E-ACC-22: the assistant's own request never writes a subscription: the s
   await seed(request, owner, body({ name: "Old Magazine", day: 3 }));
   const before = await listSubs(request);
   const replies: Array<[unknown, string, string]> = [
-    [{ kind: "sub-add", name: "Hulu", price: 12.5, currency: "USD", period: "monthly", day: 8, month: null, leftOut: [] }, "sub-add", "Add Hulu, USD 12.50 a month, renews on the 8th"],
-    [{ kind: "sub-edit", target: "Netflix", set: { price: 18.5 }, leftOut: [] }, "sub-edit", "Netflix is now 18.50"],
-    [{ kind: "sub-delete", target: "Old Magazine" }, "sub-delete", "I cancelled Old Magazine, delete it"],
+    [{ kind: "sub-add", name: "Hulu", price: 12.5, currency: "USD", period: "monthly", day: 8, month: null, leftOut: [] }, "list-add", "Add Hulu, USD 12.50 a month, renews on the 8th"],
+    [{ kind: "sub-edit", target: "Netflix", set: { price: 18.5 }, leftOut: [] }, "list-edit", "Netflix is now 18.50"],
+    [{ kind: "sub-delete", target: "Old Magazine" }, "list-delete", "I cancelled Old Magazine, delete it"],
   ];
   for (const [reply, kind, instruction] of replies) {
     setAssistantReply(reply);
@@ -877,7 +877,7 @@ test("E2E-ACC-23: only the owner's typed instruction reaches Anthropic; no store
   // The assistant sends the typed instruction and the date, never a stored value.
   setAssistantReply({ kind: "sub-edit", target: "zeppelin", set: { price: 90 }, leftOut: [] });
   const result = await send(request, owner, "POST", ASSISTANT, { instruction: "zeppelin is now 90" });
-  expect((result.json as { kind: string }).kind).toBe("sub-edit");
+  expect((result.json as { kind: string }).kind).toBe("list-edit");
   const sent = answerLines();
   expect(sent).toHaveLength(1);
   const text = JSON.stringify(sent[0].body);
@@ -1032,7 +1032,7 @@ test("E2E-ACC-28: the section's style uses only the tokens in globals.css: no ra
     "src/app/components/admin/SubscriptionsSection.tsx",
     "src/app/components/admin/SubscriptionEntry.tsx",
     "src/app/components/admin/SubscriptionTotals.tsx",
-    "src/app/components/admin/AssistantSubscriptionCards.tsx",
+    "src/app/components/admin/AssistantListCards.tsx",
   ];
   for (const file of files) {
     const text = read(file).replace(/\/\*[\s\S]*?\*\//g, "");

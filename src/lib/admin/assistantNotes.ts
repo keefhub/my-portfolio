@@ -1,7 +1,10 @@
 import type { NoteContent, NoteSummary } from "./notes";
-import { hasForeignEmoji, joinWith, leftOut as leftOutText, leftOutTyped, normalise, typedIn, which as whichText } from "./assistantText";
+import { joinWith, leftOut as leftOutText, normalise, which as whichText } from "./assistantText";
+import { findTarget, message, notFoundText, nothingText, readGuardedAsync, typedChecks } from "./assistantReader";
+import type { ReaderContext, ReplyFamily } from "./assistantFamily";
+import type { ModelReply } from "./assistantParse";
 import { checkNote, courseKey } from "./notes";
-import { isObject } from "./wire";
+import { isObject, isString, isStringList, nullable, oneOf, optional, pick, where } from "./wire";
 
 // Turns the model's reply about one study note into a checked proposal or a plain message.
 // Client-safe: it reads nothing, writes nothing and logs nothing. The model never sees a saved note.
@@ -25,7 +28,7 @@ export type NoteReply =
 
 export const NOTE_ASSISTANT_MESSAGES = {
   unclear: "The assistant could not prepare a note change from that. Nothing was changed. Try rewording it.",
-  nothing: "That would not change the note. Nothing was changed.",
+  nothing: nothingText("note"),
   saved: "Note saved.",
   notSearchable: "The note is saved but is not yet searchable.",
   deleted: "Note deleted.",
@@ -42,7 +45,7 @@ export const NOTE_ASSISTANT_MESSAGES = {
     if (course !== null && course.trim() !== "") {
       return `No note matching "${name}" in the course "${course}" was found. Nothing was changed.`;
     }
-    return `No note matching "${name}" was found. Nothing was changed.`;
+    return notFoundText("note", name);
   },
   which(labels: readonly string[]): string {
     return whichText("note", labels, false);
@@ -64,20 +67,7 @@ export const NOTE_ASSISTANT_MESSAGES = {
 const KINDS = ["note-add", "note-edit", "note-delete"] as const;
 type Kind = (typeof KINDS)[number];
 
-export function noteKind(text: string): Kind | null {
-  try {
-    const trimmed = text.trim();
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      if (!isObject(parsed)) return null;
-      return KINDS.find((kind) => kind === parsed.kind) ?? null;
-    } catch {
-      return KINDS.find((kind) => trimmed.startsWith(`{"kind":"${kind}"`)) ?? null;
-    }
-  } catch {
-    return null;
-  }
-}
+export const noteKinds: readonly string[] = KINDS;
 
 export function sameNote(a: NoteContent, b: NoteContent): boolean {
   return a.title.trim() === b.title.trim() && a.course.trim() === b.course.trim() && a.text === b.text;
@@ -108,77 +98,55 @@ type Parsed = {
   leftOut: string[];
 };
 
-function optionalText(value: unknown): string | null {
-  if (value === undefined || value === null) return "";
-  return typeof value === "string" ? value : null;
-}
+const leftOutOf = optional(where(isStringList, (list) => list.length <= 5));
+const textOf = optional(nullable(isString));
+const isKind = oneOf(KINDS);
+const ADD = pick({ leftOut: leftOutOf, title: isString, course: textOf, text: textOf });
+const DELETE = pick({ target: isString, targetCourse: textOf });
+const EDIT = pick({
+  leftOut: leftOutOf,
+  target: isString,
+  targetCourse: textOf,
+  set: optional(pick({ title: optional(isString), course: optional(isString), text: optional(isString) })),
+  append: textOf,
+});
 
-function parse(text: string): Parsed | null {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text.trim());
-  } catch {
-    return null;
-  }
+function parse(raw: unknown): Parsed | null {
   if (!isObject(raw)) return null;
-  const kind = KINDS.find((candidate) => candidate === raw.kind);
-  if (kind === undefined) return null;
+  const kind = raw.kind;
+  if (!isKind(kind)) return null;
   const out: Parsed = { kind, target: "", targetCourse: "", title: "", course: "", text: "", set: {}, append: "", leftOut: [] };
-  if (kind !== "note-delete") {
-    const leftOut = raw.leftOut === undefined ? [] : raw.leftOut;
-    if (!Array.isArray(leftOut) || leftOut.length > 5 || !leftOut.every((item) => typeof item === "string")) return null;
-    out.leftOut = leftOut as string[];
-  }
   if (kind === "note-add") {
-    if (typeof raw.title !== "string") return null;
-    const course = optionalText(raw.course);
-    const body = optionalText(raw.text);
-    if (course === null || body === null) return null;
-    Object.assign(out, { title: raw.title, course, text: body });
-    return out;
+    if (!ADD(raw)) return null;
+    return { ...out, leftOut: raw.leftOut ?? [], title: raw.title, course: raw.course ?? "", text: raw.text ?? "" };
   }
-  if (typeof raw.target !== "string") return null;
-  const targetCourse = optionalText(raw.targetCourse);
-  if (targetCourse === null) return null;
-  out.target = raw.target;
-  out.targetCourse = targetCourse;
-  if (kind === "note-delete") return out;
-  const set = raw.set === undefined ? {} : raw.set;
-  if (!isObject(set)) return null;
-  for (const key of ["title", "course", "text"] as const) {
-    const value = set[key];
-    if (value === undefined) continue;
-    if (typeof value !== "string") return null;
-    out.set[key] = value;
+  if (kind === "note-delete") {
+    return DELETE(raw) ? { ...out, target: raw.target, targetCourse: raw.targetCourse ?? "" } : null;
   }
-  const append = optionalText(raw.append);
-  if (append === null) return null;
-  out.append = append;
-  return out;
+  if (!EDIT(raw)) return null;
+  const { title, course, text } = raw.set ?? {};
+  const set: Parsed["set"] = {
+    ...(title !== undefined && { title }),
+    ...(course !== undefined && { course }),
+    ...(text !== undefined && { text }),
+  };
+  return { ...out, leftOut: raw.leftOut ?? [], target: raw.target, targetCourse: raw.targetCourse ?? "", set, append: raw.append ?? "" };
 }
 
 function proposalTyped(parsed: Parsed, instruction: string): boolean {
-  const named = typedIn(instruction);
+  const { named, leftOut } = typedChecks(instruction, "strict");
   const values = [parsed.title, parsed.course, parsed.target, parsed.targetCourse, parsed.set.title ?? "", parsed.set.course ?? ""];
   if (!values.every(named)) return false;
   for (const prose of [parsed.text, parsed.append, parsed.set.text ?? ""]) {
     if (!proseTyped(prose, instruction)) return false;
   }
-  return leftOutTyped(parsed.leftOut, named);
+  return leftOut(parsed.leftOut);
 }
 
-function hasEmoji(parsed: Parsed, instruction: string): boolean {
-  const strings = [
-    parsed.target,
-    parsed.targetCourse,
-    parsed.title,
-    parsed.course,
-    parsed.text,
-    parsed.append,
-    ...parsed.leftOut,
-    ...Object.values(parsed.set),
-  ];
-  return strings.some((value) => hasForeignEmoji(value, instruction));
+function textsOf(parsed: Parsed): string[] {
+  const { target, targetCourse, title, course, text, append, leftOut, set } = parsed;
+  const setTexts = [set.title, set.course, set.text].filter(isString);
+  return [target, targetCourse, title, course, text, append, ...leftOut, ...setTexts];
 }
 
 function problemOf(content: NoteContent): NoteMessage | null {
@@ -191,86 +159,103 @@ function problemOf(content: NoteContent): NoteMessage | null {
   return { kind: "message", reason: "unclear", text: NOTE_ASSISTANT_MESSAGES.problem(messages) };
 }
 
-function find(parsed: Parsed, notes: readonly NoteSummary[]): NoteSummary[] {
-  const wanted = normalise(parsed.target);
+function find(parsed: Parsed, notes: readonly NoteSummary[]) {
   const wantedCourse = parsed.targetCourse.trim() === "" ? null : courseKey(parsed.targetCourse);
-  const pool = notes.filter((note) => wantedCourse === null || courseKey(note.course) === wantedCourse);
-  const equal = pool.filter((note) => normalise(note.title) === wanted);
-  const matches = equal.length > 0 ? equal : pool.filter((note) => normalise(note.title).includes(wanted));
-  return matches.sort((a, b) => {
-    const byCourse = courseKey(a.course).localeCompare(courseKey(b.course));
-    return byCourse !== 0 ? byCourse : normalise(a.title).localeCompare(normalise(b.title));
-  });
+  return findTarget(
+    notes.filter((note) => wantedCourse === null || courseKey(note.course) === wantedCourse),
+    parsed.target,
+    {
+      names: (note) => [note.title],
+      label: (note) => `"${note.title}" (${note.course})`,
+      sort: (a, b) => {
+        const byCourse = courseKey(a.course).localeCompare(courseKey(b.course));
+        return byCourse !== 0 ? byCourse : normalise(a.title).localeCompare(normalise(b.title));
+      },
+    },
+  );
 }
 
-export async function readNoteReply(
-  text: string,
+// The notes' titles are read for every note reply; a failed read is not an unclear reply.
+export const noteFamily: ReplyFamily<NoteReply> = {
+  kinds: noteKinds,
+  cutOffKinds: noteKinds,
+  async read(reply, ctx: ReaderContext) {
+    return readNoteReply(reply, await ctx.readNotesForAssistant(), ctx);
+  },
+};
+
+// The one note a change or delete names is read inside the safety net, so a failed read is the unclear answer.
+export function readNoteReply(
+  reply: ModelReply,
   notes: readonly NoteSummary[],
-  context: { instruction: string },
+  context: { instruction: string; readNoteForAssistant(id: string): Promise<NoteRecord | null> },
+): Promise<NoteReply> {
+  return readGuardedAsync(
+    {
+      parse: (r) => parse(r.value),
+      texts: textsOf,
+      typed: (parsed, { instruction }) => proposalTyped(parsed, instruction),
+      unclear: UNCLEAR,
+      build: (parsed, { readNoteForAssistant }): Promise<NoteReply> => buildReply(parsed, notes, readNoteForAssistant),
+    },
+    reply,
+    context,
+  );
+}
+
+async function buildReply(
+  parsed: Parsed,
+  notes: readonly NoteSummary[],
   load: (id: string) => Promise<NoteRecord | null>,
 ): Promise<NoteReply> {
-  try {
-    const { instruction } = context;
-    const parsed = parse(text);
-    if (parsed === null || hasEmoji(parsed, instruction) || !proposalTyped(parsed, instruction)) return UNCLEAR;
-    const note = parsed.leftOut.length > 0 ? NOTE_ASSISTANT_MESSAGES.leftOut(parsed.leftOut) : null;
+  const note = parsed.leftOut.length > 0 ? NOTE_ASSISTANT_MESSAGES.leftOut(parsed.leftOut) : null;
 
-    if (parsed.kind === "note-add") {
-      const missing: string[] = [];
-      if (parsed.title.trim() === "") missing.push("a title");
-      if (parsed.course.trim() === "") missing.push("a course");
-      if (parsed.text.trim() === "") missing.push("the note text");
-      if (missing.length > 0) {
-        return { kind: "message", reason: "unclear", text: NOTE_ASSISTANT_MESSAGES.needs(missing) };
-      }
-      const content: NoteContent = { title: parsed.title.trim(), course: parsed.course.trim(), text: parsed.text.trim() };
-      const problem = problemOf(content);
-      if (problem !== null) return problem;
-      const duplicate = notes.some(
-        (stored) =>
-          stored.title.trim().toLowerCase() === content.title.toLowerCase() &&
-          courseKey(stored.course) === courseKey(content.course),
-      );
-      return { kind: "note-add", proposal: { content, duplicate, note } };
+  if (parsed.kind === "note-add") {
+    const missing: string[] = [];
+    if (parsed.title.trim() === "") missing.push("a title");
+    if (parsed.course.trim() === "") missing.push("a course");
+    if (parsed.text.trim() === "") missing.push("the note text");
+    if (missing.length > 0) {
+      return { kind: "message", reason: "unclear", text: NOTE_ASSISTANT_MESSAGES.needs(missing) };
     }
-
-    const target = parsed.target.trim();
-    if (target === "") return UNCLEAR;
-    const course = parsed.targetCourse.trim() === "" ? null : parsed.targetCourse.trim();
-    const notFound: NoteMessage = {
-      kind: "message",
-      reason: "not-found",
-      text: NOTE_ASSISTANT_MESSAGES.notFound(target, course),
-    };
-    const matches = find(parsed, notes);
-    if (matches.length === 0) return notFound;
-    if (matches.length > 1) {
-      const labels = matches.map((match) => `"${match.title}" (${match.course})`);
-      return { kind: "message", reason: "ambiguous", text: NOTE_ASSISTANT_MESSAGES.which(labels) };
-    }
-    const entryId = matches[0].id;
-    const record = await load(entryId);
-    if (record === null) return notFound;
-    const before: NoteContent = { title: record.title, course: record.course, text: record.body };
-    if (parsed.kind === "note-delete") return { kind: "note-delete", deletion: { entryId, before } };
-
-    const set = parsed.set;
-    const append = parsed.append.trim();
-    if (set.title === undefined && set.course === undefined && set.text === undefined && append === "") {
-      return { kind: "message", reason: "nothing", text: NOTE_ASSISTANT_MESSAGES.nothing };
-    }
-    let body = set.text !== undefined ? set.text.trim() : before.text;
-    if (append !== "") body = `${body.trimEnd()}\n\n${append}`;
-    const after: NoteContent = {
-      title: set.title !== undefined ? set.title.trim() : before.title,
-      course: set.course !== undefined ? set.course.trim() : before.course,
-      text: body,
-    };
-    if (sameNote(before, after)) return { kind: "message", reason: "nothing", text: NOTE_ASSISTANT_MESSAGES.nothing };
-    const problem = problemOf(after);
+    const content: NoteContent = { title: parsed.title.trim(), course: parsed.course.trim(), text: parsed.text.trim() };
+    const problem = problemOf(content);
     if (problem !== null) return problem;
-    return { kind: "note-edit", edit: { entryId, before, after, note } };
-  } catch {
-    return UNCLEAR;
+    const duplicate = notes.some(
+      (stored) =>
+        stored.title.trim().toLowerCase() === content.title.toLowerCase() &&
+        courseKey(stored.course) === courseKey(content.course),
+    );
+    return { kind: "note-add", proposal: { content, duplicate, note } };
   }
+
+  const target = parsed.target.trim();
+  if (target === "") return UNCLEAR;
+  const course = parsed.targetCourse.trim() === "" ? null : parsed.targetCourse.trim();
+  const notFound = message("not-found", NOTE_ASSISTANT_MESSAGES.notFound(target, course));
+  const found = find(parsed, notes);
+  if (found.kind === "none") return notFound;
+  if (found.kind === "many") return message("ambiguous", NOTE_ASSISTANT_MESSAGES.which(found.labels));
+  const entryId = found.item.id;
+  const record = await load(entryId);
+  if (record === null) return notFound;
+  const before: NoteContent = { title: record.title, course: record.course, text: record.body };
+  if (parsed.kind === "note-delete") return { kind: "note-delete", deletion: { entryId, before } };
+
+  const set = parsed.set;
+  const append = parsed.append.trim();
+  if (set.title === undefined && set.course === undefined && set.text === undefined && append === "") {
+    return message("nothing", NOTE_ASSISTANT_MESSAGES.nothing);
+  }
+  let body = set.text !== undefined ? set.text.trim() : before.text;
+  if (append !== "") body = `${body.trimEnd()}\n\n${append}`;
+  const after: NoteContent = {
+    title: set.title !== undefined ? set.title.trim() : before.title,
+    course: set.course !== undefined ? set.course.trim() : before.course,
+    text: body,
+  };
+  if (sameNote(before, after)) return message("nothing", NOTE_ASSISTANT_MESSAGES.nothing);
+  const problem = problemOf(after);
+  if (problem !== null) return problem;
+  return { kind: "note-edit", edit: { entryId, before, after, note } };
 }

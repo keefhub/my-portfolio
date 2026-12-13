@@ -1,5 +1,7 @@
-import { sameCore, sameState, stateOf } from "@/lib/admin/assistantEdit";
-import type { BoardData, TaskDeletion, TaskEdit } from "@/lib/admin/assistantEdit";
+import { confirmDelete } from "@/lib/admin/assistantApproveCore";
+import type { DeleteResult, EditResult } from "@/lib/admin/assistantApproveCore";
+import { sameCore, sameState, stateOf } from "@/lib/admin/assistantTaskState";
+import type { BoardData, TaskDeletion, TaskEdit } from "@/lib/admin/assistantTaskState";
 import type { ChecklistItem } from "@/lib/admin/taskChecklist";
 import type { LinkChoice, TaskLink } from "@/lib/admin/taskLinks";
 import type { ActiveRepeat } from "@/lib/admin/taskRepeat";
@@ -10,8 +12,6 @@ import { tagKey } from "@/lib/admin/taskTags";
 import type { TagColour, TaskTag, TaskTagLink } from "@/lib/admin/taskTags";
 import type { Task, TaskValues } from "@/lib/admin/tasks";
 
-export type EditResult = { ok: true } | { ok: false; kind: "not-saved" | "partial" | "changed" | "gone" };
-export type DeleteResult = { ok: true } | { ok: false; kind: "not-deleted" | "changed" | "gone" };
 
 export type EditStores = {
   tasks: { list(): Promise<Task[]>; change(id: string, values: TaskValues): Promise<Task> };
@@ -89,14 +89,16 @@ export async function approveTaskEdit(edit: TaskEdit, stores: EditStores = DEFAU
   const { before, after } = edit;
 
   let afterSprintId: string | null = null;
-  if (after.sprint !== null) {
-    const sprint = board.sprints.find((item) => sprintKey(item.name) === sprintKey(after.sprint as string));
+  const afterSprint = after.sprint;
+  if (afterSprint !== null) {
+    const sprint = board.sprints.find((item) => sprintKey(item.name) === sprintKey(afterSprint));
     if (sprint === undefined) return { ok: false, kind: "changed" };
     afterSprintId = sprint.id;
   }
   let beforeSprintId: string | null = null;
-  if (before.sprint !== null) {
-    const sprint = board.sprints.find((item) => sprintKey(item.name) === sprintKey(before.sprint as string));
+  const beforeSprint = before.sprint;
+  if (beforeSprint !== null) {
+    const sprint = board.sprints.find((item) => sprintKey(item.name) === sprintKey(beforeSprint));
     beforeSprintId = sprint === undefined ? null : sprint.id;
   }
 
@@ -178,23 +180,19 @@ export async function approveTaskEdit(edit: TaskEdit, stores: EditStores = DEFAU
 }
 
 // Deletes the task of an approved deletion, after a fresh read shows it is still as it was proposed.
-export async function confirmTaskDelete(
+export function confirmTaskDelete(
   deletion: TaskDeletion,
   stores: { tasks: { list(): Promise<Task[]>; remove(id: string): Promise<void> } } = { tasks: tasksStore },
 ): Promise<DeleteResult> {
-  let tasks: Task[];
-  try {
-    tasks = await stores.tasks.list();
-  } catch {
-    return { ok: false, kind: "not-deleted" };
-  }
-  const task = tasks.find((item) => item.id === deletion.taskId);
-  if (task === undefined) return { ok: false, kind: "gone" };
-  if (!sameCore(deletion.before, task)) return { ok: false, kind: "changed" };
-  try {
-    await stores.tasks.remove(deletion.taskId);
-  } catch {
-    return { ok: false, kind: "not-deleted" };
-  }
-  return { ok: true };
+  return confirmDelete(
+    {
+      load: async () => (await stores.tasks.list()).map((task) => ({ id: task.id, content: task })),
+      add: () => Promise.reject(new Error("A task is never added here.")),
+      change: () => Promise.reject(new Error("A task is never changed here.")),
+      remove: (id) => stores.tasks.remove(id),
+    },
+    deletion.taskId,
+    deletion.before,
+    (task, before) => sameCore(before, task),
+  );
 }

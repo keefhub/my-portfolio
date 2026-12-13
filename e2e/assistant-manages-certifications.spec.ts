@@ -1,8 +1,8 @@
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { commonAssistantViolations, filesStillPresent, importsOfModules, assistantServerWriteImports, assistantServerOwnQueries } from "./support/assistantLayering";
 
 test.describe.configure({ mode: "default" });
 
@@ -129,8 +129,9 @@ test("E2E-02: an add instruction gives a checked cert-add proposal and writes no
   expect(r.status).toBe(200);
   expect(r.headers["cache-control"]).toContain("no-store");
   expect(r.json).toEqual({
-    kind: "cert-add",
-    proposal: { content: { name: "AWS Solutions Architect", icon: "/certs/aws.png", url: "https://example.com/aws-sa" }, problems: {}, duplicate: false, note: null },
+    kind: "list-add",
+    section: "certifications",
+    proposal: { content: { name: "AWS Solutions Architect", icon: "/certs/aws.png", url: "https://example.com/aws-sa" }, problems: {}, duplicates: [], note: null },
   });
   const list = JSON.stringify(await listOf(request));
   expect(list).toContain("AWS Cloud Practitioner");
@@ -164,12 +165,14 @@ test("E2E-04: a change instruction gives a cert-edit proposal and writes nothing
   const r = await ownerPost(request, EDIT1);
   expect(r.status).toBe(200);
   expect(r.json).toEqual({
-    kind: "cert-edit",
+    kind: "list-edit",
+    section: "certifications",
     edit: {
       entryId: id,
       before: CP,
       after: { ...CP, url: "https://example.com/new" },
       problems: {},
+      duplicates: [],
       note: null,
     },
   });
@@ -183,7 +186,7 @@ test("E2E-05: a delete instruction gives a cert-delete proposal and deletes noth
   const before = await listOf(request);
   const r = await ownerPost(request, DEL1);
   expect(r.status).toBe(200);
-  expect(r.json).toEqual({ kind: "cert-delete", deletion: { entryId: id, before: CP } });
+  expect(r.json).toEqual({ kind: "list-delete", section: "certifications", deletion: { entryId: id, before: CP } });
   expect(await listOf(request)).toEqual(before);
 });
 
@@ -220,7 +223,7 @@ test("E2E-07: a certification is found by name in code, never picked among sever
     return { json: r.json as Record<string, unknown> };
   };
   const t1 = await ask("Azure Developer");
-  expect(t1.json.kind).toBe("cert-delete");
+  expect(t1.json.kind).toBe("list-delete");
   expect((t1.json.deletion as { entryId: string }).entryId).toBe(dev);
   const t2 = await ask("azure  FUNDAMENTALS");
   expect((t2.json.deletion as { before: Cert }).before.name).toBe("Microsoft® Azure Fundamentals");
@@ -231,7 +234,7 @@ test("E2E-07: a certification is found by name in code, never picked among sever
   expect(t4.json.text).toBe('Which certification do you mean: "Microsoft® Azure Fundamentals" or "Azure Developer"? Nothing was changed.');
   const azure = await seedCert(request, entry("Azure"), 2);
   const t5 = await ask("Azure");
-  expect(t5.json.kind).toBe("cert-delete");
+  expect(t5.json.kind).toBe("list-delete");
   expect((t5.json.deletion as { entryId: string }).entryId).toBe(azure);
 
   reset();
@@ -251,11 +254,12 @@ test("E2E-08: details a certification cannot hold are left out and named in a no
   const r = await ownerPost(request, "Add my AWS Solutions Architect cert, issued March 2026");
   expect(r.status).toBe(200);
   expect(r.json).toEqual({
-    kind: "cert-add",
+    kind: "list-add",
+    section: "certifications",
     proposal: {
       content: { name: "AWS Solutions Architect", icon: "", url: "" },
       problems: { icon: "Enter a badge image path that starts with /", url: "Enter a link that starts with https://" },
-      duplicate: false,
+      duplicates: [],
       note: 'A certification holds no issue date or other extra detail, so "March 2026" is left out.',
     },
   });
@@ -286,7 +290,7 @@ test("E2E-09: the section's own field rules mark the problems", async ({ request
     const r = await ownerPost(request, `add the cert Test Cert, link ${row.l}, badge ${row.b}`);
     expect(r.status).toBe(200);
     const p = (r.json as { kind: string; proposal: { problems: unknown; content: Cert } });
-    expect(p.kind, JSON.stringify(row)).toBe("cert-add");
+    expect(p.kind, JSON.stringify(row)).toBe("list-add");
     expect(p.proposal.problems, JSON.stringify(row)).toEqual(row.problems);
     expect(p.proposal.content).toEqual({ name: "Test Cert", icon: row.b, url: row.l });
   }
@@ -344,10 +348,10 @@ test("E2E-11: a malformed reply gives unclear and the marks are not emoji", asyn
   }
   setReply({ kind: "cert-add", name: "Microsoft® Azure Fundamentals", link: "https://example.com/ms", badge: "/ms.png", leftOut: [] });
   const a = await ownerPost(request, "add Microsoft Azure Fundamentals, link https://example.com/ms, badge /ms.png");
-  expect(a.json).toMatchObject({ kind: "cert-add", proposal: { content: { name: "Microsoft® Azure Fundamentals" } } });
+  expect(a.json).toMatchObject({ kind: "list-add", proposal: { content: { name: "Microsoft® Azure Fundamentals" } } });
   setReply({ kind: "cert-add", name: "Azure Fundamentals™ and Office©", link: null, badge: null, leftOut: [] });
   const b = await ownerPost(request, "add Azure Fundamentals™ and Office©");
-  expect(b.json).toMatchObject({ kind: "cert-add", proposal: { content: { name: "Azure Fundamentals™ and Office©" } } });
+  expect(b.json).toMatchObject({ kind: "list-add", proposal: { content: { name: "Azure Fundamentals™ and Office©" } } });
   expect(await listOf(request)).toEqual(before);
 });
 
@@ -368,7 +372,7 @@ test("E2E-12: a change that changes nothing gives the nothing message", async ({
   }
   setReply({ kind: "cert-edit", target: "AWS Cloud Practitioner", set: { name: "aws cloud practitioner" } });
   const r = await ownerPost(request, "rename AWS Cloud Practitioner to aws cloud practitioner");
-  expect(r.json).toMatchObject({ kind: "cert-edit", edit: { before: { name: "AWS Cloud Practitioner" }, after: { name: "aws cloud practitioner" } } });
+  expect(r.json).toMatchObject({ kind: "list-edit", edit: { before: { name: "AWS Cloud Practitioner" }, after: { name: "aws cloud practitioner" } } });
   expect(await listOf(request)).toEqual(before);
 });
 
@@ -403,7 +407,8 @@ test("E2E-14: the route, the store and the board read never write, publish or fe
     }
   }
   expect(board.startsWith('import "server-only";')).toBe(true);
-  expect(board).toContain("readCertifications");
+  expect(assistantServerWriteImports()).toEqual([]);
+  expect(assistantServerOwnQueries()).toEqual([]);
   const answer = read("src/lib/server/answer.ts");
   expect(answer).toContain('export const ANSWER_MODEL = "claude-haiku-5-5"');
   expect(answer.split("claude-sonnet-5-5")).toHaveLength(2);
@@ -964,43 +969,13 @@ test("E2E-34: the standing documents name the certification kinds", async () => 
   expect(para).toContain("Certifications list");
   expect(claude).toContain("claude-sonnet-5-5");
   expect(claude).toContain("claude-haiku-5-5");
-  expect(read("Reference.md").split("\n").some((l) => l.includes("AssistantCertCards"))).toBe(true);
+  expect(read("Reference.md").split("\n").some((l) => l.includes("AssistantListCards"))).toBe(true);
 });
 
 test("E2E-35: [guard] the certification assistant files stay isolated", async () => {
-  const root = process.cwd();
-  const tracked = execFileSync("git", ["ls-files", "src"], { cwd: root, encoding: "utf8" }).split("\n").filter((f) => /\.tsx?$/.test(f));
-  const files = new Set(tracked);
-  const NEW = ["src/lib/admin/assistantCert.ts", "src/lib/admin/assistantCertApprove.ts", "src/app/components/admin/AssistantCertCards.tsx"];
-  for (const f of NEW) files.add(f);
-  const text = new Map<string, string>();
-  for (const f of files) if (fs.existsSync(path.join(root, f))) text.set(f, fs.readFileSync(path.join(root, f), "utf8"));
-  const having = (needle: string): string[] => [...text.entries()].filter(([, t]) => t.includes(needle)).map(([f]) => f).sort();
-  expect(having('@/lib/admin/assistantCert"')).toEqual([
-    "src/app/components/admin/AssistantCertCards.tsx",
-    "src/app/components/admin/AssistantChat.tsx",
-    "src/lib/admin/assistantCertApprove.ts",
-    "src/lib/admin/assistantClient.ts",
-    "src/lib/server/assistantBoard.ts",
-    "src/lib/server/assistantStore.ts",
-  ]);
-  expect(having('@/lib/admin/assistantCertApprove"')).toEqual(["src/app/components/admin/AssistantChat.tsx"]);
-  expect(having('./AssistantCertCards"')).toEqual(["src/app/components/admin/AssistantChat.tsx"]);
-  for (const f of NEW) {
-    const t = text.get(f) ?? "";
-    expect(t, f + " exists").not.toBe("");
-    expect(/anthropic/i.test(t), f + " anthropic").toBe(false);
-    for (const banned of ["ANTHROPIC_API_KEY", "claude-sonnet-5-5", "console."]) expect(t.includes(banned), f + " " + banned).toBe(false);
-  }
-  const cert = text.get("src/lib/admin/assistantCert.ts") ?? "";
-  for (const i of cert.match(/from\s+"[^"]+"/g) ?? []) {
-    expect(i).not.toContain("lib/server");
-    expect(i).not.toContain('lib/admin/assistant"');
-    expect(i).not.toContain('lib/admin/assistantEdit"');
-  }
-  const outside = [...text.entries()]
-    .filter(([f, t]) => f.startsWith("src/app/") && !f.startsWith("src/app/api/admin/") && !f.startsWith("src/app/bright-warm-greenhouse/") && !f.startsWith("src/app/components/admin/") && (t.includes("assistantCert") || t.includes("assistantText")))
-    .map(([f]) => f);
-  expect(outside).toEqual([]);
-  expect(having("claude-sonnet-5-5")).toEqual(["src/lib/server/answer.ts"]);
+  expect(commonAssistantViolations()).toEqual({});
+  const gone = ["src/lib/admin/assistantCert.ts", "src/lib/admin/assistantCertApprove.ts", "src/app/components/admin/AssistantCertCards.tsx"];
+  expect(filesStillPresent(gone)).toEqual([]);
+  const leaves = ["src/lib/admin/assistantLists.ts", "src/lib/admin/assistantListSections.ts"];
+  expect(importsOfModules(leaves, ["src/lib/admin/assistant", "src/lib/admin/assistantEdit", "src/lib/admin/assistantCert"])).toEqual([]);
 });

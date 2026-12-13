@@ -1,11 +1,13 @@
-import type { TaskDeletion, TaskEdit } from "@/lib/admin/assistantEdit";
-import { hasForeignPictographOrMark } from "@/lib/admin/assistantText";
+import type { ReaderContext } from "@/lib/admin/assistantFamily";
+import type { ModelReply } from "@/lib/admin/assistantParse";
+import { firstProblem, readGuarded } from "@/lib/admin/assistantReader";
+import type { TaskDeletion, TaskEdit } from "@/lib/admin/assistantTaskState";
 import { isDayText, shiftDay } from "@/lib/admin/calendar";
 import { CHECKLIST_ITEM_LIMIT, checkItemText, checklistProblemMessage } from "@/lib/admin/taskChecklist";
 import { checkTagName, tagKey, tagProblemMessage } from "@/lib/admin/taskTags";
 import { DEFAULT_PRIORITY, TASK_PRIORITIES, checkTaskValues, taskProblemMessage } from "@/lib/admin/tasks";
-import type { TaskField, TaskPriority, TaskProblem } from "@/lib/admin/tasks";
-import { isObject, isStringList } from "@/lib/admin/wire";
+import type { TaskField, TaskPriority } from "@/lib/admin/tasks";
+import { isBoolean, isNumber, isObject, isString, isStringList, nullable, oneOf, optional, pick, type Guard } from "@/lib/admin/wire";
 
 // The rules of the assistant that adds one task: what an instruction may be, and how the model's reply becomes a
 // checked proposal or a plain message. Client-safe: it reads nothing, sends nothing and logs nothing.
@@ -74,8 +76,6 @@ export function checkInstruction(value: unknown): string | null {
   return Array.from(text).length > ASSISTANT_INSTRUCTION_LIMIT ? null : text;
 }
 
-type Context = { today: string; tagNames: readonly string[]; instruction: string };
-
 const UNCLEAR: AssistantReply = { kind: "message", reason: "unclear", text: ASSISTANT_MESSAGES.unclear };
 
 function rule(text: string): AssistantReply {
@@ -84,13 +84,14 @@ function rule(text: string): AssistantReply {
 
 export type Due = null | { date: string } | { weekday: Weekday } | { relative: "today" | "tomorrow" };
 
+const isWeekday = oneOf(WEEKDAYS);
+
 export function readDue(value: unknown): { ok: true; due: Due } | { ok: false } {
   if (value === undefined || value === null) return { ok: true, due: null };
   if (!isObject(value)) return { ok: false };
   if (typeof value.date === "string") return { ok: true, due: { date: value.date } };
-  if (typeof value.weekday === "string" && (WEEKDAYS as readonly string[]).includes(value.weekday)) {
-    return { ok: true, due: { weekday: value.weekday as Weekday } };
-  }
+  const weekday = value.weekday;
+  if (isWeekday(weekday)) return { ok: true, due: { weekday } };
   if (value.relative === "today" || value.relative === "tomorrow") return { ok: true, due: { relative: value.relative } };
   return { ok: false };
 }
@@ -104,47 +105,73 @@ export function dueDay(due: Due, today: string): string | null {
 
 const TASK_FIELD_ORDER: TaskField[] = ["title", "description", "dueDate", "points"];
 
-export function readModelReply(text: string, context: Context): AssistantReply {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text.trim());
-  } catch {
-    return UNCLEAR;
-  }
-  if (!isObject(parsed)) return UNCLEAR;
-  if (parsed.kind === "cannot") return { kind: "message", reason: "cannot", text: ASSISTANT_MESSAGES.cannot };
-  if (parsed.kind !== "task") return UNCLEAR;
+const isDue = (value: unknown): value is unknown => readDue(value).ok;
 
-  const { title, description, priority, points, due, tags, checklist, more } = parsed;
-  if (typeof title !== "string") return UNCLEAR;
-  if (description !== undefined && description !== null && typeof description !== "string") return UNCLEAR;
-  if (priority !== undefined && priority !== null && typeof priority !== "string") return UNCLEAR;
-  if (points !== undefined && points !== null && typeof points !== "number") return UNCLEAR;
-  if (tags !== undefined && !isStringList(tags)) return UNCLEAR;
-  if (checklist !== undefined && !isStringList(checklist)) return UNCLEAR;
-  if (more !== undefined && typeof more !== "boolean") return UNCLEAR;
-  const readDueValue = readDue(due);
-  if (!readDueValue.ok) return UNCLEAR;
+// The fields of a task reply; a key it does not name is ignored.
+const taskReply = pick({
+  title: isString,
+  description: optional(nullable(isString)),
+  priority: optional(nullable(isString)),
+  points: optional(nullable(isNumber)),
+  due: isDue,
+  tags: optional(isStringList),
+  checklist: optional(isStringList),
+  more: optional(isBoolean),
+});
 
+const isPriority = oneOf(TASK_PRIORITIES);
+
+// The kinds the task reader accepts: a task to add, and the refusal.
+export const TASK_KIND = "task";
+export const CANNOT_KIND = "cannot";
+export const TASK_KINDS: readonly string[] = [TASK_KIND, CANNOT_KIND];
+
+// The fields of a task reply with its due day read, or null when the reply is not a task.
+function readTask(reply: ModelReply): { fields: GuardedTask; due: Due } | null {
+  const { value } = reply;
+  if (!isObject(value) || value.kind !== TASK_KIND || !taskReply(value)) return null;
+  const due = readDue(value.due);
+  return due.ok ? { fields: value, due: due.due } : null;
+}
+
+type GuardedTask = typeof taskReply extends Guard<infer T> ? T : never;
+
+// A reply that could not be parsed has no value and is unclear here, as is every kind no other module reads.
+export function readModelReply(reply: ModelReply, context: Pick<ReaderContext, "instruction" | "today" | "tagNames">): AssistantReply {
+  if (isObject(reply.value) && reply.value.kind === CANNOT_KIND) return { kind: "message", reason: "cannot", text: ASSISTANT_MESSAGES.cannot };
+  return readGuarded(
+    {
+      parse: readTask,
+      texts: ({ fields }) => [fields.title, fields.description ?? "", ...(fields.tags ?? []), ...(fields.checklist ?? [])],
+      marks: true,
+      unclear: UNCLEAR,
+      safe: false,
+      build: ({ fields, due }, ctx): AssistantReply => buildProposal(fields, due, ctx),
+    },
+    reply,
+    context,
+  );
+}
+
+function buildProposal(fields: GuardedTask, due: Due, context: { today: string; tagNames: readonly string[] }): AssistantReply {
+  const { title, description, priority, points, tags, checklist, more } = fields;
   const tagList = tags ?? [];
   const items = checklist ?? [];
-  const words = [title, description ?? "", ...tagList, ...items];
-  if (words.some((word) => hasForeignPictographOrMark(word, context.instruction))) return UNCLEAR;
 
   const checked = checkTaskValues({
     title,
     description: description ?? "",
     priority: DEFAULT_PRIORITY,
-    dueDate: dueDay(readDueValue.due, context.today),
+    dueDate: dueDay(due, context.today),
     points: points ?? null,
   });
   if (!checked.ok) {
-    const field = TASK_FIELD_ORDER.find((name) => checked.problems[name] !== undefined) as TaskField;
-    return rule(taskProblemMessage(checked.problems[field] as TaskProblem));
+    const problem = firstProblem(TASK_FIELD_ORDER, checked.problems);
+    return problem === null ? UNCLEAR : rule(taskProblemMessage(problem));
   }
 
   const lowered = typeof priority === "string" ? priority.toLowerCase() : null;
-  if (lowered !== null && !(TASK_PRIORITIES as readonly string[]).includes(lowered)) return rule(ASSISTANT_MESSAGES.priority);
+  if (lowered !== null && !isPriority(lowered)) return rule(ASSISTANT_MESSAGES.priority);
 
   const proposalTags: ProposalTag[] = [];
   const seen = new Set<string>();
@@ -171,7 +198,7 @@ export function readModelReply(text: string, context: Context): AssistantReply {
     proposal: {
       title: checked.values.title,
       description: checked.values.description,
-      priority: lowered as TaskPriority | null,
+      priority: lowered,
       points: checked.values.points ?? null,
       dueDate: checked.values.dueDate,
       tags: proposalTags,

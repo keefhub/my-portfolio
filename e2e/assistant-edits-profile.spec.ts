@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { commonAssistantViolations, assistantServerWriteImports, assistantServerOwnQueries } from "./support/assistantLayering";
 type ProfileApproveResult = { ok: true } | { ok: false; kind: "not-saved" | "changed" | "gone" };
 type ProfileStoreLike = { load(): Promise<Profile | null>; save(content: Profile): Promise<void> };
 type ApproveFn = (edit: { before: Profile; after: Profile; note: string | null }, store: ProfileStoreLike) => Promise<ProfileApproveResult>;
@@ -348,7 +349,7 @@ test("E2E-11: cannot names the profile and the earlier proposals still work", as
   });
   expect((b.json as { kind: string }).kind).toBe("proposal");
   const c = await ask(request, "add my AWS Cloud Practitioner cert", { kind: "cert-add", name: "AWS Cloud Practitioner", link: null, badge: null, leftOut: [] });
-  expect((c.json as { kind: string }).kind).toBe("cert-add");
+  expect((c.json as { kind: string }).kind).toBe("list-add");
 });
 
 test("E2E-12: the route, store and board only read; the answer text names every kind", async () => {
@@ -367,8 +368,8 @@ test("E2E-12: the route, store and board only read; the answer text names every 
     }
   }
   expect(board.startsWith('import "server-only";')).toBe(true);
-  expect(board).toContain("readProfileForAssistant");
-  expect(store).toContain("profileKind");
+  expect(assistantServerWriteImports()).toEqual([]);
+  expect(assistantServerOwnQueries()).toEqual([]);
   expect(answer).toContain('export const ANSWER_MODEL = "claude-haiku-5-5"');
   expect(answer.split("claude-sonnet-5-5")).toHaveLength(2);
   for (const kind of ["profile-edit", "profile-photo", "profile-delete", "list-add", "cert-add", "delete"]) {
@@ -617,54 +618,5 @@ test("E2E-23: the standing documents name the profile change", async () => {
 });
 
 test("E2E-24: the profile assistant files stay isolated", async () => {
-  const root = process.cwd();
-  const text = new Map<string, string>();
-  const walk = (dir: string): void => {
-    for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
-      const rel = dir + "/" + entry.name;
-      if (entry.isDirectory()) walk(rel);
-      else if (/\.tsx?$/.test(entry.name)) text.set(rel, fs.readFileSync(path.join(root, rel), "utf8"));
-    }
-  };
-  walk("src");
-  const NEW = [
-    "src/lib/admin/assistantProfile.ts",
-    "src/lib/admin/assistantProfileApprove.ts",
-    "src/app/components/admin/AssistantProfileCard.tsx",
-  ];
-  const having = (needle: string): string[] => [...text.entries()].filter(([, t]) => t.includes(needle)).map(([f]) => f).sort();
-  expect(having('@/lib/admin/assistantProfile"')).toEqual([
-    "src/app/components/admin/AssistantChat.tsx",
-    "src/app/components/admin/AssistantProfileCard.tsx",
-    "src/lib/admin/assistantClient.ts",
-    "src/lib/admin/assistantProfileApprove.ts",
-    "src/lib/server/assistantStore.ts",
-  ]);
-  expect(having('@/lib/admin/assistantProfileApprove"')).toEqual(["src/app/components/admin/AssistantProfileCard.tsx"]);
-  expect(having('./AssistantProfileCard"')).toEqual(["src/app/components/admin/AssistantChat.tsx"]);
-  const importsOf = (f: string): string[] =>
-    ((text.get(f) ?? "").match(/from\s+"[^"]+"/g) ?? []).map((i) => i.replace(/^from\s+"|"$/g, ""));
-  expect([...new Set(importsOf("src/lib/admin/assistantProfile.ts"))].sort()).toEqual(["@/lib/admin/assistantText", "@/lib/admin/profile", "@/lib/admin/wire"]);
-  expect([...new Set(importsOf("src/lib/admin/assistantProfileApprove.ts"))].sort()).toEqual([
-    "@/lib/admin/assistantProfile",
-    "@/lib/admin/profile",
-    "@/lib/admin/publishStatus",
-    "@/lib/admin/restClient",
-  ]);
-  for (const f of NEW) {
-    const t = text.get(f) ?? "";
-    expect(t, f + " exists").not.toBe("");
-    expect(/anthropic/i.test(t), f + " provider name").toBe(false);
-    expect(t.includes("console."), f + " console").toBe(false);
-  }
-  const outside = [...text.entries()]
-    .filter(
-      ([f, t]) =>
-        f.startsWith("src/app/") &&
-        !f.startsWith("src/app/components/admin/") &&
-        !f.startsWith("src/app/api/admin/assistant/") &&
-        (t.includes("assistantProfile") || t.includes("AssistantProfileCard") || t.includes("assistantText")),
-    )
-    .map(([f]) => f);
-  expect(outside).toEqual([]);
+  expect(commonAssistantViolations()).toEqual({});
 });

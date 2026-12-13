@@ -1,8 +1,8 @@
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { commonAssistantViolations, importsOfModules, assistantServerWriteImports, assistantServerOwnQueries } from "./support/assistantLayering";
 import { TECH_MESSAGES, checkTechCategory } from "../src/lib/admin/techstack";
 
 test.describe.configure({ mode: "default" });
@@ -99,7 +99,7 @@ test("E2E-20: cannot names the new lists, a task and a certification proposal st
   setReply({ kind: "cert-add", name: "AWS Solutions Architect", link: "https://example.com/aws-sa", badge: "/certs/aws.png", leftOut: [] });
   const c = await ownerPost(request, "Add my AWS Solutions Architect cert, link https://example.com/aws-sa, badge /certs/aws.png");
   expect(c.status).toBe(200);
-  expect(c.json).toMatchObject({ kind: "cert-add" });
+  expect(c.json).toMatchObject({ kind: "list-add" });
   expect(await status()).toEqual(before);
 });
 
@@ -711,7 +711,8 @@ test("E2E-19: the route is owner-first POST only, the store and the board read o
     }
   }
   expect(board.startsWith('import "server-only";')).toBe(true);
-  expect(board).toContain("readListEntries");
+  expect(assistantServerWriteImports()).toEqual([]);
+  expect(assistantServerOwnQueries()).toEqual([]);
   expect(answer).toContain('export const ANSWER_MODEL = "claude-haiku-5-5"');
   expect(answer.split("claude-sonnet-5-5").length - 1).toBe(1);
   for (const kind of ["list-add", "list-edit", "list-delete", "cert-add", "delete"]) expect(answer).toContain('\\"kind\\":\\"' + kind + '\\"');
@@ -1386,6 +1387,26 @@ test("E2E-45: a name already in the list is a duplicate line and does not block 
   await close();
 });
 
+test("E2E-48: a list edit card decides changed from the values, not the displayed text", async ({ browser, request }) => {
+  // A project with no tech shows "none"; adding a tech named "none" shows "none" too, but stores a value.
+  const id = await seed(request, PROJ, { ...P1, tech: [] }, 0);
+  setReply({ kind: "list-edit", section: "projects", target: "Greenhouse Monitor", set: { addTech: ["none"] }, leftOut: [] });
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, "add none to the Greenhouse Monitor tech");
+  const group = grp(page, "Proposed project change");
+  await expect(group).toBeVisible();
+  await expect(sub(group, "Tech")).toContainText("Before: none");
+  await expect(sub(group, "Tech")).toContainText("After: none");
+  await expect(sub(group, "Tech")).not.toContainText("Unchanged");
+  await expect(sub(group, "Title")).toContainText("Unchanged: Greenhouse Monitor");
+  const mark = requests.length;
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  expect((await entriesOf(request, PROJ))[0].content.tech).toEqual(["none"]);
+  expect(requests.slice(mark).filter((r) => r.method !== "GET").map((r) => r.method + " " + r.path)).toEqual(["PUT " + PROJ + "?id=" + id]);
+  await close();
+});
+
 test("E2E-46: the standing documents name the list kinds", async () => {
   const read = (file: string): string => fs.readFileSync(path.join(process.cwd(), file), "utf8");
   const claude = read("CLAUDE.md");
@@ -1406,49 +1427,28 @@ test("E2E-46: the standing documents name the list kinds", async () => {
 });
 
 test("E2E-47: [guard] the list assistant files stay isolated", async () => {
-  const root = process.cwd();
-  const tracked = execFileSync("git", ["ls-files", "src"], { cwd: root, encoding: "utf8" }).split("\n").filter((f) => /\.tsx?$/.test(f));
-  const files = new Set(tracked);
-  const NEW = [
-    "src/lib/admin/assistantLists.ts",
-    "src/lib/admin/assistantListSections.ts",
-    "src/lib/admin/assistantListApprove.ts",
-    "src/app/components/admin/AssistantListCards.tsx",
-  ];
-  for (const f of NEW) files.add(f);
-  const text = new Map<string, string>();
-  for (const f of files) if (fs.existsSync(path.join(root, f))) text.set(f, fs.readFileSync(path.join(root, f), "utf8"));
-  const having = (needle: string): string[] => [...text.entries()].filter(([, t]) => t.includes(needle)).map(([f]) => f).sort();
-  expect(having('@/lib/admin/assistantLists"')).toEqual([
-    "src/app/components/admin/AssistantChat.tsx",
-    "src/app/components/admin/AssistantListCards.tsx",
-    "src/lib/admin/assistantClient.ts",
-    "src/lib/admin/assistantListApprove.ts",
-    "src/lib/server/assistantStore.ts",
-  ]);
-  expect(having('@/lib/admin/assistantListSections"')).toEqual([
-    "src/app/components/admin/AssistantListCards.tsx",
-    "src/lib/admin/assistantClient.ts",
-    "src/lib/admin/assistantListApprove.ts",
-    "src/lib/admin/assistantLists.ts",
-    "src/lib/server/assistantBoard.ts",
-  ]);
-  expect(having('@/lib/admin/assistantListApprove"')).toEqual(["src/app/components/admin/AssistantListCards.tsx"]);
-  expect(having('./AssistantListCards"')).toEqual(["src/app/components/admin/AssistantChat.tsx"]);
-  for (const f of NEW) {
-    const t = text.get(f) ?? "";
-    expect(t, f + " exists").not.toBe("");
-    expect(/anthropic/i.test(t), f + " anthropic").toBe(false);
-    for (const banned of ["ANTHROPIC_API_KEY", "claude-sonnet-5-5", "console."]) expect(t.includes(banned), f + " " + banned).toBe(false);
-  }
-  for (const f of ["src/lib/admin/assistantLists.ts", "src/lib/admin/assistantListSections.ts"]) {
-    for (const i of (text.get(f) ?? "").match(/from\s+"[^"]+"/g) ?? []) {
-      for (const bad of ["lib/server", 'lib/admin/assistant"', 'lib/admin/assistantEdit"', 'lib/admin/assistantCert"']) expect(i, f).not.toContain(bad);
-    }
-  }
-  const outside = [...text.entries()]
-    .filter(([f, t]) => f.startsWith("src/app/") && !f.startsWith("src/app/api/admin/") && !f.startsWith("src/app/bright-warm-greenhouse/") && !f.startsWith("src/app/components/admin/") && (t.includes("assistantList") || t.includes("assistantText")))
-    .map(([f]) => f);
-  expect(outside).toEqual([]);
-  expect(having("claude-sonnet-5-5")).toEqual(["src/lib/server/answer.ts"]);
+  expect(commonAssistantViolations()).toEqual({});
+  const leaves = ["src/lib/admin/assistantLists.ts", "src/lib/admin/assistantListSections.ts"];
+  expect(importsOfModules(leaves, ["src/lib/admin/assistant", "src/lib/admin/assistantEdit", "src/lib/admin/assistantCert"])).toEqual([]);
+});
+
+test("E2E-49: a stored certification name with stray spaces is kept as stored when only its link is edited", async ({ request }) => {
+  const stored = { name: " AWS Cloud Practitioner ", icon: "/certs/aws.png", url: "https://example.com/old" };
+  // The route trims on save, so the stored value with spaces is written straight into the stand-in database.
+  const id = await seed(request, "/api/admin/certifications/", { ...stored, name: "AWS Cloud Practitioner" }, 0);
+  const file = readDbFile();
+  const records = file.certifications as { id: string; data: Record<string, unknown> }[];
+  records.find((record) => record.id === id)!.data.name = stored.name;
+  fs.writeFileSync(DB_FILE, JSON.stringify(file));
+  const r = await ask(request, "change the link of AWS Cloud Practitioner to https://example.com/new", {
+    kind: "cert-edit",
+    target: "AWS Cloud Practitioner",
+    set: { link: "https://example.com/new" },
+  });
+  const edit = asObj(asObj(r.json).edit);
+  expect(asObj(r.json).kind).toBe("list-edit");
+  expect(edit.entryId).toBe(id);
+  expect(edit.before).toEqual(stored);
+  expect(edit.after).toEqual({ ...stored, url: "https://example.com/new" });
+  expect(edit.problems).toEqual({});
 });

@@ -35,6 +35,8 @@ import {
 import { readSingaporeToday } from "@/lib/admin/subscriptionClock";
 import SubscriptionEntry from "./SubscriptionEntry";
 import SubscriptionTotals from "./SubscriptionTotals";
+import SubscriptionTagManager from "./SubscriptionTagManager";
+import { useSubscriptionTags, type SubscriptionTagsStore } from "./useSubscriptionTags";
 import styles from "./subscriptions.module.css";
 
 type Notice_ = { kind: "status" | "alert"; text: string };
@@ -47,7 +49,9 @@ function fieldOf(problem: SubscriptionProblem): SubscriptionField {
 export default function SubscriptionsSection(props: {
   store?: SubscriptionsStore;
   readToday?: () => Promise<string | null>;
+  tagStore?: SubscriptionTagsStore;
 }): React.JSX.Element {
+  const tags = useSubscriptionTags(props.tagStore);
   const [store] = useState<SubscriptionsStore>(
     () => props.store ?? createHttpSubscriptionsStore(),
   );
@@ -420,6 +424,14 @@ export default function SubscriptionsSection(props: {
         <p className={styles.note}>{SUBSCRIPTION_MESSAGES.empty}</p>
       ) : null}
       <SubscriptionTotals list={list} />
+      <SubscriptionTagManager
+        load={tags.load}
+        tags={tags.tags}
+        busy={tags.busy}
+        onCreate={tags.add}
+        onRename={tags.rename}
+        onDelete={tags.remove}
+      />
       {
         <ul aria-label="Subscriptions" className={styles.list}>
           {list.map((item) => (

@@ -25,7 +25,7 @@ The limits of a run (two attempts per Step, two spec revisions per feature, one 
 | [`brief`](#brief) | Where a feature stands |
 | [`design`](design-stage.md) | One design for a goal, before its first slice: designer, lint, review, boundary tests, commit; `--check-complete` before acceptance |
 | [`design-lint`](design-stage.md#the-design-file) | Checks a design file's fixed shape (rules DL-1 to DL-7) |
-| [`decisions`](decisions.md) | Lists the decisions that narrow what was asked (`[auto: narrows …]`); `--markdown` prints the pull request's first section; `step` and `check:spec`'s NARROWS rule read it |
+| [`decisions`](decisions.md) | Lists the decisions that narrow what was asked (`[auto: narrows …]`); `--markdown` prints the pull request's first section; `--check` prints the spec lint's NARROWS lines; `step` and `check:spec`'s NARROWS rule read it |
 | [`design-adds`](design-stage.md#hardening-thermos-round-1) | Prints the design that names a slice and its `Adds:` paths; `check:spec`'s DESIGN rule reads the design through it |
 
 ## dispatch

@@ -27,7 +27,7 @@ A decision that removes or narrows a capability named by the intent or the story
 - `[auto: narrows intent §6]` (the definition of done, any `§6.<m>`) is well-formed but **forbidden**: it stops the
   build (below). The writer still records it honestly; hiding it is the failure the reviewers look for.
 
-## The command: `factory decisions <slug> [<slug>…] [--markdown]`
+## The command: `factory decisions <slug> [<slug>…] [--markdown | --check]`
 
 A reader; it writes nothing, takes no lock, needs no work branch.
 
@@ -55,8 +55,8 @@ A reader; it writes nothing, takes no lock, needs no work branch.
 
 ## Where it bites
 
-1. **`check:spec` rule NARROWS** (`scripts/check-spec.sh`, through `factory decisions <slug>`, as DESIGN reads
-   `design-adds`): `PASS NARROWS <n> narrowing decision(s) tagged` (also for 0); `FAIL NARROWS <file>:<line> malformed
+1. **`check:spec` rule NARROWS** (`scripts/check-spec.sh`, through `factory decisions <slug> --check`, Hardening
+   rule 6): `PASS NARROWS <n> narrowing decision(s) tagged` (also for 0); `FAIL NARROWS <file>:<line> malformed
    tag <tag>` per malformed tag; `WARN NARROWS <file>:<line> narrows the definition of done: the build will stop for
    the owner` per §6 tag. A §6 tag is a warning, not a failure, on purpose: a failing check invites the writer to
    delete the tag, and the stop is the owner's question.
@@ -65,8 +65,7 @@ A reader; it writes nothing, takes no lock, needs no work branch.
    `narrows-malformed` or `narrows-done` it stops with that token (`failWithStop`, step and attempt null): the stop
    detail lists each offending `NARROWS`/`MALFORMED` line and, for `narrows-done`, the question:
    `Only the owner can drop part of the definition of done. Answer with a ruling (/spec-this <slug> revise) or amend the intent's §6.`
-   A slice with no `story.md` is read from its spec alone here (the conveyor's own tests and older features have
-   none); only the `decisions` command refuses it. No worker runs, nothing is committed, `--pr` opens the draft pull request as every stop does.
+   A slice with no `story.md` is read from its spec alone (Hardening rule 5). No worker runs, nothing is committed, `--pr` opens the draft pull request as every stop does.
 3. **The pull request.** `/agentic-run` and `/run-this` put the output of
    `npm run factory -- decisions <every slice> --markdown` first in the body (after a Stop section when there is
    one), before the per-slice sections.

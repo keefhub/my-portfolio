@@ -23,6 +23,8 @@ export const STOPS: Record<string, string> = {
   "design-failed": "`design`: the designer was blocked, or the lint, the review or the design tests still failed after the second attempt",
   "design-incomplete": "`design --check-complete`: a path the design adds is missing, or the design's boundary tests fail",
   // `step` (and the commands it chains)
+  "narrows-done": "`step`: a decision in the story or spec narrows the intent's definition of done (§6); only the owner can drop part of it",
+  "narrows-malformed": "`step`: a `[auto: narrows …]` tag in the story or spec is malformed",
   "tests-not-red": "the test author's second attempt still did not give a proven red check",
   "task-failed-twice": "the gate failed after the one fix",
   "risk-review-failed": "the risk review failed after the one fix",

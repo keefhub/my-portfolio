@@ -24,6 +24,8 @@
 #   VERIFY-SERIAL a Verify command that runs several e2e spec files passes --workers=1
 #   DESIGN    when a goal's design (docs/requirements/*-design.md) names the slice under `## Slices`, every non-test
 #             `add` path of the spec's Steps is listed under that slice's `Adds:`; SKIP when no design names the slice
+#   NARROWS   `factory decisions <slug>` (docs/factory/decisions.md): PASS with the count of tagged narrowing decisions; FAIL per
+#             malformed `[auto: narrows ...]` tag; WARN per tag that narrows the definition of done (§6; the build then stops for the owner)
 #   STEP      every Step has a Risk line (high or low), a Verify and a Stop-if
 #
 # Output: one "PASS|FAIL|WARN|SKIP <id> <detail>" line per finding, then a last line
@@ -381,6 +383,30 @@ else
     done
     [ "$design_bad" -eq 0 ] && pass DESIGN "every non-test add path is listed under $slug in $design_file"
   fi
+fi
+
+# ---- NARROWS: decisions that narrow what was asked are tagged, and never the definition of done (docs/factory/decisions.md) ----
+# `factory decisions <slug>` prints one NARROWS or MALFORMED line per tag. A §6 tag is a warning, not a failure: a failing check
+# invites the writer to delete the tag, and the stop is the owner's question.
+narrows_out="$(node "$factory_tsx" "$factory_cli" decisions "$slug" 2>/dev/null)"
+if [ -z "$narrows_out" ]; then
+  fail NARROWS "decisions printed nothing (are dependencies installed?)"
+elif ! grep -q '^FACTORY: decisions \(OK\|FAIL\) ' <<< "$narrows_out"; then
+  fail NARROWS "$(grep '^FACTORY: ' <<< "$narrows_out" | tail -n1)"
+else
+  narrows_n=0; narrows_bad=0
+  while IFS= read -r nl; do
+    case "$nl" in
+      MALFORMED\ *) read -r _ _ nwhere ntag <<< "$nl"; fail NARROWS "$nwhere malformed tag $ntag"; narrows_bad=1 ;;
+      NARROWS\ *)
+        narrows_n=$((narrows_n + 1))
+        read -r _ _ nwhere nsrc nsec _ <<< "$nl"
+        case "$nsrc $nsec" in
+          "intent §6"|"intent §6."*) warn NARROWS "$nwhere narrows the definition of done: the build will stop for the owner" ;;
+        esac ;;
+    esac
+  done <<< "$narrows_out"
+  [ "$narrows_bad" -eq 0 ] && pass NARROWS "$narrows_n narrowing decision(s) tagged"
 fi
 
 # ---- STEP (Risk, Verify, Stop-if) -------------------------------------------------------------

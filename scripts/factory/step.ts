@@ -26,6 +26,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { lineOf, readDecisions, verdictOf } from "./decisions";
 import { cmdDispatch } from "./dispatch";
 import { createRunner, findingLines, reportFileOf, type Report } from "./runner";
 import { writeRiskReviewInput } from "./reviewInput";
@@ -72,6 +73,15 @@ export function cmdStep(args: string[]): string {
   const branch = requireWorkBranch();
   takeLock();
   fs.mkdirSync(path.join(runDir(slug), "briefs"), { recursive: true });
+
+  // Decisions keep what was asked (docs/factory/decisions.md): before already-done and before any worker.
+  const decisions = readDecisions([slug], { storyOptional: true });
+  const narrows = verdictOf(decisions);
+  if (narrows !== null) {
+    const lines = decisions.items.filter((n) => n.malformed || n.forbidden).map(lineOf);
+    if (narrows === "narrows-done") lines.push(`Only the owner can drop part of the definition of done. Answer with a ruling (/spec-this ${slug} revise) or amend the intent's §6.`);
+    return failWithStop(slug, narrows, lines, { detailName: `stop-detail-${step}`, branch: p.bools.has("pr") && !noPush ? branch : null, step: null, attempt: null });
+  }
 
   if (completionFix === undefined && committedSteps(slug).has(step)) return "already-done";
   fs.rmSync(path.join(runDir(slug), "stop.md"), { force: true });

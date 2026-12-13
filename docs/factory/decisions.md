@@ -65,7 +65,8 @@ A reader; it writes nothing, takes no lock, needs no work branch.
    `narrows-malformed` or `narrows-done` it stops with that token (`failWithStop`, step and attempt null): the stop
    detail lists each offending `NARROWS`/`MALFORMED` line and, for `narrows-done`, the question:
    `Only the owner can drop part of the definition of done. Answer with a ruling (/spec-this <slug> revise) or amend the intent's §6.`
-   No worker runs, nothing is committed, `--pr` opens the draft pull request as every stop does.
+   A slice with no `story.md` is read from its spec alone here (the conveyor's own tests and older features have
+   none); only the `decisions` command refuses it. No worker runs, nothing is committed, `--pr` opens the draft pull request as every stop does.
 3. **The pull request.** `/agentic-run` and `/run-this` put the output of
    `npm run factory -- decisions <every slice> --markdown` first in the body (after a Stop section when there is
    one), before the per-slice sections.

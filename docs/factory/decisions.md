@@ -33,6 +33,7 @@ A reader; it writes nothing, takes no lock, needs no work branch.
 
 - For each slug it reads `docs/features/<slug>/story.md` and, when present, `docs/features/<slug>/spec.md`. A slug
   with no `story.md` is REFUSED `no-story-<slug>`, with nothing printed before it. No slug: REFUSED `no-slug`.
+- A REFUSED answer is the CLI's usual `FACTORY: decisions REFUSED <reason>`, exit 2.
 - Without `--markdown` it prints one line per narrowing tag, in slug order, then file order (story, spec), then line
   order:
   `NARROWS <slug> <file>:<line> <source> — <the line's text, tag removed, trimmed>`
@@ -98,4 +99,4 @@ Node-only, on the factory fixtures (a throwaway repository, `CLAUDE_STUB`).
 | E2E-08 | `step` on a slice whose spec cites §6 stops `narrows-done` with no worker run (the stub's call log is empty), nothing committed, the stop detail naming the decision line and the owner question, and a `stop` event recorded |
 | E2E-09 | `step` on a slice whose story holds a malformed tag stops `narrows-malformed` with no worker run |
 | E2E-10 | `step` on a step already committed still stops `narrows-done` when a §6 tag is present (the check runs before already-done) |
-| E2E-11 | `step` on a slice with only well-formed non-§6 narrowing tags runs as before (the worker is dispatched) |
+| E2E-11 | `[guard]` `step` on a slice with only well-formed non-§6 narrowing tags runs as before (the worker is dispatched) |

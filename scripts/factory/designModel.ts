@@ -30,11 +30,7 @@ export function sectionLines(text: string, heading: string): string[] {
 }
 
 /** The `### <slug>` headings under `## Slices`, in order. */
-export const sliceHeadings = (text: string): string[] =>
-  sectionLines(text, "Slices")
-    .map((l) => /^### (.+?)\s*$/.exec(l))
-    .filter((m): m is RegExpExecArray => m !== null)
-    .map((m) => m[1]);
+export const sliceHeadings = (text: string): string[] => sliceBlocks(text).map((b) => b.slug);
 
 /** Every `docs/requirements/*-design.md` that names `slice` under `## Slices`. */
 export function designsNaming(slice: string): DesignRef[] {
@@ -129,7 +125,6 @@ export function boundaryRules(design: string): { line: string; n: number | null 
 
 /** The numbers of the Boundaries rules of a design text (`B<n>:` lines). */
 export const boundaryNumbers = (design: string): number[] => boundaryRules(design).flatMap((r) => (r.n === null ? [] : [r.n]));
-
 
 const PW_TEST_MARKER = /\.(skip|fixme|fail|only)\s*\(/g;
 

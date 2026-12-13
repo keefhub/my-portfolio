@@ -30,7 +30,7 @@ import { cmdDispatch } from "./dispatch";
 import { createRunner, findingLines, reportFileOf, type Report } from "./runner";
 import { writeRiskReviewInput } from "./reviewInput";
 import { buildIfStale, cmdCommit, cmdGate, cmdRed, gatePath, type GateFile } from "./gates";
-import { blocked, capture, checkSlug, checkStep, committedSteps, lastAttempt, parseArgs, readEvents, readJson, refuse, requireWorkBranch, runDir, say, takeLock, writeBrief } from "./lib";
+import { blocked, checkSlug, checkStep, committedSteps, lastAttempt, parseArgs, readEvents, readJson, refuse, requireWorkBranch, runDir, say, takeLock, writeBrief } from "./lib";
 import { readStep, specHash, specPath } from "./spec";
 import { failWithStop } from "./stop";
 

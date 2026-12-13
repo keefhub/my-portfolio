@@ -14,7 +14,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { boundaryNumbers, checkDesignSpec, designPathOf, designSpecPath, designStatus, runOrder, sliceBlocks, withDesignStatus } from "./designModel";
+import { checkDesignSpec, designPathOf, designSpecPath, designStatus, runOrder, sliceBlocks, withDesignStatus } from "./designModel";
 import { lintDesign } from "./designLint";
 import {
   checkSlug,

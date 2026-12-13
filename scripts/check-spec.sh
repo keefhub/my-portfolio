@@ -361,8 +361,9 @@ fi
 # `factory design-adds <slug>` (the conveyor's one reader of a design) prints the design that names this slice, then that
 # slice's `Adds:` paths. Every non-test `add` path of the spec's Steps must be among them. No design names the slice: SKIP.
 design_out="$(node "$factory_tsx" "$factory_cli" design-adds "$slug" 2>/dev/null)"; design_rc=$?
-if [ "$design_rc" -ne 0 ]; then
-  fail DESIGN "$(grep '^FACTORY: ' <<< "$design_out" | tail -n1)"
+if [ "$design_rc" -ne 0 ] || [ -z "$design_out" ]; then
+  design_detail="$(grep '^FACTORY: ' <<< "$design_out" | tail -n1)"
+  fail DESIGN "${design_detail:-design-adds printed nothing (are dependencies installed?)}"
 else
   design_lines="$(grep -v '^FACTORY: ' <<< "$design_out")"
   design_file="$(head -n1 <<< "$design_lines")"

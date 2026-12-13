@@ -1,12 +1,10 @@
-import type { TagNameProblem } from "@/lib/admin/taskTags";
+import { TAG_NAME_PROBLEMS, type TagNameProblem } from "@/lib/admin/taskTags";
 import {
-  SUBSCRIPTION_TAG_NAME_PROBLEMS,
   type SubscriptionTag,
   type SubscriptionTagLink,
 } from "@/lib/admin/subscriptionTags";
-import { readEnvelope, readList, rejectIfRefused, Rejected, request } from "@/lib/admin/restClient";
+import { readDeleteReply, readEnvelope, readList, rejectIfRefused, Rejected, request } from "@/lib/admin/restClient";
 import { hasOnlyKeys, isObject, requestFailure } from "@/lib/admin/wire";
-import { StoreError } from "@/lib/admin/storeErrors";
 
 export class SubscriptionTagRejected extends Rejected<TagNameProblem> {
   constructor(problem: TagNameProblem) {
@@ -14,20 +12,26 @@ export class SubscriptionTagRejected extends Rejected<TagNameProblem> {
   }
 }
 
-export class SubscriptionTagGone extends StoreError {
+// The tag errors are their own kinds (not the subscriptions' SubscriptionGone): the tag is gone (rename, delete), the tag a
+// choice named is gone, or the subscription a choice named is gone.
+export class SubscriptionTagGone extends Error {
   constructor() {
-    super("SubscriptionGone", "SubscriptionTagGone");
+    super("SubscriptionTagGone");
     this.name = "SubscriptionTagGone";
   }
 }
 
-export class SubscriptionTagChoiceGone extends StoreError {
-  readonly what: "subscription" | "tag";
-
-  constructor(what: "subscription" | "tag") {
-    super("SubscriptionGone", "SubscriptionTagChoiceGone");
+export class SubscriptionTagChoiceGone extends Error {
+  constructor() {
+    super("SubscriptionTagChoiceGone");
     this.name = "SubscriptionTagChoiceGone";
-    this.what = what;
+  }
+}
+
+export class SubscriptionOfTagChoiceGone extends Error {
+  constructor() {
+    super("SubscriptionOfTagChoiceGone");
+    this.name = "SubscriptionOfTagChoiceGone";
   }
 }
 
@@ -62,8 +66,8 @@ function readLink(value: unknown): SubscriptionTagLink {
 }
 
 const REFUSALS = {
-  400: SUBSCRIPTION_TAG_NAME_PROBLEMS.filter((p) => p !== "duplicate"),
-  409: ["duplicate"] as TagNameProblem[],
+  400: TAG_NAME_PROBLEMS,
+  409: ["duplicate"] as const,
 };
 
 export function createHttpSubscriptionTagsStore(url: string = DEFAULT_URL): SubscriptionTagsStore {
@@ -89,20 +93,13 @@ export function createHttpSubscriptionTagsStore(url: string = DEFAULT_URL): Subs
     async remove(id) {
       const reply = await request(`${url}?id=${encodeURIComponent(id)}`, "DELETE");
       if (isGone(reply)) throw new SubscriptionTagGone();
-      if (
-        reply.status !== 200 ||
-        !isObject(reply.body) ||
-        !hasOnlyKeys(reply.body, ["deleted"]) ||
-        reply.body.deleted !== true
-      ) {
-        throw requestFailure();
-      }
+      readDeleteReply(reply.status, reply.body);
     },
     async setForSubscription(subscriptionId, tagId) {
       const reply = await request(`${url}?subscriptionId=${encodeURIComponent(subscriptionId)}`, "PATCH", { tagId });
       if (reply.status === 404 && isObject(reply.body) && hasOnlyKeys(reply.body, ["error"])) {
-        if (reply.body.error === "not-found") throw new SubscriptionTagChoiceGone("subscription");
-        if (reply.body.error === "tag-not-found") throw new SubscriptionTagChoiceGone("tag");
+        if (reply.body.error === "not-found") throw new SubscriptionOfTagChoiceGone();
+        if (reply.body.error === "tag-not-found") throw new SubscriptionTagChoiceGone();
       }
       if (reply.status !== 200 || !isObject(reply.body) || !hasOnlyKeys(reply.body, ["tagId"])) throw requestFailure();
       const saved = reply.body.tagId;

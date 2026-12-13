@@ -60,6 +60,7 @@ export default function SubscriptionTagChoice(props: {
                 <button
                   key={tag.id}
                   type="button"
+                  className={styles.tagChoiceButton}
                   style={buttonStyle}
                   disabled={busy}
                   aria-pressed={tag.id === currentId}

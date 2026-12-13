@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { LIST_MESSAGES } from "@/lib/admin/list";
+import { checkTagName } from "@/lib/admin/taskTags";
 import {
-  checkSubscriptionTagName,
   SUBSCRIPTION_TAG_MESSAGES,
   subscriptionTagDeleteQuestion,
   subscriptionTagProblemMessage,
@@ -65,7 +65,7 @@ export default function SubscriptionTagManager(props: {
   async function submit(): Promise<void> {
     if (!part || part.kind === "delete") return;
     const selfId = part.kind === "rename" ? part.tag.id : undefined;
-    const checked = checkSubscriptionTagName(text, tags, selfId);
+    const checked = checkTagName(text, tags, selfId);
     if (!checked.ok) {
       setMessage({ kind: "alert", text: subscriptionTagProblemMessage(checked.problem) });
       return;

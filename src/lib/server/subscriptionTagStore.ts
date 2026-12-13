@@ -2,11 +2,10 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { LIST_ID_PATTERN } from "@/lib/admin/list";
 import {
-  checkSubscriptionTagName,
   type SubscriptionTag,
   type SubscriptionTagLink,
 } from "@/lib/admin/subscriptionTags";
-import { tagKey, type TagNameProblem } from "@/lib/admin/taskTags";
+import { checkTagName, tagKey, type TagNameProblem } from "@/lib/admin/taskTags";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
 import { clientFor, ownSchemaRunner, standInWriteQueue } from "@/lib/server/database";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";
@@ -45,6 +44,7 @@ const TAGS_KEY = "subscription_tags";
 const LINKS_KEY = "subscription_tag_links";
 const SUBSCRIPTIONS_KEY = "subscriptions";
 
+// The subscriptions table comes first because the tag link references it (its foreign key needs the table to exist).
 const runTags = ownSchemaRunner({
   step: "subscriptionTags",
   statements: [
@@ -241,7 +241,7 @@ export function createSubscriptionTagService(): SubscriptionTagService {
       if (!shapeOk(body)) return { problem: "invalid" };
       return runTags("write", (setting, path) =>
         exclusive(path, async () => {
-          const checked = checkSubscriptionTagName(body.name, await readTags(setting, path));
+          const checked = checkTagName(body.name, await readTags(setting, path));
           if (!checked.ok) return { problem: checked.problem };
           return writeTag(setting, path, { id: randomUUID(), name: checked.name });
         }),
@@ -255,7 +255,7 @@ export function createSubscriptionTagService(): SubscriptionTagService {
         exclusive(path, async () => {
           const current = await readTags(setting, path);
           if (!current.some((tag) => tag.id === tagId)) return { problem: "not-found" as const };
-          const checked = checkSubscriptionTagName(body.name, current, tagId);
+          const checked = checkTagName(body.name, current, tagId);
           if (!checked.ok) return { problem: checked.problem };
           return renameTag(setting, path, { id: tagId, name: checked.name });
         }),
@@ -279,8 +279,14 @@ export function createSubscriptionTagService(): SubscriptionTagService {
       if (body.tagId !== null && tagId === null) return { problem: "invalid" };
       return runTags("write", (setting, path) =>
         exclusive(path, async () => {
-          if (!(await subscriptionExists(setting, path, id))) return { problem: "not-found" as const };
-          if (tagId !== null && !(await tagExists(setting, path, tagId))) return { problem: "tag-not-found" as const };
+          // The stand-in has no foreign keys, so it checks first; on the database a missing subscription or tag is the
+          // 23503 that writeLink maps (a clear has no key to fail, so it still checks the subscription).
+          if (path !== null || tagId === null) {
+            if (!(await subscriptionExists(setting, path, id))) return { problem: "not-found" as const };
+          }
+          if (path !== null && tagId !== null && !(await tagExists(setting, path, tagId))) {
+            return { problem: "tag-not-found" as const };
+          }
           return writeLink(setting, path, id, tagId);
         }),
       );

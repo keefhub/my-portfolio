@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   createHttpSubscriptionTagsStore,
+  SubscriptionOfTagChoiceGone,
   SubscriptionTagChoiceGone,
   SubscriptionTagGone,
   SubscriptionTagRejected,
@@ -79,7 +80,7 @@ export function useSubscriptionTags(store?: SubscriptionTagsStore): {
       if (error instanceof SubscriptionTagRejected) {
         return { ok: false, message: subscriptionTagProblemMessage(error.problem), gone: false };
       }
-      if (error instanceof SubscriptionTagChoiceGone && error.what === "subscription") {
+      if (error instanceof SubscriptionOfTagChoiceGone) {
         return { ok: false, message: subscriptionGoneMessage(subscriptionName), gone: false };
       }
       if (error instanceof SubscriptionTagGone || error instanceof SubscriptionTagChoiceGone) {

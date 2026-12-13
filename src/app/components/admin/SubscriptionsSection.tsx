@@ -100,10 +100,6 @@ export default function SubscriptionsSection(props: {
   const nameRef = useRef<HTMLInputElement>(null);
   const [focusName, setFocusName] = useState(0);
 
-  if (tags.tags.length === 0 && choice.kind !== "all") {
-    setChoice(ALL_SUBSCRIPTIONS);
-  }
-
   useEffect(() => {
     if (focusName > 0) nameRef.current?.focus();
   }, [focusName]);

@@ -6,21 +6,6 @@ export type SubscriptionTag = { id: string; name: string };
 export type SubscriptionTagLink = { subscriptionId: string; tagId: string };
 export type TagOutcome = { ok: true } | { ok: false; message: string; gone: boolean };
 
-export const SUBSCRIPTION_TAG_NAME_PROBLEMS: readonly TagNameProblem[] = [
-  "name-required",
-  "name-too-long",
-  "name-bad-character",
-  "duplicate",
-];
-
-export function checkSubscriptionTagName(
-  input: string,
-  tags: readonly SubscriptionTag[],
-  selfId?: string,
-): ReturnType<typeof checkTagName> {
-  return checkTagName(input, tags, selfId);
-}
-
 export function sortTags<T extends { name: string }>(tags: readonly T[]): T[] {
   return tags
     .map((tag, index) => ({ tag, index, key: tagKey(tag.name) }))

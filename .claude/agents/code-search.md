@@ -1,7 +1,7 @@
 ---
 name: code-search
 description: Read-only file and code search. Use for every "where is X", "which files use Y", "find the definition / callers / tests of Z" lookup, in place of the built-in Explore or general-purpose agents. Returns paths, line numbers and short excerpts; never edits, reviews or judges code.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Bash, StructuredOutput
 model: haiku
 ---
 

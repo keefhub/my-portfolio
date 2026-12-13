@@ -4,6 +4,7 @@ import path from "node:path";
 import { askPanelFiles, askPanelSource } from "./support/askPanelSource";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme as setTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 
@@ -799,14 +800,6 @@ async function typeAndAsk(page: Page, question: string): Promise<void> {
   await askButton(page).click();
 }
 
-async function setTheme(page: Page, theme: "light" | "dark"): Promise<void> {
-  const html = page.locator("html");
-  if ((await html.getAttribute("data-theme")) !== theme) {
-    await button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
-  }
-  if (theme === "dark") await expect(html).toHaveAttribute("data-theme", "dark");
-  else await expect.poll(async () => (await html.getAttribute("data-theme")) ?? "light").toBe("light");
-}
 
 function countAskRequests(page: Page): () => number {
   let count = 0;
@@ -1049,8 +1042,12 @@ test("E2E-20: a source whose note was deleted opens the Notes list with a plain 
   const { context, page } = await ownerPage(browser);
   await openAsk(page);
 
+  // The browser saves the finished turn after the answer shows; that write read-modify-writes the stand-in database
+  // file, so it must be over before the note is deleted (else it writes the deleted note back).
+  const turnSaved = page.waitForResponse((response) => response.url().includes("/api/admin/study-notes/chats/") && response.request().method() === "POST");
   await typeAndAsk(page, Q1);
   await expect(sourcesList(page)).toBeVisible();
+  await turnSaved;
   const removed = await ownerSend(request, "DELETE", API + "?id=" + id);
   expect(removed.status).toBe(200);
   await button(sourcesList(page), "Process scheduling").click();

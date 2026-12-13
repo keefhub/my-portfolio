@@ -49,3 +49,5 @@ Deviations: <anything that differs from what the Step states, or none>
 Stop-if: <the condition that held, or none>
 Question: <for BLOCKED: the exact question and what you ruled out; else none>
 ```
+
+When the conveyor dispatches you headlessly, your answer is a structured object instead: `status`, `summary`, `files`, and the `Decisions:` and `Deviations:` items as the `decisions` and `deviations` arrays (one string per item, empty for none). They are rendered into `log.md` for the feature reviewer and the pull request, so write each as a complete sentence a reviewer can read alone.

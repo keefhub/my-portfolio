@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Mechanical gate for one task of a feature plan. The /do-this orchestrator runs it once the implementer has
-# returned; a reviewer never sees a diff that fails it.
+# Mechanical gate for one task of a feature plan. The conveyor (`npm run factory -- gate`, run by `step`) runs it once the implementer
+# has returned; a reviewer never sees a diff that fails it.
 #
 # usage:
 #   npm run check:task -- <slug> <step> [--escalate <reason>[,<reason>...]]
@@ -194,6 +194,8 @@ while IFS= read -r -d '' rec; do
   xy="${rec:0:2}"; path="${rec:3}"
   if [[ "$xy" == R* || "$xy" == C* ]]; then IFS= read -r -d '' _old; fi
   [[ "$path" == .run-logs/* ]] && continue
+  [ "$path" = "docs/features/$slug/events.jsonl" ] && continue # the conveyor's own event log (scripts/factory)
+  [ "$path" = "docs/features/$slug/log.md" ] && continue # rendered from that log by the conveyor, never by a worker
   if [ "$path" = AGENTS.md ]; then
     [[ "${xy:0:1}" =~ [MADRC] ]] && staged_agents=1
     continue # known-dirty path (next dev rewrites it); only a staged one is a failure
@@ -305,7 +307,7 @@ else
   pass MANIFEST "every changed path is in the Step's Files"
 fi
 for p in "${doc_edits[@]}"; do
-  warn DOCS "$p changed: confirm it is the orchestrator's doc update (do-this Step 4), not the implementer's"
+  warn DOCS "$p changed: confirm it is the orchestrator's doc update (/do-this § Docs), not the implementer's"
 done
 for m in "${manifest[@]}"; do
   [[ "$m" == */ || "$m" == *'*'* ]] && continue

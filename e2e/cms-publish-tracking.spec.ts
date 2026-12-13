@@ -3,6 +3,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 test.setTimeout(150000);
@@ -759,7 +760,7 @@ test("E2E-22: the status is a polite live region and uses only the theme tokens"
       });
     const light = await colours();
     expect(light.probes).toContain(light.own);
-    await Button(page, "Switch to dark mode").click();
+    await toTheme(page, "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     const dark = await colours();
     expect(dark.probes).toContain(dark.own);

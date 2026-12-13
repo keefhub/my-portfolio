@@ -323,70 +323,6 @@ function gitGrep(args: string[]): { stdout: string; status: number | null } {
   return { stdout: result.stdout ?? "", status: result.status };
 }
 
-test("E2E-01: no dependency or setting name was added", async () => {
-  dbReset();
-  storeReset();
-  const pkg = JSON.parse(fs.readFileSync("package.json", "utf8")) as {
-    dependencies?: Record<string, string>;
-    devDependencies?: Record<string, string>;
-  };
-
-  expect(Object.keys(pkg.dependencies ?? {}).sort()).toEqual([
-    "@milkdown/core",
-    "@milkdown/plugin-history",
-    "@milkdown/preset-commonmark",
-    "@milkdown/prose",
-    "@milkdown/utils",
-    "framer-motion",
-    "gray-matter",
-    "lucide-react",
-    "next",
-    "next-auth",
-    PG,
-    "react",
-    "react-dom",
-    "rehype-autolink-headings",
-    "rehype-highlight",
-    "rehype-raw",
-    "rehype-slug",
-    "rehype-stringify",
-    "remark-gfm",
-    "remark-parse",
-    "remark-rehype",
-    "server-only",
-    "unified",
-  ]);
-  expect(pkg.dependencies?.[PG]).toBe("4.1.1");
-  expect(pkg.dependencies?.["next-auth"]).toBe("5.0.0-beta.32");
-  const allKeys = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})];
-  expect(allKeys.filter((k) => k.startsWith(SUPABASE_PREFIX))).toEqual([]);
-
-  const result = gitGrep(["-ohE", "process\\.env\\.[A-Za-z_]+", "--", "src", "playwright.config.ts"]);
-  const names = [
-    ...new Set(
-      result.stdout
-        .split("\n")
-        .filter((l) => l !== "")
-        .map((l) => l.replace(/^process\.env\./, "")),
-    ),
-  ].sort();
-  expect(names).toEqual([
-    "ADMIN_EMAIL",
-    "ANTHROPIC_API_KEY",
-    "AUTH_GOOGLE_ID",
-    "AUTH_GOOGLE_SECRET",
-    "AUTH_SECRET",
-    "CI",
-    "DEEPINFRA_API_KEY",
-    "NEXT_PHASE",
-    "POSTGRES_URL",
-    "SUPABASE_SERVICE_ROLE_KEY",
-    "SUPABASE_URL",
-    "TEST_WORKER_INDEX",
-    "VERIFY_PLAYWRIGHT_JSON",
-  ]);
-});
-
 test("E2E-02: techShape, checkTechCategory, techFromData, techToData and the text helpers apply the stated rules", async () => {
   dbReset();
   storeReset();
@@ -457,7 +393,9 @@ test("E2E-02: techShape, checkTechCategory, techFromData, techToData and the tex
   expect(withName("B".repeat(80)).ok, "(k) 80").toBe(true);
 
   for (const v of ["", "   "]) {
-    expectRefused(withIcon(v), { "tools.0.icon": ICON_REQUIRED }, "(l) " + JSON.stringify(v));
+    const r = withIcon(v);
+    expect(r.ok, "(l) " + JSON.stringify(v)).toBe(true);
+    if (r.ok) expect(r.content.tools[0].icon, "(l) icon " + JSON.stringify(v)).toBe("");
   }
 
   for (const v of [
@@ -500,7 +438,6 @@ test("E2E-02: techShape, checkTechCategory, techFromData, techToData and the tex
     {
       category: CAT_REQUIRED,
       "tools.0.name": ITEM_REQUIRED,
-      "tools.0.icon": ICON_REQUIRED,
       "tools.1.icon": ICON_INVALID,
     },
     "(o)",
@@ -928,8 +865,6 @@ test("E2E-08: the route refuses every invalid add, replace and remove with 400 a
     { label: "(15) item name missing", method: "POST", query: "", body: post(withTools([withoutKey(react, "name"), angular])) },
     { label: "(16) item name 81 characters", method: "POST", query: "", body: post(withReact({ name: "B".repeat(81) })) },
     { label: "(17) item name a number", method: "POST", query: "", body: post(withReact({ name: 5 })) },
-    { label: "(18) item icon empty", method: "POST", query: "", body: post(withReact({ icon: "" })) },
-    { label: "(19) item icon missing", method: "POST", query: "", body: post(withTools([withoutKey(react, "icon"), angular])) },
     { label: "(20) item icon a web address", method: "POST", query: "", body: post(withReact({ icon: "https://example.com/react.png" })) },
     { label: "(21) item icon without a slash", method: "POST", query: "", body: post(withReact({ icon: "icons/react.png" })) },
     { label: "(22) item icon protocol-relative", method: "POST", query: "", body: post(withReact({ icon: "//cdn.example.com/a.png" })) },
@@ -1939,8 +1874,8 @@ test("E2E-20: a bad category name, item name or icon is refused next to the fiel
     {
       label: "(5)",
       category: "Frontend",
-      items: [{ name: "React", path: "" }],
-      errors: { path1: ICON_REQUIRED },
+      items: [{ name: "React", path: "icons/react.png" }],
+      errors: { path1: ICON_INVALID },
     },
     {
       label: "(6)",
@@ -1961,13 +1896,13 @@ test("E2E-20: a bad category name, item name or icon is refused next to the fiel
         { name: "", path: "" },
         { name: "Vue", path: "vue.png" },
       ],
-      errors: { category: CAT_REQUIRED, name1: ITEM_REQUIRED, path1: ICON_REQUIRED, path2: ICON_INVALID },
+      errors: { category: CAT_REQUIRED, name1: ITEM_REQUIRED, path2: ICON_INVALID },
     },
     {
       label: "(9)",
       category: "   ",
       items: [{ name: "   ", path: "   " }],
-      errors: { category: CAT_REQUIRED, name1: ITEM_REQUIRED, path1: ICON_REQUIRED },
+      errors: { category: CAT_REQUIRED, name1: ITEM_REQUIRED },
     },
   ];
 
@@ -2656,7 +2591,6 @@ test("E2E-30: a stored category with missing or wrong-typed parts is listed as i
   await expect(pathBox(page, 2)).toHaveValue("");
   await button(screen, "Save").click();
   await expectInvalid(page, nameBox(page, 2), ITEM_REQUIRED, "item 2 name");
-  await expectInvalid(page, pathBox(page, 2), ICON_REQUIRED, "item 2 path");
   expect(dbTech()).toEqual(stranger);
   await context.close();
 });

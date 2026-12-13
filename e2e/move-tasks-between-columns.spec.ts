@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 import { closeOpenTask } from "./taskModal";
+import { toTheme } from "./support/theme";
 
 const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
 
@@ -191,13 +192,6 @@ async function reopen(page: Page): Promise<void> {
   await page.reload();
   await btn(adminMenu(page), "Tasks").click();
   await expect(screenOf(page)).toBeVisible();
-}
-async function toTheme(page: Page, theme: "light" | "dark"): Promise<void> {
-  const html = page.locator("html");
-  if ((await html.getAttribute("data-theme")) !== theme) {
-    await btn(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
-  }
-  await expect(html).toHaveAttribute("data-theme", theme);
 }
 const pageWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
 
@@ -514,7 +508,7 @@ test("E2E-07: a failed move puts the task back, says so once and keeps focus on 
     await expect(screenOf(page).getByRole("alert")).toHaveText(FAILED);
     await expect(cardButtons(page, "To do")).toHaveText(["Pay rent", "Book flights"]);
     await expect(btn(moveGroupOf(page, "To do"), "Move to")).toBeFocused();
-    expect(await orderOf(request, owner)).toEqual(["Pay rent", "Book flights"]);
+    await expect.poll(() => orderOf(request, owner), { message: "the server stored the order" }).toEqual(["Pay rent", "Book flights"]);
     await expect(detailsOf(page, "To do")).toHaveCount(1);
   } finally {
     await context.close();
@@ -699,7 +693,7 @@ test("E2E-01: dragging a card into another column moves it, saves once and shows
     await expect(cardButtons(page, "In progress")).toHaveText(["Reply to Sam", "Write the CV page"]);
     await expect(tasksIn(page, "To do")).toHaveCount(0);
     await expect(emptyOf(page, "To do")).toBeVisible();
-    expect(await orderOf(request, owner)).toEqual(["Reply to Sam", "Write the CV page"]);
+    await expect.poll(() => orderOf(request, owner), { message: "the server stored the order" }).toEqual(["Reply to Sam", "Write the CV page"]);
   } finally {
     await context.close();
   }
@@ -724,7 +718,7 @@ test("E2E-02: dragging a card above another in the same column reorders it and k
     await expect(cardButtons(page, "To do")).toHaveText(["Renew passport", "Pay rent", "Book flights"]);
     await reopen(page);
     await expect(cardButtons(page, "To do")).toHaveText(["Renew passport", "Pay rent", "Book flights"]);
-    expect(await orderOf(request, owner)).toEqual(["Renew passport", "Pay rent", "Book flights"]);
+    await expect.poll(() => orderOf(request, owner), { message: "the server stored the order" }).toEqual(["Renew passport", "Pay rent", "Book flights"]);
     await expect(screenOf(page).getByRole("alert")).toHaveCount(0);
   } finally {
     await context.close();
@@ -775,7 +769,7 @@ test("E2E-06: a failed drag save puts the card back, says so once and the next d
     await expect(cardButtons(page, "To do")).toHaveText(["Pay rent"]);
     await expect(cardButtons(page, "In progress")).toHaveText(["Reply to Sam"]);
     await expect(btn(screenOf(page), "Add column")).toBeEnabled();
-    expect(await orderOf(request, owner)).toEqual(["Pay rent", "Reply to Sam"]);
+    await expect.poll(() => orderOf(request, owner), { message: "the server stored the order" }).toEqual(["Pay rent", "Reply to Sam"]);
 
     await page.unroute(/\/api\/admin\/tasks\/move\/$/);
     await drag();
@@ -941,7 +935,7 @@ test("E2E-20: the click a browser sends after a Space key-up does not open the c
     });
     await page.keyboard.press("Space");
     await expect(cardButtons(page, "To do")).toHaveText(["Pay rent", "Renew passport", "Book flights"]);
-    expect(await orderOf(request, owner)).toEqual(["Pay rent", "Renew passport", "Book flights"]);
+    await expect.poll(() => orderOf(request, owner), { message: "the server stored the move" }).toEqual(["Pay rent", "Renew passport", "Book flights"]);
     for (const column of ["To do", "In progress", "Done"]) await expect(detailsOf(page, column)).toHaveCount(0);
     await cardButtons(page, "To do").filter({ hasText: "Pay rent" }).click();
     await expect(detailsOf(page, "To do")).toHaveCount(1);

@@ -10,6 +10,7 @@ The one conversation in an autonomous run. The owner is asked here so that nobod
 ```
 /agentic-intent <slug>      # interview the owner and write docs/requirements/<slug>-intent.md
 /agentic-intent <slug> edit # refine an existing intent file, and read it back again
+/agentic-intent <slug> short # one round of questions, for /ship-this (see Short mode)
 ```
 
 ## Procedure
@@ -23,11 +24,32 @@ The one conversation in an autonomous run. The owner is asked here so that nobod
 7. **Read back** the whole intent in at most twelve lines and ask whether it is what they mean and whether anything is missing or wrong. Apply corrections and read back again. Only the owner's explicit yes sets `Status: ready`.
 8. **Report** the file path, any section marked `TODO`, the stop predictions closed, and the next command: `/agentic-discover <slug>`.
 
+## Short mode
+
+For `/ship-this`: the owner has stated a feature and wants it run hands-off. Steps 1–3, 6 and 7 are unchanged;
+the interview (steps 4 and 5) is **one round**, sent as one `AskUserQuestion` call where the options are
+knowable, with the recommended answer first in every question, so the owner can accept them all:
+
+1. **Edge cases.** The few the agent judges most likely to matter for this feature, each with its proposed
+   behaviour. Answers are recorded as business rules (§2.4) or failure behaviour (§2.5); everything not asked is
+   left to `/agentic-discover`.
+2. **Must never happen.** The worst outcomes the standing context implies, offered to accept, edit or drop
+   (§5 hard constraints).
+3. **Done means.** The observable result, proposed as definition-of-done lines (§6).
+4. **Approvals.** Every stop prediction that fired, as a yes or no with the recommendation and its reason (§4).
+   With none fired, say so in one line and ask nothing.
+
+Fill the rest of the template from the owner's feature text and the standing docs, and mark what was inferred
+rather than said as such in §8. Problem, why now and people (§2.1–2.3) take one line each when the feature text
+does not give more; scope (§3) is what the feature text leaves out. Then read back and wait for the explicit yes,
+as in step 7; a correction may take one more round. A feature too large for one pull request is said so in the
+read-back, with a proposed split into separate features for the owner to agree.
+
 ## Rules
 
 - **Business first.** §1 and §2 capture the problem, why now, the people, the rules and what must never happen, in business words, thoroughly. A vague answer is probed until it is observable; do not move on with "better" or "secure".
 - **Technical only where it is significant.** Technical content lives in §4 alone and only for a significant change to dependencies or infrastructure (a new library, service, data store, sign-in or hosting change). Never ask or record design, files, components, screens or how to build it.
-- **Goal level only.** The file never lists features, slices, screens or tasks, and the interview never brainstorms scenarios or edge cases; that is `/agentic-discover`'s, autonomously.
+- **Goal level only.** The file never lists features, slices, screens or tasks, and the interview never brainstorms scenarios or edge cases; that is `/agentic-discover`'s, autonomously. The one exception is short mode's handful of edge cases, offered with proposed answers and recorded as rules.
 - **Pre-approved decisions are the safety boundary.** Whatever the pipeline would otherwise stop on is allowed only if the owner approved it here, in §4. Never add, widen or infer an entry; never approve on the owner's behalf. Anything not listed still stops the run.
 - **Secrets are never in the file.** Only names and where the owner sets them; the values are the owner's, and are §7 human-only items.
 - **Every definition-of-done line is observable from outside** and testable without reading the code; a line that is not is rewritten with the owner or moved to §7.

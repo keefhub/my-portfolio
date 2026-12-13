@@ -1,0 +1,59 @@
+// The conveyor CLI. `npm run factory -- <command> ...`. Each command prints human lines and ends with one machine
+// line `FACTORY: <command> <OK|REFUSED|FAIL> <reason>`; exit 0 on OK, 1 on FAIL, 2 on REFUSED, 3 on BLOCKED.
+// Station table: stations.ts; report and event shapes: schemas/; details: docs/factory/conveyor.md.
+
+import { cmdBrief } from "./brief";
+import { cmdComplete } from "./complete";
+import { cmdDispatch } from "./dispatch";
+import { cmdClose, cmdCommit, cmdGate, cmdRed } from "./gates";
+import { Finish, refuse, repoRoot, say } from "./lib";
+import { cmdLog } from "./log";
+import { cmdRevise } from "./revise";
+import { cmdStep } from "./step";
+import { cmdStop } from "./stop";
+import { cmdCheckTree, cmdDiscard } from "./tree";
+
+const HELP = `usage: npm run factory -- <command>
+  dispatch <station> <slug> [step] [--attempt N] [--level L1..L4] [--brief <file>] [--timeout-min M]
+  red <slug> <step>
+  gate <slug> <step>
+  commit <slug> <step> [--attempt N] [--no-push] [--completion-fix]
+  close <slug> [--no-push]
+  step <slug> <N> [--pr] [--no-push] [--fix <brief>]
+  stop <slug> <token> [--detail <file>] [--pr]
+  revise <slug> --brief <report> [--pr] [--no-push]
+  complete <slug> --verify [--pr] [--no-push]
+  complete <slug> --finish [--no-push]
+  check-tree <slug>
+  discard <slug> <N|current>
+  log <slug>
+  brief <slug>`;
+
+function main(argv: string[]): number {
+  const [command, ...rest] = argv;
+  const tag = command ?? "none";
+  try {
+    if (command === undefined || command === "--help" || command === "help") {
+      say(HELP);
+      return refuse("no-command");
+    }
+    process.chdir(repoRoot());
+    const run = { dispatch: cmdDispatch, red: cmdRed, gate: cmdGate, commit: cmdCommit, close: cmdClose, step: cmdStep, stop: cmdStop, revise: cmdRevise, complete: cmdComplete, "check-tree": cmdCheckTree, discard: cmdDiscard, log: cmdLog, brief: cmdBrief }[command];
+    if (run === undefined) {
+      say(HELP);
+      return refuse("unknown-command");
+    }
+    const reason = run(rest);
+    say(`FACTORY: ${command} OK ${reason}`);
+    return 0;
+  } catch (e) {
+    if (e instanceof Finish) {
+      say(`FACTORY: ${tag} ${e.verdict} ${e.reason}`);
+      return e.verdict === "REFUSED" ? 2 : e.verdict === "BLOCKED" ? 3 : 1;
+    }
+    say(`FACTORY: ${tag} FAIL unexpected-error ${(e as Error).message.split("\n")[0]}`);
+    return 1;
+  }
+}
+
+process.exitCode = main(process.argv.slice(2));

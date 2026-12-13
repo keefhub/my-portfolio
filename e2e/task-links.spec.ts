@@ -4,6 +4,7 @@ import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 import { closeOpenTask } from "./taskModal";
+import { toTheme } from "./support/theme";
 
 const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
 
@@ -1025,13 +1026,6 @@ test("E2E-15: a recurring copy shows its copied links on the board, and a task d
   }
 });
 
-async function toTheme(page: Page, theme: "light" | "dark"): Promise<void> {
-  const html = page.locator("html");
-  if ((await html.getAttribute("data-theme")) !== theme) {
-    await btn(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
-  }
-  await expect(html).toHaveAttribute("data-theme", theme);
-}
 const pageWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
 const rightEdge = (locator: Locator): Promise<number> => locator.first().evaluate((el) => el.getBoundingClientRect().right);
 
@@ -1096,9 +1090,10 @@ test("E2E-16: a card shows its link count, and a recurring copy shows the same c
     await openTasks(page, 1280);
 
     // (1)
-    await expect(countLine(page, TODO_COLUMN, "Write caching summary")).toHaveCount(0);
     await expect(countLine(page, TODO_COLUMN, "Plan reading")).toHaveText("1 link");
     await expect(countLine(page, TODO_COLUMN, "Revise graphs")).toHaveText("2 links");
+    // the links are in; only now is an absent count line a real absence, not a board that has not rendered yet
+    await expect(countLine(page, TODO_COLUMN, "Write caching summary")).toHaveCount(0);
 
     // (2)
     await openCard(page, "Write caching summary");

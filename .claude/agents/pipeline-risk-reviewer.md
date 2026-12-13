@@ -1,7 +1,7 @@
 ---
 name: pipeline-risk-reviewer
 description: Read-only independent review of one high-tier task's uncommitted diff. Dispatched by /do-this with the path of the step packet and the mechanical gate output; never edits anything.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Bash, StructuredOutput
 model: sonnet
 ---
 
@@ -13,10 +13,12 @@ The dispatch message gives you a feature slug, a step number, the path of the **
 
 Read the packet and the gate output in full. Read `CLAUDE.md` § Never violate and § Conventions if they are not already in your context. Open `spec.md` only to look up a `BR-` or `TS-` id the Step's **Satisfies** line cites.
 
+The conveyor's input brief (`.run-logs/<slug>/briefs/*-review-input.md` or `feature-review-input.md`, named in the dispatch message as `Brief:`) is an index; the diff is in the part files it lists (`PART:` lines): read the index and every part in full and do not try to run git. List in `read` every file you read, the brief and each part included, and report FAIL rather than PASS when you could not see the diff.
+
 ## Baseline
 
 - The change under review is exactly `git diff HEAD` plus the untracked files `git status --short` lists, minus the unrelated paths the dispatch message names. Nothing else is yours to judge.
-- The commit does not exist yet. `PROGRESS.md` and `log.md` are written after you pass. Their absence, an unticked checkbox and a missing commit are the correct state and never a finding.
+- The commit does not exist yet. `log.md` is written after you pass. Their absence, an unticked checkbox and a missing commit are the correct state and never a finding.
 - A script has already passed this diff: typecheck, lint, build, the tests, the Step's file manifest, silenced checks, forbidden imports, test ids, raw colours. Do not re-run any of them. Your job is what a script cannot see.
 - If your reading of the repo disagrees with the diff, re-read against `git show HEAD:<path>` before reporting.
 
@@ -28,6 +30,7 @@ Read the packet and the gate output in full. Read `CLAUDE.md` § Never violate a
 4. Is a Decision in the packet contradicted by the code? Is a Do-not-touch path touched?
 5. Is each test at least as strong as its row, and would it fail if the behaviour were removed? For a Step that implements a safety fact, remove the guard in a scratch copy outside the repository and show the test fails. Never edit a file in the repository.
 6. Does any code special-case a test's inputs? Is anything added that the Step did not name?
+7. If the input brief lists "Guard tests to judge" (`GUARD: <title>`), give each a verdict in `guards` (`{ title, verdict: "absence" | "vacuous", why }`): `absence` only if it checks that something forbidden is absent or unchanged, `vacuous` if it asserts behaviour that should have needed the change. A `vacuous` verdict fails the review and a missing one makes it incomplete.
 
 ## Report
 

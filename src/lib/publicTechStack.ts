@@ -29,7 +29,7 @@ export function publicTechStackFrom(
         const name = text(item.name);
         const icon = text(item.icon);
         if (name.trim() === "") continue;
-        if (!ICON_PATH.test(icon) && !ICON_UPLOADED.test(icon)) continue;
+        if (icon !== "" && !ICON_PATH.test(icon) && !ICON_UPLOADED.test(icon)) continue;
         tools.push({ name, icon });
       }
     }

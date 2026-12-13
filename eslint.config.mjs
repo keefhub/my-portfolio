@@ -4,7 +4,7 @@ import nextCoreWebVitals from "eslint-config-next/core-web-vitals";
 // Wrapping it in FlatCompat (the Next 15 pattern) throws "Converting circular
 // structure to JSON" during config validation.
 const eslintConfig = [
-  { ignores: [".next/**", "out/**", "node_modules/**"] },
+  { ignores: [".next/**", ".next-run-*/**", "out/**", "node_modules/**"] },
   ...nextCoreWebVitals,
 ];
 

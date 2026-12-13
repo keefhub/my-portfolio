@@ -25,6 +25,7 @@ import { PublishStatusProvider } from "./PublishStatus";
 import SearchBar from "./SearchBar";
 import styles from "./panel.module.css";
 import ReminderToggle from "./ReminderToggle";
+import SubscriptionsSection from "./SubscriptionsSection";
 import TaskBoard from "./TaskBoard";
 import { loadMyTasks } from "@/lib/admin/loadMyTasks";
 import TechStackEditor from "./TechStackEditor";
@@ -224,6 +225,7 @@ function OwnerShell(): React.JSX.Element {
             <ReminderToggle />
           </>
         )}
+        {selected === "subscriptions" && <SubscriptionsSection />}
         {selected === "experience" && <ExperienceEditor key={screenKey("experience")} {...screenProps("experience")} />}
         {selected === "projects" && <ProjectsEditor key={screenKey("projects")} {...screenProps("projects")} />}
         {selected === "certifications" && <CertificationsEditor key={screenKey("certifications")} {...screenProps("certifications")} />}

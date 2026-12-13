@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 const MOVED_BOARD_FILES = ["useTaskBoard.ts", "useBoardSprints.ts", "useTaskDetailData.ts", "useBoardFocus.ts", "useLockedAction.ts", "BoardColumn.tsx", "TaskPanel.tsx", "BoardConfirms.tsx", "NameForm.tsx", "boardTypes.ts", "bindNode.ts"].map((f) => "src/app/components/admin/" + f);
 
@@ -374,13 +375,6 @@ async function addColumn(page: Page, name: string): Promise<void> {
   await btn(screenOf(page), "Save").click();
   await expect(screenOf(page).getByText("Column added")).toBeVisible();
 }
-async function toTheme(page: Page, theme: "light" | "dark"): Promise<void> {
-  const html = page.locator("html");
-  if ((await html.getAttribute("data-theme")) !== theme) {
-    await btn(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
-  }
-  await expect(html).toHaveAttribute("data-theme", theme);
-}
 const pageWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
 const getNames = async (request: APIRequestContext): Promise<string[]> => namesOf(await send(request, await ownerCookie(), "GET", API));
 
@@ -680,7 +674,7 @@ test("E2E-16: a board that cannot be loaded shows only the failure and the panel
   await expect(screenOf(page).getByText("No columns yet")).toHaveCount(0);
   await expect(listOf(page).getByRole("listitem")).toHaveCount(0);
   await expect(btn(page, "Sign out")).toBeVisible();
-  await expect(adminMenu(page).getByRole("button")).toHaveCount(10);
+  await expect(adminMenu(page).getByRole("button")).toHaveCount(11);
   dbFix();
   await btn(adminMenu(page), "Overview").click();
   await btn(adminMenu(page), "Tasks").click();
@@ -703,10 +697,11 @@ test("E2E-18: Tasks is the last menu item and the last Overview card, on a wide 
     "Images",
     "Knowledge base",
     "Tasks",
+    "Subscriptions",
   ].map((label) => new RegExp("^" + label)));
   const cards = page.getByRole("list", { name: "Section overview" }).getByRole("listitem");
-  await expect(cards).toHaveCount(9);
-  const last = cards.last();
+  await expect(cards).toHaveCount(10);
+  const last = cards.nth(-2);
   await expect(last.getByRole("heading", { level: 3, name: "Tasks", exact: true })).toBeVisible();
   await expect(last).toContainText("Your to-dos on a board of columns.");
   await expect(last).not.toContainText("Entries:");
@@ -721,8 +716,8 @@ test("E2E-18: Tasks is the last menu item and the last Overview card, on a wide 
   await expect(mainBar(phone).getByRole("button")).toHaveText(["Overview", "Profile", "Posts", "Images", "Menu"]);
   await btn(mainBar(phone), "Menu").click();
   const sheetButtons = sheetOf(phone).getByRole("navigation", { name: "Admin sections" }).getByRole("button");
-  await expect(sheetButtons).toHaveCount(10);
-  await expect(sheetButtons.last()).toHaveText(/^Tasks/);
+  await expect(sheetButtons).toHaveCount(11);
+  await expect(sheetButtons.nth(-2)).toHaveText(/^Tasks/);
   await btn(sheetOf(phone), "Tasks").click();
   await expect(sheetOf(phone)).toBeHidden();
   await expect(screenOf(phone)).toBeVisible();

@@ -1,0 +1,44 @@
+import { TASK_REPEATS } from "@/lib/admin/taskRepeat";
+import { TASK_PRIORITIES } from "@/lib/admin/tasks";
+import { isBoolean, isNumber, isString, isStringList, listOf, nullable, oneOf, shape } from "@/lib/admin/wire";
+
+// The shape of a task proposal, a task change and a task deletion as the assistant route answers them.
+
+const proposalTag = shape({ name: isString, isNew: isBoolean });
+
+export const taskProposal = shape({
+  title: isString,
+  description: isString,
+  priority: nullable(oneOf(TASK_PRIORITIES)),
+  points: nullable(isNumber),
+  dueDate: nullable(isString),
+  tags: listOf(proposalTag),
+  checklist: isStringList,
+});
+
+const linkRow = shape({ kind: oneOf(["note", "post"]), targetId: isString, title: isString });
+
+const CORE_GUARDS = {
+  title: isString,
+  description: isString,
+  priority: oneOf(TASK_PRIORITIES),
+  dueDate: nullable(isString),
+  points: nullable(isNumber),
+  columnId: isString,
+  finishedOn: nullable(isString),
+};
+
+const taskCore = shape(CORE_GUARDS);
+
+const taskState = shape({
+  ...CORE_GUARDS,
+  tags: isStringList,
+  checklist: isStringList,
+  sprint: nullable(isString),
+  repeats: oneOf(TASK_REPEATS),
+  links: listOf(linkRow),
+});
+
+export const taskEdit = shape({ taskId: isString, before: taskState, after: taskState, newTags: isStringList, addLinks: listOf(linkRow) });
+
+export const taskDeletion = shape({ taskId: isString, before: taskCore, columnName: isString });

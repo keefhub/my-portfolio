@@ -437,3 +437,155 @@
   color: var(--accent-secondary-ink);
   overflow-wrap: anywhere;
 }
+
+.assistant {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.assistantLog {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.assistantOwner,
+.assistantReply {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+}
+
+.assistantOwner {
+  font-weight: 600;
+}
+
+.assistantLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.assistantInput {
+  min-width: 0;
+  padding: 0.5rem;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  font: inherit;
+}
+
+.assistantCardTitle {
+  margin: 0;
+  font-weight: 600;
+}
+
+.assistantRows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  min-width: 0;
+}
+
+.assistantRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+}
+
+.assistantRow dt {
+  font-weight: 600;
+}
+
+.assistantRow dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.assistantChecklist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assistantActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.assistantFieldLine {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.assistantLinePre {
+  white-space: pre-wrap;
+}
+
+.assistantLineWrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.assistantLineScroll {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.assistantNoteCompare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.5rem;
+}
+
+.assistantCard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+
+.assistantTaskCard {
+  background: var(--background);
+}
+
+.assistantCardField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.assistantCardConfirm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}

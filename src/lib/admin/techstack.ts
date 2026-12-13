@@ -11,7 +11,6 @@ export const TECH_MESSAGES = {
   categoryTooLong: "Category name must be 80 characters or fewer",
   itemRequired: "Item name is required",
   itemTooLong: "Item name must be 80 characters or fewer",
-  iconRequired: "Icon is required",
   iconInvalid: 'Icon path must start with "/"',
   emptyList: "No tech categories yet.",
   listLabel: "Tech categories list",
@@ -42,8 +41,7 @@ export function checkTechCategory(input: TechCategoryContent): ListCheck<TechCat
     const icon = item.icon.trim();
     if (name === "") errors[itemErrorKey(i, "name")] = TECH_MESSAGES.itemRequired;
     else if (name.length > TECH_NAME_MAX) errors[itemErrorKey(i, "name")] = TECH_MESSAGES.itemTooLong;
-    if (icon === "") errors[itemErrorKey(i, "icon")] = TECH_MESSAGES.iconRequired;
-    else if (!ICON_PATH.test(icon) && !ICON_UPLOADED.test(icon)) {
+    if (icon !== "" && !ICON_PATH.test(icon) && !ICON_UPLOADED.test(icon)) {
       errors[itemErrorKey(i, "icon")] = TECH_MESSAGES.iconInvalid;
     }
     return { name, icon };

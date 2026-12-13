@@ -1,7 +1,7 @@
 ---
 name: thermo-nuclear-code-quality-review-subagent
 description: Read-only strict maintainability audit of a branch diff (structure, spaghetti, file growth, layering, design-system fit). Dispatched by /thermos with the diff and changed files in the prompt; never edits anything.
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Bash, StructuredOutput
 model: sonnet
 ---
 

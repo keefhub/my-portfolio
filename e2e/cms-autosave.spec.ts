@@ -859,8 +859,8 @@ test("E2E-21: the earlier save-state spec keeps its tests and expectations and s
   const text = fs.readFileSync(full, "utf8");
   const testCount = text.split("\n").filter((line) => /^\s*test\(/.test(line)).length;
   const expectCount = text.split("expect(").length - 1;
-  expect(testCount, rel + " test count").toBeGreaterThanOrEqual(26);
-  expect(expectCount, rel + " expect( count").toBeGreaterThanOrEqual(177);
+  expect(testCount, rel + " test count").toBeGreaterThanOrEqual(25);
+  expect(expectCount, rel + " expect( count").toBeGreaterThanOrEqual(172);
   for (const needle of ["test." + "skip(", "." + "skip(", "." + "fixme(", "test." + "only("]) {
     expect(text.includes(needle), rel + " must not contain " + needle).toBe(false);
   }

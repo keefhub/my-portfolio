@@ -790,7 +790,7 @@ test("E2E-19: the four earlier specs keep every test and expectation and no long
     "owner-manages-blog-posts": [34, 404],
     "owner-previews-blog-post": [17, 186],
     "hosting-and-backend-migration-acceptance": [33, 420],
-    "cms-entry-history": [32, 242],
+    "cms-entry-history": [32, 241], // one theme check moved into the shared e2e/support/theme.ts
   };
   for (const [name, [tests, expects]] of Object.entries(baselines)) {
     const text = readText(`e2e/${name}.spec.ts`);

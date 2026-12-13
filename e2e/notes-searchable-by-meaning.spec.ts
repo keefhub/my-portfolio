@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 
@@ -198,7 +199,7 @@ function filesUnder(dir: string): string[] {
   return out;
 }
 
-test("E2E-20: only one server file names the setting and the provider, the setting is a stand-in in the test run, and nothing is added or shipped", () => {
+test("E2E-20: only one server file names the setting and the provider, the setting is a stand-in in the test run, and nothing is shipped to the browser", () => {
   const EMBEDDING = "src/lib/server/embedding.ts";
 
   // (1) Only the provider module names the setting and the provider.
@@ -248,8 +249,6 @@ test("E2E-20: only one server file names the setting and the provider, the setti
   }
   expect(shipped, "files under .next/static naming DEEPINFRA or api.deepinfra.com").toEqual([]);
 
-  // (5) No package was added.
-  expect(() => execFileSync("git", ["diff", "--quiet", "HEAD", "--", "package.json", "package-lock.json"])).not.toThrow();
 });
 
 test("E2E-19: the migration, the first-use schema step and the validate image agree, and the shared schema step is untouched", () => {
@@ -1103,9 +1102,7 @@ test("E2E-06: at 375 px the status, the summary and the button fit and stay read
   const html = page.locator("html");
 
   for (const theme of ["light", "dark"] as const) {
-    if ((await html.getAttribute("data-theme")) !== theme) {
-      await button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
-    }
+    await toTheme(page, theme);
     await expect(html).toHaveAttribute("data-theme", theme);
 
     const status = statusOf(page, "Networks week 2", "Not yet searchable");

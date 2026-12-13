@@ -1,7 +1,7 @@
 ---
 name: spec-cold-reader
 description: Read-only reviewer for a /spec-this output. Reads Section 8 (the implementation plan) as the implementer with no other context, and reports guesses, open decisions, and mismatches with the repo. Dispatched by /enhance-this-spec; never edits anything.
-tools: Read, Grep, Glob
+tools: Read, Grep, Glob, StructuredOutput
 model: sonnet
 ---
 

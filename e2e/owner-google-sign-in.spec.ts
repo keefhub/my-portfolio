@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { expect, test, type BrowserContext } from "@playwright/test";
+import { expect, test, type BrowserContext, type Locator } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 // Public-site checks that must still hold once the static export is lifted and the
@@ -332,12 +332,12 @@ test("E2E-16: authLogLine prints only the error type and never any detail", asyn
 // Step 4: the dynamic panel page, the sign-in and sign-out actions and the three screens.
 
 const PANEL = "/bright-warm-greenhouse/";
-const LABELS = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images", "Knowledge base", "Tasks"];
+const LABELS = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images", "Knowledge base", "Tasks", "Subscriptions"];
 const T_OUT = "Admin Sign in with Google";
 const T_FAIL = "Admin Sign in with Google Sign-in was not completed.";
 const T_DENY = "Admin This account is not allowed to use the admin panel. Sign out";
 const T_OWNER =
-  "Admin Publish No changes waiting Not published since this update Overview Profile Experience 0 Projects 0 Certifications 0 Tech stack 0 Posts 0 Images 0 Knowledge base Tasks Sign out Overview Welcome back. Pick a section to edit your site. My tasks Nothing needs you right now Open Tasks Profile Your name, photo, about text and links. Open Profile Experience Roles on your timeline. Entries: 0 Open Experience Projects Projects shown on your home page. Entries: 0 Open Projects Certifications Badges and credentials. Entries: 0 Open Certifications Tech stack Tools grouped by category. Entries: 0 Open Tech stack Posts Blog posts, drafts and published. Entries: 0 Open Posts Images Uploaded pictures for your content. Open Images Knowledge base Your study notes, grouped by course. Open Knowledge base Tasks Your to-dos on a board of columns. Open Tasks";
+  "Admin Publish No changes waiting Not published since this update Overview Profile Experience 0 Projects 0 Certifications 0 Tech stack 0 Posts 0 Images 0 Knowledge base Tasks Subscriptions Sign out Overview Welcome back. Pick a section to edit your site. My tasks Nothing needs you right now Open Tasks Profile Your name, photo, about text and links. Open Profile Experience Roles on your timeline. Entries: 0 Open Experience Projects Projects shown on your home page. Entries: 0 Open Projects Certifications Badges and credentials. Entries: 0 Open Certifications Tech stack Tools grouped by category. Entries: 0 Open Tech stack Posts Blog posts, drafts and published. Entries: 0 Open Posts Images Uploaded pictures for your content. Open Images Knowledge base Your study notes, grouped by course. Open Knowledge base Tasks Your to-dos on a board of columns. Open Tasks Subscriptions Your paid subscriptions and when they renew. Open Subscriptions";
 // The same owner view below 768 px: no side menu, so the bottom bar's five buttons follow the screen.
 const T_OWNER_PHONE =
   "Admin Publish No changes waiting Not published since this update " + T_OWNER.slice(T_OWNER.indexOf("Sign out Overview ") + "Sign out ".length) + " Overview Profile Posts Images Menu";
@@ -377,6 +377,12 @@ async function addSession(context: BrowserContext, baseURL: string, claims: Clai
 type Google = { readonly calls: number; readonly urls: string[] };
 
 // The stand-in for Google at the browser boundary: approve as an account, leave, or hold.
+// Clicks a button once React has hydrated the page: a click that lands earlier is lost and the stand-in is never called.
+async function liveClick(button: Locator): Promise<void> {
+  await expect.poll(() => button.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps$")))).toBe(true);
+  await button.click();
+}
+
 async function standIn(
   context: BrowserContext,
   baseURL: string,
@@ -595,7 +601,7 @@ test("E2E-09: a sign-in that Google does not complete shows the failure message 
   const signIn = page.getByRole("button", { name: "Sign in with Google", exact: true });
 
   await page.goto(PANEL);
-  await signIn.click();
+  await liveClick(signIn);
   await expect(page).toHaveURL(/\/bright-warm-greenhouse\/\?error=/);
   await expect(region).toHaveText(T_FAIL, { useInnerText: true });
   await expect(region.getByRole("alert")).toHaveText("Sign-in was not completed.");
@@ -603,7 +609,7 @@ test("E2E-09: a sign-in that Google does not complete shows the failure message 
   await expect(page.getByRole("navigation")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Sign out", exact: true })).toHaveCount(0);
 
-  await signIn.click();
+  await liveClick(signIn);
   await expect.poll(() => google.calls).toBe(2);
   await page.waitForURL(/error=/);
   await expect(region).toHaveText(T_FAIL, { useInnerText: true });
@@ -649,7 +655,7 @@ test("E2E-13: each menu item shows its own not-available notice and the menu sta
   await expect(region).toHaveText(T_OWNER, { useInnerText: true });
   const menu = page.getByRole("navigation", { name: "Admin sections" }).getByRole("button");
 
-  for (const label of LABELS.filter((l) => l !== "Profile" && l !== "Images" && l !== "Experience" && l !== "Projects" && l !== "Certifications" && l !== "Tech stack" && l !== "Overview" && l !== "Posts" && l !== "Knowledge base" && l !== "Tasks")) {
+  for (const label of LABELS.filter((l) => l !== "Profile" && l !== "Images" && l !== "Experience" && l !== "Projects" && l !== "Certifications" && l !== "Tech stack" && l !== "Overview" && l !== "Posts" && l !== "Knowledge base" && l !== "Tasks" && l !== "Subscriptions")) {
     await menu.filter({ hasText: label }).first().click();
     const status = region.getByRole("status");
     await expect(status, label).toHaveCount(1);

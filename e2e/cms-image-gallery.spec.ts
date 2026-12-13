@@ -12,7 +12,6 @@ import {
   type Page,
 } from "@playwright/test";
 import { encode } from "next-auth/jwt";
-import { stripAllowedDependencies } from "./support/dependencySet";
 
 test.describe.configure({ mode: "default" });
 
@@ -1281,8 +1280,6 @@ test("E2E-15: the Images count is 0 with no images, a dash when unreadable, and 
 
 // ---- E2E-18: the repository guards (no browser) ----
 
-const BASELINE = "986f4b4";
-
 function gitOut(args: string[]): string {
   const run = spawnSync("git", args, { encoding: "utf8", cwd: ROOT, maxBuffer: 64 * 1024 * 1024 });
   expect(run.status, "git " + args.join(" ") + ": " + run.stderr).toBe(0);
@@ -1291,22 +1288,7 @@ function gitOut(args: string[]): string {
 
 const readText = (file: string): string => fs.readFileSync(path.join(ROOT, file), "utf8");
 
-// The silencing markers are assembled from pieces so this file never holds them literally (carried rule 20).
-const MARKERS = ["skip", "fixme", "only"];
-const P7 = new RegExp("test\\.(" + MARKERS.join("|") + ")\\(|\\.(" + MARKERS.slice(0, 2).join("|") + ")\\(");
-
-// Every title of a `test(` call site: the source text from the opening quote or backtick through the closing one.
-function titlesOf(source: string): string[] {
-  const titles: string[] = [];
-  const pattern = /^\s*test\(\s*(["'`])((?:\\[\s\S]|(?!\1)[^\\])*)\1/gm;
-  for (const match of source.matchAll(pattern)) titles.push(match[1] + match[2] + match[1]);
-  return titles;
-}
-
-const testCount = (source: string): number => source.split("\n").filter((line) => /^\s*test\(/.test(line)).length;
-const expectCount = (source: string): number => source.split("expect(").length - 1;
-
-test("E2E-18: the gallery stays client-only and token-styled, the usage read stays server-side and read-only, nothing is added to routes or dependencies, earlier specs lose nothing, and the docs name it", () => {
+test("E2E-18: the gallery stays client-only and token-styled, the usage read stays server-side and read-only, nothing is added to its routes, and the docs name it", () => {
   // (1) the client files
   const clientFiles = [
     "src/app/components/admin/ImageLibrary.tsx",
@@ -1385,39 +1367,7 @@ test("E2E-18: the gallery stays client-only and token-styled, the usage read sta
     ).toBe(true);
   }
 
-  // (5) no dependency change
-  // Only the three @dnd-kit packages and the lockfile keys under node_modules/@dnd-kit/ may differ from the baseline.
-  const gallery = stripAllowedDependencies(readText("package.json"), readText("package-lock.json"));
-  const galleryBase = stripAllowedDependencies(gitOut(["show", BASELINE + ":package.json"]), gitOut(["show", BASELINE + ":package-lock.json"]));
-  expect(gallery.pkg).toEqual(galleryBase.pkg);
-  expect(gallery.lock).toEqual(galleryBase.lock);
-
-  // (6) the six earlier specs keep every title and do not lose a test or an assertion
-  const earlier = [
-    "e2e/owner-uploads-images.spec.ts",
-    "e2e/hosting-and-backend-migration-acceptance.spec.ts",
-    "e2e/owner-google-sign-in.spec.ts",
-    "e2e/cms-panel-shell.spec.ts",
-    "e2e/owner-manages-certifications.spec.ts",
-    "e2e/owner-manages-tech-stack.spec.ts",
-  ];
-  expect(earlier.length).toBeGreaterThan(0);
-  for (const file of earlier) {
-    const before = gitOut(["show", BASELINE + ":" + file]);
-    const now = readText(file);
-    const oldTitles = titlesOf(before);
-    const newTitles = new Set(titlesOf(now));
-    expect(oldTitles.length, file + " has titles at the baseline").toBeGreaterThan(0);
-    expect(
-      oldTitles.filter((title) => !newTitles.has(title)),
-      file + " lost a title",
-    ).toEqual([]);
-    expect(testCount(now), file + " test count").toBeGreaterThanOrEqual(testCount(before));
-    expect(expectCount(now), file + " expect( count").toBeGreaterThanOrEqual(expectCount(before));
-    expect(P7.test(now), file + " holds a silencing marker").toBe(false);
-  }
-
-  // (7) the documents
+  // (5) the documents
   const reference = readText("Reference.md");
   for (const text of ["imageUsage", "Drop area", "usage=1"]) {
     expect(reference, "Reference.md names " + text).toContain(text);

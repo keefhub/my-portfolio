@@ -1,7 +1,7 @@
 # Repo profile — my-portfolio
 
 The pipeline skills (`/help-discover-this`, `/run-this`, `/spec-this`, `/enhance-this-spec`,
-`/do-this`, `/thermos`, and the autonomous `/agentic-intent`, `/agentic-discover`, `/agentic-run`,
+`/do-this`, `/thermos`, and the autonomous `/ship-this`, `/agentic-intent`, `/agentic-discover`, `/agentic-run`,
 `/agentic-accept`) cite this file for every repo-specific fact instead of carrying copies. Fix a
 fact here when it changes.
 
@@ -13,6 +13,9 @@ fact here when it changes.
   a feature branch and open a pull request (the guard in `scripts/guard-bash.sh` enforces it).
 - Pull requests always target `develop`. The guard refuses a `gh pr create` without `--base develop`
   and any other base. The pull request description follows `.github/pull_request_template.md`.
+- Where `gh pr` is refused (a Claude cloud session), use `gh api` REST instead: list, create and edit a pull
+  request through `repos/{owner}/{repo}/pulls` (`draft` set on create). Marking a draft ready needs the
+  session's documented ready-for-review endpoint, where one exists; REST alone cannot.
 - Commit style: Conventional Commits — `feat(<slug>): …`, `fix(<scope>): …`, `docs(<slug>): …`.
 
 ## Models
@@ -21,18 +24,22 @@ Three tiers, fixed by role. Never raise or lower a role's tier; retry or re-scop
 
 | Role | Model | Set by |
 | --- | --- | --- |
-| Orchestrator (the chat session) | **Opus** | `"model": "opus"` in `.claude/settings.json`; a session started on another model switches to Opus before orchestrating |
+| Orchestrators (the chat session and `factory-orchestrator`) | **Opus** | `"model": "opus"` in `.claude/settings.json`; a session started on another model switches to Opus before orchestrating |
 | Implementer and every other worker that writes or reviews (spec writer, test author, implementer, every reviewer) | **Sonnet** | `model: sonnet` in each definition in `.claude/agents/`, and `model: "sonnet"` on every dispatch |
 | File and code search | **Haiku** | the `code-search` agent (`.claude/agents/code-search.md`, `model: haiku`), dispatched with `model: "haiku"` |
 
 - **Orchestrator: Opus.** The chat session that runs the stage skills holds the plan, runs the
-  scripts, makes the gate decisions and writes the commits.
-- **Workers: Sonnet.** Every agent in `.claude/agents/` except `code-search` says `model: sonnet`, and
-  every worker dispatch the skills write passes `model: "sonnet"`.
+  scripts, makes the gate decisions and writes the commits. `"model": "opus"` in `.claude/settings.json` sets it.
+- **`factory-orchestrator`: Opus.** The agent `/do-this` dispatches to run one feature's spec and
+  build stages through the conveyor (`npm run factory`); it writes no code, tests or specs.
+- **Workers: Sonnet, every one.** The worker agent definitions in `.claude/agents/` all say
+  `model: sonnet`, the conveyor's station table (`scripts/factory/stations.ts`) fixes it, and every
+  other dispatch the skills write passes `model: sonnet`. Don't raise a worker's tier; retry or
+  re-scope it instead.
 - **Search: Haiku.** A lookup (where a symbol, route, file, test or string lives; who calls what) goes
   to `code-search` with `model: "haiku"`, never to the built-in `Explore` or `general-purpose`
-  agents. A search that needs judgement (is this a bug, does this satisfy the spec) is a review, not
-  a search: it stays with the Sonnet reviewer that owns it.
+  agents. A search that needs judgement is a review, not a search: it stays with the Sonnet reviewer
+  that owns it.
 
 ## Verification commands
 
@@ -43,7 +50,7 @@ Three tiers, fixed by role. Never raise or lower a role's tier; retry or re-scop
 | `npm run build` | Every task (the mechanical gate runs it), and before a feature's plan is marked complete. It builds the site and is the only check that catches server/client boundary violations, `generateStaticParams` gaps and a public page that became dynamic | Exits 0 |
 | `npx playwright test e2e/<slug>.spec.ts -g "<E2E-id regex>"` | One browser row. No `npm run build &&` in front: the gate builds once before it runs the command, and a worker builds once before its first browser run and again only after changing code. Needs a current `.next/` build | Exits 0, the matching row passes |
 | `npx playwright test e2e/<slug>.spec.ts` | **The only whole-spec e2e run the pipeline requires**: at feature completion, and again before pushing to `develop`. After `npm run build` | Exits 0; every test in the feature's spec file passes |
-| `npm run test:e2e` | **Not a gate.** The full suite, optional and on request only. It is slow, so never per task, never at feature completion, never before a push, and **never in CI** | Exits 0, all tests pass |
+| `npm run test:e2e` | **Not a gate.** The full suite, run as one isolated Playwright run per spec file (own port, own copy of `.next`, own stand-ins; `E2E_CONCURRENCY`, default 3), optional and on request only. It is slow, so never per task, never at feature completion, never before a push, and **never in CI** | Exits 0, all tests pass |
 | `npm run step:packet -- <slug> <step>` | Every task, first: writes the part of `spec.md` a worker reads to `.run-logs/<slug>/step-<N>.md` (`scripts/step-packet.sh`) | Last line `PACKET: <path> (<lines> lines, E2E rows: <n>)`; exits 0 |
 | `npm run check:task -- <slug> <step> [--escalate <reasons>]` | Every task: the orchestrator runs it once the implementer has returned, and again after any fix (`scripts/check-task.sh`) | Last three lines `MECH: PASS`, `TIER: high\|low`, `ESCALATE: <reasons or none>`; exits 0 on `PASS`. It runs typecheck, `lint:new`, build and the Step's own single-test commands itself, cheapest first: a failing static check skips the rest, and a failing build skips the single-test commands (`SKIP RUN`) |
 | `npm run -s verify -- <command>` | Every test, build, lint or type run a worker, the gate or the orchestrator makes (`scripts/verify/`). Keeps the whole output in a log file (default `.run-logs/verify/<time>-<hash>.log`; `--log <path>` or `VERIFY_LOG` to choose) and prints a digest of at most 90 lines: `VERIFY`, `EXIT`, `LOG`, then per section (`[playwright]`, `[typecheck]`, `[lint]`, `[build]`) the counts and each failure's `file:line`, title and first error lines. Playwright results are read from its JSON report (`VERIFY_PLAYWRIGHT_JSON`, wired in `playwright.config.ts`) | The command's own exit status; the digest's `EXIT` line repeats it |
@@ -108,11 +115,13 @@ changes; resolve it with `ls docs/features/<slug>`. No file name carries a date 
 | `docs/requirements/<requirement-slug>.md` | `/help-discover-this` Mode A, `/agentic-discover` | yes |
 | `docs/requirements/<slug>-intent.md` | `/agentic-intent` | yes |
 | `docs/requirements/<slug>-acceptance.md` | `/agentic-accept` | yes |
+| `docs/requirements/<slug>-thermos.md` | `/agentic-run` (thermos stage) | yes |
 | `story.md` | `/help-discover-this` Mode B, `/agentic-discover` | yes |
 | `spec.md`, `impact.md` | `/spec-this` (`spec.md` §8 is the implementation plan) | yes |
-| `PROGRESS.md` | `/do-this` — scratch run state | no (git-ignored) |
-| `log.md` | `/do-this` | yes |
-| `.run-logs/<slug>/` (step packets, gate output, review reports, failed-attempt reports, `stop.md`) | `scripts/step-packet.sh`, `/do-this`, `/spec-this`, `/agentic-run` | no (git-ignored) |
+| `log.md` | rendered by `npm run factory -- complete <slug> --finish` (and `close`, `log` on demand) from `events.jsonl`, the DONE implementer/fix reports (decisions and deviations) and `.run-logs/<slug>/completion.md`; read by section: `## Decisions and deviations`, `## Completion` | yes |
+| `.run-logs/<slug>/` (step packets, gate output, review reports, briefs, `stop.md`, `completion.md`) | `scripts/step-packet.sh`, `npm run factory`, `/spec-this`, `/agentic-run`; `completion.md` by the `factory-orchestrator` | no (git-ignored) |
+| `.run-logs/<slug>/reports/<station>-<step\|feature>-a<N>.json` (validated worker reports), `.run-logs/<slug>/gate-<step>.json` (gate verdict and tree hash), `.run-logs/<slug>/run-id`, `.run-logs/factory.lock` | `npm run factory` (`scripts/factory/`) | no (git-ignored) |
+| `docs/features/<slug>/events.jsonl` (one event per dispatch, fault, gate, red, commit, stop, completion) | `npm run factory` | yes (with the next task; the last events by `npm run factory -- complete <slug> --finish`) |
 
 `requirement/` (singular) and `spec/` (singular) are the older `/user-story-creator` output folders
 and stay as they are. The pipeline never reads or writes them.
@@ -147,34 +156,37 @@ tiers, not from the layer).
 
 ## Model roles and escalation
 
-The chat session is the only orchestrator. A subagent cannot spawn a subagent, so every worker is a
-leaf dispatched from that session, and each is handed paths (the story, the step packet, a findings
+The chat session starts the run; the `factory-orchestrator` agent (Opus) drives a feature's spec and
+build stages through the conveyor, which starts each worker as a headless leaf (`dispatch`). Each worker is handed paths (the story, the step packet, a findings
 file), never pasted spec text. The orchestrator does not read the story, the spec or a packet. Each
 worker's brief is its agent definition in `.claude/agents/`; every worker is Sonnet (§ Models).
 
 | Role | Agent | Does | Never |
 | --- | --- | --- | --- |
-| Orchestrator (the chat session) | — | Runs the scripts, dispatches workers, commits, writes state; asks the user only at a stop condition | Writes production code or tests; reads the spec or a diff |
+| Orchestrator (the chat session) | — | Starts a stage, hands over the slug, runs acceptance, thermos and the pull request of `/agentic-run`, updates the docs the workers cannot, asks the user only at a stop condition | Writes production code or tests; reads the spec or a diff |
+| Factory orchestrator | `factory-orchestrator` (Opus) | Runs `npm run factory` for one slug: `check-tree`, spec dispatches, `step` per task, `revise` on `BLOCKED`, `complete`, writes `completion.md`; never restores or deletes a file itself (`discard` does, by path) | Writes code, tests or specs; reads the story, spec, a packet or a diff; merges; pushes to a protected branch |
 | Spec writer | `pipeline-spec-writer` | Writes `spec.md` and `impact.md` from the story path; applies review findings from report paths; decides open questions itself and records them `[auto]`; revises the spec when a task is blocked on it | Rules against the story; commits |
 | Spec reviewers | `spec-codebase-verifier`, `spec-cold-reader` | The independent review of a spec, one round (`spec-traceability` joins only under `/enhance-this-spec`) | Edit files |
 | Test author | `pipeline-test-author` | Writes the failing tests for a Step's `E2E-` rows before any implementation | Writes production code |
 | Implementer | `pipeline-implementer` | Makes the locked tests pass to the Step's contract, making and reporting its own implementation choices; in fix mode, fixes named findings | Edits a test, makes a product decision, runs the mechanical gate, commits |
-| Risk reviewer | `pipeline-risk-reviewer` | The one independent review of a high-tier task's diff, before it is committed (`/do-this` Step 5) | Edit files; re-run typecheck, lint or the tests |
+| Risk reviewer | `pipeline-risk-reviewer` | The one independent review of a high-tier task's diff, before it is committed (the conveyor's `step`) | Edit files; re-run typecheck, lint or the tests |
 | Feature reviewer | `pipeline-feature-reviewer` | Reviews the whole feature once, after the last task, the build and the feature's own spec. The only LLM review of the low-tier tasks, and the one worker that reads the whole spec | Edit files |
 
 **Escalation chain for one task.** Attempt 1 → (on failure, a second mechanical-gate fail in the same
 attempt, or a risk review still failing after one fix) attempt 2, a fresh implementer given the
-failed attempt's report → stop and ask the user. The attempt count is the number of
-`.run-logs/<slug>/attempt-<N>-*.md` files, so it survives a restarted session.
+failed attempt's report → stop and ask the user. `npm run factory -- step` keeps the count: the
+worker reports `.run-logs/<slug>/reports/<station>-<step>-a<N>.json` carry the attempt, so it
+survives a restarted session.
 
 **A blocked task is not a failed attempt and not a question for the user.** When a worker reports
-`BLOCKED` or a Stop-if condition, `/do-this` hands the question to the spec writer, which decides it
-(`[auto]`), amends the Step, and the task starts again from a fresh packet. At most two such
-auto-revisions per feature; after that, or when the writer itself is blocked, the run stops.
+`BLOCKED` or a Stop-if condition, `npm run factory -- revise` (run by the `factory-orchestrator`) hands the question to the spec writer, which decides it
+(`[auto]`), amends the Step; the command commits the revision, discards the task's own work and run-log files, and the task starts again from a fresh packet. The command counts the
+auto-revisions: at most two per feature; after that, or when the writer itself is blocked, the run stops.
 
-**The pipeline is meant to run without the user.** The only stops are: a story that cannot be
-specified without a new dependency, a secret, or a ruling on content or hosting; a task that failed
-twice; auto-revisions exhausted; the Completion run or the feature review failing twice.
+**The pipeline is meant to run without the user.** The only stops are the ones in
+`docs/factory/conveyor.md` § Stops (a story that cannot be specified without a new dependency, a
+secret, or a ruling on content or hosting; a task that failed; auto-revisions exhausted; the
+Completion run or the feature review still failing after one fix; and the like).
 
 ## Phases
 
@@ -185,7 +197,7 @@ the work; they are not review points. The one review of the whole feature runs a
 
 ## Known-dirty paths
 
-`/do-this` may ignore these and must never stage them:
+`npm run factory -- check-tree` and `discard` treat these as bookkeeping, and nothing may stage them:
 
 - `AGENTS.md` — rewritten by `next dev` if it ever appears; never stage it.
 - `next-env.d.ts` — generated by Next, already git-ignored.
@@ -225,8 +237,9 @@ metadata and RSS routes, `scripts/**`, `package.json`, `next.config.ts`, `vercel
 
 ### When to add a check back
 
-Review yield is logged in a fixed shape (`Findings:` in each task entry and in the Completion entry of
-`log.md`), so this is decided on data, not on worry.
+Review yield is on record (the risk-review and feature-review reports under
+`.run-logs/<slug>/reports/`, the events and decisions in `log.md`), so this is decided on data, not on
+worry.
 
 1. A defect a script check should have caught: fix the script.
 2. A defect in an unreviewed low-tier task that reaches the pull request or the live site:
@@ -235,4 +248,5 @@ Review yield is logged in a fixed shape (`Findings:` in each task entry and in t
    `scripts/check-task.sh`) for the next two features, then re-evaluate.
 
 **Calibration.** `/thermos` on a finished branch is the independent measure of what these checks let
-through. Run it when you want that measure; it is not part of the pipeline.
+through. Run it when you want that measure; the interactive pipeline does not run it, and an autonomous run
+(`/ship-this`, `/agentic-run`) runs its two reviewers before the pull request.

@@ -1,0 +1,34 @@
+{
+  "type": "object",
+  "required": ["status", "summary", "findings"],
+  "properties": {
+    "status": { "enum": ["PASS", "FAIL"] },
+    "summary": { "type": "string", "minLength": 1 },
+    "read": { "type": "array", "items": { "type": "string" } },
+    "guards": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["title", "verdict", "why"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1 },
+          "verdict": { "enum": ["absence", "vacuous"] },
+          "why": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["file", "line", "severity", "summary"],
+        "properties": {
+          "file": { "type": "string" },
+          "line": { "type": "integer", "minimum": 0 },
+          "severity": { "enum": ["blocking", "note"] },
+          "summary": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

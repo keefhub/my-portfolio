@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 import { courseTrigger, openCourses, closeCourses, pickCourses, pickedNames } from "./support/coursePicker";
+import { toTheme as setTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 
@@ -584,14 +585,6 @@ async function askAndWait(page: Page, question: string, count: number): Promise<
   await expect(page.getByText(WAITING_TEXT, { exact: true })).toHaveCount(0, { timeout: 15_000 });
 }
 
-async function setTheme(page: Page, theme: "light" | "dark"): Promise<void> {
-  const html = page.locator("html");
-  if ((await html.getAttribute("data-theme")) !== theme) {
-    await button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
-  }
-  if (theme === "dark") await expect(html).toHaveAttribute("data-theme", "dark");
-  else await expect.poll(async () => (await html.getAttribute("data-theme")) ?? "light").toBe("light");
-}
 
 async function contrastOf(locator: Locator): Promise<number> {
   return locator.first().evaluate((el): number => {
@@ -727,11 +720,13 @@ test("E2E-10: the answer is typed out piece by piece in a busy region, and the s
   }
 
   const texts = samples.map((sample) => sample.writing).filter((text): text is string => text !== null && text.trim() !== "");
-  expect(new Set(texts).size, "at least two distinct texts were seen while writing").toBeGreaterThanOrEqual(2);
-  for (const text of texts) {
-    expect(FULL.startsWith(text), `"${text}" is a prefix of the answer`).toBe(true);
-    expect(text.length).toBeLessThan(FULL.length);
-  }
+  // The reply region stays up until the end of the reply arrives, so a sample can catch the whole answer just
+  // before it is replaced; it may only be the last text seen. The typing-out is shown by the shorter ones.
+  const partial = texts.filter((text) => text.length < FULL.length);
+  expect(new Set(partial).size, "at least two distinct partial texts were seen while writing").toBeGreaterThanOrEqual(2);
+  for (const text of texts) expect(FULL.startsWith(text), `"${text}" is a prefix of the answer`).toBe(true);
+  const whole = texts.findIndex((text) => text.length >= FULL.length);
+  if (whole >= 0) expect(texts.slice(whole).every((text) => text === FULL), "once the whole answer is shown nothing else follows").toBe(true);
   for (let i = 1; i < texts.length; i++) expect(texts[i].length).toBeGreaterThanOrEqual(texts[i - 1].length);
   for (const sample of samples.filter((entry) => entry.writing !== null)) {
     expect(sample.busy).toBe("true");

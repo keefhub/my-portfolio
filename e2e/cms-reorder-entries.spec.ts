@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 test.setTimeout(150000);
@@ -245,6 +246,9 @@ test("E2E-18: focus follows the moved entry's move control through keyboard move
   await page.keyboard.press("Enter");
   await expect.poll(() => titlesOf(page, PROJ)).toEqual(["Alpha", "Beta", "Gamma"]);
   await expect(btn(rowOf(page, PROJ, "Beta"), "Move down")).toBeFocused();
+  // The second move's save may still be in flight (the controls are disabled until it ends); wait for it before the next test resets the database.
+  await expect(btn(rowOf(page, PROJ, "Alpha"), "Move down")).toBeEnabled();
+  await expect.poll(() => storedOrder("projects", "title")).toEqual(["Alpha", "Beta", "Gamma"]);
   await context.close();
 });
 
@@ -464,7 +468,7 @@ async function addProject(base: string, content: ProjectContent, position: numbe
 }
 
 const frontTitles = async (page: Page): Promise<string[]> =>
-  (await page.locator("section#projects .card-front h3").allInnerTexts()).map((t) => t.trim());
+  (await page.locator('section#projects ul[aria-label="Project cards"] > li > h3').allInnerTexts()).map((t) => t.trim());
 
 const ALPHA: ProjectContent = { title: "Alpha", shortDesc: "Alpha summary", description: ["Alpha paragraph."], tech: ["TypeScript"], github: "https://github.com/example/alpha", demo: "" };
 const BETA: ProjectContent = { title: "Beta", shortDesc: "Beta summary", description: ["Beta paragraph."], tech: ["Go"], github: "", demo: "" };
@@ -560,6 +564,8 @@ test("E2E-15: the drag shows the dragged row and the landing line", async ({ bro
   await expect(gamma).toHaveAttribute("data-drop", "after");
   await page.mouse.up();
   await expect.poll(() => titlesOf(page, PROJ)).toEqual(["Beta", "Gamma", "Alpha"]);
+  // The save is still in flight here; the next test resets the stand-in database, which a late write would bring back.
+  await expect.poll(() => storedOrder("projects", "title")).toEqual(["Beta", "Gamma", "Alpha"]);
   await context.close();
 });
 
@@ -819,8 +825,8 @@ test("E2E-21: the handle is readable in both themes and keyboard focus stays vis
   await expect(overviewHeading(page)).toBeVisible();
   await openSection(page, "Projects");
   await expect(rowsOf(page, PROJ)).toHaveCount(3);
-  for (const theme of ["light", "dark"]) {
-    if (theme === "dark") await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+  for (const theme of ["light", "dark"] as const) {
+    await toTheme(page, theme);
     await btn(rowOf(page, PROJ, "Alpha"), "Edit").focus();
     await page.keyboard.press("Tab");
     const down = btn(rowOf(page, PROJ, "Alpha"), "Move down");

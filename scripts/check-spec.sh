@@ -21,6 +21,7 @@
 #             path is free. Skipped once the feature has implementation commits (feat|fix|refactor|chore
 #             (<slug>), or "docs(<slug>): mark implementation complete"): its paths are history.
 #             CHECK_SPEC_FORCE_PATHS=1 runs it anyway
+#   VERIFY-SERIAL a Verify command that runs several e2e spec files passes --workers=1
 #   STEP      every Step has a Risk line (high or low), a Verify and a Stop-if
 #
 # Output: one "PASS|FAIL|WARN|SKIP <id> <detail>" line per finding, then a last line
@@ -232,6 +233,21 @@ for s in $steps; do
   done
 done
 [ "$e2e_bad" -eq 0 ] && pass E2E "$(echo "$e2e_ids_all" | grep -c .) row(s): every e2e row written by one Step, every row run by a Verify"
+
+# ---- VERIFY-SERIAL: several spec files in one Verify command run one worker at a time -----------------------------
+# The e2e specs share one stand-in database and answer folder per run, so two files run in parallel overwrite each
+# other's seeded data and fail at random (assistant-edits-profile, Decision 20).
+serial_bad=0
+for s in $steps; do
+  while IFS= read -r line; do
+    echo "$line" | grep -q 'playwright test' || continue
+    n="$(echo "$line" | grep -oE 'e2e/[A-Za-z0-9._-]+\.spec\.ts' | sort -u | wc -l)"
+    if [ "$n" -gt 1 ] && ! echo "$line" | grep -qE -- '--workers[= ]1([^0-9]|$)'; then
+      fail VERIFY-SERIAL "Step $s Verify runs $n spec files without --workers=1: $(echo "$line" | sed -E 's/^[[:space:]]*-[[:space:]]*//' | cut -c1-160)"; serial_bad=1
+    fi
+  done < <(field_of "$s" verify)
+done
+[ "$serial_bad" -eq 0 ] && pass VERIFY-SERIAL "no Verify command runs several spec files in parallel"
 
 # ---- PHASE ------------------------------------------------------------------------------------
 has_phases=0

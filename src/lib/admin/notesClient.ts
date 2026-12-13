@@ -1,5 +1,6 @@
 import type { Note, NoteContent, NoteSummary } from "@/lib/admin/notes";
 import type { NoteSearchState, RebuildOutcome, SetUpOutcome } from "@/lib/admin/noteSearch";
+import { StoreError } from "@/lib/admin/storeErrors";
 
 export type NotesStore = {
   list(): Promise<NoteSummary[]>;
@@ -22,10 +23,9 @@ function failure(): Error {
 }
 
 /** The route answered 404: the note is not there any more. */
-export class NoteGoneError extends Error {
+export class NoteGoneError extends StoreError {
   constructor() {
-    super(FAILED);
-    this.name = "NoteGoneError";
+    super("NoteGoneError", FAILED);
   }
 }
 

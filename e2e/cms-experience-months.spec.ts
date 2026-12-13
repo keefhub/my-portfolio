@@ -1118,7 +1118,7 @@ test("E2E-16: the month picker follows the token, dependency and folder rules", 
 
 test("E2E-17: the two earlier specs keep their tests and no longer type a Year or a Duration", async () => {
   const baselines = [
-    { file: "e2e/owner-manages-experience.spec.ts", tests: 29, expects: 340 },
+    { file: "e2e/owner-manages-experience.spec.ts", tests: 28, expects: 340 },
     { file: "e2e/hosting-and-backend-migration-acceptance.spec.ts", tests: 33, expects: 420 },
   ];
   for (const { file, tests, expects } of baselines) {

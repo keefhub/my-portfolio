@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 test.setTimeout(150000);
@@ -958,13 +959,8 @@ test("E2E-26: the panel uses the same colours as the editor controls in both the
     await Button(page, "History").click();
     await expect(VersionItems(page)).toHaveCount(3);
     const restoreBgs: string[] = [];
-    for (const theme of ["light", "dark"]) {
-      for (let i = 0; i < 2; i += 1) {
-        const current = await page.locator("html").getAttribute("data-theme");
-        if (current === theme) break;
-        await page.getByRole("button", { name: theme === "dark" ? "Switch to dark mode" : "Switch to light mode", exact: true }).click();
-        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-      }
+    for (const theme of ["light", "dark"] as const) {
+      await toTheme(page, theme);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       const item = VersionItems(page).nth(1);
       const css = (loc: Locator, prop: string): Promise<string> => loc.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);

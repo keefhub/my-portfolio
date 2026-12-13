@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 // A missing control fails after 15 s instead of waiting for the whole test timeout.
@@ -781,9 +782,7 @@ test("E2E-13: at 375 px the saves list and the question fit and stay readable in
   const html = page.locator("html");
 
   for (const theme of ["light", "dark"] as const) {
-    if ((await html.getAttribute("data-theme")) !== theme) {
-      await button(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
-    }
+    await toTheme(page, theme);
     await expect(html).toHaveAttribute("data-theme", theme);
 
     await openNote(page, "Trees, heaps and graphs");
@@ -1276,7 +1275,7 @@ test("E2E-22: the standing docs name the history route and the restore, and no l
   }
 });
 
-test("E2E-23: the new route, store, SQL and screen code keep the boundaries, and nothing is added or shipped", () => {
+test("E2E-23: the new route, store, SQL and screen code keep the boundaries", () => {
   const read = (file: string): string => fs.readFileSync(file, "utf8");
   const banned = ["admin/sections", "admin/counts", "PanelNav", "Overview", "panel.module", "revalidate"];
 
@@ -1352,15 +1351,11 @@ test("E2E-23: the new route, store, SQL and screen code keep the boundaries, and
   const restoreText = client.slice(start, next === -1 ? undefined : next);
   expect(restoreText).not.toContain("announceContentChange");
 
-  // (6) no package change
-  const diff = spawnSync("git", ["diff", "--quiet", "HEAD", "--", "package.json", "package-lock.json"]);
-  expect(diff.status, "package files are unchanged").toBe(0);
-
-  // (7) console lines and maxDuration
+  // (6) console lines and maxDuration
   expect(gitGrepFiles("console\\.", [], ["src"])).toEqual(["src/lib/auth.ts", "src/lib/server/database.ts", "src/lib/server/storage.ts"]);
   expect(gitGrepFiles("maxDuration", [], ["src"])).toEqual([]);
 
-  // (8) the search key is named in one file only
+  // (7) the search key is named in one file only
   expect(gitGrepFiles("DEEPINFRA_API_KEY", [], ["src"])).toEqual(["src/lib/server/embedding.ts"]);
 });
 

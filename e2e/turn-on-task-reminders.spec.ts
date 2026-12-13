@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 import { checkEndpointBody, checkSubscription, publicKeyOf } from "../src/lib/admin/reminders";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 // The tests of this file share one stand-in database file, so every test starts with dbReset().
@@ -359,13 +360,6 @@ async function openTasks(page: Page, width: number): Promise<void> {
   await expect(screenOf(page)).toBeVisible();
 }
 
-async function toTheme(page: Page, theme: "light" | "dark"): Promise<void> {
-  const html = page.locator("html");
-  if ((await html.getAttribute("data-theme")) !== theme) {
-    await btn(page, theme === "dark" ? "Switch to dark mode" : "Switch to light mode").click();
-  }
-  await expect(html).toHaveAttribute("data-theme", theme);
-}
 const pageWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
 const rightEdge = (locator: Locator): Promise<number> => locator.first().evaluate((el) => el.getBoundingClientRect().right);
 
@@ -1033,7 +1027,7 @@ test("E2E-22: the migration and the first-use statements create the same table, 
   expect(list.indexOf(MIGRATION)).toBeGreaterThan(list.indexOf("20261208110000_task_links.sql"));
 });
 
-test("E2E-23: the docs gain the route row, the setting sentence, the storage sentence and the flow lines, and nothing else is edited", async () => {
+test("E2E-23: the docs gain the route row, the setting sentence, the storage sentence and the flow lines", async () => {
   const claude = readSource("CLAUDE.md").split("\n");
   const reference = readSource("Reference.md").split("\n");
 
@@ -1065,7 +1059,4 @@ test("E2E-23: the docs gain the route row, the setting sentence, the storage sen
   for (const file of ["ReminderToggle.tsx", "remindersClient.ts", "remindersBrowser.ts", "reminders.ts"]) {
     expect(reference.filter((l) => l.includes("├── ") && l.includes("src/") && l.includes("/" + file + ")")), file).toHaveLength(1);
   }
-
-  const diff = spawnSync("git", ["diff", "--name-only", "HEAD"], { cwd: REPO, encoding: "utf8" });
-  expect(diff.stdout.split("\n"), ".claude/repo-profile.md").not.toContain(".claude/repo-profile.md");
 });

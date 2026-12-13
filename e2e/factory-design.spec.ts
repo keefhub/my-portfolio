@@ -478,6 +478,21 @@ function gateRepo(design: string): Fixture {
     `const fs = require("fs"), path = require("path");
 fs.appendFileSync(path.join(process.env.STUB_DIR, "verify.jsonl"), JSON.stringify(process.argv.slice(2)) + "\\n");
 const code = Number(process.env.DESIGN_VERIFY_EXIT || 0);
+// A Playwright-style report: each test of the spec in the command passed, except DESIGN-B2 (the failing rule) when the run fails.
+if (process.env.VERIFY_PLAYWRIGHT_JSON) {
+  const suites = [];
+  for (const file of new Set(process.argv.slice(2).join(" ").match(/e2e\\/\\S+\\.spec\\.ts/g) || [])) {
+    if (!fs.existsSync(file)) continue;
+    const specs = [];
+    fs.readFileSync(file, "utf8").split("\\n").forEach((l, i) => {
+      const t = /test(?:\\.\\w+)?\\("([^"]+)"/.exec(l);
+      if (t) specs.push({ title: t[1], line: i + 1, tests: [{ status: t[1].includes("[runtime-skip]") || /test\\.(skip|fixme)/.test(l) ? "skipped" : code && t[1].startsWith("DESIGN-B2:") ? "unexpected" : "expected" }] });
+    });
+    suites.push({ file, specs });
+  }
+  fs.mkdirSync(path.dirname(process.env.VERIFY_PLAYWRIGHT_JSON), { recursive: true });
+  fs.writeFileSync(process.env.VERIFY_PLAYWRIGHT_JSON, JSON.stringify({ suites, errors: [] }));
+}
 if (code) { console.log("[playwright] 1 failed"); console.log("FAIL ${DSPEC}:7 DESIGN-B2: shared imports nothing from app"); } else console.log("[playwright] 2 passed");
 process.exit(code);
 `,

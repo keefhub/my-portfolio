@@ -494,11 +494,16 @@ export default function SubscriptionsSection(props: {
               busy={deleteBusy}
               failed={deleteFailed && confirmingId === item.id}
               today={today}
-              tagLoad={tags.load}
-              tags={tags.tags}
-              current={tagOfSubscription(item.id, tags.tags, tags.links)}
-              tagBusy={tags.busy}
-              onTag={(tagId) => tags.setTag(item.id, tagId, item.name)}
+              tagging={
+                tags.load === "ready"
+                  ? {
+                      tags: tags.tags,
+                      current: tagOfSubscription(item.id, tags.tags, tags.links),
+                      busy: tags.busy,
+                      onChoose: (tagId) => tags.setTag(item.id, tagId, item.name),
+                    }
+                  : null
+              }
               onEdit={() => openEdit(item)}
               onAskDelete={() => askDelete(item.id)}
               onCancelDelete={cancelDelete}

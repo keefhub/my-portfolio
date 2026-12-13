@@ -31,17 +31,18 @@ export default function SubscriptionEntry(props: {
   busy: boolean;
   failed: boolean;
   today: string | null;
-  tagLoad: "loading" | "failed" | "ready";
-  tags: SubscriptionTag[];
-  current: SubscriptionTag | null;
-  tagBusy: boolean;
-  onTag: (tagId: string | null) => Promise<TagOutcome>;
+  tagging: {
+    tags: SubscriptionTag[];
+    current: SubscriptionTag | null;
+    busy: boolean;
+    onChoose: (tagId: string | null) => Promise<TagOutcome>;
+  } | null;
   onEdit: () => void;
   onAskDelete: () => void;
   onCancelDelete: () => void;
   onConfirmDelete: () => void;
 }): React.JSX.Element {
-  const { item, confirming, busy, failed, today, tagLoad, tags, current, tagBusy, onTag, onEdit, onAskDelete, onCancelDelete, onConfirmDelete } = props;
+  const { item, confirming, busy, failed, today, tagging, onEdit, onAskDelete, onCancelDelete, onConfirmDelete } = props;
   const cancelRef = useRef<HTMLButtonElement>(null);
   const deleteRef = useRef<HTMLButtonElement>(null);
   const cancelHandler = useRef(onCancelDelete);
@@ -81,15 +82,15 @@ export default function SubscriptionEntry(props: {
           {isComingUp(next, today) ? <p className={styles.soon}>{COMING_UP_TEXT}</p> : null}
         </>
       ) : null}
-      {tagLoad === "ready" ? (
+      {tagging !== null ? (
         <>
-          <p className={styles.entryTag}>{tagLineText(current)}</p>
+          <p className={styles.entryTag}>{tagLineText(tagging.current)}</p>
           <SubscriptionTagChoice
             name={item.name}
-            tags={tags}
-            currentId={current?.id ?? null}
-            busy={tagBusy}
-            onChoose={onTag}
+            tags={tagging.tags}
+            currentId={tagging.current?.id ?? null}
+            busy={tagging.busy}
+            onChoose={tagging.onChoose}
           />
         </>
       ) : null}

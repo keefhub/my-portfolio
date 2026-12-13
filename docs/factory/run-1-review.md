@@ -54,6 +54,14 @@ acceptance spec pass.
 - Every spec writer gets the design as a required input. The spec check fails a spec that creates a module or a
   helper the design does not name, or copies one it does.
 - A design reviewer (read-only) checks the design against the intent and the code before any slice starts.
+- The design also requires, from what the item 0 cleanup showed:
+  - **Rules as tests.** Each boundary the design names becomes a layering test before the first slice, as
+    `e2e/support/assistantLayering.ts` does for the assistant.
+  - **Registries.** Where several slices extend one feature, each slice adds itself to one table, and leaving it out
+    is a type error (as `SECTION_READERS` and `ASSISTANT_FAMILIES` are now).
+  - **One map of the app.** The design reads and updates `docs/factory/extension-points.md`, the app's extension
+    points across goals, so a later goal reuses one instead of building a parallel copy (PR #27 built subscriptions
+    as a second list stack because no such map existed).
 - **Proof from run 1:** the design would have named the list-section registry, the shared text helpers and the
   single card model up front.
 
@@ -86,15 +94,51 @@ acceptance spec pass.
 - **A quality review after every slice:** the thermos quality reviewer runs on the goal's whole diff so far, with
   the design as its yardstick. Its blocking findings are fixed (`step --fix`) before the next slice starts.
 
-### 5. The whole slice in one command
+### 5. The factory improves itself after every build
+
+Owner's ask (2026-12-13): a self-improving loop at the end of every build. This brings the `retro` station of
+[part 3](learning.md) forward from build plan step 5, with the rules below for changing the factory itself.
+
+- **When.** After every build: after the pull request is opened, and also after a stop (as part 3's trigger 3).
+- **Input.** Everything that went wrong in the run:
+  - gate and red failures, retries, spec revisions and plan corrections;
+  - feature-review, per-slice quality and thermos findings, with their type (improvement 4);
+  - a cleanup pull request needed after the merge, and any correction the owner made in review;
+  - active lessons that were carried but did not prevent a repeat.
+- **Output.** For each mistake that can recur, one change at the highest rung that catches it (part 3's ladder):
+  1. a gate check or a layering test, when a script can see the mistake;
+  2. a line in the spec or test template;
+  3. a line in one agent's definition;
+  4. a domain note handed to the Steps that touch that area;
+  5. an entry in the extension-point map (improvement 1).
+
+  At most five changes per run, the most frequent mistake first, so the factory never churns.
+- **Ratchet: only tighter, never looser.** The loop may add or tighten a check. It may never remove, loosen or
+  skip one: a line removed from `check-task.sh`, `guard-bash.sh`, a report schema or an agent's "Never" list is
+  refused by the gate when the loop's pull request is built.
+- **Every new check is proven.** It must fail on the mistake that caused it (replayed from the run's commit or a
+  minimal copy of it) and pass on current `develop`. A check that never fails is not added.
+- **Its own pull request.** A change to the factory never rides in the feature's pull request. The loop opens
+  `factory: lessons from <slug>` into `develop`, reviewed by thermos, and the owner merges it (R3). Domain notes and
+  lesson text follow part 3's K1 (Opus approves) but travel in the same pull request, so the owner sees them all.
+- **Did it work.** Each lesson is counted against its mistake in later runs (part 3, "Does a lesson work?"). The run
+  measure: the first thermos round of each run finds fewer blocking findings than the run before.
+- **First input:** run 1 itself. The item 0 cleanup (PR #28) and its three review rounds are the seed.
+- **Proof:** the next real feature ends with a lessons pull request whose every check was shown to fail on its
+  cause.
+
+### 6. The whole run in code
 
 - `factory run <slug>` does the spec stage, every step, revisions and corrections, completion, the fix of blocking
   findings, and `complete --finish`. Models do only the work itself.
 - Writing the completion-fix brief from blocking findings becomes code, not a person's job.
-- The orchestrator agent shrinks to "run `factory run` for each slice in order, report each stop".
+- Wider than one slice: `factory goal <slug>` runs discover, every slice in order, the per-slice quality review,
+  acceptance, the thermos stage, the pull request and the loop of improvement 5. Run 1's orchestrator mistakes
+  (a killed step, a wrong pull request) all happened in the stages outside the conveyor.
+- The orchestrator agent shrinks to "run `factory goal`, report each stop".
 - Timeouts, flags and pushes are decided in code, so no model can kill a step or open a pull request by mistake.
 
-### 6. A status view the owner can read
+### 7. A status view the owner can read
 
 - `factory status` and a page (an artifact, refreshed after every event) show:
   - the slice and step;
@@ -103,7 +147,7 @@ acceptance spec pass.
   - the last finding;
   - what would stop the run next.
 
-### 7. Smaller fixes, bundled into one pull request
+### 8. Smaller fixes, bundled into one pull request
 
 - `red` checks that every E2E id a Step names has a titled test, before the implementer runs.
 - The conveyor clears `NODE_OPTIONS` for the worker build.
@@ -111,10 +155,13 @@ acceptance spec pass.
 - Assistant details move from `CLAUDE.md` to `Reference.md` (`CLAUDE.md` is loaded into every session and grew by a
   paragraph per slice).
 - Thermos also reviews the factory code in a pull request that changes it.
+- The E2E-ACC-05 flake (a 30 s timeout when three specs run at once on a loaded machine) is fixed.
 
 ## How the build plan changes
 
 - Improvements 1 to 4 come before build plan steps 3 to 6, because they decide the quality of what ships. Step 3's
   affected-spec selection is pulled into improvement 4.
+- Improvement 5 pulls build plan step 5's `retro` station forward. The rest of step 5 (the `CLAUDE.md` split, mining
+  the 81 earlier features, the `knowledge` station) stays where it is.
 - Build plan step 7 (parallel parts) is parked by R2.
 - Speed work (spec the next slice while one builds, build reuse) is dropped by R1.

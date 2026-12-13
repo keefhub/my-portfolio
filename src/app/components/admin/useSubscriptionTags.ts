@@ -69,7 +69,7 @@ export function useSubscriptionTags(store?: SubscriptionTagsStore): {
     run: () => Promise<void>,
     subscriptionName = "",
   ): Promise<TagOutcome> {
-    if (running.current) return { ok: false, message: failure };
+    if (running.current) return { ok: false, message: failure, gone: false };
     running.current = true;
     setBusy(true);
     try {
@@ -77,10 +77,10 @@ export function useSubscriptionTags(store?: SubscriptionTagsStore): {
       return { ok: true };
     } catch (error) {
       if (error instanceof SubscriptionTagRejected) {
-        return { ok: false, message: subscriptionTagProblemMessage(error.problem) };
+        return { ok: false, message: subscriptionTagProblemMessage(error.problem), gone: false };
       }
       if (error instanceof SubscriptionTagChoiceGone && error.what === "subscription") {
-        return { ok: false, message: subscriptionGoneMessage(subscriptionName) };
+        return { ok: false, message: subscriptionGoneMessage(subscriptionName), gone: false };
       }
       if (error instanceof SubscriptionTagGone || error instanceof SubscriptionTagChoiceGone) {
         try {
@@ -92,9 +92,9 @@ export function useSubscriptionTags(store?: SubscriptionTagsStore): {
         } catch {
           // a failed re-read is ignored
         }
-        return { ok: false, message: subscriptionTagGoneMessage(goneName) };
+        return { ok: false, message: subscriptionTagGoneMessage(goneName), gone: true };
       }
-      return { ok: false, message: failure };
+      return { ok: false, message: failure, gone: false };
     } finally {
       running.current = false;
       if (live.current) setBusy(false);

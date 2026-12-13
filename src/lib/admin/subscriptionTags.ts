@@ -4,7 +4,7 @@ import { checkTagName, tagKey, type TagNameProblem } from "@/lib/admin/taskTags"
 
 export type SubscriptionTag = { id: string; name: string };
 export type SubscriptionTagLink = { subscriptionId: string; tagId: string };
-export type TagOutcome = { ok: true } | { ok: false; message: string };
+export type TagOutcome = { ok: true } | { ok: false; message: string; gone: boolean };
 
 export const SUBSCRIPTION_TAG_NAME_PROBLEMS: readonly TagNameProblem[] = [
   "name-required",

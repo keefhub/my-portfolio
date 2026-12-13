@@ -6,7 +6,6 @@ import {
   checkSubscriptionTagName,
   SUBSCRIPTION_TAG_MESSAGES,
   subscriptionTagDeleteQuestion,
-  subscriptionTagGoneMessage,
   subscriptionTagProblemMessage,
   type SubscriptionTag,
   type TagOutcome,
@@ -49,12 +48,12 @@ export default function SubscriptionTagManager(props: {
     newRef.current?.focus();
   }
 
-  function finish(outcome: TagOutcome, goneName: string, success: string): void {
+  function finish(outcome: TagOutcome, success: string): void {
     if (outcome.ok) {
       setPart(null);
       setMessage({ kind: "status", text: success });
       newRef.current?.focus();
-    } else if (outcome.message === subscriptionTagGoneMessage(goneName)) {
+    } else if (outcome.gone) {
       setPart(null);
       setMessage({ kind: "alert", text: outcome.message });
       newRef.current?.focus();
@@ -73,14 +72,14 @@ export default function SubscriptionTagManager(props: {
     }
     const name = text.trim();
     if (part.kind === "new") {
-      finish(await props.onCreate(name), name, SUBSCRIPTION_TAG_MESSAGES.added);
+      finish(await props.onCreate(name), SUBSCRIPTION_TAG_MESSAGES.added);
     } else {
-      finish(await props.onRename(part.tag.id, name), part.tag.name, SUBSCRIPTION_TAG_MESSAGES.saved);
+      finish(await props.onRename(part.tag.id, name), SUBSCRIPTION_TAG_MESSAGES.saved);
     }
   }
 
   async function confirm(tag: SubscriptionTag): Promise<void> {
-    finish(await props.onDelete(tag.id), tag.name, SUBSCRIPTION_TAG_MESSAGES.deleted);
+    finish(await props.onDelete(tag.id), SUBSCRIPTION_TAG_MESSAGES.deleted);
   }
 
   return (

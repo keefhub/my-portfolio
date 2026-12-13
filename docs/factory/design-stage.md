@@ -208,4 +208,5 @@ Node only, on the throwaway repositories and stub workers of `e2e/support/factor
 | E2E-25 | `design` is refused `goal-slug-is-a-feature` when `docs/features/<goal>/` exists |
 | E2E-26 | design-tests BLOCKED gets a second attempt; a design commit on another branch does not make `design` answer `already-done` |
 | E2E-27 | `--check-complete` fails `design-incomplete` when the design's Status is not `reviewed` |
+| E2E-28 | a design-tests run that leaves no JSON report is a failing attempt; failing twice is stop `design-failed` |
 | E2E-17 | the new tokens are in `stops.ts`, and `docs/factory/conveyor.md` § Stops and `factory-orchestrator.md` § Stops name exactly the tokens of `stops.ts` (the existing check, kept passing) |

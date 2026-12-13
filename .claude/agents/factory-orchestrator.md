@@ -65,6 +65,8 @@ A stop is a token from this table (the same list as `docs/factory/conveyor.md` Â
 | `completion-fix-failed` | `complete` |
 | `feature-review-failed` | `complete` |
 | `push-rejected` | `complete` |
+| `design-failed` | `design` (never you) |
+| `design-incomplete` | `design --check-complete` (never you) |
 | `acceptance-failed` | `/agentic-run` (never you) |
 | `thermos-failed` | `/agentic-run` (never you) |
 | `needs-owner-decision` | `/agentic-run` (never you) |

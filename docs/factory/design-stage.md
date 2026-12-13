@@ -1,0 +1,165 @@
+# The design stage
+
+Status: **building** (improvement 1 of [run-1-review.md](run-1-review.md)). Owner's rulings in force: R1–R4 of
+that file; the designer runs on Opus; the stage is for goals started after it lands; the extension-point map
+starts empty.
+
+## Why
+
+In run 1 each spec writer saw one story, so seven slices built seven copies of the same helpers, a parallel
+certifications stack and four approval-card models. No step designed the goal as a whole. The design stage sits
+between `/agentic-discover` and the first slice and writes one design that every slice builds on.
+
+```
+intent -> discover -> DESIGN -> design review -> slice 1 … N -> design complete -> accept -> thermos -> PR
+```
+
+## The design file
+
+`docs/requirements/<goal>-design.md`, written by the designer. Its shape is fixed, because code reads it:
+
+```markdown
+# Design: <goal>
+
+Status: draft            (draft until the review passes; then reviewed)
+Intent: docs/requirements/<goal>-intent.md
+Decomposition: docs/requirements/<goal>.md
+
+## Modules
+- `<path>`: <role>. May import: <...>. Must not import: <...>.
+
+## Shared helpers
+- `<name>` in `<path>`: <what it does>. Used by: `<slice>`, `<slice>`.
+
+## Extension points
+- <name>: `<path of the table or registry>`. A slice extends it by <...>. Used by: `<slice>`, `<slice>`.
+
+## Boundaries
+- B1: <one rule a script can check, as a sentence>
+- B2: ...
+
+## Slices
+### <slice-slug>
+Adds:
+- `<path>`
+Changes:
+- `<path>`
+Uses: <helper and extension point names>
+```
+
+Rules for the file (checked by `design-lint`, below):
+
+| Id | Rule |
+| --- | --- |
+| DL-1 | The six `##` sections are present, in this order, each once. |
+| DL-2 | The header has `Status: draft` or `Status: reviewed`, and `Intent:` and `Decomposition:` naming the two files, which exist. |
+| DL-3 | Under `## Slices` there is exactly one `### <slug>` per slice of the decomposition's `## Run order` table whose Status is not `BLOCKED`, in the same order, and no other `###`. |
+| DL-4 | Every entry under `Adds:` and `Changes:` is one backticked path. No path is added by two slices. A `Changes:` path either exists in the repository or is added by an earlier slice. |
+| DL-5 | Every `Used by:` names only slices listed under `## Slices`. |
+| DL-6 | Every Boundaries line starts `B<n>:`, numbered 1, 2, 3 … with no gap or repeat; there is at least one. |
+
+## The extension-point map
+
+`docs/factory/extension-points.md`: the app's extension points across goals. It starts with its header and an
+empty table. The designer reads it first and adds a row for each extension point its goal creates, or reuses
+from code older than the map, with the goal that recorded it. Rows are never removed by the designer.
+
+| Point | Where | How a feature extends it | Recorded by |
+| --- | --- | --- | --- |
+
+## Stations
+
+| Station | Agent | Model | Writes | Report |
+| --- | --- | --- | --- | --- |
+| `design` | `pipeline-designer` | **opus** | `docs/requirements/<goal>-design.md`, `docs/factory/extension-points.md` | spec-report |
+| `design-review` | `design-reviewer` | sonnet | nothing | review-report |
+| `design-tests` | `pipeline-test-author` | sonnet | `e2e/<goal>-design.spec.ts` only | test-report |
+
+These three are **goal-level**: the slug they get is the goal's (the intent file's slug), not a feature's. Their
+prompt names the goal and the four paths (intent, decomposition, design, map) instead of a feature directory,
+and their events go to `docs/requirements/<goal>-events.jsonl`.
+
+`Tier` gains `opus`. The rule that the agent file's `model:` must equal the table's tier is unchanged, so a
+designer file that says `sonnet` (or any agent but the designer saying `opus`) is refused.
+
+## The command: `factory design <goal>`
+
+`npm run factory -- design <goal> [--pr] [--no-push]`
+
+Refused (exit 2, nothing run) when: the goal slug is malformed; `docs/requirements/<goal>-intent.md` or
+`docs/requirements/<goal>.md` is missing; the branch is protected or HEAD detached.
+
+Chain:
+
+1. **Already done?** A commit with the trailer `Factory-Stage: design` and `Factory-Goal: <goal>` in the branch
+   history: OK `already-done`, nothing run.
+2. `dispatch design <goal>` (attempt 1). BLOCKED: stop `design-failed` with the report as detail.
+3. `design-lint <goal>`. FAIL: `dispatch design <goal> --attempt 2` with the lint output as the brief, lint again;
+   FAIL again: stop `design-failed`.
+4. `dispatch design-review <goal>` with a brief naming the intent, decomposition, every slice's `story.md`, the
+   design and the map. FAIL: `dispatch design` at the next attempt with the review report as the brief, lint,
+   review again. FAIL again: stop `design-failed`. **Two design attempts in all**, whichever check failed, as a
+   Step has two.
+5. Set `Status: reviewed` in the design file (the conveyor does this, not a worker).
+6. `dispatch design-tests <goal>`: one test per Boundaries rule, titled `DESIGN-B<n>: <rule>`. Then run
+   `npx playwright test e2e/<goal>-design.spec.ts` through `npm run -s verify`. Every test must **pass** on the
+   current tree: a boundary is a rule the code keeps from the start. A rule about a file a slice will add passes
+   while that file does not exist only if the design lists the file under some slice's `Adds:` (the test reads
+   the design to know). One failing test: `design-tests --attempt 2` with the output as brief; failing again: stop
+   `design-failed`. A test file that does not contain exactly one `DESIGN-B<n>:` test per Boundaries rule is the
+   same failure.
+7. Commit the design, the map and the design spec by path, subject `docs(<goal>): design`, trailers
+   `Factory-Stage: design` and `Factory-Goal: <goal>`; push unless `--no-push`.
+
+A stop goes through the existing `stop` command with the goal as slug (with `--pr`, the draft pull request).
+
+Resume: run the same command. A DONE design report and a passing lint at the current file hash skip step 2; the
+reviews and the design tests always run again, since a verdict belongs to the file it read.
+
+## Where the design bites in each slice
+
+1. **Spec writer.** `dispatch spec-write <slice>` and `spec-revise` add `Design: <path>` to the prompt when a
+   design names the slice under `## Slices`. `writer.md`: the design is a required input; reuse its helpers and
+   extension points; a module, helper or file the design does not name is not invented, it is a design question
+   and the writer reports BLOCKED.
+2. **Spec lint.** `check-spec.sh` gains `DESIGN`: when a design names the slice, every `add` path of the spec's
+   Steps must appear under that slice's `Adds:` (test files excepted); otherwise FAIL. No design names the slice:
+   SKIP (features before the stage, and slices of goals without one).
+3. **Gate.** `factory gate <slice> <N>`: after `check:task` passes, when a design names the slice, its
+   `e2e/<goal>-design.spec.ts` runs through `verify`; a failure is `mech-fail` with the failing rule named.
+4. **Before acceptance.** `factory design <goal> --check-complete`: every path under any slice's `Adds:` exists and
+   the design spec passes. FAIL: stop `design-incomplete`.
+
+Finding "the design that names a slice": the one `docs/requirements/*-design.md` with `### <slice>` under
+`## Slices`. Two designs naming the same slice is a refusal (`design-ambiguous`).
+
+## New stop tokens
+
+| Token | When |
+| --- | --- |
+| `design-failed` | the designer was blocked, or the lint, the review or the design tests still failed after the second attempt |
+| `design-incomplete` | `design --check-complete`: a path the design adds is missing, or the design spec fails |
+
+## Tests: `e2e/factory-design.spec.ts`
+
+Node only, on the throwaway repositories and stub workers of `e2e/support/factory-fixtures.ts`.
+
+| Id | Checks |
+| --- | --- |
+| E2E-01 | `dispatch design` runs `pipeline-designer` with `--model opus`; a designer file saying `sonnet` is refused `model-mismatch`, and so is any other agent file saying `opus` |
+| E2E-02 | a goal-level dispatch prompt names the goal and the intent, decomposition, design and map paths, and no feature directory; its event lands in `docs/requirements/<goal>-events.jsonl` and validates |
+| E2E-03 | `design` is refused with nothing run when the intent or the decomposition is missing, or on a protected branch |
+| E2E-04 | `design-lint` passes a well-formed design and fails each of DL-1 … DL-6 broken one at a time, naming the rule |
+| E2E-05 | the happy path: design, lint, review PASS, `Status: reviewed` set by the conveyor, design tests pass, one commit `docs(<goal>): design` holding exactly the design, the map and the design spec, with both trailers |
+| E2E-06 | a failed lint gets one more design attempt with the lint output as its brief; a second failure is stop `design-failed` and nothing is committed |
+| E2E-07 | a FAIL review gets one more design attempt with the review report as its brief, then lint and review again; a second FAIL is stop `design-failed` |
+| E2E-08 | a lint failure then a review failure use up the two attempts: stop `design-failed`, no third design dispatch |
+| E2E-09 | design tests that fail on the current tree get one more try; failing again is stop `design-failed`. A test file missing a `DESIGN-B<n>` test for a rule is the same failure |
+| E2E-10 | a designer BLOCKED is stop `design-failed` at once |
+| E2E-11 | running `design` again after its commit is OK `already-done` with no dispatch |
+| E2E-12 | the spec writer's prompt names the design when one names the slice, and does not when none does |
+| E2E-13 | `check:spec` DESIGN fails a spec that adds a non-test file the slice's `Adds:` lacks, passes when all are listed, and SKIPs when no design names the slice |
+| E2E-14 | the gate runs the design spec for a slice a design names and turns its failure into `mech-fail`; for a slice no design names it runs nothing extra |
+| E2E-15 | two designs naming one slice: `design-ambiguous` |
+| E2E-16 | `design --check-complete` passes when every added path exists and the spec passes, and is stop `design-incomplete` otherwise |
+| E2E-17 | the new tokens are in `stops.ts`, and `docs/factory/conveyor.md` § Stops and `factory-orchestrator.md` § Stops name exactly the tokens of `stops.ts` (the existing check, kept passing) |

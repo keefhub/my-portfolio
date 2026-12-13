@@ -23,6 +23,8 @@ The limits of a run (two attempts per Step, two spec revisions per feature, one 
 | [`stop`](#stop) | Records why a run ended; with `--pr`, opens the draft pull request |
 | [`log`](#log) | Renders `docs/features/<slug>/log.md` |
 | [`brief`](#brief) | Where a feature stands |
+| [`design`](design-stage.md) | One design for a goal, before its first slice: designer, lint, review, boundary tests, commit; `--check-complete` before acceptance |
+| [`design-lint`](design-stage.md#the-design-file) | Checks a design file's fixed shape (rules DL-1 to DL-6) |
 
 ## dispatch
 
@@ -132,6 +134,8 @@ A stop is a `stop` event, `.run-logs/<slug>/stop.md` and, unless the run is `loc
 | `completion-fix-failed` | a completion fix was BLOCKED, or its gate failed |
 | `feature-review-failed` | `complete --verify`: the feature review failed again after one completion fix |
 | `push-rejected` | `complete --finish`: the push after the last commit was rejected |
+| `design-failed` | `design`: the designer was blocked, or the lint, the review or the design tests still failed after the second attempt |
+| `design-incomplete` | `design --check-complete`: a path the design adds is missing, or the design's boundary tests fail |
 | `acceptance-failed` | `/agentic-run`: `/agentic-accept` reported STOP, the intent's definition of done is not met |
 | `thermos-failed` | `/agentic-run`: the thermos stage ended `Result: stop` with an open blocking finding |
 | `needs-owner-decision` | `/agentic-run`: a stop no pre-approved intent decision settles (a dependency, a setting, an outside service, a human-only item) |

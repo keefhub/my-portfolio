@@ -170,11 +170,32 @@ These rules are part of the contract; they close what the first review found.
 6. **Goal-ness is explicit.** Goal-level events are routed by the station or command that writes them, not by what is
    on disk. `design` is refused `goal-slug-is-a-feature` when `docs/features/<goal>/` exists.
 7. **Smaller points.** A design-tests worker reporting BLOCKED uses its second attempt like a failing run.
-   `already-done` looks only at the current branch's history. The design commit's event is written only after the
-   commit succeeds. Every stop the stage writes uses a token of `stops.ts`. `--check-complete` also fails when the
+   `already-done` looks only at the current branch's history. The design commit writes no event of its own: its
+   trailers are the record. Every stop the stage writes uses a token of `stops.ts`. `--check-complete` also fails when the
    design's Status is not `reviewed` (only the conveyor sets it, after a passing review).
 8. **Shared routines.** The design stage commits and pushes through the conveyor's one commit routine and runs workers
    through the same runner as `step`; neither is copied.
+
+## Hardening (thermos round 2)
+
+1. **Boundary specs need no server.** A design spec reads files only: it never opens a page or calls the site.
+   `scripts/needs-server.ts` treats every `e2e/*-design.spec.ts` (and `e2e/factory-design.spec.ts`) as node-only, so
+   the design stage, the gate and `--check-complete` run it on a checkout with no build.
+2. **One health check of the design spec, everywhere it runs.** The checks of Hardening 1 rule 2 (no silencing
+   marker, one `DESIGN-B<n>` test per rule, the JSON report present and every rule's test passed) run in the design
+   stage, in the gate and in `--check-complete` alike.
+3. **`Status: reviewed` only after the boundary tests pass**, just before the commit. A stop in the tests leaves the
+   design `draft`.
+4. **`design-adds` is read from its standard output only**; anything on standard error is ignored by `check:spec`.
+5. **DL-7: no slice of the goal has the goal's slug**, so a goal and a feature can never share a folder name.
+6. **The goal's events file is the factory's own bookkeeping**: `check-tree` does not count it as a stray change.
+7. **A feature station given a goal's slug is refused** (`goal-slug-for-feature-station`): the slug has an intent file
+   and no `docs/features/<slug>/`.
+8. **Shared code.** The design's model (paths, sections, slices, rules, finding the design of a slice) is one module,
+   `scripts/factory/designModel.ts`; the generic `lib.ts` keeps nothing design-specific. Feature or goal is one type,
+   passed as one value (events path, report label, attempt lookup, prompt head), never a loose boolean or the
+   string `"goal"`. A station's own prompt line and whether it reads the design are data on the station, not name
+   checks in `dispatch`. The step commit uses the one commit routine like every other commit.
 
 ## Tests: `e2e/factory-design.spec.ts`
 
@@ -209,4 +230,12 @@ Node only, on the throwaway repositories and stub workers of `e2e/support/factor
 | E2E-26 | design-tests BLOCKED gets a second attempt; a design commit on another branch does not make `design` answer `already-done` |
 | E2E-27 | `--check-complete` fails `design-incomplete` when the design's Status is not `reviewed` |
 | E2E-28 | a design-tests run that leaves no JSON report is a failing attempt; failing twice is stop `design-failed` |
+| E2E-29 | `needsServer` is false for `e2e/<goal>-design.spec.ts` and `e2e/factory-design.spec.ts`, and still true for a feature's spec |
+| E2E-30 | the gate and `--check-complete` fail a design spec that gained a silenced test or lost a rule's test after the design commit |
+| E2E-31 | after a stop in the boundary tests the design file still says `Status: draft` |
+| E2E-32 | `check:spec` DESIGN is unaffected by text `design-adds` prints on standard error |
+| E2E-33 | DL-7: a design whose slice has the goal's slug fails the lint naming DL-7 |
+| E2E-34 | a goal stop written after the design commit does not make `check-tree` report `dirty-tree` |
+| E2E-35 | `dispatch` of a feature station with a goal's slug is refused `goal-slug-for-feature-station` |
+| E2E-36 | the write-scope check also catches a deleted file, a renamed file and a file already changed before the worker ran |
 | E2E-17 | the new tokens are in `stops.ts`, and `docs/factory/conveyor.md` § Stops and `factory-orchestrator.md` § Stops name exactly the tokens of `stops.ts` (the existing check, kept passing) |

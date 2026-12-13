@@ -99,6 +99,9 @@ if (rule) {
   if (rule.status) out.status = rule.status;
   if (rule.report) Object.assign(out, rule.report);
   for (const [file, text] of Object.entries(rule.write || {})) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); }
+  // A rule may also delete files (\`remove\`: a list of paths) and rename them (\`rename\`: {from: to}), the way a stray worker might.
+  for (const file of rule.remove || []) fs.rmSync(file, { force: true });
+  for (const [from, to] of Object.entries(rule.rename || {})) fs.renameSync(from, to);
 }
 const result = (extra) => ({ type: "result", subtype: "success", is_error: false, duration_ms: 1234, session_id: "sess-" + n,
   usage: { input_tokens: 11, output_tokens: 22, cache_read_input_tokens: 33, cache_creation_input_tokens: 44 },

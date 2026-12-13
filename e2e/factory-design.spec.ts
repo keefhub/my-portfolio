@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
+import { needsServer } from "../scripts/needs-server";
 import { STATIONS } from "../scripts/factory/stations";
 import { STOP_TOKENS, isKnownStop } from "../scripts/factory/stops";
 import { EVENT_SCHEMA, ROOT, calls, factory, git, makeRepo, plan, stations, write, type Fixture } from "./support/factory-fixtures";
@@ -874,4 +875,168 @@ test("E2E-28: a design-tests run that leaves no JSON report is a failing attempt
   expect(fs.readFileSync(path.join(f.dir, STOP_FILE), "utf8")).toContain("design-failed");
   expect(designCommits(f)).toBe("");
   expect(commitCount(f)).toBe(2);
+});
+
+// ---- E2E-29 .. E2E-36: the hardening, round 2 ---------------------------------------------------------------------------------
+
+test("E2E-29: needsServer is false for e2e/<goal>-design.spec.ts and e2e/factory-design.spec.ts, and still true for a feature's spec", () => {
+  const run = (...a: string[]): boolean => needsServer(["node", "playwright", "test", ...a]);
+  expect(run(DSPEC)).toBe(false);
+  expect(run("e2e/another-goal-design.spec.ts")).toBe(false);
+  expect(run("e2e/factory-design.spec.ts")).toBe(false);
+  expect(run(DSPEC, "e2e/factory-design.spec.ts")).toBe(false);
+  // a feature's spec, and any mix with one, still needs the server
+  expect(run("e2e/owner-edits-profile.spec.ts")).toBe(true);
+  expect(run(DSPEC, "e2e/owner-edits-profile.spec.ts")).toBe(true);
+  expect(run("e2e/design.spec.ts")).toBe(true);
+  expect(run()).toBe(true);
+});
+
+test("E2E-30: the gate and --check-complete fail a design spec that gained a silenced test or lost a rule's test after the design commit", () => {
+  const f = makeDesignRepo();
+  expect(factory(f, DESIGN_RUN, plan(DESIGNER_OK, DTESTS_OK)).status).toBe(0);
+  for (const p of ["src/lib/alpha.ts", "src/lib/shared.ts", "src/lib/beta.ts"]) write(f.dir, p, "export const x = 1;\n");
+  git(f.dir, "add", "src");
+  git(f.dir, "commit", "-q", "-m", "the added paths");
+  const gate = (): ReturnType<typeof factory> => factory(f, ["gate", "alpha-one", "1"]);
+  const complete = (): ReturnType<typeof factory> => factory(f, ["design", GOAL, "--check-complete", "--no-push"]);
+  // controls: the spec as committed
+  expect(gate().status, "gate on the design spec as committed").toBe(0);
+  expect(complete().status, "check-complete on the design spec as committed").toBe(0);
+
+  const silenced = "test." + "skip(";
+  const tampered: Record<string, string> = {
+    "a silenced test": specText(["B1", "B2"]) + `${silenced}"DESIGN-B1: one more", () => {});\n`,
+    "a skipped rule": `${silenced}"DESIGN-B1: a rule", () => {});\ntest("DESIGN-B2: a rule", () => {});\n`,
+    "a rule's test lost": specText(["B1"]),
+  };
+  for (const [name, text] of Object.entries(tampered)) {
+    write(f.dir, DSPEC, text);
+    const g = gate();
+    expect(g.status, `${name}: gate ${g.text}`).toBe(1);
+    expect(g.machine, `${name}: gate`).toMatch(/^FACTORY: gate FAIL mech-fail/);
+    const c = complete();
+    expect(c.status, `${name}: check-complete ${c.text}`).toBe(1);
+    expect(c.machine, `${name}: check-complete`).toMatch(/^FACTORY: design FAIL design-incomplete/);
+    git(f.dir, "checkout", "--", DSPEC);
+  }
+});
+
+test("E2E-31: after a stop in the boundary tests the design file still says Status: draft", () => {
+  const f = makeDesignRepo();
+  const r = factory(f, DESIGN_RUN, { ...plan(DESIGNER_OK, DTESTS_OK), VERIFY_PLAN: "[1,1]" });
+  expect(r.status, r.text).toBe(1);
+  expect(r.machine).toMatch(/^FACTORY: design FAIL design-failed/);
+  expect(stations(f)).toEqual(["design", "design-review", "design-tests", "design-tests"]);
+  const text = fs.readFileSync(path.join(f.dir, DESIGN), "utf8");
+  expect(text).toContain("Status: draft");
+  expect(text).not.toContain("Status: reviewed");
+});
+
+test("E2E-32: check:spec DESIGN is unaffected by text design-adds prints on standard error", () => {
+  const f = makeDesignRepo();
+  // the design lists src/other.ts only, so the demo spec's `add src/a.ts` is a FAIL; the noise on stderr spells that very path
+  write(f.dir, DESIGN, sliceDesign("demo", ["src/other.ts"]));
+  const noise = path.join(f.stubDir, "noise.js");
+  fs.writeFileSync(noise, 'process.stderr.write("src/a.ts\\nsrc/a.ts\\n");\n');
+  const run = (env: Record<string, string>): string => {
+    const r = spawnSync("bash", [path.join(ROOT, "scripts", "check-spec.sh"), "demo"], { cwd: f.dir, encoding: "utf8", timeout: 60_000, env: { ...process.env, ...env } });
+    return (r.stdout ?? "") + (r.stderr ?? "");
+  };
+  expect(run({})).toMatch(/^FAIL DESIGN .*src\/a\.ts/m);
+  const noisy = run({ NODE_OPTIONS: `--require ${noise}` });
+  expect(noisy).toMatch(/^FAIL DESIGN .*src\/a\.ts/m);
+  expect(noisy).not.toMatch(/^PASS DESIGN /m);
+  // and a design that does list it still passes with the noise
+  write(f.dir, DESIGN, sliceDesign("demo", ["src/a.ts"]));
+  expect(run({ NODE_OPTIONS: `--require ${noise}` })).toMatch(/^PASS DESIGN /m);
+});
+
+test("E2E-33: DL-7: a design whose slice has the goal's slug fails the lint naming DL-7", () => {
+  const f = makeDesignRepo();
+  write(f.dir, DECOMP, DECOMP_TEXT.replace("`beta-two`", `\`${GOAL}\``));
+  const same = GOOD.replaceAll("beta-two", GOAL);
+  write(f.dir, DESIGN, same);
+  const r = factory(f, ["design-lint", GOAL]);
+  expect(r.status, r.text).toBe(1);
+  expect(r.machine).toBe("FACTORY: design-lint FAIL DL-7");
+  // the same design with another slice name is clean
+  write(f.dir, DECOMP, DECOMP_TEXT);
+  write(f.dir, DESIGN, GOOD);
+  expect(factory(f, ["design-lint", GOAL]).status).toBe(0);
+});
+
+test("E2E-34: a goal stop written after the design commit does not make check-tree report dirty-tree", () => {
+  const f = makeDesignRepo();
+  expect(factory(f, DESIGN_RUN, plan(DESIGNER_OK, DTESTS_OK)).status).toBe(0);
+  expect(git(f.dir, "status", "--porcelain").trim()).toBe("");
+  // the added paths are missing: a goal stop, written into the committed events file
+  const c = factory(f, ["design", GOAL, "--check-complete", "--no-push"]);
+  expect(c.machine).toMatch(/^FACTORY: design FAIL design-incomplete/);
+  expect(git(f.dir, "status", "--porcelain").trim()).toBe(`M ${GOAL_EVENTS}`);
+  const t = factory(f, ["check-tree", GOAL]);
+  expect(t.status, t.text).toBe(0);
+  expect(t.machine).toMatch(/^FACTORY: check-tree OK /);
+  // anything else dirty is still dirty
+  write(f.dir, "src/b.ts", "export const b = 99;\n");
+  const d = factory(f, ["check-tree", GOAL]);
+  expect(d.machine).toBe("FACTORY: check-tree REFUSED dirty-tree");
+});
+
+test("E2E-35: dispatch of a feature station with a goal's slug is refused goal-slug-for-feature-station", () => {
+  const f = makeDesignRepo();
+  for (const args of [["spec-write", GOAL], ["spec-revise", GOAL], ["implement", GOAL, "1"], ["tests", GOAL, "1"], ["feature-review", GOAL]]) {
+    const r = factory(f, ["dispatch", ...args]);
+    expect(r.status, `${args.join(" ")}: ${r.text}`).toBe(2);
+    expect(r.machine, args.join(" ")).toBe("FACTORY: dispatch REFUSED goal-slug-for-feature-station");
+  }
+  expect(calls(f)).toHaveLength(0);
+  // controls: a feature slug, and a goal station with the goal's slug
+  expect(factory(f, ["dispatch", "spec-write", "demo"]).status).toBe(0);
+  expect(factory(f, ["dispatch", "design", GOAL]).status).toBe(0);
+});
+
+test("E2E-36: [guard] the write-scope check also catches a deleted file, a renamed file and a file already changed before the worker ran", () => {
+  const stopNames = (f: Fixture, what: RegExp, label: string): void => {
+    expect(fs.readFileSync(path.join(f.dir, STOP_FILE), "utf8"), label).toMatch(what);
+    expect(commitCount(f), label).toBe(2);
+    expect(designCommits(f), label).toBe("");
+  };
+  const design = (rule: Record<string, unknown>) => ({ ...DESIGNER_OK, ...rule });
+  const tests = (rule: Record<string, unknown>) => ({ ...DTESTS_OK, ...rule });
+  const cases: [string, Record<string, unknown>[], RegExp, string[], (f: Fixture) => void][] = [
+    ["a deleted tracked file (designer)", [design({ remove: ["src/b.ts"] }), DTESTS_OK], /src\/b\.ts/, ["design"], () => {}],
+    ["a renamed file (designer)", [design({ rename: { "src/b.ts": "src/c.ts" } }), DTESTS_OK], /src\/[bc]\.ts/, ["design"], () => {}],
+    ["a deleted tracked file (design-tests)", [DESIGNER_OK, tests({ remove: ["src/b.ts"] })], /src\/b\.ts/, ["design", "design-review", "design-tests"], () => {}],
+    ["a renamed file (design-tests)", [DESIGNER_OK, tests({ rename: { "src/b.ts": "src/c.ts" } })], /src\/[bc]\.ts/, ["design", "design-review", "design-tests"], () => {}],
+    [
+      "a file modified before the worker ran and changed again (designer)",
+      [design({ write: { ...DESIGNER_OK.write, "README.md": "the worker's text\n" } }), DTESTS_OK],
+      /README\.md/,
+      ["design"],
+      (f) => write(f.dir, "README.md", "the owner's unsaved edit\n"),
+    ],
+    [
+      "a file modified before the worker ran and put back (designer)",
+      [design({ write: { ...DESIGNER_OK.write, "README.md": "fixture\n" } }), DTESTS_OK],
+      /README\.md/,
+      ["design"],
+      (f) => write(f.dir, "README.md", "the owner's unsaved edit\n"),
+    ],
+  ];
+  for (const [label, rules, what, seen, before] of cases) {
+    const f = makeDesignRepo();
+    before(f);
+    const r = factory(f, DESIGN_RUN, plan(...rules));
+    expect(r.status, `${label}: ${r.text}`).toBe(1);
+    expect(r.machine, label).toMatch(/^FACTORY: design FAIL design-failed/);
+    expect(stations(f), label).toEqual(seen);
+    stopNames(f, what, label);
+  }
+  // control: a file the owner changed before the run and the worker never touched is not a stray
+  const ok = makeDesignRepo();
+  write(ok.dir, "README.md", "the owner's unsaved edit\n");
+  const r = factory(ok, DESIGN_RUN, plan(DESIGNER_OK, DTESTS_OK));
+  expect(r.status, r.text).toBe(0);
+  expect(fs.readFileSync(path.join(ok.dir, "README.md"), "utf8")).toBe("the owner's unsaved edit\n");
 });

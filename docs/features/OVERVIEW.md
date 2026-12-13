@@ -147,3 +147,9 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | See each subscription's next renewal and what is coming up soon | [subscription-renewals-coming-up](subscription-renewals-coming-up/story.md) |
 | Be told about subscription renewals in the daily notification | [subscription-renewal-reminders](subscription-renewal-reminders/story.md) |
 | Add, change or delete a subscription from the chat | [assistant-manages-subscriptions](assistant-manages-subscriptions/story.md) |
+| Create, rename and delete subscription tags | [manage-subscription-tags](manage-subscription-tags/story.md) |
+| Give a subscription a tag, or remove it | [tag-a-subscription](tag-a-subscription/story.md) |
+| Show only one tag's subscriptions | [filter-subscriptions-by-tag](filter-subscriptions-by-tag/story.md) |
+| Record the monthly income and its currency | [set-monthly-income](set-monthly-income/story.md) |
+| Pie of monthly subscription spend by tag | [subscription-spend-pie](subscription-spend-pie/story.md) |
+| Show the Left over slice and the over-budget note on the pie | [subscription-pie-left-over](subscription-pie-left-over/story.md) |

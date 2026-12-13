@@ -445,6 +445,12 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 92 | [subscription-renewals-coming-up](docs/features/subscription-renewals-coming-up/story.md) | Introduces the next-renewal rule (month-end) that the reminder reuses |
 | 93 | [subscription-renewal-reminders](docs/features/subscription-renewal-reminders/story.md) | Needs the next-renewal rule and extends the daily reminder |
 | 94 | [assistant-manages-subscriptions](docs/features/assistant-manages-subscriptions/story.md) | Last: needs add, change and delete routes to save through |
+| 95 | [manage-subscription-tags](docs/features/manage-subscription-tags/story.md) | First: carries the tag table, the owner-only tags route and the tag area every later slice uses |
+| 96 | [tag-a-subscription](docs/features/tag-a-subscription/story.md) | Needs tags to exist; settles the link table so the assistant's six-value change cannot clear a tag |
+| 97 | [filter-subscriptions-by-tag](docs/features/filter-subscriptions-by-tag/story.md) | Needs tagged subscriptions to filter |
+| 98 | [set-monthly-income](docs/features/set-monthly-income/story.md) | Independent of tags; must exist before the chart can show income |
+| 99 | [subscription-spend-pie](docs/features/subscription-spend-pie/story.md) | Needs tags on subscriptions and the income currency; brings the chart, the Recharts use and the standing-rule amendment |
+| 100 | [subscription-pie-left-over](docs/features/subscription-pie-left-over/story.md) | Adds the Left over slice and over-budget message on the chart that exists |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

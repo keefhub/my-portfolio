@@ -86,8 +86,13 @@ designer file that says `sonnet` (or any agent but the designer saying `opus`) i
 
 `npm run factory -- design <goal> [--pr] [--no-push]`
 
-Refused (exit 2, nothing run) when: the goal slug is malformed; `docs/requirements/<goal>-intent.md` or
-`docs/requirements/<goal>.md` is missing; the branch is protected or HEAD detached.
+Refused (exit 2, nothing run) when: the goal slug is malformed (`bad-slug`); `docs/requirements/<goal>-intent.md`
+is missing (`intent-missing`); `docs/requirements/<goal>.md` is missing (`decomposition-missing`); the branch is
+protected (`protected-branch-<name>`) or HEAD detached (`detached-head`).
+
+`npm run factory -- design-lint <goal>` runs the lint alone: exit 0 and `FACTORY: design-lint OK` when every rule
+holds, exit 1 and `FACTORY: design-lint FAIL <DL-n>` naming the first broken rule otherwise (every broken rule is
+printed above it).
 
 Chain:
 
@@ -108,10 +113,12 @@ Chain:
    the design to know). One failing test: `design-tests --attempt 2` with the output as brief; failing again: stop
    `design-failed`. A test file that does not contain exactly one `DESIGN-B<n>:` test per Boundaries rule is the
    same failure.
-7. Commit the design, the map and the design spec by path, subject `docs(<goal>): design`, trailers
+7. Commit the design, the map, the design spec and the goal's events file (`docs/requirements/<goal>-events.jsonl`)
+   by path, subject `docs(<goal>): design`, trailers
    `Factory-Stage: design` and `Factory-Goal: <goal>`; push unless `--no-push`.
 
-A stop goes through the existing `stop` command with the goal as slug (with `--pr`, the draft pull request).
+A stop goes through the existing `stop` command with the goal as slug (with `--pr`, the draft pull request); a
+goal's stop event goes to the goal's events file, like every other goal-level event.
 
 Resume: run the same command. A DONE design report and a passing lint at the current file hash skip step 2; the
 reviews and the design tests always run again, since a verdict belongs to the file it read.
@@ -148,9 +155,9 @@ Node only, on the throwaway repositories and stub workers of `e2e/support/factor
 | --- | --- |
 | E2E-01 | `dispatch design` runs `pipeline-designer` with `--model opus`; a designer file saying `sonnet` is refused `model-mismatch`, and so is any other agent file saying `opus` |
 | E2E-02 | a goal-level dispatch prompt names the goal and the intent, decomposition, design and map paths, and no feature directory; its event lands in `docs/requirements/<goal>-events.jsonl` and validates |
-| E2E-03 | `design` is refused with nothing run when the intent or the decomposition is missing, or on a protected branch |
+| E2E-03 | `design` is refused with nothing run: `intent-missing`, `decomposition-missing`, `protected-branch-develop` |
 | E2E-04 | `design-lint` passes a well-formed design and fails each of DL-1 … DL-6 broken one at a time, naming the rule |
-| E2E-05 | the happy path: design, lint, review PASS, `Status: reviewed` set by the conveyor, design tests pass, one commit `docs(<goal>): design` holding exactly the design, the map and the design spec, with both trailers |
+| E2E-05 | the happy path: design, lint, review PASS, `Status: reviewed` set by the conveyor, design tests pass, one commit `docs(<goal>): design` holding exactly the design, the map, the design spec and the goal's events file, with both trailers |
 | E2E-06 | a failed lint gets one more design attempt with the lint output as its brief; a second failure is stop `design-failed` and nothing is committed |
 | E2E-07 | a FAIL review gets one more design attempt with the review report as its brief, then lint and review again; a second FAIL is stop `design-failed` |
 | E2E-08 | a lint failure then a review failure use up the two attempts: stop `design-failed`, no third design dispatch |
@@ -162,4 +169,6 @@ Node only, on the throwaway repositories and stub workers of `e2e/support/factor
 | E2E-14 | the gate runs the design spec for a slice a design names and turns its failure into `mech-fail`; for a slice no design names it runs nothing extra |
 | E2E-15 | two designs naming one slice: `design-ambiguous` |
 | E2E-16 | `design --check-complete` passes when every added path exists and the spec passes, and is stop `design-incomplete` otherwise |
+| E2E-18 | resume: after a stop following a DONE design report whose lint passed at the current file hash, running `design` again dispatches no designer and goes straight to the review |
+| E2E-19 | a goal's stop (`stop <goal> design-failed`) writes its event to `docs/requirements/<goal>-events.jsonl`, not under `docs/features/` |
 | E2E-17 | the new tokens are in `stops.ts`, and `docs/factory/conveyor.md` § Stops and `factory-orchestrator.md` § Stops name exactly the tokens of `stops.ts` (the existing check, kept passing) |

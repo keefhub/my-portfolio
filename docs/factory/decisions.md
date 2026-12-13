@@ -101,3 +101,44 @@ Node-only, on the factory fixtures (a throwaway repository, `CLAUDE_STUB`).
 | E2E-09 | `step` on a slice whose story holds a malformed tag stops `narrows-malformed` with no worker run |
 | E2E-10 | `step` on a step already committed still stops `narrows-done` when a §6 tag is present (the check runs before already-done) |
 | E2E-11 | `[guard]` `step` on a slice with only well-formed non-§6 narrowing tags runs as before (the worker is dispatched) |
+
+## Hardening (thermos round 1)
+
+A safety check must fail loudly rather than pass silently. These rules replace anything above that disagrees.
+
+1. **Fences.** A fence opens on a line whose first non-space text is three or more backticks or three or more `~`, and
+   closes only on a line of the same character at least as long (and nothing else but spaces). A `~~~` line inside a
+   backtick fence, or a shorter run, does not close it. A fence still open at the end of a file is one
+   `MALFORMED <slug> <file>:<line of the opening> unclosed fence` line, and the verdict is `narrows-malformed`.
+2. **Inline code.** A tag inside an inline code span (between matching backtick runs on one line) is not read, so prose
+   that quotes a tag in backticks is not a decision. A tag in plain text is read wherever it is (list, table, heading).
+3. **Near misses are malformed, never ignored.** A candidate is any text matching `[`, optional spaces, `auto` (any
+   case), optional spaces, `:`, optional spaces, `narrow` (any case), up to the first `]` on the line (or the line's end).
+   Only the exact forms `[auto: narrows intent §<n>]`, `[auto: narrows intent §<n>.<m>]` and (spec only)
+   `[auto: narrows story]` are well-formed; every other candidate (`[Auto: narrows …]`, `[auto:narrows …]`,
+   `[auto: narrow story]`, `[auto:  narrows …]`) is `MALFORMED`.
+4. **Section numbers have no leading zero** (`§<n>` with `<n>` from 1, written without a leading 0). `§06` is malformed.
+   Section 6 is forbidden whatever follows it (`§6`, `§6.2`).
+5. **One reading of a story-less slice.** The `decisions` command reads `story.md` and `spec.md` when present; it is
+   REFUSED `no-story-<slug>` only when neither exists. `step`, `check:spec` and the pull request body therefore read
+   the same thing, and no caller needs a special option.
+6. **One place for the rule.** `factory decisions <slug> --check` prints the spec lint's own lines for the NARROWS rule
+   (`PASS NARROWS …`, `FAIL NARROWS …`, `WARN NARROWS …`, as in § Where it bites, item 1) and nothing else, then the usual
+   last line; `check:spec` prints those lines as they are and counts their FAILs and WARNs. The §6 and malformed rules
+   live only in `decisions.ts`. When the command prints no NARROWS line, `check:spec` prints
+   `FAIL NARROWS factory decisions printed nothing (are dependencies installed?)`.
+7. **The way out of a `narrows-done` stop.** The owner answers through `/spec-this <slug> revise` (a ruling) or by
+   amending the intent's §6. The writer then records the ruling as `[human: ruling]` on that decision in place of the
+   tag (or removes the decision when the amended intent no longer asks for the capability); the next `step` then runs.
+   `writer.md` says so in its revision rules.
+
+| ID | Checks |
+| --- | --- |
+| E2E-12 | a tag inside a ```` fence that holds a ``` line, and inside a ``` fence that holds a `~~~` line, is not listed; a tag after the real close is listed |
+| E2E-13 | an unclosed fence ends `FAIL narrows-malformed` with `MALFORMED … unclosed fence` at the opening line |
+| E2E-14 | `[Auto: narrows intent §2]`, `[auto:narrows intent §2]`, `[auto: narrow story]` and `[auto:  narrows intent §2]` are each `MALFORMED` |
+| E2E-15 | `[auto: narrows intent §06]` is `MALFORMED`; `[auto: narrows intent §6.10]` is `narrows-done` |
+| E2E-16 | a tag inside an inline code span is not listed; the same tag in plain text on the same line is |
+| E2E-17 | `decisions` on a slug with a spec and no story reads the spec (lists its tags, exit 0); with neither it is REFUSED `no-story-<slug>` |
+| E2E-18 | `decisions <slug> --check` prints only `PASS|FAIL|WARN NARROWS` lines and the last line, matching what `check:spec` prints for the same spec |
+| E2E-19 | `check:spec` on a slice with a spec and no story prints `PASS NARROWS` (no refusal) |

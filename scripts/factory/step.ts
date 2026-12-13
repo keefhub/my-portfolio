@@ -75,7 +75,7 @@ export function cmdStep(args: string[]): string {
   fs.mkdirSync(path.join(runDir(slug), "briefs"), { recursive: true });
 
   // Decisions keep what was asked (docs/factory/decisions.md): before already-done and before any worker.
-  const decisions = readDecisions([slug], { storyOptional: true });
+  const decisions = readDecisions([slug]);
   const narrows = verdictOf(decisions);
   if (narrows !== null) {
     const lines = decisions.items.filter((n) => n.malformed || n.forbidden).map(lineOf);

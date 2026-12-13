@@ -22,55 +22,71 @@ export type Narrowing = {
 
 export type Decisions = { items: Narrowing[]; narrowings: number; malformed: number; forbidden: number };
 
-const OPEN = "[auto: narrows";
-const INTENT_TAG = /^\[auto: narrows intent (§\d+(?:\.\d+)*)\]$/;
+const INTENT_TAG = /^\[auto: narrows intent §([1-9]\d*)(?:\.\d+)?\]$/;
 const STORY_TAG = "[auto: narrows story]";
+/** Anything that looks like an attempt at a narrowing tag (any case, any spacing): a candidate not in an exact form is malformed. */
+const CANDIDATE = /\[\s*auto\s*:\s*narrow/gi;
+const FENCE = /^\s*(`{3,}|~{3,})/;
 
-/** Every narrowing tag of one file's text, in line order; a fenced code block is not read. */
+/** The line with each inline code span blanked out (same length), so a tag quoted in backticks is not read. */
+function maskCode(line: string): string {
+  return line.replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, (m) => " ".repeat(m.length));
+}
+
+/** Every narrowing tag of one file's text, in line order; fenced code and inline code are not read. */
 function parseText(slug: string, file: "story.md" | "spec.md", text: string): Narrowing[] {
   const out: Narrowing[] = [];
-  let fenced = false;
+  const bad = (line: number, tag: string, body: string): void => {
+    out.push({ slug, file, line, source: "", tag, text: body, malformed: true, forbidden: false });
+  };
+  let fence: { ch: string; len: number; line: number } | null = null;
   text.split("\n").forEach((raw, i) => {
-    if (/^\s*(```|~~~)/.test(raw)) {
-      fenced = !fenced;
+    const m = FENCE.exec(raw);
+    if (fence !== null) {
+      if (m !== null && m[1][0] === fence.ch && m[1].length >= fence.len && raw.trim() === m[1][0].repeat(m[1].length)) fence = null;
       return;
     }
-    if (fenced || !raw.includes(OPEN)) return;
-    const tags: string[] = [];
-    let rest = "";
-    let from = 0;
-    for (;;) {
-      const at = raw.indexOf(OPEN, from);
-      if (at === -1) break;
-      rest += raw.slice(from, at);
-      const close = raw.indexOf("]", at);
-      const end = close === -1 ? raw.length : close + 1;
-      tags.push(raw.slice(at, end));
-      from = end;
+    if (m !== null) {
+      fence = { ch: m[1][0], len: m[1].length, line: i + 1 };
+      return;
     }
-    rest += raw.slice(from);
-    const body = rest.replace(/\s+/g, " ").trim();
-    for (const tag of tags) {
+    const masked = maskCode(raw);
+    const found: { start: number; end: number }[] = [];
+    CANDIDATE.lastIndex = 0;
+    for (let c = CANDIDATE.exec(masked); c !== null; c = CANDIDATE.exec(masked)) {
+      const close = masked.indexOf("]", c.index);
+      const end = close === -1 ? raw.length : close + 1;
+      found.push({ start: c.index, end });
+      CANDIDATE.lastIndex = end;
+    }
+    if (found.length === 0) return;
+    let body = "";
+    let from = 0;
+    for (const f of found) {
+      body += raw.slice(from, f.start);
+      from = f.end;
+    }
+    body = (body + raw.slice(from)).replace(/\s+/g, " ").trim();
+    for (const f of found) {
+      const tag = raw.slice(f.start, f.end);
       const intent = INTENT_TAG.exec(tag);
-      const story = tag === STORY_TAG && file === "spec.md";
-      if (intent === null && !story) out.push({ slug, file, line: i + 1, source: "", tag, text: body, malformed: true, forbidden: false });
-      else {
-        const source = intent === null ? "story" : `intent ${intent[1]}`;
-        out.push({ slug, file, line: i + 1, source, tag, text: body, malformed: false, forbidden: intent !== null && /^§6(\.\d+)*$/.test(intent[1]) });
-      }
+      if (intent !== null) out.push({ slug, file, line: i + 1, source: `intent ${tag.slice(tag.indexOf("§"), -1)}`, tag, text: body, malformed: false, forbidden: intent[1] === "6" });
+      else if (tag === STORY_TAG && file === "spec.md") out.push({ slug, file, line: i + 1, source: "story", tag, text: body, malformed: false, forbidden: false });
+      else bad(i + 1, tag, body);
     }
   });
+  const open = fence as { line: number } | null;
+  if (open !== null) bad(open.line, "unclosed fence", "");
   return out;
 }
 
-/** The decisions of the slugs' story.md (`storyOptional`: a slug with no story is read from its spec alone, as `step` does) (and spec.md when present), in slug, file, line order. REFUSED `no-story-<slug>` before anything else. */
-export function readDecisions(slugs: string[], o: { storyOptional?: boolean } = {}): Decisions {
+/** The decisions of the slug's story.md and spec.md (whichever exist), in slug, file, line order. REFUSED `no-story-<slug>` when a slug has neither, before anything else. */
+export function readDecisions(slugs: string[]): Decisions {
   const dir = (s: string): string => `docs/features/${s}`;
-  if (o.storyOptional !== true) for (const s of slugs) if (!fs.existsSync(`${dir(s)}/story.md`)) refuse(`no-story-${s}`);
+  for (const s of slugs) if (!fs.existsSync(`${dir(s)}/story.md`) && !fs.existsSync(`${dir(s)}/spec.md`)) refuse(`no-story-${s}`);
   const items: Narrowing[] = [];
   for (const s of slugs) {
-    if (fs.existsSync(`${dir(s)}/story.md`)) items.push(...parseText(s, "story.md", fs.readFileSync(`${dir(s)}/story.md`, "utf8")));
-    if (fs.existsSync(`${dir(s)}/spec.md`)) items.push(...parseText(s, "spec.md", fs.readFileSync(`${dir(s)}/spec.md`, "utf8")));
+    for (const file of ["story.md", "spec.md"] as const) if (fs.existsSync(`${dir(s)}/${file}`)) items.push(...parseText(s, file, fs.readFileSync(`${dir(s)}/${file}`, "utf8")));
   }
   return { items, narrowings: items.filter((n) => !n.malformed).length, malformed: items.filter((n) => n.malformed).length, forbidden: items.filter((n) => n.forbidden).length };
 }
@@ -88,11 +104,18 @@ function markdownLine(n: Narrowing): string {
 }
 
 export function cmdDecisions(args: string[]): string {
-  const p = parseArgs(args, [], ["markdown"]);
+  const p = parseArgs(args, [], ["markdown", "check"]);
   if (p.positional.length === 0) return refuse("no-slug");
   const slugs = p.positional.map((s) => checkSlug(s));
   const d = readDecisions(slugs);
-  if (p.bools.has("markdown")) {
+  if (p.bools.has("check")) {
+    // The spec lint's own NARROWS lines (check:spec prints them as they are): the malformed and §6 rules live here only.
+    for (const n of d.items) {
+      if (n.malformed) say(`FAIL NARROWS ${n.file}:${n.line} malformed tag ${n.tag}`);
+      else if (n.forbidden) say(`WARN NARROWS ${n.file}:${n.line} narrows the definition of done: the build will stop for the owner`);
+    }
+    if (d.malformed === 0) say(`PASS NARROWS ${d.narrowings} narrowing decision(s) tagged`);
+  } else if (p.bools.has("markdown")) {
     say("## Decisions that narrow what you asked for");
     say("");
     if (d.items.length === 0) say("None.");

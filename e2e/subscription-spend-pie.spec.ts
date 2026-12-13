@@ -513,3 +513,22 @@ test("E2E-19: equal shares, order with Untagged last, and zero-amount groups dro
   await expect(pieOf(page)).toHaveCount(0);
   await context.close();
 });
+
+test("E2E-20: the documents amend the Recharts rule and describe the spend pie", async () => {
+  const claude = fs.readFileSync("CLAUDE.md", "utf8");
+  const reference = fs.readFileSync("Reference.md", "utf8");
+  for (const needle of ["SubscriptionPie.tsx", "SubscriptionBudget.tsx", "src/lib/admin/subscriptionBudget.ts", "spend pie"]) {
+    expect(claude, needle).toContain(needle);
+  }
+  const rule = claude.split(/(?<=\.)\s+/).filter((s) => s.includes("BurndownChart.tsx"));
+  expect(rule.length).toBeGreaterThan(0);
+  expect(
+    rule.some((s) => s.includes("SubscriptionPie.tsx")),
+    "the Recharts rule sentence names SubscriptionPie.tsx",
+  ).toBe(true);
+  const lines = reference.split("\n").filter((l) => l.startsWith("Subscription spend pie: "));
+  expect(lines).toHaveLength(1);
+  for (const needle of ["buildBudget", "SubscriptionBudget", "SubscriptionPie", "recharts", "next/dynamic"]) {
+    expect(lines[0], needle).toContain(needle);
+  }
+});

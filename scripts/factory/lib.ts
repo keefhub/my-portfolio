@@ -120,11 +120,20 @@ export function requireWorkBranch(): string {
   if (PROTECTED_BRANCHES.includes(branch)) return refuse(`protected-branch-${branch}`);
   return branch;
 }
-/** A goal is a slug that has `docs/requirements/<slug>-intent.md` and no feature directory. Only the `stop` command asks this
- *  (a stop does not know which kind of slug it is given); everything else knows from the station or command it is. */
-export const isGoal = (slug: string): boolean => fs.existsSync(path.join("docs", "requirements", `${slug}-intent.md`)) && !fs.existsSync(path.join("docs", "features", slug));
-/** A feature's events live beside its spec; a goal's (the design stage's) in `docs/requirements/<goal>-events.jsonl`. The caller says which. */
-export const eventsPath = (slug: string, goal = false): string => (goal ? path.join("docs", "requirements", `${slug}-events.jsonl`) : path.join("docs", "features", slug, "events.jsonl"));
+/** What a slug names: a feature (`docs/features/<slug>/`) or a goal (the design stage's, `docs/requirements/<slug>-intent.md`). */
+export type Scope = { kind: "feature" | "goal"; slug: string };
+export const featureScope = (slug: string): Scope => ({ kind: "feature", slug });
+export const goalScope = (slug: string): Scope => ({ kind: "goal", slug });
+/** A plain slug is a feature: that is what almost every command is given. */
+export const scopeOf = (s: string | Scope): Scope => (typeof s === "string" ? featureScope(s) : s);
+/** Only the `stop` command asks this (it is given a bare slug): a goal has an intent file and no feature directory. */
+export const scopeOfSlug = (slug: string): Scope =>
+  fs.existsSync(path.join("docs", "requirements", `${slug}-intent.md`)) && !fs.existsSync(path.join("docs", "features", slug)) ? goalScope(slug) : featureScope(slug);
+/** A feature's events live beside its spec; a goal's (the design stage's) in `docs/requirements/<goal>-events.jsonl`. */
+export const eventsPath = (s: string | Scope): string => {
+  const scope = scopeOf(s);
+  return scope.kind === "goal" ? path.join("docs", "requirements", `${scope.slug}-events.jsonl`) : path.join("docs", "features", scope.slug, "events.jsonl");
+};
 /** The paths a commit may always carry, besides the Step's own files. */
 export const bookkeeping = (slug: string): string[] => ["events.jsonl", "log.md"].map((f) => path.posix.join("docs/features", slug, f));
 
@@ -198,8 +207,11 @@ export function changedPaths(): string[] {
   return statusEntries().flatMap((e) => (e.orig === undefined ? [e.path] : [e.orig, e.path]));
 }
 
+/** A goal's events file: the design stage's own bookkeeping, written by every goal-level worker and stop. */
+const GOAL_EVENTS = /^docs\/requirements\/[a-z0-9]+(?:-[a-z0-9]+)*-events\.jsonl$/;
+
 /** Files the conveyor itself or the toolchain rewrites between steps: dirt that is never a step's work and never the owner's. */
-export const isNoise = (slug: string, p: string): boolean => IGNORED(p) || p === "next-env.d.ts" || bookkeeping(slug).includes(p);
+export const isNoise = (slug: string, p: string): boolean => IGNORED(p) || p === "next-env.d.ts" || bookkeeping(slug).includes(p) || GOAL_EVENTS.test(p);
 
 /** A brief is a file the next worker reads (`.run-logs/<slug>/briefs/<name>.md`). Only the tail of a long output goes in. */
 export function writeBrief(slug: string, name: string, title: string, lines: string[]): string {
@@ -209,8 +221,9 @@ export function writeBrief(slug: string, name: string, title: string, lines: str
   return file;
 }
 
-/** The highest attempt of a feature-level (or, with `level: "goal"`, goal-level) station's report (`<station>-<level>-a<N>.json`; 0 when there is none). */
-export function lastFeatureAttempt(slug: string, station: string, level: "feature" | "goal" = "feature"): number {
+/** The highest attempt of a feature-level or goal-level station's report (`<station>-<feature|goal>-a<N>.json`; 0 when there is none). */
+export function lastFeatureAttempt(s: string | Scope, station: string): number {
+  const { slug, kind: level } = scopeOf(s);
   const dir = path.join(runDir(slug), "reports");
   const names = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
   let max = 0;
@@ -351,7 +364,7 @@ export type EventType = "dispatch" | "fault" | "gate" | "red" | "commit" | "stop
 export type Tokens = { in: number; out: number; cacheRead: number; cacheWrite: number };
 export type EventInput = {
   type: EventType;
-  slug: string;
+  slug: string | Scope; // a goal's events go to its own file
   outcome: string;
   step?: number | null;
   station?: string | null;
@@ -361,19 +374,19 @@ export type EventInput = {
   durationMs?: number | null;
   session?: string | null;
   detail?: string | null;
-  goal?: boolean; // a goal-level event (the design stage's): written to docs/requirements/<slug>-events.jsonl
 };
 
 const eventSchema = (): Schema => JSON.parse(fs.readFileSync(path.join(__dirname, "schemas", "event.json"), "utf8")) as Schema;
 
 /** Validate and append one event. A malformed event is a conveyor bug: it fails loudly. */
 export function appendEvent(e: EventInput): void {
+  const scope = scopeOf(e.slug);
   const event = {
     v: 1,
     ts: new Date().toISOString(),
-    run: runId(e.slug),
+    run: runId(scope.slug),
     type: e.type,
-    slug: e.slug,
+    slug: scope.slug,
     step: e.step ?? null,
     station: e.station ?? null,
     attempt: e.attempt ?? null,
@@ -386,16 +399,16 @@ export function appendEvent(e: EventInput): void {
   };
   const errors = validate(event, eventSchema());
   if (errors.length > 0) fail(`event-invalid ${errors.join("; ")}`);
-  const file = eventsPath(e.slug, e.goal === true);
+  const file = eventsPath(scope);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.appendFileSync(file, JSON.stringify(event) + "\n");
 }
 
 /** Every event of the slug, in order; a torn or unreadable line is skipped. */
-export function readEvents(slug: string, goal = false): Record<string, unknown>[] {
+export function readEvents(s: string | Scope): Record<string, unknown>[] {
   let raw: string;
   try {
-    raw = fs.readFileSync(eventsPath(slug, goal), "utf8");
+    raw = fs.readFileSync(eventsPath(s), "utf8");
   } catch {
     return [];
   }
@@ -420,85 +433,18 @@ export function packetFreshness(slug: string, packet: string): "missing" | "olde
   return "fresh";
 }
 
-// ---- the design a slice belongs to (docs/factory/design-stage.md) ---------------------------------------------------
+// ---- Playwright's JSON report -------------------------------------------------------------------------------------------
 
-export const designPathOf = (goal: string): string => `docs/requirements/${goal}-design.md`;
-export const designSpecPath = (goal: string): string => `e2e/${goal}-design.spec.ts`;
-export type DesignRef = { file: string; goal: string };
+export type PwSpec = { title: string; file?: string; line?: number; tests?: { status?: string }[] };
+export type PwSuite = { file?: string; specs?: PwSpec[]; suites?: PwSuite[] };
 
-/** The lines under a `## <heading>` of a markdown text, up to the next `## ` heading (empty when the heading is absent).
- *  Headings are read with surrounding blanks and a trailing carriage return ignored; the lines come back without the `\r`. */
-export function sectionLines(text: string, heading: string): string[] {
-  const out: string[] = [];
-  let on = false;
-  for (const raw of text.split("\n")) {
-    const line = raw.replace(/\r$/, "");
-    if (/^## /.test(line)) {
-      on = line.slice(3).trim() === heading;
-      continue;
-    }
-    if (on) out.push(line);
+/** Calls `fn` for every spec of a JSON report's suites (nested suites included) with the file it belongs to. */
+export function walkPlaywright(suites: PwSuite[] | undefined, fn: (s: PwSpec, file: string) => void, file = ""): void {
+  for (const suite of suites ?? []) {
+    const f = suite.file ?? file;
+    for (const spec of suite.specs ?? []) fn(spec, spec.file ?? f);
+    walkPlaywright(suite.suites, fn, f);
   }
-  return out;
-}
-
-/** The `### <slug>` headings under `## Slices`, in order. */
-export const sliceHeadings = (text: string): string[] =>
-  sectionLines(text, "Slices")
-    .map((l) => /^### (.+?)\s*$/.exec(l))
-    .filter((m): m is RegExpExecArray => m !== null)
-    .map((m) => m[1]);
-
-/** Every `docs/requirements/*-design.md` that names `slice` under `## Slices`. */
-export function designsNaming(slice: string): DesignRef[] {
-  const dir = path.join("docs", "requirements");
-  const names = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith("-design.md")).sort() : [];
-  const out: DesignRef[] = [];
-  for (const f of names) {
-    try {
-      if (sliceHeadings(fs.readFileSync(path.join(dir, f), "utf8")).includes(slice)) out.push({ file: `docs/requirements/${f}`, goal: f.replace(/-design\.md$/, "") });
-    } catch {
-      /* an unreadable design names nothing */
-    }
-  }
-  return out;
-}
-
-/** The design that names `slice`, or null; REFUSED `design-ambiguous` when two do. */
-export function designFor(slice: string): DesignRef | null {
-  const found = designsNaming(slice);
-  if (found.length > 1) return refuse(`design-ambiguous ${found.map((d) => d.file).join(", ")}`);
-  return found[0] ?? null;
-}
-
-const testsOf = (suites: unknown, out: { title: string; statuses: string[] }[] = []): { title: string; statuses: string[] }[] => {
-  if (!Array.isArray(suites)) return out;
-  for (const suite of suites as { specs?: { title?: string; tests?: { status?: string }[] }[]; suites?: unknown }[]) {
-    for (const spec of suite.specs ?? []) out.push({ title: spec.title ?? "", statuses: (spec.tests ?? []).map((t) => t.status ?? "unknown") });
-    testsOf(suite.suites, out);
-  }
-  return out;
-};
-
-/** Runs the goal's design spec through `verify`. The digest lines come back; the whole output is in `log`. `passed` is the
- *  numbers of the `DESIGN-B<n>:` tests the JSON report says passed (null when no report was written). */
-export function runDesignSpec(goal: string, log: string): { ok: boolean; lines: string[]; passed: number[] | null } {
-  const spec = designSpecPath(goal);
-  if (!fs.existsSync(spec)) return { ok: false, lines: [`FAIL the design spec ${spec} does not exist`], passed: null };
-  // Where `verify` writes the Playwright JSON report: next to the log (the stub verifies of the tests read the same variable).
-  const json = path.resolve(`${log.replace(/\.[^./\\]+$/, "")}.playwright.json`);
-  fs.rmSync(json, { force: true });
-  const r = sh("npm", ["run", "-s", "verify", "--", "--log", log, `npx playwright test ${spec}`], { timeout: 30 * 60_000, killSignal: "SIGKILL", env: { ...process.env, VERIFY_PLAYWRIGHT_JSON: json } });
-  const report = readJson<{ suites?: unknown }>(json);
-  const passed =
-    report === null
-      ? null
-      : testsOf(report.suites)
-          .filter((t) => t.statuses.length > 0 && t.statuses.every((x) => x === "expected"))
-          .map((t) => /^DESIGN-B(\d+):/.exec(t.title))
-          .filter((m): m is RegExpExecArray => m !== null)
-          .map((m) => Number(m[1]));
-  return { ok: r.status === 0 && !r.error, lines: ((r.stdout ?? "") + (r.stderr ?? "")).split("\n").filter((l, i, a) => l !== "" || i < a.length - 1), passed };
 }
 
 // ---- one commit, one push ---------------------------------------------------------------------------------------------------
@@ -532,4 +478,9 @@ export function pushHead(): boolean {
   const push = git(["push", "-u", "origin", "HEAD"]);
   if (push.status !== 0) say(push.err.trim());
   return push.status === 0;
+}
+
+/** The stop token and detail lines of a failed `commitPaths`: one mapping for every caller. A refusal because other paths were staged is `refused-staged-outside-the-step`. */
+export function commitFailure(r: Extract<CommitResult, { ok: false }>): { token: string; lines: string[] } {
+  return r.reason === "staged-outside" ? { token: "refused-staged-outside-the-step", lines: [`REFUSED staged-outside-the-step ${r.detail.join(", ")}`] } : { token: r.reason, lines: r.detail };
 }

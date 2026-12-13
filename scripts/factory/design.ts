@@ -4,6 +4,7 @@
 //
 // The designer gets two attempts in all (counted from the reports on disk, so across runs), whichever check failed; the
 // boundary tests get two. Each worker may change only its own files: the tree is compared before and after it runs.
+// The design stays `Status: draft` until the boundary tests pass; the conveyor sets `reviewed` just before the commit.
 // `design <goal> --check-complete` is the check before acceptance: every path the design adds exists, the design is
 // `Status: reviewed` and the design spec passes. A stop goes through `failWithStop` with the goal as the slug (its event
 // lands in docs/requirements/<goal>-events.jsonl).
@@ -13,25 +14,26 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { boundaryNumbers, lintDesign, runOrder, sliceBlocks } from "./designLint";
+import { boundaryNumbers, checkDesignSpec, designPathOf, designSpecPath, designStatus, runOrder, sliceBlocks, withDesignStatus } from "./designModel";
+import { lintDesign } from "./designLint";
 import {
   checkSlug,
+  commitFailure,
   commitPaths,
-  designPathOf,
-  designSpecPath,
   eventsPath,
   git,
+  goalScope,
   lastFeatureAttempt,
   parseArgs,
   pushHead,
   readJson,
   refuse,
   requireWorkBranch,
-  runDesignSpec,
   runDir,
   say,
   takeLock,
   writeBrief,
+  type Scope,
 } from "./lib";
 import { createRunner, findingLines, reportFileOf, type Report, type Runner } from "./runner";
 import { failWithStop } from "./stop";
@@ -43,7 +45,7 @@ const decompositionPath = (goal: string): string => `docs/requirements/${goal}.m
 const MAX_DESIGN_ATTEMPTS = 2;
 const MAX_TEST_ATTEMPTS = 2;
 
-type Ctx = { goal: string; design: string; specFile: string; runner: Runner; stopWith: (token: string, lines: string[]) => never };
+type Ctx = { goal: string; scope: Scope; design: string; specFile: string; runner: Runner; stopWith: (token: string, lines: string[]) => never };
 
 /** True when a commit of the current branch's history carries both `Factory-Stage: design` and `Factory-Goal: <goal>`. */
 function designCommitted(goal: string): boolean {
@@ -51,28 +53,11 @@ function designCommitted(goal: string): boolean {
   return r.status === 0 && r.out.trim() !== "";
 }
 
-/** Why a design spec cannot count as the design's boundary tests (empty when each rule has exactly one real test). */
-function specProblems(goal: string, design: string): string[] {
-  const file = designSpecPath(goal);
-  if (!fs.existsSync(file)) return [`FAIL ${file} does not exist`];
-  const text = fs.readFileSync(file, "utf8");
-  const found = [...text.matchAll(/["'`]DESIGN-B(\d+):/g)].map((m) => Number(m[1]));
-  const want = boundaryNumbers(design);
-  const out: string[] = [];
-  for (const n of want) {
-    const count = found.filter((f) => f === n).length;
-    if (count !== 1) out.push(`FAIL ${file}: Boundaries rule B${n} has ${count} DESIGN-B${n}: tests (want exactly 1)`);
-  }
-  for (const n of new Set(found)) if (!want.includes(n)) out.push(`FAIL ${file}: DESIGN-B${n}: matches no rule of the Boundaries`);
-  for (const m of text.matchAll(/\.(skip|fixme|fail|only)\s*\(/g)) out.push(`FAIL ${file}: \`.${m[1]}(\` makes a test vacuous; every boundary test must run`);
-  return out;
-}
-
 /** One goal-level worker; it may change only `allowed` (and the goal's events file): any other changed path is the stop `design-failed`. */
 function guarded(ctx: Ctx, station: string, attempt: number, brief: string | undefined, allowed: string[]): Report {
   const before = dirtySnapshot();
-  const report = ctx.runner.worker([station, ctx.goal, "--attempt", String(attempt), ...(brief === undefined ? [] : ["--brief", brief])], reportFileOf(ctx.goal, station, "goal", attempt));
-  const stray = strayChanges(before, [...allowed, eventsPath(ctx.goal, true)]);
+  const report = ctx.runner.worker([station, ctx.goal, "--attempt", String(attempt), ...(brief === undefined ? [] : ["--brief", brief])], reportFileOf(ctx.goal, station, ctx.scope.kind, attempt));
+  const stray = strayChanges(before, [...allowed, eventsPath(ctx.scope)]);
   if (stray.length > 0) ctx.stopWith("design-failed", [`the ${station} worker changed files that are not its own:`, ...stray]);
   return report;
 }
@@ -83,8 +68,8 @@ const reviewPassed = (r: Report): boolean => r.status === "PASS" && !(r.findings
 /** The designer, the lint and the review, two design attempts in all. Returns once a review passed. */
 function designLoop(ctx: Ctx): void {
   const { goal, design } = ctx;
-  let used = lastFeatureAttempt(goal, "design", "goal");
-  const earlier = used > 0 ? readJson<Report>(reportFileOf(goal, "design", "goal", used)) : null;
+  let used = lastFeatureAttempt(ctx.scope, "design");
+  const earlier = used > 0 ? readJson<Report>(reportFileOf(goal, "design", ctx.scope.kind, used)) : null;
   let needDesign = !(earlier?.status === "DONE" && fs.existsSync(design) && lintDesign(goal).ok);
   if (!needDesign) {
     ctx.runner.markRan();
@@ -117,27 +102,20 @@ function designLoop(ctx: Ctx): void {
   }
 }
 
-/** The boundary tests: one real, passing test per rule, two attempts. */
+/** The boundary tests: one real, passing test per rule (the design spec's health check), two attempts. */
 function testsLoop(ctx: Ctx): void {
   const { goal, design, specFile } = ctx;
-  const want = boundaryNumbers(fs.readFileSync(design, "utf8"));
   let brief: string | undefined;
   for (let n = 1; ; n++) {
     const report = guarded(ctx, "design-tests", n, brief, [specFile]);
     let lines: string[];
     if (report.status === "BLOCKED") lines = ["the design-tests worker reported BLOCKED", ...findingLines(report)];
     else {
-      lines = specProblems(goal, fs.readFileSync(design, "utf8"));
-      if (lines.length === 0) {
-        const r = runDesignSpec(goal, path.join(runDir(goal), "design-spec.log"));
-        say(r.lines.join("\n").trimEnd());
-        if (!r.ok) lines = r.lines;
-        else if (r.passed === null) lines = ["FAIL the run wrote no JSON report, so the passed DESIGN-B<n> tests cannot be counted"];
-        else lines = want.filter((b) => !r.passed?.includes(b)).map((b) => `FAIL DESIGN-B${b} did not pass when the spec ran (skipped, or not in the JSON report)`);
-        if (lines.length === 0) return;
-      }
-      for (const l of lines) say(l);
+      const r = checkDesignSpec(goal, fs.readFileSync(design, "utf8"), path.join(runDir(goal), "design-spec.log"), { requireReport: true });
+      if (r.ok) return;
+      lines = r.lines;
     }
+    for (const l of lines) say(l);
     if (n >= MAX_TEST_ATTEMPTS) return ctx.stopWith("design-failed", ["the design tests still fail after the second attempt", ...lines]);
     brief = writeBrief(goal, `design-tests-a${n}`, "The design tests failed", lines);
   }
@@ -146,8 +124,11 @@ function testsLoop(ctx: Ctx): void {
 /** The one commit of the stage: the design, the map, the design spec and the goal's events, by path, then the push. */
 function commitDesign(ctx: Ctx, noPush: boolean): string {
   const { goal } = ctx;
-  const made = commitPaths({ slug: goal, paths: [ctx.design, MAP, ctx.specFile, eventsPath(goal, true)], subject: `docs(${goal}): design`, stage: "design", extra: [`Factory-Goal: ${goal}`] });
-  if (!made.ok) return ctx.stopWith(made.reason === "staged-outside" ? "refused-staged-outside-the-step" : made.reason, made.detail);
+  const made = commitPaths({ slug: goal, paths: [ctx.design, MAP, ctx.specFile, eventsPath(ctx.scope)], subject: `docs(${goal}): design`, stage: "design", extra: [`Factory-Goal: ${goal}`] });
+  if (!made.ok) {
+    const f = commitFailure(made);
+    return ctx.stopWith(f.token, f.lines);
+  }
   if (noPush) return `committed ${made.sha} (not pushed)`;
   if (!pushHead()) return ctx.stopWith("push-failed", [`committed ${made.sha}, the push was rejected`]);
   return `committed ${made.sha} and pushed`;
@@ -158,7 +139,7 @@ function checkComplete(ctx: Ctx): string {
   const { goal, design } = ctx;
   if (!fs.existsSync(design)) return refuse("design-missing");
   const text = fs.readFileSync(design, "utf8");
-  if (!/^Status: reviewed\s*$/m.test(text)) return ctx.stopWith("design-incomplete", [`FAIL ${design} is not "Status: reviewed": only the design stage sets it, after a passing review`]);
+  if (designStatus(text) !== "reviewed") return ctx.stopWith("design-incomplete", [`FAIL ${design} is not "Status: reviewed": only the design stage sets it, after a passing review`]);
   const adds = sliceBlocks(text).flatMap((b) => b.adds.map((p) => ({ slice: b.slug, path: p })));
   const missing = adds.filter((a) => !fs.existsSync(a.path));
   if (missing.length > 0) {
@@ -166,7 +147,7 @@ function checkComplete(ctx: Ctx): string {
     for (const l of lines) say(l);
     return ctx.stopWith("design-incomplete", lines);
   }
-  const r = runDesignSpec(goal, path.join(runDir(goal), "design-spec.log"));
+  const r = checkDesignSpec(goal, text, path.join(runDir(goal), "design-spec.log"), { requireReport: false });
   say(r.lines.join("\n").trimEnd());
   if (!r.ok) return ctx.stopWith("design-incomplete", r.lines);
   return `${adds.length} added path(s) exist and the design spec passes`;
@@ -182,8 +163,9 @@ export function cmdDesign(args: string[]): string {
   const branch = requireWorkBranch();
   const noPush = p.bools.has("no-push");
   const prBranch = p.bools.has("pr") && !noPush ? branch : null;
-  const stopWith = (token: string, lines: string[]): never => failWithStop(goal, token, lines, { detailName: "stop-detail", branch: prBranch, goal: true });
-  const ctx: Ctx = { goal, design: designPathOf(goal), specFile: designSpecPath(goal), runner: createRunner(stopWith), stopWith };
+  const scope = goalScope(goal);
+  const stopWith = (token: string, lines: string[]): never => failWithStop(scope, token, lines, { detailName: "stop-detail", branch: prBranch });
+  const ctx: Ctx = { goal, scope, design: designPathOf(goal), specFile: designSpecPath(goal), runner: createRunner(stopWith), stopWith };
 
   if (p.bools.has("check-complete")) {
     takeLock();
@@ -195,9 +177,10 @@ export function cmdDesign(args: string[]): string {
   fs.rmSync(path.join(runDir(goal), "stop.md"), { force: true });
 
   designLoop(ctx);
-  // Reviewed: the conveyor sets it, not a worker.
-  const text = fs.readFileSync(ctx.design, "utf8");
-  fs.writeFileSync(ctx.design, text.replace(/^Status: .*$/m, "Status: reviewed"));
   testsLoop(ctx);
+  // Reviewed: the conveyor sets it, not a worker, and only once the review and the boundary tests have passed.
+  const reviewed = withDesignStatus(fs.readFileSync(ctx.design, "utf8"), "reviewed");
+  if (reviewed === null) return stopWith("design-failed", [`${ctx.design} has no "Status:" line to set`]);
+  fs.writeFileSync(ctx.design, reviewed);
   return commitDesign(ctx, noPush);
 }

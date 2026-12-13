@@ -18,7 +18,7 @@ import path from "node:path";
 import { revisionCount } from "./brief";
 import { MAX_CORRECTIONS, correctionCount, newScreens, ruleText } from "./planCorrection";
 import { cmdDispatch } from "./dispatch";
-import { capture, checkSlug, commitPaths, git, gitLiteral, lastFeatureAttempt, parseArgs, pushHead, readJson, refuse, requireWorkBranch, runDir, say, takeLock, warn } from "./lib";
+import { capture, checkSlug, commitFailure, commitPaths, git, gitLiteral, lastFeatureAttempt, parseArgs, pushHead, readJson, refuse, requireWorkBranch, runDir, say, takeLock, warn } from "./lib";
 import { listSteps, specPath } from "./spec";
 import { failWithStop } from "./stop";
 import { cmdCheckTree, currentStep, discardStep, stepManifest } from "./tree";
@@ -123,7 +123,11 @@ export function cmdRevise(args: string[]): string {
   const subject = correction ? `docs(${slug}): correct the plan after a blocked task` : `docs(${slug}): revise the spec after a blocked task`;
   // allowEmpty: a writer that changed nothing still counts as a revision, so the limit is reached and the run cannot loop.
   const made = commitPaths({ slug, paths, subject, stage: correction ? "correct" : "revise", allowEmpty: true });
-  if (!made.ok) return made.reason === "staged-outside" ? stop("refused-staged-outside-the-step", [`REFUSED staged-outside-the-step ${made.detail.join(", ")}`]) : stop("git-commit-failed", made.detail);
+  if (!made.ok) {
+    const f = commitFailure(made);
+    // A failed add is reported as a failed commit, as it always was here.
+    return stop(f.token === "git-add-failed" ? "git-commit-failed" : f.token, f.lines);
+  }
   const sha = made.sha;
   // Pushed like `step` pushes its commits (a plain push of the branch), unless --no-push; the spec revision is in the history before the discard can stop.
   const pushed = !p.bools.has("no-push");

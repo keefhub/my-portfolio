@@ -1,70 +1,14 @@
-// `factory design-lint <goal>`: the fixed shape of a design file (rules DL-1 to DL-6 of docs/factory/design-stage.md).
+// `factory design-lint <goal>`: the fixed shape of a design file (rules DL-1 to DL-7 of docs/factory/design-stage.md).
 // Code reads the design (the spec lint, the gate, the review brief, `design --check-complete`), so its shape is checked, not trusted.
 
 import fs from "node:fs";
 import path from "node:path";
-import { checkSlug, designFor, designPathOf, fail, parseArgs, refuse, say, sectionLines, sliceHeadings } from "./lib";
-
-/** The `##` sections of a design, in their fixed order (the header above them is the file's first part). */
-export const SECTIONS = ["Modules", "Shared helpers", "Extension points", "Boundaries", "Slices"];
-
-export type SliceBlock = { slug: string; adds: string[]; changes: string[]; addsRaw: string[]; changesRaw: string[] };
-export type RunOrderRow = { slug: string; blocked: boolean };
-
-/** The slices of a decomposition's `## Run order` table, in order, each with whether its Status is BLOCKED. */
-export function runOrder(decomposition: string): RunOrderRow[] {
-  const rows: RunOrderRow[] = [];
-  for (const line of sectionLines(decomposition, "Run order")) {
-    if (!line.startsWith("|")) continue;
-    const cells = line.split("|").slice(1, -1).map((c) => c.trim());
-    if (cells.length < 4) continue;
-    const slug = cells[1].replace(/`/g, "").trim();
-    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) continue; // the header and the divider row
-    rows.push({ slug, blocked: /^BLOCKED/i.test(cells[cells.length - 1].replace(/[`*]/g, "")) });
-  }
-  return rows;
-}
-
-/** One block per `### <slug>` under `## Slices`: the raw bullet lines of Adds and Changes, and the backticked paths among them. */
-export function sliceBlocks(design: string): SliceBlock[] {
-  const blocks: SliceBlock[] = [];
-  let cur: SliceBlock | null = null;
-  let field: "adds" | "changes" | null = null;
-  for (const line of sectionLines(design, "Slices")) {
-    const h = /^### (.+?)\s*$/.exec(line);
-    if (h) {
-      cur = { slug: h[1], adds: [], changes: [], addsRaw: [], changesRaw: [] };
-      blocks.push(cur);
-      field = null;
-      continue;
-    }
-    if (cur === null) continue;
-    if (/^Adds:\s*$/.test(line)) field = "adds";
-    else if (/^Changes:\s*$/.test(line)) field = "changes";
-    else if (/^[A-Za-z][A-Za-z ]*:/.test(line)) field = null; // `Uses:` or any other label
-    else if (field !== null && /^\s*-/.test(line)) {
-      const raw = line.trim();
-      cur[field === "adds" ? "addsRaw" : "changesRaw"].push(raw);
-      const m = /^-\s+`([^`]+)`\s*$/.exec(raw);
-      if (m) cur[field].push(m[1]);
-    }
-  }
-  return blocks;
-}
-
-/** The text before the first `## ` heading. */
-function headerOf(text: string): string[] {
-  const out: string[] = [];
-  for (const line of text.split("\n")) {
-    if (/^## /.test(line)) break;
-    out.push(line);
-  }
-  return out;
-}
+import { boundaryRules, designFor, designPathOf, headerOf, runOrder, SECTIONS, sectionLines, sliceBlocks, sliceHeadings } from "./designModel";
+import { checkSlug, fail, parseArgs, refuse, say } from "./lib";
 
 export type Lint = { ok: boolean; broken: string[]; lines: string[] };
 
-/** All six rules over the design of `goal`. `broken` lists the rule ids that fail, in order; `lines` is the human output. */
+/** All seven rules over the design of `goal`. `broken` lists the rule ids that fail, in order; `lines` is the human output. */
 export function lintDesign(goal: string): Lint {
   const file = designPathOf(goal);
   const lines: string[] = [];
@@ -148,22 +92,12 @@ export function lintDesign(goal: string): Lint {
     else if (r.n !== i + 1) bad("DL-6", `Boundaries line ${i + 1} is numbered B${r.n} (want B${i + 1})`);
   });
 
+  // DL-7: no slice has the goal's slug (a goal and a feature never share a folder name).
+  if (slices.includes(goal)) bad("DL-7", `a slice has the goal's slug ${goal}`);
+
   broken.sort((a, b) => Number(a.slice(3)) - Number(b.slice(3)));
   return { ok: broken.length === 0, broken, lines };
 }
-
-/** The bullet lines of `## Boundaries`, each with its `B<n>` number (null when the line has none). The one reader of the section. */
-export function boundaryRules(design: string): { line: string; n: number | null }[] {
-  return sectionLines(design, "Boundaries")
-    .filter((l) => /^\s*-/.test(l))
-    .map((line) => {
-      const m = /^\s*-\s+B(\d+):/.exec(line);
-      return { line, n: m ? Number(m[1]) : null };
-    });
-}
-
-/** The numbers of the Boundaries rules of a design text (`B<n>:` lines). */
-export const boundaryNumbers = (design: string): number[] => boundaryRules(design).flatMap((r) => (r.n === null ? [] : [r.n]));
 
 export function cmdDesignLint(args: string[]): string {
   const p = parseArgs(args, []);

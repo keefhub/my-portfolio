@@ -10,8 +10,6 @@ import {
   checkSlug,
   checkStep,
   commitPaths,
-  designFor,
-  type DesignRef,
   eventsPath,
   fail,
   git,
@@ -22,32 +20,23 @@ import {
   refuse,
   requireWorkBranch,
   runDir,
-  runDesignSpec,
   runId,
   say,
   sh,
   takeLock,
   treeHash,
+  walkPlaywright,
+  type PwSuite,
   warn,
   writeFileDeep,
   packetFreshness,
 } from "./lib";
+import { checkDesignSpec, designFor, type DesignRef } from "./designModel";
 import { writeGuards } from "./guards";
 import { logPath, writeLog } from "./log";
 import { inManifest, readStep, specHash, specPath } from "./spec";
 
 // ---- red ----------------------------------------------------------------------------------------------------------
-
-type PwSpec = { title: string; file?: string; line?: number; tests?: { status?: string }[] };
-type PwSuite = { file?: string; specs?: PwSpec[]; suites?: PwSuite[] };
-
-function walk(suites: PwSuite[] | undefined, fn: (s: PwSpec, file: string) => void, file = ""): void {
-  for (const suite of suites ?? []) {
-    const f = suite.file ?? file;
-    for (const spec of suite.specs ?? []) fn(spec, spec.file ?? f);
-    walk(suite.suites, fn, f);
-  }
-}
 
 function newestMtime(dir: string): number {
   let newest = 0;
@@ -169,7 +158,7 @@ export function cmdRed(args: string[]): string {
     let here = 0;
     let hereNonGuard = 0;
     let read = 0;
-    walk(json?.suites, (spec, file) => {
+    walkPlaywright(json?.suites, (spec, file) => {
       for (const t of spec.tests ?? []) {
         read++;
         const where = `${file}:${spec.line ?? 0} ${spec.title}`;
@@ -235,7 +224,7 @@ export const gatePath = (slug: string, step: number): string => path.join(runDir
 function designGate(slug: string, design: DesignRef | null): string[] {
   if (design === null) return [];
   say(`design spec of ${design.file}`);
-  const d = runDesignSpec(design.goal, path.join(runDir(slug), "design-spec.log"));
+  const d = checkDesignSpec(design.goal, fs.readFileSync(design.file, "utf8"), path.join(runDir(slug), "design-spec.log"), { requireReport: false });
   say(d.lines.join("\n").trimEnd());
   if (d.ok) return [];
   say("MECH: FAIL the design spec does not pass");
@@ -351,33 +340,21 @@ export function cmdCommit(args: string[]): string {
   if (outside.length > 0) return refuse(`path-outside-the-step ${outside.slice(0, 5).join(", ")}`);
   if (changed.length === 0) return refuse("nothing-to-commit");
 
-  // Nothing may ride along: whatever is already staged must be a path this commit declares. log.md is not written
-  // here: `close` renders it (and `log` on demand); a log.md that is dirty anyway is one of `changed`.
-  const declared = new Set([...changed, eventsPath(slug)]);
-  const staged = git(["diff", "--cached", "--name-only", "-z"]).out.split("\0").filter(Boolean);
-  const stray = staged.filter((x) => !declared.has(x));
-  if (stray.length > 0) return refuse(`staged-outside-the-step ${stray.slice(0, 5).join(", ")}`);
-
+  // Nothing may ride along (the commit routine refuses other staged paths). log.md is not written here: `close` renders it
+  // (and `log` on demand); a log.md that is dirty anyway is one of `changed`.
   const events = eventsPath(slug);
   const paths = [...changed];
   if (fs.existsSync(events) && !paths.includes(events)) paths.push(events);
-  const add = gitLiteral(["add", "--", ...paths]);
-  if (add.status !== 0) {
-    appendEvent({ type: "fault", slug, step, attempt, outcome: "git-add-failed", detail: add.err.split("\n")[0].slice(0, 200) });
-    fail(`git-add-failed ${add.err.split("\n")[0]}`);
-  }
-
   const fixing = p.bools.has("completion-fix");
   const subject = (fixing ? `fix(${slug}): step ${step} completion fix` : `feat(${slug}): step ${step} ${info.title}`).slice(0, 100);
-  const trailers = [`Factory-Run: ${runId(slug)}`, `Factory-Stage: ${fixing ? "completion-fix" : "task"}`, `Factory-Step: ${slug}/${step}`, `Factory-Attempt: ${attempt}`].join("\n");
-  // --only: exactly these paths, whatever else the index holds.
-  const commit = gitLiteral(["commit", "--only", "-m", subject, "-m", trailers, "--", ...paths]);
-  if (commit.status !== 0) {
-    appendEvent({ type: "fault", slug, step, attempt, outcome: "git-commit-failed", detail: (commit.err || commit.out).split("\n")[0].slice(0, 200) });
-    fail(`git-commit-failed ${(commit.err || commit.out).split("\n")[0]}`);
+  // --only inside the routine: exactly these paths, whatever else the index holds.
+  const made = commitPaths({ slug, paths, subject, stage: fixing ? "completion-fix" : "task", extra: [`Factory-Step: ${slug}/${step}`, `Factory-Attempt: ${attempt}`] });
+  if (!made.ok) {
+    if (made.reason === "staged-outside") return refuse(`staged-outside-the-step ${made.detail.join(", ")}`);
+    appendEvent({ type: "fault", slug, step, attempt, outcome: made.reason, detail: (made.detail[0] ?? "").slice(0, 200) });
+    return fail(`${made.reason} ${made.detail[0] ?? ""}`);
   }
-  const sha = git(["rev-parse", "--short", "HEAD"]).out.trim();
-  say(`committed ${sha}: ${subject}`);
+  const sha = made.sha;
   // The event is written once the commit exists, so a failed commit leaves no commit event. It stays in the work
   // tree and travels with the next commit (events.jsonl is always a path a commit may carry).
   appendEvent({ type: "commit", slug, step, station: null, attempt, outcome: "committed", detail: `${sha} ${changed.length} path(s)` });

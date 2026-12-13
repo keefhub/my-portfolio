@@ -360,7 +360,7 @@ fi
 # ---- DESIGN: a goal's design lists, per slice, every file the slice adds (docs/factory/design-stage.md) ------------------
 # `factory design-adds <slug>` (the conveyor's one reader of a design) prints the design that names this slice, then that
 # slice's `Adds:` paths. Every non-test `add` path of the spec's Steps must be among them. No design names the slice: SKIP.
-design_out="$(node "$factory_tsx" "$factory_cli" design-adds "$slug" 2>&1)"; design_rc=$?
+design_out="$(node "$factory_tsx" "$factory_cli" design-adds "$slug" 2>/dev/null)"; design_rc=$?
 if [ "$design_rc" -ne 0 ]; then
   fail DESIGN "$(grep '^FACTORY: ' <<< "$design_out" | tail -n1)"
 else

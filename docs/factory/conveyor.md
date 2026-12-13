@@ -155,7 +155,7 @@ A stop is a `stop` event, `.run-logs/<slug>/stop.md` and, unless the run is `loc
 | `tree-changed-during-gate` | `gate`: the tree moved while the check ran |
 | `mech-fail` | `gate`: the mechanical check failed |
 | `packet-failed` | `step:packet` failed |
-| `git-add-failed` | `commit`: `git add` failed |
+| `git-add-failed` | `commit` or `design`: `git add` failed |
 | `git-commit-failed` | `commit`, `close`, `revise`, `complete` or `design`: `git commit` failed |
 | `push-failed` | `commit`, `close`, `revise`, `complete` or `design`: the push failed |
 | `lock-not-taken` | the lock could not be taken |
@@ -173,7 +173,7 @@ A stop is a `stop` event, `.run-logs/<slug>/stop.md` and, unless the run is `loc
 - `.run-logs/<slug>/run-id`: the run id (or `$FACTORY_RUN`).
 - `$FACTORY_CLAUDE_BIN` replaces `claude`, `$FACTORY_GH_BIN` replaces `gh` (the tests use stubs).
 
-Tests (node only: no build, no server): `npx playwright test e2e/factory-conveyor.spec.ts e2e/factory-step.spec.ts e2e/factory-stop.spec.ts e2e/factory-design.spec.ts`. They share `e2e/support/factory-fixtures.ts`; `scripts/needs-server.ts` lists the three specs.
+Tests (node only: no build, no server): `npx playwright test e2e/factory-conveyor.spec.ts e2e/factory-step.spec.ts e2e/factory-stop.spec.ts e2e/factory-design.spec.ts`. They share `e2e/support/factory-fixtures.ts`; `scripts/needs-server.ts` lists the three conveyor specs and treats every `e2e/*-design.spec.ts` (the design stage's own and each goal's boundary tests) as node-only too.
 
 ## The agent's input
 

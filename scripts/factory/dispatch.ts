@@ -2,10 +2,11 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { appendEvent, checkSlug, checkStep, designFor, designPathOf, designSpecPath, fail, lastFeatureAttempt, parseArgs, refuse, runDir, say, sh, takeLock, treeHash, warn, writeFileDeep, type Tokens, packetFreshness } from "./lib";
+import { designFor, designPathOf } from "./designModel";
+import { appendEvent, checkSlug, checkStep, fail, featureScope, goalScope, lastFeatureAttempt, parseArgs, scopeOfSlug, refuse, runDir, say, sh, takeLock, treeHash, warn, writeFileDeep, type Scope, type Tokens, packetFreshness } from "./lib";
 import { briefGuards } from "./guards";
 import { validate, type Schema } from "./schema";
-import { STATIONS } from "./stations";
+import { STATIONS, type Station } from "./stations";
 
 const LEVELS = ["L1", "L2", "L3", "L4"];
 
@@ -80,6 +81,31 @@ function checkBrief(brief: string): void {
   if (relPosix === ".git" || relPosix.startsWith(".git/") || /^\.claude\/settings[^/]*$/.test(relPosix) || (relPosix.startsWith(".run-logs/") && !/^\.run-logs\/[a-z0-9-]+\/(briefs|reports)\/[^/]+$/.test(relPosix))) refuse("brief-is-protected");
 }
 
+/** The first lines of a worker's prompt: which station, which feature or goal, and the paths it works from (paths and ids only). */
+function promptHead(station: Station, stationName: string, scope: Scope, step: number | null, design: string | null): (string | null)[] {
+  const { slug } = scope;
+  if (scope.kind === "goal") {
+    return [
+      `Factory station: ${stationName}.`,
+      `Goal: ${slug}.`,
+      `Intent: docs/requirements/${slug}-intent.md`,
+      `Decomposition: docs/requirements/${slug}.md`,
+      `Design: ${design}`,
+      "Map: docs/factory/extension-points.md",
+      "Step: none (goal level).",
+      station.promptLine === undefined ? null : station.promptLine.replaceAll("{goal}", slug),
+    ];
+  }
+  return [
+    `Factory station: ${stationName}.`,
+    `Feature slug: ${slug}.`,
+    `Feature directory: docs/features/${slug}/`,
+    design === null ? null : `Design: ${design}`,
+    step === null ? "Step: none (feature level)." : `Step: ${step}.`,
+    station.promptLine === undefined ? null : station.promptLine.replaceAll("{goal}", slug),
+  ];
+}
+
 export function cmdDispatch(args: string[]): string {
   const p = parseArgs(args, ["attempt", "level", "brief", "timeout-min"]);
   const [stationName, slugArg, stepArg] = p.positional;
@@ -87,8 +113,10 @@ export function cmdDispatch(args: string[]): string {
   const station = STATIONS[stationName ?? ""];
   if (!station) return refuse(`unknown-station-${stationName ?? "none"}`);
   const slug = checkSlug(slugArg);
-  const goal = station.goal === true;
-  if (goal && stepArg !== undefined) refuse(`${stationName}-takes-no-step`);
+  const scope = station.scope === "goal" ? goalScope(slug) : featureScope(slug);
+  // A goal's slug names an intent file and no feature: a feature station given it would write under a directory that is not one.
+  if (scope.kind === "feature" && scopeOfSlug(slug).kind === "goal") refuse("goal-slug-for-feature-station");
+  if (scope.kind === "goal" && stepArg !== undefined) refuse(`${stationName}-takes-no-step`);
   const step = stepArg === undefined ? null : checkStep(stepArg);
   if (station.needsStep && step === null) refuse(`${stationName}-needs-a-step`);
   // A spec-revise without --attempt takes the next free number: an earlier revise report is never overwritten.
@@ -99,7 +127,7 @@ export function cmdDispatch(args: string[]): string {
   const brief = p.flags.brief;
   if (brief !== undefined) checkBrief(brief);
   // A spec writer is told which design names its slice; two designs naming it is a refusal before anything runs.
-  const design = goal ? designPathOf(slug) : stationName === "spec-write" || stationName === "spec-revise" ? (designFor(slug)?.file ?? null) : null;
+  const design = scope.kind === "goal" ? designPathOf(slug) : station.readsDesign === true ? (designFor(slug)?.file ?? null) : null;
   const timeoutMin = p.flags["timeout-min"] === undefined ? 30 : Number(p.flags["timeout-min"]);
   if (!(timeoutMin > 0)) refuse("bad-timeout");
 
@@ -128,24 +156,7 @@ export function cmdDispatch(args: string[]): string {
   const guards = station.inputBrief && brief !== undefined ? briefGuards(brief) : [];
 
   // Paths and ids only, never file contents.
-  const head = goal
-    ? [
-        `Factory station: ${stationName}.`,
-        `Goal: ${slug}.`,
-        `Intent: docs/requirements/${slug}-intent.md`,
-        `Decomposition: docs/requirements/${slug}.md`,
-        `Design: ${design}`,
-        "Map: docs/factory/extension-points.md",
-        "Step: none (goal level).",
-        stationName === "design-tests" ? `Write ${designSpecPath(slug)} only: one test per rule of the design's Boundaries, titled \`DESIGN-B<n>: <the rule>\`; every test must pass on the current tree.` : null,
-      ]
-    : [
-        `Factory station: ${stationName}.`,
-        `Feature slug: ${slug}.`,
-        `Feature directory: docs/features/${slug}/`,
-        design === null ? null : `Design: ${design}`,
-        step === null ? "Step: none (feature level)." : `Step: ${step}.`,
-      ];
+  const head = promptHead(station, stationName, scope, step, design);
   const prompt = [
     ...head,
     `Attempt: ${attempt}.`,
@@ -157,7 +168,7 @@ export function cmdDispatch(args: string[]): string {
       ? "Judge each test listed under Guard tests to judge: `absence` only if it checks that something forbidden is absent or unchanged (a file, import, call, write, string), `vacuous` if it asserts behaviour that should have needed the change, or would pass with the feature missing. Give each a verdict in `guards`."
       : null,
     station.inputBrief && brief !== undefined
-      ? goal
+      ? scope.kind === "goal"
         ? "The brief file names the files to review; read every one in full. List in `read` every file you read, the brief included."
         : "The diff is in the brief file and the part files it lists; read every one in full. Do not try to run git. List in `read` every file you read, the brief and each part included."
       : null,
@@ -190,7 +201,7 @@ export function cmdDispatch(args: string[]): string {
     station.tools.map((t) => t.replaceAll("{goal}", slug)).join(","),
   ];
   const bin = process.env.FACTORY_CLAUDE_BIN || "claude";
-  const label = goal ? "goal" : step === null ? "feature" : String(step);
+  const label = step === null ? scope.kind : String(step);
   // A risk review is only worth something for the tree it read; `commit` compares this hash to the current one.
   const reviewedTree = stationName === "risk-review" ? treeHash(slug) : null;
 
@@ -242,7 +253,7 @@ export function cmdDispatch(args: string[]): string {
       const status = String(answer.report.status);
       appendEvent({
         type: "dispatch",
-        slug,
+        slug: scope,
         step,
         station: stationName,
         attempt,
@@ -252,7 +263,6 @@ export function cmdDispatch(args: string[]): string {
         durationMs: answer.durationMs,
         session: answer.session,
         detail: level === undefined ? null : `level=${level}`,
-        goal,
       });
       say(`status: ${status}`);
       say(`REPORT: ${file}`);
@@ -268,7 +278,7 @@ export function cmdDispatch(args: string[]): string {
       saved = ` [saved ${faultFile}]`;
       say(`FAULT ANSWER: ${faultFile}`);
     }
-    appendEvent({ type: "fault", slug, step, station: stationName, attempt, outcome: answer.reason.split(" ")[0], model: answer.model, session: answer.session, detail: answer.reason.slice(0, Math.max(0, 200 - saved.length)) + saved, goal });
+    appendEvent({ type: "fault", slug: scope, step, station: stationName, attempt, outcome: answer.reason.split(" ")[0], model: answer.model, session: answer.session, detail: answer.reason.slice(0, Math.max(0, 200 - saved.length)) + saved });
   }
   say(`last fault: ${last?.reason ?? "unknown"}`);
   return fail(last?.reason.startsWith("review-incomplete") ? "review-incomplete" : "station-fault");

@@ -27,6 +27,9 @@ Follow [help-discover-this Mode B](../../help-discover-this/SKILL.md) from phase
 - **Every candidate you would have asked the user about, you decide.** Take the simple, safe option for
   this app (CLAUDE.md § Domain facts, rule 8 of `/help-discover-this`). Record it as a numbered
   `## Assumptions` line ending `[auto]`, or `[human: intent §N]` when the intent already rules it.
+  An Assumption that removes or narrows a capability the intent names ends `[auto: narrows intent §N]`
+  instead (the section that names it), and says what was narrowed; one that narrows a definition-of-done
+  line (§6) is recorded the same way and stops the build for the owner ([docs/factory/decisions.md](../../../../docs/factory/decisions.md)).
   Never override a `[human]` decision, and never a hard constraint.
 - **Cover the intent.** Every definition-of-done line the slice serves has at least one scenario that
   asserts it from the outside. Every hard constraint that applies has at least one **negative**

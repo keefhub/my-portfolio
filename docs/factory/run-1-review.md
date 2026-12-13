@@ -75,6 +75,9 @@ acceptance spec pass.
 
 ### 2. Decisions keep what the intent asks for
 
+Contract: [decisions.md](decisions.md). Owner ruling (2026-12-13), amending R3 for this pair: improvements 1 and 2 are
+proven together by one mini feature run after 2 merges, instead of 1 being proven before 2 starts.
+
 - The spec writer's rule becomes: take the smaller option **that keeps every capability the intent or the story
   names**. A decision that removes or narrows a capability is tagged `[auto: narrows]` and goes at the top of the
   pull request under "Decisions that narrow what you asked for".

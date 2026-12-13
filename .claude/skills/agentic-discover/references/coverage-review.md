@@ -22,6 +22,7 @@ You do not judge style, and you do not rewrite scenarios.
 | 9 | Slices are in dependency order; no slice depends on a later one or on a BLOCKED one | any is |
 | 10 | The order-table and `OVERVIEW.md` §4 rows exist for every written story, appended and not reordered | one is missing or reordered |
 | 11 | No slice slug equals the goal's slug | one does |
+| 12 | Every Assumption that removes or narrows a capability the intent names is tagged `[auto: narrows intent §N]` | an untagged one does |
 
 ## Report
 

@@ -276,3 +276,40 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+.filterGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.filterButton {
+  min-height: 44px;
+  padding: 8px 16px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border-strong);
+  color: var(--foreground);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  max-width: 100%;
+  text-align: left;
+}
+
+.filterButtonOn {
+  border: 3px solid var(--accent-primary);
+}
+
+.filterStatus {
+  margin: 0;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.filterEmpty {
+  margin: 0;
+  color: var(--foreground-soft);
+  overflow-wrap: anywhere;
+}

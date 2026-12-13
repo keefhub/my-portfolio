@@ -37,6 +37,14 @@ import { tagOfSubscription } from "@/lib/admin/subscriptionTags";
 import SubscriptionEntry from "./SubscriptionEntry";
 import SubscriptionTotals from "./SubscriptionTotals";
 import SubscriptionTagManager from "./SubscriptionTagManager";
+import SubscriptionTagFilter from "./SubscriptionTagFilter";
+import {
+  ALL_SUBSCRIPTIONS,
+  effectiveChoice,
+  filterActive,
+  filterSubscriptions,
+  type SubscriptionFilterChoice,
+} from "@/lib/admin/subscriptionFilter";
 import { useSubscriptionTags, type SubscriptionTagsStore } from "./useSubscriptionTags";
 import styles from "./subscriptions.module.css";
 
@@ -79,11 +87,16 @@ export default function SubscriptionsSection(props: {
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
+  const [choice, setChoice] = useState<SubscriptionFilterChoice>(ALL_SUBSCRIPTIONS);
   const busy = useRef(false);
   const deleting = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const [focusName, setFocusName] = useState(0);
+
+  if (tags.tags.length === 0 && choice.kind !== "all") {
+    setChoice(ALL_SUBSCRIPTIONS);
+  }
 
   useEffect(() => {
     if (focusName > 0) nameRef.current?.focus();
@@ -297,6 +310,9 @@ export default function SubscriptionsSection(props: {
     );
   }
 
+  const effective = effectiveChoice(choice, tags.tags, tags.load === "ready");
+  const shownList = filterSubscriptions(list, effective, tags.tags, tags.links);
+
   return (
     <section aria-label="Subscriptions section" className={styles.section}>
       <h2 className={styles.heading} ref={headingRef} tabIndex={-1}>
@@ -433,9 +449,18 @@ export default function SubscriptionsSection(props: {
         onRename={tags.rename}
         onDelete={tags.remove}
       />
-      {
+      {tags.load === "ready" && tags.tags.length > 0 && (
+        <SubscriptionTagFilter
+          tags={tags.tags}
+          choice={effective}
+          shown={shownList.length}
+          total={list.length}
+          onChoose={setChoice}
+        />
+      )}
+      {!(filterActive(effective) && shownList.length === 0) && (
         <ul aria-label="Subscriptions" className={styles.list}>
-          {list.map((item) => (
+          {shownList.map((item) => (
             <SubscriptionEntry
               key={item.id}
               item={item}
@@ -455,7 +480,7 @@ export default function SubscriptionsSection(props: {
             />
           ))}
         </ul>
-      }
+      )}
     </section>
   );
 }

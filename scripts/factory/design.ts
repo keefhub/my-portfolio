@@ -132,10 +132,8 @@ function testsLoop(ctx: Ctx): void {
         const r = runDesignSpec(goal, path.join(runDir(goal), "design-spec.log"));
         say(r.lines.join("\n").trimEnd());
         if (!r.ok) lines = r.lines;
-        else if (r.passed === null) {
-          say("note: the run wrote no JSON report, so the passed tests were not counted");
-          return;
-        } else lines = want.filter((b) => !r.passed?.includes(b)).map((b) => `FAIL DESIGN-B${b} did not pass when the spec ran (skipped, or not in the JSON report)`);
+        else if (r.passed === null) lines = ["FAIL the run wrote no JSON report, so the passed DESIGN-B<n> tests cannot be counted"];
+        else lines = want.filter((b) => !r.passed?.includes(b)).map((b) => `FAIL DESIGN-B${b} did not pass when the spec ran (skipped, or not in the JSON report)`);
         if (lines.length === 0) return;
       }
       for (const l of lines) say(l);

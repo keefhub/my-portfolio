@@ -348,6 +348,21 @@ test("E2E-10: the spend is rounded once over all subscriptions of the currency",
   await context.close();
 });
 
+test("E2E-11: CLAUDE.md and Reference.md describe the Left over slice and the over-income note", async () => {
+  const claude = fs.readFileSync("CLAUDE.md", "utf8");
+  const reference = fs.readFileSync("Reference.md", "utf8");
+  const marker = "The subscription spend pie (the chart";
+  const block = claude.split("\n").find((line) => line.includes(marker)) ?? "";
+  const paragraph = block.slice(block.indexOf(marker));
+  expect(paragraph).not.toBe("");
+  expect(paragraph).toContain("Left over");
+  expect(paragraph).toContain("over your income");
+  expect(claude).toContain("src/lib/admin/subscriptionBudget.ts");
+  const lines = reference.split("\n").filter((line) => line.startsWith("Subscription pie left over: "));
+  expect(lines).toHaveLength(1);
+  for (const word of ["left-over", "over-income", "income-unreadable", "SLICE_KINDS"]) expect(lines[0]).toContain(word);
+});
+
 test("E2E-12: Left over is on screen only: nothing public, no new route, no request, no write", async ({ browser, request }) => {
   dbReset();
   await putIncome(request, 5000, "SGD");

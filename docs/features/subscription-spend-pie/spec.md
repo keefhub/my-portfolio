@@ -5,7 +5,7 @@
 |                  |                                                                                  |
 | ---------------- | -------------------------------------------------------------------------------- |
 | Feature          | Pie Of Monthly Subscription Spend By Tag                                         |
-| Version          | 0.1.1                                                                            |
+| Version          | 0.1.2                                                                            |
 | Spec source      | `docs/features/subscription-spend-pie/story.md`                                  |
 | Goal design      | `docs/requirements/subscription-tags-and-budget-design.md` (slice `subscription-spend-pie`) |
 | Standing context | OVERVIEW §1–3 (path per `.claude/repo-profile.md` § Feature docs)                |
@@ -307,7 +307,7 @@ Scenario: Unreadable tags give only a failure message
   Given the tags cannot be read
   When the owner opens the Subscriptions section
   Then the owner sees "The chart could not be loaded."
-  And no pie, no slice list, no total, no "Nothing to chart" and no "0.00" is shown
+  And no pie, no slice list, no total, no "Nothing to chart" and no "0.00" is shown in the chart panel (the existing totals line and subscription rows are outside the chart and keep their amounts)
 
 # AC-13
 Scenario: Unreadable subscriptions give only a failure message
@@ -379,7 +379,7 @@ Spec file: `e2e/subscription-spend-pie.spec.ts`. It copies the helpers of `e2e/s
 | E2E-09 | AC-09 | e2e | Tag "Entertainment"; "Netflix" SGD 20 → Entertainment; `DELETE ${API}?id=<tag id>` (status 200). `openDesk`. | One item `Untagged: SGD 20.00 (100%)`; the panel text does not contain `Entertainment`. |
 | E2E-10 | AC-10 | e2e | `POST API {name: "Work"}` (200), then `POST API {name: "work"}`. Subscriptions "GitHub" and "Domain" SGD 10 monthly, both `PATCH` to Work. `GET API`. `openDesk`. | The second `POST` status is 409 with body `duplicate`; `GET API` holds exactly 1 tag; one item `Work: SGD 20.00 (100%)`; the pie has 1 sector. |
 | E2E-11 | AC-11 | e2e | Tags "Entertainment", "Home". "Netflix" SGD 20 monthly; `PATCH` it to Entertainment then to Home. `GET API`. `openDesk`. | `GET API` links hold exactly 1 link, to Home; one item `Home: SGD 20.00 (100%)`; the panel contains `Total: SGD 20.00` and not `SGD 40.00`. |
-| E2E-12 | AC-12 | e2e | Seed "Netflix" SGD 20 → tag "Entertainment". Set the flag `subscriptionTagsUnreachable`. `openDesk`. | The panel contains `The chart could not be loaded.`; the pie, the slice list and the sectors have count 0; the page text contains neither `Nothing to chart` nor `0.00`; the panel has no element with role `alert`. |
+| E2E-12 | AC-12 | e2e | Seed "Netflix" SGD 20 → tag "Entertainment". Set the flag `subscriptionTagsUnreachable`. `openDesk`. | The panel contains `The chart could not be loaded.`; the pie, the slice list and the sectors have count 0; the chart panel's text contains neither `Nothing to chart` nor `0.00` nor `Total:` (the page's existing "Monthly totals" line and the Netflix row legitimately read `SGD 20.00`, so the page text is not asserted); the panel has no element with role `alert`. |
 | E2E-13 | AC-13 | e2e | Seed "Netflix" SGD 20. Set the flag `unreachable`. Open the panel (`page.goto(PANEL)`, then the Subscriptions menu entry). | `The subscriptions could not be loaded.` is visible; the panel contains `The chart could not be loaded.`; the pie has count 0; the page text does not contain `Nothing to chart`. |
 | E2E-14 | AC-14 | e2e | Seed "Netflix" SGD 20 → "Entertainment"; "Notion" USD 8 → no tag. Set the flag `subscriptionIncomeUnreachable`. `openDesk`. | One item `Entertainment: SGD 20.00 (100%)`; the panel does not contain `Income is not set`; the panel contains `Not in this chart: Notion (USD)`; the group "Monthly income" has an alert `The income could not be loaded.`. |
 | E2E-15 | AC-15 | e2e | Tags "Entertainment", "Work"; "Netflix" SGD 20 → Entertainment. `openDesk`. In the Netflix entry click `Choose tag for Netflix`, then in group `Tag choice for Netflix` click `Work`. Then in the tags area click `Delete tag Work`, then `Confirm delete tag`. Then in group "Monthly income" fill `Income amount` `3000`, select `Income currency` `USD`, click `Save income`. No reload. | After the tag choice: one item `Work: SGD 20.00 (100%)`. After the delete: one item `Untagged: SGD 20.00 (100%)`. After the save: the panel contains `Nothing to chart` and `Not in this chart: Netflix (SGD)`, the pie has count 0. |
@@ -543,3 +543,4 @@ TS-07 is checked by the run of `e2e/sprint-burndown.spec.ts` E2E-20 and E2E-21 i
 | ------- | ---- | ------ |
 | 0.1.0 | 2026-12-13 | First write. |
 | 0.1.1 | 2026-12-13 | Review round: Step 1 carries the §2.3 types and rules; `recharts` string rule; section locals named; D-08 wording. |
+| 0.1.2 | 2026-12-13 | Attempt 3 (blocked E2E-12): the "0.00" check of AC-12 and E2E-12 is scoped to the chart panel, because "SGD 20.00" in the existing totals line and row contains "0.00". No rule or decision changed. |

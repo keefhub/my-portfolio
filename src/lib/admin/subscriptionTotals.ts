@@ -6,6 +6,17 @@ import {
 
 export type CurrencyTotal = { currency: SubscriptionCurrency; text: string };
 
+export function monthlyCents(
+  plans: readonly Pick<Subscription, "price" | "period">[],
+): number {
+  let twelfths = 0;
+  for (const plan of plans) {
+    const cents = Math.round(plan.price * 100);
+    twelfths += plan.period === "monthly" ? 12 * cents : cents;
+  }
+  return Math.floor((twelfths + 6) / 12);
+}
+
 export function monthlyTotals(
   list: readonly Pick<Subscription, "price" | "currency" | "period">[],
 ): CurrencyTotal[] {
@@ -13,12 +24,7 @@ export function monthlyTotals(
   for (const currency of SUBSCRIPTION_CURRENCIES) {
     const plans = list.filter((item) => item.currency === currency);
     if (plans.length === 0) continue;
-    let twelfths = 0;
-    for (const plan of plans) {
-      const cents = Math.round(plan.price * 100);
-      twelfths += plan.period === "monthly" ? 12 * cents : cents;
-    }
-    const shownCents = Math.floor((twelfths + 6) / 12);
+    const shownCents = monthlyCents(plans);
     const text =
       currency +
       " " +

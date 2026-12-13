@@ -627,3 +627,239 @@ test("E2E-19: a goal's stop writes its event to docs/requirements/<goal>-events.
   expect(factory(f, ["stop", GOAL, "design-incomplete"]).status).toBe(0);
   expect(goalEvents(f).map((e) => e.outcome)).toEqual(["design-failed", "design-incomplete"]);
 });
+
+// ---- E2E-20 .. E2E-27: the hardening (docs/factory/design-stage.md § Hardening) -----------------------------------------------
+
+test("E2E-20: a designer that also edits the decomposition, and a design-tests worker that also edits another spec, are each stop design-failed naming the stray path; nothing is committed", () => {
+  // the designer touches the decomposition
+  const f = makeDesignRepo();
+  const stray = { station: "design", write: { [DESIGN]: GOOD, [MAP]: MAP_EMPTY + MAP_ROW, [DECOMP]: DECOMP_TEXT + "\nEdited by the designer.\n" } };
+  const r = factory(f, DESIGN_RUN, plan(stray, DTESTS_OK));
+  expect(r.status, r.text).toBe(1);
+  expect(r.machine).toMatch(/^FACTORY: design FAIL design-failed/);
+  expect(stations(f)).toEqual(["design"]);
+  const stop = fs.readFileSync(path.join(f.dir, STOP_FILE), "utf8");
+  expect(stop).toContain("design-failed");
+  expect(stop).toContain(DECOMP);
+  expect(commitCount(f)).toBe(2);
+  expect(designCommits(f)).toBe("");
+
+  // the design-tests worker writes a second spec
+  const g = makeDesignRepo();
+  const other = { station: "design-tests", write: { [DSPEC]: specText(["B1", "B2"]), "e2e/other.spec.ts": 'test("E2E-01: other", () => {});\n' } };
+  const s = factory(g, DESIGN_RUN, plan(DESIGNER_OK, other));
+  expect(s.status, s.text).toBe(1);
+  expect(s.machine).toMatch(/^FACTORY: design FAIL design-failed/);
+  expect(stations(g)).toEqual(["design", "design-review", "design-tests"]);
+  expect(fs.readFileSync(path.join(g.dir, STOP_FILE), "utf8")).toContain("e2e/other.spec.ts");
+  expect(commitCount(g)).toBe(2);
+  expect(designCommits(g)).toBe("");
+});
+
+/** A verify stub that, like Playwright's JSON reporter, reports each `test(` of the spec it is asked to run: passed, or skipped when its title says `[runtime-skip]`. It always exits 0. */
+const JSON_VERIFY = `const fs = require("fs");
+const m = /e2e\\/\\S+\\.spec\\.ts/.exec(process.argv.slice(2).join(" "));
+const out = process.env.VERIFY_PLAYWRIGHT_JSON || process.env.PLAYWRIGHT_JSON_OUTPUT_NAME;
+if (m && out && fs.existsSync(m[0])) {
+  const specs = [];
+  fs.readFileSync(m[0], "utf8").split("\\n").forEach((l, i) => {
+    const t = /test(?:\\.\\w+)?\\("([^"]+)"/.exec(l);
+    if (t) specs.push({ title: t[1], line: i + 1, tests: [{ status: t[1].includes("[runtime-skip]") || /test\\.(skip|fixme)/.test(l) ? "skipped" : "expected" }] });
+  });
+  fs.writeFileSync(out, JSON.stringify({ suites: [{ file: m[0], specs }], errors: [] }));
+}
+console.log("[playwright] done");
+process.exit(0);
+`;
+
+test("E2E-21: a design spec with a .skip test, or with fewer passing DESIGN-B<n> tests than rules, is a failing attempt; failing twice is stop design-failed", () => {
+  const skipped = { station: "design-tests", write: { [DSPEC]: `test.skip("DESIGN-B1: a rule", () => {});\ntest("DESIGN-B2: a rule", () => {});\n` } };
+  // a .skip, then a good second attempt: the first was a failing attempt
+  const a = makeDesignRepo();
+  const ra = factory(a, DESIGN_RUN, plan(DESIGNER_OK, { ...skipped, attempt: 1 }, { ...DTESTS_OK, attempt: 2 }));
+  expect(ra.status, ra.text).toBe(0);
+  expect(stations(a)).toEqual(["design", "design-review", "design-tests", "design-tests"]);
+  expect(git(a.dir, "show", `HEAD:${DSPEC}`)).not.toContain(".skip");
+  // a .skip twice
+  const b = makeDesignRepo();
+  const rb = factory(b, DESIGN_RUN, plan(DESIGNER_OK, skipped));
+  expect(rb.status, rb.text).toBe(1);
+  expect(rb.machine).toMatch(/^FACTORY: design FAIL design-failed/);
+  expect(stations(b)).toEqual(["design", "design-review", "design-tests", "design-tests"]);
+  expect(designCommits(b)).toBe("");
+  expect(commitCount(b)).toBe(2);
+  // both rules have a test, but one is skipped when the spec runs (the JSON report counts one passing test for two rules)
+  const runtime = { station: "design-tests", write: { [DSPEC]: `test("DESIGN-B1: a rule", () => {});\ntest("DESIGN-B2: a rule [runtime-skip]", () => {});\n` } };
+  const c = makeDesignRepo();
+  write(c.dir, "tools/verify.js", JSON_VERIFY);
+  git(c.dir, "add", "tools");
+  git(c.dir, "commit", "-q", "-m", "json verify stub");
+  const rc = factory(c, DESIGN_RUN, plan(DESIGNER_OK, runtime));
+  expect(rc.status, rc.text).toBe(1);
+  expect(rc.machine).toMatch(/^FACTORY: design FAIL design-failed/);
+  expect(stations(c)).toEqual(["design", "design-review", "design-tests", "design-tests"]);
+  expect(designCommits(c)).toBe("");
+});
+
+test("E2E-22: a review PASS carrying a blocking finding is treated as FAIL; a review whose read misses the brief is a station fault", () => {
+  const passButBlocking = {
+    station: "design-review",
+    status: "PASS",
+    report: { summary: "PASS-WITH-BLOCKER", findings: [{ file: DESIGN, line: 3, severity: "blocking", summary: "BLOCKING-IN-PASS-7" }] },
+  };
+  const f = makeDesignRepo();
+  const r = factory(f, DESIGN_RUN, plan({ ...passButBlocking, attempt: 1 }, DESIGNER_OK, DTESTS_OK));
+  expect(r.status, r.text).toBe(0);
+  expect(stations(f)).toEqual(["design", "design-review", "design", "design-review", "design-tests"]);
+  expect(briefText(f, 2)).toContain("BLOCKING-IN-PASS-7");
+  // twice: stop
+  const g = makeDesignRepo();
+  const s = factory(g, DESIGN_RUN, plan(DESIGNER_OK, passButBlocking, DTESTS_OK));
+  expect(s.status, s.text).toBe(1);
+  expect(s.machine).toMatch(/^FACTORY: design FAIL design-failed/);
+  expect(stations(g)).toEqual(["design", "design-review", "design", "design-review"]);
+  expect(designCommits(g)).toBe("");
+
+  // a review that lists nothing it read
+  const h = makeDesignRepo();
+  const t = factory(h, DESIGN_RUN, plan(DESIGNER_OK, { station: "design-review", report: { read: [] } }, DTESTS_OK));
+  expect(t.status, t.text).toBe(1);
+  expect(t.machine).toMatch(/^FACTORY: design FAIL (station-fault|review-incomplete)/);
+  expect(stations(h).filter((x) => x === "design-review")).toHaveLength(2); // the fault is retried once, like any station's
+  expect(stations(h)).not.toContain("design-tests");
+  expect(designCommits(h)).toBe("");
+});
+
+test("E2E-23: two design attempts already on disk: a resumed design dispatches no third designer and stops design-failed if the review fails again", () => {
+  const f = makeDesignRepo();
+  const first = factory(f, DESIGN_RUN, plan(DESIGNER_OK, REVIEW_FAILS, DTESTS_OK));
+  expect(first.status, first.text).toBe(1);
+  expect(stations(f)).toEqual(["design", "design-review", "design", "design-review"]);
+  const had = calls(f).length;
+  const again = factory(f, DESIGN_RUN, plan(DESIGNER_OK, REVIEW_FAILS, DTESTS_OK));
+  expect(again.status, again.text).toBe(1);
+  expect(again.machine).toMatch(/^FACTORY: design FAIL design-failed/);
+  expect(stations(f).slice(had)).not.toContain("design");
+  expect(designCommits(f)).toBe("");
+
+  // the same when the lint record is gone: the attempts are counted from the reports on disk
+  const g = makeDesignRepo();
+  expect(factory(g, DESIGN_RUN, plan(DESIGNER_OK, REVIEW_FAILS, DTESTS_OK)).status).toBe(1);
+  const hadG = calls(g).length;
+  fs.rmSync(path.join(g.dir, ".run-logs", GOAL, "design-lint.json"), { force: true });
+  const second = factory(g, DESIGN_RUN, plan(DESIGNER_OK, REVIEW_FAILS, DTESTS_OK));
+  expect(second.status, second.text).toBe(1);
+  expect(second.machine).toMatch(/^FACTORY: design FAIL design-failed/);
+  expect(stations(g).slice(hadG)).not.toContain("design");
+  expect(designCommits(g)).toBe("");
+});
+
+test("E2E-24: a design whose ### <slice> and ## Slices headings carry trailing blanks or \\r is read the same by the lint, dispatch, the gate and check:spec (DESIGN does not SKIP); design-adds prints its paths", () => {
+  const decomp = DECOMP_TEXT.replace("| 2 | `beta-two` | Second | written |", "| 2 | `demo` | Second | written |").replace(/\| 3 \|.*\n/, "");
+  const messy =
+    HEADER +
+    S_MODULES +
+    S_HELPERS.replace("`beta-two`", "`demo`") +
+    S_POINTS.replace("`beta-two`", "`demo`") +
+    S_BOUNDS +
+    "## Slices \r\n### alpha-one \t\nAdds:\n- `src/lib/alpha.ts`\n- `src/lib/shared.ts`\nChanges:\n- `src/b.ts`\nUses: formatThing, thing registry\n\n### demo\r\nAdds:\n- `src/a.ts`\nChanges:\nUses: formatThing\n";
+  const f = gateRepo(messy);
+  write(f.dir, DECOMP, decomp);
+  git(f.dir, "add", "docs");
+  git(f.dir, "commit", "-q", "-m", "a decomposition with demo");
+
+  // check:spec: the demo spec adds src/a.ts, which the design lists
+  const spec = checkSpec(f, "demo");
+  expect(spec).not.toMatch(/^SKIP DESIGN /m);
+  expect(spec).toMatch(/^PASS DESIGN /m);
+  // design-adds
+  const adds = factory(f, ["design-adds", "demo"]);
+  expect(adds.status, adds.text).toBe(0);
+  const printed = adds.text.split("\n").map((l) => l.trim());
+  expect(printed).toContain(DESIGN);
+  expect(printed).toContain("src/a.ts");
+  expect(printed).not.toContain("src/lib/alpha.ts"); // another slice's path
+  // the lint
+  const lint = factory(f, ["design-lint", GOAL]);
+  expect(lint.status, lint.text).toBe(0);
+  // dispatch
+  expect(factory(f, ["dispatch", "spec-write", "demo"]).status).toBe(0);
+  expect(prompt(f, 0)).toMatch(new RegExp(`^Design: ${DESIGN.replace(/[.]/g, "\\.")}$`, "m"));
+  // the gate
+  const gate = factory(f, ["gate", "demo", "1"]);
+  expect(gate.status, gate.text).toBe(0);
+  expect(verifyCalls(f).join(" ")).toContain(DSPEC);
+});
+
+test("E2E-25: design is refused goal-slug-is-a-feature when docs/features/<goal>/ exists", () => {
+  const f = makeDesignRepo();
+  write(f.dir, `docs/features/${GOAL}/story.md`, "# a feature that has the goal's name\n");
+  git(f.dir, "add", "docs");
+  git(f.dir, "commit", "-q", "-m", "a feature named like the goal");
+  const r = factory(f, DESIGN_RUN, plan(DESIGNER_OK, DTESTS_OK));
+  expect(r.status, r.text).toBe(2);
+  expect(r.machine).toBe("FACTORY: design REFUSED goal-slug-is-a-feature");
+  expect(calls(f)).toHaveLength(0);
+  expect(fs.existsSync(path.join(f.dir, DESIGN))).toBe(false);
+  expect(fs.existsSync(path.join(f.dir, GOAL_EVENTS))).toBe(false);
+});
+
+test("E2E-26: design-tests BLOCKED gets a second attempt; a design commit on another branch does not make design answer already-done", () => {
+  // another branch holds the design commit; this one does not
+  const f = makeDesignRepo();
+  git(f.dir, "checkout", "-q", "-b", "other");
+  expect(factory(f, DESIGN_RUN, plan(DESIGNER_OK, DTESTS_OK)).status).toBe(0);
+  expect(designCommits(f)).not.toBe("");
+  git(f.dir, "checkout", "-q", "work");
+  expect(designCommits(f)).toBe("");
+  const had = calls(f).length;
+  const r = factory(f, DESIGN_RUN, plan(DESIGNER_OK, DTESTS_OK));
+  expect(r.status, r.text).toBe(0);
+  expect(r.machine).not.toBe("FACTORY: design OK already-done");
+  expect(calls(f).length).toBeGreaterThan(had);
+  expect(designCommits(f)).not.toBe("");
+
+  // design-tests BLOCKED once
+  const g = makeDesignRepo();
+  const blocked = { station: "design-tests", attempt: 1, status: "BLOCKED", report: { summary: "TESTS-BLOCKED-TEXT-4" } };
+  const s = factory(g, DESIGN_RUN, plan(DESIGNER_OK, blocked, { ...DTESTS_OK, attempt: 2 }));
+  expect(s.status, s.text).toBe(0);
+  expect(stations(g)).toEqual(["design", "design-review", "design-tests", "design-tests"]);
+  expect(prompt(g, 3)).toContain("Attempt: 2.");
+  expect(designCommits(g)).not.toBe("");
+  // BLOCKED twice: stop
+  const h = makeDesignRepo();
+  const t = factory(h, DESIGN_RUN, plan(DESIGNER_OK, { station: "design-tests", status: "BLOCKED", report: { summary: "TESTS-BLOCKED-TEXT-4" } }));
+  expect(t.status, t.text).toBe(1);
+  expect(t.machine).toMatch(/^FACTORY: design FAIL design-failed/);
+  expect(stations(h)).toEqual(["design", "design-review", "design-tests", "design-tests"]);
+  expect(designCommits(h)).toBe("");
+});
+
+test("E2E-27: --check-complete fails design-incomplete when the design's Status is not reviewed", () => {
+  const added = ["src/lib/alpha.ts", "src/lib/shared.ts", "src/lib/beta.ts"];
+  const check = (f: Fixture): ReturnType<typeof factory> => factory(f, ["design", GOAL, "--check-complete", "--no-push"]);
+  const addPaths = (f: Fixture): void => {
+    for (const p of added) write(f.dir, p, "export const x = 1;\n");
+    git(f.dir, "add", "src");
+    git(f.dir, "commit", "-q", "-m", "the added paths");
+  };
+
+  // the design stage ran: complete
+  const ok = makeDesignRepo();
+  expect(factory(ok, DESIGN_RUN, plan(DESIGNER_OK, DTESTS_OK)).status).toBe(0);
+  addPaths(ok);
+  const pass = check(ok);
+  expect(pass.status, pass.text).toBe(0);
+  expect(pass.machine).toMatch(/^FACTORY: design OK /);
+
+  // the Status is not reviewed
+  const draft = makeDesignRepo();
+  expect(factory(draft, DESIGN_RUN, plan(DESIGNER_OK, DTESTS_OK)).status).toBe(0);
+  addPaths(draft);
+  write(draft.dir, DESIGN, fs.readFileSync(path.join(draft.dir, DESIGN), "utf8").replace("Status: reviewed", "Status: draft"));
+  const d = check(draft);
+  expect(d.status, d.text).toBe(1);
+  expect(d.machine).toMatch(/^FACTORY: design FAIL design-incomplete/);
+  expect(fs.readFileSync(path.join(draft.dir, STOP_FILE), "utf8")).toContain("design-incomplete");
+});

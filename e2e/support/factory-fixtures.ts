@@ -82,6 +82,12 @@ if ((station === "risk-review" || station === "feature-review") && briefPath && 
   if (process.env.STUB_SKIPPART) parts = parts.slice(0, -1);
   out.read = [briefPath, ...parts];
 }
+// A design review lists the brief and every path the brief names (lines like "Intent: <path>", "Story: <path>") in read, unless STUB_NOREAD is set.
+if (station === "design-review" && briefPath && !process.env.STUB_NOREAD) {
+  let named = [];
+  try { named = [...fs.readFileSync(briefPath, "utf8").matchAll(/^[A-Za-z]+: (\\S+\\.[a-z]+)$/gm)].map((m) => m[1]); } catch {}
+  out.read = [briefPath, ...named];
+}
 // A review whose index lists guard tests (GUARD: lines) answers \`absence\` for each; STUB_GUARDS=vacuous answers \`vacuous\` instead and
 // STUB_GUARDS=none leaves \`guards\` out; a rule's report may set \`guards\` itself.
 if ((station === "risk-review" || station === "feature-review") && briefPath && process.env.STUB_GUARDS !== "none") {

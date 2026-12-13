@@ -35,7 +35,7 @@ const HELP = `usage: npm run factory -- <command>
   design <goal> --check-complete [--pr] [--no-push]
   design-lint <goal>
   design-adds <slice>
-  decisions <slug> [<slug>…] [--markdown]`;
+  decisions <slug> [<slug>…] [--markdown | --check]`;
 
 function main(argv: string[]): number {
   const [command, ...rest] = argv;

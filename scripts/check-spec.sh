@@ -388,10 +388,11 @@ fi
 # ---- NARROWS: decisions that narrow what was asked are tagged, and never the definition of done (docs/factory/decisions.md) ----
 # `factory decisions <slug> --check` prints this rule's own PASS/FAIL/WARN lines (the malformed and §6 rules live there only);
 # they are printed as they are and counted. A §6 tag is a warning, not a failure: the stop is the owner's question.
-narrows_out="$(node "$factory_tsx" "$factory_cli" decisions "$slug" --check 2>/dev/null)"
+narrows_out="$(node "$factory_tsx" "$factory_cli" decisions "$slug" --check 2>"$tmp/narrows.err")"
 narrows_lines="$(grep -E '^(PASS|FAIL|WARN) NARROWS ' <<< "$narrows_out")"
 if [ -z "$narrows_lines" ]; then
-  fail NARROWS "factory decisions printed nothing (are dependencies installed?)"
+  narrows_err="$(grep -v '^[[:space:]]*$' "$tmp/narrows.err" | tail -n1)"
+  fail NARROWS "factory decisions printed nothing (are dependencies installed?)${narrows_err:+: $narrows_err}"
 else
   echo "$narrows_lines"
   fails=$((fails + $(grep -c '^FAIL ' <<< "$narrows_lines")))

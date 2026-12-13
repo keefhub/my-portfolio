@@ -22,7 +22,7 @@ export type Narrowing = {
 
 export type Decisions = { items: Narrowing[]; narrowings: number; malformed: number; forbidden: number };
 
-const INTENT_TAG = /^\[auto: narrows intent §([1-9]\d*)(?:\.\d+)?\]$/;
+const INTENT_TAG = /^\[auto: narrows intent (§([1-9]\d*)(?:\.\d+)?)\]$/;
 const STORY_TAG = "[auto: narrows story]";
 /** Anything that looks like an attempt at a narrowing tag (any case, any spacing): a candidate not in an exact form is malformed. */
 const CANDIDATE = /\[\s*auto\s*:\s*narrow/gi;
@@ -40,15 +40,17 @@ function parseText(slug: string, file: "story.md" | "spec.md", text: string): Na
     out.push({ slug, file, line, source: "", tag, text: body, malformed: true, forbidden: false });
   };
   let fence: { ch: string; len: number; line: number } | null = null;
-  text.split("\n").forEach((raw, i) => {
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
     const m = FENCE.exec(raw);
     if (fence !== null) {
       if (m !== null && m[1][0] === fence.ch && m[1].length >= fence.len && raw.trim() === m[1][0].repeat(m[1].length)) fence = null;
-      return;
+      continue;
     }
     if (m !== null) {
       fence = { ch: m[1][0], len: m[1].length, line: i + 1 };
-      return;
+      continue;
     }
     const masked = maskCode(raw);
     const found: { start: number; end: number }[] = [];
@@ -59,7 +61,7 @@ function parseText(slug: string, file: "story.md" | "spec.md", text: string): Na
       found.push({ start: c.index, end });
       CANDIDATE.lastIndex = end;
     }
-    if (found.length === 0) return;
+    if (found.length === 0) continue;
     let body = "";
     let from = 0;
     for (const f of found) {
@@ -70,13 +72,12 @@ function parseText(slug: string, file: "story.md" | "spec.md", text: string): Na
     for (const f of found) {
       const tag = raw.slice(f.start, f.end);
       const intent = INTENT_TAG.exec(tag);
-      if (intent !== null) out.push({ slug, file, line: i + 1, source: `intent ${tag.slice(tag.indexOf("§"), -1)}`, tag, text: body, malformed: false, forbidden: intent[1] === "6" });
+      if (intent !== null) out.push({ slug, file, line: i + 1, source: `intent ${intent[1]}`, tag, text: body, malformed: false, forbidden: intent[2] === "6" });
       else if (tag === STORY_TAG && file === "spec.md") out.push({ slug, file, line: i + 1, source: "story", tag, text: body, malformed: false, forbidden: false });
       else bad(i + 1, tag, body);
     }
-  });
-  const open = fence as { line: number } | null;
-  if (open !== null) bad(open.line, "unclosed fence", "");
+  }
+  if (fence !== null) bad((fence as { line: number }).line, "unclosed fence", "");
   return out;
 }
 

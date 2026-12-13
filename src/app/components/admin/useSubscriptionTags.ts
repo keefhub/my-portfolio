@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   createHttpSubscriptionTagsStore,
+  SubscriptionTagChoiceGone,
   SubscriptionTagGone,
   SubscriptionTagRejected,
   type SubscriptionTagsStore,
@@ -16,6 +17,7 @@ import {
   type SubscriptionTagLink,
   type TagOutcome,
 } from "@/lib/admin/subscriptionTags";
+import { subscriptionGoneMessage } from "@/lib/admin/subscriptions";
 
 export type { SubscriptionTagsStore } from "@/lib/admin/subscriptionTagsClient";
 
@@ -27,6 +29,7 @@ export function useSubscriptionTags(store?: SubscriptionTagsStore): {
   add(name: string): Promise<TagOutcome>;
   rename(id: string, name: string): Promise<TagOutcome>;
   remove(id: string): Promise<TagOutcome>;
+  setTag(subscriptionId: string, tagId: string | null, subscriptionName: string): Promise<TagOutcome>;
 } {
   const [source] = useState<SubscriptionTagsStore>(() => store ?? createHttpSubscriptionTagsStore());
   const [load, setLoad] = useState<"loading" | "failed" | "ready">("loading");
@@ -64,6 +67,7 @@ export function useSubscriptionTags(store?: SubscriptionTagsStore): {
     failure: string,
     goneName: string,
     run: () => Promise<void>,
+    subscriptionName = "",
   ): Promise<TagOutcome> {
     if (running.current) return { ok: false, message: failure };
     running.current = true;
@@ -75,7 +79,10 @@ export function useSubscriptionTags(store?: SubscriptionTagsStore): {
       if (error instanceof SubscriptionTagRejected) {
         return { ok: false, message: subscriptionTagProblemMessage(error.problem) };
       }
-      if (error instanceof SubscriptionTagGone) {
+      if (error instanceof SubscriptionTagChoiceGone && error.what === "subscription") {
+        return { ok: false, message: subscriptionGoneMessage(subscriptionName) };
+      }
+      if (error instanceof SubscriptionTagGone || error instanceof SubscriptionTagChoiceGone) {
         try {
           const answer = await source.list();
           if (live.current) {
@@ -115,7 +122,24 @@ export function useSubscriptionTags(store?: SubscriptionTagsStore): {
     remove: (id) =>
       write(SUBSCRIPTION_TAG_MESSAGES.deleteFailed, nameOf(id, ""), async () => {
         await source.remove(id);
-        if (live.current) hold(held.current.filter((tag) => tag.id !== id));
+        if (live.current) {
+          hold(held.current.filter((tag) => tag.id !== id));
+          setLinks((current) => current.filter((link) => link.tagId !== id));
+        }
       }),
+    setTag: (subscriptionId, tagId, subscriptionName) =>
+      write(
+        SUBSCRIPTION_TAG_MESSAGES.choiceFailed,
+        tagId === null ? "" : nameOf(tagId, ""),
+        async () => {
+          const saved = await source.setForSubscription(subscriptionId, tagId);
+          if (!live.current) return;
+          setLinks((current) => {
+            const rest = current.filter((link) => link.subscriptionId !== subscriptionId);
+            return saved === null ? rest : [...rest, { subscriptionId, tagId: saved }];
+          });
+        },
+        subscriptionName,
+      ),
   };
 }

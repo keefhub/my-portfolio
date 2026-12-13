@@ -21,11 +21,22 @@ export class SubscriptionTagGone extends StoreError {
   }
 }
 
+export class SubscriptionTagChoiceGone extends StoreError {
+  readonly what: "subscription" | "tag";
+
+  constructor(what: "subscription" | "tag") {
+    super("SubscriptionGone", "SubscriptionTagChoiceGone");
+    this.name = "SubscriptionTagChoiceGone";
+    this.what = what;
+  }
+}
+
 export type SubscriptionTagsStore = {
   list(): Promise<{ tags: SubscriptionTag[]; links: SubscriptionTagLink[] }>;
   add(name: string): Promise<SubscriptionTag>;
   rename(id: string, name: string): Promise<SubscriptionTag>;
   remove(id: string): Promise<void>;
+  setForSubscription(subscriptionId: string, tagId: string | null): Promise<string | null>;
 };
 
 const DEFAULT_URL = "/api/admin/subscriptions/tags/";
@@ -86,6 +97,17 @@ export function createHttpSubscriptionTagsStore(url: string = DEFAULT_URL): Subs
       ) {
         throw requestFailure();
       }
+    },
+    async setForSubscription(subscriptionId, tagId) {
+      const reply = await request(`${url}?subscriptionId=${encodeURIComponent(subscriptionId)}`, "PATCH", { tagId });
+      if (reply.status === 404 && isObject(reply.body) && hasOnlyKeys(reply.body, ["error"])) {
+        if (reply.body.error === "not-found") throw new SubscriptionTagChoiceGone("subscription");
+        if (reply.body.error === "tag-not-found") throw new SubscriptionTagChoiceGone("tag");
+      }
+      if (reply.status !== 200 || !isObject(reply.body) || !hasOnlyKeys(reply.body, ["tagId"])) throw requestFailure();
+      const saved = reply.body.tagId;
+      if (saved !== null && typeof saved !== "string") throw requestFailure();
+      return saved;
     },
   };
 }

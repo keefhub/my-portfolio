@@ -236,3 +236,43 @@
   min-width: 0;
   color: var(--foreground);
 }
+
+.entryTag {
+  margin: 0;
+  color: var(--foreground-soft);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tagChoice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.tagChoiceOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.tagChoiceOptions button {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.tagChoiceAlert {
+  margin: 4px 0 0;
+  color: var(--foreground);
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

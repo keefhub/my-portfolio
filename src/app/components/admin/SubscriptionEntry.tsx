@@ -16,6 +16,12 @@ import {
   nextRenewal,
   renewalDateText,
 } from "@/lib/admin/subscriptionRenewal";
+import {
+  tagLineText,
+  type SubscriptionTag,
+  type TagOutcome,
+} from "@/lib/admin/subscriptionTags";
+import SubscriptionTagChoice from "./SubscriptionTagChoice";
 import { buttonStyle, errorStyle } from "./formParts";
 import styles from "./subscriptions.module.css";
 
@@ -25,12 +31,17 @@ export default function SubscriptionEntry(props: {
   busy: boolean;
   failed: boolean;
   today: string | null;
+  tagLoad: "loading" | "failed" | "ready";
+  tags: SubscriptionTag[];
+  current: SubscriptionTag | null;
+  tagBusy: boolean;
+  onTag: (tagId: string | null) => Promise<TagOutcome>;
   onEdit: () => void;
   onAskDelete: () => void;
   onCancelDelete: () => void;
   onConfirmDelete: () => void;
 }): React.JSX.Element {
-  const { item, confirming, busy, failed, today, onEdit, onAskDelete, onCancelDelete, onConfirmDelete } = props;
+  const { item, confirming, busy, failed, today, tagLoad, tags, current, tagBusy, onTag, onEdit, onAskDelete, onCancelDelete, onConfirmDelete } = props;
   const cancelRef = useRef<HTMLButtonElement>(null);
   const deleteRef = useRef<HTMLButtonElement>(null);
   const cancelHandler = useRef(onCancelDelete);
@@ -68,6 +79,18 @@ export default function SubscriptionEntry(props: {
         <>
           <p className={styles.entryText}>{renewalDateText(next)}</p>
           {isComingUp(next, today) ? <p className={styles.soon}>{COMING_UP_TEXT}</p> : null}
+        </>
+      ) : null}
+      {tagLoad === "ready" ? (
+        <>
+          <p className={styles.entryTag}>{tagLineText(current)}</p>
+          <SubscriptionTagChoice
+            name={item.name}
+            tags={tags}
+            currentId={current?.id ?? null}
+            busy={tagBusy}
+            onChoose={onTag}
+          />
         </>
       ) : null}
       <div className={styles.entryActions}>

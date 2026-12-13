@@ -1,6 +1,7 @@
 import fs from "node:fs";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "serial" });
 // The tests of this file share one stand-in database file, so every test starts with dbReset().
@@ -247,4 +248,313 @@ test("E2E-14: the link table's migration matches its first-use statements", asyn
   expect(strings.length).toBeGreaterThanOrEqual(3);
   const flat = squash(migration);
   for (const s of strings) expect(flat).toContain(s);
+});
+
+// ---- Step 2: the tag on the entry ----
+
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+async function newOwnerContext(browser: Browser, width: number, height = 800): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({ baseURL: base, viewport: { width, height } });
+  await context.addCookies([{ name: SESSION_COOKIE, value: await tokenOf(OWNER()), url: base }]);
+  return { context, page: await context.newPage() };
+}
+const btn = (scope: Locator | Page, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const adminMenu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "Main sections" });
+const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
+const areaOf = (page: Page): Locator => page.getByRole("group", { name: "Subscription tags", exact: true });
+const tagList = (page: Page): Locator => areaOf(page).getByRole("list", { name: "All subscription tags", exact: true });
+const subsList = (page: Page): Locator => page.getByRole("list", { name: "Subscriptions", exact: true });
+const entryOf = (page: Page, name: string): Locator =>
+  subsList(page).getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name, exact: true }) });
+const choiceOf = (page: Page, name: string): Locator => page.getByRole("group", { name: `Tag choice for ${name}`, exact: true });
+
+async function openDesk(page: Page): Promise<void> {
+  await page.goto(PANEL);
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(areaOf(page)).toBeVisible();
+}
+async function openPhone(page: Page): Promise<void> {
+  await page.goto(PANEL);
+  await btn(mainBar(page), "Menu").click();
+  await btn(sheetOf(page), "Subscriptions").click();
+  await expect(sheetOf(page)).toBeHidden();
+  await expect(areaOf(page)).toBeVisible();
+}
+async function seedLink(request: APIRequestContext, subId: string, tagId: string): Promise<void> {
+  expect((await link(request, await ownerCookie(), subId, tagId)).status).toBe(200);
+}
+
+test("E2E-01: choosing a tag shows it and keeps it after a reload", async ({ browser, request }) => {
+  dbReset();
+  await addTag(request, "Work");
+  await addSub(request, "Notion");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await expect(entryOf(page, "Notion")).toContainText("Untagged");
+  await btn(entryOf(page, "Notion"), "Choose tag for Notion").click();
+  await btn(choiceOf(page, "Notion"), "Work").click();
+  await expect(choiceOf(page, "Notion")).toBeHidden();
+  await expect(entryOf(page, "Notion")).toContainText("Tag: Work");
+  await page.reload();
+  await openDesk(page);
+  await expect(entryOf(page, "Notion")).toContainText("Tag: Work");
+  await expect(entryOf(page, "Notion")).not.toContainText("Untagged");
+  await context.close();
+});
+
+test("E2E-02: choosing another tag replaces the first", async ({ browser, request }) => {
+  dbReset();
+  const work = await addTag(request, "Work");
+  const fun = await addTag(request, "Fun");
+  const notion = await addSub(request, "Notion");
+  await seedLink(request, notion, work);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await btn(entryOf(page, "Notion"), "Choose tag for Notion").click();
+  await btn(choiceOf(page, "Notion"), "Fun").click();
+  await expect(entryOf(page, "Notion")).toContainText("Tag: Fun");
+  await expect(entryOf(page, "Notion")).not.toContainText("Work");
+  await page.reload();
+  await openDesk(page);
+  await expect(entryOf(page, "Notion")).toContainText("Tag: Fun");
+  await expect(entryOf(page, "Notion")).not.toContainText("Work");
+  expect((await readAll(request)).links).toEqual([{ subscriptionId: notion, tagId: fun }]);
+  await context.close();
+});
+
+test("E2E-03: removing the tag leaves the tag in the list", async ({ browser, request }) => {
+  dbReset();
+  const work = await addTag(request, "Work");
+  const notion = await addSub(request, "Notion");
+  await seedLink(request, notion, work);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await btn(entryOf(page, "Notion"), "Choose tag for Notion").click();
+  await btn(choiceOf(page, "Notion"), "Remove tag").click();
+  await expect(entryOf(page, "Notion")).toContainText("Untagged");
+  await expect(entryOf(page, "Notion")).not.toContainText("Tag:");
+  await page.reload();
+  await openDesk(page);
+  await expect(entryOf(page, "Notion")).toContainText("Untagged");
+  await expect(entryOf(page, "Notion")).not.toContainText("Tag:");
+  await expect(tagList(page).getByRole("listitem").filter({ hasText: "Work" })).toHaveCount(1);
+  expect((await readAll(request)).links).toEqual([]);
+  await context.close();
+});
+
+test("E2E-04: deleting a tag leaves its subscriptions, untagged", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const work = await addTag(request, "Work");
+  const fun = await addTag(request, "Fun");
+  const notion = await addSub(request, "Notion");
+  const figma = await addSub(request, "Figma");
+  const spotify = await addSub(request, "Spotify");
+  await seedLink(request, notion, work);
+  await seedLink(request, figma, work);
+  await seedLink(request, spotify, fun);
+  const before = (await send(request, owner, "GET", SUBS_API)).json as { subscriptions: Array<Record<string, unknown>> };
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await btn(areaOf(page), "Delete tag Work").click();
+  await btn(areaOf(page).getByRole("group", { name: "Confirm tag delete", exact: true }), "Confirm delete tag").click();
+  const check = async (): Promise<void> => {
+    await expect(subsList(page).getByRole("listitem")).toHaveCount(3);
+    await expect(entryOf(page, "Notion")).toContainText("Untagged");
+    await expect(entryOf(page, "Figma")).toContainText("Untagged");
+    await expect(entryOf(page, "Spotify")).toContainText("Tag: Fun");
+  };
+  await check();
+  await page.reload();
+  await openDesk(page);
+  await check();
+  const after = (await send(request, owner, "GET", SUBS_API)).json as { subscriptions: Array<Record<string, unknown>> };
+  expect(after.subscriptions).toHaveLength(3);
+  expect(after.subscriptions.map((s) => Object.keys(s).sort())).toEqual(before.subscriptions.map((s) => Object.keys(s).sort()));
+  expect((await readAll(request)).links).toEqual([{ subscriptionId: spotify, tagId: fun }]);
+  await context.close();
+});
+
+test("E2E-05: editing a subscription keeps its tag", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const work = await addTag(request, "Work");
+  const notion = await addSub(request, "Notion");
+  await seedLink(request, notion, work);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  const screen = page.locator('section[aria-label="Subscriptions section"]');
+  await btn(screen, "Edit Notion").click();
+  await screen.getByLabel("Price", { exact: true }).fill("12.50");
+  await btn(screen, "Save").click();
+  await expect(entryOf(page, "Notion")).toContainText("SGD 12.50");
+  await expect(entryOf(page, "Notion")).toContainText("Tag: Work");
+  const put = await send(request, owner, "PUT", `${SUBS_API}?id=${notion}`, { name: "Notion", price: 9, currency: "SGD", period: "monthly", day: 3, month: null });
+  expect(put.status).toBe(200);
+  await page.reload();
+  await openDesk(page);
+  await expect(entryOf(page, "Notion")).toContainText("SGD 9.00");
+  await expect(entryOf(page, "Notion")).toContainText("Tag: Work");
+  expect((await readAll(request)).links).toEqual([{ subscriptionId: notion, tagId: work }]);
+  await context.close();
+});
+
+test("E2E-06: with no tags the choice says so", async ({ browser, request }) => {
+  dbReset();
+  await addSub(request, "Notion");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await btn(entryOf(page, "Notion"), "Choose tag for Notion").click();
+  const group = choiceOf(page, "Notion");
+  await expect(group).toBeVisible();
+  await expect(group).toContainText("No tags yet. Make one in the Tags area.");
+  await expect(group.getByRole("button")).toHaveCount(1);
+  await expect(btn(group, "Cancel")).toBeVisible();
+  await expect(entryOf(page, "Notion")).toContainText("Untagged");
+  await btn(group, "Cancel").click();
+  await expect(group).toBeHidden();
+  await context.close();
+});
+
+test("E2E-09: at 375 px a long tag name wraps in both themes", async ({ browser, request }) => {
+  dbReset();
+  const long = "W".repeat(30);
+  const longId = await addTag(request, long);
+  const funId = await addTag(request, "Fun");
+  const names: string[] = [];
+  const ids: string[] = [];
+  for (let i = 1; i <= 12; i++) {
+    const n = `Sub ${String(i).padStart(2, "0")}`;
+    names.push(n);
+    ids.push(await addSub(request, n));
+  }
+  await seedLink(request, ids[0], longId);
+  await seedLink(request, ids[1], funId);
+  const { context, page } = await newOwnerContext(browser, 375);
+  await openPhone(page);
+  for (const theme of ["light", "dark"] as const) {
+    if (theme === "dark") await toTheme(page, "dark");
+    for (const n of names) {
+      const e = entryOf(page, n);
+      await expect(e).toContainText(/Tag: |Untagged/);
+      await expect(btn(e, `Choose tag for ${n}`)).toBeVisible();
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await btn(entryOf(page, "Sub 01"), "Choose tag for Sub 01").click();
+    const group = choiceOf(page, "Sub 01");
+    await expect(group).toBeVisible();
+    await expect(btn(group, long)).toBeVisible();
+    const box = await group.boundingBox();
+    expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(375);
+    await btn(group, "Cancel").click();
+    await expect(group).toBeHidden();
+  }
+  await context.close();
+});
+
+test("E2E-12: a tag or subscription removed meanwhile is reported", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const workA = await addTag(request, "Work");
+  await addTag(request, "Fun");
+  await addSub(request, "Notion");
+  const a = await newOwnerContext(browser, 1280);
+  await openDesk(a.page);
+  await btn(entryOf(a.page, "Notion"), "Choose tag for Notion").click();
+  await expect(btn(choiceOf(a.page, "Notion"), "Fun")).toBeVisible();
+  expect((await send(request, owner, "DELETE", `${API}?id=${workA}`)).status).toBe(200);
+  await btn(choiceOf(a.page, "Notion"), "Work").click();
+  await expect(entryOf(a.page, "Notion").getByRole("alert")).toHaveText('The tag "Work" no longer exists.');
+  await expect(entryOf(a.page, "Notion")).toContainText("Untagged");
+  await btn(entryOf(a.page, "Notion"), "Choose tag for Notion").click();
+  await expect(btn(choiceOf(a.page, "Notion"), "Fun")).toBeVisible();
+  await expect(btn(choiceOf(a.page, "Notion"), "Work")).toHaveCount(0);
+  await a.context.close();
+
+  dbReset();
+  await addTag(request, "Work");
+  const notion = await addSub(request, "Notion");
+  const b = await newOwnerContext(browser, 1280);
+  await openDesk(b.page);
+  expect((await send(request, owner, "DELETE", `${SUBS_API}?id=${notion}`)).status).toBe(200);
+  await btn(entryOf(b.page, "Notion"), "Choose tag for Notion").click();
+  await btn(choiceOf(b.page, "Notion"), "Work").click();
+  await expect(entryOf(b.page, "Notion").getByRole("alert")).toHaveText('"Notion" no longer exists.');
+  await expect(entryOf(b.page, "Notion")).toHaveCount(1);
+  await b.page.reload();
+  await openDesk(b.page);
+  await expect(entryOf(b.page, "Notion")).toHaveCount(0);
+  expect((await readAll(request)).links).toEqual([]);
+  await b.context.close();
+});
+
+test("E2E-13: a failed save or unreadable tags leave the entry honest", async ({ browser, request }) => {
+  dbReset();
+  const work = await addTag(request, "Work");
+  await addTag(request, "Fun");
+  const notion = await addSub(request, "Notion");
+  await seedLink(request, notion, work);
+  const a = await newOwnerContext(browser, 1280);
+  await openDesk(a.page);
+  dbSetFlag("subscriptionTagsUnreachable");
+  await btn(entryOf(a.page, "Notion"), "Choose tag for Notion").click();
+  await btn(choiceOf(a.page, "Notion"), "Fun").click();
+  await expect(entryOf(a.page, "Notion").getByRole("alert")).toHaveText("The tag could not be changed. Try again.");
+  await expect(entryOf(a.page, "Notion")).toContainText("Tag: Work");
+  dbUnsetFlag("subscriptionTagsUnreachable");
+  await a.page.reload();
+  await openDesk(a.page);
+  await expect(entryOf(a.page, "Notion")).toContainText("Tag: Work");
+  await a.context.close();
+
+  dbReset();
+  await addSub(request, "Notion");
+  dbSetFlag("subscriptionTagsUnreachable");
+  const b = await newOwnerContext(browser, 1280);
+  await b.page.goto(PANEL);
+  await btn(adminMenu(b.page), "Subscriptions").click();
+  await expect(areaOf(b.page).getByRole("alert")).toHaveText("The tags could not be loaded.");
+  await expect(b.page.getByRole("heading", { level: 3, name: "Notion", exact: true })).toBeVisible();
+  await expect(b.page.locator("body")).not.toContainText("Untagged");
+  await expect(b.page.getByRole("button", { name: "Choose tag for Notion", exact: true })).toHaveCount(0);
+  await b.context.close();
+});
+
+test("E2E-15: choosing the current tag sends nothing", async ({ browser, request }) => {
+  dbReset();
+  const work = await addTag(request, "Work");
+  const notion = await addSub(request, "Notion");
+  await seedLink(request, notion, work);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  let patches = 0;
+  page.on("request", (r) => {
+    if (r.method() === "PATCH") patches += 1;
+  });
+  await btn(entryOf(page, "Notion"), "Choose tag for Notion").click();
+  await btn(choiceOf(page, "Notion"), "Work").click();
+  await expect(choiceOf(page, "Notion")).toBeHidden();
+  await expect(entryOf(page, "Notion")).toContainText("Tag: Work");
+  expect(patches).toBe(0);
+  await context.close();
+});
+
+test("E2E-16: a link to a missing subscription or tag is ignored", async ({ browser, request }) => {
+  dbReset();
+  const work = await addTag(request, "Work");
+  const notion = await addSub(request, "Notion");
+  await seedLink(request, notion, work);
+  const content = readDbFile();
+  content.subscription_tag_links = [
+    { subscriptionId: notion, tagId: "11111111-1111-4111-8111-111111111111" },
+    { subscriptionId: "22222222-2222-4222-8222-222222222222", tagId: work },
+  ];
+  writeDbFile(content);
+  expect((await readAll(request)).links).toEqual([]);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await expect(entryOf(page, "Notion")).toContainText("Untagged");
+  await context.close();
 });

@@ -322,7 +322,7 @@ Spec file: `e2e/tag-a-subscription.spec.ts`. It follows `e2e/manage-subscription
 | AC-13 | BR-13a, BR-13b | TS-04, TS-06 | 2 | E2E-13 | Specified |
 | AC-14 | BR-15 | TS-01 | 1 | E2E-14 | Specified |
 | AC-15 | BR-16 | TS-06 | 2 | E2E-15 | Specified |
-| AC-16 | BR-11, BR-13b | TS-02, TS-04 | 1 | E2E-16 | Specified |
+| AC-16 | BR-11, BR-13b | TS-02, TS-04 | 2 | E2E-16 | Specified |
 
 TS-09 (docs) is delivered in Step 3 and checked by the design spec and `e2e/repo-policy.spec.ts` runs there. Orphan BR: none (BR-09a/b/c share E2E-08 as three assertions: public pages and feeds, the publish status, the Overview). Orphan TS: none. Uncovered scenarios, uncovered edge cases, unverifiable ACs, TS in no Step, E2E in no Step: none.
 
@@ -348,7 +348,7 @@ TS-09 (docs) is delivered in Step 3 and checked by the design spec and `e2e/repo
 
 ## Phase A — The private link and its route
 
-**Delivers:** TS-01, TS-02, TS-03, TS-04; E2E-07, E2E-08, E2E-10, E2E-11, E2E-14, E2E-16
+**Delivers:** TS-01, TS-02, TS-03, TS-04; E2E-07, E2E-08, E2E-10, E2E-11, E2E-14
 
 ### Step 1 — The link table, the store, the PATCH route and the shared tag helpers
 
@@ -368,16 +368,16 @@ TS-09 (docs) is delivered in Step 3 and checked by the design spec and `e2e/repo
   - `src/lib/server/subscriptionTagStore.ts`: `SubscriptionTagService` gains `setTag(subscriptionId: unknown, body: unknown): Promise<{ tagId: string | null } | { problem: "invalid" | "not-found" | "tag-not-found" }>`. The first-use runner `runTags` keeps step `"subscriptionTags"`, marker `"subscriptionTagsUnreachable"`, code `"SUBSCRIPTION_TAGS"`; its statements become `[...SUBSCRIPTION_SCHEMA_STATEMENTS, ...SUBSCRIPTION_TAG_SCHEMA_STATEMENTS, ...SUBSCRIPTION_TAG_LINK_SCHEMA_STATEMENTS]`. `list()` now answers `links` as stored (SQL: `SUBSCRIPTION_TAG_LINKS_LIST_SQL`, rows returned as stored with no filtering, the foreign keys keep them valid; stand-in: key `subscription_tag_links`, an array of `{ subscriptionId, tagId }`, keeping only elements with two string fields and only links whose `tagId` is a stored tag id and whose `subscriptionId` is a stored subscription id). `setTag`: `subscriptionId` must be a string passing `LIST_ID_PATTERN` and `body` an object with exactly the key `tagId` whose value is `null` or a string passing `LIST_ID_PATTERN`, else `{ problem: "invalid" }` (before any database call). Then, in a write: a private `subscriptionIdExists(id)` (SQL: `SUBSCRIPTION_EXISTS_SQL`; stand-in: read key `subscriptions` with `readStandInList` and look only at each element's `id` string, never at any other field) → none: `{ problem: "not-found" }`; for a non-null tag, the tag must exist (`SUBSCRIPTION_TAG_EXISTS_SQL`, or the stand-in tags) else `{ problem: "tag-not-found" }`; then set (D-06; stand-in: replace or append in `subscription_tag_links` inside `serialise`) or clear (delete the subscription's link; no link is not an error) and answer `{ tagId }`. A `23503` error code on the set is answered by re-running `SUBSCRIPTION_EXISTS_SQL`: `not-found` if the subscription no longer exists, else `tag-not-found`; any other error is thrown. The file must NOT import `subscriptionStore`, `taskTagStore` or `taskRunners`, and must not read any field of a subscription other than `id`.
   - `src/app/api/admin/subscriptions/tags/route.ts`: add `export async function PATCH(request: Request)` whose first statement is `const refused = await refusal();`, then `guarded(...)`: `service.setTag(paramOf(request, "subscriptionId"), await readBody(request))`; a result with `tagId` → `reply({ tagId }, 200)`; a problem → `problemReply(problem, { "not-found": 404, "tag-not-found": 404 })` (so `invalid` is 400). The other four handlers and the file's guard, `dynamic` line and absence of `process.env` stay as they are (B5).
   - `src/lib/admin/subscriptionTags.ts`: add `tagOfSubscription(subscriptionId: string, tags: readonly SubscriptionTag[], links: readonly SubscriptionTagLink[]): SubscriptionTag | null` (the link of that subscription, resolved to a tag in `tags`; none, or a link whose tag is not in `tags`, gives null) and `tagLineText(tag: SubscriptionTag | null): string` (`"Untagged"`, or `` `Tag: ${tag.name}` ``). Add to `SUBSCRIPTION_TAG_MESSAGES` the keys `choiceFailed: "The tag could not be changed. Try again."`, `noTagsToChoose: "No tags yet. Make one in the Tags area."`, `untagged: "Untagged"`. Existing exports unchanged; keep the `checkTagName` import (B8); no `react`, no `@/lib/server/` import.
-  - `e2e/tag-a-subscription.spec.ts` gains the shared helpers (as in `e2e/manage-subscription-tags.spec.ts`) and `E2E-07`, `E2E-08`, `E2E-10`, `E2E-11`, `E2E-14` and `E2E-16` as written in Section 4.
+  - `e2e/tag-a-subscription.spec.ts` gains the shared helpers (as in `e2e/manage-subscription-tags.spec.ts`) and `E2E-07`, `E2E-08`, `E2E-10`, `E2E-11` and `E2E-14` as written in Section 4 (the stored-link-to-missing-tag row needs the entry's tag line, so Step 2 writes it).
 - **Risk:** high — implements the "a non-owner is refused before any body or database call" and the "a subscription never has two tags / deleting a tag or subscription never deletes the other" safety facts of impact.md.
 - **Verify:**
-  - `npx playwright test e2e/tag-a-subscription.spec.ts -g "E2E-07|E2E-08|E2E-10|E2E-11|E2E-14|E2E-16"` → 6 passed
+  - `npx playwright test e2e/tag-a-subscription.spec.ts -g "E2E-07|E2E-08|E2E-10|E2E-11|E2E-14"` → 5 passed
   - `npx playwright test e2e/manage-subscription-tags.spec.ts e2e/subscription-tags-and-budget-design.spec.ts --workers=1` → all passed
 - **Stop-if:** `subscriptionTagStore.ts` has no `ownSchemaRunner` step named `subscriptionTags`, or `subscriptionSql.ts` does not export `SUBSCRIPTION_SCHEMA_STATEMENTS`.
 
 ## Phase B — The tag on the entry
 
-**Delivers:** TS-05, TS-06, TS-07, TS-08; E2E-01, E2E-02, E2E-03, E2E-04, E2E-05, E2E-06, E2E-09, E2E-12, E2E-13, E2E-15
+**Delivers:** TS-05, TS-06, TS-07, TS-08; E2E-01, E2E-02, E2E-03, E2E-04, E2E-05, E2E-06, E2E-09, E2E-12, E2E-13, E2E-15, E2E-16
 
 ### Step 2 — The browser store, the hook, the tag choice, the entry line and the styles
 
@@ -399,10 +399,10 @@ TS-09 (docs) is delivered in Step 3 and checked by the design spec and `e2e/repo
   - `src/app/components/admin/SubscriptionEntry.tsx`: new props `tagLoad: "loading" | "failed" | "ready"`, `tags: SubscriptionTag[]`, `current: SubscriptionTag | null`, `tagBusy: boolean`, `onTag(tagId: string | null): Promise<TagOutcome>`. After the renewal lines and before the actions it shows, only when `tagLoad` is `"ready"`, a `<p className={styles.entryTag}>` with `tagLineText(current)` and the `SubscriptionTagChoice` (D-09). No other line, heading or button of the entry changes; the delete confirmation is untouched.
   - `src/app/components/admin/SubscriptionsSection.tsx`: passes each entry `tagLoad={tags.load}`, `tags={tags.tags}`, `current={tagOfSubscription(item.id, tags.tags, tags.links)}`, `tagBusy={tags.busy}` and `onTag={(tagId) => tags.setTag(item.id, tagId, item.name)}`. Nothing else changes: the subscription form, its save, `SubscriptionsStore`, the list order and the tags area stay as they are, and an edit never sends a tag.
   - `src/app/components/admin/subscriptions.module.css`: add classes for the tag line (`entryTag`), the choice group (`tagChoice`, `tagChoiceOptions`) and the alert (`tagChoiceAlert`): flex with wrap, `min-width: 0`, `overflow-wrap: anywhere` on text and tag buttons so a 30-character name wraps and nothing scrolls sideways at 375 px; colours only `var(--…)` tokens of `globals.css`; no hex, `rgb(`, `hsl(`, `oklch(`, no `dark:`; no class name containing `subscriptionTag`.
-  - `e2e/tag-a-subscription.spec.ts` gains `E2E-01`, `E2E-02`, `E2E-03`, `E2E-04`, `E2E-05`, `E2E-06`, `E2E-09`, `E2E-12`, `E2E-13` and `E2E-15` as written in Section 4.
+  - `e2e/tag-a-subscription.spec.ts` gains `E2E-01`, `E2E-02`, `E2E-03`, `E2E-04`, `E2E-05`, `E2E-06`, `E2E-09`, `E2E-12`, `E2E-13`, `E2E-15` and `E2E-16` as written in Section 4.
 - **Risk:** low — screen and browser-store changes only; the owner check and the storage rules are Step 1's, already reviewed.
 - **Verify:**
-  - `npx playwright test e2e/tag-a-subscription.spec.ts -g "E2E-01|E2E-02|E2E-03|E2E-04|E2E-05|E2E-06|E2E-09|E2E-12|E2E-13|E2E-15"` → 10 passed
+  - `npx playwright test e2e/tag-a-subscription.spec.ts -g "E2E-01|E2E-02|E2E-03|E2E-04|E2E-05|E2E-06|E2E-09|E2E-12|E2E-13|E2E-15|E2E-16"` → 11 passed
   - `npx playwright test e2e/add-subscriptions.spec.ts e2e/change-and-delete-subscriptions.spec.ts e2e/subscription-monthly-totals.spec.ts e2e/subscription-renewals-coming-up.spec.ts e2e/subscriptions-tracker-acceptance.spec.ts e2e/assistant-manages-subscriptions.spec.ts e2e/manage-subscription-tags.spec.ts --workers=1` → all passed
 - **Stop-if:** `SubscriptionEntry.tsx` is imported anywhere but `SubscriptionsSection.tsx`, or `useSubscriptionTags.ts` has no `write` guard around its calls (the premise of the shared in-flight flag).
 
@@ -433,3 +433,4 @@ TS-09 (docs) is delivered in Step 3 and checked by the design spec and `e2e/repo
 | ------- | ---- | ------ |
 | 0.1.0 | 2026-12-13 | First write. |
 | 0.1.1 | 2026-12-13 | Review round: Step 1 now carries the migration SQL inline and the 23503 check; Step 2 names the CSS classes, the choice-gone class base and the hook's handling. |
+| 0.1.2 | 2026-12-13 | Plan correction (blocked Step 1): E2E-16 asserts the entry's "Untagged" line, which Step 2 adds, so it moves from Step 1 to Step 2 (Delivers, Change, Verify counts 5 and 11, matrix Step column). No rule, row or decision changed. |

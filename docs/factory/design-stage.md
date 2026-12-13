@@ -147,6 +147,34 @@ Finding "the design that names a slice": the one `docs/requirements/*-design.md`
 | `design-failed` | the designer was blocked, or the lint, the review or the design tests still failed after the second attempt |
 | `design-incomplete` | `design --check-complete`: a path the design adds is missing, or the design spec fails |
 
+## Hardening (thermos round 1)
+
+These rules are part of the contract; they close what the first review found.
+
+1. **Write scope.** The designer's tools allow writing exactly `docs/requirements/<goal>-design.md` and
+   `docs/factory/extension-points.md`; the design-tests worker's, exactly `e2e/<goal>-design.spec.ts`. After each of
+   those workers the conveyor compares the tree with the tree before it ran: any other changed path is stop
+   `design-failed` naming the paths, and nothing is committed.
+2. **No vacuous boundary test.** The design spec may not contain `.skip`, `.fixme`, `.fail` or `.only`. It runs with
+   Playwright's JSON reporter: the number of passed tests titled `DESIGN-B<n>:` must equal the number of Boundaries
+   rules, with none skipped. Anything else counts as a failing design-tests attempt.
+3. **The review must read and must agree with itself.** `design-review` is given its brief like any review that must
+   list `read`: a report that does not list the brief and every path the brief names is a station fault. A `PASS`
+   with a `blocking` finding counts as `FAIL`.
+4. **Two design attempts in all, across runs.** Attempts are counted from the design reports on disk
+   (`design-goal-a<N>.json`), not per run: a resumed run never makes a third.
+5. **One parser of the design.** `npm run -s factory -- design-adds <slice>` prints the design that names the slice and
+   its `Adds:` paths, one per line, from the same TypeScript reader the lint, the gate and dispatch use; check-spec's
+   `DESIGN` rule calls it. Headings are read with surrounding blanks and a trailing `\r` ignored, everywhere.
+6. **Goal-ness is explicit.** Goal-level events are routed by the station or command that writes them, not by what is
+   on disk. `design` is refused `goal-slug-is-a-feature` when `docs/features/<goal>/` exists.
+7. **Smaller points.** A design-tests worker reporting BLOCKED uses its second attempt like a failing run.
+   `already-done` looks only at the current branch's history. The design commit's event is written only after the
+   commit succeeds. Every stop the stage writes uses a token of `stops.ts`. `--check-complete` also fails when the
+   design commit is missing or the design's Status is not `reviewed`.
+8. **Shared routines.** The design stage commits and pushes through the conveyor's one commit routine and runs workers
+   through the same runner as `step`; neither is copied.
+
 ## Tests: `e2e/factory-design.spec.ts`
 
 Node only, on the throwaway repositories and stub workers of `e2e/support/factory-fixtures.ts`.
@@ -171,4 +199,12 @@ Node only, on the throwaway repositories and stub workers of `e2e/support/factor
 | E2E-16 | `design --check-complete` passes when every added path exists and the spec passes, and is stop `design-incomplete` otherwise |
 | E2E-18 | resume: after a stop following a DONE design report whose lint passed at the current file hash, running `design` again dispatches no designer and goes straight to the review |
 | E2E-19 | a goal's stop (`stop <goal> design-failed`) writes its event to `docs/requirements/<goal>-events.jsonl`, not under `docs/features/` |
+| E2E-20 | a designer that also edits the decomposition, and a design-tests worker that also edits another spec, are each stop `design-failed` naming the stray path; nothing is committed |
+| E2E-21 | a design spec with a `.skip` test, or with fewer passing `DESIGN-B<n>` tests than rules, is a failing attempt; failing twice is stop `design-failed` |
+| E2E-22 | a review `PASS` carrying a `blocking` finding is treated as `FAIL`; a review whose `read` misses the brief is a station fault |
+| E2E-23 | two design attempts already on disk: a resumed `design` dispatches no third designer and stops `design-failed` if the review fails again |
+| E2E-24 | a design whose `### <slice>` and `## Slices` headings carry trailing blanks or `\r` is read the same by the lint, dispatch, the gate and `check:spec` (DESIGN does not SKIP); `design-adds` prints its paths |
+| E2E-25 | `design` is refused `goal-slug-is-a-feature` when `docs/features/<goal>/` exists |
+| E2E-26 | design-tests BLOCKED gets a second attempt; a design commit on another branch does not make `design` answer `already-done` |
+| E2E-27 | `--check-complete` fails `design-incomplete` when the design commit is missing or the Status is not `reviewed` |
 | E2E-17 | the new tokens are in `stops.ts`, and `docs/factory/conveyor.md` § Stops and `factory-orchestrator.md` § Stops name exactly the tokens of `stops.ts` (the existing check, kept passing) |

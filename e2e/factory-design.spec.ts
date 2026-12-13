@@ -673,7 +673,7 @@ process.exit(0);
 `;
 
 test("E2E-21: a design spec with a .skip test, or with fewer passing DESIGN-B<n> tests than rules, is a failing attempt; failing twice is stop design-failed", () => {
-  const skipped = { station: "design-tests", write: { [DSPEC]: `test.skip("DESIGN-B1: a rule", () => {});\ntest("DESIGN-B2: a rule", () => {});\n` } };
+  const skipped = { station: "design-tests", write: { [DSPEC]: `${"test." + "skip("}"DESIGN-B1: a rule", () => {});\ntest("DESIGN-B2: a rule", () => {});\n` } };
   // a .skip, then a good second attempt: the first was a failing attempt
   const a = makeDesignRepo();
   const ra = factory(a, DESIGN_RUN, plan(DESIGNER_OK, { ...skipped, attempt: 1 }, { ...DTESTS_OK, attempt: 2 }));

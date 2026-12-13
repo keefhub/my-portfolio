@@ -172,6 +172,20 @@ const n = (fs.existsSync(cf) ? Number(fs.readFileSync(cf, "utf8")) : 0) + 1;
 fs.writeFileSync(cf, String(n));
 fs.appendFileSync(path.join(dir, "verify.jsonl"), JSON.stringify(process.argv.slice(2)) + "\\n");
 const code = JSON.parse(process.env.VERIFY_PLAN || "[]")[n - 1] || 0;
+// Like Playwright's JSON reporter: every test of the spec files in the command, passed for a passing run, failed otherwise; [runtime-skip] titles and skipped tests as skipped.
+if (process.env.VERIFY_PLAYWRIGHT_JSON) {
+  const suites = [];
+  for (const file of new Set(process.argv.slice(2).join(" ").match(/e2e\\/\\S+\\.spec\\.ts/g) || [])) {
+    if (!fs.existsSync(file)) continue;
+    const specs = [];
+    fs.readFileSync(file, "utf8").split("\\n").forEach((l, i) => {
+      const t = /test(?:\\.\\w+)?\\("([^"]+)"/.exec(l);
+      if (t) specs.push({ title: t[1], line: i + 1, tests: [{ status: t[1].includes("[runtime-skip]") || /test\\.(skip|fixme)/.test(l) ? "skipped" : code === 0 ? "expected" : "unexpected" }] });
+    });
+    suites.push({ file, specs });
+  }
+  fs.writeFileSync(process.env.VERIFY_PLAYWRIGHT_JSON, JSON.stringify({ suites, errors: [] }));
+}
 console.log("VERIFY-DIGEST-LINE-5");
 console.log("EXIT " + code);
 console.log("[playwright] " + (code === 0 ? "3 passed" : "1 failed"));

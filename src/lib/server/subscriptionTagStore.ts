@@ -103,8 +103,117 @@ function isCode(error: unknown, code: string): boolean {
   return typeof error === "object" && error !== null && (error as { code?: unknown }).code === code;
 }
 
+type Setting = Parameters<typeof clientFor>[0];
+type Written = { tag: SubscriptionTag } | { problem: "duplicate" | "not-found" };
+
+// The stand-in (a file) and the database each answer the same few questions; these helpers hold that split once.
+async function readTags(setting: Setting, path: string | null): Promise<SubscriptionTag[]> {
+  if (path !== null) return shown(standInTags(await readStandInList(path, TAGS_KEY)));
+  const rows = await clientFor(setting).unsafe<SubscriptionTag[]>(SUBSCRIPTION_TAGS_LIST_SQL);
+  return [...rows].map((row) => ({ id: row.id, name: row.name }));
+}
+
+// Inserts a new tag; a name taken in between is "duplicate".
+async function writeTag(
+  setting: Setting,
+  path: string | null,
+  tag: SubscriptionTag,
+): Promise<{ tag: SubscriptionTag } | { problem: "duplicate" }> {
+  const key = tagKey(tag.name);
+  if (path !== null) {
+    const stored = standInTags(await readStandInList(path, TAGS_KEY));
+    const entry = { id: tag.id, name: tag.name, key };
+    await writeStandInList(path, TAGS_KEY, [...stored, entry]);
+    return { tag };
+  }
+  try {
+    const rows = await clientFor(setting).unsafe<SubscriptionTag[]>(SUBSCRIPTION_TAG_INSERT_SQL, [tag.id, tag.name, key]);
+    return { tag: { id: rows[0].id, name: rows[0].name } };
+  } catch (error) {
+    if (isCode(error, "23505")) return { problem: "duplicate" };
+    throw error;
+  }
+}
+
+// Renames a tag; a name taken in between is "duplicate", a tag gone in between "not-found".
+async function renameTag(setting: Setting, path: string | null, tag: SubscriptionTag): Promise<Written> {
+  const key = tagKey(tag.name);
+  if (path !== null) {
+    const stored = standInTags(await readStandInList(path, TAGS_KEY));
+    await writeStandInList(
+      path,
+      TAGS_KEY,
+      stored.map((one) => (one.id === tag.id ? { id: tag.id, name: tag.name, key } : one)),
+    );
+    return { tag };
+  }
+  try {
+    const rows = await clientFor(setting).unsafe<SubscriptionTag[]>(SUBSCRIPTION_TAG_UPDATE_SQL, [tag.id, tag.name, key]);
+    if (rows.length === 0) return { problem: "not-found" };
+    return { tag: { id: rows[0].id, name: rows[0].name } };
+  } catch (error) {
+    if (isCode(error, "23505")) return { problem: "duplicate" };
+    throw error;
+  }
+}
+
+async function deleteTag(setting: Setting, path: string | null, id: string): Promise<boolean> {
+  if (path !== null) {
+    const stored = standInTags(await readStandInList(path, TAGS_KEY));
+    if (!stored.some((tag) => tag.id === id)) return false;
+    await writeStandInList(
+      path,
+      TAGS_KEY,
+      stored.filter((tag) => tag.id !== id),
+    );
+    return true;
+  }
+  const rows = await clientFor(setting).unsafe<{ id: string }[]>(SUBSCRIPTION_TAG_DELETE_SQL, [id]);
+  return rows.length > 0;
+}
+
+async function subscriptionExists(setting: Setting, path: string | null, id: string): Promise<boolean> {
+  if (path !== null) return (await standInSubscriptionIds(path)).has(id);
+  return (await clientFor(setting).unsafe<{ id: string }[]>(SUBSCRIPTION_EXISTS_SQL, [id])).length > 0;
+}
+
+async function tagExists(setting: Setting, path: string | null, id: string): Promise<boolean> {
+  if (path !== null) return (await readTags(setting, path)).some((tag) => tag.id === id);
+  return (await clientFor(setting).unsafe<{ id: string }[]>(SUBSCRIPTION_TAG_EXISTS_SQL, [id])).length > 0;
+}
+
+// Replaces the subscription's link; a null tag clears it. A tag or subscription removed in between is a problem, not a crash.
+async function writeLink(
+  setting: Setting,
+  path: string | null,
+  subscriptionId: string,
+  tagId: string | null,
+): Promise<{ tagId: string | null } | { problem: "not-found" | "tag-not-found" }> {
+  if (path !== null) {
+    const links = standInLinks(await readStandInList(path, LINKS_KEY)).filter((link) => link.subscriptionId !== subscriptionId);
+    await writeStandInList(path, LINKS_KEY, tagId === null ? links : [...links, { subscriptionId, tagId }]);
+    return { tagId };
+  }
+  const sql = clientFor(setting);
+  if (tagId === null) {
+    await sql.unsafe(SUBSCRIPTION_TAG_LINK_CLEAR_SQL, [subscriptionId]);
+    return { tagId: null };
+  }
+  try {
+    const rows = await sql.unsafe<{ tag_id: string }[]>(SUBSCRIPTION_TAG_LINK_SET_SQL, [subscriptionId, tagId]);
+    return { tagId: rows[0].tag_id };
+  } catch (error) {
+    if (!isCode(error, "23503")) throw error;
+    const still = await sql.unsafe<{ id: string }[]>(SUBSCRIPTION_EXISTS_SQL, [subscriptionId]);
+    return { problem: still.length === 0 ? "not-found" : "tag-not-found" };
+  }
+}
+
 export function createSubscriptionTagService(): SubscriptionTagService {
   const serialise = standInWriteQueue();
+  // The stand-in's read-check-write runs one at a time; the database needs no queue.
+  const exclusive = <T>(path: string | null, work: () => Promise<T>): Promise<T> =>
+    path !== null ? serialise(work) : work();
 
   return {
     async list() {
@@ -130,92 +239,37 @@ export function createSubscriptionTagService(): SubscriptionTagService {
 
     async add(body) {
       if (!shapeOk(body)) return { problem: "invalid" };
-      return runTags("write", async (setting, path) => {
-        const id = randomUUID();
-        if (path !== null) {
-          return serialise(async () => {
-            const stored = standInTags(await readStandInList(path, TAGS_KEY));
-            const checked = checkSubscriptionTagName(body.name, shown(stored));
-            if (!checked.ok) return { problem: checked.problem };
-            await writeStandInList(path, TAGS_KEY, [...stored, { id, name: checked.name, key: tagKey(checked.name) }]);
-            return { tag: { id, name: checked.name } };
-          });
-        }
-        const sql = clientFor(setting);
-        const current = await sql.unsafe<SubscriptionTag[]>(SUBSCRIPTION_TAGS_LIST_SQL);
-        const checked = checkSubscriptionTagName(body.name, current);
-        if (!checked.ok) return { problem: checked.problem };
-        try {
-          const rows = await sql.unsafe<SubscriptionTag[]>(SUBSCRIPTION_TAG_INSERT_SQL, [
-            id,
-            checked.name,
-            tagKey(checked.name),
-          ]);
-          return { tag: { id: rows[0].id, name: rows[0].name } };
-        } catch (error) {
-          if (isCode(error, "23505")) return { problem: "duplicate" as const };
-          throw error;
-        }
-      });
+      return runTags("write", (setting, path) =>
+        exclusive(path, async () => {
+          const checked = checkSubscriptionTagName(body.name, await readTags(setting, path));
+          if (!checked.ok) return { problem: checked.problem };
+          return writeTag(setting, path, { id: randomUUID(), name: checked.name });
+        }),
+      );
     },
 
     async change(id, body) {
       const tagId = checkedId(id);
       if (tagId === null || !shapeOk(body)) return { problem: "invalid" };
-      return runTags("write", async (setting, path) => {
-        if (path !== null) {
-          return serialise(async () => {
-            const stored = standInTags(await readStandInList(path, TAGS_KEY));
-            if (!stored.some((tag) => tag.id === tagId)) return { problem: "not-found" as const };
-            const checked = checkSubscriptionTagName(body.name, shown(stored), tagId);
-            if (!checked.ok) return { problem: checked.problem };
-            await writeStandInList(
-              path,
-              TAGS_KEY,
-              stored.map((tag) => (tag.id === tagId ? { id: tagId, name: checked.name, key: tagKey(checked.name) } : tag)),
-            );
-            return { tag: { id: tagId, name: checked.name } };
-          });
-        }
-        const sql = clientFor(setting);
-        const current = await sql.unsafe<SubscriptionTag[]>(SUBSCRIPTION_TAGS_LIST_SQL);
-        if (!current.some((tag) => tag.id === tagId)) return { problem: "not-found" as const };
-        const checked = checkSubscriptionTagName(body.name, current, tagId);
-        if (!checked.ok) return { problem: checked.problem };
-        try {
-          const rows = await sql.unsafe<SubscriptionTag[]>(SUBSCRIPTION_TAG_UPDATE_SQL, [
-            tagId,
-            checked.name,
-            tagKey(checked.name),
-          ]);
-          if (rows.length === 0) return { problem: "not-found" as const };
-          return { tag: { id: rows[0].id, name: rows[0].name } };
-        } catch (error) {
-          if (isCode(error, "23505")) return { problem: "duplicate" as const };
-          throw error;
-        }
-      });
+      return runTags("write", (setting, path) =>
+        exclusive(path, async () => {
+          const current = await readTags(setting, path);
+          if (!current.some((tag) => tag.id === tagId)) return { problem: "not-found" as const };
+          const checked = checkSubscriptionTagName(body.name, current, tagId);
+          if (!checked.ok) return { problem: checked.problem };
+          return renameTag(setting, path, { id: tagId, name: checked.name });
+        }),
+      );
     },
 
     async remove(id) {
       const tagId = checkedId(id);
       if (tagId === null) return "invalid";
-      return runTags("write", async (setting, path) => {
-        if (path !== null) {
-          return serialise(async () => {
-            const stored = standInTags(await readStandInList(path, TAGS_KEY));
-            if (!stored.some((tag) => tag.id === tagId)) return "not-found" as const;
-            await writeStandInList(
-              path,
-              TAGS_KEY,
-              stored.filter((tag) => tag.id !== tagId),
-            );
-            return "deleted" as const;
-          });
-        }
-        const rows = await clientFor(setting).unsafe<{ id: string }[]>(SUBSCRIPTION_TAG_DELETE_SQL, [tagId]);
-        return rows.length > 0 ? ("deleted" as const) : ("not-found" as const);
-      });
+      return runTags("write", (setting, path) =>
+        exclusive(path, async () => {
+          return (await deleteTag(setting, path, tagId)) ? ("deleted" as const) : ("not-found" as const);
+        }),
+      );
     },
 
     async setTag(subscriptionId, body) {
@@ -223,42 +277,13 @@ export function createSubscriptionTagService(): SubscriptionTagService {
       if (id === null || !isObject(body) || !hasOnlyKeys(body, ["tagId"])) return { problem: "invalid" };
       const tagId = body.tagId === null ? null : checkedId(body.tagId);
       if (body.tagId !== null && tagId === null) return { problem: "invalid" };
-      return runTags("write", async (setting, path) => {
-        if (path !== null) {
-          return serialise(async () => {
-            if (!(await standInSubscriptionIds(path)).has(id)) return { problem: "not-found" as const };
-            const links = standInLinks(await readStandInList(path, LINKS_KEY)).filter((link) => link.subscriptionId !== id);
-            if (tagId === null) {
-              await writeStandInList(path, LINKS_KEY, links);
-              return { tagId: null };
-            }
-            if (!standInTags(await readStandInList(path, TAGS_KEY)).some((tag) => tag.id === tagId)) {
-              return { problem: "tag-not-found" as const };
-            }
-            await writeStandInList(path, LINKS_KEY, [...links, { subscriptionId: id, tagId }]);
-            return { tagId };
-          });
-        }
-        const sql = clientFor(setting);
-        if ((await sql.unsafe<{ id: string }[]>(SUBSCRIPTION_EXISTS_SQL, [id])).length === 0) {
-          return { problem: "not-found" as const };
-        }
-        if (tagId === null) {
-          await sql.unsafe(SUBSCRIPTION_TAG_LINK_CLEAR_SQL, [id]);
-          return { tagId: null };
-        }
-        if ((await sql.unsafe<{ id: string }[]>(SUBSCRIPTION_TAG_EXISTS_SQL, [tagId])).length === 0) {
-          return { problem: "tag-not-found" as const };
-        }
-        try {
-          const rows = await sql.unsafe<{ tag_id: string }[]>(SUBSCRIPTION_TAG_LINK_SET_SQL, [id, tagId]);
-          return { tagId: rows[0].tag_id };
-        } catch (error) {
-          if (!isCode(error, "23503")) throw error;
-          const still = await sql.unsafe<{ id: string }[]>(SUBSCRIPTION_EXISTS_SQL, [id]);
-          return { problem: still.length === 0 ? ("not-found" as const) : ("tag-not-found" as const) };
-        }
-      });
+      return runTags("write", (setting, path) =>
+        exclusive(path, async () => {
+          if (!(await subscriptionExists(setting, path, id))) return { problem: "not-found" as const };
+          if (tagId !== null && !(await tagExists(setting, path, tagId))) return { problem: "tag-not-found" as const };
+          return writeLink(setting, path, id, tagId);
+        }),
+      );
     },
   };
 }

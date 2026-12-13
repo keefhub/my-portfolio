@@ -224,7 +224,7 @@ export const gatePath = (slug: string, step: number): string => path.join(runDir
 function designGate(slug: string, design: DesignRef | null): string[] {
   if (design === null) return [];
   say(`design spec of ${design.file}`);
-  const d = checkDesignSpec(design.goal, fs.readFileSync(design.file, "utf8"), path.join(runDir(slug), "design-spec.log"), { requireReport: false });
+  const d = checkDesignSpec(design.goal, fs.readFileSync(design.file, "utf8"), path.join(runDir(slug), "design-spec.log"));
   say(d.lines.join("\n").trimEnd());
   if (d.ok) return [];
   say("MECH: FAIL the design spec does not pass");

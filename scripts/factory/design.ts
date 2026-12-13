@@ -111,7 +111,7 @@ function testsLoop(ctx: Ctx): void {
     let lines: string[];
     if (report.status === "BLOCKED") lines = ["the design-tests worker reported BLOCKED", ...findingLines(report)];
     else {
-      const r = checkDesignSpec(goal, fs.readFileSync(design, "utf8"), path.join(runDir(goal), "design-spec.log"), { requireReport: true });
+      const r = checkDesignSpec(goal, fs.readFileSync(design, "utf8"), path.join(runDir(goal), "design-spec.log"));
       if (r.ok) return;
       lines = r.lines;
     }
@@ -147,7 +147,7 @@ function checkComplete(ctx: Ctx): string {
     for (const l of lines) say(l);
     return ctx.stopWith("design-incomplete", lines);
   }
-  const r = checkDesignSpec(goal, text, path.join(runDir(goal), "design-spec.log"), { requireReport: false });
+  const r = checkDesignSpec(goal, text, path.join(runDir(goal), "design-spec.log"));
   say(r.lines.join("\n").trimEnd());
   if (!r.ok) return ctx.stopWith("design-incomplete", r.lines);
   return `${adds.length} added path(s) exist and the design spec passes`;

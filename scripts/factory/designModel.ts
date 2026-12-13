@@ -153,9 +153,9 @@ export function specProblems(goal: string, design: string): string[] {
 /**
  * The one health check of a goal's design spec, wherever it runs (the design stage, the gate, `--check-complete`): no
  * silencing marker and one `DESIGN-B<n>` test per rule, then the spec runs through `verify` and its JSON report must be
- * there (the design stage requires it) and must show every rule's test passed. `lines` is what to show (the digest, or the FAIL lines).
+ * there and must show every rule's test passed. `lines` is what to show (the digest, or the FAIL lines).
  */
-export function checkDesignSpec(goal: string, design: string, log: string, o: { requireReport: boolean }): { ok: boolean; lines: string[] } {
+export function checkDesignSpec(goal: string, design: string, log: string): { ok: boolean; lines: string[] } {
   const problems = specProblems(goal, design);
   if (problems.length > 0) return { ok: false, lines: problems };
   const spec = designSpecPath(goal);
@@ -166,10 +166,7 @@ export function checkDesignSpec(goal: string, design: string, log: string, o: { 
   const digest = ((r.stdout ?? "") + (r.stderr ?? "")).split("\n").filter((l, i, a) => l !== "" || i < a.length - 1);
   if (r.status !== 0 || r.error) return { ok: false, lines: digest };
   const report = readJson<{ suites?: PwSuite[] }>(json);
-  if (report === null) {
-    // The design stage insists on the report; the gate and `--check-complete` count the tests when the run wrote one (the static checks and the exit status above always apply).
-    return o.requireReport ? { ok: false, lines: [...digest, "FAIL the run wrote no JSON report, so the passed DESIGN-B<n> tests cannot be counted"] } : { ok: true, lines: digest };
-  }
+  if (report === null) return { ok: false, lines: [...digest, "FAIL the run wrote no JSON report, so the passed DESIGN-B<n> tests cannot be counted"] };
   const passed = new Set<number>();
   walkPlaywright(report.suites, (s) => {
     const m = /^DESIGN-B(\d+):/.exec(s.title);

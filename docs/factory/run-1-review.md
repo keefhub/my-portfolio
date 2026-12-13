@@ -9,6 +9,7 @@ Status: **decided** (2026-12-12). Source: the overview-assistant run, PR #26 (7 
 | R1 | **Quality is the gate; throughput is not a goal.** A run that finishes with known structural debt has not finished. |
 | R2 | **Sequential.** Slices run one at a time, and so do the steps inside a slice. Parallel work (build plan step 7) is parked until a run of several features ships with no deferred quality finding. |
 | R3 | **Step by step.** Each improvement below lands as its own pull request and is proven by a real feature before the next one starts. |
+| R4 | **Pipeline only** (2026-12-13). The improvements change how future runs are built, never what run 1 or any earlier run built: no change to `src/`, to an existing feature's specs or `e2e/support/`, to `playwright.config.ts`, `next.config.ts` or the dependencies. They change `.claude/`, the factory's scripts (`scripts/factory/`, the gate, the spec check, the guard, the e2e runner), `docs/factory/` and the pipeline sections of `CLAUDE.md` and the profile. |
 
 ## What went wrong, and why the design allowed it
 
@@ -36,8 +37,7 @@ each, then two fresh thermos rounds:
 3. The model reply parsed once and dispatched through one table in `assistantStore.ts` and the route.
 4. One self-contained card model in `AssistantChat.tsx`.
 
-Then a slice is added only if the owner agrees: the model may read the one record being changed, which the intent
-allows. That gives back "tidy up / shorten / rewrite".
+No slice is added: the app stays as run 1 and item 0 left it (R4).
 
 **Done when:** both thermos rounds report no blocking and no should-fix finding, and every assistant spec and the
 acceptance spec pass.
@@ -90,7 +90,7 @@ acceptance spec pass.
   a blocking finding.
 - Each spec reviewer echoes the packet's sha256. The conveyor rejects a report with a missing or wrong hash, and
   a report whose `read` does not cover the whole spec.
-- The test harness resolves `@/` for modules a test loads by path, so the import conflict cannot be written.
+- The red check refuses a test that loads by path a module with an `@/` runtime import, before the implementer runs, so the conflict is caught at once instead of after two revisions. The test harness itself is not changed (R4).
 
 ### 4. Reviews that block what is wrong, and tests beyond the slice
 
@@ -121,6 +121,7 @@ Owner's ask (2026-12-13): a self-improving loop at the end of every build. This 
   5. an entry in the extension-point map (improvement 1).
 
   At most five changes per run, the most frequent mistake first, so the factory never churns.
+- **Pipeline paths only** (R4). A layering test the loop adds is a factory check over future goals, never an edit of an existing feature's spec.
 - **Ratchet: only tighter, never looser.** The loop may add or tighten a check. It may never remove, loosen or
   skip one: a line removed from `check-task.sh`, `guard-bash.sh`, a report schema or an agent's "Never" list is
   refused by the gate when the loop's pull request is built.
@@ -159,11 +160,11 @@ Owner's ask (2026-12-13): a self-improving loop at the end of every build. This 
 
 - `red` checks that every E2E id a Step names has a titled test, before the implementer runs.
 - The conveyor clears `NODE_OPTIONS` for the worker build.
-- Each e2e spec always gets its own stand-in database, also when several specs run in one Playwright process.
+- The factory runs every e2e spec through the isolated runner (`scripts/e2e-isolated.ts`, one process and one stand-in database per spec), never several specs in one Playwright process.
 - Assistant details move from `CLAUDE.md` to `Reference.md` (`CLAUDE.md` is loaded into every session and grew by a
   paragraph per slice).
 - Thermos also reviews the factory code in a pull request that changes it.
-- The E2E-ACC-05 flake (a 30 s timeout when three specs run at once on a loaded machine) is fixed.
+- A load timeout like E2E-ACC-05's (fails when three specs run at once, passes alone) is classed by the factory as a flake under part 5's flake rule: rerun alone, recorded, and listed in the pull request. The test itself is not changed (R4).
 
 ## How the build plan changes
 

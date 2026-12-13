@@ -2,7 +2,7 @@
 
 - **Slug:** `subscription-tags-and-budget`
 - **Owner:** Keith (the site owner)
-- **Status:** draft
+- **Status:** ready
 
 ## 1. Goal
 

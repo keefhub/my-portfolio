@@ -41,3 +41,13 @@ export async function DELETE(request: Request): Promise<Response> {
   if (refused) return refused;
   return guarded(async () => deleteReply(await service.remove(paramOf(request, "id")), { "not-found": 404 }));
 }
+
+export async function PATCH(request: Request): Promise<Response> {
+  const refused = await refusal();
+  if (refused) return refused;
+  return guarded(async () => {
+    const result = await service.setTag(paramOf(request, "subscriptionId"), await readBody(request));
+    if ("tagId" in result) return reply({ tagId: result.tagId }, 200);
+    return problemReply(result.problem, { "not-found": 404, "tag-not-found": 404 });
+  });
+}

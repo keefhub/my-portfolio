@@ -50,7 +50,24 @@ export const SUBSCRIPTION_TAG_MESSAGES = {
   added: "Tag added",
   saved: "Tag saved",
   deleted: "Tag deleted",
+  choiceFailed: "The tag could not be changed. Try again.",
+  noTagsToChoose: "No tags yet. Make one in the Tags area.",
+  untagged: "Untagged",
 } as const;
+
+export function tagOfSubscription(
+  subscriptionId: string,
+  tags: readonly SubscriptionTag[],
+  links: readonly SubscriptionTagLink[],
+): SubscriptionTag | null {
+  const link = links.find((candidate) => candidate.subscriptionId === subscriptionId);
+  if (!link) return null;
+  return tags.find((tag) => tag.id === link.tagId) ?? null;
+}
+
+export function tagLineText(tag: SubscriptionTag | null): string {
+  return tag === null ? SUBSCRIPTION_TAG_MESSAGES.untagged : `Tag: ${tag.name}`;
+}
 
 export function subscriptionTagGoneMessage(name: string): string {
   return `The tag "${name}" no longer exists.`;

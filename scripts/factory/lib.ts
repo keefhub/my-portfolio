@@ -120,7 +120,10 @@ export function requireWorkBranch(): string {
   if (PROTECTED_BRANCHES.includes(branch)) return refuse(`protected-branch-${branch}`);
   return branch;
 }
-export const eventsPath = (slug: string): string => path.join("docs", "features", slug, "events.jsonl");
+/** A goal (the intent file's slug) has `docs/requirements/<goal>-intent.md` and no feature directory of its own. */
+export const isGoal = (slug: string): boolean => fs.existsSync(path.join("docs", "requirements", `${slug}-intent.md`)) && !fs.existsSync(path.join("docs", "features", slug));
+/** A feature's events live beside its spec; a goal's (the design stage's) in `docs/requirements/<goal>-events.jsonl`. */
+export const eventsPath = (slug: string): string => (isGoal(slug) ? path.join("docs", "requirements", `${slug}-events.jsonl`) : path.join("docs", "features", slug, "events.jsonl"));
 /** The paths a commit may always carry, besides the Step's own files. */
 export const bookkeeping = (slug: string): string[] => ["events.jsonl", "log.md"].map((f) => path.posix.join("docs/features", slug, f));
 
@@ -413,4 +416,62 @@ export function packetFreshness(slug: string, packet: string): "missing" | "olde
   const spec = path.join("docs", "features", slug, "spec.md");
   if (fs.existsSync(spec) && fs.statSync(spec).mtimeMs > fs.statSync(packet).mtimeMs) return "older than the spec";
   return "fresh";
+}
+
+
+// ---- the design a slice belongs to (docs/factory/design-stage.md) ---------------------------------------------------
+
+export const designPathOf = (goal: string): string => `docs/requirements/${goal}-design.md`;
+export const designSpecPath = (goal: string): string => `e2e/${goal}-design.spec.ts`;
+export const goalOfDesign = (file: string): string => path.basename(file).replace(/-design\.md$/, "");
+
+/** The lines under a `## <heading>` of a markdown text, up to the next `## ` heading (empty when the heading is absent). */
+export function sectionLines(text: string, heading: string): string[] {
+  const out: string[] = [];
+  let on = false;
+  for (const line of text.split("\n")) {
+    if (/^## /.test(line)) {
+      on = line.slice(3).trim() === heading;
+      continue;
+    }
+    if (on) out.push(line);
+  }
+  return out;
+}
+
+/** The `### <slug>` headings under `## Slices`, in order. */
+export const sliceHeadings = (text: string): string[] =>
+  sectionLines(text, "Slices")
+    .map((l) => /^### (.+?)\s*$/.exec(l))
+    .filter((m): m is RegExpExecArray => m !== null)
+    .map((m) => m[1]);
+
+/** Every `docs/requirements/*-design.md` that names `slice` under `## Slices`. */
+export function designsNaming(slice: string): string[] {
+  const dir = path.join("docs", "requirements");
+  const names = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith("-design.md")).sort() : [];
+  const out: string[] = [];
+  for (const f of names) {
+    try {
+      if (sliceHeadings(fs.readFileSync(path.join(dir, f), "utf8")).includes(slice)) out.push(`docs/requirements/${f}`);
+    } catch {
+      /* an unreadable design names nothing */
+    }
+  }
+  return out;
+}
+
+/** The design that names `slice`, or null; REFUSED `design-ambiguous` when two do. */
+export function designFor(slice: string): string | null {
+  const found = designsNaming(slice);
+  if (found.length > 1) return refuse(`design-ambiguous ${found.join(", ")}`);
+  return found[0] ?? null;
+}
+
+/** Runs the goal's design spec through `verify`. The digest lines come back; the whole output is in `log`. */
+export function runDesignSpec(goal: string, log: string): { ok: boolean; lines: string[] } {
+  const spec = designSpecPath(goal);
+  if (!fs.existsSync(spec)) return { ok: false, lines: [`FAIL the design spec ${spec} does not exist`] };
+  const r = sh("npm", ["run", "-s", "verify", "--", "--log", log, `npx playwright test ${spec}`], { timeout: 30 * 60_000, killSignal: "SIGKILL" });
+  return { ok: r.status === 0 && !r.error, lines: ((r.stdout ?? "") + (r.stderr ?? "")).split("\n").filter((l, i, a) => l !== "" || i < a.length - 1) };
 }

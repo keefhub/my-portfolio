@@ -9,7 +9,9 @@ import {
   changedPaths,
   checkSlug,
   checkStep,
+  designFor,
   eventsPath,
+  goalOfDesign,
   fail,
   git,
   gitLiteral,
@@ -18,6 +20,7 @@ import {
   refuse,
   requireWorkBranch,
   runDir,
+  runDesignSpec,
   runId,
   say,
   sh,
@@ -229,6 +232,7 @@ export function cmdGate(args: string[]): string {
   const p = parseArgs(args, []);
   const slug = checkSlug(p.positional[0]);
   const step = checkStep(p.positional[1]);
+  const design = designFor(slug); // two designs naming one slice: refused before anything runs
   // The check's own test-fixture switch skips typecheck, lint, build and the tests: a verdict made that way is no proof.
   if (process.env.CHECK_SKIP_RUN !== undefined) return refuse("check-skip-run-set");
   takeLock();
@@ -264,11 +268,22 @@ export function cmdGate(args: string[]): string {
     say(`WARNINGS to judge (${warnings.length}):`);
     for (const w of warnings) say(`  ${w}`);
   }
-  const mech = last("MECH");
+  const mechRaw = last("MECH");
   const tier = last("TIER");
   const esc = last("ESCALATE");
-  if ((mech !== "PASS" && mech !== "FAIL") || (tier !== "high" && tier !== "low") || esc === null) {
+  if ((mechRaw !== "PASS" && mechRaw !== "FAIL") || (tier !== "high" && tier !== "low") || esc === null) {
     return fail("gate-output-unreadable");
+  }
+  let mech: "PASS" | "FAIL" = mechRaw;
+  // A slice a design names also keeps the design's boundary rules: its design spec runs after check:task passed.
+  if (mech === "PASS" && design !== null) {
+    say(`design spec of ${design}`);
+    const d = runDesignSpec(goalOfDesign(design), path.join(runDir(slug), "design-spec.log"));
+    say(d.lines.join("\n").trimEnd());
+    if (!d.ok) {
+      say("MECH: FAIL the design spec does not pass");
+      mech = "FAIL";
+    }
   }
   // The verdict belongs to the tree it ran on: a tree that moved while the check ran proves nothing.
   const after = treeHash(slug);

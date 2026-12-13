@@ -4,6 +4,8 @@
 
 import { cmdBrief } from "./brief";
 import { cmdComplete } from "./complete";
+import { cmdDesign } from "./design";
+import { cmdDesignLint } from "./designLint";
 import { cmdDispatch } from "./dispatch";
 import { cmdClose, cmdCommit, cmdGate, cmdRed } from "./gates";
 import { Finish, refuse, repoRoot, say } from "./lib";
@@ -27,7 +29,10 @@ const HELP = `usage: npm run factory -- <command>
   check-tree <slug>
   discard <slug> <N|current>
   log <slug>
-  brief <slug>`;
+  brief <slug>
+  design <goal> [--pr] [--no-push]
+  design <goal> --check-complete [--pr] [--no-push]
+  design-lint <goal>`;
 
 function main(argv: string[]): number {
   const [command, ...rest] = argv;
@@ -38,7 +43,7 @@ function main(argv: string[]): number {
       return refuse("no-command");
     }
     process.chdir(repoRoot());
-    const run = { dispatch: cmdDispatch, red: cmdRed, gate: cmdGate, commit: cmdCommit, close: cmdClose, step: cmdStep, stop: cmdStop, revise: cmdRevise, complete: cmdComplete, "check-tree": cmdCheckTree, discard: cmdDiscard, log: cmdLog, brief: cmdBrief }[command];
+    const run = { dispatch: cmdDispatch, red: cmdRed, gate: cmdGate, commit: cmdCommit, close: cmdClose, step: cmdStep, stop: cmdStop, revise: cmdRevise, complete: cmdComplete, "check-tree": cmdCheckTree, discard: cmdDiscard, log: cmdLog, brief: cmdBrief, design: cmdDesign, "design-lint": cmdDesignLint }[command];
     if (run === undefined) {
       say(HELP);
       return refuse("unknown-command");

@@ -51,7 +51,7 @@ Rules for the file (checked by `design-lint`, below):
 
 | Id | Rule |
 | --- | --- |
-| DL-1 | The six `##` sections are present, in this order, each once. |
+| DL-1 | The five `##` sections (Modules, Shared helpers, Extension points, Boundaries, Slices) are present, in this order, each once; any other `##` heading is allowed. |
 | DL-2 | The header has `Status: draft` or `Status: reviewed`, and `Intent:` and `Decomposition:` naming the two files, which exist. |
 | DL-3 | Under `## Slices` there is exactly one `### <slug>` per slice of the decomposition's `## Run order` table whose Status is not `BLOCKED`, in the same order, and no other `###`. |
 | DL-4 | Every entry under `Adds:` and `Changes:` is one backticked path. No path is added by two slices. A `Changes:` path either exists in the repository or is added by an earlier slice. |

@@ -2,7 +2,7 @@
 // `factory dispatch` refuses to run when the agent file's `model:` front matter differs from `tier` here, so the
 // Opus/Sonnet/Haiku rule is enforced by code, not remembered.
 
-export type Tier = "sonnet" | "haiku";
+export type Tier = "opus" | "sonnet" | "haiku";
 export type ReportKind = "spec-report" | "test-report" | "implement-report" | "review-report" | "search-report";
 
 export type Station = {
@@ -13,6 +13,7 @@ export type Station = {
   tools: string[]; // --allowedTools entries
   report: ReportKind;
   needsStep: boolean;
+  goal?: boolean; // a goal-level station: its slug is the goal's (the intent file's), and its events go to docs/requirements/<goal>-events.jsonl
   inputBrief?: boolean; // a review that must be given the conveyor's input brief and list it in `read`
 };
 
@@ -20,6 +21,8 @@ const READ = ["Read", "Grep", "Glob"];
 const GIT_READ = ["Bash(git log *)", "Bash(git show *)", "Bash(git diff *)", "Bash(git status *)", "Bash(git grep *)", "Bash(ls *)", "Bash(wc *)", "Bash(find *)"];
 const READ_ONLY = [...READ, ...GIT_READ];
 const SPEC_WRITE = [...READ, "Edit(docs/features/**)", "Write(docs/features/**)", "Bash(npm run check:spec*)", ...GIT_READ];
+
+const DESIGN_WRITE = [...READ, "Edit(docs/requirements/**)", "Write(docs/requirements/**)", "Edit(docs/factory/**)", "Write(docs/factory/**)", "Bash(npm run factory -- design-lint*)", "Bash(npm run -s factory -- design-lint*)", ...GIT_READ];
 
 export const STATIONS: Record<string, Station> = {
   "spec-write": { agent: "pipeline-spec-writer", tier: "sonnet", maxTurns: 60, permission: "acceptEdits", tools: SPEC_WRITE, report: "spec-report", needsStep: false },
@@ -41,5 +44,17 @@ export const STATIONS: Record<string, Station> = {
   "feature-review": { agent: "pipeline-feature-reviewer", tier: "sonnet", maxTurns: 60, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false, inputBrief: true },
   "thermos-bugs": { agent: "thermo-nuclear-review-subagent", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false },
   "thermos-quality": { agent: "thermo-nuclear-code-quality-review-subagent", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false },
+  design: { agent: "pipeline-designer", tier: "opus", maxTurns: 80, permission: "acceptEdits", tools: DESIGN_WRITE, report: "spec-report", needsStep: false, goal: true },
+  "design-review": { agent: "design-reviewer", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false, goal: true },
+  "design-tests": {
+    agent: "pipeline-test-author",
+    tier: "sonnet",
+    maxTurns: 40,
+    permission: "acceptEdits",
+    tools: [...READ, "Edit(e2e/**)", "Write(e2e/**)", "Bash(npx playwright test*)", "Bash(npm run -s verify*)", ...GIT_READ],
+    report: "test-report",
+    needsStep: false,
+    goal: true,
+  },
   search: { agent: "code-search", tier: "haiku", maxTurns: 15, permission: "dontAsk", tools: READ_ONLY, report: "search-report", needsStep: false },
 };

@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { appendEvent, checkSlug, checkStep, fail, lastFeatureAttempt, parseArgs, refuse, runDir, say, sh, takeLock, treeHash, warn, writeFileDeep, type Tokens, packetFreshness } from "./lib";
+import { appendEvent, checkSlug, checkStep, designFor, designPathOf, designSpecPath, fail, lastFeatureAttempt, parseArgs, refuse, runDir, say, sh, takeLock, treeHash, warn, writeFileDeep, type Tokens, packetFreshness } from "./lib";
 import { briefGuards } from "./guards";
 import { validate, type Schema } from "./schema";
 import { STATIONS } from "./stations";
@@ -87,6 +87,8 @@ export function cmdDispatch(args: string[]): string {
   const station = STATIONS[stationName ?? ""];
   if (!station) return refuse(`unknown-station-${stationName ?? "none"}`);
   const slug = checkSlug(slugArg);
+  const goal = station.goal === true;
+  if (goal && stepArg !== undefined) refuse(`${stationName}-takes-no-step`);
   const step = stepArg === undefined ? null : checkStep(stepArg);
   if (station.needsStep && step === null) refuse(`${stationName}-needs-a-step`);
   // A spec-revise without --attempt takes the next free number: an earlier revise report is never overwritten.
@@ -96,6 +98,8 @@ export function cmdDispatch(args: string[]): string {
   if (level !== undefined && !LEVELS.includes(level)) refuse("bad-level");
   const brief = p.flags.brief;
   if (brief !== undefined) checkBrief(brief);
+  // A spec writer is told which design names its slice; two designs naming it is a refusal before anything runs.
+  const design = goal ? designPathOf(slug) : stationName === "spec-write" || stationName === "spec-revise" ? designFor(slug) : null;
   const timeoutMin = p.flags["timeout-min"] === undefined ? 30 : Number(p.flags["timeout-min"]);
   if (!(timeoutMin > 0)) refuse("bad-timeout");
 
@@ -124,11 +128,26 @@ export function cmdDispatch(args: string[]): string {
   const guards = station.inputBrief && brief !== undefined ? briefGuards(brief) : [];
 
   // Paths and ids only, never file contents.
+  const head = goal
+    ? [
+        `Factory station: ${stationName}.`,
+        `Goal: ${slug}.`,
+        `Intent: docs/requirements/${slug}-intent.md`,
+        `Decomposition: docs/requirements/${slug}.md`,
+        `Design: ${design}`,
+        "Map: docs/factory/extension-points.md",
+        "Step: none (goal level).",
+        stationName === "design-tests" ? `Write ${designSpecPath(slug)} only: one test per rule of the design's Boundaries, titled \`DESIGN-B<n>: <the rule>\`; every test must pass on the current tree.` : null,
+      ]
+    : [
+        `Factory station: ${stationName}.`,
+        `Feature slug: ${slug}.`,
+        `Feature directory: docs/features/${slug}/`,
+        design === null ? null : `Design: ${design}`,
+        step === null ? "Step: none (feature level)." : `Step: ${step}.`,
+      ];
   const prompt = [
-    `Factory station: ${stationName}.`,
-    `Feature slug: ${slug}.`,
-    `Feature directory: docs/features/${slug}/`,
-    step === null ? "Step: none (feature level)." : `Step: ${step}.`,
+    ...head,
     `Attempt: ${attempt}.`,
     level === undefined ? null : `Level: ${level}.`,
     packet === null ? null : `Packet: ${packet}`,
@@ -167,7 +186,7 @@ export function cmdDispatch(args: string[]): string {
     station.tools.join(","),
   ];
   const bin = process.env.FACTORY_CLAUDE_BIN || "claude";
-  const label = step === null ? "feature" : String(step);
+  const label = goal ? "goal" : step === null ? "feature" : String(step);
   // A risk review is only worth something for the tree it read; `commit` compares this hash to the current one.
   const reviewedTree = stationName === "risk-review" ? treeHash(slug) : null;
 

@@ -19,6 +19,9 @@ export const STOPS: Record<string, string> = {
   "acceptance-failed": "`/agentic-accept` reported STOP: the intent's definition of done is not met",
   "thermos-failed": "the thermos stage of `/agentic-run` ended `Result: stop` with an open blocking finding",
   "needs-owner-decision": "a stop no pre-approved intent decision settles (a dependency, a setting, an outside service, a human-only item)",
+  // `design`
+  "design-failed": "`design`: the designer was blocked, or the lint, the review or the design tests still failed after the second attempt",
+  "design-incomplete": "`design --check-complete`: a path the design adds is missing, or the design spec fails",
   // `step` (and the commands it chains)
   "tests-not-red": "the test author's second attempt still did not give a proven red check",
   "task-failed-twice": "the gate failed after the one fix",

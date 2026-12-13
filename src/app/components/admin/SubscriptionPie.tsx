@@ -21,8 +21,8 @@ export default function SubscriptionPie(props: { slices: PieSlice[] }): React.JS
             isAnimationActive={false}
             stroke="var(--surface)"
           >
-            {props.slices.map((slice, index) => (
-              <Cell key={slice.id ?? slice.kind} fill={sliceColour(slice, index)} />
+            {props.slices.map((slice) => (
+              <Cell key={slice.id ?? slice.kind} fill={sliceColour(slice)} />
             ))}
           </Pie>
         </PieChart>

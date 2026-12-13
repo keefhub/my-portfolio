@@ -10,15 +10,19 @@ import { INCOME_MESSAGES, incomeProblemMessage, type Income } from "@/lib/admin/
 
 export type { SubscriptionIncomeStore } from "@/lib/admin/subscriptionIncomeClient";
 
+export type IncomeLoad =
+  | { state: "loading" }
+  | { state: "failed" }
+  | { state: "not-set" }
+  | { state: "set"; income: Income };
+
 export function useSubscriptionIncome(store?: SubscriptionIncomeStore): {
-  load: "loading" | "failed" | "not-set" | "set";
-  income: Income | null;
+  load: IncomeLoad;
   busy: boolean;
   save(amount: number, currency: string): Promise<{ ok: true } | { ok: false; message: string }>;
 } {
   const [source] = useState<SubscriptionIncomeStore>(() => store ?? createHttpSubscriptionIncomeStore());
-  const [load, setLoad] = useState<"loading" | "failed" | "not-set" | "set">("loading");
-  const [income, setIncome] = useState<Income | null>(null);
+  const [load, setLoad] = useState<IncomeLoad>({ state: "loading" });
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   const live = useRef(true);
@@ -29,11 +33,10 @@ export function useSubscriptionIncome(store?: SubscriptionIncomeStore): {
       .read()
       .then((value) => {
         if (!live.current) return;
-        setIncome(value);
-        setLoad(value === null ? "not-set" : "set");
+        setLoad(value === null ? { state: "not-set" } : { state: "set", income: value });
       })
       .catch(() => {
-        if (live.current) setLoad("failed");
+        if (live.current) setLoad({ state: "failed" });
       });
     return () => {
       live.current = false;
@@ -46,10 +49,7 @@ export function useSubscriptionIncome(store?: SubscriptionIncomeStore): {
     setBusy(true);
     try {
       const saved = await source.save(amount, currency);
-      if (live.current) {
-        setIncome(saved);
-        setLoad("set");
-      }
+      if (live.current) setLoad({ state: "set", income: saved });
       return { ok: true };
     } catch (error) {
       if (error instanceof SubscriptionIncomeRejected) {
@@ -62,5 +62,5 @@ export function useSubscriptionIncome(store?: SubscriptionIncomeStore): {
     }
   }
 
-  return { load, income, busy, save };
+  return { load, busy, save };
 }

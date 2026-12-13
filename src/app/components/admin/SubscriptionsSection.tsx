@@ -49,7 +49,7 @@ import { useSubscriptionTags, type SubscriptionTagsStore } from "./useSubscripti
 import { useSubscriptionIncome, type SubscriptionIncomeStore } from "./useSubscriptionIncome";
 import SubscriptionIncome from "./SubscriptionIncome";
 import SubscriptionBudget from "./SubscriptionBudget";
-import { buildBudget, type IncomeState } from "@/lib/admin/subscriptionBudget";
+import { BUDGET_FAILED, buildBudget, incomeStateOf } from "@/lib/admin/subscriptionBudget";
 import styles from "./subscriptions.module.css";
 
 type Notice_ = { kind: "status" | "alert"; text: string };
@@ -291,9 +291,7 @@ export default function SubscriptionsSection(props: {
       <div className={styles.section}>
         <h2 className={styles.heading}>Subscriptions</h2>
         <Notice kind="alert" text={SUBSCRIPTION_MESSAGES.loadFailed} />
-        <SubscriptionBudget
-          budget={buildBudget({ subscriptions: null, tags: null, links: [], income: { state: "failed" } })}
-        />
+        <SubscriptionBudget budget={BUDGET_FAILED} />
       </div>
     );
   }
@@ -322,17 +320,11 @@ export default function SubscriptionsSection(props: {
   const effective = effectiveChoice(choice, tags.tags, tags.load === "ready");
   const shownList = filterSubscriptions(list, effective, tags.tags, tags.links);
 
-  const incomeState: IncomeState =
-    income.load === "set" && income.income !== null
-      ? { state: "set", income: income.income }
-      : income.load === "not-set"
-        ? { state: "not-set" }
-        : { state: "failed" };
   const budget = buildBudget({
     subscriptions: list,
     tags: tags.load === "ready" ? tags.tags : null,
     links: tags.links,
-    income: incomeState,
+    income: incomeStateOf(income.load),
   });
 
   return (
@@ -463,8 +455,8 @@ export default function SubscriptionsSection(props: {
         <p className={styles.note}>{SUBSCRIPTION_MESSAGES.empty}</p>
       ) : null}
       <SubscriptionTotals list={list} />
-      <SubscriptionIncome load={income.load} income={income.income} busy={income.busy} onSave={income.save} />
-      {tags.load !== "loading" && income.load !== "loading" && (
+      <SubscriptionIncome load={income.load} busy={income.busy} onSave={income.save} />
+      {tags.load !== "loading" && income.load.state !== "loading" && (
         <SubscriptionBudget budget={budget} />
       )}
       <SubscriptionTagManager

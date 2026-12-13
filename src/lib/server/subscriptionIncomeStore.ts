@@ -1,5 +1,5 @@
 import "server-only";
-import { checkIncome, type Income, type IncomeProblem } from "@/lib/admin/subscriptionIncome";
+import { checkIncome, incomeCents, type Income, type IncomeProblem } from "@/lib/admin/subscriptionIncome";
 import { SUBSCRIPTION_CURRENCIES, type SubscriptionCurrency } from "@/lib/admin/subscriptions";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
 import { clientFor, ownSchemaRunner, standInWriteQueue } from "@/lib/server/database";
@@ -71,10 +71,10 @@ export function createSubscriptionIncomeService(): SubscriptionIncomeService {
 
     async replace(body) {
       if (!isObject(body) || !hasOnlyKeys(body, ["amount", "currency"])) return { problem: "invalid" };
-      const problem = checkIncome({ amount: body.amount, currency: body.currency });
-      if (problem !== null) return { problem };
-      const cents = Math.round((body.amount as number) * 100);
-      const currency = body.currency as SubscriptionCurrency;
+      const checked = checkIncome({ amount: body.amount, currency: body.currency });
+      if (!checked.ok) return { problem: checked.problem };
+      const cents = incomeCents(checked.income);
+      const { currency } = checked.income;
       return runIncome("write", async (setting, path) => {
         if (path !== null) {
           return serialise(async () => {

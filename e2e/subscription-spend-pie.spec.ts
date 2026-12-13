@@ -173,7 +173,7 @@ test("E2E-01: slices, shares, total and the income note without an income", asyn
 
 test("E2E-02: an untagged slice with an income set", async ({ browser, request }) => {
   dbReset();
-  await putIncome(request, 5000, "SGD");
+  await putIncome(request, 40, "SGD");
   const ent = await addTag(request, "Entertainment");
   await link(request, await addSub(request, "Netflix", 20), ent);
   await addSub(request, "Domain", 20);
@@ -189,7 +189,7 @@ test("E2E-02: an untagged slice with an income set", async ({ browser, request }
 
 test("E2E-03: a group's amount is rounded once, not per subscription", async ({ browser, request }) => {
   dbReset();
-  await putIncome(request, 5000, "SGD");
+  await putIncome(request, 26.67, "SGD");
   const work = await addTag(request, "Work");
   const hosting = await addTag(request, "Hosting");
   await link(request, await addSub(request, "Domain", 120, { period: "yearly" }), work);
@@ -205,7 +205,7 @@ test("E2E-03: a group's amount is rounded once, not per subscription", async ({ 
 
 test("E2E-04: other currencies are named, never drawn or converted (income set)", async ({ browser, request }) => {
   dbReset();
-  await putIncome(request, 5000, "SGD");
+  await putIncome(request, 20, "SGD");
   const ent = await addTag(request, "Entertainment");
   const work = await addTag(request, "Work");
   await link(request, await addSub(request, "Netflix", 20), ent);
@@ -260,17 +260,19 @@ test("E2E-07: no subscriptions says Nothing to chart", async ({ browser }) => {
   await context.close();
 });
 
-test("E2E-08: an income currency with no subscription says Nothing to chart", async ({ browser, request }) => {
+test("E2E-08: an income currency with no subscription draws one Left over slice", async ({ browser, request }) => {
   dbReset();
   await putIncome(request, 400000, "JPY");
   const ent = await addTag(request, "Entertainment");
   await link(request, await addSub(request, "Netflix", 20), ent);
   const { context, page } = await desk(browser);
-  await expect(panelOf(page)).toContainText("Nothing to chart");
+  await expect(slices(page)).toHaveCount(1);
+  await expect(slices(page).nth(0)).toHaveText("Left over: JPY 400,000.00 (100%)");
   await expect(panelOf(page)).toContainText("Not in this chart: Netflix (SGD)");
-  await expect(pieOf(page)).toHaveCount(0);
-  await expect(sliceList(page)).toHaveCount(0);
-  expect(await panelOf(page).innerText()).not.toContain("Income is not set");
+  await expect(sectors(page)).toHaveCount(1);
+  const text08 = await panelOf(page).innerText();
+  expect(text08).not.toContain("Nothing to chart");
+  expect(text08).not.toContain("Income is not set");
   await context.close();
 });
 
@@ -363,6 +365,7 @@ test("E2E-14: an unreadable income still draws the chart and shows no income not
   await expect(slices(page).nth(0)).toHaveText("Entertainment: SGD 20.00 (100%)");
   expect(await panelOf(page).innerText()).not.toContain("Income is not set");
   await expect(panelOf(page)).toContainText("Not in this chart: Notion (USD)");
+  await expect(panelOf(page)).toContainText("Left over is not shown because your income could not be loaded");
   await expect(incomeBox(page).getByRole("alert")).toHaveText("The income could not be loaded.");
   await context.close();
 });
@@ -385,15 +388,17 @@ test("E2E-15: the chart follows a tag choice, a tag delete and an income save wi
   await incomeBox(page).getByLabel("Income amount", { exact: true }).fill("3000");
   await incomeBox(page).getByLabel("Income currency", { exact: true }).selectOption("USD");
   await btn(incomeBox(page), "Save income").click();
-  await expect(panelOf(page)).toContainText("Nothing to chart");
+  await expect(slices(page)).toHaveCount(1);
+  await expect(slices(page).nth(0)).toHaveText("Left over: USD 3,000.00 (100%)");
   await expect(panelOf(page)).toContainText("Not in this chart: Netflix (SGD)");
-  await expect(pieOf(page)).toHaveCount(0);
+  expect(await panelOf(page).innerText()).not.toContain("Nothing to chart");
+  await expect(sectors(page)).toHaveCount(1);
   await context.close();
 });
 
 test("E2E-16: at 375 px the chart fits in both themes", async ({ browser, request }) => {
   dbReset();
-  await putIncome(request, 4200, "SGD");
+  await putIncome(request, 30, "SGD");
   const long = "W".repeat(30);
   const longTag = await addTag(request, long);
   const fun = await addTag(request, "Fun");

@@ -31,7 +31,7 @@ export default function SubscriptionBudget(props: { budget: Budget }): React.JSX
               <div>
                 <ul aria-label={BUDGET_TEXTS.slicesLabel} className={styles.budgetList}>
                   {budget.slices.map((slice, index) => (
-                    <li key={slice.id ?? "untagged"} className={styles.budgetItem}>
+                    <li key={slice.id ?? slice.kind} className={styles.budgetItem}>
                       <span
                         aria-hidden="true"
                         className={styles.budgetSwatch}

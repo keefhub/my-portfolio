@@ -22,7 +22,7 @@ export default function SubscriptionPie(props: { slices: PieSlice[] }): React.JS
             stroke="var(--surface)"
           >
             {props.slices.map((slice, index) => (
-              <Cell key={slice.id ?? "untagged"} fill={sliceColour(slice, index)} />
+              <Cell key={slice.id ?? slice.kind} fill={sliceColour(slice, index)} />
             ))}
           </Pie>
         </PieChart>

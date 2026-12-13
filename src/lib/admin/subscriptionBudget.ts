@@ -14,10 +14,12 @@ import {
 import type { Income } from "./subscriptionIncome";
 import { monthlyCents } from "./subscriptionTotals";
 
-export type PieSliceKind = "tag" | "untagged";
+export type PieSliceKind = "tag" | "untagged" | "left-over";
 export type PieSlice = { kind: PieSliceKind; id: string | null; name: string; cents: number; share: number };
 export type BudgetNote =
   | { kind: "income-not-set" }
+  | { kind: "income-unreadable" }
+  | { kind: "over-income"; currency: SubscriptionCurrency; cents: number }
   | { kind: "nothing-to-chart" }
   | { kind: "not-in-chart"; items: { name: string; currency: SubscriptionCurrency }[] };
 export type IncomeState =
@@ -43,10 +45,16 @@ export const SLICE_KINDS: Record<PieSliceKind, { label(slice: PieSlice): string;
     label: (slice) => slice.name,
     colour: () => "var(--muted-soft)",
   },
+  "left-over": {
+    label: () => "Left over",
+    colour: () => "var(--accent-primary)",
+  },
 };
 
 export const BUDGET_NOTES: { [K in BudgetNote["kind"]]: (note: Extract<BudgetNote, { kind: K }>) => string } = {
   "income-not-set": () => "Income is not set",
+  "income-unreadable": () => "Left over is not shown because your income could not be loaded",
+  "over-income": (note) => `Spending is ${amountText(note.currency, note.cents)} over your income`,
   "nothing-to-chart": () => "Nothing to chart",
   "not-in-chart": (note) =>
     "Not in this chart: " + note.items.map((item) => `${item.name} (${item.currency})`).join(", "),
@@ -109,7 +117,11 @@ export function buildBudget(input: BudgetInput): Budget {
       drafts.push({ kind: "untagged", id: null, name: SUBSCRIPTION_TAG_MESSAGES.untagged, cents });
     }
   }
-  const totalCents = drafts.reduce((sum, d) => sum + d.cents, 0);
+  const spendCents = monthlyCents(inChart);
+  const incomeCents = income.state === "set" ? Math.round(income.income.amount * 100) : 0;
+  const hasLeftOver = income.state === "set" && incomeCents - spendCents > 0;
+  if (hasLeftOver) drafts.push({ kind: "left-over", id: null, name: "Left over", cents: incomeCents - spendCents });
+  const totalCents = hasLeftOver ? incomeCents : drafts.reduce((sum, d) => sum + d.cents, 0);
   const slices: PieSlice[] = drafts.map((d) => ({
     ...d,
     share: Math.round((d.cents * 100) / totalCents),
@@ -117,6 +129,10 @@ export function buildBudget(input: BudgetInput): Budget {
 
   const notes: BudgetNote[] = [];
   if (income.state === "not-set") notes.push({ kind: "income-not-set" });
+  if (income.state === "failed") notes.push({ kind: "income-unreadable" });
+  if (income.state === "set" && currency !== null && spendCents > incomeCents) {
+    notes.push({ kind: "over-income", currency, cents: spendCents - incomeCents });
+  }
   if (slices.length === 0) notes.push({ kind: "nothing-to-chart" });
   const others = subscriptions.filter((s) => s.currency !== currency);
   if (others.length > 0) {

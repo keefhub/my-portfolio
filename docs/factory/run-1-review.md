@@ -65,6 +65,11 @@ acceptance spec pass.
   - **One map of the app.** The design reads and updates `docs/factory/extension-points.md`, the app's extension
     points across goals, so a later goal reuses one instead of building a parallel copy (PR #27 built subscriptions
     as a second list stack because no such map existed).
+- **For future runs only** (owner's ruling, 2026-12-13). The design stage runs for goals started after it lands.
+  Existing features get no design file, and the extension-point map is not seeded from them: it starts empty and
+  each run's designer adds the points its goal creates or uses. When a goal extends code that predates the map,
+  the designer reads that code itself (it is handed the code it extends) and records the point it reuses.
+- **The proof is the next real run**, whatever feature that is; no existing feature is rebuilt to prove it.
 - **Proof from run 1:** the design would have named the list-section registry, the shared text helpers and the
   single card model up front.
 

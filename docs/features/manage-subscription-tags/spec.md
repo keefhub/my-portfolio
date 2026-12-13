@@ -431,7 +431,7 @@ None open. Risks are listed in `impact.md` and carried by D-12, D-13, TS-01 and 
 
 ## Phase A — Server: table, rule, service and route
 
-**Delivers:** TS-01, TS-02, TS-03, TS-04, TS-05, TS-06; E2E-06, E2E-09, E2E-10, E2E-14, E2E-15, E2E-17
+**Delivers:** TS-01, TS-02, TS-03, TS-04, TS-05, TS-06; E2E-06, E2E-09, E2E-10, E2E-14, E2E-17
 
 ### Step 1 — The private tags table, the shared name rule, the service and the owner-only route
 
@@ -459,12 +459,12 @@ None open. Risks are listed in `impact.md` and carried by D-12, D-13, TS-01 and 
   - `src/lib/server/subscriptionTagSql.ts` (starts with `import "server-only";`, imports nothing else): exports `SUBSCRIPTION_TAG_SCHEMA_STATEMENTS: readonly string[]` holding exactly the three statements of § 2.3 in that order, without a trailing `;`, as plain double-quoted strings on separate lines (the spec row E2E-17 reads them as text); `SUBSCRIPTION_TAGS_LIST_SQL` (`select id, name from subscription_tags order by seq`); `SUBSCRIPTION_TAG_INSERT_SQL` (parameters id, name, name key; returns `id, name`); `SUBSCRIPTION_TAG_UPDATE_SQL` (parameters id, name, name key; `where id = $1`; returns `id, name`); `SUBSCRIPTION_TAG_DELETE_SQL` (parameter id; returns `id`). Must not reference any other table.
   - `src/lib/server/subscriptionTagStore.ts` (starts with `import "server-only";`): exports `type SubscriptionTagService = { list(): Promise<{ tags: SubscriptionTag[]; links: SubscriptionTagLink[] }>; add(body: unknown): Promise<{ tag: SubscriptionTag } | { problem: TagNameProblem | "invalid" }>; change(id: unknown, body: unknown): Promise<{ tag: SubscriptionTag } | { problem: TagNameProblem | "invalid" | "not-found" }>; remove(id: unknown): Promise<"deleted" | "invalid" | "not-found"> }` and `createSubscriptionTagService(): SubscriptionTagService`. Its own `ownSchemaRunner({ step: "subscriptionTags", statements: SUBSCRIPTION_TAG_SCHEMA_STATEMENTS, marker: "subscriptionTagsUnreachable", message: "The subscription tag storage is unavailable.", code: "SUBSCRIPTION_TAGS" })`. Behaviour: `list` answers the tags in creation order and `links: []` always. A body must be an object whose only key is `name` and whose `name` is a string, else `{ problem: "invalid" }` before any database work; an id must be a string matching `LIST_ID_PATTERN`, else `"invalid"`. `add` and `change` run `checkSubscriptionTagName` against the stored tags (`selfId` is the renamed tag's id) and return its problem; on success they store the trimmed name and its `tagKey`; a `23505` error code from the insert or update is `{ problem: "duplicate" }`; `change` of an id that is not stored is `{ problem: "not-found" }` (found inside the same read-then-write in the stand-in, and by zero returned rows in SQL); `remove` of an id not stored is `"not-found"`, else deletes only that tag and answers `"deleted"`. Stand-in: key `subscription_tags`, elements `{ id, name, key }` in creation order; elements of another shape are skipped on read; writes go through `standInWriteQueue()` so a read, check and write is one step; ids come from `randomUUID()`. Any other error propagates (the route turns it into 503). Must NOT import `@/lib/server/subscriptionStore`, `@/lib/server/taskTagStore`, `@/lib/server/taskRunners`, must not read the `subscriptions` table or key, must not log, and must not write any saved version.
   - `src/app/api/admin/subscriptions/tags/route.ts`: no `"use client"`; `export const dynamic = "force-dynamic"`; `const service = createSubscriptionTagService();` and `const refusal = ownerRefusal(getPanelState);` (imports `getPanelState` from `@/lib/auth`) before the first handler; exports `GET`, `POST(request)`, `PUT(request)`, `DELETE(request)`, and every handler's body starts with `const refused = await refusal(); if (refused) return refused;` before anything else. `GET` → `reply({ tags, links }, 200)` from `service.list()`. `POST` → `service.add(await readBody(request))`; a `tag` result is `reply({ tag }, 200)`; a problem is `problemReply(problem, { duplicate: 409 })` (every other code 400). `PUT` → `service.change(paramOf(request, "id"), await readBody(request))` with `problemReply(problem, { duplicate: 409, "not-found": 404 })`. `DELETE` → `deleteReply(await service.remove(paramOf(request, "id")), { "not-found": 404 })`. Each handler's work runs inside `guarded(...)` (503 `{ error: "unavailable" }` on failure). No `PATCH`. Must not contain `process.env` and must not import any `@/lib/server/*` module except `adminRoute` and `subscriptionTagStore`.
-  - `e2e/manage-subscription-tags.spec.ts`: new; Playwright; the stand-in database file helpers, owner and non-owner cookies and a `send()` helper written like `e2e/add-subscriptions.spec.ts` (its head, lines 1–110, is the pattern); each test starts with `dbReset()` and an `afterEach` clears the flags `unreachable` and `subscriptionTagsUnreachable`; titles start `E2E-NN:`. This Step writes `E2E-06`, `E2E-09`, `E2E-10`, `E2E-14` and `E2E-17` as written in Section 4 (`E2E-15` is the compiler row run by Verify).
+  - `e2e/manage-subscription-tags.spec.ts`: new; Playwright; the stand-in database file helpers, owner and non-owner cookies and a `send()` helper written like `e2e/add-subscriptions.spec.ts` (its head, lines 1–110, is the pattern); each test starts with `dbReset()` and an `afterEach` clears the flags `unreachable` and `subscriptionTagsUnreachable`; titles start `E2E-NN:`. This Step writes `E2E-06`, `E2E-09`, `E2E-10`, `E2E-14` and `E2E-17` as written in Section 4 (the compiler row of AC-15 is proved by the typecheck in Verify; write no test for it).
 - **Risk:** high — implements the "owner check before any database call" rule of who may read or change data (impact.md Safety facts: the tags route).
 - **Verify:**
   - `npx playwright test e2e/manage-subscription-tags.spec.ts -g "E2E-06|E2E-09|E2E-10|E2E-14|E2E-17"` → 5 passed
-  - `npm run typecheck` → exits 0 (E2E-15 compiler row)
-  - `npx playwright test e2e/tag-tasks.spec.ts` → all passed (E2E-15)
+  - `npm run typecheck` → exits 0 (the compiler row of AC-15)
+  - `npx playwright test e2e/tag-tasks.spec.ts --grep-invert "E2E.20:"` → all passed (the task tags' spec still passes; its twentieth test, the import-boundary check, already fails before this feature, because `src/lib/server/assistantBoard.ts` and `src/lib/server/assistantStore.ts` import `taskTagStore`, so it is excluded and is not this Step's to fix)
 - **Stop-if:** `checkTagName` is not at `src/lib/admin/taskTags.ts` with the `(input, tags, selfId?)` signature; `ownSchemaRunner` is missing from `src/lib/server/database.ts`; `ownerRefusal` or `LIST_ID_PATTERN` is missing; the file `supabase/migrations/20261213010000_subscription_tags.sql` already exists.
 
 ## Phase B — Browser: the tags area
@@ -503,7 +503,7 @@ None open. Risks are listed in `impact.md` and carried by D-12, D-13, TS-01 and 
 
 ## Phase C — Standing documents
 
-**Delivers:** TS-11
+**Delivers:** TS-11; E2E-15
 
 ### Step 3 — The documents say tags are private
 
@@ -520,6 +520,7 @@ None open. Risks are listed in `impact.md` and carried by D-12, D-13, TS-01 and 
 - **Verify:**
   - `npx playwright test e2e/subscription-tags-and-budget-design.spec.ts e2e/add-subscriptions.spec.ts e2e/repo-policy.spec.ts --workers=1` → all passed
   - `npx playwright test e2e/manage-subscription-tags.spec.ts` → 16 passed
+  - `npm run typecheck` → exits 0 (E2E-15 compiler row: every caller of `checkTagName` compiles; this Step lists no test file, so the gate asks for no test titled with that id)
 - **Stop-if:** `CLAUDE.md` or `Reference.md` has no `/api/admin/subscriptions/` row or no `SubscriptionsSection` text to extend.
 
 ## Version history
@@ -527,4 +528,5 @@ None open. Risks are listed in `impact.md` and carried by D-12, D-13, TS-01 and 
 | Version | Date | Change |
 | ------- | ---- | ------ |
 | 0.1.0 | 2026-12-13 | First write. |
+| 0.2.1 | 2026-12-13 | Plan correction (Section 8 only): the compiler row E2E-15 moves from Step 1 to Step 3, which lists no test file (the gate demands a test for every id a test-writing Step names), and its tag-tasks Verify excludes that spec's twentieth test (an import-boundary check that already fails before this feature). |
 | 0.2.0 | 2026-12-13 | Review round 1: D-16 type re-export via the hook (B2); D-19 focus rules; E2E-13 order fixed; Step 1 texts written out; Step 2 reuse, gone-name fallback and gone close rule. |

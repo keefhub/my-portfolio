@@ -3,16 +3,18 @@ import { leftOut as leftOutText, normalise } from "@/lib/admin/assistantText";
 import { message, nothingText, readGuarded, typedChecks } from "@/lib/admin/assistantReader";
 import type { ModelReply } from "@/lib/admin/assistantParse";
 import type { ReaderContext, ReplyFamily } from "@/lib/admin/assistantFamily";
-import { isObject, isString, isStringList, listOf, optional, partial, pick, shape, where, type Guard } from "@/lib/admin/wire";
+import { isObject, isString, isStringList, listOf, nullable, optional, partial, pick, shape, where, type Guard } from "@/lib/admin/wire";
+import { missingFacts, suggestedKeys, type SuggestValue } from "@/lib/admin/assistantSuggest";
+import { missingQuestion } from "@/lib/admin/assistantQuestion";
 
 // Turns the model's reply about the profile into a checked proposal or a plain message.
 // Client-safe: it reads nothing, writes nothing and logs nothing.
 
-export type ProfileEditProposal = { before: ProfileContent; after: ProfileContent; note: string | null };
+export type ProfileEditProposal = { before: ProfileContent; after: ProfileContent; note: string | null; suggested?: string[] };
 
 export type ProfileMessage = {
   kind: "message";
-  reason: "cannot" | "unclear" | "rule" | "not-found" | "nothing";
+  reason: "cannot" | "unclear" | "rule" | "not-found" | "nothing" | "ask";
   text: string;
 };
 export type ProfileReply = { kind: "profile-edit"; edit: ProfileEditProposal } | ProfileMessage;
@@ -83,12 +85,12 @@ function setGuard(instruction: string) {
   const { named, exact } = typedChecks(instruction, "lenient");
   const labelOk = (label: string): boolean => label.trim() !== "" && named(label);
   return partial({
-    name: where(isString, named),
-    headline: where(isString, named),
-    email: where(isString, exact),
-    resumeLink: where(isString, exact),
+    name: nullable(where(isString, named)),
+    headline: where(isString, (text) => prose(text, instruction)),
+    email: nullable(where(isString, exact)),
+    resumeLink: nullable(where(isString, exact)),
     addAbout: where(isStringList, (list) => short(list) && list.every((p) => p.trim() !== "" && p.trim().length <= 2000 && prose(p, instruction))),
-    social: where(listOf(shape({ label: isString, url: isString })), (list) => short(list) && list.every((link) => link.label.trim() !== "" && link.label.trim().length <= 100 && named(link.label) && exact(link.url))),
+    social: where(listOf(shape({ label: isString, url: nullable(isString) })), (list) => short(list) && list.every((link) => link.label.trim() !== "" && link.label.trim().length <= 100 && named(link.label) && (link.url === null || exact(link.url)))),
     removeSocial: where(isStringList, (list) => short(list) && list.every(labelOk)),
   });
 }
@@ -109,12 +111,12 @@ function firstProblem(applied: ProfileContent): ProfileMessage | null {
 
 // The shape of the keys a set may hold, before any of them is checked against the instruction (setGuard does that).
 const SET_SHAPE = partial({
-  name: isString,
+  name: nullable(isString),
   headline: isString,
-  email: isString,
-  resumeLink: isString,
+  email: nullable(isString),
+  resumeLink: nullable(isString),
   addAbout: isStringList,
-  social: listOf(shape({ label: isString, url: isString })),
+  social: listOf(shape({ label: isString, url: nullable(isString) })),
   removeSocial: isStringList,
 });
 
@@ -128,7 +130,7 @@ function readEdit(reply: ModelReply, saved: ProfileContent | null, instruction: 
       texts: (parsed) => strings(parsed),
       typed: ({ leftOut = [], set = {} }, ctx) => typedChecks(ctx.instruction, "lenient").leftOut(leftOut) && setGuard(ctx.instruction)(set),
       unclear: message("unclear", M.unclear),
-      build: (parsed): ProfileReply => buildReply(parsed.set ?? {}, parsed.leftOut ?? [], saved),
+      build: (parsed, ctx): ProfileReply => buildReply(parsed.set ?? {}, parsed.leftOut ?? [], saved, ctx.instruction),
     },
     reply,
     { instruction },
@@ -137,19 +139,26 @@ function readEdit(reply: ModelReply, saved: ProfileContent | null, instruction: 
 
 type SetValues = typeof SET_SHAPE extends Guard<infer T> ? T : never;
 
-function buildReply(set: SetValues, leftOut: readonly string[], saved: ProfileContent | null): ProfileReply {
+function buildReply(set: SetValues, leftOut: readonly string[], saved: ProfileContent | null, instruction: string): ProfileReply {
   const M = PROFILE_ASSISTANT_MESSAGES;
-  const { name, headline, email, resumeLink, addAbout = [], social = [], removeSocial = [] } = set;
+  const { headline, addAbout = [], social = [], removeSocial = [] } = set;
   if (saved === null) return message("not-found", M.noProfile);
+  const nulled = (["name", "email", "resumeLink"] as const).filter((key) => Object.hasOwn(set, key) && set[key] === null);
+  const facts = [
+    ...missingFacts("profile", { name: set.name, email: set.email, resumeLink: set.resumeLink }, nulled),
+    ...social.filter((link) => link.url === null).map((link) => `${link.label.trim().replace(/\s+/g, " ")} address`),
+  ];
+  if (facts.length > 0) return message("ask", missingQuestion("profile", null, facts));
+  const { name, email, resumeLink } = set;
   const applied: ProfileContent = {
     ...saved,
     about: [...saved.about],
     socialLinks: saved.socialLinks.map((link) => ({ ...link })),
   };
-  if (name !== undefined) applied.name = name.trim();
+  if (name !== undefined && name !== null) applied.name = name.trim();
   if (headline !== undefined) applied.headline = headline.trim();
-  if (email !== undefined) applied.email = email.trim();
-  if (resumeLink !== undefined) applied.resumeLink = resumeLink.trim();
+  if (email !== undefined && email !== null) applied.email = email.trim();
+  if (resumeLink !== undefined && resumeLink !== null) applied.resumeLink = resumeLink.trim();
   for (const label of removeSocial) {
     const key = normalise(label);
     if (!applied.socialLinks.some((link) => normalise(link.label) === key)) return message("not-found", M.missing(label));
@@ -157,7 +166,7 @@ function buildReply(set: SetValues, leftOut: readonly string[], saved: ProfileCo
   }
   for (const link of social) {
     const key = normalise(link.label);
-    const url = link.url.trim();
+    const url = (link.url ?? "").trim();
     const existing = applied.socialLinks.find((item) => normalise(item.label) === key);
     if (existing) existing.url = url;
     else applied.socialLinks.push({ label: link.label.trim(), url });
@@ -167,9 +176,13 @@ function buildReply(set: SetValues, leftOut: readonly string[], saved: ProfileCo
   if (sameProfile(applied, saved)) return message("nothing", M.nothing);
   const problem = firstProblem(applied);
   if (problem) return problem;
+  const stated: Record<string, SuggestValue> = {};
+  if (headline !== undefined) stated.headline = headline;
+  if (addAbout.length > 0) stated.about = addAbout;
+  const suggested = suggestedKeys("profile", stated, instruction);
   return {
     kind: "profile-edit",
-    edit: { before: saved, after: applied, note: leftOut.length > 0 ? M.leftOut(leftOut) : null },
+    edit: { before: saved, after: applied, note: leftOut.length > 0 ? M.leftOut(leftOut) : null, ...(suggested.length > 0 ? { suggested } : {}) },
   };
 }
 

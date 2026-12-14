@@ -147,13 +147,22 @@ const profile = shape({
   socialLinks: listOf(shape({ label: isString, url: isString })),
 });
 
-const profileEdit = shape({ before: profile, after: profile, note: optionalText });
+const profileEditUnmarked = shape({ before: profile, after: profile, note: optionalText });
+const profileEditMarked = shape({ before: profile, after: profile, note: optionalText, suggested: isSuggestedKeys });
+const profileEdit: Guard<Guarded<typeof profileEditUnmarked> | Guarded<typeof profileEditMarked>> = (
+  value,
+): value is Guarded<typeof profileEditUnmarked> | Guarded<typeof profileEditMarked> =>
+  profileEditUnmarked(value) || profileEditMarked(value);
 
 // ---- Blog posts
 
 const POST_ENTRY_ID = /^[a-z0-9-]+$/;
 const postEntryId = where(isString, (id) => POST_ENTRY_ID.test(id));
 const postProblems = optionalStrings(["title", "excerpt", "date", "slug", "body"]);
+
+function eitherOf<A, B>(a: Guard<A>, b: Guard<B>): Guard<A | B> {
+  return (value): value is A | B => a(value) || b(value);
+}
 
 const postContent = shape({
   title: isString,
@@ -167,6 +176,8 @@ const postContent = shape({
   featured: isBoolean,
   status: oneOf(["Draft", "Published"]),
 });
+
+const draftContent = where(postContent, (content) => content.status === "Draft");
 
 // ---- Study notes
 
@@ -199,17 +210,19 @@ const REPLY_CHECKS: { [K in Kind]: (body: unknown) => Reply<K> | null } = {
   "post-add": guarded(
     shape({
       kind: literal("post-add"),
-      proposal: shape({
-        content: where(postContent, (content) => content.status === "Draft"),
-        problems: postProblems,
-        note: optionalText,
-      }),
+      proposal: eitherOf(
+        shape({ content: draftContent, problems: postProblems, note: optionalText }),
+        shape({ content: draftContent, problems: postProblems, note: optionalText, suggested: isSuggestedKeys }),
+      ),
     }),
   ),
   "post-edit": guarded(
     shape({
       kind: literal("post-edit"),
-      edit: shape({ entryId: postEntryId, before: postContent, after: postContent, problems: postProblems, note: optionalText }),
+      edit: eitherOf(
+        shape({ entryId: postEntryId, before: postContent, after: postContent, problems: postProblems, note: optionalText }),
+        shape({ entryId: postEntryId, before: postContent, after: postContent, problems: postProblems, note: optionalText, suggested: isSuggestedKeys }),
+      ),
     }),
   ),
   "post-delete": guarded(

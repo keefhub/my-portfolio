@@ -224,8 +224,13 @@ test("E2E-06: no profile, nothing to change and a stored profile that fails its 
 
 test("E2E-07: a value the owner did not type, a wrong shape or a cut-off reply is unclear", async ({ request }) => {
   await seedProfile(request, PR1);
+  const marked = await ask(request, HEAD1, editReply({ headline: "Staff Engineer" }));
+  const markedJson = marked.json as { kind: string; edit: { after: Profile; suggested: string[] } };
+  expect(markedJson.kind).toBe("profile-edit");
+  expect(markedJson.edit.after.headline).toBe("Staff Engineer");
+  expect(markedJson.edit.suggested).toEqual(["headline"]);
+  expect(await profileOf(request)).toEqual({ profile: PR1 });
   const rows: [string, unknown][] = [
-    [HEAD1, editReply({ headline: "Staff Engineer" })],
     ["change my email to keith@example.org", editReply({ email: "keith@example.net" })],
     ["set my resume link to /cv.pdf", editReply({ resumeLink: "/other.pdf" })],
     ["add LinkedIn https://linkedin.com/in/keith", editReply({ social: [{ label: "LinkedIn", url: "https://linkedin.com/in/other" }] })],

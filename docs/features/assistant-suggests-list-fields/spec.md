@@ -5,7 +5,7 @@
 |                  |                                                                   |
 | ---------------- | ----------------------------------------------------------------- |
 | Feature          | The assistant suggests the wording the owner left out for Experience, Projects and Tech stack entries |
-| Version          | 0.5.0                                                             |
+| Version          | 0.6.0                                                             |
 | Spec source      | `docs/features/assistant-suggests-list-fields/story.md`           |
 | Standing context | OVERVIEW §1–3 (`docs/features/OVERVIEW.md`); the goal's design `docs/requirements/assistant-fills-missing-fields-design.md` and intent `docs/requirements/assistant-fills-missing-fields-intent.md` |
 | Domain entry     | `src/lib/admin/assistantLists.ts` (the list-add reader)           |
@@ -538,7 +538,8 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
 - **Risk:** low — a prompt text, a prop on a card and documents; the safety facts are proved in Step 2.
 - **Verify:**
   - `npx playwright test e2e/assistant-suggests-list-fields.spec.ts -g "E2E-13|E2E-14|E2E-15|E2E-16|E2E-17|E2E-18|E2E-19|E2E-20|E2E-21|E2E-22|E2E-23|E2E-24"` → 12 passed
-  - `npx playwright test e2e/assistant-suggests-list-fields.spec.ts e2e/assistant-manages-other-lists.spec.ts e2e/assistant-manages-certifications.spec.ts --workers=1 --grep-invert "the standing documents name the"` → exits 0, every test passes
+  - `npx playwright test e2e/assistant-suggests-list-fields.spec.ts` → 24 passed (this spec runs alone: it never shares a run with `assistant-manages-other-lists.spec.ts`, whose Publish of an entry titled `Cloud Engineer` stays in the kept landing page and would fail E2E-13 and E2E-36)
+  - `npx playwright test e2e/assistant-manages-other-lists.spec.ts e2e/assistant-manages-certifications.spec.ts --workers=1 --grep-invert "the standing documents name the"` → exits 0, every test passes
 - **Stop-if:** the assistant system text in `src/lib/server/answer.ts` does not contain `Never ask about a missing detail`; `Line` of `AssistantCardParts.tsx` has no `suggested` prop; `proposal.suggested` is not produced by Step 2.
 
 ## Version history
@@ -549,4 +550,5 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
 | 0.2.0 | 2026-12-14 | Review round: Decisions 3 and 6 retagged as narrowing, BR-06b corrected, Step 2 wording made literal (valuesTyped order, full test title, plain-role check), Step 3 row keys stated |
 | 0.4.0 | 2026-12-14 | Owner ruling (option 2): Decision 1 retagged `[human: intent §2.4, §6]`; AC-10 and E2E-16 drop the "Approve saves" half and pin the unchanged certification card (two problems, Approve off, nothing marked) |
 | 0.5.0 | 2026-12-14 | Plan correction (attempt 4): the `assistantClient.ts` guard moves from Step 3 to Step 2 so E2E-26 and E2E-28 pass there; both Verify commands skip the two document-wording tests that already fail on the last commit |
+| 0.6.0 | 2026-12-14 | Plan correction (attempt 5): Step 3's second Verify command is split so the suggests spec never shares a run with the other-lists spec, whose Publish leaves `Cloud Engineer` in the kept landing page |
 | 0.3.0 | 2026-12-14 | Test rows corrected to the unchanged readers: E2E-04 pins the certification reader's two empty-link problems; E2E-07 (7) and AC-28 pin the task unclear text for a non-JSON reply |

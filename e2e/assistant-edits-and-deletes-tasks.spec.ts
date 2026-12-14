@@ -1008,7 +1008,7 @@ test("E2E-31: the standing documents name the change and delete proposals", asyn
   const paragraph = claude.split("\n").find((line) => line.startsWith("The Overview assistant"));
   expect(paragraph, "the assistant paragraph").toBeDefined();
   expect(paragraph).toContain("to find the task by its title");
-  expect(paragraph).toContain("no task, column or note");
+  expect(paragraph).toContain("no task description, note, checklist item");
   expect(claude).toContain("claude-sonnet-5-5");
   expect(claude).toContain("claude-haiku-5-5");
   expect(read("Reference.md").split("\n").some((line) => line.includes("AssistantChangeCards"))).toBe(true);

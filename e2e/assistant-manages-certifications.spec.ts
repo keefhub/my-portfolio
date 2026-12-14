@@ -965,7 +965,7 @@ test("E2E-34: the standing documents name the certification kinds", async () => 
   const para = claude.split("\n").find((l) => l.startsWith("The Overview assistant")) ?? "";
   expect(para).not.toBe("");
   expect(para).toContain("to find the task by its title");
-  expect(para).toContain("no task, column or note");
+  expect(para).toContain("no task description, note, checklist item");
   expect(para).toContain("Certifications list");
   expect(claude).toContain("claude-sonnet-5-5");
   expect(claude).toContain("claude-haiku-5-5");

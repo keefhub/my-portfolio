@@ -1424,7 +1424,7 @@ test("E2E-46: the standing documents name the list kinds", async () => {
   ]) expect(row).toContain(phrase);
   const para = claude.split("\n").find((l) => l.startsWith("The Overview assistant")) ?? "";
   expect(para).not.toBe("");
-  for (const phrase of ["to find the task by its title", "no task, column or note", "Certifications list", "Experience, Projects and Tech stack lists"]) expect(para).toContain(phrase);
+  for (const phrase of ["to find the task by its title", "no task description, note, checklist item", "Certifications list", "Experience, Projects and Tech stack lists"]) expect(para).toContain(phrase);
   expect(claude).toContain("claude-sonnet-5-5");
   expect(claude).toContain("claude-haiku-5-5");
   expect(read("Reference.md").split("\n").some((l) => l.includes("AssistantListCards"))).toBe(true);

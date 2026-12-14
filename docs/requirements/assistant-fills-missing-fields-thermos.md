@@ -26,3 +26,24 @@ Result: stop
 ## Owner ruling (2026-12-14)
 
 [human] The owner asked to finish the code review: fix the open blocking findings Q1, Q2, Q3 and B1 as one follow-up change on this branch, outside the single-owning-Step rule. A failing test for B1 is written first by a separate worker, then the fixes, then the gates (typecheck, lint:new, build, the assistant specs) and review round 2.
+
+Fixed in e6b0f5c: B1 (a task's points or priority counts as typed only next to its cue; new spec `e2e/assistant-suggest-typed-values.spec.ts`, E2E-01 and E2E-02 failed before the fix), Q1 (`shapeWith` in `wire.ts`, each proposal shape declared once), Q2 (`propose` split into steps that return values), Q3 (client type renamed `AssistantClientAnswer`).
+
+## Round 2
+
+Input: `.run-logs/assistant-fills-missing-fields/thermos-2-input.md`. Same two reviewers, Sonnet, in parallel.
+
+| # | Finding | Class | Reason | Outcome |
+| --- | --- | --- | --- | --- |
+| Q1 | resolved in `assistantClient.ts`; the same marked/unmarked pair remains in `assistantTaskWire.ts:21-28` | note | outside Q1's files, mechanical | note |
+| Q2 | resolved; `isRefusal` is not a type predicate, so `replayPick` needs a cast and `askModel` repeats the check | note | small tidy-up | note |
+| Q3 | resolved | — | — | fixed |
+| B1 | holds for intent §5; the cue match is strict, so a few typed phrasings ("priority is high", "high-priority") stay marked Suggested; the command form can leave "make it high quality" unmarked | note | errs toward marking; far narrower than before | note |
+| N1 | `assistantSuggest.ts:135-165` adds a per-subject branch in `keyTyped` instead of a field policy; regexes built per call | note | maintainability | note |
+| V1 | three older doc-text tests (`assistant-edits-and-deletes-tasks` E2E-31, `assistant-manages-certifications` E2E-34, `assistant-manages-other-lists` E2E-46) looked for "no task, column or note", which slice 3 (5ce39f7) rightly replaced when column names became part of what is sent (intent §4) | blocking | a regression in the branch, found by this round's verification | fixed: the expected phrase is now the new wording "no task description, note, checklist item", equally strict |
+
+Verification on the fixed branch: typecheck pass; lint:new pass; build pass; all 18 assistant spec files with one worker: 461 passed, 5 failed — the three V1 tests (pass after the fix) and two that pass when run alone, twice each (acceptance ACC-12, suggests-list-fields E2E-13: flaky under the long shared stand-in run).
+
+No open blocking finding.
+
+Result: pass

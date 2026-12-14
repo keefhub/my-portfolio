@@ -132,8 +132,39 @@ function wordedTyped(value: string, words: string): boolean {
 const MONTHLY_WORDS = /\bmonth(?:ly|s)?\b|\/\s*mo\b/i;
 const YEARLY_WORDS = /\b(?:year|yearly|annual|annually|annum)\b|\/\s*yr\b/i;
 
+// A task's points and priority count as typed only beside their cue ("3 points", "points: 3", "low priority", "priority low").
+const POINTS_CUE = "(?:story\\s+)?(?:points?|pts?)";
+const PRIORITY_CUE = "priority";
+const GAP = "\\s*[:=]?\\s*";
+
+function nextToCue(token: string, cue: string, words: string): boolean {
+  const edge = "(?<![\\p{L}\\p{N}_-])";
+  const end = "(?![\\p{L}\\p{N}_-])";
+  const word = escapeRegExp(token);
+  const before = new RegExp(edge + word + "\\s+" + cue + end, "iu");
+  const after = new RegExp(edge + cue + GAP + word + end, "iu");
+  return before.test(words) || after.test(words);
+}
+
+// "make it urgent", "set the priority to low": the word is the owner's choice for the priority.
+const PRIORITY_COMMAND = "(?:make|mark|set|change|turn|bump)\\s+(?:it|this|the\\s+task|the\\s+priority)(?:\\s+(?:to|as))?\\s+";
+
+function commanded(token: string, words: string): boolean {
+  return new RegExp("(?<![\\p{L}\\p{N}_-])" + PRIORITY_COMMAND + escapeRegExp(token) + "(?![\\p{L}\\p{N}_-])", "iu").test(words);
+}
+
+function cueTyped(key: string, value: SuggestValue, words: string): boolean | null {
+  if (key === "points" && typeof value === "number") return nextToCue(String(value), POINTS_CUE, words);
+  if (key === "priority" && typeof value === "string") return nextToCue(value.trim(), PRIORITY_CUE, words) || commanded(value.trim(), words);
+  return null;
+}
+
 function keyTyped(subject: SuggestSubject, key: string, policy: FieldPolicy, value: SuggestValue, words: string): boolean {
   if (policy === "worded" && typeof value === "string") return wordedTyped(value, words);
+  if (subject === "task") {
+    const cued = cueTyped(key, value, words);
+    if (cued !== null) return cued;
+  }
   if (subject === "subscriptions" && key === "period") {
     if (value === "monthly") return MONTHLY_WORDS.test(words);
     if (value === "yearly") return YEARLY_WORDS.test(words);

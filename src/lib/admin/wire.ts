@@ -72,6 +72,20 @@ export function shape<S extends Record<string, Guard<unknown>>>(guards: S): Guar
     isObject(value) && hasOnlyKeys(value, keys) && keys.every((key) => guards[key](value[key]));
 }
 
+// An object with exactly the required keys and, besides them, any of the optional keys (each passing its own guard).
+export function shapeWith<S extends Record<string, Guard<unknown>>, O extends Record<string, Guard<unknown>>>(
+  required: S,
+  optionalKeys: O,
+): Guard<{ [K in keyof S]: GuardType<S[K]> } & { [K in keyof O]?: GuardType<O[K]> }> {
+  const needed = Object.keys(required);
+  return (value): value is { [K in keyof S]: GuardType<S[K]> } & { [K in keyof O]?: GuardType<O[K]> } =>
+    isObject(value) &&
+    needed.every((key) => Object.hasOwn(value, key) && required[key](value[key])) &&
+    Object.keys(value).every(
+      (key) => Object.hasOwn(required, key) || (Object.hasOwn(optionalKeys, key) && optionalKeys[key](value[key])),
+    );
+}
+
 // An object that may hold any of these keys, each a string, and no other key.
 export function optionalStrings<const K extends readonly string[]>(keys: K): Guard<{ [P in K[number]]?: string }> {
   return (value): value is { [P in K[number]]?: string } =>

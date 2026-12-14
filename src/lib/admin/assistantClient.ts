@@ -25,13 +25,12 @@ import {
   oneOf,
   optionalStrings,
   shape,
+  shapeWith,
   where,
   withField,
 } from "@/lib/admin/wire";
 import type { Guard } from "@/lib/admin/wire";
 import { isSuggestedKeys } from "@/lib/admin/assistantSuggest";
-
-type Guarded<G> = G extends Guard<infer T> ? T : never;
 
 export class AssistantUnavailable extends Error {
   constructor() {
@@ -55,10 +54,10 @@ export type AssistantClientReply =
   | { kind: "note-edit"; edit: NoteEditProposal }
   | { kind: "note-delete"; deletion: NoteDeletion };
 
-export type AssistantAnswer = { reply: AssistantClientReply; turn: string };
+export type AssistantClientAnswer = { reply: AssistantClientReply; turn: string };
 
 export type AssistantStore = {
-  send(instruction: string, turns: readonly AssistantTurn[]): Promise<AssistantAnswer>;
+  send(instruction: string, turns: readonly AssistantTurn[]): Promise<AssistantClientAnswer>;
 };
 
 const MESSAGE_LIMIT = 1500;
@@ -90,15 +89,15 @@ function entryIdOf(section: ListSection): Guard<string> {
   return descriptorOf(section).rules.entryId;
 }
 
+// The marks of a proposal: the keys the owner did not state, left out when the reply carries none.
+const marks = { suggested: isSuggestedKeys };
+
 function listAdd(section: ListSection) {
-  const base = { content: sectionContent(section), problems: isStringRecord, duplicates, note: optionalText };
-  const unmarked = shape(base);
-  const marked = shape({ ...base, suggested: isSuggestedKeys });
   return shape({
     kind: literal("list-add"),
     section: literal(section),
     proposal: where(
-      (value): value is Guarded<typeof unmarked> | Guarded<typeof marked> => unmarked(value) || marked(value),
+      shapeWith({ content: sectionContent(section), problems: isStringRecord, duplicates, note: optionalText }, marks),
       (proposal) => problemsFit(section, proposal.content, proposal.problems),
     ),
   });
@@ -147,22 +146,13 @@ const profile = shape({
   socialLinks: listOf(shape({ label: isString, url: isString })),
 });
 
-const profileEditUnmarked = shape({ before: profile, after: profile, note: optionalText });
-const profileEditMarked = shape({ before: profile, after: profile, note: optionalText, suggested: isSuggestedKeys });
-const profileEdit: Guard<Guarded<typeof profileEditUnmarked> | Guarded<typeof profileEditMarked>> = (
-  value,
-): value is Guarded<typeof profileEditUnmarked> | Guarded<typeof profileEditMarked> =>
-  profileEditUnmarked(value) || profileEditMarked(value);
+const profileEdit = shapeWith({ before: profile, after: profile, note: optionalText }, marks);
 
 // ---- Blog posts
 
 const POST_ENTRY_ID = /^[a-z0-9-]+$/;
 const postEntryId = where(isString, (id) => POST_ENTRY_ID.test(id));
 const postProblems = optionalStrings(["title", "excerpt", "date", "slug", "body"]);
-
-function eitherOf<A, B>(a: Guard<A>, b: Guard<B>): Guard<A | B> {
-  return (value): value is A | B => a(value) || b(value);
-}
 
 const postContent = shape({
   title: isString,
@@ -210,19 +200,13 @@ const REPLY_CHECKS: { [K in Kind]: (body: unknown) => Reply<K> | null } = {
   "post-add": guarded(
     shape({
       kind: literal("post-add"),
-      proposal: eitherOf(
-        shape({ content: draftContent, problems: postProblems, note: optionalText }),
-        shape({ content: draftContent, problems: postProblems, note: optionalText, suggested: isSuggestedKeys }),
-      ),
+      proposal: shapeWith({ content: draftContent, problems: postProblems, note: optionalText }, marks),
     }),
   ),
   "post-edit": guarded(
     shape({
       kind: literal("post-edit"),
-      edit: eitherOf(
-        shape({ entryId: postEntryId, before: postContent, after: postContent, problems: postProblems, note: optionalText }),
-        shape({ entryId: postEntryId, before: postContent, after: postContent, problems: postProblems, note: optionalText, suggested: isSuggestedKeys }),
-      ),
+      edit: shapeWith({ entryId: postEntryId, before: postContent, after: postContent, problems: postProblems, note: optionalText }, marks),
     }),
   ),
   "post-delete": guarded(
@@ -231,10 +215,7 @@ const REPLY_CHECKS: { [K in Kind]: (body: unknown) => Reply<K> | null } = {
   "note-add": guarded(
     shape({
       kind: literal("note-add"),
-      proposal: eitherOf(
-        shape({ content: checkedNote, duplicate: isBoolean, note: optionalText }),
-        shape({ content: checkedNote, duplicate: isBoolean, note: optionalText, suggested: isSuggestedKeys }),
-      ),
+      proposal: shapeWith({ content: checkedNote, duplicate: isBoolean, note: optionalText }, marks),
     }),
   ),
   "note-edit": guarded(

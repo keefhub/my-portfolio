@@ -1,9 +1,10 @@
 import "server-only";
-import { WEEKDAYS, checkInstruction, dayOfWeek, readModelReply } from "@/lib/admin/assistant";
+import { WEEKDAYS, dayOfWeek, readModelReply } from "@/lib/admin/assistant";
 import type { AssistantReply } from "@/lib/admin/assistant";
 import type { AssistantClientReply } from "@/lib/admin/assistantClient";
 import { ASSISTANT_FAMILIES } from "@/lib/admin/assistantFamilies";
 import type { ReaderContext, ReplyFamily } from "@/lib/admin/assistantFamily";
+import { ownerWords, readAssistantRequest, turnFits } from "@/lib/admin/assistantThread";
 import { parseModelText } from "@/lib/admin/assistantParse";
 import { singaporeDay } from "@/lib/admin/singaporeDay";
 import { assistantFromInstruction } from "@/lib/server/answer";
@@ -43,30 +44,29 @@ function claim(family: ReplyFamily<AssistantResult>): void {
 families.forEach(claim);
 const CUT_OFF_KINDS = families.flatMap((family) => family.cutOffKinds);
 
-function onlyInstruction(body: unknown): unknown {
-  if (typeof body !== "object" || body === null || Array.isArray(body)) return undefined;
-  const keys = Object.keys(body);
-  return keys.length === 1 && "instruction" in body ? body.instruction : undefined;
-}
+// What one proposal answers: the reply, and the model's own reply text for the browser's next turn (null on a refusal).
+export type AssistantAnswer =
+  | { result: { kind: "invalid" | "unavailable" }; turn: null }
+  | { result: Exclude<AssistantResult, { kind: "invalid" | "unavailable" }>; turn: string };
 
-export function createAssistantService(): { propose(body: unknown): Promise<AssistantResult> } {
+export function createAssistantService(): { propose(body: unknown): Promise<AssistantAnswer> } {
   const tags = createTaskTagService();
   const time = createTaskTimeService();
   return {
     async propose(body) {
-      const instruction = checkInstruction(onlyInstruction(body));
-      if (instruction === null) return { kind: "invalid" };
+      const request = readAssistantRequest(body);
+      if (request === null) return { result: { kind: "invalid" }, turn: null };
       const [{ tags: board }, { now }] = await Promise.all([tags.list(), time.list()]);
       const tagNames = board.map((tag) => tag.name);
       const today = singaporeDay(new Date(now));
       const weekday = WEEKDAY_NAMES[dayOfWeek(today)];
-      const result = await assistantFromInstruction(instruction, { today, weekday, tagNames });
-      if (!result.ok) return { kind: "unavailable" };
+      const result = await assistantFromInstruction(request.instruction, { today, weekday, tagNames, turns: request.turns });
+      if (!result.ok || !turnFits(result.text)) return { result: { kind: "unavailable" }, turn: null };
       const reply = parseModelText(result.text, CUT_OFF_KINDS);
       const context: ReaderContext = {
         today,
         tagNames,
-        instruction,
+        instruction: ownerWords(request),
         readListEntries,
         readProfileForAssistant,
         readPostsForAssistant,
@@ -75,7 +75,10 @@ export function createAssistantService(): { propose(body: unknown): Promise<Assi
         readBoard,
       };
       const family = reply.kind === null ? undefined : table.get(reply.kind);
-      return family === undefined ? readModelReply(reply, context) : family.read(reply, context);
+      const read = family === undefined ? readModelReply(reply, context) : family.read(reply, context);
+      const answer = await read;
+      if (answer.kind === "invalid" || answer.kind === "unavailable") return { result: { kind: "unavailable" }, turn: null };
+      return { result: answer, turn: result.text };
     },
   };
 }

@@ -197,7 +197,7 @@ test("E2E-01 [guard]: the owner check runs before the model is called", async ({
 test("E2E-02: a new post comes back as a read-only draft proposal", async ({ request }) => {
   const r = await ask(request, W1, ADDREPLY);
   expect(r.headers["cache-control"]).toContain("no-store");
-  expect(r.json).toEqual({ kind: "post-add", proposal: { content: ADDCONTENT, problems: {}, note: null } });
+  expect(r.json).toEqual({ kind: "post-add", proposal: { content: ADDCONTENT, problems: {}, note: null, suggested: ["slug", "date", "body"] } });
   expect(await listPosts(request)).toHaveLength(0);
 });
 

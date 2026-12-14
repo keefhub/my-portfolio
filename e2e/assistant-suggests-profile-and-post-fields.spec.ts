@@ -244,3 +244,254 @@ test("E2E-07 [guard]: the owner check runs before the model is called", async ({
   }
   expect(fs.existsSync(RECEIVED())).toBe(false);
 });
+
+// ---- Step 3: the post reader suggests and marks ----
+const BODY1 = "## Why I check\n\n- What goes wrong without checks\n\n## What I check\n\n- The build\n- The tests\n\n## What I do when a check fails\n\n- Stop and look";
+const RP = {
+  kind: "post-add",
+  title: "My pre-release checklist",
+  address: null,
+  excerpt: "The checks I run before a release goes out.",
+  tags: ["release", "testing", "checklist"],
+  date: null,
+  body: BODY1,
+  leftOut: [],
+};
+const CP = {
+  title: "My pre-release checklist",
+  excerpt: "The checks I run before a release goes out.",
+  date: "2026-12-11",
+  slug: "my-pre-release-checklist",
+  tags: "release, testing, checklist",
+  coverImage: "",
+  coverAlt: "",
+  body: BODY1,
+  featured: false,
+  status: "Draft",
+};
+const POSTS = "/api/admin/blog-posts/";
+const P1W = {
+  title: "SIT checks notes",
+  excerpt: "What I checked before release",
+  date: "2026-12-01",
+  slug: "sit-checks-notes",
+  tags: ["infra"],
+  coverImage: "",
+  coverAlt: "",
+  body: "Three checks before release.",
+  featured: false,
+  draft: true,
+};
+const P1C = {
+  title: "SIT checks notes",
+  excerpt: "What I checked before release",
+  date: "2026-12-01",
+  slug: "sit-checks-notes",
+  tags: "infra",
+  coverImage: "",
+  coverAlt: "",
+  body: "Three checks before release.",
+  featured: false,
+  status: "Draft",
+};
+const UNCLEAR_P = { kind: "message", reason: "unclear", text: "The assistant could not prepare a post change from that. Nothing was changed. Try rewording it." };
+const IM = "write a post titled Rollback steps about undoing a release, tag infra, dated 2026-12-01, with the address rollback-steps";
+const RM = {
+  kind: "post-add",
+  title: "Rollback steps",
+  address: "rollback-steps",
+  excerpt: "Undoing a release",
+  tags: ["infra"],
+  date: "2026-12-01",
+  body: "Undoing a release",
+  leftOut: [],
+};
+async function seedPost(request: APIRequestContext, wire: unknown): Promise<void> {
+  const r = await ownerSend(request, "POST", POSTS, { content: wire, position: 0 });
+  expect(r.status, r.text).toBe(200);
+}
+async function listPosts(request: APIRequestContext): Promise<unknown> {
+  const r = await ownerSend(request, "GET", POSTS);
+  expect(r.status).toBe(200);
+  return (r.json as { entries: unknown }).entries;
+}
+type PostAdd = { kind: string; proposal: { content: Record<string, unknown>; problems: unknown; note: string | null; suggested?: string[] } };
+const NOTPUB = "The assistant does not publish. This is a draft; publish it with the Publish button.";
+
+test("E2E-08: a post the owner only described comes back as a marked draft", async ({ request }) => {
+  setReply(RP);
+  const r = await ownerPost(request, IP);
+  expect(r.status).toBe(200);
+  expect(r.headers["x-assistant-turn"]).toBeTruthy();
+  expect(r.json).toEqual({
+    kind: "post-add",
+    proposal: { content: CP, problems: {}, note: null, suggested: ["title", "slug", "excerpt", "tags", "date", "body"] },
+  });
+  expect(await listPosts(request)).toEqual([]);
+});
+
+test("E2E-09: write and publish gives a draft with the not-published note", async ({ request }) => {
+  const reply = {
+    kind: "post-add",
+    title: "SIT release checks",
+    address: null,
+    excerpt: "What I check in SIT.",
+    tags: ["qa"],
+    date: null,
+    body: "## SIT checks\n\n- What I check",
+    leftOut: [],
+  };
+  const a = await ask(request, "write and publish a post about my SIT checks", reply);
+  const pa = a.json as PostAdd;
+  expect(pa.kind).toBe("post-add");
+  expect(pa.proposal.content.status).toBe("Draft");
+  expect(pa.proposal.content.slug).toBe("sit-release-checks");
+  expect(pa.proposal.note).toBe(NOTPUB);
+  expect(pa.proposal.suggested).toEqual(["title", "slug", "excerpt", "tags", "date", "body"]);
+  expect(await listPosts(request)).toEqual([]);
+  const b = await ask(request, "write a post about my SIT checks", reply);
+  expect((b.json as PostAdd).proposal.note).toBeNull();
+});
+
+test("E2E-10: an excerpt for an existing post is marked and nothing is saved", async ({ request }) => {
+  await seedPost(request, P1W);
+  const excerpt = "A short look at the checks I run before a release.";
+  const r = await ask(request, "write an excerpt for SIT checks notes", {
+    kind: "post-edit",
+    target: "SIT checks notes",
+    set: { excerpt },
+    leftOut: [],
+  });
+  expect(r.json).toEqual({
+    kind: "post-edit",
+    edit: { entryId: "sit-checks-notes", before: P1C, after: { ...P1C, excerpt }, problems: {}, note: null, suggested: ["excerpt"] },
+  });
+  const stored = JSON.stringify(await listPosts(request));
+  expect(stored).toContain("What I checked before release");
+  expect(stored).not.toContain(excerpt);
+});
+
+test("E2E-11: only the values the owner did not type are marked on a new post", async ({ request }) => {
+  const suggestedOf = async (reply: unknown): Promise<PostAdd> => (await ask(request, IM, reply)).json as PostAdd;
+  const a = await suggestedOf(RM);
+  expect("suggested" in a.proposal).toBe(false);
+  expect((await suggestedOf({ ...RM, tags: ["infra", "ops"] })).proposal.suggested).toEqual(["tags"]);
+  const c = await suggestedOf({ ...RM, date: null });
+  expect(c.proposal.suggested).toEqual(["date"]);
+  expect(c.proposal.content.date).toBe("2026-12-11");
+  expect((await suggestedOf({ ...RM, excerpt: "Why undoing a release matters" })).proposal.suggested).toEqual(["excerpt"]);
+  expect((await suggestedOf({ ...RM, title: "Undoing releases safely" })).proposal.suggested).toEqual(["title"]);
+  expect(await listPosts(request)).toEqual([]);
+});
+
+test("E2E-12: the date word is resolved and marked unless the owner typed it", async ({ request }) => {
+  const IA = "write a post titled Rollback steps about undoing a release, tag infra, with the address rollback-steps";
+  const a = await ask(request, IA, { ...RM, date: "friday" });
+  expect((a.json as PostAdd).proposal.content.date).toBe("2026-12-18");
+  expect((a.json as PostAdd).proposal.suggested).toEqual(["date"]);
+  const b = await ask(request, IA, { ...RM, date: "today" });
+  expect((b.json as PostAdd).proposal.content.date).toBe("2026-12-11");
+  expect((b.json as PostAdd).proposal.suggested).toEqual(["date"]);
+  expect((await ask(request, IA, { ...RM, date: "tomorrow" })).json).toEqual(UNCLEAR_P);
+  expect((await ask(request, IA, { ...RM, date: "5 December" })).json).toEqual(UNCLEAR_P);
+  const e = await ask(request, IA + ", dated friday", { ...RM, date: "friday" });
+  expect((e.json as PostAdd).proposal.content.date).toBe("2026-12-18");
+  expect("suggested" in (e.json as PostAdd).proposal).toBe(false);
+});
+
+test("E2E-13 [guard]: a figure, a link or an address nobody typed is refused", async ({ request }) => {
+  const IW = "write a post about undoing a release";
+  const base = { ...RM, address: null, date: null };
+  const rows: unknown[] = [
+    { ...base, title: "Top 5 rollback steps" },
+    { ...base, body: "See https://example.com/rollback" },
+    { ...base, excerpt: "Done in 3 steps" },
+    { ...base, address: "other-plan" },
+    { ...base, date: "2026-12-01" },
+    { ...base, title: "Rollback steps 🚀" },
+  ];
+  for (const reply of rows) {
+    expect((await ask(request, IW, reply)).json, JSON.stringify(reply)).toEqual(UNCLEAR_P);
+  }
+  const ok = await ask(request, IW, {
+    ...base,
+    title: "Rollback steps",
+    excerpt: "Undoing a release",
+    tags: ["rollback"],
+    body: "- Undoing a release",
+  });
+  const po = ok.json as PostAdd;
+  expect(po.kind).toBe("post-add");
+  expect(po.proposal.content.status).toBe("Draft");
+  expect(po.proposal.content.coverImage).toBe("");
+  expect(await listPosts(request)).toEqual([]);
+});
+
+test("E2E-14: a title with no usable address leaves a slug problem and is still marked", async ({ request }) => {
+  const r = await ask(request, "write a post about my release notes", {
+    kind: "post-add",
+    title: "???",
+    address: null,
+    excerpt: "The checks I run.",
+    tags: [],
+    date: null,
+    body: "- The build",
+    leftOut: [],
+  });
+  const p = (r.json as PostAdd).proposal;
+  expect((r.json as PostAdd).kind).toBe("post-add");
+  expect(p.content.slug).toBe("");
+  expect(p.problems).toEqual({ slug: "Enter a slug of lowercase letters, digits and hyphens" });
+  expect(p.suggested).toEqual(["title", "excerpt", "date", "body"]);
+  expect(await listPosts(request)).toEqual([]);
+});
+
+test("E2E-15 [guard]: no post text reaches the model", async ({ request }) => {
+  expect((await ownerSend(request, "GET", "/api/admin/tasks/columns/")).status).toBe(200);
+  await seedPost(request, {
+    title: "Secret Post",
+    excerpt: "Secret blurb",
+    date: "2026-12-01",
+    slug: "secret-post",
+    tags: ["secrettag"],
+    coverImage: "",
+    coverAlt: "",
+    body: "Secret body text.",
+    featured: false,
+    draft: true,
+  });
+  setReply(RP);
+  await ownerPost(request, IP);
+  const got = received();
+  expect(got).toHaveLength(1);
+  const body = got[0].body as { messages: { content: string }[] };
+  expect(body.messages[0].content).toBe(
+    "Today (Singapore): Friday 2026-12-11\nBoard tags: none\nColumns: To do, In progress, Done\nSprints: none\nRecent tasks: none\n\nInstruction: write a post about what I check before a release",
+  );
+  const text = JSON.stringify(got[0].body);
+  for (const secret of ["Secret Post", "Secret blurb", "secrettag", "Secret body text.", "secret-post"]) {
+    expect(text, secret).not.toContain(secret);
+  }
+});
+
+test("E2E-16 [guard]: a title change and a delete carry no mark, and publish is refused", async ({ request }) => {
+  await seedPost(request, P1W);
+  const a = await ask(request, "change the title of SIT checks notes to SIT release checks", {
+    kind: "post-edit",
+    target: "SIT checks notes",
+    set: { title: "SIT release checks" },
+    leftOut: [],
+  });
+  expect((a.json as { kind: string }).kind).toBe("post-edit");
+  expect(a.text).not.toContain("suggested");
+  const b = await ask(request, "delete the SIT checks notes post", { kind: "post-delete", target: "SIT checks notes" });
+  expect((b.json as { kind: string }).kind).toBe("post-delete");
+  expect(b.text).not.toContain("suggested");
+  const c = await ask(request, "publish the SIT checks notes post", { kind: "post-publish" });
+  expect(c.json).toEqual({
+    kind: "message",
+    reason: "cannot",
+    text: "The assistant cannot publish or unpublish a post. Publish with the Publish button. Nothing was changed.",
+  });
+  expect(JSON.stringify(await listPosts(request))).toContain("SIT checks notes");
+});

@@ -1,5 +1,6 @@
 import { TURN_HEADER, decodeTurn } from "@/lib/admin/assistantThread";
 import type { AssistantTurn } from "@/lib/admin/assistantThread";
+import { MESSAGE_REASONS } from "@/lib/admin/assistant";
 import type { AssistantReply } from "@/lib/admin/assistant";
 import type { TaskDeletion, TaskEdit } from "@/lib/admin/assistantTaskState";
 import type { ListAddProposal, ListDeletion, ListEditProposal } from "@/lib/admin/assistantLists";
@@ -170,7 +171,7 @@ const checkedNote = where(noteContent, (content) => checkNote(content).ok);
 
 const messageReply = shape({
   kind: literal("message"),
-  reason: oneOf(["cannot", "unclear", "rule", "ambiguous", "not-found", "nothing"]),
+  reason: oneOf(MESSAGE_REASONS),
   text: where(isString, (text) => text.length <= MESSAGE_LIMIT),
 });
 

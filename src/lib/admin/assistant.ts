@@ -38,9 +38,12 @@ export type TaskProposal = {
   checklist: string[];
 };
 
+export const MESSAGE_REASONS = ["cannot", "unclear", "rule", "ambiguous", "not-found", "nothing", "ask"] as const;
+export type MessageReason = (typeof MESSAGE_REASONS)[number];
+
 export type AssistantMessage = {
   kind: "message";
-  reason: "cannot" | "unclear" | "rule" | "ambiguous" | "not-found" | "nothing";
+  reason: MessageReason;
   text: string;
 };
 

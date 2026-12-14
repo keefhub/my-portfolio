@@ -231,7 +231,10 @@ const REPLY_CHECKS: { [K in Kind]: (body: unknown) => Reply<K> | null } = {
   "note-add": guarded(
     shape({
       kind: literal("note-add"),
-      proposal: shape({ content: checkedNote, duplicate: isBoolean, note: optionalText }),
+      proposal: eitherOf(
+        shape({ content: checkedNote, duplicate: isBoolean, note: optionalText }),
+        shape({ content: checkedNote, duplicate: isBoolean, note: optionalText, suggested: isSuggestedKeys }),
+      ),
     }),
   ),
   "note-edit": guarded(

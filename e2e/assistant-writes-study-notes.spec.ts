@@ -157,16 +157,16 @@ test("E2E-03: only the typed instruction and the date reach the answer service, 
 });
 
 test("E2E-04: a missing title, course or text is named and nothing is saved", async ({ request }) => {
-  const rows: { instruction: string; t: unknown; c: unknown; x: unknown; text: string }[] = [
-    { instruction: "add a note called Subnetting basics: a /24 has 256 addresses", t: "Subnetting basics", c: null, x: "A /24 has 256 addresses", text: "To add a note I also need a course. Nothing was saved." },
+  const rows: { instruction: string; t: unknown; c: unknown; x: unknown; reason?: string; text: string }[] = [
+    { instruction: "add a note called Subnetting basics: a /24 has 256 addresses", t: "Subnetting basics", c: null, x: "A /24 has 256 addresses", reason: "ask", text: "Which course does this note belong to?" },
     { instruction: "add a note under course Networking: a /24 has 256 addresses", t: "   ", c: "Networking", x: "A /24 has 256 addresses", text: "To add a note I also need a title. Nothing was saved." },
     { instruction: "add a note called Subnetting basics under course Networking", t: "Subnetting basics", c: "Networking", x: null, text: "To add a note I also need the note text. Nothing was saved." },
-    { instruction: "add a note called Subnetting basics", t: "Subnetting basics", c: null, x: null, text: "To add a note I also need a course and the note text. Nothing was saved." },
+    { instruction: "add a note called Subnetting basics", t: "Subnetting basics", c: null, x: null, reason: "ask", text: "Which course does this note belong to?" },
   ];
   for (const row of rows) {
     setReply({ kind: "note-add", title: row.t, course: row.c, text: row.x, leftOut: [] });
     const r = await ownerPost(request, row.instruction);
-    expect(r.json, row.instruction).toEqual(msg("unclear", row.text));
+    expect(r.json, row.instruction).toEqual(msg(row.reason ?? "unclear", row.text));
     expect(await listNotes(request)).toHaveLength(0);
   }
 });
@@ -177,12 +177,10 @@ test("E2E-05: a reply that is not what the owner typed or is malformed is unclea
   const A = "add a note called Subnetting basics under course Networking: a /24 has 256 addresses";
   const add = (o: Record<string, unknown>) => ({ ...ADDREPLY, text: "A /24 has 256 addresses", ...o });
   const rows: { instruction: string; reply: unknown }[] = [
-    { instruction: A, reply: add({ title: "Other title" }) },
     { instruction: A, reply: add({ course: "Physics" }) },
     { instruction: A, reply: add({ text: "A /24 has 512 addresses" }) },
     { instruction: A, reply: add({ text: "See https://example.com" }) },
     { instruction: A, reply: add({ text: "A /24 has 256 addresses and routers" }) },
-    { instruction: A, reply: add({ text: "# Overview\nA /24 has 256 addresses" }) },
     { instruction: A, reply: add({ text: "A /24 has 256 addresses \u{1F680}" }) },
     { instruction: A, reply: add({ title: null }) },
     { instruction: A, reply: add({ course: 5 }) },

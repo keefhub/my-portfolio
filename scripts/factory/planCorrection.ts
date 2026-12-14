@@ -5,17 +5,37 @@
 
 import { git } from "./lib";
 
-/** The spec's rules: everything before `## 8.` and after the Version history, without the header's Version row. */
+/** The spec's rules: everything before `## 8.` and after the Version history, without the header's Version row. The
+ *  `Step` or `Steps` column of a table (the verification mapping, the AC matrix) says which Step delivers a row: that is
+ *  the plan, so moving a test row to another Step is a plan correction and its cells are left out of the rules. */
 export function ruleText(spec: string): string {
   const lines = spec.split("\n");
   const out: string[] = [];
   let inPlan = false;
+  let stepColumns: number[] | null = null; // the current table's Step columns; null outside a table
+  const cells = (line: string): string[] => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
   for (const line of lines) {
     if (/^## 8\./.test(line) || /^## Version history/.test(line)) { inPlan = true; continue; }
     if (inPlan && /^## \d+\./.test(line)) inPlan = false; // a numbered section after the plan is rules again
     if (inPlan) continue;
     if (/^\|\s*Version\s*\|/.test(line)) continue;
-    out.push(line);
+    if (!/^\s*\|/.test(line)) {
+      stepColumns = null;
+      out.push(line);
+      continue;
+    }
+    if (stepColumns === null) {
+      stepColumns = cells(line).flatMap((c, i) => (/^steps?$/i.test(c) ? [i] : []));
+      out.push(line);
+      continue;
+    }
+    if (stepColumns.length === 0) {
+      out.push(line);
+      continue;
+    }
+    const row = cells(line);
+    for (const i of stepColumns) if (i < row.length) row[i] = "";
+    out.push("| " + row.join(" | ") + " |");
   }
   return out.join("\n").trim();
 }

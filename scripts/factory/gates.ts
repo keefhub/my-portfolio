@@ -75,24 +75,65 @@ export function buildIfStale(log?: string): { ok: boolean; built: boolean; lines
   return { ok: false, built: true, lines: (b.stdout + b.stderr).split("\n").slice(-90) };
 }
 
+/** The title patterns a test file declares: every quoted string, a template literal's `${...}` parts matching any text. */
+export function titlePatterns(source: string): RegExp[] {
+  const out: RegExp[] = [];
+  for (const m of source.matchAll(/"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)) {
+    const raw = m[1] ?? m[2] ?? m[3] ?? "";
+    const body = raw.replace(/\\(.)/g, "$1");
+    if (m[3] === undefined || !raw.includes("${")) {
+      out.push(new RegExp("^" + escapeRegExp(body) + "$"));
+      continue;
+    }
+    const literal = raw.split(/\$\{[^}]*\}/).map((x) => x.replace(/\\(.)/g, "$1"));
+    // A template that is almost all placeholders (`${id}: ${name}`) would match any title: it proves nothing.
+    if (literal.join("").replace(/\s/g, "").length < 6) continue;
+    const parts = literal.map(escapeRegExp);
+    out.push(new RegExp("^" + parts.join("[\\s\\S]*?") + "$"));
+  }
+  return out;
+}
+
+export const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+
 /**
- * True when a test is new in this step: its spec file is not in HEAD, or the test's own title is not quoted in the
- * HEAD copy of that file. The report's file path is relative to Playwright's test directory, so `e2e/` is tried too.
+ * True when a test is new in this step: its spec file is not in HEAD, or no title the HEAD copy of that file declares
+ * matches it. A title built from a template literal (`E2E-05: … (${label})`) matches with its `${...}` parts as any
+ * text, so an outline test committed in an earlier Step is not read as new. The report's file path is relative to
+ * Playwright's test directory, so `e2e/` is tried too.
  */
-function isNewTest(file: string, title: string, heads: Map<string, string | null>): boolean {
+function isNewTest(file: string, title: string, heads: Map<string, { text: string; patterns: RegExp[] } | null>): boolean {
   let head = heads.get(file);
   if (head === undefined) {
     head = null;
     for (const cand of [file, path.posix.join("e2e", file)]) {
       if (!fs.existsSync(cand)) continue;
       const r = sh("git", ["show", `HEAD:${cand}`]);
-      head = r.status === 0 ? String(r.stdout ?? "") : null;
+      const text = String(r.stdout ?? "");
+      head = r.status === 0 ? { text, patterns: titlePatterns(text) } : null;
       break;
     }
     heads.set(file, head);
   }
   if (head === null) return true;
-  return !["\"", "'", "`"].some((q) => head.includes(q + title + q));
+  const h = head;
+  if (["\"", "'", "`"].some((q) => h.text.includes(q + title + q))) return false;
+  return !h.patterns.some((re) => re.test(title));
+}
+
+/** Runs one test of a red command on its own (`--grep` on its exact title) and answers its status, or null when the
+ *  run wrote no result for it. */
+function aloneStatus(cmd: string, title: string): string | null {
+  const report = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "factory-red-alone-")), "report.json");
+  const grep = `'${(escapeRegExp(title) + "$").replace(/'/g, "'\\''")}'`;
+  const r = sh("bash", ["-c", `${cmd} --grep ${grep}`], { env: { ...process.env, VERIFY_PLAYWRIGHT_JSON: report }, timeout: RED_TIMEOUT_MS, killSignal: "SIGKILL" });
+  if (r.error) return null;
+  let status: string | null = null;
+  walkPlaywright(readJson<{ suites?: PwSuite[] }>(report)?.suites, (spec) => {
+    if (spec.title !== title) return;
+    for (const t of spec.tests ?? []) status = t.status ?? null;
+  });
+  return status;
 }
 
 /** One test command of a red check may run this long; a longer one proves nothing. */
@@ -140,7 +181,7 @@ export function cmdRed(args: string[]): string {
   let failingNonGuard = 0;
   const unproven: string[] = [];
   const regression: string[] = [];
-  const heads = new Map<string, string | null>();
+  const heads = new Map<string, { text: string; patterns: RegExp[] } | null>();
   let ran = 0;
   let existing = 0;
   for (const cmd of info.commands) {
@@ -155,6 +196,7 @@ export function cmdRed(args: string[]): string {
     let here = 0;
     let hereNonGuard = 0;
     let read = 0;
+    const skipped: { title: string; file: string; where: string; isGuard: boolean }[] = [];
     walkPlaywright(json?.suites, (spec, file) => {
       for (const t of spec.tests ?? []) {
         read++;
@@ -173,11 +215,23 @@ export function cmdRed(args: string[]): string {
           if (!isGuard) failingNonGuard++;
           continue;
         }
-        if (t.status === "skipped") unproven.push(`skipped ${where}`);
+        if (t.status === "skipped") skipped.push({ title: spec.title, file, where, isGuard }); // judged alone below
         else if (isGuard && t.status === "expected") guards.push(where); // already true by design
         else passing.push(where); // expected, flaky (passed on retry) or anything else
       }
     });
+    // A serial spec file skips every test after the first failure, so a skipped new test is run again on its own: its
+    // own result is the proof. One that is skipped alone too (test.skip, a fixme) stays unproven.
+    for (const k of skipped) {
+      const status = aloneStatus(cmd, k.title);
+      say(`${k.where} was skipped; run alone -> ${status ?? "no result"}`);
+      const g = guardList.find((x) => x.title === k.title && x.file === k.file);
+      if (g !== undefined) g.passedAtRed = status !== "unexpected";
+      if (status === "unexpected") {
+        if (!k.isGuard) failingNonGuard++;
+      } else if (status === "expected") (k.isGuard ? guards : passing).push(k.where);
+      else unproven.push(`skipped ${k.where}${status === null ? "" : ` (${status} when run alone)`}`);
+    }
     ran += here;
     say(`${cmd} -> exit ${r.status}, ${read} test(s) read, ${here} new`);
     // A red check is a proof that tests ran and failed. Anything less is not one.

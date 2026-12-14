@@ -37,7 +37,7 @@ docs/requirements/<slug>.md  (Run order)
 1. Branch as in rule 2. `docs/requirements/<slug>-intent.md` must exist with `Status: ready`, and `docs/requirements/<slug>.md` must exist. If not: stop and offer `/agentic-intent <slug>` or `/agentic-discover <slug>`.
 2. `node_modules` is installed (`npm ci`) and Playwright's Chromium is available. If not, run `npm ci` once; if that fails, stop (step 3, with nothing built yet).
 3. `git status --short`: only files this run produced are acceptable. Any other dirty tracked file: stop and list it.
-4. **The runnable list** is `Run order` in the decomposition: slices with status `written`, in order. A `BLOCKED` slice, and every slice that depends on one, is skipped and listed in the pull request. If the list is empty, stop.
+4. **The runnable list** is `Run order` in the decomposition: slices with status `written`, in order. A slice still marked `pending` whose `docs/features/<slice>/story.md` exists was written by a discover that did not update its status: set it to `written` in the same commit as the first spec, and run it. A `BLOCKED` slice, and every slice that depends on one, is skipped and listed in the pull request. If the list is empty, stop.
 
 ## Design stage, before the first slice
 

@@ -19,7 +19,7 @@ import { revisionCount } from "./brief";
 import { MAX_CORRECTIONS, correctionCount, newScreens, ruleText } from "./planCorrection";
 import { cmdDispatch } from "./dispatch";
 import { capture, checkSlug, commitFailure, commitPaths, git, gitLiteral, lastFeatureAttempt, parseArgs, pushHead, readJson, refuse, requireWorkBranch, runDir, say, takeLock, warn } from "./lib";
-import { listSteps, specPath } from "./spec";
+import { inManifest, listSteps, specPath } from "./spec";
 import { failWithStop } from "./stop";
 import { cmdCheckTree, currentStep, discardStep, stepManifest } from "./tree";
 
@@ -66,6 +66,17 @@ export function cmdRevise(args: string[]): string {
   // the Step's Files, and a manifest read afterwards would miss what the blocked work created.
   const blocked = currentStep(slug);
   const manifest = blocked === null ? null : stepManifest(slug, blocked);
+  // A test file the run locked by staging it is still the blocked Step's work, and the discard after the revision
+  // removes it: it is unstaged here, so the revision's commit (which refuses anything else staged) can be made.
+  if (manifest !== null) {
+    const staged = git(["diff", "--cached", "--name-only", "-z"]).out.split("\0").filter(Boolean);
+    const mine = staged.filter((x) => inManifest(x, manifest));
+    if (mine.length > 0) {
+      const r = gitLiteral(["reset", "-q", "--", ...mine]);
+      if (r.status !== 0) return stop("step-failed", [`could not unstage ${mine.join(", ")}: ${r.err.split("\n")[0]}`]);
+      say(`unstaged step ${blocked}'s staged files (the discard after the revision removes them): ${mine.join(", ")}`);
+    }
+  }
 
   const revisions = revisionCount(slug);
   const corrections = correctionCount(slug);
@@ -86,6 +97,8 @@ export function cmdRevise(args: string[]): string {
     `The blocked worker's report: ${brief}. Read it first.`,
     ``,
     `Answer it with the smallest change. When a slip in the plan is the cause (a file missing from a Step's Files, a Verify command that is wrong, a Change line that contradicts a test row of the same Step), change only Section 8 and the Version history: that is a plan correction and costs no rule revision (${corrections} of ${MAX_CORRECTIONS} used). Change a rule, a test row, an acceptance criterion or a decision only when the report cannot be answered otherwise (rule revisions: ${revisions} of ${MAX_REVISIONS} used).`,
+    ``,
+    `The blocked Step's work is still in the working tree and is thrown away after your revision. Write the plan against the branch's last commit, not the working tree: a file the last commit does not hold is \`add\` in a Step's Files, even when it exists on disk now.`,
     ...(planOnly ? [``, `The rule revisions are used up: change nothing outside Section 8 and the Version history. If the plan alone cannot answer the report, report BLOCKED with the reason.`] : []),
     ``,
   ].join("\n"));

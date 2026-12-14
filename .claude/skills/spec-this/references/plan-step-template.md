@@ -59,6 +59,13 @@ to four Steps is one phase.
   six). Prefer fewer, larger Steps: each Step costs a test author, an implementer and a gate run, so
   three Steps of one file each are worse than one Step of three. Split where a later Step genuinely
   depends on an earlier one being finished, or where a `high` Risk part can be isolated.
+- **A standing document's amendment rides with the code that makes it true.** `CLAUDE.md`,
+  `Reference.md` and `.claude/repo-profile.md` go in the **Files** of the last Step whose code the
+  amendment describes, with the wording under **Change**, not in a Step of their own: a docs-only
+  Step costs a gate run and proves nothing a test can see. Give the amendment its own Step only when
+  adding it would take the last Step past the six-file limit, or when the feature changes nothing but
+  documents. A Step that adds or changes no test file gets no test author and no red check: the
+  conveyor goes straight to the implementer and the gate.
 - **Satisfies** lists `TS-` ids. Across all Steps each `TS-` appears exactly once.
 - **Depends on** names only earlier Steps.
 - **Files** says `add` or `change` per path. Every `change` path must already exist; the Step never

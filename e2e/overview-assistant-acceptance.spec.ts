@@ -500,12 +500,12 @@ test("E2E-ACC-12: no entry is created or changed by sending an instruction, only
   expect(await everything(request)).toEqual(before);
   expect(writes(requests.slice(mark))).toEqual(cards.map(() => "POST " + ROUTE));
   // contrast: pressing Approve on one exact card changes exactly that entry
-  await btn(grp(page, "Proposed task"), "Approve").click();
-  await expect(grp(page, "Proposed task")).toContainText("Added");
-  expect((await tasksOf(request)).map((t) => t.title)).toEqual(["Finish the SIT checks"]);
+  await btn(grp(page, "Proposed note"), "Approve").click();
+  await expect(grp(page, "Proposed note")).toContainText("Saved");
+  expect(JSON.stringify(await notesOf(request))).toContain("Subnetting basics");
+  expect(await tasksOf(request)).toEqual([]);
   expect(JSON.stringify(await certsOf(request))).not.toContain("AWS Solutions Architect");
   expect(JSON.stringify(await postsOf(request))).not.toContain("SIT checks notes");
-  expect(JSON.stringify(await notesOf(request))).not.toContain("Subnetting basics");
   await close();
 });
 

@@ -19,13 +19,13 @@ export function noteAddSpec(reply: Reply<"note-add">): ChangeCardSpec {
     body: (
       <>
         <Field name="Title">
-          <Line text={content.title} style="wrap" />
+          <Line text={content.title} style="wrap" suggested={reply.proposal.suggested?.includes("title")} />
         </Field>
         <Field name="Course">
           <Line text={content.course} style="wrap" />
         </Field>
         <Field name="Text">
-          <Line text={content.text} style="scroll" />
+          <Line text={content.text} style="scroll" suggested={reply.proposal.suggested?.includes("text")} />
         </Field>
         {duplicate && <Line text={MESSAGES.duplicate(content.title, content.course)} />}
       </>

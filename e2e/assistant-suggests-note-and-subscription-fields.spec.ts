@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
+import { commonAssistantViolations } from "./support/assistantLayering";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
@@ -259,6 +260,10 @@ const SU1 = "add netflix, SGD, monthly, renews on the 14th";
 const RS1 = subReply({ currency: "SGD", period: "monthly", day: 14 });
 const RS1B = { ...RS1, price: 15.9 };
 const NETC = { name: "Netflix", price: 15.9, currency: "SGD", period: "monthly", day: 14, month: null };
+const DB1 = "add dropbox, 120 SGD, renews on 3 March";
+const RS3 = subReply({ name: "Dropbox", price: 120, currency: "SGD", period: "monthly", day: 3 });
+const DB2 = "make it yearly";
+const RS3B = { ...RS3, period: "yearly", month: 3 };
 const SP1 = "add spotify";
 const RS2 = subReply({ name: "Spotify" });
 const SP2 = "9.99 SGD, renews on the 5th";
@@ -419,4 +424,254 @@ test("E2E-16 [guard]: with the answer service down, nothing is saved", async ({ 
   expect(r.json).toEqual({ error: "unavailable" });
   expect(await listNotes(request)).toEqual([]);
   expect(await listSubs(request)).toEqual([]);
+});
+
+// ---- Step 4: the model is asked, the note card shows the mark, the documents ----
+const PANEL = "/bright-warm-greenhouse/";
+async function ownerPage(browser: Browser, viewport?: { width: number; height: number }): Promise<{ page: Page; close: () => Promise<void> }> {
+  const base = test.info().project.use.baseURL ?? "http://localhost:3000";
+  const context = await browser.newContext({ baseURL: base, ...(viewport ? { viewport } : {}) });
+  const token = (await cookieOf(OWNER)).slice(SESSION_COOKIE.length + 1);
+  await context.addCookies([{ name: SESSION_COOKIE, value: token, url: base }]);
+  const page = await context.newPage();
+  await page.goto(PANEL);
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  return { page, close: () => context.close() };
+}
+const logOf = (page: Page): Locator => page.getByRole("log", { name: "Assistant chat" });
+const grp = (page: Page, name: string): Locator => page.getByRole("group", { name, exact: true });
+const sub = (group: Locator, name: string): Locator => group.getByRole("group", { name, exact: true });
+const btn = (scope: Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const marks = (scope: Locator): Locator => scope.getByText("Suggested", { exact: true });
+async function sendInstruction(page: Page, text: string): Promise<void> {
+  await page.getByRole("textbox", { name: "Instruction" }).fill(text);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+}
+const lastSystem = (): string => {
+  const calls = received();
+  return JSON.stringify(calls[calls.length - 1].body.system);
+};
+const PROMPT_SUB = ["give the billing period monthly when the owner stated none", "put null for a price, a currency or a renewal day the owner did not give"];
+
+test("E2E-17: a new note card marks the title and text, not the course, and Approve saves it", async ({ browser, request }) => {
+  setReply(REPLY1);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, INS1);
+  const group = grp(page, "Proposed note");
+  await expect(group).toBeVisible();
+  await expect(sub(group, "Title")).toContainText("Subnet sizes");
+  await expect(sub(group, "Title")).toContainText("Suggested");
+  await expect(sub(group, "Text")).toContainText("A /24 has 256 addresses, 254 usable");
+  await expect(sub(group, "Text")).toContainText("Suggested");
+  await expect(sub(group, "Course")).toContainText("Networking");
+  await expect(sub(group, "Course")).not.toContainText("Suggested");
+  await expect(marks(group)).toHaveCount(2);
+  expect(await listNotes(request)).toEqual([]);
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  await expect(logOf(page)).toContainText("Note saved.");
+  const notes = (await listNotes(request)) as { id: string; title: string; course: string }[];
+  expect(notes).toHaveLength(1);
+  expect(notes[0].title).toBe("Subnet sizes");
+  expect(notes[0].course).toBe("Networking");
+  const one = await ownerSend(request, "GET", NOTES + "?id=" + encodeURIComponent(notes[0].id));
+  expect((one.json as { note: { text: string } }).note.text).toBe(TEXT1);
+  await close();
+});
+
+test("E2E-18: a blank course is asked about and the answer gives a marked note", async ({ browser, request }) => {
+  await seedNote(request, S2);
+  await seedNote(request, S3);
+  setReply(REPLY3);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, INS3);
+  await expect(logOf(page)).toContainText(COURSEQ);
+  await expect(grp(page, "Proposed note")).toHaveCount(0);
+  setReply(REPLY2);
+  await sendInstruction(page, "Networking");
+  const group = grp(page, "Proposed note");
+  await expect(group).toBeVisible();
+  await expect(sub(group, "Course")).toContainText("Networking");
+  await expect(sub(group, "Course")).not.toContainText("Suggested");
+  await expect(sub(group, "Title")).toContainText("Suggested");
+  await expect(sub(group, "Text")).toContainText("Suggested");
+  await expect(marks(group)).toHaveCount(2);
+  expect(await listNotes(request)).toHaveLength(2);
+  await close();
+});
+
+test("E2E-19: a missing price is asked, then the card marks only the name", async ({ browser, request }) => {
+  setReply(RS1);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, SU1);
+  await expect(logOf(page)).toContainText('What is the price of the subscription "Netflix"?');
+  await expect(grp(page, "Proposed subscription")).toHaveCount(0);
+  setReply(RS1B);
+  await sendInstruction(page, "15.90");
+  const group = grp(page, "Proposed subscription");
+  await expect(group).toBeVisible();
+  await expect(sub(group, "Name")).toContainText("Netflix");
+  await expect(sub(group, "Name")).toContainText("Suggested");
+  for (const [row, value] of [["Price", "15.90"], ["Currency", "SGD"], ["Billing period", "Monthly"], ["Renewal day", "14"]]) {
+    await expect(sub(group, row)).toContainText(value);
+    await expect(sub(group, row)).not.toContainText("Suggested");
+  }
+  await expect(marks(group)).toHaveCount(1);
+  expect(await listSubs(request)).toEqual([]);
+  for (const t of PROMPT_SUB) expect(lastSystem()).toContain(t);
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  const subs = (await listSubs(request)) as { name: string; price: number; currency: string; period: string; day: number }[];
+  expect(subs).toHaveLength(1);
+  expect([subs[0].name, subs[0].price, subs[0].currency, subs[0].period, subs[0].day]).toEqual(["Netflix", 15.9, "SGD", "monthly", 14]);
+  await close();
+});
+
+test("E2E-20: price, currency and day are asked together; the monthly default is marked", async ({ browser, request }) => {
+  setReply(RS2);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, SP1);
+  await expect(logOf(page)).toContainText('What are the price, currency and renewal day of the subscription "Spotify"?');
+  await expect(grp(page, "Proposed subscription")).toHaveCount(0);
+  setReply(RS2B);
+  await sendInstruction(page, SP2);
+  const group = grp(page, "Proposed subscription");
+  await expect(group).toBeVisible();
+  await expect(sub(group, "Name")).toContainText("Suggested");
+  await expect(sub(group, "Billing period")).toContainText("Suggested");
+  for (const [row, value] of [["Price", "9.99"], ["Currency", "SGD"], ["Renewal day", "5"]]) {
+    await expect(sub(group, row)).toContainText(value);
+    await expect(sub(group, row)).not.toContainText("Suggested");
+  }
+  await expect(marks(group)).toHaveCount(2);
+  await expect(btn(group, "Approve")).toBeEnabled();
+  expect(await listSubs(request)).toEqual([]);
+  for (const t of PROMPT_SUB) expect(lastSystem()).toContain(t);
+  await close();
+});
+
+test("E2E-21: a monthly default carries no month, and a yearly follow-up drops the period mark", async ({ browser, request }) => {
+  setReply(RS3);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, DB1);
+  const first = grp(page, "Proposed subscription");
+  await expect(first).toHaveCount(1);
+  await expect(sub(first, "Billing period")).toContainText("Monthly");
+  await expect(sub(first, "Billing period")).toContainText("Suggested");
+  await expect(marks(first)).toHaveCount(2);
+  await expect(sub(first, "Renewal month")).toContainText("None");
+  await expect(sub(first, "Renewal month")).not.toContainText("Problem");
+  setReply(RS3B);
+  await sendInstruction(page, DB2);
+  const all = grp(page, "Proposed subscription");
+  await expect(all).toHaveCount(2);
+  await expect(all.first()).toContainText("Replaced");
+  const last = all.last();
+  await expect(sub(last, "Billing period")).toContainText("Yearly");
+  await expect(sub(last, "Billing period")).not.toContainText("Suggested");
+  await expect(sub(last, "Renewal month")).toContainText("Mar");
+  await expect(marks(last)).toHaveCount(1);
+  expect(await listSubs(request)).toEqual([]);
+  for (const t of PROMPT_SUB) expect(lastSystem()).toContain(t);
+  await close();
+});
+
+test("E2E-22: marks stay inside a 375 px screen on both cards", async ({ browser }) => {
+  setReply({ ...REPLY1, title: "Subnet sizes " + "x".repeat(120) });
+  const { page, close } = await ownerPage(browser, { width: 375, height: 812 });
+  await sendInstruction(page, INS1);
+  const note = grp(page, "Proposed note");
+  await expect(note).toBeVisible();
+  setReply({ ...RS3, name: "Dropbox " + "y".repeat(80) });
+  await sendInstruction(page, "add dropbox " + "y".repeat(80) + ", 120 SGD, renews on 3 March");
+  const subscription = grp(page, "Proposed subscription");
+  await expect(subscription).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  for (const card of [note, subscription]) {
+    const m = marks(card);
+    expect(await m.count()).toBeGreaterThan(0);
+    for (const el of await m.all()) {
+      const box = await el.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+    }
+  }
+  await close();
+});
+
+test("E2E-23: [guard] with the service down nothing is proposed, and a reload shows no card", async ({ browser, request }) => {
+  fs.writeFileSync(path.join(ANSWER_DIR, "down"), "");
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, INS2);
+  await expect(logOf(page)).toContainText("The assistant is not available right now. Nothing was changed.");
+  await expect(grp(page, "Proposed note")).toHaveCount(0);
+  expect(await listNotes(request)).toEqual([]);
+  fs.rmSync(path.join(ANSWER_DIR, "down"), { force: true });
+  setReply(REPLY1);
+  await sendInstruction(page, INS1);
+  await expect(grp(page, "Proposed note")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  await expect(grp(page, "Proposed note")).toHaveCount(0);
+  expect(await listNotes(request)).toEqual([]);
+  await close();
+});
+
+test("E2E-24: the model is told what it may write and what to leave null", async ({ request }) => {
+  setReply(REPLY1);
+  await ownerPost(request, INS1);
+  const calls = received();
+  expect(calls).toHaveLength(1);
+  const system = JSON.stringify(calls[0].body.system);
+  for (const t of [
+    "write a short title yourself and give the text a simple structure",
+    "make the text an outline of headings only",
+    "put null for the course and never guess one",
+    ...PROMPT_SUB,
+    "Never ask about a missing detail",
+  ]) {
+    expect(system).toContain(t);
+  }
+  expect(system).not.toContain("with no summary, heading, extra fact");
+  expect(calls[0].body.max_tokens).toBe(1536);
+});
+
+test("E2E-25: CLAUDE.md and Reference.md describe the suggestions", async () => {
+  const claude = fs.readFileSync("CLAUDE.md", "utf8");
+  for (const t of [
+    "adding a study note (a note's title and the structure of its text",
+    "a subscription (the tidied wording of its name and a monthly billing period when none was given)",
+    "nothing from a stored note or subscription is sent for these suggestions",
+  ]) {
+    expect(claude).toContain(t);
+  }
+  const lines = fs.readFileSync("Reference.md", "utf8").split("\n");
+  expect(lines.some((l) => ["AssistantChat", "note", "subscription", "suggested", "suggestDefaults"].every((w) => l.includes(w)))).toBe(true);
+});
+
+test("E2E-26: [guard] the word Suggested stays in the card parts and the policy blocks hold", async () => {
+  expect(commonAssistantViolations()).toEqual({});
+  const walk = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+  const holders = walk("src/app/components")
+    .filter((f) => /\.(tsx?|css)$/.test(f))
+    .filter((f) => fs.readFileSync(f, "utf8").includes("Suggested"))
+    .map((f) => f.split(path.sep).join("/"))
+    .sort();
+  expect(holders).toEqual(["src/app/components/admin/AssistantCardParts.tsx", "src/app/components/admin/panel.module.css"]);
+  const suggest = fs.readFileSync("src/lib/admin/assistantSuggest.ts", "utf8");
+  expect(suggest).not.toContain("server-only");
+  expect(suggest).not.toContain("@/lib/server");
+  const blockOf = (name: string): string => {
+    const start = suggest.indexOf("  " + name + ": {");
+    expect(start, name + " block").toBeGreaterThan(-1);
+    const end = suggest.indexOf("\n  },", start);
+    return suggest.slice(start, end === -1 ? undefined : end);
+  };
+  const note = blockOf("note");
+  for (const t of ['course: "needed-fact"', 'title: "judgement"', 'text: "judgement"']) expect(note).toContain(t);
+  const subs = blockOf("subscriptions");
+  for (const t of ['name: "worded"', 'period: "judgement"']) expect(subs).toContain(t);
+  for (const k of ["price", "currency", "day", "month"]) expect(subs).toContain(k + ': "needed-fact"');
 });

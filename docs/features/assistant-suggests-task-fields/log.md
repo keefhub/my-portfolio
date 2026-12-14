@@ -31,6 +31,20 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-14T11:00:35.907Z | gate | 3 | - | - | pass | - | - | - |
 | 2026-12-14T11:00:36.036Z | commit | 3 | - | 1 | committed | - | - | - |
 | 2026-12-14T11:01:26.595Z | completion | 3 | - | - | e2e-pass | - | - | - |
+| 2026-12-14T11:02:03.477Z | dispatch | - | feature-review | 1 | fail | claude-sonnet-5-5 | 16/4632/823263/173029 | 36.0s |
+| 2026-12-14T11:02:03.478Z | completion | 3 | - | - | review-fix | - | - | - |
+| 2026-12-14T11:02:16.563Z | dispatch | 3 | fix | 2 | done | claude-sonnet-5-5 | 8/883/239255/60975 | 12.0s |
+| 2026-12-14T11:03:53.010Z | gate | 3 | - | - | fail | - | - | - |
+| 2026-12-14T11:03:53.011Z | stop | - | - | - | completion-fix-failed | - | - | - |
+| 2026-12-14T11:05:30.151Z | dispatch | - | spec-revise | 3 | done | claude-sonnet-5-5 | 18/8031/774309/99516 | 51.4s |
+| 2026-12-14T11:07:09.788Z | dispatch | 4 | tests | 1 | done | claude-sonnet-5-5 | 26/3890/882626/68595 | 39.0s |
+| 2026-12-14T11:07:23.791Z | red | 4 | - | - | pass | - | - | - |
+| 2026-12-14T11:08:56.382Z | dispatch | 4 | implement | 1 | done | claude-sonnet-5-5 | 10/1469/305247/58420 | 91.6s |
+| 2026-12-14T11:10:18.717Z | gate | 4 | - | - | pass | - | - | - |
+| 2026-12-14T11:10:18.860Z | commit | 4 | - | 1 | committed | - | - | - |
+| 2026-12-14T11:11:07.376Z | completion | 4 | - | - | e2e-pass | - | - | - |
+| 2026-12-14T11:11:44.232Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 14/4444/640983/168078 | 35.8s |
+| 2026-12-14T11:11:44.237Z | completion | 4 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -38,7 +52,10 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | --- | --- | --- |
 | 1 | 1 | committed |
 | 2 | 2 | committed |
-| 3 | 1 | committed |
+| 3 | 2 | committed |
+| 4 | 1 | committed |
+
+Stops: completion-fix-failed
 
 ## Decisions and deviations
 
@@ -66,12 +83,49 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Decision (implement a1): The e2e spec file already held the Section 4 tests from the test author, so I did not edit it.
 - Deviation (implement a1): `npm run build` failed in this sandbox because `NODE_OPTIONS` contains `--use-openssl-ca`, which the build worker rejects. I ran the build and both Playwright specs with `env -u NODE_OPTIONS`; no repo file was changed for this.
 - Deviation (implement a1): The Verify list does not name the build, but Playwright needs a fresh `.next`, so I ran `npm run build` once; it succeeded.
+- Decision (fix a2): Used `task.title.replace(/\s+/g, " ").trim()` in `summaryLine`, as the review suggested.
+- Deviation (fix a2): The review also asked for a spec row with a multi-line title. I did not add one, because the e2e spec is locked.
+
+### Step 4
+
+- Decision (implement a1): Added a small local `oneLine` helper next to `summaryLine` (`replace(/\s+/g, " ").trim()`), used for the title and each tag name.
+- Deviation (implement a1): `e2e/assistant-suggests-task-fields.spec.ts` was not edited: the E2E-21 test was already in it, so I changed only `answer.ts`.
 
 ## Totals
 
-- Events: 25
-- Wall time: 47m 57s (first to last event)
+- Events: 39
+- Wall time: 58m 14s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 430 | 210702 | 22593476 | 1314468 |
+| claude-sonnet-5-5 | 522 | 234051 | 26259159 | 1943081 |
+
+## Completion
+
+### Summary
+
+The Overview assistant now suggests the task fields the owner did not type and marks them. The server's task reader marks each value the owner's words did not supply as suggested, and the proposal card shows a "Suggested" mark after it. Each request to the answer service also carries a short summary of recent tasks: title, priority, points and tag names, plus the column and sprint names. A model-named tag that the board lacks and the owner did not type is dropped, so Approve cannot create it.
+
+Built in 4 steps, one commit each:
+- Step 1 (9abcb7c): the mark rule and the recent-task read.
+- Step 2 (2098435): the task reader suggests, the store sends the summary, and the request asks for suggestions.
+- Step 3 (5ce39f7): the card shows the mark, and the standing documents.
+- Step 4 (8cf0ad0): a task title cannot add a line to the summary.
+
+Auto-revisions: 0. There was one plan correction after a blocked task (101614e). The spec was revised to v0.1.3 (19cc8f2) after the first completion stopped with completion-fix-failed. That revision added Step 4, which collapses the white space in task titles and tag names in the Recent tasks summary, the fix the feature review had asked for.
+
+### Verification
+
+- Build: ok.
+- Feature e2e spec: 21 passed, 0 failed, 0 flaky, 0 skipped (of 21).
+- Feature review: PASS, no blocking findings.
+
+### Manual checks pending
+
+None.
+
+### Follow-ups
+
+- The one-word typed check (priority, a one-word description or tag) matches any whole-word occurrence in the owner's text. So "high" in "the high school" leaves a suggested priority unmarked. Low risk: it can only leave a suggestion unmarked, never mark a typed value.
+- The summary read runs before the pick step. A failed task, column or sprint read therefore answers unavailable even for a pick reply that sends nothing to the answer service. The read could move after the pick step.
+- In CLAUDE.md, the Content storage paragraph still says task data is not sent to any outside service except for Ask. The assistant paragraph now says that task titles, priorities, points and tag names go to the answer service. The two should be reconciled.

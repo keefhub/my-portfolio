@@ -299,7 +299,8 @@ function missingReads(read: unknown, brief: string, keys?: string[]): { brief: b
   const norm = (r: string): string => path.posix.normalize(r.split(path.sep).join("/"));
   const root = process.cwd().split(path.sep).join("/");
   const got = new Set<string>();
-  if (Array.isArray(read)) for (const r of read) if (typeof r === "string") got.add(norm(r));
+  // A reviewer may copy the brief's own line (`Brief: <path>`, `Record: <path>`): the label is not part of the path.
+  if (Array.isArray(read)) for (const r of read) if (typeof r === "string") got.add(norm(r.trim().replace(/^[A-Za-z]+:\s+/, "")));
   const has = (p: string): boolean => got.has(norm(p)) || got.has(`${root}/${norm(p)}`);
   const parts = briefParts(brief, keys);
   return { brief: !has(brief), parts: parts.filter((p) => !has(p)).length, total: parts.length };

@@ -139,9 +139,13 @@ When every runnable slice is complete, acceptance passed and the thermos stage p
 5. After opening it, if the `ccd_pr` tools exist: `get_status`, and `bind_pr` if it does not report this pull request. Never schedule or poll CI yourself; never enable auto-merge.
 6. Never merge, approve or close it. A human merges.
 
+## After-action review
+
+Once the pull request exists (ready or draft, including a run that ended in a stop), run `npm run factory -- review-run <slug> --pr` (`--no-push` instead of `--pr` when `local`), with `run_in_background` and wait for it. It counts the run's facts from its own records (events, commits, stops), has one read-only reviewer (`pipeline-after-action-reviewer`, Sonnet) say what went wrong and why, what went right, what could have been done better and which factory changes it suggests, each with evidence from those records, writes `docs/factory/reviews/<slug>.md`, commits and pushes it, and adds it to the pull request. **OK** (or `already-done`): report it. **FAIL**: report the reason; the pull request stands as it is. Do not make any suggested change: the owner decides which are made, each in its own pull request.
+
 ## Report
 
-Per slice, one line when it completes. At the end: the pull request URL and whether it is draft, the `[auto]` decisions by slice, the BLOCKED slices and what each needs, any stop, the human-only items, and every manual check still pending by `E2E-` id. Nothing else.
+Per slice, one line when it completes. Then the after-action review's path and its suggested factory improvements, one line each. At the end: the pull request URL and whether it is draft, the `[auto]` decisions by slice, the BLOCKED slices and what each needs, any stop, the human-only items, and every manual check still pending by `E2E-` id. Nothing else.
 
 ## Red flags — stop
 

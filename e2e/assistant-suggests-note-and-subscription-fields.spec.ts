@@ -675,3 +675,36 @@ test("E2E-26: [guard] the word Suggested stays in the card parts and the policy 
   for (const t of ['name: "worded"', 'period: "judgement"']) expect(subs).toContain(t);
   for (const k of ["price", "currency", "day", "month"]) expect(subs).toContain(k + ': "needed-fact"');
 });
+
+// ---- Step 5: the monthly default applies to an add only ----
+const YEARC = { name: "Netflix", price: 120, currency: "SGD", period: "yearly", day: 14, month: 3 };
+const HU1 = "add Hulu, SGD 120 a year, renews on the 5th";
+const HU2 = "add Hulu, SGD 10 a month, renews on the 5th";
+const RS4B = { kind: "sub-add", name: "Hulu", price: 10, currency: "SGD", period: "monthly", day: 5, month: null, leftOut: [] };
+const RS4M = { ...RS4B, price: 120 };
+
+test("E2E-27: a change to monthly the owner did not say is refused", async ({ request }) => {
+  await seedSub(request, YEARC);
+  setReply({ kind: "sub-edit", target: "Netflix", set: { price: 18.5, period: "monthly" }, leftOut: [] });
+  const first = await ownerPost(request, "Netflix is now 18.50");
+  expect(first.json).toEqual(msg("unclear", UNCLEAR_S));
+  expect(await listSubs(request)).toEqual([expect.objectContaining(YEARC)]);
+  const control = await ownerPost(request, "Netflix is now 18.50 a month");
+  const body = control.json as { kind: string; edit: { after: { period: string } } };
+  expect(body.kind).toBe("list-edit");
+  expect(body.edit.after.period).toBe("monthly");
+});
+
+test("E2E-28: an add where the owner said yearly refuses a monthly answer", async ({ request }) => {
+  setReply(RS4M);
+  const first = await ownerPost(request, HU1);
+  expect(first.json).toEqual(msg("unclear", UNCLEAR_S));
+  expect(await listSubs(request)).toEqual([]);
+  setReply(RS4B);
+  const control = await ownerPost(request, HU2);
+  const body = control.json as { kind: string; proposal: { content: { period: string }; suggested?: string[] } };
+  expect(body.kind).toBe("list-add");
+  expect(body.proposal.content.period).toBe("monthly");
+  expect(body.proposal.suggested ?? []).not.toContain("period");
+  expect(await listSubs(request)).toEqual([]);
+});

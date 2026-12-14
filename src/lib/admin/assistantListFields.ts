@@ -109,7 +109,7 @@ export function valuesTyped(
     if (role === "current" && value === true && !CURRENT_WORDS.test(instruction)) return false;
   }
   const { typed } = sectionOf(section);
-  if (typed !== undefined && !typed(values, instruction)) return false;
+  if (typed !== undefined && !typed(values, instruction, target === null)) return false;
   return leftOutIsTyped(leftOut);
 }
 

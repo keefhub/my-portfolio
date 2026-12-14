@@ -154,7 +154,7 @@ export type SectionExtras<C> = {
   // How the section approves: its own store and compare. Without it the position-based list route of `endpoint` is used.
   approve?(): SectionApprove<C>;
   // Whether the typed values (as the reply gave them) are in the instruction, beyond the shared name and link checks.
-  typed?(values: Record<string, unknown>, instruction: string): boolean;
+  typed?(values: Record<string, unknown>, instruction: string, isAdd?: boolean): boolean;
   // The lines that tell entries of one name apart when the owner is asked which one is meant.
   disambiguate?(contents: readonly C[]): string[];
   // The line shown when an add repeats an entry already in the list.

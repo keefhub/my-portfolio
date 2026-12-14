@@ -3,7 +3,7 @@ import { isObject, type Guard } from "./wire";
 
 // Which proposal keys the owner did not state. Client-safe: no server code, no network.
 export type FieldPolicy = "judgement" | "worded" | "fact" | "needed-fact" | "rule";
-export type SuggestSubject = "task" | "experience" | "projects" | "tech-stack" | "certifications" | "profile" | "post";
+export type SuggestSubject = "task" | "experience" | "projects" | "tech-stack" | "certifications" | "profile" | "post" | "note" | "subscriptions";
 
 export const SUGGEST_FIELDS: { [S in SuggestSubject]: Record<string, FieldPolicy> } = {
   experience: {
@@ -48,6 +48,19 @@ export const SUGGEST_FIELDS: { [S in SuggestSubject]: Record<string, FieldPolicy
     body: "judgement",
     status: "rule",
     coverImage: "fact",
+  },
+  note: {
+    title: "judgement",
+    course: "needed-fact",
+    text: "judgement",
+  },
+  subscriptions: {
+    name: "worded",
+    price: "needed-fact",
+    currency: "needed-fact",
+    period: "judgement",
+    day: "needed-fact",
+    month: "needed-fact",
   },
   task: {
     title: "fact",
@@ -105,6 +118,29 @@ function typed(value: SuggestValue, words: string): boolean {
   return false;
 }
 
+function collapse(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+// Exact capitals, whole-word, white space collapsed.
+function wordedTyped(value: string, words: string): boolean {
+  const wanted = collapse(value);
+  if (wanted === "") return false;
+  return new RegExp("(?<![\\p{L}\\p{N}])" + escapeRegExp(wanted) + "(?![\\p{L}\\p{N}])", "u").test(collapse(words));
+}
+
+const MONTHLY_WORDS = /\bmonth(?:ly|s)?\b|\/\s*mo\b/i;
+const YEARLY_WORDS = /\b(?:year|yearly|annual|annually|annum)\b|\/\s*yr\b/i;
+
+function keyTyped(subject: SuggestSubject, key: string, policy: FieldPolicy, value: SuggestValue, words: string): boolean {
+  if (policy === "worded" && typeof value === "string") return wordedTyped(value, words);
+  if (subject === "subscriptions" && key === "period") {
+    if (value === "monthly") return MONTHLY_WORDS.test(words);
+    if (value === "yearly") return YEARLY_WORDS.test(words);
+  }
+  return typed(value, words);
+}
+
 export function suggestedKeys(
   subject: SuggestSubject,
   values: Readonly<Record<string, SuggestValue>>,
@@ -115,7 +151,7 @@ export function suggestedKeys(
     if (policy !== "judgement" && policy !== "worded") continue;
     if (!Object.hasOwn(values, key)) continue;
     const value = values[key];
-    if (filled(value) && !typed(value, ownerWords)) keys.push(key);
+    if (filled(value) && !keyTyped(subject, key, policy, value, ownerWords)) keys.push(key);
   }
   return keys;
 }

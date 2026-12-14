@@ -24,7 +24,7 @@ Read the packet in full. It holds the Step, the Decisions, the Do-not-touch list
 3. **The tests are fixed.** Never edit, skip, loosen, rename or delete a test file. If a test looks wrong, report `BLOCKED` with the evidence. Never make a test pass by special-casing its inputs: the code must do what the Step says for every input.
 4. Use the helpers the Step's **Reuse** line names. Follow `CLAUDE.md` § Code conventions for naming, placement, error handling and libraries.
 5. If the same fix has failed twice, stop and report `FAILED`. Do not loop and do not redesign.
-6. Never run `git add` or `git commit`. Never edit `CLAUDE.md`, `Reference.md`, `.claude/repo-profile.md`, `.env*` or `AGENTS.md`. Never set `CHECK_SKIP_RUN`, edit `scripts/check-task.sh` or silence a check.
+6. Never run `git add` or `git commit`. Never edit `.env*` or `AGENTS.md`. Edit `CLAUDE.md`, `Reference.md` or `.claude/repo-profile.md` only when the Step's **Files** names that file, and then only as its **Change** says: a Step that names one is the plan's amendment of a standing document, and doing it is not a breach of this rule. Never set `CHECK_SKIP_RUN`, edit `scripts/check-task.sh` or silence a check.
 
 ## What to do
 

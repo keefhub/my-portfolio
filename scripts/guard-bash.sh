@@ -17,6 +17,13 @@
 #                                  a '+' refspec (git push origin +main), or a forced ref update through
 #                                  the API (gh api ... force=true). Refused in every session: nobody force
 #                                  pushes to any branch. A plain git push, and gh pr create, are allowed.
+#   - the conveyor raced or cut off: 'npm run factory -- step|revise', and 'complete --verify', in the
+#                                  foreground (the tool's time limit kills them mid-gate and costs the step
+#                                  an attempt; run them with run_in_background); any conveyor command under
+#                                  'timeout'; and, while a conveyor command holds .run-logs/factory.lock, a
+#                                  build or test run (playwright test, next build|start, npm run build|verify|
+#                                  test:e2e|check:task) by anything but the conveyor's own workers, which
+#                                  would fight its gate for the build and the test server's port.
 # Everything else exits 0. A diff cannot show which commands a subagent ran; this stops them.
 #
 # The command is split like a shell would (quotes, backslashes, ; & | ( ) ` { } and newlines end a
@@ -42,6 +49,7 @@ field_of() {
     branch)  jqf='.tool_input.branch // empty';  jsf='(j.tool_input && j.tool_input.branch) || ""' ;;
     base)    jqf='.tool_input.base // empty';    jsf='(j.tool_input && j.tool_input.base) || ""' ;;
     base_ref) jqf='.tool_input.base_ref // empty'; jsf='(j.tool_input && j.tool_input.base_ref) || ""' ;;
+    background) jqf='.tool_input.run_in_background // empty'; jsf='(j.tool_input && j.tool_input.run_in_background) || ""' ;;
   esac
   if command -v jq > /dev/null 2>&1; then
     printf '%s' "$payload" | jq -r "$jqf" 2> /dev/null
@@ -97,6 +105,36 @@ esac
 
 cmd="$(field_of command)"
 [ -n "$cmd" ] || exit 0
+background="$(field_of background)"
+
+# The conveyor's lock (scripts/factory/lib.ts takeLock): the pid of a running conveyor command, or empty.
+conveyor_pid() {
+  local root lock pid
+  root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2> /dev/null || pwd)}"
+  lock="$root/.run-logs/factory.lock"
+  [ -f "$lock" ] || return 0
+  pid="$(tr -dc '0-9' < "$lock" 2> /dev/null)"
+  [ -n "$pid" ] && kill -0 "$pid" 2> /dev/null || return 0
+  # The conveyor's own workers (its descendants) run tests while it holds the lock, one at a time: they are not racing it.
+  # The parent of each process is read from /proc (ps as a fallback); when the ancestry cannot be read the command is
+  # allowed, since refusing it could deadlock the conveyor's own workers.
+  local p=$$ n=0 stat
+  while [ "$n" -lt 64 ]; do
+    [ "$p" = "$pid" ] && return 0
+    [ "$p" = 1 ] && break
+    stat="$(cat "/proc/$p/stat" 2> /dev/null)"
+    if [ -n "$stat" ]; then
+      stat="${stat##*) }"
+      p="$(printf '%s' "$stat" | cut -d' ' -f2)"
+    else
+      p="$(ps -o ppid= -p "$p" 2> /dev/null | tr -dc '0-9')"
+    fi
+    [ -n "$p" ] || return 0
+    n=$((n + 1))
+  done
+  printf '%s' "$pid"
+  return 0
+}
 
 # Split a command string into words, one per line. A line holding only the byte \003 ends a simple
 # command. Newlines inside a word are written as \002 (undone when a -c string is split again).
@@ -198,6 +236,62 @@ analyze() {
   [ "${#w[@]}" -gt 0 ] || return 0
   local first="${w[0]}"
   first="${first##*/}"
+
+  # The conveyor (npm run factory): a long command must not be time-limited or raced by its caller.
+  local joined=" ${w[*]} " sub="" k
+  case "$first" in
+    timeout|gtimeout)
+      case "$joined" in
+        *" factory "*|*"scripts/factory/"*)
+          block "refused: a conveyor command must not run under 'timeout': a killed step loses its attempt and leaves its gate half run. Run it with run_in_background and wait for it to finish."
+          return 0 ;;
+      esac ;;
+  esac
+  if [ "$first" = npm ] && { [ "${w[1]:-}" = run ] || [ "${w[1]:-}" = run-script ]; } && [[ "$joined" == *" factory "* ]]; then
+    # the first word after `factory` that is not `--` or an npm flag is the conveyor command
+    local seen=0
+    for ((k = 2; k < ${#w[@]}; k++)); do
+      if [ "$seen" -eq 0 ]; then [ "${w[$k]}" = factory ] && seen=1; continue; fi
+      case "${w[$k]}" in --|-s|--silent) continue ;; esac
+      sub="${w[$k]}"; break
+    done
+    if [ "$background" != true ]; then
+      case "$sub" in
+        step|revise)
+          block "refused: 'factory $sub' runs workers and the gate and can take longer than a foreground command may run (it is killed at the tool's time limit, and the kill costs the step an attempt). Run it with run_in_background: true and wait for it to finish."
+          return 0 ;;
+        complete)
+          if [[ "$joined" == *" --verify "* ]]; then
+            block "refused: 'factory complete --verify' builds, runs the feature's spec and the feature review, which can outlast a foreground command. Run it with run_in_background: true and wait for it to finish."
+            return 0
+          fi ;;
+      esac
+    fi
+  fi
+  # While a conveyor command holds the lock, its gate owns the build and the test server's port: a build or a test run
+  # started beside it fails both (EADDRINUSE, a half-written .next).
+  local runs_tests=0 tool="$first" k0=1
+  if [ "$first" = npx ]; then
+    tool="${w[1]:-}"; k0=2
+    [[ "$tool" == -* ]] && { tool="${w[2]:-}"; k0=3; }
+    tool="${tool##*/}"
+  fi
+  case "$tool:${w[$k0]:-}" in
+    playwright:test|next:build|next:start) runs_tests=1 ;;
+  esac
+  if [ "$first" = npm ]; then
+    case "$joined" in
+      *" run build "*|*" run verify "*|*" run test:e2e "*|*" run check:task "*|*" run -s verify "*|*" run -s build "*) runs_tests=1 ;;
+    esac
+  fi
+  if [ "$runs_tests" -eq 1 ]; then
+    local cpid
+    cpid="$(conveyor_pid)"
+    if [ -n "$cpid" ]; then
+      block "refused: the conveyor is running (pid $cpid holds .run-logs/factory.lock); its gate owns the build and the test server. Wait for it to finish, then run this."
+      return 0
+    fi
+  fi
 
   # nested command strings: bash -c "...", sh -c '...', eval "..."
   case "$first" in

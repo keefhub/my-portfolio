@@ -115,9 +115,13 @@ else print(result({ structured_output: out }));
 `;
 
 const NPX_STUB = `#!/usr/bin/env node
-// Fakes \`npx playwright test <files>\`: a test titled "[passes]" passes, any other fails.
+// Fakes \`npx playwright test <files> [--grep <re>]\`: a test titled "[passes]" passes, any other fails. A title in backticks has
+// its \${...} parts read as "alpha". In a file with mode: "serial", every test after the first failure is skipped.
 const fs = require("fs");
-const files = process.argv.slice(2).filter((a) => a.endsWith(".ts"));
+const args = process.argv.slice(2);
+const gi = args.indexOf("--grep");
+const grep = gi >= 0 ? new RegExp(args[gi + 1]) : null;
+const files = args.filter((a) => a.endsWith(".ts"));
 const mode = process.env.NPX_MODE || "";
 if (mode === "noreport") process.exit(1);
 if (mode === "hang") setTimeout(() => {}, 20000);
@@ -125,12 +129,18 @@ else {
 const suites = []; let bad = 0;
 for (const file of files) {
   const specs = [];
-  fs.readFileSync(file, "utf8").split("\\n").forEach((l, i) => {
-    const m = /test\\("([^"]+)"/.exec(l);
+  const src = fs.readFileSync(file, "utf8");
+  const serial = src.includes('mode: "serial"');
+  let failed = false;
+  src.split("\\n").forEach((l, i) => {
+    const m = /test\\((["\`])(.+?)\\1/.exec(l);
     if (!m) return;
-    const ok = m[1].includes("[passes]");
-    if (!ok) bad++;
-    specs.push({ title: m[1], line: i + 1, tests: [{ status: mode === "skipped" ? "skipped" : ok ? "expected" : "unexpected" }] });
+    const title = m[2].replace(/\\$\\{[^}]*\\}/g, "alpha");
+    if (grep && !grep.test(title)) return;
+    const ok = title.includes("[passes]");
+    const status = mode === "skipped" || (serial && failed) ? "skipped" : ok ? "expected" : "unexpected";
+    if (status === "unexpected") { bad++; failed = true; }
+    specs.push({ title, line: i + 1, tests: [{ status }] });
   });
   suites.push({ file, specs });
 }

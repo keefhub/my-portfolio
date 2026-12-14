@@ -54,6 +54,7 @@ For each slice in `Run order`, in order, skipping BLOCKED slices and slices whos
 
 > Follow `.claude/skills/agentic-discover/references/slice-author.md`. Intent: `docs/requirements/<slug>-intent.md`. Decomposition: `docs/requirements/<slug>.md`. Your slice: `<slice-slug>`. Write only `docs/features/<slice-slug>/story.md` and the three index edits. Reply with one line: `DONE <n> scenarios` or `BLOCKED <what is needed>` or `STOP <reason>`.
 
+- `DONE`: set the slice's Status in the decomposition document's `Run order` to `written` (`/agentic-run` runs only `written` slices, so a slice left at `pending` is never built).
 - `BLOCKED`: the worker has recorded it; mark the slice BLOCKED in the decomposition document's `Run order` and skip what depends on it.
 - `STOP`: go to Report.
 - Anything else, or a story file that is missing afterwards: one retry with a fresh subagent; a second failure stops the run.

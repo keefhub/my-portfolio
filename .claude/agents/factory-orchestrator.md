@@ -38,6 +38,8 @@ No `story.md` either: report REFUSED (the caller offers `/help-discover-this`). 
 
 ## Build stage
 
+**Long commands run in the background, and nothing runs beside them.** `step`, `revise` and `complete --verify` run workers, builds and test runs that can take far longer than a foreground command may run. Start each with `run_in_background: true`, its output sent to a file (`npm run factory -- step <slug> <N> --pr > .run-logs/<slug>/out-step-<N>.txt 2>&1`), and wait for it to finish; then read the `FACTORY:` line at the end of that file (`tail -n 5`). While it runs, run nothing that builds or tests (no `playwright`, `npm run build`, `verify` or `check:task`): the conveyor's gate owns the build and the test server's port, and a second run breaks both. Never wrap a conveyor command in `timeout` and never stop one that is running. `scripts/guard-bash.sh` refuses each of these.
+
 For each `### Step N` not yet done, in order: `npm run factory -- step <slug> <N> --pr` (`--no-push` instead of `--pr` when `local`).
 
 - **OK**: next step.

@@ -3,6 +3,8 @@
 //
 //   [build when .next is stale] -> tests (test author) -> red -> implement -> gate -> [fix -> gate] -> [risk-review -> [fix -> gate -> risk-review]] -> commit
 //
+// A Step whose Files add or change no e2e/ file (a docs Step) skips the build check, tests and red: implement -> gate -> ...
+//
 // One fix per step: the Step gets at most two attempts in all (implement, then one fix), whichever check failed first.
 //
 // `--fix <brief>` is the completion fix: the Step is already committed, one `fix` worker is briefed with the failure
@@ -65,7 +67,11 @@ export function cmdStep(args: string[]): string {
   const slug = checkSlug(p.positional[0]);
   const step = checkStep(p.positional[1]);
   if (p.positional.length > 2) refuse("too-many-arguments");
-  if (readStep(slug, step) === null) return refuse(`no-step-${step}-in-${specPath(slug)}`);
+  const info = readStep(slug, step);
+  if (info === null) return refuse(`no-step-${step}-in-${specPath(slug)}`);
+  // A Step whose Files add or change no test file (a docs Step, a compiler-only Step) has no tests to write and nothing
+  // a red check could prove: it goes straight to implement and the gate, which still runs its Verify commands.
+  const writesTests = info.files.some((f) => /^e2e\//.test(f.path) && (f.verb === "add" || f.verb === "change"));
   const completionFix = p.flags.fix;
   const noPush = p.bools.has("no-push");
 
@@ -115,8 +121,11 @@ export function cmdStep(args: string[]): string {
     worker("fix", attempt, completionFix);
   } else {
     // ---- tests and red ----
-    resumed = readJson<Report>(reportPath(slug, "tests", step, 1))?.status === "DONE" && redHolds(slug, step);
-    if (resumed) {
+    resumed = !writesTests || (readJson<Report>(reportPath(slug, "tests", step, 1))?.status === "DONE" && redHolds(slug, step));
+    if (!writesTests) {
+      runner.markRan();
+      say(`step ${step} names no test file: no test author and no red check`);
+    } else if (resumed) {
       runner.markRan();
       say(`resuming: step ${step} already has its tests and a recorded red check`);
     } else {

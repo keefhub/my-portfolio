@@ -619,3 +619,86 @@ test("E2E-37: an empty lock file that is only just written counts as held, not s
   expect(r.status, r.text).toBe(0);
   expect(r.text).toContain("stale lock");
 });
+
+// ---- run-2 lessons: templated titles, serial files, and the hook that keeps the conveyor from being cut off or raced ----
+
+test("E2E-90: a test whose title is a template literal in HEAD is a regression check in a later step, not a new test", () => {
+  const f = makeRepo();
+  write(f.dir, "e2e/demo.spec.ts", "const label = 'alpha';\ntest(`E2E-05: outline row (${label}) [passes]`, () => {});\n");
+  git(f.dir, "add", "e2e/demo.spec.ts");
+  git(f.dir, "commit", "-q", "-m", "an earlier step's outline test");
+  write(f.dir, "e2e/demo.spec.ts", "const label = 'alpha';\ntest(`E2E-05: outline row (${label}) [passes]`, () => {});\ntest(\"E2E-06: new row\", () => {});\n");
+  const r = factory(f, ["red", "demo", "1"]);
+  expect(r.status, r.text).toBe(0);
+  expect(r.machine).toMatch(/^FACTORY: red OK every new test fails \(1 new test\(s\), 1 regression check\(s\) ignored\)/);
+  expect(r.text).not.toContain("PASSES before the code");
+  // A template that starts with a placeholder (or any non-title string) declares no pattern: a new test it would match stays new.
+  const g = makeRepo();
+  write(g.dir, "e2e/demo.spec.ts", "const rows = [['01', 'a']];\nfor (const [id, name] of rows) test(`${id}: row ${name} [passes]`, () => {});\nconst note = `E2E-${1}: anything at all [passes]`;\n");
+  git(g.dir, "add", "e2e/demo.spec.ts");
+  git(g.dir, "commit", "-q", "-m", "an earlier step's loop");
+  write(g.dir, "e2e/demo.spec.ts", "const rows = [['01', 'a']];\nfor (const [id, name] of rows) test(`${id}: row ${name} [passes]`, () => {});\nconst note = `E2E-${1}: anything at all [passes]`;\ntest(\"E2E-07: anything at all [passes]\", () => {});\n");
+  const bad = factory(g, ["red", "demo", "1"]);
+  expect(bad.machine).toMatch(/^FACTORY: red FAIL tests-pass-before-code .*E2E-07: anything at all/);
+});
+
+test("E2E-91: in a serial spec file a new test skipped after the first failure is run alone and judged by that run", () => {
+  const f = makeRepo();
+  const serial = 'test.describe.configure({ mode: "serial" });\n';
+  write(f.dir, "e2e/demo.spec.ts", serial + 'test("E2E-01: first", () => {});\ntest("E2E-02: second", () => {});\n');
+  const ok = factory(f, ["red", "demo", "1"]);
+  expect(ok.status, ok.text).toBe(0);
+  expect(ok.text).toContain("E2E-02: second was skipped; run alone -> unexpected");
+  expect(ok.machine).toMatch(/^FACTORY: red OK every new test fails \(2 new test\(s\)/);
+  // Run alone, a skipped test that passes is a test that passes before the code.
+  write(f.dir, "e2e/demo.spec.ts", serial + 'test("E2E-01: first", () => {});\ntest("E2E-02: second [passes]", () => {});\n');
+  const bad = factory(f, ["red", "demo", "1"]);
+  expect(bad.status).toBe(1);
+  expect(bad.machine).toMatch(/^FACTORY: red FAIL tests-pass-before-code .*E2E-02: second \[passes\]/);
+});
+
+function hook(payload: Record<string, unknown>, projectDir: string, wrap = ""): { status: number | null; stderr: string } {
+  const guard = path.join(ROOT, "scripts/guard-bash.sh");
+  const run = wrap === "" ? spawnSync("bash", [guard], { input: JSON.stringify(payload), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: projectDir } })
+    : spawnSync("bash", ["-c", wrap.replace("GUARD", `bash '${guard}'`)], { input: JSON.stringify(payload), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: projectDir } });
+  return { status: run.status, stderr: run.stderr };
+}
+
+test("E2E-92: the hook keeps long conveyor commands in the background, out of timeout, and keeps builds and tests off a running conveyor", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-hook-"));
+  const bash = (command: string, extra: Record<string, unknown> = {}) => hook({ tool_name: "Bash", tool_input: { command, ...extra } }, dir);
+  expect(bash("timeout 600 npm run factory -- step demo 2 --pr").stderr).toContain("must not run under 'timeout'");
+  expect(bash("npm run factory -- step demo 2 --pr").status).toBe(2);
+  expect(bash("npm run factory -- revise demo --brief r.json").status).toBe(2);
+  expect(bash("npm run -s factory -- step demo 2").status).toBe(2);
+  expect(bash("npm run factory step demo 2").status).toBe(2);
+  expect(bash("npm run factory -- complete demo --verify --pr").status).toBe(2);
+  expect(bash("npm run factory -- step demo 2 --pr", { run_in_background: true }).status).toBe(0);
+  expect(bash("npm run factory -- complete demo --finish").status).toBe(0);
+  expect(bash("npm run factory -- brief demo").status).toBe(0);
+  // No conveyor running: builds and tests are allowed.
+  expect(bash("npx playwright test e2e/a.spec.ts").status).toBe(0);
+  // A live conveyor holds the lock: a build or a test run beside it is refused; other commands are not.
+  const sleeper = spawn("sleep", ["30"]);
+  try {
+    write(dir, ".run-logs/factory.lock", String(sleeper.pid));
+    for (const c of ["npx playwright test e2e/a.spec.ts", "npm run build", "npm run -s verify -- npm run build", "npx next build", "npm run check:task -- demo 1"]) {
+      const r = bash(c);
+      expect(r.status, c).toBe(2);
+      expect(r.stderr).toContain(`the conveyor is running (pid ${sleeper.pid}`);
+    }
+    expect(bash("npm run typecheck").status).toBe(0);
+    // Only a build or a test run at the command's own position counts: prose that names one does not.
+    expect(bash('git commit -m "fix playwright test config"').status).toBe(0);
+    expect(bash('grep -rn "next build" docs').status).toBe(0);
+    expect(bash("node_modules/.bin/playwright test e2e/a.spec.ts").status).toBe(2);
+    // The conveyor's own workers (its descendants) may run tests while it holds the lock.
+    const child = hook({ tool_name: "Bash", tool_input: { command: "npx playwright test e2e/a.spec.ts" } }, dir, `echo $$ > '${path.join(dir, ".run-logs/factory.lock")}'; GUARD`);
+    expect(child.status, child.stderr).toBe(0);
+  } finally {
+    sleeper.kill();
+  }
+  // A lock whose pid is gone is no conveyor.
+  write(dir, ".run-logs/factory.lock", "999999");
+  expect(bash("npm run build").status).toBe(0);
+});

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { FAILING, briefParts, IMPLEMENT, SPEC, TESTS_GREEN, TESTS_RED, calls, events, expectValidEvents, factory, ghCalls, git, makeRepo, plan, remoteHead, stations, subjects, withOrigin, write } from "./support/factory-fixtures";
+import { ruleText } from "../scripts/factory/planCorrection";
 
 // The conveyor CLI (scripts/factory/), part 2: `step` (one task end to end, resume, the completion fix), `revise`, `discard` and
 // `check-tree`. Node only: no browser, no Next server.
@@ -836,4 +837,56 @@ test("E2E-66b: revise pushes its commit to origin like step does; --no-push does
   const bad = factory(h, ["revise", "demo", "--brief", BLOCKED_REPORT], plan(REVISE));
   expect(bad.machine).toBe("FACTORY: revise FAIL push-failed");
   expect(subjects(h)[0]).toBe("docs(demo): revise the spec after a blocked task");
+});
+
+// ---- run-2 lessons: a Step with no test file, a staged test at revise, a Step column in a rules table ----
+
+test("E2E-93: a Step whose Files hold no test file gets no test author and no red check: implement, gate, commit", () => {
+  const f = makeRepo();
+  const docsSpec = SPEC.replace("  - add `src/a.ts`\n  - add `e2e/demo.spec.ts`\n", "  - change `README.md`\n").replace("`npx playwright test e2e/demo.spec.ts` → 0 failed", "`npm run typecheck` → exits 0");
+  expect(docsSpec).not.toBe(SPEC);
+  write(f.dir, SPEC_PATH, docsSpec);
+  git(f.dir, "add", SPEC_PATH);
+  git(f.dir, "commit", "-q", "-m", "a docs step");
+  const r = factory(f, ["step", "demo", "1", "--no-push"], plan({ station: "implement", write: { "README.md": "fixture, amended\n" } }));
+  expect(r.status, r.text).toBe(0);
+  expect(r.text).toContain("step 1 names no test file: no test author and no red check");
+  expect(stations(f)).toEqual(["implement"]);
+  expect(events(f).some((e) => e.type === "red")).toBe(false);
+  expect(subjects(f)[0]).toBe("feat(demo): step 1 Add the thing");
+});
+
+test("E2E-94: revise unstages the blocked Step's staged test, commits the revision and discards the work; the brief keeps a new file add", () => {
+  const f = makeRepo();
+  expect(factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, BLOCKED_IMPLEMENT)).status).toBe(3);
+  git(f.dir, "add", "e2e/demo.spec.ts"); // the run locked the test by staging it
+  const r = factory(f, ["revise", "demo", "--brief", BLOCKED_REPORT, "--no-push"], plan(CORRECT));
+  expect(r.status, r.text).toBe(0);
+  expect(r.text).toContain("unstaged step 1's staged files (the discard after the revision removes them): e2e/demo.spec.ts");
+  expect(r.machine).toMatch(/^FACTORY: revise OK plan correction 1\/3 committed [0-9a-f]+; step 1 discarded/);
+  expect(git(f.dir, "show", "--name-only", "--format=", "HEAD").trim()).toBe(SPEC_PATH);
+  expect(fs.existsSync(path.join(f.dir, "e2e/demo.spec.ts"))).toBe(false);
+  expect(git(f.dir, "diff", "--cached", "--name-only").trim()).toBe("");
+  expect(fs.readFileSync(path.join(f.dir, ".run-logs/demo/briefs/spec-revise-a1.md"), "utf8")).toContain("a file the last commit does not hold is `add`");
+  // A revise that stops before its commit leaves the lock (the staged test) as it was.
+  const g = makeRepo();
+  expect(factory(g, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, BLOCKED_IMPLEMENT)).status).toBe(3);
+  git(g.dir, "add", "e2e/demo.spec.ts");
+  const stopped = factory(g, ["revise", "demo", "--brief", BLOCKED_REPORT, "--no-push"], plan({ station: "spec-revise", status: "BLOCKED" }));
+  expect(stopped.machine).toMatch(/^FACTORY: revise FAIL spec-blocked/);
+  expect(git(g.dir, "diff", "--cached", "--name-only").trim()).toBe("e2e/demo.spec.ts");
+});
+
+test("E2E-95: moving a test row to another Step (the Step column of a rules table) is a plan change; any other cell is a rule change", () => {
+  const rules = "## 5. AC verification matrix\n\n| AC | BR | Step | E2E |\n| --- | --- | --- | --- |\n| AC-16 | BR-11, BR-13b | 1 | E2E-16 |\n\nAfter the table.\n\n## 8. Implementation plan\n\n### Step 1 — x\n";
+  const moved = rules.replace("| BR-11, BR-13b | 1 |", "| BR-11, BR-13b | 2 |");
+  expect(ruleText(moved)).toBe(ruleText(rules));
+  expect(ruleText(rules.replace("BR-11, BR-13b", "BR-11"))).not.toBe(ruleText(rules));
+  expect(ruleText(rules.replace("| E2E-16 |", "| E2E-17 |"))).not.toBe(ruleText(rules));
+  const mapping = "| E2E ID | AC | Method | Steps | Assertion |\n| --- | --- | --- | --- | --- |\n| E2E-16 | AC-16 | e2e | 1 | shows Untagged |\n";
+  expect(ruleText(mapping.replace("| e2e | 1 |", "| e2e | 2 |"))).toBe(ruleText(mapping));
+  expect(ruleText(mapping.replace("shows Untagged", "shows nothing"))).not.toBe(ruleText(mapping));
+  // A Steps column in a table that traces nothing (no E2E or AC column) is a rule like any other.
+  const scenarios = "| Scenario | Steps |\n| --- | --- |\n| Add | Given a tag, when added, then it shows |\n";
+  expect(ruleText(scenarios.replace("then it shows", "then it hides"))).not.toBe(ruleText(scenarios));
 });

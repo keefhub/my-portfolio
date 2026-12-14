@@ -5,7 +5,7 @@
 |                  |                                                                   |
 | ---------------- | ----------------------------------------------------------------- |
 | Feature          | The assistant suggests the wording the owner left out for the profile and for blog drafts |
-| Version          | 0.3.0                                                             |
+| Version          | 0.4.0                                                             |
 | Spec source      | `docs/features/assistant-suggests-profile-and-post-fields/story.md` |
 | Standing context | OVERVIEW §1–3 (`docs/features/OVERVIEW.md`); the goal's design `docs/requirements/assistant-fills-missing-fields-design.md` and intent `docs/requirements/assistant-fills-missing-fields-intent.md` |
 | Domain entry     | `src/lib/admin/assistantPosts.ts` (the post reader) and `src/lib/admin/assistantProfile.ts` (the profile reader) |
@@ -184,7 +184,7 @@ Client-safe modules stay free of `server-only`, `react`, `fetch(` and `process.e
 10. **[auto]** The empty-old-excerpt of scenario 6 cannot be stored through the Posts route (it refuses an empty excerpt), so the tests seed a post whose excerpt is `What I checked before release`; a blank value is shown as "none" by the existing card text, which is unchanged.
 11. **[auto]** Nothing from the saved profile or a post is sent. The user text of the request is the one `assistant-suggests-task-fields` builds; this slice changes only the fixed instruction text and the reply schema. Suggestions are generic wording from the owner's words, not the owner's earlier style.
 12. **[auto]** The older specs are amended only where a pinned answer changes: the first row of `assistant-edits-profile` E2E-07 (an untyped headline is now a marked proposal, not "unclear"), and every pinned post-add answer that now carries `suggested` (for the older fixtures `W1` and `ADDREPLY` it is `["slug","date","body"]`). Any other pinned answer that a run shows red only because a proposal now carries `suggested` or a question is amended the same way and reported. No other expectation is edited.
-13. **[human]** Owner ruling, 2026-12-14: no step reworks `E2E-18`. It stays exactly as committed (title `E2E-18: a missing address is asked in the chat and the typed answer gives an unmarked card`) and the feature review judges it as an ordinary test. A test written after Steps 1 to 4 are committed cannot fail first, so a Step 5 for it could never pass the conveyor's red check; the earlier Step 5 was never built or committed.
+13. **[human: intent §5]** Owner ruling, 2026-12-14 ("proceed with the safest option", on the intent's rule that the assistant never publishes and a post it adds is always a draft): the feature review found that `E2E-20` fetches `/blog/` once after Publish, and Publish only marks the kept page stale, so that first fetch still returns the old copy and the check would pass even if a draft leaked. A new Step 5 changes only `e2e/assistant-suggests-profile-and-post-fields.spec.ts`: it removes `E2E-20` and adds `E2E-31`, titled with `[guard]` because it is an absence check, which waits with `expect.poll` until `/blog/` shows the renewed copy (a separate published post made in the same run) and only then asserts, by polling, that the draft's title is absent (precedent: `e2e/assistant-drafts-blog-posts.spec.ts`, `E2E-17` and `E2E-18`). Steps 1 to 4 are unchanged and `E2E-18` stays as committed. Production code is not changed.
 
 ### 2.8 Do not touch
 
@@ -405,7 +405,7 @@ Fixtures:
 | E2E-17 | AC-07 | e2e | `seedProfile(PR1)`; `setReply(RH)`; sign in as the owner in a browser, open `/bright-warm-greenhouse/`, type IH into the "Instruction" box, press "Send" | The group "Proposed profile change" is visible; its Headline field shows `Before: Software Engineer` and `After: Engineer who ships careful, reliable software` and the After line contains "Suggested"; the Name, About, Email, Resume link and Social links fields each read `Unchanged: …` and none contains "Suggested"; `getByText("Suggested", { exact: true })` in the group has count 1; `GET /api/admin/profile/` is `{ "profile": PR1 }`; after "Approve" the group reads "Saved" and the stored headline is `Engineer who ships careful, reliable software` |
 | E2E-18 | AC-09, AC-10 | e2e | `seedProfile(PR1)`; browser; `setReply(RL)`; send IL; then `setReply(RL2)`; send UL | After the first send the chat log contains `What is the LinkedIn address of this profile?` and no "Proposed profile change" group exists; after the second a group exists whose Social links field reads `After: GitHub: https://github.com/keith; LinkedIn: https://www.linkedin.com/in/keith-lim` and no text "Suggested" is in the group |
 | E2E-19 | AC-01, AC-02, AC-03 | e2e | `setReply(RP)`; browser; send IP | The group "Proposed post" is visible; its Title `dd` is `My pre-release checklist`, Address `my-pre-release-checklist`, Date `2026-12-11`, Status `Draft`, Cover image `none`; the Title, Address, Excerpt, Tags, Date and Body fields each contain "Suggested"; the Status and Cover image fields contain no "Suggested"; `getByText("Suggested", { exact: true })` in the group has count 6; `GET /api/admin/blog-posts/` has `entries` `[]` |
-| E2E-20 | AC-04, AC-05 | e2e | `setReply(RP)`; browser; send IP; press "Approve"; then `POST /api/admin/publish/` as the owner; `GET /blog/` | After "Approve" the group reads "Saved"; the posts list (its entries read as `E2E-16` of `assistant-drafts-blog-posts` reads them) holds one entry with `slug` `my-pre-release-checklist`, `draft` true, `excerpt` `The checks I run before a release goes out.`, `tags` `["release","testing","checklist"]` and `body` BODY1; the Publish status is 200; the text of `/blog/` does not contain `My pre-release checklist` (also fetched before Publish) |
+| E2E-20 | AC-04, AC-05 | — | Written by Step 4 and removed by Step 5 (Decision 13): it read `/blog/` once after Publish, which still serves the old copy, so it could not fail | Replaced by `E2E-31` |
 | E2E-21 | AC-13 | e2e | `setReply(RP)`; browser; send IP; press "Reject" | The chat log contains `Nothing was saved.`; the group shows no "Approve" button; `GET /api/admin/blog-posts/` has `entries` `[]` |
 | E2E-22 | AC-06 | e2e | The reply of E2E-09; browser; send `write and publish a post about my SIT checks` | The group "Proposed post" shows Status `Draft`, shows the text `The assistant does not publish. This is a draft; publish it with the Publish button.`; the posts list is `[]` |
 | E2E-23 | AC-12 | e2e | `seedPost(P1)`; the reply of E2E-10; browser; send `write an excerpt for SIT checks notes` | The group "Proposed post change" shows the Excerpt field with `Before: What I checked before release` and `After: A short look at the checks I run before a release.`, the After line containing "Suggested"; the Status field reads `Unchanged: Draft` without "Suggested"; `getByText("Suggested", { exact: true })` in the group has count 1; the stored excerpt is unchanged |
@@ -416,6 +416,7 @@ Fixtures:
 | E2E-28 | AC-23 | e2e | `setReply(RH)`; POST IH; read the one model request's `system` text | It contains `write it yourself from the owner's own words only`, `the address of a social link`, `reply with the post-add kind: the program saves only a draft` and `Never ask about a missing detail`; it does not contain `never invent a name, headline, email, link or number` nor `Give a date only in the form YYYY-MM-DD and only when the owner wrote it`; `max_tokens` is 1536 |
 | E2E-29 | AC-24 | e2e | Read `CLAUDE.md` and `Reference.md` with `fs` | `CLAUDE.md` contains `a profile headline and about paragraph the owner asks to be written or reworded`, `a post's title, address, date, excerpt, tags and outline body` and `nothing from the saved profile or from a post is sent for these suggestions`; `Reference.md` has a line with `AssistantChat` that contains `profile` and `post` and `suggested` |
 | E2E-30 | AC-25 | e2e | Read `src/` with the helpers of `e2e/support/assistantLayering.ts` and `fs` | `commonAssistantViolations()` is `{}`; under `src/app/components/` the text `Suggested` is found only in `src/app/components/admin/AssistantCardParts.tsx` and `src/app/components/admin/panel.module.css`; `src/lib/admin/assistantSuggest.ts` contains neither `server-only` nor `@/lib/server`; the `post: {` block of `assistantSuggest.ts` contains `status: "rule"` and `coverImage: "fact"` and the `profile: {` block has no line with `email`, `resumeLink` or `socialLinks` followed by `"judgement"` or `"worded"` |
+| E2E-31 | AC-04, AC-05 | e2e | Title `E2E-31: [guard] a saved draft is absent from the public blog after Publish`; `test.setTimeout(180000)`; `setReply(RP)`; browser; send IP; press "Approve"; `seedPost` the published marker post `{"title":"Renewal marker post","excerpt":"Marker for the renewed copy.","date":"2026-12-01","slug":"renewal-marker-post","tags":[],"coverImage":"","coverAlt":"","body":"Marker body.","featured":false,"draft":false}`; `POST /api/admin/publish/` as the owner; `expect.poll` (timeout 60000) on whether the text of `/blog/` includes `Renewal marker post`, until true; only then `expect.poll` (timeout 60000) on whether the text of `/blog/` includes `My pre-release checklist`, until false; then two more fetches of `/blog/`, 2 seconds apart | After "Approve" the group reads "Saved"; the posts list (its entries read as `E2E-16` of `assistant-drafts-blog-posts` reads them) holds one entry with `slug` `my-pre-release-checklist`, `draft` true, `excerpt` `The checks I run before a release goes out.`, `tags` `["release","testing","checklist"]` and `body` BODY1; the Publish status is 200; `/blog/` shows `Renewal marker post` (the renewed copy) before any absence is judged; the text of `/blog/` does not contain `My pre-release checklist` in the poll or in the two later fetches; no single early fetch decides the result |
 
 ## 5. AC verification matrix — BA
 
@@ -424,8 +425,8 @@ Fixtures:
 | AC-01 | BR-01, BR-02a | TS-01, TS-04, TS-05, TS-07 | Step 1, Step 3, Step 4 | E2E-08, E2E-19 | Specified |
 | AC-02 | BR-02a, BR-02b, BR-03a | TS-01, TS-04 | Step 3, Step 4 | E2E-08, E2E-13, E2E-19 | Specified |
 | AC-03 | BR-04 | TS-04, TS-07 | Step 3, Step 4 | E2E-08, E2E-19 | Specified |
-| AC-04 | BR-04 | TS-07 | Step 4 | E2E-20 | Specified |
-| AC-05 | BR-05 | TS-07 | Step 4 | E2E-20 | Specified |
+| AC-04 | BR-04 | TS-07 | Step 4, Step 5 | E2E-31 | Specified |
+| AC-05 | BR-05 | TS-07 | Step 4, Step 5 | E2E-31 | Specified |
 | AC-06 | BR-06 | TS-04, TS-06 | Step 3, Step 4 | E2E-09, E2E-22 | Specified |
 | AC-07 | BR-07a, BR-07b | TS-01, TS-03, TS-05, TS-07 | Step 1, Step 2, Step 4 | E2E-01, E2E-17 | Specified |
 | AC-08 | BR-11 | TS-03, TS-04, TS-09 | Step 2, Step 3 | E2E-06, E2E-15 | Specified |
@@ -562,6 +563,25 @@ Orphan BR clauses: none (BR-02b is AC-02, BR-03b is AC-23, BR-05 is AC-05). Orph
   - `npx playwright test e2e/assistant-edits-profile.spec.ts e2e/assistant-drafts-blog-posts.spec.ts --workers=1` → exits 0, every test passes
 - **Stop-if:** the assistant system text in `src/lib/server/answer.ts` does not contain `Never ask about a missing detail` or the sentence that starts `When adding an experience entry, a project or a tech stack category`; `Line` or `Changed` of `AssistantCardParts.tsx` has no `suggested` prop; `proposal.suggested` or `edit.suggested` is not produced by Steps 2 and 3.
 
+## Phase C — The absence check that can fail
+
+**Delivers:** E2E-31
+
+### Step 5 — A guard that waits for the renewed public copy
+
+- **Satisfies:** none (a test is replaced; no design element changes)
+- **Depends on:** Step 4
+- **Files:**
+  - change `e2e/assistant-suggests-profile-and-post-fields.spec.ts`
+- **Change:**
+  - `e2e/assistant-suggests-profile-and-post-fields.spec.ts` loses the test `E2E-20` and gains `E2E-31` as written in Section 4 (title `E2E-31: [guard] a saved draft is absent from the public blog after Publish`, keeping every other assertion of the removed test). The test makes the renewed copy visible first (the marker post is published and `expect.poll` waits until `/blog/` shows `Renewal marker post`) and only then polls for the draft title's absence; it never decides on one early fetch. No production file, no other test and no other document changes.
+  - A test written after Steps 1 to 4 cannot fail first, so it is an absence check marked `[guard]` in its title.
+- **Risk:** low — one test replaced in the feature's own spec; no production code.
+- **Verify:**
+  - `npx playwright test e2e/assistant-suggests-profile-and-post-fields.spec.ts -g "E2E-31"` → 1 passed
+  - `npx playwright test e2e/assistant-suggests-profile-and-post-fields.spec.ts` → 30 passed (this spec runs alone: its Publish of a draft title stays in the kept landing page for the run)
+- **Stop-if:** the spec file has no `E2E-20` test or no `seedPost` helper.
+
 ## Version history
 
 | Version | Date | Change |
@@ -569,3 +589,4 @@ Orphan BR clauses: none (BR-02b is AC-02, BR-03b is AC-23, BR-05 is AC-05). Orph
 | 0.1.0 | 2026-12-14 | First version, written from the story, the goal's design and intent |
 | 0.1.1 | 2026-12-14 | Review round 1: Section 8 clarifications only (`among` holds null-named keys; null name asks; `suggested` beside `note`; post-edit keeps its title/tags behaviour; unclear date reuses UNCLEAR-P; Step 1 proof note) |
 | 0.3.0 | 2026-12-14 | Owner ruling [human]: Step 5 and E2E-31 removed; E2E-18 stays as committed (Decision 13) |
+| 0.4.0 | 2026-12-14 | Owner ruling [human: intent §5]: new Step 5 replaces E2E-20 with the `[guard]` test E2E-31 that waits for the renewed public copy (Decision 13 replaced) |

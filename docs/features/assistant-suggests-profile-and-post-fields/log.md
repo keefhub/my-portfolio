@@ -33,6 +33,19 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-14T13:03:44.883Z | gate | 4 | - | - | pass | - | - | - |
 | 2026-12-14T13:03:45.033Z | commit | 4 | - | 2 | committed | - | - | - |
 | 2026-12-14T13:04:44.247Z | completion | 4 | - | - | e2e-pass | - | - | - |
+| 2026-12-14T13:05:44.658Z | dispatch | - | feature-review | 1 | fail | claude-sonnet-5-5 | 10/6914/386163/144127 | 59.4s |
+| 2026-12-14T13:05:44.659Z | completion | 4 | - | - | review-fix | - | - | - |
+| 2026-12-14T13:06:00.198Z | dispatch | 4 | fix | 3 | done | claude-sonnet-5-5 | 8/1173/247452/64605 | 14.4s |
+| 2026-12-14T13:08:06.334Z | gate | 4 | - | - | fail | - | - | - |
+| 2026-12-14T13:08:06.335Z | stop | - | - | - | completion-fix-failed | - | - | - |
+| 2026-12-14T13:41:24.033Z | dispatch | - | spec-revise | 2 | done | claude-sonnet-5-5 | 36/12772/1593771/110082 | 88.1s |
+| 2026-12-14T13:42:26.546Z | dispatch | 5 | tests | 1 | done | claude-sonnet-5-5 | 12/3074/389512/64822 | 33.0s |
+| 2026-12-14T13:42:46.942Z | red | 5 | - | - | fail | - | - | - |
+| 2026-12-14T13:43:03.063Z | dispatch | 5 | tests | 2 | done | claude-sonnet-5-5 | 10/1595/233899/60444 | 15.4s |
+| 2026-12-14T13:43:20.860Z | red | 5 | - | - | fail | - | - | - |
+| 2026-12-14T13:43:20.861Z | stop | - | - | - | tests-not-red | - | - | - |
+| 2026-12-14T15:17:35.964Z | dispatch | - | spec-revise | 3 | done | claude-sonnet-5-5 | 28/8249/1290791/104268 | 61.6s |
+| 2026-12-14T15:18:34.587Z | completion | 4 | - | - | e2e-pass | - | - | - |
 
 ## Steps
 
@@ -41,7 +54,10 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 1 | 1 | committed |
 | 2 | 1 | committed |
 | 3 | 1 | committed |
-| 4 | 2 | committed |
+| 4 | 3 | committed |
+| 5 | 2 | red fail |
+
+Stops: completion-fix-failed, tests-not-red
 
 ## Decisions and deviations
 
@@ -73,12 +89,14 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Deviation (implement a1): E2E-22 requires the not-published sentence inside the "Proposed post" group. `AssistantChat` shows a card's note as a separate chat message outside the group, and the Do-not-touch list forbids editing `AssistantChat`. So `postAddSpec` also renders the sentence as a `Line` in the card body when the note contains it. The sentence therefore shows twice, once in the chat and once in the card. The Step's Change text does not mention this addition.
 - Deviation (implement a1): The schema edit in `answer.ts` is also in the Step: `set` allows null for name, email, resumeLink and a social link's `url`.
 - Decision (fix a2): I removed the ' [guard]' tag from six test titles rather than changing the gate, because the gate looks for the exact 'E2E-NN:' prefix.
+- Decision (fix a3): Fixed only the blocking finding; the note-level items (duplicated weekday helpers, duplicate not-published note, formatting-only hunks) were left unchanged as out of scope.
+- Deviation (fix a3): No file was modified in this attempt because the E2E-18 title already lacked the [guard] tag.
 
 ## Totals
 
-- Events: 27
-- Wall time: 35m 47s (first to last event)
+- Events: 40
+- Wall time: 2h 49m 37s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 338 | 180860 | 16122710 | 1314823 |
+| claude-sonnet-5-5 | 442 | 214637 | 20264298 | 1863171 |

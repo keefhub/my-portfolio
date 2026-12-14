@@ -5,7 +5,7 @@
 |                  |                                                                   |
 | ---------------- | ----------------------------------------------------------------- |
 | Feature          | The assistant suggests the task fields the owner left out         |
-| Version          | 0.1.1                                                             |
+| Version          | 0.1.3                                                             |
 | Spec source      | `docs/features/assistant-suggests-task-fields/story.md`           |
 | Standing context | OVERVIEW §1–3 (`docs/features/OVERVIEW.md`); the goal's design `docs/requirements/assistant-fills-missing-fields-design.md` and intent `docs/requirements/assistant-fills-missing-fields-intent.md` |
 | Domain entry     | `src/lib/admin/assistant.ts` (the task-add reader)                |
@@ -58,6 +58,7 @@ The Overview assistant today turns "add a task to renew the domain" into a bare 
 | BR-08a | The request to the answer service carries at most the 30 most recently changed tasks, each as title, priority, points and tag names only. | Scenario 7; assumption 7; intent §2.4 line 7 |
 | BR-08b | The request also carries the board's column names and sprint names. | Scenario 7 |
 | BR-08c | The request carries no task description, note, checklist item, time entry or link. | Scenario 7; intent §5 line 5 |
+| BR-08d | A task title or tag name written into a Recent tasks line is collapsed to one line: every run of white space (a line break included) becomes one space and the ends are trimmed, so a title can never add a line to the summary. | Ruling [human: intent §5] (only the task summary of §2.4 is sent); edge case 1.5 item 14 |
 | BR-09 | A signed-out or non-owner request is refused before any task is read and before anything is sent to the answer service. | Scenario 8; intent §5 line 6 |
 | BR-10 | When the answer service is unavailable, or its answer cannot be read, the owner sees a plain message, nothing is saved and no task or tag is created. | Scenario 9; assumption 12; intent §5 last line |
 | BR-11 | A value the Tasks form cannot hold (points outside 0 to 999 or not whole, a description or checklist item over its limit, too many checklist items, a tag name the form refuses) never reaches an approvable card: the owner sees the existing plain rule message and nothing is saved. | Assumption 4 |
@@ -110,6 +111,7 @@ The task reader (`assistant.ts`) keeps reading the model's `{"kind":"task", …}
 | TS-05 | `answer.ts`: the task-add rule of the instruction text, the summary lines of the user text, `ASSISTANT_MAX_TOKENS` 1536, `AssistantContext.summary` | BR-01, BR-08a, BR-08b, BR-08c, BR-15 | `src/lib/server/answer.ts` |
 | TS-06 | `assistantStore.ts` reads the summary after the owner check (inside `propose`), passes it to `answer.ts`, and answers `unavailable` when the read fails; the owner check, the thread rules and the pick step are untouched | BR-08a, BR-09, BR-10 | `src/lib/server/assistantStore.ts` |
 | TS-07 | `AssistantCardParts.tsx` `Rows`, `Line` and `Changed` gain an optional `suggested` flag that shows the word "Suggested"; `AssistantChangeCards.tsx` `proposalSpec` marks the rows named in `proposal.suggested`; `panel.module.css` styles the mark with existing tokens | BR-02a, BR-13 | `src/app/components/admin/AssistantCardParts.tsx`, `src/app/components/admin/AssistantChangeCards.tsx`, `src/app/components/admin/panel.module.css` |
+| TS-09 | `answer.ts` `summaryLine`: a task title and each tag name are collapsed (every run of white space to one space, trimmed) before they are written into the line | BR-08d | `src/lib/server/answer.ts` |
 | TS-08 | Standing documents: `CLAUDE.md`, `Reference.md`, `docs/features/OVERVIEW.md` | BR-16 | `CLAUDE.md`, `Reference.md`, `docs/features/OVERVIEW.md` |
 
 ### 2.3 Data model
@@ -212,6 +214,7 @@ When there is at least one recent task the fifth line is `Recent tasks:` alone a
 16. [auto] A task change or delete gets no `suggested` (story assumption 8), so `taskEdit` and `taskDeletion` are untouched.
 17. [auto] `assistantClient.ts` is not changed: it guards the `proposal` reply with `taskProposal`, which learns `suggested`.
 18. [auto] The mark is placed in the row's value cell, after the value, as the plain word "Suggested"; the same flag is added to `Line` and `Changed` now because the later slices use it (design, shared helpers).
+19. [human: intent §5] A task title and a tag name written into a Recent tasks line have every run of white space (a line break included) collapsed to one space and are trimmed, so a title cannot add a line to what is sent; added as Step 4 after the feature review found `summaryLine` writing the raw title. Steps 1–3 are unchanged.
 
 ### 2.8 Do not touch
 
@@ -402,6 +405,12 @@ Scenario: The new code keeps the assistant's layering
 # AC-29
 Scenario: The standing documents describe the change
   Then CLAUDE.md, Reference.md and OVERVIEW.md name the task summary, the 30-task limit and the mark
+
+# AC-30
+Scenario: A task title with a line break stays on one line of the summary
+  Given a stored task whose title holds a line break
+  When the owner sends an instruction
+  Then the request to the answer service carries that title on one line and no extra summary line
 ```
 
 ## 4. Verification mapping — SA
@@ -436,6 +445,7 @@ Fixtures used below (the test author copies the conventions of `e2e/assistant-ad
 | E2E-18 | AC-27 | e2e | On B1, `setReply(R1)`; in the browser send I1; then `page.reload()` | After the reload no "Proposed task" group exists; `GET /api/admin/tasks/` is `{ "tasks": [] }` |
 | E2E-19 | AC-28 | e2e | Read `src/` with the helpers of `e2e/support/assistantLayering.ts` and `fs` | `commonAssistantViolations()` is `{}`; under `src/app/components/` the text `Suggested` is found only in `src/app/components/admin/AssistantCardParts.tsx` and `src/app/components/admin/panel.module.css`; `src/lib/admin/assistantSuggest.ts` contains neither `server-only` nor `@/lib/server`; `src/lib/server/assistantTaskSummary.ts` contains `TASK_SUMMARY_LIMIT = 30` |
 | E2E-20 | AC-29 | e2e | Read `CLAUDE.md`, `Reference.md` and `docs/features/OVERVIEW.md` with `fs` | `CLAUDE.md` contains `the title, priority, points and tags of the 30 most recently changed tasks` and `marked "Suggested"`; `Reference.md` contains `assistantSuggest.ts` and `assistantTaskSummary.ts`; the lines of `OVERVIEW.md` that start `14.` and `19.` each contain `the title, priority, points and tags of the 30 most recently changed tasks` |
+| E2E-21 | AC-30 | e2e | On B1, seed the task with first column, title `Line one` + `\n\n  ` + `Line two` (a line break, a blank line and two spaces), priority "medium", no points, dueDate null (through `POST /api/admin/tasks/`; if the route refuses a line break in a title, write the title straight into the stand-in task file); `setReply(R1)`; POST I1 | Exactly one model request is received; its first message content equals `Today (Singapore): Friday 2026-12-11\nBoard tags: admin, infra\nColumns: To do, In progress, Done\nSprints: none\nRecent tasks:\n- Line one Line two \| medium \| none \| none\n\nInstruction: add a task to renew the domain` (the `\|` here is the pipe character); exactly 1 line of the content starts with `- ` |
 
 ## 5. AC verification matrix — BA
 
@@ -470,6 +480,7 @@ Fixtures used below (the test author copies the conventions of `e2e/assistant-ad
 | AC-27 | BR-14 | TS-07 | Step 3 | E2E-18 | Specified |
 | AC-28 | BR-08c, BR-02a | TS-02, TS-07 | Step 3 | E2E-19 | Specified |
 | AC-29 | BR-16 | TS-08 | Step 3 | E2E-20 | Specified |
+| AC-30 | BR-08d | TS-09 | Step 4 | E2E-21 | Specified |
 
 Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (scenarios 1–9 are AC-01–AC-04, AC-05–AC-06, AC-07–AC-08, AC-09–AC-10, AC-11, AC-12–AC-13, AC-14–AC-16, AC-17, AC-18–AC-19). Uncovered `[derived]` edge cases: none (1.5 items 1–14 are AC-11, AC-14, AC-09/AC-02, AC-20, AC-21, AC-21, AC-21, AC-12, AC-22, AC-23, AC-24 via the existing unavailable rule, AC-18, AC-07, AC-14; item 15 is unchanged earlier behaviour covered by the older spec). Unverifiable ACs: none. TS in no Step: none. E2E in no Step: none.
 
@@ -589,6 +600,27 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (scenarios 1
   - `npx playwright test e2e/assistant-adds-task.spec.ts --workers=1` → exits 0, every test passes
 - **Stop-if:** `Rows`, `Line` or `Changed` is not exported from `src/app/components/admin/AssistantCardParts.tsx`; `proposalSpec` does not build its rows from `proposal` in `AssistantChangeCards.tsx`; Step 2's `taskProposal` does not accept `suggested` (the browser would call every marked proposal unavailable).
 
+## Phase C — The summary line stays on one line
+
+**Delivers:** TS-09; E2E-21
+
+### Step 4 — A task title cannot add a line to the summary
+
+- **Satisfies:** TS-09
+- **Depends on:** Step 3
+- **Files:**
+  - change `src/lib/server/answer.ts`
+  - change `e2e/assistant-suggests-task-fields.spec.ts`
+- **Reuse:** `src/lib/server/answer.ts` → the local `summaryLine` inside `assistantFromInstruction`
+- **Change:**
+  - `src/lib/server/answer.ts`: in `summaryLine`, the task title and each tag name are first collapsed: every run of white space (spaces, tabs, line breaks, other Unicode white space) becomes one space and the ends are trimmed (a title blank after this is written as an empty text after `- `). The line format, the separators, the priority and points text and the rest of `assistantFromInstruction` are unchanged. No new import.
+  - `e2e/assistant-suggests-task-fields.spec.ts` gains `E2E-21` as written in Section 4. No other test changes.
+- **Risk:** low — a text normalisation on a line already sent; the safety facts are proved in Step 2.
+- **Verify:**
+  - `npx playwright test e2e/assistant-suggests-task-fields.spec.ts -g "E2E-21"` → 1 passed
+  - `npx playwright test e2e/assistant-suggests-task-fields.spec.ts` → exits 0, 21 passed
+- **Stop-if:** `summaryLine` is not a local of `assistantFromInstruction` in `src/lib/server/answer.ts`.
+
 ## Version history
 
 | Version | Date | Change |
@@ -596,3 +628,4 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (scenarios 1
 | 0.1.0 | 2026-12-14 | First version, written from the story, the goal's design and intent |
 | 0.1.1 | 2026-12-14 | Review round: Decision 10 tagged `[auto: narrows story]`; Step 1 names service fields, sprint and stand-in order; Step 2 names the `buildProposal` context type and locals; Step 3 anchors the CLAUDE.md edit |
 | 0.1.2 | 2026-12-14 | Plan correction (Section 8 only): Step 2 also amends `e2e/assistant-chat-follow-ups.spec.ts` E2E-06 and `e2e/overview-assistant-acceptance.spec.ts` E2E-ACC-16, which forbade the stored task title the request now sends as a Recent tasks line |
+| 0.1.3 | 2026-12-14 | Ruling [human: intent §5]: new Step 4 (Steps 1-3 untouched) collapses white space in a task title and tag name in the summary line; adds BR-08d, TS-09, AC-30, E2E-21, Decision 19 |

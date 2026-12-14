@@ -10,12 +10,13 @@ import { readStandInList, writeStandInList } from "@/lib/server/standin";
 import { finishDay, standInDoneColumnId } from "@/lib/server/taskFinish";
 import { pgSetSprint, pgSprintExists, standInSetSprint, standInSprintExists } from "@/lib/server/taskSprintStore";
 import { pgSetRepeat, standInSetRepeat, type RepeatTx } from "@/lib/server/taskRepeatStore";
-import { TASKS_ADD_FINISH_SQL, TASKS_DELETE_SQL, TASKS_DONE_LOCK_SQL, TASKS_INSERT_SQL, TASKS_LIST_SQL, TASKS_UPDATE_SQL } from "@/lib/server/taskSql";
+import { TASKS_ADD_FINISH_SQL, TASKS_DELETE_SQL, TASKS_DONE_LOCK_SQL, TASKS_INSERT_SQL, TASKS_LIST_SQL, TASKS_RECENT_SQL, TASKS_UPDATE_SQL } from "@/lib/server/taskSql";
 
 // The owner's tasks: list, add, change. Talks only to the database.
 
 export type TaskService = {
   list(): Promise<Task[]>;
+  listRecent(limit: number): Promise<Task[]>;
   add(body: unknown): Promise<{ task: Task } | { problem: TaskProblem | "invalid" | "column-not-found" | "sprint-not-found" }>;
   change(id: unknown, body: unknown): Promise<{ task: Task } | { problem: TaskProblem | "invalid" | "not-found" | "sprint-not-found" }>;
   remove(id: unknown): Promise<"deleted" | "invalid" | "not-found">;
@@ -117,6 +118,23 @@ export function createTaskService(): TaskService {
       return runTasks("read", async (setting, path) => {
         if (path !== null) return standInTasks(await readStandInList(path, TASKS_KEY));
         return [...(await clientFor(setting).unsafe<Task[]>(TASKS_LIST_SQL))].map((row) => ({
+          id: row.id,
+          columnId: row.columnId,
+          title: row.title,
+          description: row.description,
+          priority: row.priority,
+          dueDate: row.dueDate,
+          points: row.points,
+          finishedOn: row.finishedOn,
+        }));
+      });
+    },
+
+    async listRecent(limit) {
+      if (!(limit >= 1)) return [];
+      return runTasks("read", async (setting, path) => {
+        if (path !== null) return standInTasks(await readStandInList(path, TASKS_KEY)).reverse().slice(0, limit);
+        return [...(await clientFor(setting).unsafe<Task[]>(TASKS_RECENT_SQL, [limit]))].map((row) => ({
           id: row.id,
           columnId: row.columnId,
           title: row.title,

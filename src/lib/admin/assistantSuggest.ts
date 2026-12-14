@@ -1,0 +1,88 @@
+import { normalise } from "./assistantText";
+import { isObject, type Guard } from "./wire";
+
+// Which proposal keys the owner did not state. Client-safe: no server code, no network.
+export type FieldPolicy = "judgement" | "worded" | "fact" | "needed-fact" | "rule";
+export type SuggestSubject = "task";
+
+export const SUGGEST_FIELDS: { [S in SuggestSubject]: Record<string, FieldPolicy> } = {
+  task: {
+    title: "fact",
+    description: "judgement",
+    priority: "judgement",
+    points: "judgement",
+    dueDate: "judgement",
+    tags: "judgement",
+    checklist: "judgement",
+  },
+};
+
+export type RawDue = null | { date: string } | { weekday: string } | { relative: string };
+export type SuggestValue = string | number | null | undefined | readonly string[] | RawDue;
+
+const TOKEN = /^[\p{L}\p{N}_-]+$/u;
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function standsAsWord(token: string, words: string): boolean {
+  return new RegExp("(?<![\\p{L}\\p{N}])" + escapeRegExp(token) + "(?![\\p{L}\\p{N}])", "iu").test(words);
+}
+
+function stringTyped(value: string, words: string): boolean {
+  const trimmed = value.trim();
+  if (TOKEN.test(trimmed)) return standsAsWord(trimmed, words);
+  return normalise(words).includes(normalise(value));
+}
+
+function isRawDue(value: unknown): value is Exclude<RawDue, null> {
+  return isObject(value);
+}
+
+function filled(value: SuggestValue): boolean {
+  if (value === null || value === undefined) return false;
+  if (typeof value === "string") return value.trim() !== "";
+  if (typeof value === "number") return true;
+  if (Array.isArray(value)) return value.length > 0;
+  return true;
+}
+
+function typed(value: SuggestValue, words: string): boolean {
+  if (value === null || value === undefined) return false;
+  if (typeof value === "number") return new RegExp("(?<!\\d)" + String(value) + "(?!\\d)").test(words);
+  if (typeof value === "string") return stringTyped(value, words);
+  if (Array.isArray(value)) return (value as readonly string[]).every((item) => stringTyped(item, words));
+  if (isRawDue(value)) {
+    const due = value as Record<string, unknown>;
+    if (typeof due.date === "string") return words.toLowerCase().includes(due.date.toLowerCase());
+    if (typeof due.weekday === "string") return standsAsWord(due.weekday, words);
+    if (typeof due.relative === "string") return standsAsWord(due.relative, words);
+  }
+  return false;
+}
+
+export function suggestedKeys(
+  subject: SuggestSubject,
+  values: Readonly<Record<string, SuggestValue>>,
+  ownerWords: string,
+): string[] {
+  const keys: string[] = [];
+  for (const [key, policy] of Object.entries(SUGGEST_FIELDS[subject])) {
+    if (policy !== "judgement" && policy !== "worded") continue;
+    if (!Object.hasOwn(values, key)) continue;
+    const value = values[key];
+    if (filled(value) && !typed(value, ownerWords)) keys.push(key);
+  }
+  return keys;
+}
+
+export const isSuggestedKeys: Guard<string[]> = (value): value is string[] =>
+  Array.isArray(value) &&
+  new Set(value).size === value.length &&
+  value.every(
+    (key) =>
+      typeof key === "string" &&
+      Object.hasOwn(SUGGEST_FIELDS.task, key) &&
+      (SUGGEST_FIELDS.task[key] === "judgement" || SUGGEST_FIELDS.task[key] === "worded"),
+  );

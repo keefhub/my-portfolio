@@ -2,7 +2,7 @@
 
 - **Slug:** `assistant-fills-missing-fields`
 - **Owner:** Keith Lim (site owner)
-- **Status:** draft
+- **Status:** ready
 
 ## 1. Goal
 

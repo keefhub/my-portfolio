@@ -84,7 +84,7 @@ test("E2E-96: review-run counts the run's facts from its records, keeps only ite
   expect(calls(f)).toHaveLength(1);
 });
 
-test("E2E-97: a reviewer that did not read every record is not a review: FAIL review-incomplete, nothing committed and no stop written", () => {
+test("E2E-97: a reviewer that did not read every record is not a review (FAIL review-incomplete, nothing committed, no stop); one that names them by their brief lines did", () => {
   const f = makeRepo();
   makeRun(f);
   const before = subjects(f)[0];
@@ -95,6 +95,10 @@ test("E2E-97: a reviewer that did not read every record is not a review: FAIL re
   expect(subjects(f)[0]).toBe(before);
   expect(fs.existsSync(path.join(f.dir, REVIEW))).toBe(false);
   expect(fs.existsSync(path.join(f.dir, `.run-logs/${GOAL}/stop.md`))).toBe(false);
+  // A reviewer that lists the brief's own lines (`Brief: <path>`, `Record: <path>`) did read them: the label is not part of the path.
+  const labelled = { ...REVIEWED, report: { ...REVIEWED.report, read: [`Brief: .run-logs/${GOAL}/briefs/review-run-input.md`, ...["docs/requirements/demo-goal-events.jsonl", "docs/requirements/demo-goal-thermos.md", ".run-logs/demo-goal/lessons.md", "docs/features/alpha-one/log.md", "docs/features/beta-two/log.md"].map((r) => `Record: ${r}`)] } };
+  const ok = factory(f, ["review-run", GOAL, "--no-push"], plan(labelled));
+  expect(ok.status, ok.text).toBe(0);
   // Without the goal's files there is nothing to review.
   const g = makeRepo();
   expect(factory(g, ["review-run", GOAL]).machine).toBe("FACTORY: review-run REFUSED intent-missing");

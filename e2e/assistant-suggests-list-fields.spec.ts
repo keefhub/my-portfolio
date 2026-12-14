@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
+import { commonAssistantViolations } from "./support/assistantLayering";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
@@ -374,4 +375,239 @@ test("E2E-12: a marked row can still carry its own problem", async ({ request })
   expect(proposal.problems).toEqual({ tools: "Item name must be 80 characters or fewer" });
   expect(proposal.suggested).toEqual(["tools"]);
   expect(await listOf(request, TECH)).toEqual(EMPTY);
+});
+
+// ---- Step 3: the model is asked, the card shows the mark, the documents ----
+const PANEL = "/bright-warm-greenhouse/";
+async function ownerPage(browser: Browser, viewport?: { width: number; height: number }): Promise<{ page: Page; close: () => Promise<void> }> {
+  const base = test.info().project.use.baseURL ?? "http://localhost:3000";
+  const context = await browser.newContext({ baseURL: base, ...(viewport ? { viewport } : {}) });
+  const token = (await cookieOf(OWNER)).slice(SESSION_COOKIE.length + 1);
+  await context.addCookies([{ name: SESSION_COOKIE, value: token, url: base }]);
+  const page = await context.newPage();
+  await page.goto(PANEL);
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  return { page, close: () => context.close() };
+}
+const logOf = (page: Page): Locator => page.getByRole("log", { name: "Assistant chat" });
+const grp = (page: Page, name: string): Locator => page.getByRole("group", { name, exact: true });
+const sub = (group: Locator, name: string): Locator => group.getByRole("group", { name, exact: true });
+const btn = (scope: Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const marks = (scope: Locator): Locator => scope.getByText("Suggested", { exact: true });
+async function sendInstruction(page: Page, text: string): Promise<void> {
+  await page.getByRole("textbox", { name: "Instruction" }).fill(text);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+}
+type ListEntry = { id: string; position: number; content: Record<string, unknown> };
+const entriesOf = async (request: APIRequestContext, url: string): Promise<ListEntry[]> =>
+  ((await listOf(request, url)) as { entries: ListEntry[] }).entries;
+
+test("E2E-13: an experience card marks only the suggested rows, and Approve saves without publishing", async ({ browser, request }) => {
+  setReply(RX);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, IX);
+  const group = grp(page, "Proposed experience entry");
+  await expect(group).toBeVisible();
+  for (const [name, text] of [["Title", "Cloud Engineer"], ["Company", "Acme Pte Ltd"], ["Start month", "Mar 2024"], ["Current job", "yes"]]) {
+    await expect(sub(group, name)).toContainText(text);
+    await expect(sub(group, name)).not.toContainText("Suggested");
+  }
+  await expect(sub(group, "Description")).toContainText(DX);
+  await expect(sub(group, "Description")).toContainText("Suggested");
+  await expect(sub(group, "Detail lines")).toContainText("Automates deployments");
+  await expect(sub(group, "Detail lines")).toContainText("Suggested");
+  await expect(marks(group)).toHaveCount(2);
+  expect(await listOf(request, EXP)).toEqual(EMPTY);
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  const entries = await entriesOf(request, EXP);
+  expect(entries).toHaveLength(1);
+  expect(entries[0].content.title).toBe("Cloud Engineer");
+  expect(entries[0].content.startMonth).toBe("2024-03");
+  expect(entries[0].content.current).toBe(true);
+  expect(entries[0].content.description).toBe(DX);
+  const status = await ownerSend(request, "GET", "/api/admin/publish/status/");
+  expect(JSON.stringify(status.json)).toContain("Cloud Engineer");
+  expect(await (await request.get("/")).text()).not.toContain("Cloud Engineer");
+  await close();
+});
+
+test("E2E-14: a project card marks the description and tech, and Approve saves them", async ({ browser, request }) => {
+  setReply(RP);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, IP);
+  const group = grp(page, "Proposed project");
+  await expect(group).toBeVisible();
+  await expect(sub(group, "Title")).toContainText("Greenhouse Monitor");
+  await expect(sub(group, "GitHub link")).toContainText("none");
+  await expect(sub(group, "Demo link")).toContainText("none");
+  for (const name of ["Title", "GitHub link", "Demo link"]) await expect(sub(group, name)).not.toContainText("Suggested");
+  await expect(sub(group, "Short description")).toContainText("Suggested");
+  await expect(sub(group, "Tech")).toContainText("Suggested");
+  await expect(marks(group)).toHaveCount(2);
+  expect(await listOf(request, PROJ)).toEqual(EMPTY);
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  const entries = await entriesOf(request, PROJ);
+  expect(entries).toHaveLength(1);
+  expect(entries[0].content.github).toBe("");
+  expect(entries[0].content.demo).toBe("");
+  expect(entries[0].content.tech).toEqual(["Python", "Raspberry Pi", "SQLite"]);
+  await close();
+});
+
+test("E2E-15: a tech stack card marks the tools, and Approve saves them without icons", async ({ browser, request }) => {
+  setReply(RT);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, IT);
+  const group = grp(page, "Proposed tech stack category");
+  await expect(group).toBeVisible();
+  await expect(sub(group, "Category")).toContainText("Cloud");
+  await expect(sub(group, "Category")).not.toContainText("Suggested");
+  await expect(sub(group, "Tools")).toContainText("AWS, Azure, Google Cloud, Terraform");
+  await expect(sub(group, "Tools")).toContainText("Suggested");
+  await expect(marks(group)).toHaveCount(1);
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  const entries = await entriesOf(request, TECH);
+  expect(entries).toHaveLength(1);
+  expect(entries[0].content.category).toBe("Cloud");
+  const tools = entries[0].content.tools as { name: string; icon: string }[];
+  expect(tools).toHaveLength(4);
+  for (const t of tools) expect(t.icon).toBe("");
+  await close();
+});
+
+test("E2E-16: [guard] a certification card is never marked and Approve stays off", async ({ browser, request }) => {
+  setReply(RC);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, IC);
+  const group = grp(page, "Proposed certification");
+  await expect(group).toBeVisible();
+  await expect(marks(group)).toHaveCount(0);
+  await expect(group).toContainText("Enter a badge image path that starts with /");
+  await expect(group).toContainText("Enter a link that starts with https://");
+  await expect(group.getByText("none", { exact: true })).toHaveCount(2);
+  await expect(btn(group, "Approve")).toBeDisabled();
+  expect(await listOf(request, CERT)).toEqual(EMPTY);
+  await close();
+});
+
+test("E2E-17: a missing start month is asked in the chat, then the card is marked", async ({ browser, request }) => {
+  const { page, close } = await ownerPage(browser);
+  setReply(RA);
+  await sendInstruction(page, IA);
+  await expect(logOf(page)).toContainText('What is the start month of the experience entry "Cloud Engineer"?');
+  await expect(page.getByRole("group", { name: /^Proposed/ })).toHaveCount(0);
+  expect(await listOf(request, EXP)).toEqual(EMPTY);
+  setReply(RA2);
+  await sendInstruction(page, "March 2024");
+  const group = grp(page, "Proposed experience entry");
+  await expect(group).toBeVisible();
+  await expect(sub(group, "Start month")).toContainText("Mar 2024");
+  await expect(sub(group, "Start month")).not.toContainText("Suggested");
+  await expect(sub(group, "Description")).toContainText("Suggested");
+  await expect(group).toContainText("Problem: End month is required");
+  await expect(btn(group, "Approve")).toBeDisabled();
+  await close();
+});
+
+test("E2E-18: a marked tools row shows its own problem and Approve is off", async ({ browser }) => {
+  setReply(tadd({ category: "Big", tools: ["b".repeat(81)] }));
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, "add the category Big");
+  const group = grp(page, "Proposed tech stack category");
+  await expect(group).toBeVisible();
+  await expect(sub(group, "Tools")).toContainText("Problem: Item name must be 80 characters or fewer");
+  await expect(sub(group, "Tools")).toContainText("Suggested");
+  await expect(btn(group, "Approve")).toBeDisabled();
+  await expect(btn(group, "Reject")).toBeEnabled();
+  await close();
+});
+
+test("E2E-19: [guard] an unavailable assistant shows the failure and no card", async ({ browser, request }) => {
+  fs.writeFileSync(path.join(ANSWER_DIR, "down"), "");
+  const a = await ownerAsk(request, IP);
+  expect(a.status).toBe(503);
+  expect(a.json).toEqual({ error: "unavailable" });
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, IP);
+  await expect(logOf(page)).toContainText("The assistant is not available right now. Nothing was changed.");
+  await expect(page.getByRole("group", { name: /^Proposed/ })).toHaveCount(0);
+  expect(await listOf(request, PROJ)).toEqual(EMPTY);
+  await close();
+});
+
+test("E2E-20: the marked card fits a 375 px phone", async ({ browser }) => {
+  setReply({ ...RX, fields: { ...RX.fields, description: "Builds " + "x".repeat(120) } });
+  const { page, close } = await ownerPage(browser, { width: 375, height: 812 });
+  await sendInstruction(page, IX);
+  const group = grp(page, "Proposed experience entry");
+  await expect(group).toBeVisible();
+  await expect(marks(group)).toHaveCount(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const boxes = await marks(group).evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, w: r.width })));
+  for (const b of boxes) {
+    expect(b.x).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.w).toBeLessThanOrEqual(375);
+  }
+  await close();
+});
+
+test("E2E-21: a reload drops the marked card and saves nothing", async ({ browser, request }) => {
+  setReply(RX);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, IX);
+  await expect(grp(page, "Proposed experience entry")).toBeVisible();
+  await expect(marks(grp(page, "Proposed experience entry"))).toHaveCount(2);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  await expect(page.getByRole("group", { name: /^Proposed/ })).toHaveCount(0);
+  expect(await listOf(request, EXP)).toEqual(EMPTY);
+  await close();
+});
+
+test("E2E-22: the model is told to suggest descriptive fields only", async ({ request }) => {
+  setReply(RP);
+  const r = await ownerAsk(request, IP);
+  expect(r.status).toBe(200);
+  const calls = received();
+  expect(calls).toHaveLength(1);
+  const system = JSON.stringify(calls[0].body.system);
+  expect(system).toContain("fill in the descriptive fields the instruction leaves out");
+  expect(system).toContain("the start month of an experience entry, which the program asks about");
+  expect(system).toContain("A certification holds nothing to suggest");
+  expect(system).toContain("Never ask about a missing detail");
+  expect(system).not.toContain("never invent a link, a month, a name or a number");
+  expect(calls[0].body.max_tokens).toBe(1536);
+});
+
+test("E2E-23: the standing documents describe the list suggestions", async () => {
+  const claude = fs.readFileSync("CLAUDE.md", "utf8");
+  for (const t of ["an experience entry's description and detail lines", "a project's short description and tech names", "a tech stack category's tool names", "a certification add shows only what the owner typed"]) {
+    expect(claude).toContain(t);
+  }
+  const reference = fs.readFileSync("Reference.md", "utf8");
+  expect(reference).toContain("missingQuestion");
+  expect(reference).toContain("missingFacts");
+});
+
+test("E2E-24: [guard] the word Suggested stays in the card parts and the certification policy is facts only", async () => {
+  expect(commonAssistantViolations()).toEqual({});
+  const walk = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+  const holders = walk("src/app/components")
+    .filter((f) => /\.(tsx?|css)$/.test(f))
+    .filter((f) => fs.readFileSync(f, "utf8").includes("Suggested"))
+    .map((f) => f.split(path.sep).join("/"))
+    .sort();
+  expect(holders).toEqual(["src/app/components/admin/AssistantCardParts.tsx", "src/app/components/admin/panel.module.css"]);
+  const suggest = fs.readFileSync("src/lib/admin/assistantSuggest.ts", "utf8");
+  expect(suggest).not.toContain("server-only");
+  expect(suggest).not.toContain("@/lib/server");
+  const start = suggest.indexOf("certifications: {");
+  expect(start).toBeGreaterThan(-1);
+  const block = suggest.slice(start, suggest.indexOf("}", start));
+  expect(block).not.toContain('"judgement"');
+  expect(block).not.toContain('"worded"');
 });

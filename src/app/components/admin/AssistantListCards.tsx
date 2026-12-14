@@ -29,6 +29,7 @@ export function listAddSpec(reply: ListAddReply): ChangeCardSpec {
   const { content, problems, duplicates } = reply.proposal;
   const messages = listMessages(section);
   const { noun, rows } = sectionOf(section);
+  const suggested = reply.proposal.suggested ?? [];
   return {
     label: `Proposed ${noun}`,
     title: addTitle(section, content),
@@ -37,7 +38,7 @@ export function listAddSpec(reply: ListAddReply): ChangeCardSpec {
       <>
         {rows(content).map((row) => (
           <Field key={row.key} name={row.label}>
-            <Line text={row.value} />
+            <Line text={row.value} suggested={suggested.includes(row.key)} />
             <Problem message={problems[row.key]} />
           </Field>
         ))}

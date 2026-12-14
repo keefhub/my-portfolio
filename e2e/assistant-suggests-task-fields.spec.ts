@@ -582,3 +582,37 @@ test("E2E-20: the standing documents describe the summary and the mark", async (
     expect(line!).toContain(phrase);
   }
 });
+
+test("E2E-21: a task title cannot add a line to the summary", async ({ request }) => {
+  await boardB1(request);
+  const columnId = await firstColumn(request);
+  const made = await ownerSend(request, "POST", TASKS, { columnId, title: "Line one Line two", description: "", priority: "medium", dueDate: null });
+  expect(made.status).toBe(200);
+  // The route refuses a line break in a title, so write it straight into the stand-in file.
+  const content = readDbFile();
+  const rewrite = (node: unknown): number => {
+    let n = 0;
+    if (Array.isArray(node)) {
+      for (const item of node) n += rewrite(item);
+    } else if (node && typeof node === "object") {
+      const o = node as Record<string, unknown>;
+      if (o.title === "Line one Line two") {
+        o.title = "Line one" + "\n\n  " + "Line two";
+        n++;
+      }
+      for (const v of Object.values(o)) n += rewrite(v);
+    }
+    return n;
+  };
+  expect(rewrite(content)).toBeGreaterThan(0);
+  writeDbFile(content);
+  setReply(R1);
+  const r = await ownerPost(request, { instruction: I1 });
+  expect(r.status).toBe(200);
+  const text = firstText();
+  expect(text).toBe(
+    "Today (Singapore): Friday 2026-12-11\nBoard tags: admin, infra\nColumns: To do, In progress, Done\nSprints: none\nRecent tasks:\n- Line one Line two | medium | none | none\n\nInstruction: " +
+      I1,
+  );
+  expect(text.split("\n").filter((l) => l.startsWith("- "))).toHaveLength(1);
+});

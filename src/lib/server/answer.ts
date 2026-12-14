@@ -423,8 +423,9 @@ export async function assistantFromInstruction(
   budgetMs: number = ASSISTANT_BUDGET_MS,
 ): Promise<AnswerResult> {
   const { summary } = context;
+  const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
   const summaryLine = (task: TaskSummary["tasks"][number]): string =>
-    "- " + task.title + " | " + task.priority + " | " + (task.points === null ? "none" : String(task.points)) + " | " + (task.tags.length > 0 ? task.tags.join(", ") : "none");
+    "- " + oneLine(task.title) + " | " + task.priority + " | " + (task.points === null ? "none" : String(task.points)) + " | " + (task.tags.length > 0 ? task.tags.map(oneLine).join(", ") : "none");
   const userText =
     "Today (Singapore): " + context.weekday + " " + context.today + "\n" +
     "Board tags: " + (context.tagNames.length > 0 ? context.tagNames.join(", ") : "none") + "\n" +

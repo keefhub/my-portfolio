@@ -25,7 +25,7 @@ export function isQuestionReply(reply: { kind: string; reason?: unknown }): bool
 
 // ---- The question about a needed fact the owner left out
 
-const FACT_WORDS: Record<string, string> = { title: "title", company: "company", start: "start month", category: "category name" };
+const FACT_WORDS: Record<string, string> = { title: "title", company: "company", start: "start month", category: "category name", email: "email address", resumeLink: "resume link" };
 const LABEL_LIMIT = 80;
 
 export function missingQuestion(noun: string, label: string | null, facts: readonly string[]): string {

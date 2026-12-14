@@ -3,7 +3,7 @@ import { isObject, type Guard } from "./wire";
 
 // Which proposal keys the owner did not state. Client-safe: no server code, no network.
 export type FieldPolicy = "judgement" | "worded" | "fact" | "needed-fact" | "rule";
-export type SuggestSubject = "task" | "experience" | "projects" | "tech-stack" | "certifications";
+export type SuggestSubject = "task" | "experience" | "projects" | "tech-stack" | "certifications" | "profile" | "post";
 
 export const SUGGEST_FIELDS: { [S in SuggestSubject]: Record<string, FieldPolicy> } = {
   experience: {
@@ -30,6 +30,24 @@ export const SUGGEST_FIELDS: { [S in SuggestSubject]: Record<string, FieldPolicy
     name: "fact",
     link: "fact",
     badge: "fact",
+  },
+  profile: {
+    name: "needed-fact",
+    headline: "judgement",
+    about: "judgement",
+    email: "needed-fact",
+    resumeLink: "needed-fact",
+    socialLinks: "needed-fact",
+  },
+  post: {
+    title: "judgement",
+    slug: "judgement",
+    excerpt: "judgement",
+    tags: "judgement",
+    date: "judgement",
+    body: "judgement",
+    status: "rule",
+    coverImage: "fact",
   },
   task: {
     title: "fact",
@@ -102,10 +120,15 @@ export function suggestedKeys(
   return keys;
 }
 
-export function missingFacts(subject: SuggestSubject, values: Readonly<Record<string, SuggestValue>>): string[] {
+export function missingFacts(
+  subject: SuggestSubject,
+  values: Readonly<Record<string, SuggestValue>>,
+  among?: readonly string[],
+): string[] {
   const keys: string[] = [];
   for (const [key, policy] of Object.entries(SUGGEST_FIELDS[subject])) {
     if (policy !== "needed-fact") continue;
+    if (among !== undefined && !among.includes(key)) continue;
     if (!Object.hasOwn(values, key) || !filled(values[key])) keys.push(key);
   }
   return keys;

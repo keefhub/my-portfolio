@@ -5,7 +5,7 @@
 |                  |                                                                   |
 | ---------------- | ----------------------------------------------------------------- |
 | Feature          | The assistant suggests the wording the owner left out for the profile and for blog drafts |
-| Version          | 0.2.0                                                             |
+| Version          | 0.3.0                                                             |
 | Spec source      | `docs/features/assistant-suggests-profile-and-post-fields/story.md` |
 | Standing context | OVERVIEW §1–3 (`docs/features/OVERVIEW.md`); the goal's design `docs/requirements/assistant-fills-missing-fields-design.md` and intent `docs/requirements/assistant-fills-missing-fields-intent.md` |
 | Domain entry     | `src/lib/admin/assistantPosts.ts` (the post reader) and `src/lib/admin/assistantProfile.ts` (the profile reader) |
@@ -184,7 +184,7 @@ Client-safe modules stay free of `server-only`, `react`, `fetch(` and `process.e
 10. **[auto]** The empty-old-excerpt of scenario 6 cannot be stored through the Posts route (it refuses an empty excerpt), so the tests seed a post whose excerpt is `What I checked before release`; a blank value is shown as "none" by the existing card text, which is unchanged.
 11. **[auto]** Nothing from the saved profile or a post is sent. The user text of the request is the one `assistant-suggests-task-fields` builds; this slice changes only the fixed instruction text and the reply schema. Suggestions are generic wording from the owner's words, not the owner's earlier style.
 12. **[auto]** The older specs are amended only where a pinned answer changes: the first row of `assistant-edits-profile` E2E-07 (an untyped headline is now a marked proposal, not "unclear"), and every pinned post-add answer that now carries `suggested` (for the older fixtures `W1` and `ADDREPLY` it is `["slug","date","body"]`). Any other pinned answer that a run shows red only because a proposal now carries `suggested` or a question is amended the same way and reported. No other expectation is edited.
-13. **[human]** E2E-18 passed before this slice (it re-checked the question turn an earlier feature built), so it is replaced, not retitled, by E2E-31 in Step 5, whose assertions depend on this slice: the suggested headline is marked and the typed address is not. Ruling: owner, 2026-12-14, "proceed with the safest option".
+13. **[human]** Owner ruling, 2026-12-14: no step reworks `E2E-18`. It stays exactly as committed (title `E2E-18: a missing address is asked in the chat and the typed answer gives an unmarked card`) and the feature review judges it as an ordinary test. A test written after Steps 1 to 4 are committed cannot fail first, so a Step 5 for it could never pass the conveyor's red check; the earlier Step 5 was never built or committed.
 
 ### 2.8 Do not touch
 
@@ -403,7 +403,7 @@ Fixtures:
 | E2E-15 | AC-08 | e2e | `GET /api/admin/tasks/columns/` once; `seedPost` a post `{"title":"Secret Post","excerpt":"Secret blurb","date":"2026-12-01","slug":"secret-post","tags":["secrettag"],"coverImage":"","coverAlt":"","body":"Secret body text.","featured":false,"draft":true}`; `setReply(RP)`; POST IP | Exactly one model request; its first message content equals `Today (Singapore): Friday 2026-12-11\nBoard tags: none\nColumns: To do, In progress, Done\nSprints: none\nRecent tasks: none\n\nInstruction: write a post about what I check before a release`; the request body text contains none of `Secret Post`, `Secret blurb`, `secrettag`, `Secret body text.`, `secret-post` |
 | E2E-16 | AC-17 | e2e | `seedPost(P1)`; (a) `setReply({"kind":"post-edit","target":"SIT checks notes","set":{"title":"SIT release checks"},"leftOut":[]})`, POST `change the title of SIT checks notes to SIT release checks`; (b) `setReply({"kind":"post-delete","target":"SIT checks notes"})`, POST `delete the SIT checks notes post`; (c) `setReply({"kind":"post-publish"})`, POST `publish the SIT checks notes post` | (a) `kind` `"post-edit"` and the response text does not contain `suggested`; (b) `kind` `"post-delete"` and the response text does not contain `suggested`; (c) `{"kind":"message","reason":"cannot","text":"The assistant cannot publish or unpublish a post. Publish with the Publish button. Nothing was changed."}`; the stored post is unchanged |
 | E2E-17 | AC-07 | e2e | `seedProfile(PR1)`; `setReply(RH)`; sign in as the owner in a browser, open `/bright-warm-greenhouse/`, type IH into the "Instruction" box, press "Send" | The group "Proposed profile change" is visible; its Headline field shows `Before: Software Engineer` and `After: Engineer who ships careful, reliable software` and the After line contains "Suggested"; the Name, About, Email, Resume link and Social links fields each read `Unchanged: …` and none contains "Suggested"; `getByText("Suggested", { exact: true })` in the group has count 1; `GET /api/admin/profile/` is `{ "profile": PR1 }`; after "Approve" the group reads "Saved" and the stored headline is `Engineer who ships careful, reliable software` |
-| E2E-31 | AC-09, AC-10 | e2e | `seedProfile(PR1)`; browser; `setReply(RL3)`; send IL3; then `setReply(RL4)`; send UL | After the first send the chat log contains `What is the LinkedIn address of this profile?` and no "Proposed profile change" group exists; after the second the group "Proposed profile change" has a Headline After line `Engineer who ships careful, reliable software` containing "Suggested", a Social links field reading `After: GitHub: https://github.com/keith; LinkedIn: https://www.linkedin.com/in/keith-lim` without "Suggested", and `getByText("Suggested", { exact: true })` in the group has count 1 (fails before this slice: no mark exists) |
+| E2E-18 | AC-09, AC-10 | e2e | `seedProfile(PR1)`; browser; `setReply(RL)`; send IL; then `setReply(RL2)`; send UL | After the first send the chat log contains `What is the LinkedIn address of this profile?` and no "Proposed profile change" group exists; after the second a group exists whose Social links field reads `After: GitHub: https://github.com/keith; LinkedIn: https://www.linkedin.com/in/keith-lim` and no text "Suggested" is in the group |
 | E2E-19 | AC-01, AC-02, AC-03 | e2e | `setReply(RP)`; browser; send IP | The group "Proposed post" is visible; its Title `dd` is `My pre-release checklist`, Address `my-pre-release-checklist`, Date `2026-12-11`, Status `Draft`, Cover image `none`; the Title, Address, Excerpt, Tags, Date and Body fields each contain "Suggested"; the Status and Cover image fields contain no "Suggested"; `getByText("Suggested", { exact: true })` in the group has count 6; `GET /api/admin/blog-posts/` has `entries` `[]` |
 | E2E-20 | AC-04, AC-05 | e2e | `setReply(RP)`; browser; send IP; press "Approve"; then `POST /api/admin/publish/` as the owner; `GET /blog/` | After "Approve" the group reads "Saved"; the posts list (its entries read as `E2E-16` of `assistant-drafts-blog-posts` reads them) holds one entry with `slug` `my-pre-release-checklist`, `draft` true, `excerpt` `The checks I run before a release goes out.`, `tags` `["release","testing","checklist"]` and `body` BODY1; the Publish status is 200; the text of `/blog/` does not contain `My pre-release checklist` (also fetched before Publish) |
 | E2E-21 | AC-13 | e2e | `setReply(RP)`; browser; send IP; press "Reject" | The chat log contains `Nothing was saved.`; the group shows no "Approve" button; `GET /api/admin/blog-posts/` has `entries` `[]` |
@@ -429,8 +429,8 @@ Fixtures:
 | AC-06 | BR-06 | TS-04, TS-06 | Step 3, Step 4 | E2E-09, E2E-22 | Specified |
 | AC-07 | BR-07a, BR-07b | TS-01, TS-03, TS-05, TS-07 | Step 1, Step 2, Step 4 | E2E-01, E2E-17 | Specified |
 | AC-08 | BR-11 | TS-03, TS-04, TS-09 | Step 2, Step 3 | E2E-06, E2E-15 | Specified |
-| AC-09 | BR-08b | TS-01, TS-02, TS-03, TS-06 | Step 1, Step 2, Step 5 | E2E-02, E2E-31 | Specified |
-| AC-10 | BR-09 | TS-03, TS-06 | Step 2, Step 5 | E2E-02, E2E-31 | Specified |
+| AC-09 | BR-08b | TS-01, TS-02, TS-03, TS-06 | Step 1, Step 2, Step 4 | E2E-02, E2E-18 | Specified |
+| AC-10 | BR-09 | TS-03, TS-06 | Step 2, Step 4 | E2E-02, E2E-18 | Specified |
 | AC-11 | BR-08c | TS-02, TS-03 | Step 1, Step 2 | E2E-03 | Specified |
 | AC-12 | BR-10 | TS-04, TS-05, TS-07 | Step 2, Step 3, Step 4 | E2E-10, E2E-23 | Specified |
 | AC-13 | BR-12 | TS-07, TS-09 | Step 4 | E2E-21 | Specified |
@@ -534,7 +534,7 @@ Orphan BR clauses: none (BR-02b is AC-02, BR-03b is AC-23, BR-05 is AC-05). Orph
 
 ## Phase B — The request, the cards and the documents
 
-**Delivers:** TS-06, TS-07, TS-08; E2E-17, E2E-19, E2E-20, E2E-21, E2E-22, E2E-23, E2E-24, E2E-25, E2E-26, E2E-27, E2E-28, E2E-29, E2E-30, E2E-31
+**Delivers:** TS-06, TS-07, TS-08; E2E-17, E2E-18, E2E-19, E2E-20, E2E-21, E2E-22, E2E-23, E2E-24, E2E-25, E2E-26, E2E-27, E2E-28, E2E-29, E2E-30
 
 ### Step 4 — The model is asked, the cards show the mark, and the standing documents
 
@@ -554,29 +554,13 @@ Orphan BR clauses: none (BR-02b is AC-02, BR-03b is AC-23, BR-05 is AC-05). Orph
   - `src/app/components/admin/AssistantPostCards.tsx`: in `postAddSpec`, each row's `Line` gets `suggested` true exactly when `reply.proposal.suggested` includes that row's `key`; in `postEditSpec`, the `Changed` of a row gets `suggested` true when `edit.suggested` includes that row's `key`. The delete card, `approve`, `approveOff` and the titles are unchanged. The card writes no word "Suggested" itself.
   - `CLAUDE.md`: in the paragraph that begins `When the owner leaves a field of a new task out`, after the sentence that ends `nothing from an existing entry is sent for these suggestions.` add: ` The same holds for changing the profile (a profile headline and about paragraph the owner asks to be written or reworded) and for drafting a blog post (a post's title, address, date, excerpt, tags and outline body, and the excerpt of an existing draft): each suggested value is marked "Suggested" and a value the owner typed is not; a profile name, email, resume link or social link address the owner named without giving is asked about in one short question built on the server, never guessed; a post is always a draft, a cover image is never set, and a request to write and publish a post saves only a draft with a note that the owner publishes with Publish; nothing from the saved profile or from a post is sent for these suggestions.`
   - `Reference.md`: in the line that describes `AssistantChat`, after the sentence about `missingFacts` and `missingQuestion`, add that `missingFacts` takes an optional list of the keys to check, that a profile change carries `suggested` for the headline and about text the owner did not type and asks for a named name, email, resume link or social link address that was not given, and that a post add carries `suggested` for the title, address, date, excerpt, tags and body the owner did not type (and a post change for its excerpt). Keep the file names `AssistantProfileCard.tsx`, `assistantProfile.ts`, `assistantProfileApprove.ts`, `AssistantPostCards.tsx`, `assistantPosts.ts` and `assistantPostApprove.ts` in that line.
-  - `e2e/assistant-suggests-profile-and-post-fields.spec.ts` gains `E2E-17` and `E2E-19` to `E2E-30` as written in Section 4 (the old `E2E-18` is replaced by `E2E-31` in Step 5).
+  - `e2e/assistant-suggests-profile-and-post-fields.spec.ts` gains `E2E-17` to `E2E-30` as written in Section 4.
 - **Risk:** low — a prompt text, a prop on two cards and documents; the safety facts are proved in Steps 2 and 3.
 - **Verify:**
-  - `npx playwright test e2e/assistant-suggests-profile-and-post-fields.spec.ts -g "E2E-17|E2E-19|E2E-20|E2E-21|E2E-22|E2E-23|E2E-24|E2E-25|E2E-26|E2E-27|E2E-28|E2E-29|E2E-30"` → 13 passed
-  - `npx playwright test e2e/assistant-suggests-profile-and-post-fields.spec.ts` → 29 passed (this spec runs alone: its Publish of a draft title stays in the kept landing page for the run)
+  - `npx playwright test e2e/assistant-suggests-profile-and-post-fields.spec.ts -g "E2E-17|E2E-18|E2E-19|E2E-20|E2E-21|E2E-22|E2E-23|E2E-24|E2E-25|E2E-26|E2E-27|E2E-28|E2E-29|E2E-30"` → 14 passed
+  - `npx playwright test e2e/assistant-suggests-profile-and-post-fields.spec.ts` → 30 passed (this spec runs alone: its Publish of a draft title stays in the kept landing page for the run)
   - `npx playwright test e2e/assistant-edits-profile.spec.ts e2e/assistant-drafts-blog-posts.spec.ts --workers=1` → exits 0, every test passes
 - **Stop-if:** the assistant system text in `src/lib/server/answer.ts` does not contain `Never ask about a missing detail` or the sentence that starts `When adding an experience entry, a project or a tech stack category`; `Line` or `Changed` of `AssistantCardParts.tsx` has no `suggested` prop; `proposal.suggested` or `edit.suggested` is not produced by Steps 2 and 3.
-
-### Step 5 — Rework the profile address question test so it proves this slice
-
-- **Satisfies:** none (a test only; every design element stays with the Step that built it)
-- **Depends on:** Step 4
-- **Files:**
-  - change `e2e/assistant-suggests-profile-and-post-fields.spec.ts`
-- **Change:**
-  - Remove the test `E2E-18` (it passed before this slice, because the question turn was built by an earlier feature).
-  - Add `E2E-31` as written in Section 4: the instruction IL3 gets the question `What is the LinkedIn address of this profile?` and no card; after the typed address UL the card shows the headline marked "Suggested" and the typed LinkedIn address unmarked, with exactly one "Suggested" mark in the group.
-  - Change a production file only if the test exposes a real gap, and then only the smallest fix.
-- **Risk:** low — a test only.
-- **Verify:**
-  - `npx playwright test e2e/assistant-suggests-profile-and-post-fields.spec.ts -g "E2E-31"` → 1 passed
-  - `npx playwright test e2e/assistant-suggests-profile-and-post-fields.spec.ts` → 30 passed
-- **Stop-if:** the headline of RL3 is not marked suggested on the card (Steps 2 and 4 did not land).
 
 ## Version history
 
@@ -584,4 +568,4 @@ Orphan BR clauses: none (BR-02b is AC-02, BR-03b is AC-23, BR-05 is AC-05). Orph
 | ------- | ---- | ------ |
 | 0.1.0 | 2026-12-14 | First version, written from the story, the goal's design and intent |
 | 0.1.1 | 2026-12-14 | Review round 1: Section 8 clarifications only (`among` holds null-named keys; null name asks; `suggested` beside `note`; post-edit keeps its title/tags behaviour; unclear date reuses UNCLEAR-P; Step 1 proof note) |
-| 0.2.0 | 2026-12-14 | Owner ruling [human]: E2E-18 was vacuous; replaced by E2E-31 in a new Step 5 |
+| 0.3.0 | 2026-12-14 | Owner ruling [human]: Step 5 and E2E-31 removed; E2E-18 stays as committed (Decision 13) |

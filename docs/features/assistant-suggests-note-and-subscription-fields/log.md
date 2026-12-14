@@ -51,6 +51,21 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-14T14:55:07.251Z | gate | 4 | - | - | pass | - | - | - |
 | 2026-12-14T14:55:07.407Z | commit | 4 | - | 2 | committed | - | - | - |
 | 2026-12-14T14:55:53.370Z | completion | 4 | - | - | e2e-pass | - | - | - |
+| 2026-12-14T14:56:46.418Z | dispatch | - | feature-review | 1 | fail | claude-sonnet-5-5 | 10/6847/396336/149384 | 52.2s |
+| 2026-12-14T14:56:46.418Z | completion | 4 | - | - | review-fix | - | - | - |
+| 2026-12-14T15:01:44.171Z | dispatch | 4 | fix | 3 | done | claude-sonnet-5-5 | 20/3901/815258/78766 | 296.6s |
+| 2026-12-14T15:04:16.486Z | gate | 4 | - | - | fail | - | - | - |
+| 2026-12-14T15:04:16.487Z | stop | - | - | - | completion-fix-failed | - | - | - |
+| 2026-12-14T15:07:07.552Z | dispatch | - | spec-revise | 4 | done | claude-sonnet-5-5 | 34/20676/1725026/124667 | 141.9s |
+| 2026-12-14T15:08:28.088Z | dispatch | 5 | tests | 1 | done | claude-sonnet-5-5 | 16/3274/563592/68761 | 32.3s |
+| 2026-12-14T15:09:25.165Z | red | 5 | - | - | pass | - | - | - |
+| 2026-12-14T15:11:46.416Z | dispatch | 5 | implement | 1 | done | claude-sonnet-5-5 | 18/3222/656051/68356 | 140.1s |
+| 2026-12-14T15:13:49.964Z | gate | 5 | - | - | pass | - | - | - |
+| 2026-12-14T15:13:50.095Z | commit | 5 | - | 1 | committed | - | - | - |
+| 2026-12-14T15:14:35.859Z | completion | 5 | - | - | e2e-pass | - | - | - |
+| 2026-12-14T15:15:24.004Z | fault | - | feature-review | 2 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-14T15:16:00.643Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 10/4564/543645/6988 | 35.8s |
+| 2026-12-14T15:16:00.647Z | completion | 5 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -59,9 +74,10 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 1 | 1 | committed |
 | 2 | 2 | committed |
 | 3 | 2 | committed |
-| 4 | 2 | committed |
+| 4 | 3 | committed |
+| 5 | 1 | committed |
 
-Stops: tests-not-red
+Stops: tests-not-red, completion-fix-failed
 
 ## Decisions and deviations
 
@@ -91,12 +107,48 @@ Stops: tests-not-red
 - Decision (implement a1): I put the new CLAUDE.md sentence directly after the profile-and-post sentence that ends 'nothing from the saved profile or from a post is sent for these suggestions.'
 - Decision (implement a1): I inserted the Reference.md text after the post-add clause in the AssistantChat line. That line already named `AssistantNoteCards.tsx`, `assistantNotes.ts` and `assistantSectionSubscriptions.ts`, so I added no file names.
 - Decision (fix a2): Moved the [guard] tag after the colon in the E2E-23 title so the gate's 'E2E-23:' title check matches.
+- Decision (fix a3): The default-value allowance now lives only on the add path. `readListReply` in assistantLists.ts drops any value equal to a section's `suggestDefaults` before the typed-in check, and only when the reply has no target (an add). The mark rule still marks the default as before.
+- Decision (fix a3): `periodTyped` in the subscriptions section is strict again. `monthly` counts as typed only when the instruction has a month word (MONTH_REGEX). A change with `period: monthly` and no period word is refused as unclear.
+- Decision (fix a3): I put the fix in assistantLists.ts, which Step 4's do-not-touch list does not name. assistantListFields.ts is on that list, and its `valuesTyped` is shared by add and edit, so the fix could not go there.
+- Deviation (fix a3): Step 4's Files list does not name assistantLists.ts or assistantSectionSubscriptions.ts; both were edited to fix the review finding.
+- Deviation (fix a3): The reviewer's two minor notes were left alone. These are the digit substring match in `figuresTyped` and the loose `blockOf` anchor in E2E-26. The reviewer's note about a model answering `monthly` after the owner said yearly is also not addressed: on an add, `monthly` is still accepted then, because the default is dropped before the typed check, so the card can show a marked Monthly against the owner's words. I did not add the E2E row for a sub-edit with an untyped `monthly`.
+
+### Step 5
+
+- Decision (implement a1): `typedValues` takes an optional trailing `isAdd`. For `monthly`, an add (`isAdd` true) accepts it unless `YEAR_REGEX` matches the instruction. Any other call, including a missing argument, accepts it only when `MONTH_REGEX` matches.
+- Decision (implement a1): `valuesTyped` passes `target === null` as the third argument of the section's `typed`. Every other section ignores it.
+- Deviation (implement a1): `src/lib/admin/assistantLists.ts` and `e2e/assistant-suggests-note-and-subscription-fields.spec.ts` were not changed. `assistantLists.ts` already calls `valuesTyped` unchanged, and the spec file already held E2E-27 and E2E-28.
+- Deviation (implement a1): `assistantListFields.ts` is in the spec's Do-not-touch list, but Step 5 names it, so I made the one-argument edit there.
+- Deviation (implement a1): Lint exits 1 only on the known `ThemeProvider.tsx:25` error.
 
 ## Totals
 
-- Events: 45
-- Wall time: 1h 1m 6s (first to last event)
+- Events: 60
+- Wall time: 1h 21m 13s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 516 | 266539 | 24688621 | 1976629 |
+| claude-sonnet-5-5 | 624 | 309023 | 29388529 | 2473551 |
+
+## Completion
+
+### Summary
+
+The Overview assistant now suggests fields for study notes and subscriptions. A note add or change fills the fields the owner left out as suggestions, asks for the course when it was not given, and the note card shows the "Suggested" mark on each suggested value. A subscription add defaults its billing period to monthly as a marked suggestion, asks one short question for missing facts (such as the price) and never guesses them. The monthly default applies to an add only; a change keeps the stored period.
+
+Steps: 5 of 5, commits 9aa804d, 0a04c79, b153a1c, f65e8df and bfcbf5b. Auto-revisions: 0 (the spec revision budget is unused). One plan correction after a blocked task (b782525). Two spec revisions followed stops: 9bc6fdf after the step 4 stop, and f714a92, which added Step 5 after the completion-fix-failed stop.
+
+### Verification
+
+- Build: ok.
+- The feature's own e2e spec: 28 passed, 0 failed, 0 flaky, 0 skipped (of 28).
+- Feature review: PASS. Its first try came back incomplete and was run again.
+- Completion fix: none in this run. The fix that an earlier review asked for (the monthly default had been applied to subscription changes too) is now Step 5, with tests that failed first.
+
+### Manual checks pending
+
+None.
+
+### Follow-ups
+
+None.

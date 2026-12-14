@@ -16,16 +16,18 @@ import { kindSection, listKinds, namedByKind, parsedReply, type ParsedListReply 
 import { findTarget, notFoundText, nothingText, readGuarded, type Found } from "@/lib/admin/assistantReader";
 import type { ModelReply } from "@/lib/admin/assistantParse";
 import type { ReaderContext, ReplyFamily } from "@/lib/admin/assistantFamily";
-import { pickFrom } from "@/lib/admin/assistantQuestion";
+import { missingQuestion, pickFrom } from "@/lib/admin/assistantQuestion";
 import type { PickState } from "@/lib/admin/assistantQuestion";
 import { isString } from "@/lib/admin/wire";
+import { missingFacts, suggestSubject, suggestedKeys } from "@/lib/admin/assistantSuggest";
+import type { SuggestValue } from "@/lib/admin/assistantSuggest";
 import { DEFAULT_LIST_UNCLEAR } from "@/lib/admin/assistantSectionKit";
 import type { ListProblems } from "@/lib/admin/assistantSectionKit";
 
 // Turns the model's reply about one experience entry, project, tech stack category or certification into a checked
 // proposal or a plain message. Client-safe: it reads nothing and writes nothing.
 
-export type ListAddProposal = { content: SectionContent; problems: ListProblems; duplicates: string[]; note: string | null };
+export type ListAddProposal = { content: SectionContent; problems: ListProblems; duplicates: string[]; note: string | null; suggested?: string[] };
 export type ListEditProposal = {
   entryId: string;
   before: SectionContent;
@@ -37,7 +39,7 @@ export type ListEditProposal = {
 export type ListDeletion = { entryId: string; before: SectionContent };
 export type ListMessage = {
   kind: "message";
-  reason: "unclear" | "cannot" | "not-found" | "ambiguous" | "nothing";
+  reason: "unclear" | "cannot" | "not-found" | "ambiguous" | "nothing" | "ask";
   text: string;
 };
 export type ListReply =
@@ -152,8 +154,26 @@ function buildReply(section: ListSection, parts: Parts, instruction: string, ent
   const note = leftOut.length > 0 ? messages.leftOut(leftOut) : null;
 
   if (target === null) {
+    const subject = suggestSubject(section);
+    const reduced: Record<string, SuggestValue> = {};
+    for (const [key, value] of Object.entries(values)) {
+      if (value === null || typeof value === "string" || typeof value === "number" || (Array.isArray(value) && value.every(isString))) {
+        reduced[key] = value as SuggestValue;
+      }
+    }
+    if (subject !== null) {
+      const facts = missingFacts(subject, reduced);
+      if (facts.length > 0) {
+        const d = sectionOf(section);
+        const name = d.name(d.blank(values)).trim();
+        return { kind: "message", reason: "ask", text: missingQuestion(d.noun, name === "" ? null : name, facts) };
+      }
+    }
     if (!proseSafe(section, values, () => instruction)) return null;
-    return { kind: "list-add", section, proposal: { ...buildAdd(section, values, entries), note } };
+    const proposal: ListAddProposal = { ...buildAdd(section, values, entries), note };
+    const suggested = subject === null ? [] : suggestedKeys(subject, reduced, instruction);
+    if (suggested.length > 0) proposal.suggested = suggested;
+    return { kind: "list-add", section, proposal };
   }
   if (located.kind === "none") return { kind: "message", reason: "not-found", text: messages.notFound(target.trim()) };
   if (located.kind === "many") {

@@ -38,10 +38,10 @@ export const experienceSection: SectionDescriptor<ExperienceContent> = {
   unclear: DEFAULT_LIST_UNCLEAR,
   endpoint: "/api/admin/experience/",
   fields: [
-    { key: "title", kind: "text", role: "name", on: "both" },
-    { key: "company", kind: "text", role: "name", on: "both" },
+    { key: "title", kind: "text", role: "name", on: "both", nullOnAdd: true },
+    { key: "company", kind: "text", role: "name", on: "both", nullOnAdd: true },
     { key: "description", kind: "text", role: "prose", on: "both" },
-    { key: "start", kind: "month", role: "month", on: "both" },
+    { key: "start", kind: "month", role: "month", on: "both", nullOnAdd: true },
     { key: "end", kind: "month", role: "month", on: "both", nullOnAdd: true },
     { key: "current", kind: "flag", role: "current", on: "both" },
     { key: "details", kind: "list", role: "prose", on: "add" },

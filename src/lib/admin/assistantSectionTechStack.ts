@@ -29,8 +29,8 @@ export const techStackSection: SectionDescriptor<TechCategoryContent> = {
   unclear: DEFAULT_LIST_UNCLEAR,
   endpoint: "/api/admin/tech-stack/",
   fields: [
-    { key: "category", kind: "text", role: "name", on: "both" },
-    { key: "tools", kind: "list", role: "name", on: "add" },
+    { key: "category", kind: "text", role: "name", on: "both", nullOnAdd: true },
+    { key: "tools", kind: "list", role: "plain", on: "add" },
     { key: "addTools", kind: "list", role: "name", on: "set" },
     { key: "removeTools", kind: "list", role: "name", on: "set" },
   ],

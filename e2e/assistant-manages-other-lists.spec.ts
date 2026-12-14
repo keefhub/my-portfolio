@@ -278,12 +278,12 @@ test("E2E-03: a project add gives a list-add proposal, with a duplicate line for
   expect(r.json).toEqual({
     kind: "list-add",
     section: "projects",
-    proposal: { content, problems: {}, duplicates: ['A project named "Greenhouse Monitor" is already in the list.'], note: null },
+    proposal: { content, problems: {}, duplicates: ['A project named "Greenhouse Monitor" is already in the list.'], note: null, suggested: ["description"] },
   });
   expect(await listOf(request, PROJ)).toEqual(before);
   reset();
   const r2 = await ask(request, PADD1, PADDREPLY);
-  expect(r2.json).toEqual({ kind: "list-add", section: "projects", proposal: { content, problems: {}, duplicates: [], note: null } });
+  expect(r2.json).toEqual({ kind: "list-add", section: "projects", proposal: { content, problems: {}, duplicates: [], note: null, suggested: ["description"] } });
 });
 
 test("E2E-04: a tech stack add gives a list-add proposal with icon-less tools", async ({ request }) => {
@@ -520,7 +520,7 @@ test("E2E-12: removing a name that is not there is a message, and a name is matc
 });
 
 test("E2E-13: the section's own check marks the field problems", async ({ request }) => {
-  type Case = { id: string; instruction: string; reply: Record<string, unknown>; problems: Record<string, string> };
+  type Case = { id: string; instruction: string; reply: Record<string, unknown>; problems: Record<string, string>; ask?: string };
   const a81 = "a".repeat(81);
   const b81 = "b".repeat(81);
   const xadd = (fields: Record<string, unknown>) => ({ kind: "list-add", section: "experience", fields, leftOut: [] });
@@ -528,20 +528,20 @@ test("E2E-13: the section's own check marks the field problems", async ({ reques
   const tadd = (fields: Record<string, unknown>) => ({ kind: "list-add", section: "tech-stack", fields, leftOut: [] });
   const cases: Case[] = [
     { id: "a", instruction: "add a job: Cloud Engineer at Acme, March 2024 to now", reply: xadd({ title: "Cloud Engineer", company: "Acme", start: "2024-03", current: true }), problems: { description: "Description is required" } },
-    { id: "b", instruction: "add a job: Dev at Acme, building tools", reply: xadd({ title: "Dev", company: "Acme", description: "building tools" }), problems: { startMonth: "Start month is required" } },
+    { id: "b", instruction: "add a job: Dev at Acme, building tools", reply: xadd({ title: "Dev", company: "Acme", description: "building tools" }), problems: {}, ask: 'What is the start month of the experience entry "Dev"?' },
     { id: "c", instruction: "add a job: Dev at Acme from March 2024, building tools", reply: xadd({ title: "Dev", company: "Acme", start: "2024-03", description: "building tools" }), problems: { endMonth: "End month is required" } },
     { id: "d", instruction: "add a job: Dev at Acme from June 2025 to March 2024, building tools", reply: xadd({ title: "Dev", company: "Acme", start: "2025-06", end: "2024-03", description: "building tools" }), problems: { endMonth: "The end month cannot be before the start" } },
     { id: "e", instruction: "add a job: Dev at Acme from January 2999 to now, building tools", reply: xadd({ title: "Dev", company: "Acme", start: "2999-01", current: true, description: "building tools" }), problems: { startMonth: "Months in the future cannot be chosen" } },
-    { id: "f", instruction: "add a job at Acme from March 2024 to now, building tools", reply: xadd({ company: "Acme", start: "2024-03", current: true, description: "building tools" }), problems: { title: "Title is required" } },
-    { id: "g", instruction: "add a job: Dev from March 2024 to now, building tools", reply: xadd({ title: "Dev", start: "2024-03", current: true, description: "building tools" }), problems: { company: "Company is required" } },
-    { id: "h", instruction: "add a project, building tools", reply: padd({ description: "building tools" }), problems: { title: "Title is required" } },
+    { id: "f", instruction: "add a job at Acme from March 2024 to now, building tools", reply: xadd({ company: "Acme", start: "2024-03", current: true, description: "building tools" }), problems: {}, ask: "What is the title of this experience entry?" },
+    { id: "g", instruction: "add a job: Dev from March 2024 to now, building tools", reply: xadd({ title: "Dev", start: "2024-03", current: true, description: "building tools" }), problems: {}, ask: 'What is the company of the experience entry "Dev"?' },
+    { id: "h", instruction: "add a project, building tools", reply: padd({ description: "building tools" }), problems: {}, ask: "What is the title of this project?" },
     {
       id: "i",
       instruction: "add a project Alpha, github ftp://example.com/x, demo example.com/demo",
       reply: padd({ title: "Alpha", github: "ftp://example.com/x", demo: "example.com/demo" }),
       problems: { demo: "Demo link must start with https:// or http://", github: "GitHub link must start with https:// or http://" },
     },
-    { id: "j", instruction: "add the category", reply: tadd({ category: "" }), problems: { category: "Category name is required" } },
+    { id: "j", instruction: "add the category", reply: tadd({ category: "" }), problems: {}, ask: "What is the category name of this tech stack category?" },
     { id: "k", instruction: "add the category " + a81, reply: tadd({ category: a81 }), problems: { category: "Category name must be 80 characters or fewer" } },
     { id: "l", instruction: "add the category Big with the tool " + b81, reply: tadd({ category: "Big", tools: [b81] }), problems: { tools: "Item name must be 80 characters or fewer" } },
     { id: "m", instruction: "add a project Beta, github HTTPS://example.com/x, demo http://example.com/y", reply: padd({ title: "Beta", github: "HTTPS://example.com/x", demo: "http://example.com/y" }), problems: {} },
@@ -549,6 +549,10 @@ test("E2E-13: the section's own check marks the field problems", async ({ reques
   ];
   for (const c of cases) {
     const r = await ask(request, c.instruction, c.reply);
+    if (c.ask !== undefined) {
+      expect(r.json, c.id).toEqual({ kind: "message", reason: "ask", text: c.ask });
+      continue;
+    }
     const proposal = asObj(asObj(r.json).proposal);
     expect(asObj(r.json).kind, c.id).toBe("list-add");
     expect(proposal.problems, c.id).toEqual(c.problems);

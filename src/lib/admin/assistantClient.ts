@@ -29,6 +29,9 @@ import {
   withField,
 } from "@/lib/admin/wire";
 import type { Guard } from "@/lib/admin/wire";
+import { isSuggestedKeys } from "@/lib/admin/assistantSuggest";
+
+type Guarded<G> = G extends Guard<infer T> ? T : never;
 
 export class AssistantUnavailable extends Error {
   constructor() {
@@ -88,11 +91,14 @@ function entryIdOf(section: ListSection): Guard<string> {
 }
 
 function listAdd(section: ListSection) {
+  const base = { content: sectionContent(section), problems: isStringRecord, duplicates, note: optionalText };
+  const unmarked = shape(base);
+  const marked = shape({ ...base, suggested: isSuggestedKeys });
   return shape({
     kind: literal("list-add"),
     section: literal(section),
     proposal: where(
-      shape({ content: sectionContent(section), problems: isStringRecord, duplicates, note: optionalText }),
+      (value): value is Guarded<typeof unmarked> | Guarded<typeof marked> => unmarked(value) || marked(value),
       (proposal) => problemsFit(section, proposal.content, proposal.problems),
     ),
   });

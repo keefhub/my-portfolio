@@ -574,13 +574,13 @@ Orphan BR clauses: none (BR-02b is AC-02, BR-03b is AC-23, BR-05 is AC-05). Orph
 - **Files:**
   - change `e2e/assistant-suggests-profile-and-post-fields.spec.ts`
 - **Change:**
-  - `e2e/assistant-suggests-profile-and-post-fields.spec.ts` loses the test `E2E-20` and gains `E2E-31` as written in Section 4 (title `E2E-31: [guard] a saved draft is absent from the public blog after Publish`, keeping every other assertion of the removed test). The test makes the renewed copy visible first (the marker post is published and `expect.poll` waits until `/blog/` shows `Renewal marker post`) and only then polls for the draft title's absence; it never decides on one early fetch. No production file, no other test and no other document changes.
+  - `e2e/assistant-suggests-profile-and-post-fields.spec.ts` loses the earlier absence test that Step 4 left (the one whose Section 4 row says it read `/blog/` once after Publish; removed by Decision 13) and gains `E2E-31` as written in Section 4 (title `E2E-31: [guard] a saved draft is absent from the public blog after Publish`, keeping every other assertion of the removed test). The test makes the renewed copy visible first (the marker post is published and `expect.poll` waits until `/blog/` shows `Renewal marker post`) and only then polls for the draft title's absence; it never decides on one early fetch. No production file, no other test and no other document changes.
   - A test written after Steps 1 to 4 cannot fail first, so it is an absence check marked `[guard]` in its title.
 - **Risk:** low — one test replaced in the feature's own spec; no production code.
 - **Verify:**
   - `npx playwright test e2e/assistant-suggests-profile-and-post-fields.spec.ts -g "E2E-31"` → 1 passed
   - `npx playwright test e2e/assistant-suggests-profile-and-post-fields.spec.ts` → 30 passed (this spec runs alone: its Publish of a draft title stays in the kept landing page for the run)
-- **Stop-if:** the spec file has no `E2E-20` test or no `seedPost` helper.
+- **Stop-if:** the spec file has no absence test that reads `/blog/` once after Publish (Decision 13), or no `seedPost` helper.
 
 ## Version history
 
@@ -590,3 +590,4 @@ Orphan BR clauses: none (BR-02b is AC-02, BR-03b is AC-23, BR-05 is AC-05). Orph
 | 0.1.1 | 2026-12-14 | Review round 1: Section 8 clarifications only (`among` holds null-named keys; null name asks; `suggested` beside `note`; post-edit keeps its title/tags behaviour; unclear date reuses UNCLEAR-P; Step 1 proof note) |
 | 0.3.0 | 2026-12-14 | Owner ruling [human]: Step 5 and E2E-31 removed; E2E-18 stays as committed (Decision 13) |
 | 0.4.0 | 2026-12-14 | Owner ruling [human: intent §5]: new Step 5 replaces E2E-20 with the `[guard]` test E2E-31 that waits for the renewed public copy (Decision 13 replaced) |
+| 0.4.1 | 2026-12-14 | Plan correction (Section 8 only): Step 5 no longer names the removed test's id, so the gate's id scan does not demand it |

@@ -602,10 +602,9 @@ test("E2E-19: a new post card marks every value the owner did not type", async (
   await close();
 });
 
-test("E2E-20: Approve saves a draft that stays off the public blog, also after Publish", async ({ browser, request }) => {
+test("E2E-31: [guard] a saved draft is absent from the public blog after Publish", async ({ browser, request }) => {
   test.setTimeout(180000);
   const blog = async (): Promise<string> => (await request.get("/blog/")).text();
-  expect(await blog()).not.toContain("My pre-release checklist");
   setReply(RP);
   const { page, close } = await ownerPage(browser);
   await sendInstruction(page, IP);
@@ -620,9 +619,25 @@ test("E2E-20: Approve saves a draft that stays off the public blog, also after P
   expect(list[0].content.excerpt).toBe("The checks I run before a release goes out.");
   expect(list[0].content.tags).toEqual(["release", "testing", "checklist"]);
   expect(list[0].content.body).toBe(BODY1);
+  await seedPost(request, {
+    title: "Renewal marker post",
+    excerpt: "Marker for the renewed copy.",
+    date: "2026-12-01",
+    slug: "renewal-marker-post",
+    tags: [],
+    coverImage: "",
+    coverAlt: "",
+    body: "Marker body.",
+    featured: false,
+    draft: false,
+  });
   expect((await ownerSend(request, "POST", PUBLISH)).status).toBe(200);
-  await page.waitForTimeout(3000);
-  expect(await blog()).not.toContain("My pre-release checklist");
+  await expect.poll(async () => (await blog()).includes("Renewal marker post"), { timeout: 60000 }).toBe(true);
+  await expect.poll(async () => (await blog()).includes("My pre-release checklist"), { timeout: 60000 }).toBe(false);
+  for (let i = 0; i < 2; i++) {
+    await page.waitForTimeout(2000);
+    expect(await blog()).not.toContain("My pre-release checklist");
+  }
   await close();
 });
 

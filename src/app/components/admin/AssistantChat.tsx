@@ -7,6 +7,7 @@ import { EDIT_MESSAGES } from "@/lib/admin/assistantEdit";
 import { approveTaskEdit, confirmTaskDelete } from "@/lib/admin/assistantEditApprove";
 import { createHttpAssistantStore } from "@/lib/admin/assistantClient";
 import type { AssistantClientReply } from "@/lib/admin/assistantClient";
+import { isQuestionReply } from "@/lib/admin/assistantQuestion";
 import { keepTurns } from "@/lib/admin/assistantThread";
 import type { AssistantTurn } from "@/lib/admin/assistantThread";
 import type { ListAddReply, ListDeleteReply, ListEditReply } from "@/lib/admin/assistantLists";
@@ -78,6 +79,8 @@ export default function AssistantChat(): React.JSX.Element {
   const turnsRef = useRef<AssistantTurn[]>([]);
   const cardStates = useRef(new Map<number, CardState>());
   const openId = useRef<number | null>(null);
+  // True while the last reply was a question, so the next message carries the turns.
+  const questionOpen = useRef(false);
   const [replacedIds, setReplacedIds] = useState<ReadonlySet<number>>(new Set());
 
   const reportState = useCallback((id: number, state: CardState): void => {
@@ -100,13 +103,20 @@ export default function AssistantChat(): React.JSX.Element {
     setText("");
     append({ kind: "owner", text: instruction });
     try {
-      const open = openId.current;
-      if (open === null) turnsRef.current = [];
-      const sentTurns = open === null ? [] : turnsRef.current;
+      const keep = openId.current !== null || questionOpen.current;
+      if (!keep) turnsRef.current = [];
+      const sentTurns = keep ? turnsRef.current : [];
       const { reply, turn } = await store.send(instruction, sentTurns);
       if (reply.kind === "message") {
         append({ kind: "assistant", text: reply.text });
+        if (isQuestionReply(reply)) {
+          questionOpen.current = true;
+          turnsRef.current = keepTurns(sentTurns, { instruction, reply: turn });
+        } else {
+          questionOpen.current = false;
+        }
       } else {
+        questionOpen.current = false;
         const spec = specOf(reply);
         const closing = openId.current;
         if (closing !== null) {

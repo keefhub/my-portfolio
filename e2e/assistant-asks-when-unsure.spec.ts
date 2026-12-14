@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
@@ -473,4 +473,173 @@ test("E2E-21: every reader that finds a target resolves a pick of the second ent
   expect(r.text).not.toContain(expIds[0]);
 
   expect(received().length).toBe(0);
+});
+
+const PANEL = "/bright-warm-greenhouse/";
+const UNAVAILABLE_MSG = "The assistant is not available right now. Nothing was changed.";
+type Recorded = { method: string; path: string; body: string | null };
+async function ownerPage(
+  browser: Browser,
+  viewport?: { width: number; height: number },
+): Promise<{ page: Page; requests: Recorded[]; close: () => Promise<void> }> {
+  const base = test.info().project.use.baseURL ?? "http://localhost:3000";
+  const context = await browser.newContext({ baseURL: base, ...(viewport ? { viewport } : {}) });
+  const token = (await cookieOf(OWNER)).slice(SESSION_COOKIE.length + 1);
+  await context.addCookies([{ name: SESSION_COOKIE, value: token, url: base }]);
+  const page = await context.newPage();
+  const requests: Recorded[] = [];
+  page.on("request", (r) => {
+    requests.push({ method: r.method(), path: new URL(r.url()).pathname, body: r.postData() });
+  });
+  await page.goto(PANEL);
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  return { page, requests, close: () => context.close() };
+}
+const logOf = (page: Page): Locator => page.getByRole("log", { name: "Assistant chat" });
+const btnOf = (page: Page, name: string): Locator => page.getByRole("button", { name, exact: true });
+async function sendInstruction(page: Page, text: string): Promise<void> {
+  await page.getByRole("textbox", { name: "Instruction" }).fill(text);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+}
+const writesOutsideRoute = (requests: Recorded[]): string[] =>
+  requests.filter((r) => r.method !== "GET" && r.path !== ROUTE).map((r) => r.method + " " + r.path);
+const routePosts = (requests: Recorded[]): Recorded[] => requests.filter((r) => r.method === "POST" && r.path === ROUTE);
+const turnsOf = (r: Recorded): unknown => (JSON.parse(r.body ?? "{}") as { turns?: unknown }).turns;
+
+test("E2E-14: the owner's pick in the chat gives a card that saves only after Approve", async ({ browser, request }) => {
+  const cpId = await seedCert(request, CP, 0);
+  const saId = await seedCert(request, SA, 1);
+  setReply(R2L);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, LINK_Q);
+  await expect(logOf(page)).toContainText(QTEXT);
+  await expect(btnOf(page, "Approve")).toHaveCount(0);
+  await expect(btnOf(page, "Reject")).toHaveCount(0);
+  await sendInstruction(page, "the second one");
+  await expect(btnOf(page, "Approve")).toBeVisible();
+  const list = async (): Promise<{ entries: { id: string; content: Cert }[] }> =>
+    (await ownerSend(request, "GET", CERTS)).json as { entries: { id: string; content: Cert }[] };
+  const before = (await list()).entries;
+  expect(before.find((e) => e.id === saId)?.content.url).toBe(SA.url);
+  expect(writesOutsideRoute(requests)).toEqual([]);
+  await btnOf(page, "Approve").click();
+  await expect.poll(async () => (await list()).entries.find((e) => e.id === saId)?.content.url).toBe("https://example.com/aws-2028");
+  expect((await list()).entries.find((e) => e.id === cpId)?.content.url).toBe(CP.url);
+  await close();
+});
+
+test("E2E-15: a pick on a delete question needs the owner's confirmation before anything is deleted", async ({ browser, request }) => {
+  await seed(request, PROJECTS, project("Portfolio site"), 0);
+  await seed(request, PROJECTS, project("Portfolio site redesign"), 1);
+  setReply({ kind: "list-delete", section: "projects", target: "portfolio" });
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, "delete the portfolio project");
+  await expect(logOf(page)).toContainText("Which project do you mean");
+  await sendInstruction(page, "the second one");
+  await expect(btnOf(page, "Approve")).toBeVisible();
+  expect(requests.filter((r) => r.method === "DELETE")).toEqual([]);
+  const titles = async (): Promise<string> => JSON.stringify((await ownerSend(request, "GET", PROJECTS)).json);
+  expect(await titles()).toContain("Portfolio site redesign");
+  await btnOf(page, "Approve").click();
+  await expect(btnOf(page, "Confirm delete")).toBeVisible();
+  expect(requests.filter((r) => r.method === "DELETE")).toEqual([]);
+  expect(await titles()).toContain("Portfolio site redesign");
+  await btnOf(page, "Confirm delete").click();
+  await expect.poll(titles).not.toContain("Portfolio site redesign");
+  expect(await titles()).toContain('"title":"Portfolio site"');
+  await close();
+});
+
+test("E2E-16: a which-section question is kept open and the next message carries it", async ({ browser, request }) => {
+  const ASK = { kind: "ask", text: "Do you mean a task or a subscription?" };
+  setReply(ASK);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, "add Netflix");
+  await expect(logOf(page)).toContainText(ASK.text);
+  await expect(btnOf(page, "Approve")).toHaveCount(0);
+  expect(writesOutsideRoute(requests)).toEqual([]);
+  setReply({ kind: "sub-add", name: "Netflix", price: 15.9, currency: "SGD", period: "monthly", day: 14, month: null, leftOut: [] });
+  await sendInstruction(page, "a subscription, SGD 15.90 a month, renews on the 14th");
+  await expect(btnOf(page, "Approve")).toBeVisible();
+  const posts = routePosts(requests);
+  expect(posts).toHaveLength(2);
+  const turns = turnsOf(posts[1]) as { instruction: string; reply: string }[];
+  expect(turns).toHaveLength(1);
+  expect(turns[0].reply).toBe(JSON.stringify(ASK));
+  await expect(page.getByText("Netflix").first()).toBeVisible();
+  expect(((await ownerSend(request, "GET", TASKS)).json as { tasks: unknown[] }).tasks).toEqual([]);
+  expect(((await ownerSend(request, "GET", SUBS)).json as { subscriptions: unknown[] }).subscriptions).toEqual([]);
+  await close();
+});
+
+test("E2E-17: a failed send after a question keeps the question and its turn", async ({ browser, request }) => {
+  await seedCert(request, CP, 0);
+  await seedCert(request, SA, 1);
+  setReply(R1);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, STORY1);
+  await expect(logOf(page)).toContainText(QTEXT);
+  fs.writeFileSync(path.join(ANSWER_DIR, "down"), "");
+  await sendInstruction(page, "whichever");
+  await expect(logOf(page)).toContainText(UNAVAILABLE_MSG);
+  await expect(logOf(page)).toContainText(QTEXT);
+  await expect(btnOf(page, "Approve")).toHaveCount(0);
+  const entries = ((await ownerSend(request, "GET", CERTS)).json as { entries: { content: Cert }[] }).entries;
+  expect(entries.map((e) => e.content.url)).toEqual([CP.url, SA.url]);
+  fs.rmSync(path.join(ANSWER_DIR, "down"), { force: true });
+  setReply(R1);
+  const mark = routePosts(requests).length;
+  await sendInstruction(page, "whichever");
+  await expect.poll(() => routePosts(requests).length).toBe(mark + 1);
+  const turns = turnsOf(routePosts(requests)[mark]) as unknown[];
+  expect(turns).toHaveLength(1);
+  await close();
+});
+
+test("E2E-18: [guard] after a reload the question is gone and nothing is carried", async ({ browser, request }) => {
+  await seedCert(request, CP, 0);
+  await seedCert(request, SA, 1);
+  setReply(R1);
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, STORY1);
+  await expect(logOf(page)).toContainText(QTEXT);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  await expect(logOf(page)).not.toContainText("Which certification");
+  const mark = routePosts(requests).length;
+  await sendInstruction(page, "the second one");
+  await expect.poll(() => routePosts(requests).length).toBe(mark + 1);
+  expect(turnsOf(routePosts(requests)[mark])).toEqual([]);
+  const entries = ((await ownerSend(request, "GET", CERTS)).json as { entries: { content: Cert }[] }).entries;
+  expect(entries.map((e) => e.content.url)).toEqual([CP.url, SA.url]);
+  await close();
+});
+
+test("E2E-22: [guard] a which-one question with seven long titles fits at 375 px", async ({ browser, request }) => {
+  for (let i = 1; i <= 7; i++) {
+    const name = `Cert ${i} `.padEnd(60, "x");
+    await seedCert(request, { name, icon: "/certs/aws.png", url: "https://example.com/c" + i }, i - 1);
+  }
+  setReply({ kind: "cert-edit", target: "Cert", set: {}, leftOut: [] });
+  const { page, close } = await ownerPage(browser, { width: 375, height: 800 });
+  await sendInstruction(page, "change the Cert link to https://example.com/x");
+  await expect(logOf(page)).toContainText("Which certification do you mean:");
+  const widths = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
+  expect(widths.scroll).toBeLessThanOrEqual(widths.client);
+  await expect(page.getByRole("log", { name: "Assistant chat" })).toHaveCount(1);
+  await close();
+});
+
+test("E2E-23: the standing documents describe the question turn", () => {
+  const read = (file: string): string => fs.readFileSync(path.join(process.cwd(), file), "utf8");
+  const claude = read("CLAUDE.md");
+  expect(claude).toContain("a question turn");
+  expect(claude).toContain("asks one short question");
+  expect(claude).toContain("no stored title");
+  expect(claude).toContain("the 10 most recent earlier turns of the open chat");
+  expect(claude).toContain("the model's own earlier reply texts");
+  const ref = read("Reference.md");
+  expect(ref).toContain("assistantQuestion");
+  expect(ref).toContain("QUESTION_REASONS");
+  expect(ref).toContain("resolvePick");
 });

@@ -155,22 +155,28 @@ function buildReply(section: ListSection, parts: Parts, instruction: string, ent
 
   if (target === null) {
     const subject = suggestSubject(section);
+    const { suggestDefaults, askAmong } = sectionOf(section);
+    const withDefaults: Record<string, unknown> = { ...values };
+    for (const [key, text] of Object.entries(suggestDefaults ?? {})) {
+      const value = withDefaults[key];
+      if (value === undefined || value === null || (typeof value === "string" && value.trim() === "")) withDefaults[key] = text;
+    }
     const reduced: Record<string, SuggestValue> = {};
-    for (const [key, value] of Object.entries(values)) {
+    for (const [key, value] of Object.entries(withDefaults)) {
       if (value === null || typeof value === "string" || typeof value === "number" || (Array.isArray(value) && value.every(isString))) {
         reduced[key] = value as SuggestValue;
       }
     }
     if (subject !== null) {
-      const facts = missingFacts(subject, reduced);
+      const facts = missingFacts(subject, reduced, askAmong?.(withDefaults));
       if (facts.length > 0) {
         const d = sectionOf(section);
-        const name = d.name(d.blank(values)).trim();
+        const name = d.name(d.blank(withDefaults)).trim();
         return { kind: "message", reason: "ask", text: missingQuestion(d.noun, name === "" ? null : name, facts) };
       }
     }
-    if (!proseSafe(section, values, () => instruction)) return null;
-    const proposal: ListAddProposal = { ...buildAdd(section, values, entries), note };
+    if (!proseSafe(section, withDefaults, () => instruction)) return null;
+    const proposal: ListAddProposal = { ...buildAdd(section, withDefaults, entries), note };
     const suggested = subject === null ? [] : suggestedKeys(subject, reduced, instruction);
     if (suggested.length > 0) proposal.suggested = suggested;
     return { kind: "list-add", section, proposal };

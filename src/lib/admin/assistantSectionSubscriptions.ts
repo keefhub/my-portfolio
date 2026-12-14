@@ -113,7 +113,8 @@ function typedValues(values: Record<string, unknown>, instruction: string): bool
     const period = text(value);
     const key = period.trim().toLowerCase();
     if (key === "") return true;
-    if (key === "monthly") return MONTH_REGEX.test(instruction);
+    // The default period is the one untyped value a proposal may carry; the mark rule marks it when it was not typed.
+    if (key === "monthly") return true;
     if (key === "yearly") return YEAR_REGEX.test(instruction);
     return named(period);
   };
@@ -233,6 +234,13 @@ export const subscriptionsSection: SectionDescriptor<SubscriptionDraft> = {
       cutOff: true,
       many: { kind: "sub-many", text: SUBSCRIPTIONS_MANY },
     },
+    suggestDefaults: { period: "monthly" },
+    askAmong: (values) => [
+      "price",
+      "currency",
+      "day",
+      ...(typeof values.period === "string" && values.period.trim().toLowerCase() === "yearly" ? ["month"] : []),
+    ],
     approve: () => subscriptionApprove(),
     typed: typedValues,
     disambiguate: (contents) =>

@@ -13,6 +13,7 @@ const SEARCH_DIR = afterPrefix(process.env.DEEPINFRA_API_KEY ?? "");
 
 const ROUTE = "/api/admin/assistant/";
 const NOTES = "/api/admin/study-notes/";
+const SUBS = "/api/admin/subscriptions/";
 const SESSION_COOKIE = "authjs.session-token";
 type Claims = { sub: string; email: string; name: string; emailVerified: boolean };
 const setting = (name: string): string => process.env[name] ?? "";
@@ -235,4 +236,187 @@ test("E2E-07: [guard] a signed-out or other caller is refused before anything is
   expect(other.status).toBe(403);
   expect(other.json).toEqual({ error: "not-allowed" });
   expect(fs.existsSync(RECEIVED())).toBe(false);
+});
+
+// ---- Step 3: subscriptions ----
+type Sub = { name: string; price: number; currency: string; period: string; day: number; month: number | null };
+async function seedSub(request: APIRequestContext, values: Sub): Promise<void> {
+  const r = await ownerSend(request, "POST", SUBS, values);
+  expect(r.status, "seed status").toBe(200);
+}
+async function listSubs(request: APIRequestContext): Promise<unknown[]> {
+  const r = await ownerSend(request, "GET", SUBS);
+  return (r.json as { subscriptions: unknown[] }).subscriptions;
+}
+const UNCLEAR_S = "The assistant could not prepare a subscription change from that. Nothing was changed. Try rewording it.";
+const subReply = (o: Record<string, unknown>) => ({ kind: "sub-add", name: "Netflix", price: null, currency: null, period: null, day: null, month: null, leftOut: [], ...o });
+const subAdd = (content: unknown, suggested?: string[]) => ({
+  kind: "list-add",
+  section: "subscriptions",
+  proposal: { content, problems: {}, duplicates: [], note: null, ...(suggested ? { suggested } : {}) },
+});
+const SU1 = "add netflix, SGD, monthly, renews on the 14th";
+const RS1 = subReply({ currency: "SGD", period: "monthly", day: 14 });
+const RS1B = { ...RS1, price: 15.9 };
+const NETC = { name: "Netflix", price: 15.9, currency: "SGD", period: "monthly", day: 14, month: null };
+const SP1 = "add spotify";
+const RS2 = subReply({ name: "Spotify" });
+const SP2 = "9.99 SGD, renews on the 5th";
+const RS2B = subReply({ name: "Spotify", price: 9.99, currency: "SGD", period: "monthly", day: 5 });
+const RS2C = { ...RS2B, period: null };
+const SPOTC = { name: "Spotify", price: 9.99, currency: "SGD", period: "monthly", day: 5, month: null };
+
+test("E2E-08: a missing price is asked and the answer gives a marked name", async ({ request }) => {
+  setReply(RS1);
+  const a = await ownerPost(request, SU1);
+  expect(a.json).toEqual(msg("ask", 'What is the price of the subscription "Netflix"?'));
+  expect(await listSubs(request)).toEqual([]);
+  setReply(RS1B);
+  const b = await turnPost(request, "15.90", [{ instruction: SU1, reply: JSON.stringify(RS1) }]);
+  expect(b.status).toBe(200);
+  expect(b.json).toEqual(subAdd(NETC, ["name"]));
+  const calls = received();
+  const last = calls[calls.length - 1].body;
+  expect(last.messages).toHaveLength(3);
+  expect(last.messages[2].content.endsWith("Instruction: 15.90")).toBe(true);
+  expect(await listSubs(request)).toEqual([]);
+});
+
+test("E2E-09: price, currency and day are asked together; the monthly default is marked", async ({ request }) => {
+  setReply(RS2);
+  const a = await ownerPost(request, SP1);
+  expect(a.json).toEqual(msg("ask", 'What are the price, currency and renewal day of the subscription "Spotify"?'));
+  const turns = [{ instruction: SP1, reply: JSON.stringify(RS2) }];
+  setReply(RS2B);
+  const b = await turnPost(request, SP2, turns);
+  expect(b.json).toEqual(subAdd(SPOTC, ["name", "period"]));
+  setReply(RS2C);
+  const c = await turnPost(request, SP2, turns);
+  expect(c.json).toEqual(subAdd(SPOTC, ["name", "period"]));
+  expect(await listSubs(request)).toEqual([]);
+});
+
+test("E2E-10: a changed period drops the period mark", async ({ request }) => {
+  const DB1 = "add dropbox, 120 SGD, renews on 3 March";
+  const RS3 = subReply({ name: "Dropbox", price: 120, currency: "SGD", period: "monthly", day: 3 });
+  setReply(RS3);
+  const a = await ownerPost(request, DB1);
+  expect(a.json).toEqual(subAdd({ name: "Dropbox", price: 120, currency: "SGD", period: "monthly", day: 3, month: null }, ["name", "period"]));
+  setReply({ ...RS3, period: "yearly", month: 3 });
+  const b = await turnPost(request, "make it yearly", [{ instruction: DB1, reply: JSON.stringify(RS3) }]);
+  expect(b.json).toEqual(subAdd({ name: "Dropbox", price: 120, currency: "SGD", period: "yearly", day: 3, month: 3 }, ["name"]));
+  expect(await listSubs(request)).toEqual([]);
+});
+
+test("E2E-11: a yearly plan with no month is asked about the month", async ({ request }) => {
+  setReply(subReply({ name: "Hulu", price: 120, currency: "SGD", period: "yearly", day: 5 }));
+  const a = await ownerPost(request, "add Hulu, SGD 120 a year, renews on the 5th");
+  expect(a.json).toEqual(msg("ask", 'What is the renewal month of the subscription "Hulu"?'));
+  setReply(subReply({ name: "Hulu", price: 10, currency: "SGD", period: "monthly", day: 5 }));
+  const b = await ownerPost(request, "add Hulu, SGD 10 a month, renews on the 5th");
+  expect((b.json as { kind: string }).kind).toBe("list-add");
+  expect(b.text).not.toContain("suggested");
+  expect(b.text).not.toContain('"ask"');
+  expect(await listSubs(request)).toEqual([]);
+});
+
+test("E2E-12: the name and period marks follow exact capitals and stated words", async ({ request }) => {
+  const net = subReply({ price: 15.9, currency: "SGD", period: "monthly", day: 14 });
+  const kids = subReply({ name: "Netflix Kids", price: 9.9, currency: "SGD", period: "monthly", day: 20 });
+  const rows: { ins: string; reply: Record<string, unknown>; suggested?: string[] }[] = [
+    { ins: "add Netflix, SGD 15.90 a month, renews on the 14th", reply: net },
+    { ins: "add netflix, SGD 15.90 a month, renews on the 14th", reply: net, suggested: ["name"] },
+    { ins: "add Netflix, SGD 15.90, renews on the 14th", reply: { ...net, period: null }, suggested: ["period"] },
+    { ins: "add Netflix, SGD 15.90 per month, renews on the 14th", reply: net },
+    { ins: "add Netflix, SGD 120 annually, renews on 14 June", reply: subReply({ price: 120, currency: "SGD", period: "yearly", day: 14, month: 6 }) },
+    { ins: "add netflix  kids, SGD 9.90 a month, renews on the 20th", reply: kids, suggested: ["name"] },
+    { ins: "add Netflix Kids, SGD 9.90 a month, renews on the 20th", reply: kids },
+  ];
+  for (const [i, row] of rows.entries()) {
+    setReply(row.reply);
+    const r = await ownerPost(request, row.ins);
+    const j = r.json as { kind: string; proposal: { suggested?: unknown; content: { period: string }; problems: unknown } };
+    expect(j.kind, "row " + i + " " + r.text).toBe("list-add");
+    if (row.suggested) {
+      expect(j.proposal.suggested, "row " + i).toEqual(row.suggested);
+      if (i === 2) expect(j.proposal.content.period).toBe("monthly");
+    } else {
+      expect(r.text, "row " + i).not.toContain("suggested");
+    }
+    if (i === 4) expect(j.proposal.problems).toEqual({});
+  }
+  expect(await listSubs(request)).toEqual([]);
+});
+
+test("E2E-13: a price, currency, day or month the owner did not type is refused", async ({ request }) => {
+  const rows: { ins: string; reply: Record<string, unknown> }[] = [
+    { ins: "add spotify", reply: subReply({ name: "Spotify", price: 9.99 }) },
+    { ins: "add spotify, 9.99, renews on the 5th", reply: subReply({ name: "Spotify", price: 9.99, currency: "SGD", day: 5 }) },
+    { ins: "add spotify, SGD 9.99", reply: subReply({ name: "Spotify", price: 9.99, currency: "SGD", day: 5 }) },
+    { ins: "add spotify, SGD 9.99, renews on the 5th", reply: subReply({ name: "Spotify", price: 9.99, currency: "SGD", period: "yearly", day: 5, month: 3 }) },
+    { ins: "add spotify, SGD 9.99 a month, renews on the 5th", reply: subReply({ name: "Disney", price: 9.99, currency: "SGD", period: "monthly", day: 5 }) },
+  ];
+  for (const [i, row] of rows.entries()) {
+    setReply(row.reply);
+    const r = await ownerPost(request, row.ins);
+    expect(r.json, "row " + (i + 1)).toEqual(msg("unclear", UNCLEAR_S));
+  }
+  setReply(subReply({ name: "Spotify", price: 9.99, currency: "SGD", period: "monthly", day: 5 }));
+  const ok = await ownerPost(request, "add spotify, SGD 9.99, renews on the 5th");
+  const j = ok.json as { kind: string; proposal: { suggested: unknown; content: { period: string } } };
+  expect(j.kind).toBe("list-add");
+  expect(j.proposal.suggested).toEqual(["name", "period"]);
+  expect(j.proposal.content.period).toBe("monthly");
+  expect(await listSubs(request)).toEqual([]);
+});
+
+test("E2E-14 [guard]: a note or subscription change or delete carries no mark", async ({ request }) => {
+  await seedNote(request, S1);
+  await seedSub(request, NETC);
+  const steps: [string, unknown, string][] = [
+    ["in Subnetting basics, add that a /30 has 4 addresses, 2 of them usable", { kind: "note-edit", target: "Subnetting basics", targetCourse: null, set: {}, append: "A /30 has 4 addresses, 2 of them usable", leftOut: [] }, "note-edit"],
+    ["delete my note Subnetting basics", { kind: "note-delete", target: "Subnetting basics", targetCourse: null }, "note-delete"],
+    ["Netflix is now 18.50", { kind: "sub-edit", target: "Netflix", set: { price: 18.5 }, leftOut: [] }, "list-edit"],
+    ["delete Netflix", { kind: "sub-delete", target: "Netflix" }, "list-delete"],
+  ];
+  for (const [ins, reply, kind] of steps) {
+    setReply(reply);
+    const r = await ownerPost(request, ins);
+    expect((r.json as { kind: string }).kind).toBe(kind);
+    expect(r.text).not.toContain("suggested");
+  }
+  expect(await listNotes(request)).toHaveLength(1);
+  expect(await listSubs(request)).toHaveLength(1);
+});
+
+test("E2E-15: no stored value, and no Netflix, reaches the model", async ({ request }) => {
+  await ownerSend(request, "GET", "/api/admin/tasks/columns/");
+  await seedNote(request, { title: "Routing notes", course: "Networking", text: "OSPF uses cost" });
+  await seedSub(request, NETC);
+  setReply(REPLY2);
+  await ownerPost(request, INS2);
+  setReply(subReply({ name: "Spotify", price: 9.9, currency: "SGD", period: "monthly", day: 3 }));
+  await ownerPost(request, "add spotify, SGD 9.90, monthly, renews on the 3rd");
+  setReply(REPLY3);
+  const third = await ownerPost(request, INS3);
+  const calls = received();
+  expect(calls).toHaveLength(3);
+  expect(calls[0].body.messages[0].content).toBe(
+    "Today (Singapore): Friday 2026-12-11\nBoard tags: none\nColumns: To do, In progress, Done\nSprints: none\nRecent tasks: none\n\nInstruction: add a note on subnetting under course Networking",
+  );
+  for (const [i, c] of calls.entries()) {
+    const text = JSON.stringify(c.body);
+    for (const bad of ["Routing notes", "OSPF uses cost", "Netflix", "15.9"]) expect(text, "call " + i + " " + bad).not.toContain(bad);
+  }
+  expect(JSON.stringify(calls[2].body)).not.toContain("Networking");
+  expect(third.json).toEqual(msg("ask", 'Which course does this note belong to (your notes use "Networking")?'));
+});
+
+test("E2E-16 [guard]: with the answer service down, nothing is saved", async ({ request }) => {
+  fs.writeFileSync(path.join(ANSWER_DIR, "down"), "");
+  const r = await ownerPost(request, INS2);
+  expect(r.status).toBe(503);
+  expect(r.json).toEqual({ error: "unavailable" });
+  expect(await listNotes(request)).toEqual([]);
+  expect(await listSubs(request)).toEqual([]);
 });

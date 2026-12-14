@@ -162,6 +162,10 @@ export type SectionExtras<C> = {
   messages?: SectionMessages;
   // Set when the model names this section's changes with kinds of its own.
   modelKinds?: ModelKinds;
+  // The text a key takes on an add when the model's reply left it null, absent or blank (the shared mark rule marks it).
+  suggestDefaults?: Readonly<Record<string, string>>;
+  // The needed-fact keys an add may ask about; absent means every needed-fact key of the section's suggestion block.
+  askAmong?(values: Record<string, unknown>): readonly string[];
 };
 
 // A section's descriptor: the required members, and the optional extras apart.

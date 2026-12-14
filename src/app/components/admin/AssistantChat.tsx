@@ -1,18 +1,20 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { ASSISTANT_INSTRUCTION_LIMIT, ASSISTANT_MESSAGES } from "@/lib/admin/assistant";
 import { approveTaskProposal } from "@/lib/admin/assistantApprove";
 import { EDIT_MESSAGES } from "@/lib/admin/assistantEdit";
 import { approveTaskEdit, confirmTaskDelete } from "@/lib/admin/assistantEditApprove";
 import { createHttpAssistantStore } from "@/lib/admin/assistantClient";
 import type { AssistantClientReply } from "@/lib/admin/assistantClient";
+import { keepTurns } from "@/lib/admin/assistantThread";
+import type { AssistantTurn } from "@/lib/admin/assistantThread";
 import type { ListAddReply, ListDeleteReply, ListEditReply } from "@/lib/admin/assistantLists";
 import type { NoteReply } from "@/lib/admin/assistantNotes";
 import type { PostReply } from "@/lib/admin/assistantPosts";
 import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
 import { ChangeCard } from "./AssistantCardParts";
-import type { ChangeCardSpec } from "./AssistantCardParts";
+import type { CardState, ChangeCardSpec } from "./AssistantCardParts";
 import { proposalSpec, taskDeleteSpec, taskEditSpec } from "./AssistantChangeCards";
 import { listAddSpec, listDeleteSpec, listEditSpec } from "./AssistantListCards";
 import { noteAddSpec, noteDeleteSpec, noteEditSpec } from "./AssistantNoteCards";
@@ -72,6 +74,18 @@ export default function AssistantChat(): React.JSX.Element {
   const sendingRef = useRef(false);
   const nextId = useRef(1);
   const approval = useLockedAction();
+  // The open conversation lives in these refs and this state only: the earlier turns and the one open card.
+  const turnsRef = useRef<AssistantTurn[]>([]);
+  const cardStates = useRef(new Map<number, CardState>());
+  const openId = useRef<number | null>(null);
+  const [replacedIds, setReplacedIds] = useState<ReadonlySet<number>>(new Set());
+
+  const reportState = useCallback((id: number, state: CardState): void => {
+    cardStates.current.set(id, state);
+    const open = state === "pending" || state === "confirming";
+    if (open) openId.current = id;
+    else if (openId.current === id) openId.current = null;
+  }, []);
 
   const append = (...items: NewEntry[]): void => {
     const withIds: Entry[] = items.map((item) => ({ ...item, id: nextId.current++ }));
@@ -86,11 +100,21 @@ export default function AssistantChat(): React.JSX.Element {
     setText("");
     append({ kind: "owner", text: instruction });
     try {
-      const reply = await store.send(instruction);
+      const open = openId.current;
+      if (open === null) turnsRef.current = [];
+      const sentTurns = open === null ? [] : turnsRef.current;
+      const { reply, turn } = await store.send(instruction, sentTurns);
       if (reply.kind === "message") {
         append({ kind: "assistant", text: reply.text });
       } else {
         const spec = specOf(reply);
+        const closing = openId.current;
+        if (closing !== null) {
+          const id = closing;
+          setReplacedIds((current) => new Set(current).add(id));
+          openId.current = null;
+        }
+        turnsRef.current = keepTurns(sentTurns, { instruction, reply: turn });
         append({ kind: "card", spec });
         const note = spec.note ?? null;
         if (note !== null) append({ kind: "assistant", text: note });
@@ -115,7 +139,9 @@ export default function AssistantChat(): React.JSX.Element {
             <ChangeCard
               key={entry.id}
               spec={entry.spec}
-              busy={approval.busy}
+              busy={approval.busy || sending}
+              replaced={replacedIds.has(entry.id)}
+              onState={(state) => reportState(entry.id, state)}
               run={approval.run}
               say={(line) => append({ kind: "assistant", text: line })}
             />
@@ -141,7 +167,7 @@ export default function AssistantChat(): React.JSX.Element {
           onChange={(event) => setText(event.target.value)}
         />
       </label>
-      <button type="button" className={styles.cardButton} disabled={text.trim() === "" || sending} onClick={() => void send()}>
+      <button type="button" className={styles.cardButton} disabled={text.trim() === "" || sending || approval.busy} onClick={() => void send()}>
         Send
       </button>
     </section>

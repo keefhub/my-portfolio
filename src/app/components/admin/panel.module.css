@@ -567,6 +567,12 @@
   overflow-wrap: anywhere;
 }
 
+.assistantCardReplaced {
+  min-width: 0;
+  background: var(--background-alt);
+  color: var(--muted);
+}
+
 .assistantTaskCard {
   background: var(--background);
 }

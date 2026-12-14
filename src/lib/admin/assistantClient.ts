@@ -1,4 +1,5 @@
-import { request } from "@/lib/admin/restClient";
+import { TURN_HEADER, decodeTurn } from "@/lib/admin/assistantThread";
+import type { AssistantTurn } from "@/lib/admin/assistantThread";
 import type { AssistantReply } from "@/lib/admin/assistant";
 import type { TaskDeletion, TaskEdit } from "@/lib/admin/assistantTaskState";
 import type { ListAddProposal, ListDeletion, ListEditProposal } from "@/lib/admin/assistantLists";
@@ -50,7 +51,11 @@ export type AssistantClientReply =
   | { kind: "note-edit"; edit: NoteEditProposal }
   | { kind: "note-delete"; deletion: NoteDeletion };
 
-export type AssistantStore = { send(instruction: string): Promise<AssistantClientReply> };
+export type AssistantAnswer = { reply: AssistantClientReply; turn: string };
+
+export type AssistantStore = {
+  send(instruction: string, turns: readonly AssistantTurn[]): Promise<AssistantAnswer>;
+};
 
 const MESSAGE_LIMIT = 1500;
 
@@ -237,15 +242,29 @@ function readReply(body: unknown): AssistantClientReply {
 
 export function createHttpAssistantStore(url: string = "/api/admin/assistant/"): AssistantStore {
   return {
-    async send(instruction) {
-      let reply;
+    async send(instruction, turns) {
+      let response: Response;
       try {
-        reply = await request(url, "POST", { instruction });
+        response = await fetch(url, {
+          method: "POST",
+          cache: "no-store",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ instruction, turns }),
+          signal: AbortSignal.timeout(10000),
+        });
       } catch {
         throw new AssistantUnavailable();
       }
-      if (reply.status !== 200) throw new AssistantUnavailable();
-      return readReply(reply.body);
+      if (response.status !== 200) throw new AssistantUnavailable();
+      let body: unknown;
+      try {
+        body = await response.json();
+      } catch {
+        throw new AssistantUnavailable();
+      }
+      const turn = decodeTurn(response.headers.get(TURN_HEADER));
+      if (turn === null) throw new AssistantUnavailable();
+      return { reply: readReply(body), turn };
     },
   };
 }

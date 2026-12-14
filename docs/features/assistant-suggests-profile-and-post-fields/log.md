@@ -46,6 +46,23 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-14T13:43:20.861Z | stop | - | - | - | tests-not-red | - | - | - |
 | 2026-12-14T15:17:35.964Z | dispatch | - | spec-revise | 3 | done | claude-sonnet-5-5 | 28/8249/1290791/104268 | 61.6s |
 | 2026-12-14T15:18:34.587Z | completion | 4 | - | - | e2e-pass | - | - | - |
+| 2026-12-14T15:19:39.180Z | dispatch | - | feature-review | 2 | fail | claude-sonnet-5-5 | 12/8203/537509/145081 | 63.7s |
+| 2026-12-14T15:19:39.182Z | stop | - | - | - | feature-review-failed | - | - | - |
+| 2026-12-14T15:21:56.848Z | dispatch | - | spec-revise | 4 | done | claude-sonnet-5-5 | 34/13810/1645642/103411 | 100.5s |
+| 2026-12-14T15:22:42.553Z | dispatch | 5 | tests | 1 | done | claude-sonnet-5-5 | 14/3212/468224/65598 | 30.7s |
+| 2026-12-14T15:23:05.758Z | red | 5 | - | - | pass | - | - | - |
+| 2026-12-14T15:24:07.267Z | dispatch | 5 | implement | 1 | done | claude-sonnet-5-5 | 10/1056/310813/59681 | 60.5s |
+| 2026-12-14T15:25:31.868Z | gate | 5 | - | - | fail | - | - | - |
+| 2026-12-14T15:25:44.929Z | dispatch | 5 | fix | 2 | blocked | claude-sonnet-5-5 | 6/1224/160626/58991 | 12.1s |
+| 2026-12-14T15:26:23.572Z | dispatch | - | spec-revise | 5 | done | claude-sonnet-5-5 | 16/2727/571157/70538 | 33.0s |
+| 2026-12-14T15:26:56.509Z | dispatch | 5 | tests | 1 | done | claude-sonnet-5-5 | 12/2933/444592/14670 | 26.1s |
+| 2026-12-14T15:27:19.342Z | red | 5 | - | - | pass | - | - | - |
+| 2026-12-14T15:28:57.526Z | dispatch | 5 | implement | 1 | done | claude-sonnet-5-5 | 12/1253/440787/9424 | 97.1s |
+| 2026-12-14T15:30:17.420Z | gate | 5 | - | - | pass | - | - | - |
+| 2026-12-14T15:30:17.538Z | commit | 5 | - | 1 | committed | - | - | - |
+| 2026-12-14T15:31:01.633Z | completion | 5 | - | - | e2e-pass | - | - | - |
+| 2026-12-14T15:31:59.624Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 10/6642/394464/144772 | 56.9s |
+| 2026-12-14T15:31:59.628Z | completion | 5 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -55,9 +72,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2 | 1 | committed |
 | 3 | 1 | committed |
 | 4 | 3 | committed |
-| 5 | 2 | red fail |
+| 5 | 2 | committed |
 
-Stops: completion-fix-failed, tests-not-red
+Stops: completion-fix-failed, tests-not-red, feature-review-failed
 
 ## Decisions and deviations
 
@@ -92,11 +109,39 @@ Stops: completion-fix-failed, tests-not-red
 - Decision (fix a3): Fixed only the blocking finding; the note-level items (duplicated weekday helpers, duplicate not-published note, formatting-only hunks) were left unchanged as out of scope.
 - Deviation (fix a3): No file was modified in this attempt because the E2E-18 title already lacked the [guard] tag.
 
+### Step 5
+
+- Decision (implement a1): The change was already present in the working tree, so I only ran the Verify commands.
+
 ## Totals
 
-- Events: 40
-- Wall time: 2h 49m 37s (first to last event)
+- Events: 57
+- Wall time: 3h 3m 2s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 442 | 214637 | 20264298 | 1863171 |
+| claude-sonnet-5-5 | 568 | 255697 | 25238112 | 2535337 |
+
+## Completion
+
+### Summary
+
+The Overview assistant now suggests values for the profile (a headline and about paragraph the owner asks to be written or reworded) and for blog post drafts (title, address, date, excerpt, tags and outline body, and the excerpt of an existing draft). Each suggested value is marked "Suggested" on the proposal card, worked out on the server from the owner's own words; a value the owner typed is not marked. A profile name, email, resume link or social link address the owner named without giving is asked about in one short server-built question and never guessed. A post is always a draft, no cover image is set, and a "write and publish" request saves only a draft with a note that the owner publishes with Publish.
+
+Steps: 5 of 5, committed as dbcb6dd, be70ffb, aaf2f6d, 75c1d8c and cd0ed94.
+Spec revisions: after the first completion stopped with feature-review-failed on a weak E2E-20, the spec was revised to add Step 5, a stricter polling guard that waits for the renewed public copy and replaces E2E-20. When Step 5 came back blocked, one automatic plan correction (0f757b6) was made, and the step then passed on its first attempt.
+
+### Verification
+
+- Build: ok.
+- Feature e2e spec: 30 passed, 0 failed, 0 flaky, 0 skipped (of 30).
+- Feature review: pass.
+- No completion fix was needed.
+
+### Manual checks pending
+
+None.
+
+### Follow-ups
+
+- The build in this environment needed NODE_OPTIONS without `--use-openssl-ca`. This is an environment setting and not a code problem.

@@ -99,7 +99,7 @@ const MONTH_REGEX = /\bmonth(?:ly|s)?\b|\/\s*mo\b/i;
 const YEAR_REGEX = /\b(?:year|yearly|annual|annually|annum)\b|\/\s*yr\b/i;
 
 // A number counts as typed when the instruction holds it; a month also when its name or three-letter name is typed.
-function typedValues(values: Record<string, unknown>, instruction: string): boolean {
+function typedValues(values: Record<string, unknown>, instruction: string, isAdd?: boolean): boolean {
   const named = typedInLenient(instruction);
   const numbers = (instruction.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
   const numberTyped = (value: unknown): boolean => typeof value !== "number" || numbers.includes(Math.abs(value));
@@ -113,7 +113,8 @@ function typedValues(values: Record<string, unknown>, instruction: string): bool
     const period = text(value);
     const key = period.trim().toLowerCase();
     if (key === "") return true;
-    if (key === "monthly") return MONTH_REGEX.test(instruction);
+    // The monthly default belongs to an add the owner did not state as yearly; a change needs a month word.
+    if (key === "monthly") return isAdd === true ? !YEAR_REGEX.test(instruction) : MONTH_REGEX.test(instruction);
     if (key === "yearly") return YEAR_REGEX.test(instruction);
     return named(period);
   };
@@ -233,6 +234,13 @@ export const subscriptionsSection: SectionDescriptor<SubscriptionDraft> = {
       cutOff: true,
       many: { kind: "sub-many", text: SUBSCRIPTIONS_MANY },
     },
+    suggestDefaults: { period: "monthly" },
+    askAmong: (values) => [
+      "price",
+      "currency",
+      "day",
+      ...(typeof values.period === "string" && values.period.trim().toLowerCase() === "yearly" ? ["month"] : []),
+    ],
     approve: () => subscriptionApprove(),
     typed: typedValues,
     disambiguate: (contents) =>

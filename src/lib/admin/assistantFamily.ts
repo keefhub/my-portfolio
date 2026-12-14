@@ -3,6 +3,7 @@ import type { ListItem, ListSection } from "./assistantListSections";
 import type { NoteRecord } from "./assistantNotes";
 import type { ModelReply } from "./assistantParse";
 import type { PostRecord } from "./assistantPosts";
+import type { PickState } from "./assistantQuestion";
 import type { NoteSummary } from "./notes";
 import type { ProfileContent } from "./profile";
 
@@ -19,7 +20,7 @@ export type RecordLoaders = {
   readBoard(withChoices: boolean): Promise<BoardData>;
 };
 
-export type ReaderContext = RecordLoaders & { instruction: string; today: string; tagNames: readonly string[] };
+export type ReaderContext = RecordLoaders & PickState & { instruction: string; today: string; tagNames: readonly string[] };
 
 // One family of model kinds and the one reader that answers all of them. cutOffKinds are the kinds a reply cut off after its
 // first words is still read as; each is one of kinds.

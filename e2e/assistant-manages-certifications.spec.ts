@@ -152,7 +152,7 @@ test("E2E-03: [guard] only the instruction, the tag names and the date go to the
   const body = lines[0].body as { model: string; stream?: unknown; messages: { content: string }[] };
   expect(body.model).toBe("claude-sonnet-5-5");
   expect(body.stream).toBeUndefined();
-  expect(body.messages[0].content).toBe("Today (Singapore): Friday 2026-12-11\nBoard tags: infra\n\nInstruction: " + ADD1);
+  expect(body.messages[0].content).toBe("Today (Singapore): Friday 2026-12-11\nBoard tags: infra\nColumns: To do, In progress, Done\nSprints: none\nRecent tasks: none\n\nInstruction: " + ADD1);
   const all = JSON.stringify(body);
   for (const secret of ["Secret Cert Name", "secret-link", "/certs/secret.png", setting("ANTHROPIC_API_KEY")]) {
     expect(all.includes(secret), "must not contain " + secret).toBe(false);
@@ -965,7 +965,7 @@ test("E2E-34: the standing documents name the certification kinds", async () => 
   const para = claude.split("\n").find((l) => l.startsWith("The Overview assistant")) ?? "";
   expect(para).not.toBe("");
   expect(para).toContain("to find the task by its title");
-  expect(para).toContain("no task, column or note");
+  expect(para).toContain("no task description, note, checklist item");
   expect(para).toContain("Certifications list");
   expect(claude).toContain("claude-sonnet-5-5");
   expect(claude).toContain("claude-haiku-5-5");

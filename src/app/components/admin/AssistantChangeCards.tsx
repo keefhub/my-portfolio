@@ -72,6 +72,7 @@ type ProposalView = {
   dueDate: string | null;
   tags: Array<{ name: string; isNew: boolean }>;
   checklist: string[];
+  suggested?: string[];
 };
 
 export function proposalSpec(
@@ -80,17 +81,19 @@ export function proposalSpec(
   save: (proposal: ProposalView) => Promise<AddResult>,
   messages: { added: string; partial: string; notSaved: string; more: string },
 ): ChangeCardSpec {
-  const rows: Array<{ label: string; value: React.ReactNode }> = [];
-  if (proposal.dueDate !== null) rows.push({ label: "Due date", value: formatDay(proposal.dueDate) });
-  if (proposal.priority !== null) rows.push({ label: "Priority", value: PRIORITY_LABELS[proposal.priority] });
-  if (proposal.points !== null) rows.push({ label: "Points", value: String(proposal.points) });
+  const rows: Array<{ label: string; value: React.ReactNode; suggested?: boolean }> = [];
+  const marked = (key: string): boolean => proposal.suggested?.includes(key) === true;
+  if (proposal.dueDate !== null) rows.push({ label: "Due date", value: formatDay(proposal.dueDate), suggested: marked("dueDate") });
+  if (proposal.priority !== null) rows.push({ label: "Priority", value: PRIORITY_LABELS[proposal.priority], suggested: marked("priority") });
+  if (proposal.points !== null) rows.push({ label: "Points", value: String(proposal.points), suggested: marked("points") });
   if (proposal.tags.length > 0) {
-    rows.push({ label: "Tags", value: proposal.tags.map((tag) => (tag.isNew ? `${tag.name} (new)` : tag.name)).join(", ") });
+    rows.push({ label: "Tags", value: proposal.tags.map((tag) => (tag.isNew ? `${tag.name} (new)` : tag.name)).join(", "), suggested: marked("tags") });
   }
-  if (proposal.description !== "") rows.push({ label: "Description", value: proposal.description });
+  if (proposal.description !== "") rows.push({ label: "Description", value: proposal.description, suggested: marked("description") });
   if (proposal.checklist.length > 0) {
     rows.push({
       label: "Checklist",
+      suggested: marked("checklist"),
       value: (
         <ul className={styles.assistantChecklist}>
           {proposal.checklist.map((item, index) => (

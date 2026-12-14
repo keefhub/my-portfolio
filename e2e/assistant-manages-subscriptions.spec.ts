@@ -174,21 +174,17 @@ test("E2E-04: a value the section would refuse is marked on the proposal and not
 
 test("E2E-05: a missing value is marked, never guessed", async ({ request }) => {
   const hundred = "a".repeat(101);
-  const rows: { instruction: string; reply: Record<string, unknown>; problems: Record<string, string>; content?: unknown }[] = [
-    { instruction: "Add Hulu, SGD 10 a month", reply: { name: "Hulu", price: 10, currency: "SGD", period: "monthly", day: null, month: null }, problems: { day: "The renewal day must be a whole number from 1 to 31." } },
-    { instruction: "Add Hulu, 10 a month, renews on the 5th", reply: { name: "Hulu", price: 10, currency: null, period: "monthly", day: 5, month: null }, problems: { currency: "Choose a currency from the list." } },
-    { instruction: "Add Hulu, SGD 10, renews on the 5th", reply: { name: "Hulu", price: 10, currency: "SGD", period: null, day: 5, month: null }, problems: { period: "Choose Monthly or Yearly." } },
-    { instruction: "Add Hulu, SGD 10 a year, renews on the 5th", reply: { name: "Hulu", price: 10, currency: "SGD", period: "yearly", day: 5, month: null }, problems: { month: "Choose the month of the renewal." } },
+  type Row = { instruction: string; reply: Record<string, unknown>; problems?: Record<string, string>; content?: unknown; ask?: string };
+  const rows: Row[] = [
+    { instruction: "Add Hulu, SGD 10 a month", reply: { name: "Hulu", price: 10, currency: "SGD", period: "monthly", day: null, month: null }, ask: 'What is the renewal day of the subscription "Hulu"?' },
+    { instruction: "Add Hulu, 10 a month, renews on the 5th", reply: { name: "Hulu", price: 10, currency: null, period: "monthly", day: 5, month: null }, ask: 'What is the currency of the subscription "Hulu"?' },
+    { instruction: "Add Hulu, SGD 10, renews on the 5th", reply: { name: "Hulu", price: 10, currency: "SGD", period: null, day: 5, month: null }, problems: {}, content: { name: "Hulu", price: 10, currency: "SGD", period: "monthly", day: 5, month: null } },
+    { instruction: "Add Hulu, SGD 10 a year, renews on the 5th", reply: { name: "Hulu", price: 10, currency: "SGD", period: "yearly", day: 5, month: null }, ask: 'What is the renewal month of the subscription "Hulu"?' },
     { instruction: "Add Hulu, SGD 10 a month, renews on the 5th of March", reply: { name: "Hulu", price: 10, currency: "SGD", period: "monthly", day: 5, month: 3 }, problems: { month: "A monthly subscription has no renewal month." } },
     {
       instruction: "Add Hulu",
       reply: { name: "Hulu", price: null, currency: null, period: null, day: null, month: null },
-      problems: {
-        price: "Enter a price, for example 15.90.",
-        currency: "Choose a currency from the list.",
-        period: "Choose Monthly or Yearly.",
-        day: "The renewal day must be a whole number from 1 to 31.",
-      },
+      ask: 'What are the price, currency and renewal day of the subscription "Hulu"?',
     },
     { instruction: "Add " + hundred + ", SGD 10 a month, renews on the 5th", reply: { name: hundred, price: 10, currency: "SGD", period: "monthly", day: 5, month: null }, problems: { name: "A name can have at most 100 characters." } },
     {
@@ -201,10 +197,14 @@ test("E2E-05: a missing value is marked, never guessed", async ({ request }) => 
   for (const [i, row] of rows.entries()) {
     setReply({ kind: "sub-add", ...row.reply, leftOut: [] });
     const r = await ownerPost(request, row.instruction);
-    expect(kindOf(r), "row " + (i + 1)).toBe("list-add");
-    const proposal = (r.json as { proposal: { content: unknown; problems: unknown } }).proposal;
-    expect(proposal.problems, "row " + (i + 1)).toEqual(row.problems);
-    if (row.content !== undefined) expect(proposal.content, "row " + (i + 1)).toEqual(row.content);
+    if (row.ask !== undefined) {
+      expect(r.json, "row " + (i + 1)).toEqual(msg("ask", row.ask));
+    } else {
+      expect(kindOf(r), "row " + (i + 1)).toBe("list-add");
+      const proposal = (r.json as { proposal: { content: unknown; problems: unknown } }).proposal;
+      expect(proposal.problems, "row " + (i + 1)).toEqual(row.problems);
+      if (row.content !== undefined) expect(proposal.content, "row " + (i + 1)).toEqual(row.content);
+    }
     expect(await listSubs(request), "row " + (i + 1)).toHaveLength(0);
   }
 });

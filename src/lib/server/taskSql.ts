@@ -48,6 +48,10 @@ export const TASK_DELETE_SQL = "delete from task_columns where id = $1 returning
 export const TASKS_LIST_SQL =
   "select id, column_id as \"columnId\", title, description, priority, to_char(due_date, 'YYYY-MM-DD') as \"dueDate\", to_char(finished_on, 'YYYY-MM-DD') as \"finishedOn\", points from tasks order by coalesce(position, seq), seq";
 
+// Parameter: the limit. The most recently changed tasks first.
+export const TASKS_RECENT_SQL =
+  "select id, column_id as \"columnId\", title, description, priority, to_char(due_date, 'YYYY-MM-DD') as \"dueDate\", to_char(finished_on, 'YYYY-MM-DD') as \"finishedOn\", points from tasks order by updated_at desc, seq desc limit $1";
+
 // Parameters: id, column id, title, description, priority, due date as text or null, points or null.
 export const TASKS_INSERT_SQL =
   "insert into tasks (id, column_id, title, description, priority, due_date, points) values ($1, $2, $3, $4, $5, $6::text::date, $7::integer) returning id, column_id as \"columnId\", title, description, priority, to_char(due_date, 'YYYY-MM-DD') as \"dueDate\", to_char(finished_on, 'YYYY-MM-DD') as \"finishedOn\", points";

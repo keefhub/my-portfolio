@@ -5,6 +5,8 @@ import type { ModelReply } from "@/lib/admin/assistantParse";
 import type { ReaderContext, ReplyFamily } from "@/lib/admin/assistantFamily";
 import { byLinkKey, byTagKey, linkKey, norm, sameState, stateOf } from "@/lib/admin/assistantTaskState";
 import type { BoardData, LinkRow, TaskCore, TaskState } from "@/lib/admin/assistantTaskState";
+import { pickFrom } from "@/lib/admin/assistantQuestion";
+import type { PickState } from "@/lib/admin/assistantQuestion";
 import { which as whichText } from "@/lib/admin/assistantText";
 import { CHECKLIST_ITEM_LIMIT, checkItemText, checklistProblemMessage } from "@/lib/admin/taskChecklist";
 import { LINK_LIMIT, LINK_MESSAGES } from "@/lib/admin/taskLinks";
@@ -111,7 +113,7 @@ export const editFamily: ReplyFamily<AssistantServerReply> = {
 // whatever its fields hold. The gate then guards the fields of an edit; an error in the build reaches the caller.
 export async function readEditReply(
   reply: ModelReply,
-  context: Pick<ReaderContext, "instruction" | "today" | "readBoard">,
+  context: Pick<ReaderContext, "instruction" | "today" | "readBoard"> & Partial<PickState>,
 ): Promise<AssistantServerReply> {
   const parsed = editReplyOf(reply.value);
   if (parsed === null) return UNCLEAR;
@@ -121,7 +123,8 @@ export async function readEditReply(
   if (rawName === null) return UNCLEAR;
   const name = rawName.trim();
 
-  const found = findTarget(board.tasks, name, { names: (task) => [task.title], label: (task) => task.title, normalise: norm });
+  const state = Array.isArray(context.candidates) ? { pick: context.pick ?? null, candidates: context.candidates } : undefined;
+  const found = pickFrom(findTarget(board.tasks, name, { names: (task) => [task.title], label: (task) => task.title, normalise: norm }), state);
   if (found.kind === "none") return { kind: "message", reason: "not-found", text: EDIT_MESSAGES.notFound(name) };
   if (found.kind === "many") return { kind: "message", reason: "ambiguous", text: EDIT_MESSAGES.which(found.labels) };
   const task = found.item;

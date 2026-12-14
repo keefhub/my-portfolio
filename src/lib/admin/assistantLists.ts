@@ -16,14 +16,18 @@ import { kindSection, listKinds, namedByKind, parsedReply, type ParsedListReply 
 import { findTarget, notFoundText, nothingText, readGuarded, type Found } from "@/lib/admin/assistantReader";
 import type { ModelReply } from "@/lib/admin/assistantParse";
 import type { ReaderContext, ReplyFamily } from "@/lib/admin/assistantFamily";
+import { missingQuestion, pickFrom } from "@/lib/admin/assistantQuestion";
+import type { PickState } from "@/lib/admin/assistantQuestion";
 import { isString } from "@/lib/admin/wire";
+import { missingFacts, suggestSubject, suggestedKeys } from "@/lib/admin/assistantSuggest";
+import type { SuggestValue } from "@/lib/admin/assistantSuggest";
 import { DEFAULT_LIST_UNCLEAR } from "@/lib/admin/assistantSectionKit";
 import type { ListProblems } from "@/lib/admin/assistantSectionKit";
 
 // Turns the model's reply about one experience entry, project, tech stack category or certification into a checked
 // proposal or a plain message. Client-safe: it reads nothing and writes nothing.
 
-export type ListAddProposal = { content: SectionContent; problems: ListProblems; duplicates: string[]; note: string | null };
+export type ListAddProposal = { content: SectionContent; problems: ListProblems; duplicates: string[]; note: string | null; suggested?: string[] };
 export type ListEditProposal = {
   entryId: string;
   before: SectionContent;
@@ -35,7 +39,7 @@ export type ListEditProposal = {
 export type ListDeletion = { entryId: string; before: SectionContent };
 export type ListMessage = {
   kind: "message";
-  reason: "unclear" | "cannot" | "not-found" | "ambiguous" | "nothing";
+  reason: "unclear" | "cannot" | "not-found" | "ambiguous" | "nothing" | "ask";
   text: string;
 };
 export type ListReply =
@@ -150,8 +154,32 @@ function buildReply(section: ListSection, parts: Parts, instruction: string, ent
   const note = leftOut.length > 0 ? messages.leftOut(leftOut) : null;
 
   if (target === null) {
-    if (!proseSafe(section, values, () => instruction)) return null;
-    return { kind: "list-add", section, proposal: { ...buildAdd(section, values, entries), note } };
+    const subject = suggestSubject(section);
+    const { suggestDefaults, askAmong } = sectionOf(section);
+    const withDefaults: Record<string, unknown> = { ...values };
+    for (const [key, text] of Object.entries(suggestDefaults ?? {})) {
+      const value = withDefaults[key];
+      if (value === undefined || value === null || (typeof value === "string" && value.trim() === "")) withDefaults[key] = text;
+    }
+    const reduced: Record<string, SuggestValue> = {};
+    for (const [key, value] of Object.entries(withDefaults)) {
+      if (value === null || typeof value === "string" || typeof value === "number" || (Array.isArray(value) && value.every(isString))) {
+        reduced[key] = value as SuggestValue;
+      }
+    }
+    if (subject !== null) {
+      const facts = missingFacts(subject, reduced, askAmong?.(withDefaults));
+      if (facts.length > 0) {
+        const d = sectionOf(section);
+        const name = d.name(d.blank(withDefaults)).trim();
+        return { kind: "message", reason: "ask", text: missingQuestion(d.noun, name === "" ? null : name, facts) };
+      }
+    }
+    if (!proseSafe(section, withDefaults, () => instruction)) return null;
+    const proposal: ListAddProposal = { ...buildAdd(section, withDefaults, entries), note };
+    const suggested = subject === null ? [] : suggestedKeys(subject, reduced, instruction);
+    if (suggested.length > 0) proposal.suggested = suggested;
+    return { kind: "list-add", section, proposal };
   }
   if (located.kind === "none") return { kind: "message", reason: "not-found", text: messages.notFound(target.trim()) };
   if (located.kind === "many") {
@@ -201,7 +229,7 @@ export const listFamily: ReplyFamily<ListReply> = {
 // The entries of a section are read only when the reply names a section; a failed read is not an unclear reply.
 export async function readListReply(
   reply: ModelReply,
-  context: { instruction: string; readListEntries(section: ListSection): Promise<readonly ListItem[]> },
+  context: { instruction: string; readListEntries(section: ListSection): Promise<readonly ListItem[]> } & Partial<PickState>,
 ): Promise<ListReply> {
   const parsed = parsedReply(reply.value);
   const section = parsed === null ? null : replySection(parsed);
@@ -217,8 +245,9 @@ export async function readListReply(
       unclear,
       build: ({ section, ...parts }, ctx): ListReply => {
         // Step 2, locate: the entry a target names (a delete may find differently).
+        const state = Array.isArray(context.candidates) ? { pick: context.pick ?? null, candidates: context.candidates } : undefined;
         const located: Found<ListItem> =
-          parts.target === null ? { kind: "none" } : findEntry(section, parts.target.trim(), entries, parts.kind === "list-delete");
+          parts.target === null ? { kind: "none" } : pickFrom(findEntry(section, parts.target.trim(), entries, parts.kind === "list-delete"), state);
         return buildReply(section, parts, ctx.instruction, entries, located) ?? unclear;
       },
     },

@@ -1,4 +1,6 @@
-import { request } from "@/lib/admin/restClient";
+import { TURN_HEADER, decodeTurn } from "@/lib/admin/assistantThread";
+import type { AssistantTurn } from "@/lib/admin/assistantThread";
+import { MESSAGE_REASONS } from "@/lib/admin/assistant";
 import type { AssistantReply } from "@/lib/admin/assistant";
 import type { TaskDeletion, TaskEdit } from "@/lib/admin/assistantTaskState";
 import type { ListAddProposal, ListDeletion, ListEditProposal } from "@/lib/admin/assistantLists";
@@ -23,10 +25,12 @@ import {
   oneOf,
   optionalStrings,
   shape,
+  shapeWith,
   where,
   withField,
 } from "@/lib/admin/wire";
 import type { Guard } from "@/lib/admin/wire";
+import { isSuggestedKeys } from "@/lib/admin/assistantSuggest";
 
 export class AssistantUnavailable extends Error {
   constructor() {
@@ -50,7 +54,11 @@ export type AssistantClientReply =
   | { kind: "note-edit"; edit: NoteEditProposal }
   | { kind: "note-delete"; deletion: NoteDeletion };
 
-export type AssistantStore = { send(instruction: string): Promise<AssistantClientReply> };
+export type AssistantClientAnswer = { reply: AssistantClientReply; turn: string };
+
+export type AssistantStore = {
+  send(instruction: string, turns: readonly AssistantTurn[]): Promise<AssistantClientAnswer>;
+};
 
 const MESSAGE_LIMIT = 1500;
 
@@ -81,12 +89,15 @@ function entryIdOf(section: ListSection): Guard<string> {
   return descriptorOf(section).rules.entryId;
 }
 
+// The marks of a proposal: the keys the owner did not state, left out when the reply carries none.
+const marks = { suggested: isSuggestedKeys };
+
 function listAdd(section: ListSection) {
   return shape({
     kind: literal("list-add"),
     section: literal(section),
     proposal: where(
-      shape({ content: sectionContent(section), problems: isStringRecord, duplicates, note: optionalText }),
+      shapeWith({ content: sectionContent(section), problems: isStringRecord, duplicates, note: optionalText }, marks),
       (proposal) => problemsFit(section, proposal.content, proposal.problems),
     ),
   });
@@ -135,7 +146,7 @@ const profile = shape({
   socialLinks: listOf(shape({ label: isString, url: isString })),
 });
 
-const profileEdit = shape({ before: profile, after: profile, note: optionalText });
+const profileEdit = shapeWith({ before: profile, after: profile, note: optionalText }, marks);
 
 // ---- Blog posts
 
@@ -156,6 +167,8 @@ const postContent = shape({
   status: oneOf(["Draft", "Published"]),
 });
 
+const draftContent = where(postContent, (content) => content.status === "Draft");
+
 // ---- Study notes
 
 const noteContent = shape({ title: isString, course: isString, text: isString });
@@ -165,7 +178,7 @@ const checkedNote = where(noteContent, (content) => checkNote(content).ok);
 
 const messageReply = shape({
   kind: literal("message"),
-  reason: oneOf(["cannot", "unclear", "rule", "ambiguous", "not-found", "nothing"]),
+  reason: oneOf(MESSAGE_REASONS),
   text: where(isString, (text) => text.length <= MESSAGE_LIMIT),
 });
 
@@ -187,17 +200,13 @@ const REPLY_CHECKS: { [K in Kind]: (body: unknown) => Reply<K> | null } = {
   "post-add": guarded(
     shape({
       kind: literal("post-add"),
-      proposal: shape({
-        content: where(postContent, (content) => content.status === "Draft"),
-        problems: postProblems,
-        note: optionalText,
-      }),
+      proposal: shapeWith({ content: draftContent, problems: postProblems, note: optionalText }, marks),
     }),
   ),
   "post-edit": guarded(
     shape({
       kind: literal("post-edit"),
-      edit: shape({ entryId: postEntryId, before: postContent, after: postContent, problems: postProblems, note: optionalText }),
+      edit: shapeWith({ entryId: postEntryId, before: postContent, after: postContent, problems: postProblems, note: optionalText }, marks),
     }),
   ),
   "post-delete": guarded(
@@ -206,7 +215,7 @@ const REPLY_CHECKS: { [K in Kind]: (body: unknown) => Reply<K> | null } = {
   "note-add": guarded(
     shape({
       kind: literal("note-add"),
-      proposal: shape({ content: checkedNote, duplicate: isBoolean, note: optionalText }),
+      proposal: shapeWith({ content: checkedNote, duplicate: isBoolean, note: optionalText }, marks),
     }),
   ),
   "note-edit": guarded(
@@ -237,15 +246,29 @@ function readReply(body: unknown): AssistantClientReply {
 
 export function createHttpAssistantStore(url: string = "/api/admin/assistant/"): AssistantStore {
   return {
-    async send(instruction) {
-      let reply;
+    async send(instruction, turns) {
+      let response: Response;
       try {
-        reply = await request(url, "POST", { instruction });
+        response = await fetch(url, {
+          method: "POST",
+          cache: "no-store",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ instruction, turns }),
+          signal: AbortSignal.timeout(10000),
+        });
       } catch {
         throw new AssistantUnavailable();
       }
-      if (reply.status !== 200) throw new AssistantUnavailable();
-      return readReply(reply.body);
+      if (response.status !== 200) throw new AssistantUnavailable();
+      let body: unknown;
+      try {
+        body = await response.json();
+      } catch {
+        throw new AssistantUnavailable();
+      }
+      const turn = decodeTurn(response.headers.get(TURN_HEADER));
+      if (turn === null) throw new AssistantUnavailable();
+      return { reply: readReply(body), turn };
     },
   };
 }

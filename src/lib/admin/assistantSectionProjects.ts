@@ -32,11 +32,11 @@ export const projectsSection: SectionDescriptor<ProjectContent> = {
   unclear: DEFAULT_LIST_UNCLEAR,
   endpoint: "/api/admin/projects/",
   fields: [
-    { key: "title", kind: "text", role: "name", on: "both" },
+    { key: "title", kind: "text", role: "name", on: "both", nullOnAdd: true },
     { key: "description", kind: "text", role: "prose", on: "both" },
     { key: "github", kind: "text", role: "link", on: "both", nullOnAdd: true },
     { key: "demo", kind: "text", role: "link", on: "both", nullOnAdd: true },
-    { key: "tech", kind: "list", role: "name", on: "add" },
+    { key: "tech", kind: "list", role: "plain", on: "add" },
     { key: "addTech", kind: "list", role: "name", on: "set" },
     { key: "removeTech", kind: "list", role: "name", on: "set" },
   ],

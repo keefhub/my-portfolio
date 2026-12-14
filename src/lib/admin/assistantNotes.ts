@@ -2,8 +2,12 @@ import type { NoteContent, NoteSummary } from "./notes";
 import { joinWith, leftOut as leftOutText, normalise, which as whichText } from "./assistantText";
 import { findTarget, message, notFoundText, nothingText, readGuardedAsync, typedChecks } from "./assistantReader";
 import type { ReaderContext, ReplyFamily } from "./assistantFamily";
+import type { MessageReason } from "./assistant";
+import { pickFrom } from "./assistantQuestion";
+import type { PickState } from "./assistantQuestion";
 import type { ModelReply } from "./assistantParse";
 import { checkNote, courseKey } from "./notes";
+import { suggestedKeys } from "./assistantSuggest";
 import { isObject, isString, isStringList, nullable, oneOf, optional, pick, where } from "./wire";
 
 // Turns the model's reply about one study note into a checked proposal or a plain message.
@@ -11,13 +15,13 @@ import { isObject, isString, isStringList, nullable, oneOf, optional, pick, wher
 
 export type NoteRecord = { id: string; title: string; course: string; body: string };
 
-export type NoteAddProposal = { content: NoteContent; duplicate: boolean; note: string | null };
+export type NoteAddProposal = { content: NoteContent; duplicate: boolean; note: string | null; suggested?: string[] };
 export type NoteEditProposal = { entryId: string; before: NoteContent; after: NoteContent; note: string | null };
 export type NoteDeletion = { entryId: string; before: NoteContent };
 
 export type NoteMessage = {
   kind: "message";
-  reason: "unclear" | "not-found" | "ambiguous" | "nothing";
+  reason: Extract<MessageReason, "unclear" | "not-found" | "ambiguous" | "nothing" | "ask">;
   text: string;
 };
 export type NoteReply =
@@ -49,6 +53,11 @@ export const NOTE_ASSISTANT_MESSAGES = {
   },
   which(labels: readonly string[]): string {
     return whichText("note", labels, false);
+  },
+  course(courses: readonly string[]): string {
+    if (courses.length === 0) return "Which course does this note belong to?";
+    const quoted = courses.map((course) => `"${course}"`);
+    return `Which course does this note belong to (your notes use ${joinWith(quoted, "and")})?`;
   },
   needs(parts: readonly string[]): string {
     return `To add a note I also need ${joinWith(parts, "and")}. Nothing was saved.`;
@@ -84,6 +93,33 @@ function proseTyped(text: string, instruction: string): boolean {
   if (!instruction.includes("#") && /^#{1,6} /m.test(text)) return false;
   const said = new Set((instruction.toLowerCase().match(/\p{L}+/gu) ?? []));
   return (text.toLowerCase().match(/\p{L}{4,}/gu) ?? []).every((word) => said.has(word));
+}
+
+function figuresTyped(text: string, instruction: string): boolean {
+  const typed = [...(text.match(/\d+/g) ?? []), ...(text.match(/https?:\/\/\S+/g) ?? [])];
+  return typed.every((word) => instruction.includes(word));
+}
+
+// A new note's text: figures and web addresses must be typed; outside headings, so must every word of four letters or more.
+function newTextTyped(text: string, instruction: string): boolean {
+  if (!figuresTyped(text, instruction)) return false;
+  const said = new Set(instruction.toLowerCase().match(/\p{L}+/gu) ?? []);
+  return text
+    .split("\n")
+    .filter((line) => !/^#{1,6}\s+\S/.test(line))
+    .every((line) => (line.toLowerCase().match(/\p{L}{4,}/gu) ?? []).every((word) => said.has(word)));
+}
+
+// At most 10 courses in use, each once, spelled as the first note that has it.
+function coursesInUse(notes: readonly NoteSummary[]): string[] {
+  const byKey = new Map<string, string>();
+  for (const note of notes) {
+    const course = note.course.trim();
+    if (course === "") continue;
+    const key = courseKey(course);
+    if (!byKey.has(key)) byKey.set(key, course);
+  }
+  return [...byKey.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).slice(0, 10).map(([, course]) => course);
 }
 
 type Parsed = {
@@ -135,6 +171,9 @@ function parse(raw: unknown): Parsed | null {
 
 function proposalTyped(parsed: Parsed, instruction: string): boolean {
   const { named, leftOut } = typedChecks(instruction, "strict");
+  if (parsed.kind === "note-add") {
+    return named(parsed.course) && figuresTyped(parsed.title, instruction) && newTextTyped(parsed.text, instruction) && leftOut(parsed.leftOut);
+  }
   const values = [parsed.title, parsed.course, parsed.target, parsed.targetCourse, parsed.set.title ?? "", parsed.set.course ?? ""];
   if (!values.every(named)) return false;
   for (const prose of [parsed.text, parsed.append, parsed.set.text ?? ""]) {
@@ -159,9 +198,9 @@ function problemOf(content: NoteContent): NoteMessage | null {
   return { kind: "message", reason: "unclear", text: NOTE_ASSISTANT_MESSAGES.problem(messages) };
 }
 
-function find(parsed: Parsed, notes: readonly NoteSummary[]) {
+function find(parsed: Parsed, notes: readonly NoteSummary[], state?: PickState) {
   const wantedCourse = parsed.targetCourse.trim() === "" ? null : courseKey(parsed.targetCourse);
-  return findTarget(
+  return pickFrom(findTarget(
     notes.filter((note) => wantedCourse === null || courseKey(note.course) === wantedCourse),
     parsed.target,
     {
@@ -172,7 +211,7 @@ function find(parsed: Parsed, notes: readonly NoteSummary[]) {
         return byCourse !== 0 ? byCourse : normalise(a.title).localeCompare(normalise(b.title));
       },
     },
-  );
+  ), state);
 }
 
 // The notes' titles are read for every note reply; a failed read is not an unclear reply.
@@ -188,7 +227,7 @@ export const noteFamily: ReplyFamily<NoteReply> = {
 export function readNoteReply(
   reply: ModelReply,
   notes: readonly NoteSummary[],
-  context: { instruction: string; readNoteForAssistant(id: string): Promise<NoteRecord | null> },
+  context: { instruction: string; readNoteForAssistant(id: string): Promise<NoteRecord | null> } & Partial<PickState>,
 ): Promise<NoteReply> {
   return readGuardedAsync(
     {
@@ -196,7 +235,7 @@ export function readNoteReply(
       texts: textsOf,
       typed: (parsed, { instruction }) => proposalTyped(parsed, instruction),
       unclear: UNCLEAR,
-      build: (parsed, { readNoteForAssistant }): Promise<NoteReply> => buildReply(parsed, notes, readNoteForAssistant),
+      build: (parsed, ctx): Promise<NoteReply> => buildReply(parsed, notes, ctx.readNoteForAssistant, ctx, Array.isArray(ctx.candidates) ? { pick: ctx.pick ?? null, candidates: ctx.candidates } : undefined),
     },
     reply,
     context,
@@ -207,13 +246,17 @@ async function buildReply(
   parsed: Parsed,
   notes: readonly NoteSummary[],
   load: (id: string) => Promise<NoteRecord | null>,
+  context: { instruction: string },
+  state?: PickState,
 ): Promise<NoteReply> {
   const note = parsed.leftOut.length > 0 ? NOTE_ASSISTANT_MESSAGES.leftOut(parsed.leftOut) : null;
 
   if (parsed.kind === "note-add") {
+    if (parsed.course.trim() === "") {
+      return { kind: "message", reason: "ask", text: NOTE_ASSISTANT_MESSAGES.course(coursesInUse(notes)) };
+    }
     const missing: string[] = [];
     if (parsed.title.trim() === "") missing.push("a title");
-    if (parsed.course.trim() === "") missing.push("a course");
     if (parsed.text.trim() === "") missing.push("the note text");
     if (missing.length > 0) {
       return { kind: "message", reason: "unclear", text: NOTE_ASSISTANT_MESSAGES.needs(missing) };
@@ -226,14 +269,15 @@ async function buildReply(
         stored.title.trim().toLowerCase() === content.title.toLowerCase() &&
         courseKey(stored.course) === courseKey(content.course),
     );
-    return { kind: "note-add", proposal: { content, duplicate, note } };
+    const suggested = suggestedKeys("note", { title: content.title, text: content.text }, context.instruction);
+    return { kind: "note-add", proposal: { content, duplicate, note, ...(suggested.length > 0 && { suggested }) } };
   }
 
   const target = parsed.target.trim();
   if (target === "") return UNCLEAR;
   const course = parsed.targetCourse.trim() === "" ? null : parsed.targetCourse.trim();
   const notFound = message("not-found", NOTE_ASSISTANT_MESSAGES.notFound(target, course));
-  const found = find(parsed, notes);
+  const found = find(parsed, notes, state);
   if (found.kind === "none") return notFound;
   if (found.kind === "many") return message("ambiguous", NOTE_ASSISTANT_MESSAGES.which(found.labels));
   const entryId = found.item.id;

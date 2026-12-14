@@ -500,12 +500,12 @@ test("E2E-ACC-12: no entry is created or changed by sending an instruction, only
   expect(await everything(request)).toEqual(before);
   expect(writes(requests.slice(mark))).toEqual(cards.map(() => "POST " + ROUTE));
   // contrast: pressing Approve on one exact card changes exactly that entry
-  await btn(grp(page, "Proposed task"), "Approve").click();
-  await expect(grp(page, "Proposed task")).toContainText("Added");
-  expect((await tasksOf(request)).map((t) => t.title)).toEqual(["Finish the SIT checks"]);
+  await btn(grp(page, "Proposed note"), "Approve").click();
+  await expect(grp(page, "Proposed note")).toContainText("Saved");
+  expect(JSON.stringify(await notesOf(request))).toContain("Subnetting basics");
+  expect(await tasksOf(request)).toEqual([]);
   expect(JSON.stringify(await certsOf(request))).not.toContain("AWS Solutions Architect");
   expect(JSON.stringify(await postsOf(request))).not.toContain("SIT checks notes");
-  expect(JSON.stringify(await notesOf(request))).not.toContain("Subnetting basics");
   await close();
 });
 
@@ -652,12 +652,12 @@ test("E2E-ACC-16: only Anthropic receives the instruction, and the key is never 
   expect(requests.filter((r) => r.host !== origin).map((r) => r.host)).toEqual([]);
   const sentBody = JSON.stringify(requests.map((r) => r.body ?? ""));
   expect(sentBody).not.toContain(key);
-  // what Anthropic got: the instruction and the board's tag names, and no stored task text
+  // what Anthropic got: the instruction, the board's tag names and the recent tasks' titles
   const got = received();
   expect(got).toHaveLength(1);
   const all = JSON.stringify(got[0].body);
   expect(all).toContain(TASK_INSTR);
-  expect(all).not.toContain("Existing secret task");
+  expect(all).toContain("Existing secret task | ");
   expect(all).not.toContain(key);
   // no built browser file carries the key setting, the model name or the service address
   const root = path.join(process.cwd(), ".next", "static");

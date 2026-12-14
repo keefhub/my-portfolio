@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { DeleteResult, EditResult } from "@/lib/admin/assistantApproveCore";
 import type { LockedAction } from "./useLockedAction";
 import styles from "./panel.module.css";
@@ -16,6 +16,7 @@ export const CARD_STATE_TEXT = {
   rejected: "Rejected",
   cancelled: "Cancelled",
   stale: "Out of date",
+  replaced: "Replaced",
 } as const;
 
 export type CardState = "pending" | "confirming" | keyof typeof CARD_STATE_TEXT;
@@ -68,8 +69,16 @@ export function changeOutcome(
   return { say: lines.failed };
 }
 
-export function Card(props: { label: string; title: string; task?: boolean; children: React.ReactNode }): React.JSX.Element {
-  const className = props.task ? `${styles.assistantCard} ${styles.assistantTaskCard}` : styles.assistantCard;
+export function Card(props: {
+  label: string;
+  title: string;
+  task?: boolean;
+  replaced?: boolean;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  const className = [styles.assistantCard, props.task && styles.assistantTaskCard, props.replaced && styles.assistantCardReplaced]
+    .filter(Boolean)
+    .join(" ");
   return (
     <div role="group" aria-label={props.label} className={className}>
       <p className={styles.assistantCardTitle}>{props.title}</p>
@@ -95,10 +104,16 @@ export function Field(props: { name: string; children: React.ReactNode }): React
   );
 }
 
-export function Line(props: { text: string; style?: LineStyle }): React.JSX.Element {
+// The mark after a value the owner did not type.
+function SuggestedMark(props: { on: boolean | undefined }): React.JSX.Element | null {
+  return props.on === true ? <span className={styles.assistantSuggested}>Suggested</span> : null;
+}
+
+export function Line(props: { text: string; style?: LineStyle; suggested?: boolean }): React.JSX.Element {
   return (
     <p className={[styles.assistantFieldLine, LINE_CLASSES[props.style ?? "plain"]].filter(Boolean).join(" ")}>
       {props.text}
+      <SuggestedMark on={props.suggested} />
     </p>
   );
 }
@@ -114,25 +129,29 @@ export function Changed(props: {
   changed?: boolean;
   style?: LineStyle;
   problem?: string;
+  suggested?: boolean;
 }): React.JSX.Element {
-  const { before, after, style } = props;
-  if (!(props.changed ?? before !== after)) return <Line text={`Unchanged: ${before}`} style={style} />;
+  const { before, after, style, suggested } = props;
+  if (!(props.changed ?? before !== after)) return <Line text={`Unchanged: ${before}`} style={style} suggested={suggested} />;
   return (
     <>
       <Line text={`Before: ${before}`} style={style} />
-      <Line text={`After: ${after}`} style={style} />
+      <Line text={`After: ${after}`} style={style} suggested={suggested} />
       <Problem message={props.problem} />
     </>
   );
 }
 
-export function Rows(props: { rows: ReadonlyArray<{ label: string; value: React.ReactNode }> }): React.JSX.Element {
+export function Rows(props: { rows: ReadonlyArray<{ label: string; value: React.ReactNode; suggested?: boolean }> }): React.JSX.Element {
   return (
     <dl className={styles.assistantRows}>
       {props.rows.map((row) => (
         <div key={row.label} className={styles.assistantRow}>
           <dt>{row.label}</dt>
-          <dd>{row.value}</dd>
+          <dd>
+            {row.value}
+            <SuggestedMark on={row.suggested} />
+          </dd>
         </div>
       ))}
     </dl>
@@ -198,16 +217,23 @@ export type ChangeCardSpec = {
   approve(apply: (outcome: Outcome) => void): Promise<Outcome | void>;
 };
 
-export function ChangeCard(props: CardContext & { spec: ChangeCardSpec }): React.JSX.Element {
-  const { spec, ...context } = props;
+export function ChangeCard(
+  props: CardContext & { spec: ChangeCardSpec; replaced?: boolean; onState?: (state: CardState) => void },
+): React.JSX.Element {
+  const { spec, replaced = false, onState, ...context } = props;
   const { confirm, declined, labels } = spec;
   const card = useApprovalCard(context);
   const run = (): void => void card.approve(spec.approve);
+  const state: CardState = replaced ? "replaced" : card.state;
+
+  useEffect(() => {
+    onState?.(state);
+  }, [state, onState]);
 
   return (
-    <Card label={spec.label} title={spec.title} task={spec.task}>
+    <Card label={spec.label} title={spec.title} task={spec.task} replaced={replaced}>
       {spec.body}
-      {confirm !== undefined && card.state === "confirming" && (
+      {!replaced && confirm !== undefined && card.state === "confirming" && (
         <ConfirmDelete
           question={confirm.question}
           busy={context.busy}
@@ -215,15 +241,17 @@ export function ChangeCard(props: CardContext & { spec: ChangeCardSpec }): React
           onCancel={() => card.settle("cancelled", confirm.cancelSay)}
         />
       )}
-      <Settled state={card.state} />
-      <Buttons
-        disabled={card.disabled}
-        approveOff={spec.approveOff}
-        first={labels?.first}
-        second={labels?.second}
-        onFirst={confirm === undefined ? run : () => card.settle("confirming")}
-        onSecond={() => card.settle(declined.state, declined.say)}
-      />
+      <Settled state={state} />
+      {!replaced && (
+        <Buttons
+          disabled={card.disabled}
+          approveOff={spec.approveOff}
+          first={labels?.first}
+          second={labels?.second}
+          onFirst={confirm === undefined ? run : () => card.settle("confirming")}
+          onSecond={() => card.settle(declined.state, declined.say)}
+        />
+      )}
     </Card>
   );
 }

@@ -1,13 +1,16 @@
 import "server-only";
-import { WEEKDAYS, checkInstruction, dayOfWeek, readModelReply } from "@/lib/admin/assistant";
+import { WEEKDAYS, dayOfWeek, readModelReply } from "@/lib/admin/assistant";
 import type { AssistantReply } from "@/lib/admin/assistant";
 import type { AssistantClientReply } from "@/lib/admin/assistantClient";
 import { ASSISTANT_FAMILIES } from "@/lib/admin/assistantFamilies";
 import type { ReaderContext, ReplyFamily } from "@/lib/admin/assistantFamily";
+import { ASK_MESSAGES, ASK_REPEAT_LIMIT, resolvePick } from "@/lib/admin/assistantQuestion";
+import { ownerWords, readAssistantRequest, turnFits } from "@/lib/admin/assistantThread";
 import { parseModelText } from "@/lib/admin/assistantParse";
 import { singaporeDay } from "@/lib/admin/singaporeDay";
 import { assistantFromInstruction } from "@/lib/server/answer";
 import { readBoard, readListEntries, readNoteForAssistant, readNotesForAssistant, readPostsForAssistant, readProfileForAssistant } from "@/lib/server/assistantBoard";
+import { readTaskSummary } from "@/lib/server/assistantTaskSummary";
 import { createTaskTagService } from "@/lib/server/taskTagStore";
 import { createTaskTimeService } from "@/lib/server/taskTimeStore";
 
@@ -43,39 +46,101 @@ function claim(family: ReplyFamily<AssistantResult>): void {
 families.forEach(claim);
 const CUT_OFF_KINDS = families.flatMap((family) => family.cutOffKinds);
 
-function onlyInstruction(body: unknown): unknown {
-  if (typeof body !== "object" || body === null || Array.isArray(body)) return undefined;
-  const keys = Object.keys(body);
-  return keys.length === 1 && "instruction" in body ? body.instruction : undefined;
+// What one proposal answers: the reply, and the model's own reply text for the browser's next turn (null on a refusal).
+export type AssistantAnswer =
+  | { result: { kind: "invalid" | "unavailable" }; turn: null }
+  | { result: Exclude<AssistantResult, { kind: "invalid" | "unavailable" }>; turn: string };
+
+type Request = NonNullable<ReturnType<typeof readAssistantRequest>>;
+type Board = { tagNames: string[]; today: string; weekday: string; summary: Awaited<ReturnType<typeof readTaskSummary>> };
+type Services = { tags: ReturnType<typeof createTaskTagService>; time: ReturnType<typeof createTaskTimeService> };
+
+const REFUSED: AssistantAnswer = { result: { kind: "unavailable" }, turn: null };
+const isRefusal = (result: AssistantResult): boolean => result.kind === "invalid" || result.kind === "unavailable";
+
+// The tags, the clock and the task summary the request is built on; null when any of them cannot be read.
+async function readBoardFor({ tags, time }: Services): Promise<Board | null> {
+  try {
+    const [tagRead, timeRead, summary] = await Promise.all([tags.list(), time.list(), readTaskSummary()]);
+    const today = singaporeDay(new Date(timeRead.now));
+    return { tagNames: tagRead.tags.map((tag) => tag.name), today, weekday: WEEKDAY_NAMES[dayOfWeek(today)], summary };
+  } catch {
+    return null;
+  }
 }
 
-export function createAssistantService(): { propose(body: unknown): Promise<AssistantResult> } {
-  const tags = createTaskTagService();
-  const time = createTaskTimeService();
+function contextOf(request: Request, board: Board, pick: number | null, candidates: string[]): ReaderContext {
+  return {
+    today: board.today,
+    tagNames: board.tagNames,
+    instruction: ownerWords(request),
+    pick,
+    candidates,
+    readListEntries,
+    readProfileForAssistant,
+    readPostsForAssistant,
+    readNotesForAssistant,
+    readNoteForAssistant,
+    readBoard,
+  };
+}
+
+function readText(text: string, context: ReaderContext): Promise<AssistantResult> {
+  const reply = parseModelText(text, CUT_OFF_KINDS);
+  const family = reply.kind === null ? undefined : table.get(reply.kind);
+  return Promise.resolve(family === undefined ? readModelReply(reply, context) : family.read(reply, context));
+}
+
+// How many turns in a row, counting back from the last, carry the same model reply.
+function repeatsOf(turns: Request["turns"], reply: string): number {
+  let repeats = 0;
+  for (let at = turns.length - 1; at >= 0 && turns[at].reply === reply; at--) repeats++;
+  return repeats;
+}
+
+// An answer to a which-one question: the last turn's reply is read again, fresh, to learn the candidates, and the owner's
+// words pick one. Null when the instruction is not such an answer; REFUSED when a read fails.
+async function replayPick(request: Request, board: Board): Promise<AssistantAnswer | null> {
+  const last = request.turns.length > 0 ? request.turns[request.turns.length - 1] : null;
+  if (last === null || !table.has(parseModelText(last.reply, CUT_OFF_KINDS).kind ?? "")) return null;
+  try {
+    const candidates: string[] = [];
+    const probe = await readText(last.reply, contextOf(request, board, null, candidates));
+    if (isRefusal(probe)) return REFUSED;
+    if (probe.kind !== "message" || probe.reason !== "ambiguous" || candidates.length === 0) return null;
+    const index = resolvePick(request.instruction, candidates);
+    if (index !== null) {
+      const picked = await readText(last.reply, contextOf(request, board, index, []));
+      return isRefusal(picked) ? REFUSED : { result: picked as Exclude<AssistantResult, { kind: "invalid" | "unavailable" }>, turn: last.reply };
+    }
+    if (repeatsOf(request.turns, last.reply) >= ASK_REPEAT_LIMIT) {
+      return { result: { kind: "message", reason: "unclear", text: ASK_MESSAGES.giveUp }, turn: last.reply };
+    }
+    return null;
+  } catch {
+    return REFUSED;
+  }
+}
+
+// One request to the answer service and the reading of its reply.
+async function askModel(request: Request, board: Board): Promise<AssistantAnswer> {
+  const { today, weekday, tagNames, summary } = board;
+  const result = await assistantFromInstruction(request.instruction, { today, weekday, tagNames, summary, turns: request.turns });
+  if (!result.ok || !turnFits(result.text)) return REFUSED;
+  const answer = await readText(result.text, contextOf(request, board, null, []));
+  if (answer.kind === "invalid" || answer.kind === "unavailable") return REFUSED;
+  return { result: answer, turn: result.text };
+}
+
+export function createAssistantService(): { propose(body: unknown): Promise<AssistantAnswer> } {
+  const services: Services = { tags: createTaskTagService(), time: createTaskTimeService() };
   return {
     async propose(body) {
-      const instruction = checkInstruction(onlyInstruction(body));
-      if (instruction === null) return { kind: "invalid" };
-      const [{ tags: board }, { now }] = await Promise.all([tags.list(), time.list()]);
-      const tagNames = board.map((tag) => tag.name);
-      const today = singaporeDay(new Date(now));
-      const weekday = WEEKDAY_NAMES[dayOfWeek(today)];
-      const result = await assistantFromInstruction(instruction, { today, weekday, tagNames });
-      if (!result.ok) return { kind: "unavailable" };
-      const reply = parseModelText(result.text, CUT_OFF_KINDS);
-      const context: ReaderContext = {
-        today,
-        tagNames,
-        instruction,
-        readListEntries,
-        readProfileForAssistant,
-        readPostsForAssistant,
-        readNotesForAssistant,
-        readNoteForAssistant,
-        readBoard,
-      };
-      const family = reply.kind === null ? undefined : table.get(reply.kind);
-      return family === undefined ? readModelReply(reply, context) : family.read(reply, context);
+      const request = readAssistantRequest(body);
+      if (request === null) return { result: { kind: "invalid" }, turn: null };
+      const board = await readBoardFor(services);
+      if (board === null) return REFUSED;
+      return (await replayPick(request, board)) ?? askModel(request, board);
     },
   };
 }

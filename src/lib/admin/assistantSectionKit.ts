@@ -154,7 +154,7 @@ export type SectionExtras<C> = {
   // How the section approves: its own store and compare. Without it the position-based list route of `endpoint` is used.
   approve?(): SectionApprove<C>;
   // Whether the typed values (as the reply gave them) are in the instruction, beyond the shared name and link checks.
-  typed?(values: Record<string, unknown>, instruction: string): boolean;
+  typed?(values: Record<string, unknown>, instruction: string, isAdd?: boolean): boolean;
   // The lines that tell entries of one name apart when the owner is asked which one is meant.
   disambiguate?(contents: readonly C[]): string[];
   // The line shown when an add repeats an entry already in the list.
@@ -162,6 +162,10 @@ export type SectionExtras<C> = {
   messages?: SectionMessages;
   // Set when the model names this section's changes with kinds of its own.
   modelKinds?: ModelKinds;
+  // The text a key takes on an add when the model's reply left it null, absent or blank (the shared mark rule marks it).
+  suggestDefaults?: Readonly<Record<string, string>>;
+  // The needed-fact keys an add may ask about; absent means every needed-fact key of the section's suggestion block.
+  askAmong?(values: Record<string, unknown>): readonly string[];
 };
 
 // A section's descriptor: the required members, and the optional extras apart.

@@ -109,7 +109,7 @@ export function valuesTyped(
     if (role === "current" && value === true && !CURRENT_WORDS.test(instruction)) return false;
   }
   const { typed } = sectionOf(section);
-  if (typed !== undefined && !typed(values, instruction)) return false;
+  if (typed !== undefined && !typed(values, instruction, target === null)) return false;
   return leftOutIsTyped(leftOut);
 }
 
@@ -117,10 +117,11 @@ export function valuesTyped(
 export function proseSafe(section: ListSection, values: Record<string, unknown>, haystackOf: (key: string) => string): boolean {
   const { fields } = sectionOf(section);
   for (const [key, value] of Object.entries(values)) {
-    if (roleOf(fields, key) !== "prose") continue;
+    const role = roleOf(fields, key);
+    if (role !== "prose" && role !== "plain") continue;
     const haystack = haystackOf(key);
     for (const prose of stringsOf(value)) {
-      const tokens = [...(prose.match(/\d+/g) ?? []), ...(prose.match(/https?:\/\/\S+/gi) ?? [])];
+      const tokens = [...(role === "prose" ? (prose.match(/\d+/g) ?? []) : []), ...(prose.match(/https?:\/\/\S+/gi) ?? [])];
       if (!tokens.every((token) => haystack.includes(token))) return false;
     }
   }

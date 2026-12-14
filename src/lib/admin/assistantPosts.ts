@@ -9,6 +9,11 @@ import { parseModelText } from "./assistantParse";
 import type { ModelReply } from "./assistantParse";
 import { findTarget, message, notFoundText, nothingText, readGuarded, typedChecks } from "./assistantReader";
 import type { ReaderContext, ReplyFamily } from "./assistantFamily";
+import type { MessageReason } from "./assistant";
+import { shiftDay } from "./calendar";
+import { suggestedKeys } from "./assistantSuggest";
+import { pickFrom } from "./assistantQuestion";
+import type { PickState } from "./assistantQuestion";
 import { isObject, isString, isStringList, nullable, optional, pick, where } from "./wire";
 
 // Turns the model's reply about one blog post into a checked proposal or a plain message.
@@ -18,19 +23,20 @@ export type PostProblems = { title?: string; excerpt?: string; date?: string; sl
 export type PostRecord = { slug: string; published: boolean; data: unknown };
 export type PostEntry = { id: string; position: number; content: BlogPostContent };
 
-export type PostAddProposal = { content: BlogPostContent; problems: PostProblems; note: string | null };
+export type PostAddProposal = { content: BlogPostContent; problems: PostProblems; note: string | null; suggested?: string[] };
 export type PostEditProposal = {
   entryId: string;
   before: BlogPostContent;
   after: BlogPostContent;
   problems: PostProblems;
   note: string | null;
+  suggested?: string[];
 };
 export type PostDeletion = { entryId: string; before: BlogPostContent };
 
 export type PostMessage = {
   kind: "message";
-  reason: "unclear" | "cannot" | "not-found" | "ambiguous" | "nothing";
+  reason: Extract<MessageReason, "unclear" | "cannot" | "not-found" | "ambiguous" | "nothing">;
   text: string;
 };
 export type PostReply =
@@ -47,6 +53,7 @@ function postLeftOut(details: readonly string[]): string {
 }
 
 export const POST_ASSISTANT_MESSAGES = {
+  notPublished: "The assistant does not publish. This is a draft; publish it with the Publish button.",
   unclear: "The assistant could not prepare a post change from that. Nothing was changed. Try rewording it.",
   publish: "The assistant cannot publish or unpublish a post. Publish with the Publish button. Nothing was changed.",
   nothing: nothingText("post"),
@@ -103,6 +110,17 @@ export function sameContent(a: BlogPostContent, b: BlogPostContent): boolean {
 }
 
 const UNCLEAR: PostMessage = { kind: "message", reason: "unclear", text: POST_ASSISTANT_MESSAGES.unclear };
+// Sunday first, as Date.getUTCDay counts. The weekday words are resolved here, not through assistant.ts, whose
+// aliased imports a plain module load cannot follow; the rule is that of resolveWeekday in assistant.ts.
+const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
+type Weekday = (typeof WEEKDAYS)[number];
+
+function resolveWeekday(today: string, weekday: Weekday): string {
+  const now = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, Number(today.slice(8, 10)))).getUTCDay();
+  const ahead = (WEEKDAYS.indexOf(weekday) - now + 7) % 7;
+  return shiftDay(today, ahead === 0 ? 7 : ahead);
+}
+
 const DAY_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
 
 function proseTyped(text: string, instruction: string): boolean {
@@ -155,11 +173,25 @@ function parse(raw: unknown): Parsed | null {
   return { ...out, leftOut: raw.leftOut ?? [], target: raw.target, set };
 }
 
+// The date word of a new post: blank, today, a weekday, or a day the owner typed exactly; null for anything else.
+function postDate(raw: string, exact: (value: string) => boolean): { kind: "blank" | "today" | "typed"; text: string } | { kind: "weekday"; text: Weekday } | null {
+  const text = raw.trim();
+  if (text === "") return { kind: "blank", text };
+  const word = text.toLowerCase().replace(/\s+/g, "");
+  const weekday = WEEKDAYS.find((name) => name === word);
+  if (weekday !== undefined) return { kind: "weekday", text: weekday };
+  if (word === "today") return { kind: "today", text: word };
+  if (DAY_SHAPE.test(text) && exact(text)) return { kind: "typed", text };
+  return null;
+}
+
 function proposalTyped(parsed: Parsed, instruction: string): boolean {
   const { named, exact, target, leftOut } = typedChecks(instruction, "strict");
   const day = (value: string): boolean => value.trim() === "" || (DAY_SHAPE.test(value.trim()) && exact(value));
   if (parsed.kind !== "post-add" && !target(parsed.target)) return false;
-  if (!named(parsed.title) || !parsed.tags.every(named) || !day(parsed.date)) return false;
+  if (parsed.kind === "post-add") {
+    if (!proseTyped(parsed.title, instruction) || postDate(parsed.date, exact) === null) return false;
+  } else if (!named(parsed.title) || !parsed.tags.every(named) || !day(parsed.date)) return false;
   if (parsed.address.trim() !== "") {
     const slug = slugOf(parsed.address);
     if (slug === "" || !slugOf(instruction).includes(slug)) return false;
@@ -222,7 +254,7 @@ export const postFamily: ReplyFamily<PostReply> = {
 export function readPostParsed(
   reply: ModelReply,
   records: readonly PostRecord[],
-  context: { instruction: string; today: string },
+  context: { instruction: string; today: string } & Partial<PickState>,
 ): PostReply {
   if (reply.kind === "post-publish") return message("cannot", POST_ASSISTANT_MESSAGES.publish);
   return readGuarded(
@@ -231,23 +263,26 @@ export function readPostParsed(
       texts: textsOf,
       typed: (parsed, { instruction }) => proposalTyped(parsed, instruction),
       unclear: UNCLEAR,
-      build: (parsed, { today }): PostReply => buildReply(parsed, records, today),
+      build: (parsed, ctx): PostReply => buildReply(parsed, records, ctx.today, ctx.instruction, Array.isArray(ctx.candidates) ? { pick: ctx.pick ?? null, candidates: ctx.candidates } : undefined),
     },
     reply,
     context,
   );
 }
 
-function buildReply(parsed: Parsed, records: readonly PostRecord[], today: string): PostReply {
+function buildReply(parsed: Parsed, records: readonly PostRecord[], today: string, instruction: string, state?: PickState): PostReply {
   const note = parsed.leftOut.length > 0 ? postLeftOut(parsed.leftOut) : null;
 
   if (parsed.kind === "post-add") {
     const title = parsed.title.trim();
     const address = parsed.address.trim();
+    const when = postDate(parsed.date, typedChecks(instruction, "strict").exact);
+    const date = when === null || when.kind === "blank" || when.kind === "today" ? today : when.kind === "weekday" ? resolveWeekday(today, when.text) : when.text;
+    const dateWord = when === null || when.kind === "blank" ? today : when.text;
     const content: BlogPostContent = {
       title,
       excerpt: parsed.excerpt.trim(),
-      date: parsed.date.trim() === "" ? today : parsed.date.trim(),
+      date,
       slug: address !== "" ? slugOf(address) : slugOf(title),
       tags: parseTags(parsed.tags.join(", ")).join(", "),
       coverImage: "",
@@ -256,17 +291,27 @@ function buildReply(parsed: Parsed, records: readonly PostRecord[], today: strin
       featured: false,
       status: "Draft",
     };
-    return { kind: "post-add", proposal: { content, problems: problemsOf(content), note } };
+    const suggested = suggestedKeys(
+      "post",
+      { title, slug: content.slug, excerpt: content.excerpt, tags: parsed.tags, date: dateWord, body: content.body },
+      instruction,
+    );
+    const publishing = /(?<![\p{L}\p{N}])publish(?![\p{L}\p{N}])/iu.test(instruction) ? POST_ASSISTANT_MESSAGES.notPublished : null;
+    const addNote = [note, publishing].filter((part): part is string => part !== null).join(" ") || null;
+    return {
+      kind: "post-add",
+      proposal: { content, problems: problemsOf(content), note: addNote, ...(suggested.length > 0 && { suggested }) },
+    };
   }
 
   const target = parsed.target.trim();
   const slug = slugOf(target);
-  const found = findTarget(entriesOf(records), target, {
+  const found = pickFrom(findTarget(entriesOf(records), target, {
     names: (entry) => [entry.content.title],
     label: (entry) => `"${entry.content.title}" (${entry.content.slug})`,
     extra:
       slug === "" ? undefined : { equal: (entry) => entry.content.slug === slug, contains: (entry) => entry.content.slug.includes(slug) },
-  });
+  }), state);
   if (found.kind === "none") return message("not-found", POST_ASSISTANT_MESSAGES.notFound(target));
   if (found.kind === "many") return message("ambiguous", POST_ASSISTANT_MESSAGES.which(found.labels));
   const entry = found.item;
@@ -283,5 +328,9 @@ function buildReply(parsed: Parsed, records: readonly PostRecord[], today: strin
     date: set.date !== undefined && set.date.trim() !== "" ? set.date.trim() : before.date,
   };
   if (sameContent(before, after)) return message("nothing", POST_ASSISTANT_MESSAGES.nothing);
-  return { kind: "post-edit", edit: { entryId: entry.id, before, after, problems: problemsOf(after), note } };
+  const suggested = set.excerpt !== undefined ? suggestedKeys("post", { excerpt: set.excerpt }, instruction) : [];
+  return {
+    kind: "post-edit",
+    edit: { entryId: entry.id, before, after, problems: problemsOf(after), note, ...(suggested.length > 0 && { suggested }) },
+  };
 }

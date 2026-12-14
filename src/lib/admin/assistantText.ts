@@ -83,3 +83,11 @@ export function targetTyped(target: string, named: (value: string) => boolean): 
 export function leftOutTyped(items: readonly string[], named: (value: string) => boolean): boolean {
   return items.every((item) => item.length >= 1 && item.length <= 200 && item.trim() !== "" && named(item));
 }
+
+// The text between each consecutive pair of double quotes, in order; an unpaired last quote yields nothing.
+export function quotedFragments(text: string): string[] {
+  const parts = text.split('"');
+  const fragments: string[] = [];
+  for (let index = 1; index + 1 < parts.length; index += 2) fragments.push(parts[index]);
+  return fragments;
+}

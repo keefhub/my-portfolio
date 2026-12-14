@@ -229,9 +229,12 @@ test("E2E-03: [guard] only the instruction, the tag names and today are sent to 
   const body = lines[0].body as Json;
   expect(body.model).toBe("claude-sonnet-5-5");
   expect(body.stream).toBeUndefined();
-  expect(body.messages[0].content).toBe("Today (Singapore): Friday 2026-12-11\nBoard tags: infra, other-tag\n\nInstruction: " + INSTR1);
+  expect(body.messages[0].content).toBe(
+    "Today (Singapore): Friday 2026-12-11\nBoard tags: infra, other-tag\nColumns: To do, In progress, Done\nSprints: Sprint 3\nRecent tasks:\n- Existing secret task | medium | none | none\n- Finish the SIT checks | medium | none | infra\n\nInstruction: " +
+      INSTR1,
+  );
   const text = JSON.stringify(body);
-  for (const secret of ["Existing secret task", "private description", "Sprint 3", "To do", "In progress", setting("ANTHROPIC_API_KEY")]) {
+  for (const secret of ["private description", setting("ANTHROPIC_API_KEY")]) {
     expect(text).not.toContain(secret);
   }
 });
@@ -1005,7 +1008,7 @@ test("E2E-31: the standing documents name the change and delete proposals", asyn
   const paragraph = claude.split("\n").find((line) => line.startsWith("The Overview assistant"));
   expect(paragraph, "the assistant paragraph").toBeDefined();
   expect(paragraph).toContain("to find the task by its title");
-  expect(paragraph).toContain("no task, column or note");
+  expect(paragraph).toContain("no task description, note, checklist item");
   expect(claude).toContain("claude-sonnet-5-5");
   expect(claude).toContain("claude-haiku-5-5");
   expect(read("Reference.md").split("\n").some((line) => line.includes("AssistantChangeCards"))).toBe(true);

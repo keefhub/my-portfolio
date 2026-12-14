@@ -10,6 +10,7 @@ import { parseModelText } from "@/lib/admin/assistantParse";
 import { singaporeDay } from "@/lib/admin/singaporeDay";
 import { assistantFromInstruction } from "@/lib/server/answer";
 import { readBoard, readListEntries, readNoteForAssistant, readNotesForAssistant, readPostsForAssistant, readProfileForAssistant } from "@/lib/server/assistantBoard";
+import { readTaskSummary } from "@/lib/server/assistantTaskSummary";
 import { createTaskTagService } from "@/lib/server/taskTagStore";
 import { createTaskTimeService } from "@/lib/server/taskTimeStore";
 
@@ -57,7 +58,17 @@ export function createAssistantService(): { propose(body: unknown): Promise<Assi
     async propose(body) {
       const request = readAssistantRequest(body);
       if (request === null) return { result: { kind: "invalid" }, turn: null };
-      const [{ tags: board }, { now }] = await Promise.all([tags.list(), time.list()]);
+      let board: Awaited<ReturnType<typeof tags.list>>["tags"];
+      let now: string | number;
+      let summary: Awaited<ReturnType<typeof readTaskSummary>>;
+      try {
+        const [tagRead, timeRead, summaryRead] = await Promise.all([tags.list(), time.list(), readTaskSummary()]);
+        board = tagRead.tags;
+        now = timeRead.now;
+        summary = summaryRead;
+      } catch {
+        return { result: { kind: "unavailable" }, turn: null };
+      }
       const tagNames = board.map((tag) => tag.name);
       const today = singaporeDay(new Date(now));
       const weekday = WEEKDAY_NAMES[dayOfWeek(today)];
@@ -106,7 +117,7 @@ export function createAssistantService(): { propose(body: unknown): Promise<Assi
         }
       }
 
-      const result = await assistantFromInstruction(request.instruction, { today, weekday, tagNames, turns: request.turns });
+      const result = await assistantFromInstruction(request.instruction, { today, weekday, tagNames, summary, turns: request.turns });
       if (!result.ok || !turnFits(result.text)) return refused;
       const answer = await readText(result.text, contextOf(null, []));
       if (answer.kind === "invalid" || answer.kind === "unavailable") return refused;

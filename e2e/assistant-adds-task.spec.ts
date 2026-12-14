@@ -201,9 +201,12 @@ test("E2E-03: only the instruction, the tag names and today are sent to the mode
   const messages = body.messages as { content: unknown }[];
   const content = messages[0].content;
   const text = typeof content === "string" ? content : (content as { text: string }[]).map((p) => p.text).join("");
-  expect(text).toBe("Today (Singapore): Friday 2026-12-11\nBoard tags: infra, other-tag\n\nInstruction: " + INSTR_FULL);
+  expect(text).toBe(
+    "Today (Singapore): Friday 2026-12-11\nBoard tags: infra, other-tag\nColumns: To do, In progress, Done\nSprints: none\nRecent tasks:\n- Existing secret task | medium | none | none\n\nInstruction: " +
+      INSTR_FULL,
+  );
   const all = JSON.stringify(body);
-  for (const forbidden of ["Existing secret task", "private description", "In progress", setting("ANTHROPIC_API_KEY")]) {
+  for (const forbidden of ["private description", setting("ANTHROPIC_API_KEY")]) {
     expect(all).not.toContain(forbidden);
   }
 });
@@ -379,7 +382,11 @@ test("E2E-11: a tag matching a board tag reuses its name and a new one is marked
     expect(r.status).toBe(200);
     return proposalOf(r).tags;
   };
-  expect(await tagsOf(["Release"])).toEqual([{ name: "Release", isNew: true }]);
+  expect(await tagsOf(["Release"])).toEqual([]);
+  setReply({ ...REPLY, tags: ["Release"] });
+  const typedNew = await ownerPost(request, { instruction: "add a task to finish the SIT checks, tag Release" });
+  expect(typedNew.status).toBe(200);
+  expect(proposalOf(typedNew).tags).toEqual([{ name: "Release", isNew: true }]);
   expect(await tagsOf(["INFRA"])).toEqual([{ name: "infra", isNew: false }]);
   expect(await tagsOf(["infra", "Infra", "  INFRA "])).toEqual([{ name: "infra", isNew: false }]);
   const list = (await ownerGet(request, TAGS)).json as { tags: { name: string }[] };

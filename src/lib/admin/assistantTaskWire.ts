@@ -1,12 +1,13 @@
 import { TASK_REPEATS } from "@/lib/admin/taskRepeat";
 import { TASK_PRIORITIES } from "@/lib/admin/tasks";
-import { isBoolean, isNumber, isString, isStringList, listOf, nullable, oneOf, shape } from "@/lib/admin/wire";
+import { isSuggestedKeys } from "@/lib/admin/assistantSuggest";
+import { isBoolean, isNumber, isString, isStringList, listOf, nullable, oneOf, shape, type Guard } from "@/lib/admin/wire";
 
 // The shape of a task proposal, a task change and a task deletion as the assistant route answers them.
 
 const proposalTag = shape({ name: isString, isNew: isBoolean });
 
-export const taskProposal = shape({
+const PROPOSAL_GUARDS = {
   title: isString,
   description: isString,
   priority: nullable(oneOf(TASK_PRIORITIES)),
@@ -14,7 +15,17 @@ export const taskProposal = shape({
   dueDate: nullable(isString),
   tags: listOf(proposalTag),
   checklist: isStringList,
-});
+};
+
+type GuardOf<G> = G extends Guard<infer T> ? T : never;
+
+const unmarkedProposal = shape(PROPOSAL_GUARDS);
+const markedProposal = shape({ ...PROPOSAL_GUARDS, suggested: isSuggestedKeys });
+
+// `shape` wants exactly its keys, so a proposal with no marked field has no `suggested` key and a marked one has it.
+export const taskProposal: Guard<GuardOf<typeof markedProposal> | GuardOf<typeof unmarkedProposal>> = (
+  value,
+): value is GuardOf<typeof markedProposal> | GuardOf<typeof unmarkedProposal> => unmarkedProposal(value) || markedProposal(value);
 
 const linkRow = shape({ kind: oneOf(["note", "post"]), targetId: isString, title: isString });
 

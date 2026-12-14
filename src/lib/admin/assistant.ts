@@ -1,3 +1,5 @@
+import { suggestedKeys } from "@/lib/admin/assistantSuggest";
+import { typedIn } from "@/lib/admin/assistantText";
 import type { ReaderContext } from "@/lib/admin/assistantFamily";
 import type { ModelReply } from "@/lib/admin/assistantParse";
 import { firstProblem, readGuarded } from "@/lib/admin/assistantReader";
@@ -36,6 +38,7 @@ export type TaskProposal = {
   dueDate: string | null;
   tags: ProposalTag[];
   checklist: string[];
+  suggested?: string[];
 };
 
 export const MESSAGE_REASONS = ["cannot", "unclear", "rule", "ambiguous", "not-found", "nothing", "ask"] as const;
@@ -156,7 +159,7 @@ export function readModelReply(reply: ModelReply, context: Pick<ReaderContext, "
   );
 }
 
-function buildProposal(fields: GuardedTask, due: Due, context: { today: string; tagNames: readonly string[] }): AssistantReply {
+function buildProposal(fields: GuardedTask, due: Due, context: { instruction: string; today: string; tagNames: readonly string[] }): AssistantReply {
   const { title, description, priority, points, tags, checklist, more } = fields;
   const tagList = tags ?? [];
   const items = checklist ?? [];
@@ -185,7 +188,8 @@ function buildProposal(fields: GuardedTask, due: Due, context: { today: string; 
     if (seen.has(key)) continue;
     seen.add(key);
     const existing = context.tagNames.find((known) => tagKey(known) === key);
-    proposalTags.push(existing !== undefined ? { name: existing, isNew: false } : { name: tag.name, isNew: true });
+    if (existing !== undefined) proposalTags.push({ name: existing, isNew: false });
+    else if (typedIn(context.instruction)(tag.name)) proposalTags.push({ name: tag.name, isNew: true });
   }
 
   if (items.length > CHECKLIST_ITEM_LIMIT) return rule(checklistProblemMessage("too-many"));
@@ -196,17 +200,28 @@ function buildProposal(fields: GuardedTask, due: Due, context: { today: string; 
     proposalItems.push(checkedItem.text);
   }
 
-  return {
-    kind: "proposal",
-    proposal: {
-      title: checked.values.title,
-      description: checked.values.description,
+  const proposal: TaskProposal = {
+    title: checked.values.title,
+    description: checked.values.description,
+    priority: lowered,
+    points: checked.values.points ?? null,
+    dueDate: checked.values.dueDate,
+    tags: proposalTags,
+    checklist: proposalItems,
+  };
+  const suggested = suggestedKeys(
+    "task",
+    {
+      title: proposal.title,
+      description: proposal.description,
       priority: lowered,
-      points: checked.values.points ?? null,
-      dueDate: checked.values.dueDate,
-      tags: proposalTags,
+      points: proposal.points,
+      dueDate: due,
+      tags: proposalTags.map((tag) => tag.name),
       checklist: proposalItems,
     },
-    more: more ?? false,
-  };
+    context.instruction,
+  );
+  if (suggested.length > 0) proposal.suggested = suggested;
+  return { kind: "proposal", proposal, more: more ?? false };
 }

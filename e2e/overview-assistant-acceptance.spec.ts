@@ -652,12 +652,12 @@ test("E2E-ACC-16: only Anthropic receives the instruction, and the key is never 
   expect(requests.filter((r) => r.host !== origin).map((r) => r.host)).toEqual([]);
   const sentBody = JSON.stringify(requests.map((r) => r.body ?? ""));
   expect(sentBody).not.toContain(key);
-  // what Anthropic got: the instruction and the board's tag names, and no stored task text
+  // what Anthropic got: the instruction, the board's tag names and the recent tasks' titles
   const got = received();
   expect(got).toHaveLength(1);
   const all = JSON.stringify(got[0].body);
   expect(all).toContain(TASK_INSTR);
-  expect(all).not.toContain("Existing secret task");
+  expect(all).toContain("Existing secret task | ");
   expect(all).not.toContain(key);
   // no built browser file carries the key setting, the model name or the service address
   const root = path.join(process.cwd(), ".next", "static");

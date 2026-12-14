@@ -302,9 +302,10 @@ test("E2E-06: no stored value reaches the model and nothing is stored", async ({
   expect(textOf(messages[1].content)).toBe(LOWTEXT);
   expect(textOf(messages[2].content).endsWith("Instruction: make it high priority")).toBe(true);
   const all = JSON.stringify(lines[0].body);
-  for (const forbidden of ["Existing secret task", "private description", "secret checklist item", "secret note"]) {
+  for (const forbidden of ["private description", "secret checklist item", "secret note"]) {
     expect(all).not.toContain(forbidden);
   }
+  expect(textOf(messages[2].content)).toContain("Recent tasks:\n- Existing secret task | medium | none | none");
   const dbText = fs.readFileSync(DB_FILE, "utf8");
   expect(dbText).not.toContain("make it high priority");
   expect(dbText).not.toContain("add a task to finish the SIT checks");

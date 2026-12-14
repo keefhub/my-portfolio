@@ -324,7 +324,7 @@ test("E2E-05: [guard] only the instruction, the tag names and the date go to the
   const body = lines[0].body as { model: string; stream?: unknown; messages: { content: string }[] };
   expect(body.model).toBe("claude-sonnet-5-5");
   expect(body.stream).toBeUndefined();
-  expect(body.messages[0].content).toBe("Today (Singapore): Friday 2026-12-11\nBoard tags: infra\n\nInstruction: " + XADD1);
+  expect(body.messages[0].content).toBe("Today (Singapore): Friday 2026-12-11\nBoard tags: infra\nColumns: To do, In progress, Done\nSprints: none\nRecent tasks: none\n\nInstruction: " + XADD1);
   const all = JSON.stringify(body);
   for (const secret of ["Secret Role", "Secret Corp", "Secret Project", "Secret blurb", "SecretTech", "secret-link", "Secret Stack", "SecretTool", setting("ANTHROPIC_API_KEY")]) {
     expect(all.includes(secret), "must not contain " + secret).toBe(false);

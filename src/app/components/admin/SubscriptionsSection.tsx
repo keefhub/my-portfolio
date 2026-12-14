@@ -33,8 +33,23 @@ import {
   Notice,
 } from "./formParts";
 import { readSingaporeToday } from "@/lib/admin/subscriptionClock";
+import { tagOfSubscription } from "@/lib/admin/subscriptionTags";
 import SubscriptionEntry from "./SubscriptionEntry";
 import SubscriptionTotals from "./SubscriptionTotals";
+import SubscriptionTagManager from "./SubscriptionTagManager";
+import SubscriptionTagFilter from "./SubscriptionTagFilter";
+import {
+  ALL_SUBSCRIPTIONS,
+  effectiveChoice,
+  filterActive,
+  filterSubscriptions,
+  type SubscriptionFilterChoice,
+} from "@/lib/admin/subscriptionFilter";
+import { useSubscriptionTags, type SubscriptionTagsStore } from "./useSubscriptionTags";
+import { useSubscriptionIncome, type SubscriptionIncomeStore } from "./useSubscriptionIncome";
+import SubscriptionIncome from "./SubscriptionIncome";
+import SubscriptionBudget from "./SubscriptionBudget";
+import { BUDGET_FAILED, buildBudget, incomeStateOf } from "@/lib/admin/subscriptionBudget";
 import styles from "./subscriptions.module.css";
 
 type Notice_ = { kind: "status" | "alert"; text: string };
@@ -47,7 +62,11 @@ function fieldOf(problem: SubscriptionProblem): SubscriptionField {
 export default function SubscriptionsSection(props: {
   store?: SubscriptionsStore;
   readToday?: () => Promise<string | null>;
+  tagStore?: SubscriptionTagsStore;
+  incomeStore?: SubscriptionIncomeStore;
 }): React.JSX.Element {
+  const tags = useSubscriptionTags(props.tagStore);
+  const income = useSubscriptionIncome(props.incomeStore);
   const [store] = useState<SubscriptionsStore>(
     () => props.store ?? createHttpSubscriptionsStore(),
   );
@@ -74,6 +93,7 @@ export default function SubscriptionsSection(props: {
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
+  const [choice, setChoice] = useState<SubscriptionFilterChoice>(ALL_SUBSCRIPTIONS);
   const busy = useRef(false);
   const deleting = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -267,6 +287,7 @@ export default function SubscriptionsSection(props: {
       <div className={styles.section}>
         <h2 className={styles.heading}>Subscriptions</h2>
         <Notice kind="alert" text={SUBSCRIPTION_MESSAGES.loadFailed} />
+        <SubscriptionBudget budget={BUDGET_FAILED} />
       </div>
     );
   }
@@ -291,6 +312,16 @@ export default function SubscriptionsSection(props: {
       </div>
     );
   }
+
+  const effective = effectiveChoice(choice, tags.tags, tags.load === "ready");
+  const shownList = filterSubscriptions(list, effective, tags.tags, tags.links);
+
+  const budget = buildBudget({
+    subscriptions: list,
+    tags: tags.load === "ready" ? tags.tags : null,
+    links: tags.links,
+    income: incomeStateOf(income.load),
+  });
 
   return (
     <section aria-label="Subscriptions section" className={styles.section}>
@@ -420,9 +451,30 @@ export default function SubscriptionsSection(props: {
         <p className={styles.note}>{SUBSCRIPTION_MESSAGES.empty}</p>
       ) : null}
       <SubscriptionTotals list={list} />
-      {
+      <SubscriptionIncome load={income.load} busy={income.busy} onSave={income.save} />
+      {tags.load !== "loading" && income.load.state !== "loading" && (
+        <SubscriptionBudget budget={budget} />
+      )}
+      <SubscriptionTagManager
+        load={tags.load}
+        tags={tags.tags}
+        busy={tags.busy}
+        onCreate={tags.add}
+        onRename={tags.rename}
+        onDelete={tags.remove}
+      />
+      {tags.load === "ready" && tags.tags.length > 0 && (
+        <SubscriptionTagFilter
+          tags={tags.tags}
+          choice={effective}
+          shown={shownList.length}
+          total={list.length}
+          onChoose={setChoice}
+        />
+      )}
+      {!(filterActive(effective) && shownList.length === 0) && (
         <ul aria-label="Subscriptions" className={styles.list}>
-          {list.map((item) => (
+          {shownList.map((item) => (
             <SubscriptionEntry
               key={item.id}
               item={item}
@@ -430,6 +482,16 @@ export default function SubscriptionsSection(props: {
               busy={deleteBusy}
               failed={deleteFailed && confirmingId === item.id}
               today={today}
+              tagging={
+                tags.load === "ready"
+                  ? {
+                      tags: tags.tags,
+                      current: tagOfSubscription(item.id, tags.tags, tags.links),
+                      busy: tags.busy,
+                      onChoose: (tagId) => tags.setTag(item.id, tagId, item.name),
+                    }
+                  : null
+              }
               onEdit={() => openEdit(item)}
               onAskDelete={() => askDelete(item.id)}
               onCancelDelete={cancelDelete}
@@ -437,7 +499,7 @@ export default function SubscriptionsSection(props: {
             />
           ))}
         </ul>
-      }
+      )}
     </section>
   );
 }

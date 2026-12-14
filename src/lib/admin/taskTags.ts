@@ -24,7 +24,7 @@ export function tagKey(name: string): string {
 
 export function checkTagName(
   input: string,
-  tags: readonly TaskTag[],
+  tags: readonly { id: string; name: string }[],
   selfId?: string,
 ): { ok: true; name: string } | { ok: false; problem: TagNameProblem } {
   const name = input.trim();

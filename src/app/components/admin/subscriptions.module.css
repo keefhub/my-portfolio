@@ -172,3 +172,258 @@
   border: 1px solid var(--accent-secondary);
   border-radius: var(--radius-md);
 }
+
+.tagArea {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--foreground);
+}
+
+.tagHeading {
+  margin: 0;
+  color: var(--foreground);
+}
+
+.tagList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The shared box of the tag and filter texts: shrinks, wraps long words, reads in the foreground colour. */
+.tagRow,
+.tagConfirm,
+.tagChoiceAlert,
+.filterStatus,
+.incomeBox {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+}
+
+.tagRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tagName {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  flex: 1 1 8rem;
+}
+
+.tagActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tagForm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tagConfirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.entryTag {
+  margin: 0;
+  color: var(--foreground-soft);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tagChoice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.tagChoiceOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.tagChoiceButton {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.tagChoiceAlert {
+  margin: 4px 0 0;
+  font-weight: 600;
+}
+
+.filterGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.filterButton {
+  min-height: 44px;
+  padding: 8px 16px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border-strong);
+  color: var(--foreground);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  max-width: 100%;
+  text-align: left;
+}
+
+.filterButtonOn {
+  box-shadow: inset 0 0 0 2px var(--accent-primary);
+  border-color: var(--accent-primary);
+}
+
+.filterStatus {
+  margin: 0;
+}
+
+.filterEmpty {
+  margin: 0;
+  color: var(--foreground-soft);
+  overflow-wrap: anywhere;
+}
+
+.incomeBox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.incomeHeading {
+  margin: 0;
+  min-width: 0;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.incomeLine {
+  margin: 0;
+  min-width: 0;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.incomeForm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.incomeFields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.incomeFields > * {
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .incomeFields {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
+.budget {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.budgetTitle {
+  margin: 0;
+  color: var(--foreground);
+}
+
+.budgetBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .budgetBody {
+    grid-template-columns: minmax(0, 16rem) minmax(0, 1fr);
+  }
+}
+
+.budgetList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.budgetItem {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+}
+
+.budgetSwatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+}
+
+.budgetTotal {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

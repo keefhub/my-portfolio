@@ -215,3 +215,11 @@ export function renewalText(subscription: Pick<Subscription, "period" | "day" | 
   const month = subscription.month === null ? "" : (MONTH_NAMES[subscription.month - 1] ?? "");
   return `Renews on ${subscription.day} ${month}`;
 }
+
+// "SGD 4,200.00": whole cents, grouped by threes, by integer arithmetic (no locale).
+export function amountText(currency: string, cents: number): string {
+  const whole = String(Math.floor(cents / 100));
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const fraction = String(cents % 100).padStart(2, "0");
+  return `${currency} ${grouped}.${fraction}`;
+}

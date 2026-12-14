@@ -48,7 +48,11 @@ function makeGoal(branch = "work"): Fixture {
   return f;
 }
 const fix = (f: Fixture, extra: string[] = [], env: Record<string, string> = {}, files = "src/b.ts", id = "B1") =>
-  factory(f, ["thermos-fix", GOAL, id, "--brief", BRIEF, "--files", files, "--no-push", ...extra], env);
+  factory(f, ["thermos-fix", GOAL, id, "--kind", "bug", "--brief", BRIEF, "--files", files, "--no-push", ...extra], env);
+const stopText = (f: Fixture, slice: string): string => {
+  const dir = path.join(f.dir, ".run-logs", slice);
+  return [path.join(dir, "stop.md"), ...fs.readdirSync(dir).filter((n) => n.startsWith("stop-detail")).map((n) => path.join(dir, n))].filter((x) => fs.existsSync(x)).map((x) => fs.readFileSync(x, "utf8")).join("\n");
+};
 const grepCount = (f: Fixture, re: string): number => git(f.dir, "log", "--format=%H", "-E", `--grep=${re}`).split("\n").filter(Boolean).length;
 
 test("E2E-120: thermos-fix refuses a bad finding id, a missing or unreadable brief or files, a missing decomposition, an empty Run order, a protected branch and a dirty tree, and does nothing", () => {
@@ -66,10 +70,12 @@ test("E2E-120: thermos-fix refuses a bad finding id, a missing or unreadable bri
   write(f.dir, "docs/requirements/empty.md", "# Empty\n\n## Run order\n\nnone\n");
   refused(factory(f, ["thermos-fix", "empty", "B1", "--brief", BRIEF, "--files", "src/b.ts"]), "no-slices-in-run-order");
   refused(factory(makeGoal("main"), ["thermos-fix", GOAL, "B1", "--brief", BRIEF, "--files", "src/b.ts"]), "protected-branch-main");
+  refused(factory(f, ["thermos-fix", GOAL, "B1", "--brief", BRIEF, "--files", "src/b.ts"]), "missing-kind");
+  refused(factory(f, ["thermos-fix", GOAL, "B1", "--kind", "nit", "--brief", BRIEF, "--files", "src/b.ts"]), "bad-kind");
   write(f.dir, "src/stray.ts", "export const x = 1;\n");
   refused(fix(f), "dirty-tree");
   expect(calls(f)).toHaveLength(0);
-  expect(factory(f, ["thermos-fix", GOAL, "B1", "--brief", BRIEF, "--files", "src/b.ts", "--bogus"]).machine).toBe("FACTORY: thermos-fix REFUSED unknown-flag-bogus");
+  expect(factory(f, ["thermos-fix", GOAL, "B1", "--kind", "bug", "--brief", BRIEF, "--files", "src/b.ts", "--bogus"]).machine).toBe("FACTORY: thermos-fix REFUSED unknown-flag-bogus");
 });
 
 test("E2E-121: the host slice is the last slice in Run order whose Steps list a file of the finding, else the last slice with a spec; a BLOCKED slice or one with no spec is never the host", () => {
@@ -105,6 +111,23 @@ test("E2E-122: the Step check: exactly one new last Step named for the finding, 
   expect(checkAddedStep(SHARED_SPEC, withStep(SHARED_SPEC, FIX_STEP(undefined, "low")), "B1").join(" ")).toContain("Risk line");
   expect(checkAddedStep(SHARED_SPEC, withStep(SHARED_SPEC, FIX_STEP(undefined, "high", 5)), "B1").join(" ")).toContain("expected 3");
   expect(checkAddedStep(SHARED_SPEC, withStep(SHARED_SPEC.replace("Do the thing.", "Do another thing.")), "B1").join(" ")).toContain("a rule of the spec");
+  // The text before the new Step is byte-identical: an edit to an earlier Step is refused (a rule-free edit inside Section 8).
+  expect(checkAddedStep(SHARED_SPEC, withStep(SHARED_SPEC.replace("`src/b.ts`", "`src/zz.ts`")), "B1").join(" ")).toContain("before the new Step was changed");
+  // A locked e2e file is never changed, deleted or removed by a thermos fix; only the one new file is added (a bug), none (structure).
+  const GOAL_OPT = { goal: GOAL, kind: "bug" as const };
+  expect(checkAddedStep(SHARED_SPEC, withStep(), "B1", GOAL_OPT)).toEqual([]);
+  for (const verb of ["change", "delete", "remove"]) {
+    const step = FIX_STEP().replace("  - add `e2e/g-thermos-b1.spec.ts`", `  - ${verb} \`e2e/demo.spec.ts\`\n  - add \`e2e/g-thermos-b1.spec.ts\``);
+    expect(checkAddedStep(SHARED_SPEC, withStep(SHARED_SPEC, step), "B1", GOAL_OPT).join(" "), verb).toContain(`would ${verb} e2e/demo.spec.ts`);
+  }
+  expect(checkAddedStep(SHARED_SPEC, withStep(SHARED_SPEC, FIX_STEP().replace("g-thermos-b1", "g-other")), "B1", GOAL_OPT).join(" ")).toContain("not e2e/g-thermos-b1.spec.ts");
+  // N3: a bug adds its test file; a structure fix adds none and names an e2e command in Verify.
+  const noTest = FIX_STEP().replace("  - add `e2e/g-thermos-b1.spec.ts`\n", "").replace("  - `npx playwright test e2e/g-thermos-b1.spec.ts` → 0 failed\n", "");
+  expect(checkAddedStep(SHARED_SPEC, withStep(SHARED_SPEC, noTest), "B1", GOAL_OPT).join(" ")).toContain("must add e2e/g-thermos-b1.spec.ts");
+  expect(checkAddedStep(SHARED_SPEC, withStep(SHARED_SPEC, noTest), "B1", { goal: GOAL, kind: "structure" }).join(" ")).toContain("Verify must name");
+  const structural = noTest.replace("npm run typecheck`\n", "npm run typecheck`\n  - `npx playwright test e2e/demo.spec.ts` → 0 failed\n");
+  expect(checkAddedStep(SHARED_SPEC, withStep(SHARED_SPEC, structural), "B1", { goal: GOAL, kind: "structure" })).toEqual([]);
+  expect(checkAddedStep(SHARED_SPEC, withStep(), "B1", { goal: GOAL, kind: "structure" }).join(" ")).toContain("adds no e2e file");
   // A Version history row after Section 8 is the plan, not a rule.
   expect(checkAddedStep(SHARED_SPEC, withStep() + "\n## Version history\n\n| Version | Note |\n| --- | --- |\n| 2 | thermos fix B1 |\n", "B1")).toEqual([]);
 });
@@ -175,10 +198,86 @@ test("E2E-125: resume after the spec commit does not dispatch the writer again; 
   expect(subjects(f)[0]).toBe("docs(demo): add a thermos fix step (B1)");
   expect(stations(f)).toEqual(["spec-revise", "tests", "implement"]);
   expect(grepCount(f, "^docs\\(demo\\): (correct the plan|revise the spec) after a blocked task")).toBe(0);
-  // The step's own work is still in the tree; the same command goes on from the Step, with no second writer.
+  // The blocked step's partial work was discarded; the same command goes on from the Step, with no second writer.
   const second = fix(f, [], plan(writer(withStep() + "\nDO-NOT-WRITE\n"), TESTS, IMPL));
   expect(second.status, second.text).toBe(0);
   expect(second.text).toContain("resuming: the Step for B1 is step 3 of demo");
   expect(stations(f).filter((s) => s === "spec-revise")).toHaveLength(1);
   expect(fs.readFileSync(path.join(f.dir, "docs/features/demo/spec.md"), "utf8")).not.toContain("DO-NOT-WRITE");
+});
+
+test("E2E-126: a writer dispatch fault after the writer edited the spec leaves a clean spec, and the same command runs again", () => {
+  const f = makeGoal();
+  const head = git(f.dir, "rev-parse", "HEAD");
+  const first = fix(f, [], { ...plan(writer(withStep())), STUB_MODE: "error" });
+  expect(first.machine).toMatch(/^FACTORY: thermos-fix FAIL station-fault/);
+  expect(git(f.dir, "rev-parse", "HEAD")).toBe(head);
+  expect(fs.readFileSync(path.join(f.dir, "docs/features/demo/spec.md"), "utf8")).toBe(SHARED_SPEC);
+  expect(git(f.dir, "status", "--porcelain", "--", "docs/features/demo/spec.md", "docs/features/demo/impact.md")).toBe("");
+  const second = fix(f, [], plan(writer(withStep()), TESTS, IMPL));
+  expect(second.status, second.text).toBe(0);
+  expect(second.machine).toMatch(/^FACTORY: thermos-fix OK thermos fix B1: step 3 of demo/);
+});
+
+test("E2E-127: a new Step that also edits an earlier Step is refused and undone", () => {
+  const f = makeGoal();
+  const edited = withStep(SHARED_SPEC.replace("`src/b.ts`", "`src/zz.ts`"));
+  const r = fix(f, [], plan(writer(edited)));
+  expect(r.machine).toMatch(/^FACTORY: thermos-fix FAIL thermos-fix-refused/);
+  expect(stopText(f, "demo")).toContain("before the new Step was changed");
+  expect(fs.readFileSync(path.join(f.dir, "docs/features/demo/spec.md"), "utf8")).toBe(SHARED_SPEC);
+  expect(subjects(f)).not.toContain("docs(demo): add a thermos fix step (B1)");
+});
+
+test("E2E-128: a new Step that changes an existing e2e file, or adds one other than the finding's own, is refused", () => {
+  for (const [name, step] of [
+    ["change", FIX_STEP().replace("  - add `e2e/g-thermos-b1.spec.ts`", "  - change `e2e/demo.spec.ts`\n  - add `e2e/g-thermos-b1.spec.ts`")],
+    ["other file", FIX_STEP().replace("  - add `e2e/g-thermos-b1.spec.ts`", "  - add `e2e/g-thermos-b1.spec.ts`\n  - add `e2e/g-extra.spec.ts`")],
+  ] as const) {
+    const f = makeGoal();
+    const r = fix(f, [], plan(writer(withStep(SHARED_SPEC, step))));
+    expect(r.machine, name).toMatch(/^FACTORY: thermos-fix FAIL thermos-fix-refused/);
+    expect(fs.readFileSync(path.join(f.dir, "docs/features/demo/spec.md"), "utf8"), name).toBe(SHARED_SPEC);
+  }
+});
+
+test("E2E-129: --kind bug without the finding's test file in the Step is refused; --kind structure with no e2e file and an e2e Verify is built", () => {
+  const noTest = FIX_STEP().replace("  - add `e2e/g-thermos-b1.spec.ts`\n", "").replace("  - `npx playwright test e2e/g-thermos-b1.spec.ts` → 0 failed\n", "  - `npx playwright test e2e/demo.spec.ts` → 0 failed\n");
+  const bug = makeGoal();
+  const refused = fix(bug, [], plan(writer(withStep(SHARED_SPEC, noTest))));
+  expect(refused.machine).toMatch(/^FACTORY: thermos-fix FAIL thermos-fix-refused/);
+  expect(stopText(bug, "demo")).toContain("must add e2e/g-thermos-b1.spec.ts");
+  expect(fs.readFileSync(path.join(bug.dir, "docs/features/demo/spec.md"), "utf8")).toBe(SHARED_SPEC);
+  const structure = makeGoal();
+  const ok = fix(structure, ["--kind", "structure"], plan(writer(withStep(SHARED_SPEC, noTest)), IMPL));
+  expect(ok.status, ok.text).toBe(0);
+  expect(subjects(structure)).toContain("docs(demo): add a thermos fix step (B1)");
+});
+
+test("E2E-135: a BLOCKED host slice is never chosen, even when its spec lists the finding's file", () => {
+  const f = makeGoal();
+  write(f.dir, "docs/features/later/spec.md", SPEC.replace("`src/a.ts`", "`src/z.ts`"));
+  git(f.dir, "add", "docs");
+  git(f.dir, "commit", "-q", "-m", "the blocked slice's spec");
+  const r = fix(f, [], plan(writer(SHARED_SPEC)), "src/z.ts");
+  expect(r.text).toContain("host slice: other (no slice lists the finding's files: the last slice in Run order)");
+});
+
+test("E2E-136: a BLOCKED Step's partial work is discarded; a rerun that finds the work done still records the thermos-fix event once", () => {
+  const f = makeGoal();
+  const first = fix(f, [], plan(writer(withStep()), TESTS, { station: "implement", status: "BLOCKED", write: { "src/b.ts": "export const partial = 1;\n" } }));
+  expect(first.machine).toMatch(/^FACTORY: thermos-fix FAIL thermos-fix-refused/);
+  expect(fs.existsSync(path.join(f.dir, "e2e/g-thermos-b1.spec.ts"))).toBe(false);
+  expect(git(f.dir, "status", "--porcelain", "--", "src", "e2e")).toBe("");
+  const second = fix(f, [], plan(writer(withStep()), TESTS, IMPL));
+  expect(second.status, second.text).toBe(0);
+  const events = path.join(f.dir, "docs/requirements/g-events.jsonl");
+  const count = (): number => fs.readFileSync(events, "utf8").split("\n").filter((l) => l.includes('"thermos-fix"')).length;
+  expect(count()).toBe(1);
+  // The event lost (a crash between the commit and the record): the rerun answers already-done and writes it back, once.
+  fs.writeFileSync(events, fs.readFileSync(events, "utf8").split("\n").filter((l) => !l.includes('"thermos-fix"')).join("\n"));
+  expect(fix(f, [], plan(writer(withStep()))).machine).toBe("FACTORY: thermos-fix OK already-done");
+  expect(count()).toBe(1);
+  expect(fix(f, [], plan(writer(withStep()))).machine).toBe("FACTORY: thermos-fix OK already-done");
+  expect(count()).toBe(1);
 });

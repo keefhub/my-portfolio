@@ -30,7 +30,8 @@ The conveyor's input brief (`.run-logs/<slug>/briefs/*-review-input.md` or `feat
 4. Is a Decision in the packet contradicted by the code? Is a Do-not-touch path touched?
 5. Is each test at least as strong as its row, and would it fail if the behaviour were removed? For a Step that implements a safety fact, remove the guard in a scratch copy outside the repository and show the test fails. Never edit a file in the repository.
 6. Does any code special-case a test's inputs? Is anything added that the Step did not name?
-7. If the input brief lists "Guard tests to judge" (`GUARD: <title>`), give each a verdict in `guards` (`{ title, verdict: "absence" | "vacuous", why }`): `absence` only if it checks that something forbidden is absent or unchanged, `vacuous` if it asserts behaviour that should have needed the change. A `vacuous` verdict fails the review and a missing one makes it incomplete.
+7. Structure of this diff, `structure` and `blocking` only when it is one of these: a type or shape declared twice; a function made longer than about 60 lines or given a mutable out-parameter; two exported names meaning different things; a copy of a helper that already exists (name it). Anything softer is a `note`.
+8. If the input brief lists "Guard tests to judge" (`GUARD: <title>`), give each a verdict in `guards` (`{ title, verdict: "absence" | "real" | "vacuous", why }`): `absence` only if it checks that something forbidden is absent or unchanged, `vacuous` if it asserts behaviour that should have needed the change; a `[regression]` test (in a fix Step, for behaviour an earlier Step built) gets `real` if it would fail were the fixed behaviour to break, else `vacuous`. A `vacuous` verdict fails the review and a missing one makes it incomplete.
 
 ## Report
 

@@ -17,6 +17,8 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
+import { cleanEnv } from "../factory/env";
+
 import {
   formatDigest,
   parseBuild,
@@ -68,7 +70,7 @@ function main(): void {
   for (const stale of [playwrightJson, vitestJson]) fs.rmSync(stale, { force: true });
 
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...cleanEnv(process.env),
     NO_COLOR: "1",
     VERIFY_PLAYWRIGHT_JSON: playwrightJson,
     VERIFY_VITEST_JSON: vitestJson,

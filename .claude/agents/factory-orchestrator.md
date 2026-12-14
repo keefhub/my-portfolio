@@ -84,6 +84,7 @@ A stop is a token from this table (the same list as `docs/factory/conveyor.md` Â
 | `gate-unreadable` | `step` or the command it chains |
 | `build-failed` | `step` or the command it chains |
 | `tests-pass-before-code` | `step` or the command it chains |
+| `regression-tag-misused` | `step` or the command it chains |
 | `red-not-proven` | `step` or the command it chains |
 | `tests-do-not-typecheck` | `step` or the command it chains |
 | `gate-output-unreadable` | `step` or the command it chains |

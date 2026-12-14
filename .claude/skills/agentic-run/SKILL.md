@@ -102,13 +102,13 @@ outcome (fixed in `<commit>`, note, open), and a last line `Result: pass` or `Re
 4. **Fix (round 1 only).** For each blocking finding, in the order of the record, write its brief to
    `.run-logs/<slug>/briefs/thermos-<round>-<id>.md` (the finding's text, its class, why it is blocking and the path of
    the reviewer report that raised it) and run
-   `npm run factory -- thermos-fix <slug> <id> --brief <that file> --files <the source paths the finding names, comma-separated> [--pr]`
-   (`--no-push` when `local`). The conveyor picks the host slice, has the spec writer add one Step, builds it through
+   `npm run factory -- thermos-fix <slug> <id> --kind <bug|structure> --brief <that file> --files <the source paths the finding names, comma-separated> [--pr]`
+   (`--no-push` when `local`). `--kind bug` for a bug, a regression, a security issue or a broken rule (the Step must add the one new e2e test file, which red runs and must see fail first); `--kind structure` otherwise (no e2e file; the Step's Verify names existing e2e specs). The conveyor picks the host slice, has the spec writer add one Step, builds it through
    `step` and re-verifies the slice ([`docs/factory/conveyor.md`](../../../docs/factory/conveyor.md) § thermos-fix);
    this session reads no diff and edits no code. **OK** (it prints the commit): the outcome is `fixed in <sha>`. A
    **FAIL** or REFUSED is the stop that command wrote: the run ends as a draft pull request, and the remaining findings
    stay **open**. A finding whose fix needs anything intent §4 does not approve (a dependency, a setting, an outside
-   service) is not fixed: it stays **open**. Update the record with each outcome and commit it.
+   service) is not fixed: it stays **open**; so is a finding whose fix needs a locked test (an existing e2e file) changed, since a thermos fix never rewrites one. A slice whose one completion fix per phase is already used stops at once, with no second fix, if its re-verify fails. Update the record with each outcome and commit it.
 5. **Review again**, once (round 2), with steps 1–3 on the new diff. Round 2 fixes nothing: a blocking finding it
    raises stays **open**.
 6. **Result.** No open blocking finding: `Result: pass`. Otherwise `Result: stop`, and the run ends as a draft pull

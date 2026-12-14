@@ -8,7 +8,7 @@
 //             (`step <last> --fix <the review report>`) and one more review; a second FAIL: stop `feature-review-failed`.
 //             A fix of the review is followed by a build and e2e run again before the second review.
 //             Each phase's one fix is recorded as a `completion` event (`e2e-fix`, `review-fix`), so no run, however
-//             often it is repeated, makes a second one. A completion fix changes only the last Step's own files.
+//             often it is repeated, makes a second one. A completion fix may change the files of any Step of the slice (never a file no Step lists).
 //   --finish  Needs completion.md (REFUSED `completion-summary-missing`) and a passed review of the code as it is
 //             (REFUSED `completion-not-verified`: the last `review-pass` event, which records the HEAD it reviewed,
 //             must be at or after the slug's last `feat(`/`fix(` commit). Renders log.md and commits it with
@@ -87,8 +87,8 @@ export function cmdComplete(args: string[]): string {
     const c = capture(() => cmdStep([slug, String(last), "--fix", brief, ...(p.bools.has("pr") ? ["--pr"] : []), ...(noPush ? ["--no-push"] : [])]));
     if (c.finish === null) return;
     if (c.finish.verdict === "BLOCKED") {
-      // The blocked fix's dirty files are the Step's own and are thrown away (its reports stay, for the stop's detail).
-      const manifest = stepManifest(slug, last) ?? [];
+      // The blocked fix's dirty files are the slice's own (the Files of any Step) and are thrown away (its reports stay, for the stop's detail).
+      const manifest = [...new Set(steps.flatMap((s) => stepManifest(slug, s) ?? []))];
       const d = capture(() => discardStep(slug, last, manifest, false));
       const note = d.finish === null ? `its work in the tree was discarded (${d.result})` : `its work in the tree was kept (${d.finish.reason})`;
       stop("completion-fix-failed", [`the completion fix was blocked (${c.finish.reason}); ${note}`, ...c.lines]);

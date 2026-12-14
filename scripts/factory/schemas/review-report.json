@@ -12,7 +12,7 @@
         "required": ["title", "verdict", "why"],
         "properties": {
           "title": { "type": "string", "minLength": 1 },
-          "verdict": { "enum": ["absence", "vacuous"] },
+          "verdict": { "enum": ["absence", "real", "vacuous"] },
           "why": { "type": "string", "minLength": 1 }
         }
       }

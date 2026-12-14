@@ -16,6 +16,13 @@ export type StepInfo = {
   tests: string[]; // e2e/ paths of its Tests field and of its Verify commands: the test files the Step owns
 };
 
+/** A Step added after a stop or a review to fix something already built is headed with one of these (`thermos fix (<id>)`
+ *  by `thermosFix.ts`, `completion fix` by a spec revision after a completion failure). Only such a Step may carry
+ *  `[regression]` tests, which pass before the new code because the behaviour they cover is already built. */
+export const THERMOS_FIX_HEADING = "thermos fix (";
+export const FIX_STEP_HEADINGS: readonly string[] = [THERMOS_FIX_HEADING, "completion fix"];
+export const isFixStepTitle = (heading: string): boolean => FIX_STEP_HEADINGS.some((h) => heading.includes(h));
+
 export const specPath = (slug: string): string => `docs/features/${slug}/spec.md`;
 
 /** sha256 of the feature's spec.md (null when there is none): a recorded red check holds only for the spec it ran under. */

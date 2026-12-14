@@ -39,7 +39,7 @@ const HELP = `usage: npm run factory -- <command>
   design-adds <slice>
   decisions <slug> [<slug>…] [--markdown | --check]
   review-run <goal> [--pr] [--no-push]
-  thermos-fix <goal> <finding-id> --brief <file> --files <path>[,<path>...] [--pr] [--no-push]`;
+  thermos-fix <goal> <finding-id> --kind bug|structure --brief <file> --files <path>[,<path>...] [--pr] [--no-push]`;
 
 function main(argv: string[]): number {
   const [command, ...rest] = argv;

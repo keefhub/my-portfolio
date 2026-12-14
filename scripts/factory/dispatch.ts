@@ -163,9 +163,9 @@ export function cmdDispatch(args: string[]): string {
     level === undefined ? null : `Level: ${level}.`,
     packet === null ? null : `Packet: ${packet}`,
     brief === undefined ? null : `Brief: ${brief}`,
-    stationName === "tests" ? "A production build already exists; do not run `npm run build`. If a test cannot run for a reason outside the tests (no server, no build), report it as a note, not BLOCKED; the conveyor's red check runs them. A new test must fail before the code; only an absence/invariant check that earlier steps already made true may pass, and its title must then contain `[guard]`. A test of behaviour that passes before the code is a wrong test: rewrite it so it fails, never retitle it `[guard]`." : null,
+    stationName === "tests" ? "A production build already exists; do not run `npm run build`. If a test cannot run for a reason outside the tests (no server, no build), report it as a note, not BLOCKED; the conveyor's red check runs them. A new test must fail before the code; only an absence/invariant check that earlier steps already made true may pass, and its title must then contain `[guard]`; in a fix Step (heading with `thermos fix (` or `completion fix`) a test of behaviour an earlier Step already built may also pass, and its title then contains `[regression]` (never use it in another Step). A test of behaviour that passes before the code is a wrong test: rewrite it so it fails, never retitle it `[guard]`." : null,
     station.inputBrief && brief !== undefined && guards.length > 0
-      ? "Judge each test listed under Guard tests to judge: `absence` only if it checks that something forbidden is absent or unchanged (a file, import, call, write, string), `vacuous` if it asserts behaviour that should have needed the change, or would pass with the feature missing. Give each a verdict in `guards`."
+      ? "Judge each test listed under Guard tests to judge: `absence` only if it checks that something forbidden is absent or unchanged (a file, import, call, write, string), `vacuous` if it asserts behaviour that should have needed the change, or would pass with the feature missing. A test titled `[regression]` (in a fix Step, for behaviour an earlier Step built) gets `real` if it would fail were the fixed behaviour to break, else `vacuous`. Give each a verdict in `guards`."
       : null,
     station.inputBrief && brief !== undefined
       ? scope.kind === "goal"
@@ -206,7 +206,9 @@ export function cmdDispatch(args: string[]): string {
   const reviewedTree = stationName === "risk-review" ? treeHash(slug) : null;
 
   let last: Extract<Answer, { ok: false }> | null = null;
+  let leftOut: string[] = []; // the files the first try's `read` missed: the second try's prompt names them
   for (let tryNo = 1; tryNo <= 2; tryNo++) {
+    if (tryNo === 2 && leftOut.length > 0) argv[1] = `${prompt}\nYour previous answer's \`read\` was missing these files; read them and list them in \`read\`, in addition to what you already read: ${leftOut.join(", ")}`;
     say(`dispatch ${stationName} ${slug} ${label} attempt ${attempt} (try ${tryNo}/2, ${station.tier}, up to ${timeoutMin} min)`);
     const started = Date.now();
     const run = sh(bin, argv, { timeout: Math.round(timeoutMin * 60_000), input: "" });
@@ -214,7 +216,8 @@ export function cmdDispatch(args: string[]): string {
     if (answer.ok && station.inputBrief && brief !== undefined) {
       // A review that did not read the input brief and every part it lists never saw the whole diff: it counts as a fault, not as a pass.
       const miss = missingReads(answer.report.read, brief, station.briefKeys);
-      if (miss.brief || miss.parts > 0) {
+      if (miss.paths.length > 0) {
+        leftOut = miss.paths;
         const what = [miss.brief ? "the input brief" : null, miss.parts > 0 ? `${miss.parts} of ${miss.total} part files` : null].filter((x): x is string => x !== null);
         answer = { ok: false, reason: `review-incomplete the answer's \`read\` does not list ${what.join(" and ")}`, session: answer.session, model: answer.model, raw: answer.report };
       }
@@ -295,7 +298,7 @@ function briefParts(brief: string, keys: string[] = []): string[] {
 }
 
 /** What the reviewer's `read` (the list of files it read) leaves out: the brief itself and how many of its parts; paths as written or absolute. */
-function missingReads(read: unknown, brief: string, keys?: string[]): { brief: boolean; parts: number; total: number } {
+function missingReads(read: unknown, brief: string, keys?: string[]): { brief: boolean; parts: number; total: number; paths: string[] } {
   const norm = (r: string): string => path.posix.normalize(r.split(path.sep).join("/"));
   const root = process.cwd().split(path.sep).join("/");
   const got = new Set<string>();
@@ -303,5 +306,6 @@ function missingReads(read: unknown, brief: string, keys?: string[]): { brief: b
   if (Array.isArray(read)) for (const r of read) if (typeof r === "string") got.add(norm(r.trim().replace(/^[A-Za-z]+:\s+/, "")));
   const has = (p: string): boolean => got.has(norm(p)) || got.has(`${root}/${norm(p)}`);
   const parts = briefParts(brief, keys);
-  return { brief: !has(brief), parts: parts.filter((p) => !has(p)).length, total: parts.length };
+  const missingParts = parts.filter((p) => !has(p));
+  return { brief: !has(brief), parts: missingParts.length, total: parts.length, paths: [...(has(brief) ? [] : [brief]), ...missingParts] };
 }

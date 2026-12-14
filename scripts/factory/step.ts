@@ -38,7 +38,7 @@ import { readStep, specHash, specPath } from "./spec";
 import { failWithStop } from "./stop";
 
 /** The red failures the test author may retry, with the red output as the brief; any other is a stop. */
-const RED_RETRY = new Set(["tests-pass-before-code", "red-not-proven", "tests-do-not-typecheck"]);
+const RED_RETRY = new Set(["tests-pass-before-code", "red-not-proven", "tests-do-not-typecheck", "regression-tag-misused"]);
 
 const reportPath = (slug: string, station: string, step: number, attempt: number): string => reportFileOf(slug, station, step, attempt);
 
@@ -175,7 +175,7 @@ export function cmdStep(args: string[]): string {
     worker("fix", 2, writeBrief(slug, `fix-${step}-a2`, title, lines));
   };
   for (;;) {
-    const gate = run(cmdGate, [slug, String(step)]);
+    const gate = run(cmdGate, [slug, String(step), ...(completionFix === undefined ? [] : ["--completion-fix"])]);
     if (!gate.ok) {
       if (attempt >= 2) return stopAndFail(gateFailToken, gate.lines);
       fix(`The gate failed: ${gate.reason}`, gate.lines);

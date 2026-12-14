@@ -124,6 +124,18 @@ function slicePaths(slug: string, base: string): string[] {
 
 const partLines = (parts: string[]): string[] => (parts.length === 0 ? [] : parts.map((p) => `PART: ${p}`));
 
+/** The spec file of each distinct guard test, once each (the reviewer opens it to judge the guard). */
+function guardFiles(all: { file: string }[]): { label: string; file: string }[] {
+  return [...new Set(all.map((g) => g.file))].map((file) => ({ label: "a guard test's spec file", file }));
+}
+
+/** The checklist at the top of an index: every file the reviewer must read and list in `read`, numbered, with the count.
+ *  A review whose `read` misses one of them is `review-incomplete` and costs a whole re-dispatch. */
+function checklist(index: string, parts: string[], extra: { label: string; file: string }[]): string[] {
+  const items = [`the index itself: ${index}`, ...parts.map((p, i) => `part ${i + 1} of ${parts.length}: ${p}`), ...extra.map((e) => `${e.label}: ${e.file}`)];
+  return [`## Read all ${items.length} of these and list each one in \`read\``, "", ...items.map((t, i) => `${i + 1}. ${t}`), ""];
+}
+
 /** Writes the feature review's index `.run-logs/<slug>/briefs/feature-review-input.md` and its part files; returns the index path. */
 export function writeFeatureReviewInput(slug: string, digest: string): string {
   const base = sliceBase(slug);
@@ -137,6 +149,7 @@ export function writeFeatureReviewInput(slug: string, digest: string): string {
     [
       `# Feature review input: ${slug} (index)`,
       "",
+      ...checklist(file, parts, [{ label: "the completion digest", file: digest }, ...guardFiles(readAllGuards(slug))]),
       `The conveyor wrote this index and ${parts.length} part file${parts.length === 1 ? "" : "s"}. The diff is in the part files listed below; read this index and every part in full. Do not try to run git.`,
       "",
       `Base: ${base} (the commit before the slice's first commit)`,
@@ -184,6 +197,7 @@ export function writeRiskReviewInput(slug: string, step: number): string {
     [
       `# Risk review input: ${slug} step ${step} (index)`,
       "",
+      ...checklist(file, parts, [{ label: "the step packet", file: path.join(runDir(slug), `step-${step}.md`) }, { label: "the gate verdict", file: gate }, ...guardFiles(readGuards(slug, step))]),
       `The conveyor wrote this index and ${parts.length} part file${parts.length === 1 ? "" : "s"}. The uncommitted diff (git diff HEAD) and the untracked files' full content are in the part files listed below; read this index and every part in full. Do not try to run git.`,
       "",
       `Step packet: ${path.join(runDir(slug), `step-${step}.md`)}`,

@@ -4,6 +4,7 @@ import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from "node:child_p
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { cleanEnv } from "./env";
 import { validate, type Schema } from "./schema";
 
 export type Verdict = "OK" | "REFUSED" | "FAIL" | "BLOCKED";
@@ -95,7 +96,7 @@ export function parseArgs(args: string[], valued: string[], boolean: string[] = 
 // ---- git and files ------------------------------------------------------------------------------------------------
 
 export function sh(cmd: string, args: string[], opts: Partial<SpawnSyncOptionsWithStringEncoding> = {}) {
-  return spawnSync(cmd, args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, ...opts });
+  return spawnSync(cmd, args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, ...opts, env: cleanEnv(opts.env ?? process.env) });
 }
 
 export function git(args: string[]): { status: number; out: string; err: string } {

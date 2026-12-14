@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { commonAssistantViolations } from "./support/assistantLayering";
 
 test.describe.configure({ mode: "default" });
 // The rows share one stand-in database file and one stand-in answer directory, so every test starts with reset().
@@ -410,4 +411,174 @@ test("E2E-16: [guard] a change or a delete carries no suggested mark", async ({ 
   expect(b.text).not.toContain("suggested");
   const tasks = (await ownerGet(request, TASKS)).json as { tasks: { title: string; priority: string; dueDate: string | null }[] };
   expect(tasks.tasks.map((t) => [t.title, t.priority, t.dueDate])).toEqual([["Finish the SIT checks", "medium", null]]);
+});
+
+const PANEL = "/bright-warm-greenhouse/";
+async function ownerPage(browser: Browser, viewport?: { width: number; height: number }): Promise<{ page: Page; close: () => Promise<void> }> {
+  const base = test.info().project.use.baseURL ?? "http://localhost:3000";
+  const context = await browser.newContext({ baseURL: base, ...(viewport ? { viewport } : {}) });
+  const token = (await cookieOf(OWNER)).slice(SESSION_COOKIE.length + 1);
+  await context.addCookies([{ name: SESSION_COOKIE, value: token, url: base }]);
+  const page = await context.newPage();
+  await page.goto(PANEL);
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  return { page, close: () => context.close() };
+}
+const logOf = (page: Page): Locator => page.getByRole("log", { name: "Assistant chat" });
+const groupOf = (page: Page): Locator => page.getByRole("group", { name: "Proposed task" });
+async function sendInstruction(page: Page, text: string): Promise<void> {
+  await page.getByRole("textbox", { name: "Instruction" }).fill(text);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+}
+const valueOf = (group: Locator, label: string): Locator =>
+  group.locator("dt", { hasText: new RegExp("^" + label + "$") }).locator("xpath=following-sibling::dd[1]");
+const tasksList = async (request: APIRequestContext): Promise<unknown> => (await ownerGet(request, TASKS)).json;
+
+test("E2E-02: the card marks every suggested value and Approve saves the task", async ({ browser, request }) => {
+  await boardB1(request);
+  setReply(R1);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, I1);
+  const group = groupOf(page);
+  await expect(group).toBeVisible();
+  await expect(group).toContainText("Renew the domain");
+  for (const label of ["Description", "Priority", "Points", "Due date", "Tags", "Checklist"]) {
+    await expect(valueOf(group, label)).toContainText("Suggested");
+  }
+  await expect(group.getByText("Suggested", { exact: true })).toHaveCount(6);
+  await expect(valueOf(group, "Priority")).toContainText("Medium");
+  await expect(valueOf(group, "Points")).toContainText("2");
+  await expect(valueOf(group, "Due date")).toContainText("18 Dec 2026");
+  await expect(valueOf(group, "Tags")).toContainText("admin");
+  await expect(valueOf(group, "Tags")).not.toContainText("domains");
+  for (const step of STEPS) {
+    const box = group.getByRole("checkbox", { name: step });
+    await expect(box).toBeDisabled();
+    await expect(box).not.toBeChecked();
+  }
+  expect(await tasksList(request)).toEqual({ tasks: [] });
+  await group.getByRole("button", { name: "Approve" }).click();
+  await expect(logOf(page)).toContainText("Task added to the Tasks board.");
+  type Stored = { id: string; title: string; description: string; priority: string; points: number; dueDate: string };
+  const tasks = ((await ownerGet(request, TASKS)).json as { tasks: Stored[] }).tasks;
+  expect(tasks).toHaveLength(1);
+  expect(tasks[0]).toMatchObject({ title: "Renew the domain", description: DESC, priority: "medium", points: 2, dueDate: "2026-12-18" });
+  const items = ((await ownerGet(request, CHECKLIST)).json as { items: { taskId: string; text: string }[] }).items.filter(
+    (i) => i.taskId === tasks[0].id,
+  );
+  expect(items.map((i) => i.text).sort()).toEqual([...STEPS].sort());
+  const tj = (await ownerGet(request, TAGS)).json as { tags: { id: string; name: string }[]; links: { taskId: string; tagId: string }[] };
+  const linked = tj.links.filter((l) => l.taskId === tasks[0].id).map((l) => tj.tags.find((t) => t.id === l.tagId)?.name);
+  expect(linked).toEqual(["admin"]);
+  expect(tj.tags.map((t) => t.name)).toEqual(["admin", "infra"]);
+  await close();
+});
+
+test("E2E-06: a follow-up replaces the card and marks only what the owner did not state", async ({ browser, request }) => {
+  await boardB1(request);
+  setReply(R1);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, I1);
+  await expect(groupOf(page)).toHaveCount(1);
+  setReply({ ...R1, priority: "urgent", checklist: [] });
+  await sendInstruction(page, "make it urgent and drop the checklist");
+  await expect(groupOf(page)).toHaveCount(2);
+  const first = groupOf(page).first();
+  const last = groupOf(page).last();
+  await expect(first).toContainText("Replaced");
+  await expect(valueOf(last, "Priority")).toContainText("Urgent");
+  await expect(valueOf(last, "Priority")).not.toContainText("Suggested");
+  await expect(last.locator("dt", { hasText: /^Checklist$/ })).toHaveCount(0);
+  await expect(valueOf(last, "Description")).toContainText("Suggested");
+  expect(await tasksList(request)).toEqual({ tasks: [] });
+  await last.getByRole("button", { name: "Approve" }).click();
+  await expect(logOf(page)).toContainText("Task added to the Tasks board.");
+  const tasks = ((await ownerGet(request, TASKS)).json as { tasks: { id: string; priority: string }[] }).tasks;
+  expect(tasks).toHaveLength(1);
+  expect(tasks[0].priority).toBe("urgent");
+  const items = ((await ownerGet(request, CHECKLIST)).json as { items: { taskId: string }[] }).items.filter((i) => i.taskId === tasks[0].id);
+  expect(items).toEqual([]);
+  await close();
+});
+
+test("E2E-13: [guard] an unavailable service shows the message and no card", async ({ browser, request }) => {
+  await boardB1(request);
+  fs.writeFileSync(path.join(ANSWER_DIR, "down"), "1");
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, I1);
+  await expect(logOf(page)).toContainText("The assistant is not available right now. Nothing was changed.");
+  await expect(groupOf(page)).toHaveCount(0);
+  expect(await tasksList(request)).toEqual({ tasks: [] });
+  expect(await tagNames(request)).toEqual(["admin", "infra"]);
+  await close();
+});
+
+test("E2E-17: the marks fit a 375 px phone", async ({ browser, request }) => {
+  await boardB1(request);
+  setReply({ ...R1, description: "Renew" + "x".repeat(120) });
+  const { page, close } = await ownerPage(browser, { width: 375, height: 812 });
+  await sendInstruction(page, I1);
+  const group = groupOf(page);
+  await expect(group).toBeVisible();
+  await group.scrollIntoViewIfNeeded();
+  const widths = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
+  expect(widths.scroll).toBeLessThanOrEqual(widths.inner);
+  const marks = group.getByText("Suggested", { exact: true });
+  await expect(marks).toHaveCount(6);
+  for (const mark of [marks.first(), marks.last()]) {
+    await expect(mark).toBeVisible();
+    const box = (await mark.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(375);
+  }
+  await close();
+});
+
+test("E2E-18: a reload drops the card and saves nothing", async ({ browser, request }) => {
+  await boardB1(request);
+  setReply(R1);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, I1);
+  await expect(groupOf(page)).toBeVisible();
+  await expect(groupOf(page).getByText("Suggested", { exact: true })).toHaveCount(6);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  await expect(groupOf(page)).toHaveCount(0);
+  expect(await tasksList(request)).toEqual({ tasks: [] });
+  await close();
+});
+
+const walk = (dir: string): string[] =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+
+test("E2E-19: the word Suggested is written in the card parts only, and the layering holds", async () => {
+  expect(commonAssistantViolations()).toEqual({});
+  const holders = walk("src/app/components")
+    .filter((f) => /\.(tsx?|css)$/.test(f))
+    .filter((f) => fs.readFileSync(f, "utf8").includes("Suggested"))
+    .map((f) => f.split(path.sep).join("/"))
+    .sort();
+  expect(holders).toContain("src/app/components/admin/AssistantCardParts.tsx");
+  const allowed = ["src/app/components/admin/AssistantCardParts.tsx", "src/app/components/admin/panel.module.css"];
+  expect(holders.filter((f) => !allowed.includes(f))).toEqual([]);
+  const suggest = fs.readFileSync("src/lib/admin/assistantSuggest.ts", "utf8");
+  expect(suggest).not.toContain("server-only");
+  expect(suggest).not.toContain("@/lib/server");
+  expect(fs.readFileSync("src/lib/server/assistantTaskSummary.ts", "utf8")).toContain("TASK_SUMMARY_LIMIT = 30");
+});
+
+test("E2E-20: the standing documents describe the summary and the mark", async () => {
+  const phrase = "the title, priority, points and tags of the 30 most recently changed tasks";
+  const claude = fs.readFileSync("CLAUDE.md", "utf8");
+  expect(claude).toContain(phrase);
+  expect(claude).toContain('marked "Suggested"');
+  const reference = fs.readFileSync("Reference.md", "utf8");
+  expect(reference).toContain("assistantSuggest.ts");
+  expect(reference).toContain("assistantTaskSummary.ts");
+  const lines = fs.readFileSync("docs/features/OVERVIEW.md", "utf8").split("\n");
+  for (const n of ["14.", "19."]) {
+    const line = lines.find((l) => l.startsWith(n));
+    expect(line, n).toBeDefined();
+    expect(line!).toContain(phrase);
+  }
 });

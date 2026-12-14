@@ -104,10 +104,16 @@ export function Field(props: { name: string; children: React.ReactNode }): React
   );
 }
 
-export function Line(props: { text: string; style?: LineStyle }): React.JSX.Element {
+// The mark after a value the owner did not type.
+function SuggestedMark(props: { on: boolean | undefined }): React.JSX.Element | null {
+  return props.on === true ? <span className={styles.assistantSuggested}>Suggested</span> : null;
+}
+
+export function Line(props: { text: string; style?: LineStyle; suggested?: boolean }): React.JSX.Element {
   return (
     <p className={[styles.assistantFieldLine, LINE_CLASSES[props.style ?? "plain"]].filter(Boolean).join(" ")}>
       {props.text}
+      <SuggestedMark on={props.suggested} />
     </p>
   );
 }
@@ -123,25 +129,29 @@ export function Changed(props: {
   changed?: boolean;
   style?: LineStyle;
   problem?: string;
+  suggested?: boolean;
 }): React.JSX.Element {
-  const { before, after, style } = props;
-  if (!(props.changed ?? before !== after)) return <Line text={`Unchanged: ${before}`} style={style} />;
+  const { before, after, style, suggested } = props;
+  if (!(props.changed ?? before !== after)) return <Line text={`Unchanged: ${before}`} style={style} suggested={suggested} />;
   return (
     <>
       <Line text={`Before: ${before}`} style={style} />
-      <Line text={`After: ${after}`} style={style} />
+      <Line text={`After: ${after}`} style={style} suggested={suggested} />
       <Problem message={props.problem} />
     </>
   );
 }
 
-export function Rows(props: { rows: ReadonlyArray<{ label: string; value: React.ReactNode }> }): React.JSX.Element {
+export function Rows(props: { rows: ReadonlyArray<{ label: string; value: React.ReactNode; suggested?: boolean }> }): React.JSX.Element {
   return (
     <dl className={styles.assistantRows}>
       {props.rows.map((row) => (
         <div key={row.label} className={styles.assistantRow}>
           <dt>{row.label}</dt>
-          <dd>{row.value}</dd>
+          <dd>
+            {row.value}
+            <SuggestedMark on={row.suggested} />
+          </dd>
         </div>
       ))}
     </dl>

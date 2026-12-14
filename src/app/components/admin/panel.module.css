@@ -515,6 +515,13 @@
   overflow-wrap: anywhere;
 }
 
+.assistantSuggested {
+  margin-left: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--foreground-soft);
+  white-space: nowrap;
+}
+
 .assistantChecklist {
   margin: 0;
   padding: 0;

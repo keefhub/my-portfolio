@@ -5,7 +5,7 @@
 |                  |                                                                   |
 | ---------------- | ----------------------------------------------------------------- |
 | Feature          | The assistant suggests the wording the owner left out for study notes and subscriptions |
-| Version          | 0.1.3                                                             |
+| Version          | 0.1.4                                                             |
 | Spec source      | `docs/features/assistant-suggests-note-and-subscription-fields/story.md` |
 | Standing context | OVERVIEW §1–3 (`docs/features/OVERVIEW.md`); the goal's design `docs/requirements/assistant-fills-missing-fields-design.md` and intent `docs/requirements/assistant-fills-missing-fields-intent.md` |
 | Domain entry     | `src/lib/admin/assistantNotes.ts` (the note reader) and `src/lib/admin/assistantLists.ts` with `src/lib/admin/assistantSectionSubscriptions.ts` (the subscription reader) |
@@ -112,6 +112,7 @@ The note reader and the list add branch already read the model's reply, check ev
 | TS-07 | `answer.ts`: the instruction text allows the suggestions and keeps the nulls | BR-03, BR-04a, BR-05, BR-07b, BR-08b, BR-08c | `src/lib/server/answer.ts` |
 | TS-08 | `AssistantNoteCards.tsx` shows the mark on the note's title and text rows | BR-01, BR-03, BR-15 | `src/app/components/admin/AssistantNoteCards.tsx` |
 | TS-09 | Standing documents: `CLAUDE.md`, `Reference.md` | BR-16 | `CLAUDE.md`, `Reference.md` |
+| TS-11 | `assistantSectionSubscriptions.ts`, `assistantSectionKit.ts`, `assistantListFields.ts`, `assistantLists.ts`: `typed` of a section learns whether the reply is an add; for a subscription add only, a period `monthly` is accepted unless the owner stated a yearly period, and for a change a period is typed only by the owner's words | BR-07b, BR-14 | `src/lib/admin/assistantSectionSubscriptions.ts` |
 | TS-10 | The route, the store, the thread rules, the approve modules and the owner check stay untouched, so a signed-out or non-owner request is refused first, the answer text is the one source of the model request and the saves stay the sections' own routes | BR-09a, BR-09b, BR-10, BR-12, BR-13 | `src/app/api/admin/assistant/route.ts` |
 
 ### 2.3 Data model
@@ -162,7 +163,8 @@ Wire: the model's `note-add` and `sub-add` keep their schemas. A `sub-add` `peri
 | `src/lib/admin/assistantClient.ts` | change | Wire guard for `suggested` on a note add |
 | `src/lib/admin/assistantSectionKit.ts` | change | `suggestDefaults`, `askAmong` |
 | `src/lib/admin/assistantSectionSubscriptions.ts` | change | Subscription default period, which facts to ask, an unstated `monthly` accepted |
-| `src/lib/admin/assistantLists.ts` | change | The add branch uses the two extras |
+| `src/lib/admin/assistantLists.ts` | change | The add branch uses the two extras; the typed check tells the section whether the reply is an add (Step 5) |
+| `src/lib/admin/assistantSectionKit.ts`, `src/lib/admin/assistantListFields.ts` | change (Step 5) | An optional `isAdd` argument of `typed` and `valuesTyped` |
 | `src/lib/server/answer.ts` | change | The instruction text |
 | `src/app/components/admin/AssistantNoteCards.tsx` | change | The mark on the note rows |
 | `CLAUDE.md`, `Reference.md` | change | Standing documents |
@@ -195,6 +197,8 @@ Client-safe modules stay free of `server-only`, `react`, `fetch(` and `process.e
 14. **[auto]** `ASSISTANT_MAX_TOKENS` stays 1536; no limit changes.
 15. **[auto]** Plan correction (attempt 3): Step 3 already delivered the subscription behaviour that the browser rows E2E-19, E2E-20 and E2E-21 watch, so on their own they pass before Step 4's code. Each now also asserts the one thing Step 4 still adds on that flow, the new sentences in the model request's `system` text, so each fails for a reason its row states and none is retitled `[guard]`; the card and list behaviour in the rows is unchanged and still covered.
 16. **[auto]** Plan correction (attempt 3): `e2e/overview-assistant-acceptance.spec.ts` E2E-ACC-12 pressed Approve on the first of five open cards; since assistant-chat-follow-ups a newer proposal replaces the open one and only the latest card has Approve. Step 4 changes only that test's contrast step (approve the latest open card and check that exactly that entry changes); every no-write assertion stays.
+17. **[human: intent §5]** (ruling of attempt 4, from the feature review) The monthly default applies to an ADD only, and only when the owner gave no period. On a subscription change a period the owner did not type keeps today's rule (`monthly` needs a month word, `yearly` a year word) and is not accepted as typed; on an add where the owner stated yearly, a model answer of `monthly` is not accepted. Step 3's "`periodTyped` returns true for `monthly` whether or not the owner stated it" is superseded by Step 5; Steps 1–4 are not renumbered or edited.
+18. **[auto]** Step 5 carries the add/edit distinction as an optional trailing `isAdd` boolean of `typed` (kit) and `valuesTyped` (list fields), passed from `target === null`. The ruling named only `assistantSectionSubscriptions.ts`, `assistantLists.ts` and the spec file; a section's `typed` cannot tell an add from a change without one argument, so the kit and `assistantListFields.ts` are listed too, each changed by that one optional parameter. Every other section ignores it. A reply rejected by the check is the section's existing `unclear` message.
 
 ### 2.8 Do not touch
 
@@ -381,6 +385,17 @@ Scenario: The standing documents say what changed
 # AC-24
 Scenario: The code boundaries hold
   Then the assistant layering rules hold, "Suggested" is written only in the card parts and the stylesheet, and the suggestion table keeps the course, price, currency, day and month out of judgement and worded
+
+# AC-25
+Scenario: A subscription change never takes a period the owner did not type
+  Given a stored yearly subscription "Netflix"
+  When the owner sends "Netflix is now 18.50" and the model's change carries the period "monthly"
+  Then the answer is the unclear message, no change card shows a period, and nothing is saved
+
+# AC-26
+Scenario: A stated yearly period is never replaced by a monthly model answer on an add
+  When the owner sends "add Hulu, SGD 120 a year, renews on the 5th" and the model's add carries the period "monthly"
+  Then the answer is the unclear message and no card shows a monthly period
 ```
 
 ## 4. Verification mapping — SA
@@ -397,6 +412,7 @@ Fixtures:
 - **SU1** — `add netflix, SGD, monthly, renews on the 14th`; **RS1** — `{"kind":"sub-add","name":"Netflix","price":null,"currency":"SGD","period":"monthly","day":14,"month":null,"leftOut":[]}`; **RS1B** — RS1 with `"price":15.9`; **NETC** — `{"name":"Netflix","price":15.9,"currency":"SGD","period":"monthly","day":14,"month":null}`.
 - **SP1** — `add spotify`; **RS2** — `{"kind":"sub-add","name":"Spotify","price":null,"currency":null,"period":null,"day":null,"month":null,"leftOut":[]}`; **SP2** — `9.99 SGD, renews on the 5th`; **RS2B** — `{"kind":"sub-add","name":"Spotify","price":9.99,"currency":"SGD","period":"monthly","day":5,"month":null,"leftOut":[]}`; **RS2C** — RS2B with `"period":null`; **SPOTC** — `{"name":"Spotify","price":9.99,"currency":"SGD","period":"monthly","day":5,"month":null}`.
 - **DB1** — `add dropbox, 120 SGD, renews on 3 March`; **RS3** — `{"kind":"sub-add","name":"Dropbox","price":120,"currency":"SGD","period":"monthly","day":3,"month":null,"leftOut":[]}`; **DB2** — `make it yearly`; **RS3B** — RS3 with `"period":"yearly","month":3`.
+- **YEARC** — `{"name":"Netflix","price":120,"currency":"SGD","period":"yearly","day":14,"month":3}`; **RS4M** — RS4 with `"period":"monthly"`.
 - **HU1** — `add Hulu, SGD 120 a year, renews on the 5th`; **RS4** — `{"kind":"sub-add","name":"Hulu","price":120,"currency":"SGD","period":"yearly","day":5,"month":null,"leftOut":[]}`; **HU2** — `add Hulu, SGD 10 a month, renews on the 5th`; **RS4B** — `{"kind":"sub-add","name":"Hulu","price":10,"currency":"SGD","period":"monthly","day":5,"month":null,"leftOut":[]}`.
 - `list-add` body shape for a subscription: `{"kind":"list-add","section":"subscriptions","proposal":{"content":C,"problems":{},"duplicates":[],"note":null[,"suggested":K]}}`.
 
@@ -418,6 +434,8 @@ Fixtures:
 | E2E-14 | AC-15 | e2e | `seedNote(S1)`, `seedSub` of NETC; four POSTs: instruction `in Subnetting basics, add that a /30 has 4 addresses, 2 of them usable` with reply `{"kind":"note-edit","target":"Subnetting basics","targetCourse":null,"set":{},"append":"A /30 has 4 addresses, 2 of them usable","leftOut":[]}`; instruction `delete my note Subnetting basics` with reply `{"kind":"note-delete","target":"Subnetting basics","targetCourse":null}`; instruction `Netflix is now 18.50` with reply `{"kind":"sub-edit","target":"Netflix","set":{"price":18.5},"leftOut":[]}`; instruction `delete Netflix` with reply `{"kind":"sub-delete","target":"Netflix"}` | The four `kind`s are `note-edit`, `note-delete`, `list-edit`, `list-delete`; no response text contains `suggested`; `listNotes` and `listSubs` each still have length 1 |
 | E2E-15 | AC-16 | e2e | `GET /api/admin/tasks/columns/` once; `seedNote({ "title": "Routing notes", "course": "Networking", "text": "OSPF uses cost" })`; `seedSub` of NETC; `setReply(REPLY2)` and POST INS2; `setReply(RS2B)` and POST `add spotify, SGD 9.90, monthly, renews on the 3rd` (reply price 9.9, day 3, period `monthly`); `setReply(REPLY3)` and POST INS3 | Three model requests; the first message content of the first request equals `Today (Singapore): Friday 2026-12-11\nBoard tags: none\nColumns: To do, In progress, Done\nSprints: none\nRecent tasks: none\n\nInstruction: add a note on subnetting under course Networking`; the JSON text of each of the three request bodies contains none of `Routing notes`, `OSPF uses cost`, `Netflix`, `15.9`, the two entry ids, and the third also does not contain `Networking`; the third response body is exactly `msg("ask", 'Which course does this note belong to (your notes use "Networking")?')` |
 | E2E-16 | AC-17 | e2e | Write the file `down` into the answer directory; POST INS2 | Status 503, body `{ "error": "unavailable" }`; `listNotes` and `listSubs` are `[]` |
+| E2E-27 | AC-25 | e2e | `seedSub` of YEARC; `setReply` of `{"kind":"sub-edit","target":"Netflix","set":{"price":18.5,"period":"monthly"},"leftOut":[]}`; POST `Netflix is now 18.50`; then control: the same reply and POST `Netflix is now 18.50 a month` | First body `kind` `"message"`, `reason` `"unclear"`; `listSubs` still holds YEARC; the control body `kind` is `"list-edit"` and its `edit.after.period` is `"monthly"` |
+| E2E-28 | AC-26 | e2e | `setReply(RS4M)`; POST HU1; then control: `setReply(RS4B)` and POST HU2 | First body `kind` `"message"`, `reason` `"unclear"`; control `kind` `"list-add"`, `content.period` `"monthly"` and `suggested` not containing `period`; `listSubs` is `[]` throughout |
 | E2E-17 | AC-01, AC-03 | e2e | `setReply(REPLY1)`; `ownerPage`; `sendInstruction(INS1)`; then press "Approve" | The group "Proposed note" is visible; its "Title" row contains `Subnet sizes` and `Suggested`, its "Text" row contains `A /24 has 256 addresses, 254 usable` and `Suggested`, its "Course" row contains `Networking` and not `Suggested`; `marks(group)` has count 2; `listNotes` is `[]` before Approve; after Approve the group shows `Saved`, the chat shows `Note saved.`, `listNotes` has one note with title `Subnet sizes`, course `Networking` and (GET by id) text exactly TEXT1 |
 | E2E-18 | AC-05, AC-06 | e2e | `seedNote(S2)`, `seedNote(S3)`; `setReply(REPLY3)`; `ownerPage`; `sendInstruction(INS3)`; then `setReply(REPLY2)` and `sendInstruction("Networking")` | After the first send the chat log contains COURSEQ and no group "Proposed note" exists; after the second the group is visible, its "Course" row contains `Networking` and not `Suggested`, its "Title" and "Text" rows contain `Suggested`, `marks(group)` has count 2; `listNotes` has length 2 |
 | E2E-19 | AC-09 | e2e | `setReply(RS1)`; `ownerPage`; `sendInstruction(SU1)`; then `setReply(RS1B)` and `sendInstruction("15.90")`; then press "Approve" | After the first send the chat log contains `What is the price of the subscription "Netflix"?` and no group "Proposed subscription" exists; after the second the group is visible, its "Name" row contains `Netflix` and `Suggested`, its "Price" row contains `15.90`, its "Currency" row `SGD`, its "Billing period" row `Monthly`, its "Renewal day" row `14`, and none of those four contains `Suggested`; `marks(group)` has count 1; `listSubs` is `[]` before Approve; after Approve the group shows `Saved` and `listSubs` has one subscription whose name, price, currency, period and day are `Netflix`, 15.9, `SGD`, `monthly`, 14; the `system` text of the model request that answered the last send contains `give the billing period monthly when the owner stated none` and `put null for a price, a currency or a renewal day the owner did not give` (Step 4's prompt paragraph) |
@@ -457,6 +475,8 @@ Fixtures:
 | AC-22 | BR-03, BR-04a, BR-07b, BR-08b | TS-07 | Step 4 | E2E-24 | Specified |
 | AC-23 | BR-16 | TS-09 | Step 4 | E2E-25 | Specified |
 | AC-24 | BR-17, BR-08a | TS-01, TS-08 | Step 1, Step 4 | E2E-26 | Specified |
+| AC-25 | BR-14, BR-07b | TS-11 | Step 5 | E2E-27 | Specified |
+| AC-26 | BR-07b | TS-11 | Step 5 | E2E-28 | Specified |
 
 Orphan BR clauses: none (BR-09b is AC-03 and Decision 11 of the older specs; BR-17 is AC-13 and AC-24). Orphan TS: none. Uncovered scenarios: none (story scenarios 1–9 are AC-01–AC-03, AC-04, AC-05–AC-06, AC-07, AC-09, AC-10, AC-11, AC-16, AC-17). Uncovered `[derived]` edge cases: none (1.5 items 1–14 are AC-07, AC-05 (E2E-15 control, E2E-03 control), E2E-03 (a second spelling is not asserted: the shared `courseKey` is the existing note rule), AC-08, AC-08, AC-13, AC-13 and AC-14, AC-13, AC-12, AC-11, existing behaviour, existing behaviour, AC-21, AC-15). Unverifiable ACs: none. TS in no Step: none. E2E in no Step: none.
 
@@ -580,6 +600,33 @@ Orphan BR clauses: none (BR-09b is AC-03 and Decision 11 of the older specs; BR-
   - `npx playwright test e2e/assistant-writes-study-notes.spec.ts e2e/assistant-manages-subscriptions.spec.ts e2e/overview-assistant-acceptance.spec.ts e2e/subscriptions-tracker-acceptance.spec.ts --workers=1` → exits 0, every test passes
 - **Stop-if:** the assistant system text in `src/lib/server/answer.ts` does not contain `Never ask about a missing detail`, the sentence that starts `When adding an experience entry, a project or a tech stack category`, or the two sentences named above; `Line` of `AssistantCardParts.tsx` has no `suggested` prop; `proposal.suggested` is not produced by Steps 2 and 3.
 
+## Phase C — The period rule corrected
+
+**Delivers:** TS-11; E2E-27, E2E-28
+
+### Step 5 — The monthly default applies to an add only
+
+- **Satisfies:** TS-11
+- **Depends on:** Step 4
+- **Files:**
+  - change `src/lib/admin/assistantSectionSubscriptions.ts`
+  - change `src/lib/admin/assistantLists.ts`
+  - change `src/lib/admin/assistantSectionKit.ts`
+  - change `src/lib/admin/assistantListFields.ts`
+  - change `e2e/assistant-suggests-note-and-subscription-fields.spec.ts`
+- **Reuse:** `typedValues`, `MONTH_REGEX`, `YEAR_REGEX` of `assistantSectionSubscriptions.ts`; `valuesTyped` of `assistantListFields.ts`; the typed callback of `assistantLists.ts`
+- **Change:**
+  - `src/lib/admin/assistantSectionKit.ts`: `typed?(values, instruction, isAdd?: boolean): boolean` (one optional trailing parameter, types only).
+  - `src/lib/admin/assistantListFields.ts`: `valuesTyped(section, values, target, leftOut, instruction)` passes `target === null` as the third argument of the section's `typed`; nothing else changes.
+  - `src/lib/admin/assistantLists.ts`: only if the typed callback needs it to reach `valuesTyped` unchanged; the add branch of `buildReply` is not changed.
+  - `src/lib/admin/assistantSectionSubscriptions.ts`: `typedValues(values, instruction, isAdd)`: for a period value `monthly`, an add (`isAdd` true) accepts it unless `YEAR_REGEX` matches the instruction (the owner stated yearly), and any other call (a change, `isAdd` false or absent) accepts it only when `MONTH_REGEX` matches the instruction; `yearly` and any other period word are unchanged (`yearly` needs `YEAR_REGEX`, another word must be typed); a blank period is still typed. Every other check is unchanged. A rejected reply is the section's existing unclear message.
+  - `e2e/assistant-suggests-note-and-subscription-fields.spec.ts` gains `E2E-27` and `E2E-28`; both rows of Section 4 are copied into this Step's packet, and both fail on the code committed by Step 4 (the change card there accepts `monthly`, and the add there shows a monthly period for a stated year).
+- **Risk:** low — one optional argument and one rule of a single section; no new write, route or stored value.
+- **Verify:**
+  - `npx playwright test e2e/assistant-suggests-note-and-subscription-fields.spec.ts -g "E2E-27|E2E-28"` → 2 passed
+  - `npx playwright test e2e/assistant-suggests-note-and-subscription-fields.spec.ts e2e/assistant-manages-subscriptions.spec.ts e2e/assistant-manages-other-lists.spec.ts e2e/assistant-suggests-list-fields.spec.ts e2e/assistant-asks-when-unsure.spec.ts --workers=1 --grep-invert "E2E-46: the standing documents name the list kinds|E2E-13: an experience card marks only the suggested rows"` → exits 0
+- **Stop-if:** `typedValues` in `assistantSectionSubscriptions.ts` is not the only reader of a subscription period; `valuesTyped` is not the one caller of a section's `typed`.
+
 ## Version history
 
 | Version | Date | Change |
@@ -587,4 +634,5 @@ Orphan BR clauses: none (BR-09b is AC-03 and Decision 11 of the older specs; BR-
 | 0.1.0 | 2026-12-14 | First version, written from the story, the goal's design, the intent and the brief's ruling |
 | 0.1.1 | 2026-12-14 | Review round: packet-copied rows stated, worded helper and NoteMessage clarified |
 | 0.1.3 | 2026-12-14 | Plan correction for Step 4: E2E-19 to E2E-21 also assert the prompt sentences; E2E-ACC-12 of the overview acceptance spec amended (Decisions 15, 16) |
+| 0.1.4 | 2026-12-14 | Ruling after the feature review: new Step 5 (Phase C), TS-11, AC-25, AC-26, E2E-27, E2E-28, Decisions 17 and 18; Steps 1–4 unchanged |
 | 0.1.2 | 2026-12-14 | Plan correction (Section 8 only): Step 3 also rewords the `Netflix` example in `answer.ts` so E2E-15 can pass; Step 3's wider Verify skips two tests that were red before the slice |

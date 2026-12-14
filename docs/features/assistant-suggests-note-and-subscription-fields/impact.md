@@ -39,6 +39,7 @@ Unbuilt dependencies: none. `assistant-chat-follow-ups` (turns, `ownerWords`), `
 | `src/lib/admin/assistantSectionKit.ts` | change | `git ls-files`; opened | every `assistantSection*.ts` and `assistantListSections.ts` import its types; one optional member is added to `SectionExtras` | none | none | `suggestDefaults`, a section's default for a judgement key the model left null |
 | `src/lib/admin/assistantSectionSubscriptions.ts` | change | `git ls-files`; opened | `assistantListSections.ts` only; `e2e/assistant-manages-subscriptions.spec.ts`, `e2e/subscriptions-tracker-acceptance.spec.ts`, `e2e/assistant-asks-when-unsure.spec.ts` drive it through the route | none | none | An unstated `monthly` is accepted; the default period; the key that decides which facts are asked |
 | `src/lib/admin/assistantLists.ts` | change | `git ls-files`; opened | `assistantFamilies.ts`, `assistantClient.ts` (types), `AssistantListCards.tsx`, `assistantListApprove.ts`, `AssistantChat.tsx`; the add branch of `buildReply` changes for a section that declares the new extras, so the experience, projects, tech stack and certification adds behave as before | none | none | Applies `suggestDefaults`, asks only the section's own conditional facts, marks the default |
+| `src/lib/admin/assistantListFields.ts` | change (Step 5) | `git ls-files`; opened | `valuesTyped` is the one caller of a section's `typed`; one optional argument passed | none | none | The add/edit flag for the period rule |
 | `src/lib/admin/assistantClient.ts` | change | `git ls-files`; opened | `AssistantChat.tsx` and `src/lib/server/assistantStore.ts` import it; one guard widens | none | none | The `note-add` guard accepts `suggested` |
 | `src/lib/server/answer.ts` | change | `git ls-files`; opened | `assistantStore.ts` for `assistantFromInstruction`; Ask, study and summary use other exports; every assistant request body's `system` text changes | the one place the model request is built | none | The instruction text and schema for notes and subscriptions |
 | `src/app/components/admin/AssistantNoteCards.tsx` | change | `git ls-files`; opened | `AssistantChat.tsx` only; `e2e/assistant-writes-study-notes.spec.ts` reads the file's text (a layering row) | none | none | The mark on the title and text rows |
@@ -78,6 +79,8 @@ Per `references/blast-radius.md`. Skipped entries: `AssistantNoteCards.tsx` (a p
 - The other four list sections declare no `suggestDefaults`, so their add branch is byte-for-byte the same (E2E rows of `assistant-suggests-list-fields` and `assistant-manages-other-lists` stay green).
 - `isSuggestedKeys` accepts a key only when some block lists it as `judgement` or `worded`; the new keys `title` (already there from `post`), `text`, `name` and `period` are all so listed, so the browser accepts every proposal the server builds.
 - `AssistantListCards.tsx` needs no change: it already marks every row key in `proposal.suggested`.
+
+**Step 5 (ruling)**: a subscription change never accepts a period the owner did not type, and an add never accepts `monthly` after a stated yearly period (E2E-27, E2E-28); `assistantSectionKit.ts` and `assistantListFields.ts` gain one optional argument.
 
 **Before merge**
 

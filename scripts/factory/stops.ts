@@ -10,6 +10,8 @@ export const STOPS: Record<string, string> = {
   "spec-blocked": "the spec writer reported BLOCKED (the story cannot be specified without a decision no spec revision can settle); written by `revise`, or by the agent in the spec stage",
   // `revise`
   "revisions-exhausted": "`revise`: two rule revisions already committed and no plan correction could answer (none left, or the writer needed a rule change)",
+  // `thermos-fix`
+  "thermos-fix-refused": "`thermos-fix`: the spec writer reported BLOCKED or its spec was not the one new Step (undone), or the Step itself was BLOCKED",
   // `complete`
   "completion-e2e-failed": "the build and the feature's own e2e spec still fail after one completion fix",
   "completion-fix-failed": "a completion fix, or the fix of a Step, was blocked or its gate failed",

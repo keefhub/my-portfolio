@@ -63,6 +63,7 @@ A stop is a token from this table (the same list as `docs/factory/conveyor.md` Â
 | `environment-not-ready` | you (Setup) |
 | `spec-blocked` | `revise`, or you (spec stage) |
 | `revisions-exhausted` | `revise` |
+| `thermos-fix-refused` | `thermos-fix` (never you) |
 | `completion-e2e-failed` | `complete` |
 | `completion-fix-failed` | `complete` |
 | `feature-review-failed` | `complete` |

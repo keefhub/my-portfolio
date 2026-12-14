@@ -3,9 +3,34 @@ import { isObject, type Guard } from "./wire";
 
 // Which proposal keys the owner did not state. Client-safe: no server code, no network.
 export type FieldPolicy = "judgement" | "worded" | "fact" | "needed-fact" | "rule";
-export type SuggestSubject = "task";
+export type SuggestSubject = "task" | "experience" | "projects" | "tech-stack" | "certifications";
 
 export const SUGGEST_FIELDS: { [S in SuggestSubject]: Record<string, FieldPolicy> } = {
+  experience: {
+    title: "needed-fact",
+    company: "needed-fact",
+    start: "needed-fact",
+    end: "fact",
+    current: "fact",
+    description: "judgement",
+    details: "judgement",
+  },
+  projects: {
+    title: "needed-fact",
+    description: "judgement",
+    tech: "judgement",
+    github: "fact",
+    demo: "fact",
+  },
+  "tech-stack": {
+    category: "needed-fact",
+    tools: "judgement",
+  },
+  certifications: {
+    name: "fact",
+    link: "fact",
+    badge: "fact",
+  },
   task: {
     title: "fact",
     description: "judgement",
@@ -77,12 +102,26 @@ export function suggestedKeys(
   return keys;
 }
 
+export function missingFacts(subject: SuggestSubject, values: Readonly<Record<string, SuggestValue>>): string[] {
+  const keys: string[] = [];
+  for (const [key, policy] of Object.entries(SUGGEST_FIELDS[subject])) {
+    if (policy !== "needed-fact") continue;
+    if (!Object.hasOwn(values, key) || !filled(values[key])) keys.push(key);
+  }
+  return keys;
+}
+
+export function suggestSubject(section: string): SuggestSubject | null {
+  return Object.hasOwn(SUGGEST_FIELDS, section) ? (section as SuggestSubject) : null;
+}
+
+function suggestible(key: string): boolean {
+  return Object.values(SUGGEST_FIELDS).some(
+    (block) => Object.hasOwn(block, key) && (block[key] === "judgement" || block[key] === "worded"),
+  );
+}
+
 export const isSuggestedKeys: Guard<string[]> = (value): value is string[] =>
   Array.isArray(value) &&
   new Set(value).size === value.length &&
-  value.every(
-    (key) =>
-      typeof key === "string" &&
-      Object.hasOwn(SUGGEST_FIELDS.task, key) &&
-      (SUGGEST_FIELDS.task[key] === "judgement" || SUGGEST_FIELDS.task[key] === "worded"),
-  );
+  value.every((key) => typeof key === "string" && suggestible(key));

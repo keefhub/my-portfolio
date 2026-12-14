@@ -23,6 +23,19 @@ export function isQuestionReply(reply: { kind: string; reason?: unknown }): bool
   return reply.kind === "message" && typeof reply.reason === "string" && (QUESTION_REASONS as readonly string[]).includes(reply.reason);
 }
 
+// ---- The question about a needed fact the owner left out
+
+const FACT_WORDS: Record<string, string> = { title: "title", company: "company", start: "start month", category: "category name" };
+const LABEL_LIMIT = 80;
+
+export function missingQuestion(noun: string, label: string | null, facts: readonly string[]): string {
+  const names = facts.map((fact) => (Object.hasOwn(FACT_WORDS, fact) ? FACT_WORDS[fact] : fact));
+  const joined = names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  const clean = label === null ? "" : label.replace(/\s+/g, " ").trim();
+  const target = clean !== "" && clean.length <= LABEL_LIMIT ? `the ${noun} "${clean}"` : `this ${noun}`;
+  return `What ${names.length === 1 ? "is" : "are"} the ${joined} of ${target}?`;
+}
+
 // ---- Reading the owner's reply to a which-one question
 
 const ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];

@@ -21,7 +21,11 @@ function rowsOf(content: ProfileContent): { label: string; value: string }[] {
     { label: "Resume link", value: textOrNone(content.resumeLink) },
     {
       label: "Social links",
-      value: textOrNone(content.socialLinks.map((link) => `${link.label}: ${link.url}`).join("; ")),
+      value: textOrNone(
+        content.socialLinks
+          .map((link) => `${link.label}: ${link.url}`)
+          .join("; "),
+      ),
     },
   ];
 }
@@ -35,7 +39,17 @@ export function profileEditSpec(edit: ProfileEditProposal): ChangeCardSpec {
     note: edit.note,
     body: before.map((row, index) => (
       <Field key={row.label} name={row.label}>
-        <Changed before={row.value} after={after[index].value} style="wrap" />
+        <Changed
+          before={row.value}
+          after={after[index].value}
+          style="wrap"
+          suggested={
+            (row.label === "Headline" &&
+              edit.suggested?.includes("headline")) ||
+            (row.label === "About" && edit.suggested?.includes("about")) ||
+            false
+          }
+        />
       </Field>
     )),
     declined: { state: "rejected", say: MESSAGES.rejected },

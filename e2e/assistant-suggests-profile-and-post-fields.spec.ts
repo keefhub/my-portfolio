@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { commonAssistantViolations } from "./support/assistantLayering";
 
 test.describe.configure({ mode: "default" });
 
@@ -494,4 +495,293 @@ test("E2E-16 [guard]: a title change and a delete carry no mark, and publish is 
     text: "The assistant cannot publish or unpublish a post. Publish with the Publish button. Nothing was changed.",
   });
   expect(JSON.stringify(await listPosts(request))).toContain("SIT checks notes");
+});
+
+// ---- Step 4: the request, the cards and the documents ----
+const PANEL = "/bright-warm-greenhouse/";
+const PUBLISH = "/api/admin/publish/";
+async function ownerPage(
+  browser: Browser,
+  viewport?: { width: number; height: number },
+): Promise<{ page: Page; close: () => Promise<void> }> {
+  const base = test.info().project.use.baseURL ?? "http://localhost:3000";
+  const context = await browser.newContext({ baseURL: base, ...(viewport ? { viewport } : {}) });
+  const token = (await cookieOf(OWNER)).slice(SESSION_COOKIE.length + 1);
+  await context.addCookies([{ name: SESSION_COOKIE, value: token, url: base }]);
+  const page = await context.newPage();
+  await page.goto(PANEL);
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  return { page, close: () => context.close() };
+}
+const logOf = (page: Page): Locator => page.getByRole("log", { name: "Assistant chat" });
+const grp = (page: Page, name: string): Locator => page.getByRole("group", { name, exact: true });
+const sub = (group: Locator, name: string): Locator => group.getByRole("group", { name, exact: true });
+const btn = (scope: Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const marks = (scope: Locator): Locator => scope.getByText("Suggested", { exact: true });
+async function sendInstruction(page: Page, text: string): Promise<void> {
+  await page.getByRole("textbox", { name: "Instruction" }).fill(text);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+}
+const PC = "Proposed post";
+const REPLY9 = {
+  kind: "post-add",
+  title: "SIT release checks",
+  address: null,
+  excerpt: "What I check in SIT.",
+  tags: ["qa"],
+  date: null,
+  body: "## SIT checks\n\n- What I check",
+  leftOut: [],
+};
+const REPLY10 = {
+  kind: "post-edit",
+  target: "SIT checks notes",
+  set: { excerpt: "A short look at the checks I run before a release." },
+  leftOut: [],
+};
+const REPLY14 = { kind: "post-add", title: "???", address: null, excerpt: "The checks I run.", tags: [], date: null, body: "- The build", leftOut: [] };
+
+test("E2E-17: the profile card marks the headline the owner did not write", async ({ browser, request }) => {
+  await seedProfile(request, PR1);
+  setReply(RH);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, IH);
+  const group = grp(page, "Proposed profile change");
+  await expect(group).toBeVisible();
+  await expect(sub(group, "Headline")).toContainText("Before: Software Engineer");
+  await expect(sub(group, "Headline")).toContainText("After: Engineer who ships careful, reliable software");
+  await expect(sub(group, "Headline")).toContainText("Suggested");
+  for (const name of ["Name", "About", "Email", "Resume link", "Social links"]) {
+    await expect(sub(group, name)).toContainText("Unchanged:");
+    await expect(sub(group, name)).not.toContainText("Suggested");
+  }
+  await expect(marks(group)).toHaveCount(1);
+  expect(await profileOf(request)).toEqual({ profile: PR1 });
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  expect(await profileOf(request)).toEqual({ profile: { ...PR1, headline: "Engineer who ships careful, reliable software" } });
+  await close();
+});
+
+test("E2E-18: a missing address is asked in the chat and the typed answer gives an unmarked card", async ({ browser, request }) => {
+  await seedProfile(request, PR1);
+  setReply(RL);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, IL);
+  await expect(logOf(page)).toContainText("What is the LinkedIn address of this profile?");
+  await expect(grp(page, "Proposed profile change")).toHaveCount(0);
+  setReply(RL2);
+  await sendInstruction(page, UL);
+  const group = grp(page, "Proposed profile change");
+  await expect(group).toBeVisible();
+  await expect(sub(group, "Social links")).toContainText(
+    "After: GitHub: https://github.com/keith; LinkedIn: https://www.linkedin.com/in/keith-lim",
+  );
+  await expect(marks(group)).toHaveCount(0);
+  await close();
+});
+
+test("E2E-19: a new post card marks every value the owner did not type", async ({ browser, request }) => {
+  setReply(RP);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, IP);
+  const group = grp(page, PC);
+  await expect(group).toBeVisible();
+  const expected: [string, string][] = [
+    ["Title", "My pre-release checklist"],
+    ["Address", "my-pre-release-checklist"],
+    ["Date", "2026-12-11"],
+    ["Status", "Draft"],
+    ["Cover image", "none"],
+  ];
+  for (const [name, value] of expected) await expect(sub(group, name)).toContainText(value);
+  for (const name of ["Title", "Address", "Excerpt", "Tags", "Date", "Body"]) await expect(sub(group, name)).toContainText("Suggested");
+  for (const name of ["Status", "Cover image"]) await expect(sub(group, name)).not.toContainText("Suggested");
+  await expect(marks(group)).toHaveCount(6);
+  expect(await listPosts(request)).toEqual([]);
+  await close();
+});
+
+test("E2E-20: Approve saves a draft that stays off the public blog, also after Publish", async ({ browser, request }) => {
+  test.setTimeout(180000);
+  const blog = async (): Promise<string> => (await request.get("/blog/")).text();
+  expect(await blog()).not.toContain("My pre-release checklist");
+  setReply(RP);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, IP);
+  const group = grp(page, PC);
+  await expect(group).toBeVisible();
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  const list = (await listPosts(request)) as { id: string; content: { draft: boolean; excerpt: string; tags: string[]; body: string } }[];
+  expect(list).toHaveLength(1);
+  expect(list[0].id).toBe("my-pre-release-checklist");
+  expect(list[0].content.draft).toBe(true);
+  expect(list[0].content.excerpt).toBe("The checks I run before a release goes out.");
+  expect(list[0].content.tags).toEqual(["release", "testing", "checklist"]);
+  expect(list[0].content.body).toBe(BODY1);
+  expect((await ownerSend(request, "POST", PUBLISH)).status).toBe(200);
+  await page.waitForTimeout(3000);
+  expect(await blog()).not.toContain("My pre-release checklist");
+  await close();
+});
+
+test("E2E-21: Reject saves nothing", async ({ browser, request }) => {
+  setReply(RP);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, IP);
+  const group = grp(page, PC);
+  await expect(group).toBeVisible();
+  await btn(group, "Reject").click();
+  await expect(logOf(page)).toContainText("Nothing was saved.");
+  await expect(group).toContainText("Rejected");
+  await expect(btn(group, "Approve")).toBeDisabled();
+  expect(await listPosts(request)).toEqual([]);
+  await close();
+});
+
+test("E2E-22: write and publish shows a draft with the not-published note", async ({ browser, request }) => {
+  setReply(REPLY9);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, "write and publish a post about my SIT checks");
+  const group = grp(page, PC);
+  await expect(group).toBeVisible();
+  await expect(sub(group, "Status")).toContainText("Draft");
+  await expect(group).toContainText(NOTPUB);
+  expect(await listPosts(request)).toEqual([]);
+  await close();
+});
+
+test("E2E-23: the excerpt change card marks only the excerpt", async ({ browser, request }) => {
+  await seedPost(request, P1W);
+  setReply(REPLY10);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, "write an excerpt for SIT checks notes");
+  const group = grp(page, "Proposed post change");
+  await expect(group).toBeVisible();
+  await expect(sub(group, "Excerpt")).toContainText("Before: What I checked before release");
+  await expect(sub(group, "Excerpt")).toContainText("After: A short look at the checks I run before a release.");
+  await expect(sub(group, "Excerpt")).toContainText("Suggested");
+  await expect(sub(group, "Status")).toContainText("Unchanged: Draft");
+  await expect(sub(group, "Status")).not.toContainText("Suggested");
+  await expect(marks(group)).toHaveCount(1);
+  expect(JSON.stringify(await listPosts(request))).toContain("What I checked before release");
+  await close();
+});
+
+test("E2E-24: a slug problem is shown with the title marked and Approve off", async ({ browser }) => {
+  setReply(REPLY14);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, "write a post about my release notes");
+  const group = grp(page, PC);
+  await expect(group).toBeVisible();
+  await expect(sub(group, "Address")).toContainText("Problem: Enter a slug of lowercase letters, digits and hyphens");
+  await expect(sub(group, "Title")).toContainText("Suggested");
+  await expect(btn(group, "Approve")).toBeDisabled();
+  await expect(btn(group, "Reject")).toBeEnabled();
+  await close();
+});
+
+test("E2E-25: an unavailable answer service saves nothing and shows the plain message", async ({ browser, request }) => {
+  fs.writeFileSync(path.join(ANSWER_DIR, "down"), "");
+  const a = await ownerPost(request, "write a post about my SIT checks");
+  expect(a.status).toBe(503);
+  expect(a.json).toEqual({ error: "unavailable" });
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, "write a post about my SIT checks");
+  await expect(logOf(page)).toContainText("The assistant is not available right now. Nothing was changed.");
+  await expect(grp(page, PC)).toHaveCount(0);
+  expect(await listPosts(request)).toEqual([]);
+  await close();
+});
+
+test("E2E-26: on a phone the card and its marks stay inside the screen", async ({ browser }) => {
+  setReply({ ...RP, excerpt: "Checks " + "x".repeat(120) });
+  const { page, close } = await ownerPage(browser, { width: 375, height: 812 });
+  await sendInstruction(page, IP);
+  const group = grp(page, PC);
+  await expect(group).toBeVisible();
+  await expect(marks(group).first()).toBeVisible();
+  const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  expect(fits).toBe(true);
+  const boxes = await marks(group).evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map((r) => ({ x: r.x, w: r.width })));
+  expect(boxes.length).toBeGreaterThan(0);
+  for (const b of boxes) {
+    expect(b.x).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.w).toBeLessThanOrEqual(375);
+  }
+  await close();
+});
+
+test("E2E-27: a reload drops the proposal and saves nothing", async ({ browser, request }) => {
+  setReply(RP);
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, IP);
+  await expect(grp(page, PC)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  await expect(grp(page, PC)).toHaveCount(0);
+  expect(await listPosts(request)).toEqual([]);
+  await close();
+});
+
+test("E2E-28: the instruction text tells the model what it may write", async ({ request }) => {
+  setReply(RH);
+  await ownerPost(request, IH);
+  const got = received();
+  expect(got).toHaveLength(1);
+  const body = got[0].body as { system?: unknown; max_tokens?: number };
+  const system = typeof body.system === "string" ? body.system : JSON.stringify(body.system);
+  for (const part of [
+    "write it yourself from the owner's own words only",
+    "the address of a social link",
+    "reply with the post-add kind: the program saves only a draft",
+    "Never ask about a missing detail",
+  ]) {
+    expect(system, part).toContain(part);
+  }
+  for (const part of ["never invent a name, headline, email, link or number", "Give a date only in the form YYYY-MM-DD and only when the owner wrote it"]) {
+    expect(system, part).not.toContain(part);
+  }
+  expect(body.max_tokens).toBe(1536);
+});
+
+test("E2E-29: the standing documents describe the suggestions", async () => {
+  const claude = fs.readFileSync("CLAUDE.md", "utf8");
+  for (const part of [
+    "a profile headline and about paragraph the owner asks to be written or reworded",
+    "a post's title, address, date, excerpt, tags and outline body",
+    "nothing from the saved profile or from a post is sent for these suggestions",
+  ]) {
+    expect(claude, part).toContain(part);
+  }
+  const lines = fs.readFileSync("Reference.md", "utf8").split("\n");
+  expect(lines.some((l) => l.includes("AssistantChat") && l.includes("profile") && l.includes("post") && l.includes("suggested"))).toBe(true);
+});
+
+test("E2E-30: the mark stays in its two files and the policy table keeps its rules", async () => {
+  expect(commonAssistantViolations()).toEqual({});
+  const found: string[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = dir + "/" + entry.name;
+      if (entry.isDirectory()) walk(full);
+      else if (fs.readFileSync(full, "utf8").includes("Suggested")) found.push(full);
+    }
+  };
+  walk("src/app/components");
+  expect(found.sort()).toEqual(["src/app/components/admin/AssistantCardParts.tsx", "src/app/components/admin/panel.module.css"]);
+  const suggest = fs.readFileSync("src/lib/admin/assistantSuggest.ts", "utf8");
+  expect(suggest).not.toContain("server-only");
+  expect(suggest).not.toContain("@/lib/server");
+  const block = (name: string): string => {
+    const start = suggest.indexOf("  " + name + ": {");
+    expect(start).toBeGreaterThanOrEqual(0);
+    return suggest.slice(start, suggest.indexOf("\n  },", start));
+  };
+  expect(block("post")).toContain('status: "rule"');
+  expect(block("post")).toContain('coverImage: "fact"');
+  for (const line of block("profile").split("\n")) {
+    if (/email|resumeLink|socialLinks/.test(line)) expect(line).not.toMatch(/"judgement"|"worded"/);
+  }
 });

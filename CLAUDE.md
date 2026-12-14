@@ -453,6 +453,12 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 98 | [set-monthly-income](docs/features/set-monthly-income/story.md) | Independent of tags; must exist before the chart can show income |
 | 99 | [subscription-spend-pie](docs/features/subscription-spend-pie/story.md) | Needs tags on subscriptions and the income currency; brings the chart, the Recharts use and the standing-rule amendment |
 | 100 | [subscription-pie-left-over](docs/features/subscription-pie-left-over/story.md) | Adds the Left over slice and over-budget message on the chart that exists |
+| 101 | [assistant-chat-follow-ups](docs/features/assistant-chat-follow-ups/story.md) | Carries the earlier-turns request, the open proposal and the amendment of the "each message alone" rule; every other slice reuses it |
+| 102 | [assistant-asks-when-unsure](docs/features/assistant-asks-when-unsure/story.md) | Adds the question turn on the chat the first slice built; the price question and the which-one question need it |
+| 103 | [assistant-suggests-task-fields](docs/features/assistant-suggests-task-fields/story.md) | First suggestions: carries the "Suggested" mark, the task summary and the replacement of the empty-by-default rule; also proves the whole chain on the Tasks board |
+| 104 | [assistant-suggests-list-fields](docs/features/assistant-suggests-list-fields/story.md) | Reuses the mark and the rules on the shared list kit (certifications, experience, projects, tech stack) |
+| 105 | [assistant-suggests-profile-and-post-fields](docs/features/assistant-suggests-profile-and-post-fields/story.md) | Reuses the mark on the one-record profile and on drafts |
+| 106 | [assistant-suggests-note-and-subscription-fields](docs/features/assistant-suggests-note-and-subscription-fields/story.md) | Last: the price question needs the question turn, and the note text rule is the narrowest |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

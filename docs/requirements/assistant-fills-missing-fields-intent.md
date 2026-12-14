@@ -71,7 +71,7 @@ The worst outcomes: a guessed value saved as if the owner had said it, without t
 
 - [ ] Typing "add a task to renew the domain" shows a proposal with the title plus a suggested description, priority, points, checklist and (where they fit) existing tags, each marked as suggested; after Approve the task is on the board with those values.
 - [ ] Replying "make it urgent and drop the checklist" after a task proposal shows the same proposal updated with priority urgent and no checklist; nothing is saved until Approve.
-- [ ] An add instruction for each of certifications, experience, projects, tech stack, profile, blog draft, study note and subscription shows its judgement fields filled and marked as suggested.
+- [ ] An add instruction for each of experience, projects, tech stack, profile, blog draft and study note shows its judgement fields filled and marked as suggested; a subscription add suggests the tidied name and, when the owner gave none, a monthly billing period, both marked as suggested; a certification add (whose fields are all facts) shows only what the owner typed.
 - [ ] Adding a subscription without a price makes the assistant ask for the price; answering it in the chat gives a complete proposal; no price is guessed.
 - [ ] Adding a certification without a link gives a proposal with no link; no link, badge or date appears that the owner did not type.
 - [ ] A change instruction naming an entry that matches two entries makes the assistant ask which one, and the reply picks it.
@@ -89,6 +89,7 @@ The worst outcomes: a guessed value saved as if the owner had said it, without t
 
 ## 8. Notes for the agent (optional)
 
+- Owner ruling after the read-back (2026-12-14): sections whose fields are all facts are exempt from suggestions; a subscription's billing period defaults to monthly as a marked suggestion; a certification gets no suggested field (§6 line 3 amended).
 - Inferred, not said: §2.1–2.3, the non-goals in §3, the exact list of never-invented facts, and the 30-task limit were proposed by the agent; the owner chose "judgement fields, for every section", "follow-up replies" and "it asks when unsure", "every section", and "send recent task summaries".
 - The earlier assistant intent (`docs/requirements/overview-assistant-intent.md`) and its slices are the precedent: the prompt lives in `src/lib/server/answer.ts`, the chat in `src/app/components/admin/AssistantChat.tsx`, the per-section proposal builders in `src/lib/server/assistant*.ts`. Amend its standing rules in `CLAUDE.md` where this intent changes them (what is sent to Anthropic, empty-by-default).
 - Dates: keep the rule that the model never works out a date itself; a suggested due date is given as a weekday or relative day and resolved on the server.

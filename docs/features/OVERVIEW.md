@@ -153,3 +153,9 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Record the monthly income and its currency | [set-monthly-income](set-monthly-income/story.md) |
 | Pie of monthly subscription spend by tag | [subscription-spend-pie](subscription-spend-pie/story.md) |
 | Show the Left over slice and the over-budget note on the pie | [subscription-pie-left-over](subscription-pie-left-over/story.md) |
+| Reply in the chat to adjust the open proposal | [assistant-chat-follow-ups](assistant-chat-follow-ups/story.md) |
+| Ask which entry or section is meant when the assistant is unsure | [assistant-asks-when-unsure](assistant-asks-when-unsure/story.md) |
+| Suggest the task fields the owner left out, from recent tasks | [assistant-suggests-task-fields](assistant-suggests-task-fields/story.md) |
+| Suggest the wording the owner left out for Experience, Projects and Tech stack entries | [assistant-suggests-list-fields](assistant-suggests-list-fields/story.md) |
+| Suggest the wording the owner left out for the profile and blog drafts | [assistant-suggests-profile-and-post-fields](assistant-suggests-profile-and-post-fields/story.md) |
+| Suggest the title and text structure the owner left out for study notes, and ask for the facts of a subscription | [assistant-suggests-note-and-subscription-fields](assistant-suggests-note-and-subscription-fields/story.md) |

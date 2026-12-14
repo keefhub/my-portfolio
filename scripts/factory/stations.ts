@@ -3,7 +3,7 @@
 // Opus/Sonnet/Haiku rule is enforced by code, not remembered.
 
 export type Tier = "opus" | "sonnet" | "haiku";
-export type ReportKind = "spec-report" | "test-report" | "implement-report" | "review-report" | "search-report";
+export type ReportKind = "spec-report" | "test-report" | "implement-report" | "review-report" | "search-report" | "run-review-report";
 
 export type Station = {
   agent: string; // .claude/agents/<agent>.md
@@ -61,6 +61,20 @@ export const STATIONS: Record<string, Station> = {
     needsStep: false,
     scope: "goal",
     promptLine: "Write e2e/{goal}-design.spec.ts only: one test per rule of the design's Boundaries, titled `DESIGN-B<n>: <the rule>`; every test must pass on the current tree.",
+  },
+  // The after-action review of a finished run (`factory review-run`): read-only, from the run's own records only.
+  "review-run": {
+    agent: "pipeline-after-action-reviewer",
+    tier: "sonnet",
+    maxTurns: 40,
+    permission: "dontAsk",
+    tools: READ_ONLY,
+    report: "run-review-report",
+    needsStep: false,
+    scope: "goal",
+    inputBrief: true,
+    briefKeys: ["Record"],
+    promptLine: "Write the after-action review of goal {goal}'s run from the brief and the records it names, and from nothing else: every item cites its evidence.",
   },
   search: { agent: "code-search", tier: "haiku", maxTurns: 15, permission: "dontAsk", tools: READ_ONLY, report: "search-report", needsStep: false },
 };

@@ -32,7 +32,7 @@ export function writeStop(s: string | Scope, reason: string, detailFile?: string
 }
 
 /** `owner/repo` from the origin's configured address (https, ssh, scp-like or a plain path: the last two segments). */
-function ownerRepo(): { owner: string; repo: string } {
+export function ownerRepo(): { owner: string; repo: string } {
   const url = git(["config", "--get", "remote.origin.url"]).out.trim();
   if (url === "") return refuse("no-origin");
   const parts = url.replace(/\/+$/, "").replace(/\.git$/, "").split(/[/:]/).filter(Boolean);
@@ -41,7 +41,7 @@ function ownerRepo(): { owner: string; repo: string } {
   return { owner, repo };
 }
 
-function gh(args: string[]): { ok: boolean; out: string; err: string } {
+export function gh(args: string[]): { ok: boolean; out: string; err: string } {
   const r = sh(process.env.FACTORY_GH_BIN || "gh", args, { input: "" });
   return { ok: r.status === 0 && !r.error, out: r.stdout ?? "", err: ((r.stderr ?? "") + (r.error ? String(r.error.message) : "")).trim() };
 }

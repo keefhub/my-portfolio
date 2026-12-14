@@ -12,6 +12,7 @@ import { cmdClose, cmdCommit, cmdGate, cmdRed } from "./gates";
 import { Finish, refuse, repoRoot, say } from "./lib";
 import { cmdLog } from "./log";
 import { cmdRevise } from "./revise";
+import { cmdReviewRun } from "./reviewRun";
 import { cmdStep } from "./step";
 import { cmdStop } from "./stop";
 import { cmdCheckTree, cmdDiscard } from "./tree";
@@ -35,7 +36,8 @@ const HELP = `usage: npm run factory -- <command>
   design <goal> --check-complete [--pr] [--no-push]
   design-lint <goal>
   design-adds <slice>
-  decisions <slug> [<slug>…] [--markdown | --check]`;
+  decisions <slug> [<slug>…] [--markdown | --check]
+  review-run <goal> [--pr] [--no-push]`;
 
 function main(argv: string[]): number {
   const [command, ...rest] = argv;
@@ -46,7 +48,7 @@ function main(argv: string[]): number {
       return refuse("no-command");
     }
     process.chdir(repoRoot());
-    const run = { dispatch: cmdDispatch, red: cmdRed, gate: cmdGate, commit: cmdCommit, close: cmdClose, step: cmdStep, stop: cmdStop, revise: cmdRevise, complete: cmdComplete, "check-tree": cmdCheckTree, discard: cmdDiscard, log: cmdLog, brief: cmdBrief, design: cmdDesign, "design-lint": cmdDesignLint, "design-adds": cmdDesignAdds, decisions: cmdDecisions }[command];
+    const run = { dispatch: cmdDispatch, red: cmdRed, gate: cmdGate, commit: cmdCommit, close: cmdClose, step: cmdStep, stop: cmdStop, revise: cmdRevise, complete: cmdComplete, "check-tree": cmdCheckTree, discard: cmdDiscard, log: cmdLog, brief: cmdBrief, design: cmdDesign, "design-lint": cmdDesignLint, "design-adds": cmdDesignAdds, decisions: cmdDecisions, "review-run": cmdReviewRun }[command];
     if (run === undefined) {
       say(HELP);
       return refuse("unknown-command");

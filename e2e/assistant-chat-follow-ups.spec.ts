@@ -708,3 +708,24 @@ test("E2E-20: a replaced card does not widen the page at 375 px", async ({ brows
   }
   await close();
 });
+
+test("E2E-21: the standing documents describe the follow-up turns", () => {
+  const read = (file: string): string => fs.readFileSync(path.join(process.cwd(), file), "utf8");
+  const claude = read("CLAUDE.md");
+  expect(claude).toContain("the 10 most recent earlier turns of the open chat");
+  expect(claude).toContain("the model's own earlier reply texts");
+  expect(claude).toContain('"turns"');
+  expect(claude).toContain("claude-sonnet-5-5");
+  expect(claude).toContain("The Overview assistant");
+  const reference = read("Reference.md");
+  expect(reference).toContain("assistantThread");
+  expect(reference).toContain("x-assistant-turn");
+  expect(reference).toContain("AssistantChat");
+  const lines = read("docs/features/OVERVIEW.md").split("\n");
+  const item14 = lines.find((l) => l.startsWith("14.")) ?? "";
+  const item19 = lines.find((l) => l.startsWith("19.")) ?? "";
+  expect(item14).toContain("earlier turns of the open chat");
+  expect(item19).toContain("earlier turns of the open chat");
+  expect(item14).toContain("claude-sonnet-5-5");
+  expect(item14).toContain("the Overview assistant");
+});

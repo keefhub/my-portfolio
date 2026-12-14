@@ -212,3 +212,265 @@ test("E2E-20: [guard] a signed-out or non-owner reply to a question is refused b
   expect(other.status).toBe(403);
   expect(received().length).toBe(0);
 });
+
+// ---- Step 2: readers pick, the store resolves a reply and gives up ----
+const POSTS = "/api/admin/blog-posts/";
+const NOTES = "/api/admin/study-notes/";
+const EXP = "/api/admin/experience/";
+const COLUMNS = "/api/admin/tasks/columns/";
+const LINK_Q = "change the link of the AWS certification to https://example.com/aws-2028";
+const R2L = { kind: "cert-edit", target: "AWS", set: { link: "https://example.com/aws-2028" }, leftOut: [] };
+const TURN_L = { instruction: LINK_Q, reply: JSON.stringify(R2L) };
+const TURN1 = { instruction: STORY1, reply: JSON.stringify(R1) };
+const GIVEUP = "The assistant could not tell which one you mean. Type the full title and try again. Nothing was changed.";
+
+type Edit = { kind: string; section?: string; edit?: { entryId: unknown; before: { name?: string }; after: { url?: string } } };
+const requestBodies = (): string[] => received().map((r) => JSON.stringify(r.body));
+const sentMessages = (i: number): { role: string; content: unknown }[] =>
+  (received()[i].body as { messages: { role: string; content: unknown }[] }).messages;
+const textOf = (content: unknown): string =>
+  typeof content === "string" ? content : (content as { text?: string }[]).map((c) => c.text ?? "").join("");
+
+test("E2E-04: the owner's reply to a which-one question proposes the picked entry with no model call", async ({ request }) => {
+  const cpId = await seedCert(request, CP, 0);
+  const saId = await seedCert(request, SA, 1);
+  expect(cpId).not.toBe(saId);
+  setReply(R2L);
+  const before = (await ownerSend(request, "GET", CERTS)).json;
+  const q = await ownerPost(request, { instruction: LINK_Q });
+  expect((q.json as { reason: string }).reason).toBe("ambiguous");
+  expect(received().length).toBe(1);
+  const r = await ownerPost(request, { instruction: "the second one", turns: [TURN_L] });
+  const body = r.json as Edit;
+  expect(r.status).toBe(200);
+  expect(body.kind).toBe("list-edit");
+  expect(body.section).toBe("certifications");
+  expect(String(body.edit?.entryId)).toBe(saId);
+  expect(body.edit?.before.name).toBe("AWS Solutions Architect");
+  expect(body.edit?.after.url).toBe("https://example.com/aws-2028");
+  expect(received().length).toBe(1);
+  expect(decode(r.headers[TURN_HEADER] ?? "")).toBe(JSON.stringify(R2L));
+  expect((await ownerSend(request, "GET", CERTS)).json).toEqual(before);
+});
+
+test("E2E-05: a reply is read as a position or a title, an unreadable one asks again", async ({ request }) => {
+  const cpId = await seedCert(request, CP, 0);
+  const saId = await seedCert(request, SA, 1);
+  setReply(R2L);
+  const turns = [TURN_L];
+  const picks: [string, string][] = [
+    ["AWS Solutions Architect", saId],
+    ["solutions", saId],
+    ["cloud", cpId],
+    ["the first one", cpId],
+    ["2", saId],
+    ["the last one", saId],
+  ];
+  for (const [text, id] of picks) {
+    const r = await ownerPost(request, { instruction: text, turns });
+    expect(r.status, text).toBe(200);
+    expect(String((r.json as Edit).edit?.entryId), text).toBe(id);
+  }
+  expect(received().length).toBe(0);
+  let count = 0;
+  for (const text of ["aws", "whichever", "the fifth one"]) {
+    const r = await ownerPost(request, { instruction: text, turns });
+    count += 1;
+    expect(r.json, text).toEqual({ kind: "message", reason: "ambiguous", text: QTEXT });
+    expect(received().length, text).toBe(count);
+  }
+});
+
+test("E2E-06: a pick on a delete question proposes that entry's delete and deletes nothing", async ({ request }) => {
+  const a = await seed(request, PROJECTS, project("Portfolio site"), 0);
+  const b = await seed(request, PROJECTS, project("Portfolio site redesign"), 1);
+  expect(a).not.toBe(b);
+  const D = { kind: "list-delete", section: "projects", target: "portfolio" };
+  setReply(D);
+  const r = await ownerPost(request, {
+    instruction: "the second one",
+    turns: [{ instruction: "delete the portfolio project", reply: JSON.stringify(D) }],
+  });
+  const body = r.json as { kind: string; deletion?: { entryId: unknown; before: { title: string } } };
+  expect(body.kind).toBe("list-delete");
+  expect(String(body.deletion?.entryId)).toBe(b);
+  expect(body.deletion?.before.title).toBe("Portfolio site redesign");
+  const list = JSON.stringify((await ownerSend(request, "GET", PROJECTS)).json);
+  expect(list).toContain("Portfolio site redesign");
+  expect(list.match(/"title":"Portfolio site"/g)?.length ?? 0).toBe(1);
+  expect(received().length).toBe(0);
+});
+
+test("E2E-09: [guard] a reply that is not a pick goes to the model with the turns and no stored title", async ({ request }) => {
+  await seedCert(request, CP, 0);
+  await seedCert(request, SA, 1);
+  setReply(R1);
+  await ownerPost(request, { instruction: STORY1 });
+  await ownerPost(request, { instruction: "whichever", turns: [TURN1] });
+  expect(received().length).toBe(2);
+  for (const b of requestBodies()) {
+    expect(b).not.toContain("AWS Cloud Practitioner");
+    expect(b).not.toContain("AWS Solutions Architect");
+    expect(b).not.toContain("Which certification");
+  }
+  const first = sentMessages(0);
+  expect(first.length).toBe(1);
+  expect(first[0].role).toBe("user");
+  expect(textOf(first[0].content).endsWith("Instruction: " + STORY1)).toBe(true);
+  const second = sentMessages(1);
+  expect(second.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+  expect(textOf(second[0].content)).toContain("Instruction: " + STORY1);
+  expect(textOf(second[1].content)).toBe(JSON.stringify(R1));
+  expect(textOf(second[2].content)).toContain("Instruction: whichever");
+});
+
+test("E2E-10: the same question is asked at most three times in a row, then the owner is asked for the full title", async ({ request }) => {
+  await seedCert(request, CP, 0);
+  await seedCert(request, SA, 1);
+  setReply(R1);
+  const before = (await ownerSend(request, "GET", CERTS)).json;
+  const one = await ownerPost(request, { instruction: "whichever", turns: [TURN1] });
+  expect(one.json).toEqual({ kind: "message", reason: "ambiguous", text: QTEXT });
+  expect(received().length).toBe(1);
+  const two = await ownerPost(request, { instruction: "whichever", turns: [TURN1, TURN1] });
+  expect(two.json).toEqual({ kind: "message", reason: "ambiguous", text: QTEXT });
+  expect(received().length).toBe(2);
+  const three = await ownerPost(request, { instruction: "whichever", turns: [TURN1, TURN1, TURN1] });
+  expect(three.json).toEqual({ kind: "message", reason: "unclear", text: GIVEUP });
+  expect(received().length).toBe(2);
+  expect((await ownerSend(request, "GET", CERTS)).json).toEqual(before);
+});
+
+test("E2E-11: [guard] a reply that names no entry gets the not-found message", async ({ request }) => {
+  await seedCert(request, CP, 0);
+  await seedCert(request, SA, 1);
+  setReply({ kind: "cert-edit", target: "Azure", set: {}, leftOut: [] });
+  const r = await ownerPost(request, { instruction: "Azure", turns: [TURN1] });
+  expect(r.json).toEqual({ kind: "message", reason: "not-found", text: 'No certification matching "Azure" was found. Nothing was changed.' });
+});
+
+test("E2E-12: [guard] an entry removed after the question is never proposed", async ({ request }) => {
+  const cpId = await seedCert(request, CP, 0);
+  const saId = await seedCert(request, SA, 1);
+  setReply(R2L);
+  expect((await ownerSend(request, "DELETE", CERTS + "?id=" + saId)).status).toBe(200);
+  const r = await ownerPost(request, { instruction: "the second one", turns: [TURN_L] });
+  expect(r.status).toBe(200);
+  expect(r.text).not.toContain(saId);
+  expect(r.text).not.toContain("AWS Solutions Architect");
+  const body = r.json as Edit;
+  expect(body.kind).toBe("list-edit");
+  expect(String(body.edit?.entryId)).toBe(cpId);
+});
+
+test("E2E-13: [guard] an unavailable answer service on the question or the reply is a plain 503", async ({ request }) => {
+  await seedCert(request, CP, 0);
+  await seedCert(request, SA, 1);
+  const before = (await ownerSend(request, "GET", CERTS)).json;
+  fs.writeFileSync(path.join(ANSWER_DIR, "down"), "");
+  const a = await ownerPost(request, { instruction: STORY1 });
+  expect(a.status).toBe(503);
+  expect(a.json).toEqual({ error: "unavailable" });
+  expect(a.headers[TURN_HEADER]).toBeUndefined();
+  const b = await ownerPost(request, { instruction: "whichever", turns: [TURN1] });
+  expect(b.status).toBe(503);
+  expect(b.json).toEqual({ error: "unavailable" });
+  expect(b.headers[TURN_HEADER]).toBeUndefined();
+  expect((await ownerSend(request, "GET", CERTS)).json).toEqual(before);
+});
+
+test("E2E-19: more than five candidates keep the count wording and any one can be picked; equal titles go by position", async ({ request }) => {
+  const RC = { kind: "cert-edit", target: "Cert", set: { link: "https://example.com/x" }, leftOut: [] };
+  const Q = "change the Cert link to https://example.com/x";
+  for (let i = 1; i <= 7; i++) await seedCert(request, { name: "Cert " + i, icon: "/certs/c.png", url: "https://example.com/c" + i }, i - 1);
+  setReply(RC);
+  const q = await ownerPost(request, { instruction: Q });
+  expect((q.json as { text: string }).text).toBe(
+    'Which certification do you mean: "Cert 1", "Cert 2", "Cert 3", "Cert 4", "Cert 5" and 2 more? Nothing was changed.',
+  );
+  const turns = [{ instruction: Q, reply: JSON.stringify(RC) }];
+  const seven = (await ownerPost(request, { instruction: "Cert 7", turns })).json as Edit;
+  expect(seven.edit?.before.name).toBe("Cert 7");
+  const six = (await ownerPost(request, { instruction: "the sixth one", turns })).json as Edit;
+  expect(six.edit?.before.name).toBe("Cert 6");
+
+  reset();
+  const d1 = await seedCert(request, { name: "Dup", icon: "/certs/c.png", url: "https://example.com/d1" }, 0);
+  const d2 = await seedCert(request, { name: "Dup", icon: "/certs/c.png", url: "https://example.com/d2" }, 1);
+  expect(d1).not.toBe(d2);
+  const DQ = "change the Dup link to https://example.com/x";
+  const RD = { kind: "cert-edit", target: "Dup", set: { link: "https://example.com/x" }, leftOut: [] };
+  setReply(RD);
+  const dq = await ownerPost(request, { instruction: DQ });
+  expect((dq.json as { text: string }).text).toBe('Which certification do you mean: "Dup" or "Dup"? Nothing was changed.');
+  const pick = (await ownerPost(request, { instruction: "the second one", turns: [{ instruction: DQ, reply: JSON.stringify(RD) }] })).json as Edit;
+  expect(String(pick.edit?.entryId)).toBe(d2);
+});
+
+test("E2E-21: every reader that finds a target resolves a pick of the second entry", async ({ request }) => {
+  const ask = (instruction: string, reply: unknown): Promise<Reply> => {
+    setReply(reply);
+    return ownerPost(request, { instruction: "the second one", turns: [{ instruction, reply: JSON.stringify(reply) }] });
+  };
+
+  const col = ((await ownerSend(request, "GET", COLUMNS)).json as { columns: { id: string }[] }).columns[0].id;
+  const taskIds: string[] = [];
+  for (const title of ["Report A", "Report B"]) {
+    const t = await ownerSend(request, "POST", TASKS, { columnId: col, title, description: "", priority: "medium", dueDate: null });
+    expect(t.status).toBe(200);
+    taskIds.push((t.json as { task: { id: string } }).task.id);
+  }
+  let r = await ask("make the report high priority", { kind: "edit", name: "report", set: { priority: "high" } });
+  expect((r.json as { kind: string }).kind).toBe("edit");
+  expect(r.text).toContain(taskIds[1]);
+  expect(r.text).not.toContain(taskIds[0]);
+
+  const post = (title: string, slug: string): Record<string, unknown> => ({
+    title, excerpt: "x", date: "2026-12-01", slug, tags: ["infra"], coverImage: "", coverAlt: "", body: "Body.", featured: false, draft: true,
+  });
+  const posts: [string, string][] = [["Hello one", "hello-one"], ["Hello two", "hello-two"]];
+  for (let i = 0; i < posts.length; i++) {
+    const p = await ownerSend(request, "POST", POSTS, { content: post(posts[i][0], posts[i][1]), position: i });
+    expect(p.status, p.text).toBe(200);
+  }
+  r = await ask("retitle the hello post to Hello three", { kind: "post-edit", target: "hello", set: { title: "Hello three" }, leftOut: [] });
+  expect((r.json as { kind: string }).kind).toBe("post-edit");
+  expect(r.text).toContain("Hello two");
+  expect(r.text).not.toContain("Hello one");
+
+  const noteIds: string[] = [];
+  for (const title of ["Notes one", "Notes two"]) {
+    const n = await ownerSend(request, "POST", NOTES, { note: { title, course: "Networking", text: "Some text" } });
+    expect(n.status).toBe(200);
+    noteIds.push((n.json as { id: string }).id);
+  }
+  r = await ask("delete my notes note", { kind: "note-delete", target: "notes", targetCourse: null });
+  expect((r.json as { kind: string }).kind).toBe("note-delete");
+  expect(r.text).toContain(noteIds[1]);
+  expect(r.text).not.toContain(noteIds[0]);
+
+  const subIds: string[] = [];
+  for (const name of ["Hulu Basic", "Hulu Plus"]) {
+    const s = await ownerSend(request, "POST", SUBS, { name, price: 9.9, currency: "SGD", period: "monthly", day: 14, month: null });
+    expect(s.status).toBe(200);
+    subIds.push((s.json as { subscription: { id: string } }).subscription.id);
+  }
+  r = await ask("delete my hulu subscription", { kind: "sub-delete", target: "hulu" });
+  expect(r.json).toMatchObject({ kind: "list-delete", section: "subscriptions" });
+  expect(r.text).toContain(subIds[1]);
+  expect(r.text).not.toContain(subIds[0]);
+
+  const xp = (company: string): Record<string, unknown> => ({
+    year: "2024", title: "Cloud Engineer", company, duration: "Mar 2024 – present", description: "I run the CI pipeline",
+    details: [], startMonth: "2024-03", endMonth: "", current: true,
+  });
+  const expIds: string[] = [];
+  const companies = ["Acme Pte Ltd", "Globex Pte Ltd"];
+  for (let i = 0; i < companies.length; i++) expIds.push(await seed(request, EXP, xp(companies[i]), i));
+  r = await ask("delete the cloud engineer job", { kind: "list-delete", section: "experience", target: "Cloud Engineer" });
+  expect(r.json).toMatchObject({ kind: "list-delete", section: "experience" });
+  expect(r.text).toContain(expIds[1]);
+  expect(r.text).not.toContain(expIds[0]);
+
+  expect(received().length).toBe(0);
+});

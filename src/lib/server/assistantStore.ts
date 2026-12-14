@@ -4,6 +4,7 @@ import type { AssistantReply } from "@/lib/admin/assistant";
 import type { AssistantClientReply } from "@/lib/admin/assistantClient";
 import { ASSISTANT_FAMILIES } from "@/lib/admin/assistantFamilies";
 import type { ReaderContext, ReplyFamily } from "@/lib/admin/assistantFamily";
+import { ASK_MESSAGES, ASK_REPEAT_LIMIT, resolvePick } from "@/lib/admin/assistantQuestion";
 import { ownerWords, readAssistantRequest, turnFits } from "@/lib/admin/assistantThread";
 import { parseModelText } from "@/lib/admin/assistantParse";
 import { singaporeDay } from "@/lib/admin/singaporeDay";
@@ -60,24 +61,55 @@ export function createAssistantService(): { propose(body: unknown): Promise<Assi
       const tagNames = board.map((tag) => tag.name);
       const today = singaporeDay(new Date(now));
       const weekday = WEEKDAY_NAMES[dayOfWeek(today)];
-      const result = await assistantFromInstruction(request.instruction, { today, weekday, tagNames, turns: request.turns });
-      if (!result.ok || !turnFits(result.text)) return { result: { kind: "unavailable" }, turn: null };
-      const reply = parseModelText(result.text, CUT_OFF_KINDS);
-      const context: ReaderContext = {
+      const contextOf = (pick: number | null, candidates: string[]): ReaderContext => ({
         today,
         tagNames,
         instruction: ownerWords(request),
+        pick,
+        candidates,
         readListEntries,
         readProfileForAssistant,
         readPostsForAssistant,
         readNotesForAssistant,
         readNoteForAssistant,
         readBoard,
+      });
+      const readText = (text: string, context: ReaderContext): Promise<AssistantResult> => {
+        const reply = parseModelText(text, CUT_OFF_KINDS);
+        const family = reply.kind === null ? undefined : table.get(reply.kind);
+        return Promise.resolve(family === undefined ? readModelReply(reply, context) : family.read(reply, context));
       };
-      const family = reply.kind === null ? undefined : table.get(reply.kind);
-      const read = family === undefined ? readModelReply(reply, context) : family.read(reply, context);
-      const answer = await read;
-      if (answer.kind === "invalid" || answer.kind === "unavailable") return { result: { kind: "unavailable" }, turn: null };
+      const refused: AssistantAnswer = { result: { kind: "unavailable" }, turn: null };
+
+      // A reply to a which-one question: the last turn's reply is read again, fresh, to learn the candidates.
+      const last = request.turns.length > 0 ? request.turns[request.turns.length - 1] : null;
+      if (last !== null && table.has(parseModelText(last.reply, CUT_OFF_KINDS).kind ?? "")) {
+        try {
+          const candidates: string[] = [];
+          const probe = await readText(last.reply, { ...contextOf(null, candidates), instruction: ownerWords(request) });
+          if (probe.kind === "invalid" || probe.kind === "unavailable") return refused;
+          if (probe.kind === "message" && probe.reason === "ambiguous" && candidates.length > 0) {
+            const index = resolvePick(request.instruction, candidates);
+            if (index !== null) {
+              const picked = await readText(last.reply, contextOf(index, []));
+              if (picked.kind === "invalid" || picked.kind === "unavailable") return refused;
+              return { result: picked, turn: last.reply };
+            }
+            let repeats = 0;
+            for (let at = request.turns.length - 1; at >= 0 && request.turns[at].reply === last.reply; at--) repeats++;
+            if (repeats >= ASK_REPEAT_LIMIT) {
+              return { result: { kind: "message", reason: "unclear", text: ASK_MESSAGES.giveUp }, turn: last.reply };
+            }
+          }
+        } catch {
+          return refused;
+        }
+      }
+
+      const result = await assistantFromInstruction(request.instruction, { today, weekday, tagNames, turns: request.turns });
+      if (!result.ok || !turnFits(result.text)) return refused;
+      const answer = await readText(result.text, contextOf(null, []));
+      if (answer.kind === "invalid" || answer.kind === "unavailable") return refused;
       return { result: answer, turn: result.text };
     },
   };

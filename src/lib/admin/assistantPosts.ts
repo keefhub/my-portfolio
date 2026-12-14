@@ -9,6 +9,9 @@ import { parseModelText } from "./assistantParse";
 import type { ModelReply } from "./assistantParse";
 import { findTarget, message, notFoundText, nothingText, readGuarded, typedChecks } from "./assistantReader";
 import type { ReaderContext, ReplyFamily } from "./assistantFamily";
+import type { MessageReason } from "./assistant";
+import { pickFrom } from "./assistantQuestion";
+import type { PickState } from "./assistantQuestion";
 import { isObject, isString, isStringList, nullable, optional, pick, where } from "./wire";
 
 // Turns the model's reply about one blog post into a checked proposal or a plain message.
@@ -30,7 +33,7 @@ export type PostDeletion = { entryId: string; before: BlogPostContent };
 
 export type PostMessage = {
   kind: "message";
-  reason: "unclear" | "cannot" | "not-found" | "ambiguous" | "nothing";
+  reason: Extract<MessageReason, "unclear" | "cannot" | "not-found" | "ambiguous" | "nothing">;
   text: string;
 };
 export type PostReply =
@@ -222,7 +225,7 @@ export const postFamily: ReplyFamily<PostReply> = {
 export function readPostParsed(
   reply: ModelReply,
   records: readonly PostRecord[],
-  context: { instruction: string; today: string },
+  context: { instruction: string; today: string } & Partial<PickState>,
 ): PostReply {
   if (reply.kind === "post-publish") return message("cannot", POST_ASSISTANT_MESSAGES.publish);
   return readGuarded(
@@ -231,14 +234,14 @@ export function readPostParsed(
       texts: textsOf,
       typed: (parsed, { instruction }) => proposalTyped(parsed, instruction),
       unclear: UNCLEAR,
-      build: (parsed, { today }): PostReply => buildReply(parsed, records, today),
+      build: (parsed, ctx): PostReply => buildReply(parsed, records, ctx.today, Array.isArray(ctx.candidates) ? { pick: ctx.pick ?? null, candidates: ctx.candidates } : undefined),
     },
     reply,
     context,
   );
 }
 
-function buildReply(parsed: Parsed, records: readonly PostRecord[], today: string): PostReply {
+function buildReply(parsed: Parsed, records: readonly PostRecord[], today: string, state?: PickState): PostReply {
   const note = parsed.leftOut.length > 0 ? postLeftOut(parsed.leftOut) : null;
 
   if (parsed.kind === "post-add") {
@@ -261,12 +264,12 @@ function buildReply(parsed: Parsed, records: readonly PostRecord[], today: strin
 
   const target = parsed.target.trim();
   const slug = slugOf(target);
-  const found = findTarget(entriesOf(records), target, {
+  const found = pickFrom(findTarget(entriesOf(records), target, {
     names: (entry) => [entry.content.title],
     label: (entry) => `"${entry.content.title}" (${entry.content.slug})`,
     extra:
       slug === "" ? undefined : { equal: (entry) => entry.content.slug === slug, contains: (entry) => entry.content.slug.includes(slug) },
-  });
+  }), state);
   if (found.kind === "none") return message("not-found", POST_ASSISTANT_MESSAGES.notFound(target));
   if (found.kind === "many") return message("ambiguous", POST_ASSISTANT_MESSAGES.which(found.labels));
   const entry = found.item;

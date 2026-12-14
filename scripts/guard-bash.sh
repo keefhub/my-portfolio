@@ -116,10 +116,20 @@ conveyor_pid() {
   pid="$(tr -dc '0-9' < "$lock" 2> /dev/null)"
   [ -n "$pid" ] && kill -0 "$pid" 2> /dev/null || return 0
   # The conveyor's own workers (its descendants) run tests while it holds the lock, one at a time: they are not racing it.
-  local p=$$ n=0
-  while [ -n "$p" ] && [ "$p" -gt 1 ] && [ "$n" -lt 64 ]; do
+  # The parent of each process is read from /proc (ps as a fallback); when the ancestry cannot be read the command is
+  # allowed, since refusing it could deadlock the conveyor's own workers.
+  local p=$$ n=0 stat
+  while [ "$n" -lt 64 ]; do
     [ "$p" = "$pid" ] && return 0
-    p="$(ps -o ppid= -p "$p" 2> /dev/null | tr -dc '0-9')"
+    [ "$p" = 1 ] && break
+    stat="$(cat "/proc/$p/stat" 2> /dev/null)"
+    if [ -n "$stat" ]; then
+      stat="${stat##*) }"
+      p="$(printf '%s' "$stat" | cut -d' ' -f2)"
+    else
+      p="$(ps -o ppid= -p "$p" 2> /dev/null | tr -dc '0-9')"
+    fi
+    [ -n "$p" ] || return 0
     n=$((n + 1))
   done
   printf '%s' "$pid"
@@ -237,9 +247,13 @@ analyze() {
           return 0 ;;
       esac ;;
   esac
-  if [ "$first" = npm ] && [[ "$joined" == *" run factory "* || "$joined" == *" run-script factory "* ]]; then
-    for ((k = 0; k < ${#w[@]}; k++)); do
-      if [ "${w[$k]}" = "--" ]; then sub="${w[$((k + 1))]:-}"; break; fi
+  if [ "$first" = npm ] && { [ "${w[1]:-}" = run ] || [ "${w[1]:-}" = run-script ]; } && [[ "$joined" == *" factory "* ]]; then
+    # the first word after `factory` that is not `--` or an npm flag is the conveyor command
+    local seen=0
+    for ((k = 2; k < ${#w[@]}; k++)); do
+      if [ "$seen" -eq 0 ]; then [ "${w[$k]}" = factory ] && seen=1; continue; fi
+      case "${w[$k]}" in --|-s|--silent) continue ;; esac
+      sub="${w[$k]}"; break
     done
     if [ "$background" != true ]; then
       case "$sub" in
@@ -256,9 +270,14 @@ analyze() {
   fi
   # While a conveyor command holds the lock, its gate owns the build and the test server's port: a build or a test run
   # started beside it fails both (EADDRINUSE, a half-written .next).
-  local runs_tests=0
-  case "$joined" in
-    *" playwright test"*|*" next build"*|*" next start"*) runs_tests=1 ;;
+  local runs_tests=0 tool="$first" k0=1
+  if [ "$first" = npx ]; then
+    tool="${w[1]:-}"; k0=2
+    [[ "$tool" == -* ]] && { tool="${w[2]:-}"; k0=3; }
+    tool="${tool##*/}"
+  fi
+  case "$tool:${w[$k0]:-}" in
+    playwright:test|next:build|next:start) runs_tests=1 ;;
   esac
   if [ "$first" = npm ]; then
     case "$joined" in

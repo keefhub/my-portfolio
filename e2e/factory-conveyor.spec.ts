@@ -632,6 +632,14 @@ test("E2E-90: a test whose title is a template literal in HEAD is a regression c
   expect(r.status, r.text).toBe(0);
   expect(r.machine).toMatch(/^FACTORY: red OK every new test fails \(1 new test\(s\), 1 regression check\(s\) ignored\)/);
   expect(r.text).not.toContain("PASSES before the code");
+  // A template that starts with a placeholder (or any non-title string) declares no pattern: a new test it would match stays new.
+  const g = makeRepo();
+  write(g.dir, "e2e/demo.spec.ts", "const rows = [['01', 'a']];\nfor (const [id, name] of rows) test(`${id}: row ${name} [passes]`, () => {});\nconst note = `E2E-${1}: anything at all [passes]`;\n");
+  git(g.dir, "add", "e2e/demo.spec.ts");
+  git(g.dir, "commit", "-q", "-m", "an earlier step's loop");
+  write(g.dir, "e2e/demo.spec.ts", "const rows = [['01', 'a']];\nfor (const [id, name] of rows) test(`${id}: row ${name} [passes]`, () => {});\nconst note = `E2E-${1}: anything at all [passes]`;\ntest(\"E2E-07: anything at all [passes]\", () => {});\n");
+  const bad = factory(g, ["red", "demo", "1"]);
+  expect(bad.machine).toMatch(/^FACTORY: red FAIL tests-pass-before-code .*E2E-07: anything at all/);
 });
 
 test("E2E-91: in a serial spec file a new test skipped after the first failure is run alone and judged by that run", () => {
@@ -662,6 +670,8 @@ test("E2E-92: the hook keeps long conveyor commands in the background, out of ti
   expect(bash("timeout 600 npm run factory -- step demo 2 --pr").stderr).toContain("must not run under 'timeout'");
   expect(bash("npm run factory -- step demo 2 --pr").status).toBe(2);
   expect(bash("npm run factory -- revise demo --brief r.json").status).toBe(2);
+  expect(bash("npm run -s factory -- step demo 2").status).toBe(2);
+  expect(bash("npm run factory step demo 2").status).toBe(2);
   expect(bash("npm run factory -- complete demo --verify --pr").status).toBe(2);
   expect(bash("npm run factory -- step demo 2 --pr", { run_in_background: true }).status).toBe(0);
   expect(bash("npm run factory -- complete demo --finish").status).toBe(0);
@@ -678,6 +688,10 @@ test("E2E-92: the hook keeps long conveyor commands in the background, out of ti
       expect(r.stderr).toContain(`the conveyor is running (pid ${sleeper.pid}`);
     }
     expect(bash("npm run typecheck").status).toBe(0);
+    // Only a build or a test run at the command's own position counts: prose that names one does not.
+    expect(bash('git commit -m "fix playwright test config"').status).toBe(0);
+    expect(bash('grep -rn "next build" docs').status).toBe(0);
+    expect(bash("node_modules/.bin/playwright test e2e/a.spec.ts").status).toBe(2);
     // The conveyor's own workers (its descendants) may run tests while it holds the lock.
     const child = hook({ tool_name: "Bash", tool_input: { command: "npx playwright test e2e/a.spec.ts" } }, dir, `echo $$ > '${path.join(dir, ".run-logs/factory.lock")}'; GUARD`);
     expect(child.status, child.stderr).toBe(0);

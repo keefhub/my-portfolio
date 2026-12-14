@@ -75,21 +75,23 @@ export function buildIfStale(log?: string): { ok: boolean; built: boolean; lines
   return { ok: false, built: true, lines: (b.stdout + b.stderr).split("\n").slice(-90) };
 }
 
-/** The title patterns a test file declares: every quoted string, a template literal's `${...}` parts matching any text. */
+/** The title patterns a test file declares: the first argument of every `test(`, `test.skip(`, `test.fixme(`, `test.only(`
+ *  or `test.fail(` call. A template literal's `${...}` parts match any text, but only after a literal prefix of at least six
+ *  characters (`E2E-05: ...`): a title that starts with a placeholder could match a genuinely new test, which would then
+ *  pass red unjudged. Such a template is left out, so a test it declares reads as new (the safe side). */
 export function titlePatterns(source: string): RegExp[] {
   const out: RegExp[] = [];
-  for (const m of source.matchAll(/"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)) {
+  const call = /\btest(?:\.(?:skip|fixme|only|fail))?\(\s*(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`)/g;
+  for (const m of source.matchAll(call)) {
     const raw = m[1] ?? m[2] ?? m[3] ?? "";
-    const body = raw.replace(/\\(.)/g, "$1");
+    const unescape = (x: string): string => x.replace(/\\(.)/g, "$1");
     if (m[3] === undefined || !raw.includes("${")) {
-      out.push(new RegExp("^" + escapeRegExp(body) + "$"));
+      out.push(new RegExp("^" + escapeRegExp(unescape(raw)) + "$"));
       continue;
     }
-    const literal = raw.split(/\$\{[^}]*\}/).map((x) => x.replace(/\\(.)/g, "$1"));
-    // A template that is almost all placeholders (`${id}: ${name}`) would match any title: it proves nothing.
-    if (literal.join("").replace(/\s/g, "").length < 6) continue;
-    const parts = literal.map(escapeRegExp);
-    out.push(new RegExp("^" + parts.join("[\\s\\S]*?") + "$"));
+    const literal = raw.split(/\$\{[^}]*\}/).map(unescape);
+    if (literal[0].trim().length < 6) continue;
+    out.push(new RegExp("^" + literal.map(escapeRegExp).join("[\\s\\S]*?") + "$"));
   }
   return out;
 }

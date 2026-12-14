@@ -25,7 +25,10 @@ export function ruleText(spec: string): string {
       continue;
     }
     if (stepColumns === null) {
-      stepColumns = cells(line).flatMap((c, i) => (/^steps?$/i.test(c) ? [i] : []));
+      // Only a traceability table (one that also has an E2E or AC column) maps rows to Steps.
+      const head = cells(line);
+      const traces = head.some((c) => /^(e2e( id)?|ac)$/i.test(c));
+      stepColumns = traces ? head.flatMap((c, i) => (/^steps?$/i.test(c) ? [i] : [])) : [];
       out.push(line);
       continue;
     }

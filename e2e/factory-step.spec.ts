@@ -868,6 +868,13 @@ test("E2E-94: revise unstages the blocked Step's staged test, commits the revisi
   expect(fs.existsSync(path.join(f.dir, "e2e/demo.spec.ts"))).toBe(false);
   expect(git(f.dir, "diff", "--cached", "--name-only").trim()).toBe("");
   expect(fs.readFileSync(path.join(f.dir, ".run-logs/demo/briefs/spec-revise-a1.md"), "utf8")).toContain("a file the last commit does not hold is `add`");
+  // A revise that stops before its commit leaves the lock (the staged test) as it was.
+  const g = makeRepo();
+  expect(factory(g, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, BLOCKED_IMPLEMENT)).status).toBe(3);
+  git(g.dir, "add", "e2e/demo.spec.ts");
+  const stopped = factory(g, ["revise", "demo", "--brief", BLOCKED_REPORT, "--no-push"], plan({ station: "spec-revise", status: "BLOCKED" }));
+  expect(stopped.machine).toMatch(/^FACTORY: revise FAIL spec-blocked/);
+  expect(git(g.dir, "diff", "--cached", "--name-only").trim()).toBe("e2e/demo.spec.ts");
 });
 
 test("E2E-95: moving a test row to another Step (the Step column of a rules table) is a plan change; any other cell is a rule change", () => {
@@ -879,4 +886,7 @@ test("E2E-95: moving a test row to another Step (the Step column of a rules tabl
   const mapping = "| E2E ID | AC | Method | Steps | Assertion |\n| --- | --- | --- | --- | --- |\n| E2E-16 | AC-16 | e2e | 1 | shows Untagged |\n";
   expect(ruleText(mapping.replace("| e2e | 1 |", "| e2e | 2 |"))).toBe(ruleText(mapping));
   expect(ruleText(mapping.replace("shows Untagged", "shows nothing"))).not.toBe(ruleText(mapping));
+  // A Steps column in a table that traces nothing (no E2E or AC column) is a rule like any other.
+  const scenarios = "| Scenario | Steps |\n| --- | --- |\n| Add | Given a tag, when added, then it shows |\n";
+  expect(ruleText(scenarios.replace("then it shows", "then it hides"))).not.toBe(ruleText(scenarios));
 });

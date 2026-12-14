@@ -66,17 +66,6 @@ export function cmdRevise(args: string[]): string {
   // the Step's Files, and a manifest read afterwards would miss what the blocked work created.
   const blocked = currentStep(slug);
   const manifest = blocked === null ? null : stepManifest(slug, blocked);
-  // A test file the run locked by staging it is still the blocked Step's work, and the discard after the revision
-  // removes it: it is unstaged here, so the revision's commit (which refuses anything else staged) can be made.
-  if (manifest !== null) {
-    const staged = git(["diff", "--cached", "--name-only", "-z"]).out.split("\0").filter(Boolean);
-    const mine = staged.filter((x) => inManifest(x, manifest));
-    if (mine.length > 0) {
-      const r = gitLiteral(["reset", "-q", "--", ...mine]);
-      if (r.status !== 0) return stop("step-failed", [`could not unstage ${mine.join(", ")}: ${r.err.split("\n")[0]}`]);
-      say(`unstaged step ${blocked}'s staged files (the discard after the revision removes them): ${mine.join(", ")}`);
-    }
-  }
 
   const revisions = revisionCount(slug);
   const corrections = correctionCount(slug);
@@ -133,6 +122,17 @@ export function cmdRevise(args: string[]): string {
   }
 
   // ---- the commit: the spec and the impact analysis, by path, and nothing else ----
+  // A test file the run locked by staging it is still the blocked Step's work, and the discard right after the commit
+  // removes it: it is unstaged only now, once the revision is certain, so a stop before this point keeps the lock.
+  if (manifest !== null) {
+    const staged = git(["diff", "--cached", "--name-only", "-z"]).out.split("\0").filter(Boolean);
+    const mine = staged.filter((x) => inManifest(x, manifest));
+    if (mine.length > 0) {
+      const r = gitLiteral(["reset", "-q", "--", ...mine]);
+      if (r.status !== 0) return stop("step-failed", [`could not unstage ${mine.join(", ")}: ${r.err.split("\n")[0]}`]);
+      say(`unstaged step ${blocked}'s staged files (the discard after the revision removes them): ${mine.join(", ")}`);
+    }
+  }
   const subject = correction ? `docs(${slug}): correct the plan after a blocked task` : `docs(${slug}): revise the spec after a blocked task`;
   // allowEmpty: a writer that changed nothing still counts as a revision, so the limit is reached and the run cannot loop.
   const made = commitPaths({ slug, paths, subject, stage: correction ? "correct" : "revise", allowEmpty: true });

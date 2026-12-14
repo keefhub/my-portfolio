@@ -22,3 +22,7 @@ The bugs/security reviewer traced every §5 hard constraint and found it held (o
 No round-1 fix was possible: every blocking finding spans files that several Steps own, and the thermos fix rule allows only a single owning Step. Round 2 was not run, as there was no new diff to review.
 
 Result: stop
+
+## Owner ruling (2026-12-14)
+
+[human] The owner asked to finish the code review: fix the open blocking findings Q1, Q2, Q3 and B1 as one follow-up change on this branch, outside the single-owning-Step rule. A failing test for B1 is written first by a separate worker, then the fixes, then the gates (typecheck, lint:new, build, the assistant specs) and review round 2.

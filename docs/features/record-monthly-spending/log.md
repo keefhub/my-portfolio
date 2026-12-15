@@ -84,6 +84,14 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-15T07:11:51.192Z | completion | 6 | - | - | e2e-pass | - | - | - |
 | 2026-12-15T07:12:30.043Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 12/4817/822589/223749 | 37.8s |
 | 2026-12-15T07:12:30.047Z | completion | 6 | - | - | review-pass | - | - | - |
+| 2026-12-15T07:13:23.755Z | dispatch | - | spec-revise | 8 | done | claude-sonnet-5-5 | 24/6688/1046216/91397 | 47.8s |
+| 2026-12-15T07:16:40.822Z | dispatch | 7 | implement | 1 | done | claude-sonnet-5-5 | 12/5901/425245/73509 | 193.8s |
+| 2026-12-15T07:19:22.227Z | gate | 7 | - | - | pass | - | - | - |
+| 2026-12-15T07:19:34.314Z | dispatch | 7 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1449/167094/58830 | 11.0s |
+| 2026-12-15T07:19:34.487Z | commit | 7 | - | 1 | committed | - | - | - |
+| 2026-12-15T07:20:43.369Z | completion | 7 | - | - | e2e-pass | - | - | - |
+| 2026-12-15T07:21:41.024Z | dispatch | - | feature-review | 4 | pass | claude-sonnet-5-5 | 10/7056/601341/232169 | 56.3s |
+| 2026-12-15T07:21:41.029Z | completion | 7 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -95,6 +103,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 4 | 1 | committed |
 | 5 | 2 | committed |
 | 6 | 1 | committed |
+| 7 | 1 | committed |
 
 Stops: task-failed-twice, thermos-fix-refused, thermos-fix-refused, thermos-fix-refused, thermos-fix-refused
 
@@ -142,14 +151,22 @@ Stops: task-failed-twice, thermos-fix-refused, thermos-fix-refused, thermos-fix-
 - Decision (implement a1): `rereadCards`, the re-read after a card write that finds the card gone, is unchanged and has no sequence number of its own.
 - Decision (implement a1): The R21 spec file was already present in the working tree, untracked, when I started. I left it as it was and ran it. It passes with the new code.
 
+### Step 7
+
+- Decision (implement a1): The SpendingStore interface has seven operations: exclusive, readCards, insertCard, renameCard, deleteCardWithAmounts, readAmounts and saveAmount.
+- Decision (implement a1): A small private runStore helper wraps ownSchemaRunner and picks the stand-in or SQL implementation once per call from path, so no service function branches on path.
+- Decision (implement a1): The stand-in exclusive wraps the module's single standInWriteQueue, and the SQL exclusive just runs the work.
+- Decision (implement a1): isCode is kept once, private to the file, and narrows unknown through typeof error === "object" and "code" in error without casting.
+- Decision (implement a1): The stand-in card delete is one writeStandInLists call that removes the card and its amounts together.
+
 ## Totals
 
-- Events: 78
-- Wall time: 5h 19m 41s (first to last event)
+- Events: 86
+- Wall time: 5h 28m 52s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 770 | 349395 | 33591459 | 3469626 |
+| claude-sonnet-5-5 | 824 | 370489 | 35831355 | 3925531 |
 
 ## Completion
 

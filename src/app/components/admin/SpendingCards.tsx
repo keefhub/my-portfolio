@@ -9,6 +9,7 @@ import {
   checkCard,
   checkCardRename,
   type CardOutcome,
+  type Message,
   type SpendingCard,
 } from "@/lib/admin/spending";
 import { SUBSCRIPTION_CURRENCIES } from "@/lib/admin/subscriptions";
@@ -16,7 +17,6 @@ import { buttonStyle, inputStyle, labelStyle, Notice } from "./formParts";
 import styles from "./subscriptions.module.css";
 
 type Part = { kind: "new" } | { kind: "rename"; card: SpendingCard } | { kind: "delete"; card: SpendingCard } | null;
-type Message = { kind: "status" | "alert"; text: string };
 
 export default function SpendingCards(props: {
   load: "loading" | "failed" | "ready";
@@ -90,8 +90,8 @@ export default function SpendingCards(props: {
   }
 
   return (
-    <div role="group" aria-label="Spending cards" className={styles.cardArea}>
-      <h4 className={styles.cardHeading}>Cards</h4>
+    <div role="group" aria-label="Spending cards" className={styles.area}>
+      <h4 className={styles.areaHeading}>Cards</h4>
       {load === "loading" && <p className={styles.note}>{CARD_MESSAGES.loading}</p>}
       {load === "failed" && <Notice kind="alert" text={CARD_MESSAGES.loadFailed} />}
       {load === "ready" && (
@@ -165,13 +165,13 @@ export default function SpendingCards(props: {
               </div>
             </div>
           )}
-          <ul aria-label="All spending cards" className={styles.cardList}>
-            <li className={styles.cardRow}>
-              <span className={styles.cardName}>Cash</span>
+          <ul aria-label="All spending cards" className={styles.areaList}>
+            <li className={styles.areaRow}>
+              <span className={styles.areaName}>Cash</span>
             </li>
             {cards.map((card) => (
-              <li key={card.id} className={styles.cardRow}>
-                <span className={styles.cardName}>{card.name}</span>
+              <li key={card.id} className={styles.areaRow}>
+                <span className={styles.areaName}>{card.name}</span>
                 <span className={styles.cardCurrency}>{card.currency}</span>
                 <span className={styles.cardActions}>
                   <button

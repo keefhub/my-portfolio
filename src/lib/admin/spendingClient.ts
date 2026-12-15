@@ -16,10 +16,16 @@ export class SpendingCardRejected extends Rejected<CardProblem> {
   }
 }
 
-export class SpendingCardGone extends Error {
+class Gone extends Error {
+  constructor(name: string) {
+    super(name);
+    this.name = name;
+  }
+}
+
+export class SpendingCardGone extends Gone {
   constructor() {
     super("SpendingCardGone");
-    this.name = "SpendingCardGone";
   }
 }
 
@@ -29,10 +35,9 @@ export class SpendingAmountRejected extends Rejected<SpendingEntryProblem | "inv
   }
 }
 
-export class SpendingAmountCardGone extends Error {
+export class SpendingAmountCardGone extends Gone {
   constructor() {
     super("SpendingAmountCardGone");
-    this.name = "SpendingAmountCardGone";
   }
 }
 
@@ -49,10 +54,12 @@ export const SPENDING_AMOUNTS_URL = "/api/admin/subscriptions/spending/";
 
 const DEFAULT_URL = "/api/admin/subscriptions/cards/";
 
+function isNotFound(reply: { status: number; body: unknown }, code: string): boolean {
+  return reply.status === 404 && isObject(reply.body) && hasOnlyKeys(reply.body, ["error"]) && reply.body.error === code;
+}
+
 function isGone(reply: { status: number; body: unknown }): boolean {
-  return (
-    reply.status === 404 && isObject(reply.body) && hasOnlyKeys(reply.body, ["error"]) && reply.body.error === "not-found"
-  );
+  return isNotFound(reply, "not-found");
 }
 
 function readCard(value: unknown): SpendingCard {
@@ -99,14 +106,7 @@ export function createHttpSpendingStore(
         amount: entry.amount,
       });
       rejectIfRefused<SpendingEntryProblem | "invalid">(reply, AMOUNT_REFUSALS, (p) => new SpendingAmountRejected(p));
-      if (
-        reply.status === 404 &&
-        isObject(reply.body) &&
-        hasOnlyKeys(reply.body, ["error"]) &&
-        reply.body.error === "card-not-found"
-      ) {
-        throw new SpendingAmountCardGone();
-      }
+      if (isNotFound(reply, "card-not-found")) throw new SpendingAmountCardGone();
       if (reply.status !== 200) throw requestFailure();
       return readEnvelope(reply.body, "amount", readAmount);
     },

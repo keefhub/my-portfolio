@@ -1,8 +1,8 @@
-import { checkMoneyAmount, type MoneyProblem } from "./moneyAmount";
+import { checkMoneyAmount } from "./moneyAmount";
 import { isMonthText } from "./months";
 import { singaporeDay } from "./singaporeDay";
 import { SUBSCRIPTION_CURRENCIES, type SubscriptionCurrency } from "./subscriptions";
-import { checkTagName, tagKey, type TagNameProblem } from "./taskTags";
+import { checkTagName, tagKey } from "./taskTags";
 
 // The rules of the owner's spending cards, run by the form and by the server. Cash is a constant, never a stored card.
 
@@ -11,17 +11,21 @@ export type SpendingCard = { id: string; name: string; currency: SubscriptionCur
 export const CASH_SOURCE = "cash";
 export const CARD_NAME_LIMIT = 60;
 
-export type CardProblem = TagNameProblem | "name-reserved" | "currency-invalid";
-export const CARD_PROBLEMS: readonly CardProblem[] = [
+export const CARD_PROBLEMS = [
   "name-required",
   "name-too-long",
   "name-bad-character",
   "duplicate",
   "name-reserved",
   "currency-invalid",
-];
+] as const;
+export type CardProblem = (typeof CARD_PROBLEMS)[number];
 
-export type CardOutcome = { ok: true } | { ok: false; message: string; gone: boolean };
+type Outcome = { ok: true } | { ok: false; message: string; gone: boolean };
+export type CardOutcome = Outcome;
+export type AmountOutcome = Outcome;
+
+export type Message = { kind: "status" | "alert"; text: string };
 
 type Named = readonly { id: string; name: string }[];
 
@@ -106,17 +110,15 @@ export type SpendingAmount = { source: string; month: string; amount: number };
 
 export const SPENDING_YEARS = { first: 2000, last: 2100 } as const;
 
-export type SpendingEntryProblem = MoneyProblem | "month-invalid";
-export const SPENDING_ENTRY_PROBLEMS: readonly SpendingEntryProblem[] = [
+export const SPENDING_ENTRY_PROBLEMS = [
   "amount-required",
   "amount-not-number",
   "amount-negative",
   "amount-too-large",
   "amount-decimals",
   "month-invalid",
-];
-
-export type AmountOutcome = { ok: true } | { ok: false; message: string; gone: boolean };
+] as const;
+export type SpendingEntryProblem = (typeof SPENDING_ENTRY_PROBLEMS)[number];
 
 export function isSpendingMonth(text: string): boolean {
   if (!isMonthText(text)) return false;

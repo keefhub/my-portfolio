@@ -16,7 +16,7 @@ import { SUBSCRIPTION_CURRENCIES, type SubscriptionCurrency } from "@/lib/admin/
 import { tagKey } from "@/lib/admin/taskTags";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
 import { clientFor, ownSchemaRunner, standInWriteQueue } from "@/lib/server/database";
-import { readStandInList, writeStandInList } from "@/lib/server/standin";
+import { readStandInList, writeStandInList, writeStandInLists } from "@/lib/server/standin";
 import {
   SPENDING_AMOUNT_UPSERT_SQL,
   SPENDING_AMOUNTS_LIST_SQL,
@@ -27,7 +27,7 @@ import {
   SPENDING_SCHEMA_STATEMENTS,
 } from "@/lib/server/spendingSql";
 
-// The owner's spending cards. Talks only to the database.
+// The owner's spending cards and amounts. Talks only to the database.
 
 export type SpendingCardService = {
   list(): Promise<{ cards: SpendingCard[] }>;
@@ -77,153 +77,8 @@ function checkedId(id: unknown): string | null {
 }
 
 function isCode(error: unknown, code: string): boolean {
-  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === code;
+  return typeof error === "object" && error !== null && "code" in error && error.code === code;
 }
-
-type Setting = Parameters<typeof clientFor>[0];
-
-async function readCards(setting: Setting, path: string | null): Promise<SpendingCard[]> {
-  if (path !== null) return standInCards(await readStandInList(path, CARDS_KEY)).map(shown);
-  const rows = await clientFor(setting).unsafe<SpendingCard[]>(SPENDING_CARDS_LIST_SQL);
-  return [...rows].map(shown);
-}
-
-async function insertCard(
-  setting: Setting,
-  path: string | null,
-  card: SpendingCard,
-): Promise<{ card: SpendingCard } | { problem: "duplicate" }> {
-  const key = tagKey(card.name);
-  if (path !== null) {
-    const stored = standInCards(await readStandInList(path, CARDS_KEY));
-    await writeStandInList(path, CARDS_KEY, [...stored, { ...card, key }]);
-    return { card };
-  }
-  try {
-    const rows = await clientFor(setting).unsafe<SpendingCard[]>(SPENDING_CARD_INSERT_SQL, [
-      card.id,
-      card.name,
-      key,
-      card.currency,
-    ]);
-    return { card: shown(rows[0]) };
-  } catch (error) {
-    if (isCode(error, "23505")) return { problem: "duplicate" };
-    throw error;
-  }
-}
-
-async function renameCard(
-  setting: Setting,
-  path: string | null,
-  id: string,
-  name: string,
-): Promise<{ card: SpendingCard } | { problem: "duplicate" | "not-found" }> {
-  const key = tagKey(name);
-  if (path !== null) {
-    const stored = standInCards(await readStandInList(path, CARDS_KEY));
-    const current = stored.find((card) => card.id === id);
-    if (current === undefined) return { problem: "not-found" };
-    await writeStandInList(
-      path,
-      CARDS_KEY,
-      stored.map((card) => (card.id === id ? { ...card, name, key } : card)),
-    );
-    return { card: { id, name, currency: current.currency } };
-  }
-  try {
-    const rows = await clientFor(setting).unsafe<SpendingCard[]>(SPENDING_CARD_UPDATE_SQL, [id, name, key]);
-    if (rows.length === 0) return { problem: "not-found" };
-    return { card: shown(rows[0]) };
-  } catch (error) {
-    if (isCode(error, "23505")) return { problem: "duplicate" };
-    throw error;
-  }
-}
-
-async function deleteCard(setting: Setting, path: string | null, id: string): Promise<boolean> {
-  if (path !== null) {
-    const stored = standInCards(await readStandInList(path, CARDS_KEY));
-    if (!stored.some((card) => card.id === id)) return false;
-    await writeStandInList(
-      path,
-      CARDS_KEY,
-      stored.filter((card) => card.id !== id),
-    );
-    const amounts = await readStandInList(path, AMOUNTS_KEY);
-    await writeStandInList(
-      path,
-      AMOUNTS_KEY,
-      amounts.filter((element) => !(isObject(element) && element.source === id)),
-    );
-    return true;
-  }
-  const rows = await clientFor(setting).unsafe<{ id: string }[]>(SPENDING_CARD_DELETE_SQL, [id]);
-  return rows.length > 0;
-}
-
-export function createSpendingCardService(): SpendingCardService {
-  // The stand-in's read-check-write runs one at a time; the database needs no queue.
-  const exclusive = <T>(path: string | null, work: () => Promise<T>): Promise<T> =>
-    path !== null ? serialise(work) : work();
-
-  return {
-    async list() {
-      return run("read", async (setting, path) => ({ cards: await readCards(setting, path) }));
-    },
-
-    async add(body) {
-      if (
-        !isObject(body) ||
-        !hasOnlyKeys(body, ["name", "currency"]) ||
-        typeof body.name !== "string" ||
-        typeof body.currency !== "string"
-      ) {
-        return { problem: "invalid" };
-      }
-      const { name, currency } = body;
-      return run("write", (setting, path) =>
-        exclusive(path, async () => {
-          const checked = checkCard({ name, currency }, await readCards(setting, path));
-          if (!checked.ok) return { problem: checked.problem };
-          return insertCard(setting, path, { id: randomUUID(), name: checked.name, currency: checked.currency });
-        }),
-      );
-    },
-
-    async change(id, body) {
-      const cardId = checkedId(id);
-      if (cardId === null || !isObject(body) || !hasOnlyKeys(body, ["name"]) || typeof body.name !== "string") {
-        return { problem: "invalid" };
-      }
-      const name = body.name;
-      return run("write", (setting, path) =>
-        exclusive(path, async () => {
-          const current = await readCards(setting, path);
-          if (!current.some((card) => card.id === cardId)) return { problem: "not-found" as const };
-          const checked = checkCardRename(name, current, cardId);
-          if (!checked.ok) return { problem: checked.problem };
-          return renameCard(setting, path, cardId, checked.name);
-        }),
-      );
-    },
-
-    async remove(id) {
-      const cardId = checkedId(id);
-      if (cardId === null) return "invalid";
-      return run("write", (setting, path) =>
-        exclusive(path, async () => ((await deleteCard(setting, path, cardId)) ? ("deleted" as const) : ("not-found" as const))),
-      );
-    },
-  };
-}
-
-export type SpendingAmountService = {
-  list(year: unknown): Promise<{ amounts: SpendingAmount[] } | { problem: "invalid" }>;
-  save(
-    body: unknown,
-  ): Promise<{ amount: SpendingAmount } | { problem: SpendingEntryProblem | "invalid" | "card-not-found" }>;
-};
 
 type StandInAmount = { source: string; month: string; cents: number };
 
@@ -243,6 +98,206 @@ function shownAmount(source: string, month: string, cents: number): SpendingAmou
   return { source, month, amount: cents / 100 };
 }
 
+// What the two services need from storage; one implementation per backend.
+type SpendingStore = {
+  // Runs a read-check-write one at a time on the stand-in; the database needs no queue.
+  exclusive<T>(work: () => Promise<T>): Promise<T>;
+  readCards(): Promise<SpendingCard[]>;
+  insertCard(card: SpendingCard): Promise<{ card: SpendingCard } | { problem: "duplicate" }>;
+  renameCard(id: string, name: string): Promise<{ card: SpendingCard } | { problem: "duplicate" | "not-found" }>;
+  deleteCardWithAmounts(id: string): Promise<boolean>;
+  readAmounts(first: string, last: string): Promise<SpendingAmount[]>;
+  saveAmount(source: string, month: string, cents: number): Promise<{ ok: true } | { problem: "card-not-found" }>;
+};
+
+function standInStore(path: string): SpendingStore {
+  const readCards = async () => standInCards(await readStandInList(path, CARDS_KEY)).map(shown);
+  return {
+    exclusive: (work) => serialise(work),
+    readCards,
+
+    async insertCard(card) {
+      const stored = standInCards(await readStandInList(path, CARDS_KEY));
+      await writeStandInList(path, CARDS_KEY, [...stored, { ...card, key: tagKey(card.name) }]);
+      return { card };
+    },
+
+    async renameCard(id, name) {
+      const stored = standInCards(await readStandInList(path, CARDS_KEY));
+      const current = stored.find((card) => card.id === id);
+      if (current === undefined) return { problem: "not-found" };
+      const key = tagKey(name);
+      await writeStandInList(
+        path,
+        CARDS_KEY,
+        stored.map((card) => (card.id === id ? { ...card, name, key } : card)),
+      );
+      return { card: { id, name, currency: current.currency } };
+    },
+
+    async deleteCardWithAmounts(id) {
+      const stored = standInCards(await readStandInList(path, CARDS_KEY));
+      if (!stored.some((card) => card.id === id)) return false;
+      const amounts = await readStandInList(path, AMOUNTS_KEY);
+      await writeStandInLists(path, {
+        [CARDS_KEY]: stored.filter((card) => card.id !== id),
+        [AMOUNTS_KEY]: amounts.filter((element) => !(isObject(element) && element.source === id)),
+      });
+      return true;
+    },
+
+    async readAmounts(first, last) {
+      const ids = new Set((await readCards()).map((card) => card.id));
+      return standInAmounts(await readStandInList(path, AMOUNTS_KEY))
+        .filter((a) => a.month >= first && a.month <= last && (a.source === CASH_SOURCE || ids.has(a.source)))
+        .sort((a, b) => a.month.localeCompare(b.month))
+        .map((a) => shownAmount(a.source, a.month, a.cents));
+    },
+
+    async saveAmount(source, month, cents) {
+      if (source !== CASH_SOURCE && !(await readCards()).some((card) => card.id === source)) {
+        return { problem: "card-not-found" };
+      }
+      const stored = standInAmounts(await readStandInList(path, AMOUNTS_KEY));
+      const kept = stored.filter((a) => !(a.source === source && a.month === month));
+      await writeStandInList(path, AMOUNTS_KEY, [...kept, { source, month, cents }]);
+      return { ok: true };
+    },
+  };
+}
+
+function sqlStore(setting: Parameters<typeof clientFor>[0]): SpendingStore {
+  const readCards = async () => {
+    const rows = await clientFor(setting).unsafe<SpendingCard[]>(SPENDING_CARDS_LIST_SQL);
+    return [...rows].map(shown);
+  };
+  return {
+    exclusive: (work) => work(),
+    readCards,
+
+    async insertCard(card) {
+      try {
+        const rows = await clientFor(setting).unsafe<SpendingCard[]>(SPENDING_CARD_INSERT_SQL, [
+          card.id,
+          card.name,
+          tagKey(card.name),
+          card.currency,
+        ]);
+        return { card: shown(rows[0]) };
+      } catch (error) {
+        if (isCode(error, "23505")) return { problem: "duplicate" };
+        throw error;
+      }
+    },
+
+    async renameCard(id, name) {
+      try {
+        const rows = await clientFor(setting).unsafe<SpendingCard[]>(SPENDING_CARD_UPDATE_SQL, [
+          id,
+          name,
+          tagKey(name),
+        ]);
+        if (rows.length === 0) return { problem: "not-found" };
+        return { card: shown(rows[0]) };
+      } catch (error) {
+        if (isCode(error, "23505")) return { problem: "duplicate" };
+        throw error;
+      }
+    },
+
+    // The database removes the card's amounts with it (on delete cascade).
+    async deleteCardWithAmounts(id) {
+      const rows = await clientFor(setting).unsafe<{ id: string }[]>(SPENDING_CARD_DELETE_SQL, [id]);
+      return rows.length > 0;
+    },
+
+    async readAmounts(first, last) {
+      const rows = await clientFor(setting).unsafe<{ source: string; month: string; cents: string }[]>(
+        SPENDING_AMOUNTS_LIST_SQL,
+        [first, last],
+      );
+      return [...rows].map((row) => shownAmount(row.source, row.month, Number(row.cents)));
+    },
+
+    async saveAmount(source, month, cents) {
+      try {
+        await clientFor(setting).unsafe(SPENDING_AMOUNT_UPSERT_SQL, [
+          source === CASH_SOURCE ? null : source,
+          month,
+          String(cents),
+        ]);
+      } catch (error) {
+        if (isCode(error, "23503")) return { problem: "card-not-found" };
+        throw error;
+      }
+      return { ok: true };
+    },
+  };
+}
+
+// Picks the implementation once per call: a stand-in path is the stand-in.
+const runStore = <T>(mode: "read" | "write", work: (store: SpendingStore) => Promise<T>): Promise<T> =>
+  run(mode, (setting, path) => work(path !== null ? standInStore(path) : sqlStore(setting)));
+
+export function createSpendingCardService(): SpendingCardService {
+  return {
+    async list() {
+      return runStore("read", async (store) => ({ cards: await store.readCards() }));
+    },
+
+    async add(body) {
+      if (
+        !isObject(body) ||
+        !hasOnlyKeys(body, ["name", "currency"]) ||
+        typeof body.name !== "string" ||
+        typeof body.currency !== "string"
+      ) {
+        return { problem: "invalid" };
+      }
+      const { name, currency } = body;
+      return runStore("write", (store) =>
+        store.exclusive(async () => {
+          const checked = checkCard({ name, currency }, await store.readCards());
+          if (!checked.ok) return { problem: checked.problem };
+          return store.insertCard({ id: randomUUID(), name: checked.name, currency: checked.currency });
+        }),
+      );
+    },
+
+    async change(id, body) {
+      const cardId = checkedId(id);
+      if (cardId === null || !isObject(body) || !hasOnlyKeys(body, ["name"]) || typeof body.name !== "string") {
+        return { problem: "invalid" };
+      }
+      const name = body.name;
+      return runStore("write", (store) =>
+        store.exclusive(async () => {
+          const current = await store.readCards();
+          if (!current.some((card) => card.id === cardId)) return { problem: "not-found" as const };
+          const checked = checkCardRename(name, current, cardId);
+          if (!checked.ok) return { problem: checked.problem };
+          return store.renameCard(cardId, checked.name);
+        }),
+      );
+    },
+
+    async remove(id) {
+      const cardId = checkedId(id);
+      if (cardId === null) return "invalid";
+      return runStore("write", (store) =>
+        store.exclusive(async () => ((await store.deleteCardWithAmounts(cardId)) ? ("deleted" as const) : ("not-found" as const))),
+      );
+    },
+  };
+}
+
+export type SpendingAmountService = {
+  list(year: unknown): Promise<{ amounts: SpendingAmount[] } | { problem: "invalid" }>;
+  save(
+    body: unknown,
+  ): Promise<{ amount: SpendingAmount } | { problem: SpendingEntryProblem | "invalid" | "card-not-found" }>;
+};
+
 function checkedYear(year: unknown): number | null {
   if (typeof year !== "string" || !/^\d{4}$/.test(year)) return null;
   const value = Number(year);
@@ -254,23 +309,7 @@ export function createSpendingAmountService(): SpendingAmountService {
     async list(year) {
       const value = checkedYear(year);
       if (value === null) return { problem: "invalid" };
-      const first = `${value}-01`;
-      const last = `${value}-12`;
-      return run("read", async (setting, path) => {
-        if (path !== null) {
-          const ids = new Set((await readCards(setting, path)).map((card) => card.id));
-          const amounts = standInAmounts(await readStandInList(path, AMOUNTS_KEY))
-            .filter((a) => a.month >= first && a.month <= last && (a.source === CASH_SOURCE || ids.has(a.source)))
-            .sort((a, b) => a.month.localeCompare(b.month))
-            .map((a) => shownAmount(a.source, a.month, a.cents));
-          return { amounts };
-        }
-        const rows = await clientFor(setting).unsafe<{ source: string; month: string; cents: string }[]>(
-          SPENDING_AMOUNTS_LIST_SQL,
-          [first, last],
-        );
-        return { amounts: [...rows].map((row) => shownAmount(row.source, row.month, Number(row.cents))) };
-      });
+      return runStore("read", async (store) => ({ amounts: await store.readAmounts(`${value}-01`, `${value}-12`) }));
     },
 
     async save(body) {
@@ -289,31 +328,13 @@ export function createSpendingAmountService(): SpendingAmountService {
       const checked = checkSpendingEntry({ source: body.source, month: body.month, amount: body.amount });
       if (!checked.ok) return { problem: checked.problem };
       const { source, month, cents } = checked.entry;
-      return run("write", async (setting, path) => {
-        if (path !== null) {
-          return serialise(async () => {
-            if (source !== CASH_SOURCE) {
-              const cards = await readCards(setting, path);
-              if (!cards.some((card) => card.id === source)) return { problem: "card-not-found" as const };
-            }
-            const stored = standInAmounts(await readStandInList(path, AMOUNTS_KEY));
-            const kept = stored.filter((a) => !(a.source === source && a.month === month));
-            await writeStandInList(path, AMOUNTS_KEY, [...kept, { source, month, cents }]);
-            return { amount: shownAmount(source, month, cents) };
-          });
-        }
-        try {
-          await clientFor(setting).unsafe(SPENDING_AMOUNT_UPSERT_SQL, [
-            source === CASH_SOURCE ? null : source,
-            month,
-            String(cents),
-          ]);
-        } catch (error) {
-          if (isCode(error, "23503")) return { problem: "card-not-found" as const };
-          throw error;
-        }
-        return { amount: shownAmount(source, month, cents) };
-      });
+      return runStore("write", (store) =>
+        store.exclusive(async () => {
+          const saved = await store.saveAmount(source, month, cents);
+          if ("problem" in saved) return { problem: saved.problem };
+          return { amount: shownAmount(source, month, cents) };
+        }),
+      );
     },
   };
 }

@@ -56,6 +56,22 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-15T07:44:26.278Z | dispatch | 6 | risk-review | 1 | pass | claude-sonnet-5-5 | 10/1637/219463/52632 | 12.7s |
 | 2026-12-15T07:44:26.401Z | commit | 6 | - | 1 | committed | - | - | - |
 | 2026-12-15T07:45:14.205Z | completion | 6 | - | - | e2e-pass | - | - | - |
+| 2026-12-15T07:45:39.401Z | fault | - | feature-review | 3 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-15T07:46:04.818Z | fault | - | feature-review | 3 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-15T07:46:04.819Z | stop | - | - | - | review-incomplete | - | - | - |
+| 2026-12-15T07:46:57.478Z | dispatch | - | spec-revise | 7 | done | claude-sonnet-5-5 | 18/7281/771424/94948 | 47.4s |
+| 2026-12-15T07:47:17.865Z | dispatch | 7 | implement | 1 | blocked | claude-sonnet-5-5 | 14/2479/429835/74492 | 17.5s |
+| 2026-12-15T07:47:17.886Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-15T07:48:19.934Z | dispatch | - | spec-revise | 8 | done | claude-sonnet-5-5 | 14/3227/506476/73430 | 22.6s |
+| 2026-12-15T07:52:26.119Z | dispatch | 7 | implement | 1 | done | claude-sonnet-5-5 | 16/5179/686406/27146 | 242.3s |
+| 2026-12-15T07:56:07.837Z | gate | 7 | - | - | pass | - | - | - |
+| 2026-12-15T07:56:23.598Z | dispatch | 7 | risk-review | 1 | pass | claude-sonnet-5-5 | 10/2020/226790/58470 | 14.5s |
+| 2026-12-15T07:56:23.740Z | commit | 7 | - | 1 | committed | - | - | - |
+| 2026-12-15T07:57:21.455Z | completion | 7 | - | - | e2e-pass | - | - | - |
+| 2026-12-15T07:57:53.944Z | fault | - | feature-review | 3 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-15T07:58:48.981Z | fault | - | feature-review | 3 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-15T07:58:48.983Z | stop | - | - | - | review-incomplete | - | - | - |
+| 2026-12-15T07:59:42.773Z | completion | 7 | - | - | e2e-pass | - | - | - |
 
 ## Steps
 
@@ -67,8 +83,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 4 | 1 | committed |
 | 5 | 1 | committed |
 | 6 | 1 | committed |
+| 7 | 1 | committed |
 
-Stops: thermos-fix-refused, thermos-fix-refused
+Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-refused, review-incomplete
 
 ## Decisions and deviations
 
@@ -114,14 +131,21 @@ Stops: thermos-fix-refused, thermos-fix-refused
 - Decision (implement a1): The incomeReady prop gates MonthlyBudget and YearlySpending, so they appear only once the income is no longer loading, as before.
 - Deviation (implement a1): useSpending now mounts only after the subscriptions list has loaded, because SpendingArea sits below the section's early loading and failed returns. Before, the hook ran from the section's first render, so the spending reads now start slightly later. The locked e2e specs still pass.
 
+### Step 7
+
+- Decision (implement a1): The shared outcome type is a private `Outcome` in spending.ts, and `CardOutcome` and `AmountOutcome` are exported as aliases of it.
+- Decision (implement a1): The shared 'gone' error base class is a private `Gone` in spendingClient.ts. `SpendingCardGone` and `SpendingAmountCardGone` extend it and stay distinguishable by `instanceof`, each keeping its own `name`.
+- Decision (implement a1): All five spend/card CSS class pairs were character-for-character equal, so each became one class (`.area`, `.areaHeading`, `.areaList`, `.areaRow`, `.areaName`) and no second class was needed.
+- Decision (implement a1): Unused `TagNameProblem` and `MoneyProblem` imports were removed from spending.ts after the problem types were derived from the `as const` arrays.
+
 ## Totals
 
-- Events: 50
-- Wall time: 4h 14m 5s (first to last event)
+- Events: 66
+- Wall time: 4h 28m 33s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 482 | 222652 | 20741887 | 2287469 |
+| claude-sonnet-5-5 | 554 | 242838 | 23362818 | 2615955 |
 
 ## Completion
 

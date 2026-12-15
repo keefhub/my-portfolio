@@ -676,6 +676,28 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios of the story: none
   - `npm run lint:new`
 - **Stop-if:** `useSpending.ts` no longer has a `readYear` and a year effect keyed on `yearKey`; `SubscriptionsSection.tsx` no longer calls `useSpending` with the three chosen months.
 
+### Step 7 — thermos fix (T4): one store interface, one serialisation helper, one-write stand-in delete
+
+- **Satisfies:** none (a structure fix of `src/lib/server/spendingStore.ts`; behaviour, rules, routes and test rows unchanged). Owner ruling 2026-12-15 `[human: owner ruling 2026-12-15]`: tidy the code and fix the bugs found; the design was amended to allow the new files named here and the locked tests accept both shapes.
+- **Depends on:** Step 6
+- **Files:**
+  - change `src/lib/server/spendingStore.ts`
+  - change `src/lib/server/standin.ts`
+- **Reuse:** `ownSchemaRunner`, `standInWriteQueue`, `clientFor` of `src/lib/server/database.ts`; `readStandInList` and `writeStandInList` of `src/lib/server/standin.ts`; the SQL texts of `src/lib/server/spendingSql.ts`; the pure rules of `src/lib/admin/spending.ts`. A grep of `src/lib/server` for `isCode`, `23505` and `23503` finds no shared database error-code helper (each store keeps its own private copy), so none is reused and none is added to another store.
+- **Change:**
+  - `src/lib/server/standin.ts`: add one exported `writeStandInLists(filePath: string, lists: Record<string, unknown[]>): Promise<void>` that replaces each named list key in the stand-in file in one file write, keeping every other key; no other export changes.
+  - `src/lib/server/spendingStore.ts` (a): one module-private store interface `SpendingStore` with the operations the two services use (read the cards, insert a card, rename a card, delete a card with its amounts, read a year's amounts, save one amount) and two implementations, a stand-in one and a SQL one. `ownSchemaRunner`'s callback picks the implementation once per call from `path` (`path !== null` is the stand-in), and both services call the store only through the interface, so no service function branches on `path` any more.
+  - (b) one serialisation helper: the stand-in implementation's read-check-write operations (card add, rename, delete and amount save) run through one `exclusive` wrapper over the module's single `standInWriteQueue()`; the SQL implementation's `exclusive` runs the work directly. Both services use it; the inline `serialise` in the amount save is removed.
+  - (c) the `isCode` check is kept once, private to the file, for the SQL implementation's `23505` (duplicate card name) and `23503` (amount for a missing card) mapping, and reads the code without casting the whole error (narrow `unknown` through `typeof error === "object"` and `"code" in error`).
+  - (d) the stand-in card delete is one write: it removes the card and every amount whose `source` is that card's id through `writeStandInLists` with both `spending_cards` and `spending_amounts`, so a failure cannot leave orphan amounts.
+  - Behaviour unchanged: every exported name and signature of `spendingStore.ts` (`SpendingCardService`, `createSpendingCardService`, `SpendingAmountService`, `createSpendingAmountService`) stays, the problem codes and answers stay, the SQL statements and parameters stay, and the routes still import only those names. No new file; no existing e2e file is edited.
+- **Risk:** high — it rewrites the one module that stores the owner's private card and amount data and the serialisation of its writes; reviewed independently before the commit.
+- **Verify:**
+  - `npx playwright test e2e/manage-spending-cards.spec.ts e2e/record-monthly-spending.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/monthly-card-spending-acceptance.spec.ts --workers=1` → all passed
+  - `npm run typecheck`
+  - `npm run lint:new`
+- **Stop-if:** `spendingStore.ts` no longer exports `createSpendingCardService` and `createSpendingAmountService`; a locked test reads `spendingStore.ts` for text this Step must remove (report BLOCKED, never edit the test).
+
 ## Version history
 
 | Version | Date | Change |
@@ -686,3 +708,4 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios of the story: none
 | 0.2.2 | 2026-12-15 | Thermos fix T1: Step 5 added (a year whose amounts failed to load is asked again when chosen again). No rule, test row or earlier Step changed. |
 | 0.2.3 | 2026-12-15 | Ruling after blocked Step 5: D-18 keeps the month picker visible when the year load failed; Step 5 Files gain `MonthlySpending.tsx`. |
 | 0.2.4 | 2026-12-15 | Thermos fix R21: Step 6 added (a superseded year read is ignored; a failed cards list is asked again when a chosen month or year changes). No rule, test row or earlier Step changed. |
+| 0.2.5 | 2026-12-15 | Thermos fix T4: Step 7 added (one store interface, one serialisation helper, a one-write stand-in card delete in `spendingStore.ts`). No rule, test row or earlier Step changed. |

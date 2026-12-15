@@ -1,7 +1,8 @@
 // The owner's monthly income: the one rule, shared by the form and the server. Client-safe.
+import { checkMoneyAmount, MONEY_LIMIT } from "./moneyAmount";
 import { SUBSCRIPTION_CURRENCIES, type SubscriptionCurrency } from "./subscriptions";
 
-export const INCOME_LIMIT = 1000000000;
+export const INCOME_LIMIT = MONEY_LIMIT;
 
 export type Income = { amount: number; currency: SubscriptionCurrency };
 export type IncomeField = "amount" | "currency";
@@ -21,15 +22,11 @@ export function incomeCents(income: Income): number {
 
 export function checkIncome(input: { amount: unknown; currency: unknown }): IncomeCheck {
   const { amount, currency } = input;
-  if (amount === null || amount === undefined) return { ok: false, problem: "amount-required" };
-  if (typeof amount !== "number" || !Number.isFinite(amount)) return { ok: false, problem: "amount-not-number" };
-  if (amount < 0) return { ok: false, problem: "amount-negative" };
-  if (amount > INCOME_LIMIT) return { ok: false, problem: "amount-too-large" };
-  const scaled = amount * 100;
-  if (Math.abs(scaled - Math.round(scaled)) > Math.max(1e-7, scaled * 1e-14)) return { ok: false, problem: "amount-decimals" };
+  const money = checkMoneyAmount(amount);
+  if (!money.ok) return { ok: false, problem: money.problem };
   const known = SUBSCRIPTION_CURRENCIES.find((c) => c === currency);
   if (known === undefined) return { ok: false, problem: "currency-invalid" };
-  return { ok: true, income: { amount, currency: known } };
+  return { ok: true, income: { amount: money.amount, currency: known } };
 }
 
 const PROBLEM_MESSAGES: Record<IncomeProblem, string> = {

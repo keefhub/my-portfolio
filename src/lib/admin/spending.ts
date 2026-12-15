@@ -1,3 +1,6 @@
+import { checkMoneyAmount, type MoneyProblem } from "./moneyAmount";
+import { isMonthText } from "./months";
+import { singaporeDay } from "./singaporeDay";
 import { SUBSCRIPTION_CURRENCIES, type SubscriptionCurrency } from "./subscriptions";
 import { checkTagName, tagKey, type TagNameProblem } from "./taskTags";
 
@@ -96,3 +99,71 @@ export const CARD_MESSAGES: {
   saved: "Card saved",
   deleted: "Card deleted",
 };
+
+// Monthly amounts: one total per source (Cash or a card) and month.
+
+export type SpendingAmount = { source: string; month: string; amount: number };
+
+export const SPENDING_YEARS = { first: 2000, last: 2100 } as const;
+
+export type SpendingEntryProblem = MoneyProblem | "month-invalid";
+export const SPENDING_ENTRY_PROBLEMS: readonly SpendingEntryProblem[] = [
+  "amount-required",
+  "amount-not-number",
+  "amount-negative",
+  "amount-too-large",
+  "amount-decimals",
+  "month-invalid",
+];
+
+export type AmountOutcome = { ok: true } | { ok: false; message: string; gone: boolean };
+
+export function isSpendingMonth(text: string): boolean {
+  if (!isMonthText(text)) return false;
+  const year = Number(text.slice(0, 4));
+  return year >= SPENDING_YEARS.first && year <= SPENDING_YEARS.last;
+}
+
+const MONTH_RANGE_TEXT = "Choose a month from January 2000 to December 2100.";
+
+export function spendingMonthReason(month: string): string | null {
+  return isSpendingMonth(month) ? null : MONTH_RANGE_TEXT;
+}
+
+export function currentSpendingMonth(today: string | null): string {
+  const day = today !== null && /^\d{4}-\d{2}-\d{2}$/.test(today) ? today : singaporeDay(new Date());
+  const month = day.slice(0, 7);
+  if (month < "2000-01") return "2000-01";
+  if (month > "2100-12") return "2100-12";
+  return month;
+}
+
+export function cashCurrency(income: { currency: SubscriptionCurrency } | null | undefined): SubscriptionCurrency {
+  return income?.currency ?? "SGD";
+}
+
+export function checkSpendingEntry(input: { source: unknown; month: unknown; amount: unknown }):
+  | { ok: true; entry: { source: string; month: string; amount: number; cents: number } }
+  | { ok: false; problem: SpendingEntryProblem } {
+  const { source, month, amount } = input;
+  if (typeof month !== "string" || !isSpendingMonth(month)) return { ok: false, problem: "month-invalid" };
+  const money = checkMoneyAmount(amount);
+  if (!money.ok) return { ok: false, problem: money.problem };
+  return {
+    ok: true,
+    entry: { source: typeof source === "string" ? source : "", month, amount: money.amount, cents: money.cents },
+  };
+}
+
+export function spendingProblemMessage(problem: SpendingEntryProblem): string {
+  if (problem === "month-invalid") return MONTH_RANGE_TEXT;
+  return "The amount is not valid. Use a number from 0 to 1,000,000,000 with at most two decimals.";
+}
+
+export const SPENDING_MESSAGES = {
+  loading: "Loading amounts…",
+  loadFailed: "The amounts could not be loaded.",
+  saveFailed: "The amount could not be saved.",
+  saved: "Amount saved",
+  notRecorded: "Not recorded",
+} as const;

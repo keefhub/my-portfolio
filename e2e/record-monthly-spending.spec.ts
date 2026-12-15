@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "serial" });
 
@@ -89,8 +90,8 @@ type Amt = { source: string; month: string; amount: number };
 const amountsOf = (r: Reply): Amt[] => (r.json as { amounts: Amt[] }).amounts;
 const sorted = (list: Amt[]): Amt[] => [...list].sort((a, b) => a.month.localeCompare(b.month) || a.source.localeCompare(b.source));
 
-async function seedCard(request: APIRequestContext, owner: string, name: string): Promise<string> {
-  const r = await send(request, owner, "POST", CARDS, { name, currency: "SGD" });
+async function seedCard(request: APIRequestContext, owner: string, name: string, currency = "SGD"): Promise<string> {
+  const r = await send(request, owner, "POST", CARDS, { name, currency });
   expect(r.status).toBe(200);
   return (r.json as { card: { id: string } }).card.id;
 }
@@ -460,4 +461,404 @@ test("E2E-10: an unreachable database answers one word and stores nothing", asyn
   r = await send(request, owner, "GET", API + "?year=2026");
   expect([r.status, r.json]).toEqual([200, { amounts: [] }]);
   expect(dbAmounts()).toEqual([]);
+});
+
+// ---- Browser area (Step 3) ----
+
+const PANEL = "/bright-warm-greenhouse/";
+const SUBS_API = "/api/admin/subscriptions/";
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+async function newOwnerContext(browser: Browser, width: number, height = 800): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({ baseURL: base, viewport: { width, height } });
+  const value = (await ownerCookie()).slice(SESSION_COOKIE.length + 1);
+  await context.addCookies([{ name: SESSION_COOKIE, value, url: base }]);
+  return { context, page: await context.newPage() };
+}
+const btn = (scope: Locator | Page, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const adminMenu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "Main sections" });
+const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
+const areaOf = (page: Page): Locator => page.getByRole("group", { name: "Monthly spending", exact: true });
+const cardsArea = (page: Page): Locator => page.getByRole("group", { name: "Spending cards", exact: true });
+const rows = (page: Page): Locator => areaOf(page).getByRole("listitem");
+const rowOf = (page: Page, name: string): Locator => rows(page).filter({ hasText: name });
+const subsList = (page: Page): Locator => page.getByRole("list", { name: "Subscriptions", exact: true });
+const monthButton = (page: Page): Locator => areaOf(page).getByRole("button", { name: /^Spending month/ });
+const pickerOf = (page: Page): Locator => page.getByRole("dialog", { name: "Choose a spending month", exact: true });
+const amountField = (page: Page, name: string): Locator => areaOf(page).getByLabel("Amount for " + name, { exact: true });
+const saveBtn = (page: Page, name: string): Locator => btn(areaOf(page), "Save amount for " + name);
+const BAD_AMOUNT = "The amount is not valid. Use a number from 0 to 1,000,000,000 with at most two decimals.";
+const NETFLIX = { name: "Netflix", price: 15.9, currency: "SGD", period: "monthly", day: 5, month: null };
+
+async function openDesk(page: Page): Promise<void> {
+  await page.goto(PANEL);
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(areaOf(page)).toBeVisible();
+}
+async function openPhone(page: Page): Promise<void> {
+  await page.goto(PANEL);
+  await btn(mainBar(page), "Menu").click();
+  await btn(sheetOf(page), "Subscriptions").click();
+  await expect(sheetOf(page)).toBeHidden();
+  await expect(areaOf(page)).toBeVisible();
+}
+async function stepTo(page: Page, label: string): Promise<void> {
+  const target = btn(pickerOf(page), label);
+  const y = Number(label.split(" ")[1]);
+  const heading = pickerOf(page).getByText(/^\d{4}$/).first();
+  for (let i = 0; i < 130 && (await target.count()) === 0; i++) {
+    const shown = Number((await heading.textContent()) ?? "0");
+    await btn(pickerOf(page), y < shown ? "Previous year" : "Next year").click();
+  }
+  await expect(target).toBeVisible();
+}
+async function openPicker(page: Page): Promise<void> {
+  await monthButton(page).click();
+  await expect(pickerOf(page)).toBeVisible();
+}
+async function chooseMonth(page: Page, label: string): Promise<void> {
+  await openPicker(page);
+  await stepTo(page, label);
+  await btn(pickerOf(page), label).click();
+  await expect(pickerOf(page)).toBeHidden();
+  await expect(monthButton(page)).toContainText(label);
+}
+async function reopen(page: Page): Promise<void> {
+  await page.reload();
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(areaOf(page)).toBeVisible();
+}
+async function putAmount(request: APIRequestContext, owner: string, source: string, month: string, amount: number): Promise<void> {
+  const r = await send(request, owner, "PUT", API, { source, month, amount });
+  expect(r.status).toBe(200);
+}
+async function fillSave(page: Page, name: string, text: string): Promise<void> {
+  await amountField(page, name).fill(text);
+  await saveBtn(page, name).click();
+}
+const flat = (t: string): string => t.replace(/\s+/g, " ").trim();
+
+test("E2E-11: the area sits after the cards with Cash first, every row not recorded and the current month", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  await seedCard(request, owner, "Visa Everyday", "SGD");
+  await seedCard(request, owner, "Amex Travel", "USD");
+  expect((await send(request, owner, "POST", SUBS_API, NETFLIX)).status).toBe(200);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await expect(rows(page)).toHaveCount(3);
+  const order = await page.evaluate(() => {
+    const cards = document.querySelector('[role="group"][aria-label="Spending cards"]');
+    const area = document.querySelector('[role="group"][aria-label="Monthly spending"]');
+    return !!cards && !!area && !!(cards.compareDocumentPosition(area) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(order).toBe(true);
+  const firsts = await rows(page).evaluateAll((els) =>
+    els.map((e) => (e as HTMLElement).innerText.split("\n").map((l) => l.trim()).filter((l) => l !== "")[0]),
+  );
+  expect(firsts).toEqual(["Cash", "Visa Everyday", "Amex Travel"]);
+  for (let i = 0; i < 3; i++) await expect(rows(page).nth(i)).toContainText("Not recorded");
+  const sg = new Date(Date.now() + 8 * 3600 * 1000);
+  const label = sg.toLocaleString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+  await expect(monthButton(page)).toContainText(label);
+  const text = await areaOf(page).innerText();
+  for (const bad of ["Left over", "Total", "chart"]) expect(text).not.toContain(bad);
+  await expect(areaOf(page).locator("canvas, svg.recharts-surface, svg:not([aria-hidden])")).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-12: the chosen month sets the rows and only January 2000 to December 2100 can be chosen", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  await seedCard(request, owner, "Visa Everyday");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await chooseMonth(page, "Jun 2026");
+  await amountField(page, "Cash").fill("999");
+  await chooseMonth(page, "Jul 2026");
+  await expect(amountField(page, "Cash")).toHaveValue("");
+  await expect(monthButton(page)).toContainText("Jul 2026");
+  expect(dbAmounts()).toEqual([]);
+  const note = "Choose a month from January 2000 to December 2100.";
+  await chooseMonth(page, "Jan 2000");
+  await openPicker(page);
+  await stepTo(page, "Jan 1999");
+  await expect(btn(pickerOf(page), "Jan 1999")).toHaveAttribute("aria-disabled", "true");
+  await btn(pickerOf(page), "Jan 1999").click({ force: true });
+  await expect(pickerOf(page)).toContainText(note);
+  await page.keyboard.press("Escape");
+  await expect(monthButton(page)).toContainText("Jan 2000");
+  await openPicker(page);
+  await stepTo(page, "Dec 2101");
+  await expect(btn(pickerOf(page), "Dec 2101")).toHaveAttribute("aria-disabled", "true");
+  await btn(pickerOf(page), "Dec 2101").click({ force: true });
+  await expect(pickerOf(page)).toContainText(note);
+  await page.keyboard.press("Escape");
+  await expect(monthButton(page)).toContainText("Jan 2000");
+  expect(dbAmounts()).toEqual([]);
+  await context.close();
+});
+
+test("E2E-13: a typed amount is saved, shown, kept after a reload and per month", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const V = await seedCard(request, owner, "Visa Everyday");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await chooseMonth(page, "Jun 2026");
+  await expect(rowOf(page, "Visa Everyday")).toContainText("Not recorded");
+  await expect(rowOf(page, "Cash")).toContainText("Not recorded");
+  await fillSave(page, "Visa Everyday", "1250.40");
+  await expect(rowOf(page, "Visa Everyday")).toContainText("SGD 1,250.40");
+  await expect(rowOf(page, "Cash")).toContainText("Not recorded");
+  await expect(areaOf(page).getByText("Amount saved", { exact: true })).toBeVisible();
+  expect(dbAmounts()).toEqual([{ source: V, month: "2026-06", cents: 125040 }]);
+  await reopen(page);
+  await chooseMonth(page, "Jun 2026");
+  await expect(rowOf(page, "Visa Everyday")).toContainText("SGD 1,250.40");
+  await chooseMonth(page, "Jul 2026");
+  await expect(rowOf(page, "Visa Everyday")).toContainText("Not recorded");
+  await expect(rowOf(page, "Cash")).toContainText("Not recorded");
+  await context.close();
+});
+
+test("E2E-14: saving again replaces the amount", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const V = await seedCard(request, owner, "Visa Everyday");
+  await putAmount(request, owner, V, "2026-06", 1250.4);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await chooseMonth(page, "Jun 2026");
+  await expect(rowOf(page, "Visa Everyday")).toContainText("SGD 1,250.40");
+  await fillSave(page, "Visa Everyday", "980.00");
+  await expect(rowOf(page, "Visa Everyday")).toContainText("SGD 980.00");
+  expect(await areaOf(page).innerText()).not.toContain("1,250.40");
+  expect(dbAmounts().filter((a) => a.source === V && a.month === "2026-06")).toEqual([{ source: V, month: "2026-06", cents: 98000 }]);
+  await reopen(page);
+  await chooseMonth(page, "Jun 2026");
+  await expect(rowOf(page, "Visa Everyday")).toContainText("SGD 980.00");
+  await context.close();
+});
+
+test("E2E-15: zero and the edges are valid and the text is cleaned", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const V = await seedCard(request, owner, "Visa Everyday");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await chooseMonth(page, "Jun 2026");
+  await fillSave(page, "Cash", "0");
+  await expect(rowOf(page, "Cash")).toContainText("SGD 0.00");
+  await expect(rowOf(page, "Cash")).not.toContainText("Not recorded");
+  const steps: Array<[string, string, number]> = [
+    [" 1,250.40 ", "SGD 1,250.40", 125040],
+    ["980", "SGD 980.00", 98000],
+    ["1,000,000,000.00", "SGD 1,000,000,000.00", 100000000000],
+    ["0.01", "SGD 0.01", 1],
+  ];
+  for (const [typed, shown, cents] of steps) {
+    await fillSave(page, "Visa Everyday", typed);
+    await expect(rowOf(page, "Visa Everyday")).toContainText(shown);
+    expect(dbAmounts().find((a) => a.source === V && a.month === "2026-06")?.cents).toBe(cents);
+  }
+  await context.close();
+});
+
+test("E2E-16: an amount that breaks a rule is refused on the page and nothing is sent", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const V = await seedCard(request, owner, "Visa Everyday");
+  await putAmount(request, owner, V, "2026-06", 1250.4);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  let puts = 0;
+  page.on("request", (r) => {
+    if (r.method() === "PUT" && r.url().includes("subscriptions/spending")) puts++;
+  });
+  await openDesk(page);
+  await chooseMonth(page, "Jun 2026");
+  for (const typed of ["-5", "abc", "12.345", "1,000,000,000.01", ""]) {
+    await fillSave(page, "Visa Everyday", typed);
+    await expect(areaOf(page).getByRole("alert")).toHaveText(BAD_AMOUNT);
+    await expect(amountField(page, "Visa Everyday")).toHaveValue(typed);
+    await expect(rowOf(page, "Visa Everyday")).toContainText("SGD 1,250.40");
+    expect(dbAmounts().find((a) => a.source === V)?.cents).toBe(125040);
+  }
+  expect(puts).toBe(0);
+  await context.close();
+});
+
+test("E2E-17: a failed save shows the message, keeps the typed text and records nothing", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  await seedCard(request, owner, "Visa Everyday");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await chooseMonth(page, "Jun 2026");
+  dbSetFlag("spendingUnreachable");
+  await fillSave(page, "Cash", "400.00");
+  await expect(areaOf(page).getByRole("alert")).toHaveText("The amount could not be saved.");
+  await expect(amountField(page, "Cash")).toHaveValue("400.00");
+  await expect(rowOf(page, "Cash")).toContainText("Not recorded");
+  expect(dbAmounts()).toEqual([]);
+  await context.close();
+});
+
+test("E2E-18: a deleted card drops its amounts and a renamed card keeps them; Cash has no card buttons", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const V = await seedCard(request, owner, "Visa Everyday");
+  const A = await seedCard(request, owner, "Amex Travel");
+  await putAmount(request, owner, V, "2026-06", 1250.4);
+  await putAmount(request, owner, A, "2026-06", 300);
+  await putAmount(request, owner, "cash", "2026-06", 75);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await chooseMonth(page, "Jun 2026");
+  await expect(rowOf(page, "Visa Everyday")).toContainText("SGD 1,250.40");
+  await btn(cardsArea(page), "Delete card Visa Everyday").click();
+  await btn(cardsArea(page), "Confirm delete card").click();
+  await expect(rows(page)).toHaveCount(2);
+  await expect(rowOf(page, "Visa Everyday")).toHaveCount(0);
+  await expect(rowOf(page, "Cash")).toContainText("SGD 75.00");
+  await expect(rowOf(page, "Amex Travel")).toContainText("SGD 300.00");
+  expect(dbAmounts().some((a) => a.source === V)).toBe(false);
+  expect(dbAmounts().filter((a) => a.source === A || a.source === "cash")).toHaveLength(2);
+  await reopen(page);
+  await chooseMonth(page, "Jun 2026");
+  await expect(rows(page)).toHaveCount(2);
+  await expect(rowOf(page, "Cash")).toContainText("SGD 75.00");
+  await expect(rowOf(page, "Amex Travel")).toContainText("SGD 300.00");
+  await btn(cardsArea(page), "Rename card Amex Travel").click();
+  const form = cardsArea(page).getByRole("form", { name: "Rename card form", exact: true });
+  await form.getByLabel("Card name", { exact: true }).fill("Amex Daily");
+  await btn(form, "Save").click();
+  await expect(rowOf(page, "Amex Daily")).toContainText("SGD 300.00");
+  await expect(btn(page, "Rename card Cash")).toHaveCount(0);
+  await expect(btn(page, "Delete card Cash")).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-19: Cash takes the income's currency and a card keeps its own", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  await seedCard(request, owner, "Visa Everyday", "SGD");
+  await seedCard(request, owner, "Euro Card", "EUR");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await chooseMonth(page, "Jun 2026");
+  for (const n of ["Cash", "Visa Everyday", "Euro Card"]) await fillSave(page, n, "10");
+  await expect(rowOf(page, "Cash")).toContainText("SGD 10.00");
+  await expect(rowOf(page, "Visa Everyday")).toContainText("SGD 10.00");
+  await expect(rowOf(page, "Euro Card")).toContainText("EUR 10.00");
+  expect((await send(request, owner, "PUT", SUBS_API + "income/", { amount: 4200, currency: "USD" })).status).toBe(200);
+  await reopen(page);
+  await chooseMonth(page, "Jun 2026");
+  await expect(rowOf(page, "Cash")).toContainText("USD 10.00");
+  await expect(rowOf(page, "Visa Everyday")).toContainText("SGD 10.00");
+  await expect(rowOf(page, "Euro Card")).toContainText("EUR 10.00");
+  await context.close();
+});
+
+test("E2E-21: on a phone nothing overflows in either theme", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const names = ["W".repeat(60), "Card A", "Card B", "Card C", "Card D", "Card E"];
+  for (const n of names) {
+    const id = await seedCard(request, owner, n);
+    await putAmount(request, owner, id, "2026-06", 1250.4);
+  }
+  await putAmount(request, owner, "cash", "2026-06", 1250.4);
+  const { context, page } = await newOwnerContext(browser, 375, 800);
+  await openPhone(page);
+  await chooseMonth(page, "Jun 2026");
+  const inside = async (el: Locator): Promise<void> => {
+    await el.scrollIntoViewIfNeeded();
+    const box = await el.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+    await expect(el).toBeEnabled();
+  };
+  for (const theme of ["light", "dark"] as const) {
+    await toTheme(page, theme);
+    await areaOf(page).scrollIntoViewIfNeeded();
+    const flags = await page.evaluate(() => {
+      const sec = document.querySelector('section[aria-label="Subscriptions section"]');
+      return [document.documentElement.scrollWidth <= document.documentElement.clientWidth, sec ? sec.scrollWidth <= sec.clientWidth : false];
+    });
+    expect(flags).toEqual([true, true]);
+    await inside(monthButton(page));
+    for (const n of ["Cash", ...names]) {
+      await inside(amountField(page, n));
+      await inside(saveBtn(page, n));
+    }
+    await openPicker(page);
+    const box = await pickerOf(page).boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+    await page.keyboard.press("Escape");
+    await expect(pickerOf(page)).toBeHidden();
+  }
+  await context.close();
+});
+
+test("E2E-22: amounts that cannot be loaded show one message and leave the subscriptions", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  expect((await send(request, owner, "POST", SUBS_API, NETFLIX)).status).toBe(200);
+  dbSetFlag("spendingUnreachable");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await page.goto(PANEL);
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(page.getByText("The amounts could not be loaded.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Spending amounts", exact: true }).getByRole("listitem")).toHaveCount(0);
+  await expect(subsList(page)).toContainText("Netflix");
+  await context.close();
+});
+
+test("E2E-23: a double press sends one request", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await chooseMonth(page, "Jun 2026");
+  await amountField(page, "Cash").fill("50");
+  let puts = 0;
+  page.on("request", (r) => {
+    if (r.method() === "PUT" && r.url().includes("subscriptions/spending")) puts++;
+  });
+  await saveBtn(page, "Cash").click({ clickCount: 2 });
+  await expect(rowOf(page, "Cash")).toContainText("SGD 50.00");
+  await page.waitForTimeout(500);
+  expect(puts).toBe(1);
+  expect(dbAmounts().filter((a) => a.source === "cash" && a.month === "2026-06")).toEqual([{ source: "cash", month: "2026-06", cents: 5000 }]);
+  await context.close();
+});
+
+test("E2E-24: saving an amount leaves the subscriptions, totals and income as they were", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  expect((await send(request, owner, "POST", SUBS_API, NETFLIX)).status).toBe(200);
+  expect((await send(request, owner, "PUT", SUBS_API + "income/", { amount: 4200, currency: "SGD" })).status).toBe(200);
+  const V = await seedCard(request, owner, "Visa Everyday");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await expect(subsList(page)).toContainText("Netflix");
+  const read = async (): Promise<string[]> => [
+    flat(await subsList(page).innerText()),
+    flat(await page.getByRole("list", { name: "Monthly totals", exact: true }).innerText()),
+    flat(await page.getByRole("group", { name: "Monthly income", exact: true }).innerText()),
+  ];
+  const before = await read();
+  await chooseMonth(page, "Jun 2026");
+  await fillSave(page, "Visa Everyday", "100");
+  await expect(rowOf(page, "Visa Everyday")).toContainText("SGD 100.00");
+  expect(dbAmounts().some((a) => a.source === V && a.cents === 10000)).toBe(true);
+  const after = await read();
+  expect(after).toEqual(before);
+  expect(after[2]).toContain("4,200");
+  expect(after[0]).toContain("Netflix");
+  await context.close();
 });

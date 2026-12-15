@@ -1,36 +1,78 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   createHttpSpendingStore,
+  SpendingAmountCardGone,
+  SpendingAmountRejected,
   SpendingCardGone,
   SpendingCardRejected,
   type SpendingStore,
 } from "@/lib/admin/spendingClient";
-import { CARD_MESSAGES, cardGoneMessage, cardProblemMessage, type CardOutcome, type SpendingCard } from "@/lib/admin/spending";
+import {
+  CARD_MESSAGES,
+  cardGoneMessage,
+  cardProblemMessage,
+  SPENDING_MESSAGES,
+  spendingProblemMessage,
+  type AmountOutcome,
+  type CardOutcome,
+  type SpendingAmount,
+  type SpendingCard,
+} from "@/lib/admin/spending";
 
 export type { SpendingStore } from "@/lib/admin/spendingClient";
 
-export function useSpending(store?: SpendingStore): {
+type YearState = { load: "loading" | "failed" | "ready"; amounts: SpendingAmount[] };
+
+const NOT_ASKED: YearState = { load: "loading", amounts: [] };
+
+export function useSpending(
+  store?: SpendingStore,
+  years?: readonly number[],
+): {
   load: "loading" | "failed" | "ready";
   cards: SpendingCard[];
   busy: boolean;
   addCard(name: string, currency: string): Promise<CardOutcome>;
   renameCard(id: string, name: string): Promise<CardOutcome>;
   removeCard(id: string): Promise<CardOutcome>;
+  amountsOf(year: number): YearState;
+  saveAmount(entry: { source: string; month: string; amount: number }): Promise<AmountOutcome>;
 } {
   const [source] = useState<SpendingStore>(() => store ?? createHttpSpendingStore());
   const [load, setLoad] = useState<"loading" | "failed" | "ready">("loading");
   const [cards, setCards] = useState<SpendingCard[]>([]);
   const [busy, setBusy] = useState(false);
+  const [yearStates, setYearStates] = useState<Record<number, YearState>>({});
   const running = useRef(false);
   const live = useRef(true);
   const held = useRef<SpendingCard[]>([]);
+  const heldYears = useRef<Record<number, YearState>>({});
+  const yearKey = (years ?? []).join(",");
 
   function hold(next: SpendingCard[]): void {
     held.current = next;
     setCards(next);
   }
+
+  const holdYear = useCallback((year: number, state: YearState): void => {
+    heldYears.current = { ...heldYears.current, [year]: state };
+    setYearStates(heldYears.current);
+  }, []);
+
+  const readYear = useCallback(
+    (year: number): Promise<void> =>
+      source
+        .listAmounts(year)
+        .then((answer) => {
+          if (live.current) holdYear(year, { load: "ready", amounts: answer });
+        })
+        .catch(() => {
+          if (live.current) holdYear(year, { load: "failed", amounts: [] });
+        }),
+    [source, holdYear],
+  );
 
   useEffect(() => {
     live.current = true;
@@ -49,27 +91,46 @@ export function useSpending(store?: SpendingStore): {
     };
   }, [source]);
 
-  async function write(failure: string, goneName: string, run: () => Promise<void>): Promise<CardOutcome> {
-    if (running.current) return { ok: false, message: CARD_MESSAGES.saveFailed, gone: false };
+  useEffect(() => {
+    live.current = true;
+    for (const text of yearKey.split(",")) {
+      if (text === "") continue;
+      const year = Number(text);
+      if (heldYears.current[year] !== undefined) continue;
+      holdYear(year, NOT_ASKED);
+      void readYear(year);
+    }
+    return () => {
+      live.current = false;
+      // a year still loading when the effect ends is asked again by the next run
+      for (const [year, state] of Object.entries(heldYears.current)) {
+        if (state.load === "loading") {
+          const rest = { ...heldYears.current };
+          delete rest[Number(year)];
+          heldYears.current = rest;
+        }
+      }
+    };
+  }, [source, yearKey, holdYear, readYear]);
+
+  async function rereadCards(): Promise<void> {
+    try {
+      const answer = await source.list();
+      if (live.current) hold(answer);
+    } catch {
+      // a failed re-read is ignored
+    }
+  }
+
+  async function write(
+    busyMessage: string,
+    run: () => Promise<CardOutcome>,
+  ): Promise<CardOutcome> {
+    if (running.current) return { ok: false, message: busyMessage, gone: false };
     running.current = true;
     setBusy(true);
     try {
-      await run();
-      return { ok: true };
-    } catch (error) {
-      if (error instanceof SpendingCardRejected) {
-        return { ok: false, message: cardProblemMessage(error.problem), gone: false };
-      }
-      if (error instanceof SpendingCardGone) {
-        try {
-          const answer = await source.list();
-          if (live.current) hold(answer);
-        } catch {
-          // a failed re-read is ignored
-        }
-        return { ok: false, message: cardGoneMessage(goneName), gone: true };
-      }
-      return { ok: false, message: failure, gone: false };
+      return await run();
     } finally {
       running.current = false;
       if (live.current) setBusy(false);
@@ -78,24 +139,80 @@ export function useSpending(store?: SpendingStore): {
 
   const nameOf = (id: string): string => held.current.find((card) => card.id === id)?.name ?? "";
 
+  function cardWrite(failure: string, goneName: string, run: () => Promise<void>): Promise<CardOutcome> {
+    return write(CARD_MESSAGES.saveFailed, async () => {
+      try {
+        await run();
+        return { ok: true };
+      } catch (error) {
+        if (error instanceof SpendingCardRejected) {
+          return { ok: false, message: cardProblemMessage(error.problem), gone: false };
+        }
+        if (error instanceof SpendingCardGone) {
+          await rereadCards();
+          return { ok: false, message: cardGoneMessage(goneName), gone: true };
+        }
+        return { ok: false, message: failure, gone: false };
+      }
+    });
+  }
+
   return {
     load,
     cards,
     busy,
+    amountsOf: (year) => yearStates[year] ?? NOT_ASKED,
     addCard: (name, currency) =>
-      write(CARD_MESSAGES.saveFailed, name, async () => {
+      cardWrite(CARD_MESSAGES.saveFailed, name, async () => {
         const saved = await source.addCard(name, currency);
         if (live.current) hold([...held.current, saved]);
       }),
     renameCard: (id, name) =>
-      write(CARD_MESSAGES.saveFailed, nameOf(id), async () => {
+      cardWrite(CARD_MESSAGES.saveFailed, nameOf(id), async () => {
         const saved = await source.renameCard(id, name);
         if (live.current) hold(held.current.map((card) => (card.id === saved.id ? saved : card)));
       }),
     removeCard: (id) =>
-      write(CARD_MESSAGES.deleteFailed, nameOf(id), async () => {
+      cardWrite(CARD_MESSAGES.deleteFailed, nameOf(id), async () => {
         await source.removeCard(id);
-        if (live.current) hold(held.current.filter((card) => card.id !== id));
+        if (!live.current) return;
+        hold(held.current.filter((card) => card.id !== id));
+        const next: Record<number, YearState> = {};
+        for (const [year, state] of Object.entries(heldYears.current)) {
+          next[Number(year)] = { ...state, amounts: state.amounts.filter((a) => a.source !== id) };
+        }
+        heldYears.current = next;
+        setYearStates(next);
+      }),
+    saveAmount: (entry) =>
+      write(SPENDING_MESSAGES.saveFailed, async () => {
+        const goneName = nameOf(entry.source);
+        const year = Number(entry.month.slice(0, 4));
+        try {
+          const saved = await source.saveAmount(entry);
+          if (live.current) {
+            const state = heldYears.current[year] ?? { load: "ready", amounts: [] };
+            holdYear(year, {
+              ...state,
+              amounts: [
+                ...state.amounts.filter((a) => !(a.source === saved.source && a.month === saved.month)),
+                saved,
+              ],
+            });
+          }
+          return { ok: true };
+        } catch (error) {
+          if (error instanceof SpendingAmountRejected) {
+            if (error.problem === "invalid") return { ok: false, message: SPENDING_MESSAGES.saveFailed, gone: false };
+            return { ok: false, message: spendingProblemMessage(error.problem), gone: false };
+          }
+          if (error instanceof SpendingAmountCardGone) {
+            await rereadCards();
+            if (live.current) await readYear(year);
+            return { ok: false, message: cardGoneMessage(goneName), gone: true };
+          }
+          return { ok: false, message: SPENDING_MESSAGES.saveFailed, gone: false };
+        }
       }),
   };
 }

@@ -48,7 +48,9 @@ import {
 import { useSubscriptionTags, type SubscriptionTagsStore } from "./useSubscriptionTags";
 import { useSubscriptionIncome, type SubscriptionIncomeStore } from "./useSubscriptionIncome";
 import SpendingCards from "./SpendingCards";
+import MonthlySpending from "./MonthlySpending";
 import { useSpending, type SpendingStore } from "./useSpending";
+import { cashCurrency, currentSpendingMonth } from "@/lib/admin/spending";
 import SubscriptionIncome from "./SubscriptionIncome";
 import SubscriptionBudget from "./SubscriptionBudget";
 import { BUDGET_FAILED, buildBudget, incomeStateOf } from "@/lib/admin/subscriptionBudget";
@@ -70,7 +72,6 @@ export default function SubscriptionsSection(props: {
 }): React.JSX.Element {
   const tags = useSubscriptionTags(props.tagStore);
   const income = useSubscriptionIncome(props.incomeStore);
-  const spending = useSpending(props.spendingStore);
   const [store] = useState<SubscriptionsStore>(
     () => props.store ?? createHttpSubscriptionsStore(),
   );
@@ -79,6 +80,9 @@ export default function SubscriptionsSection(props: {
   );
   const [today, setToday] = useState<string | null>(null);
   const [readToday] = useState(() => props.readToday ?? readSingaporeToday);
+  const [chosenMonth, setChosenMonth] = useState<string | null>(null);
+  const spendingMonth = chosenMonth ?? currentSpendingMonth(today);
+  const spending = useSpending(props.spendingStore, [Number(spendingMonth.slice(0, 4))]);
   const [list, setList] = useState<Subscription[]>([]);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -317,6 +321,14 @@ export default function SubscriptionsSection(props: {
     );
   }
 
+  const year = spending.amountsOf(Number(spendingMonth.slice(0, 4)));
+  const spendingLoad =
+    spending.load === "failed" || year.load === "failed"
+      ? "failed"
+      : spending.load === "loading" || year.load === "loading"
+        ? "loading"
+        : "ready";
+
   const effective = effectiveChoice(choice, tags.tags, tags.load === "ready");
   const shownList = filterSubscriptions(list, effective, tags.tags, tags.links);
 
@@ -474,6 +486,16 @@ export default function SubscriptionsSection(props: {
         onAdd={spending.addCard}
         onRename={spending.renameCard}
         onDelete={spending.removeCard}
+      />
+      <MonthlySpending
+        load={spendingLoad}
+        cards={spending.cards}
+        amounts={year.amounts}
+        month={spendingMonth}
+        cashCurrency={cashCurrency(income.load.state === "set" ? income.load.income : null)}
+        busy={spending.busy}
+        onMonthChange={setChosenMonth}
+        onSave={spending.saveAmount}
       />
       {tags.load === "ready" && tags.tags.length > 0 && (
         <SubscriptionTagFilter

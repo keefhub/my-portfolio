@@ -84,3 +84,13 @@ Reviewer reports: `.run-logs/monthly-card-spending/thermos-4-thermo-nuclear-revi
 | --- | --- |
 | C2 | fixed in fb2c47f |
 | C1 | fixed in 41aa9eb (after plan correction 5375c65 added `YearlySpending.tsx`, which renders the shared swatch list, to the Step) |
+
+## Round 5: review
+
+Reviewer reports: `.run-logs/monthly-card-spending/thermos-5-thermo-nuclear-review-subagent.md`, `.run-logs/monthly-card-spending/thermos-5-thermo-nuclear-code-quality-review-subagent.md`. The bugs reviewer found nothing High or Medium; the related suites pass (215 of 215). The code-quality reviewer, checking the working tree, found that C1 and C2 were only partly done: the Step passed its gate and reviews with items of its brief left out (the factory now makes a fix Step list what done means and has its risk review check each line).
+
+| Id | Class | Finding | Reason | Outcome |
+| --- | --- | --- | --- | --- |
+| D1 | blocking | C1 leftovers: `plainIncomeOf` still in `SubscriptionsSection.tsx`; `SpendingArea` computes the cash currency itself instead of `chartCurrency`; dead `Load` export and several inline load unions; dead `rowText`/`totalText` aliases and re-exports in `spendingFigures.ts` giving `sliceColour` two import paths; a cast in `noteText`; duplicate `Entry`, `CardOutcome`/`AmountOutcome` and gone-error types | Duplication (always blocking) | open |
+| D2 | blocking | `useSpending.ts` still mirrors `held` in a ref and keeps an attempt map plus an `asked` counter; `SpendingArea` retries everything failed inside every month or year setter; a cards re-read after a card-gone error can overwrite a later add or rename (bugs reviewer, Low) | Mirrored state and a stale async result (always blocking) | open |
+| D3 | note | `saveAmount` creates a ready entry for a year not yet held | Not reachable: the entry form needs the year ready | note |

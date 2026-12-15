@@ -233,6 +233,7 @@ export function cmdThermosFix(args: string[]): string {
       ``,
       `Append ONE new Step at the end of Section 8 of ${spec}, headed exactly \`### Step ${next} — thermos fix (${id}): <short title>\`. Change nothing before \`## 8.\` (no rule, no test row, no decision) and no existing Step; add a Version history row.`,
       `- Append only: do not touch the header (its Version and Date lines stay as they are), any earlier section or any earlier Step. The one other edit allowed is a new row at the end of the Version history table.`,
+      `- Every item the finding's brief asks for is one line of a \`Done when:\` list in the Step, each one a fact a reviewer can check in the code (a name that no longer exists, a file that imports X from Y only, a function that moved). Leave no item out; an item you cannot do is BLOCKED, not dropped.`,
       `- Reuse before adding: name the existing module, helper or component the fix builds on; a new file only when nothing existing fits.`,
       ``,
       `- The Step's Files may list files of any slice: every file the fix needs, each with add, change or delete. The slice only hosts the Step.`,

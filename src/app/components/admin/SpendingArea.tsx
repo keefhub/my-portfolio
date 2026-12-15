@@ -7,6 +7,7 @@ import MonthlySpending from "./MonthlySpending";
 import MonthlyBudget from "./MonthlyBudget";
 import YearlySpending from "./YearlySpending";
 import { useSpending, type SpendingStore } from "./useSpending";
+import type { SubscriptionPayment } from "@/lib/admin/subscriptionPayment";
 import type { CardOutcome } from "@/lib/admin/spending";
 import { currentSpendingMonth } from "@/lib/admin/spending";
 import { buildMonthPie, buildYearBars, chartCurrency, type PlainIncome } from "@/lib/admin/spendingFigures";
@@ -21,6 +22,8 @@ export default function SpendingArea(props: {
   income: PlainIncome | null;
   spendingStore?: SpendingStore;
   onCardsChange?: () => void;
+  payments?: readonly SubscriptionPayment[] | null;
+  paymentsFailed?: boolean;
 }): React.JSX.Element {
   const [chosenMonth, setChosenMonth] = useState<string | null>(null);
   const [pieMonth, setPieMonth] = useState<string | null>(null);
@@ -56,6 +59,8 @@ export default function SpendingArea(props: {
     cards: pieState.load === "failed" ? null : spending.cards,
     amounts: pieState.load === "failed" ? null : pieState.amounts,
     month: budgetMonth,
+    payments: props.payments,
+    paymentsFailed: props.paymentsFailed,
   });
   const yearBars = income && buildYearBars({
     subscriptions: props.subscriptions,
@@ -63,6 +68,8 @@ export default function SpendingArea(props: {
     cards: barsState.load === "failed" ? null : spending.cards,
     amounts: barsState.load === "failed" ? null : barsState.amounts,
     year: barsYear,
+    payments: props.payments,
+    paymentsFailed: props.paymentsFailed,
   });
 
   return (

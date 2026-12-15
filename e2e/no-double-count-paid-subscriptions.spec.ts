@@ -1,4 +1,9 @@
-import { expect, test } from "@playwright/test";
+import fs from "node:fs";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { encode } from "next-auth/jwt";
+
+// The browser rows share one stand-in database file, so the tests run one after another.
+test.describe.configure({ mode: "serial" });
 
 // Plain Node imports of the figure modules, loaded by a computed path.
 type Loose = { [key: string]: Loose } & ((...args: unknown[]) => Loose);
@@ -167,4 +172,186 @@ test("E2E-11: Left over and over-income follow the reduced spend", async () => {
   expect(a.pie.totalCents).toBe(20000);
   const b = await pie(base({ income: { state: "set", cents: 5000, currency: "SGD" } }));
   expect(b.pie.notes).toContainEqual({ kind: "over-income", currency: "SGD", cents: 5000 });
+});
+
+// ---- Browser rows (Step 2) ----
+
+const DB_FILE = (process.env.POSTGRES_URL ?? "").startsWith("stand-in:") ? (process.env.POSTGRES_URL ?? "").slice("stand-in:".length) : "";
+const PANEL = "/bright-warm-greenhouse/";
+const SUBS_API = "/api/admin/subscriptions/";
+const SESSION_COOKIE = "authjs.session-token";
+const setting = (name: string): string => process.env[name] ?? "";
+const ownerToken = (): Promise<string> =>
+  encode({
+    token: { sub: "owner-1", email: setting("ADMIN_EMAIL"), name: "Owner Test", emailVerified: true },
+    secret: setting("AUTH_SECRET"),
+    salt: SESSION_COOKIE,
+    maxAge: 3600,
+  });
+function readDb(): Record<string, unknown> {
+  if (DB_FILE === "" || !fs.existsSync(DB_FILE)) return {};
+  const t = fs.readFileSync(DB_FILE, "utf8");
+  return t === "" ? {} : (JSON.parse(t) as Record<string, unknown>);
+}
+function dbReset(): void {
+  expect(DB_FILE).not.toBe("");
+  fs.rmSync(DB_FILE, { force: true });
+}
+function dbSetFlag(key: string): void {
+  const c = readDb();
+  c[key] = true;
+  fs.writeFileSync(DB_FILE, JSON.stringify(c));
+}
+function dbUnsetFlag(key: string): void {
+  const c = readDb();
+  delete c[key];
+  fs.writeFileSync(DB_FILE, JSON.stringify(c));
+}
+test.afterEach(() => {
+  if (DB_FILE !== "" && fs.existsSync(DB_FILE)) {
+    dbUnsetFlag("subscriptionPaymentsUnreachable");
+    dbUnsetFlag("spendingUnreachable");
+    dbUnsetFlag("unreachable");
+  }
+});
+
+async function send(request: APIRequestContext, method: string, url: string, data?: unknown): Promise<{ status: number; json: unknown }> {
+  const headers: Record<string, string> = { cookie: SESSION_COOKIE + "=" + (await ownerToken()) };
+  if (data !== undefined) headers["content-type"] = "application/json";
+  const res = await request.fetch(url, { method, headers, data: data === undefined ? undefined : JSON.stringify(data), maxRedirects: 0 });
+  const text = await res.text();
+  let json: unknown = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = null;
+  }
+  return { status: res.status(), json };
+}
+async function seedSub(request: APIRequestContext, name: string, price: number, period = "monthly", month: number | null = null): Promise<string> {
+  const r = await send(request, "POST", SUBS_API, { name, price, currency: "SGD", period, day: 5, month });
+  expect(r.status).toBe(200);
+  return (r.json as { subscription: { id: string } }).subscription.id;
+}
+async function seedCard(request: APIRequestContext, name: string): Promise<string> {
+  const r = await send(request, "POST", SUBS_API + "cards/", { name, currency: "SGD" });
+  expect(r.status).toBe(200);
+  return (r.json as { card: { id: string } }).card.id;
+}
+async function putAmount(request: APIRequestContext, source: string, month: string, amount: number): Promise<void> {
+  expect((await send(request, "PUT", SUBS_API + "spending/", { source, month, amount })).status).toBe(200);
+}
+async function setPayer(request: APIRequestContext, subId: string, payer: string): Promise<void> {
+  expect((await send(request, "PUT", `${SUBS_API}payment/?subscriptionId=${subId}`, { payer })).status).toBe(200);
+}
+
+async function newOwnerContext(browser: Browser): Promise<{ context: BrowserContext; page: Page }> {
+  const base = String(test.info().project.use.baseURL ?? "http://localhost:3100");
+  const context = await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } });
+  await context.addCookies([{ name: SESSION_COOKIE, value: await ownerToken(), url: base }]);
+  return { context, page: await context.newPage() };
+}
+const btn = (scope: Locator | Page, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const adminMenu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+const pieGroup = (page: Page): Locator => page.getByRole("group", { name: "Monthly budget", exact: true });
+const pieItems = (page: Page): Locator => pieGroup(page).getByRole("list", { name: "Monthly budget amounts", exact: true }).getByRole("listitem");
+const pieBtn = (page: Page): Locator => pieGroup(page).getByRole("button", { name: /^Budget month/ });
+const pieDlg = (page: Page): Locator => page.getByRole("dialog", { name: "Choose a budget month", exact: true });
+const yearGroup = (page: Page): Locator => page.getByRole("group", { name: "Yearly spending", exact: true });
+const yearItems = (page: Page): Locator => yearGroup(page).getByRole("list", { name: "Yearly spending amounts", exact: true }).getByRole("listitem");
+const spendArea = (page: Page): Locator => page.getByRole("group", { name: "Monthly spending", exact: true });
+
+async function openDesk(page: Page): Promise<void> {
+  await page.goto(PANEL);
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(spendArea(page)).toBeVisible();
+}
+async function chooseMonth(page: Page, label: string): Promise<void> {
+  const dlg = pieDlg(page);
+  await pieBtn(page).click();
+  await expect(dlg).toBeVisible();
+  const target = btn(dlg, label);
+  const y = Number(label.split(" ")[1]);
+  const heading = dlg.getByText(/^\d{4}$/).first();
+  for (let i = 0; i < 130 && (await target.count()) === 0; i++) {
+    const shown = Number((await heading.textContent()) ?? "0");
+    await btn(dlg, y < shown ? "Previous year" : "Next year").click();
+  }
+  await target.click();
+  await expect(dlg).toBeHidden();
+  await expect(pieBtn(page)).toContainText(label);
+}
+async function seedJune(request: APIRequestContext, visaJune: number): Promise<string> {
+  const v = await seedCard(request, "Visa");
+  const n = await seedSub(request, "Netflix", 20);
+  await setPayer(request, n, v);
+  await putAmount(request, v, "2026-06", visaJune);
+  return v;
+}
+
+test("E2E-12: the monthly pie takes the paid subscription off the card", async ({ browser, request }) => {
+  dbReset();
+  const v = await seedJune(request, 100);
+  const { context, page } = await newOwnerContext(browser);
+  await openDesk(page);
+  await chooseMonth(page, "Jun 2026");
+  await expect(pieItems(page).filter({ hasText: /^Subscriptions:/ })).toHaveText("Subscriptions: SGD 20.00 (20%)");
+  await expect(pieItems(page).filter({ hasText: /^Visa:/ })).toHaveText("Visa: SGD 80.00 (80%)");
+  await expect(pieGroup(page)).toContainText("Chart adds up to SGD 100.00");
+  await putAmount(request, v, "2026-06", 10);
+  await openDesk(page);
+  await chooseMonth(page, "Jun 2026");
+  await expect(pieItems(page).filter({ hasText: /^Visa:/ })).toHaveText("Visa: SGD 0.00 (0%)");
+  await expect(pieItems(page).filter({ hasText: /^Subscriptions:/ })).toHaveText("Subscriptions: SGD 20.00 (100%)");
+  await context.close();
+});
+
+test("E2E-13: the yearly bars take a yearly subscription off in its renewal month only", async ({ browser, request }) => {
+  dbReset();
+  const v = await seedCard(request, "Visa");
+  const domain = await seedSub(request, "Domain", 120, "yearly", 3);
+  const netflixId = await seedSub(request, "Netflix", 20);
+  await setPayer(request, domain, v);
+  await setPayer(request, netflixId, v);
+  await putAmount(request, v, "2026-03", 300);
+  await putAmount(request, v, "2026-04", 300);
+  await putAmount(request, v, "2026-06", 10);
+  const { context, page } = await newOwnerContext(browser);
+  await openDesk(page);
+  const sel = yearGroup(page).getByLabel("Chart year", { exact: true });
+  await expect(sel).toBeVisible();
+  await sel.selectOption({ label: "2026" });
+  await expect(sel).toHaveValue("2026");
+  await expect(yearItems(page).filter({ hasText: /^March:/ })).toHaveText("March: Subscriptions SGD 30.00, Visa SGD 160.00");
+  await expect(yearItems(page).filter({ hasText: /^April:/ })).toHaveText("April: Subscriptions SGD 30.00, Visa SGD 280.00");
+  await expect(yearItems(page).filter({ hasText: /^June:/ })).toHaveText("June: Subscriptions SGD 30.00, Visa SGD 0.00");
+  await context.close();
+});
+
+test("E2E-14 [guard]: the monthly totals and the spend by tag do not change", async ({ browser, request }) => {
+  dbReset();
+  await seedJune(request, 100);
+  const { context, page } = await newOwnerContext(browser);
+  await openDesk(page);
+  await expect(page.getByRole("list", { name: "Monthly totals", exact: true }).getByRole("listitem").filter({ hasText: "SGD 20.00" })).toHaveText("SGD 20.00");
+  await expect(page.getByRole("group", { name: "Spend by tag", exact: true }).getByRole("listitem").filter({ hasText: "SGD 20.00" }).first()).toBeVisible();
+  await context.close();
+});
+
+test("E2E-15: unreadable payments take nothing off, and Try again restores the figures", async ({ browser, request }) => {
+  dbReset();
+  await seedJune(request, 100);
+  dbSetFlag("subscriptionPaymentsUnreachable");
+  const { context, page } = await newOwnerContext(browser);
+  await openDesk(page);
+  await chooseMonth(page, "Jun 2026");
+  const note = "The payments could not be loaded, so nothing is taken off a card or Cash.";
+  await expect(pieItems(page).filter({ hasText: /^Subscriptions:/ })).toHaveText("Subscriptions: SGD 20.00 (17%)");
+  await expect(pieItems(page).filter({ hasText: /^Visa:/ })).toHaveText("Visa: SGD 100.00 (83%)");
+  await expect(pieGroup(page)).toContainText(note);
+  dbUnsetFlag("subscriptionPaymentsUnreachable");
+  await btn(page.getByRole("group", { name: "Payments", exact: true }), "Try again").click();
+  await expect(pieItems(page).filter({ hasText: /^Visa:/ })).toHaveText("Visa: SGD 80.00 (80%)");
+  await expect(pieGroup(page)).not.toContainText(note);
+  await context.close();
 });

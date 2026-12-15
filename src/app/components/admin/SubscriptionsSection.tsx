@@ -532,6 +532,8 @@ export default function SubscriptionsSection(props: {
         income={plainIncome}
         spendingStore={props.spendingStore}
         onCardsChange={payments.reload}
+        payments={payments.load === "ready" ? payments.payments : null}
+        paymentsFailed={payments.load === "failed"}
       />
       {tags.load === "ready" && tags.tags.length > 0 && (
         <SubscriptionTagFilter

@@ -87,6 +87,8 @@ A stop is a token from this table (the same list as `docs/factory/conveyor.md` Â
 | `regression-tag-misused` | `step` or the command it chains |
 | `red-not-proven` | `step` or the command it chains |
 | `tests-do-not-typecheck` | `step` or the command it chains |
+| `tests-unwaited-read` | `step` or the command it chains |
+| `spec-lint-failed` | `revise` |
 | `gate-output-unreadable` | `step` or the command it chains |
 | `tree-changed-during-gate` | `step` or the command it chains |
 | `mech-fail` | `step` or the command it chains |

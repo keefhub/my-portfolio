@@ -32,6 +32,7 @@ import { checkDesignSpec, designFor, type DesignRef } from "./designModel";
 import { writeGuards, type GuardKind } from "./guards";
 import { logPath, writeLog } from "./log";
 import { inManifest, isFixStepTitle, listSteps, readStep, specHash, specPath } from "./spec";
+import { RULE_HINT, addedLines, unwaitedReads } from "./testLint";
 
 // ---- red ----------------------------------------------------------------------------------------------------------
 
@@ -144,6 +145,65 @@ function aloneStatus(cmd: string, title: string): string | null {
   return status;
 }
 
+/** The static checks of the work tree's tests, with no browser and no build: `tsc` errors in a test file the work tree adds
+ *  or changes (Playwright transpiles without type checks, so red would not see them), the type errors elsewhere (not the
+ *  test author's), and the reads that do not wait. Shared by `red` and `check-tests`. */
+export function testReadiness(): { typeErrors: string[]; otherTypeErrors: string[]; unwaited: string[] } {
+  const tc = sh("npm", ["run", "-s", "typecheck"], { timeout: RED_TIMEOUT_MS, killSignal: "SIGKILL" });
+  let typeErrors: string[] = [];
+  let otherTypeErrors: string[] = [];
+  if (tc.status !== 0) {
+    const errors = (String(tc.stdout ?? "") + String(tc.stderr ?? "")).split("\n").filter((l) => /^\S.*\(\d+,\d+\): error TS\d+/.test(l));
+    const mine = new Set(changedPaths());
+    typeErrors = errors.filter((l) => {
+      const file = l.slice(0, l.indexOf("(")).replace(/\\/g, "/").replace(/^\.\//, "");
+      return mine.has(file) && /(^e2e\/|\.(spec|test)\.[cm]?[jt]sx?$)/.test(file);
+    });
+    otherTypeErrors = errors.filter((x) => !typeErrors.includes(x));
+  }
+  return { typeErrors, otherTypeErrors, unwaited: unwaitedTestReads() };
+}
+
+/**
+ * `check-tests <slug> <step>`: the test author's own check before it reports DONE, so a test that would fail red's static
+ * checks is fixed in the same dispatch instead of costing a second one. Read-only: it takes no lock (it runs while `step`
+ * holds it), writes no event and builds nothing. OK when red's static checks would pass; FAIL `tests-not-ready` naming
+ * each problem otherwise.
+ */
+export function cmdCheckTests(args: string[]): string {
+  const p = parseArgs(args, []);
+  const slug = checkSlug(p.positional[0]);
+  const step = checkStep(p.positional[1]);
+  const info = readStep(slug, step);
+  if (info === null) return refuse(`no-step-${step}-in-${specPath(slug)}`);
+  const ready = testReadiness();
+  const problems = [...ready.typeErrors.map((l) => `TYPE ERROR ${l}`), ...ready.unwaited.map((u) => `UNWAITED READ ${u}`)];
+  if (!isFixStepTitle(info.title)) {
+    for (const file of [...new Set(changedPaths())].filter((f) => /^e2e\/.+\.spec\.ts$/.test(f) && fs.existsSync(f))) {
+      const lines = fs.readFileSync(file, "utf8").split("\n");
+      const added = addedLines(file, lines.length);
+      lines.forEach((l, i) => {
+        if (added.has(i + 1) && /\btest(?:\.\w+)?\(\s*["'`][^"'`]*\[regression\]/.test(l)) problems.push(`REGRESSION TAG outside a fix Step: ${file}:${i + 1}: use \`${GUARD_MARKER}\` for an absence check, or make the test fail before the code`);
+      });
+    }
+  }
+  for (const l of ready.otherTypeErrors) say(`note: type error outside the test files (not yours): ${l}`);
+  for (const l of problems) say(l);
+  if (problems.length > 0) return fail(`tests-not-ready ${problems.length} problem(s): fix each, then run this again`);
+  return `tests ready for red (typecheck of the test files, reads that wait${isFixStepTitle(info.title) ? "" : ", no [regression] tag"})`;
+}
+
+/** The reads that do not wait on the lines the work tree adds to its e2e spec files, one `file:line rule: text — hint` each. */
+export function unwaitedTestReads(): string[] {
+  const out: string[] = [];
+  for (const file of [...new Set(changedPaths())].filter((f) => /^e2e\/.+\.spec\.ts$/.test(f) && fs.existsSync(f)).sort()) {
+    const source = fs.readFileSync(file, "utf8");
+    const added = addedLines(file, source.split("\n").length);
+    for (const u of unwaitedReads(source)) if (added.has(u.line)) out.push(`${file}:${u.line} ${u.rule}: ${u.text.slice(0, 100)} — ${RULE_HINT[u.rule]}`);
+  }
+  return out;
+}
+
 /** One test command of a red check may run this long; a longer one proves nothing. */
 export const RED_TIMEOUT_MS = Number(process.env.FACTORY_RED_TIMEOUT_MS) > 0 ? Number(process.env.FACTORY_RED_TIMEOUT_MS) : 30 * 60_000;
 
@@ -168,22 +228,21 @@ export function cmdRed(args: string[]): string {
     fail("build-failed");
   }
 
-  // Playwright transpiles without type checks: a test file that fails `tsc` would pass red and then fail the implement gate.
-  // A type error in a test file the step added or changed is the test author's; one elsewhere is reported and red goes on.
-  const tc = sh("npm", ["run", "-s", "typecheck"], { timeout: RED_TIMEOUT_MS, killSignal: "SIGKILL" });
-  if (tc.status !== 0) {
-    const errors = (String(tc.stdout ?? "") + String(tc.stderr ?? "")).split("\n").filter((l) => /^\S.*\(\d+,\d+\): error TS\d+/.test(l));
-    const mine = new Set(changedPaths());
-    const inTests = errors.filter((l) => {
-      const file = l.slice(0, l.indexOf("(")).replace(/\\/g, "/").replace(/^\.\//, "");
-      return mine.has(file) && /(^e2e\/|\.(spec|test)\.[cm]?[jt]sx?$)/.test(file);
-    });
-    for (const l of errors.filter((x) => !inTests.includes(x))) say(`WARNING type error outside the step's test files (not the test author's): ${l}`);
-    if (inTests.length > 0) {
-      for (const l of inTests) say(`TYPE ERROR in a test file: ${l}`);
-      appendEvent({ type: "red", slug, step, outcome: "fail", detail: `tests do not typecheck: ${inTests.length}` });
-      return fail(`tests-do-not-typecheck ${inTests.join("; ").slice(0, 300)}`);
-    }
+  // The static checks of the tests (typecheck, reads that do not wait), the same ones the test author runs itself through
+  // `check-tests` before it reports DONE: a test that fails them is the test author's to rewrite.
+  const ready = testReadiness();
+  for (const l of ready.otherTypeErrors) say(`WARNING type error outside the step's test files (not the test author's): ${l}`);
+  if (ready.typeErrors.length > 0) {
+    for (const l of ready.typeErrors) say(`TYPE ERROR in a test file: ${l}`);
+    appendEvent({ type: "red", slug, step, outcome: "fail", detail: `tests do not typecheck: ${ready.typeErrors.length}` });
+    return fail(`tests-do-not-typecheck ${ready.typeErrors.join("; ").slice(0, 300)}`);
+  }
+  // A read that does not wait passes or fails by timing (docs/factory/reviews/monthly-card-spending.md): the test author
+  // rewrites it now, before the tests are locked, and no later Step's gate can fail on it.
+  if (ready.unwaited.length > 0) {
+    for (const u of ready.unwaited) say(`UNWAITED READ ${u}`);
+    appendEvent({ type: "red", slug, step, outcome: "fail", detail: `reads that do not wait: ${ready.unwaited.length}` });
+    return fail(`tests-unwaited-read ${ready.unwaited.join("; ").slice(0, 300)}`);
   }
 
   const passing: string[] = [];
@@ -305,6 +364,65 @@ function designGate(slug: string, design: DesignRef | null): string[] {
   return ["the design spec does not pass"];
 }
 
+/** What failed, by check (`RUN npm run typecheck`, `MANIFEST`, ...): the gate event's reason, so a record says why a gate
+ *  failed without carrying its raw output. */
+export function failedChecks(lines: string[]): string[] {
+  return [...new Set(lines.filter((l) => l.startsWith("FAIL ")).map((l) => {
+    const [, kind, ...rest] = l.split(" ");
+    return kind === "RUN" ? `RUN ${rest.join(" ").replace(/ \(exit \d+\)$/, "")}` : kind;
+  }))];
+}
+
+/** The most failing tests a gate reruns: more than this is not a flake. */
+export const FLAKE_LIMIT = 3;
+const PLAYWRIGHT_RUN = /^RUN (?:npm run build && )?(npx playwright .*)$/;
+
+/**
+ * A gate that failed only on browser runs, where every failing test already existed in HEAD (not the Step's own), runs each
+ * failing command once more. Answers the failing tests when every rerun passes (a flake: the gate passes, the Step goes to
+ * the risk review), or null when the failure stands. A rerun reads the same tree, so a regression the Step caused fails again.
+ */
+function rerunFlakes(slug: string, lines: string[], since: number): string[] | null {
+  const failed = failedChecks(lines);
+  const commands = failed.map((f) => PLAYWRIGHT_RUN.exec(f)?.[1] ?? null);
+  if (failed.length === 0 || commands.some((c) => c === null)) return null;
+  const dir = runDir(slug);
+  const reports = (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((f) => /^run-\d+\.playwright\.json$/.test(f)).map((f) => path.join(dir, f)).filter((f) => fs.statSync(f).mtimeMs >= since);
+  const failing: { file: string; title: string }[] = [];
+  for (const r of reports) {
+    const json = readJson<{ suites?: PwSuite[]; errors?: unknown[] }>(r);
+    if (json === null || (Array.isArray(json.errors) && json.errors.length > 0)) return null;
+    walkPlaywright(json.suites, (spec, file) => {
+      if ((spec.tests ?? []).some((t) => t.status === "unexpected")) failing.push({ file, title: spec.title });
+    });
+  }
+  if (failing.length === 0) return null;
+  if (failing.length > FLAKE_LIMIT) {
+    say(`not rerun: ${failing.length} tests failed (a flake is at most ${FLAKE_LIMIT})`);
+    return null;
+  }
+  const heads = new Map<string, { text: string; patterns: RegExp[] } | null>();
+  const own = failing.filter((t) => isNewTest(t.file, t.title, heads));
+  if (own.length > 0) {
+    say(`not rerun: the Step's own test failed: ${own.map((t) => t.title).join("; ")}`);
+    return null;
+  }
+  for (const cmd of commands as string[]) {
+    say(`rerunning once (only tests that predate the Step failed): ${cmd}`);
+    const report = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "factory-rerun-")), "report.json");
+    const r = sh("bash", ["-c", cmd], { env: { ...process.env, VERIFY_PLAYWRIGHT_JSON: report }, timeout: RED_TIMEOUT_MS, killSignal: "SIGKILL" });
+    let unexpected = 0;
+    walkPlaywright(readJson<{ suites?: PwSuite[] }>(report)?.suites, (spec) => {
+      unexpected += (spec.tests ?? []).filter((t) => t.status === "unexpected").length;
+    });
+    if (r.status !== 0 || unexpected > 0) {
+      say(`the rerun failed too (exit ${r.status}, ${unexpected} failed): the failure stands`);
+      return null;
+    }
+  }
+  return failing.map((t) => `${t.file.replace(/^.*\//, "")} ${t.title}`);
+}
+
 export function cmdGate(args: string[]): string {
   const p = parseArgs(args, [], ["completion-fix"]);
   const slug = checkSlug(p.positional[0]);
@@ -325,6 +443,7 @@ export function cmdGate(args: string[]): string {
     }
   }
   const before = treeHash(slug);
+  const started = Date.now();
   // Only the factory-test-only switch reaches check:task, and only by this explicit line.
   const checkEnv: NodeJS.ProcessEnv = { ...process.env };
   delete checkEnv.CHECK_SKIP_RUN;
@@ -355,6 +474,17 @@ export function cmdGate(args: string[]): string {
     return fail("gate-output-unreadable");
   }
   let mech: "PASS" | "FAIL" = mechRaw;
+  let escalate = esc === "none" || esc === "" ? [] : esc.split(",").map((s) => s.trim()).filter(Boolean);
+  let tierNow: "high" | "low" = tier;
+  const flaky = mech === "FAIL" ? rerunFlakes(slug, lines, started) : null;
+  if (flaky !== null) {
+    // A flake is not the Step's failure, but it may be a race the Step made: the risk review judges it.
+    mech = "PASS";
+    tierNow = "high";
+    escalate = [...escalate, "flaky-test"];
+    for (const t of flaky) warnings.push(`WARN FLAKY ${t}: failed in the gate, passed when its command ran again`);
+    say(`MECH: PASS after one rerun; flaky: ${flaky.join("; ")}`);
+  }
   const extra = mech === "PASS" ? designGate(slug, design) : [];
   if (extra.length > 0) mech = "FAIL";
   // The verdict belongs to the tree it ran on: a tree that moved while the check ran proves nothing.
@@ -368,16 +498,22 @@ export function cmdGate(args: string[]): string {
     slug,
     step,
     mech,
-    tier,
-    escalate: esc === "none" || esc === "" ? [] : esc.split(",").map((s) => s.trim()).filter(Boolean),
+    tier: tierNow,
+    escalate,
     warnings,
     treeHash: after,
     ts: new Date().toISOString(),
   };
   writeFileDeep(gatePath(slug, step), JSON.stringify(gate, null, 2) + "\n");
-  appendEvent({ type: "gate", slug, step, outcome: mech.toLowerCase(), detail: `tier=${tier} escalate=${gate.escalate.join(",") || "none"}` });
-  if (mech === "FAIL") return fail(`mech-fail tier=${tier}`);
-  return `mech pass tier=${tier} escalate=${gate.escalate.join(",") || "none"}`;
+  const why = mech === "FAIL" ? [...failedChecks(lines), ...(extra.length > 0 ? ["DESIGN"] : [])] : [];
+  const reason = [
+    `tier=${tierNow} escalate=${gate.escalate.join(",") || "none"}`,
+    ...(why.length > 0 ? [`failed: ${why.join(", ")}`] : []),
+    ...(flaky !== null ? [`flaky: ${flaky.join("; ")}`] : []),
+  ].join("; ");
+  appendEvent({ type: "gate", slug, step, outcome: mech.toLowerCase(), detail: reason.slice(0, 300) });
+  if (mech === "FAIL") return fail(`mech-fail tier=${tierNow}${why.length > 0 ? ` ${why.join(", ").slice(0, 200)}` : ""}`);
+  return `mech pass tier=${tierNow} escalate=${gate.escalate.join(",") || "none"}`;
 }
 
 // ---- commit -------------------------------------------------------------------------------------------------------

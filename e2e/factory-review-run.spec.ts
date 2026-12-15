@@ -47,7 +47,11 @@ const REVIEWED = {
       { what: "A remembered problem with no record", cause: "memory", evidence: [] },
     ],
     wentRight: [{ what: "beta-two needed no retry", evidence: ["docs/features/beta-two/log.md"] }],
-    doBetter: [{ what: "The spec could have named the lint rule", evidence: ["docs/features/alpha-one/events.jsonl: gate fail"] }],
+    gaps: [
+      { problem: "A closed slip.", missedAt: "check:spec PATHS", today: "PATHS checks it (scripts/check-spec.sh).", gap: "A Step's paths are checked before the build", state: "closed", evidence: ["docs/features/alpha-one/events.jsonl: red fail"] },
+      { problem: "The implementer ran out of time on a large Step.", missedAt: "check:spec FILES", today: "FILES allows six non-test files whatever their size (scripts/check-spec.sh).", gap: "A Step's size is measured by its diff, not its file count", state: "open", evidence: ["docs/features/alpha-one/events.jsonl: fault implement timeout"] },
+      { problem: "No record.", missedAt: "the gate", today: "none", gap: "A gap with no evidence", state: "open", evidence: [] },
+    ],
     suggestions: [{ change: "Give the implementer a longer limit on a large Step", where: "scripts/factory/stations.ts", answers: "the timed-out worker", evidence: [".run-logs/demo-goal/lessons.md"] }],
   },
 };
@@ -55,6 +59,8 @@ const REVIEWED = {
 test("E2E-96: review-run counts the run's facts from its records, keeps only items with evidence, and commits the review once", () => {
   const f = makeRepo();
   makeRun(f);
+  write(f.dir, "docs/factory/conveyor.md", "# conveyor\n");
+  write(f.dir, "scripts/check-spec.sh", "# lint\n");
   const r = factory(f, ["review-run", GOAL, "--no-push"], plan(REVIEWED));
   expect(r.status, r.text).toBe(0);
   expect(r.machine).toMatch(/^FACTORY: review-run OK committed [0-9a-f]+ \(not pushed\): docs\/factory\/reviews\/demo-goal\.md$/);
@@ -69,11 +75,19 @@ test("E2E-96: review-run counts the run's facts from its records, keeps only ite
   const review = fs.readFileSync(path.join(f.dir, REVIEW), "utf8");
   expect(review).toContain("| alpha-one | 0/- | 1 | 1 | 1 | 1 | 0 | 1 | 0 | 1 | 1 |");
   expect(review).toContain("| beta-two | 0/- | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |");
-  for (const h of ["## What went wrong", "## What went right", "## What could have been done better", "## Suggested factory improvements"]) expect(review).toContain(h);
+  for (const h of ["## What went wrong", "## What went right", "## What could have been done better: gaps in the factory", "## Suggested factory improvements"]) expect(review).toContain(h);
   expect(review).toContain("**Step 1 of alpha-one stopped task-failed-twice** Cause: the implementer timed out");
   expect(review).toContain("**Give the implementer a longer limit on a large Step** (in `scripts/factory/stations.ts`)");
   expect(review).not.toContain("A remembered problem with no record");
-  expect(review).toContain("1 item(s) the reviewer gave without evidence were left out.");
+  expect(review).toContain("2 item(s) the reviewer gave without evidence were left out.");
+  // A gap names the check that missed the problem and what it does today; open gaps come before closed ones.
+  const open = review.indexOf("**A Step's size is measured by its diff, not its file count** (open) The implementer ran out of time on a large Step. Should have been caught at: check:spec FILES. The factory today: FILES allows six non-test files whatever their size (scripts/check-spec.sh).");
+  const closed = review.indexOf("**A Step's paths are checked before the build** (closed since the run) A closed slip. Should have been caught at: check:spec PATHS. The factory now: PATHS checks it");
+  expect(open).toBeGreaterThan(0);
+  expect(closed).toBeGreaterThan(open);
+  expect(review).not.toContain("A gap with no evidence");
+  expect(brief).toContain("Factory: docs/factory/conveyor.md");
+  expect(brief).toContain("Factory: scripts/check-spec.sh");
   expect(subjects(f)[0]).toBe(`docs(${GOAL}): after-action review`);
   const body = git(f.dir, "log", "-1", "--format=%B");
   expect(body).toContain("Factory-Stage: review-run");

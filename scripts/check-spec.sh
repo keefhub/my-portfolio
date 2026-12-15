@@ -24,6 +24,11 @@
 #   VERIFY-SERIAL a Verify command that runs several e2e spec files passes --workers=1
 #   DESIGN    when a goal's design (docs/requirements/*-design.md) names the slice under `## Slices`, every non-test
 #             `add` path of the spec's Steps is listed under that slice's `Adds:`; SKIP when no design names the slice
+#   MENTIONS  a Change bullet that starts with a file describes it: the Step's Files list it   (scripts/factory/planLint.ts)
+#   CALLERS   each source file importing a module a Step changes is in the Step's Files or named in the Step (more than five
+#             importers: a warning)
+#   VERIFY-PATHS every e2e file a Verify command runs exists or is added by this or an earlier Step
+#             (the three plan rules are skipped like PATHS once the feature has implementation commits)
 #   NARROWS   `factory decisions <slug> --check` (docs/factory/decisions.md): PASS with the count of tagged narrowing decisions; FAIL per
 #             malformed `[auto: narrows ...]` tag; WARN per tag that narrows the definition of done (§6; the build then stops for the owner)
 #   STEP      every Step has a Risk line (high or low), a Verify and a Stop-if
@@ -357,6 +362,25 @@ else
     done < <(files_of "$s")
   done
   [ "$path_bad" -eq 0 ] && pass PATHS "every change path exists, every add path is free"
+fi
+
+# ---- PLAN: the slips that block a Step after the build began (scripts/factory/planLint.ts) ------------------------------
+# MENTIONS (a file a Change bullet describes is in its Step's Files), CALLERS (the importers of a changed module are in the
+# Step or named by it), VERIFY-PATHS (each e2e file a Verify runs exists or is added). Skipped like PATHS once the feature
+# has implementation commits: the tree has moved on since.
+if [ "$built" -eq 1 ] && [ "${CHECK_SPEC_FORCE_PATHS:-0}" != 1 ]; then
+  skip PLAN "implementation commits for $slug exist: the plan is history (CHECK_SPEC_FORCE_PATHS=1 to run anyway)"
+else
+  plan_out="$(node "$factory_tsx" "$factory_cli" plan-lint "$slug" 2>"$tmp/plan.err")"
+  plan_lines="$(grep -E '^(PASS|FAIL|WARN) (MENTIONS|CALLERS|VERIFY-PATHS) ' <<< "$plan_out")"
+  if [ -z "$plan_lines" ]; then
+    plan_err="$(grep -v '^[[:space:]]*$' "$tmp/plan.err" | tail -n1)"
+    fail PLAN "factory plan-lint printed nothing (are dependencies installed?)${plan_err:+: $plan_err}"
+  else
+    echo "$plan_lines"
+    fails=$((fails + $(grep -c '^FAIL ' <<< "$plan_lines")))
+    warns=$((warns + $(grep -c '^WARN ' <<< "$plan_lines")))
+  fi
 fi
 
 # ---- DESIGN: a goal's design lists, per slice, every file the slice adds (docs/factory/design-stage.md) ------------------

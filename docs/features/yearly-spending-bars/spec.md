@@ -477,6 +477,36 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
   - `npx playwright test e2e/monthly-budget-pie.spec.ts e2e/subscription-spend-pie.spec.ts e2e/subscription-pie-left-over.spec.ts e2e/sprint-burndown.spec.ts --workers=1 -g "CLAUDE.md|Reference.md|standing documents"` → every selected test passes
 - **Stop-if:** the CLAUDE.md sentence naming `BurndownChart.tsx` is missing or split differently (the amendment point is not there).
 
+## Phase D — Thermos fix
+
+**Delivers:** the structure fix of thermos finding T2; no new rule, no new test row
+
+### Step 5 — thermos fix (T2): one budget kit under the tag pie, the month pie and the year bars
+
+- **Satisfies:** none (a structure-only fix; `[human: owner ruling 2026-12-15]`: tidy the code and fix the bugs found; the design was amended to allow the new files)
+- **Depends on:** Step 4
+- **Files:**
+  - add `src/lib/admin/budgetSlices.ts`
+  - add `src/app/components/admin/BudgetSwatchList.tsx`
+  - change `src/lib/admin/spendingFigures.ts`
+  - change `src/lib/admin/subscriptionBudget.ts`
+  - change `src/app/components/admin/MonthlyBudget.tsx`
+  - change `src/app/components/admin/YearlySpending.tsx`
+- **Reuse:** the existing exports of `spendingFigures.ts` and `subscriptionBudget.ts` (`SOURCE_KINDS`, `SPENDING_NOTES`, `buildMonthPie`, `buildYearBars`, `sliceColour`, `noteText`, `monthLineText`, `sourceYearText`, `incomeLineText`); `src/lib/admin/subscriptionTotals.ts` → `monthlyCents`; `docs/requirements/monthly-card-spending-design.md` (Amendment) for the module rules.
+- **Change:** everything the owner sees and every exported name other files or tests use stays exactly as it is (intent §5); only where the code lives changes.
+  - `src/lib/admin/budgetSlices.ts` (new, client-safe): the one home of the slice kinds and their colour tokens, the note texts, the slice/row/share/total text helpers, `sliceColour` and the not-included note builder. It may import `./subscriptions` and `./subscriptionTotals` only; it imports neither `./subscriptionBudget` nor `./spendingFigures`, uses no `react`, `recharts` or `next/dynamic`, no raw colour, and contains none of the words `subscriptionTag`, `subscriptionIncome`, `subscriptionBudget`, `subscriptionFilter`, `SubscriptionPie`, `subscriptions/tags`, `subscriptions/income`.
+  - `src/lib/admin/subscriptionBudget.ts` takes its slice kinds, colours, notes and texts from `./budgetSlices` (re-exporting any name other files import from it); it keeps its own tag-pie logic.
+  - `src/lib/admin/spendingFigures.ts` imports from `./budgetSlices` and never from `./subscriptionBudget`. `SOURCE_KINDS` and `SPENDING_NOTES` are declared in exactly one of `spendingFigures.ts` or `budgetSlices.ts` and stay exported from `spendingFigures.ts` (a re-export is fine); `buildMonthPie` and `buildYearBars` stay declared in `spendingFigures.ts`. Extract one source builder (subscriptions source, card sources in the currency, Cash, the cents lookup) and one not-included helper, each used by both builders. Collapse the overlapping `PieSlice`, `PieRow`, `BarSegment`, `YearSource` and `Source` types into the smallest set that keeps the exported type names others use. `noteText` becomes a `switch` over the note kinds with no cast of the notes table. Drop the unused `SOURCE_KINDS[...].label`.
+  - `src/app/components/admin/BudgetSwatchList.tsx` (new, default export): the one swatch list (an `aria-hidden` swatch filled by the slice colour, the label, the amount and the share) with the same markup and classes (`budgetList`, `budgetItem`, `budgetSwatch`) as the lists now. It imports only `react`, `./subscriptions.module.css` and `@/lib/admin/budgetSlices`; no `recharts`, no `next/dynamic`, no spending hook or client; it contains none of the banned words above.
+  - `MonthlyBudget.tsx` and `YearlySpending.tsx` use `BudgetSwatchList` instead of their own copies of the list. `SubscriptionBudget.tsx`, the chart wrappers' inline sizes and `subscriptions.module.css` are not in this Step (the spec check allows six non-test files); they stay as they are, and `BudgetSwatchList` keeps the same markup so `SubscriptionBudget.tsx` can adopt it later.
+  - No e2e file is added, changed or deleted; no document is changed by a worker.
+- **Risk:** high — it rewrites the figures every chart draws and the lists the owner reads; a changed total, colour, note or label would show the owner a wrong figure.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/yearly-spending-bars.spec.ts e2e/monthly-budget-pie.spec.ts e2e/subscription-spend-pie.spec.ts e2e/subscription-pie-left-over.spec.ts e2e/subscription-tags-and-budget-design.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/monthly-card-spending-acceptance.spec.ts e2e/sprint-burndown.spec.ts --workers=1` → every test passes
+- **Stop-if:** a locked test pins the inline chart size style or the old place of a symbol, so the fix would need a changed or deleted e2e file (report BLOCKED naming the test).
+
 ## Version history
 
 | Version | Date | Change |
@@ -484,3 +514,4 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
 | 0.1.0 | 2026-12-15 | First write. |
 | 0.2.0 | 2026-12-15 | Review round: nothing-to-show-year when no segment and income null (E2E-04 h); named months and pie picker in E2E-06; script-capture mechanism in E2E-12; chart and class details in Step 2; Step 3 Verify filter narrowed. |
 | 0.3.0 | 2026-12-15 | Blocked Step 3: E2E-16 matched a static `from "./YearlySpendingBars"` import that the lazy `import("./YearlySpendingBars")` never has; the row now matches the lazy load text. No source change, no Step change. |
+| 0.4.0 | 2026-12-15 | Step 5 added (thermos fix T2, owner ruling 2026-12-15): one budget kit shared by the tag pie, the month pie and the year bars. No rule, test row or earlier Step changed. |

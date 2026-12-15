@@ -158,6 +158,16 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-15T10:39:59.946Z | commit | 12 | - | 2 | committed | - | - | - |
 | 2026-12-15T10:42:25.792Z | dispatch | - | feature-review | 12 | pass | claude-sonnet-5-5 | 8/11749/387462/242900 | 91.3s |
 | 2026-12-15T10:42:25.797Z | completion | 12 | - | - | review-pass | - | - | - |
+| 2026-12-15T10:43:01.018Z | dispatch | - | spec-revise | 15 | blocked | claude-sonnet-5-5 | 20/4009/731201/86127 | 29.5s |
+| 2026-12-15T10:43:01.020Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-15T10:44:41.899Z | dispatch | - | spec-revise | 16 | done | claude-sonnet-5-5 | 18/8832/734781/91617 | 54.3s |
+| 2026-12-15T10:50:05.139Z | dispatch | 13 | implement | 1 | done | claude-sonnet-5-5 | 18/4273/693271/74403 | 320.0s |
+| 2026-12-15T10:54:18.590Z | gate | 13 | - | - | pass | - | - | - |
+| 2026-12-15T10:54:34.183Z | dispatch | 13 | risk-review | 1 | pass | claude-sonnet-5-5 | 10/2019/226731/54813 | 14.3s |
+| 2026-12-15T10:54:34.315Z | commit | 13 | - | 1 | committed | - | - | - |
+| 2026-12-15T10:55:24.596Z | completion | 13 | - | - | e2e-pass | - | - | - |
+| 2026-12-15T10:56:32.596Z | dispatch | - | feature-review | 13 | pass | claude-sonnet-5-5 | 14/8560/868943/222583 | 66.6s |
+| 2026-12-15T10:56:32.600Z | completion | 13 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -175,8 +185,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 10 | 1 | committed |
 | 11 | 2 | committed |
 | 12 | 2 | committed |
+| 13 | 1 | committed |
 
-Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-refused, review-incomplete, completion-fix-failed, feature-review-failed, feature-review-failed, thermos-fix-refused, risk-review-failed, review-incomplete, thermos-fix-refused
+Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-refused, review-incomplete, completion-fix-failed, feature-review-failed, feature-review-failed, thermos-fix-refused, risk-review-failed, review-incomplete, thermos-fix-refused, thermos-fix-refused
 
 ## Decisions and deviations
 
@@ -276,14 +287,20 @@ Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-
 - Decision (fix a2): Exported the existing `Load` type from useSpending.ts instead of importing it into SpendingArea.tsx, because SpendingArea.tsx never used it; the duplicate declaration was simply removed.
 - Decision (fix a2): The two notes in the review (no retry button for a failed year, `totalText` and `sliceLine` kept for a locked spec) are not blocking, so I left them alone.
 
+### Step 13
+
+- Decision (implement a1): `plainIncomeOf` takes a structural income-load type and works out the cents as `Math.round(amount * 100)` itself, so `spendingFigures.ts` does not import `subscriptionIncome.ts`, which the locked design spec forbids.
+- Decision (implement a1): `noteText` is a full `switch` over `note.kind`. Each case calls the matching `SPENDING_NOTES` entry with the narrowed note, so there is no cast.
+- Decision (implement a1): `SpendingArea.tsx` already had no `Load` type of its own, so nothing needed removing there. `MonthlyBudget.tsx`, `SpendingCards.tsx` and `YearlySpending.tsx` still write the inline load union because they are not among this Step's files.
+
 ## Totals
 
-- Events: 152
-- Wall time: 7h 11m 16s (first to last event)
+- Events: 162
+- Wall time: 7h 25m 23s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 1130 | 476753 | 47879512 | 5974942 |
+| claude-sonnet-5-5 | 1210 | 504446 | 51134439 | 6504485 |
 
 ## Completion
 

@@ -791,7 +791,7 @@ test("E2E-ACC-17: the goal adds no dependency, setting, outside service or sched
   }
   // Recharts is imported by the burndown chart and the pie only.
   const importers = src.filter((f) => /from\s+["']recharts["']/.test(read(f))).sort();
-  expect(importers).toEqual(["src/app/components/admin/BurndownChart.tsx", "src/app/components/admin/SubscriptionPie.tsx"]);
+  expect(importers).toEqual(["src/app/components/admin/BurndownChart.tsx", "src/app/components/admin/MonthlyBudgetPie.tsx", "src/app/components/admin/SubscriptionPie.tsx", "src/app/components/admin/YearlySpendingBars.tsx"]);
   for (const file of src.filter((f) => /^src\/app\/(page|layout|blog|rss|sitemap)/.test(f))) {
     expect([file, /Subscription(Pie|Budget)|recharts/.test(read(file))]).toEqual([file, false]);
   }

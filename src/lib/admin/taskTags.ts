@@ -26,10 +26,11 @@ export function checkTagName(
   input: string,
   tags: readonly { id: string; name: string }[],
   selfId?: string,
+  limit: number = TAG_NAME_LIMIT,
 ): { ok: true; name: string } | { ok: false; problem: TagNameProblem } {
   const name = input.trim();
   if (name === "") return { ok: false, problem: "name-required" };
-  if (Array.from(name).length > TAG_NAME_LIMIT) return { ok: false, problem: "name-too-long" };
+  if (Array.from(name).length > limit) return { ok: false, problem: "name-too-long" };
   if (name.includes("\u0000")) return { ok: false, problem: "name-bad-character" };
   const key = tagKey(name);
   if (tags.some((tag) => tag.id !== selfId && tagKey(tag.name) === key)) {

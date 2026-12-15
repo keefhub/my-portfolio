@@ -281,3 +281,12 @@ test("E2E-136: a BLOCKED Step's partial work is discarded; a rerun that finds th
   expect(fix(f, [], plan(writer(withStep()))).machine).toBe("FACTORY: thermos-fix OK already-done");
   expect(count()).toBe(1);
 });
+
+test("E2E-154: a BLOCKED Step's reason survives the discard: the worker's report is kept under blocked/ and its summary is in the stop", () => {
+  const f = makeGoal();
+  const r = fix(f, [], plan(writer(withStep()), TESTS, { station: "implement", status: "BLOCKED", report: { summary: "STUB-WHY-BLOCKED" } }));
+  expect(r.machine).toMatch(/^FACTORY: thermos-fix FAIL thermos-fix-refused/);
+  expect(stopText(f, "demo")).toContain("reason: STUB-WHY-BLOCKED");
+  const kept = path.join(f.dir, ".run-logs/demo/blocked/thermos-b1");
+  expect(fs.readdirSync(kept).some((n) => /^implement-3-a\d+\.json$/.test(n))).toBe(true);
+});

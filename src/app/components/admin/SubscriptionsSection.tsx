@@ -47,9 +47,12 @@ import {
 } from "@/lib/admin/subscriptionFilter";
 import { useSubscriptionTags, type SubscriptionTagsStore } from "./useSubscriptionTags";
 import { useSubscriptionIncome, type SubscriptionIncomeStore } from "./useSubscriptionIncome";
+import SpendingArea from "./SpendingArea";
+import type { SpendingStore } from "./useSpending";
+import { plainIncomeOf } from "@/lib/admin/spendingFigures";
 import SubscriptionIncome from "./SubscriptionIncome";
 import SubscriptionBudget from "./SubscriptionBudget";
-import { BUDGET_FAILED, buildBudget, incomeStateOf } from "@/lib/admin/subscriptionBudget";
+import { BUDGET_FAILED, buildBudget } from "@/lib/admin/subscriptionBudget";
 import styles from "./subscriptions.module.css";
 
 type Notice_ = { kind: "status" | "alert"; text: string };
@@ -64,6 +67,7 @@ export default function SubscriptionsSection(props: {
   readToday?: () => Promise<string | null>;
   tagStore?: SubscriptionTagsStore;
   incomeStore?: SubscriptionIncomeStore;
+  spendingStore?: SpendingStore;
 }): React.JSX.Element {
   const tags = useSubscriptionTags(props.tagStore);
   const income = useSubscriptionIncome(props.incomeStore);
@@ -313,6 +317,8 @@ export default function SubscriptionsSection(props: {
     );
   }
 
+  const plainIncome = plainIncomeOf(income.load);
+
   const effective = effectiveChoice(choice, tags.tags, tags.load === "ready");
   const shownList = filterSubscriptions(list, effective, tags.tags, tags.links);
 
@@ -320,7 +326,7 @@ export default function SubscriptionsSection(props: {
     subscriptions: list,
     tags: tags.load === "ready" ? tags.tags : null,
     links: tags.links,
-    income: incomeStateOf(income.load),
+    income: plainIncome ?? { state: "failed" },
   });
 
   return (
@@ -462,6 +468,12 @@ export default function SubscriptionsSection(props: {
         onCreate={tags.add}
         onRename={tags.rename}
         onDelete={tags.remove}
+      />
+      <SpendingArea
+        subscriptions={list}
+        today={today}
+        income={plainIncome}
+        spendingStore={props.spendingStore}
       />
       {tags.load === "ready" && tags.tags.length > 0 && (
         <SubscriptionTagFilter

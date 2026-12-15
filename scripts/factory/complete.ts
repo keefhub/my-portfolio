@@ -7,8 +7,9 @@
 //             (`dispatch feature-review`, with the conveyor's `briefs/feature-review-input.md` index (digest path, changed files, part list; the slice's diff is in `-<k>.md` parts) as its brief; its `read` must list the index and every part or the review is `review-incomplete`; log.md is rendered first, for the reviewer); a FAIL gets ONE completion fix
 //             (`step <last> --fix <the review report>`) and one more review; a second FAIL: stop `feature-review-failed`.
 //             A fix of the review is followed by a build and e2e run again before the second review.
-//             Each phase's one fix is recorded as a `completion` event (`e2e-fix`, `review-fix`), so no run, however
-//             often it is repeated, makes a second one. A completion fix may change the files of any Step of the slice (never a file no Step lists).
+//             Each phase's one fix is recorded as a `completion` event (`e2e-fix`, `review-fix`) with the last Step's
+//             number, so no run, however often it is repeated, makes a second one for that Step; a Step added later (a
+//             thermos fix) gets its own. A completion fix may change the files of any Step of the slice (never a file no Step lists).
 //   --finish  Needs completion.md (REFUSED `completion-summary-missing`) and a passed review of the code as it is
 //             (REFUSED `completion-not-verified`: the last `review-pass` event, which records the HEAD it reviewed,
 //             must be at or after the slug's last `feat(`/`fix(` commit). Renders log.md and commits it with
@@ -64,7 +65,9 @@ export function cmdComplete(args: string[]): string {
 
   if (p.bools.has("finish")) return finish(slug, noPush, stop);
 
-  const did = (outcome: string): boolean => readEvents(slug).some((e) => e.type === "completion" && e.outcome === outcome);
+  // One fix per phase per last Step: a Step added later (a thermos fix) is new code and gets its own budget; a missing
+  // `step` on an old event counts against the current last Step, so an older run is never given a second fix.
+  const did = (outcome: string): boolean => readEvents(slug).some((e) => e.type === "completion" && e.outcome === outcome && (e.step == null || e.step === last));
   const record = (outcome: string): void => appendEvent({ type: "completion", slug, step: last, outcome });
   const briefsDir = path.join(runDir(slug), "briefs");
 

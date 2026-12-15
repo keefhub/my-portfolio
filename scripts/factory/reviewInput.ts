@@ -122,6 +122,16 @@ function slicePaths(slug: string, base: string): string[] {
   return [...set].filter((p) => !skip.has(p)).sort();
 }
 
+/** Commits after `base` that touch the slice's paths but belong to another slice (a later slice, or a thermos fix it
+ *  hosts): their changes are in the diff, so the reviewer is told whose they are, and does not blame this slice's Steps. */
+function otherCommits(slug: string, base: string, paths: string[]): string[] {
+  if (paths.length === 0) return [];
+  return gitLiteral(["log", "--no-color", "--format=%h%x09%s", `${base}..HEAD`, "--", ...paths])
+    .out.split("\n")
+    .filter((l) => l.includes("\t") && !l.slice(l.indexOf("\t") + 1).includes(`(${slug})`))
+    .map((l) => `- ${l.replace("\t", " ")}: ${gitLiteral(["show", "--no-color", "--name-only", "--format=", l.slice(0, l.indexOf("\t")), "--", ...paths]).out.split("\n").filter(Boolean).join(", ")}`);
+}
+
 const partLines = (parts: string[]): string[] => (parts.length === 0 ? [] : parts.map((p) => `PART: ${p}`));
 
 /** The spec file of each distinct guard test, once each (the reviewer opens it to judge the guard). */
@@ -164,10 +174,24 @@ export function writeFeatureReviewInput(slug: string, digest: string): string {
       "",
       names.status === 0 ? fence(names.out) : "(the list could not be read)\n",
       ...guardSection(readAllGuards(slug)),
+      ...otherSection(otherCommits(slug, base, paths)),
     ].join("\n"),
   );
   return file;
 }
+
+const otherSection = (lines: string[]): string[] =>
+  lines.length === 0
+    ? []
+    : [
+        "",
+        "## Changes made by other slices",
+        "",
+        "These commits are not this slice's, but they changed files the slice touched after its base, so their changes show in the diff. A change they made is theirs: never report it as a regression or a deviation of this slice's Steps; compare a Step with the code as the commit before it left it.",
+        "",
+        ...lines,
+        "",
+      ];
 
 /** Writes the risk review's index `.run-logs/<slug>/briefs/risk-review-<step>-input.md` and its part files; returns the index path. */
 export function writeRiskReviewInput(slug: string, step: number): string {

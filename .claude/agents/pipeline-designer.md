@@ -29,6 +29,8 @@ attempt. Read `docs/factory/design-stage.md` § The design file for the exact sh
 - **Extension points, not copies.** Where slices add variants of one thing (a section, a kind of reply, a card),
   design one table or registry that each slice adds an entry to, typed so that an entry left out is a compile
   error. Reuse an existing one when the code has it.
+- **Name the existing code to reuse.** For each slice, list the modules, helpers and components already in the repo it must build on (the section's existing chart wrapper, swatch list, client store, store interface), so no slice writes a second one. When two slices will draw or load similar things, the shared piece (a legend, a loader with its retry, a serialiser) is a module in this design from the start.
+- **Loads that recover.** Every module that reads data for the panel has one stated failure state with a way to try again without a reload, and ignores a read that a newer one has overtaken.
 - **Boundaries a script can check.** Each `B<n>` is one sentence a test can verify by reading files: which module
   may import which, which file alone may name a setting or call a service, which files must not exist. Prefer few
   strong rules to many weak ones. A rule about a file a slice will add is fine: that file is under the slice's

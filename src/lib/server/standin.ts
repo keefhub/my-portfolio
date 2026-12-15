@@ -115,6 +115,12 @@ export async function readStandInHistory(filePath: string, key: string, id: stri
   return Array.isArray(versions) ? versions : [];
 }
 
+// Replaces each named list in one file write, keeping every other key.
+export async function writeStandInLists(filePath: string, lists: Record<string, unknown[]>): Promise<void> {
+  const existing = await readFileObject(filePath);
+  await writeFileObject(filePath, { ...(existing ?? {}), ...lists });
+}
+
 // `edits` keeps the edit-time map (`updatedAt[key][id]`) in step with the list in the same file write:
 // `stamp` ids get the current time, `remove` ids lose their entry.
 export async function writeStandInList(

@@ -34,7 +34,15 @@ import {
 } from "./formParts";
 import { readSingaporeToday } from "@/lib/admin/subscriptionClock";
 import { tagOfSubscription } from "@/lib/admin/subscriptionTags";
+import {
+  PAYMENT_TEXTS,
+  payerAfterCurrency,
+  paymentLineText,
+  paymentOf,
+} from "@/lib/admin/subscriptionPayment";
 import SubscriptionEntry from "./SubscriptionEntry";
+import SubscriptionPaymentChoice from "./SubscriptionPaymentChoice";
+import { useSubscriptionPayments, type SubscriptionPaymentStore } from "./useSubscriptionPayments";
 import SubscriptionTotals from "./SubscriptionTotals";
 import SubscriptionTagManager from "./SubscriptionTagManager";
 import SubscriptionTagFilter from "./SubscriptionTagFilter";
@@ -68,9 +76,11 @@ export default function SubscriptionsSection(props: {
   tagStore?: SubscriptionTagsStore;
   incomeStore?: SubscriptionIncomeStore;
   spendingStore?: SpendingStore;
+  paymentStore?: SubscriptionPaymentStore;
 }): React.JSX.Element {
   const tags = useSubscriptionTags(props.tagStore);
   const income = useSubscriptionIncome(props.incomeStore);
+  const payments = useSubscriptionPayments(props.paymentStore);
   const [store] = useState<SubscriptionsStore>(
     () => props.store ?? createHttpSubscriptionsStore(),
   );
@@ -87,6 +97,7 @@ export default function SubscriptionsSection(props: {
   const [period, setPeriod] = useState("monthly");
   const [day, setDay] = useState("");
   const [month, setMonth] = useState("");
+  const [payment, setPayment] = useState<string | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const [saveFailed, setSaveFailed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -137,6 +148,12 @@ export default function SubscriptionsSection(props: {
     };
   }, [readToday]);
 
+  const shownPayment =
+    payment ??
+    (editing && payments.load === "ready"
+      ? (paymentOf(editing.id, payments.payments) ?? "")
+      : "");
+
   function openForm(): void {
     setName("");
     setPrice("");
@@ -144,6 +161,7 @@ export default function SubscriptionsSection(props: {
     setPeriod("monthly");
     setDay("");
     setMonth("");
+    setPayment(null);
     setErrors({});
     setSaveFailed(false);
     setNotice(null);
@@ -160,6 +178,7 @@ export default function SubscriptionsSection(props: {
     setPeriod(item.period);
     setDay(String(item.day));
     setMonth(item.month === null ? "" : String(item.month));
+    setPayment(null);
     setErrors({});
     setSaveFailed(false);
     setNotice(null);
@@ -252,6 +271,14 @@ export default function SubscriptionsSection(props: {
     setErrors({});
     busy.current = true;
     setSaving(true);
+    let paymentFailed = false;
+    async function savePayment(savedId: string): Promise<void> {
+      if (payments.load !== "ready" || payment === null) return;
+      const stored = paymentOf(savedId, payments.payments) ?? "";
+      if (payment === stored) return;
+      const result = await payments.setPayment(savedId, payment === "" ? null : payment);
+      if (!result.ok) paymentFailed = true;
+    }
     try {
       if (editing) {
         const saved = await store.change(editing.id, checked.values);
@@ -260,12 +287,22 @@ export default function SubscriptionsSection(props: {
             current.map((item) => (item.id === saved.id ? saved : item)),
           ),
         );
-        setNotice({ kind: "status", text: SUBSCRIPTION_MESSAGES.saved });
+        await savePayment(saved.id);
+        setNotice(
+          paymentFailed
+            ? { kind: "alert", text: PAYMENT_TEXTS.saveFailed }
+            : { kind: "status", text: SUBSCRIPTION_MESSAGES.saved },
+        );
         setEditing(null);
       } else {
         const saved = await store.add(checked.values);
         setList((current) => sortSubscriptions([...current, saved]));
-        setNotice({ kind: "status", text: SUBSCRIPTION_MESSAGES.added });
+        await savePayment(saved.id);
+        setNotice(
+          paymentFailed
+            ? { kind: "alert", text: PAYMENT_TEXTS.saveFailed }
+            : { kind: "status", text: SUBSCRIPTION_MESSAGES.added },
+        );
       }
       setOpen(false);
     } catch (error) {
@@ -342,6 +379,16 @@ export default function SubscriptionsSection(props: {
         </div>
       )}
       {notice && !open && <Notice kind={notice.kind} text={notice.text} />}
+      {payments.load === "failed" && (
+        <div role="group" aria-label="Payments" className={styles.field}>
+          <Notice kind="alert" text={PAYMENT_TEXTS.loadFailed} />
+          <div className={styles.actions}>
+            <button type="button" style={buttonStyle} onClick={payments.retry}>
+              Try again
+            </button>
+          </div>
+        </div>
+      )}
       {open && (
         <form
           aria-label={editing ? "Edit subscription" : "Add subscription form"}
@@ -379,7 +426,10 @@ export default function SubscriptionsSection(props: {
               id={id}
               style={inputStyle}
               value={currency}
-              onChange={(e) => setCurrency(e.target.value)}
+              onChange={(e) => {
+                setCurrency(e.target.value);
+                setPayment(payerAfterCurrency(shownPayment === "" ? null : shownPayment, payments.cards, e.target.value) ?? "");
+              }}
               {...p}
             >
               {SUBSCRIPTION_CURRENCIES.map((c) => (
@@ -432,6 +482,13 @@ export default function SubscriptionsSection(props: {
                 ))}
               </select>
             ))}
+          <SubscriptionPaymentChoice
+            currency={currency}
+            cards={payments.cards}
+            value={shownPayment}
+            load={payments.load}
+            onChange={setPayment}
+          />
           {saveFailed && (
             <Notice kind="alert" text={SUBSCRIPTION_MESSAGES.saveFailed} />
           )}
@@ -474,6 +531,7 @@ export default function SubscriptionsSection(props: {
         today={today}
         income={plainIncome}
         spendingStore={props.spendingStore}
+        onCardsChange={payments.reload}
       />
       {tags.load === "ready" && tags.tags.length > 0 && (
         <SubscriptionTagFilter
@@ -494,6 +552,11 @@ export default function SubscriptionsSection(props: {
               busy={deleteBusy}
               failed={deleteFailed && confirmingId === item.id}
               today={today}
+              payment={
+                payments.load === "ready"
+                  ? paymentLineText(paymentOf(item.id, payments.payments), payments.cards)
+                  : null
+              }
               tagging={
                 tags.load === "ready"
                   ? {

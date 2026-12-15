@@ -507,6 +507,26 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
   - `npx playwright test e2e/yearly-spending-bars.spec.ts e2e/monthly-budget-pie.spec.ts e2e/subscription-spend-pie.spec.ts e2e/subscription-pie-left-over.spec.ts e2e/subscription-tags-and-budget-design.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/monthly-card-spending-acceptance.spec.ts e2e/sprint-burndown.spec.ts --workers=1` → every test passes
 - **Stop-if:** a locked test pins the inline chart size style or the old place of a symbol, so the fix would need a changed or deleted e2e file (report BLOCKED naming the test).
 
+### Step 6 — thermos fix (T3): one SpendingArea takes the spending orchestration out of SubscriptionsSection
+
+- **Satisfies:** none (a structure-only fix; `[human: owner ruling 2026-12-15]`: tidy the code and fix the bugs found; the design was amended to allow the new files)
+- **Depends on:** Step 5
+- **Files:**
+  - add `src/app/components/admin/SpendingArea.tsx`
+  - change `src/app/components/admin/SubscriptionsSection.tsx`
+- **Reuse:** `src/app/components/admin/useSpending.ts` (`useSpending`, `SpendingStore`); `SpendingCards.tsx`, `MonthlySpending.tsx`, `MonthlyBudget.tsx`, `YearlySpending.tsx`; `src/lib/admin/spending.ts` (`currentSpendingMonth`, `cashCurrency`); `src/lib/admin/spendingFigures.ts` (`buildMonthPie`, `buildYearBars`, `PlainIncome`); `docs/requirements/monthly-card-spending-design.md` (Amendment) for the module rules.
+- **Change:** everything the owner sees stays exactly as it is (intent §5); only where the code lives changes.
+  - `SpendingArea.tsx` (new, default export) owns the chosen entry month, the pie month and the bars year state, the `useSpending` call, the year derivation (one helper for the year of a month text, one `currentSpendingMonth(today)` per render), one `mergeLoad` helper that replaces the three near-identical load-merging ternaries (`spendingLoad`, `pieLoad`, `barsLoad`), and the `buildMonthPie` and `buildYearBars` calls. It renders `SpendingCards`, `MonthlySpending`, `MonthlyBudget` and `YearlySpending` in that order with the same props and the same gating as now (`MonthlyBudget` and `YearlySpending` only while the income is not loading).
+  - Its props are plain values: the subscriptions list, `today` (string or null), the `PlainIncome`, a ready flag for the income (false while the income is loading), the Cash currency (worked out by `SubscriptionsSection.tsx` with `cashCurrency`) and the optional `spendingStore`. It imports only `react`, `./useSpending`, the four areas, `@/lib/admin/spending` and `@/lib/admin/spendingFigures`; it never imports `@/lib/admin/spendingClient`, `@/lib/server/`, `recharts`, `next/dynamic` or any income, tag, budget or filter module, and it contains none of the words `subscriptionTag`, `subscriptionIncome`, `subscriptionBudget`, `subscriptionFilter`, `SubscriptionPie`, `subscriptions/tags`, `subscriptions/income`.
+  - `SubscriptionsSection.tsx` drops the spending state, `useSpending` and the load-merging and builder code, keeps the income-to-`PlainIncome` mapping and the income loading gate, and mounts `SpendingArea` where the four areas were (after the tag manager, before the tag filter block). `useSpending` is then imported only by `SpendingArea.tsx` (design B2).
+  - No e2e file is added, changed or deleted; no document is changed by a worker. `buildMonthPie` and `buildYearBars` stay in `spendingFigures.ts`.
+- **Risk:** high — it moves the state and load handling that every spending screen and chart reads; a changed gate, month or year would show the owner a wrong or missing figure.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/yearly-spending-bars.spec.ts e2e/monthly-budget-pie.spec.ts e2e/record-monthly-spending.spec.ts e2e/manage-spending-cards.spec.ts e2e/subscription-spend-pie.spec.ts e2e/subscription-pie-left-over.spec.ts e2e/subscription-tags-and-budget-design.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/monthly-card-spending-acceptance.spec.ts --workers=1` → every test passes
+- **Stop-if:** a locked test pins `useSpending` or the spending state inside `SubscriptionsSection.tsx`, so the fix would need a changed or deleted e2e file (report BLOCKED naming the test).
+
 ## Version history
 
 | Version | Date | Change |
@@ -515,3 +535,4 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
 | 0.2.0 | 2026-12-15 | Review round: nothing-to-show-year when no segment and income null (E2E-04 h); named months and pie picker in E2E-06; script-capture mechanism in E2E-12; chart and class details in Step 2; Step 3 Verify filter narrowed. |
 | 0.3.0 | 2026-12-15 | Blocked Step 3: E2E-16 matched a static `from "./YearlySpendingBars"` import that the lazy `import("./YearlySpendingBars")` never has; the row now matches the lazy load text. No source change, no Step change. |
 | 0.4.0 | 2026-12-15 | Step 5 added (thermos fix T2, owner ruling 2026-12-15): one budget kit shared by the tag pie, the month pie and the year bars. No rule, test row or earlier Step changed. |
+| 0.5.0 | 2026-12-15 | Step 6 added (thermos fix T3, owner ruling 2026-12-15): `SpendingArea.tsx` takes the spending orchestration out of `SubscriptionsSection.tsx`. No rule, test row or earlier Step changed. |

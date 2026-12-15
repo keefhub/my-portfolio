@@ -38,6 +38,18 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-15T03:58:11.270Z | completion | 4 | - | - | e2e-pass | - | - | - |
 | 2026-12-15T03:58:27.769Z | dispatch | - | feature-review | 1 | pass | claude-sonnet-5-5 | 6/2105/129530/153499 | 15.7s |
 | 2026-12-15T03:58:27.773Z | completion | 4 | - | - | review-pass | - | - | - |
+| 2026-12-15T05:07:08.591Z | dispatch | - | spec-revise | 3 | blocked | claude-sonnet-5-5 | 36/15009/1862387/114390 | 99.0s |
+| 2026-12-15T05:07:08.593Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-15T05:07:51.400Z | dispatch | - | spec-revise | 4 | blocked | claude-sonnet-5-5 | 18/4250/643901/90720 | 30.7s |
+| 2026-12-15T05:07:51.402Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-15T07:23:03.907Z | dispatch | - | spec-revise | 5 | done | claude-sonnet-5-5 | 30/11685/1370766/95925 | 77.6s |
+| 2026-12-15T07:31:07.730Z | dispatch | 5 | implement | 1 | done | claude-sonnet-5-5 | 28/15145/1277246/95484 | 480.6s |
+| 2026-12-15T07:34:10.911Z | gate | 5 | - | - | pass | - | - | - |
+| 2026-12-15T07:34:23.339Z | dispatch | 5 | risk-review | 1 | pass | claude-sonnet-5-5 | 6/1543/104642/59375 | 11.3s |
+| 2026-12-15T07:34:23.475Z | commit | 5 | - | 1 | committed | - | - | - |
+| 2026-12-15T07:35:12.324Z | completion | 5 | - | - | e2e-pass | - | - | - |
+| 2026-12-15T07:35:41.520Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 16/3561/809294/163148 | 28.2s |
+| 2026-12-15T07:35:41.524Z | completion | 5 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -47,6 +59,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2 | 1 | committed |
 | 3 | 1 | committed |
 | 4 | 1 | committed |
+| 5 | 1 | committed |
+
+Stops: thermos-fix-refused, thermos-fix-refused
 
 ## Decisions and deviations
 
@@ -75,14 +90,24 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Decision (implement a1): I put the new CLAUDE.md sentence at the end of the monthly budget pie text in the Content storage paragraph.
 - Decision (implement a1): e2e/yearly-spending-bars.spec.ts already contained E2E-17, so I left it unchanged.
 
+### Step 5
+
+- Decision (implement a1): `SOURCE_KINDS`, `SPENDING_NOTES`, `noteText` and `sliceColour` are declared in `budgetSlices.ts` and re-exported from `spendingFigures.ts`, so every existing import path keeps working.
+- Decision (implement a1): The eight tag colours sit in a literal array of `var(--tag-N)` tokens, because a template-literal `var(--tag-` fails the acceptance token check.
+- Decision (implement a1): `totalLine` takes the prefix with its separator, so the tag pie passes "Total:" and the month pie passes "Chart adds up to".
+- Decision (implement a1): One `spendSources` helper builds the sources (Subscriptions, cards in the currency, Cash) and their cents lookup, and one `incomeNotes` helper builds the income notes; both builders use them. `notIncludedNotes` is the shared not-included helper.
+- Decision (implement a1): `PieRow` is derived from `PieSlice` with `Omit`, and `BarSegment` and `YearSource` extend one `SpendSource` type, so the overlapping `Source` and `BarSource` types are gone. The exported type names are unchanged.
+- Decision (implement a1): `BudgetSwatchList` takes `rows` of `{key, kind, cardIndex, text}` and colours each swatch with `sliceColour`. It has the same markup and classes as the old lists.
+- Decision (implement a1): `MonthlyBudget.tsx` and `YearlySpending.tsx` use `BudgetSwatchList` for their swatch lists. `subscriptionBudget.ts` uses the shared colour tokens, the shared note texts and the shared slice and total text helpers.
+
 ## Totals
 
-- Events: 32
-- Wall time: 27m 18s (first to last event)
+- Events: 44
+- Wall time: 4h 4m 32s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 302 | 157637 | 13053107 | 1456279 |
+| claude-sonnet-5-5 | 436 | 208830 | 19121343 | 2075321 |
 
 ## Completion
 

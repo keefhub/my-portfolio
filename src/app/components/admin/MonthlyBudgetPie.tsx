@@ -1,7 +1,8 @@
 "use client";
 
 import { Cell, Pie, PieChart, ResponsiveContainer } from "recharts";
-import { MONTH_PIE_TEXTS, sliceColour, type PieSlice } from "@/lib/admin/spendingFigures";
+import { sliceColour } from "@/lib/admin/budgetSlices";
+import { MONTH_PIE_TEXTS, type PieSlice } from "@/lib/admin/spendingFigures";
 
 export default function MonthlyBudgetPie(props: { slices: PieSlice[] }): React.JSX.Element {
   return (

@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { noteText, sliceColour, sliceLine, totalLine } from "@/lib/admin/budgetSlices";
-import { spendingMonthReason } from "@/lib/admin/spending";
+import { spendingMonthReason, type Load } from "@/lib/admin/spending";
 import { MONTH_PIE_TEXTS, type MonthPie } from "@/lib/admin/spendingFigures";
 import BudgetSwatchList from "./BudgetSwatchList";
 import MonthPicker from "./MonthPicker";
@@ -28,7 +28,7 @@ function List(props: { pie: MonthPie }): React.JSX.Element {
 }
 
 export default function MonthlyBudget(props: {
-  load: "loading" | "failed" | "ready";
+  load: Load;
   month: string;
   onMonthChange(month: string): void;
   pie: MonthPie;

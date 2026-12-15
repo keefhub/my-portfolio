@@ -9,6 +9,7 @@ import {
   checkCard,
   checkCardRename,
   type CardOutcome,
+  type Load,
   type Message,
   type SpendingCard,
 } from "@/lib/admin/spending";
@@ -19,7 +20,7 @@ import styles from "./subscriptions.module.css";
 type Part = { kind: "new" } | { kind: "rename"; card: SpendingCard } | { kind: "delete"; card: SpendingCard } | null;
 
 export default function SpendingCards(props: {
-  load: "loading" | "failed" | "ready";
+  load: Load;
   cards: SpendingCard[];
   busy: boolean;
   onAdd(name: string, currency: string): Promise<CardOutcome>;

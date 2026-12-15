@@ -17,17 +17,16 @@ import {
   spendingProblemMessage,
   type AmountOutcome,
   type CardOutcome,
+  type Load,
   type SpendingAmount,
   type SpendingCard,
 } from "@/lib/admin/spending";
 
 export type { SpendingStore } from "@/lib/admin/spendingClient";
 
-type YearState = { load: "loading" | "failed" | "ready"; amounts: SpendingAmount[] };
+type YearState = { load: Load; amounts: SpendingAmount[] };
 
 const NOT_ASKED: YearState = { load: "loading", amounts: [] };
-
-export type Load = YearState["load"];
 
 // the cards as held: `attempt` numbers the reads, `settled` is the attempt that was current when a card write
 // last completed, so an answer of an attempt that started before that write never replaces the list

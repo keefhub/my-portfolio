@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { sliceColour } from "@/lib/admin/budgetSlices";
-import { SPENDING_YEARS } from "@/lib/admin/spending";
+import { SPENDING_YEARS, type Load } from "@/lib/admin/spending";
 import {
   incomeLineText,
   monthLineText,
@@ -26,7 +26,7 @@ const YEARS = Array.from(
 );
 
 export default function YearlySpending(props: {
-  load: "loading" | "failed" | "ready";
+  load: Load;
   year: number;
   onYearChange(year: number): void;
   bars: YearBars;

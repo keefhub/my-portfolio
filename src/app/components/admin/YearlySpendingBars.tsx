@@ -9,7 +9,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { sliceColour, YEAR_BARS_TEXTS, type YearBars } from "@/lib/admin/spendingFigures";
+import { sliceColour } from "@/lib/admin/budgetSlices";
+import { YEAR_BARS_TEXTS, type YearBars } from "@/lib/admin/spendingFigures";
 
 export default function YearlySpendingBars(props: { bars: YearBars }): React.JSX.Element {
   const { bars } = props;

@@ -624,3 +624,23 @@ test("E2E-16 [guard]: the importer lists name the yearly chart and its lazy pane
     expect(text(f), f).toContain("YearlySpending.tsx");
   }
 });
+
+test("E2E-17: the standing documents name the yearly bars and the importer rule", () => {
+  const read = (p: string): string => fs.readFileSync(p, "utf8");
+  const claude = read("CLAUDE.md");
+  const sentences = claude.split(/(?<=\.)\s+/);
+  const burndown = sentences.filter((s) => s.includes("BurndownChart.tsx"));
+  expect(burndown.some((s) => s.includes("SubscriptionPie.tsx") && s.includes("MonthlyBudgetPie.tsx") && s.includes("YearlySpendingBars.tsx"))).toBe(true);
+  expect(sentences.some((s) => s.includes("YearlySpending.tsx"))).toBe(true);
+  expect(claude).toContain("buildYearBars");
+  expect(claude).toContain("yearly spending bars");
+  const ref = read("Reference.md");
+  expect(ref).toContain("buildYearBars");
+  expect(ref).toContain("YearlySpendingBars");
+  const b1 = read("docs/requirements/subscription-tags-and-budget-design.md")
+    .split("\n")
+    .find((l) => l.startsWith("- B1:"));
+  expect(b1).toBeTruthy();
+  expect(b1).toContain("YearlySpendingBars.tsx");
+  expect(b1).toContain("YearlySpending.tsx");
+});

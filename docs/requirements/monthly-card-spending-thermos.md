@@ -6,10 +6,10 @@ Reviewer reports: `.run-logs/monthly-card-spending/thermos-1-bugs.md`, `.run-log
 
 | Id | Class | Finding | Reason | Outcome |
 | --- | --- | --- | --- | --- |
-| T1 | blocking | `useSpending.ts`: a year whose amounts failed to load is cached as failed and never retried until the section is reopened | A bug (a stuck error state) | open: thermos-fix stopped `task-failed-twice` (fix passed its own test and the build; the gate failed on `E2E-19` of `e2e/manage-spending-cards.spec.ts`, which reads the rows right after a reload without waiting for them; a locked test a fix may not change) |
-| T2 | blocking | `spendingFigures.ts`, `MonthlyBudget.tsx`, `MonthlyBudgetPie.tsx` duplicate the existing budget pie's model and components (`subscriptionBudget.ts`, `SubscriptionBudget.tsx`, `SubscriptionPie.tsx`): slice kinds and colours, note texts, slice/row/total text, the Recharts pie | Marked blocking by the code-quality reviewer (copy of existing helpers) | open: not attempted, the run stopped at T1 |
-| T3 | blocking | `SubscriptionsSection.tsx` holds the spending orchestration inline (month/year state, three load-merging ternaries, figure builders, year computed twice) | Marked blocking by the code-quality reviewer (growing shared component) | open: not attempted, the run stopped at T1 |
-| T4 | blocking | `spendingStore.ts` branches stand-in vs SQL in every function; the stand-in card delete writes cards and amounts separately | Marked blocking by the code-quality reviewer (structure) | open: not attempted, the run stopped at T1 |
+| T1 | blocking | `useSpending.ts`: a year whose amounts failed to load is cached as failed and never retried until the section is reopened | A bug (a stuck error state) | fixed in e14df24, after E2E-19 was made to wait for its rows (1ce39a1, owner ruling) and Step 5 was revised to keep the month picker visible in the failed state (a760fd7, owner-delegated ruling) |
+| T2 | blocking | `spendingFigures.ts`, `MonthlyBudget.tsx`, `MonthlyBudgetPie.tsx` duplicate the existing budget pie's model and components (`subscriptionBudget.ts`, `SubscriptionBudget.tsx`, `SubscriptionPie.tsx`): slice kinds and colours, note texts, slice/row/total text, the Recharts pie | Marked blocking by the code-quality reviewer (copy of existing helpers) | open: the spec writer reported BLOCKED; sharing needs new files the design does not list and changes to locked importer tests (design B1/B8, `e2e/sprint-burndown.spec.ts`, `e2e/subscription-tags-and-budget-*.spec.ts`) |
+| T3 | blocking | `SubscriptionsSection.tsx` holds the spending orchestration inline (month/year state, three load-merging ternaries, figure builders, year computed twice) | Marked blocking by the code-quality reviewer (growing shared component) | open: the spec writer reported BLOCKED; moving it needs a new file the design does not list and changes to the locked design tests DESIGN-B2 and DESIGN-B5 |
+| T4 | blocking | `spendingStore.ts` branches stand-in vs SQL in every function; the stand-in card delete writes cards and amounts separately | Marked blocking by the code-quality reviewer (structure) | open: the spec writer twice edited earlier spec text and the conveyor refused the Step (`thermos-fix-refused`) |
 | N1 | note | Cash follows the income currency, so changing it relabels Cash amounts | Intent §8 decision | note |
 | N2 | note | Subscriptions' monthly cost applies to every charted month | Intent §8 decision | note |
 | N3 | note | Both pies print the same over-income / income-not-set text | UX redundancy | note |
@@ -17,5 +17,21 @@ Reviewer reports: `.run-logs/monthly-card-spending/thermos-1-bugs.md`, `.run-log
 | N5 | note | Identical `CardOutcome`/`AmountOutcome` types; four near-identical client error classes; overlapping source types and a cast in `spendingFigures.ts` | Duplication | note |
 | N6 | note | Near-duplicate CSS class sets; `.cardButton::before` label; inline chart heights | Style | note |
 | N7 | note | `spending.ts` borrows the name rule from `taskTags.ts` | Existing debt extended | note |
+
+
+## Round 2
+
+Reviewer reports: `.run-logs/monthly-card-spending/thermos-2-bugs.md`, `.run-logs/monthly-card-spending/thermos-2-quality.md`. Round 2 fixes nothing.
+
+| Id | Class | Finding | Reason | Outcome |
+| --- | --- | --- | --- | --- |
+| R2-1 | blocking | `useSpending.ts`: a year still loading when the chosen years change is dropped and asked again; if the older request then fails after the newer one succeeded, the year is shown as failed | A bug (race between two reads of one year) | open |
+| R2-2 | blocking | `spendingFigures.ts`: `buildMonthPie` and `buildYearBars` repeat the same source assembly, currency choice and not-included notes; five overlapping source types; a cast in `noteText`; an unused `label` per kind | Marked blocking by the code-quality reviewer | open |
+| R2-3 | blocking | T3 got worse: three copies of the load-merging ternary in `SubscriptionsSection.tsx` | Marked blocking by the code-quality reviewer (same as T3) | open (with T3) |
+| R2-4 | blocking | T2 got wider: the year bars repeat the swatch list and chart frame too | Marked blocking by the code-quality reviewer (same as T2) | open (with T2) |
+| R2-5 | note | A failed cards list is never retried until the section is reopened | Same class as T1; consistent with the repo's other hooks | note |
+| R2-6 | note | The pie and bars read the subscriptions list without a load/failed gate; while it is loading or failed, the Subscriptions slice is missing and Left over is overstated (not traced) | Unverified | note |
+| R2-7 | note | `unique nulls not distinct` needs Postgres 15+ (Supabase and the Validate image are 17) | Environment fact | note |
+| R2-8 | note | Duplicated error classes, outcome types, CSS class families, problem-code lists; dead `MonthPicker` props | Cleanups | note |
 
 Result: stop

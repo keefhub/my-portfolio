@@ -423,6 +423,8 @@ Monthly totals: `SubscriptionTotals` (`src/app/components/admin/SubscriptionTota
 
 Next renewal: `subscriptionRenewal` (`src/lib/admin/subscriptionRenewal.ts`: `nextRenewal`, `isComingUp`, `renewalDateText`) and `subscriptionClock` (`src/lib/admin/subscriptionClock.ts`: `readSingaporeToday`) are what `SubscriptionsSection` and `SubscriptionEntry` use for the "Renews D Mon YYYY" line and the "Coming up soon" mark. The mark shows for a renewal today and the 7 days after it; a renewal day a month lacks falls on that month's last day. The clock call goes only to the existing time route; nothing is stored.
 
+Spending cards: `SubscriptionsSection` -> `useSpending` -> `spendingClient` -> the owner-only route `/api/admin/subscriptions/cards/` -> `spendingStore` (own first-use step `spending`, marker `spendingUnreachable`) -> the `spending_cards` table through `spendingSql`, or the stand-in key `spending_cards`; the rules are `checkCard` and `checkCardRename` of `src/lib/admin/spending.ts` over `checkTagName` with a 60-character limit; `SpendingCards` draws the area with Cash as a constant first row. Cards are never published, searched, counted or sent to an outside service.
+
 ---
 
 ## Blog Subsystem

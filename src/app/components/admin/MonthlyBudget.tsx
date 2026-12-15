@@ -6,10 +6,10 @@ import {
   MONTH_PIE_TEXTS,
   noteText,
   rowText,
-  sliceColour,
   totalText,
   type MonthPie,
 } from "@/lib/admin/spendingFigures";
+import BudgetSwatchList from "./BudgetSwatchList";
 import MonthPicker from "./MonthPicker";
 import styles from "./subscriptions.module.css";
 
@@ -21,18 +21,15 @@ const Pie = dynamic(() => import("./MonthlyBudgetPie"), {
 function List(props: { pie: MonthPie }): React.JSX.Element {
   const { pie } = props;
   return (
-    <ul aria-label={MONTH_PIE_TEXTS.listLabel} className={styles.budgetList}>
-      {pie.rows.map((row, index) => (
-        <li key={`${row.kind}-${row.id ?? index}`} className={styles.budgetItem}>
-          <span
-            aria-hidden="true"
-            className={styles.budgetSwatch}
-            style={{ background: sliceColour(row) }}
-          />
-          {rowText(row, pie.currency)}
-        </li>
-      ))}
-    </ul>
+    <BudgetSwatchList
+      label={MONTH_PIE_TEXTS.listLabel}
+      rows={pie.rows.map((row, index) => ({
+        key: `${row.kind}-${row.id ?? index}`,
+        kind: row.kind,
+        cardIndex: row.cardIndex,
+        text: rowText(row, pie.currency),
+      }))}
+    />
   );
 }
 

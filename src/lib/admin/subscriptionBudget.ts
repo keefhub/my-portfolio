@@ -1,5 +1,4 @@
 import {
-  amountText,
   SUBSCRIPTION_CURRENCIES,
   type Subscription,
   type SubscriptionCurrency,
@@ -13,6 +12,9 @@ import {
 } from "./subscriptionTags";
 import { incomeCents, type Income } from "./subscriptionIncome";
 import { monthlyCents } from "./subscriptionTotals";
+import { LEFT_OVER_LABEL, NOTE_TEXTS, SLICE_COLOURS, sliceLine, totalLine } from "./budgetSlices";
+
+export { LEFT_OVER_LABEL };
 
 export type PieSliceKind = "tag" | "untagged" | "left-over";
 export type PieSlice = {
@@ -44,27 +46,25 @@ export type Budget =
   | { kind: "failed" }
   | { kind: "chart"; currency: SubscriptionCurrency | null; slices: PieSlice[]; totalCents: number; notes: BudgetNote[] };
 
-export const LEFT_OVER_LABEL = "Left over";
-
 export const SLICE_KINDS: Record<PieSliceKind, { label(slice: PieSlice): string; colour(slice: PieSlice): string }> = {
   tag: {
     label: (slice) => slice.name,
-    colour: (slice) => `var(--tag-${(slice.tagIndex % 8) + 1})`,
+    colour: (slice) => SLICE_COLOURS.tag(slice.tagIndex),
   },
   untagged: {
     label: (slice) => slice.name,
-    colour: () => "var(--muted-soft)",
+    colour: () => SLICE_COLOURS.cash,
   },
   "left-over": {
     label: () => LEFT_OVER_LABEL,
-    colour: () => "var(--accent-primary)",
+    colour: () => SLICE_COLOURS.leftOver,
   },
 };
 
 export const BUDGET_NOTES: { [K in BudgetNote["kind"]]: (note: Extract<BudgetNote, { kind: K }>) => string } = {
-  "income-not-set": () => "Income is not set",
-  "income-unreadable": () => "Left over is not shown because your income could not be loaded",
-  "over-income": (note) => `Spending is ${amountText(note.currency, note.cents)} over your income`,
+  "income-not-set": () => NOTE_TEXTS.incomeNotSet,
+  "income-unreadable": () => NOTE_TEXTS.incomeUnreadable,
+  "over-income": (note) => NOTE_TEXTS.overIncome(note.currency, note.cents),
   "nothing-to-chart": () => "Nothing to chart",
   "not-in-chart": (note) =>
     "Not in this chart: " + note.items.map((item) => `${item.name} (${item.currency})`).join(", "),
@@ -86,7 +86,7 @@ export function budgetNoteText(note: BudgetNote): string {
 }
 
 export function sliceText(slice: PieSlice, currency: string): string {
-  return `${SLICE_KINDS[slice.kind].label(slice)}: ${amountText(currency, slice.cents)} (${slice.share}%)`;
+  return sliceLine({ label: SLICE_KINDS[slice.kind].label(slice), cents: slice.cents, share: slice.share }, currency);
 }
 
 export function sliceColour(slice: PieSlice): string {
@@ -94,7 +94,7 @@ export function sliceColour(slice: PieSlice): string {
 }
 
 export function totalText(currency: string, cents: number): string {
-  return `Total: ${amountText(currency, cents)}`;
+  return totalLine("Total:", currency, cents);
 }
 
 export const BUDGET_TEXTS = {

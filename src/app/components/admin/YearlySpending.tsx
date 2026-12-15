@@ -6,11 +6,11 @@ import {
   incomeLineText,
   monthLineText,
   noteText,
-  sliceColour,
   sourceYearText,
   YEAR_BARS_TEXTS,
   type YearBars,
 } from "@/lib/admin/spendingFigures";
+import BudgetSwatchList from "./BudgetSwatchList";
 import { inputStyle, labelStyle } from "./formParts";
 import styles from "./subscriptions.module.css";
 
@@ -69,18 +69,15 @@ export default function YearlySpending(props: {
                   </li>
                 ))}
               </ul>
-              <ul aria-label={YEAR_BARS_TEXTS.sourcesLabel} className={styles.budgetList}>
-                {bars.sources.map((source) => (
-                  <li key={source.key} className={styles.budgetItem}>
-                    <span
-                      aria-hidden="true"
-                      className={styles.budgetSwatch}
-                      style={{ background: sliceColour(source) }}
-                    />
-                    {sourceYearText(source, bars.currency)}
-                  </li>
-                ))}
-              </ul>
+              <BudgetSwatchList
+                label={YEAR_BARS_TEXTS.sourcesLabel}
+                rows={bars.sources.map((source) => ({
+                  key: source.key,
+                  kind: source.kind,
+                  cardIndex: source.cardIndex,
+                  text: sourceYearText(source, bars.currency),
+                }))}
+              />
             </div>
           )}
           {bars.notes.map((note, index) => (

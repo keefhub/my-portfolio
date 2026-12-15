@@ -47,6 +47,8 @@ import {
 } from "@/lib/admin/subscriptionFilter";
 import { useSubscriptionTags, type SubscriptionTagsStore } from "./useSubscriptionTags";
 import { useSubscriptionIncome, type SubscriptionIncomeStore } from "./useSubscriptionIncome";
+import SpendingCards from "./SpendingCards";
+import { useSpending, type SpendingStore } from "./useSpending";
 import SubscriptionIncome from "./SubscriptionIncome";
 import SubscriptionBudget from "./SubscriptionBudget";
 import { BUDGET_FAILED, buildBudget, incomeStateOf } from "@/lib/admin/subscriptionBudget";
@@ -64,9 +66,11 @@ export default function SubscriptionsSection(props: {
   readToday?: () => Promise<string | null>;
   tagStore?: SubscriptionTagsStore;
   incomeStore?: SubscriptionIncomeStore;
+  spendingStore?: SpendingStore;
 }): React.JSX.Element {
   const tags = useSubscriptionTags(props.tagStore);
   const income = useSubscriptionIncome(props.incomeStore);
+  const spending = useSpending(props.spendingStore);
   const [store] = useState<SubscriptionsStore>(
     () => props.store ?? createHttpSubscriptionsStore(),
   );
@@ -462,6 +466,14 @@ export default function SubscriptionsSection(props: {
         onCreate={tags.add}
         onRename={tags.rename}
         onDelete={tags.remove}
+      />
+      <SpendingCards
+        load={spending.load}
+        cards={spending.cards}
+        busy={spending.busy}
+        onAdd={spending.addCard}
+        onRename={spending.renameCard}
+        onDelete={spending.removeCard}
       />
       {tags.load === "ready" && tags.tags.length > 0 && (
         <SubscriptionTagFilter

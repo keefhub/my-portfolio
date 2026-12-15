@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { toTheme } from "./support/theme";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "serial" });
@@ -315,4 +316,371 @@ test("E2E-16: a repeated add is a duplicate and a repeated delete is not-found",
   expect(dels.map((d) => d.status).sort()).toEqual([200, 404]);
   r = await send(request, owner, "GET", API);
   expect(r.json).toEqual({ cards: [] });
+});
+
+// ---- Browser rows (Step 2) ----
+
+const PANEL = "/bright-warm-greenhouse/";
+const SUBS_API = "/api/admin/subscriptions/";
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+async function newOwnerContext(browser: Browser, width: number, height = 800): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({ baseURL: base, viewport: { width, height } });
+  await context.addCookies([{ name: SESSION_COOKIE, value: await tokenOf(OWNER()), url: base }]);
+  return { context, page: await context.newPage() };
+}
+const btn = (scope: Locator | Page, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const adminMenu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "Main sections" });
+const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
+const areaOf = (page: Page): Locator => page.getByRole("group", { name: "Spending cards", exact: true });
+const cardList = (page: Page): Locator => areaOf(page).getByRole("list", { name: "All spending cards", exact: true });
+const items = (page: Page): Locator => cardList(page).getByRole("listitem");
+const subsList = (page: Page): Locator => page.getByRole("list", { name: "Subscriptions", exact: true });
+const newForm = (page: Page): Locator => areaOf(page).getByRole("form", { name: "New card form", exact: true });
+const renameForm = (page: Page): Locator => areaOf(page).getByRole("form", { name: "Rename card form", exact: true });
+
+async function openDesk(page: Page): Promise<void> {
+  await page.goto(PANEL);
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(areaOf(page)).toBeVisible();
+}
+async function openPhone(page: Page): Promise<void> {
+  await page.goto(PANEL);
+  await btn(mainBar(page), "Menu").click();
+  await btn(sheetOf(page), "Subscriptions").click();
+  await expect(sheetOf(page)).toBeHidden();
+  await expect(areaOf(page)).toBeVisible();
+}
+async function seedCard(request: APIRequestContext, owner: string, name: string, currency: string): Promise<Card> {
+  const r = await send(request, owner, "POST", API, { name, currency });
+  expect([r.status, name]).toEqual([200, name]);
+  return cardOf(r);
+}
+const SPOTIFY = { name: "Spotify", price: 10, currency: "SGD", period: "monthly", day: 5, month: null };
+
+async function fillNew(page: Page, name: string, currency: string): Promise<void> {
+  const form = newForm(page);
+  await form.getByLabel("Card name", { exact: true }).fill(name);
+  await form.getByLabel("Currency", { exact: true }).selectOption(currency);
+  await btn(form, "Save").click();
+}
+const rowTexts = async (page: Page): Promise<string[]> =>
+  (await items(page).allTextContents()).map((t) => t.replace(/\s+/g, " ").trim());
+
+test("E2E-01: a new card is added with its currency and stays after a reload", async ({ browser }) => {
+  for (const [name, currency] of [["Everyday Visa", "SGD"], ["Travel Amex", "USD"], ["Tokyo Card", "JPY"]]) {
+    dbReset();
+    const { context, page } = await newOwnerContext(browser, 1280);
+    await openDesk(page);
+    await btn(areaOf(page), "New card").click();
+    await fillNew(page, name, currency);
+    await expect(areaOf(page)).toContainText("Card added");
+    await expect(items(page)).toHaveCount(2);
+    await expect(items(page).nth(0)).toHaveText("Cash");
+    await expect(items(page).nth(0).getByRole("button")).toHaveCount(0);
+    await expect(items(page).nth(1)).toContainText(name);
+    await expect(items(page).nth(1).getByText(currency, { exact: true })).toBeVisible();
+    await page.reload();
+    await btn(adminMenu(page), "Subscriptions").click();
+    await expect(items(page)).toHaveCount(2);
+    await expect(items(page).nth(1)).toContainText(name);
+    await expect(items(page).nth(1).getByText(currency, { exact: true })).toBeVisible();
+    expect(dbCards().map((c) => [c.name, c.currency])).toEqual([[name, currency]]);
+    await context.close();
+  }
+});
+
+test("E2E-02: Cash is always the first row with no button, and each card has Rename and Delete", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await expect(items(page)).toHaveCount(1);
+  await expect(items(page).first()).toHaveText("Cash");
+  await expect(items(page).first().getByRole("button")).toHaveCount(0);
+  await expect(areaOf(page)).toContainText("No cards yet");
+  await expect(btn(areaOf(page), "New card")).toBeVisible();
+  await seedCard(request, owner, "Everyday Visa", "SGD");
+  await page.reload();
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(items(page)).toHaveCount(2);
+  await expect(items(page).first().getByRole("button")).toHaveCount(0);
+  await expect(items(page).nth(1)).toContainText("Everyday Visa");
+  await expect(items(page).nth(1)).toContainText("SGD");
+  await expect(btn(items(page).nth(1), "Rename card Everyday Visa")).toBeVisible();
+  await expect(btn(items(page).nth(1), "Delete card Everyday Visa")).toBeVisible();
+  await expect(btn(page, "Rename card Cash")).toHaveCount(0);
+  await expect(btn(page, "Delete card Cash")).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-03: a card is renamed, keeping its currency", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  await seedCard(request, owner, "Everyday Visa", "SGD");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await btn(areaOf(page), "Rename card Everyday Visa").click();
+  const form = renameForm(page);
+  await expect(form.getByLabel("Card name", { exact: true })).toHaveValue("Everyday Visa");
+  await expect(form.getByLabel("Currency", { exact: true })).toHaveCount(0);
+  await form.getByLabel("Card name", { exact: true }).fill("Groceries Visa");
+  await btn(form, "Save").click();
+  await expect(areaOf(page)).toContainText("Card saved");
+  await expect(items(page).nth(1)).toContainText("Groceries Visa");
+  await expect(items(page).nth(1)).toContainText("SGD");
+  expect((await rowTexts(page)).some((t) => t.includes("Everyday Visa"))).toBe(false);
+  await page.reload();
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(items(page).nth(1)).toContainText("Groceries Visa");
+  expect((await rowTexts(page)).some((t) => t.includes("Everyday Visa"))).toBe(false);
+  expect(dbCards().map((c) => [c.name, c.currency])).toEqual([["Groceries Visa", "SGD"]]);
+  await context.close();
+});
+
+test("E2E-04: a confirmed delete removes the card", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  await seedCard(request, owner, "Everyday Visa", "SGD");
+  await seedCard(request, owner, "Travel Amex", "USD");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await btn(areaOf(page), "Delete card Everyday Visa").click();
+  const confirm = areaOf(page).getByRole("group", { name: "Confirm card delete", exact: true });
+  await expect(confirm.locator("p")).toHaveText('Delete the card "Everyday Visa"? Its monthly amounts will be removed. This cannot be undone.');
+  await btn(confirm, "Confirm delete card").click();
+  await expect(areaOf(page)).toContainText("Card deleted");
+  await expect(items(page)).toHaveCount(2);
+  await expect(items(page).nth(0)).toHaveText("Cash");
+  await expect(items(page).nth(1)).toContainText("Travel Amex");
+  await expect(items(page).nth(1)).toContainText("USD");
+  await page.reload();
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(items(page)).toHaveCount(2);
+  expect(dbCards().map((c) => c.name)).toEqual(["Travel Amex"]);
+  await context.close();
+});
+
+test("E2E-05: Cancel on the delete question keeps the card", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  await seedCard(request, owner, "Everyday Visa", "SGD");
+  await seedCard(request, owner, "Travel Amex", "USD");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await btn(areaOf(page), "Delete card Everyday Visa").click();
+  const confirm = areaOf(page).getByRole("group", { name: "Confirm card delete", exact: true });
+  await btn(confirm, "Cancel").click();
+  await expect(areaOf(page).getByRole("group", { name: "Confirm card delete", exact: true })).toHaveCount(0);
+  await expect(items(page)).toHaveCount(3);
+  await expect(items(page).nth(1)).toContainText("Everyday Visa");
+  await expect(items(page).nth(1)).toContainText("SGD");
+  await expect(items(page).nth(2)).toContainText("Travel Amex");
+  await expect(items(page).nth(2)).toContainText("USD");
+  await page.reload();
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(items(page)).toHaveCount(3);
+  expect(dbCards()).toHaveLength(2);
+  await context.close();
+});
+
+test("E2E-06: a name that breaks a rule shows its message and saves nothing", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  await seedCard(request, owner, "Everyday Visa", "SGD");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await btn(areaOf(page), "New card").click();
+  const cases: Array<[string, string, string]> = [
+    ["", "SGD", "Give the card a name."],
+    ["   ", "SGD", "Give the card a name."],
+    ["A".repeat(61), "SGD", "A card name can be at most 60 characters."],
+    ["everyday visa", "USD", "A card with that name already exists."],
+    ["CASH", "SGD", "Cash is always listed; use another name."],
+  ];
+  for (const [name, currency, message] of cases) {
+    await fillNew(page, name, currency);
+    await expect(areaOf(page).getByRole("alert")).toHaveText(message);
+    await expect(newForm(page).getByLabel("Card name", { exact: true })).toHaveValue(name);
+    await expect(newForm(page).getByLabel("Currency", { exact: true })).toHaveValue(currency);
+  }
+  await page.reload();
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(items(page)).toHaveCount(2);
+  await expect(items(page).nth(0)).toHaveText("Cash");
+  await expect(items(page).nth(1)).toContainText("Everyday Visa");
+  expect(dbCards()).toHaveLength(1);
+  await context.close();
+});
+
+test("E2E-09 [guard]: a card is on no public page, not in search, the Overview or the menu", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const card = await seedCard(request, owner, "Hidden-Card-Zq", "JPY");
+  for (const url of ["/", "/blog/", "/rss.xml", "/sitemap.xml"]) {
+    const r = await send(request, null, "GET", url);
+    expect(r.text, url).not.toContain("Hidden-Card-Zq");
+  }
+  expect((await send(request, owner, "GET", "/api/admin/publish/status/")).text).not.toContain("Hidden-Card-Zq");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await page.goto(PANEL);
+  await page.waitForLoadState("networkidle");
+  expect(await page.locator("body").innerText()).not.toContain("Hidden-Card-Zq");
+  const withCard = await adminMenu(page).innerText();
+  const search = page.getByRole("combobox", { name: "Search entries", exact: true });
+  await search.fill("Hidden-Card-Zq");
+  await expect(page.getByRole("option")).toHaveCount(0);
+  expect((await send(request, owner, "DELETE", `${API}?id=${card.id}`)).status).toBe(200);
+  await page.goto(PANEL);
+  await page.waitForLoadState("networkidle");
+  expect(await adminMenu(page).innerText()).toBe(withCard);
+  await context.close();
+});
+
+test("E2E-11: a card that cannot be saved shows the message and keeps the typed values", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await expect(items(page)).toHaveCount(1);
+  await btn(areaOf(page), "New card").click();
+  dbSetFlag("spendingUnreachable");
+  await fillNew(page, "Travel Amex", "USD");
+  await expect(areaOf(page).getByRole("alert")).toHaveText("The card could not be saved.");
+  await expect(newForm(page).getByLabel("Card name", { exact: true })).toHaveValue("Travel Amex");
+  await expect(newForm(page).getByLabel("Currency", { exact: true })).toHaveValue("USD");
+  await expect(items(page)).toHaveCount(1);
+  await expect(items(page).first()).toHaveText("Cash");
+  dbUnsetFlag("spendingUnreachable");
+  expect(dbCards()).toHaveLength(0);
+  await page.reload();
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(items(page)).toHaveCount(1);
+  await context.close();
+});
+
+test("E2E-12: on a phone nothing overflows in either theme", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const long = "W".repeat(60);
+  for (const [n, c] of [["Card One", "SGD"], ["Card Two", "USD"], ["Card Three", "EUR"], ["Card Four", "GBP"], ["Card Five", "MYR"], [long, "AUD"]]) {
+    await seedCard(request, owner, n, c);
+  }
+  const { context, page } = await newOwnerContext(browser, 375, 800);
+  await openPhone(page);
+  const noOverflow = async (): Promise<void> => {
+    const flags = await page.evaluate(() => {
+      const sec = document.querySelector('section[aria-label="Subscriptions section"]');
+      return [document.documentElement.scrollWidth <= document.documentElement.clientWidth, sec ? sec.scrollWidth <= sec.clientWidth : false];
+    });
+    expect(flags).toEqual([true, true]);
+  };
+  const inside = async (button: Locator): Promise<void> => {
+    await button.scrollIntoViewIfNeeded();
+    const box = await button.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+    await expect(button).toBeEnabled();
+  };
+  const names = ["Card One", "Card Two", "Card Three", "Card Four", "Card Five", long];
+  for (const theme of ["light", "dark"] as const) {
+    await toTheme(page, theme);
+    await expect(items(page)).toHaveCount(7);
+    await noOverflow();
+    for (const n of names) {
+      await inside(btn(areaOf(page), "Rename card " + n));
+      await inside(btn(areaOf(page), "Delete card " + n));
+    }
+    await btn(areaOf(page), "Delete card " + long).click();
+    const confirm = areaOf(page).getByRole("group", { name: "Confirm card delete", exact: true });
+    await expect(confirm).toBeVisible();
+    await noOverflow();
+    await inside(btn(confirm, "Cancel"));
+    await inside(btn(confirm, "Confirm delete card"));
+    await btn(confirm, "Cancel").click();
+  }
+  await context.close();
+});
+
+test("E2E-15: a card deleted elsewhere is reported and the list is read again", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const card = await seedCard(request, owner, "Everyday Visa", "SGD");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await expect(items(page)).toHaveCount(2);
+  expect((await send(request, owner, "DELETE", `${API}?id=${card.id}`)).status).toBe(200);
+  await btn(areaOf(page), "Delete card Everyday Visa").click();
+  await btn(areaOf(page), "Confirm delete card").click();
+  await expect(areaOf(page).getByRole("alert")).toHaveText('The card "Everyday Visa" was already removed.');
+  await expect(areaOf(page).getByRole("group", { name: "Confirm card delete", exact: true })).toHaveCount(0);
+  await expect(items(page)).toHaveCount(1);
+  expect(dbCards()).toHaveLength(0);
+  await context.close();
+});
+
+test("E2E-17: cards that cannot be read leave the subscriptions working", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  expect((await send(request, owner, "POST", SUBS_API, SPOTIFY)).status).toBe(200);
+  dbSetFlag("spendingUnreachable");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await page.goto(PANEL);
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(areaOf(page).getByRole("alert")).toHaveText("The cards could not be loaded.");
+  await expect(btn(areaOf(page), "New card")).toHaveCount(0);
+  await expect(areaOf(page)).not.toContainText("Cash");
+  await expect(areaOf(page)).not.toContainText("No cards yet");
+  await expect(subsList(page).getByRole("listitem")).toHaveCount(1);
+  await expect(subsList(page).getByRole("heading", { name: "Spotify" })).toBeVisible();
+  await context.close();
+});
+
+test("E2E-18: adding a card changes nothing in the subscriptions list or totals", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  expect((await send(request, owner, "POST", SUBS_API, SPOTIFY)).status).toBe(200);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  const totals = page.getByRole("list", { name: "Monthly totals", exact: true });
+  await expect(subsList(page).getByRole("listitem")).toHaveCount(1);
+  const listBefore = await subsList(page).innerText();
+  const totalsBefore = await totals.innerText();
+  await btn(areaOf(page), "New card").click();
+  await fillNew(page, "Everyday Visa", "SGD");
+  await expect(areaOf(page)).toContainText("Card added");
+  expect(await subsList(page).innerText()).toBe(listBefore);
+  expect(await totals.innerText()).toBe(totalsBefore);
+  await expect(subsList(page).getByRole("listitem")).toHaveCount(1);
+  await context.close();
+});
+
+test("E2E-19: a rename or add onto an existing name is refused, also when only the server knows it", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  await seedCard(request, owner, "Everyday Visa", "SGD");
+  await seedCard(request, owner, "Travel Amex", "USD");
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await openDesk(page);
+  await btn(areaOf(page), "Rename card Everyday Visa").click();
+  const form = renameForm(page);
+  await form.getByLabel("Card name", { exact: true }).fill("travel amex");
+  await btn(form, "Save").click();
+  await expect(areaOf(page).getByRole("alert")).toHaveText("A card with that name already exists.");
+  await expect(form.getByLabel("Card name", { exact: true })).toHaveValue("travel amex");
+  await page.reload();
+  await btn(adminMenu(page), "Subscriptions").click();
+  const rows = await rowTexts(page);
+  expect(rows).toHaveLength(3);
+  expect(rows[0]).toBe("Cash");
+  expect(rows[1]).toMatch(/^Everyday Visa\s*SGD$/);
+  expect(rows[2]).toMatch(/^Travel Amex\s*USD$/);
+  await btn(areaOf(page), "New card").click();
+  await seedCard(request, owner, "Late Card", "EUR");
+  await fillNew(page, "late card", "SGD");
+  await expect(areaOf(page).getByRole("alert")).toHaveText("A card with that name already exists.");
+  await expect(newForm(page).getByLabel("Card name", { exact: true })).toHaveValue("late card");
+  await expect(newForm(page).getByLabel("Currency", { exact: true })).toHaveValue("SGD");
+  await context.close();
 });

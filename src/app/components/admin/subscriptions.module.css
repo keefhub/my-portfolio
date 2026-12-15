@@ -427,3 +427,72 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+.cardArea {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--foreground);
+}
+
+.cardHeading {
+  margin: 0;
+  color: var(--foreground);
+}
+
+.cardList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cardRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+}
+
+.cardName {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  flex: 1 1 8rem;
+}
+
+.cardCurrency {
+  color: var(--foreground-soft);
+}
+
+.cardActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cardForm,
+.cardConfirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+}
+
+/* A row button's visible word is drawn from data-label, so a row's text is the card's name and currency alone. */
+.cardButton::before {
+  content: attr(data-label);
+}

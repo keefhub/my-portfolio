@@ -2,7 +2,7 @@
 
 - **Slug:** `monthly-card-spending`
 - **Owner:** Keith (the site owner)
-- **Status:** draft
+- **Status:** ready
 
 ## 1. Goal
 

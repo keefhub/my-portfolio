@@ -94,3 +94,13 @@ Reviewer reports: `.run-logs/monthly-card-spending/thermos-5-thermo-nuclear-revi
 | D1 | blocking | C1 leftovers: `plainIncomeOf` still in `SubscriptionsSection.tsx`; `SpendingArea` computes the cash currency itself instead of `chartCurrency`; dead `Load` export and several inline load unions; dead `rowText`/`totalText` aliases and re-exports in `spendingFigures.ts` giving `sliceColour` two import paths; a cast in `noteText`; duplicate `Entry`, `CardOutcome`/`AmountOutcome` and gone-error types | Duplication (always blocking) | open |
 | D2 | blocking | `useSpending.ts` still mirrors `held` in a ref and keeps an attempt map plus an `asked` counter; `SpendingArea` retries everything failed inside every month or year setter; a cards re-read after a card-gone error can overwrite a later add or rename (bugs reviewer, Low) | Mirrored state and a stale async result (always blocking) | open |
 | D3 | note | `saveAmount` creates a ready entry for a year not yet held | Not reachable: the entry form needs the year ready | note |
+
+## Round 5: fixes
+
+| Id | Outcome |
+| --- | --- |
+| D2 | fixed in e233369 and its completion fix 189ca59 |
+| D1 | fixed in 14a2fe1 (part 1) and 1892766 (part 2, D4); split into two Steps of at most 6 files after the first attempt was BLOCKED. Orchestrator ruling: `rowText`, `totalText` and `noteText` stay exported from `spendingFigures.ts` because the locked `e2e/monthly-budget-pie.spec.ts` E2E-05 imports them (they are not dead) |
+| D5 | note: `CardOutcome`/`AmountOutcome` aliases and the two card-gone error classes, non-blocking in the report, left as notes |
+
+Every "Done when" line was checked by the orchestrator with grep after the fixes.

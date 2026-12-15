@@ -654,6 +654,33 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
   - `npx playwright test e2e/yearly-spending-bars.spec.ts e2e/monthly-budget-pie.spec.ts e2e/subscription-spend-pie.spec.ts e2e/subscription-pie-left-over.spec.ts e2e/subscription-tags-and-budget-design.spec.ts e2e/subscription-tags-and-budget-acceptance.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/monthly-card-spending-acceptance.spec.ts e2e/monthly-card-spending-thermos-b2.spec.ts e2e/monthly-card-spending-thermos-r21.spec.ts e2e/monthly-card-spending-thermos-t1.spec.ts e2e/record-monthly-spending.spec.ts e2e/manage-spending-cards.spec.ts e2e/set-monthly-income.spec.ts --workers=1` → every test passes
 - **Stop-if:** a locked test pins `PieSlice`, `sliceColour`, `totalText` or `sliceText` of `subscriptionBudget.ts`, the old `SwatchRow` shape, or `plainIncomeOf` in `SubscriptionsSection.tsx`, so the fix would need a changed or deleted e2e file (report BLOCKED naming the test).
 
+### Step 12 — thermos fix (D2): plain year state, a stale cards read ignored, retry inside useSpending
+
+- **Satisfies:** none (a bug fix and a structure fix; `[human: owner ruling 2026-12-15]`: tidy the code and fix the bugs found; the factory ships tidy, bug-free code only)
+- **Depends on:** Step 11
+- **Files:**
+  - add `e2e/monthly-card-spending-thermos-d2.spec.ts`
+  - change `src/app/components/admin/useSpending.ts`
+  - change `src/app/components/admin/SpendingArea.tsx`
+- **Reuse:** `src/app/components/admin/useSpending.ts` and `SpendingArea.tsx` themselves (no new file); `SpendingStore` of `src/lib/admin/spendingClient.ts` (unchanged); the `page.route` pattern and helpers (`ownerCookie`, `dbReset`, `newOwnerContext`, `chooseMonth`) of `e2e/monthly-card-spending-thermos-t1.spec.ts` and `-b2.spec.ts`, copied into the new spec (a locked spec is never edited); `.run-logs/monthly-card-spending/thermos-5-thermo-nuclear-code-quality-review-subagent.md` (C2, Blocking 2) and `.run-logs/monthly-card-spending/thermos-5-thermo-nuclear-review-subagent.md` (Low 1).
+- **Change:** everything the owner sees stays exactly as it is (intent §5), texts and accessible names included.
+  - Bug: after a card-gone answer the cards are read again; if that re-read answers after a later card add or rename has completed, it replaces the list with the older one and the added card disappears. The fix: a cards read that started before a card write completed never replaces the list (a completed write makes any read already in flight stale; a plain state value that the cards effect compares, or the effect's own cleanup, may do it, not a mirrored ref).
+  - `useSpending` takes the chosen months as a third parameter and retries on its own: when the chosen months or years change while the cards read or a year's read has failed, it asks the failed cards read and every failed year again (the same bump of the attempt numbers as before). `SpendingArea.tsx` passes the chosen months (entry, pie, and the bars year as its January) with the years, its month and year setters only set the choice, and `changeWith` and the use of the hook's `retry` are removed. The hook no longer returns `retry`.
+  - Each year is held as one state entry `{ load, amounts }`, written when its read starts and when it answers; the year effect depends on the chosen years and an attempt number and skips `ready` years; there is no `asked` counter and no `Held` type.
+  - Behaviour that stays and is pinned by the locked specs: `e2e/monthly-card-spending-thermos-b2.spec.ts`, `-r21.spec.ts`, `-t1.spec.ts`, `e2e/record-monthly-spending.spec.ts`.
+  - Constraints that stay: `useSpending` is imported only by `SpendingArea.tsx`; neither file contains `subscriptionTag`, `subscriptionIncome`, `subscriptionBudget`, `subscriptionFilter`, `SubscriptionPie`, `subscriptions/tags` or `subscriptions/income`, nor uses `recharts` or `next/dynamic`; tokens only; no change to `budgetSlices.ts`, `BudgetSwatchList.tsx`, `spendingFigures.ts`, CLAUDE.md, Reference.md or any existing e2e file.
+- **Done when:**
+  - `useSpending.ts` has no `useRef` that mirrors state (`grep -n "heldNow\|useRef(held" src/app/components/admin/useSpending.ts` finds nothing); a ref may remain only for "mounted" or a write-in-progress guard.
+  - Each year is held as one state entry {load, amounts} written when its read starts and when it answers; the year effect depends on the chosen years and an attempt number and skips ready years; there is no `asked` counter.
+  - `SpendingArea.tsx`'s month and year setters only set the choice: `grep -n "retry" src/app/components/admin/SpendingArea.tsx` finds nothing; `useSpending` itself retries a failed cards read and a failed year when the chosen months or years change (the behaviour of `e2e/monthly-card-spending-thermos-b2.spec.ts` and `-r21.spec.ts` and `-t1.spec.ts` stays).
+  - A cards read that started before a card write completed never replaces the list. `e2e/monthly-card-spending-thermos-d2.spec.ts` holds the re-read response (`page.route`) until a card add has completed, releases it, and expects the added card to stay listed; it fails on today's code.
+- **Risk:** high — it rewrites the read ordering behind every spending screen; a stale answer overwriting a newer one, or a lost retry, would show the owner a wrong or missing figure.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/monthly-card-spending-thermos-d2.spec.ts e2e/monthly-card-spending-thermos-b2.spec.ts e2e/monthly-card-spending-thermos-r21.spec.ts e2e/monthly-card-spending-thermos-t1.spec.ts e2e/record-monthly-spending.spec.ts e2e/manage-spending-cards.spec.ts e2e/yearly-spending-bars.spec.ts e2e/monthly-budget-pie.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/monthly-card-spending-acceptance.spec.ts --workers=1` → every test passes
+- **Stop-if:** a locked test pins `retry` on the hook's returned shape or the `asked` counter, so the fix would need a changed or deleted e2e file (report BLOCKED naming the test).
+
 ## Version history
 
 | Version | Date | Change |
@@ -670,3 +697,4 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
 | 0.9.0 | 2026-12-15 | Step 10 added (thermos fix C2, owner ruling 2026-12-15): plain state and one effect per read in useSpending. No rule, test row or earlier Step changed. |
 | 0.10.0 | 2026-12-15 | Step 11 added (thermos fix C1, owner ruling 2026-12-15): one swatch list, one meaning per name, one Load type, one chart currency. No rule, test row or earlier Step changed. |
 | 0.10.1 | 2026-12-15 | Step 11 plan correction (blocked C1): `YearlySpending.tsx` added to Step 11's Files (it renders `BudgetSwatchList`, whose row shape changes); the `SpendingArea.tsx` Cash-currency item moves out of Step 11 to keep 6 files. `[human: owner delegated to orchestrator]`. No rule, test row or other Step changed. |
+| 0.11.0 | 2026-12-15 | Step 12 added (thermos fix D2, owner ruling 2026-12-15): plain year state, a stale cards read ignored, retry inside useSpending. No rule, test row or earlier Step changed. |

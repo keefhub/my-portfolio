@@ -168,6 +168,12 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-15T10:55:24.596Z | completion | 13 | - | - | e2e-pass | - | - | - |
 | 2026-12-15T10:56:32.596Z | dispatch | - | feature-review | 13 | pass | claude-sonnet-5-5 | 14/8560/868943/222583 | 66.6s |
 | 2026-12-15T10:56:32.600Z | completion | 13 | - | - | review-pass | - | - | - |
+| 2026-12-15T10:57:18.199Z | dispatch | - | spec-revise | 17 | done | claude-sonnet-5-5 | 18/6439/708604/80748 | 40.3s |
+| 2026-12-15T11:01:52.638Z | dispatch | 14 | implement | 1 | done | claude-sonnet-5-5 | 14/2393/477858/62905 | 270.9s |
+| 2026-12-15T11:05:52.945Z | gate | 14 | - | - | pass | - | - | - |
+| 2026-12-15T11:06:03.036Z | dispatch | 14 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1282/161447/50902 | 8.8s |
+| 2026-12-15T11:06:03.179Z | commit | 14 | - | 1 | committed | - | - | - |
+| 2026-12-15T11:06:53.325Z | completion | 14 | - | - | e2e-pass | - | - | - |
 
 ## Steps
 
@@ -186,6 +192,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 11 | 2 | committed |
 | 12 | 2 | committed |
 | 13 | 1 | committed |
+| 14 | 1 | committed |
 
 Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-refused, review-incomplete, completion-fix-failed, feature-review-failed, feature-review-failed, thermos-fix-refused, risk-review-failed, review-incomplete, thermos-fix-refused, thermos-fix-refused
 
@@ -293,14 +300,19 @@ Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-
 - Decision (implement a1): `noteText` is a full `switch` over `note.kind`. Each case calls the matching `SPENDING_NOTES` entry with the narrowed note, so there is no cast.
 - Decision (implement a1): `SpendingArea.tsx` already had no `Load` type of its own, so nothing needed removing there. `MonthlyBudget.tsx`, `SpendingCards.tsx` and `YearlySpending.tsx` still write the inline load union because they are not among this Step's files.
 
+### Step 14
+
+- Decision (implement a1): `useSpending.ts` now writes the `YearState` load field as `Load`, imported from `@/lib/admin/spending`, and no longer exports its own `Load`.
+- Decision (implement a1): `MonthlyBudgetPie.tsx` and `YearlySpendingBars.tsx` still take their other names from `spendingFigures.ts`; only `sliceColour` moved to `budgetSlices`.
+
 ## Totals
 
-- Events: 162
-- Wall time: 7h 25m 23s (first to last event)
+- Events: 168
+- Wall time: 7h 35m 44s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 1210 | 504446 | 51134439 | 6504485 |
+| claude-sonnet-5-5 | 1250 | 514560 | 52482348 | 6699040 |
 
 ## Completion
 

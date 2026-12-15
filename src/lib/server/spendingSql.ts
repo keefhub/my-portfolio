@@ -31,3 +31,24 @@ export const SPENDING_AMOUNTS_LIST_SQL =
 // Parameters: card id or null (Cash), month, cents.
 export const SPENDING_AMOUNT_UPSERT_SQL =
   "insert into spending_amounts (card_id, month, amount_cents) values ($1::uuid, $2::text, $3::bigint) on conflict on constraint spending_amounts_card_month do update set amount_cents = excluded.amount_cents, updated_at = now() returning month";
+
+// A subscription's payer: one link per subscription, card_id null meaning Cash, no row meaning Not set. The same
+// statements are in supabase/migrations/20261215030000_subscription_payments.sql.
+export const SUBSCRIPTION_PAYMENT_SCHEMA_STATEMENTS: readonly string[] = [
+  "create table if not exists subscription_payments (subscription_id text primary key references subscriptions (id) on delete cascade, card_id uuid references spending_cards (id) on delete cascade, updated_at timestamptz not null default now())",
+  "create index if not exists subscription_payments_card_id on subscription_payments (card_id)",
+  "alter table subscription_payments enable row level security",
+];
+
+export const SUBSCRIPTION_PAYMENT_LIST_SQL =
+  "select p.subscription_id as \"subscriptionId\", coalesce(p.card_id::text, 'cash') as payer, s.currency as currency from subscription_payments p join subscriptions s on s.id = p.subscription_id";
+
+// Parameters: subscription id, card id or null (Cash).
+export const SUBSCRIPTION_PAYMENT_UPSERT_SQL =
+  "insert into subscription_payments (subscription_id, card_id) values ($1, $2::uuid) on conflict (subscription_id) do update set card_id = excluded.card_id, updated_at = now() returning coalesce(card_id::text, 'cash') as payer";
+
+// Parameter: subscription id.
+export const SUBSCRIPTION_PAYMENT_DELETE_SQL = "delete from subscription_payments where subscription_id = $1";
+
+// Parameter: subscription id.
+export const SUBSCRIPTION_CURRENCY_SQL = "select currency from subscriptions where id = $1";

@@ -72,7 +72,7 @@ test("DESIGN-B1: recharts, next/dynamic and the two new chart files are imported
 });
 
 test("DESIGN-B2: the spending store, client and hook have exactly the named importers", () => {
-  allowedOnly(importersOf(/@\/lib\/server\/spendingStore["']/), [CARDS_ROUTE, SPENDING_ROUTE], "spendingStore importers");
+  allowedOnly(importersOf(/@\/lib\/server\/spendingStore["']/), [CARDS_ROUTE, SPENDING_ROUTE, S + "subscriptionPaymentStore.ts"], "spendingStore importers");
   allowedOnly(importersOf(/@\/lib\/admin\/spendingClient["']|["']\.\/spendingClient["']/), [A + "useSpending.ts"], "spendingClient importers");
   allowedOnly(
     importersOf(/["']\.\/useSpending["']|@\/app\/components\/admin\/useSpending["']/),
@@ -106,7 +106,7 @@ test("DESIGN-B4: the new routes are owner-only, dynamic, read no environment and
 });
 
 test("DESIGN-B5: the word spending appears only in the design's own files and the three named existing files", () => {
-  const allowed = [...ADDS, A + "SubscriptionsSection.tsx", A + "subscriptions.module.css", L + "subscriptionBudget.ts"];
+  const allowed = [...ADDS, S + "subscriptionPaymentStore.ts", L + "subscriptionPayment.ts", A + "SubscriptionsSection.tsx", A + "subscriptions.module.css", L + "subscriptionBudget.ts"];
   const files = [...SRC, ...walk("public")].filter((f) => !/\.(png|jpe?g|webp|gif|ico|woff2?|ttf|svg|pdf)$/i.test(f));
   allowedOnly(files.filter((f) => /spending/i.test(read(f))).sort(), allowed, "files holding the word");
 });

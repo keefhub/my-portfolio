@@ -459,6 +459,10 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 104 | [assistant-suggests-list-fields](docs/features/assistant-suggests-list-fields/story.md) | Reuses the mark and the rules on the shared list kit (certifications, experience, projects, tech stack) |
 | 105 | [assistant-suggests-profile-and-post-fields](docs/features/assistant-suggests-profile-and-post-fields/story.md) | Reuses the mark on the one-record profile and on drafts |
 | 106 | [assistant-suggests-note-and-subscription-fields](docs/features/assistant-suggests-note-and-subscription-fields/story.md) | Last: the price question needs the question turn, and the note text rule is the narrowest |
+| 107 | [manage-spending-cards](docs/features/manage-spending-cards/story.md) | Carries the card table, the owner-only route and the cards area every later spending slice sits on; one screen the owner can act out |
+| 108 | [record-monthly-spending](docs/features/record-monthly-spending/story.md) | Needs cards to exist to record against; adds the amounts table, the month picker and the entry form |
+| 109 | [monthly-budget-pie](docs/features/monthly-budget-pie/story.md) | Needs recorded amounts to draw; brings the new Recharts use, the figures module (income currency, other-currency names, over-income) and the amendment of the Recharts importer rule |
+| 110 | [yearly-spending-bars](docs/features/yearly-spending-bars/story.md) | Reuses the figures module and the chart loading of the pie; adds the year choice and the stacked bars |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

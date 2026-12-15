@@ -159,3 +159,7 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Suggest the wording the owner left out for Experience, Projects and Tech stack entries | [assistant-suggests-list-fields](assistant-suggests-list-fields/story.md) |
 | Suggest the wording the owner left out for the profile and blog drafts | [assistant-suggests-profile-and-post-fields](assistant-suggests-profile-and-post-fields/story.md) |
 | Suggest the title and text structure the owner left out for study notes, and ask for the facts of a subscription | [assistant-suggests-note-and-subscription-fields](assistant-suggests-note-and-subscription-fields/story.md) |
+| Keep a list of credit cards, with cash always listed | [manage-spending-cards](manage-spending-cards/story.md) |
+| Record a month's total for each credit card and for cash | [record-monthly-spending](record-monthly-spending/story.md) |
+| See one month's whole budget as a pie | [monthly-budget-pie](monthly-budget-pie/story.md) |
+| See the year's spending month by month | [yearly-spending-bars](yearly-spending-bars/story.md) |

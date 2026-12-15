@@ -1,0 +1,112 @@
+# Factory log: yearly-spending-bars
+
+Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE worker reports and completion.md. Do not edit.
+
+## Events
+
+| Time | Type | Step | Station | Attempt | Outcome | Model | Tokens in/out/cache read/cache write | Duration |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-15T03:31:09.664Z | dispatch | - | spec-write | 1 | done | claude-sonnet-5-5 | 50/52319/3265042/187488 | 320.4s |
+| 2026-12-15T03:32:31.028Z | dispatch | - | spec-verify | 1 | pass | claude-sonnet-5-5 | 28/11248/1384543/124338 | 80.2s |
+| 2026-12-15T03:33:36.601Z | dispatch | - | spec-cold-read | 1 | pass | claude-sonnet-5-5 | 16/8978/550481/98669 | 64.2s |
+| 2026-12-15T03:34:28.440Z | dispatch | - | spec-revise | 1 | done | claude-sonnet-5-5 | 20/8432/926772/108715 | 50.6s |
+| 2026-12-15T03:35:46.608Z | dispatch | 1 | tests | 1 | done | claude-sonnet-5-5 | 18/10870/696464/77352 | 62.7s |
+| 2026-12-15T03:36:09.720Z | red | 1 | - | - | pass | - | - | - |
+| 2026-12-15T03:36:53.307Z | dispatch | 1 | implement | 1 | done | claude-sonnet-5-5 | 10/3572/335217/71196 | 42.8s |
+| 2026-12-15T03:38:18.003Z | gate | 1 | - | - | pass | - | - | - |
+| 2026-12-15T03:38:18.141Z | commit | 1 | - | 1 | committed | - | - | - |
+| 2026-12-15T03:40:54.221Z | dispatch | 2 | tests | 1 | done | claude-sonnet-5-5 | 28/29027/1248207/113008 | 148.9s |
+| 2026-12-15T03:43:32.211Z | red | 2 | - | - | pass | - | - | - |
+| 2026-12-15T03:48:00.580Z | dispatch | 2 | implement | 1 | done | claude-sonnet-5-5 | 18/5515/745494/81591 | 267.5s |
+| 2026-12-15T03:50:47.670Z | gate | 2 | - | - | pass | - | - | - |
+| 2026-12-15T03:51:01.271Z | dispatch | 2 | risk-review | 1 | pass | claude-sonnet-5-5 | 6/1705/108358/65258 | 12.6s |
+| 2026-12-15T03:51:01.417Z | commit | 2 | - | 1 | committed | - | - | - |
+| 2026-12-15T03:51:44.044Z | dispatch | 3 | tests | 1 | done | claude-sonnet-5-5 | 16/5843/582519/73555 | 36.5s |
+| 2026-12-15T03:51:55.058Z | red | 3 | - | - | pass | - | - | - |
+| 2026-12-15T03:52:14.475Z | dispatch | 3 | implement | 1 | blocked | claude-sonnet-5-5 | 14/2199/399849/63511 | 18.6s |
+| 2026-12-15T03:52:42.656Z | dispatch | - | spec-revise | 2 | done | claude-sonnet-5-5 | 16/3266/610304/78944 | 23.3s |
+| 2026-12-15T03:53:27.379Z | dispatch | 3 | tests | 1 | done | claude-sonnet-5-5 | 18/6095/740169/21878 | 38.3s |
+| 2026-12-15T03:53:37.270Z | red | 3 | - | - | pass | - | - | - |
+| 2026-12-15T03:53:53.896Z | dispatch | 3 | implement | 1 | done | claude-sonnet-5-5 | 10/1199/376263/9913 | 15.8s |
+| 2026-12-15T03:55:08.874Z | gate | 3 | - | - | pass | - | - | - |
+| 2026-12-15T03:55:09.012Z | commit | 3 | - | 1 | committed | - | - | - |
+| 2026-12-15T03:55:35.368Z | dispatch | 4 | tests | 1 | done | claude-sonnet-5-5 | 14/2340/476839/63773 | 19.9s |
+| 2026-12-15T03:55:44.007Z | red | 4 | - | - | pass | - | - | - |
+| 2026-12-15T03:56:08.103Z | dispatch | 4 | implement | 1 | done | claude-sonnet-5-5 | 14/2924/477056/63591 | 23.1s |
+| 2026-12-15T03:57:21.435Z | gate | 4 | - | - | pass | - | - | - |
+| 2026-12-15T03:57:21.575Z | commit | 4 | - | 1 | committed | - | - | - |
+| 2026-12-15T03:58:11.270Z | completion | 4 | - | - | e2e-pass | - | - | - |
+| 2026-12-15T03:58:27.769Z | dispatch | - | feature-review | 1 | pass | claude-sonnet-5-5 | 6/2105/129530/153499 | 15.7s |
+| 2026-12-15T03:58:27.773Z | completion | 4 | - | - | review-pass | - | - | - |
+
+## Steps
+
+| Step | Attempts | Outcome |
+| --- | --- | --- |
+| 1 | 1 | committed |
+| 2 | 1 | committed |
+| 3 | 1 | committed |
+| 4 | 1 | committed |
+
+## Decisions and deviations
+
+### Step 1
+
+- Decision (implement a1): `sliceColour` now takes `BarSegment["kind"] | SpendingSourceKind` for `kind`, so it accepts bar segments and year sources without changing what it returns.
+- Decision (implement a1): `buildYearBars` builds each source once and reuses it for the segments and for the per-year totals, with segments keyed by the source's `key`.
+- Decision (implement a1): `e2e/yearly-spending-bars.spec.ts` was already on disk from the test author, so I left it untouched.
+
+### Step 2
+
+- Decision (implement a1): Each bar's data row starts every source at 0 and then takes each segment's cents from its key, so a source with no segment in a month still has a value in that row.
+- Decision (implement a1): The year select options are built once at module level from SPENDING_YEARS.
+- Decision (implement a1): The panel's chart is drawn when the income is set or any month has a segment; otherwise only the lists and notes show.
+- Decision (implement a1): The Y-axis ticks are whole currency units, rounded from cents / 100.
+- Deviation (implement a1): The Step lists e2e/yearly-spending-bars.spec.ts as a file to change, but it already held E2E-06 to E2E-15 as locked tests, so I did not touch it.
+- Deviation (implement a1): The second Verify command did not pass cleanly: record-monthly-spending E2E-24 failed once (92 of 93). The cause is timing: the 'Renews 5 Jan 2027' text appears once the clock has loaded. The test passed on a rerun with my changes, and failed the same way with them stashed.
+
+### Step 3
+
+- Decision (implement a1): I made no changes. The working tree already held the Step's edits to the three importer specs and the E2E-16 test in yearly-spending-bars.spec.ts, so I only ran the Verify commands.
+
+### Step 4
+
+- Decision (implement a1): I placed the Reference.md line directly after the 'Monthly budget pie' line and did not add a component tree entry, because the tree lists no MonthlyBudget line to put it beside.
+- Decision (implement a1): I put the new CLAUDE.md sentence at the end of the monthly budget pie text in the Content storage paragraph.
+- Decision (implement a1): e2e/yearly-spending-bars.spec.ts already contained E2E-17, so I left it unchanged.
+
+## Totals
+
+- Events: 32
+- Wall time: 27m 18s (first to last event)
+
+| Model | In | Out | Cache read | Cache write |
+| --- | --- | --- | --- | --- |
+| claude-sonnet-5-5 | 302 | 157637 | 13053107 | 1456279 |
+
+## Completion
+
+### Summary
+
+Built the yearly spending bars for the Subscriptions section in four steps:
+
+1. The yearly bars as data (c50f49d)
+2. The yearly spending bars on screen (d4ff441), passed its risk review
+3. The importer lists amended (856dcc0)
+4. The importer rule and the bars described in the documents (eb25538)
+
+Auto-revisions: 1. Step 3 was blocked on the spec on its first attempt. The spec was revised (5ea0030), the step's work was thrown away, and the step then passed on its first attempt.
+
+### Verification
+
+- The feature's own e2e spec: 17 passed, 0 failed, 0 flaky, 0 skipped (of 17).
+- Production build: ok.
+- Feature review: PASS on the first try. No completion fix was needed.
+
+### Manual checks pending
+
+None.
+
+### Follow-ups
+
+None.

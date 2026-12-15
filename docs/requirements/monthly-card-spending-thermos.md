@@ -77,3 +77,10 @@ Reviewer reports: `.run-logs/monthly-card-spending/thermos-4-thermo-nuclear-revi
 | C3 | note | `MonthlyBudgetPie.tsx` repeats the Recharts frame of `SubscriptionPie.tsx` | Both files are the documented Recharts importers, each loaded lazily by its own panel (CLAUDE.md § Content storage; locked acceptance checks of two goals list both); merging them would rewrite a standing rule for about 25 lines of chart frame. Orchestrator ruling: accepted at the boundary | note |
 | C4 | note | No explicit retry control: recovery from a failed read is a month or year choice | Reachable without a reload; a new control changes what the owner sees | note |
 | C5 | note | `rereadCards` has no sequence guard; a year read before a card delete can re-add ignored amounts | No reachable overlap; nothing visible | note |
+
+## Round 4: fixes
+
+| Id | Outcome |
+| --- | --- |
+| C2 | fixed in fb2c47f |
+| C1 | fixed in 41aa9eb (after plan correction 5375c65 added `YearlySpending.tsx`, which renders the shared swatch list, to the Step) |

@@ -66,6 +66,31 @@ export function sliceFacts(slug: string, blocked: boolean): SliceFacts {
   };
 }
 
+/** The files under `dir` (any depth) whose name matches `re`, sorted. */
+function filesUnder(dir: string, re: RegExp): string[] {
+  if (!fs.existsSync(dir)) return [];
+  const out: string[] = [];
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) out.push(...filesUnder(p, re));
+    else if (re.test(e.name)) out.push(p);
+  }
+  return out.sort();
+}
+
+/** Why a slice's work was retried or stopped: the briefs that carried a failed red check or gate to the next worker, the
+ *  reports of workers that were blocked (kept aside by `revise` and `thermos-fix` before their work was discarded) and the
+ *  detail of each stop. Without them the review can count a failed gate or a block but not say why. */
+export function retryRecords(slug: string): string[] {
+  const dir = runDir(slug);
+  return [
+    ...filesUnder(path.join(dir, "briefs"), /^(?:red|fix)-\d+-a\d+\.md$/),
+    ...filesUnder(path.join(dir, "reports", "superseded"), /\.json$/),
+    ...filesUnder(path.join(dir, "blocked"), /\.json$/),
+    ...(fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^stop-detail-[\w-]+\.md$/.test(f)).sort().map((f) => path.join(dir, f)) : []),
+  ];
+}
+
 /** The run's own records that exist: what the reviewer must read. */
 export function runRecords(goal: string, slices: string[]): string[] {
   const candidates = [
@@ -76,7 +101,7 @@ export function runRecords(goal: string, slices: string[]): string[] {
     path.join(runDir(goal), "lessons.md"),
     ...slices.flatMap((s) => [`docs/features/${s}/log.md`, path.join(runDir(s), "stop.md"), path.join(runDir(s), "completion.md")]),
   ];
-  return candidates.filter((f) => fs.existsSync(f));
+  return [...candidates.filter((f) => fs.existsSync(f)), ...slices.flatMap(retryRecords)];
 }
 
 function factsLines(f: SliceFacts): string[] {

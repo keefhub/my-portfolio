@@ -38,7 +38,7 @@ import { readStep, specHash, specPath } from "./spec";
 import { failWithStop } from "./stop";
 
 /** The red failures the test author may retry, with the red output as the brief; any other is a stop. */
-const RED_RETRY = new Set(["tests-pass-before-code", "red-not-proven", "tests-do-not-typecheck", "regression-tag-misused"]);
+const RED_RETRY = new Set(["tests-pass-before-code", "red-not-proven", "tests-do-not-typecheck", "regression-tag-misused", "tests-unwaited-read"]);
 
 const reportPath = (slug: string, station: string, step: number, attempt: number): string => reportFileOf(slug, station, step, attempt);
 

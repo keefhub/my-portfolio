@@ -15,8 +15,13 @@ The dispatch message names the goal and a brief, `.run-logs/<goal>/briefs/review
 facts the conveyor counted from the run's own records (per slice: Steps, attempts, failed red checks and gates, worker
 faults, spec revisions and plan corrections, stops, commits made outside the conveyor) and one `Record: <path>` line for
 each record of the run it found: the slices' `log.md` and `events.jsonl`, the goal's events, the acceptance and thermos
-records, stop files, completion summaries and the run's own lessons notes. Read the brief and every `Record:` file in
-full, and list each one in `read`.
+records, stop files, completion summaries and the run's own lessons notes. It also lists why work was retried or stopped:
+`briefs/red-<N>-a<n>.md` (the red check a test author was sent back with), `briefs/fix-<N>-a2.md` (the gate output or
+review findings a fix worker was given), `reports/superseded/*.json` and `blocked/**/*.json` (the reports of blocked
+workers, whose `summary` says why) and `stop-detail-*.md`. A gate event's `detail` names the checks that failed
+(`failed: RUN npm run typecheck, MANIFEST`) and any test that only flaked (`flaky: …`). Use these for the cause of a
+failed gate, a block or a stop before writing that the records do not show it. Read the brief and every `Record:` file
+in full, and list each one in `read`.
 
 ## The one rule: only the run's own records
 

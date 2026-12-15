@@ -32,6 +32,7 @@ import { checkDesignSpec, designFor, type DesignRef } from "./designModel";
 import { writeGuards, type GuardKind } from "./guards";
 import { logPath, writeLog } from "./log";
 import { inManifest, isFixStepTitle, listSteps, readStep, specHash, specPath } from "./spec";
+import { RULE_HINT, addedLines, unwaitedReads } from "./testLint";
 
 // ---- red ----------------------------------------------------------------------------------------------------------
 
@@ -144,6 +145,17 @@ function aloneStatus(cmd: string, title: string): string | null {
   return status;
 }
 
+/** The reads that do not wait on the lines the work tree adds to its e2e spec files, one `file:line rule: text — hint` each. */
+export function unwaitedTestReads(): string[] {
+  const out: string[] = [];
+  for (const file of [...new Set(changedPaths())].filter((f) => /^e2e\/.+\.spec\.ts$/.test(f) && fs.existsSync(f)).sort()) {
+    const source = fs.readFileSync(file, "utf8");
+    const added = addedLines(file, source.split("\n").length);
+    for (const u of unwaitedReads(source)) if (added.has(u.line)) out.push(`${file}:${u.line} ${u.rule}: ${u.text.slice(0, 100)} — ${RULE_HINT[u.rule]}`);
+  }
+  return out;
+}
+
 /** One test command of a red check may run this long; a longer one proves nothing. */
 export const RED_TIMEOUT_MS = Number(process.env.FACTORY_RED_TIMEOUT_MS) > 0 ? Number(process.env.FACTORY_RED_TIMEOUT_MS) : 30 * 60_000;
 
@@ -184,6 +196,15 @@ export function cmdRed(args: string[]): string {
       appendEvent({ type: "red", slug, step, outcome: "fail", detail: `tests do not typecheck: ${inTests.length}` });
       return fail(`tests-do-not-typecheck ${inTests.join("; ").slice(0, 300)}`);
     }
+  }
+
+  // A read that does not wait passes or fails by timing (docs/factory/reviews/monthly-card-spending.md): the test author
+  // rewrites it now, before the tests are locked, and no later Step's gate can fail on it.
+  const unwaited = unwaitedTestReads();
+  if (unwaited.length > 0) {
+    for (const u of unwaited) say(`UNWAITED READ ${u}`);
+    appendEvent({ type: "red", slug, step, outcome: "fail", detail: `reads that do not wait: ${unwaited.length}` });
+    return fail(`tests-unwaited-read ${unwaited.join("; ").slice(0, 300)}`);
   }
 
   const passing: string[] = [];
@@ -305,6 +326,65 @@ function designGate(slug: string, design: DesignRef | null): string[] {
   return ["the design spec does not pass"];
 }
 
+/** What failed, by check (`RUN npm run typecheck`, `MANIFEST`, ...): the gate event's reason, so a record says why a gate
+ *  failed without carrying its raw output. */
+export function failedChecks(lines: string[]): string[] {
+  return [...new Set(lines.filter((l) => l.startsWith("FAIL ")).map((l) => {
+    const [, kind, ...rest] = l.split(" ");
+    return kind === "RUN" ? `RUN ${rest.join(" ").replace(/ \(exit \d+\)$/, "")}` : kind;
+  }))];
+}
+
+/** The most failing tests a gate reruns: more than this is not a flake. */
+export const FLAKE_LIMIT = 3;
+const PLAYWRIGHT_RUN = /^RUN (?:npm run build && )?(npx playwright .*)$/;
+
+/**
+ * A gate that failed only on browser runs, where every failing test already existed in HEAD (not the Step's own), runs each
+ * failing command once more. Answers the failing tests when every rerun passes (a flake: the gate passes, the Step goes to
+ * the risk review), or null when the failure stands. A rerun reads the same tree, so a regression the Step caused fails again.
+ */
+function rerunFlakes(slug: string, lines: string[], since: number): string[] | null {
+  const failed = failedChecks(lines);
+  const commands = failed.map((f) => PLAYWRIGHT_RUN.exec(f)?.[1] ?? null);
+  if (failed.length === 0 || commands.some((c) => c === null)) return null;
+  const dir = runDir(slug);
+  const reports = (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((f) => /^run-\d+\.playwright\.json$/.test(f)).map((f) => path.join(dir, f)).filter((f) => fs.statSync(f).mtimeMs >= since);
+  const failing: { file: string; title: string }[] = [];
+  for (const r of reports) {
+    const json = readJson<{ suites?: PwSuite[]; errors?: unknown[] }>(r);
+    if (json === null || (Array.isArray(json.errors) && json.errors.length > 0)) return null;
+    walkPlaywright(json.suites, (spec, file) => {
+      if ((spec.tests ?? []).some((t) => t.status === "unexpected")) failing.push({ file, title: spec.title });
+    });
+  }
+  if (failing.length === 0) return null;
+  if (failing.length > FLAKE_LIMIT) {
+    say(`not rerun: ${failing.length} tests failed (a flake is at most ${FLAKE_LIMIT})`);
+    return null;
+  }
+  const heads = new Map<string, { text: string; patterns: RegExp[] } | null>();
+  const own = failing.filter((t) => isNewTest(t.file, t.title, heads));
+  if (own.length > 0) {
+    say(`not rerun: the Step's own test failed: ${own.map((t) => t.title).join("; ")}`);
+    return null;
+  }
+  for (const cmd of commands as string[]) {
+    say(`rerunning once (only tests that predate the Step failed): ${cmd}`);
+    const report = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "factory-rerun-")), "report.json");
+    const r = sh("bash", ["-c", cmd], { env: { ...process.env, VERIFY_PLAYWRIGHT_JSON: report }, timeout: RED_TIMEOUT_MS, killSignal: "SIGKILL" });
+    let unexpected = 0;
+    walkPlaywright(readJson<{ suites?: PwSuite[] }>(report)?.suites, (spec) => {
+      unexpected += (spec.tests ?? []).filter((t) => t.status === "unexpected").length;
+    });
+    if (r.status !== 0 || unexpected > 0) {
+      say(`the rerun failed too (exit ${r.status}, ${unexpected} failed): the failure stands`);
+      return null;
+    }
+  }
+  return failing.map((t) => `${t.file.replace(/^.*\//, "")} ${t.title}`);
+}
+
 export function cmdGate(args: string[]): string {
   const p = parseArgs(args, [], ["completion-fix"]);
   const slug = checkSlug(p.positional[0]);
@@ -325,6 +405,7 @@ export function cmdGate(args: string[]): string {
     }
   }
   const before = treeHash(slug);
+  const started = Date.now();
   // Only the factory-test-only switch reaches check:task, and only by this explicit line.
   const checkEnv: NodeJS.ProcessEnv = { ...process.env };
   delete checkEnv.CHECK_SKIP_RUN;
@@ -355,6 +436,17 @@ export function cmdGate(args: string[]): string {
     return fail("gate-output-unreadable");
   }
   let mech: "PASS" | "FAIL" = mechRaw;
+  let escalate = esc === "none" || esc === "" ? [] : esc.split(",").map((s) => s.trim()).filter(Boolean);
+  let tierNow: "high" | "low" = tier;
+  const flaky = mech === "FAIL" ? rerunFlakes(slug, lines, started) : null;
+  if (flaky !== null) {
+    // A flake is not the Step's failure, but it may be a race the Step made: the risk review judges it.
+    mech = "PASS";
+    tierNow = "high";
+    escalate = [...escalate, "flaky-test"];
+    for (const t of flaky) warnings.push(`WARN FLAKY ${t}: failed in the gate, passed when its command ran again`);
+    say(`MECH: PASS after one rerun; flaky: ${flaky.join("; ")}`);
+  }
   const extra = mech === "PASS" ? designGate(slug, design) : [];
   if (extra.length > 0) mech = "FAIL";
   // The verdict belongs to the tree it ran on: a tree that moved while the check ran proves nothing.
@@ -368,16 +460,22 @@ export function cmdGate(args: string[]): string {
     slug,
     step,
     mech,
-    tier,
-    escalate: esc === "none" || esc === "" ? [] : esc.split(",").map((s) => s.trim()).filter(Boolean),
+    tier: tierNow,
+    escalate,
     warnings,
     treeHash: after,
     ts: new Date().toISOString(),
   };
   writeFileDeep(gatePath(slug, step), JSON.stringify(gate, null, 2) + "\n");
-  appendEvent({ type: "gate", slug, step, outcome: mech.toLowerCase(), detail: `tier=${tier} escalate=${gate.escalate.join(",") || "none"}` });
-  if (mech === "FAIL") return fail(`mech-fail tier=${tier}`);
-  return `mech pass tier=${tier} escalate=${gate.escalate.join(",") || "none"}`;
+  const why = mech === "FAIL" ? [...failedChecks(lines), ...(extra.length > 0 ? ["DESIGN"] : [])] : [];
+  const reason = [
+    `tier=${tierNow} escalate=${gate.escalate.join(",") || "none"}`,
+    ...(why.length > 0 ? [`failed: ${why.join(", ")}`] : []),
+    ...(flaky !== null ? [`flaky: ${flaky.join("; ")}`] : []),
+  ].join("; ");
+  appendEvent({ type: "gate", slug, step, outcome: mech.toLowerCase(), detail: reason.slice(0, 300) });
+  if (mech === "FAIL") return fail(`mech-fail tier=${tierNow}${why.length > 0 ? ` ${why.join(", ").slice(0, 200)}` : ""}`);
+  return `mech pass tier=${tierNow} escalate=${gate.escalate.join(",") || "none"}`;
 }
 
 // ---- commit -------------------------------------------------------------------------------------------------------

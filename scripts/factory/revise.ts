@@ -16,6 +16,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { revisionCount } from "./brief";
+import { lineOf, readDecisions } from "./decisions";
 import { MAX_CORRECTIONS, correctionCount, newScreens, ruleText } from "./planCorrection";
 import { cmdDispatch } from "./dispatch";
 import { capture, checkSlug, commitFailure, commitPaths, git, gitLiteral, lastFeatureAttempt, parseArgs, pushHead, readJson, refuse, requireWorkBranch, runDir, say, takeLock, warn } from "./lib";
@@ -107,6 +108,32 @@ export function cmdRevise(args: string[]): string {
       return exhausted("the writer could not answer with a plan correction", summaryOf(reportFile));
     }
     return stop("spec-blocked", summaryOf(reportFile));
+  }
+
+  // ---- the decision tags: a malformed one would stop the next step (narrows-malformed), so it is fixed before the commit ----
+  const malformed = (): string[] => readDecisions([slug]).items.filter((n) => n.malformed && n.file === "spec.md").map(lineOf);
+  let bad = malformed();
+  if (bad.length > 0) {
+    const tagAttempt = attempt + 1;
+    const tagBrief = path.join(runDir(slug), "briefs", `spec-revise-a${tagAttempt}.md`);
+    fs.writeFileSync(tagBrief, [
+      `# Fix the malformed decision tags of your revision`,
+      ``,
+      `Your revision of ${specPath(slug)} is not committed yet: these narrowing tags are not in an exact form (docs/factory/decisions.md).`,
+      ``,
+      ...bad.map((l) => `- ${l}`),
+      ``,
+      `Write each as \`[auto: narrows intent §<n>]\` or \`[auto: narrows story]\` exactly, or drop the tag when the line narrows nothing. Change nothing else.`,
+      ``,
+    ].join("\n"));
+    say(`the revision has ${bad.length} malformed decision tag(s): the writer fixes them before the commit`);
+    const again = capture(() => cmdDispatch(["spec-revise", slug, "--attempt", String(tagAttempt), "--brief", tagBrief]));
+    if (again.finish !== null && again.finish.verdict === "REFUSED") throw again.finish;
+    bad = again.finish === null ? malformed() : bad;
+    if (bad.length > 0) {
+      gitLiteral(["checkout", "HEAD", "--", ...paths]);
+      return stop("narrows-malformed", [`the revision still has malformed decision tags (undone)`, ...bad]);
+    }
   }
 
   // ---- a plan correction or a rule revision ----

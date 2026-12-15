@@ -51,3 +51,14 @@ All four slices were built and intent acceptance passed 18/18. The run then stop
 - **Have the conveyor record the reason a worker reported BLOCKED or a gate failed (a one-line text) in events.jsonl or the rendered log. The logs show only 'fail' or 'blocked', so the cause of the 5 failed gates and 3 blocks could not be recovered from the records.** (in `scripts/factory event writer and the log renderer (log.md Events table `detail` column)`). Answers: wentWrong: gate failures and blocked workers whose cause is not recorded _Evidence: `docs/features/record-monthly-spending/log.md (gate fail rows at 02:01:38, 02:11:36, 02:34:10 with no reason)`, `docs/features/monthly-budget-pie/log.md (blocked at 03:08:28)`_
 - **When spec-revise changes a Step, validate its output tag format before committing (the same check that raised narrows-malformed), and have the spec-revise worker run that check itself.** (in `conveyor revise command (scripts/factory), validation before the commit`). Answers: wentWrong: narrows-malformed stop and the hand commit a236683 _Evidence: `docs/features/monthly-budget-pie/log.md (stop at 02:56:44 right after spec-revise 1)`, `brief: a236683 'fix the malformed narrows tag'`_
 
+
+## Follow-up
+
+Added after the run's pull request (#36) was merged; the review above is unchanged.
+
+- Thermos rounds 3 to 6 fixed T1 to T4 and the findings that followed; round 6 passed, and the pull request was marked ready and merged.
+- Suggestion 1 (unwaited reads): `red` refuses them on the lines a Step adds (`tests-unwaited-read`, `scripts/factory/testLint.ts`); the test author retries.
+- Suggestions 2 and 3 (a flaky locked test, a single unrelated failure): the gate reruns a browser failure of at most three tests that predate the Step once; a pass is recorded as flaky and sent to the risk review.
+- Suggestion 4 (duplication): the spec writer, designer and reviewers now name the code to reuse, and duplication blocks (PR #36).
+- Suggestion 5 (reasons): a gate event names the checks that failed; the after-action review also reads the red and fix briefs, the blocked and superseded reports and the stop details.
+- Suggestion 6 (malformed tags): `revise` sends a malformed decision tag back to the writer before it commits, and undoes it and stops if it is still malformed.

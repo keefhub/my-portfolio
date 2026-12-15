@@ -26,7 +26,7 @@ export const STOPS: Record<string, string> = {
   "design-incomplete": "`design --check-complete`: a path the design adds is missing, or the design's boundary tests fail",
   // `step` (and the commands it chains)
   "narrows-done": "`step`: a decision in the story or spec narrows the intent's definition of done (§6); only the owner can drop part of it",
-  "narrows-malformed": "`step`: a `[auto: narrows …]` tag in the story or spec is malformed",
+  "narrows-malformed": "`step` or `revise`: a `[auto: narrows …]` tag in the story or spec is malformed",
   "tests-not-red": "the test author's second attempt still did not give a proven red check",
   "task-failed-twice": "the gate failed after the one fix",
   "risk-review-failed": "the risk review failed after the one fix",
@@ -37,6 +37,7 @@ export const STOPS: Record<string, string> = {
   "build-failed": "`red`, or `step` before the test author, could not build first",
   "tests-pass-before-code": "`red`: a locked test passes before any code",
   "tests-do-not-typecheck": "`red`: a test file the step added or changed has a type error (the test author retries with the tsc output)",
+  "tests-unwaited-read": "`red`: a line the test author added reads the page once without waiting (the test author retries with the lines named)",
   "regression-tag-misused": "`red`: a test titled `[regression]` in a Step that is not a fix Step (the heading names no `thermos fix (` or `completion fix`)",
   "red-not-proven": "`red`: no proof that the tests run and fail",
   "gate-output-unreadable": "`gate`: `check:task` printed no verdict",

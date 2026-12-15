@@ -166,6 +166,13 @@ const CHECK_STUB = `let mech = process.env.FIX_MECH || "PASS";
 if (process.env.FIX_NEED_FIXED && !require("fs").readFileSync("src/a.ts", "utf8").includes("fixed")) mech = "FAIL";
 if (process.env.FIX_TOUCH) require("fs").appendFileSync(process.env.FIX_TOUCH, "// touched while the check ran\\n");
 console.log("PASS RUN fixture");
+// FIX_FAIL_LINES: extra check lines ("FAIL RUN npx playwright test e2e/demo.spec.ts (exit 1)|FAIL MANIFEST ..."), printed as given.
+for (const l of (process.env.FIX_FAIL_LINES || "").split("|").filter(Boolean)) console.log(l);
+// FIX_RUN_REPORT: the Playwright JSON report of the gate's browser run, written where check:task's verify writes it.
+if (process.env.FIX_RUN_REPORT) {
+  require("fs").mkdirSync(".run-logs/" + process.argv[2], { recursive: true });
+  require("fs").writeFileSync(".run-logs/" + process.argv[2] + "/run-4.playwright.json", process.env.FIX_RUN_REPORT);
+}
 const warns = (process.env.FIX_WARN || "").split("|").filter(Boolean);
 for (const w of warns) console.log("WARN " + w);
 if (warns.length) console.log("WARNINGS " + warns.length + ": clear or answer each in the log");

@@ -174,6 +174,13 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-15T11:06:03.036Z | dispatch | 14 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1282/161447/50902 | 8.8s |
 | 2026-12-15T11:06:03.179Z | commit | 14 | - | 1 | committed | - | - | - |
 | 2026-12-15T11:06:53.325Z | completion | 14 | - | - | e2e-pass | - | - | - |
+| 2026-12-15T11:07:50.080Z | fault | - | feature-review | 14 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-15T11:08:50.460Z | fault | - | feature-review | 14 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-15T11:08:50.462Z | stop | - | - | - | review-incomplete | - | - | - |
+| 2026-12-15T11:09:50.586Z | completion | 14 | - | - | e2e-pass | - | - | - |
+| 2026-12-15T11:10:57.662Z | fault | - | feature-review | 14 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-15T11:11:55.894Z | dispatch | - | feature-review | 14 | pass | claude-sonnet-5-5 | 18/6686/1149747/103200 | 57.1s |
+| 2026-12-15T11:11:55.898Z | completion | 14 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -194,7 +201,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 13 | 1 | committed |
 | 14 | 1 | committed |
 
-Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-refused, review-incomplete, completion-fix-failed, feature-review-failed, feature-review-failed, thermos-fix-refused, risk-review-failed, review-incomplete, thermos-fix-refused, thermos-fix-refused
+Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-refused, review-incomplete, completion-fix-failed, feature-review-failed, feature-review-failed, thermos-fix-refused, risk-review-failed, review-incomplete, thermos-fix-refused, thermos-fix-refused, review-incomplete
 
 ## Decisions and deviations
 
@@ -307,12 +314,12 @@ Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-
 
 ## Totals
 
-- Events: 168
-- Wall time: 7h 35m 44s (first to last event)
+- Events: 175
+- Wall time: 7h 40m 46s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 1250 | 514560 | 52482348 | 6699040 |
+| claude-sonnet-5-5 | 1268 | 521246 | 53632095 | 6802240 |
 
 ## Completion
 

@@ -715,6 +715,33 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
   - `npx playwright test e2e/yearly-spending-bars.spec.ts e2e/monthly-budget-pie.spec.ts e2e/subscription-spend-pie.spec.ts e2e/subscription-pie-left-over.spec.ts e2e/subscription-tags-and-budget-design.spec.ts e2e/subscription-tags-and-budget-acceptance.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/monthly-card-spending-acceptance.spec.ts e2e/monthly-card-spending-thermos-b2.spec.ts e2e/monthly-card-spending-thermos-r21.spec.ts e2e/monthly-card-spending-thermos-t1.spec.ts e2e/monthly-card-spending-thermos-d2.spec.ts e2e/record-monthly-spending.spec.ts e2e/manage-spending-cards.spec.ts e2e/set-monthly-income.spec.ts --workers=1` → every test passes
 - **Stop-if:** a locked test pins `plainIncomeOf` in `SubscriptionsSection.tsx`, `cashCurrency` imported by `SpendingArea.tsx`, the local `Entry` or the cast in `noteText`, so the fix would need a changed or deleted e2e file (report BLOCKED naming the test).
 
+### Step 14 — thermos fix (D4): one Load type and one sliceColour import across the spending components
+
+- **Satisfies:** none (a structure-only fix, part 2 of 2 of D1; `[human: owner ruling 2026-12-15]`: tidy the code and fix the bugs found; the factory ships tidy, bug-free code only)
+- **Depends on:** Step 13
+- **Files:**
+  - change `src/app/components/admin/useSpending.ts`
+  - change `src/app/components/admin/MonthlyBudget.tsx`
+  - change `src/app/components/admin/SpendingCards.tsx`
+  - change `src/app/components/admin/YearlySpending.tsx`
+  - change `src/app/components/admin/MonthlyBudgetPie.tsx`
+  - change `src/app/components/admin/YearlySpendingBars.tsx`
+- **Reuse:** the `Load` type that Step 13 put in `src/lib/admin/spending.ts` (in place of every local declaration and inline union); `sliceColour` of `src/lib/admin/budgetSlices.ts`, which `MonthlyBudget.tsx` and `YearlySpending.tsx` already import (in place of the re-export through `spendingFigures.ts`); `.run-logs/monthly-card-spending/briefs/thermos-5-D4.md` and the reviewer report it names. No new file.
+- **Change:** everything the owner sees in the tag pie, the month pie, the bars and the spending areas stays exactly as it is (intent §5), texts and accessible names included. `spendingFigures.ts` keeps its exports (a locked test imports them).
+  - `useSpending.ts` drops `export type Load = YearState["load"]` and writes `YearState["load"]` as `Load` imported from `@/lib/admin/spending`; no other file imports `Load` from `useSpending.ts` (checked with grep).
+  - `MonthlyBudget.tsx`, `SpendingCards.tsx` and `YearlySpending.tsx` type their `load` prop as `Load` from `@/lib/admin/spending`.
+  - `MonthlyBudgetPie.tsx` and `YearlySpendingBars.tsx` import `sliceColour` from `@/lib/admin/budgetSlices` (the other names they take from `spendingFigures.ts` stay there).
+  - Constraints that stay: `budgetSlices.ts`, `BudgetSwatchList.tsx` and `SpendingArea.tsx` contain none of `subscriptionTag`, `subscriptionIncome`, `subscriptionBudget`, `subscriptionFilter`, `SubscriptionPie`, `subscriptions/tags`, `subscriptions/income` and no `recharts` or `next/dynamic`; `spendingFigures.ts` does not import `subscriptionBudget.ts`, keeps `buildMonthPie`, `buildYearBars`, and exports `SOURCE_KINDS` and `SPENDING_NOTES` (declared in exactly one file); `useSpending` is imported only by `SpendingArea.tsx`; tokens only; CLAUDE.md, Reference.md and every e2e file stay unchanged.
+- **Done when:**
+  - `useSpending.ts`, `MonthlyBudget.tsx`, `SpendingCards.tsx` and `YearlySpending.tsx` import `Load` from `@/lib/admin/spending` and none of them declares its own load type or writes the union `"loading" | "failed" | "ready"` inline.
+  - `MonthlyBudgetPie.tsx` and `YearlySpendingBars.tsx` import `sliceColour` from `@/lib/admin/budgetSlices`, like `MonthlyBudget.tsx` and `YearlySpending.tsx`.
+- **Risk:** high — it retypes the load state every spending area reads and moves an import the chart colours depend on; a wrong type or import would break the build or recolour a chart.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/yearly-spending-bars.spec.ts e2e/monthly-budget-pie.spec.ts e2e/subscription-spend-pie.spec.ts e2e/subscription-pie-left-over.spec.ts e2e/subscription-tags-and-budget-design.spec.ts e2e/subscription-tags-and-budget-acceptance.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/monthly-card-spending-acceptance.spec.ts e2e/monthly-card-spending-thermos-b2.spec.ts e2e/monthly-card-spending-thermos-r21.spec.ts e2e/monthly-card-spending-thermos-t1.spec.ts e2e/monthly-card-spending-thermos-d2.spec.ts e2e/record-monthly-spending.spec.ts e2e/manage-spending-cards.spec.ts e2e/set-monthly-income.spec.ts --workers=1` → every test passes
+- **Stop-if:** a locked test pins `Load` exported from `useSpending.ts` or `sliceColour` imported from `spendingFigures.ts` in these two chart files, so the fix would need a changed or deleted e2e file (report BLOCKED naming the test).
+
 ## Version history
 
 | Version | Date | Change |
@@ -733,3 +760,4 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
 | 0.10.1 | 2026-12-15 | Step 11 plan correction (blocked C1): `YearlySpending.tsx` added to Step 11's Files (it renders `BudgetSwatchList`, whose row shape changes); the `SpendingArea.tsx` Cash-currency item moves out of Step 11 to keep 6 files. `[human: owner delegated to orchestrator]`. No rule, test row or other Step changed. |
 | 0.11.0 | 2026-12-15 | Step 12 added (thermos fix D2, owner ruling 2026-12-15): plain year state, a stale cards read ignored, retry inside useSpending. No rule, test row or earlier Step changed. |
 | 0.12.0 | 2026-12-15 | Step 13 added (thermos fix D1, owner ruling 2026-12-15): one plainIncomeOf, one Load, one chart currency, no cast, no local Entry. No rule, test row or earlier Step changed. |
+| 0.13.0 | 2026-12-15 | Step 14 added (thermos fix D4, owner ruling 2026-12-15): one Load type and one sliceColour import across the spending components. No rule, test row or earlier Step changed. |

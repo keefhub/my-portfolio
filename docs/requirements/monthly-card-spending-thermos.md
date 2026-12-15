@@ -35,3 +35,26 @@ Reviewer reports: `.run-logs/monthly-card-spending/thermos-2-bugs.md`, `.run-log
 | R2-8 | note | Duplicated error classes, outcome types, CSS class families, problem-code lists; dead `MonthPicker` props | Cleanups | note |
 
 Result: stop
+
+(Round 2's stop is superseded: the owner ruled "Tidy the code and fix existing bug found", which allowed the design and the structure-only locked checks to be amended (1b272ed).)
+
+## Round 3: fixes of the open findings
+
+| Id | Finding | Outcome |
+| --- | --- | --- |
+| R21 | R2-1 (stale year read) and R2-5 (cards never retried) | fixed in 250c67c |
+| T4 | one store interface in `spendingStore.ts` | fixed in 808f990 |
+| T2 | T2, R2-2 and R2-4: one budget kit (`budgetSlices.ts`, `BudgetSwatchList.tsx`) | fixed in a54dce0 |
+| T3 | T3 and R2-3: `SpendingArea.tsx` takes the spending orchestration | fixed in efaf166 |
+| T5 | R2-8 and N5/N6: the small duplications | fixed in b172796 (the dead `MonthPicker` props item was dropped by plan correction 67e33df: the props are required) |
+
+## Round 3: review
+
+Reviewer reports: `.run-logs/monthly-card-spending/thermos-3-thermo-nuclear-review-subagent.md`, `.run-logs/monthly-card-spending/thermos-3-thermo-nuclear-code-quality-review-subagent.md`. Every earlier fix was checked and holds.
+
+| Id | Class | Finding | Reason | Outcome |
+| --- | --- | --- | --- | --- |
+| B1 | blocking | `buildBudget` (`subscriptionBudget.ts`) and `buildMonthPie` (`spendingFigures.ts`) still assemble Left over, totals, shares and income notes twice; two note unions and registries with forwarding switches; two income shapes built in `SubscriptionsSection.tsx`; colliding names (`chartCurrency`, `PieSlice`, `totalText`, `sliceColour`) | Marked blocking by the code-quality reviewer (duplication) | open |
+| B2 | blocking | `useSpending.ts`: the unread `choices` parameter exists only to trigger a cards retry; state mirrored in refs; three version counters; and (bugs reviewer, Low) a failed year is not retried when the month changes inside the same year | Code-quality reviewer (boundary) and a stuck failure state, always blocking | open |
+| B3 | note | Repeated per-year block in `SpendingArea`; `Message` declared beside other notice shapes; repeated `Load` literal; inert `MonthPicker` props; two `SpendingStore` names; repeated chart frame; reused card class names | Cleanups (taken with B1/B2 where they touch the same lines) | note |
+| B4 | note | Cash is labelled SGD for a moment before the income loads | Display only | note |

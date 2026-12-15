@@ -654,6 +654,28 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios of the story: none
   - `npm run lint:new`
 - **Stop-if:** `useSpending.ts` no longer has a year effect keyed on `years.join(",")` with a `heldYears` cache; the month picker cannot select "Jun 2025" (its range starts at January 2000).
 
+### Step 6 — thermos fix (R21): ignore a superseded year read and retry a failed cards list
+
+- **Satisfies:** none (two bugs in the hook Step 3 delivers and Step 5 amended; no design element changes). Owner ruling 2026-12-15 `[human: owner ruling 2026-12-15]`: tidy the code and fix the bugs found; the design was amended to allow the new files named here and the locked tests accept both shapes.
+- **Depends on:** Step 5
+- **Files:**
+  - change `src/app/components/admin/useSpending.ts`
+  - change `src/app/components/admin/SubscriptionsSection.tsx`
+  - add `e2e/monthly-card-spending-thermos-r21.spec.ts`
+- **Reuse:** `readYear`, `holdYear`, `heldYears`, the year effect and the cards effect already in `useSpending.ts`; the stand-in, owner-cookie, seeding and month-picker helpers of `e2e/monthly-card-spending-thermos-t1.spec.ts` (copy the few needed into the new file; do not import from another spec).
+- **Change:**
+  - `src/app/components/admin/useSpending.ts` (a): a read of a year is answered only if it is still the latest read of that year. Keep a per-year sequence number in a ref (`Record<number, number>`), increment it each time `readYear` is called for that year, and in `readYear`'s then and catch handlers write the state only when the number captured at the call still equals the current one (and `live.current`). A superseded read, whether it succeeds or fails, sets nothing. `saveAmount`'s re-read after a gone card goes through the same `readYear`, so it supersedes an older read too.
+  - `useSpending.ts` (b): `useSpending` takes an optional third argument `choices?: readonly (string | number)[]`, the owner's current month and year choices (the section passes the three chosen months and the bars year). Move the cards read into one `readCards` callback (with its own sequence number, so only the latest cards read sets `load`, `cards` and the held list), used by the first-load effect. A new effect keyed on the joined `choices` and on `yearKey` asks for the cards again when `load` is `"failed"` (read through a ref, so the effect does not depend on `load`), setting `load` to `"loading"` first; it does nothing when the cards loaded, never runs on its own after the failed load while the choices stay the same (no timer, no loop), and never on the first run. A cards list that is `ready` is never read again by it. Every exported member, message and signature stays, apart from the optional third argument.
+  - `src/app/components/admin/SubscriptionsSection.tsx`: pass `[spendingMonth, budgetMonth, barsYear]` as the third argument of `useSpending`. Nothing else changes.
+  - `e2e/monthly-card-spending-thermos-r21.spec.ts` (new, the only e2e file added; no existing e2e file is edited): two tests titled `R21-01: ...` and `R21-02: ...`, run against the built site with the stand-in database and the owner cookie as the other specs do. Owner at 1280 px, card "Visa Everyday" (SGD) seeded with an amount `1250.40` for `2026-06`. `R21-01` (a): `page.route` holds the page's first GET of `/api/admin/subscriptions/spending/?year=2025` open and answers it with status 500 only after the later GET of `?year=2025` has been answered 200 (a held-open first request, released by the test); the test chooses "Jun 2025", then "Jun 2026" and back to "Jun 2025" before releasing the first request; after the release the group "Monthly spending" shows no `The amounts could not be loaded.` and the Visa row shows `Not recorded`. `R21-02` (b): the page's first GET of `/api/admin/subscriptions/cards/` is answered 500 and later ones pass; the group shows `The amounts could not be loaded.`; choosing another month of the same year makes the failure text go and the Visa row appear (exactly 2 GETs of the cards route in all).
+- **Risk:** high — a superseded read must not overwrite a newer answer shown to the owner, and it changes the hook's load behaviour for the money screen; reviewed independently before the commit.
+- **Verify:**
+  - `npx playwright test e2e/monthly-card-spending-thermos-r21.spec.ts` → 2 passed (both fail on the code before this Step)
+  - `npx playwright test e2e/record-monthly-spending.spec.ts e2e/manage-spending-cards.spec.ts e2e/monthly-card-spending-thermos-t1.spec.ts --workers=1` → all passed
+  - `npm run typecheck`
+  - `npm run lint:new`
+- **Stop-if:** `useSpending.ts` no longer has a `readYear` and a year effect keyed on `yearKey`; `SubscriptionsSection.tsx` no longer calls `useSpending` with the three chosen months.
+
 ## Version history
 
 | Version | Date | Change |
@@ -663,3 +685,4 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios of the story: none
 | 0.2.1 | 2026-12-15 | Plan correction (no rule change): Step 2 Files gain `src/lib/admin/spendingClient.ts` with the amounts URL constant, so E2E-09's `callers` assertion passes at Step 2. |
 | 0.2.2 | 2026-12-15 | Thermos fix T1: Step 5 added (a year whose amounts failed to load is asked again when chosen again). No rule, test row or earlier Step changed. |
 | 0.2.3 | 2026-12-15 | Ruling after blocked Step 5: D-18 keeps the month picker visible when the year load failed; Step 5 Files gain `MonthlySpending.tsx`. |
+| 0.2.4 | 2026-12-15 | Thermos fix R21: Step 6 added (a superseded year read is ignored; a failed cards list is asked again when a chosen month or year changes). No rule, test row or earlier Step changed. |

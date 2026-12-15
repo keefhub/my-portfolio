@@ -52,7 +52,8 @@ import MonthlySpending from "./MonthlySpending";
 import { useSpending, type SpendingStore } from "./useSpending";
 import { cashCurrency, currentSpendingMonth } from "@/lib/admin/spending";
 import MonthlyBudget from "./MonthlyBudget";
-import { buildMonthPie, type PlainIncome } from "@/lib/admin/spendingFigures";
+import YearlySpending from "./YearlySpending";
+import { buildMonthPie, buildYearBars, type PlainIncome } from "@/lib/admin/spendingFigures";
 import { incomeCents } from "@/lib/admin/subscriptionIncome";
 import SubscriptionIncome from "./SubscriptionIncome";
 import SubscriptionBudget from "./SubscriptionBudget";
@@ -89,9 +90,11 @@ export default function SubscriptionsSection(props: {
   const budgetMonth = pieMonth ?? currentSpendingMonth(today);
   const entryYear = Number(spendingMonth.slice(0, 4));
   const budgetYear = Number(budgetMonth.slice(0, 4));
+  const [chartYear, setChartYear] = useState<number | null>(null);
+  const barsYear = chartYear ?? Number(currentSpendingMonth(today).slice(0, 4));
   const spending = useSpending(
     props.spendingStore,
-    entryYear === budgetYear ? [entryYear] : [entryYear, budgetYear],
+    Array.from(new Set([entryYear, budgetYear, barsYear])),
   );
   const [list, setList] = useState<Subscription[]>([]);
   const [open, setOpen] = useState(false);
@@ -364,6 +367,21 @@ export default function SubscriptionsSection(props: {
     month: budgetMonth,
   });
 
+  const barsYearState = spending.amountsOf(barsYear);
+  const barsLoad =
+    spending.load === "failed" || barsYearState.load === "failed"
+      ? "failed"
+      : spending.load === "loading" || barsYearState.load === "loading"
+        ? "loading"
+        : "ready";
+  const yearBars = buildYearBars({
+    subscriptions: list,
+    income: plainIncome,
+    cards: barsLoad === "failed" ? null : spending.cards,
+    amounts: barsLoad === "failed" ? null : barsYearState.amounts,
+    year: barsYear,
+  });
+
   const effective = effectiveChoice(choice, tags.tags, tags.load === "ready");
   const shownList = filterSubscriptions(list, effective, tags.tags, tags.links);
 
@@ -538,6 +556,14 @@ export default function SubscriptionsSection(props: {
           month={budgetMonth}
           onMonthChange={setPieMonth}
           pie={monthPie}
+        />
+      )}
+      {income.load.state !== "loading" && (
+        <YearlySpending
+          load={barsLoad}
+          year={barsYear}
+          onYearChange={setChartYear}
+          bars={yearBars}
         />
       )}
       {tags.load === "ready" && tags.tags.length > 0 && (

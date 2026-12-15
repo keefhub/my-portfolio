@@ -70,6 +70,20 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-15T05:05:00.484Z | completion | 5 | - | - | e2e-pass | - | - | - |
 | 2026-12-15T05:05:26.451Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 12/3400/607577/165802 | 24.9s |
 | 2026-12-15T05:05:26.458Z | completion | 5 | - | - | review-pass | - | - | - |
+| 2026-12-15T05:08:55.588Z | dispatch | - | spec-revise | 5 | done | claude-sonnet-5-5 | 20/6902/845603/91897 | 44.0s |
+| 2026-12-15T05:08:55.593Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-15T05:09:54.952Z | dispatch | - | spec-revise | 6 | done | claude-sonnet-5-5 | 18/7433/783041/100525 | 48.1s |
+| 2026-12-15T05:09:54.957Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-15T07:02:47.555Z | dispatch | - | spec-revise | 7 | done | claude-sonnet-5-5 | 22/8911/884990/100157 | 57.0s |
+| 2026-12-15T07:04:28.290Z | dispatch | 6 | tests | 1 | done | claude-sonnet-5-5 | 36/11857/1452592/100546 | 97.7s |
+| 2026-12-15T07:05:38.638Z | red | 6 | - | - | pass | - | - | - |
+| 2026-12-15T07:08:13.854Z | dispatch | 6 | implement | 1 | done | claude-sonnet-5-5 | 12/3152/394997/84428 | 154.2s |
+| 2026-12-15T07:10:26.019Z | gate | 6 | - | - | pass | - | - | - |
+| 2026-12-15T07:10:40.428Z | dispatch | 6 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1676/158531/62787 | 13.3s |
+| 2026-12-15T07:10:40.571Z | commit | 6 | - | 1 | committed | - | - | - |
+| 2026-12-15T07:11:51.192Z | completion | 6 | - | - | e2e-pass | - | - | - |
+| 2026-12-15T07:12:30.043Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 12/4817/822589/223749 | 37.8s |
+| 2026-12-15T07:12:30.047Z | completion | 6 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -80,8 +94,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 3 | 2 | committed |
 | 4 | 1 | committed |
 | 5 | 2 | committed |
+| 6 | 1 | committed |
 
-Stops: task-failed-twice, thermos-fix-refused, thermos-fix-refused
+Stops: task-failed-twice, thermos-fix-refused, thermos-fix-refused, thermos-fix-refused, thermos-fix-refused
 
 ## Decisions and deviations
 
@@ -119,14 +134,22 @@ Stops: task-failed-twice, thermos-fix-refused, thermos-fix-refused
 - Decision (implement a1): A year held as failed is retried only when the year effect runs again for it. The effect stays keyed on yearKey, so there is no timer or loop. A ready year is never read again.
 - Decision (implement a1): The spec fails the first 2026 GET with 500 through page.route and counts GETs per year. The seed goes through the request fixture, so it is not intercepted.
 
+### Step 6
+
+- Decision (implement a1): A per-year sequence number in a ref makes `readYear` write state only when it is still the latest read of that year. This covers both success and failure, and `saveAmount`'s re-read after a gone card goes through the same function.
+- Decision (implement a1): The cards read is now one `readCards` callback with its own sequence number. The first-load effect uses it, and a second effect keyed on the joined choices and `yearKey` calls it again when the load had failed.
+- Decision (implement a1): The second effect reads the load state through a `loadRef` and skips its first run. It does nothing when the cards loaded, and it sets `load` to loading before it reads again.
+- Decision (implement a1): `rereadCards`, the re-read after a card write that finds the card gone, is unchanged and has no sequence number of its own.
+- Decision (implement a1): The R21 spec file was already present in the working tree, untracked, when I started. I left it as it was and ran it. It passes with the new code.
+
 ## Totals
 
-- Events: 64
-- Wall time: 3h 12m 38s (first to last event)
+- Events: 78
+- Wall time: 5h 19m 41s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 642 | 304647 | 28249116 | 2705537 |
+| claude-sonnet-5-5 | 770 | 349395 | 33591459 | 3469626 |
 
 ## Completion
 

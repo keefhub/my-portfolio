@@ -356,9 +356,11 @@ test("E2E-06: the chart has its own year, opening on the current one", async ({ 
   await expect(opts).toHaveCount(101);
   await expect(opts.first()).toHaveText("2000");
   await expect(opts.last()).toHaveText("2100");
-  await pickYear(page, "2025");
   const entryBefore = (await spendBtn(page).innerText()).trim();
   const pieBefore = (await pieBtn(page).innerText()).trim();
+  await pickYear(page, "2025");
+  expect((await spendBtn(page).innerText()).trim()).toBe(entryBefore);
+  expect((await pieBtn(page).innerText()).trim()).toBe(pieBefore);
   await expect(yearSel(page)).toHaveValue("2025");
   await choose(spendBtn(page), spendDlg(page), "Jan 2024");
   await choose(pieBtn(page), pieDlg(page), "Feb 2024");

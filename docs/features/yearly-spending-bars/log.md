@@ -88,6 +88,23 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-15T08:18:37.652Z | fault | - | feature-review | 6 | review-incomplete | claude-sonnet-5-5 | - | - |
 | 2026-12-15T08:19:13.569Z | dispatch | - | feature-review | 6 | pass | claude-sonnet-5-5 | 14/4373/855681/112891 | 35.1s |
 | 2026-12-15T08:19:13.574Z | completion | 7 | - | - | review-pass | - | - | - |
+| 2026-12-15T08:23:41.835Z | dispatch | - | spec-revise | 9 | done | claude-sonnet-5-5 | 30/8240/1406623/95155 | 63.3s |
+| 2026-12-15T08:24:53.845Z | dispatch | 8 | tests | 1 | done | claude-sonnet-5-5 | 20/7805/741108/92260 | 68.6s |
+| 2026-12-15T08:27:01.844Z | red | 8 | - | - | pass | - | - | - |
+| 2026-12-15T08:32:39.119Z | dispatch | 8 | implement | 1 | blocked | claude-sonnet-5-5 | 18/9477/609244/77451 | 336.2s |
+| 2026-12-15T08:32:39.162Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-15T08:33:58.671Z | dispatch | - | spec-revise | 10 | done | claude-sonnet-5-5 | 18/11347/808870/112457 | 74.2s |
+| 2026-12-15T08:38:54.097Z | dispatch | 9 | implement | 1 | done | claude-sonnet-5-5 | 18/8914/775544/92481 | 292.0s |
+| 2026-12-15T08:42:46.449Z | gate | 9 | - | - | pass | - | - | - |
+| 2026-12-15T08:43:12.426Z | dispatch | 9 | risk-review | 1 | pass | claude-sonnet-5-5 | 10/3707/241091/63289 | 25.0s |
+| 2026-12-15T08:43:12.574Z | commit | 9 | - | 1 | committed | - | - | - |
+| 2026-12-15T08:44:55.190Z | dispatch | 8 | tests | 1 | done | claude-sonnet-5-5 | 16/6718/638652/12212 | 59.2s |
+| 2026-12-15T08:47:10.218Z | red | 8 | - | - | pass | - | - | - |
+| 2026-12-15T09:05:26.330Z | dispatch | 8 | implement | 1 | done | claude-sonnet-5-5 | 28/12580/1239594/25044 | 1095.0s |
+| 2026-12-15T09:08:23.053Z | gate | 8 | - | - | pass | - | - | - |
+| 2026-12-15T09:08:38.526Z | dispatch | 8 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1705/168086/59304 | 14.3s |
+| 2026-12-15T09:08:38.675Z | commit | 8 | - | 1 | committed | - | - | - |
+| 2026-12-15T09:09:28.079Z | completion | 9 | - | - | e2e-pass | - | - | - |
 
 ## Steps
 
@@ -100,8 +117,10 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 5 | 1 | committed |
 | 6 | 1 | committed |
 | 7 | 2 | committed |
+| 8 | 1 | committed |
+| 9 | 1 | committed |
 
-Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-refused, review-incomplete, completion-fix-failed, feature-review-failed, feature-review-failed
+Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-refused, review-incomplete, completion-fix-failed, feature-review-failed, feature-review-failed, thermos-fix-refused
 
 ## Decisions and deviations
 
@@ -156,14 +175,31 @@ Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-
 - Decision (fix a2): Left the picker condition at load !== "loading" because it matches the pre-Step-7 code and the Step requires behaviour to stay exactly as it was.
 - Deviation (fix a2): The blocking finding was not applied: it rests on a wrong reading of the diff, since the picker condition was not changed by Step 7.
 
+### Step 8
+
+- Decision (implement a1): The store is a ref holding the live flag, the cards read, each year's state and the read-version counters. A state snapshot is set on every change so React renders from the snapshot, because lint forbids reading a ref during render.
+- Decision (implement a1): The year effect re-asks a year that was still loading when it left the chosen set and is chosen again (flagged in `unchosen`). The locked R21-01 test requires this, and the Step's wording ('asked when not held or failed') would not have re-asked it.
+- Decision (implement a1): amountsOf(year) returns the year's amounts with `load` merged with the cards load, so SpendingArea no longer needs mergeLoad or the three per-year state blocks. SpendingArea now has a small `changeWith` helper that wraps each change handler to call retry().
+- Decision (implement a1): retry() does nothing for a read that is loading or ready.
+- Deviation (implement a1): The Step says the year effect's cleanup no longer deletes loading years. I kept the re-ask for a year that left the chosen set while loading, but track it with an `unchosen` set instead of deleting the entry, because locked R21-01 would otherwise time out. Nothing else differs.
+
+### Step 9
+
+- Decision (implement a1): `withLeftOver` is generic over the draft type and takes a factory for the Left over draft, so the tag pie keeps `tagIndex` and the month pie keeps `cardIndex`. It returns each draft with a share, which is null when its cents are 0.
+- Decision (implement a1): `sliceLine` in `budgetSlices.ts` now takes `{ name, cents, share }` instead of `label`. `spendingFigures.ts` re-exports it as `rowText`, and `totalText` is `totalLine` bound to the "Chart adds up to" prefix.
+- Decision (implement a1): `noteText` is a single typed lookup through `SPENDING_NOTES`, with one `as` cast.
+- Decision (implement a1): `buildBudget` calls `incomeNotes` with `currency ?? "SGD"`. The currency is only read when an income is set, and then it is never null.
+- Decision (implement a1): `SubscriptionsSection.tsx` maps the income load to the shared shape with a small `plainIncomeOf` helper. A load still running becomes null for `SpendingArea` and `{ state: "failed" }` for `buildBudget`, as before.
+- Decision (implement a1): `SpendingArea` gates `MonthlyBudget` and `YearlySpending` on the figures being built, which only happens once the income is non-null.
+
 ## Totals
 
-- Events: 82
-- Wall time: 4h 48m 4s (first to last event)
+- Events: 99
+- Wall time: 5h 38m 18s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 612 | 260280 | 26625008 | 3093357 |
+| claude-sonnet-5-5 | 778 | 330773 | 33253820 | 3723010 |
 
 ## Completion
 

@@ -34,6 +34,7 @@ export default function SpendingArea(props: {
   const spending = useSpending(
     props.spendingStore,
     Array.from(new Set([entryYear, budgetYear, barsYear])),
+    [spendingMonth, budgetMonth, `${barsYear}-01`],
   );
   const entryState = spending.amountsOf(entryYear);
   const pieState = spending.amountsOf(budgetYear);
@@ -54,13 +55,6 @@ export default function SpendingArea(props: {
     year: barsYear,
   });
 
-  function changeWith<T>(set: (value: T) => void): (value: T) => void {
-    return (value) => {
-      set(value);
-      spending.retry();
-    };
-  }
-
   return (
     <>
       <SpendingCards
@@ -78,14 +72,14 @@ export default function SpendingArea(props: {
         month={spendingMonth}
         cashCurrency={cashCurrency(income?.state === "set" ? income : null)}
         busy={spending.busy}
-        onMonthChange={changeWith(setChosenMonth)}
+        onMonthChange={setChosenMonth}
         onSave={spending.saveAmount}
       />
       {monthPie && (
         <MonthlyBudget
           load={pieState.load}
           month={budgetMonth}
-          onMonthChange={changeWith(setPieMonth)}
+          onMonthChange={setPieMonth}
           pie={monthPie}
         />
       )}
@@ -93,7 +87,7 @@ export default function SpendingArea(props: {
         <YearlySpending
           load={barsState.load}
           year={barsYear}
-          onYearChange={changeWith(setChartYear)}
+          onYearChange={setChartYear}
           bars={yearBars}
         />
       )}

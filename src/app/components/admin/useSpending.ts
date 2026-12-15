@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   createHttpSpendingStore,
   SpendingAmountCardGone,
@@ -29,12 +29,17 @@ const NOT_ASKED: YearState = { load: "loading", amounts: [] };
 
 type Load = YearState["load"];
 
-// a year as held: the attempt number it was last asked at rides along, so a bump asks it again
-type Held = YearState & { asked: number };
+// the cards as held: `attempt` numbers the reads, `settled` is the attempt that was current when a card write
+// last completed, so an answer of an attempt that started before that write never replaces the list
+// a year as held; `read` names the read that owns it, so an answer of a read that was since asked again is ignored
+type Held = YearState & { read: object };
+
+type Board = { cards: SpendingCard[]; load: Load; attempt: number; settled: number };
 
 export function useSpending(
   store?: SpendingStore,
   years?: readonly number[],
+  months?: readonly string[],
 ): {
   load: Load;
   cards: SpendingCard[];
@@ -44,19 +49,19 @@ export function useSpending(
   removeCard(id: string): Promise<CardOutcome>;
   amountsOf(year: number): YearState;
   saveAmount(entry: { source: string; month: string; amount: number }): Promise<AmountOutcome>;
-  retry(): void;
 } {
   const [source] = useState<SpendingStore>(() => store ?? createHttpSpendingStore());
   const [busy, setBusy] = useState(false);
-  const [cards, setCards] = useState<SpendingCard[]>([]);
-  const [cardsLoad, setCardsLoad] = useState<Load>("loading");
-  const [cardsAttempt, setCardsAttempt] = useState(0);
+  const [board, setBoard] = useState<Board>({ cards: [], load: "loading", attempt: 0, settled: -1 });
   const [held, setHeld] = useState<Record<number, Held>>({});
-  const [yearAttempts, setYearAttempts] = useState<Record<number, number>>({});
   const running = useRef(false);
   const mounted = useRef(true);
-  const heldNow = useRef<Record<number, Held>>(held);
   const yearKey = (years ?? []).join(",");
+  const choiceKey = yearKey + "|" + (months ?? []).join(",");
+  const [yearsAttempt, setYearsAttempt] = useState(0);
+  const [seenChoice, setSeenChoice] = useState(choiceKey);
+  const cardsLoad = board.load;
+  const cards = board.cards;
 
   useEffect(() => {
     mounted.current = true;
@@ -65,72 +70,63 @@ export function useSpending(
     };
   }, []);
 
-  useEffect(() => {
-    heldNow.current = held;
-  }, [held]);
+  // a changed choice of months or years asks a failed cards read and every failed year again
+  if (seenChoice !== choiceKey) {
+    setSeenChoice(choiceKey);
+    if (board.load === "failed") setBoard({ ...board, load: "loading", attempt: board.attempt + 1 });
+    if (Object.values(held).some((own) => own.load === "failed")) setYearsAttempt((n) => n + 1);
+  }
 
   useEffect(() => {
     let live = true;
+    const attempt = board.attempt;
     source
       .list()
       .then((answer) => {
         if (!live) return;
-        setCards(answer);
-        setCardsLoad("ready");
+        setBoard((prev) =>
+          prev.settled >= attempt ? prev : { ...prev, cards: answer, load: "ready" },
+        );
       })
       .catch(() => {
         // a failed re-read of loaded cards keeps them; a first read or a retry shows the failure
-        if (live) setCardsLoad((prev) => (prev === "ready" ? prev : "failed"));
+        if (live) setBoard((prev) => (prev.load === "ready" ? prev : { ...prev, load: "failed" }));
       });
     return () => {
       live = false;
     };
-  }, [source, cardsAttempt]);
+  }, [source, board.attempt]);
+
+  const yearsHeld = useEffectEvent(() => held);
 
   useEffect(() => {
-    let live = true;
-    const chosen = yearKey.split(",").filter((text) => text !== "").map(Number);
-    for (const year of chosen) {
-      const attempt = yearAttempts[year] ?? 0;
-      const own = heldNow.current[year];
-      if (own !== undefined && own.load !== "loading" && own.asked >= attempt) continue;
+    const read = {};
+    const asked = yearKey
+      .split(",")
+      .filter((text) => text !== "")
+      .map(Number)
+      .filter((year) => yearsHeld()[year]?.load !== "ready");
+    if (asked.length === 0) return;
+    // written when the reads start (a microtask later, so no state is set inside the effect body)
+    void Promise.resolve().then(() =>
+      setHeld((prev) => {
+        const next = { ...prev };
+        for (const year of asked) if (next[year]?.load !== "ready") next[year] = { ...NOT_ASKED, read };
+        return next;
+      }),
+    );
+    const answer = (year: number, entry: YearState): void =>
+      setHeld((prev) => (prev[year]?.read === read ? { ...prev, [year]: { ...entry, read } } : prev));
+    for (const year of asked) {
       source
         .listAmounts(year)
-        .then((answer) => {
-          if (live) setHeld((prev) => ({ ...prev, [year]: { load: "ready", amounts: answer, asked: attempt } }));
-        })
-        .catch(() => {
-          if (live) setHeld((prev) => ({ ...prev, [year]: { load: "failed", amounts: [], asked: attempt } }));
-        });
+        .then((amounts) => answer(year, { load: "ready", amounts }))
+        .catch(() => answer(year, { load: "failed", amounts: [] }));
     }
-    return () => {
-      live = false;
-    };
-  }, [source, yearKey, yearAttempts]);
-
-  function retry(): void {
-    if (cardsLoad === "failed") {
-      setCardsLoad("loading");
-      setCardsAttempt((n) => n + 1);
-    }
-    const failed = Object.entries(held)
-      .filter(([, own]) => own.load === "failed")
-      .map(([year]) => Number(year));
-    if (failed.length === 0) return;
-    setHeld((prev) => {
-      const next = { ...prev };
-      for (const year of failed) next[year] = { load: "loading", amounts: [], asked: prev[year]?.asked ?? 0 };
-      return next;
-    });
-    setYearAttempts((prev) => {
-      const next = { ...prev };
-      for (const year of failed) next[year] = (prev[year] ?? 0) + 1;
-      return next;
-    });
-  }
+  }, [source, yearKey, yearsAttempt]);
 
   function amountsOf(year: number): YearState {
-    const own = held[year] ?? NOT_ASKED;
+    const own: YearState = held[year] ?? NOT_ASKED;
     const merged: Load =
       cardsLoad === "failed" || own.load === "failed"
         ? "failed"
@@ -155,6 +151,10 @@ export function useSpending(
     }
   }
 
+  const bump = (): void => setBoard((prev) => ({ ...prev, attempt: prev.attempt + 1 }));
+  const settle = (change: (list: SpendingCard[]) => SpendingCard[]): void =>
+    setBoard((prev) => ({ ...prev, cards: change(prev.cards), settled: prev.attempt }));
+
   const nameOf = (id: string): string => cards.find((card) => card.id === id)?.name ?? "";
 
   function cardWrite(failure: string, goneName: string, run: () => Promise<void>): Promise<CardOutcome> {
@@ -167,7 +167,7 @@ export function useSpending(
           return { ok: false, message: cardProblemMessage(error.problem), gone: false };
         }
         if (error instanceof SpendingCardGone) {
-          setCardsAttempt((n) => n + 1);
+          bump();
           return { ok: false, message: cardGoneMessage(goneName), gone: true };
         }
         return { ok: false, message: failure, gone: false };
@@ -180,21 +180,20 @@ export function useSpending(
     cards,
     busy,
     amountsOf,
-    retry,
     addCard: (name, currency) =>
       cardWrite(CARD_MESSAGES.saveFailed, name, async () => {
         const saved = await source.addCard(name, currency);
-        setCards((prev) => [...prev, saved]);
+        settle((prev) => [...prev, saved]);
       }),
     renameCard: (id, name) =>
       cardWrite(CARD_MESSAGES.saveFailed, nameOf(id), async () => {
         const saved = await source.renameCard(id, name);
-        setCards((prev) => prev.map((card) => (card.id === saved.id ? saved : card)));
+        settle((prev) => prev.map((card) => (card.id === saved.id ? saved : card)));
       }),
     removeCard: (id) =>
       cardWrite(CARD_MESSAGES.deleteFailed, nameOf(id), async () => {
         await source.removeCard(id);
-        setCards((prev) => prev.filter((card) => card.id !== id));
+        settle((prev) => prev.filter((card) => card.id !== id));
         setHeld((prev) => {
           const next: Record<number, Held> = {};
           for (const [year, own] of Object.entries(prev)) {
@@ -210,7 +209,7 @@ export function useSpending(
         try {
           const saved = await source.saveAmount(entry);
           setHeld((prev) => {
-            const own: Held = prev[year] ?? { load: "ready", amounts: [], asked: 0 };
+            const own: Held = prev[year] ?? { load: "ready", amounts: [], read: {} };
             return {
               ...prev,
               [year]: {
@@ -229,8 +228,9 @@ export function useSpending(
             return { ok: false, message: spendingProblemMessage(error.problem), gone: false };
           }
           if (error instanceof SpendingAmountCardGone) {
-            setCardsAttempt((n) => n + 1);
-            setYearAttempts((prev) => ({ ...prev, [year]: (prev[year] ?? 0) + 1 }));
+            bump();
+            setHeld((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => Number(key) !== year)));
+            setYearsAttempt((n) => n + 1);
             return { ok: false, message: cardGoneMessage(goneName), gone: true };
           }
           return { ok: false, message: SPENDING_MESSAGES.saveFailed, gone: false };

@@ -10,8 +10,6 @@ import { useSpending, type SpendingStore } from "./useSpending";
 import { cashCurrency, currentSpendingMonth } from "@/lib/admin/spending";
 import { buildMonthPie, buildYearBars, type PlainIncome } from "@/lib/admin/spendingFigures";
 
-export type Load = "loading" | "failed" | "ready";
-
 function yearOf(month: string): number {
   return Number(month.slice(0, 4));
 }

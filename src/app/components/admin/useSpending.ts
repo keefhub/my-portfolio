@@ -27,7 +27,7 @@ type YearState = { load: "loading" | "failed" | "ready"; amounts: SpendingAmount
 
 const NOT_ASKED: YearState = { load: "loading", amounts: [] };
 
-type Load = YearState["load"];
+export type Load = YearState["load"];
 
 // the cards as held: `attempt` numbers the reads, `settled` is the attempt that was current when a card write
 // last completed, so an answer of an attempt that started before that write never replaces the list

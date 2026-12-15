@@ -141,6 +141,14 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-15T09:59:04.815Z | fault | - | feature-review | 10 | review-incomplete | claude-sonnet-5-5 | - | - |
 | 2026-12-15T09:59:47.934Z | dispatch | - | feature-review | 10 | pass | claude-sonnet-5-5 | 16/5546/896156/72260 | 42.3s |
 | 2026-12-15T09:59:47.939Z | completion | 11 | - | - | review-pass | - | - | - |
+| 2026-12-15T10:06:01.830Z | dispatch | - | spec-revise | 14 | done | claude-sonnet-5-5 | 22/7959/935283/88039 | 49.4s |
+| 2026-12-15T10:07:50.729Z | dispatch | 12 | tests | 1 | done | claude-sonnet-5-5 | 36/7887/1519038/100147 | 105.8s |
+| 2026-12-15T10:09:48.223Z | red | 12 | - | - | pass | - | - | - |
+| 2026-12-15T10:28:52.821Z | dispatch | 12 | implement | 1 | done | claude-sonnet-5-5 | 34/19534/1546682/93364 | 1143.6s |
+| 2026-12-15T10:31:51.430Z | gate | 12 | - | - | pass | - | - | - |
+| 2026-12-15T10:32:21.211Z | dispatch | 12 | risk-review | 1 | pass | claude-sonnet-5-5 | 10/3508/230093/62488 | 29.0s |
+| 2026-12-15T10:32:21.381Z | commit | 12 | - | 1 | committed | - | - | - |
+| 2026-12-15T10:33:10.381Z | completion | 12 | - | - | e2e-pass | - | - | - |
 
 ## Steps
 
@@ -157,6 +165,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 9 | 2 | committed |
 | 10 | 1 | committed |
 | 11 | 2 | committed |
+| 12 | 1 | committed |
 
 Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-refused, review-incomplete, completion-fix-failed, feature-review-failed, feature-review-failed, thermos-fix-refused, risk-review-failed, review-incomplete, thermos-fix-refused
 
@@ -245,14 +254,25 @@ Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-
 - Decision (implement a1): SubscriptionBudget.tsx keeps its pie, list and total layout and now renders the list through BudgetSwatchList, with the same ul, li, swatch and text output.
 - Decision (implement a1): In subscriptionBudget.ts, the doc comments that mention the month pie's own PieSlice, sliceColour and totalText were kept pointing at the real names in spendingFigures.ts and budgetSlices.ts, not at the renamed tag-specific ones.
 
+### Step 12
+
+- Decision (implement a1): The cards are held as one state object with an attempt number and a `settled` number. A card write records the attempt that was current when it completed, and a read answer from an attempt at or before that is dropped. No ref mirrors state.
+- Decision (implement a1): `useSpending` takes the chosen months as a third parameter. It compares a key of the years and months during render and, when it changes, bumps the cards attempt if the cards read failed and the years attempt if any year failed. This avoids setting state in an effect body, which the lint rule forbids.
+- Decision (implement a1): `SpendingArea.tsx` passes the three months without removing duplicates, because the bars year as January can equal the pie month. If they were deduplicated, a pie month change would not change the key and the retry would be missed.
+- Decision (implement a1): The year effect uses `useEffectEvent` to read the held years without making them a dependency. It depends on the chosen years and the years attempt number, skips ready years and re-asks loading or failed ones. This keeps the old request counts that the locked B2 and R21 specs pin.
+- Decision (implement a1): Each year entry carries a private read token, so an answer from a read that was asked again is ignored. The entry is written in a microtask after the read starts, because the lint rule forbids setting state synchronously in the effect.
+- Decision (implement a1): A card-gone answer to a saved amount drops that year's entry and bumps the years attempt, so the year is read again.
+- Deviation (implement a1): The year entry also holds an internal `read` token next to `{ load, amounts }`. The spec does not list it. It is never returned from `amountsOf`.
+- Deviation (implement a1): The new spec `e2e/monthly-card-spending-thermos-d2.spec.ts` was already in the working tree, so I did not write it. It is not listed under files because I did not touch it.
+
 ## Totals
 
-- Events: 135
-- Wall time: 6h 28m 38s (first to last event)
+- Events: 143
+- Wall time: 7h 2m 1s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 986 | 412752 | 41848014 | 5116134 |
+| claude-sonnet-5-5 | 1088 | 451640 | 46079110 | 5460172 |
 
 ## Completion
 

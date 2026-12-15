@@ -22,8 +22,22 @@ export const reviewPath = (goal: string): string => `docs/factory/reviews/${goal
 const intentPath = (goal: string): string => `docs/requirements/${goal}-intent.md`;
 const decompositionPath = (goal: string): string => `docs/requirements/${goal}.md`;
 
-type Item = { what?: string; cause?: string; change?: string; where?: string; answers?: string; evidence?: string[] };
-type RunReview = { status?: string; summary?: string; wentWrong?: Item[]; wentRight?: Item[]; doBetter?: Item[]; suggestions?: Item[] };
+type Item = {
+  what?: string;
+  cause?: string;
+  change?: string;
+  where?: string;
+  answers?: string;
+  // a gap: the problem, the factory check that should have caught it, what that check does today, the rule it lacks, and
+  // whether the factory as it is now still lacks it
+  problem?: string;
+  missedAt?: string;
+  today?: string;
+  gap?: string;
+  state?: "open" | "closed";
+  evidence?: string[];
+};
+type RunReview = { status?: string; summary?: string; wentWrong?: Item[]; wentRight?: Item[]; gaps?: Item[]; suggestions?: Item[] };
 
 export type SliceFacts = {
   slug: string;
@@ -65,6 +79,23 @@ export function sliceFacts(slug: string, blocked: boolean): SliceFacts {
     outside,
   };
 }
+
+/** Where the factory's checks live: the reviewer reads what it needs to say which check missed a problem and what that
+ *  check does today. Listed in the brief as `Factory:` lines, which are not required reading. */
+export const FACTORY_FILES = [
+  "docs/factory/conveyor.md",
+  "scripts/check-spec.sh",
+  "scripts/check-task.sh",
+  "scripts/factory/",
+  ".claude/agents/pipeline-spec-writer.md",
+  ".claude/agents/pipeline-test-author.md",
+  ".claude/agents/pipeline-implementer.md",
+  ".claude/agents/pipeline-risk-reviewer.md",
+  ".claude/agents/pipeline-feature-reviewer.md",
+  ".claude/agents/pipeline-designer.md",
+  ".claude/skills/spec-this/SKILL.md",
+  ".claude/skills/agentic-run/SKILL.md",
+];
 
 /** The files under `dir` (any depth) whose name matches `re`, sorted. */
 function filesUnder(dir: string, re: RegExp): string[] {
@@ -123,6 +154,9 @@ function factsLines(f: SliceFacts): string[] {
   return out;
 }
 
+/** The open gaps first (what the factory still lacks), then the ones a later change has closed; each group in the reviewer's order. */
+export const gapsInOrder = (items: Item[]): Item[] => [...items.filter((i) => i.state !== "closed"), ...items.filter((i) => i.state === "closed")];
+
 /** Items that cite evidence; the rest are dropped (the review rests on the run's records only). */
 export function withEvidence(items: Item[] | undefined): { kept: Item[]; dropped: number } {
   const all = items ?? [];
@@ -134,7 +168,7 @@ export function renderReview(goal: string, facts: SliceFacts[], r: RunReview): {
   const ev = (i: Item): string => ` _Evidence: ${(i.evidence ?? []).map((e) => `\`${String(e).replace(/`/g, "'")}\``).join(", ")}_`;
   const wrong = withEvidence(r.wentWrong);
   const right = withEvidence(r.wentRight);
-  const better = withEvidence(r.doBetter);
+  const better = withEvidence(r.gaps);
   const sugg = withEvidence(r.suggestions);
   const dropped = wrong.dropped + right.dropped + better.dropped + sugg.dropped;
   const sec = (title: string, items: Item[], line: (i: Item) => string): string[] => [`## ${title}`, "", ...(items.length === 0 ? ["None recorded."] : items.map((i) => `- ${line(i)}${ev(i)}`)), ""];
@@ -155,7 +189,7 @@ export function renderReview(goal: string, facts: SliceFacts[], r: RunReview): {
     "",
     ...sec("What went wrong", wrong.kept, (i) => `**${i.what}** Cause: ${i.cause}`),
     ...sec("What went right", right.kept, (i) => `${i.what}`),
-    ...sec("What could have been done better", better.kept, (i) => `${i.what}`),
+    ...sec("What could have been done better: gaps in the factory", gapsInOrder(better.kept), (i) => `**${i.gap}** (${i.state === "closed" ? "closed since the run" : "open"}) ${i.problem} Should have been caught at: ${i.missedAt}. The factory ${i.state === "closed" ? "now" : "today"}: ${i.today}`),
     ...sec("Suggested factory improvements", sugg.kept, (i) => `**${i.change}** (in \`${i.where}\`). Answers: ${i.answers}`),
     ...(dropped > 0 ? [`${dropped} item(s) the reviewer gave without evidence were left out.`, ""] : []),
   ].join("\n");
@@ -213,6 +247,10 @@ export function cmdReviewRun(args: string[]): string {
     "## The records of this run (read each in full)",
     "",
     ...(records.length === 0 ? ["(none found)"] : records.map((f) => `Record: ${f}`)),
+    "",
+    "## The factory as it is now (read what you need to name each gap; not required reading)",
+    "",
+    ...FACTORY_FILES.filter((f) => fs.existsSync(f)).map((f) => `Factory: ${f}`),
     "",
     "## Facts counted by the conveyor from the events and the commits",
     "",

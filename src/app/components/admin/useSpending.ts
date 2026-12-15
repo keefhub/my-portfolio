@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   createHttpSpendingStore,
   SpendingAmountCardGone,
@@ -29,16 +29,8 @@ const NOT_ASKED: YearState = { load: "loading", amounts: [] };
 
 type Load = YearState["load"];
 
-type Store = {
-  live: boolean;
-  cards: SpendingCard[];
-  cardsLoad: Load;
-  cardReads: number;
-  years: Record<number, YearState>;
-  yearReads: Record<number, number>;
-  unchosen: Set<number>;
-  chosen: Set<number>;
-};
+// a year as held: the attempt number it was last asked at rides along, so a bump asks it again
+type Held = YearState & { asked: number };
 
 export function useSpending(
   store?: SpendingStore,
@@ -56,122 +48,96 @@ export function useSpending(
 } {
   const [source] = useState<SpendingStore>(() => store ?? createHttpSpendingStore());
   const [busy, setBusy] = useState(false);
-  const [initial] = useState<Store>(() => ({
-    live: true,
-    cards: [],
-    cardsLoad: "loading",
-    cardReads: 0,
-    years: {},
-    yearReads: {},
-    unchosen: new Set(),
-    chosen: new Set(),
-  }));
-  const [state, setState] = useState<Store>(initial);
+  const [cards, setCards] = useState<SpendingCard[]>([]);
+  const [cardsLoad, setCardsLoad] = useState<Load>("loading");
+  const [cardsAttempt, setCardsAttempt] = useState(0);
+  const [held, setHeld] = useState<Record<number, Held>>({});
+  const [yearAttempts, setYearAttempts] = useState<Record<number, number>>({});
   const running = useRef(false);
-  const kept = useRef<Store>(initial);
+  const mounted = useRef(true);
+  const heldNow = useRef<Record<number, Held>>(held);
   const yearKey = (years ?? []).join(",");
 
-  const change = useCallback((patch: Partial<Store>): void => {
-    Object.assign(kept.current, patch);
-    setState({ ...kept.current });
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
   }, []);
 
-  const holdYear = useCallback(
-    (year: number, next: YearState): void => {
-      if (next.load !== "loading") kept.current.unchosen.delete(year);
-      change({ years: { ...kept.current.years, [year]: next } });
-    },
-    [change],
-  );
+  useEffect(() => {
+    heldNow.current = held;
+  }, [held]);
 
-  const readYear = useCallback(
-    (year: number): Promise<void> => {
-      const mine = (kept.current.yearReads[year] ?? 0) + 1;
-      kept.current.yearReads[year] = mine;
-      const latest = (): boolean => kept.current.live && kept.current.yearReads[year] === mine;
-      return source
-        .listAmounts(year)
-        .then((answer) => {
-          if (latest()) holdYear(year, { load: "ready", amounts: answer });
-        })
-        .catch(() => {
-          if (latest()) holdYear(year, { load: "failed", amounts: [] });
-        });
-    },
-    [source, holdYear],
-  );
-
-  const readCards = useCallback((): void => {
-    kept.current.cardReads += 1;
-    const mine = kept.current.cardReads;
-    const latest = (): boolean => kept.current.live && kept.current.cardReads === mine;
+  useEffect(() => {
+    let live = true;
     source
       .list()
       .then((answer) => {
-        if (latest()) change({ cards: answer, cardsLoad: "ready" });
+        if (!live) return;
+        setCards(answer);
+        setCardsLoad("ready");
       })
       .catch(() => {
-        if (latest()) change({ cardsLoad: "failed" });
+        // a failed re-read of loaded cards keeps them; a first read or a retry shows the failure
+        if (live) setCardsLoad((prev) => (prev === "ready" ? prev : "failed"));
       });
-  }, [source, change]);
-
-  useEffect(() => {
-    const box = kept.current;
-    box.live = true;
-    readCards();
     return () => {
-      box.live = false;
+      live = false;
     };
-  }, [readCards]);
+  }, [source, cardsAttempt]);
 
   useEffect(() => {
-    const box = kept.current;
-    const now = new Set(yearKey.split(",").filter((text) => text !== "").map(Number));
-    // a year still loading when it is no longer chosen is asked again when it is chosen again
-    for (const year of box.chosen) {
-      if (!now.has(year) && box.years[year]?.load === "loading") box.unchosen.add(year);
+    let live = true;
+    const chosen = yearKey.split(",").filter((text) => text !== "").map(Number);
+    for (const year of chosen) {
+      const attempt = yearAttempts[year] ?? 0;
+      const own = heldNow.current[year];
+      if (own !== undefined && own.load !== "loading" && own.asked >= attempt) continue;
+      source
+        .listAmounts(year)
+        .then((answer) => {
+          if (live) setHeld((prev) => ({ ...prev, [year]: { load: "ready", amounts: answer, asked: attempt } }));
+        })
+        .catch(() => {
+          if (live) setHeld((prev) => ({ ...prev, [year]: { load: "failed", amounts: [], asked: attempt } }));
+        });
     }
-    box.chosen = now;
-    for (const year of now) {
-      const heldState = box.years[year];
-      const reask = heldState?.load === "loading" && box.unchosen.has(year);
-      if (heldState !== undefined && heldState.load !== "failed" && !reask) continue;
-      box.unchosen.delete(year);
-      holdYear(year, NOT_ASKED);
-      void readYear(year);
-    }
-  }, [source, yearKey, holdYear, readYear]);
+    return () => {
+      live = false;
+    };
+  }, [source, yearKey, yearAttempts]);
 
   function retry(): void {
-    if (kept.current.cardsLoad === "failed") {
-      change({ cardsLoad: "loading" });
-      readCards();
+    if (cardsLoad === "failed") {
+      setCardsLoad("loading");
+      setCardsAttempt((n) => n + 1);
     }
-    for (const [year, held] of Object.entries(kept.current.years)) {
-      if (held.load !== "failed") continue;
-      holdYear(Number(year), NOT_ASKED);
-      void readYear(Number(year));
-    }
+    const failed = Object.entries(held)
+      .filter(([, own]) => own.load === "failed")
+      .map(([year]) => Number(year));
+    if (failed.length === 0) return;
+    setHeld((prev) => {
+      const next = { ...prev };
+      for (const year of failed) next[year] = { load: "loading", amounts: [], asked: prev[year]?.asked ?? 0 };
+      return next;
+    });
+    setYearAttempts((prev) => {
+      const next = { ...prev };
+      for (const year of failed) next[year] = (prev[year] ?? 0) + 1;
+      return next;
+    });
   }
 
   function amountsOf(year: number): YearState {
-    const own = state.years[year] ?? NOT_ASKED;
+    const own = held[year] ?? NOT_ASKED;
     const merged: Load =
-      state.cardsLoad === "failed" || own.load === "failed"
+      cardsLoad === "failed" || own.load === "failed"
         ? "failed"
-        : state.cardsLoad === "loading" || own.load === "loading"
+        : cardsLoad === "loading" || own.load === "loading"
           ? "loading"
           : "ready";
     return { load: merged, amounts: own.amounts };
-  }
-
-  async function rereadCards(): Promise<void> {
-    try {
-      const answer = await source.list();
-      if (kept.current.live) change({ cards: answer });
-    } catch {
-      // a failed re-read is ignored
-    }
   }
 
   async function write(
@@ -185,11 +151,11 @@ export function useSpending(
       return await run();
     } finally {
       running.current = false;
-      if (kept.current.live) setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
 
-  const nameOf = (id: string): string => kept.current.cards.find((card) => card.id === id)?.name ?? "";
+  const nameOf = (id: string): string => cards.find((card) => card.id === id)?.name ?? "";
 
   function cardWrite(failure: string, goneName: string, run: () => Promise<void>): Promise<CardOutcome> {
     return write(CARD_MESSAGES.saveFailed, async () => {
@@ -201,7 +167,7 @@ export function useSpending(
           return { ok: false, message: cardProblemMessage(error.problem), gone: false };
         }
         if (error instanceof SpendingCardGone) {
-          await rereadCards();
+          setCardsAttempt((n) => n + 1);
           return { ok: false, message: cardGoneMessage(goneName), gone: true };
         }
         return { ok: false, message: failure, gone: false };
@@ -210,30 +176,32 @@ export function useSpending(
   }
 
   return {
-    load: state.cardsLoad,
-    cards: state.cards,
+    load: cardsLoad,
+    cards,
     busy,
     amountsOf,
     retry,
     addCard: (name, currency) =>
       cardWrite(CARD_MESSAGES.saveFailed, name, async () => {
         const saved = await source.addCard(name, currency);
-        if (kept.current.live) change({ cards: [...kept.current.cards, saved] });
+        setCards((prev) => [...prev, saved]);
       }),
     renameCard: (id, name) =>
       cardWrite(CARD_MESSAGES.saveFailed, nameOf(id), async () => {
         const saved = await source.renameCard(id, name);
-        if (kept.current.live) change({ cards: kept.current.cards.map((card) => (card.id === saved.id ? saved : card)) });
+        setCards((prev) => prev.map((card) => (card.id === saved.id ? saved : card)));
       }),
     removeCard: (id) =>
       cardWrite(CARD_MESSAGES.deleteFailed, nameOf(id), async () => {
         await source.removeCard(id);
-        if (!kept.current.live) return;
-        const next: Record<number, YearState> = {};
-        for (const [year, held] of Object.entries(kept.current.years)) {
-          next[Number(year)] = { ...held, amounts: held.amounts.filter((a) => a.source !== id) };
-        }
-        change({ cards: kept.current.cards.filter((card) => card.id !== id), years: next });
+        setCards((prev) => prev.filter((card) => card.id !== id));
+        setHeld((prev) => {
+          const next: Record<number, Held> = {};
+          for (const [year, own] of Object.entries(prev)) {
+            next[Number(year)] = { ...own, amounts: own.amounts.filter((a) => a.source !== id) };
+          }
+          return next;
+        });
       }),
     saveAmount: (entry) =>
       write(SPENDING_MESSAGES.saveFailed, async () => {
@@ -241,16 +209,19 @@ export function useSpending(
         const year = Number(entry.month.slice(0, 4));
         try {
           const saved = await source.saveAmount(entry);
-          if (kept.current.live) {
-            const held: YearState = kept.current.years[year] ?? { load: "ready", amounts: [] };
-            holdYear(year, {
-              ...held,
-              amounts: [
-                ...held.amounts.filter((a) => !(a.source === saved.source && a.month === saved.month)),
-                saved,
-              ],
-            });
-          }
+          setHeld((prev) => {
+            const own: Held = prev[year] ?? { load: "ready", amounts: [], asked: 0 };
+            return {
+              ...prev,
+              [year]: {
+                ...own,
+                amounts: [
+                  ...own.amounts.filter((a) => !(a.source === saved.source && a.month === saved.month)),
+                  saved,
+                ],
+              },
+            };
+          });
           return { ok: true };
         } catch (error) {
           if (error instanceof SpendingAmountRejected) {
@@ -258,8 +229,8 @@ export function useSpending(
             return { ok: false, message: spendingProblemMessage(error.problem), gone: false };
           }
           if (error instanceof SpendingAmountCardGone) {
-            await rereadCards();
-            if (kept.current.live) await readYear(year);
+            setCardsAttempt((n) => n + 1);
+            setYearAttempts((prev) => ({ ...prev, [year]: (prev[year] ?? 0) + 1 }));
             return { ok: false, message: cardGoneMessage(goneName), gone: true };
           }
           return { ok: false, message: SPENDING_MESSAGES.saveFailed, gone: false };

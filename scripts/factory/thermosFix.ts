@@ -36,6 +36,24 @@ import { cmdStep } from "./step";
 import { failWithStop } from "./stop";
 import { cmdCheckTree, discardStep, stepManifest } from "./tree";
 
+/** Copies Step N's BLOCKED reports to `.run-logs/<slice>/blocked/thermos-<id>/` (kept by `discard`) and returns the
+ *  lines that name each blocked station and its summary, for the stop's detail. */
+export function keepBlockedReports(slice: string, step: number, id: string): string[] {
+  const from = path.join(runDir(slice), "reports");
+  if (!fs.existsSync(from)) return [];
+  const to = path.join(runDir(slice), "blocked", `thermos-${id.toLowerCase()}`);
+  const lines: string[] = [];
+  for (const f of fs.readdirSync(from).sort()) {
+    if (!new RegExp(`^[a-z]+(?:-[a-z]+)*-${step}-a\\d+\\.json$`).test(f)) continue;
+    const report = readJson<{ status?: string; summary?: string }>(path.join(from, f));
+    if (report?.status !== "BLOCKED") continue;
+    fs.mkdirSync(to, { recursive: true });
+    fs.copyFileSync(path.join(from, f), path.join(to, f));
+    lines.push(`blocked report kept: ${path.join(to, f)}`, ...(report.summary === undefined ? [] : [`reason: ${report.summary}`]));
+  }
+  return lines;
+}
+
 export const FINDING_ID = /^[A-Z][A-Z0-9]*\d+$/;
 /** `bug`: a bug, regression, security issue or broken rule (the Step adds the one e2e file); `structure`: anything else (no e2e file). */
 export type FixKind = "bug" | "structure";
@@ -214,6 +232,8 @@ export function cmdThermosFix(args: string[]): string {
       `The files the finding names: ${files.join(", ")}.`,
       ``,
       `Append ONE new Step at the end of Section 8 of ${spec}, headed exactly \`### Step ${next} — thermos fix (${id}): <short title>\`. Change nothing before \`## 8.\` (no rule, no test row, no decision) and no existing Step; add a Version history row.`,
+      `- Append only: do not touch the header (its Version and Date lines stay as they are), any earlier section or any earlier Step. The one other edit allowed is a new row at the end of the Version history table.`,
+      `- Reuse before adding: name the existing module, helper or component the fix builds on; a new file only when nothing existing fits.`,
       ``,
       `- The Step's Files may list files of any slice: every file the fix needs, each with add, change or delete. The slice only hosts the Step.`,
       fixKind === "bug"
@@ -266,10 +286,12 @@ export function cmdThermosFix(args: string[]): string {
   const s = capture(() => cmdStep([slice, String(step), ...flags]));
   if (s.finish !== null) {
     if (s.finish.verdict === "BLOCKED") {
+      // The blocked worker's reason is kept before the discard deletes the step's reports, so the stop says why.
+      const kept = keepBlockedReports(slice, step, id);
       // The blocked Step's partial work is thrown away (the Step's own manifest, its run logs too), so a retry starts clean.
       const d = capture(() => discardStep(slice, step, stepManifest(slice, step) ?? [], true));
       const note = d.finish === null ? `its work in the tree was discarded (${d.result})` : `its work in the tree was kept (${d.finish.reason})`;
-      return stop("thermos-fix-refused", [`step ${step} was BLOCKED (${s.finish.reason}); the plan is not renegotiated here; ${note}`, ...s.lines]);
+      return stop("thermos-fix-refused", [`step ${step} was BLOCKED (${s.finish.reason}); the plan is not renegotiated here; ${note}`, ...kept, ...s.lines]);
     }
     throw s.finish; // a FAIL is a stop `step` already wrote; a REFUSED is plain
   }

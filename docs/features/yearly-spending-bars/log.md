@@ -72,6 +72,12 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-15T07:58:48.981Z | fault | - | feature-review | 3 | review-incomplete | claude-sonnet-5-5 | - | - |
 | 2026-12-15T07:58:48.983Z | stop | - | - | - | review-incomplete | - | - | - |
 | 2026-12-15T07:59:42.773Z | completion | 7 | - | - | e2e-pass | - | - | - |
+| 2026-12-15T08:00:10.307Z | dispatch | - | feature-review | 3 | fail | claude-sonnet-5-5 | 10/3892/593687/111189 | 26.4s |
+| 2026-12-15T08:00:10.307Z | completion | 7 | - | - | review-fix | - | - | - |
+| 2026-12-15T08:00:24.870Z | dispatch | 7 | fix | 2 | done | claude-sonnet-5-5 | 12/1447/401872/63040 | 13.7s |
+| 2026-12-15T08:03:40.333Z | gate | 7 | - | - | fail | - | - | - |
+| 2026-12-15T08:03:40.335Z | stop | - | - | - | completion-fix-failed | - | - | - |
+| 2026-12-15T08:05:48.551Z | completion | 7 | - | - | e2e-pass | - | - | - |
 
 ## Steps
 
@@ -83,9 +89,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 4 | 1 | committed |
 | 5 | 1 | committed |
 | 6 | 1 | committed |
-| 7 | 1 | committed |
+| 7 | 2 | committed |
 
-Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-refused, review-incomplete
+Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-refused, review-incomplete, completion-fix-failed
 
 ## Decisions and deviations
 
@@ -137,15 +143,17 @@ Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-
 - Decision (implement a1): The shared 'gone' error base class is a private `Gone` in spendingClient.ts. `SpendingCardGone` and `SpendingAmountCardGone` extend it and stay distinguishable by `instanceof`, each keeping its own `name`.
 - Decision (implement a1): All five spend/card CSS class pairs were character-for-character equal, so each became one class (`.area`, `.areaHeading`, `.areaList`, `.areaRow`, `.areaName`) and no second class was needed.
 - Decision (implement a1): Unused `TagNameProblem` and `MoneyProblem` imports were removed from spending.ts after the problem types were derived from the `as const` arrays.
+- Decision (fix a2): Left the picker condition at load !== "loading" because it matches the pre-Step-7 code and the Step requires behaviour to stay exactly as it was.
+- Deviation (fix a2): The blocking finding was not applied: it rests on a wrong reading of the diff, since the picker condition was not changed by Step 7.
 
 ## Totals
 
-- Events: 66
-- Wall time: 4h 28m 33s (first to last event)
+- Events: 72
+- Wall time: 4h 34m 39s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 554 | 242838 | 23362818 | 2615955 |
+| claude-sonnet-5-5 | 576 | 248177 | 24358377 | 2790184 |
 
 ## Completion
 

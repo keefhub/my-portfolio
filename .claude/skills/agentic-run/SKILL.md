@@ -96,23 +96,42 @@ outcome (fixed in `<commit>`, note, open), and a last line `Result: pass` or `Re
    input file's path. They are read-only: save each returned report as
    `.run-logs/<slug>/thermos-<round>-<reviewer>.md`.
 3. **Sort,** from the two reports alone: deduplicate; a finding is **blocking** if either reviewer marks it so, or it
-   is a bug, a security issue, a regression or a broken rule of `CLAUDE.md` § Never violate or § Invariants; the rest
-   are **notes**. Write the round into the record and **commit the record by path before any fix**, so the tree is
+   is a bug, a security issue, a regression or a broken rule of `CLAUDE.md` § Never violate or § Invariants, or one of
+   the tidiness defects that are always blocking: logic or markup duplicated across files the branch adds, a failure
+   state the owner cannot leave without a reload (no retry, a hidden control), an async result that can overwrite a
+   newer one (a stale read), or a module that takes on a second job the design gives another; the rest are **notes**. Write the round into the record and **commit the record by path before any fix**, so the tree is
    clean for the gate.
-4. **Fix (round 1 only).** For each blocking finding, in the order of the record, write its brief to
+4. **Fix, every round.** For each blocking finding, in the order of the record, write its brief to
    `.run-logs/<slug>/briefs/thermos-<round>-<id>.md` (the finding's text, its class, why it is blocking and the path of
    the reviewer report that raised it) and run
    `npm run factory -- thermos-fix <slug> <id> --kind <bug|structure> --brief <that file> --files <the source paths the finding names, comma-separated> [--pr]`
    (`--no-push` when `local`). `--kind bug` for a bug, a regression, a security issue or a broken rule (the Step must add the one new e2e test file, which red runs and must see fail first); `--kind structure` otherwise (no e2e file; the Step's Verify names existing e2e specs). The conveyor picks the host slice, has the spec writer add one Step, builds it through
    `step` and re-verifies the slice ([`docs/factory/conveyor.md`](../../../docs/factory/conveyor.md) § thermos-fix);
-   this session reads no diff and edits no code. **OK** (it prints the commit): the outcome is `fixed in <sha>`. A
-   **FAIL** or REFUSED is the stop that command wrote: the run ends as a draft pull request, and the remaining findings
-   stay **open**. A finding whose fix needs anything intent §4 does not approve (a dependency, a setting, an outside
-   service) is not fixed: it stays **open**; so is a finding whose fix needs a locked test (an existing e2e file) changed, since a thermos fix never rewrites one. A slice whose one completion fix per phase is already used stops at once, with no second fix, if its re-verify fails. Update the record with each outcome and commit it.
-5. **Review again**, once (round 2), with steps 1–3 on the new diff. Round 2 fixes nothing: a blocking finding it
-   raises stays **open**.
-6. **Result.** No open blocking finding: `Result: pass`. Otherwise `Result: stop`, and the run ends as a draft pull
-   request (see "A stop is never a question") that lists the open findings. Notes are never fixed unasked.
+   this session reads no diff and edits no code. **OK** (it prints the commit): the outcome is `fixed in <sha>`.
+   A finding whose fix needs anything intent §4 does not approve (a dependency, a setting, an outside service) is not
+   fixed: it stays **open**. Update the record with each outcome and commit it.
+   - **A refused or blocked fix is not the end.** Read the stop's detail (`.run-logs/<slice>/stop.md`, the kept
+     reports under `.run-logs/<slice>/blocked/thermos-<id>/`) and decide it yourself; the owner is not asked:
+     - **Blocked by the goal's design or a structure-only locked check** (a design boundary rule, an "Adds" list, a
+       check that only asserts which file imports or declares what): dispatch the `pipeline-designer` (Opus) with a brief
+       naming the finding and the blocking rule, to amend `docs/requirements/<slug>-design.md` and the structure-only
+       assertions of the locked design and acceptance specs so the tidier structure is allowed. It never weakens an
+       assertion of behaviour (what the owner sees, what is stored, sent or refused). Run the changed specs, commit them by
+       path as `docs(<slug>): amend the design for thermos fix <id>`, then run the same `thermos-fix` again.
+     - **The spec writer edited earlier text** (`thermos-fix-refused` naming an edit before the new Step): run the same
+       command again; the brief already says append-only.
+     - **A plan that cannot work** (a worker says a listed change is impossible): `npm run factory -- revise <slice> --brief <file>`
+       with your ruling, then run `thermos-fix` again.
+     - **A completion re-verify that failed only because the fix was already committed** (`FAIL DIFF the working tree has
+       no changes`): run `npm run factory -- complete <slice> --verify --pr`, then `--finish`.
+     A finding is left **open** only when a second attempt after your ruling still fails, or when its fix needs a
+     behaviour assertion of a locked test changed.
+5. **Review again** with steps 1–3 on the new diff, and fix again with step 4: at most **3 rounds** in all. A round with
+   no blocking finding ends the loop.
+6. **Result.** No open blocking finding: `Result: pass`. Otherwise (after round 3, or a finding left open by step 4)
+   `Result: stop`, and the run ends as a draft pull request (see "A stop is never a question") that lists the open
+   findings. Notes are never fixed unasked. **The pull request is marked ready only on `Result: pass`**: the factory
+   ships tidy, bug-free code or a draft that says what is left, never untidy or buggy code marked ready.
 
 On resume, the record decides: no record, start round 1; a round without a result, finish it; `Result: pass`, go to
 the pull request; `Result: stop`, the draft pull request already says what is left.

@@ -576,3 +576,19 @@ test("E2E-74c: complete: the feature review's index lists every guard of the sli
   guarded(h);
   expect(factory(h, ["complete", "demo", "--verify", "--no-push"], plan({ station: "feature-review", report: { guards: [] } })).machine).toBe("FACTORY: complete FAIL review-incomplete");
 });
+
+test("E2E-155: the one completion fix per phase is counted per last Step: a fix used while an earlier Step was last leaves a new last Step its own", () => {
+  const f = makeRepo();
+  allStepsDone(f);
+  // A review fix was used when Step 1 was the last Step (before Step 2 was added, as a thermos fix Step is).
+  const file = path.join(f.dir, "docs/features/demo/events.jsonl");
+  fs.appendFileSync(file, JSON.stringify({ v: 1, ts: new Date().toISOString(), run: "r-old", type: "completion", slug: "demo", step: 1, station: null, attempt: null, outcome: "review-fix", model: null, tokens: null, durationMs: null, session: null, detail: null }) + "\n");
+  const ok = factory(f, ["complete", "demo", "--verify", "--no-push"], plan({ ...REVIEW_FAILS, attempt: 1 }, FIX_B));
+  expect(ok.status, ok.text).toBe(0);
+  expect(stations(f).slice(-3)).toEqual(["feature-review", "fix", "feature-review"]);
+  // Step 2's own fix is now used: another failing review is a stop at once, with no second fix.
+  const before = stations(f).filter((s) => s === "fix").length;
+  const bad = factory(f, ["complete", "demo", "--verify", "--no-push"], plan(REVIEW_FAILS, FIX_B));
+  expect(bad.machine).toBe("FACTORY: complete FAIL feature-review-failed");
+  expect(stations(f).filter((s) => s === "fix")).toHaveLength(before);
+});

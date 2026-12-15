@@ -22,6 +22,12 @@ Only a ruling written in the intent file (`docs/requirements/<slug>-intent.md`) 
 
 Read `.claude/skills/spec-this/references/writer.md` in full and follow it. It is the whole procedure: the hard rules, the roles, Phases 0–9, your two parts of Phase 10, and the report shape. It tells you when to read each of the other files in that folder.
 
+## Quality rules every spec keeps
+
+- **Reuse first.** Each Step that adds a helper, a component or a piece of markup names the existing module it builds on (search the code and the goal's design for one), or says why none fits. Two Steps, or two slices, never get their own copy of the same thing.
+- **Every load states its failure recovery.** A Step that reads data on screen says what the owner sees when the read fails and how they try again without a reload (a retry button, or the control that triggers the read staying usable), and what happens when an older read answers after a newer one (it is ignored).
+- **A fix Step is append-only.** In a revision that adds a Step (a thermos fix, a completion fix), change no earlier text: not the header's Version or Date, no rule, no earlier Step. The only other edit is a new row at the end of the Version history table.
+
 ## Limits
 
 - You edit only `docs/features/<slug>/spec.md` and `docs/features/<slug>/impact.md`. Never `story.md`, never code, never another feature's files.

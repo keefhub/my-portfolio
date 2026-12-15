@@ -47,13 +47,10 @@ import {
 } from "@/lib/admin/subscriptionFilter";
 import { useSubscriptionTags, type SubscriptionTagsStore } from "./useSubscriptionTags";
 import { useSubscriptionIncome, type SubscriptionIncomeStore } from "./useSubscriptionIncome";
-import SpendingCards from "./SpendingCards";
-import MonthlySpending from "./MonthlySpending";
-import { useSpending, type SpendingStore } from "./useSpending";
-import { cashCurrency, currentSpendingMonth } from "@/lib/admin/spending";
-import MonthlyBudget from "./MonthlyBudget";
-import YearlySpending from "./YearlySpending";
-import { buildMonthPie, buildYearBars, type PlainIncome } from "@/lib/admin/spendingFigures";
+import SpendingArea from "./SpendingArea";
+import type { SpendingStore } from "./useSpending";
+import { cashCurrency } from "@/lib/admin/spending";
+import type { PlainIncome } from "@/lib/admin/spendingFigures";
 import { incomeCents } from "@/lib/admin/subscriptionIncome";
 import SubscriptionIncome from "./SubscriptionIncome";
 import SubscriptionBudget from "./SubscriptionBudget";
@@ -84,19 +81,6 @@ export default function SubscriptionsSection(props: {
   );
   const [today, setToday] = useState<string | null>(null);
   const [readToday] = useState(() => props.readToday ?? readSingaporeToday);
-  const [chosenMonth, setChosenMonth] = useState<string | null>(null);
-  const spendingMonth = chosenMonth ?? currentSpendingMonth(today);
-  const [pieMonth, setPieMonth] = useState<string | null>(null);
-  const budgetMonth = pieMonth ?? currentSpendingMonth(today);
-  const entryYear = Number(spendingMonth.slice(0, 4));
-  const budgetYear = Number(budgetMonth.slice(0, 4));
-  const [chartYear, setChartYear] = useState<number | null>(null);
-  const barsYear = chartYear ?? Number(currentSpendingMonth(today).slice(0, 4));
-  const spending = useSpending(
-    props.spendingStore,
-    Array.from(new Set([entryYear, budgetYear, barsYear])),
-    [spendingMonth, budgetMonth, barsYear],
-  );
   const [list, setList] = useState<Subscription[]>([]);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -335,21 +319,6 @@ export default function SubscriptionsSection(props: {
     );
   }
 
-  const year = spending.amountsOf(Number(spendingMonth.slice(0, 4)));
-  const spendingLoad =
-    spending.load === "failed" || year.load === "failed"
-      ? "failed"
-      : spending.load === "loading" || year.load === "loading"
-        ? "loading"
-        : "ready";
-
-  const budgetYearState = spending.amountsOf(budgetYear);
-  const pieLoad =
-    spending.load === "failed" || budgetYearState.load === "failed"
-      ? "failed"
-      : spending.load === "loading" || budgetYearState.load === "loading"
-        ? "loading"
-        : "ready";
   const plainIncome: PlainIncome =
     income.load.state === "set"
       ? {
@@ -360,28 +329,6 @@ export default function SubscriptionsSection(props: {
       : income.load.state === "not-set"
         ? { state: "not-set" }
         : { state: "failed" };
-  const monthPie = buildMonthPie({
-    subscriptions: list,
-    income: plainIncome,
-    cards: pieLoad === "failed" ? null : spending.cards,
-    amounts: pieLoad === "failed" ? null : budgetYearState.amounts,
-    month: budgetMonth,
-  });
-
-  const barsYearState = spending.amountsOf(barsYear);
-  const barsLoad =
-    spending.load === "failed" || barsYearState.load === "failed"
-      ? "failed"
-      : spending.load === "loading" || barsYearState.load === "loading"
-        ? "loading"
-        : "ready";
-  const yearBars = buildYearBars({
-    subscriptions: list,
-    income: plainIncome,
-    cards: barsLoad === "failed" ? null : spending.cards,
-    amounts: barsLoad === "failed" ? null : barsYearState.amounts,
-    year: barsYear,
-  });
 
   const effective = effectiveChoice(choice, tags.tags, tags.load === "ready");
   const shownList = filterSubscriptions(list, effective, tags.tags, tags.links);
@@ -533,40 +480,14 @@ export default function SubscriptionsSection(props: {
         onRename={tags.rename}
         onDelete={tags.remove}
       />
-      <SpendingCards
-        load={spending.load}
-        cards={spending.cards}
-        busy={spending.busy}
-        onAdd={spending.addCard}
-        onRename={spending.renameCard}
-        onDelete={spending.removeCard}
-      />
-      <MonthlySpending
-        load={spendingLoad}
-        cards={spending.cards}
-        amounts={year.amounts}
-        month={spendingMonth}
+      <SpendingArea
+        subscriptions={list}
+        today={today}
+        income={plainIncome}
+        incomeReady={income.load.state !== "loading"}
         cashCurrency={cashCurrency(income.load.state === "set" ? income.load.income : null)}
-        busy={spending.busy}
-        onMonthChange={setChosenMonth}
-        onSave={spending.saveAmount}
+        spendingStore={props.spendingStore}
       />
-      {income.load.state !== "loading" && (
-        <MonthlyBudget
-          load={pieLoad}
-          month={budgetMonth}
-          onMonthChange={setPieMonth}
-          pie={monthPie}
-        />
-      )}
-      {income.load.state !== "loading" && (
-        <YearlySpending
-          load={barsLoad}
-          year={barsYear}
-          onYearChange={setChartYear}
-          bars={yearBars}
-        />
-      )}
       {tags.load === "ready" && tags.tags.length > 0 && (
         <SubscriptionTagFilter
           tags={tags.tags}

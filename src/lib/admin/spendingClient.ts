@@ -23,6 +23,8 @@ export type SpendingStore = {
   removeCard(id: string): Promise<void>;
 };
 
+export const SPENDING_AMOUNTS_URL = "/api/admin/subscriptions/spending/";
+
 const DEFAULT_URL = "/api/admin/subscriptions/cards/";
 
 function isGone(reply: { status: number; body: unknown }): boolean {

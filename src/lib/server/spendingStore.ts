@@ -1,13 +1,25 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { LIST_ID_PATTERN } from "@/lib/admin/list";
-import { checkCard, checkCardRename, type CardProblem, type SpendingCard } from "@/lib/admin/spending";
+import {
+  CASH_SOURCE,
+  checkCard,
+  checkCardRename,
+  checkSpendingEntry,
+  SPENDING_YEARS,
+  type CardProblem,
+  type SpendingAmount,
+  type SpendingCard,
+  type SpendingEntryProblem,
+} from "@/lib/admin/spending";
 import { SUBSCRIPTION_CURRENCIES, type SubscriptionCurrency } from "@/lib/admin/subscriptions";
 import { tagKey } from "@/lib/admin/taskTags";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
 import { clientFor, ownSchemaRunner, standInWriteQueue } from "@/lib/server/database";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";
 import {
+  SPENDING_AMOUNT_UPSERT_SQL,
+  SPENDING_AMOUNTS_LIST_SQL,
   SPENDING_CARD_DELETE_SQL,
   SPENDING_CARD_INSERT_SQL,
   SPENDING_CARD_UPDATE_SQL,
@@ -25,6 +37,10 @@ export type SpendingCardService = {
 };
 
 const CARDS_KEY = "spending_cards";
+const AMOUNTS_KEY = "spending_amounts";
+
+// One queue for every stand-in write, so a card delete and an amount save never interleave.
+const serialise = standInWriteQueue();
 
 const run = ownSchemaRunner({
   step: "spending",
@@ -134,6 +150,12 @@ async function deleteCard(setting: Setting, path: string | null, id: string): Pr
       CARDS_KEY,
       stored.filter((card) => card.id !== id),
     );
+    const amounts = await readStandInList(path, AMOUNTS_KEY);
+    await writeStandInList(
+      path,
+      AMOUNTS_KEY,
+      amounts.filter((element) => !(isObject(element) && element.source === id)),
+    );
     return true;
   }
   const rows = await clientFor(setting).unsafe<{ id: string }[]>(SPENDING_CARD_DELETE_SQL, [id]);
@@ -141,7 +163,6 @@ async function deleteCard(setting: Setting, path: string | null, id: string): Pr
 }
 
 export function createSpendingCardService(): SpendingCardService {
-  const serialise = standInWriteQueue();
   // The stand-in's read-check-write runs one at a time; the database needs no queue.
   const exclusive = <T>(path: string | null, work: () => Promise<T>): Promise<T> =>
     path !== null ? serialise(work) : work();
@@ -193,6 +214,106 @@ export function createSpendingCardService(): SpendingCardService {
       return run("write", (setting, path) =>
         exclusive(path, async () => ((await deleteCard(setting, path, cardId)) ? ("deleted" as const) : ("not-found" as const))),
       );
+    },
+  };
+}
+
+export type SpendingAmountService = {
+  list(year: unknown): Promise<{ amounts: SpendingAmount[] } | { problem: "invalid" }>;
+  save(
+    body: unknown,
+  ): Promise<{ amount: SpendingAmount } | { problem: SpendingEntryProblem | "invalid" | "card-not-found" }>;
+};
+
+type StandInAmount = { source: string; month: string; cents: number };
+
+function standInAmounts(stored: unknown[]): StandInAmount[] {
+  const amounts: StandInAmount[] = [];
+  for (const element of stored) {
+    if (!isObject(element)) continue;
+    const { source, month, cents } = element;
+    if (typeof source === "string" && typeof month === "string" && typeof cents === "number") {
+      amounts.push({ source, month, cents });
+    }
+  }
+  return amounts;
+}
+
+function shownAmount(source: string, month: string, cents: number): SpendingAmount {
+  return { source, month, amount: cents / 100 };
+}
+
+function checkedYear(year: unknown): number | null {
+  if (typeof year !== "string" || !/^\d{4}$/.test(year)) return null;
+  const value = Number(year);
+  return value >= SPENDING_YEARS.first && value <= SPENDING_YEARS.last ? value : null;
+}
+
+export function createSpendingAmountService(): SpendingAmountService {
+  return {
+    async list(year) {
+      const value = checkedYear(year);
+      if (value === null) return { problem: "invalid" };
+      const first = `${value}-01`;
+      const last = `${value}-12`;
+      return run("read", async (setting, path) => {
+        if (path !== null) {
+          const ids = new Set((await readCards(setting, path)).map((card) => card.id));
+          const amounts = standInAmounts(await readStandInList(path, AMOUNTS_KEY))
+            .filter((a) => a.month >= first && a.month <= last && (a.source === CASH_SOURCE || ids.has(a.source)))
+            .sort((a, b) => a.month.localeCompare(b.month))
+            .map((a) => shownAmount(a.source, a.month, a.cents));
+          return { amounts };
+        }
+        const rows = await clientFor(setting).unsafe<{ source: string; month: string; cents: string }[]>(
+          SPENDING_AMOUNTS_LIST_SQL,
+          [first, last],
+        );
+        return { amounts: [...rows].map((row) => shownAmount(row.source, row.month, Number(row.cents))) };
+      });
+    },
+
+    async save(body) {
+      if (
+        !isObject(body) ||
+        !hasOnlyKeys(body, ["source", "month", "amount"]) ||
+        !("source" in body) ||
+        !("month" in body) ||
+        !("amount" in body) ||
+        typeof body.source !== "string" ||
+        typeof body.month !== "string" ||
+        (body.source !== CASH_SOURCE && !LIST_ID_PATTERN.test(body.source))
+      ) {
+        return { problem: "invalid" };
+      }
+      const checked = checkSpendingEntry({ source: body.source, month: body.month, amount: body.amount });
+      if (!checked.ok) return { problem: checked.problem };
+      const { source, month, cents } = checked.entry;
+      return run("write", async (setting, path) => {
+        if (path !== null) {
+          return serialise(async () => {
+            if (source !== CASH_SOURCE) {
+              const cards = await readCards(setting, path);
+              if (!cards.some((card) => card.id === source)) return { problem: "card-not-found" as const };
+            }
+            const stored = standInAmounts(await readStandInList(path, AMOUNTS_KEY));
+            const kept = stored.filter((a) => !(a.source === source && a.month === month));
+            await writeStandInList(path, AMOUNTS_KEY, [...kept, { source, month, cents }]);
+            return { amount: shownAmount(source, month, cents) };
+          });
+        }
+        try {
+          await clientFor(setting).unsafe(SPENDING_AMOUNT_UPSERT_SQL, [
+            source === CASH_SOURCE ? null : source,
+            month,
+            String(cents),
+          ]);
+        } catch (error) {
+          if (isCode(error, "23503")) return { problem: "card-not-found" as const };
+          throw error;
+        }
+        return { amount: shownAmount(source, month, cents) };
+      });
     },
   };
 }

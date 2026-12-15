@@ -681,6 +681,40 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
   - `npx playwright test e2e/monthly-card-spending-thermos-d2.spec.ts e2e/monthly-card-spending-thermos-b2.spec.ts e2e/monthly-card-spending-thermos-r21.spec.ts e2e/monthly-card-spending-thermos-t1.spec.ts e2e/record-monthly-spending.spec.ts e2e/manage-spending-cards.spec.ts e2e/yearly-spending-bars.spec.ts e2e/monthly-budget-pie.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/monthly-card-spending-acceptance.spec.ts --workers=1` → every test passes
 - **Stop-if:** a locked test pins `retry` on the hook's returned shape or the `asked` counter, so the fix would need a changed or deleted e2e file (report BLOCKED naming the test).
 
+### Step 13 — thermos fix (D1): one plainIncomeOf, one Load, one chart currency, no cast, no local Entry
+
+- **Satisfies:** none (a structure-only fix, part 1 of 2; `[human: owner ruling 2026-12-15]`: tidy the code and fix the bugs found; the factory ships tidy, bug-free code only)
+- **Depends on:** Step 12
+- **Files:**
+  - change `src/lib/admin/spending.ts`
+  - change `src/lib/admin/budgetSlices.ts`
+  - change `src/lib/admin/spendingFigures.ts`
+  - change `src/app/components/admin/SubscriptionsSection.tsx`
+  - change `src/app/components/admin/SpendingArea.tsx`
+  - change `src/app/components/admin/MonthlySpending.tsx`
+- **Reuse:** `chartCurrency` and `PlainIncome` of `src/lib/admin/spendingFigures.ts` (the one currency rule); `SpendingAmount` of `src/lib/admin/spending.ts` (in place of the local `Entry`); the `plainIncomeOf` body now in `SubscriptionsSection.tsx` (moved, not rewritten); `.run-logs/monthly-card-spending/thermos-5-thermo-nuclear-code-quality-review-subagent.md` (D1). No new file.
+- **Change:** everything the owner sees in the tag pie, the month pie, the bars and the spending areas stays exactly as it is (intent §5), texts and accessible names included.
+  - `spendingFigures.ts` gains `export function plainIncomeOf(load)` taking the income load state (the `loading` / `set` / `not-set` / `failed` shape that `useSubscriptionIncome` returns as `load`, written as a structural type in the file, not a hook `ReturnType`) and returning `PlainIncome | null` as `SubscriptionsSection.tsx` does today (null while loading); `SubscriptionsSection.tsx` imports it and drops its own copy.
+  - `SpendingArea.tsx` passes `chartCurrency(income)` from `spendingFigures.ts` as `cashCurrency` to `MonthlySpending` (its income prop may be null, so it passes `chartCurrency(income ?? { state: "not-set" })`, which gives the same SGD as today) and imports no `cashCurrency` from `spending.ts`.
+  - `spending.ts` exports `type Load = "loading" | "failed" | "ready"`; `SpendingArea.tsx` and `MonthlySpending.tsx` import it from there and write no inline union.
+  - `budgetSlices.ts` `noteText` is written without `as`: a `switch (note.kind)` that calls the matching `SPENDING_NOTES` entry with the narrowed note, or an equivalent typed dispatch; `SPENDING_NOTES` and `SOURCE_KINDS` stay declared there and re-exported by `spendingFigures.ts`.
+  - `MonthlySpending.tsx` drops its local `Entry` and uses `SpendingAmount` from `spending.ts` for `onSave`.
+  - `[auto]` `useSpending.ts` declares an exported `Load` alias of its own and is not among this Step's six files (the brief fixes the Files). Making it import the one `Load` of `spending.ts` is left for part 2 of D1; this Step makes `SpendingArea.tsx` and `MonthlySpending.tsx` use the `spending.ts` type.
+  - `[auto]` `spendingFigures.ts` keeps exporting `rowText`, `totalText`, `noteText`, `SOURCE_KINDS` and `SPENDING_NOTES`: the locked `e2e/monthly-budget-pie.spec.ts` E2E-05 imports them.
+  - Constraints that stay: `budgetSlices.ts`, `BudgetSwatchList.tsx` and `SpendingArea.tsx` contain none of `subscriptionTag`, `subscriptionIncome`, `subscriptionBudget`, `subscriptionFilter`, `SubscriptionPie`, `subscriptions/tags`, `subscriptions/income` and no `recharts` or `next/dynamic`; `spendingFigures.ts` does not import `subscriptionBudget.ts` and keeps `buildMonthPie` and `buildYearBars`; `SOURCE_KINDS` and `SPENDING_NOTES` are declared in exactly one file; `useSpending` is imported only by `SpendingArea.tsx` (or `SubscriptionsSection.tsx`); tokens only; CLAUDE.md, Reference.md and every e2e file stay unchanged.
+- **Done when:**
+  - `grep -n "function plainIncomeOf" src/app/components/admin/SubscriptionsSection.tsx` finds nothing; `plainIncomeOf` lives in `src/lib/admin/spendingFigures.ts` (taking the income load state, not a hook `ReturnType`) and `SubscriptionsSection.tsx` imports it.
+  - `SpendingArea.tsx` passes `chartCurrency(income)` from `spendingFigures.ts` as the Cash currency and has no currency rule of its own.
+  - `src/lib/admin/spending.ts` exports one `Load` type ("loading" | "failed" | "ready"); `SpendingArea.tsx` exports no `Load` and uses that one; `MonthlySpending.tsx` uses that one and has no inline load union.
+  - `budgetSlices.ts` `noteText` has no `as` cast.
+  - `MonthlySpending.tsx` has no local `Entry` type (it uses `SpendingAmount` from `spending.ts`).
+- **Risk:** high — it moves the income shape and the Cash currency that the entry form, the month pie and the bars all read; a wrong currency or a lost null case would show the owner a wrong chart or form.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/yearly-spending-bars.spec.ts e2e/monthly-budget-pie.spec.ts e2e/subscription-spend-pie.spec.ts e2e/subscription-pie-left-over.spec.ts e2e/subscription-tags-and-budget-design.spec.ts e2e/subscription-tags-and-budget-acceptance.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/monthly-card-spending-acceptance.spec.ts e2e/monthly-card-spending-thermos-b2.spec.ts e2e/monthly-card-spending-thermos-r21.spec.ts e2e/monthly-card-spending-thermos-t1.spec.ts e2e/monthly-card-spending-thermos-d2.spec.ts e2e/record-monthly-spending.spec.ts e2e/manage-spending-cards.spec.ts e2e/set-monthly-income.spec.ts --workers=1` → every test passes
+- **Stop-if:** a locked test pins `plainIncomeOf` in `SubscriptionsSection.tsx`, `cashCurrency` imported by `SpendingArea.tsx`, the local `Entry` or the cast in `noteText`, so the fix would need a changed or deleted e2e file (report BLOCKED naming the test).
+
 ## Version history
 
 | Version | Date | Change |
@@ -698,3 +732,4 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
 | 0.10.0 | 2026-12-15 | Step 11 added (thermos fix C1, owner ruling 2026-12-15): one swatch list, one meaning per name, one Load type, one chart currency. No rule, test row or earlier Step changed. |
 | 0.10.1 | 2026-12-15 | Step 11 plan correction (blocked C1): `YearlySpending.tsx` added to Step 11's Files (it renders `BudgetSwatchList`, whose row shape changes); the `SpendingArea.tsx` Cash-currency item moves out of Step 11 to keep 6 files. `[human: owner delegated to orchestrator]`. No rule, test row or other Step changed. |
 | 0.11.0 | 2026-12-15 | Step 12 added (thermos fix D2, owner ruling 2026-12-15): plain year state, a stale cards read ignored, retry inside useSpending. No rule, test row or earlier Step changed. |
+| 0.12.0 | 2026-12-15 | Step 13 added (thermos fix D1, owner ruling 2026-12-15): one plainIncomeOf, one Load, one chart currency, no cast, no local Entry. No rule, test row or earlier Step changed. |

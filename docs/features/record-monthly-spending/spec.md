@@ -629,6 +629,29 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios of the story: none
   - `npx playwright test e2e/record-monthly-spending.spec.ts` → 24 passed
 - **Stop-if:** `CLAUDE.md` has no `/api/admin/subscriptions/cards/` row, or `Reference.md` has no Spending cards paragraph containing `spendingStore` to extend.
 
+## Phase E — Thermos fixes
+
+**Delivers:** the fix of thermos finding T1 (a year whose amounts failed to load is asked again when chosen again)
+
+### Step 5 — thermos fix (T1): retry a failed year load
+
+- **Satisfies:** none (a bug in the D-14 load-once behaviour that Step 3 delivers; no design element changes)
+- **Depends on:** Step 3
+- **Files:**
+  - change `src/app/components/admin/useSpending.ts`
+  - add `e2e/monthly-card-spending-thermos-t1.spec.ts`
+- **Reuse:** the year effect, `heldYears`, `holdYear` and `readYear` already in `useSpending.ts`; the stand-in, owner-cookie and seeding helpers the older specs use (copy the few needed into the new file; do not import from another spec).
+- **Change:**
+  - `src/app/components/admin/useSpending.ts`: a year held as `failed` counts as not held, as one still `loading` already does, so the year effect asks for it again the next time it runs for that year. In the effect that walks `yearKey`, skip a year only when it is held and its `load` is not `"failed"`; otherwise set it `loading` (`NOT_ASKED`) and call `readYear` again. Nothing else changes: the effect stays keyed on `yearKey`, a failed load does not retry on its own while the chosen year stays the same (no timer, no loop), a `ready` year is never read again, and every exported member, message and signature stays as it is.
+  - `e2e/monthly-card-spending-thermos-t1.spec.ts` (new, the only e2e file added; no existing e2e file is edited): two tests titled `T1-01: ...` and `T1-02: ...`, run against the built site with the stand-in database and the owner cookie as the other specs do. Owner at 1280 px, card "Visa Everyday" (SGD) seeded with an amount `1250.40` for `2026-06`; the page's first GET of `/api/admin/subscriptions/spending/?year=2026` is answered by `page.route` with status 500 and every later request is passed on. `T1-01`: open Subscriptions and pick "Jun 2026" in the month picker; the group "Monthly spending" shows `The amounts could not be loaded.`; pick "Jun 2025" (the area then shows `Not recorded` on its rows and no failure text), then pick "Jun 2026" again: the failure text is gone and the Visa row shows `SGD 1,250.40`. `T1-02`: after a failed 2026 load, a year that loaded (2025) is not asked again when picked again (the test counts the GETs of `?year=2025`: exactly 1) and the 2026 request count is exactly 2 after returning to it once.
+- **Risk:** high — a failed read must not stay cached as the answer shown to the owner, and it changes the D-14 load-once behaviour; reviewed independently before the commit.
+- **Verify:**
+  - `npx playwright test e2e/monthly-card-spending-thermos-t1.spec.ts` → 2 passed (both fail on the code before this Step)
+  - `npx playwright test e2e/record-monthly-spending.spec.ts e2e/manage-spending-cards.spec.ts --workers=1` → all passed
+  - `npm run typecheck`
+  - `npm run lint:new`
+- **Stop-if:** `useSpending.ts` no longer has a year effect keyed on `years.join(",")` with a `heldYears` cache; the month picker cannot select "Jun 2025" (its range starts at January 2000).
+
 ## Version history
 
 | Version | Date | Change |
@@ -636,3 +659,4 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios of the story: none
 | 0.1.0 | 2026-12-15 | First full specification of `record-monthly-spending` from the story and the goal design. |
 | 0.2.0 | 2026-12-15 | Review round: typed SQL parameters and 23503 mapping, forbidden substrings, year-load trigger, area details, Step 1 Verify, Step 4 Verify and E2E-20 CLAUDE.md check, E2E-21 fixture names. |
 | 0.2.1 | 2026-12-15 | Plan correction (no rule change): Step 2 Files gain `src/lib/admin/spendingClient.ts` with the amounts URL constant, so E2E-09's `callers` assertion passes at Step 2. |
+| 0.2.2 | 2026-12-15 | Thermos fix T1: Step 5 added (a year whose amounts failed to load is asked again when chosen again). No rule, test row or earlier Step changed. |

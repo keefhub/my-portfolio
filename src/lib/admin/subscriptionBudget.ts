@@ -24,10 +24,10 @@ import {
 
 export { LEFT_OVER_LABEL };
 
-export type PieSliceKind = "tag" | "untagged" | "left-over";
+export type TagSliceKind = "tag" | "untagged" | "left-over";
 /** A slice of the tag pie (spend by tag); the month pie has its own `PieSlice` in `spendingFigures.ts`. */
-export type PieSlice = {
-  kind: PieSliceKind;
+export type TagSlice = {
+  kind: TagSliceKind;
   id: string | null;
   name: string;
   cents: number;
@@ -43,9 +43,9 @@ export type BudgetInput = {
 };
 export type Budget =
   | { kind: "failed" }
-  | { kind: "chart"; currency: SubscriptionCurrency | null; slices: PieSlice[]; totalCents: number; notes: SpendingNote[] };
+  | { kind: "chart"; currency: SubscriptionCurrency | null; slices: TagSlice[]; totalCents: number; notes: SpendingNote[] };
 
-export const SLICE_KINDS: Record<PieSliceKind, { label(slice: PieSlice): string; colour(slice: PieSlice): string }> = {
+export const SLICE_KINDS: Record<TagSliceKind, { label(slice: TagSlice): string; colour(slice: TagSlice): string }> = {
   tag: {
     label: (slice) => slice.name,
     colour: (slice) => SLICE_COLOURS.tag(slice.tagIndex),
@@ -60,17 +60,17 @@ export const SLICE_KINDS: Record<PieSliceKind, { label(slice: PieSlice): string;
   },
 };
 
-export function sliceText(slice: PieSlice, currency: string): string {
+export function tagSliceText(slice: TagSlice, currency: string): string {
   return sliceLine({ name: SLICE_KINDS[slice.kind].label(slice), cents: slice.cents, share: slice.share }, currency);
 }
 
 /** The colour of a tag pie slice; the month and year charts use `sliceColour` of `budgetSlices.ts`. */
-export function sliceColour(slice: PieSlice): string {
+export function tagSliceColour(slice: TagSlice): string {
   return SLICE_KINDS[slice.kind].colour(slice);
 }
 
 /** The tag pie's "Total:" line; the month pie has its own `totalText` in `spendingFigures.ts`. */
-export function totalText(currency: string, cents: number): string {
+export function tagTotalText(currency: string, cents: number): string {
   return totalLine("Total:", currency, cents);
 }
 
@@ -89,7 +89,7 @@ function tagChartCurrency(subscriptions: readonly Subscription[], income: PlainI
   return SUBSCRIPTION_CURRENCIES.find((c) => subscriptions.some((s) => s.currency === c)) ?? null;
 }
 
-type SliceDraft = Omit<PieSlice, "share">;
+type SliceDraft = Omit<TagSlice, "share">;
 
 function spendSlices(
   inChart: readonly Subscription[],

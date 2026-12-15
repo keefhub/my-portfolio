@@ -4,12 +4,13 @@ import dynamic from "next/dynamic";
 import { noteText } from "@/lib/admin/budgetSlices";
 import {
   BUDGET_TEXTS,
-  sliceColour,
-  sliceText,
-  totalText,
+  tagSliceColour,
+  tagSliceText,
+  tagTotalText,
   type Budget,
-  type PieSlice,
+  type TagSlice,
 } from "@/lib/admin/subscriptionBudget";
+import BudgetSwatchList from "./BudgetSwatchList";
 import styles from "./subscriptions.module.css";
 
 const Pie = dynamic(() => import("./SubscriptionPie"), {
@@ -17,25 +18,21 @@ const Pie = dynamic(() => import("./SubscriptionPie"), {
   loading: () => <p className={styles.note}>{BUDGET_TEXTS.chartLoading}</p>,
 });
 
-function ChartBody(props: { slices: PieSlice[]; currency: string; totalCents: number }): React.JSX.Element {
+function ChartBody(props: { slices: TagSlice[]; currency: string; totalCents: number }): React.JSX.Element {
   const { slices, currency, totalCents } = props;
   return (
     <div className={styles.budgetBody}>
       <Pie slices={slices} />
       <div>
-        <ul aria-label={BUDGET_TEXTS.slicesLabel} className={styles.budgetList}>
-          {slices.map((slice) => (
-            <li key={slice.id ?? slice.kind} className={styles.budgetItem}>
-              <span
-                aria-hidden="true"
-                className={styles.budgetSwatch}
-                style={{ background: sliceColour(slice) }}
-              />
-              {sliceText(slice, currency)}
-            </li>
-          ))}
-        </ul>
-        <p className={styles.budgetTotal}>{totalText(currency, totalCents)}</p>
+        <BudgetSwatchList
+          label={BUDGET_TEXTS.slicesLabel}
+          rows={slices.map((slice) => ({
+            key: slice.id ?? slice.kind,
+            colour: tagSliceColour(slice),
+            text: tagSliceText(slice, currency),
+          }))}
+        />
+        <p className={styles.budgetTotal}>{tagTotalText(currency, totalCents)}</p>
       </div>
     </div>
   );

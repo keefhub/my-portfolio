@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { sliceColour } from "@/lib/admin/budgetSlices";
 import { SPENDING_YEARS } from "@/lib/admin/spending";
 import {
   incomeLineText,
@@ -73,8 +74,7 @@ export default function YearlySpending(props: {
                 label={YEAR_BARS_TEXTS.sourcesLabel}
                 rows={bars.sources.map((source) => ({
                   key: source.key,
-                  kind: source.kind,
-                  cardIndex: source.cardIndex,
+                  colour: sliceColour(source),
                   text: sourceYearText(source, bars.currency),
                 }))}
               />

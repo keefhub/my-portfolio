@@ -1,14 +1,9 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { noteText, sliceColour, sliceLine, totalLine } from "@/lib/admin/budgetSlices";
 import { spendingMonthReason } from "@/lib/admin/spending";
-import {
-  MONTH_PIE_TEXTS,
-  noteText,
-  rowText,
-  totalText,
-  type MonthPie,
-} from "@/lib/admin/spendingFigures";
+import { MONTH_PIE_TEXTS, type MonthPie } from "@/lib/admin/spendingFigures";
 import BudgetSwatchList from "./BudgetSwatchList";
 import MonthPicker from "./MonthPicker";
 import styles from "./subscriptions.module.css";
@@ -25,9 +20,8 @@ function List(props: { pie: MonthPie }): React.JSX.Element {
       label={MONTH_PIE_TEXTS.listLabel}
       rows={pie.rows.map((row, index) => ({
         key: `${row.kind}-${row.id ?? index}`,
-        kind: row.kind,
-        cardIndex: row.cardIndex,
-        text: rowText(row, pie.currency),
+        colour: sliceColour(row),
+        text: sliceLine(row, pie.currency),
       }))}
     />
   );
@@ -66,7 +60,7 @@ export default function MonthlyBudget(props: {
               <Pie slices={pie.slices} />
               <div>
                 <List pie={pie} />
-                <p className={styles.budgetTotal}>{totalText(pie.currency, pie.totalCents)}</p>
+                <p className={styles.budgetTotal}>{totalLine("Chart adds up to", pie.currency, pie.totalCents)}</p>
               </div>
             </div>
           ) : pie.rows.length > 0 ? (

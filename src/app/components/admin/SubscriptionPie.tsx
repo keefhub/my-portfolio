@@ -1,9 +1,9 @@
 "use client";
 
 import { Cell, Pie, PieChart, ResponsiveContainer } from "recharts";
-import { BUDGET_TEXTS, sliceColour, type PieSlice } from "@/lib/admin/subscriptionBudget";
+import { BUDGET_TEXTS, tagSliceColour, type TagSlice } from "@/lib/admin/subscriptionBudget";
 
-export default function SubscriptionPie(props: { slices: PieSlice[] }): React.JSX.Element {
+export default function SubscriptionPie(props: { slices: TagSlice[] }): React.JSX.Element {
   return (
     <div
       role="img"
@@ -22,7 +22,7 @@ export default function SubscriptionPie(props: { slices: PieSlice[] }): React.JS
             stroke="var(--surface)"
           >
             {props.slices.map((slice) => (
-              <Cell key={slice.id ?? slice.kind} fill={sliceColour(slice)} />
+              <Cell key={slice.id ?? slice.kind} fill={tagSliceColour(slice)} />
             ))}
           </Pie>
         </PieChart>

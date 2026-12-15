@@ -74,7 +74,7 @@ Feature: See one month's whole budget as a pie
 ## Assumptions
 
 1. The pie has its own month choice. It opens on the current month in Singapore and does not follow the month chosen in the entry area. [human: intent §8]
-2. Slices are drawn in this order: Subscriptions, each card in the order the cards were added, Cash, Left over. A source with nothing recorded, or with a total of 0, has no slice and is listed as "Not recorded"; there is no slice for subscriptions when none cost anything in the pie's currency. [auto: narrows intent §2.4, §6 — one slice per card and one for Cash, only for undrawable zero slices]
+2. Slices are drawn in this order: Subscriptions, each card in the order the cards were added, Cash, Left over. A source with nothing recorded, or with a total of 0, has no slice and is listed as "Not recorded"; there is no slice for subscriptions when none cost anything in the pie's currency. [auto: narrows intent §2.4] (one slice per card and one for Cash, narrowed only for undrawable zero slices)
 3. With an income set, the pie's currency is the income's currency and each share is taken of the income, as in the existing pie of subscriptions by tag. [human: intent §2.4]
 4. With no income set, the pie's currency is SGD, because cash is in SGD when no income is set, and each share is taken of the total spending. Cards and subscriptions in other currencies are named as not included, as in the existing tag pie. [auto]
 5. Cash counts in the pie's currency. Cards and subscriptions in another currency are named as not included and are never added or converted. [human: intent §2.4, §5]

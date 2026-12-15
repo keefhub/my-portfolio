@@ -81,6 +81,13 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-15T08:06:20.177Z | dispatch | - | feature-review | 4 | fail | claude-sonnet-5-5 | 12/4081/709633/187288 | 30.7s |
 | 2026-12-15T08:06:20.178Z | stop | - | - | - | feature-review-failed | - | - | - |
 | 2026-12-15T08:14:07.676Z | completion | 7 | - | - | e2e-pass | - | - | - |
+| 2026-12-15T08:14:39.294Z | fault | - | feature-review | 5 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-15T08:15:04.810Z | dispatch | - | feature-review | 5 | fail | claude-sonnet-5-5 | 10/3649/701317/2994 | 24.8s |
+| 2026-12-15T08:15:04.813Z | stop | - | - | - | feature-review-failed | - | - | - |
+| 2026-12-15T08:18:01.482Z | completion | 7 | - | - | e2e-pass | - | - | - |
+| 2026-12-15T08:18:37.652Z | fault | - | feature-review | 6 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-15T08:19:13.569Z | dispatch | - | feature-review | 6 | pass | claude-sonnet-5-5 | 14/4373/855681/112891 | 35.1s |
+| 2026-12-15T08:19:13.574Z | completion | 7 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -94,7 +101,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 6 | 1 | committed |
 | 7 | 2 | committed |
 
-Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-refused, review-incomplete, completion-fix-failed, feature-review-failed
+Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-refused, review-incomplete, completion-fix-failed, feature-review-failed, feature-review-failed
 
 ## Decisions and deviations
 
@@ -151,12 +158,12 @@ Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-
 
 ## Totals
 
-- Events: 75
-- Wall time: 4h 42m 58s (first to last event)
+- Events: 82
+- Wall time: 4h 48m 4s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 588 | 252258 | 25068010 | 2977472 |
+| claude-sonnet-5-5 | 612 | 260280 | 26625008 | 3093357 |
 
 ## Completion
 
@@ -184,3 +191,10 @@ None.
 ### Follow-ups
 
 None.
+
+### Thermos fixes (round 3)
+
+- Step 5 (T2): one budget kit (`budgetSlices.ts`, `BudgetSwatchList.tsx`) shared by the tag pie, the month pie and the bars (a54dce0).
+- Step 6 (T3): `SpendingArea.tsx` takes the spending orchestration out of `SubscriptionsSection.tsx` (efaf166).
+- Step 7 (T5): the small duplications of the spending client, the area styles and the message type (b172796).
+- Re-verified: 17 of 17 passed, build ok, feature review PASS (attempt 6). The two earlier review failures were caused by the review diff including another slice's commit; the conveyor was fixed (037df9d).

@@ -761,6 +761,35 @@ test("E2E-19: Cash takes the income's currency and a card keeps its own", async 
   await context.close();
 });
 
+test("E2E-20: amounts and the card name stay private and the standing document says so", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const id = await seedCard(request, owner, "Hidden-Card-Zq", "JPY");
+  await putAmount(request, owner, id, "2026-06", 1250.4);
+  await putAmount(request, owner, "cash", "2026-06", 77.7);
+  expect((await send(request, owner, "POST", "/api/admin/publish/")).status).toBe(200);
+  const secrets = ["Hidden-Card-Zq", "1250.4", "77.7"];
+  for (const url of ["/", "/blog/", "/rss.xml", "/sitemap.xml"]) {
+    const r = await send(request, null, "GET", url);
+    for (const s of secrets) expect(r.text, url + " must not contain " + s).not.toContain(s);
+  }
+  const status = await send(request, owner, "GET", "/api/admin/publish/status/");
+  for (const s of secrets) expect(status.text, "status must not contain " + s).not.toContain(s);
+  const { context, page } = await newOwnerContext(browser, 1280);
+  await page.goto(PANEL);
+  await expect(page.getByRole("heading", { level: 2, name: "Overview", exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Section overview", exact: true })).toBeVisible();
+  const overview = await page.locator("main").innerText();
+  for (const s of secrets) expect(overview).not.toContain(s);
+  const search = page.getByRole("combobox", { name: "Search entries", exact: true });
+  await search.fill("Hidden-Card-Zq");
+  await expect(page.getByRole("option")).toHaveCount(0);
+  await context.close();
+  const doc = fs.readFileSync(path.join(process.cwd(), "CLAUDE.md"), "utf8");
+  expect(doc).toContain("subscriptions/spending");
+  expect(doc).toContain("spending_amounts");
+});
+
 test("E2E-21: on a phone nothing overflows in either theme", async ({ browser, request }) => {
   dbReset();
   const owner = await ownerCookie();

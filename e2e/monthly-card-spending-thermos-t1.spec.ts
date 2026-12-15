@@ -95,8 +95,10 @@ test("T1-01: a year whose amounts failed to load is asked again when chosen agai
   await failFirst2026(page);
   await openDesk(page);
   await expect(areaOf(page).getByText(FAILED)).toBeVisible();
+  // A month choice in the failed year asks for that year again (thermos B2, owner ruling 2026-12-15).
   await chooseMonth(page, "Jun 2026");
-  await expect(areaOf(page).getByText(FAILED)).toBeVisible();
+  await expect(areaOf(page).getByText(FAILED)).toHaveCount(0);
+  await expect(rowOf(page, "Visa Everyday")).toContainText("SGD 1,250.40");
   await chooseMonth(page, "Jun 2025");
   await expect(areaOf(page).getByText(FAILED)).toHaveCount(0);
   await expect(rowOf(page, "Visa Everyday")).toContainText("Not recorded");

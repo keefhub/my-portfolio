@@ -16,11 +16,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { revisionCount } from "./brief";
-import { lineOf, readDecisions } from "./decisions";
 import { MAX_CORRECTIONS, correctionCount, newScreens, ruleText } from "./planCorrection";
 import { cmdDispatch } from "./dispatch";
 import { capture, checkSlug, commitFailure, commitPaths, git, gitLiteral, lastFeatureAttempt, parseArgs, pushHead, readJson, refuse, requireWorkBranch, runDir, say, takeLock, warn } from "./lib";
 import { inManifest, listSteps, specPath } from "./spec";
+import { lintBrief, lintStopToken, newFails, sayFails, specLintFails } from "./specLint";
 import { failWithStop } from "./stop";
 import { cmdCheckTree, currentStep, discardStep, stepManifest } from "./tree";
 
@@ -92,6 +92,7 @@ export function cmdRevise(args: string[]): string {
     ...(planOnly ? [``, `The rule revisions are used up: change nothing outside Section 8 and the Version history. If the plan alone cannot answer the report, report BLOCKED with the reason.`] : []),
     ``,
   ].join("\n"));
+  const lintBefore = specLintFails(slug); // the spec as committed: only what the writer adds to its failures is judged
   const d = capture(() => cmdDispatch(["spec-revise", slug, "--attempt", String(attempt), "--brief", reviseBrief]));
   if (d.finish !== null) {
     if (d.finish.verdict === "REFUSED") throw d.finish; // refused before the worker ran: nothing to stop
@@ -110,29 +111,19 @@ export function cmdRevise(args: string[]): string {
     return stop("spec-blocked", summaryOf(reportFile));
   }
 
-  // ---- the decision tags: a malformed one would stop the next step (narrows-malformed), so it is fixed before the commit ----
-  const malformed = (): string[] => readDecisions([slug]).items.filter((n) => n.malformed && n.file === "spec.md").map(lineOf);
-  let bad = malformed();
-  if (bad.length > 0) {
-    const tagAttempt = attempt + 1;
-    const tagBrief = path.join(runDir(slug), "briefs", `spec-revise-a${tagAttempt}.md`);
-    fs.writeFileSync(tagBrief, [
-      `# Fix the malformed decision tags of your revision`,
-      ``,
-      `Your revision of ${specPath(slug)} is not committed yet: these narrowing tags are not in an exact form (docs/factory/decisions.md).`,
-      ``,
-      ...bad.map((l) => `- ${l}`),
-      ``,
-      `Write each as \`[auto: narrows intent §<n>]\` or \`[auto: narrows story]\` exactly, or drop the tag when the line narrows nothing. Change nothing else.`,
-      ``,
-    ].join("\n"));
-    say(`the revision has ${bad.length} malformed decision tag(s): the writer fixes them before the commit`);
-    const again = capture(() => cmdDispatch(["spec-revise", slug, "--attempt", String(tagAttempt), "--brief", tagBrief]));
+  // ---- the spec lint: what the rewrite added (a plan slip, a malformed decision tag) goes back to the writer once ----
+  let added = newFails(lintBefore, specLintFails(slug));
+  if (added.length > 0) {
+    const lintAttempt = attempt + 1;
+    const lintFile = path.join(runDir(slug), "briefs", `spec-revise-a${lintAttempt}.md`);
+    fs.writeFileSync(lintFile, lintBrief(specPath(slug), added));
+    sayFails(`the revision fails the spec lint on ${added.length} line(s) it added: the writer fixes them before the commit`, added);
+    const again = capture(() => cmdDispatch(["spec-revise", slug, "--attempt", String(lintAttempt), "--brief", lintFile]));
     if (again.finish !== null && again.finish.verdict === "REFUSED") throw again.finish;
-    bad = again.finish === null ? malformed() : bad;
-    if (bad.length > 0) {
+    if (again.finish === null) added = newFails(lintBefore, specLintFails(slug));
+    if (added.length > 0) {
       gitLiteral(["checkout", "HEAD", "--", ...paths]);
-      return stop("narrows-malformed", [`the revision still has malformed decision tags (undone)`, ...bad]);
+      return stop(lintStopToken(added), [`the revision still fails the spec lint (undone)`, ...added]);
     }
   }
 

@@ -29,6 +29,7 @@ import path from "node:path";
 import { cmdComplete } from "./complete";
 import { runOrder } from "./designModel";
 import { cmdDispatch } from "./dispatch";
+import { lintBrief, newFails, sayFails, specLintFails } from "./specLint";
 import { listedPaths, newScreens, ruleText } from "./planCorrection";
 import { appendEvent, capture, checkSlug, commitFailure, commitPaths, git, gitLiteral, goalScope, lastFeatureAttempt, parseArgs, pushHead, readEvents, readJson, refuse, requireWorkBranch, runDir, say, takeLock, warn, writeFileDeep } from "./lib";
 import { THERMOS_FIX_HEADING, specPath } from "./spec";
@@ -254,6 +255,7 @@ export function cmdThermosFix(args: string[]): string {
       if (!tracked) fs.rmSync(impact, { force: true });
     };
     try {
+      const lintBefore = specLintFails(slice); // the spec as committed: only what the writer adds to its failures is judged
       const d = capture(() => cmdDispatch(["spec-revise", slice, "--attempt", String(attempt), "--brief", writerBrief]));
       if (d.finish !== null) {
         if (d.finish.verdict === "REFUSED") throw d.finish;
@@ -266,6 +268,17 @@ export function cmdThermosFix(args: string[]): string {
       const after = fs.readFileSync(spec, "utf8");
       const problems = checkAddedStep(before, after, id, { goal, kind: fixKind });
       if (problems.length > 0) return stop("thermos-fix-refused", ["the writer's spec was undone:", ...problems, `report: ${reportFile}`]);
+      // Then the spec lint: what the new Step added to its failures (a plan slip, a malformed tag) goes back to the writer once.
+      let added = newFails(lintBefore, specLintFails(slice));
+      if (added.length > 0) {
+        const lintFile = path.join(runDir(slice), "briefs", `thermos-fix-${id}-lint.md`);
+        writeFileDeep(lintFile, lintBrief(spec, added));
+        sayFails(`the new Step fails the spec lint on ${added.length} line(s): the writer fixes them before the commit`, added);
+        const again = capture(() => cmdDispatch(["spec-revise", slice, "--attempt", String(attempt + 1), "--brief", lintFile]));
+        if (again.finish !== null && again.finish.verdict === "REFUSED") throw again.finish;
+        if (again.finish === null) added = newFails(lintBefore, specLintFails(slice));
+        if (added.length > 0) return stop("thermos-fix-refused", ["the writer's spec was undone: it still fails the spec lint", ...added, `report: ${reportFile}`]);
+      }
       const screens = newScreens(before, after, (x) => git(["cat-file", "-e", `HEAD:${x}`]).status === 0);
       if (screens.length > 0) warn(`the thermos fix Step brings an existing screen into a Step (${screens.join(", ")}): allowed here`);
       step = stepsOf(after)[stepsOf(after).length - 1].number;

@@ -14,6 +14,8 @@ export type StepInfo = {
   commands: string[]; // the Step's single-test commands, without a leading `npm run build && `
   named: string[]; // e2e/ paths the Step names outside Verify, Record and Stop-if
   tests: string[]; // e2e/ paths of its Tests field and of its Verify commands: the test files the Step owns
+  change: string[]; // the lines of its Change field, as written (the plan lint reads which files they describe)
+  text: string; // the whole Step block, heading included
 };
 
 /** A Step added after a stop or a review to fix something already built is headed with one of these (`thermos fix (<id>)`
@@ -110,7 +112,8 @@ export function readStep(slug: string, number: number): StepInfo | null {
   const tests = new Set<string>();
   for (const text of [(fields.tests ?? []).join("\n"), commands.join("\n")]) for (const m of text.matchAll(E2E_PATH)) tests.add(m[1]);
   const risk = /^- \*\*Risk:\*\*\s*(high|low)/i.exec((fields.risk ?? [])[0] ?? "");
-  return { number, title, risk: risk ? (risk[1].toLowerCase() as "high" | "low") : null, files, commands, named: [...named], tests: [...tests] };
+  const text = Object.values(fields).flat().join("\n");
+  return { number, title, risk: risk ? (risk[1].toLowerCase() as "high" | "low") : null, files, commands, named: [...named], tests: [...tests], change: fields.change ?? [], text: `### Step ${number} — ${title}\n${text}` };
 }
 
 /** Whether `p` is declared by the manifest: exact, under a directory entry (`dir/`) or matching a `*` pattern. */

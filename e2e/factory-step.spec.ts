@@ -628,7 +628,7 @@ test("E2E-82: revise discards the blocked step with the manifest it had before t
   const blocked = factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, BLOCKED_IMPLEMENT));
   expect(blocked.status, blocked.text).toBe(3);
   expect(fs.existsSync(path.join(f.dir, "src/a.ts"))).toBe(true);
-  const dropped = { station: "spec-revise", write: { "docs/features/demo/spec.md": SPEC.replace("  - add `src/a.ts`\n", "") } };
+  const dropped = { station: "spec-revise", write: { "docs/features/demo/spec.md": SPEC.replace("  - add `src/a.ts`\n", "").replace("  - `src/a.ts` does it.", "  - The thing needs no source file.") } };
   const r = factory(f, ["revise", "demo", "--brief", BLOCKED_REPORT, "--no-push"], plan(dropped));
   expect(r.status, r.text).toBe(0);
   // A change to a Step's Files alone is a plan correction (E2E-89).

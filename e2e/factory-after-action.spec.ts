@@ -1,10 +1,14 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { SPEC, calls, events, expectValidEvents, factory, git, makeRepo, plan, subjects, write, TESTS_RED, type Fixture } from "./support/factory-fixtures";
+import { ROOT, SPEC, calls, events, expectValidEvents, factory, git, makeRepo, plan, subjects, write, TESTS_RED, type Fixture } from "./support/factory-fixtures";
 import { unwaitedReads } from "../scripts/factory/testLint";
 import { failedChecks } from "../scripts/factory/gates";
 import { retryRecords } from "../scripts/factory/reviewRun";
+import { changeSubject, namesFile, planFindings, resolveImport } from "../scripts/factory/planLint";
+import type { StepInfo } from "../scripts/factory/spec";
+import { STATIONS } from "../scripts/factory/stations";
 
 // The open suggestions of docs/factory/reviews/monthly-card-spending.md: red refuses a test read that does not wait, the gate
 // reruns a failure of tests that predate the Step once and records why a gate failed, revise fixes a malformed decision tag
@@ -157,10 +161,10 @@ test("E2E-163: revise sends a malformed decision tag back to the writer before i
   expect(factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, BLOCKED_IMPLEMENT)).status).toBe(3);
   const r = factory(f, ["revise", "demo", "--brief", BLOCKED_REPORT, "--no-push"], plan({ station: "spec-revise", attempt: 1, write: { "docs/features/demo/spec.md": MALFORMED } }, { station: "spec-revise", attempt: 2, write: { "docs/features/demo/spec.md": TAGGED } }));
   expect(r.status, r.text).toBe(0);
-  expect(r.text).toContain("the revision has 1 malformed decision tag(s)");
+  expect(r.text).toContain("the revision fails the spec lint on 1 line(s) it added");
   const brief = fs.readFileSync(path.join(f.dir, ".run-logs/demo/briefs/spec-revise-a2.md"), "utf8");
-  expect(brief).toContain("MALFORMED demo spec.md:");
-  expect(brief).toContain("[auto: narrows the intent]");
+  expect(brief).toMatch(/- FAIL NARROWS spec\.md:\d+ malformed tag \[auto: narrows the intent\]/);
+  expect(brief).toContain("[auto: narrows story]");
   expect(subjects(f)[0]).toBe("docs(demo): revise the spec after a blocked task");
   expect(git(f.dir, "show", "HEAD:docs/features/demo/spec.md")).toContain("[auto: narrows story]");
   // The writer leaves it malformed: the revision is undone, nothing is committed, and the run stops.
@@ -191,4 +195,113 @@ test("E2E-164: the after-action review reads why work was retried: red and fix b
   } finally {
     process.chdir(cwd);
   }
+});
+
+const stepOf = (number: number, files: [string, string][], change: string[] = [], tests: string[] = [], extra = ""): StepInfo => ({
+  number, title: `Step ${number}`, risk: "low", files: files.map(([verb, p]) => ({ verb, path: p })), commands: [], named: [], tests, change,
+  text: `### Step ${number}\n${change.join("\n")}\n${extra}`,
+});
+
+test("E2E-165: plan-lint names a described file missing from Files, an importer of a changed module left out, and a Verify of a missing file", () => {
+  expect(changeSubject("  - `src/app/x.tsx`: renders it")).toBe("src/app/x.tsx");
+  expect(changeSubject("  - `YearlySpending.tsx` renders `BudgetSwatchList`")).toBe("YearlySpending.tsx");
+  expect(changeSubject("  - `[auto]` The item is left out")).toBeNull();
+  expect(changeSubject("  - `buildMonthPie` keeps its shape")).toBeNull();
+  const exists = (p: string): boolean => ["src/lib/a.ts", "src/app/B.tsx", "src/app/dir/index.ts"].includes(p);
+  expect(resolveImport("src/app/C.tsx", "@/lib/a", exists)).toBe("src/lib/a.ts");
+  expect(resolveImport("src/app/C.tsx", "./B", exists)).toBe("src/app/B.tsx");
+  expect(resolveImport("src/app/C.tsx", "./dir", exists)).toBe("src/app/dir/index.ts");
+  expect(resolveImport("src/app/C.tsx", "react", exists)).toBeNull();
+  expect(namesFile("callers unchanged: `c.ts`", "src/c.ts")).toBe(true);
+  expect(namesFile("runs `e2e/demo2.spec.ts`", "src/c.ts")).toBe(false);
+  expect(namesFile("changes `src/lib/c.ts`", "src/app/c.ts")).toBe(false);
+  // The C1 slip of monthly-card-spending: a component changes, one of its two importers is left out of the Step.
+  const tracked = ["src/app/BudgetSwatchList.tsx", "src/app/YearlySpending.tsx", "src/app/MonthlyBudget.tsx", "src/lib/wide.ts", ...[1, 2, 3, 4, 5, 6].map((n) => `src/app/W${n}.tsx`), "e2e/old.spec.ts"];
+  const sources: Record<string, string> = {
+    "src/app/YearlySpending.tsx": 'import { BudgetSwatchList } from "./BudgetSwatchList";\n',
+    "src/app/MonthlyBudget.tsx": 'import { BudgetSwatchList } from "@/app/BudgetSwatchList";\nconst P = dynamic(() => import("./BudgetSwatchList"));\n',
+    ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`src/app/W${n}.tsx`, 'import { w } from "@/lib/wide";\n'])),
+  };
+  const read = (p: string): string => sources[p] ?? "";
+  const c1 = stepOf(11, [["change", "src/app/BudgetSwatchList.tsx"], ["change", "src/app/MonthlyBudget.tsx"]], ["  - `MonthlyBudget.tsx` passes `colour`.", "  - `SpendingArea.tsx`: the Cash currency changes."]);
+  const found = planFindings([c1], tracked, read);
+  expect(found).toEqual([
+    { level: "FAIL", rule: "MENTIONS", detail: "Step 11's Change describes `SpendingArea.tsx`, which its Files do not list" },
+    expect.objectContaining({ level: "FAIL", rule: "CALLERS", detail: expect.stringContaining("its importer(s) `src/app/YearlySpending.tsx` are not in the Step's Files") }),
+  ]);
+  // Naming the importer in the Step clears it; a module with more than five importers only warns.
+  const named = stepOf(11, [["change", "src/app/BudgetSwatchList.tsx"]], [], [], "Callers unchanged: `YearlySpending.tsx`, `MonthlyBudget.tsx`.");
+  expect(planFindings([named], tracked, read)).toEqual([]);
+  const wide = stepOf(1, [["change", "src/lib/wide.ts"]]);
+  expect(planFindings([wide], tracked, read)).toEqual([expect.objectContaining({ level: "WARN", rule: "CALLERS" })]);
+  // A Verify runs a file that exists, one an earlier Step adds, and one nothing adds.
+  const s1 = stepOf(1, [["add", "e2e/new.spec.ts"]], [], ["e2e/old.spec.ts", "e2e/new.spec.ts"]);
+  const s2 = stepOf(2, [], [], ["e2e/new.spec.ts", "e2e/gone.spec.ts"]);
+  expect(planFindings([s1, s2], tracked, read)).toEqual([{ level: "FAIL", rule: "VERIFY-PATHS", detail: "Step 2's Verify runs `e2e/gone.spec.ts`, which does not exist and no Step up to this one adds" }]);
+});
+
+test("E2E-166: check:spec prints the plan rules, and skips them once the feature has implementation commits", () => {
+  const f = makeRepo();
+  write(f.dir, "src/c.ts", 'import { b } from "./b";\nexport const c = b;\n');
+  git(f.dir, "add", "src/c.ts");
+  git(f.dir, "commit", "-q", "-m", "c");
+  const lint = (): string => {
+    const r = spawnSync("bash", [path.join(ROOT, "scripts/check-spec.sh"), "demo"], { cwd: f.dir, encoding: "utf8" });
+    return (r.stdout ?? "") + (r.stderr ?? "");
+  };
+  const out = lint();
+  expect(out).toMatch(/^FAIL CALLERS Step 2 changes `src\/b\.ts`; its importer\(s\) `src\/c\.ts` are not in the Step's Files/m);
+  expect(out).toMatch(/^PASS MENTIONS /m);
+  expect(out).toMatch(/^PASS VERIFY-PATHS /m);
+  git(f.dir, "commit", "-q", "--allow-empty", "-m", "feat(demo): step 1 Add the thing");
+  const later = lint();
+  expect(later).toMatch(/^SKIP PLAN implementation commits for demo exist/m);
+  expect(later).not.toMatch(/^FAIL CALLERS/m);
+});
+
+const CALLER_SLIP = SPEC.replace("  - `src/a.ts` does it.", "  - `src/a.ts` does it.\n  - `src/z.ts` gets a new export.");
+
+test("E2E-167: revise sends a plan slip its rewrite added back to the writer before it commits; one it does not fix is undone and stops spec-lint-failed", () => {
+  const f = makeRepo();
+  expect(factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, BLOCKED_IMPLEMENT)).status).toBe(3);
+  const fixed = CALLER_SLIP.replace("  - add `src/a.ts`\n", "  - add `src/a.ts`\n  - add `src/z.ts`\n");
+  const r = factory(f, ["revise", "demo", "--brief", BLOCKED_REPORT, "--no-push"], plan({ station: "spec-revise", attempt: 1, write: { "docs/features/demo/spec.md": CALLER_SLIP } }, { station: "spec-revise", attempt: 2, write: { "docs/features/demo/spec.md": fixed } }));
+  expect(r.status, r.text).toBe(0);
+  expect(fs.readFileSync(path.join(f.dir, ".run-logs/demo/briefs/spec-revise-a2.md"), "utf8")).toContain("- FAIL MENTIONS Step 1's Change describes `src/z.ts`, which its Files do not list");
+  expect(r.machine).toMatch(/^FACTORY: revise OK plan correction 1\/3 committed/);
+  expect(git(f.dir, "show", "HEAD:docs/features/demo/spec.md")).toContain("  - add `src/z.ts`");
+  // Failures the spec already had are not the writer's: a revision that adds none is committed at once.
+  expect(calls(f).filter((a) => a[1].includes("Factory station: spec-revise.")).length).toBe(2);
+  const g = makeRepo();
+  expect(factory(g, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, BLOCKED_IMPLEMENT)).status).toBe(3);
+  const head = git(g.dir, "rev-parse", "HEAD");
+  const s = factory(g, ["revise", "demo", "--brief", BLOCKED_REPORT, "--no-push"], plan({ station: "spec-revise", write: { "docs/features/demo/spec.md": CALLER_SLIP } }));
+  expect(s.machine).toBe("FACTORY: revise FAIL spec-lint-failed");
+  expect(fs.readFileSync(path.join(g.dir, ".run-logs/demo/stop.md"), "utf8")).toContain("the revision still fails the spec lint (undone)");
+  expect(git(g.dir, "rev-parse", "HEAD")).toBe(head);
+  expect(fs.readFileSync(path.join(g.dir, "docs/features/demo/spec.md"), "utf8")).toBe(SPEC);
+});
+
+test("E2E-168: check-tests answers OK for ready tests and names each problem red would refuse, without the lock, an event or a build", () => {
+  const f = makeRepo();
+  write(f.dir, "e2e/demo.spec.ts", 'test("E2E-01: a", async ({ page }) => {\n  await page.goto("/");\n  await expect(page.locator("li")).toHaveCount(2);\n});\n');
+  // A conveyor command holds the lock (this process stands in for it): check-tests still runs.
+  write(f.dir, ".run-logs/factory.lock", String(process.pid));
+  const ok = factory(f, ["check-tests", "demo", "1"]);
+  expect(ok.status, ok.text).toBe(0);
+  expect(ok.machine).toBe("FACTORY: check-tests OK tests ready for red (typecheck of the test files, reads that wait, no [regression] tag)");
+  write(f.dir, "e2e/demo.spec.ts", 'test("E2E-01 [regression]: a", async ({ page }) => {\n  await page.goto("/");\n  expect(await page.locator("li").count()).toBe(2);\n});\n');
+  const bad = factory(f, ["check-tests", "demo", "1"]);
+  expect(bad.status).toBe(1);
+  expect(bad.machine).toBe("FACTORY: check-tests FAIL tests-not-ready 2 problem(s): fix each, then run this again");
+  expect(bad.text).toMatch(/^UNWAITED READ e2e\/demo\.spec\.ts:3 assert-once:/m);
+  expect(bad.text).toMatch(/^REGRESSION TAG outside a fix Step: e2e\/demo\.spec\.ts:1/m);
+  expect(events(f)).toEqual([]);
+  expect(fs.existsSync(path.join(f.dir, ".next"))).toBe(false);
+  // The test author may run it, and its prompt says to.
+  expect(STATIONS.tests.tools).toContain("Bash(npm run -s factory -- check-tests *)");
+  const g = makeRepo();
+  expect(factory(g, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, { station: "implement", write: { "src/a.ts": "export const a = 1;\n" } })).status).toBe(0);
+  const prompt = calls(g).find((a) => a[1].includes("Factory station: tests."))?.[1] ?? "";
+  expect(prompt).toContain("npm run -s factory -- check-tests demo 1");
 });

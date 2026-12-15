@@ -28,6 +28,7 @@ const FIX_STEP = (heading = "thermos fix (B1): fix b", risk = "high", n = 3): st
 - **Verify:**
   - \`npm run typecheck\`
   - \`npx playwright test e2e/g-thermos-b1.spec.ts\` → 0 failed
+- **Stop-if:** the finding's file is gone.
 `;
 const withStep = (spec = SHARED_SPEC, step = FIX_STEP()): string => spec + step;
 const writer = (spec: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({ station: "spec-revise", ...extra, write: { "docs/features/demo/spec.md": spec } });

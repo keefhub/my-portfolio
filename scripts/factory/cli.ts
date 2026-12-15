@@ -8,9 +8,10 @@ import { cmdDecisions } from "./decisions";
 import { cmdDesign } from "./design";
 import { cmdDesignAdds, cmdDesignLint } from "./designLint";
 import { cmdDispatch } from "./dispatch";
-import { cmdClose, cmdCommit, cmdGate, cmdRed } from "./gates";
+import { cmdCheckTests, cmdClose, cmdCommit, cmdGate, cmdRed } from "./gates";
 import { Finish, refuse, repoRoot, say } from "./lib";
 import { cmdLog } from "./log";
+import { cmdPlanLint } from "./planLint";
 import { cmdRevise } from "./revise";
 import { cmdReviewRun } from "./reviewRun";
 import { cmdStep } from "./step";
@@ -21,6 +22,7 @@ import { cmdCheckTree, cmdDiscard } from "./tree";
 const HELP = `usage: npm run factory -- <command>
   dispatch <station> <slug> [step] [--attempt N] [--level L1..L4] [--brief <file>] [--timeout-min M]
   red <slug> <step>
+  check-tests <slug> <step>
   gate <slug> <step>
   commit <slug> <step> [--attempt N] [--no-push] [--completion-fix]
   close <slug> [--no-push]
@@ -37,6 +39,7 @@ const HELP = `usage: npm run factory -- <command>
   design <goal> --check-complete [--pr] [--no-push]
   design-lint <goal>
   design-adds <slice>
+  plan-lint <slug>
   decisions <slug> [<slug>…] [--markdown | --check]
   review-run <goal> [--pr] [--no-push]
   thermos-fix <goal> <finding-id> --kind bug|structure --brief <file> --files <path>[,<path>...] [--pr] [--no-push]`;
@@ -50,7 +53,7 @@ function main(argv: string[]): number {
       return refuse("no-command");
     }
     process.chdir(repoRoot());
-    const run = { dispatch: cmdDispatch, red: cmdRed, gate: cmdGate, commit: cmdCommit, close: cmdClose, step: cmdStep, stop: cmdStop, revise: cmdRevise, complete: cmdComplete, "check-tree": cmdCheckTree, discard: cmdDiscard, log: cmdLog, brief: cmdBrief, design: cmdDesign, "design-lint": cmdDesignLint, "design-adds": cmdDesignAdds, decisions: cmdDecisions, "review-run": cmdReviewRun, "thermos-fix": cmdThermosFix }[command];
+    const run = { dispatch: cmdDispatch, red: cmdRed, "check-tests": cmdCheckTests, gate: cmdGate, commit: cmdCommit, close: cmdClose, step: cmdStep, stop: cmdStop, revise: cmdRevise, complete: cmdComplete, "check-tree": cmdCheckTree, discard: cmdDiscard, log: cmdLog, brief: cmdBrief, design: cmdDesign, "design-lint": cmdDesignLint, "design-adds": cmdDesignAdds, "plan-lint": cmdPlanLint, decisions: cmdDecisions, "review-run": cmdReviewRun, "thermos-fix": cmdThermosFix }[command];
     if (run === undefined) {
       say(HELP);
       return refuse("unknown-command");

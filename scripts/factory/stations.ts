@@ -38,7 +38,7 @@ export const STATIONS: Record<string, Station> = {
     tier: "sonnet",
     maxTurns: 40,
     permission: "acceptEdits",
-    tools: [...READ, "Edit(e2e/**)", "Write(e2e/**)", "Bash(npx playwright test*)", "Bash(npm run -s verify*)", ...GIT_READ],
+    tools: [...READ, "Edit(e2e/**)", "Write(e2e/**)", "Bash(npx playwright test*)", "Bash(npm run -s verify*)", "Bash(npm run -s factory -- check-tests *)", ...GIT_READ],
     report: "test-report",
     needsStep: true,
   },

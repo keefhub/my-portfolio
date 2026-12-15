@@ -30,6 +30,7 @@ const NOT_ASKED: YearState = { load: "loading", amounts: [] };
 export function useSpending(
   store?: SpendingStore,
   years?: readonly number[],
+  choices?: readonly (string | number)[],
 ): {
   load: "loading" | "failed" | "ready";
   cards: SpendingCard[];
@@ -49,7 +50,12 @@ export function useSpending(
   const live = useRef(true);
   const held = useRef<SpendingCard[]>([]);
   const heldYears = useRef<Record<number, YearState>>({});
+  const yearReads = useRef<Record<number, number>>({});
+  const cardReads = useRef(0);
+  const loadRef = useRef<"loading" | "failed" | "ready">("loading");
+  const choicesRan = useRef(false);
   const yearKey = (years ?? []).join(",");
+  const choiceKey = (choices ?? []).join(",");
 
   function hold(next: SpendingCard[]): void {
     held.current = next;
@@ -62,34 +68,60 @@ export function useSpending(
   }, []);
 
   const readYear = useCallback(
-    (year: number): Promise<void> =>
-      source
+    (year: number): Promise<void> => {
+      const mine = (yearReads.current[year] ?? 0) + 1;
+      yearReads.current[year] = mine;
+      const latest = (): boolean => live.current && yearReads.current[year] === mine;
+      return source
         .listAmounts(year)
         .then((answer) => {
-          if (live.current) holdYear(year, { load: "ready", amounts: answer });
+          if (latest()) holdYear(year, { load: "ready", amounts: answer });
         })
         .catch(() => {
-          if (live.current) holdYear(year, { load: "failed", amounts: [] });
-        }),
+          if (latest()) holdYear(year, { load: "failed", amounts: [] });
+        });
+    },
     [source, holdYear],
   );
 
-  useEffect(() => {
-    live.current = true;
+  const readCards = useCallback((): void => {
+    cardReads.current += 1;
+    const mine = cardReads.current;
+    const latest = (): boolean => live.current && cardReads.current === mine;
     source
       .list()
       .then((answer) => {
-        if (!live.current) return;
-        hold(answer);
+        if (!latest()) return;
+        held.current = answer;
+        setCards(answer);
+        loadRef.current = "ready";
         setLoad("ready");
       })
       .catch(() => {
-        if (live.current) setLoad("failed");
+        if (!latest()) return;
+        loadRef.current = "failed";
+        setLoad("failed");
       });
+  }, [source]);
+
+  useEffect(() => {
+    live.current = true;
+    readCards();
     return () => {
       live.current = false;
     };
-  }, [source]);
+  }, [readCards]);
+
+  useEffect(() => {
+    if (!choicesRan.current) {
+      choicesRan.current = true;
+      return;
+    }
+    if (loadRef.current !== "failed") return;
+    loadRef.current = "loading";
+    setLoad("loading");
+    readCards();
+  }, [choiceKey, yearKey, readCards]);
 
   useEffect(() => {
     live.current = true;

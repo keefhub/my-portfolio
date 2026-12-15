@@ -95,6 +95,7 @@ export default function SubscriptionsSection(props: {
   const spending = useSpending(
     props.spendingStore,
     Array.from(new Set([entryYear, budgetYear, barsYear])),
+    [spendingMonth, budgetMonth, barsYear],
   );
   const [list, setList] = useState<Subscription[]>([]);
   const [open, setOpen] = useState(false);

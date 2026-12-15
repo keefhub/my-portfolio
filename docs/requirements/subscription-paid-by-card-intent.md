@@ -2,7 +2,7 @@
 
 - **Slug:** `subscription-paid-by-card`
 - **Owner:** the site owner (Keith Lim)
-- **Status:** draft
+- **Status:** ready
 
 ## 1. Goal
 

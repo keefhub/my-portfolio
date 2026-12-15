@@ -671,6 +671,7 @@ test("E2E-19: a rename or add onto an existing name is refused, also when only t
   await expect(form.getByLabel("Card name", { exact: true })).toHaveValue("travel amex");
   await page.reload();
   await btn(adminMenu(page), "Subscriptions").click();
+  await expect(items(page)).toHaveCount(3);
   const rows = await rowTexts(page);
   expect(rows).toHaveLength(3);
   expect(rows[0]).toBe("Cash");

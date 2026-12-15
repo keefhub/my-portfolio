@@ -87,3 +87,24 @@ test("E2E-153: a completion fix may change an earlier Step's file of the slice, 
   expect(outside.machine).toMatch(/path-outside-the-step/);
   expect(git(g.dir, "log", "-1", "--format=%s")).not.toContain("completion fix");
 });
+
+test("E2E-156: the feature review index names the commits of other slices that changed the slice's files, so the reviewer does not blame this slice for them", () => {
+  const f = makeRepo();
+  allStepsDone(f);
+  write(f.dir, "src/b.ts", "export const b = 9;\n");
+  git(f.dir, "add", "src/b.ts");
+  git(f.dir, "commit", "-q", "-m", "feat(other): step 5 thermos fix (T1): retry");
+  const r = factory(f, ["complete", "demo", "--verify", "--no-push"]);
+  expect(r.status, r.text).toBe(0);
+  const { index } = briefParts(f, `${BRIEFS}/feature-review-input.md`);
+  expect(index).toContain("## Changes made by other slices");
+  expect(index).toMatch(/- [0-9a-f]+ feat\(other\): step 5 thermos fix \(T1\): retry: src\/b\.ts/);
+  expect(index).not.toMatch(/- [0-9a-f]+ feat\(demo\)/);
+});
+
+test("E2E-157: with no other slice's commit on its files, the index has no such section", () => {
+  const f = makeRepo();
+  allStepsDone(f);
+  expect(factory(f, ["complete", "demo", "--verify", "--no-push"]).status).toBe(0);
+  expect(briefParts(f, `${BRIEFS}/feature-review-input.md`).index).not.toContain("## Changes made by other slices");
+});

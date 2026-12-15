@@ -78,6 +78,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-15T08:03:40.333Z | gate | 7 | - | - | fail | - | - | - |
 | 2026-12-15T08:03:40.335Z | stop | - | - | - | completion-fix-failed | - | - | - |
 | 2026-12-15T08:05:48.551Z | completion | 7 | - | - | e2e-pass | - | - | - |
+| 2026-12-15T08:06:20.177Z | dispatch | - | feature-review | 4 | fail | claude-sonnet-5-5 | 12/4081/709633/187288 | 30.7s |
+| 2026-12-15T08:06:20.178Z | stop | - | - | - | feature-review-failed | - | - | - |
+| 2026-12-15T08:14:07.676Z | completion | 7 | - | - | e2e-pass | - | - | - |
 
 ## Steps
 
@@ -91,7 +94,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 6 | 1 | committed |
 | 7 | 2 | committed |
 
-Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-refused, review-incomplete, completion-fix-failed
+Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-refused, review-incomplete, completion-fix-failed, feature-review-failed
 
 ## Decisions and deviations
 
@@ -148,12 +151,12 @@ Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-
 
 ## Totals
 
-- Events: 72
-- Wall time: 4h 34m 39s (first to last event)
+- Events: 75
+- Wall time: 4h 42m 58s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 576 | 248177 | 24358377 | 2790184 |
+| claude-sonnet-5-5 | 588 | 252258 | 25068010 | 2977472 |
 
 ## Completion
 

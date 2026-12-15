@@ -1,6 +1,9 @@
-import { MONTH_NAMES, SUBSCRIPTION_FIELDS, checkDraft, periodText, subscriptionKey, subscriptionProblemMessage } from "@/lib/admin/subscriptions";
+import { MONTH_NAMES, SUBSCRIPTION_CURRENCIES, SUBSCRIPTION_FIELDS, checkDraft, periodText, subscriptionKey, subscriptionProblemMessage } from "@/lib/admin/subscriptions";
 import { typedInLenient } from "@/lib/admin/assistantText";
-import { subscriptionApprove, type SubscriptionDraft } from "@/lib/admin/assistantSubscriptionStore";
+import { subscriptionApprove, type DraftPayment, type SubscriptionDraft } from "@/lib/admin/assistantSubscriptionStore";
+import { PAYMENT_TEXTS, checkPayer, matchPayer, payerAfterCurrency, payerCurrencyMessage } from "@/lib/admin/subscriptionPayment";
+import type { PayerCard } from "@/lib/admin/subscriptionPayment";
+import { CASH_SOURCE } from "@/lib/admin/spending";
 import { keysWithin, keepFields, text } from "@/lib/admin/assistantSectionKit";
 import type { Checked, Errors, SectionDescriptor, SectionRow } from "@/lib/admin/assistantSectionKit";
 import { isObject, listEntryId, requestFailure } from "@/lib/admin/wire";
@@ -23,6 +26,32 @@ const LABELS: Record<(typeof KEYS)[number], string> = {
   month: "Renewal month",
 };
 const NOT_GIVEN = "Not given";
+const ROW_KEYS = [...KEYS, "payment"] as const;
+const DENIAL = /\b(?:not|no|none|without|unset|clear|cleared|remove|removed)\b|n't/i;
+
+// The payment object of a draft, as the model-supplied or wire value holds it, or null when it is not one.
+function paymentOf(value: unknown): DraftPayment | null {
+  if (!isObject(value) || !keysWithin(value, ["payer", "label", "cardCurrency"])) return null;
+  const { payer, label, cardCurrency } = value;
+  if (typeof payer !== "string" || payer === "" || typeof label !== "string") return null;
+  if (cardCurrency !== null && typeof cardCurrency !== "string") return null;
+  if (Object.keys(value).length !== 3) return null;
+  return { payer, label, cardCurrency };
+}
+
+function asCards(payment: DraftPayment): PayerCard[] {
+  return [{ id: payment.payer, name: payment.label, currency: payment.cardCurrency as PayerCard["currency"] }];
+}
+
+// The payment a working draft keeps once its currency is known: a card of another currency becomes none.
+function paymentAfterCurrency(payment: DraftPayment | undefined, currency: string | null): DraftPayment | undefined {
+  if (payment === undefined || payment.cardCurrency === null) return payment;
+  return payerAfterCurrency(payment.payer, asCards(payment), currency ?? "") === null ? undefined : payment;
+}
+
+function withPayment(draft: SubscriptionDraft, payment: DraftPayment | undefined): SubscriptionDraft {
+  return payment === undefined ? draft : { ...draft, payment };
+}
 
 function priceValue(price: number | null): string {
   if (price === null) return NOT_GIVEN;
@@ -51,14 +80,17 @@ function textOrNullValue(value: unknown): string | null | undefined {
 
 // A wire or stored draft, or null when a field is not what a draft holds.
 function parseDraft(value: unknown): SubscriptionDraft | null {
-  if (!isObject(value) || !keysWithin(value, KEYS) || typeof value.name !== "string") return null;
+  if (!isObject(value) || !keysWithin(value, ROW_KEYS) || typeof value.name !== "string") return null;
   const price = numberOrNullValue(value.price);
   const currency = textOrNullValue(value.currency);
   const period = textOrNullValue(value.period);
   const day = numberOrNullValue(value.day);
   const month = numberOrNullValue(value.month);
   if (price === undefined || currency === undefined || period === undefined || day === undefined || month === undefined) return null;
-  return { name: value.name, price, currency, period, day, month };
+  const draft: SubscriptionDraft = { name: value.name, price, currency, period, day, month };
+  if (value.payment === undefined) return draft;
+  const payment = paymentOf(value.payment);
+  return payment === null ? null : { ...draft, payment };
 }
 
 function numberText(value: number | null): string {
@@ -74,7 +106,10 @@ function rows(c: SubscriptionDraft): SectionRow[] {
     day: { value: c.day === null ? NOT_GIVEN : String(c.day), raw: numberText(c.day) },
     month: { value: monthValue(c.month), raw: numberText(c.month) },
   };
-  return KEYS.map((key) => ({ key, label: LABELS[key], ...values[key] }));
+  return [
+    ...KEYS.map((key) => ({ key: key as string, label: LABELS[key], ...values[key] })),
+    { key: "payment", label: PAYMENT_TEXTS.field, value: c.payment?.label ?? PAYMENT_TEXTS.notSet, raw: c.payment?.payer ?? "" },
+  ];
 }
 
 function trim(c: SubscriptionDraft): SubscriptionDraft {
@@ -118,7 +153,15 @@ function typedValues(values: Record<string, unknown>, instruction: string, isAdd
     if (key === "yearly") return YEAR_REGEX.test(instruction);
     return named(period);
   };
+  const paymentTyped = (value: unknown): boolean => {
+    const payment = text(value).trim();
+    const key = payment.toLowerCase();
+    if (key === "" || key === "cash") return true;
+    if (key === "not set" || key === "none") return DENIAL.test(instruction);
+    return named(payment);
+  };
   return (
+    paymentTyped(values.payment) &&
     named(text(values.name)) &&
     named(text(values.currency)) &&
     periodTyped(values.period) &&
@@ -136,6 +179,17 @@ function check(working: SubscriptionDraft): Checked<SubscriptionDraft> {
       const problem = result.problems[field];
       if (problem !== undefined) errors[field] = subscriptionProblemMessage(problem);
     }
+  }
+  const payment = working.payment;
+  const currency = working.currency;
+  if (
+    payment !== undefined &&
+    payment.cardCurrency !== null &&
+    currency !== null &&
+    (SUBSCRIPTION_CURRENCIES as readonly string[]).includes(currency) &&
+    !checkPayer(payment.payer, currency, asCards(payment)).ok
+  ) {
+    errors.payment = payerCurrencyMessage(payment.label, currency);
   }
   return { content: trim(working), errors };
 }
@@ -167,15 +221,25 @@ export const subscriptionsSection: SectionDescriptor<SubscriptionDraft> = {
     { key: "day", kind: "number", role: "plain", on: "both", nullOnAdd: true },
     // The renewal month is a number here; an edit may also clear it with null.
     { key: "month", kind: "number", role: "plain", on: "both", nullOnAdd: true, setKind: "nullableNumber" },
+    // How it is paid, as the owner's words; the server turns it into a draft payment.
+    { key: "payment", kind: "text", role: "plain", on: "both", nullOnAdd: true },
   ],
-  rowKeys: KEYS,
+  rowKeys: ROW_KEYS,
   label: (c) => c.name,
   name: (c) => c.name,
   names: (c) => [c.name],
   rows,
   // A monthly subscription has no renewal month to show on a deletion.
-  deletionRows: (c) => rows(c).filter((row) => row.key !== "month" || c.month !== null).map(({ label, value }) => ({ label, value })),
-  toData: (c) => ({ name: c.name.trim(), price: c.price, currency: c.currency, period: c.period, day: c.day, month: c.month }),
+  deletionRows: (c) => rows(c).filter((row) => row.key !== "payment" && (row.key !== "month" || c.month !== null)).map(({ label, value }) => ({ label, value })),
+  toData: (c) => ({
+    name: c.name.trim(),
+    price: c.price,
+    currency: c.currency,
+    period: c.period,
+    day: c.day,
+    month: c.month,
+    ...(c.payment === undefined ? {} : { payment: c.payment.payer }),
+  }),
   // A record that is not a draft is a failed read, as the list store treats a record it cannot read; it is never shown as a blank draft.
   fromData: (data) => {
     const draft = parseDraft(data);
@@ -185,28 +249,45 @@ export const subscriptionsSection: SectionDescriptor<SubscriptionDraft> = {
   parse: parseDraft,
   trim,
   check,
-  blank: (fields) => ({
-    name: text(fields.name).trim(),
-    price: numberOrNull(fields.price),
-    currency: upper(fields.currency),
-    period: lower(fields.period),
-    day: numberOrNull(fields.day),
-    month: numberOrNull(fields.month),
-  }),
+  blank: (fields) => {
+    const payment = paymentOf(fields.payment);
+    return withPayment(
+      {
+        name: text(fields.name).trim(),
+        price: numberOrNull(fields.price),
+        currency: upper(fields.currency),
+        period: lower(fields.period),
+        day: numberOrNull(fields.day),
+        month: numberOrNull(fields.month),
+      },
+      payment ?? undefined,
+    );
+  },
   sameEntry: (a, b) => subscriptionKey(b.name) !== "" && subscriptionKey(a.name) === subscriptionKey(b.name),
-  edit: (c, set) => ({
-    working: {
-      name: set.name !== undefined ? text(set.name).trim() : c.name,
-      price: set.price !== undefined ? numberOrNull(set.price) : c.price,
-      currency: set.currency !== undefined ? text(set.currency).trim().toUpperCase() : c.currency,
-      period: set.period !== undefined ? text(set.period).trim().toLowerCase() : c.period,
-      day: set.day !== undefined ? numberOrNull(set.day) : c.day,
-      month: set.month !== undefined ? numberOrNull(set.month) : c.month,
-    },
-    newFrom: 0,
-    duplicates: [],
-    missing: null,
-  }),
+  edit: (c, set) => {
+    const currency = set.currency !== undefined ? text(set.currency).trim().toUpperCase() : c.currency;
+    const named = set.payment !== undefined;
+    const typed = paymentOf(set.payment);
+    // A payment the edit names is kept as typed (a card of another currency is then the marked row problem); the stored one
+    // goes when the new currency is not the card's.
+    const payment = named ? (typed ?? undefined) : paymentAfterCurrency(c.payment, currency);
+    return {
+      working: withPayment(
+        {
+          name: set.name !== undefined ? text(set.name).trim() : c.name,
+          price: set.price !== undefined ? numberOrNull(set.price) : c.price,
+          currency,
+          period: set.period !== undefined ? text(set.period).trim().toLowerCase() : c.period,
+          day: set.day !== undefined ? numberOrNull(set.day) : c.day,
+          month: set.month !== undefined ? numberOrNull(set.month) : c.month,
+        },
+        payment,
+      ),
+      newFrom: 0,
+      duplicates: [],
+      missing: null,
+    };
+  },
   prose: () => "",
   keepStored: (before, after, baseline) => keepFields(before, after, baseline, KEYS),
   extras: {
@@ -242,6 +323,33 @@ export const subscriptionsSection: SectionDescriptor<SubscriptionDraft> = {
       ...(typeof values.period === "string" && values.period.trim().toLowerCase() === "yearly" ? ["month"] : []),
     ],
     approve: () => subscriptionApprove(),
+    resolves: ["payment"],
+    resolve: (values, { payers, stored }) => {
+      const typed = typeof values.payment === "string" ? values.payment : "";
+      const { payment: _typed, ...rest } = values;
+      void _typed;
+      if (typed.trim() === "") return { kind: "values", values: rest };
+      const match = matchPayer(typed, payers);
+      if (match.kind === "payer") {
+        if (match.payer === null) return { kind: "values", values: { ...rest, payment: null } };
+        if (match.payer === CASH_SOURCE) {
+          return { kind: "values", values: { ...rest, payment: { payer: CASH_SOURCE, label: PAYMENT_TEXTS.cash, cardCurrency: null } } };
+        }
+        const card = payers.find((one) => one.id === match.payer);
+        if (card !== undefined) {
+          return { kind: "values", values: { ...rest, payment: { payer: card.id, label: card.name, cardCurrency: card.currency } } };
+        }
+      }
+      const currency = typeof values.currency === "string" && values.currency.trim() !== "" ? values.currency.trim().toUpperCase() : (stored?.currency ?? null);
+      const known = currency !== null && (SUBSCRIPTION_CURRENCIES as readonly string[]).includes(currency);
+      const cards = known ? payers.filter((card) => card.currency === currency) : payers;
+      const name = stored === null ? text(values.name).trim() : stored.name;
+      return {
+        kind: "ask",
+        label: stored === null && name === "" ? null : name,
+        options: [...cards.map((card) => card.name), PAYMENT_TEXTS.cash, PAYMENT_TEXTS.notSet],
+      };
+    },
     typed: typedValues,
     disambiguate: (contents) =>
       contents.map((c) =>
@@ -254,6 +362,7 @@ export const subscriptionsSection: SectionDescriptor<SubscriptionDraft> = {
       rejected: "Nothing was saved.",
       gone: (label) => `"${label}" no longer exists. The change could not be saved and nothing was changed.`,
       goneDelete: (label) => `"${label}" no longer exists. Nothing was deleted.`,
+      partial: PAYMENT_TEXTS.saveFailed,
     },
   },
 };

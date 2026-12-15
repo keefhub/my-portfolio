@@ -2,6 +2,7 @@ import { normalise } from "@/lib/admin/assistantText";
 import { NONE_TEXT } from "@/lib/admin/list";
 import type { FieldErrors, ListCheck } from "@/lib/admin/list";
 import type { SectionApprove } from "@/lib/admin/assistantSectionApprove";
+import type { PayerCard } from "@/lib/admin/subscriptionPayment";
 import { isString } from "@/lib/admin/wire";
 import type { Guard } from "@/lib/admin/wire";
 
@@ -99,7 +100,14 @@ export type SectionMessages = {
   rejected?: string;
   gone?(label: string): string;
   goneDelete?(label: string): string;
+  // The line shown when the entry was saved but a follow-up part of it was not.
+  partial?: string;
 };
+
+// What a resolver answers: the values with the typed words turned into what they name, or the one question to ask.
+export type ResolveResult =
+  | { kind: "values"; values: Record<string, unknown> }
+  | { kind: "ask"; label: string | null; options: readonly string[] };
 
 // raw is the value the save would store for the row, trimmed as the save trims it; "changed" is decided from it, never from value.
 export type SectionRow = { key: string; label: string; value: string; raw: string };
@@ -166,6 +174,10 @@ export type SectionExtras<C> = {
   suggestDefaults?: Readonly<Record<string, string>>;
   // The needed-fact keys an add may ask about; absent means every needed-fact key of the section's suggestion block.
   askAmong?(values: Record<string, unknown>): readonly string[];
+  // The keys whose typed text is read against the stored payers; the payers are read only when one of them holds text.
+  resolves?: readonly string[];
+  // Turns the typed words of the resolved keys into what they name, once the entry is located (stored is null on an add).
+  resolve?(values: Record<string, unknown>, ctx: { payers: readonly PayerCard[]; stored: C | null }): ResolveResult;
 };
 
 // A section's descriptor: the required members, and the optional extras apart.

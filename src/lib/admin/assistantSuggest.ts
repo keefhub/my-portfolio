@@ -61,6 +61,7 @@ export const SUGGEST_FIELDS: { [S in SuggestSubject]: Record<string, FieldPolicy
     period: "judgement",
     day: "needed-fact",
     month: "needed-fact",
+    payment: "fact",
   },
   task: {
     title: "fact",

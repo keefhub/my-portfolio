@@ -16,12 +16,6 @@ function yearOf(month: string): number {
   return Number(month.slice(0, 4));
 }
 
-function mergeLoad(base: Load, year: Load): Load {
-  if (base === "failed" || year === "failed") return "failed";
-  if (base === "loading" || year === "loading") return "loading";
-  return "ready";
-}
-
 export default function SpendingArea(props: {
   subscriptions: Subscription[];
   today: string | null;
@@ -40,32 +34,32 @@ export default function SpendingArea(props: {
   const spending = useSpending(
     props.spendingStore,
     Array.from(new Set([entryYear, budgetYear, barsYear])),
-    [spendingMonth, budgetMonth, barsYear],
   );
-
   const entryState = spending.amountsOf(entryYear);
-  const spendingLoad = mergeLoad(spending.load, entryState.load);
-
   const pieState = spending.amountsOf(budgetYear);
-  const pieLoad = mergeLoad(spending.load, pieState.load);
+  const barsState = spending.amountsOf(barsYear);
   const income = props.income;
   const monthPie = income && buildMonthPie({
     subscriptions: props.subscriptions,
     income,
-    cards: pieLoad === "failed" ? null : spending.cards,
-    amounts: pieLoad === "failed" ? null : pieState.amounts,
+    cards: pieState.load === "failed" ? null : spending.cards,
+    amounts: pieState.load === "failed" ? null : pieState.amounts,
     month: budgetMonth,
   });
-
-  const barsState = spending.amountsOf(barsYear);
-  const barsLoad = mergeLoad(spending.load, barsState.load);
   const yearBars = income && buildYearBars({
     subscriptions: props.subscriptions,
     income,
-    cards: barsLoad === "failed" ? null : spending.cards,
-    amounts: barsLoad === "failed" ? null : barsState.amounts,
+    cards: barsState.load === "failed" ? null : spending.cards,
+    amounts: barsState.load === "failed" ? null : barsState.amounts,
     year: barsYear,
   });
+
+  function changeWith<T>(set: (value: T) => void): (value: T) => void {
+    return (value) => {
+      set(value);
+      spending.retry();
+    };
+  }
 
   return (
     <>
@@ -78,28 +72,28 @@ export default function SpendingArea(props: {
         onDelete={spending.removeCard}
       />
       <MonthlySpending
-        load={spendingLoad}
+        load={entryState.load}
         cards={spending.cards}
         amounts={entryState.amounts}
         month={spendingMonth}
         cashCurrency={cashCurrency(income?.state === "set" ? income : null)}
         busy={spending.busy}
-        onMonthChange={setChosenMonth}
+        onMonthChange={changeWith(setChosenMonth)}
         onSave={spending.saveAmount}
       />
       {monthPie && (
         <MonthlyBudget
-          load={pieLoad}
+          load={pieState.load}
           month={budgetMonth}
-          onMonthChange={setPieMonth}
+          onMonthChange={changeWith(setPieMonth)}
           pie={monthPie}
         />
       )}
       {yearBars && (
         <YearlySpending
-          load={barsLoad}
+          load={barsState.load}
           year={barsYear}
-          onYearChange={setChartYear}
+          onYearChange={changeWith(setChartYear)}
           bars={yearBars}
         />
       )}

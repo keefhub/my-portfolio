@@ -50,6 +50,12 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-15T07:35:12.324Z | completion | 5 | - | - | e2e-pass | - | - | - |
 | 2026-12-15T07:35:41.520Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 16/3561/809294/163148 | 28.2s |
 | 2026-12-15T07:35:41.524Z | completion | 5 | - | - | review-pass | - | - | - |
+| 2026-12-15T07:36:28.651Z | dispatch | - | spec-revise | 6 | done | claude-sonnet-5-5 | 18/6528/709582/84566 | 41.0s |
+| 2026-12-15T07:40:44.533Z | dispatch | 6 | implement | 1 | done | claude-sonnet-5-5 | 18/5657/691499/74950 | 252.4s |
+| 2026-12-15T07:44:12.354Z | gate | 6 | - | - | pass | - | - | - |
+| 2026-12-15T07:44:26.278Z | dispatch | 6 | risk-review | 1 | pass | claude-sonnet-5-5 | 10/1637/219463/52632 | 12.7s |
+| 2026-12-15T07:44:26.401Z | commit | 6 | - | 1 | committed | - | - | - |
+| 2026-12-15T07:45:14.205Z | completion | 6 | - | - | e2e-pass | - | - | - |
 
 ## Steps
 
@@ -60,6 +66,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 3 | 1 | committed |
 | 4 | 1 | committed |
 | 5 | 1 | committed |
+| 6 | 1 | committed |
 
 Stops: thermos-fix-refused, thermos-fix-refused
 
@@ -100,14 +107,21 @@ Stops: thermos-fix-refused, thermos-fix-refused
 - Decision (implement a1): `BudgetSwatchList` takes `rows` of `{key, kind, cardIndex, text}` and colours each swatch with `sliceColour`. It has the same markup and classes as the old lists.
 - Decision (implement a1): `MonthlyBudget.tsx` and `YearlySpending.tsx` use `BudgetSwatchList` for their swatch lists. `subscriptionBudget.ts` uses the shared colour tokens, the shared note texts and the shared slice and total text helpers.
 
+### Step 6
+
+- Decision (implement a1): mergeLoad(base, year) is one helper that replaces the three nested load-merging ternaries.
+- Decision (implement a1): SpendingArea uses one currentSpendingMonth(today) call per render and a yearOf helper for the year of a month text.
+- Decision (implement a1): The incomeReady prop gates MonthlyBudget and YearlySpending, so they appear only once the income is no longer loading, as before.
+- Deviation (implement a1): useSpending now mounts only after the subscriptions list has loaded, because SpendingArea sits below the section's early loading and failed returns. Before, the hook ran from the section's first render, so the spending reads now start slightly later. The locked e2e specs still pass.
+
 ## Totals
 
-- Events: 44
-- Wall time: 4h 4m 32s (first to last event)
+- Events: 50
+- Wall time: 4h 14m 5s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 436 | 208830 | 19121343 | 2075321 |
+| claude-sonnet-5-5 | 482 | 222652 | 20741887 | 2287469 |
 
 ## Completion
 

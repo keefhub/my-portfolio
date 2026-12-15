@@ -96,7 +96,8 @@ export function useSpending(
     for (const text of yearKey.split(",")) {
       if (text === "") continue;
       const year = Number(text);
-      if (heldYears.current[year] !== undefined) continue;
+      const heldState = heldYears.current[year];
+      if (heldState !== undefined && heldState.load !== "failed") continue;
       holdYear(year, NOT_ASKED);
       void readYear(year);
     }

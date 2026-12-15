@@ -108,24 +108,26 @@ export default function MonthlySpending(props: {
       <h4 className={styles.spendHeading}>Monthly spending</h4>
       {load === "loading" && <p className={styles.note}>{SPENDING_MESSAGES.loading}</p>}
       {load === "failed" && <Notice kind="alert" text={SPENDING_MESSAGES.loadFailed} />}
+      {load === "ready" && message && <Notice kind={message.kind} text={message.text} />}
+      {load !== "loading" && (
+        <MonthPicker
+          id="spending-month"
+          label="Spending month"
+          dialogLabel="Choose a spending month"
+          value={month}
+          onChange={(next) => {
+            setMessage(null);
+            props.onMonthChange(next);
+          }}
+          disabled={false}
+          error={undefined}
+          errorId="spending-month-error"
+          reasonFor={spendingMonthReason}
+          opensOn={() => month}
+        />
+      )}
       {load === "ready" && (
         <>
-          {message && <Notice kind={message.kind} text={message.text} />}
-          <MonthPicker
-            id="spending-month"
-            label="Spending month"
-            dialogLabel="Choose a spending month"
-            value={month}
-            onChange={(next) => {
-              setMessage(null);
-              props.onMonthChange(next);
-            }}
-            disabled={false}
-            error={undefined}
-            errorId="spending-month-error"
-            reasonFor={spendingMonthReason}
-            opensOn={() => month}
-          />
           <ul aria-label="Spending amounts" className={styles.spendList}>
             {rows.map((row) => (
               <Row

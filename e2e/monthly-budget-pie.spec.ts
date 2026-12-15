@@ -621,3 +621,21 @@ test("E2E-17 [guard]: the importer lists name the monthly pie and its panel", ()
     expect([n, text(n).includes("MonthlyBudget.tsx")]).toEqual([n, true]);
   }
 });
+
+test("E2E-18: the standing documents name the monthly pie and its importer rule", () => {
+  const read = (p: string): string => fs.readFileSync(p, "utf8");
+  const claude = read("CLAUDE.md");
+  const sentences = claude.split(/(?<=\.)\s+/);
+  const burn = sentences.filter((s) => s.includes("BurndownChart.tsx"));
+  expect(burn.some((s) => s.includes("SubscriptionPie.tsx") && s.includes("MonthlyBudgetPie.tsx"))).toBe(true);
+  expect(sentences.some((s) => s.includes("MonthlyBudget.tsx"))).toBe(true);
+  for (const t of ["spendingFigures.ts", "buildMonthPie", "monthly budget pie"]) expect([t, claude.includes(t)]).toEqual([t, true]);
+  const ref = read("Reference.md");
+  for (const t of ["buildMonthPie", "MonthlyBudgetPie", "SOURCE_KINDS"]) expect([t, ref.includes(t)]).toEqual([t, true]);
+  const b1 = read("docs/requirements/subscription-tags-and-budget-design.md")
+    .split("\n")
+    .find((l) => l.startsWith("- B1:"));
+  expect(b1).toBeDefined();
+  expect(b1).toContain("MonthlyBudgetPie.tsx");
+  expect(b1).toContain("MonthlyBudget.tsx");
+});

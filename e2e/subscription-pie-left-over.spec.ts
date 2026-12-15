@@ -301,7 +301,7 @@ test("E2E-08: at 375 px the Left over slice and the over-income note fit in both
   await base(request);
   const two = await newOwnerContext(browser, 375, 800);
   await openPhone(two.page);
-  const note = two.page.getByText("Spending is SGD 250.00 over your income");
+  const note = panelOf(two.page).getByText("Spending is SGD 250.00 over your income");
   await check(two.page, [note], [pieOf(two.page), panelOf(two.page), note], "over income");
   await two.context.close();
 });

@@ -51,6 +51,9 @@ import SpendingCards from "./SpendingCards";
 import MonthlySpending from "./MonthlySpending";
 import { useSpending, type SpendingStore } from "./useSpending";
 import { cashCurrency, currentSpendingMonth } from "@/lib/admin/spending";
+import MonthlyBudget from "./MonthlyBudget";
+import { buildMonthPie, type PlainIncome } from "@/lib/admin/spendingFigures";
+import { incomeCents } from "@/lib/admin/subscriptionIncome";
 import SubscriptionIncome from "./SubscriptionIncome";
 import SubscriptionBudget from "./SubscriptionBudget";
 import { BUDGET_FAILED, buildBudget, incomeStateOf } from "@/lib/admin/subscriptionBudget";
@@ -82,7 +85,14 @@ export default function SubscriptionsSection(props: {
   const [readToday] = useState(() => props.readToday ?? readSingaporeToday);
   const [chosenMonth, setChosenMonth] = useState<string | null>(null);
   const spendingMonth = chosenMonth ?? currentSpendingMonth(today);
-  const spending = useSpending(props.spendingStore, [Number(spendingMonth.slice(0, 4))]);
+  const [pieMonth, setPieMonth] = useState<string | null>(null);
+  const budgetMonth = pieMonth ?? currentSpendingMonth(today);
+  const entryYear = Number(spendingMonth.slice(0, 4));
+  const budgetYear = Number(budgetMonth.slice(0, 4));
+  const spending = useSpending(
+    props.spendingStore,
+    entryYear === budgetYear ? [entryYear] : [entryYear, budgetYear],
+  );
   const [list, setList] = useState<Subscription[]>([]);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -329,6 +339,31 @@ export default function SubscriptionsSection(props: {
         ? "loading"
         : "ready";
 
+  const budgetYearState = spending.amountsOf(budgetYear);
+  const pieLoad =
+    spending.load === "failed" || budgetYearState.load === "failed"
+      ? "failed"
+      : spending.load === "loading" || budgetYearState.load === "loading"
+        ? "loading"
+        : "ready";
+  const plainIncome: PlainIncome =
+    income.load.state === "set"
+      ? {
+          state: "set",
+          cents: incomeCents(income.load.income),
+          currency: income.load.income.currency,
+        }
+      : income.load.state === "not-set"
+        ? { state: "not-set" }
+        : { state: "failed" };
+  const monthPie = buildMonthPie({
+    subscriptions: list,
+    income: plainIncome,
+    cards: pieLoad === "failed" ? null : spending.cards,
+    amounts: pieLoad === "failed" ? null : budgetYearState.amounts,
+    month: budgetMonth,
+  });
+
   const effective = effectiveChoice(choice, tags.tags, tags.load === "ready");
   const shownList = filterSubscriptions(list, effective, tags.tags, tags.links);
 
@@ -497,6 +532,14 @@ export default function SubscriptionsSection(props: {
         onMonthChange={setChosenMonth}
         onSave={spending.saveAmount}
       />
+      {income.load.state !== "loading" && (
+        <MonthlyBudget
+          load={pieLoad}
+          month={budgetMonth}
+          onMonthChange={setPieMonth}
+          pie={monthPie}
+        />
+      )}
       {tags.load === "ready" && tags.tags.length > 0 && (
         <SubscriptionTagFilter
           tags={tags.tags}

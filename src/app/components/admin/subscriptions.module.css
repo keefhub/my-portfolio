@@ -554,3 +554,10 @@
   min-width: 0;
   flex: 1 1 100%;
 }
+
+.monthBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}

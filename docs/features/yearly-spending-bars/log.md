@@ -149,6 +149,15 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-15T10:32:21.211Z | dispatch | 12 | risk-review | 1 | pass | claude-sonnet-5-5 | 10/3508/230093/62488 | 29.0s |
 | 2026-12-15T10:32:21.381Z | commit | 12 | - | 1 | committed | - | - | - |
 | 2026-12-15T10:33:10.381Z | completion | 12 | - | - | e2e-pass | - | - | - |
+| 2026-12-15T10:34:12.191Z | fault | - | feature-review | 11 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-15T10:35:27.768Z | dispatch | - | feature-review | 11 | fail | claude-sonnet-5-5 | 12/9626/777295/148199 | 74.4s |
+| 2026-12-15T10:35:27.769Z | completion | 12 | - | - | review-fix | - | - | - |
+| 2026-12-15T10:36:27.913Z | dispatch | 12 | fix | 2 | done | claude-sonnet-5-5 | 12/1463/405080/64028 | 59.0s |
+| 2026-12-15T10:39:42.247Z | gate | 12 | - | - | pass | - | - | - |
+| 2026-12-15T10:39:59.787Z | dispatch | 12 | risk-review | 2 | pass | claude-sonnet-5-5 | 10/2275/230565/59643 | 16.6s |
+| 2026-12-15T10:39:59.946Z | commit | 12 | - | 2 | committed | - | - | - |
+| 2026-12-15T10:42:25.792Z | dispatch | - | feature-review | 12 | pass | claude-sonnet-5-5 | 8/11749/387462/242900 | 91.3s |
+| 2026-12-15T10:42:25.797Z | completion | 12 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -165,7 +174,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 9 | 2 | committed |
 | 10 | 1 | committed |
 | 11 | 2 | committed |
-| 12 | 1 | committed |
+| 12 | 2 | committed |
 
 Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-refused, review-incomplete, completion-fix-failed, feature-review-failed, feature-review-failed, thermos-fix-refused, risk-review-failed, review-incomplete, thermos-fix-refused
 
@@ -264,15 +273,17 @@ Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-
 - Decision (implement a1): A card-gone answer to a saved amount drops that year's entry and bumps the years attempt, so the year is read again.
 - Deviation (implement a1): The year entry also holds an internal `read` token next to `{ load, amounts }`. The spec does not list it. It is never returned from `amountsOf`.
 - Deviation (implement a1): The new spec `e2e/monthly-card-spending-thermos-d2.spec.ts` was already in the working tree, so I did not write it. It is not listed under files because I did not touch it.
+- Decision (fix a2): Exported the existing `Load` type from useSpending.ts instead of importing it into SpendingArea.tsx, because SpendingArea.tsx never used it; the duplicate declaration was simply removed.
+- Decision (fix a2): The two notes in the review (no retry button for a failed year, `totalText` and `sliceLine` kept for a locked spec) are not blocking, so I left them alone.
 
 ## Totals
 
-- Events: 143
-- Wall time: 7h 2m 1s (first to last event)
+- Events: 152
+- Wall time: 7h 11m 16s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 1088 | 451640 | 46079110 | 5460172 |
+| claude-sonnet-5-5 | 1130 | 476753 | 47879512 | 5974942 |
 
 ## Completion
 

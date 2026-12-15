@@ -104,3 +104,16 @@ Reviewer reports: `.run-logs/monthly-card-spending/thermos-5-thermo-nuclear-revi
 | D5 | note: `CardOutcome`/`AmountOutcome` aliases and the two card-gone error classes, non-blocking in the report, left as notes |
 
 Every "Done when" line was checked by the orchestrator with grep after the fixes.
+
+## Round 6: review
+
+Reviewer reports: `.run-logs/monthly-card-spending/thermos-6-thermo-nuclear-review-subagent.md`, `.run-logs/monthly-card-spending/thermos-6-thermo-nuclear-code-quality-review-subagent.md`. Both reviewers found nothing blocking; D1, D2 and D4 verified against the working tree. Typecheck, lint and 415 tests pass: the four slices, the tag pie, the design and acceptance checks, repo policy and the factory's own specs.
+
+| Id | Class | Finding | Reason | Outcome |
+| --- | --- | --- | --- | --- |
+| E1 | note | No Retry button: a failed read recovers when the owner picks a month or year (the pickers stay visible while failed) | Same as C4; reachable without a reload; a new control changes what the owner sees | note |
+| E2 | note | A card-gone re-read can be dropped by a card write that settles first; a vanished card's row shows until the re-read lands; a year read in flight before a card delete keeps that card's amounts in held state (nothing shown) | Needs another session deleting a card mid-request; the panel has one owner | note |
+| E3 | note | A card write during the first cards read, or an amount save into a loading year, are gaps in the state model behind controls that are hidden in those states | Not reachable from the page | note |
+| E4 | note | `plainIncomeOf` writes the income load union inline and rounds cents itself instead of `incomeCents`; a loading year is asked again when the chosen years change (the older answer is ignored) | Small; no behaviour effect | note |
+
+Result: pass

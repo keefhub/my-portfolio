@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 // Loaded by a computed path so the file type-checks before the exports exist.
@@ -379,5 +379,210 @@ test.describe("assistant payment API", () => {
     expect(again.status).toBe(200);
     expect((again.json as { kind: string }).kind).toBe("list-add");
     expect(await listSubs(request)).toHaveLength(0);
+  });
+});
+
+// ---- Browser rows (Step 3) ----
+type Recorded = { method: string; path: string };
+async function ownerPage(browser: Browser): Promise<{ page: Page; requests: Recorded[]; close: () => Promise<void> }> {
+  const base = test.info().project.use.baseURL ?? "http://localhost:3000";
+  const context = await browser.newContext({ baseURL: base });
+  const token = (await cookieOf(OWNER)).slice(SESSION_COOKIE.length + 1);
+  await context.addCookies([{ name: SESSION_COOKIE, value: token, url: base }]);
+  const page = await context.newPage();
+  const requests: Recorded[] = [];
+  page.on("request", (r) => {
+    const u = new URL(r.url());
+    requests.push({ method: r.method(), path: u.pathname });
+  });
+  await page.goto("/bright-warm-greenhouse/");
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  return { page, requests, close: () => context.close() };
+}
+const logOf = (page: Page): Locator => page.getByRole("log", { name: "Assistant chat" });
+const grp = (page: Page, name: string): Locator => page.getByRole("group", { name, exact: true });
+const field = (group: Locator, name: string): Locator => group.getByRole("group", { name, exact: true });
+const btn = (scope: Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+async function sendInstruction(page: Page, text: string): Promise<void> {
+  await page.getByRole("textbox", { name: "Instruction" }).fill(text);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+}
+const writes = (requests: Recorded[]): string[] =>
+  requests.filter((r) => r.method !== "GET").map((r) => r.method + " " + r.path);
+async function openSubscriptions(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Subscriptions", exact: true }).click();
+}
+const sectionItem = (page: Page, name: string): Locator =>
+  page
+    .getByRole("list", { name: "Subscriptions", exact: true })
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("heading", { level: 3, name, exact: true }) });
+const setPayer = async (request: APIRequestContext, s: string, payer: string): Promise<void> => {
+  expect((await owner(request, "PUT", `${PAY}?subscriptionId=${s}`, { payer })).status).toBe(200);
+};
+
+test.describe("assistant payment browser flows", () => {
+  test.describe.configure({ mode: "default" });
+  test.beforeEach(() => reset());
+
+  test("E2E-12: an added subscription with a typed card saves the six values then the payment", async ({ browser, request }) => {
+    await addCard(request, "Visa", "SGD");
+    setReply(ADD("Visa"));
+    const { page, requests, close } = await ownerPage(browser);
+    await sendInstruction(page, ADD_TEXT("Visa"));
+    const group = grp(page, "Proposed subscription");
+    await expect(group).toBeVisible();
+    await expect(field(group, "Payment")).toContainText("Visa");
+    await expect(field(group, "Payment")).not.toContainText("Suggested");
+    await expect(btn(group, "Approve")).toBeEnabled();
+    expect(writes(requests)).toEqual(["POST /api/admin/assistant/"]);
+    await btn(group, "Approve").click();
+    await expect(logOf(page)).toContainText("Subscription added.");
+    expect(writes(requests)).toEqual(["POST /api/admin/assistant/", "POST /api/admin/subscriptions/", "PUT /api/admin/subscriptions/payment/"]);
+    expect(writes(requests)).not.toContain("POST /api/admin/publish/");
+    await openSubscriptions(page);
+    await expect(sectionItem(page, "Netflix")).toContainText("Payment: Visa");
+    await page.reload();
+    await openSubscriptions(page);
+    await expect(sectionItem(page, "Netflix")).toContainText("Payment: Visa");
+    for (const url of ["/", "/blog/", "/rss.xml/", "/sitemap.xml"]) {
+      expect(await (await request.get(url)).text(), url).not.toContain("Visa");
+    }
+    await close();
+  });
+
+  for (const [text, reply, expected] of [
+    ["Netflix is paid by Cash now", "cash", "Cash"],
+    ["Netflix is not paid by a card now", "not set", "Not set"],
+  ] as const) {
+    test(`E2E-13: a payment change to ${expected} shows before and after and saves the subscription then the payment`, async ({ browser, request }) => {
+      const v = await addCard(request, "Visa", "SGD");
+      const s = await addNet(request);
+      await setPayer(request, s, v);
+      setReply({ kind: "sub-edit", target: "Netflix", set: { payment: reply }, leftOut: [] });
+      const { page, requests, close } = await ownerPage(browser);
+      await sendInstruction(page, text);
+      const group = grp(page, "Proposed subscription change");
+      await expect(group).toBeVisible();
+      await expect(field(group, "Payment")).toContainText("Before: Visa");
+      await expect(field(group, "Payment")).toContainText(`After: ${expected}`);
+      const mark = requests.length;
+      await btn(group, "Approve").click();
+      await expect(logOf(page)).toContainText("Subscription saved.");
+      expect(writes(requests.slice(mark))).toEqual(["PUT /api/admin/subscriptions/", "PUT /api/admin/subscriptions/payment/"]);
+      await page.reload();
+      await openSubscriptions(page);
+      await expect(sectionItem(page, "Netflix")).toContainText(`Payment: ${expected}`);
+      await close();
+    });
+  }
+
+  test("E2E-14: a price change keeps the payer and sends no payment request", async ({ browser, request }) => {
+    const v = await addCard(request, "Visa", "SGD");
+    const s = await addNet(request);
+    await setPayer(request, s, v);
+    setReply({ kind: "sub-edit", target: "Netflix", set: { price: 17.9 }, leftOut: [] });
+    const { page, requests, close } = await ownerPage(browser);
+    await sendInstruction(page, "change Netflix to SGD 17.90");
+    const group = grp(page, "Proposed subscription change");
+    await expect(group).toBeVisible();
+    await expect(field(group, "Payment")).toContainText("Unchanged: Visa");
+    await expect(field(group, "Price")).toContainText("Before: 15.90");
+    await expect(field(group, "Price")).toContainText("After: 17.90");
+    await btn(group, "Approve").click();
+    await expect(logOf(page)).toContainText("Subscription saved.");
+    expect(writes(requests)).toEqual(["POST /api/admin/assistant/", "PUT /api/admin/subscriptions/"]);
+    await page.reload();
+    await openSubscriptions(page);
+    await expect(sectionItem(page, "Netflix")).toContainText("17.90");
+    await expect(sectionItem(page, "Netflix")).toContainText("Payment: Visa");
+    await close();
+  });
+
+  test("E2E-15: an unmatched card asks one question and the next message picks the card", async ({ browser, request }) => {
+    await addCard(request, "Visa", "SGD");
+    await addCard(request, "Visa Gold", "SGD");
+    setReply(ADD("Vis"));
+    const { page, requests, close } = await ownerPage(browser);
+    await sendInstruction(page, ADD_TEXT("Vis"));
+    await expect(logOf(page)).toContainText('What is the payment (Visa, Visa Gold, Cash or Not set) of the subscription "Netflix"?');
+    await expect(grp(page, "Proposed subscription")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+    expect(writes(requests)).toEqual(["POST /api/admin/assistant/"]);
+    setReply(ADD("Visa Gold"));
+    await sendInstruction(page, "Visa Gold");
+    const group = grp(page, "Proposed subscription");
+    await expect(group).toBeVisible();
+    await expect(field(group, "Payment")).toContainText("Visa Gold");
+    await expect(btn(group, "Approve")).toBeEnabled();
+    await close();
+  });
+
+  test("E2E-16: a card of another currency is marked and Approve is off", async ({ browser, request }) => {
+    await addCard(request, "Amex", "USD");
+    setReply(ADD("Amex"));
+    const { page, requests, close } = await ownerPage(browser);
+    await sendInstruction(page, ADD_TEXT("Amex"));
+    const group = grp(page, "Proposed subscription");
+    await expect(group).toBeVisible();
+    await expect(field(group, "Payment")).toContainText("Amex");
+    await expect(field(group, "Payment")).toContainText("Problem: Amex is not in SGD. Use Cash or a card in SGD.");
+    await expect(btn(group, "Approve")).toBeDisabled();
+    expect(writes(requests)).toEqual(["POST /api/admin/assistant/"]);
+    expect(await listSubs(request)).toHaveLength(0);
+    await close();
+  });
+
+  test("E2E-17: a failed payment save leaves the subscription saved and says so", async ({ browser, request }) => {
+    const v = await addCard(request, "Visa", "SGD");
+    setReply(ADD("Visa"));
+    const { page, close } = await ownerPage(browser);
+    await sendInstruction(page, ADD_TEXT("Visa"));
+    const group = grp(page, "Proposed subscription");
+    await expect(group).toBeVisible();
+    expect((await owner(request, "DELETE", `${CARDS}?id=${v}`)).status).toBe(200);
+    await btn(group, "Approve").click();
+    await expect(logOf(page)).toContainText("The subscription was saved, but its payment could not be saved. The earlier payment is kept.");
+    await expect(group).toContainText("Saved without all its parts");
+    await openSubscriptions(page);
+    await expect(sectionItem(page, "Netflix")).toHaveCount(1);
+    await expect(sectionItem(page, "Netflix")).toContainText("Payment: Not set");
+    await close();
+  });
+
+  test("E2E-18: an add that names no payment shows Not set and saves no payment", async ({ browser, request }) => {
+    await addCard(request, "Visa", "SGD");
+    setReply(ADD_NONE);
+    const { page, requests, close } = await ownerPage(browser);
+    await sendInstruction(page, "add Netflix, SGD 15.90 a month, renews on the 5th");
+    const group = grp(page, "Proposed subscription");
+    await expect(group).toBeVisible();
+    await expect(field(group, "Payment")).toContainText("Not set");
+    await expect(field(group, "Payment")).not.toContainText("Suggested");
+    await btn(group, "Approve").click();
+    await expect(logOf(page)).toContainText("Subscription added.");
+    expect(writes(requests)).toEqual(["POST /api/admin/assistant/", "POST /api/admin/subscriptions/"]);
+    expect(await listPayments(request)).toEqual([]);
+    await close();
+  });
+
+  test("E2E-20: a currency change away from the card's currency clears the payment", async ({ browser, request }) => {
+    const v = await addCard(request, "Visa", "SGD");
+    const s = await addNet(request);
+    await setPayer(request, s, v);
+    setReply({ kind: "sub-edit", target: "Netflix", set: { currency: "USD" }, leftOut: [] });
+    const { page, requests, close } = await ownerPage(browser);
+    await sendInstruction(page, "Netflix is now in USD");
+    const group = grp(page, "Proposed subscription change");
+    await expect(group).toBeVisible();
+    await expect(field(group, "Payment")).toContainText("Before: Visa");
+    await expect(field(group, "Payment")).toContainText("After: Not set");
+    await expect(btn(group, "Approve")).toBeEnabled();
+    const mark = requests.length;
+    await btn(group, "Approve").click();
+    await expect(logOf(page)).toContainText("Subscription saved.");
+    expect(writes(requests.slice(mark))).toEqual(["PUT /api/admin/subscriptions/", "PUT /api/admin/subscriptions/payment/"]);
+    expect(await listPayments(request)).toEqual([]);
+    await close();
   });
 });

@@ -1016,7 +1016,11 @@ test("E2E-ACC-18: the new card, amount and chart code uses only the tokens in gl
     "src/app/components/admin/YearlySpending.tsx",
     "src/app/components/admin/YearlySpendingBars.tsx",
     "src/app/components/admin/useSpending.ts",
-  ];
+    // Owner ruling 2026-12-15: the shared budget kit and the spending area, checked once they exist.
+    "src/lib/admin/budgetSlices.ts",
+    "src/app/components/admin/BudgetSwatchList.tsx",
+    "src/app/components/admin/SpendingArea.tsx",
+  ].filter((file) => fs.existsSync(file));
   for (const file of files) {
     const text = read(file).replace(/\/\*[\s\S]*?\*\//g, "");
     expect([file, /#[0-9a-fA-F]{3,8}\b/.test(text.replace(/&#\d+;/g, ""))]).toEqual([file, false]);

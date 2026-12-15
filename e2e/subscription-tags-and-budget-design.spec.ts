@@ -134,7 +134,8 @@ test("DESIGN-B8: TAG_NAME_LIMIT is defined only in taskTags.ts and subscriptionT
 test("DESIGN-B9: the budget model takes its monthly amount from monthlyCents", () => {
   const f = L + "subscriptionBudget.ts";
   if (!exists(f)) return;
-  const t = read(f);
+  // The monthlyCents import may sit in subscriptionBudget.ts or in the shared budgetSlices.ts (owner ruling 2026-12-15).
+  const t = [f, L + "budgetSlices.ts"].filter(exists).map(read).join("\n");
   expect(t).toMatch(/import\s*\{[^}]*\bmonthlyCents\b[^}]*\}\s*from\s*["'](?:@\/lib\/admin\/subscriptionTotals|\.\/subscriptionTotals)["']/);
   expect(t).not.toContain("price * 100");
   expect(t).not.toContain("/ 12");

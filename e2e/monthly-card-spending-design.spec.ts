@@ -27,6 +27,10 @@ const ADDS = [
   A + "MonthlyBudgetPie.tsx",
   A + "YearlySpending.tsx",
   A + "YearlySpendingBars.tsx",
+  // Owner ruling 2026-12-15: the shared budget kit and the spending area (the files may not exist yet).
+  L + "budgetSlices.ts",
+  A + "BudgetSwatchList.tsx",
+  A + "SpendingArea.tsx",
 ];
 const MIGRATIONS = ADDS.filter((f) => f.endsWith(".sql"));
 const exists = (f: string): boolean => fs.existsSync(path.join(REPO, f));
@@ -72,7 +76,7 @@ test("DESIGN-B2: the spending store, client and hook have exactly the named impo
   allowedOnly(importersOf(/@\/lib\/admin\/spendingClient["']|["']\.\/spendingClient["']/), [A + "useSpending.ts"], "spendingClient importers");
   allowedOnly(
     importersOf(/["']\.\/useSpending["']|@\/app\/components\/admin\/useSpending["']/),
-    [A + "SubscriptionsSection.tsx"],
+    [A + "SubscriptionsSection.tsx", A + "SpendingArea.tsx"],
     "useSpending importers",
   );
 });
@@ -124,16 +128,17 @@ test("DESIGN-B7: the added files use no dark: variant, raw colour, console call 
 });
 
 test("DESIGN-B8: the rule and figures modules are client-safe and the figures reuse monthlyCents", () => {
-  for (const f of [L + "spending.ts", L + "moneyAmount.ts", L + "spendingFigures.ts"].filter(exists)) {
+  for (const f of [L + "spending.ts", L + "moneyAmount.ts", L + "spendingFigures.ts", L + "budgetSlices.ts"].filter(exists)) {
     const t = read(f);
     expect(t, f).not.toMatch(/from\s+["']server-only["']|import\s+["']server-only["']/);
     expect(t, f).not.toMatch(/from\s+["']react["']/);
     expect(t, f).not.toMatch(/["']@\/lib\/server\//);
     for (const bad of ["fetch(", "/api/", "process.env"]) expect(t.includes(bad), f + " has " + bad).toBe(false);
   }
-  const fig = L + "spendingFigures.ts";
-  if (exists(fig)) {
-    const t = read(fig);
+  // The monthlyCents import may sit in spendingFigures.ts or in the shared budgetSlices.ts (owner ruling 2026-12-15).
+  const figFiles = [L + "spendingFigures.ts", L + "budgetSlices.ts"].filter(exists);
+  if (figFiles.length > 0) {
+    const t = figFiles.map(read).join("\n");
     expect(t).toMatch(/import\s*\{[^}]*\bmonthlyCents\b[^}]*\}\s*from\s*["'](?:@\/lib\/admin\/subscriptionTotals|\.\/subscriptionTotals)["']/);
     expect(t).not.toContain("price * 100");
     expect(t).not.toContain("/ 12");
@@ -144,7 +149,7 @@ test("DESIGN-B9: each shared name is declared in one file only, and spending.ts 
   const owners: Record<string, string[]> = {
     [L + "moneyAmount.ts"]: ["MONEY_LIMIT", "checkMoneyAmount", "parseMoneyText"],
     [L + "spending.ts"]: ["CARD_NAME_LIMIT", "CASH_SOURCE", "checkCard", "checkSpendingEntry", "isSpendingMonth", "currentSpendingMonth", "cashCurrency"],
-    [L + "spendingFigures.ts"]: ["SOURCE_KINDS", "SPENDING_NOTES", "buildMonthPie", "buildYearBars"],
+    [L + "spendingFigures.ts"]: ["buildMonthPie", "buildYearBars"],
   };
   for (const [file, names] of Object.entries(owners)) {
     for (const name of names) {
@@ -152,6 +157,13 @@ test("DESIGN-B9: each shared name is declared in one file only, and spending.ts 
       const definers = SRC_CODE.filter((f) => re.test(read(f)));
       allowedOnly(definers, [file], name + " declarers");
     }
+  }
+  // SOURCE_KINDS and SPENDING_NOTES: declared in spendingFigures.ts or in the shared budgetSlices.ts (owner ruling 2026-12-15), in one of the two only.
+  for (const name of ["SOURCE_KINDS", "SPENDING_NOTES"]) {
+    const re = new RegExp("export\\s+(?:const|function|type)\\s+" + name + "\\b");
+    const definers = SRC_CODE.filter((f) => re.test(read(f)));
+    expect(definers.length, name + " declarers").toBe(1);
+    allowedOnly(definers, [L + "spendingFigures.ts", L + "budgetSlices.ts"], name + " declarers");
   }
   if (exists(L + "spending.ts")) {
     expect(read(L + "spending.ts")).toMatch(/import\s*\{[^}]*\bcheckTagName\b[^}]*\}\s*from\s*["'](?:@\/lib\/admin\/taskTags|\.\/taskTags)["']/);

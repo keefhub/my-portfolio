@@ -14,7 +14,7 @@ so the pie and the bars cannot disagree on colours, labels, the chart currency o
 is a new lazy Recharts pair (a panel that loads a chart file with `next/dynamic`), as the intent approves. The new
 files never touch the earlier subscriptions goal's modules by name (its boundary B3 stays true):
 `SubscriptionsSection.tsx` is the one bridge that turns the loaded income into the plain income value the new modules
-take.
+take. (Amendment, owner ruling 2026-12-15: the shared budget kit and the spending area below.)
 
 ## Modules
 
@@ -31,9 +31,25 @@ take.
 - `src/lib/admin/spendingClient.ts`: the browser's only caller of `/api/admin/subscriptions/cards/` and
   `/api/admin/subscriptions/spending/` (`createHttpSpendingStore`). May import: `./spending`, `./moneyAmount`,
   `./subscriptions`, `./restClient`, `./wire`. Must not import: `@/lib/server/`, `react`.
+- `src/lib/admin/budgetSlices.ts`: the shared budget kit used by both the tag pie model and the spending figures: slice
+  kinds and colour tokens, note texts, slice, row, share and total text and the not-included notes. May import:
+  `./subscriptions`, `./subscriptionTotals`. Must not import: `./subscriptionBudget`, `./spendingFigures`,
+  `./subscriptionIncome`, `server-only`, `react`, `@/lib/server/`, any client module. It is client-safe like
+  `spendingFigures.ts` (B8).
+- `src/app/components/admin/BudgetSwatchList.tsx`: the one swatch list (colour swatch, label, amount and share) used by
+  `SubscriptionBudget.tsx`, `MonthlyBudget.tsx` and `YearlySpending.tsx`. May import: `react`, `./subscriptions.module.css`,
+  `@/lib/admin/budgetSlices`. Must not import: `recharts`, `next/dynamic`, `@/lib/server/`, any spending hook or client.
+- `src/app/components/admin/SpendingArea.tsx`: the spending orchestration that was inline in `SubscriptionsSection.tsx`:
+  the chosen month and year state, `useSpending`, one load-merge helper and `buildMonthPie`/`buildYearBars`; it renders
+  `SpendingCards`, `MonthlySpending`, `MonthlyBudget` and `YearlySpending`. `SubscriptionsSection.tsx` mounts it and still
+  passes the plain income value. May import: `react`, `./useSpending`, the four areas, `@/lib/admin/spending`,
+  `@/lib/admin/spendingFigures`. Must not import: `@/lib/admin/spendingClient`, `@/lib/server/`, `recharts`, the
+  subscriptions goal's income, budget, tag or filter modules.
 - `src/lib/admin/spendingFigures.ts`: the pie and the bars as data, worked out in the browser from the loaded
   subscriptions, plain income, cards and amounts: `SOURCE_KINDS`, `SPENDING_NOTES`, `chartCurrency`,
-  `buildMonthPie`, `buildYearBars`. May import: `./spending`, `./subscriptions`, `./subscriptionTotals`. Must not
+  `buildMonthPie`, `buildYearBars` (`SOURCE_KINDS` and `SPENDING_NOTES` may be declared in `./budgetSlices` and
+  re-exported from here, so callers keep importing them from `spendingFigures.ts`). May import: `./spending`,
+  `./subscriptions`, `./subscriptionTotals`, `./budgetSlices`. Must not
   import: `server-only`, `react`, `@/lib/server/`, any client module, `./subscriptionBudget`, `./subscriptionIncome`.
 - `src/lib/server/spendingSql.ts`: the schema statements and SQL texts of `spending_cards` and `spending_amounts`
   (the same create statements as the migrations). May import: `server-only`. Must not import: anything else.
@@ -51,8 +67,8 @@ take.
   year, add, rename, remove, save, the per-year load). May import: `react`, `@/lib/admin/spending`,
   `@/lib/admin/spendingClient`. Must not import: `@/lib/server/`.
 - `src/app/components/admin/SpendingCards.tsx`, `MonthlySpending.tsx`, `MonthlyBudget.tsx`, `YearlySpending.tsx`: the
-  four areas; they get everything as props from `SubscriptionsSection.tsx` and never fetch. May import:
-  `@/lib/admin/spending`, `@/lib/admin/spendingFigures`, `@/lib/admin/moneyAmount`, `@/lib/admin/subscriptions`
+  four areas; they get everything as props from `SubscriptionsSection.tsx` (after the amendment, from `SpendingArea.tsx`) and never fetch. May import:
+  `@/lib/admin/spending`, `@/lib/admin/spendingFigures`, `@/lib/admin/budgetSlices`, `./BudgetSwatchList`, `@/lib/admin/moneyAmount`, `@/lib/admin/subscriptions`
   (`amountText`, `SUBSCRIPTION_CURRENCIES`), `./formParts`, `./MonthPicker`, `./subscriptions.module.css`, and for the
   two panels `next/dynamic`. Must not import: `@/lib/admin/spendingClient`, `@/lib/server/`, `recharts`.
 - `src/app/components/admin/MonthlyBudgetPie.tsx`, `YearlySpendingBars.tsx`: the only new `recharts` importers; each
@@ -88,6 +104,9 @@ take.
   `chartCurrency` is `cashCurrency` of the plain income; cards and subscriptions in another currency become one
   `not-included` note; the subscriptions figure is `monthlyCents` of today's subscriptions in the chart currency.
   Used by: `monthly-budget-pie`, `yearly-spending-bars`.
+- The shared budget kit in `src/lib/admin/budgetSlices.ts` and `BudgetSwatchList.tsx` (amendment, owner ruling
+  2026-12-15): one place for slice kinds, colour tokens, note texts, slice/row/share/total text and the swatch list, used
+  by the tag pie and both spending charts, so they cannot disagree. Used by: `yearly-spending-bars`.
 - `MonthPicker` in `src/app/components/admin/MonthPicker.tsx` (existing): the month choice of the entry area and of the
   pie, with `reasonFor` refusing months outside `isSpendingMonth` and `opensOn` returning `currentSpendingMonth`.
   Used by: `record-monthly-spending`, `monthly-budget-pie`.
@@ -105,7 +124,8 @@ take.
   colour }>`, kinds `subscriptions`, `card`, `cash`, `left-over`; a card's colour is `var(--tag-N)` by its place in
   the card list). A slice extends it by adding the kind to `SpendingSourceKind` and its entry; a missing entry is a
   compile error. The pie, the bars and both text lists read labels and colours only through it. Used by:
-  `monthly-budget-pie`, `yearly-spending-bars`.
+  `monthly-budget-pie`, `yearly-spending-bars`. (Declared in `spendingFigures.ts` or, after the amendment, in
+  `budgetSlices.ts` and re-exported by `spendingFigures.ts`; in one of the two only.)
 - Spending chart notes: `src/lib/admin/spendingFigures.ts` `SPENDING_NOTES` (`{ [K in SpendingNote["kind"]]: … }`,
   kinds `income-not-set`, `income-unreadable`, `over-income`, `not-included`, `spending-unreadable`). A slice extends
   it by adding a member to `SpendingNote` and its text; a missing text is a compile error. Both panels render notes
@@ -125,14 +145,14 @@ take.
 ## Boundaries
 
 - B1: In `src/`, `recharts` is imported only by `src/app/components/admin/BurndownChart.tsx`, `src/app/components/admin/SubscriptionPie.tsx`, `src/app/components/admin/MonthlyBudgetPie.tsx` and `src/app/components/admin/YearlySpendingBars.tsx`; `next/dynamic` appears only in `src/app/components/admin/BurndownPanel.tsx`, `src/app/components/admin/SubscriptionBudget.tsx`, `src/app/components/admin/MonthlyBudget.tsx` and `src/app/components/admin/YearlySpending.tsx`; `./MonthlyBudgetPie` is imported only by `src/app/components/admin/MonthlyBudget.tsx` and `./YearlySpendingBars` only by `src/app/components/admin/YearlySpending.tsx`.
-- B2: `@/lib/server/spendingStore` is imported only by `src/app/api/admin/subscriptions/cards/route.ts` and `src/app/api/admin/subscriptions/spending/route.ts`; `@/lib/admin/spendingClient` only by `src/app/components/admin/useSpending.ts`; and `useSpending` (as `./useSpending` or `@/app/components/admin/useSpending`) only by `src/app/components/admin/SubscriptionsSection.tsx`.
+- B2: `@/lib/server/spendingStore` is imported only by `src/app/api/admin/subscriptions/cards/route.ts` and `src/app/api/admin/subscriptions/spending/route.ts`; `@/lib/admin/spendingClient` only by `src/app/components/admin/useSpending.ts`; and `useSpending` (as `./useSpending` or `@/app/components/admin/useSpending`) only by `src/app/components/admin/SubscriptionsSection.tsx` or `src/app/components/admin/SpendingArea.tsx`.
 - B3: In `src/`, the texts `spending_cards` and `spending_amounts` appear only in `src/lib/server/spendingSql.ts` and `src/lib/server/spendingStore.ts`, and the texts `subscriptions/cards` and `subscriptions/spending` appear only in `src/lib/admin/spendingClient.ts`.
 - B4: In each of `src/app/api/admin/subscriptions/cards/route.ts` and `src/app/api/admin/subscriptions/spending/route.ts` that exists, `ownerRefusal(getPanelState)` comes before the first exported handler, every exported handler's body starts with `const refused = await refusal();`, the file has `export const dynamic = "force-dynamic"`, it does not contain `process.env`, and it imports from `@/lib/server/` only `adminRoute` and `spendingStore`.
 - B5: In `src/` and `public/`, the word `spending` (matched ignoring capitals) appears only in files listed under some slice's `Adds:` in this design, in `src/app/components/admin/SubscriptionsSection.tsx`, in `src/app/components/admin/subscriptions.module.css` and in `src/lib/admin/subscriptionBudget.ts`.
-- B6: No file listed under some slice's `Adds:` in this design contains (matched ignoring capitals) `subscriptionTag`, `subscriptionIncome`, `subscriptionBudget`, `subscriptionFilter`, `SubscriptionPie`, `subscriptions/tags` or `subscriptions/income`.
+- B6: No file listed under some slice's `Adds:` in this design (the three amendment files included) contains (matched ignoring capitals) `subscriptionTag`, `subscriptionIncome`, `subscriptionBudget`, `subscriptionFilter`, `SubscriptionPie`, `subscriptions/tags` or `subscriptions/income`.
 - B7: Every file listed under some slice's `Adds:` in this design that ends in `.ts`, `.tsx` or `.css` and exists contains no `dark:`, `rgb(`, `hsl(`, `oklch(`, hex colour (`#` followed by 3 to 8 hex digits and a word boundary), `console.`, `localStorage` or `sessionStorage`.
-- B8: Each of `src/lib/admin/spending.ts`, `src/lib/admin/moneyAmount.ts` and `src/lib/admin/spendingFigures.ts` that exists has no import of `server-only`, `react` or any path under `@/lib/server/`, and contains neither `fetch(`, `/api/` nor `process.env`; `src/lib/admin/spendingFigures.ts`, when it exists, imports `monthlyCents` from `@/lib/admin/subscriptionTotals` or `./subscriptionTotals` and contains neither `price * 100` nor `/ 12`.
-- B9: In `src/`, these names are declared (as `export const <name>`, `export function <name>` or `export type <name>`) only in the file named: `MONEY_LIMIT`, `checkMoneyAmount` and `parseMoneyText` in `src/lib/admin/moneyAmount.ts`; `CARD_NAME_LIMIT`, `CASH_SOURCE`, `checkCard`, `checkSpendingEntry`, `isSpendingMonth`, `currentSpendingMonth` and `cashCurrency` in `src/lib/admin/spending.ts`; `SOURCE_KINDS`, `SPENDING_NOTES`, `buildMonthPie` and `buildYearBars` in `src/lib/admin/spendingFigures.ts`; and `src/lib/admin/spending.ts`, when it exists, imports `checkTagName` from `./taskTags` or `@/lib/admin/taskTags`.
+- B8: Each of `src/lib/admin/spending.ts`, `src/lib/admin/moneyAmount.ts`, `src/lib/admin/spendingFigures.ts` and `src/lib/admin/budgetSlices.ts` that exists has no import of `server-only`, `react` or any path under `@/lib/server/`, and contains neither `fetch(`, `/api/` nor `process.env`; `src/lib/admin/spendingFigures.ts` or `src/lib/admin/budgetSlices.ts`, when it exists, imports `monthlyCents` from `@/lib/admin/subscriptionTotals` or `./subscriptionTotals`, and neither contains `price * 100` nor `/ 12`.
+- B9: In `src/`, these names are declared (as `export const <name>`, `export function <name>` or `export type <name>`) only in the file named: `MONEY_LIMIT`, `checkMoneyAmount` and `parseMoneyText` in `src/lib/admin/moneyAmount.ts`; `CARD_NAME_LIMIT`, `CASH_SOURCE`, `checkCard`, `checkSpendingEntry`, `isSpendingMonth`, `currentSpendingMonth` and `cashCurrency` in `src/lib/admin/spending.ts`; `buildMonthPie` and `buildYearBars` in `src/lib/admin/spendingFigures.ts`; `SOURCE_KINDS` and `SPENDING_NOTES` in `src/lib/admin/spendingFigures.ts` or in `src/lib/admin/budgetSlices.ts`, one of the two only; and `src/lib/admin/spending.ts`, when it exists, imports `checkTagName` from `./taskTags` or `@/lib/admin/taskTags`.
 - B10: Each migration listed under some slice's `Adds:` in this design that exists contains `create table if not exists` and `enable row level security` and, outside `--` comment lines and matched ignoring capitals, no `insert into`, no `delete from`, no `drop` followed by a space, no `truncate` and no `alter table subscription`; `on delete cascade` is allowed.
 
 ## Slices
@@ -210,14 +230,21 @@ Notes for the spec: `SubscriptionsSection.tsx` turns the income load into the pl
 `{ state: "set"; cents; currency } | { state: "not-set" } | { state: "failed" }` that `spendingFigures.ts` takes (the
 new files never import the income or budget modules). The amendment of the Recharts importer rule (the CLAUDE.md
 sentence, the three e2e importer lists and B1 of the subscription-tags-and-budget design) adds exactly
-`MonthlyBudgetPie.tsx` and `MonthlyBudget.tsx`. The tag pie, its texts and its files are unchanged.
+`MonthlyBudgetPie.tsx` and `MonthlyBudget.tsx`. The tag pie, its texts and its behaviour are unchanged (its files may import `budgetSlices.ts` and
+`BudgetSwatchList.tsx`; amendment, owner ruling 2026-12-15).
 
 ### yearly-spending-bars
 Adds:
 - `src/app/components/admin/YearlySpending.tsx`
 - `src/app/components/admin/YearlySpendingBars.tsx`
+- `src/lib/admin/budgetSlices.ts`
+- `src/app/components/admin/BudgetSwatchList.tsx`
+- `src/app/components/admin/SpendingArea.tsx`
 Changes:
 - `src/lib/admin/spendingFigures.ts`
+- `src/lib/admin/subscriptionBudget.ts`
+- `src/app/components/admin/SubscriptionBudget.tsx`
+- `src/app/components/admin/MonthlyBudget.tsx`
 - `src/app/components/admin/SubscriptionsSection.tsx`
 - `src/app/components/admin/subscriptions.module.css`
 - `CLAUDE.md`
@@ -232,3 +259,11 @@ Notes for the spec: `buildYearBars` is added beside `buildMonthPie` in `spending
 source and note logic; the income line is the plain income's cents for every month (none when not set or unreadable).
 The year choice is a select over `SPENDING_YEARS`. The importer amendment adds exactly `YearlySpendingBars.tsx` and
 `YearlySpending.tsx`.
+
+Amendment (owner ruling 2026-12-15) `[human: owner ruling 2026-12-15]`: this slice also tidies the goal's code. The
+shared budget kit (`budgetSlices.ts`, `BudgetSwatchList.tsx`) is used by the tag pie files (`subscriptionBudget.ts`,
+`SubscriptionBudget.tsx`) and by `spendingFigures.ts`, `MonthlyBudget.tsx` and `YearlySpending.tsx`; `SpendingArea.tsx`
+takes the spending orchestration out of `SubscriptionsSection.tsx`, so `useSpending` is imported only by it. The tag
+pie's behaviour and text stay exactly the same. `SubscriptionPie.tsx` and `MonthlyBudgetPie.tsx` stay as the only pie
+`recharts` importers. `spendingFigures.ts` and `subscriptionBudget.ts` never import each other; both may import
+`budgetSlices.ts`, which imports neither.

@@ -58,3 +58,22 @@ Reviewer reports: `.run-logs/monthly-card-spending/thermos-3-thermo-nuclear-revi
 | B2 | blocking | `useSpending.ts`: the unread `choices` parameter exists only to trigger a cards retry; state mirrored in refs; three version counters; and (bugs reviewer, Low) a failed year is not retried when the month changes inside the same year | Code-quality reviewer (boundary) and a stuck failure state, always blocking | open |
 | B3 | note | Repeated per-year block in `SpendingArea`; `Message` declared beside other notice shapes; repeated `Load` literal; inert `MonthPicker` props; two `SpendingStore` names; repeated chart frame; reused card class names | Cleanups (taken with B1/B2 where they touch the same lines) | note |
 | B4 | note | Cash is labelled SGD for a moment before the income loads | Display only | note |
+
+## Round 3: fixes
+
+| Id | Outcome |
+| --- | --- |
+| B2 | fixed in 38f4489 (T1-01 updated to the fixed behaviour, 8434aeb; orchestrator ruling under the owner's delegation) |
+| B1 | fixed in 2946ee3 (E2E-06 made stricter by the completion fix, accepted by the orchestrator) |
+
+## Round 4: review
+
+Reviewer reports: `.run-logs/monthly-card-spending/thermos-4-thermo-nuclear-review-subagent.md`, `.run-logs/monthly-card-spending/thermos-4-thermo-nuclear-code-quality-review-subagent.md`. The bugs reviewer found nothing blocking: both fixes hold, figures and notes of both pies unchanged.
+
+| Id | Class | Finding | Reason | Outcome |
+| --- | --- | --- | --- | --- |
+| C1 | blocking | `SubscriptionBudget.tsx` hand-writes the swatch list `BudgetSwatchList.tsx` renders; colliding names (`PieSlice`, `sliceColour`, `totalText`) in `subscriptionBudget.ts` and `spendingFigures.ts`; small leftovers (re-exports, wrappers, two `Load` types, `cashCurrency` beside `chartCurrency`, `plainIncomeOf` in a component) | Code-quality reviewer (duplication) | open |
+| C2 | blocking | `useSpending.ts` still keeps its real store in a ref copied into state, with counters and overlapping retry paths | Code-quality reviewer (B2's structure not fully fixed) | open |
+| C3 | note | `MonthlyBudgetPie.tsx` repeats the Recharts frame of `SubscriptionPie.tsx` | Both files are the documented Recharts importers, each loaded lazily by its own panel (CLAUDE.md § Content storage; locked acceptance checks of two goals list both); merging them would rewrite a standing rule for about 25 lines of chart frame. Orchestrator ruling: accepted at the boundary | note |
+| C4 | note | No explicit retry control: recovery from a failed read is a month or year choice | Reachable without a reload; a new control changes what the owner sees | note |
+| C5 | note | `rereadCards` has no sequence guard; a year read before a card delete can re-add ignored amounts | No reachable overlap; nothing visible | note |

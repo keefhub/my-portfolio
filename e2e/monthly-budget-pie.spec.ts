@@ -596,3 +596,28 @@ test("E2E-16: a saved amount redraws the pie without a reload", async ({ browser
   await expect(itemsOf(page).filter({ hasText: "Left over: SGD 1,000.00 (100%)" })).toHaveCount(1);
   await context.close();
 });
+
+test("E2E-17 [guard]: the importer lists name the monthly pie and its panel", () => {
+  const A = "src/app/components/admin/";
+  const walk = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const p = dir + "/" + e.name;
+      return e.isDirectory() ? walk(p) : /\.tsx?$/.test(e.name) ? [p] : [];
+    });
+  const src = walk("src");
+  const read = (f: string): string => fs.readFileSync(f, "utf8");
+  const recharts = src.filter((f) => /from\s+["']recharts["']/.test(read(f))).sort();
+  expect(recharts.filter((f) => ![A + "BurndownChart.tsx", A + "SubscriptionPie.tsx", A + "MonthlyBudgetPie.tsx", A + "YearlySpendingBars.tsx"].includes(f))).toEqual([]);
+  expect(recharts).toContain(A + "MonthlyBudgetPie.tsx");
+  const dyn = src.filter((f) => /["']next\/dynamic["']/.test(read(f))).sort();
+  expect(dyn.filter((f) => ![A + "BurndownPanel.tsx", A + "SubscriptionBudget.tsx", A + "MonthlyBudget.tsx", A + "YearlySpending.tsx"].includes(f))).toEqual([]);
+  expect(dyn).toContain(A + "MonthlyBudget.tsx");
+  expect(src.filter((f) => /["']\.\/MonthlyBudgetPie["']/.test(read(f)))).toEqual([A + "MonthlyBudget.tsx"]);
+  const text = (n: string): string => read("e2e/" + n);
+  for (const n of ["sprint-burndown.spec.ts", "subscription-tags-and-budget-acceptance.spec.ts", "subscription-tags-and-budget-design.spec.ts"]) {
+    expect([n, text(n).includes("MonthlyBudgetPie.tsx")]).toEqual([n, true]);
+  }
+  for (const n of ["sprint-burndown.spec.ts", "subscription-tags-and-budget-design.spec.ts"]) {
+    expect([n, text(n).includes("MonthlyBudget.tsx")]).toEqual([n, true]);
+  }
+});

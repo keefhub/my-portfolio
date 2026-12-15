@@ -6,6 +6,7 @@ import type { PostRecord } from "./assistantPosts";
 import type { PickState } from "./assistantQuestion";
 import type { NoteSummary } from "./notes";
 import type { ProfileContent } from "./profile";
+import type { PayerCard } from "./subscriptionPayment";
 
 // What every reader of a model reply is handed, and what a family of readers registers. Types only, so it costs nothing at
 // run time and plain Node can load the readers that name it.
@@ -18,6 +19,7 @@ export type RecordLoaders = {
   readNotesForAssistant(): Promise<readonly NoteSummary[]>;
   readNoteForAssistant(id: string): Promise<NoteRecord | null>;
   readBoard(withChoices: boolean): Promise<BoardData>;
+  readPayersForAssistant(): Promise<readonly PayerCard[]>;
 };
 
 export type ReaderContext = RecordLoaders & PickState & { instruction: string; today: string; tagNames: readonly string[] };

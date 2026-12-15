@@ -1,5 +1,7 @@
+import { checkPayer } from "./subscriptionPayment";
+import type { SubscriptionPaymentStore } from "./subscriptionPaymentClient";
 import { checkDraft } from "./subscriptions";
-import type { Subscription, SubscriptionValues } from "./subscriptions";
+import type { Subscription, SubscriptionCurrency, SubscriptionValues } from "./subscriptions";
 import type { SubscriptionsStore } from "./subscriptionsClient";
 import type { SectionApprove } from "./assistantSectionApprove";
 
@@ -15,7 +17,13 @@ export type SubscriptionDraft = {
   period: string | null;
   day: number | null;
   month: number | null;
+  // Present only for Cash or a card; absent is Not set.
+  payment?: DraftPayment;
 };
+
+export type DraftPayment = { payer: string; label: string; cardCurrency: string | null };
+
+export type PaymentSetter = Pick<SubscriptionPaymentStore, "set">;
 
 export type SubscriptionStoreLike = Pick<SubscriptionsStore, "list" | "add" | "change" | "remove">;
 
@@ -46,8 +54,20 @@ function draftOf(item: Subscription): SubscriptionDraft {
   return { name: item.name, price: item.price, currency: item.currency, period: item.period, day: item.day, month: item.month };
 }
 
-export function subscriptionApprove(store?: SubscriptionStoreLike): SectionApprove<SubscriptionDraft> {
+async function defaultPayments(): Promise<PaymentSetter> {
+  return (await import("./subscriptionPaymentClient")).createHttpSubscriptionPaymentStore();
+}
+
+function saveableDraft(draft: SubscriptionDraft): boolean {
+  if (!checkDraft(draft).ok) return false;
+  const payment = draft.payment;
+  if (payment === undefined || payment.cardCurrency === null) return true;
+  return checkPayer(payment.payer, draft.currency ?? "", [{ id: payment.payer, name: payment.label, currency: payment.cardCurrency as SubscriptionCurrency }]).ok;
+}
+
+export function subscriptionApprove(store?: SubscriptionStoreLike, payments?: PaymentSetter): SectionApprove<SubscriptionDraft> {
   const used = async (): Promise<SubscriptionStoreLike> => store ?? defaultStore();
+  const setter = async (): Promise<PaymentSetter> => payments ?? defaultPayments();
   return {
     store: {
       load: async () => (await (await used()).list()).map((item) => ({ id: item.id, content: draftOf(item) })),
@@ -58,6 +78,15 @@ export function subscriptionApprove(store?: SubscriptionStoreLike): SectionAppro
       remove: async (id) => (await used()).remove(id),
     },
     same: sameSubscription,
-    saveable: (draft) => checkDraft(draft).ok,
+    saveable: saveableDraft,
+    followUp: {
+      add: async (id, draft) => {
+        if (draft.payment !== undefined) await (await setter()).set(id, draft.payment.payer);
+      },
+      change: async (id, before, after) => {
+        const next = after.payment?.payer ?? null;
+        if (next !== (before.payment?.payer ?? null)) await (await setter()).set(id, next);
+      },
+    },
   };
 }

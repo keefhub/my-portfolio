@@ -1,5 +1,6 @@
 import { CASH_SOURCE, type SpendingCard } from "./spending";
 import { SUBSCRIPTION_CURRENCIES } from "./subscriptions";
+import { tagKey } from "./taskTags";
 
 // The rules about a subscription's payer: Not set (null), Cash or one card of the subscription's currency.
 
@@ -59,4 +60,21 @@ export function paymentLineText(payer: string | null, cards: readonly PayerCard[
 export function payerAfterCurrency(payer: string | null, cards: readonly PayerCard[], currency: string): string | null {
   if (payer === null || payer === CASH_SOURCE) return payer;
   return cards.some((card) => card.id === payer && card.currency === currency) ? payer : null;
+}
+
+export type PayerMatch = { kind: "payer"; payer: string | null } | { kind: "ask"; cards: readonly PayerCard[] };
+
+// Reads the owner's typed payment against the cards: a card's name, Cash, or Not set.
+export function matchPayer(typed: string, cards: readonly PayerCard[]): PayerMatch {
+  const key = tagKey(typed);
+  if (key === "") return { kind: "ask", cards };
+  if (key === CASH_SOURCE) return { kind: "payer", payer: CASH_SOURCE };
+  const named = cards.filter((card) => tagKey(card.name) === key);
+  if (named.length === 1) return { kind: "payer", payer: named[0].id };
+  if (named.length === 0 && (key === "not set" || key === "none")) return { kind: "payer", payer: null };
+  return { kind: "ask", cards };
+}
+
+export function payerCurrencyMessage(label: string, currency: string): string {
+  return `${label} is not in ${currency}. Use Cash or a card in ${currency}.`;
 }

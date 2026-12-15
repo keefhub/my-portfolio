@@ -627,6 +627,32 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
   - `npx playwright test e2e/monthly-card-spending-thermos-b2.spec.ts e2e/monthly-card-spending-thermos-r21.spec.ts e2e/monthly-card-spending-thermos-t1.spec.ts e2e/record-monthly-spending.spec.ts e2e/manage-spending-cards.spec.ts e2e/yearly-spending-bars.spec.ts e2e/monthly-budget-pie.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/monthly-card-spending-acceptance.spec.ts --workers=1` → every test passes
 - **Stop-if:** a locked test pins the `kept` ref, the counters or the `chosen`/`unchosen` sets of `useSpending`, so the fix would need a changed or deleted e2e file (report BLOCKED naming the test).
 
+### Step 11 — thermos fix (C1): one swatch list, one meaning per name, one Load type, one chart currency
+
+- **Satisfies:** none (a structure-only fix; `[human: owner ruling 2026-12-15]`: tidy the code and fix the bugs found; the factory ships tidy, bug-free code only)
+- **Depends on:** Step 10
+- **Files:**
+  - change `src/app/components/admin/BudgetSwatchList.tsx`
+  - change `src/app/components/admin/SubscriptionBudget.tsx`
+  - change `src/app/components/admin/MonthlyBudget.tsx`
+  - change `src/lib/admin/subscriptionBudget.ts`
+  - change `src/app/components/admin/SubscriptionPie.tsx`
+  - change `src/app/components/admin/SpendingArea.tsx`
+- **Reuse:** `BudgetSwatchList.tsx` is the one swatch list and grows; `src/lib/admin/budgetSlices.ts` (`sliceColour`, `sliceLine`, `totalLine`, `noteText`) is read, not changed; `src/lib/admin/spendingFigures.ts` (`chartCurrency`, `rowText`, `totalText`) is read, not changed; `.run-logs/monthly-card-spending/thermos-4-thermo-nuclear-code-quality-review-subagent.md` (Blocking 2 and the non-blocking items). No new file.
+- **Change:** everything the owner sees in the tag pie, the month pie, the bars and the spending areas stays exactly as it is (intent §5), texts, accessible names and classes included; only where the code lives and what it is called change.
+  - `BudgetSwatchList.tsx`: a row becomes `{ key: string; colour: string; text: string }` (the caller gives the colour string); the file still holds no banned word. `MonthlyBudget.tsx` passes `colour: sliceColour(row)` from `budgetSlices.ts` and builds its texts with `sliceLine` and `totalLine("Chart adds up to", ...)` from `budgetSlices.ts`, and no longer imports `rowText` or `totalText`. `SubscriptionBudget.tsx` renders its list with `BudgetSwatchList` (label `BUDGET_TEXTS.slicesLabel`, the tag pie's colour function, text from the tag pie's slice text) in place of its hand-written `<ul>`; the same `<ul aria-label>`, `<li>`, swatch and text come out. The pie + list + total layout is not merged into a new file.
+  - `subscriptionBudget.ts` gives its colliding names tag-specific ones: `PieSlice` → `TagSlice`, `PieSliceKind` → `TagSliceKind`, `sliceColour` → `tagSliceColour`, `totalText` → `tagTotalText`, `sliceText` → `tagSliceText`; `SLICE_KINDS` keeps its name (a locked doc check names it); doc comments are kept. `SubscriptionBudget.tsx` and `SubscriptionPie.tsx` (still importing recharts, not merged with `MonthlyBudgetPie.tsx`) take the new names.
+  - `spendingFigures.ts` is not changed: `e2e/monthly-budget-pie.spec.ts` E2E-05 reads `rowText` and `totalText` from it, so both stay exported (`[auto]` the brief's "drop the rowText/totalText wrappers" yields to that locked check; `MonthlyBudget.tsx` no longer imports them), and it keeps re-exporting `SOURCE_KINDS`, `SPENDING_NOTES`, `noteText` and `sliceColour`.
+  - `[auto]` Three items of the brief are left out of this Step because the plan allows at most 6 non-test files per Step (`check:spec` FILES) and this Step already needs them for the swatch list and the renames: moving `plainIncomeOf` from `SubscriptionsSection.tsx` into `spendingFigures.ts`, dropping the cast on `SPENDING_NOTES`, and making `useSpending.ts` import the one `Load` instead of its `YearState["load"]` alias. `Load` stays declared and exported once, in `SpendingArea.tsx`. They are listed for the owner in the pull request.
+  - `SpendingArea.tsx`: the Cash currency comes from `chartCurrency` of `src/lib/admin/spendingFigures.ts` (imported next to `buildMonthPie`) (a null income, still loading, gives the currency `cashCurrency(null)` gave), in place of its own `cashCurrency(income?.state === "set" ? income : null)`; its import of `cashCurrency` goes.
+  - Constraints that stay: `budgetSlices.ts`, `BudgetSwatchList.tsx` and `SpendingArea.tsx` contain none of `subscriptionTag`, `subscriptionIncome`, `subscriptionBudget`, `subscriptionFilter`, `SubscriptionPie`, `subscriptions/tags`, `subscriptions/income` and no `recharts` or `next/dynamic`; `spendingFigures.ts` does not import `subscriptionBudget.ts` and keeps `buildMonthPie`, `buildYearBars`, `SOURCE_KINDS` and `SPENDING_NOTES` exports; `SOURCE_KINDS` and `SPENDING_NOTES` are declared in `budgetSlices.ts` only; `SubscriptionPie.tsx` and `MonthlyBudgetPie.tsx` both still import recharts; `useSpending` is imported only by `SpendingArea.tsx`; tokens only; CLAUDE.md, Reference.md and every e2e file stay unchanged.
+- **Risk:** high — it touches the colours, texts and Cash currency that three charts and the entry form show; a changed colour, accessible name or currency would show the owner a wrong chart.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/yearly-spending-bars.spec.ts e2e/monthly-budget-pie.spec.ts e2e/subscription-spend-pie.spec.ts e2e/subscription-pie-left-over.spec.ts e2e/subscription-tags-and-budget-design.spec.ts e2e/subscription-tags-and-budget-acceptance.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/monthly-card-spending-acceptance.spec.ts e2e/monthly-card-spending-thermos-b2.spec.ts e2e/monthly-card-spending-thermos-r21.spec.ts e2e/monthly-card-spending-thermos-t1.spec.ts e2e/record-monthly-spending.spec.ts e2e/manage-spending-cards.spec.ts e2e/set-monthly-income.spec.ts --workers=1` → every test passes
+- **Stop-if:** a locked test pins `PieSlice`, `sliceColour`, `totalText` or `sliceText` of `subscriptionBudget.ts`, the old `SwatchRow` shape, or `plainIncomeOf` in `SubscriptionsSection.tsx`, so the fix would need a changed or deleted e2e file (report BLOCKED naming the test).
+
 ## Version history
 
 | Version | Date | Change |
@@ -641,3 +667,4 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
 | 0.7.0 | 2026-12-15 | Step 8 added (thermos fix B2, owner ruling 2026-12-15): one explicit retry and one store in useSpending. No rule, test row or earlier Step changed. |
 | 0.8.0 | 2026-12-15 | Step 9 added (thermos fix B1, owner ruling 2026-12-15): one left-over helper, one note union and one income shape. No rule, test row or earlier Step changed. |
 | 0.9.0 | 2026-12-15 | Step 10 added (thermos fix C2, owner ruling 2026-12-15): plain state and one effect per read in useSpending. No rule, test row or earlier Step changed. |
+| 0.10.0 | 2026-12-15 | Step 11 added (thermos fix C1, owner ruling 2026-12-15): one swatch list, one meaning per name, one Load type, one chart currency. No rule, test row or earlier Step changed. |

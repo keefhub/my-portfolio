@@ -51,6 +51,21 @@ export function chartCurrency(income: PlainIncome): SubscriptionCurrency {
   return cashCurrency(income.state === "set" ? { currency: income.currency } : null);
 }
 
+/** The income load as the figures take it (the shape the income hook's `load` has); null while it is still loading. */
+export function plainIncomeOf(
+  load:
+    | { state: "loading" }
+    | { state: "set"; income: { amount: number; currency: SubscriptionCurrency } }
+    | { state: "not-set" }
+    | { state: "failed" },
+): PlainIncome | null {
+  if (load.state === "loading") return null;
+  if (load.state === "set") {
+    return { state: "set", cents: Math.round(load.income.amount * 100), currency: load.income.currency };
+  }
+  return load.state === "not-set" ? { state: "not-set" } : { state: "failed" };
+}
+
 export { sliceLine as rowText };
 export const totalText = totalLine.bind(null, "Chart adds up to");
 

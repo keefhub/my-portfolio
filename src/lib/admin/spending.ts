@@ -106,6 +106,8 @@ export const CARD_MESSAGES: {
 
 // Monthly amounts: one total per source (Cash or a card) and month.
 
+export type Load = "loading" | "failed" | "ready";
+
 export type SpendingAmount = { source: string; month: string; amount: number };
 
 export const SPENDING_YEARS = { first: 2000, last: 2100 } as const;

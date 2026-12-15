@@ -9,6 +9,7 @@ import {
   spendingMonthReason,
   spendingProblemMessage,
   type AmountOutcome,
+  type Load,
   type Message,
   type SpendingAmount,
   type SpendingCard,
@@ -18,8 +19,6 @@ import { buttonStyle, inputStyle, Notice } from "./formParts";
 import MonthPicker from "./MonthPicker";
 import styles from "./subscriptions.module.css";
 
-type Entry = { source: string; month: string; amount: number };
-
 function Row(props: {
   source: string;
   name: string;
@@ -28,7 +27,7 @@ function Row(props: {
   saved: number | null;
   busy: boolean;
   onProblem(text: string): void;
-  onSave(entry: Entry): Promise<AmountOutcome>;
+  onSave(entry: SpendingAmount): Promise<AmountOutcome>;
   onDone(outcome: AmountOutcome): void;
 }): React.JSX.Element {
   const { source, name, currency, month, saved, busy } = props;
@@ -77,14 +76,14 @@ function Row(props: {
 }
 
 export default function MonthlySpending(props: {
-  load: "loading" | "failed" | "ready";
+  load: Load;
   cards: SpendingCard[];
   amounts: SpendingAmount[];
   month: string;
   cashCurrency: SubscriptionCurrency;
   busy: boolean;
   onMonthChange(month: string): void;
-  onSave(entry: Entry): Promise<AmountOutcome>;
+  onSave(entry: SpendingAmount): Promise<AmountOutcome>;
 }): React.JSX.Element {
   const { load, cards, amounts, month, busy } = props;
   const [message, setMessage] = useState<Message | null>(null);

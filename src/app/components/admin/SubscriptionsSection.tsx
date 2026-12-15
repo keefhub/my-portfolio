@@ -49,8 +49,7 @@ import { useSubscriptionTags, type SubscriptionTagsStore } from "./useSubscripti
 import { useSubscriptionIncome, type SubscriptionIncomeStore } from "./useSubscriptionIncome";
 import SpendingArea from "./SpendingArea";
 import type { SpendingStore } from "./useSpending";
-import type { PlainIncome } from "@/lib/admin/spendingFigures";
-import { incomeCents } from "@/lib/admin/subscriptionIncome";
+import { plainIncomeOf } from "@/lib/admin/spendingFigures";
 import SubscriptionIncome from "./SubscriptionIncome";
 import SubscriptionBudget from "./SubscriptionBudget";
 import { BUDGET_FAILED, buildBudget } from "@/lib/admin/subscriptionBudget";
@@ -58,13 +57,6 @@ import styles from "./subscriptions.module.css";
 
 type Notice_ = { kind: "status" | "alert"; text: string };
 type Errors = Partial<Record<SubscriptionField, string>>;
-
-/** The income load as the figures take it; null while it is still loading. */
-function plainIncomeOf(load: ReturnType<typeof useSubscriptionIncome>["load"]): PlainIncome | null {
-  if (load.state === "loading") return null;
-  if (load.state === "set") return { state: "set", cents: incomeCents(load.income), currency: load.income.currency };
-  return load.state === "not-set" ? { state: "not-set" } : { state: "failed" };
-}
 
 function fieldOf(problem: SubscriptionProblem): SubscriptionField {
   return problem.split("-")[0] as SubscriptionField;

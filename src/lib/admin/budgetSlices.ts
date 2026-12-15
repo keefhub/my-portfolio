@@ -75,7 +75,26 @@ export const SPENDING_NOTES: {
 };
 
 export function noteText(note: SpendingNote): string {
-  return (SPENDING_NOTES[note.kind] as (n: SpendingNote) => string)(note);
+  switch (note.kind) {
+    case "income-not-set":
+      return SPENDING_NOTES[note.kind](note);
+    case "income-unreadable":
+      return SPENDING_NOTES[note.kind](note);
+    case "over-income":
+      return SPENDING_NOTES[note.kind](note);
+    case "not-included":
+      return SPENDING_NOTES[note.kind](note);
+    case "nothing-to-show":
+      return SPENDING_NOTES[note.kind](note);
+    case "nothing-to-show-year":
+      return SPENDING_NOTES[note.kind](note);
+    case "spending-unreadable":
+      return SPENDING_NOTES[note.kind](note);
+    case "nothing-to-chart":
+      return SPENDING_NOTES[note.kind](note);
+    case "not-in-chart":
+      return SPENDING_NOTES[note.kind](note);
+  }
 }
 
 /** One note for each card and subscription whose currency is not the chart's: cards first, then subscriptions. */

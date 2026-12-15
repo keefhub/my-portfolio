@@ -7,8 +7,8 @@ import MonthlySpending from "./MonthlySpending";
 import MonthlyBudget from "./MonthlyBudget";
 import YearlySpending from "./YearlySpending";
 import { useSpending, type SpendingStore } from "./useSpending";
-import { cashCurrency, currentSpendingMonth } from "@/lib/admin/spending";
-import { buildMonthPie, buildYearBars, type PlainIncome } from "@/lib/admin/spendingFigures";
+import { currentSpendingMonth } from "@/lib/admin/spending";
+import { buildMonthPie, buildYearBars, chartCurrency, type PlainIncome } from "@/lib/admin/spendingFigures";
 
 function yearOf(month: string): number {
   return Number(month.slice(0, 4));
@@ -68,7 +68,7 @@ export default function SpendingArea(props: {
         cards={spending.cards}
         amounts={entryState.amounts}
         month={spendingMonth}
-        cashCurrency={cashCurrency(income?.state === "set" ? income : null)}
+        cashCurrency={chartCurrency(income ?? { state: "not-set" })}
         busy={spending.busy}
         onMonthChange={setChosenMonth}
         onSave={spending.saveAmount}

@@ -465,6 +465,9 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 108 | [record-monthly-spending](docs/features/record-monthly-spending/story.md) | Needs cards to exist to record against; adds the amounts table, the month picker and the entry form |
 | 109 | [monthly-budget-pie](docs/features/monthly-budget-pie/story.md) | Needs recorded amounts to draw; brings the new Recharts use, the figures module (income currency, other-currency names, over-income) and the amendment of the Recharts importer rule |
 | 110 | [yearly-spending-bars](docs/features/yearly-spending-bars/story.md) | Reuses the figures module and the chart loading of the pie; adds the year choice and the stacked bars |
+| 111 | [set-subscription-payment-method](docs/features/set-subscription-payment-method/story.md) | Carries the payer link table, the owner-only payment route and the form choice and row label that every other slice of the goal sits on; one screen the owner can act out |
+| 112 | [no-double-count-paid-subscriptions](docs/features/no-double-count-paid-subscriptions/story.md) | Needs recorded payers to subtract; changes only the figures of the monthly pie and the yearly bars, so the owner can act it out once a payer is set |
+| 113 | [assistant-sets-subscription-payment](docs/features/assistant-sets-subscription-payment/story.md) | Last: needs the payment route and the stored link to save through; reuses the assistant's question turn for a card name it cannot match |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

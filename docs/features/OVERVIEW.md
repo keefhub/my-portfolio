@@ -163,3 +163,6 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Record a month's total for each credit card and for cash | [record-monthly-spending](record-monthly-spending/story.md) |
 | See one month's whole budget as a pie | [monthly-budget-pie](monthly-budget-pie/story.md) |
 | See the year's spending month by month | [yearly-spending-bars](yearly-spending-bars/story.md) |
+| Choose how a subscription is paid, by a card or Cash | [set-subscription-payment-method](set-subscription-payment-method/story.md) |
+| Take paid subscriptions off the card or Cash amount in the charts | [no-double-count-paid-subscriptions](no-double-count-paid-subscriptions/story.md) |
+| Propose the payment of a subscription by the assistant | [assistant-sets-subscription-payment](assistant-sets-subscription-payment/story.md) |

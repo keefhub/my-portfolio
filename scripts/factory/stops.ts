@@ -10,6 +10,8 @@ export const STOPS: Record<string, string> = {
   "spec-blocked": "the spec writer reported BLOCKED (the story cannot be specified without a decision no spec revision can settle); written by `revise`, or by the agent in the spec stage",
   // `revise`
   "revisions-exhausted": "`revise`: two rule revisions already committed and no plan correction could answer (none left, or the writer needed a rule change)",
+  // `thermos-fix`
+  "thermos-fix-refused": "`thermos-fix`: the spec writer reported BLOCKED or its spec was not the one new Step (undone), or the Step itself was BLOCKED",
   // `complete`
   "completion-e2e-failed": "the build and the feature's own e2e spec still fail after one completion fix",
   "completion-fix-failed": "a completion fix, or the fix of a Step, was blocked or its gate failed",
@@ -35,6 +37,7 @@ export const STOPS: Record<string, string> = {
   "build-failed": "`red`, or `step` before the test author, could not build first",
   "tests-pass-before-code": "`red`: a locked test passes before any code",
   "tests-do-not-typecheck": "`red`: a test file the step added or changed has a type error (the test author retries with the tsc output)",
+  "regression-tag-misused": "`red`: a test titled `[regression]` in a Step that is not a fix Step (the heading names no `thermos fix (` or `completion fix`)",
   "red-not-proven": "`red`: no proof that the tests run and fail",
   "gate-output-unreadable": "`gate`: `check:task` printed no verdict",
   "tree-changed-during-gate": "`gate`: the tree moved while the check ran",

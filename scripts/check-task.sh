@@ -98,26 +98,29 @@ is_test() { [[ "$1" =~ (^|/)tests/ ]] || [[ "$1" =~ \.(test|spec)\.[cm]?[jt]sx?$
 is_code() { [[ "$1" =~ \.(ts|tsx|js|jsx|mjs|cjs)$ ]]; }
 
 # ---- the Step block ---------------------------------------------------------------------------
-awk '
-  /^## 8[. ]/ { on = 1; next }
-  on && /^## / && !/^## Phase/ { exit }
-  on { print }
-' "$spec" | awk -v want="$step" '
-  BEGIN { field = ""; inside = 0 }
-  /^## Phase/ { inside = 0 }
-  /^### Step [0-9]+/ {
-    match($0, /[0-9]+/); n = substr($0, RSTART, RLENGTH) + 0
-    inside = (n == want + 0); field = "head"
-    if (inside) printf "%s\t%s\n", field, $0
-    next
-  }
-  inside {
-    if ($0 ~ /^- \*\*[^*:]+:\*\*/) {
-      f = $0; sub(/^- \*\*/, "", f); sub(/:\*\*.*/, "", f); f = tolower(f); gsub(/ /, "-", f); field = f
+step_tsv() { # <step number> — the Step block of spec.md Section 8 as "field<TAB>line" rows
+  awk '
+    /^## 8[. ]/ { on = 1; next }
+    on && /^## / && !/^## Phase/ { exit }
+    on { print }
+  ' "$spec" | awk -v want="$1" '
+    BEGIN { field = ""; inside = 0 }
+    /^## Phase/ { inside = 0 }
+    /^### Step [0-9]+/ {
+      match($0, /[0-9]+/); n = substr($0, RSTART, RLENGTH) + 0
+      inside = (n == want + 0); field = "head"
+      if (inside) printf "%s\t%s\n", field, $0
+      next
     }
-    printf "%s\t%s\n", field, $0
-  }
-' > "$tmp/step.tsv"
+    inside {
+      if ($0 ~ /^- \*\*[^*:]+:\*\*/) {
+        f = $0; sub(/^- \*\*/, "", f); sub(/:\*\*.*/, "", f); f = tolower(f); gsub(/ /, "-", f); field = f
+      }
+      printf "%s\t%s\n", field, $0
+    }
+  '
+}
+step_tsv "$step" > "$tmp/step.tsv"
 [ -s "$tmp/step.tsv" ] || { echo "no '### Step $step' in $spec Section 8"; final FAIL high "step-missing"; }
 
 field_of() { awk -F'\t' -v f="$1" '$1 == f { sub(/^[^\t]*\t/, ""); print }' "$tmp/step.tsv"; }
@@ -179,6 +182,18 @@ while IFS=$'\t' read -r verb path; do
   manifest+=("$path")
   if [ "$verb" = add ] || [ "$verb" = change ]; then is_test "$path" && manifest_tests+=("$path"); fi
 done < <(files_of)
+# A completion fix may change the Files of any Step of the slice (the conveyor passes CHECK_SLICE_MANIFEST=1): every other
+# Step's Files join the manifest, but not its test files (the Step's own tests stay the only ones it must title).
+if [ "${CHECK_SLICE_MANIFEST:-0}" = 1 ]; then
+  while read -r other; do
+    [ -n "$other" ] && [ "$other" != "$step" ] || continue
+    while IFS=$'\t' read -r _verb opath; do
+      [ -n "$opath" ] && manifest+=("$opath")
+    done < <(step_tsv "$other" | awk -F'\t' '$1 == "files" { sub(/^[^\t]*\t/, ""); print }' \
+      | grep -E '^[[:space:]]+-[[:space:]]+(add|change|delete|remove)[[:space:]]' \
+      | sed -E 's/^[[:space:]]+-[[:space:]]+(add|change|delete|remove)[[:space:]]+`?([^` ]+)`?.*/\1\t\2/')
+  done < <(grep -oE '^### Step [0-9]+' "$spec" | grep -oE '[0-9]+' | sort -un)
+fi
 [ "${#manifest[@]}" -gt 0 ] || { echo "Step $step lists no files under Files"; final FAIL high "no-manifest"; }
 
 risk_line="$(field_of risk | head -n1 | sed -E 's/^- \*\*Risk:\*\*[[:space:]]*//')"
@@ -340,14 +355,14 @@ else
     [ -n "$id" ] || continue
     found=0
     for t in "${manifest_tests[@]}"; do
-      [ -f "$t" ] && grep -qE "[\"'\`]$id:" "$t" && found=1
+      [ -f "$t" ] && grep -qE "[\"'\`]$id( \[[A-Za-z]+\])?:" "$t" && found=1
     done
-    if [ "$found" -eq 0 ]; then fail E2E "$id is named by the Step but no test titled '$id:' is in ${manifest_tests[*]}"; e2e_bad=1; fi
+    if [ "$found" -eq 0 ]; then fail E2E "$id is named by the Step but no test titled '$id:' (or '$id [tag]:') is in ${manifest_tests[*]}"; e2e_bad=1; fi
   done < "$tmp/named.txt"
   for t in "${manifest_tests[@]}"; do
     while IFS= read -r l; do
       [ -n "$l" ] || continue
-      for id in $(echo "${l#*$'\t'}" | grep -oE "[\"'\`]E2E-[0-9]+:" | grep -oE 'E2E-[0-9]+'); do
+      for id in $(echo "${l#*$'\t'}" | grep -oE "[\"'\`]E2E-[0-9]+( \[[A-Za-z]+\])?:" | grep -oE 'E2E-[0-9]+'); do
         grep -qx "$id" "$tmp/named.txt" || { fail E2E "added title in $t carries $id, which the Step does not name"; e2e_bad=1; }
       done
     done < <(awk -F'\t' -v f="$t" '$1 == f' "$tmp/added.tsv")

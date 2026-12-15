@@ -1,7 +1,7 @@
 // Whether a Playwright run needs `next start`. Used by playwright.config.ts; kept apart so a test can call it.
 
 /** Specs that read and write files and run child processes only: with these alone no server is needed. */
-export const NODE_ONLY_SPECS = ["factory-conveyor.spec.ts", "factory-step.spec.ts", "factory-stop.spec.ts", "factory-decisions.spec.ts"];
+export const NODE_ONLY_SPECS = ["factory-conveyor.spec.ts", "factory-step.spec.ts", "factory-stop.spec.ts", "factory-decisions.spec.ts", "factory-retries.spec.ts"];
 
 /** A goal's design spec (`e2e/<goal>-design.spec.ts`, and the design stage's own `e2e/factory-design.spec.ts`) reads files only. */
 const DESIGN_SPEC = /^(?:e2e\/)?[a-z0-9]+(?:-[a-z0-9]+)*-design\.spec\.ts$/;

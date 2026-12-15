@@ -29,9 +29,9 @@ import {
   packetFreshness,
 } from "./lib";
 import { checkDesignSpec, designFor, type DesignRef } from "./designModel";
-import { writeGuards } from "./guards";
+import { writeGuards, type GuardKind } from "./guards";
 import { logPath, writeLog } from "./log";
-import { inManifest, readStep, specHash, specPath } from "./spec";
+import { inManifest, isFixStepTitle, listSteps, readStep, specHash, specPath } from "./spec";
 
 // ---- red ----------------------------------------------------------------------------------------------------------
 
@@ -118,9 +118,15 @@ function isNewTest(file: string, title: string, heads: Map<string, { text: strin
     heads.set(file, head);
   }
   if (head === null) return true;
-  const h = head;
-  if (["\"", "'", "`"].some((q) => h.text.includes(q + title + q))) return false;
-  return !h.patterns.some((re) => re.test(title));
+  return !titleInSource(head.text, title, head.patterns);
+}
+
+/** True when a test file's source declares a test with this title: the title in quotes, or a declared title pattern (a
+ *  template literal's `${...}` parts match any text) that matches it. Shared by the red check (is a test new?) and by
+ *  the guards (is a recorded guard still in its spec file?). */
+export function titleInSource(source: string, title: string, patterns: RegExp[] = titlePatterns(source)): boolean {
+  if (["\"", "'", "`"].some((q) => source.includes(q + title + q))) return true;
+  return patterns.some((re) => re.test(title));
 }
 
 /** Runs one test of a red command on its own (`--grep` on its exact title) and answers its status, or null when the
@@ -143,6 +149,9 @@ export const RED_TIMEOUT_MS = Number(process.env.FACTORY_RED_TIMEOUT_MS) > 0 ? N
 
 /** A new test whose title carries this marker is an absence/invariant check that may already pass before the change. */
 export const GUARD_MARKER = "[guard]";
+/** A new test whose title carries this marker covers behaviour an earlier Step already built, so it passes before the new
+ *  code. Allowed only in a fix Step (`isFixStepTitle`); anywhere else red refuses it. */
+export const REGRESSION_MARKER = "[regression]";
 
 export function cmdRed(args: string[]): string {
   const p = parseArgs(args, []);
@@ -179,7 +188,9 @@ export function cmdRed(args: string[]): string {
 
   const passing: string[] = [];
   const guards: string[] = [];
-  const guardList: { title: string; file: string; passedAtRed: boolean }[] = [];
+  const guardList: { title: string; file: string; passedAtRed: boolean; kind: GuardKind }[] = [];
+  const misused: string[] = [];
+  const fixStep = isFixStepTitle(info.title);
   let failingNonGuard = 0;
   const unproven: string[] = [];
   const regression: string[] = [];
@@ -210,9 +221,12 @@ export function cmdRed(args: string[]): string {
           continue;
         }
         here++;
-        const isGuard = spec.title.includes(GUARD_MARKER);
+        const tagged = spec.title.includes(REGRESSION_MARKER);
+        if (tagged && !fixStep) misused.push(where);
+        const isGuard = spec.title.includes(GUARD_MARKER) || (tagged && fixStep);
+        const kind: GuardKind = tagged ? "regression" : "guard";
         if (!isGuard) hereNonGuard++;
-        if (isGuard && !guardList.some((g) => g.title === spec.title && g.file === file)) guardList.push({ title: spec.title, file, passedAtRed: t.status !== "unexpected" });
+        if (isGuard && !guardList.some((g) => g.title === spec.title && g.file === file)) guardList.push({ title: spec.title, file, passedAtRed: t.status !== "unexpected", kind });
         if (t.status === "unexpected") { // the one status that proves a test fails
           if (!isGuard) failingNonGuard++;
           continue;
@@ -246,10 +260,17 @@ export function cmdRed(args: string[]): string {
   if (ran === 0 && unproven.length === 0) unproven.push("no new test ran (every test that ran already existed in HEAD)");
   if (existing > 0) say(`regression checks (existing tests, not judged): ${existing}`);
   for (const t of regression) say(`WARNING regression check did not pass: ${t}`);
+  if (misused.length > 0) {
+    for (const t of misused) say(`REGRESSION tag outside a fix Step: ${t}`);
+    appendEvent({ type: "red", slug, step, outcome: "fail", detail: `${misused.length} regression tag(s) outside a fix Step` });
+    say(`\`${REGRESSION_MARKER}\` is allowed only in a fix Step (heading with "thermos fix (" or "completion fix"). Here, write the test so it fails before the code, or title it \`${GUARD_MARKER}\` if it is an absence check.`);
+    return fail(`regression-tag-misused ${misused.map((t) => t.replace(/^.*\//, "")).join("; ").slice(0, 300)}`);
+  }
   if (passing.length > 0) {
     for (const t of passing) say(`PASSES before the code: ${t}`);
     appendEvent({ type: "red", slug, step, outcome: "fail", detail: `${passing.length} passing` });
     say("If a passing test is a guard that is already true by design (an absence check the earlier steps already established), add `[guard]` to its title; a test of behaviour that passes before the code is a wrong test: rewrite it so it fails for the reason its row describes, never retitle it.");
+    if (fixStep) say("In this fix Step, a test of behaviour an earlier Step already built is titled `[regression]`.");
     return fail(`tests-pass-before-code ${passing.map((t) => t.replace(/^.*\//, "")).join("; ").slice(0, 300)}`);
   }
   if (unproven.length > 0) {
@@ -285,7 +306,7 @@ function designGate(slug: string, design: DesignRef | null): string[] {
 }
 
 export function cmdGate(args: string[]): string {
-  const p = parseArgs(args, []);
+  const p = parseArgs(args, [], ["completion-fix"]);
   const slug = checkSlug(p.positional[0]);
   const step = checkStep(p.positional[1]);
   const design = designFor(slug); // two designs naming one slice: refused before anything runs
@@ -308,6 +329,9 @@ export function cmdGate(args: string[]): string {
   const checkEnv: NodeJS.ProcessEnv = { ...process.env };
   delete checkEnv.CHECK_SKIP_RUN;
   if (process.env.FACTORY_TEST_SKIP_RUN === "1") checkEnv.CHECK_SKIP_RUN = "1";
+  // A completion fix may change the Files of any Step of the slice: check:task then takes every Step's Files as the manifest.
+  delete checkEnv.CHECK_SLICE_MANIFEST;
+  if (p.bools.has("completion-fix")) checkEnv.CHECK_SLICE_MANIFEST = "1";
   const run = sh("npm", ["run", "-s", "check:task", "--", slug, String(step)], { timeout: 90 * 60_000, env: checkEnv });
   const output = (run.stdout ?? "") + (run.stderr ?? "");
   say(output.trimEnd());
@@ -382,11 +406,14 @@ export function cmdCommit(args: string[]): string {
 
   const info = readStep(slug, step);
   if (info === null) return refuse(`no-step-${step}-in-${specPath(slug)}`);
-  const manifest = info.files.map((f) => f.path);
+  const fixing = p.bools.has("completion-fix");
+  // A completion fix may change the Files of any Step of the slice (the union); a file no Step lists is still refused.
+  const stepInfos = fixing ? (listSteps(slug) ?? []).map((n) => readStep(slug, n)).filter((i): i is NonNullable<typeof i> => i !== null) : [info];
+  const manifest = [...new Set(stepInfos.flatMap((i) => i.files.map((f) => f.path)))];
   // The same set scripts/check-task.sh accepts (its MANIFEST block): the Step's Files, the lockfile that goes with
   // package.json, the feature's spec and impact, and the three standing docs the orchestrator may update. Plus what
   // the conveyor adds: the e2e files the Step names and the slug's bookkeeping.
-  const allowed = [...manifest, ...info.named, ...bookkeeping(slug), `docs/features/${slug}/spec.md`, `docs/features/${slug}/impact.md`, ...DOC_EDITS];
+  const allowed = [...manifest, ...stepInfos.flatMap((i) => i.named), ...bookkeeping(slug), `docs/features/${slug}/spec.md`, `docs/features/${slug}/impact.md`, ...DOC_EDITS];
   if (manifest.includes("package.json")) allowed.push("package-lock.json");
   const changed = [...new Set(changedPaths())];
   const outside = changed.filter((c) => !inManifest(c, allowed));
@@ -398,7 +425,6 @@ export function cmdCommit(args: string[]): string {
   const events = eventsPath(slug);
   const paths = [...changed];
   if (fs.existsSync(events) && !paths.includes(events)) paths.push(events);
-  const fixing = p.bools.has("completion-fix");
   const subject = (fixing ? `fix(${slug}): step ${step} completion fix` : `feat(${slug}): step ${step} ${info.title}`).slice(0, 100);
   // --only inside the routine: exactly these paths, whatever else the index holds.
   const made = commitPaths({ slug, paths, subject, stage: fixing ? "completion-fix" : "task", extra: [`Factory-Step: ${slug}/${step}`, `Factory-Attempt: ${attempt}`] });

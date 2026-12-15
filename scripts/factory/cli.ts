@@ -15,6 +15,7 @@ import { cmdRevise } from "./revise";
 import { cmdReviewRun } from "./reviewRun";
 import { cmdStep } from "./step";
 import { cmdStop } from "./stop";
+import { cmdThermosFix } from "./thermosFix";
 import { cmdCheckTree, cmdDiscard } from "./tree";
 
 const HELP = `usage: npm run factory -- <command>
@@ -37,7 +38,8 @@ const HELP = `usage: npm run factory -- <command>
   design-lint <goal>
   design-adds <slice>
   decisions <slug> [<slug>…] [--markdown | --check]
-  review-run <goal> [--pr] [--no-push]`;
+  review-run <goal> [--pr] [--no-push]
+  thermos-fix <goal> <finding-id> --kind bug|structure --brief <file> --files <path>[,<path>...] [--pr] [--no-push]`;
 
 function main(argv: string[]): number {
   const [command, ...rest] = argv;
@@ -48,7 +50,7 @@ function main(argv: string[]): number {
       return refuse("no-command");
     }
     process.chdir(repoRoot());
-    const run = { dispatch: cmdDispatch, red: cmdRed, gate: cmdGate, commit: cmdCommit, close: cmdClose, step: cmdStep, stop: cmdStop, revise: cmdRevise, complete: cmdComplete, "check-tree": cmdCheckTree, discard: cmdDiscard, log: cmdLog, brief: cmdBrief, design: cmdDesign, "design-lint": cmdDesignLint, "design-adds": cmdDesignAdds, decisions: cmdDecisions, "review-run": cmdReviewRun }[command];
+    const run = { dispatch: cmdDispatch, red: cmdRed, gate: cmdGate, commit: cmdCommit, close: cmdClose, step: cmdStep, stop: cmdStop, revise: cmdRevise, complete: cmdComplete, "check-tree": cmdCheckTree, discard: cmdDiscard, log: cmdLog, brief: cmdBrief, design: cmdDesign, "design-lint": cmdDesignLint, "design-adds": cmdDesignAdds, decisions: cmdDecisions, "review-run": cmdReviewRun, "thermos-fix": cmdThermosFix }[command];
     if (run === undefined) {
       say(HELP);
       return refuse("unknown-command");

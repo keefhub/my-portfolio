@@ -60,8 +60,9 @@ After acceptance passes, before any pull request:
    skill itself is manual-only.
 2. **Sort.** The manager classes every finding: **blocking** (a bug, a security issue, a broken rule of
    `CLAUDE.md`, a regression, a maintainability defect the reviewer calls blocking) or **note**.
-3. **Fix.** Blocking findings go to an implementer as a task, with the finding as its brief. The gate runs as for
-   any task (typecheck, lint, build, the feature's own e2e specs and the affected specs), then a commit.
+3. **Fix.** Each blocking finding goes through the conveyor (`npm run factory -- thermos-fix`): the spec writer adds one
+   Step for it to the last slice that lists its files, and the Step is built as any task is (tests, gate, risk review,
+   commit), however many slices' files it touches; the slice is then verified again.
 4. **Review again**, once, on the new diff. At most two review rounds.
 5. **Result.** Clean: a ready pull request with the verdict and every note. Still blocking after two rounds: a
    **draft** pull request that lists what is left and why, never a ready one.

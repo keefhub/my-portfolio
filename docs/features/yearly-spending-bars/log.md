@@ -127,6 +127,20 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-15T09:34:34.586Z | completion | 10 | - | - | e2e-pass | - | - | - |
 | 2026-12-15T09:35:35.363Z | dispatch | - | feature-review | 9 | pass | claude-sonnet-5-5 | 12/5396/657034/219823 | 59.5s |
 | 2026-12-15T09:35:35.368Z | completion | 10 | - | - | review-pass | - | - | - |
+| 2026-12-15T09:37:35.123Z | dispatch | - | spec-revise | 12 | done | claude-sonnet-5-5 | 40/17601/2013614/112642 | 114.6s |
+| 2026-12-15T09:42:19.946Z | dispatch | 11 | implement | 1 | done | claude-sonnet-5-5 | 18/5323/724793/80030 | 281.5s |
+| 2026-12-15T09:46:16.101Z | gate | 11 | - | - | fail | - | - | - |
+| 2026-12-15T09:46:31.919Z | dispatch | 11 | fix | 2 | blocked | claude-sonnet-5-5 | 8/1874/247358/63645 | 14.7s |
+| 2026-12-15T09:46:31.930Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-15T09:47:56.522Z | dispatch | - | spec-revise | 13 | done | claude-sonnet-5-5 | 20/4526/769145/77598 | 35.5s |
+| 2026-12-15T09:52:42.493Z | dispatch | 11 | implement | 1 | done | claude-sonnet-5-5 | 16/4472/670484/22892 | 281.6s |
+| 2026-12-15T09:56:45.444Z | gate | 11 | - | - | pass | - | - | - |
+| 2026-12-15T09:56:57.040Z | dispatch | 11 | risk-review | 1 | pass | claude-sonnet-5-5 | 10/1492/230413/57055 | 10.5s |
+| 2026-12-15T09:56:57.173Z | commit | 11 | - | 1 | committed | - | - | - |
+| 2026-12-15T09:57:49.748Z | completion | 11 | - | - | e2e-pass | - | - | - |
+| 2026-12-15T09:59:04.815Z | fault | - | feature-review | 10 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-15T09:59:47.934Z | dispatch | - | feature-review | 10 | pass | claude-sonnet-5-5 | 16/5546/896156/72260 | 42.3s |
+| 2026-12-15T09:59:47.939Z | completion | 11 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -142,8 +156,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 8 | 1 | committed |
 | 9 | 2 | committed |
 | 10 | 1 | committed |
+| 11 | 2 | committed |
 
-Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-refused, review-incomplete, completion-fix-failed, feature-review-failed, feature-review-failed, thermos-fix-refused, risk-review-failed, review-incomplete
+Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-refused, review-incomplete, completion-fix-failed, feature-review-failed, feature-review-failed, thermos-fix-refused, risk-review-failed, review-incomplete, thermos-fix-refused
 
 ## Decisions and deviations
 
@@ -225,14 +240,19 @@ Stops: thermos-fix-refused, thermos-fix-refused, review-incomplete, thermos-fix-
 - Decision (implement a1): A ref mirrors the held years so the years effect can read them without listing them in its dependencies. Listing them would cancel and re-ask in-flight reads on every answer.
 - Decision (implement a1): A `mounted` ref guards only `setBusy` after unmount. Other late writes are plain functional state updates, which React ignores after unmount.
 
+### Step 11
+
+- Decision (implement a1): SubscriptionBudget.tsx keeps its pie, list and total layout and now renders the list through BudgetSwatchList, with the same ul, li, swatch and text output.
+- Decision (implement a1): In subscriptionBudget.ts, the doc comments that mention the month pie's own PieSlice, sliceColour and totalText were kept pointing at the real names in spendingFigures.ts and budgetSlices.ts, not at the renamed tag-specific ones.
+
 ## Totals
 
-- Events: 121
-- Wall time: 6h 4m 26s (first to last event)
+- Events: 135
+- Wall time: 6h 28m 38s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 858 | 371918 | 36296051 | 4630012 |
+| claude-sonnet-5-5 | 986 | 412752 | 41848014 | 5116134 |
 
 ## Completion
 

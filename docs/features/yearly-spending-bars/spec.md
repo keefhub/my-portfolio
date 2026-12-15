@@ -527,6 +527,31 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
   - `npx playwright test e2e/yearly-spending-bars.spec.ts e2e/monthly-budget-pie.spec.ts e2e/record-monthly-spending.spec.ts e2e/manage-spending-cards.spec.ts e2e/subscription-spend-pie.spec.ts e2e/subscription-pie-left-over.spec.ts e2e/subscription-tags-and-budget-design.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/monthly-card-spending-acceptance.spec.ts --workers=1` → every test passes
 - **Stop-if:** a locked test pins `useSpending` or the spending state inside `SubscriptionsSection.tsx`, so the fix would need a changed or deleted e2e file (report BLOCKED naming the test).
 
+### Step 7 — thermos fix (T5): the small duplications of the spending client, rules, styles and areas
+
+- **Satisfies:** none (a structure-only fix; `[human: owner ruling 2026-12-15]`: tidy the code and fix the bugs found; the design was amended to allow the new files)
+- **Depends on:** Step 6
+- **Files:**
+  - change `src/lib/admin/spending.ts`
+  - change `src/lib/admin/spendingClient.ts`
+  - change `src/app/components/admin/subscriptions.module.css`
+  - change `src/app/components/admin/MonthlySpending.tsx`
+  - change `src/app/components/admin/SpendingCards.tsx`
+  - change `src/app/components/admin/MonthlyBudget.tsx`
+- **Reuse:** `src/app/components/admin/MonthPicker.tsx` (its props, to see which are optional); `src/lib/admin/restClient.ts` (`Rejected`); `src/app/components/admin/useSpending.ts` (it keeps importing `SpendingCardGone`, `SpendingAmountCardGone`, `CardOutcome` and `AmountOutcome` and is not changed); `.run-logs/monthly-card-spending/thermos-2-quality.md` (N2, N4, N5, N6) and `thermos-1-quality.md` (N5, N6); `docs/requirements/monthly-card-spending-design.md` (Amendment) for the module rules.
+- **Change:** behaviour, texts, accessible names and look stay exactly as they are (intent §5); only the duplication goes.
+  - `spending.ts`: derive `CardProblem` and `SpendingEntryProblem` from one `as const` array each (`CARD_PROBLEMS`, `SPENDING_ENTRY_PROBLEMS` keep their names, values and order, and stay exported) so each problem code is listed once; declare one outcome type (`{ ok: true } | { ok: false; message: string; gone: boolean }`) and keep `CardOutcome` and `AmountOutcome` as exported names of it; declare and export one `Message` type (`{ kind: "status" | "alert"; text: string }`) for the two areas. The module keeps its client-safe rules (design B8, B9: no `react`, `fetch(`, `/api/`, `process.env`; every name B9 pins stays declared here).
+  - `spendingClient.ts`: one shared "gone" error base class replaces the two classes that differ only in name; `SpendingCardGone` and `SpendingAmountCardGone` stay exported and distinguishable by `instanceof` (`useSpending.ts` tells them apart), each keeping its `name` text. The inline 404 `card-not-found` check of `saveAmount` becomes one small shared check beside `isGone` (status 404, a body with only `error` equal to the given code), used by `isGone` too. The two "Rejected" classes keep their names. Every URL, request and reply check stays as it is (design B3: the texts `subscriptions/cards` and `subscriptions/spending` stay in this file only).
+  - `subscriptions.module.css`: the duplicate class families `.cardArea`/`.spendArea`, `.cardHeading`/`.spendHeading`, `.cardList`/`.spendList`, `.cardRow`/`.spendRow` and `.cardName`/`.spendName` become one family each (named `.area`, `.areaHeading`, `.areaList`, `.areaRow`, `.areaName`); `SpendingCards.tsx` and `MonthlySpending.tsx` use the new names (no other file uses the old ones). Tokens only, no raw colour (B7); no other rule of the file changes. If a pair is not character-for-character equal, keep the shared part in the one class and the difference in a small second class.
+  - `MonthlySpending.tsx` and `MonthlyBudget.tsx`: drop the dead `disabled={false}` and `error={undefined}` props passed to `MonthPicker` (only when `MonthPicker` treats both as optional with those defaults; if it does not, report BLOCKED). `MonthlySpending.tsx` drops the empty fragment around its single `<ul>` and its own `Message` type (imports the shared one from `@/lib/admin/spending`); `SpendingCards.tsx` drops its own `Message` type the same way and keeps its fragments that hold more than one child.
+  - No e2e file is added, changed or deleted; no document is changed by a worker.
+- **Risk:** high — it rewrites the error classes the delete and save paths branch on and the classes both spending screens are styled by; a lost `instanceof`, a wrong problem list or a missing class would show the owner a wrong message or a broken layout.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/yearly-spending-bars.spec.ts e2e/monthly-budget-pie.spec.ts e2e/record-monthly-spending.spec.ts e2e/manage-spending-cards.spec.ts e2e/subscription-spend-pie.spec.ts e2e/subscription-pie-left-over.spec.ts e2e/subscription-tags-and-budget-design.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/monthly-card-spending-acceptance.spec.ts --workers=1` → every test passes
+- **Stop-if:** a locked test pins an old class name, an old error class declaration or the dead props, so the fix would need a changed or deleted e2e file (report BLOCKED naming the test).
+
 ## Version history
 
 | Version | Date | Change |
@@ -536,3 +561,4 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
 | 0.3.0 | 2026-12-15 | Blocked Step 3: E2E-16 matched a static `from "./YearlySpendingBars"` import that the lazy `import("./YearlySpendingBars")` never has; the row now matches the lazy load text. No source change, no Step change. |
 | 0.4.0 | 2026-12-15 | Step 5 added (thermos fix T2, owner ruling 2026-12-15): one budget kit shared by the tag pie, the month pie and the year bars. No rule, test row or earlier Step changed. |
 | 0.5.0 | 2026-12-15 | Step 6 added (thermos fix T3, owner ruling 2026-12-15): `SpendingArea.tsx` takes the spending orchestration out of `SubscriptionsSection.tsx`. No rule, test row or earlier Step changed. |
+| 0.6.0 | 2026-12-15 | Step 7 added (thermos fix T5, owner ruling 2026-12-15): the small duplications of the spending client, rules, styles and areas. No rule, test row or earlier Step changed. |

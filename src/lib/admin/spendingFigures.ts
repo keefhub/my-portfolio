@@ -1,5 +1,6 @@
 import { CASH_SOURCE, cashCurrency, type SpendingAmount, type SpendingCard } from "./spending";
 import {
+  incomeNotes,
   LEFT_OVER_LABEL,
   noteText,
   notIncludedNotes,
@@ -8,6 +9,8 @@ import {
   sliceColour,
   sliceLine,
   totalLine,
+  withLeftOver,
+  type PlainIncome,
   type SpendingNote,
   type SpendingSourceKind,
 } from "./budgetSlices";
@@ -17,12 +20,8 @@ import { monthlyCents } from "./subscriptionTotals";
 // The monthly budget pie and the yearly bars as plain data. No data access.
 
 export { noteText, sliceColour, SOURCE_KINDS, SPENDING_NOTES };
-export type { SpendingNote, SpendingSourceKind };
+export type { PlainIncome, SpendingNote, SpendingSourceKind };
 
-export type PlainIncome =
-  | { state: "set"; cents: number; currency: SubscriptionCurrency }
-  | { state: "not-set" }
-  | { state: "failed" };
 export type PieSlice = {
   kind: SpendingSourceKind;
   id: string | null;
@@ -52,13 +51,8 @@ export function chartCurrency(income: PlainIncome): SubscriptionCurrency {
   return cashCurrency(income.state === "set" ? { currency: income.currency } : null);
 }
 
-export function rowText(row: { name: string; cents: number | null; share: number | null }, currency: string): string {
-  return sliceLine({ label: row.name, cents: row.cents, share: row.share }, currency);
-}
-
-export function totalText(currency: string, cents: number): string {
-  return totalLine("Chart adds up to", currency, cents);
-}
+export { sliceLine as rowText };
+export const totalText = totalLine.bind(null, "Chart adds up to");
 
 type PlainSubscriptions = readonly Pick<Subscription, "name" | "price" | "currency" | "period">[];
 type SpendSource = {
@@ -96,12 +90,6 @@ function spendSources(
   return { sources, centsOf };
 }
 
-function incomeNotes(income: PlainIncome): SpendingNote[] {
-  if (income.state === "not-set") return [{ kind: "income-not-set" }];
-  if (income.state === "failed") return [{ kind: "income-unreadable" }];
-  return [];
-}
-
 type PieDraft = Omit<PieSlice, "share">;
 
 export function buildMonthPie(input: {
@@ -127,29 +115,27 @@ export function buildMonthPie(input: {
   }));
 
   const spend = drafts.reduce((sum, s) => sum + s.cents, 0);
-  const leftOver = income.state === "set" ? income.cents - spend : 0;
-  if (leftOver > 0) {
-    drafts.push({ kind: "left-over", id: null, name: LEFT_OVER_LABEL, cents: leftOver, cardIndex: 0 });
-  }
-  const drawnTotal = drafts.reduce((sum, s) => sum + s.cents, 0);
-  const totalCents = leftOver > 0 && income.state === "set" ? income.cents : drawnTotal;
+  const { items, totalCents } = withLeftOver(drafts, income, spend, (cents) => ({
+    kind: "left-over" as const,
+    id: null,
+    name: LEFT_OVER_LABEL,
+    cents,
+    cardIndex: 0,
+  }));
 
   const slices: PieSlice[] = [];
   const rows: PieRow[] = [];
-  for (const s of drafts) {
-    if (s.cents > 0) {
-      const slice: PieSlice = { ...s, share: Math.round((s.cents * 100) / totalCents) };
+  for (const { share, ...s } of items) {
+    if (share !== null) {
+      const slice: PieSlice = { ...s, share };
       slices.push(slice);
       rows.push({ ...slice });
     } else {
-      rows.push({ kind: s.kind, id: s.id, name: s.name, cents: null, share: null, cardIndex: s.cardIndex });
+      rows.push({ ...s, cents: null, share: null });
     }
   }
 
-  const notes: SpendingNote[] = incomeNotes(income);
-  if (income.state === "set" && spend > income.cents) {
-    notes.push({ kind: "over-income", currency, cents: spend - income.cents });
-  }
+  const notes: SpendingNote[] = incomeNotes(income, currency, spend);
   if (slices.length === 0) notes.push({ kind: "nothing-to-show" });
   notes.push(...notIncludedNotes(cards, subscriptions, currency));
   return { currency, slices, rows, totalCents: slices.length > 0 ? totalCents : 0, notes };
@@ -223,7 +209,7 @@ export function buildYearBars(input: {
   });
 
   const incomeCents = income.state === "set" ? income.cents : null;
-  const notes: SpendingNote[] = incomeNotes(income);
+  const notes: SpendingNote[] = incomeNotes(income, currency, 0);
   if (months.every((m) => m.segments.length === 0) && incomeCents === null) {
     notes.push({ kind: "nothing-to-show-year" });
   }

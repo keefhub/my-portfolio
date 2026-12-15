@@ -10,13 +10,22 @@ import {
   type SubscriptionTag,
   type SubscriptionTagLink,
 } from "./subscriptionTags";
-import { incomeCents, type Income } from "./subscriptionIncome";
 import { monthlyCents } from "./subscriptionTotals";
-import { LEFT_OVER_LABEL, NOTE_TEXTS, SLICE_COLOURS, sliceLine, totalLine } from "./budgetSlices";
+import {
+  incomeNotes,
+  LEFT_OVER_LABEL,
+  SLICE_COLOURS,
+  sliceLine,
+  totalLine,
+  withLeftOver,
+  type PlainIncome,
+  type SpendingNote,
+} from "./budgetSlices";
 
 export { LEFT_OVER_LABEL };
 
 export type PieSliceKind = "tag" | "untagged" | "left-over";
+/** A slice of the tag pie (spend by tag); the month pie has its own `PieSlice` in `spendingFigures.ts`. */
 export type PieSlice = {
   kind: PieSliceKind;
   id: string | null;
@@ -26,25 +35,15 @@ export type PieSlice = {
   /** Position of a tag in the full sorted tag list; keeps its colour steady. 0 for other kinds. */
   tagIndex: number;
 };
-export type BudgetNote =
-  | { kind: "income-not-set" }
-  | { kind: "income-unreadable" }
-  | { kind: "over-income"; currency: SubscriptionCurrency; cents: number }
-  | { kind: "nothing-to-chart" }
-  | { kind: "not-in-chart"; items: { name: string; currency: SubscriptionCurrency }[] };
-export type IncomeState =
-  | { state: "set"; income: Income }
-  | { state: "not-set" }
-  | { state: "failed" };
 export type BudgetInput = {
   subscriptions: readonly Subscription[] | null;
   tags: readonly SubscriptionTag[] | null;
   links: readonly SubscriptionTagLink[];
-  income: IncomeState;
+  income: PlainIncome;
 };
 export type Budget =
   | { kind: "failed" }
-  | { kind: "chart"; currency: SubscriptionCurrency | null; slices: PieSlice[]; totalCents: number; notes: BudgetNote[] };
+  | { kind: "chart"; currency: SubscriptionCurrency | null; slices: PieSlice[]; totalCents: number; notes: SpendingNote[] };
 
 export const SLICE_KINDS: Record<PieSliceKind, { label(slice: PieSlice): string; colour(slice: PieSlice): string }> = {
   tag: {
@@ -61,38 +60,16 @@ export const SLICE_KINDS: Record<PieSliceKind, { label(slice: PieSlice): string;
   },
 };
 
-export const BUDGET_NOTES: { [K in BudgetNote["kind"]]: (note: Extract<BudgetNote, { kind: K }>) => string } = {
-  "income-not-set": () => NOTE_TEXTS.incomeNotSet,
-  "income-unreadable": () => NOTE_TEXTS.incomeUnreadable,
-  "over-income": (note) => NOTE_TEXTS.overIncome(note.currency, note.cents),
-  "nothing-to-chart": () => "Nothing to chart",
-  "not-in-chart": (note) =>
-    "Not in this chart: " + note.items.map((item) => `${item.name} (${item.currency})`).join(", "),
-};
-
-export function budgetNoteText(note: BudgetNote): string {
-  switch (note.kind) {
-    case "income-not-set":
-      return BUDGET_NOTES[note.kind](note);
-    case "income-unreadable":
-      return BUDGET_NOTES[note.kind](note);
-    case "over-income":
-      return BUDGET_NOTES[note.kind](note);
-    case "nothing-to-chart":
-      return BUDGET_NOTES[note.kind](note);
-    case "not-in-chart":
-      return BUDGET_NOTES[note.kind](note);
-  }
-}
-
 export function sliceText(slice: PieSlice, currency: string): string {
-  return sliceLine({ label: SLICE_KINDS[slice.kind].label(slice), cents: slice.cents, share: slice.share }, currency);
+  return sliceLine({ name: SLICE_KINDS[slice.kind].label(slice), cents: slice.cents, share: slice.share }, currency);
 }
 
+/** The colour of a tag pie slice; the month and year charts use `sliceColour` of `budgetSlices.ts`. */
 export function sliceColour(slice: PieSlice): string {
   return SLICE_KINDS[slice.kind].colour(slice);
 }
 
+/** The tag pie's "Total:" line; the month pie has its own `totalText` in `spendingFigures.ts`. */
 export function totalText(currency: string, cents: number): string {
   return totalLine("Total:", currency, cents);
 }
@@ -107,14 +84,8 @@ export const BUDGET_TEXTS = {
 
 export const BUDGET_FAILED: Budget = { kind: "failed" };
 
-/** What the section knows about the income load, as the budget needs it. A load still running reads as failed. */
-export function incomeStateOf(load: { state: "loading" | "failed" | "not-set" } | { state: "set"; income: Income }): IncomeState {
-  if (load.state === "set") return { state: "set", income: load.income };
-  return load.state === "not-set" ? { state: "not-set" } : { state: "failed" };
-}
-
-function chartCurrency(subscriptions: readonly Subscription[], income: IncomeState): SubscriptionCurrency | null {
-  if (income.state === "set") return income.income.currency;
+function tagChartCurrency(subscriptions: readonly Subscription[], income: PlainIncome): SubscriptionCurrency | null {
+  if (income.state === "set") return income.currency;
   return SUBSCRIPTION_CURRENCIES.find((c) => subscriptions.some((s) => s.currency === c)) ?? null;
 }
 
@@ -149,52 +120,27 @@ function spendSlices(
   return drafts;
 }
 
-function budgetNotes(args: {
-  income: IncomeState;
-  currency: SubscriptionCurrency | null;
-  spendCents: number;
-  incomeCents: number;
-  sliceCount: number;
-  others: readonly Subscription[];
-}): BudgetNote[] {
-  const { income, currency, spendCents, others } = args;
-  const notes: BudgetNote[] = [];
-  if (income.state === "not-set") notes.push({ kind: "income-not-set" });
-  if (income.state === "failed") notes.push({ kind: "income-unreadable" });
-  if (income.state === "set" && currency !== null && spendCents > args.incomeCents) {
-    notes.push({ kind: "over-income", currency, cents: spendCents - args.incomeCents });
-  }
-  if (args.sliceCount === 0) notes.push({ kind: "nothing-to-chart" });
-  if (others.length > 0) {
-    notes.push({ kind: "not-in-chart", items: others.map((s) => ({ name: s.name, currency: s.currency })) });
-  }
-  return notes;
-}
-
 export function buildBudget(input: BudgetInput): Budget {
   const { subscriptions, tags, links, income } = input;
   if (subscriptions === null || tags === null) return BUDGET_FAILED;
 
-  const currency = chartCurrency(subscriptions, income);
+  const currency = tagChartCurrency(subscriptions, income);
   const inChart = subscriptions.filter((s) => s.currency === currency);
-  const drafts = spendSlices(inChart, tags, links);
-
   const spendCents = monthlyCents(inChart);
-  const incomeTotal = income.state === "set" ? incomeCents(income.income) : 0;
-  const hasLeftOver = income.state === "set" && incomeTotal - spendCents > 0;
-  if (hasLeftOver) {
-    drafts.push({ kind: "left-over", id: null, name: LEFT_OVER_LABEL, cents: incomeTotal - spendCents, tagIndex: 0 });
-  }
-  const totalCents = hasLeftOver ? incomeTotal : drafts.reduce((sum, d) => sum + d.cents, 0);
-  const slices: PieSlice[] = drafts.map((d) => ({ ...d, share: Math.round((d.cents * 100) / totalCents) }));
+  const { items, totalCents } = withLeftOver(spendSlices(inChart, tags, links), income, spendCents, (cents) => ({
+    kind: "left-over" as const,
+    id: null,
+    name: LEFT_OVER_LABEL,
+    cents,
+    tagIndex: 0,
+  }));
+  const slices = items.map(({ share, ...d }) => ({ ...d, share: share ?? 0 }));
 
-  const notes = budgetNotes({
-    income,
-    currency,
-    spendCents,
-    incomeCents: incomeTotal,
-    sliceCount: slices.length,
-    others: subscriptions.filter((s) => s.currency !== currency),
-  });
+  const notes: SpendingNote[] = incomeNotes(income, currency ?? "SGD", spendCents);
+  if (slices.length === 0) notes.push({ kind: "nothing-to-chart" });
+  const others = subscriptions.filter((s) => s.currency !== currency);
+  if (others.length > 0) {
+    notes.push({ kind: "not-in-chart", items: others.map((s) => ({ name: s.name, currency: s.currency })) });
+  }
   return { kind: "chart", currency, slices, totalCents, notes };
 }

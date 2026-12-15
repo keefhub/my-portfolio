@@ -49,16 +49,22 @@ import { useSubscriptionTags, type SubscriptionTagsStore } from "./useSubscripti
 import { useSubscriptionIncome, type SubscriptionIncomeStore } from "./useSubscriptionIncome";
 import SpendingArea from "./SpendingArea";
 import type { SpendingStore } from "./useSpending";
-import { cashCurrency } from "@/lib/admin/spending";
 import type { PlainIncome } from "@/lib/admin/spendingFigures";
 import { incomeCents } from "@/lib/admin/subscriptionIncome";
 import SubscriptionIncome from "./SubscriptionIncome";
 import SubscriptionBudget from "./SubscriptionBudget";
-import { BUDGET_FAILED, buildBudget, incomeStateOf } from "@/lib/admin/subscriptionBudget";
+import { BUDGET_FAILED, buildBudget } from "@/lib/admin/subscriptionBudget";
 import styles from "./subscriptions.module.css";
 
 type Notice_ = { kind: "status" | "alert"; text: string };
 type Errors = Partial<Record<SubscriptionField, string>>;
+
+/** The income load as the figures take it; null while it is still loading. */
+function plainIncomeOf(load: ReturnType<typeof useSubscriptionIncome>["load"]): PlainIncome | null {
+  if (load.state === "loading") return null;
+  if (load.state === "set") return { state: "set", cents: incomeCents(load.income), currency: load.income.currency };
+  return load.state === "not-set" ? { state: "not-set" } : { state: "failed" };
+}
 
 function fieldOf(problem: SubscriptionProblem): SubscriptionField {
   return problem.split("-")[0] as SubscriptionField;
@@ -319,16 +325,7 @@ export default function SubscriptionsSection(props: {
     );
   }
 
-  const plainIncome: PlainIncome =
-    income.load.state === "set"
-      ? {
-          state: "set",
-          cents: incomeCents(income.load.income),
-          currency: income.load.income.currency,
-        }
-      : income.load.state === "not-set"
-        ? { state: "not-set" }
-        : { state: "failed" };
+  const plainIncome = plainIncomeOf(income.load);
 
   const effective = effectiveChoice(choice, tags.tags, tags.load === "ready");
   const shownList = filterSubscriptions(list, effective, tags.tags, tags.links);
@@ -337,7 +334,7 @@ export default function SubscriptionsSection(props: {
     subscriptions: list,
     tags: tags.load === "ready" ? tags.tags : null,
     links: tags.links,
-    income: incomeStateOf(income.load),
+    income: plainIncome ?? { state: "failed" },
   });
 
   return (
@@ -484,8 +481,6 @@ export default function SubscriptionsSection(props: {
         subscriptions={list}
         today={today}
         income={plainIncome}
-        incomeReady={income.load.state !== "loading"}
-        cashCurrency={cashCurrency(income.load.state === "set" ? income.load.income : null)}
         spendingStore={props.spendingStore}
       />
       {tags.load === "ready" && tags.tags.length > 0 && (

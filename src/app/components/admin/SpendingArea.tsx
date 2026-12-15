@@ -1,16 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import type { Subscription, SubscriptionCurrency } from "@/lib/admin/subscriptions";
+import type { Subscription } from "@/lib/admin/subscriptions";
 import SpendingCards from "./SpendingCards";
 import MonthlySpending from "./MonthlySpending";
 import MonthlyBudget from "./MonthlyBudget";
 import YearlySpending from "./YearlySpending";
 import { useSpending, type SpendingStore } from "./useSpending";
-import { currentSpendingMonth } from "@/lib/admin/spending";
+import { cashCurrency, currentSpendingMonth } from "@/lib/admin/spending";
 import { buildMonthPie, buildYearBars, type PlainIncome } from "@/lib/admin/spendingFigures";
 
-type Load = "loading" | "failed" | "ready";
+export type Load = "loading" | "failed" | "ready";
 
 function yearOf(month: string): number {
   return Number(month.slice(0, 4));
@@ -25,9 +25,7 @@ function mergeLoad(base: Load, year: Load): Load {
 export default function SpendingArea(props: {
   subscriptions: Subscription[];
   today: string | null;
-  income: PlainIncome;
-  incomeReady: boolean;
-  cashCurrency: SubscriptionCurrency;
+  income: PlainIncome | null;
   spendingStore?: SpendingStore;
 }): React.JSX.Element {
   const [chosenMonth, setChosenMonth] = useState<string | null>(null);
@@ -50,9 +48,10 @@ export default function SpendingArea(props: {
 
   const pieState = spending.amountsOf(budgetYear);
   const pieLoad = mergeLoad(spending.load, pieState.load);
-  const monthPie = buildMonthPie({
+  const income = props.income;
+  const monthPie = income && buildMonthPie({
     subscriptions: props.subscriptions,
-    income: props.income,
+    income,
     cards: pieLoad === "failed" ? null : spending.cards,
     amounts: pieLoad === "failed" ? null : pieState.amounts,
     month: budgetMonth,
@@ -60,9 +59,9 @@ export default function SpendingArea(props: {
 
   const barsState = spending.amountsOf(barsYear);
   const barsLoad = mergeLoad(spending.load, barsState.load);
-  const yearBars = buildYearBars({
+  const yearBars = income && buildYearBars({
     subscriptions: props.subscriptions,
-    income: props.income,
+    income,
     cards: barsLoad === "failed" ? null : spending.cards,
     amounts: barsLoad === "failed" ? null : barsState.amounts,
     year: barsYear,
@@ -83,12 +82,12 @@ export default function SpendingArea(props: {
         cards={spending.cards}
         amounts={entryState.amounts}
         month={spendingMonth}
-        cashCurrency={props.cashCurrency}
+        cashCurrency={cashCurrency(income?.state === "set" ? income : null)}
         busy={spending.busy}
         onMonthChange={setChosenMonth}
         onSave={spending.saveAmount}
       />
-      {props.incomeReady && (
+      {monthPie && (
         <MonthlyBudget
           load={pieLoad}
           month={budgetMonth}
@@ -96,7 +95,7 @@ export default function SpendingArea(props: {
           pie={monthPie}
         />
       )}
-      {props.incomeReady && (
+      {yearBars && (
         <YearlySpending
           load={barsLoad}
           year={barsYear}

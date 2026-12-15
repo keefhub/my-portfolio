@@ -1,8 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { noteText } from "@/lib/admin/budgetSlices";
 import {
-  budgetNoteText,
   BUDGET_TEXTS,
   sliceColour,
   sliceText,
@@ -55,7 +55,7 @@ export default function SubscriptionBudget(props: { budget: Budget }): React.JSX
           )}
           {budget.notes.map((note) => (
             <p key={note.kind} className={styles.note}>
-              {budgetNoteText(note)}
+              {noteText(note)}
             </p>
           ))}
         </>

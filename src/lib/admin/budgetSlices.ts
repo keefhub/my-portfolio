@@ -12,7 +12,15 @@ export type SpendingNote =
   | { kind: "not-included"; name: string; currency: SubscriptionCurrency }
   | { kind: "nothing-to-show" }
   | { kind: "nothing-to-show-year" }
-  | { kind: "spending-unreadable" };
+  | { kind: "spending-unreadable" }
+  | { kind: "nothing-to-chart" }
+  | { kind: "not-in-chart"; items: { name: string; currency: SubscriptionCurrency }[] };
+
+/** The one income shape the figures take: the amount in cents and its currency, not set, or unreadable. */
+export type PlainIncome =
+  | { state: "set"; cents: number; currency: SubscriptionCurrency }
+  | { state: "not-set" }
+  | { state: "failed" };
 
 export const LEFT_OVER_LABEL = "Left over";
 
@@ -62,25 +70,12 @@ export const SPENDING_NOTES: {
   "nothing-to-show": () => "Nothing to show for this month",
   "nothing-to-show-year": () => "Nothing to show for this year",
   "spending-unreadable": () => "The spending could not be loaded.",
+  "nothing-to-chart": () => "Nothing to chart",
+  "not-in-chart": (n) => "Not in this chart: " + n.items.map((item) => `${item.name} (${item.currency})`).join(", "),
 };
 
 export function noteText(note: SpendingNote): string {
-  switch (note.kind) {
-    case "income-not-set":
-      return SPENDING_NOTES[note.kind](note);
-    case "income-unreadable":
-      return SPENDING_NOTES[note.kind](note);
-    case "over-income":
-      return SPENDING_NOTES[note.kind](note);
-    case "not-included":
-      return SPENDING_NOTES[note.kind](note);
-    case "nothing-to-show":
-      return SPENDING_NOTES[note.kind](note);
-    case "nothing-to-show-year":
-      return SPENDING_NOTES[note.kind](note);
-    case "spending-unreadable":
-      return SPENDING_NOTES[note.kind](note);
-  }
+  return (SPENDING_NOTES[note.kind] as (n: SpendingNote) => string)(note);
 }
 
 /** One note for each card and subscription whose currency is not the chart's: cards first, then subscriptions. */
@@ -99,15 +94,41 @@ export function notIncludedNotes(
   return notes;
 }
 
-/** `<label>: <amount> (<share>%)`, or `<label>: Not recorded` when there is no amount. */
+/** `<name>: <amount> (<share>%)`, or `<name>: Not recorded` when there is no amount. */
 export function sliceLine(
-  row: { label: string; cents: number | null; share: number | null },
+  row: { name: string; cents: number | null; share: number | null },
   currency: string,
 ): string {
-  if (row.cents === null) return `${row.label}: Not recorded`;
-  return `${row.label}: ${amountText(currency, row.cents)} (${row.share}%)`;
+  if (row.cents === null) return `${row.name}: Not recorded`;
+  return `${row.name}: ${amountText(currency, row.cents)} (${row.share}%)`;
 }
 
 export function totalLine(prefix: string, currency: string, cents: number): string {
   return `${prefix} ${amountText(currency, cents)}`;
+}
+
+/**
+ * Adds the Left over draft when the income is set and exceeds the spend, and works out the total the shares are taken of
+ * (the income when a Left over was added, else the drawn sum). A draft with no cents has a null share.
+ */
+export function withLeftOver<D extends { cents: number }>(
+  drafts: readonly D[],
+  income: PlainIncome,
+  spendCents: number,
+  leftOverDraft: (cents: number) => D,
+): { items: (D & { share: number | null })[]; totalCents: number } {
+  const all = [...drafts];
+  const leftOver = income.state === "set" ? income.cents - spendCents : 0;
+  if (income.state === "set" && leftOver > 0) all.push(leftOverDraft(leftOver));
+  const totalCents = income.state === "set" && leftOver > 0 ? income.cents : all.reduce((sum, d) => sum + d.cents, 0);
+  const items = all.map((d) => ({ ...d, share: d.cents > 0 ? Math.round((d.cents * 100) / totalCents) : null }));
+  return { items, totalCents };
+}
+
+/** The income note, then the over-income note when the spend is above the set income. */
+export function incomeNotes(income: PlainIncome, currency: SubscriptionCurrency, spendCents: number): SpendingNote[] {
+  if (income.state === "not-set") return [{ kind: "income-not-set" }];
+  if (income.state === "failed") return [{ kind: "income-unreadable" }];
+  if (spendCents > income.cents) return [{ kind: "over-income", currency, cents: spendCents - income.cents }];
+  return [];
 }

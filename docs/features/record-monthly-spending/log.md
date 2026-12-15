@@ -48,6 +48,28 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-15T02:45:00.041Z | fault | - | feature-review | 1 | review-incomplete | claude-sonnet-5-5 | - | - |
 | 2026-12-15T02:45:30.981Z | dispatch | - | feature-review | 1 | pass | claude-sonnet-5-5 | 14/3707/742502/187574 | 29.9s |
 | 2026-12-15T02:45:30.985Z | completion | 4 | - | - | review-pass | - | - | - |
+| 2026-12-15T04:10:12.108Z | dispatch | - | spec-revise | 3 | done | claude-sonnet-5-5 | 28/8232/1256189/91788 | 63.0s |
+| 2026-12-15T04:12:38.851Z | dispatch | 5 | tests | 1 | done | claude-sonnet-5-5 | 42/16782/1746355/89994 | 143.7s |
+| 2026-12-15T04:13:45.625Z | red | 5 | - | - | pass | - | - | - |
+| 2026-12-15T04:15:49.103Z | dispatch | 5 | implement | 1 | done | claude-sonnet-5-5 | 8/1178/244642/64196 | 122.3s |
+| 2026-12-15T04:17:43.817Z | gate | 5 | - | - | fail | - | - | - |
+| 2026-12-15T04:18:54.900Z | dispatch | 5 | fix | 2 | done | claude-sonnet-5-5 | 10/1242/327404/64459 | 69.9s |
+| 2026-12-15T04:21:00.877Z | gate | 5 | - | - | fail | - | - | - |
+| 2026-12-15T04:21:00.878Z | stop | - | - | - | task-failed-twice | - | - | - |
+| 2026-12-15T04:53:26.176Z | dispatch | 5 | tests | 1 | blocked | claude-sonnet-5-5 | 26/8281/1002230/15658 | 82.5s |
+| 2026-12-15T04:53:26.197Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-15T04:55:03.972Z | dispatch | 5 | tests | 1 | blocked | claude-sonnet-5-5 | 26/8119/1099136/16259 | 80.8s |
+| 2026-12-15T04:55:03.995Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-15T04:56:17.284Z | dispatch | - | spec-revise | 4 | done | claude-sonnet-5-5 | 16/3736/601514/77702 | 26.2s |
+| 2026-12-15T04:57:27.220Z | dispatch | 5 | tests | 1 | done | claude-sonnet-5-5 | 22/5523/824316/20706 | 66.4s |
+| 2026-12-15T04:59:17.998Z | red | 5 | - | - | pass | - | - | - |
+| 2026-12-15T05:01:46.079Z | dispatch | 5 | implement | 1 | done | claude-sonnet-5-5 | 16/5663/672277/26804 | 147.0s |
+| 2026-12-15T05:03:41.043Z | gate | 5 | - | - | pass | - | - | - |
+| 2026-12-15T05:04:02.918Z | dispatch | 5 | risk-review | 1 | pass | claude-sonnet-5-5 | 12/2636/287787/66239 | 20.9s |
+| 2026-12-15T05:04:03.271Z | commit | 5 | - | 1 | committed | - | - | - |
+| 2026-12-15T05:05:00.484Z | completion | 5 | - | - | e2e-pass | - | - | - |
+| 2026-12-15T05:05:26.451Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 12/3400/607577/165802 | 24.9s |
+| 2026-12-15T05:05:26.458Z | completion | 5 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -57,6 +79,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2 | 2 | committed |
 | 3 | 2 | committed |
 | 4 | 1 | committed |
+| 5 | 2 | committed |
+
+Stops: task-failed-twice, thermos-fix-refused, thermos-fix-refused
 
 ## Decisions and deviations
 
@@ -88,14 +113,20 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Decision (implement a1): The Content-storage sentence goes straight after the cards sentence. I left the Recharts sentence untouched.
 - Deviation (implement a1): I did not modify e2e/record-monthly-spending.spec.ts because E2E-20 was already present with the specified content.
 
+### Step 5
+
+- Decision (implement a1): In MonthlySpending the picker now renders whenever load is not 'loading'. In the failed state the group shows the alert and the picker with no rows. In the ready state the status or alert notice now renders before the picker, as it did.
+- Decision (implement a1): A year held as failed is retried only when the year effect runs again for it. The effect stays keyed on yearKey, so there is no timer or loop. A ready year is never read again.
+- Decision (implement a1): The spec fails the first 2026 GET with 500 through page.route and counts GETs per year. The seed goes through the request fixture, so it is not intercepted.
+
 ## Totals
 
-- Events: 42
-- Wall time: 52m 42s (first to last event)
+- Events: 64
+- Wall time: 3h 12m 38s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 424 | 239855 | 19579689 | 2005930 |
+| claude-sonnet-5-5 | 642 | 304647 | 28249116 | 2705537 |
 
 ## Completion
 

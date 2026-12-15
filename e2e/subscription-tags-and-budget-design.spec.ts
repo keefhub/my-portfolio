@@ -57,8 +57,8 @@ const allowedOnly = (found: string[], allowed: string[], label: string): void =>
 };
 
 test("DESIGN-B1: recharts, next/dynamic and ./SubscriptionPie are imported only by the named chart and panel files", () => {
-  allowedOnly(importersOf(/from\s+["']recharts["']|require\(["']recharts["']\)|import\(["']recharts["']\)/), [A + "BurndownChart.tsx", A + "MonthlyBudgetPie.tsx", A + "SubscriptionPie.tsx"], "recharts importers");
-  allowedOnly(importersOf(/["']next\/dynamic["']/), [A + "BurndownPanel.tsx", A + "MonthlyBudget.tsx", A + "SubscriptionBudget.tsx"], "next/dynamic importers");
+  allowedOnly(importersOf(/from\s+["']recharts["']|require\(["']recharts["']\)|import\(["']recharts["']\)/), [A + "BurndownChart.tsx", A + "MonthlyBudgetPie.tsx", A + "SubscriptionPie.tsx", A + "YearlySpendingBars.tsx"], "recharts importers");
+  allowedOnly(importersOf(/["']next\/dynamic["']/), [A + "BurndownPanel.tsx", A + "MonthlyBudget.tsx", A + "SubscriptionBudget.tsx", A + "YearlySpending.tsx"], "next/dynamic importers");
   allowedOnly(importersOf(/["']\.\/SubscriptionPie["']|@\/app\/components\/admin\/SubscriptionPie["']/), [A + "SubscriptionBudget.tsx"], "SubscriptionPie importers");
 });
 

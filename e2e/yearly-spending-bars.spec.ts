@@ -603,3 +603,24 @@ test("E2E-15: nothing of the chart reaches a public page or the publish status",
   await expect(sourcesOf(page)).toContainText("Hidden-Card-Zq");
   await context.close();
 });
+
+test("E2E-16 [guard]: the importer lists name the yearly chart and its lazy panel", () => {
+  const A = "src/app/components/admin/";
+  const walk = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const full = dir + "/" + e.name;
+      return e.isDirectory() ? walk(full) : /\.(ts|tsx)$/.test(e.name) ? [full] : [];
+    });
+  const files = walk("src");
+  const having = (needle: string): string[] => files.filter((f) => fs.readFileSync(f, "utf8").includes(needle)).sort();
+  expect(having('from "recharts"')).toEqual([A + "BurndownChart.tsx", A + "MonthlyBudgetPie.tsx", A + "SubscriptionPie.tsx", A + "YearlySpendingBars.tsx"]);
+  expect(having("next/dynamic")).toEqual([A + "BurndownPanel.tsx", A + "MonthlyBudget.tsx", A + "SubscriptionBudget.tsx", A + "YearlySpending.tsx"]);
+  expect(having('import("./YearlySpendingBars")')).toEqual([A + "YearlySpending.tsx"]);
+  const text = (f: string): string => fs.readFileSync(f, "utf8");
+  for (const f of ["e2e/sprint-burndown.spec.ts", "e2e/subscription-tags-and-budget-acceptance.spec.ts", "e2e/subscription-tags-and-budget-design.spec.ts"]) {
+    expect(text(f), f).toContain("YearlySpendingBars.tsx");
+  }
+  for (const f of ["e2e/sprint-burndown.spec.ts", "e2e/subscription-tags-and-budget-design.spec.ts"]) {
+    expect(text(f), f).toContain("YearlySpending.tsx");
+  }
+});

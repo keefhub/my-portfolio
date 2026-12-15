@@ -840,8 +840,8 @@ test("E2E-20: no public page or script carries the chart; it sits in one lazy ch
     expect(script.text.includes("recharts-wrapper"), "panel script " + src).toBe(false);
   }
 
-  expect(gitFiles(["recharts", "--", "src"])).toEqual(["src/app/components/admin/BurndownChart.tsx", "src/app/components/admin/MonthlyBudgetPie.tsx", "src/app/components/admin/SubscriptionPie.tsx"]);
-  expect(gitFiles(["next/dynamic", "--", "src"])).toEqual(["src/app/components/admin/BurndownPanel.tsx", "src/app/components/admin/MonthlyBudget.tsx", "src/app/components/admin/SubscriptionBudget.tsx"]);
+  expect(gitFiles(["recharts", "--", "src"])).toEqual(["src/app/components/admin/BurndownChart.tsx", "src/app/components/admin/MonthlyBudgetPie.tsx", "src/app/components/admin/SubscriptionPie.tsx", "src/app/components/admin/YearlySpendingBars.tsx"]);
+  expect(gitFiles(["next/dynamic", "--", "src"])).toEqual(["src/app/components/admin/BurndownPanel.tsx", "src/app/components/admin/MonthlyBudget.tsx", "src/app/components/admin/SubscriptionBudget.tsx", "src/app/components/admin/YearlySpending.tsx"]);
   expect(gitFiles(['./BurndownChart"', "--", "src"])).toEqual(["src/app/components/admin/BurndownPanel.tsx"]);
   expect(gitFiles(['./BurndownPanel"', "--", "src"])).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
   expect(gitFiles(['@/lib/admin/taskBurndown"', "--", "src"])).toEqual([

@@ -301,6 +301,33 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none. Uncovered e
   - `npx playwright test e2e/bottom-bar-falls-back-safely.spec.ts e2e/choose-phone-bottom-bar.spec.ts --workers=1` → all pass (existing specs)
 - **Stop-if:** an existing test asserts the not-saved alert is visible while a second Save is in flight (report it; do not edit that spec).
 
+### Step 3 — thermos fix (Q2): the picker says a failed read failed and blocks Save until a read succeeds
+
+- **Satisfies:** none (a thermos fix to the behaviour Step 1 built; it supersedes the `[auto]` decision above that a failed read shows no notice in the picker)
+- **Depends on:** Step 2
+- **Files:**
+  - change `src/app/components/admin/BottomBarPicker.tsx`
+  - change `src/app/components/admin/AdminPanel.tsx`
+  - add `e2e/customizable-admin-navigation-thermos-q2.spec.ts`
+- **Reuse:** `useBottomBar()` of `src/app/components/admin/useBottomBar.ts` (`load` and `retry()` already exist and `retry()` already ignores an older read through its `sequence` counter, so no change there); the `load` prop Step 1 added to `BottomBarPicker`; the stand-in helpers, `dbReset`, `dbSetFlag`, `dbUnsetFlag`, `openAs`, `openPicker`, `seed` and `pick` patterns of `e2e/bottom-bar-falls-back-safely.spec.ts` copied into the new spec, not imported; the `pickerNote` and `sheetClose` styles of `panel.module.css` (no new style).
+- **Change:**
+  - `src/app/components/admin/BottomBarPicker.tsx`: props gain `onRetry(): void`. While `load === "failed"` the picker shows one sentence, `The saved bottom bar could not be loaded.`, as a `role="status"` paragraph (not `role="alert"`, which stays the not-saved sentence), and a button named `Retry` beside it that calls `onRetry`. The Save button is disabled unless `load === "ready"` (and still while `saving`), so it is disabled while the read is loading or has failed and enabled once a read succeeds. The picks keep following `shown` until the owner changes them, as today. Nothing else about the picker changes (dialog name, focus, Escape, Close, the not-saved alert and its Q1 behaviour).
+  - `src/app/components/admin/AdminPanel.tsx`: passes `onRetry={bar.retry}` to `BottomBarPicker`. `onCustomize` and the bottom bar itself stay as they are, so the bar keeps showing the default while the read has failed. No second read is added on open.
+  - `e2e/customizable-admin-navigation-thermos-q2.spec.ts` (new): with `adminBottomBarUnreachable` set and `["tasks","subscriptions"]` seeded, the owner opens the picker on the phone viewport; the test checks the sentence, Save disabled, the bar behind showing `Overview, Profile, Posts, Images, Menu`; clicks Retry while still broken (sentence stays, Save disabled); removes the key, clicks Retry (sentence gone, Save enabled, picker list `Tasks, Subscriptions`); and a second test checks that with the read failed the stored choice in the stand-in file is unchanged after the picker is closed.
+- **Done when:**
+  - With the stored bar unreadable, opening the picker says `The saved bottom bar could not be loaded.` and a `Retry` button is shown: `BottomBarPicker.tsx` renders both only when `load === "failed"`.
+  - The `Retry` button re-reads: `AdminPanel.tsx` passes `bar.retry` as `onRetry`, and a click after the key is removed hides the sentence.
+  - Save is disabled while the read has failed or is loading and enabled once a retry succeeds: the Save `disabled` is `saving || load !== "ready"`.
+  - The bottom bar itself still shows the default while the read has failed: `useBottomBar.ts` is unchanged and `shown` is still `shownBar(null)` unless `load === "ready"`.
+  - No existing e2e file is edited, and `e2e/bottom-bar-falls-back-safely.spec.ts`, `e2e/choose-phone-bottom-bar.spec.ts`, `e2e/customizable-admin-navigation-thermos-q1.spec.ts` and `e2e/customizable-admin-navigation-acceptance.spec.ts` pass unchanged.
+- **Risk:** high — the Step guards the save path that overwrites the owner's stored bar choice.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/customizable-admin-navigation-thermos-q2.spec.ts` → all pass (fail on the tree before this Step)
+  - `npx playwright test e2e/bottom-bar-falls-back-safely.spec.ts e2e/choose-phone-bottom-bar.spec.ts e2e/customizable-admin-navigation-thermos-q1.spec.ts e2e/customizable-admin-navigation-acceptance.spec.ts --workers=1` → all pass (existing specs)
+- **Stop-if:** an existing test clicks Save while the read has failed and expects the save to go through (report it; do not edit that spec).
+
 ## Version history
 
 | Version | Date | Change |
@@ -309,3 +336,4 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none. Uncovered e
 | 0.1.1 | 2026-12-16 | Spec lint: E2E-06 and E2E-07 ids written plain in Section 4 (the `[guard]` mark moved into the title in the Steps cell) |
 | 0.1.2 | 2026-12-16 | Review notes applied: Step 1 Reuse names the flag helpers, Change (b) says which clicks count as a change, Stop-if covers the existing spec |
 | 0.1.3 | 2026-12-16 | Step 2 added: thermos fix Q1 (clear the not-saved alert when a Save starts) |
+| 0.1.4 | 2026-12-16 | Step 3 added: thermos fix Q2 (the picker says a failed read failed, offers Retry, Save disabled until a read succeeds) |

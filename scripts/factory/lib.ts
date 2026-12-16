@@ -209,7 +209,7 @@ export function changedPaths(): string[] {
 }
 
 /** A goal's events file: the design stage's own bookkeeping, written by every goal-level worker and stop. */
-const GOAL_EVENTS = /^docs\/requirements\/[a-z0-9]+(?:-[a-z0-9]+)*-events\.jsonl$/;
+export const GOAL_EVENTS = /^docs\/requirements\/[a-z0-9]+(?:-[a-z0-9]+)*-events\.jsonl$/;
 
 /** Files the conveyor itself or the toolchain rewrites between steps: dirt that is never a step's work and never the owner's. */
 export const isNoise = (slug: string, p: string): boolean => IGNORED(p) || p === "next-env.d.ts" || bookkeeping(slug).includes(p) || GOAL_EVENTS.test(p);

@@ -211,6 +211,7 @@ while IFS= read -r -d '' rec; do
   [[ "$path" == .run-logs/* ]] && continue
   [ "$path" = "docs/features/$slug/events.jsonl" ] && continue # the conveyor's own event log (scripts/factory)
   [ "$path" = "docs/features/$slug/log.md" ] && continue # rendered from that log by the conveyor, never by a worker
+  [[ "$path" =~ ^docs/requirements/[a-z0-9]+(-[a-z0-9]+)*-events\.jsonl$ ]] && continue # a goal's event log, written by the conveyor (thermos-fix, design) while a Step runs
   if [ "$path" = AGENTS.md ]; then
     [[ "${xy:0:1}" =~ [MADRC] ]] && staged_agents=1
     continue # known-dirty path (next dev rewrites it); only a staged one is a failure

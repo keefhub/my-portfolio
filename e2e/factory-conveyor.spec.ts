@@ -558,6 +558,22 @@ test("E2E-32: a Step that also changes a standing doc or the spec passes the gat
   expect(factory(f, ["commit", "demo", "2", "--no-push"]).machine).toMatch(/^FACTORY: commit REFUSED path-outside-the-step AGENTS-notes\.md/);
 });
 
+test("E2E-93: a goal's events file the conveyor wrote while the Step ran is not outside the Step and rides along with its commit", () => {
+  const f = makeRepo();
+  stepOneChange(f);
+  write(f.dir, "docs/requirements/demo-goal-events.jsonl", '{"type":"completion"}\n');
+  expect(factory(f, ["gate", "demo", "1"]).status).toBe(0);
+  const r = factory(f, ["commit", "demo", "1", "--no-push"]);
+  expect(r.status, r.text).toBe(0);
+  const names = git(f.dir, "show", "--name-only", "--format=", "HEAD").split("\n").filter(Boolean);
+  expect(names).toContain("docs/requirements/demo-goal-events.jsonl");
+  // Any other requirements file is still outside the Step.
+  write(f.dir, "src/b.ts", "export const b = 9;\n");
+  write(f.dir, "docs/requirements/demo-goal.md", "not the events file\n");
+  expect(factory(f, ["gate", "demo", "2"]).status).toBe(0);
+  expect(factory(f, ["commit", "demo", "2", "--no-push"]).machine).toMatch(/^FACTORY: commit REFUSED path-outside-the-step docs\/requirements\/demo-goal\.md/);
+});
+
 test("E2E-34: the gate is refused when CHECK_SKIP_RUN is set, and the test-only switch is passed on explicitly", () => {
   const f = makeRepo();
   stepOneChange(f);

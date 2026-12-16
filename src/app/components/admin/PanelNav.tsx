@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { FileText, Image as ImageIcon, LayoutDashboard, Menu as MenuIcon, User } from "lucide-react";
 import { countLabel, type CountsState } from "@/lib/admin/counts";
-import { hasMenuCount, type AdminSection, type SectionId } from "@/lib/admin/sections";
+import { groupedSections, hasMenuCount, type AdminSection, type SectionId } from "@/lib/admin/sections";
 import styles from "./panel.module.css";
 
 function SectionList(props: {
@@ -16,30 +16,40 @@ function SectionList(props: {
   const { sections, current, counts, onSelect, idPrefix } = props;
   return (
     <nav aria-label="Admin sections">
-      <ul className={styles.menuList}>
-        {sections.map((s) => {
-          const isCurrent = s.id === current;
-          const countId = `${idPrefix}${s.id}`;
-          return (
-            <li key={s.id} className={styles.menuItem}>
-              <button
-                type="button"
-                className={isCurrent ? `${styles.menuButton} ${styles.menuButtonCurrent}` : styles.menuButton}
-                aria-current={isCurrent ? "page" : undefined}
-                aria-describedby={hasMenuCount(s.id) ? countId : undefined}
-                onClick={() => onSelect(s.id)}
-              >
-                {s.label}
-              </button>
-              {hasMenuCount(s.id) && (
-                <span id={countId} className={styles.menuCount}>
-                  {countLabel(counts, s.id)}
-                </span>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      {groupedSections(sections).map(({ group, sections: groupSections }) => {
+        const headingId = `${idPrefix}group-${group.id}`;
+        return (
+          <div key={group.id} className={styles.menuGroup}>
+            <h2 id={headingId} className={styles.menuGroupHeading}>
+              {group.heading}
+            </h2>
+            <ul className={styles.menuList} aria-labelledby={headingId}>
+              {groupSections.map((s) => {
+                const isCurrent = s.id === current;
+                const countId = `${idPrefix}${s.id}`;
+                return (
+                  <li key={s.id} className={styles.menuItem}>
+                    <button
+                      type="button"
+                      className={isCurrent ? `${styles.menuButton} ${styles.menuButtonCurrent}` : styles.menuButton}
+                      aria-current={isCurrent ? "page" : undefined}
+                      aria-describedby={hasMenuCount(s.id) ? countId : undefined}
+                      onClick={() => onSelect(s.id)}
+                    >
+                      {s.label}
+                    </button>
+                    {hasMenuCount(s.id) && (
+                      <span id={countId} className={styles.menuCount}>
+                        {countLabel(counts, s.id)}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        );
+      })}
     </nav>
   );
 }

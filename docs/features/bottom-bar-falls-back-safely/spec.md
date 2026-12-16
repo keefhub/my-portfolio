@@ -354,6 +354,31 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none. Uncovered e
   - `npx playwright test e2e/group-admin-menu-sections.spec.ts e2e/choose-phone-bottom-bar.spec.ts e2e/bottom-bar-falls-back-safely.spec.ts e2e/cms-panel-shell.spec.ts e2e/customizable-admin-navigation-thermos-q1.spec.ts e2e/customizable-admin-navigation-thermos-q2.spec.ts e2e/customizable-admin-navigation-acceptance.spec.ts --workers=1` → all pass (existing specs, unchanged)
 - **Stop-if:** an existing test depends on the sheet markup being inside `PanelNav.tsx` or `BottomBarPicker.tsx` (report it; do not edit that spec).
 
+### Step 5 — thermos fix (B2): a save that resolves after the picker was closed does not move focus
+
+- **Satisfies:** none (a thermos fix for a stale async result; no rule or test row of the spec changes)
+- **Depends on:** Step 4
+- **Files:**
+  - change `src/app/components/admin/AdminPanel.tsx`
+  - add `e2e/customizable-admin-navigation-thermos-b2.spec.ts`
+- **Reuse:** the existing `closePicker`, `pickerOpen` state and `barNotice` state of `AdminPanel.tsx`, and the `useBottomBar` hook (`bar.save`, `bar.shown`) unchanged. The e2e file follows the stand-in and route-delay set-up of `e2e/customizable-admin-navigation-thermos-q1.spec.ts` (read it, do not edit it). No new module fits: the fix is a guard inside the existing `onSave` handler.
+- **Change:**
+  - `AdminPanel.tsx`: keep a ref that is true while the picker is open (set true where `setPickerOpen(true)` runs, set false in `closePicker`). In the picker's `onSave`, after `await bar.save(sections)` resolves with `ok`, set the "Bottom bar saved" notice; call `closePicker()` (which moves focus to the Menu button) only when the ref says the picker is still open. When the picker was closed meanwhile, neither close nor focus runs again.
+  - The save itself and the bar's new choice are unchanged: `bar.save` already updates the bar, so the bar shows the saved choice whether or not the picker is still open.
+  - The test file (add) holds one test titled `E2E-B2: closing the picker during a save does not move focus when the save resolves`. Steps: sign in as the owner at phone width 375 px, open Menu, open Customize bottom bar, tick a different section so the bar changes, delay the bar `PUT` response by 1500 ms with a route handler, press Save, press Escape, then move focus to the search box. Assertion: after the delayed response is released, the search box still has focus (not the Menu button), the dialog `Customize bottom bar` is not present, and the bottom bar shows the saved choice. On today's code focus lands on the Menu button, so the test fails first.
+- **Done when:**
+  - Closing the picker during an in-flight save, then letting the save resolve, does not move focus (`closePicker` is not called from `onSave` unless the picker is still open).
+  - The bar shows the saved choice after the save resolves (the bottom bar lists the saved sections, picker open or closed).
+  - A save that resolves while the picker is still open still closes it and returns focus to the Menu button, as before.
+  - The locked specs of the three slices pass unchanged, and no existing e2e file is edited.
+- **Risk:** high — an async result must not overwrite newer state (focus) after the owner closed the dialog that holds the Save path for the stored bar choice.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/customizable-admin-navigation-thermos-b2.spec.ts` → passes
+  - `npx playwright test e2e/group-admin-menu-sections.spec.ts e2e/choose-phone-bottom-bar.spec.ts e2e/bottom-bar-falls-back-safely.spec.ts e2e/cms-panel-shell.spec.ts e2e/customizable-admin-navigation-thermos-q1.spec.ts e2e/customizable-admin-navigation-thermos-q2.spec.ts e2e/customizable-admin-navigation-acceptance.spec.ts --workers=1` → all pass (existing specs, unchanged)
+- **Stop-if:** an existing test depends on focus returning to the Menu button after a save that resolved once the picker was closed (report it; do not edit that spec).
+
 ## Version history
 
 | Version | Date | Change |
@@ -364,3 +389,4 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none. Uncovered e
 | 0.1.3 | 2026-12-16 | Step 2 added: thermos fix Q1 (clear the not-saved alert when a Save starts) |
 | 0.1.4 | 2026-12-16 | Step 3 added: thermos fix Q2 (the picker says a failed read failed, offers Retry, Save disabled until a read succeeds) |
 | 0.1.5 | 2026-12-16 | Step 4 added: thermos fix Q3 (one shared bottom-sheet shell for the Menu sheet and the picker) |
+| 0.1.6 | 2026-12-16 | Step 5 added: thermos fix B2 (a save resolving after the picker was closed does not move focus) |

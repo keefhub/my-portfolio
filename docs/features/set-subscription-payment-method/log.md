@@ -32,6 +32,16 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-15T16:41:48.268Z | completion | 3 | - | - | e2e-pass | - | - | - |
 | 2026-12-15T16:42:28.234Z | dispatch | - | feature-review | 1 | pass | claude-sonnet-5-5 | 6/4483/128216/163717 | 39.0s |
 | 2026-12-15T16:42:28.238Z | completion | 3 | - | - | review-pass | - | - | - |
+| 2026-12-16T01:22:41.542Z | dispatch | - | spec-revise | 2 | done | claude-sonnet-5-5 | 18/5448/726625/81216 | 41.8s |
+| 2026-12-16T01:23:29.603Z | dispatch | 4 | tests | 1 | done | claude-sonnet-5-5 | 18/5915/609530/78744 | 45.1s |
+| 2026-12-16T01:24:08.814Z | red | 4 | - | - | pass | - | - | - |
+| 2026-12-16T01:25:57.110Z | dispatch | 4 | implement | 1 | done | claude-sonnet-5-5 | 8/1820/243997/62440 | 107.2s |
+| 2026-12-16T01:27:31.008Z | gate | 4 | - | - | pass | - | - | - |
+| 2026-12-16T01:27:43.275Z | dispatch | 4 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1472/164369/52421 | 11.3s |
+| 2026-12-16T01:27:43.388Z | commit | 4 | - | 1 | committed | - | - | - |
+| 2026-12-16T01:28:43.930Z | completion | 4 | - | - | e2e-pass | - | - | - |
+| 2026-12-16T01:29:33.088Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 6/5730/133098/176780 | 48.1s |
+| 2026-12-16T01:29:33.093Z | completion | 4 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -40,6 +50,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 1 | 1 | committed |
 | 2 | 1 | committed |
 | 3 | 2 | committed |
+| 4 | 1 | committed |
 
 ## Decisions and deviations
 
@@ -68,14 +79,19 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Decision (fix a2): The form's payment state is `string | null` (null means untouched), and the displayed value falls back to the stored payment of the edited subscription when it is ready.
 - Decision (fix a2): The currency select's change handler now derives the new payment from the displayed value through `payerAfterCurrency`, so it counts as a touch.
 
+### Step 4
+
+- Decision (implement a1): The hook tracks reads with two refs: `pending` (a read is in flight) and `unsettled` (a read was in flight when the save started, or started while it ran). `unsettled` is cleared when any read's answer is accepted, as the Step says.
+- Decision (implement a1): The re-read runs only after a successful save, and only while the hook is still mounted. A failed save keeps its existing re-read.
+
 ## Totals
 
-- Events: 26
-- Wall time: 35m 6s (first to last event)
+- Events: 36
+- Wall time: 9h 22m 11s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 262 | 146275 | 11134215 | 1492176 |
+| claude-sonnet-5-5 | 320 | 166660 | 13011834 | 1943777 |
 
 ## Completion
 

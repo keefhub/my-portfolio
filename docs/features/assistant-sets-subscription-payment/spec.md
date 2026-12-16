@@ -534,6 +534,41 @@ Orphan BR clauses: none. Orphan TS: none (TS-10 is the documents, checked by AC-
   - `npx playwright test e2e/assistant-sets-subscription-payment.spec.ts e2e/set-subscription-payment-method.spec.ts e2e/subscription-paid-by-card-design.spec.ts --workers=1` → all pass
 - **Stop-if:** `checkPayer` no longer exists in `subscriptionPayment.ts`; typing `cardCurrency` as `SubscriptionCurrency | null` would need an existing e2e file to change.
 
+## Phase F — The payment job leaves the generic list code
+
+**Delivers:** the fix of thermos finding T3 (structure: payer matching, the payer-read gate and the payment question text spread through the generic list reply); no behaviour change
+
+### Step 6 — thermos fix (T3): one subscriptions-payment helper called by the section's resolve
+
+- **Satisfies:** none (a structure-only fix of Steps 2 and 4; behaviour unchanged)
+- **Depends on:** Step 5
+- **Files:**
+  - add `src/lib/admin/assistantSubscriptionPayment.ts`
+  - change `src/lib/admin/assistantSectionSubscriptions.ts`
+  - change `src/lib/admin/assistantSectionKit.ts`
+  - change `src/lib/admin/assistantLists.ts`
+  - change `src/lib/admin/assistantFamily.ts`
+- **Reuse:** the body of `extras.resolve` in `assistantSectionSubscriptions.ts` (`matchPayer`, `CASH_SOURCE`, `PAYMENT_TEXTS`, `SUBSCRIPTION_CURRENCIES`), the blank-drop of `resolveValues` (Step 4), `orList` and `askReply` of `assistantLists.ts`, and `missingQuestion` of `src/lib/admin/assistantQuestion.ts`; all move into the new helper, nothing is written a second time. No existing module fits as a home: `subscriptionPayment.ts` is the pure rules module (design B6) and must not learn the assistant's question text.
+- **Change:**
+  - The new `assistantSubscriptionPayment.ts` holds the payment job of the subscriptions section: dropping a blank `payment`, the one read of the payers (only when `payment` holds non-blank text, a rejection not caught), `matchPayer` against them, the draft payment built from the match, and the `ask` question text (card names of the proposal's currency, Cash, Not set, joined "a, b or c") as a finished `{ kind: "message", reason: "ask", text }` reply. Relative imports only; no `@/lib/server/`, `react`, `fetch(` or `process.env`.
+  - `assistantSectionKit.ts`: the one generic hook `resolve?(values, ctx)` of `SectionExtras<C>` stays, called once per located entry (stored is null on an add) and answering either the values to build with or a finished reply message. `ResolveResult`'s payer-shaped parts, the `resolves` key list and the `payers` member of the context are removed; the context carries `stored` and the turn's loaders, whatever the section needs to read.
+  - `assistantSectionSubscriptions.ts`: `extras.resolve` is a one-line call into the helper; the `void _typed` lint silencer and the inline matching are gone.
+  - `assistantLists.ts`: calls the section's hook and nothing else about payment.
+  - `assistantFamily.ts`: `readPayersForAssistant` stays on `RecordLoaders` (the loader the context hands to the hook) and is read only by the helper.
+- **Done when:**
+  - `assistantSectionKit.ts` keeps one generic `resolve` hook on `SectionExtras`; it has no `resolves` list and no member typed with `PayerCard`.
+  - Payer matching (the `matchPayer` call), the payer-read gate (when the payers are read) and the payment question text live only in `src/lib/admin/assistantSubscriptionPayment.ts`, which the `resolve` of `assistantSectionSubscriptions.ts` calls.
+  - `assistantLists.ts` has no `holdsResolvable`, no `askReply`, no `orList`, no `resolveValues`, no `PayerCard` import, no `payers` variable and no extra `buildReply` parameter; it only calls the section's hook.
+  - `assistantSectionSubscriptions.ts` has no `void` lint silencer and no `matchPayer` call.
+  - A blank or whitespace `payment` is still dropped (E2E-22) and a typed payment is still matched and asked about as before, with no stored card name or id sent to the answer service.
+  - No existing e2e file is changed, and every existing e2e of assistant-sets-subscription-payment and the assistant subscription specs passes.
+- **Risk:** high — it moves the code that reads the payers and decides which payer an assistant proposal names.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/assistant-sets-subscription-payment.spec.ts e2e/assistant-manages-subscriptions.spec.ts e2e/assistant-suggests-note-and-subscription-fields.spec.ts e2e/assistant-asks-when-unsure.spec.ts e2e/subscription-paid-by-card-design.spec.ts --workers=1` → all pass
+- **Stop-if:** `extras.resolve` is no longer in `assistantSectionSubscriptions.ts`; the fix would need an existing e2e file to change.
+
 ## Review Findings
 
 _(added in Phase 10)_
@@ -551,3 +586,4 @@ None.
 | 0.1.2 | 2026-12-16 | Plan correction (Section 8 and matrix Step cells only): browser tests E2E-12 to E2E-16, E2E-18, E2E-20 are Step 2's behaviour; Step 3 adds only E2E-17. |
 | 0.1.3 | 2026-12-16 | Fix Step 4 appended (blank payment treated as not given; E2E-22); no earlier text changed. |
 | 0.1.4 | 2026-12-16 | Fix Step 5 appended (thermos T1: one draft-payment rule); no earlier text changed. |
+| 0.1.5 | 2026-12-16 | Fix Step 6 appended (thermos T3: one subscriptions-payment helper); no earlier text changed. |

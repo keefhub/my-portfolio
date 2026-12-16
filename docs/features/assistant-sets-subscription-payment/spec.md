@@ -351,21 +351,21 @@ Conventions of the new spec file `e2e/assistant-sets-subscription-payment.spec.t
 
 | AC | BR | TS | Step | E2E | Status |
 | -- | -- | -- | ---- | --- | ------ |
-| AC-01 | BR-01 | TS-02, TS-05, TS-06, TS-08 | 1, 2, 3 | E2E-05, E2E-12 | Specified |
+| AC-01 | BR-01 | TS-02, TS-05, TS-06, TS-08 | 1, 2 | E2E-05, E2E-12 | Specified |
 | AC-02 | BR-02 | TS-04, TS-09 | 1, 3 | E2E-03, E2E-12 | Specified |
-| AC-03 | BR-03a, BR-03b | TS-03, TS-06, TS-08 | 1, 2, 3 | E2E-06, E2E-13 | Specified |
+| AC-03 | BR-03a, BR-03b | TS-03, TS-06, TS-08 | 1, 2 | E2E-06, E2E-13 | Specified |
 | AC-04 | BR-03c | TS-04, TS-09 | 1, 3 | E2E-04, E2E-13 | Specified |
-| AC-05 | BR-04 | TS-03, TS-04, TS-06 | 1, 2, 3 | E2E-04, E2E-07, E2E-14 | Specified |
-| AC-06 | BR-05a, BR-05b | TS-01, TS-05, TS-06 | 1, 2, 3 | E2E-01, E2E-08, E2E-15 | Specified |
-| AC-07 | BR-05c | TS-01, TS-08 | 1, 2, 3 | E2E-01, E2E-09, E2E-15 | Specified |
-| AC-08 | BR-06 | TS-01, TS-06 | 1, 2, 3 | E2E-02, E2E-10, E2E-16 | Specified |
+| AC-05 | BR-04 | TS-03, TS-04, TS-06 | 1, 2 | E2E-04, E2E-07, E2E-14 | Specified |
+| AC-06 | BR-05a, BR-05b | TS-01, TS-05, TS-06 | 1, 2 | E2E-01, E2E-08, E2E-15 | Specified |
+| AC-07 | BR-05c | TS-01, TS-08 | 1, 2 | E2E-01, E2E-09, E2E-15 | Specified |
+| AC-08 | BR-06 | TS-01, TS-06 | 1, 2 | E2E-02, E2E-10, E2E-16 | Specified |
 | AC-09 | BR-07 | TS-04, TS-09 | 1, 3 | E2E-03, E2E-04, E2E-17 | Specified |
 | AC-10 | BR-08a | TS-02, TS-05 | 1, 2 | E2E-11 | Specified |
 | AC-11 | BR-08b | TS-02 | 2 | E2E-11 | Specified |
 | AC-12 | BR-08c | TS-10 | 3 | E2E-12 | Specified |
-| AC-13 | BR-09 | TS-06, TS-07 | 2, 3 | E2E-18 | Specified |
+| AC-13 | BR-09 | TS-06, TS-07 | 2 | E2E-18 | Specified |
 | AC-14 | BR-10 | TS-01, TS-05, TS-06 | 1, 2 | E2E-01, E2E-19 | Specified |
-| AC-15 | BR-11 | TS-06 | 2, 3 | E2E-04, E2E-20 | Specified |
+| AC-15 | BR-11 | TS-06 | 2 | E2E-04, E2E-20 | Specified |
 | AC-16 | BR-12 | TS-02, TS-05 | 1, 2 | E2E-21 | Specified |
 
 Orphan BR clauses: none. Orphan TS: none (TS-10 is the documents, checked by AC-12's statement of the standing rule and by the design spec's own checks). Uncovered scenarios: none (story scenarios 1–7 are AC-01/02, 03/04, 05, 06/07, 08, 09, 10/11/12). Uncovered `[derived]` edge cases: none (a payment word on a delete: Decision 17, not observable beyond the unchanged delete rows covered by the existing assistant spec; blank payment: Decision 8, folded into E2E-18's `ADD_NONE`). Unverifiable ACs: none. TS in no Step: none. E2E in no Step: none.
@@ -425,7 +425,7 @@ Orphan BR clauses: none. Orphan TS: none (TS-10 is the documents, checked by AC-
 
 ## Phase B — The assistant reads and proposes a payment
 
-**Delivers:** TS-05, TS-06, TS-07, TS-08; E2E-05, E2E-06, E2E-07, E2E-08, E2E-09, E2E-10, E2E-11, E2E-19, E2E-21
+**Delivers:** TS-05, TS-06, TS-07, TS-08; E2E-05, E2E-06, E2E-07, E2E-08, E2E-09, E2E-10, E2E-11, E2E-19, E2E-21, and (the browser flows its behaviour already delivers) E2E-12, E2E-13, E2E-14, E2E-15, E2E-16, E2E-18, E2E-20
 
 ### Step 2 — The section resolves a typed payment, marks a card of another currency and asks when unsure
 
@@ -445,16 +445,16 @@ Orphan BR clauses: none. Orphan TS: none (TS-10 is the documents, checked by AC-
   - `assistantSectionSubscriptions.ts`: `SubscriptionDraft` (re-exported) now has `payment?`. `KEYS`/`SUBSCRIPTION_FIELDS` stay the six values; the descriptor gains: a field `{ key: "payment", kind: "text", role: "plain", on: "both", nullOnAdd: true }` (so a `null` on an add is dropped and a `set.payment` is text); `rowKeys` gains `"payment"`; `rows(c)` ends with a Payment row `{ key: "payment", label: PAYMENT_TEXTS.field, value: c.payment?.label ?? PAYMENT_TEXTS.notSet, raw: c.payment?.payer ?? "" }`; `deletionRows` filters out the row with key `payment` (`row.key !== "payment" && (row.key !== "month" || c.month !== null)`) so a delete card keeps its six rows (Decision 17); `parse`/`parseDraft` accept an optional `payment` object with exactly `payer` (non-empty string), `label` (string) and `cardCurrency` (string or null) and reject any other shape; `toData` is the six values plus `payment: c.payment.payer` only when a payment exists; `check(working)` adds `errors.payment = payerCurrencyMessage(label, working.currency)` when `working.payment.cardCurrency` is not null, `working.currency` is one of `SUBSCRIPTION_CURRENCIES` and `checkPayer(payer, working.currency, [{id: payer, name: label, currency: cardCurrency}])` is not ok; `blank(fields)` sets `payment` from `fields.payment` when it is a draft-payment object (never from text) and omits the key otherwise; `edit(before, set)` takes `set.payment` as the new payment when it is a draft-payment object, as no payment when it is `null`, and otherwise keeps `before.payment`, passed through `payerAfterCurrency(payer, [{id: payer, name: label, currency: cardCurrency}], <the working currency>)` so a card of another currency than the new currency becomes none (Decision 13: an edit that changes the currency and names no payment shows the Payment row going to Not set and Approve clears the link; a currency change that also names a payment keeps the typed payment, and a typed card in another currency than the new one is the marked row problem, not dropped); `typed` (the `typedValues` check) also requires, for a `payment` string, that it is `cash` ignoring capitals or appears in the instruction by the section's `named` check, and that `not set` or `none` (ignoring capitals) appear only when the instruction holds a denial word, any of `not`, `no`, `none`, `without`, `unset`, `clear`, `cleared`, `remove`, `removed` or the letters `n't` (Decision 8); `named` is `typedInLenient(instruction)`, the lenient mode the descriptor's other text checks already use; `extras.resolves` is `["payment"]`; `extras.resolve(values, { payers, stored })`: when `values.payment` is absent or blank text it returns the values without a `payment` key; otherwise `matchPayer(text, payers)`: a `payer` of `null` sets `values.payment = null`, of `CASH_SOURCE` sets `{ payer: "cash", label: "Cash", cardCurrency: null }`, of a card id sets `{ payer: <id>, label: <card name>, cardCurrency: <card currency> }`; an `ask` returns `{ kind: "ask", label: <values.name trimmed on an add, else stored.name>, options: [...the names of the cards whose currency equals the proposal's currency (`values.currency` upper-cased, else `stored.currency`) when that is one of SUBSCRIPTION_CURRENCIES, else every card, in the given order, "Cash", "Not set"] }` (the options in the order the `ask` text prints: card names first, then `Cash`, then `Not set`); `extras.messages.partial` is `PAYMENT_TEXTS.saveFailed`; `extras.approve` is unchanged in name (`subscriptionApprove()`); `unclear`, `holds` and the other texts stay. A delete reads no payment. Must not import `@/lib/server/`, `./spending*` or `react` (design B8: no file of `src/` whose path contains `assistant` names `spendingStore`, `spendingSql`, `spendingClient`, `useSpending`, `spending_cards`, `spending_amounts` or `subscription_payments`).
   - `assistantSuggest.ts`: `SUGGEST_FIELDS.subscriptions` gains `payment: "fact"` (never `judgement` or `worded`, so it is never suggested and never marked).
   - `answer.ts` (only the assistant's system text; no other line, no import): the `sub-add` object gains `\"payment\":string|null` before `leftOut`; the `sub-edit` `set` gains `\"payment\":string`; add the sentences "A subscription may also hold how it is paid: a card name or Cash. For payment copy the owner's words (a card name as typed, the word cash) and use the words not set when the owner says it is not paid by a card; use null on an add when the owner named none and never guess a card." and "When your earlier reply's payment was not one the program could match and the owner's newest message names the card, reply with the same kind in full with that payment filled in."; remove "a payment method" from the subscription `leftOut` list. The text names no card, no stored value and no table; it must not contain `subscriptionPayment`, `PayerCard` or `readPayers` (design B8).
-  - `e2e/assistant-sets-subscription-payment.spec.ts` gains `E2E-05` to `E2E-11`, `E2E-19` and `E2E-21` as written in Section 4 (API level, stand-in database and answer directory). Then run `e2e/assistant-manages-subscriptions.spec.ts` and `e2e/assistant-suggests-note-and-subscription-fields.spec.ts` unchanged: a row that fails only because a subscription card's expected row list now ends with the Payment row is amended by appending `["Payment", "Not set"]` to that expected list and nothing else; any other failure is a defect to fix in the code, never by loosening the spec file.
+  - `e2e/assistant-sets-subscription-payment.spec.ts` gains `E2E-05` to `E2E-11`, `E2E-19` and `E2E-21` as written in Section 4 (API level, stand-in database and answer directory). The browser rows `E2E-12`, `E2E-13`, `E2E-14`, `E2E-15`, `E2E-16`, `E2E-18` and `E2E-20` check behaviour of Steps 1 and 2 only (the Payment row, the matching, the marked currency, the approve follow-up); they are written as regression checks of this Step's behaviour (browser, stand-in database and answer directory) and are already committed and passing. Then run `e2e/assistant-manages-subscriptions.spec.ts` and `e2e/assistant-suggests-note-and-subscription-fields.spec.ts` unchanged: a row that fails only because a subscription card's expected row list now ends with the Payment row is amended by appending `["Payment", "Not set"]` to that expected list and nothing else; any other failure is a defect to fix in the code, never by loosening the spec file.
 - **Risk:** high — implements the safety facts "no stored card name or id reaches the answer service" and "a card of another currency can never be approved or saved as the payer" of impact.md.
 - **Verify:**
-  - `npx playwright test e2e/assistant-sets-subscription-payment.spec.ts -g "E2E-05|E2E-06|E2E-07|E2E-08|E2E-09|E2E-10|E2E-11|E2E-19|E2E-21"` → 9 passed
+  - `npx playwright test e2e/assistant-sets-subscription-payment.spec.ts -g "E2E-05|E2E-06|E2E-07|E2E-08|E2E-09|E2E-10|E2E-11|E2E-12|E2E-13|E2E-14|E2E-15|E2E-16|E2E-18|E2E-19|E2E-20|E2E-21"` → 16 passed
   - `npx playwright test e2e/assistant-manages-subscriptions.spec.ts e2e/assistant-suggests-note-and-subscription-fields.spec.ts e2e/assistant-asks-when-unsure.spec.ts --workers=1` → all pass
 - **Stop-if:** `readListReply` no longer reads the section's entries before parsing; `SectionDescriptor` in `assistantSectionKit.ts` has no `extras` member; `matchPayer` or `payerCurrencyMessage` is missing from `subscriptionPayment.ts` (Step 1 did not land); the `sub-add` text in `answer.ts` differs from the one this Step quotes.
 
 ## Phase C — The cards, the browser flows and the documents
 
-**Delivers:** TS-09, TS-10; E2E-12, E2E-13, E2E-14, E2E-15, E2E-16, E2E-17, E2E-18, E2E-20
+**Delivers:** TS-09, TS-10; E2E-17
 
 ### Step 3 — The cards show a payment that was not saved; browser flows and documents
 
@@ -472,10 +472,10 @@ Orphan BR clauses: none. Orphan TS: none (TS-10 is the documents, checked by AC-
   - `AssistantListCards.tsx`: `listAddSpec`'s approve returns `{ state: "incomplete", say: messages.partial }` when the result is `{ ok: false, kind: "partial" }` (before the not-saved case); `listEditSpec` passes `partial: messages.partial` to `changeOutcome`. The delete card is unchanged. The Payment row needs no code here: the add card renders `rows(content)` and the edit card pairs rows by index, and the descriptor gives both sides a Payment row.
   - `CLAUDE.md`: in the `/api/admin/assistant/` route row and in the paragraph that begins "To add, change or delete a named subscription the server also reads the subscriptions", add this sentence after the existing subscription sentence in both places, and change nothing else there: "To set how a subscription is paid the server also reads the payment links and the spending cards (read only), so a typed payment is matched on the server by `matchPayer` of `src/lib/admin/subscriptionPayment.ts`; the owner's typed payment wording goes to the answer service as part of the typed instruction and no stored card name, id or payment is sent; a card name that matches no single card is one `ask` question built on the server that names the cards of the proposal's currency, Cash and Not set; a card of another currency is a marked row problem and cannot be approved; Approve saves the six values through the subscriptions route and then the payment through the payment route (a failed payment save leaves the subscription saved and says so); a change that names no payment sends no payment request; nothing is published and no saved version is kept." `CLAUDE.md` holds no "a payment method", so nothing is removed.
   - `Reference.md`: append to the `Subscription payment:` paragraph the assistant path in the same words (`assistantSectionSubscriptions.ts` payment row and `resolve`, `assistantSubscriptionStore.ts` follow-up, `readPayersForAssistant`, `SectionApprove.followUp`, the `partial` card state).
-  - `e2e/assistant-sets-subscription-payment.spec.ts` gains `E2E-12` to `E2E-18` and `E2E-20` as written in Section 4 (browser, stand-in database and answer directory).
+  - `e2e/assistant-sets-subscription-payment.spec.ts` gains exactly one new test, `E2E-17` as written in Section 4 (browser, stand-in database and answer directory): it proves this Step's `partial` card state. The other browser tests of the spec file belong to Step 2 and already pass; this Step does not rewrite them.
 - **Risk:** low — a card state line and documents; the saving rules are covered by Steps 1 and 2.
 - **Verify:**
-  - `npx playwright test e2e/assistant-sets-subscription-payment.spec.ts -g "E2E-12|E2E-13|E2E-14|E2E-15|E2E-16|E2E-17|E2E-18|E2E-20"` → 8 passed
+  - `npx playwright test e2e/assistant-sets-subscription-payment.spec.ts -g "E2E-17"` → 1 passed
   - `npx playwright test e2e/assistant-sets-subscription-payment.spec.ts e2e/subscription-paid-by-card-design.spec.ts --workers=1` → all pass
 - **Stop-if:** `changeOutcome` is no longer exported from `AssistantCardParts.tsx`; `listMessages` has no `partial` (Step 2 did not land); the Subscriptions list item no longer shows `Payment: <name>` (set-subscription-payment-method regressed).
 
@@ -493,3 +493,4 @@ None.
 | ------- | ---- | ------ |
 | 0.1.0 | 2026-12-15 | First full specification. |
 | 0.1.1 | 2026-12-15 | Applied the review: `deletionRows` excludes the Payment row; Steps carry Decisions 8 and 13 and the B-rules in words; exact CLAUDE.md sentence; clearer `matchPayer`, ask-label and Verify wording. |
+| 0.1.2 | 2026-12-16 | Plan correction (Section 8 and matrix Step cells only): browser tests E2E-12 to E2E-16, E2E-18, E2E-20 are Step 2's behaviour; Step 3 adds only E2E-17. |

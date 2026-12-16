@@ -17,12 +17,15 @@ function labelOf(id: SectionId): string {
 
 export default function BottomBarPicker(props: {
   shown: readonly SectionId[];
+  load: "loading" | "ready" | "failed";
   saving: boolean;
   onSave(sections: SectionId[]): Promise<{ ok: true } | { ok: false; message: string }>;
   onClose(): void;
 }): React.JSX.Element {
-  const { shown, saving, onSave, onClose } = props;
-  const [choice, setChoice] = useState<SectionId[]>(() => [...shown]);
+  const { shown, load, saving, onSave, onClose } = props;
+  // Null until the owner changes the picks; then the picks follow the shown bar.
+  const [touched, setTouched] = useState<SectionId[] | null>(null);
+  const choice: SectionId[] = touched ?? [...shown];
   const [problem, setProblem] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -40,9 +43,8 @@ export default function BottomBarPicker(props: {
   }, [onClose]);
 
   const change = (next: SectionId[]): void => {
-    setChoice(next);
+    setTouched(next);
     setProblem(null);
-    setFailure(null);
   };
 
   const save = async (): Promise<void> => {
@@ -128,7 +130,7 @@ export default function BottomBarPicker(props: {
             {failure}
           </p>
         )}
-        <button type="button" className={styles.sheetClose} disabled={saving} onClick={() => void save()}>
+        <button type="button" className={styles.sheetClose} disabled={saving || load === "loading"} onClick={() => void save()}>
           Save
         </button>
       </div>

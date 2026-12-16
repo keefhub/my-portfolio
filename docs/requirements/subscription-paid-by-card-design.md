@@ -88,6 +88,13 @@ B5 list of files that may hold the word `spending`), with the same change to `e2
   (`payment` is a `fact`: never suggested, never marked), `answer.ts` (the `payment` key of `sub-add` and `sub-edit`,
   copied as typed; it leaves `leftOut`), `assistantSectionApprove.ts` and `AssistantCardParts.tsx` (the saved-without-payment
   outcome and its text). No assistant file imports a spending module.
+- `src/lib/admin/assistantSubscriptionPayment.ts` (third slice, added by the thermos fix T3): the one home of the
+  assistant's payer matching (through `matchPayer`), the payer-read gate (whether a proposal holds a typed payment, so
+  `readPayersForAssistant` is read only then) and the text of the payment question; called by the subscriptions
+  section's `resolve` in `assistantSectionSubscriptions.ts`, so the generic `assistantLists.ts` and
+  `assistantSectionKit.ts` hold no payment wording or matching. May import: `./subscriptionPayment`,
+  `./assistantQuestion`, `./assistantFamily`, `./assistantSectionKit` (types). Imported only by
+  `src/lib/admin/assistantSectionSubscriptions.ts`. Must not import: `@/lib/server/`, `react`, a spending module.
 
 ## Shared helpers
 
@@ -234,6 +241,7 @@ the over-income note take the reduced spend. The subscriptions passed to the fig
 
 ### assistant-sets-subscription-payment
 Adds:
+- `src/lib/admin/assistantSubscriptionPayment.ts`
 Changes:
 - `src/lib/admin/subscriptionPayment.ts`
 - `src/lib/admin/assistantFamily.ts`

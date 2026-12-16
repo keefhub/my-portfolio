@@ -479,6 +479,29 @@ Orphan BR clauses: none. Orphan TS: none (TS-10 is the documents, checked by AC-
   - `npx playwright test e2e/assistant-sets-subscription-payment.spec.ts e2e/subscription-paid-by-card-design.spec.ts --workers=1` → all pass
 - **Stop-if:** `changeOutcome` is no longer exported from `AssistantCardParts.tsx`; `listMessages` has no `partial` (Step 2 did not land); the Subscriptions list item no longer shows `Payment: <name>` (set-subscription-payment-method regressed).
 
+## Phase D — A blank payment never clears the stored payer
+
+**Delivers:** the fix of the blocking feature-review finding (BR-04, Decision 8, AC-05); E2E-22
+
+### Step 4 — A blank or whitespace payment is treated as not given
+
+- **Satisfies:** none (a fix of the Step 2 behaviour: BR-04, AC-05, Decision 8)
+- **Depends on:** Step 3
+- **Files:**
+  - change `src/lib/admin/assistantLists.ts`
+  - change `src/lib/admin/assistantSectionSubscriptions.ts`
+  - change `e2e/assistant-sets-subscription-payment.spec.ts`
+- **Reuse:** `resolveValues` and `holdsResolvable` in `src/lib/admin/assistantLists.ts` (the section's `resolves` keys); `paymentOf` of `src/lib/admin/subscriptionPayment.ts` is not touched.
+- **Change:**
+  - `assistantLists.ts`: `resolveValues` (used by both the add and the edit build) first removes from a copy of `values` every key the section lists in `resolves` whose value is a string that is empty after trimming, so a blank or whitespace `payment` is dropped and never named, on an add and on an edit. The resolver is then called with the cleaned values only when `holdsResolvable` is true, as today; when it is false the cleaned values (not the reply's original values) are what the build step uses, so `buildEdit` sees no `payment` key and keeps `before.payment`. The build steps use the returned values on both paths. A non-blank payment behaves exactly as before.
+  - `assistantSectionSubscriptions.ts`: rename the local, unexported `paymentOf(value)` to `draftPaymentOf` at its declaration and its three call sites (no behaviour change; it must not be confused with `paymentOf` of `subscriptionPayment.ts`).
+  - `e2e/assistant-sets-subscription-payment.spec.ts` gains exactly one new test, `E2E-22` (API level, stand-in database and answer directory, same helpers and fixtures as Section 4): Card "Visa" SGD (`V`), subscription NET (`S`) with `PUT` payer `V`. `setReply({kind:"sub-edit",target:"Netflix",set:{price:17.9,payment:""},leftOut:[]})`, owner `POST` the assistant with `"change Netflix to SGD 17.90"`; then the same with `payment:"   "`; then `GET` the payments. Assertion for each reply: 200, `kind` `list-edit`, `edit.entryId` `S`, `edit.before.payment` and `edit.after.payment` both equal `{payer:V,label:"Visa",cardCurrency:"SGD"}`, `edit.after.price` 17.9, `problems` `{}`; the payments list still holds `{subscriptionId:S, payer:V}`. Before the fix `edit.after` has no `payment` key, so the test fails. Also, with no card stored, `setReply(ADD(""))` with `"add Netflix, SGD 15.90 a month, renews on the 5th"` answers `kind` `list-add` with `proposal.content` carrying no `payment` key.
+- **Risk:** high — implements the safety fact "an assistant change that does not mention payment never changes it" (BR-04, intent §5).
+- **Verify:**
+  - `npx playwright test e2e/assistant-sets-subscription-payment.spec.ts -g "E2E-22"` → 1 passed
+  - `npx playwright test e2e/assistant-sets-subscription-payment.spec.ts e2e/subscription-paid-by-card-design.spec.ts --workers=1` → all pass
+- **Stop-if:** `resolveValues` no longer exists in `assistantLists.ts`; `assistantSectionSubscriptions.ts` has no local `paymentOf`.
+
 ## Review Findings
 
 _(added in Phase 10)_
@@ -494,3 +517,4 @@ None.
 | 0.1.0 | 2026-12-15 | First full specification. |
 | 0.1.1 | 2026-12-15 | Applied the review: `deletionRows` excludes the Payment row; Steps carry Decisions 8 and 13 and the B-rules in words; exact CLAUDE.md sentence; clearer `matchPayer`, ask-label and Verify wording. |
 | 0.1.2 | 2026-12-16 | Plan correction (Section 8 and matrix Step cells only): browser tests E2E-12 to E2E-16, E2E-18, E2E-20 are Step 2's behaviour; Step 3 adds only E2E-17. |
+| 0.1.3 | 2026-12-16 | Fix Step 4 appended (blank payment treated as not given; E2E-22); no earlier text changed. |

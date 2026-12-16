@@ -368,7 +368,7 @@ test.describe("assistant payment API", () => {
     expect(b.json).toEqual(askText("Cash or Not set"));
   });
 
-  test("E2E-21 [guard]: an unreadable payment storage makes the turn unavailable and saves nothing", async ({ request }) => {
+  test("E2E-21: an unreadable payment storage makes the turn unavailable and saves nothing", async ({ request }) => {
     setReply(ADD_NONE);
     setFlag(true);
     const r = await ask(request, { instruction: "add Netflix, SGD 15.90 a month, renews on the 5th" });

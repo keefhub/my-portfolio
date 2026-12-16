@@ -166,3 +166,6 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Choose how a subscription is paid, by a card or Cash | [set-subscription-payment-method](set-subscription-payment-method/story.md) |
 | Take paid subscriptions off the card or Cash amount in the charts | [no-double-count-paid-subscriptions](no-double-count-paid-subscriptions/story.md) |
 | Propose the payment of a subscription by the assistant | [assistant-sets-subscription-payment](assistant-sets-subscription-payment/story.md) |
+| Group the menu sections under two headings | [group-admin-menu-sections](group-admin-menu-sections/story.md) |
+| Choose the phone's bottom bar sections | [choose-phone-bottom-bar](choose-phone-bottom-bar/story.md) |
+| Bottom bar falls back safely | [bottom-bar-falls-back-safely](bottom-bar-falls-back-safely/story.md) |

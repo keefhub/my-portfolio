@@ -469,6 +469,9 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 111 | [set-subscription-payment-method](docs/features/set-subscription-payment-method/story.md) | Carries the payer link table, the owner-only payment route and the form choice and row label that every other slice of the goal sits on; one screen the owner can act out |
 | 112 | [no-double-count-paid-subscriptions](docs/features/no-double-count-paid-subscriptions/story.md) | Needs recorded payers to subtract; changes only the figures of the monthly pie and the yearly bars, so the owner can act it out once a payer is set |
 | 113 | [assistant-sets-subscription-payment](docs/features/assistant-sets-subscription-payment/story.md) | Last: needs the payment route and the stored link to save through; reuses the assistant's question turn for a card name it cannot match |
+| 114 | [group-admin-menu-sections](docs/features/group-admin-menu-sections/story.md) | Independent and smallest; settles the grouped `SectionList` and updates the layout tests before the bar changes |
+| 115 | [choose-phone-bottom-bar](docs/features/choose-phone-bottom-bar/story.md) | Carries the one-row store, the owner-only route and the picker; needs the Menu sheet in its grouped form |
+| 116 | [bottom-bar-falls-back-safely](docs/features/bottom-bar-falls-back-safely/story.md) | Failure paths need the read and save of the bottom bar slice to exist |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

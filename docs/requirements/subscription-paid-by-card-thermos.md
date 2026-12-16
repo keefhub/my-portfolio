@@ -32,3 +32,17 @@ Input: `.run-logs/subscription-paid-by-card/thermos-2-input.md`. Reports: `.run-
 | N11 | `rows()` casts `key as string` | note | type tidiness | note |
 | N12 | `e2e/subscription-paid-by-card-thermos-t4.spec.ts` named after a finding | note | the thermos-fix command names it so | note |
 | N13 | `toData`/`fromData` payment shapes disagree; no caller | note | unused path | note |
+
+## Round 3
+
+Input: `.run-logs/subscription-paid-by-card/thermos-3-input.md`. Reports: `.run-logs/subscription-paid-by-card/thermos-3-bugs.md`, `.run-logs/subscription-paid-by-card/thermos-3-quality.md`. Both reviewers confirm B1 and B2 resolved with no regression; neither raises a blocking finding; N1-N13 unchanged.
+
+| Id | Finding | Class | Reason | Outcome |
+| --- | --- | --- | --- | --- |
+| N14 | The B1 fix drops an unnamed Cash by mutating the reply's values inside the typed check | note | works today; covered by the B1 e2e test | note |
+| N15 | The B2 fix marks "payer was read" with a WeakSet side channel; `withPayer` fabricates a payment shape; a cast on `row.payer` | note | type tidiness | note |
+| N16 | `load` reads the list and the payers one after the other | note | at worst a conservative "changed" refusal | note |
+| N17 | With no `list` on the payments store the payer comparison is skipped | note | unreachable in production (the real store always lists) | note |
+| N18 | `named("cash")` is lenient (a card named "Cash Rewards" counts as naming Cash) | note | the owner still approves the proposal | note |
+
+Result: pass

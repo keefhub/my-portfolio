@@ -2,6 +2,7 @@ import { normalise } from "@/lib/admin/assistantText";
 import { NONE_TEXT } from "@/lib/admin/list";
 import type { FieldErrors, ListCheck } from "@/lib/admin/list";
 import type { SectionApprove } from "@/lib/admin/assistantSectionApprove";
+import type { RecordLoaders } from "@/lib/admin/assistantFamily";
 import { isString } from "@/lib/admin/wire";
 import type { Guard } from "@/lib/admin/wire";
 
@@ -99,7 +100,14 @@ export type SectionMessages = {
   rejected?: string;
   gone?(label: string): string;
   goneDelete?(label: string): string;
+  // The line shown when the entry was saved but a follow-up part of it was not.
+  partial?: string;
 };
+
+// What a resolver answers: the values to build with, or a finished reply message (a question to ask).
+export type ResolveResult =
+  | { kind: "values"; values: Record<string, unknown> }
+  | { kind: "message"; message: { kind: "message"; reason: "ask"; text: string } };
 
 // raw is the value the save would store for the row, trimmed as the save trims it; "changed" is decided from it, never from value.
 export type SectionRow = { key: string; label: string; value: string; raw: string };
@@ -166,6 +174,12 @@ export type SectionExtras<C> = {
   suggestDefaults?: Readonly<Record<string, string>>;
   // The needed-fact keys an add may ask about; absent means every needed-fact key of the section's suggestion block.
   askAmong?(values: Record<string, unknown>): readonly string[];
+  // Turns the typed words of a reply's values into what they name, once per located entry (stored is null on an add); the
+  // loaders are the turn's read-only loaders, called only when the section needs one.
+  resolve?(
+    values: Record<string, unknown>,
+    ctx: { stored: C | null; loaders: Partial<Pick<RecordLoaders, "readPayersForAssistant">> },
+  ): Promise<ResolveResult>;
 };
 
 // A section's descriptor: the required members, and the optional extras apart.

@@ -7,6 +7,8 @@ import MonthlySpending from "./MonthlySpending";
 import MonthlyBudget from "./MonthlyBudget";
 import YearlySpending from "./YearlySpending";
 import { useSpending, type SpendingStore } from "./useSpending";
+import type { SubscriptionPayment } from "@/lib/admin/subscriptionPayment";
+import type { CardOutcome } from "@/lib/admin/spending";
 import { currentSpendingMonth } from "@/lib/admin/spending";
 import { buildMonthPie, buildYearBars, chartCurrency, type PlainIncome } from "@/lib/admin/spendingFigures";
 
@@ -19,6 +21,9 @@ export default function SpendingArea(props: {
   today: string | null;
   income: PlainIncome | null;
   spendingStore?: SpendingStore;
+  onCardsChange?: () => void;
+  payments?: readonly SubscriptionPayment[] | null;
+  paymentsFailed?: boolean;
 }): React.JSX.Element {
   const [chosenMonth, setChosenMonth] = useState<string | null>(null);
   const [pieMonth, setPieMonth] = useState<string | null>(null);
@@ -34,6 +39,16 @@ export default function SpendingArea(props: {
     Array.from(new Set([entryYear, budgetYear, barsYear])),
     [spendingMonth, budgetMonth, `${barsYear}-01`],
   );
+  const { onCardsChange } = props;
+  function reporting<A extends unknown[]>(
+    run: (...args: A) => Promise<CardOutcome>,
+  ): (...args: A) => Promise<CardOutcome> {
+    return async (...args: A) => {
+      const outcome = await run(...args);
+      if (outcome.ok) onCardsChange?.();
+      return outcome;
+    };
+  }
   const entryState = spending.amountsOf(entryYear);
   const pieState = spending.amountsOf(budgetYear);
   const barsState = spending.amountsOf(barsYear);
@@ -44,6 +59,8 @@ export default function SpendingArea(props: {
     cards: pieState.load === "failed" ? null : spending.cards,
     amounts: pieState.load === "failed" ? null : pieState.amounts,
     month: budgetMonth,
+    payments: props.payments,
+    paymentsFailed: props.paymentsFailed,
   });
   const yearBars = income && buildYearBars({
     subscriptions: props.subscriptions,
@@ -51,6 +68,8 @@ export default function SpendingArea(props: {
     cards: barsState.load === "failed" ? null : spending.cards,
     amounts: barsState.load === "failed" ? null : barsState.amounts,
     year: barsYear,
+    payments: props.payments,
+    paymentsFailed: props.paymentsFailed,
   });
 
   return (
@@ -59,9 +78,9 @@ export default function SpendingArea(props: {
         load={spending.load}
         cards={spending.cards}
         busy={spending.busy}
-        onAdd={spending.addCard}
-        onRename={spending.renameCard}
-        onDelete={spending.removeCard}
+        onAdd={reporting(spending.addCard)}
+        onRename={reporting(spending.renameCard)}
+        onDelete={reporting(spending.removeCard)}
       />
       <MonthlySpending
         load={entryState.load}

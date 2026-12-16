@@ -31,6 +31,7 @@ export default function SubscriptionEntry(props: {
   busy: boolean;
   failed: boolean;
   today: string | null;
+  payment: string | null;
   tagging: {
     tags: SubscriptionTag[];
     current: SubscriptionTag | null;
@@ -42,7 +43,7 @@ export default function SubscriptionEntry(props: {
   onCancelDelete: () => void;
   onConfirmDelete: () => void;
 }): React.JSX.Element {
-  const { item, confirming, busy, failed, today, tagging, onEdit, onAskDelete, onCancelDelete, onConfirmDelete } = props;
+  const { item, confirming, busy, failed, today, payment, tagging, onEdit, onAskDelete, onCancelDelete, onConfirmDelete } = props;
   const cancelRef = useRef<HTMLButtonElement>(null);
   const deleteRef = useRef<HTMLButtonElement>(null);
   const cancelHandler = useRef(onCancelDelete);
@@ -94,6 +95,7 @@ export default function SubscriptionEntry(props: {
           />
         </>
       ) : null}
+      {payment !== null ? <p className={styles.entryPayment}>{payment}</p> : null}
       <div className={styles.entryActions}>
         <button type="button" style={buttonStyle} aria-label={`Edit ${item.name}`} onClick={onEdit}>
           Edit

@@ -25,11 +25,13 @@ import {
 } from "@/lib/admin/techstack";
 import type { ProfileContent } from "@/lib/admin/profile";
 import type { Subscription } from "@/lib/admin/subscriptions";
+import { paymentLabel, paymentOf, type PayerCard } from "@/lib/admin/subscriptionPayment";
 import type { NoteSummary } from "@/lib/admin/notes";
 import { readPostRecords, type StoredPost } from "@/lib/server/database";
 import { readNoteRecord, readNoteSummaries, type StoredNote } from "@/lib/server/noteDatabase";
 import { loadProfile } from "@/lib/server/profile";
 import { createListService } from "@/lib/server/listStore";
+import { createSubscriptionPaymentService } from "@/lib/server/subscriptionPaymentStore";
 import { createSubscriptionService } from "@/lib/server/subscriptionStore";
 import { createTaskChecklistService } from "@/lib/server/taskChecklistStore";
 import { createTaskColumnService } from "@/lib/server/taskColumnStore";
@@ -112,11 +114,17 @@ const SECTION_READERS: Record<ListSection, () => Promise<ListItem[]>> = {
   "tech-stack": entriesOf(techCategories),
   certifications: entriesOf(certifications),
   subscriptions: async () => {
-    const subscriptions = await readSubscriptionsForAssistant();
-    return subscriptions.map(({ id, name, price, currency, period, day, month }) => ({
-      id,
-      content: { name, price, currency, period, day, month },
-    }));
+    const [subscriptions, { payments, cards }] = await Promise.all([
+      readSubscriptionsForAssistant(),
+      createSubscriptionPaymentService().list(),
+    ]);
+    return subscriptions.map(({ id, name, price, currency, period, day, month }) => {
+      const payer = paymentOf(id, payments);
+      const content = { name, price, currency, period, day, month };
+      if (payer === null) return { id, content };
+      const cardCurrency = cards.find((card) => card.id === payer)?.currency ?? null;
+      return { id, content: { ...content, payment: { payer, label: paymentLabel(payer, cards), cardCurrency } } };
+    });
   },
 };
 
@@ -148,4 +156,9 @@ export async function readNoteForAssistant(id: string): Promise<StoredNote | nul
 // The subscriptions in the section's own order, read only, to find the one the instruction names.
 export async function readSubscriptionsForAssistant(): Promise<Subscription[]> {
   return createSubscriptionService().list();
+}
+
+// The spending cards a typed payment is matched against, read only.
+export async function readPayersForAssistant(): Promise<PayerCard[]> {
+  return (await createSubscriptionPaymentService().list()).cards;
 }

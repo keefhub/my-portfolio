@@ -17,6 +17,17 @@ export function monthlyCents(
   return Math.floor((twelfths + 6) / 12);
 }
 
+/** What a subscription charges in one month ("YYYY-MM"): a monthly price every month, a yearly price whole in its renewal month. */
+export function chargeCents(
+  plan: Pick<Subscription, "price" | "period" | "month">,
+  month: string,
+): number {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return 0;
+  const cents = Math.round(plan.price * 100);
+  if (plan.period === "monthly") return cents;
+  return plan.month !== null && plan.month === Number(month.slice(5, 7)) ? cents : 0;
+}
+
 export function monthlyTotals(
   list: readonly Pick<Subscription, "price" | "currency" | "period">[],
 ): CurrencyTotal[] {

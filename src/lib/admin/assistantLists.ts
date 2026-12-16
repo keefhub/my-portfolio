@@ -13,16 +13,16 @@ import {
 } from "@/lib/admin/assistantListSections";
 import { isLeftOut, proseSafe, readAddValues, readSetValues, stringsOf, valuesTyped } from "@/lib/admin/assistantListFields";
 import { kindSection, listKinds, namedByKind, parsedReply, type ParsedListReply } from "@/lib/admin/assistantListKinds";
-import { findTarget, notFoundText, nothingText, readGuarded, type Found } from "@/lib/admin/assistantReader";
+import { findTarget, notFoundText, nothingText, readGuardedAsync, type Found } from "@/lib/admin/assistantReader";
 import type { ModelReply } from "@/lib/admin/assistantParse";
-import type { ReaderContext, ReplyFamily } from "@/lib/admin/assistantFamily";
+import type { ReaderContext, RecordLoaders, ReplyFamily } from "@/lib/admin/assistantFamily";
 import { missingQuestion, pickFrom } from "@/lib/admin/assistantQuestion";
 import type { PickState } from "@/lib/admin/assistantQuestion";
 import { isString } from "@/lib/admin/wire";
 import { missingFacts, suggestSubject, suggestedKeys } from "@/lib/admin/assistantSuggest";
 import type { SuggestValue } from "@/lib/admin/assistantSuggest";
 import { DEFAULT_LIST_UNCLEAR } from "@/lib/admin/assistantSectionKit";
-import type { ListProblems } from "@/lib/admin/assistantSectionKit";
+import type { ListProblems, ResolveResult } from "@/lib/admin/assistantSectionKit";
 
 // Turns the model's reply about one experience entry, project, tech stack category or certification into a checked
 // proposal or a plain message. Client-safe: it reads nothing and writes nothing.
@@ -67,6 +67,7 @@ export function listMessages(section: ListSection) {
     rejectedDelete: "Nothing was deleted.",
     added: `${Noun} added.`,
     saved: `${Noun} saved.`,
+    partial: d.messages?.partial ?? `The ${noun} was saved, but one part of it was not. Check the list.`,
     deleted: `${Noun} deleted.`,
     changed: `The ${noun} changed since the proposal was made. Nothing was saved. Ask again for a fresh proposal.`,
     gone: (label: string): string => d.messages?.gone?.(label) ?? `The ${noun} no longer exists. Nothing was saved.`,
@@ -146,11 +147,32 @@ function partsTexts({ values, leftOut, target }: SectionParts): string[] {
   return [...Object.values(values).flatMap(stringsOf), ...leftOut, ...(target === null ? [] : [target])];
 }
 
+// The reply's values run through the section's resolver (it drops blank typed words and reads what it needs through the loaders).
+async function resolveValues(
+  section: ListSection,
+  values: Record<string, unknown>,
+  stored: SectionContent | null,
+  loaders: Loaders,
+): Promise<ResolveResult> {
+  const { resolve } = sectionOf(section);
+  return resolve === undefined ? { kind: "values", values } : resolve(values, { stored, loaders });
+}
+
+type Loaders = Partial<Pick<RecordLoaders, "readPayersForAssistant">>;
+
 // Step 3, build the answer for an entry or a new one; null when the reply's prose carries numbers or links nobody typed.
-function buildReply(section: ListSection, parts: Parts, instruction: string, entries: readonly ListItem[], located: Found<ListItem>): ListReply | null {
+async function buildReply(
+  section: ListSection,
+  parts: Parts,
+  instruction: string,
+  entries: readonly ListItem[],
+  located: Found<ListItem>,
+  loaders: Loaders,
+): Promise<ListReply | null> {
   const messages = listMessages(section);
   const { label, prose, disambiguate } = sectionOf(section);
-  const { kind, target, values, leftOut } = parts;
+  const { kind, target, leftOut } = parts;
+  let { values } = parts;
   const note = leftOut.length > 0 ? messages.leftOut(leftOut) : null;
 
   if (target === null) {
@@ -175,8 +197,11 @@ function buildReply(section: ListSection, parts: Parts, instruction: string, ent
         return { kind: "message", reason: "ask", text: missingQuestion(d.noun, name === "" ? null : name, facts) };
       }
     }
-    if (!proseSafe(section, withDefaults, () => instruction)) return null;
-    const proposal: ListAddProposal = { ...buildAdd(section, withDefaults, entries), note };
+    const resolved = await resolveValues(section, withDefaults, null, loaders);
+    if (resolved.kind === "message") return resolved.message;
+    const built = resolved.values;
+    if (!proseSafe(section, built, () => instruction)) return null;
+    const proposal: ListAddProposal = { ...buildAdd(section, built, entries), note };
     const suggested = subject === null ? [] : suggestedKeys(subject, reduced, instruction);
     if (suggested.length > 0) proposal.suggested = suggested;
     return { kind: "list-add", section, proposal };
@@ -188,6 +213,9 @@ function buildReply(section: ListSection, parts: Parts, instruction: string, ent
   }
   const entry = located.item;
   if (kind === "list-delete") return { kind: "list-delete", section, deletion: { entryId: entry.id, before: entry.content } };
+  const resolved = await resolveValues(section, values, entry.content, loaders);
+  if (resolved.kind === "message") return resolved.message;
+  values = resolved.values;
   if (!proseSafe(section, values, (key) => `${instruction} ${prose(entry.content, key)}`)) return null;
   const built = buildEdit(section, entry.content, values);
   if (built.missing !== null) {
@@ -229,26 +257,32 @@ export const listFamily: ReplyFamily<ListReply> = {
 // The entries of a section are read only when the reply names a section; a failed read is not an unclear reply.
 export async function readListReply(
   reply: ModelReply,
-  context: { instruction: string; readListEntries(section: ListSection): Promise<readonly ListItem[]> } & Partial<PickState>,
+  context: {
+    instruction: string;
+    readListEntries(section: ListSection): Promise<readonly ListItem[]>;
+    readPayersForAssistant?: RecordLoaders["readPayersForAssistant"];
+  } & Partial<PickState>,
 ): Promise<ListReply> {
   const parsed = parsedReply(reply.value);
   const section = parsed === null ? null : replySection(parsed);
   const entries = section === null ? [] : await context.readListEntries(section);
+  const early = section === null || parsed === null ? null : listParts(section, parsed.body);
   // A reply cut off after its kind is unclear in the words of the section the kind names.
   const unclearOf = section ?? kindSection(reply.kind);
   const unclear: ListMessage = { kind: "message", reason: "unclear", text: unclearOf === null ? DEFAULT_LIST_UNCLEAR : listMessages(unclearOf).unclear };
-  return readGuarded(
+  return readGuardedAsync(
     {
+      safe: false,
       parse: () => listParts(section, parsed === null ? null : parsed.body),
       texts: partsTexts,
       typed: ({ section, values, target, leftOut }, ctx) => valuesTyped(section, values, target, leftOut, ctx.instruction),
       unclear,
-      build: ({ section, ...parts }, ctx): ListReply => {
+      build: async ({ section, ...parts }, ctx): Promise<ListReply> => {
         // Step 2, locate: the entry a target names (a delete may find differently).
         const state = Array.isArray(context.candidates) ? { pick: context.pick ?? null, candidates: context.candidates } : undefined;
         const located: Found<ListItem> =
           parts.target === null ? { kind: "none" } : pickFrom(findEntry(section, parts.target.trim(), entries, parts.kind === "list-delete"), state);
-        return buildReply(section, parts, ctx.instruction, entries, located) ?? unclear;
+        return (await buildReply(section, parts, ctx.instruction, entries, located, context)) ?? unclear;
       },
     },
     reply,

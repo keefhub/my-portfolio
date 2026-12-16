@@ -1,3 +1,5 @@
+import { draftPaymentProblem, type DraftPayment } from "./subscriptionPayment";
+import type { SubscriptionPaymentStore } from "./subscriptionPaymentClient";
 import { checkDraft } from "./subscriptions";
 import type { Subscription, SubscriptionValues } from "./subscriptions";
 import type { SubscriptionsStore } from "./subscriptionsClient";
@@ -15,7 +17,13 @@ export type SubscriptionDraft = {
   period: string | null;
   day: number | null;
   month: number | null;
+  // Present only for Cash or a card; absent is Not set.
+  payment?: DraftPayment;
 };
+
+export type { DraftPayment };
+
+export type PaymentSetter = Pick<SubscriptionPaymentStore, "set"> & Partial<Pick<SubscriptionPaymentStore, "list">>;
 
 export type SubscriptionStoreLike = Pick<SubscriptionsStore, "list" | "add" | "change" | "remove">;
 
@@ -24,7 +32,12 @@ async function defaultStore(): Promise<SubscriptionStoreLike> {
   return (await import("./subscriptionsClient")).createHttpSubscriptionsStore();
 }
 
+// Stored drafts whose payer was read from the payments store: only those are compared by payer.
+const payerRead = new WeakSet<SubscriptionDraft>();
+
+// a is the stored draft, b the proposal's before. The payer is compared (absent equals null) only when it was read.
 export function sameSubscription(a: SubscriptionDraft, b: SubscriptionDraft): boolean {
+  if (payerRead.has(a) && (a.payment?.payer ?? null) !== (b.payment?.payer ?? null)) return false;
   return (
     a.name.trim() === b.name.trim() &&
     a.price === b.price &&
@@ -46,11 +59,46 @@ function draftOf(item: Subscription): SubscriptionDraft {
   return { name: item.name, price: item.price, currency: item.currency, period: item.period, day: item.day, month: item.month };
 }
 
-export function subscriptionApprove(store?: SubscriptionStoreLike): SectionApprove<SubscriptionDraft> {
+async function defaultPayments(): Promise<PaymentSetter> {
+  return (await import("./subscriptionPaymentClient")).createHttpSubscriptionPaymentStore();
+}
+
+// The stored payer of each subscription, or null when the payments store cannot list them.
+async function storedPayers(payments?: PaymentSetter): Promise<Map<string, string> | null> {
+  try {
+    const store = payments ?? (await defaultPayments());
+    if (store.list === undefined) return null;
+    const { payments: rows } = await store.list();
+    return new Map(rows.map((row) => [row.subscriptionId, row.payer as string]));
+  } catch {
+    return null;
+  }
+}
+
+function withPayer(draft: SubscriptionDraft, payers: Map<string, string> | null, id: string): SubscriptionDraft {
+  if (payers === null) return draft;
+  const payer = payers.get(id);
+  const read: SubscriptionDraft = payer === undefined ? draft : { ...draft, payment: { payer, label: "", cardCurrency: null } };
+  payerRead.add(read);
+  return read;
+}
+
+function saveableDraft(draft: SubscriptionDraft): boolean {
+  if (!checkDraft(draft).ok) return false;
+  const payment = draft.payment;
+  return payment === undefined || draftPaymentProblem(payment, draft.currency) === null;
+}
+
+export function subscriptionApprove(store?: SubscriptionStoreLike, payments?: PaymentSetter): SectionApprove<SubscriptionDraft> {
   const used = async (): Promise<SubscriptionStoreLike> => store ?? defaultStore();
+  const setter = async (): Promise<PaymentSetter> => payments ?? defaultPayments();
   return {
     store: {
-      load: async () => (await (await used()).list()).map((item) => ({ id: item.id, content: draftOf(item) })),
+      load: async () => {
+        const items = await (await used()).list();
+        const payers = await storedPayers(payments);
+        return items.map((item) => ({ id: item.id, content: withPayer(draftOf(item), payers, item.id) }));
+      },
       add: async (draft) => (await (await used()).add(valuesOf(draft))).id,
       change: async (id, draft) => {
         await (await used()).change(id, valuesOf(draft));
@@ -58,6 +106,15 @@ export function subscriptionApprove(store?: SubscriptionStoreLike): SectionAppro
       remove: async (id) => (await used()).remove(id),
     },
     same: sameSubscription,
-    saveable: (draft) => checkDraft(draft).ok,
+    saveable: saveableDraft,
+    followUp: {
+      add: async (id, draft) => {
+        if (draft.payment !== undefined) await (await setter()).set(id, draft.payment.payer);
+      },
+      change: async (id, before, after) => {
+        const next = after.payment?.payer ?? null;
+        if (next !== (before.payment?.payer ?? null)) await (await setter()).set(id, next);
+      },
+    },
   };
 }

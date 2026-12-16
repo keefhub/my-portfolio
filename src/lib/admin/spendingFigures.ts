@@ -15,7 +15,8 @@ import {
   type SpendingSourceKind,
 } from "./budgetSlices";
 import { amountText, MONTH_NAMES, type Subscription, type SubscriptionCurrency } from "./subscriptions";
-import { monthlyCents } from "./subscriptionTotals";
+import { paymentOf, type SubscriptionPayment } from "./subscriptionPayment";
+import { chargeCents, monthlyCents } from "./subscriptionTotals";
 
 // The monthly budget pie and the yearly bars as plain data. No data access.
 
@@ -69,7 +70,7 @@ export function plainIncomeOf(
 export { sliceLine as rowText };
 export const totalText = totalLine.bind(null, "Chart adds up to");
 
-type PlainSubscriptions = readonly Pick<Subscription, "name" | "price" | "currency" | "period">[];
+type PlainSubscriptions = readonly Pick<Subscription, "id" | "name" | "price" | "currency" | "period" | "month">[];
 type SpendSource = {
   key: string;
   kind: "subscriptions" | "card" | "cash";
@@ -84,7 +85,11 @@ function spendSources(
   cards: readonly SpendingCard[],
   amounts: readonly SpendingAmount[],
   currency: SubscriptionCurrency,
-): { sources: SpendSource[]; centsOf(source: SpendSource, month: string): number } {
+  payments: readonly SubscriptionPayment[] | null = null,
+): {
+  sources: SpendSource[];
+  figureOf(source: SpendSource, month: string): { cents: number; reduced: boolean };
+} {
   const subCents = monthlyCents(subscriptions.filter((s) => s.currency === currency));
   const sources: SpendSource[] = [];
   if (subCents > 0) {
@@ -96,16 +101,27 @@ function spendSources(
   });
   sources.push({ key: "cash", kind: "cash", id: null, name: "Cash", cardIndex: 0 });
 
-  const centsOf = (source: SpendSource, month: string): number => {
-    if (source.kind === "subscriptions") return subCents;
+  const inCurrency = subscriptions.filter((s) => s.currency === currency);
+  // The recorded cents of a card or Cash, and what its paid subscriptions charge in the month.
+  const figureOf = (source: SpendSource, month: string): { cents: number; reduced: boolean } => {
+    if (source.kind === "subscriptions") return { cents: subCents, reduced: false };
     const id = source.kind === "cash" ? CASH_SOURCE : source.key;
     const found = amounts.find((a) => a.source === id && a.month === month);
-    return found ? Math.round(found.amount * 100) : 0;
+    const recorded = found ? Math.round(found.amount * 100) : 0;
+    if (recorded <= 0 || payments === null) return { cents: recorded, reduced: false };
+    let charge = 0;
+    for (const sub of inCurrency) {
+      if (paymentOf(sub.id, payments) === id) {
+        charge += chargeCents({ price: sub.price, period: sub.period, month: sub.month }, month);
+      }
+    }
+    const cents = Math.max(0, recorded - charge);
+    return { cents, reduced: cents === 0 && charge > 0 };
   };
-  return { sources, centsOf };
+  return { sources, figureOf };
 }
 
-type PieDraft = Omit<PieSlice, "share">;
+type PieDraft = Omit<PieSlice, "share"> & { reduced: boolean };
 
 export function buildMonthPie(input: {
   subscriptions: PlainSubscriptions;
@@ -113,21 +129,20 @@ export function buildMonthPie(input: {
   cards: readonly SpendingCard[] | null;
   amounts: readonly SpendingAmount[] | null;
   month: string;
+  payments?: readonly SubscriptionPayment[] | null;
+  paymentsFailed?: boolean;
 }): MonthPie {
-  const { subscriptions, income, cards, amounts, month } = input;
+  const { subscriptions, income, cards, amounts, month, payments = null, paymentsFailed = false } = input;
   const currency = chartCurrency(income);
   if (cards === null || amounts === null) {
     return { currency, slices: [], rows: [], totalCents: 0, notes: [{ kind: "spending-unreadable" }] };
   }
 
-  const { sources, centsOf } = spendSources(subscriptions, cards, amounts, currency);
-  const drafts: PieDraft[] = sources.map((s) => ({
-    kind: s.kind,
-    id: s.id,
-    name: s.name,
-    cents: centsOf(s, month),
-    cardIndex: s.cardIndex,
-  }));
+  const { sources, figureOf } = spendSources(subscriptions, cards, amounts, currency, payments);
+  const drafts: PieDraft[] = sources.map((s) => {
+    const { cents, reduced } = figureOf(s, month);
+    return { kind: s.kind, id: s.id, name: s.name, cents, cardIndex: s.cardIndex, reduced };
+  });
 
   const spend = drafts.reduce((sum, s) => sum + s.cents, 0);
   const { items, totalCents } = withLeftOver(drafts, income, spend, (cents) => ({
@@ -136,22 +151,26 @@ export function buildMonthPie(input: {
     name: LEFT_OVER_LABEL,
     cents,
     cardIndex: 0,
+    reduced: false,
   }));
 
   const slices: PieSlice[] = [];
   const rows: PieRow[] = [];
-  for (const { share, ...s } of items) {
+  items.forEach(({ share, reduced, ...s }) => {
     if (share !== null) {
       const slice: PieSlice = { ...s, share };
       slices.push(slice);
       rows.push({ ...slice });
+    } else if (reduced) {
+      rows.push({ ...s, cents: 0, share: 0 });
     } else {
       rows.push({ ...s, cents: null, share: null });
     }
-  }
+  });
 
   const notes: SpendingNote[] = incomeNotes(income, currency, spend);
   if (slices.length === 0) notes.push({ kind: "nothing-to-show" });
+  if (paymentsFailed) notes.push({ kind: "payments-unreadable" });
   notes.push(...notIncludedNotes(cards, subscriptions, currency));
   return { currency, slices, rows, totalCents: slices.length > 0 ? totalCents : 0, notes };
 }
@@ -200,27 +219,29 @@ export function buildYearBars(input: {
   cards: readonly SpendingCard[] | null;
   amounts: readonly SpendingAmount[] | null;
   year: number;
+  payments?: readonly SubscriptionPayment[] | null;
+  paymentsFailed?: boolean;
 }): YearBars {
-  const { subscriptions, income, cards, amounts, year } = input;
+  const { subscriptions, income, cards, amounts, year, payments = null, paymentsFailed = false } = input;
   const currency = chartCurrency(income);
   if (cards === null || amounts === null) {
     return { currency, year, months: [], incomeCents: null, sources: [], notes: [{ kind: "spending-unreadable" }] };
   }
 
-  const { sources, centsOf } = spendSources(subscriptions, cards, amounts, currency);
+  const { sources, figureOf } = spendSources(subscriptions, cards, amounts, currency, payments);
   const months: BarMonth[] = MONTH_NAMES.map((name, i) => {
     const month = `${year}-${String(i + 1).padStart(2, "0")}`;
     const segments: BarSegment[] = [];
     for (const source of sources) {
-      const cents = centsOf(source, month);
-      if (cents > 0) segments.push({ ...source, cents });
+      const { cents, reduced } = figureOf(source, month);
+      if (cents > 0 || reduced) segments.push({ ...source, cents });
     }
     return { month, name, segments, totalCents: segments.reduce((sum, s) => sum + s.cents, 0) };
   });
 
   const yearSources: YearSource[] = sources.map((source) => {
-    const total = months.reduce((sum, m) => sum + (m.segments.find((s) => s.key === source.key)?.cents ?? 0), 0);
-    return { ...source, yearCents: total > 0 ? total : null };
+    const own = months.flatMap((m) => m.segments.filter((s) => s.key === source.key));
+    return { ...source, yearCents: own.length > 0 ? own.reduce((sum, s) => sum + s.cents, 0) : null };
   });
 
   const incomeCents = income.state === "set" ? income.cents : null;
@@ -228,6 +249,7 @@ export function buildYearBars(input: {
   if (months.every((m) => m.segments.length === 0) && incomeCents === null) {
     notes.push({ kind: "nothing-to-show-year" });
   }
+  if (paymentsFailed) notes.push({ kind: "payments-unreadable" });
   notes.push(...notIncludedNotes(cards, subscriptions, currency));
   return { currency, year, months, incomeCents, sources: yearSources, notes };
 }

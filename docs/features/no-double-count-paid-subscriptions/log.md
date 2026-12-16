@@ -24,6 +24,18 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-15T17:00:20.666Z | completion | 2 | - | - | e2e-pass | - | - | - |
 | 2026-12-15T17:00:41.738Z | dispatch | - | feature-review | 1 | pass | claude-sonnet-5-5 | 8/2486/248082/122976 | 20.1s |
 | 2026-12-15T17:00:41.741Z | completion | 2 | - | - | review-pass | - | - | - |
+| 2026-12-16T01:30:15.420Z | dispatch | - | spec-revise | 2 | done | claude-sonnet-5-5 | 22/5492/917402/82263 | 39.1s |
+| 2026-12-16T01:32:10.658Z | dispatch | 3 | implement | 1 | done | claude-sonnet-5-5 | 12/2562/410155/66362 | 112.1s |
+| 2026-12-16T01:33:42.327Z | gate | 3 | - | - | fail | - | - | - |
+| 2026-12-16T01:33:53.234Z | dispatch | 3 | fix | 2 | done | claude-sonnet-5-5 | 8/1187/242985/60759 | 9.8s |
+| 2026-12-16T01:35:24.149Z | gate | 3 | - | - | fail | - | - | - |
+| 2026-12-16T01:35:24.150Z | stop | - | - | - | task-failed-twice | - | - | - |
+| 2026-12-16T01:37:20.023Z | gate | 3 | - | - | pass | - | - | - |
+| 2026-12-16T01:37:31.588Z | dispatch | 3 | risk-review | 2 | pass | claude-sonnet-5-5 | 10/1559/217518/50886 | 10.6s |
+| 2026-12-16T01:37:31.700Z | commit | 3 | - | 2 | committed | - | - | - |
+| 2026-12-16T01:38:07.947Z | completion | 3 | - | - | e2e-pass | - | - | - |
+| 2026-12-16T01:38:28.615Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 6/2745/123253/130517 | 19.9s |
+| 2026-12-16T01:38:28.619Z | completion | 3 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -31,6 +43,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | --- | --- | --- |
 | 1 | 1 | committed |
 | 2 | 1 | committed |
+| 3 | 2 | committed |
+
+Stops: task-failed-twice
 
 ## Decisions and deviations
 
@@ -45,14 +60,19 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 
 - Decision (implement a1): The e2e spec already contained E2E-12 to E2E-15 from the test author and is locked, so I left it unchanged.
 
+### Step 3
+
+- Decision (implement a1): `buildMonthPie` carries a `reduced` flag on each pie draft. The flag is destructured out of each item before it becomes a slice or row, so it never reaches the output. The Left over draft sets `reduced: false`. Marking by draft means nothing relies on position, so the `i < sources.length` check is gone.
+- Decision (fix a2): I left the conveyor-written events.jsonl change alone, because reverting an orchestrator-owned log would corrupt its record.
+
 ## Totals
 
-- Events: 18
-- Wall time: 13m 23s (first to last event)
+- Events: 30
+- Wall time: 8h 51m 10s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 170 | 90081 | 7209508 | 907725 |
+| claude-sonnet-5-5 | 228 | 103626 | 9120821 | 1298512 |
 
 ## Completion
 

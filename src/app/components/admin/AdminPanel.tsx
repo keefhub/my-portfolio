@@ -93,6 +93,7 @@ function OwnerShell(): React.JSX.Element {
   const bar = useBottomBar();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [barNotice, setBarNotice] = useState<string | null>(null);
+  const pickerOpenRef = useRef(false);
   const readId = useRef(0);
   const { theme, toggleTheme } = useTheme();
 
@@ -136,6 +137,7 @@ function OwnerShell(): React.JSX.Element {
   };
 
   const closePicker = (): void => {
+    pickerOpenRef.current = false;
     setPickerOpen(false);
     menuRef.current?.focus();
   };
@@ -267,6 +269,7 @@ function OwnerShell(): React.JSX.Element {
             setMenuOpen(false);
             setBarNotice(null);
             if (bar.load === "failed") bar.retry();
+            pickerOpenRef.current = true;
             setPickerOpen(true);
           }}
           footer={<SignOutForm />}
@@ -283,7 +286,7 @@ function OwnerShell(): React.JSX.Element {
             const result = await bar.save(sections);
             if (result.ok) {
               setBarNotice(BAR_MESSAGES.saved);
-              closePicker();
+              if (pickerOpenRef.current) closePicker();
             }
             return result;
           }}

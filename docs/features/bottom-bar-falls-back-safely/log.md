@@ -32,6 +32,16 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-16T15:52:37.954Z | completion | 2 | - | - | e2e-pass | - | - | - |
 | 2026-12-16T15:52:55.512Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 8/2096/208762/86128 | 16.7s |
 | 2026-12-16T15:52:55.518Z | completion | 2 | - | - | review-pass | - | - | - |
+| 2026-12-16T15:53:50.070Z | dispatch | - | spec-revise | 5 | done | claude-sonnet-5-5 | 18/6964/736995/88652 | 43.3s |
+| 2026-12-16T15:54:43.059Z | dispatch | 3 | tests | 1 | done | claude-sonnet-5-5 | 16/6809/576298/71620 | 49.7s |
+| 2026-12-16T15:55:35.061Z | red | 3 | - | - | pass | - | - | - |
+| 2026-12-16T15:57:33.359Z | dispatch | 3 | implement | 1 | done | claude-sonnet-5-5 | 10/1979/324928/63822 | 117.2s |
+| 2026-12-16T15:59:22.002Z | gate | 3 | - | - | pass | - | - | - |
+| 2026-12-16T15:59:37.630Z | dispatch | 3 | risk-review | 1 | pass | claude-sonnet-5-5 | 10/1721/226820/56277 | 14.6s |
+| 2026-12-16T15:59:37.762Z | commit | 3 | - | 1 | committed | - | - | - |
+| 2026-12-16T16:00:19.173Z | completion | 3 | - | - | e2e-pass | - | - | - |
+| 2026-12-16T16:00:35.363Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 8/1867/216044/90889 | 14.9s |
+| 2026-12-16T16:00:35.368Z | completion | 3 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -39,6 +49,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | --- | --- | --- |
 | 1 | 1 | committed |
 | 2 | 1 | committed |
+| 3 | 1 | committed |
 
 Stops: thermos-fix-refused
 
@@ -57,14 +68,20 @@ Stops: thermos-fix-refused
 - Decision (implement a1): The in-flight moment is made visible by holding the PUT to /api/admin/bottom-bar/ with a context route and releasing it afterwards.
 - Decision (implement a1): The second test moves the Profile pick down after a failed save, with no picks changed beforehand.
 
+### Step 3
+
+- Decision (implement a1): The failed-read sentence is a role=status paragraph using the existing pickerNote style, and Retry is a button using the existing pickerButton style, so no CSS was added.
+- Decision (implement a1): Save's disabled flag is now saving || load !== "ready", so it stays disabled while the read is loading or has failed.
+- Deviation (implement a1): e2e/customizable-admin-navigation-thermos-q2.spec.ts already existed in the working tree as an untracked file. I did not create or edit it and ran it as found.
+
 ## Totals
 
-- Events: 26
-- Wall time: 24m 26s (first to last event)
+- Events: 36
+- Wall time: 32m 6s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 216 | 72369 | 7865553 | 1145355 |
+| claude-sonnet-5-5 | 278 | 91709 | 9946638 | 1516615 |
 
 ## Completion
 

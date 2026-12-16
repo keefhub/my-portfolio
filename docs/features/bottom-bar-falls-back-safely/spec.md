@@ -328,6 +328,32 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none. Uncovered e
   - `npx playwright test e2e/bottom-bar-falls-back-safely.spec.ts e2e/choose-phone-bottom-bar.spec.ts e2e/customizable-admin-navigation-thermos-q1.spec.ts e2e/customizable-admin-navigation-acceptance.spec.ts --workers=1` → all pass (existing specs)
 - **Stop-if:** an existing test clicks Save while the read has failed and expects the save to go through (report it; do not edit that spec).
 
+### Step 4 — thermos fix (Q3): one shared bottom-sheet shell for the Menu sheet and the picker
+
+- **Satisfies:** none (a structure-only thermos fix; no rule, behaviour or test row changes)
+- **Depends on:** Step 3
+- **Files:**
+  - add `src/app/components/admin/BottomSheet.tsx`
+  - change `src/app/components/admin/PanelNav.tsx`
+  - change `src/app/components/admin/BottomBarPicker.tsx`
+- **Reuse:** the existing `scrim`, `sheet` and `sheetClose` classes of `src/app/components/admin/panel.module.css` (no new style) and the markup, focus and Escape code now written twice in `MenuSheet` and `BottomBarPicker`, moved as it is. A new file is needed because neither existing module can host a shell the other imports without a circular import.
+- **Change:**
+  - `src/app/components/admin/BottomSheet.tsx` (new, client component): default export `BottomSheet(props: { label: string; closeText: string; onClose: () => void; children: React.ReactNode })`. It renders the scrim (click calls `onClose`, `aria-hidden="true"`), then `role="dialog"` with `aria-label={label}` and the `sheet` class, whose first child is the close button (`sheetClose` class, text `closeText`, `onClick={onClose}`) followed by `children`. It focuses the close button once on mount and adds a `document` `keydown` listener that calls `onClose` on Escape, removed on unmount and re-bound when `onClose` changes, exactly as the two copies do today.
+  - `PanelNav.tsx`: `MenuSheet` renders `<BottomSheet label="All sections" closeText="Close menu" onClose={onClose}>` around the `SectionList`, the `Customize bottom bar` button and `footer`; its own `closeRef`, focus effect, keydown effect, scrim and dialog markup are removed, and `useEffect` and `useRef` imports are dropped when nothing else uses them.
+  - `BottomBarPicker.tsx`: renders `<BottomSheet label="Customize bottom bar" closeText="Close" onClose={onClose}>` around its current body (picker list, notes, Save); its own `closeRef`, focus effect, keydown effect, scrim and dialog markup are removed, and `useEffect` and `useRef` imports are dropped when nothing else uses them.
+  - No change to what the owner sees, to any accessible name, to the close-button text or to the focus behaviour.
+- **Done when:**
+  - The scrim, the `role="dialog"` element, the close button, the focus on open and the Escape listener are written once, in `BottomSheet.tsx`; `grep -n 'role="dialog"\|"Escape"\|styles.scrim' src/app/components/admin/PanelNav.tsx src/app/components/admin/BottomBarPicker.tsx` prints nothing.
+  - `PanelNav.tsx` and `BottomBarPicker.tsx` each import `BottomSheet` from `./BottomSheet` and pass it `label`, `closeText` and `onClose`; `BottomSheet.tsx` is imported by those two files only.
+  - The Menu sheet keeps the dialog name `All sections` and the close button `Close menu`; the picker keeps the dialog name `Customize bottom bar` and the close button `Close`; focus still lands on the close button when each opens, and Escape and a click on the scrim still close each.
+  - No existing e2e file is edited, and the existing specs of the three slices and the panel shell pass unchanged.
+- **Risk:** high — a structure change to the dialog that holds the Save path for the owner's stored bar choice; focus and keyboard behaviour must not move.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/group-admin-menu-sections.spec.ts e2e/choose-phone-bottom-bar.spec.ts e2e/bottom-bar-falls-back-safely.spec.ts e2e/cms-panel-shell.spec.ts e2e/customizable-admin-navigation-thermos-q1.spec.ts e2e/customizable-admin-navigation-thermos-q2.spec.ts e2e/customizable-admin-navigation-acceptance.spec.ts --workers=1` → all pass (existing specs, unchanged)
+- **Stop-if:** an existing test depends on the sheet markup being inside `PanelNav.tsx` or `BottomBarPicker.tsx` (report it; do not edit that spec).
+
 ## Version history
 
 | Version | Date | Change |
@@ -337,3 +363,4 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none. Uncovered e
 | 0.1.2 | 2026-12-16 | Review notes applied: Step 1 Reuse names the flag helpers, Change (b) says which clicks count as a change, Stop-if covers the existing spec |
 | 0.1.3 | 2026-12-16 | Step 2 added: thermos fix Q1 (clear the not-saved alert when a Save starts) |
 | 0.1.4 | 2026-12-16 | Step 3 added: thermos fix Q2 (the picker says a failed read failed, offers Retry, Save disabled until a read succeeds) |
+| 0.1.5 | 2026-12-16 | Step 4 added: thermos fix Q3 (one shared bottom-sheet shell for the Menu sheet and the picker) |

@@ -7,9 +7,12 @@ import { signInAction, signOutAction } from "@/app/bright-warm-greenhouse/action
 import type { PanelState } from "@/lib/admin/access";
 import { countsOf, loadImageCount, loadLists, type CountsState, type ImageCount } from "@/lib/admin/counts";
 import { listsFromRaw, type ListScreenHooks, type SearchIndex, type SearchItem, type SearchOpenRequest } from "@/lib/admin/search";
+import { BAR_MESSAGES } from "@/lib/admin/bottomBar";
 import { ADMIN_SECTIONS, DEFAULT_SECTION, type CountedId, type SectionId } from "@/lib/admin/sections";
 import type { NotLiveChange } from "@/lib/admin/publishStatus";
 import { useTheme } from "../ThemeProvider";
+import BottomBarPicker from "./BottomBarPicker";
+import { useBottomBar } from "./useBottomBar";
 import BlogPostsEditor from "./BlogPostsEditor";
 import CertificationsEditor from "./CertificationsEditor";
 import ExperienceEditor from "./ExperienceEditor";
@@ -87,6 +90,9 @@ function OwnerShell(): React.JSX.Element {
   const [noteRequest, setNoteRequest] = useState<{ id: string; nonce: number } | null>(null);
   const [taskRequest, setTaskRequest] = useState<{ id: string; nonce: number } | null>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
+  const bar = useBottomBar();
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [barNotice, setBarNotice] = useState<string | null>(null);
   const readId = useRef(0);
   const { theme, toggleTheme } = useTheme();
 
@@ -129,9 +135,15 @@ function OwnerShell(): React.JSX.Element {
     menuRef.current?.focus();
   };
 
+  const closePicker = (): void => {
+    setPickerOpen(false);
+    menuRef.current?.focus();
+  };
+
   const selectSection = (id: SectionId): void => {
     if (id === selected) return;
     guard.confirmLeave(() => {
+      setBarNotice(null);
       setOpenRequest(null);
       setNoteRequest(null);
       setTaskRequest(null);
@@ -194,7 +206,7 @@ function OwnerShell(): React.JSX.Element {
     <section aria-label="Admin" data-admin-root="true" className={styles.cmsPanelShell}>
       <header className={styles.topBar}>
         <h1 className={styles.title}>Admin</h1>
-        <SearchBar index={searchIndex} onPick={pickResult} shortcutEnabled={!menuOpen && !guard.promptOpen} />
+        <SearchBar index={searchIndex} onPick={pickResult} shortcutEnabled={!menuOpen && !pickerOpen && !guard.promptOpen} />
         <button
           type="button"
           className={styles.themeToggle}
@@ -213,6 +225,7 @@ function OwnerShell(): React.JSX.Element {
         footer={<SignOutForm />}
       />
       <main className={styles.main}>
+        {barNotice !== null && <p role="status">{barNotice}</p>}
         {selected === "overview" && (
           <Overview sections={ADMIN_SECTIONS} counts={shownCounts} onOpen={selectSection} onOpenChange={openChange} loadMyTasks={loadMyTasks} />
         )}
@@ -233,7 +246,7 @@ function OwnerShell(): React.JSX.Element {
         {selected === "blog-posts" && <BlogPostsEditor key={screenKey("blog-posts")} {...screenProps("blog-posts")} />}
       </main>
       <BottomBar
-        sections={ADMIN_SECTIONS}
+        bar={bar.shown}
         current={selected}
         onSelect={selectSection}
         menuOpen={menuOpen}
@@ -250,7 +263,28 @@ function OwnerShell(): React.JSX.Element {
             closeSheet();
           }}
           onClose={closeSheet}
+          onCustomize={() => {
+            setMenuOpen(false);
+            setBarNotice(null);
+            if (bar.load === "failed") bar.retry();
+            setPickerOpen(true);
+          }}
           footer={<SignOutForm />}
+        />
+      )}
+      {pickerOpen && (
+        <BottomBarPicker
+          shown={bar.shown}
+          saving={bar.saving}
+          onClose={closePicker}
+          onSave={async (sections) => {
+            const result = await bar.save(sections);
+            if (result.ok) {
+              setBarNotice(BAR_MESSAGES.saved);
+              closePicker();
+            }
+            return result;
+          }}
         />
       )}
     </section>

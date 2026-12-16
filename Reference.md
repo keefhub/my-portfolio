@@ -190,7 +190,9 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         aria-current="page", then Sign out
     └── BottomBar and MenuSheet (PanelNav.tsx), below 768 px only: a bottom bar (nav "Main sections": Overview,
         Profile, Posts, Images, Menu) and a "All sections" dialog sheet with every section under the same two headings, its count and Sign out;
-        the sheet closes on a choice, Escape or a tap outside, and focus returns to Menu
+        the sheet closes on a choice, Escape or a tap outside, and focus returns to Menu; the sheet's "Customize bottom bar" button opens
+        `BottomBarPicker` (BottomBarPicker.tsx, a dialog that edits a copy of the bar and saves with Save), and the hook `useBottomBar`
+        (useBottomBar.ts, called once by AdminPanel) supplies the shown bar
     └── Overview (src/app/components/admin/Overview.tsx), the "Overview" menu item and the opening screen: one card
         per section with its count and an "Open <section>" button; when changes are not live it also shows a
         "Not live" list (labelled "Not live changes", items "<Section>: <title>" or "Profile") whose items open

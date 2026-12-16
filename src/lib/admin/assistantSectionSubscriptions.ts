@@ -156,10 +156,12 @@ function typedValues(values: Record<string, unknown>, instruction: string, isAdd
   const paymentTyped = (value: unknown): boolean => {
     const payment = text(value).trim();
     const key = payment.toLowerCase();
-    if (key === "" || key === "cash") return true;
+    if (key === "") return true;
     if (key === "not set" || key === "none") return DENIAL.test(instruction);
     return named(payment);
   };
+  // A Cash the owner's words never name is dropped, so the rest of the reply stands and the stored payer is kept.
+  if (text(values.payment).trim().toLowerCase() === "cash" && !named("cash")) delete values.payment;
   return (
     paymentTyped(values.payment) &&
     named(text(values.name)) &&

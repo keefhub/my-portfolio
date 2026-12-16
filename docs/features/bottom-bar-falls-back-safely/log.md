@@ -20,12 +20,27 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-16T15:39:19.200Z | completion | 1 | - | - | e2e-pass | - | - | - |
 | 2026-12-16T15:39:33.132Z | dispatch | - | feature-review | 1 | pass | claude-sonnet-5-5 | 8/1530/200500/78912 | 12.9s |
 | 2026-12-16T15:39:33.136Z | completion | 1 | - | - | review-pass | - | - | - |
+| 2026-12-16T15:45:54.703Z | dispatch | - | spec-revise | 3 | blocked | claude-sonnet-5-5 | 12/2290/431411/74604 | 17.7s |
+| 2026-12-16T15:45:54.705Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-16T15:46:46.843Z | dispatch | - | spec-revise | 4 | done | claude-sonnet-5-5 | 20/4957/796778/77179 | 33.8s |
+| 2026-12-16T15:47:29.211Z | dispatch | 2 | tests | 1 | done | claude-sonnet-5-5 | 22/4342/821959/67837 | 38.8s |
+| 2026-12-16T15:48:05.227Z | red | 2 | - | - | pass | - | - | - |
+| 2026-12-16T15:50:01.535Z | dispatch | 2 | implement | 1 | done | claude-sonnet-5-5 | 10/3548/337767/70627 | 115.4s |
+| 2026-12-16T15:51:42.199Z | gate | 2 | - | - | pass | - | - | - |
+| 2026-12-16T15:51:52.417Z | dispatch | 2 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1162/164022/52143 | 9.1s |
+| 2026-12-16T15:51:52.553Z | commit | 2 | - | 1 | committed | - | - | - |
+| 2026-12-16T15:52:37.954Z | completion | 2 | - | - | e2e-pass | - | - | - |
+| 2026-12-16T15:52:55.512Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 8/2096/208762/86128 | 16.7s |
+| 2026-12-16T15:52:55.518Z | completion | 2 | - | - | review-pass | - | - | - |
 
 ## Steps
 
 | Step | Attempts | Outcome |
 | --- | --- | --- |
 | 1 | 1 | committed |
+| 2 | 1 | committed |
+
+Stops: thermos-fix-refused
 
 ## Decisions and deviations
 
@@ -36,14 +51,20 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Decision (implement a1): The Step's Verify commands, typecheck and lint were run through `npm run -s verify`.
 - Deviation (implement a1): `e2e/bottom-bar-falls-back-safely.spec.ts` was already in the working tree (written by the test author, locked), so I did not touch it.
 
+### Step 2
+
+- Decision (implement a1): The spec copies its stand-in helpers from bottom-bar-falls-back-safely.spec.ts rather than importing them, as the Step said.
+- Decision (implement a1): The in-flight moment is made visible by holding the PUT to /api/admin/bottom-bar/ with a context route and releasing it afterwards.
+- Decision (implement a1): The second test moves the Profile pick down after a failed save, with no picks changed beforehand.
+
 ## Totals
 
-- Events: 14
-- Wall time: 11m 4s (first to last event)
+- Events: 26
+- Wall time: 24m 26s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 136 | 53974 | 5104854 | 716837 |
+| claude-sonnet-5-5 | 216 | 72369 | 7865553 | 1145355 |
 
 ## Completion
 

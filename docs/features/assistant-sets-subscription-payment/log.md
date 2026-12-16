@@ -85,6 +85,18 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-16T02:05:36.096Z | completion | 6 | - | - | e2e-pass | - | - | - |
 | 2026-12-16T02:06:17.197Z | dispatch | - | feature-review | 6 | pass | claude-sonnet-5-5 | 10/4657/465292/188220 | 40.2s |
 | 2026-12-16T02:06:17.201Z | completion | 6 | - | - | review-pass | - | - | - |
+| 2026-12-16T02:09:15.870Z | dispatch | - | spec-revise | 6 | done | claude-sonnet-5-5 | 18/5292/718919/83183 | 33.7s |
+| 2026-12-16T02:10:25.596Z | dispatch | 7 | tests | 1 | done | claude-sonnet-5-5 | 30/6840/1143682/76993 | 61.8s |
+| 2026-12-16T02:10:42.326Z | red | 7 | - | - | fail | - | - | - |
+| 2026-12-16T02:10:58.103Z | dispatch | 7 | tests | 2 | done | claude-sonnet-5-5 | 12/1346/399796/62088 | 15.0s |
+| 2026-12-16T02:11:15.230Z | red | 7 | - | - | pass | - | - | - |
+| 2026-12-16T02:14:15.786Z | dispatch | 7 | implement | 1 | done | claude-sonnet-5-5 | 24/4294/902235/74096 | 179.7s |
+| 2026-12-16T02:15:31.590Z | gate | 7 | - | - | pass | - | - | - |
+| 2026-12-16T02:15:57.625Z | dispatch | 7 | risk-review | 1 | pass | claude-sonnet-5-5 | 14/2731/348769/58791 | 25.1s |
+| 2026-12-16T02:15:57.762Z | commit | 7 | - | 1 | committed | - | - | - |
+| 2026-12-16T02:16:39.480Z | completion | 7 | - | - | e2e-pass | - | - | - |
+| 2026-12-16T02:17:25.117Z | dispatch | - | feature-review | 7 | pass | claude-sonnet-5-5 | 8/5617/338751/195614 | 44.7s |
+| 2026-12-16T02:17:25.123Z | completion | 7 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -96,6 +108,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 4 | 1 | committed |
 | 5 | 3 | committed |
 | 6 | 1 | committed |
+| 7 | 2 | committed |
 
 Stops: tests-not-red, completion-fix-failed, feature-review-failed, task-failed-twice, thermos-fix-refused
 
@@ -154,14 +167,21 @@ Stops: tests-not-red, completion-fix-failed, feature-review-failed, task-failed-
 - Deviation (implement a1): `assistantFamily.ts` is listed in the Step's Files but I left it unchanged. It already has the shape the Step wants.
 - Deviation (implement a1): With `safe: false`, an unexpected throw inside the list reply builder now reaches the caller instead of becoming the unclear answer. The Step's 'a rejection not caught' for the payer read requires this.
 
+### Step 7
+
+- Decision (implement a1): `paymentTyped` no longer accepts "cash" by itself: only a blank value counts as not given, and "cash" goes through `named()` like a card name.
+- Decision (implement a1): An invented Cash is deleted from the reply values inside `typedValues`, before the typed check runs. Without that, the whole reply was rejected as unclear and the add or edit came back as a plain message, which the locked B1 tests do not accept. With it, the rest of the proposal stands, an add gets Not set and an edit keeps the stored payer.
+- Decision (implement a1): That removal edits the parsed values object in place. This works because `readListReply` passes the same object to `typed` and then to `build`.
+- Deviation (implement a1): The Step only says to make "cash" fall through to `named(payment)`. Done alone, that rejects the whole reply, which fails the locked tests. So I also added the removal of an unnamed Cash in `typedValues`. An unnamed card name is still rejected whole, as before.
+
 ## Totals
 
-- Events: 79
-- Wall time: 8h 54m 55s (first to last event)
+- Events: 91
+- Wall time: 9h 6m 3s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 656 | 291496 | 30890922 | 3802670 |
+| claude-sonnet-5-5 | 762 | 317616 | 34743074 | 4353435 |
 
 ## Completion
 

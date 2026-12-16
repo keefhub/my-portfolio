@@ -569,6 +569,34 @@ Orphan BR clauses: none. Orphan TS: none (TS-10 is the documents, checked by AC-
   - `npx playwright test e2e/assistant-sets-subscription-payment.spec.ts e2e/assistant-manages-subscriptions.spec.ts e2e/assistant-suggests-note-and-subscription-fields.spec.ts e2e/assistant-asks-when-unsure.spec.ts e2e/subscription-paid-by-card-design.spec.ts --workers=1` → all pass
 - **Stop-if:** `extras.resolve` is no longer in `assistantSectionSubscriptions.ts`; the fix would need an existing e2e file to change.
 
+## Phase G — Cash is proposed only when the owner names it
+
+**Delivers:** the fix of thermos finding B1 (BR-09: the assistant proposes only a payment the owner named)
+
+### Step 7 — thermos fix (B1): Cash must be named by the owner
+
+- **Satisfies:** none (a fix of the Step 2 behaviour: BR-09, the intent's rule that the assistant proposes only a payment the owner named)
+- **Depends on:** Step 6
+- **Files:**
+  - change `src/lib/admin/assistantSectionSubscriptions.ts`
+  - add `e2e/subscription-paid-by-card-thermos-b1.spec.ts`
+- **Reuse:** `named()` already used by `paymentTyped` for a card name in `src/lib/admin/assistantSectionSubscriptions.ts`; the `DENIAL` check for "not set" stays. The new e2e file follows the stand-in answer directory, owner cookie and `send` helpers of `e2e/subscription-paid-by-card-thermos-t4.spec.ts` and the `setReply` of `e2e/assistant-sets-subscription-payment.spec.ts` (existing e2e files are not changed).
+- **Change:**
+  - `assistantSectionSubscriptions.ts`: in `paymentTyped`, the key `"cash"` no longer returns true by itself; only a blank value returns true (not given). `"cash"` falls through to `named(payment)`, the same check a card name goes through, so Cash is accepted only when the owner's own words name cash. `"not set"` and `"none"` keep the `DENIAL` check.
+  - `e2e/subscription-paid-by-card-thermos-b1.spec.ts` (API level, stand-in database and answer directory): Card "Visa" SGD (`V`); subscription NET "Netflix" (`S`) with `PUT` payer `V`. `setReply({kind:"sub-add",set:{name:"Netflix",price:15.9,currency:"SGD",period:"monthly",day:5,payment:"Cash"},leftOut:[]})` and owner `POST` the assistant with `"add Netflix, SGD 15.90 a month, renews on the 5th"` (never mentions cash); assertion: 200, `kind` `list-add`, the proposal's Payment is Not set (no `payment` key in `proposal.content`, or its payer null). Then `setReply({kind:"sub-edit",target:"Netflix",set:{price:17.9,payment:"Cash"},leftOut:[]})` and `"change Netflix to SGD 17.90"`; assertion: 200, `kind` `list-edit`, `edit.entryId` `S`, `edit.before.payment` and `edit.after.payment` both `{payer:V,label:"Visa",cardCurrency:"SGD"}`, `edit.after.price` 17.9. Control: the same edit with `"change Netflix to SGD 17.90 and pay it with cash"` gives `edit.after.payment.payer` `"cash"`. Before the fix the first two assertions fail (Cash is proposed).
+- **Done when:**
+  - `paymentTyped` in `src/lib/admin/assistantSectionSubscriptions.ts` has no branch that accepts `"cash"` without `named()`; a blank value still means not given.
+  - A reply that invents payment "Cash" on an add whose instruction never names cash gives a Payment of Not set; on an edit it keeps the stored payer.
+  - When the owner's words name cash, Cash is still proposed.
+  - `e2e/subscription-paid-by-card-thermos-b1.spec.ts` is added, its tests fail on the code before the fix and pass after, and no other e2e file is changed.
+- **Risk:** high — it implements the rule about which payer the assistant may propose for a subscription.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/subscription-paid-by-card-thermos-b1.spec.ts` → all pass
+  - `npx playwright test e2e/assistant-sets-subscription-payment.spec.ts e2e/subscription-paid-by-card-thermos-b1.spec.ts --workers=1` → all pass
+- **Stop-if:** `paymentTyped` is no longer in `assistantSectionSubscriptions.ts`; an existing e2e file would need to change.
+
 ## Review Findings
 
 _(added in Phase 10)_
@@ -587,3 +615,4 @@ None.
 | 0.1.3 | 2026-12-16 | Fix Step 4 appended (blank payment treated as not given; E2E-22); no earlier text changed. |
 | 0.1.4 | 2026-12-16 | Fix Step 5 appended (thermos T1: one draft-payment rule); no earlier text changed. |
 | 0.1.5 | 2026-12-16 | Fix Step 6 appended (thermos T3: one subscriptions-payment helper); no earlier text changed. |
+| 0.1.6 | 2026-12-16 | Fix Step 7 appended (thermos B1: Cash must be named by the owner); no earlier text changed. |

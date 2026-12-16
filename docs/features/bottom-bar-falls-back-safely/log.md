@@ -54,6 +54,18 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-16T16:21:37.012Z | completion | 4 | - | - | e2e-pass | - | - | - |
 | 2026-12-16T16:21:57.875Z | dispatch | - | feature-review | 4 | pass | claude-sonnet-5-5 | 6/2108/121600/98036 | 19.9s |
 | 2026-12-16T16:21:57.879Z | completion | 4 | - | - | review-pass | - | - | - |
+| 2026-12-16T16:23:46.992Z | dispatch | - | spec-revise | 7 | blocked | claude-sonnet-5-5 | 10/2292/351962/82575 | 18.8s |
+| 2026-12-16T16:23:46.993Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-16T16:24:28.748Z | dispatch | - | spec-revise | 8 | done | claude-sonnet-5-5 | 22/5754/897041/79845 | 38.6s |
+| 2026-12-16T16:25:41.689Z | dispatch | 5 | tests | 1 | done | claude-sonnet-5-5 | 42/6355/1582830/72372 | 69.9s |
+| 2026-12-16T16:26:56.209Z | red | 5 | - | - | pass | - | - | - |
+| 2026-12-16T16:29:22.117Z | dispatch | 5 | implement | 1 | done | claude-sonnet-5-5 | 12/1666/402288/64132 | 144.8s |
+| 2026-12-16T16:31:39.870Z | gate | 5 | - | - | pass | - | - | - |
+| 2026-12-16T16:31:51.985Z | dispatch | 5 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1254/162326/50386 | 11.0s |
+| 2026-12-16T16:31:52.100Z | commit | 5 | - | 1 | committed | - | - | - |
+| 2026-12-16T16:32:29.772Z | completion | 5 | - | - | e2e-pass | - | - | - |
+| 2026-12-16T16:32:54.167Z | dispatch | - | feature-review | 5 | pass | claude-sonnet-5-5 | 6/2922/123107/103594 | 23.4s |
+| 2026-12-16T16:32:54.170Z | completion | 5 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -63,8 +75,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2 | 1 | committed |
 | 3 | 1 | committed |
 | 4 | 2 | committed |
+| 5 | 1 | committed |
 
-Stops: thermos-fix-refused, thermos-fix-refused
+Stops: thermos-fix-refused, thermos-fix-refused, thermos-fix-refused
 
 ## Decisions and deviations
 
@@ -91,14 +104,18 @@ Stops: thermos-fix-refused, thermos-fix-refused
 
 - Decision (implement a1): I ran prettier on BottomBarPicker.tsx after the wrap, so its diff shows the re-indented body as changed lines.
 
+### Step 5
+
+- Decision (implement a1): Added a pickerOpenRef ref, set true when Customize opens the picker and false in closePicker. onSave calls closePicker only while the ref is true.
+
 ## Totals
 
-- Events: 48
-- Wall time: 53m 29s (first to last event)
+- Events: 60
+- Wall time: 1h 4m 25s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 368 | 113578 | 13191873 | 1895996 |
+| claude-sonnet-5-5 | 468 | 133821 | 16711427 | 2348900 |
 
 ## Completion
 

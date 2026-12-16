@@ -360,9 +360,33 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none. Uncovered `
   - `npx playwright test e2e/no-double-count-paid-subscriptions.spec.ts -g "E2E-12|E2E-13|E2E-14|E2E-15"` → 4 passed
 - **Stop-if:** `SpendingArea` no longer calls `buildMonthPie` and `buildYearBars`; `payments.load` has no `"failed"` state.
 
+### Step 3 — thermos fix (T2): one figure per source and month, no index tie
+
+- **Satisfies:** none (structure only; the rules stay as Step 1 delivered them)
+- **Depends on:** Step 2
+- **Files:**
+  - change `src/lib/admin/spendingFigures.ts`
+  - change `src/app/components/admin/SpendingArea.tsx` (only if a caller does not already pass `id` and `month`)
+- **Reuse:** the existing `spendSources` and its inner `figureOf` in `src/lib/admin/spendingFigures.ts`; `Subscription` of `src/lib/admin/subscriptions.ts` (already has `id` and `month`), which `SpendingArea.tsx` already passes whole. No new file.
+- **Change:** structure only; the output of `buildMonthPie` and `buildYearBars` stays identical for every input.
+- **Done when:**
+  - `spendSources` returns `{ sources, figureOf }` where `figureOf(source, month)` returns `{ cents: number; reduced: boolean }`, computed once per call; the functions `centsOf` and `reducedToZero` no longer exist anywhere in `src/`.
+  - `buildMonthPie` reads `reduced` from `figureOf` directly when it builds `rows`; no `i < sources.length` test, no `sources[i]` lookup and no positional tie between `items` and `sources` remain (a reduced-to-zero source is marked on its own draft or row by key, so Left over staying last is no longer relied on).
+  - `buildYearBars` reads `{ cents, reduced }` from one `figureOf` call per source and month; it calls no second function for the same figure.
+  - `PlainSubscriptions` types `id` and `month` as required: `Pick<Subscription, "id" | "name" | "price" | "currency" | "period" | "month">`; the optional `id?:` and `month?:` members, the `sub.id !== undefined` guard and the `sub.month ?? null` fallback are gone from `spendingFigures.ts`.
+  - Every caller of `buildMonthPie` and `buildYearBars` in `src/` passes subscriptions that carry `id` and `month` (`SpendingArea.tsx` passes the loaded `Subscription[]`); `npm run typecheck` proves it.
+  - `spendingFigures.ts` still imports `chargeCents` from `./subscriptionTotals` and uses relative runtime imports only; the chart output is unchanged: every existing e2e of the three slices passes.
+- **Risk:** high — touches the never-below-zero and never-dropped figure rule (Step 1) and must leave its output unchanged.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/no-double-count-paid-subscriptions.spec.ts e2e/yearly-spending-bars.spec.ts e2e/monthly-budget-pie.spec.ts --workers=1` → all pass
+- **Stop-if:** a locked e2e test must change to pass (report BLOCKED); a caller cannot supply `id` and `month`.
+
 ## Version history
 
 | Version | Date | Change |
 | ------- | ---- | ------ |
 | 0.1.0 | 2026-12-15 | First write |
 | 0.2.0 | 2026-12-15 | Applied the review round (notes only): flag kept out of the source types, share override after `withLeftOver`, spec-file helpers, Reference.md wording |
+| 0.2.1 | 2026-12-16 | Appended Step 3 (thermos fix T2); no earlier text changed |

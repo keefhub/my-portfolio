@@ -188,8 +188,9 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         ADMIN_SECTIONS (src/lib/admin/sections.ts), grouped under the headings "Site content" and "Personal"
         (SECTION_GROUPS, groupedSections; each group an h2 plus its own list), with each list section's entry count, current item marked
         aria-current="page", then Sign out
-    └── BottomBar and MenuSheet (PanelNav.tsx), below 768 px only: a bottom bar (nav "Main sections": Overview,
-        Profile, Posts, Images, Menu) and a "All sections" dialog sheet with every section under the same two headings, its count and Sign out;
+    └── BottomBar and MenuSheet (PanelNav.tsx), below 768 px only: a bottom bar (nav "Main sections") that renders the owner's
+        saved list of 1 to 4 sections (default Overview, Profile, Posts, Images), always followed by Menu; the rules and sentences
+        of the bar live in `src/lib/admin/bottomBar.ts`; and a "All sections" dialog sheet with every section under the same two headings, its count and Sign out;
         the sheet closes on a choice, Escape or a tap outside, and focus returns to Menu; the sheet's "Customize bottom bar" button opens
         `BottomBarPicker` (BottomBarPicker.tsx, a dialog that edits a copy of the bar and saves with Save), and the hook `useBottomBar`
         (useBottomBar.ts, called once by AdminPanel) supplies the shown bar

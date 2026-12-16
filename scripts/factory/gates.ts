@@ -12,6 +12,7 @@ import {
   commitPaths,
   eventsPath,
   fail,
+  GOAL_EVENTS,
   parseArgs,
   pushHead,
   readJson,
@@ -416,7 +417,8 @@ export function cmdCommit(args: string[]): string {
   const allowed = [...manifest, ...stepInfos.flatMap((i) => i.named), ...bookkeeping(slug), `docs/features/${slug}/spec.md`, `docs/features/${slug}/impact.md`, ...DOC_EDITS];
   if (manifest.includes("package.json")) allowed.push("package-lock.json");
   const changed = [...new Set(changedPaths())];
-  const outside = changed.filter((c) => !inManifest(c, allowed));
+  // A goal's events file is the conveyor's own log (thermos-fix and design write it while a Step runs): it rides along.
+  const outside = changed.filter((c) => !inManifest(c, allowed) && !GOAL_EVENTS.test(c));
   if (outside.length > 0) return refuse(`path-outside-the-step ${outside.slice(0, 5).join(", ")}`);
   if (changed.length === 0) return refuse("nothing-to-commit");
 

@@ -67,6 +67,14 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-16T01:47:12.904Z | dispatch | 5 | risk-review | 2 | pass | claude-sonnet-5-5 | 10/2181/225243/55663 | 15.4s |
 | 2026-12-16T01:47:13.037Z | commit | 5 | - | 2 | committed | - | - | - |
 | 2026-12-16T01:47:52.223Z | completion | 5 | - | - | e2e-pass | - | - | - |
+| 2026-12-16T01:48:30.408Z | dispatch | - | feature-review | 4 | fail | claude-sonnet-5-5 | 12/4640/439566/187383 | 37.3s |
+| 2026-12-16T01:48:30.409Z | completion | 5 | - | - | review-fix | - | - | - |
+| 2026-12-16T01:49:49.061Z | dispatch | 5 | fix | 3 | done | claude-sonnet-5-5 | 14/1761/487066/63965 | 77.7s |
+| 2026-12-16T01:51:25.656Z | gate | 5 | - | - | pass | - | - | - |
+| 2026-12-16T01:51:39.571Z | dispatch | 5 | risk-review | 3 | pass | claude-sonnet-5-5 | 10/1854/226854/58472 | 12.9s |
+| 2026-12-16T01:51:39.694Z | commit | 5 | - | 3 | committed | - | - | - |
+| 2026-12-16T01:52:55.915Z | dispatch | - | feature-review | 5 | pass | claude-sonnet-5-5 | 8/4794/323542/183868 | 36.3s |
+| 2026-12-16T01:52:55.919Z | completion | 5 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -76,7 +84,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2 | 2 | committed |
 | 3 | 3 | committed |
 | 4 | 1 | committed |
-| 5 | 2 | committed |
+| 5 | 3 | committed |
 
 Stops: tests-not-red, completion-fix-failed, feature-review-failed, task-failed-twice
 
@@ -122,15 +130,17 @@ Stops: tests-not-red, completion-fix-failed, feature-review-failed, task-failed-
 - Decision (fix a2): `subscriptionPaymentStore.ts` was left untouched because `payerShapeOk` already holds no currency rule, so the Step's change there is already in place.
 - Deviation (fix a2): `src/lib/server/subscriptionPaymentStore.ts` is listed in the Step's Files but needed no change, so it is unmodified.
 - Deviation (fix a2): `docs/requirements/subscription-paid-by-card-events.jsonl` is modified by the conveyor, not by this fix, and sits outside the Step's Files.
+- Decision (fix a3): The shared type is named `DraftPayment`, so existing importers keep working. `assistantSubscriptionStore.ts` re-exports it with `export type { DraftPayment }`.
+- Decision (fix a3): I left the reviewer's `cash` note alone. Decision 8 of the spec says `cash` is read ignoring capitals, so the current behaviour follows the spec, and the review marked it a note, not a blocker.
 
 ## Totals
 
-- Events: 61
-- Wall time: 8h 36m 30s (first to last event)
+- Events: 69
+- Wall time: 8h 41m 33s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 520 | 242959 | 25291593 | 2828434 |
+| claude-sonnet-5-5 | 564 | 256008 | 26768621 | 3322122 |
 
 ## Completion
 

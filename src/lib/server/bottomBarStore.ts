@@ -1,12 +1,13 @@
 import "server-only";
 import { checkBarChoice, usableBar, type BarProblem } from "@/lib/admin/bottomBar";
-import type { SectionId } from "@/lib/admin/sections";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
 import { clientFor, ownSchemaRunner, standInWriteQueue } from "@/lib/server/database";
 import { readStandInList, writeStandInList } from "@/lib/server/standin";
 import { BOTTOM_BAR_READ_SQL, BOTTOM_BAR_REPLACE_SQL, BOTTOM_BAR_SCHEMA_STATEMENTS } from "@/lib/server/bottomBarSql";
 
 // The owner's phone bottom bar choice. Talks only to the database.
+
+type SectionId = NonNullable<ReturnType<typeof usableBar>>[number];
 
 export type BottomBarService = {
   read(): Promise<SectionId[] | null>;

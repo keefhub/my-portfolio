@@ -45,6 +45,18 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-16T01:04:19.479Z | gate | 3 | - | - | fail | - | - | - |
 | 2026-12-16T01:04:19.480Z | stop | - | - | - | completion-fix-failed | - | - | - |
 | 2026-12-16T01:05:51.822Z | completion | 3 | - | - | e2e-pass | - | - | - |
+| 2026-12-16T01:06:38.780Z | dispatch | - | feature-review | 2 | fail | claude-sonnet-5-5 | 10/5977/505720/183894 | 45.9s |
+| 2026-12-16T01:06:38.782Z | stop | - | - | - | feature-review-failed | - | - | - |
+| 2026-12-16T01:07:43.490Z | dispatch | - | spec-revise | 3 | done | claude-sonnet-5-5 | 20/5017/862733/92179 | 39.8s |
+| 2026-12-16T01:08:35.846Z | dispatch | 4 | tests | 1 | done | claude-sonnet-5-5 | 20/3219/691599/74190 | 26.9s |
+| 2026-12-16T01:08:50.566Z | red | 4 | - | - | pass | - | - | - |
+| 2026-12-16T01:10:29.657Z | dispatch | 4 | implement | 1 | done | claude-sonnet-5-5 | 14/2864/494734/67948 | 98.1s |
+| 2026-12-16T01:11:45.086Z | gate | 4 | - | - | pass | - | - | - |
+| 2026-12-16T01:11:56.427Z | dispatch | 4 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1329/163747/53928 | 10.3s |
+| 2026-12-16T01:11:56.548Z | commit | 4 | - | 1 | committed | - | - | - |
+| 2026-12-16T01:12:42.613Z | completion | 4 | - | - | e2e-pass | - | - | - |
+| 2026-12-16T01:13:25.947Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 10/4980/504982/182651 | 42.4s |
+| 2026-12-16T01:13:25.952Z | completion | 4 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -53,8 +65,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 1 | 1 | committed |
 | 2 | 2 | committed |
 | 3 | 3 | committed |
+| 4 | 1 | committed |
 
-Stops: tests-not-red, completion-fix-failed
+Stops: tests-not-red, completion-fix-failed, feature-review-failed
 
 ## Decisions and deviations
 
@@ -84,11 +97,38 @@ Stops: tests-not-red, completion-fix-failed
 - Decision (fix a3): The E2E-21 title no longer matches the spec table's `[guard]` label, which is intended.
 - Deviation (fix a3): I edited a test file's title, which the usual rule forbids. The feature review's finding explicitly required it, and no assertion changed.
 
+### Step 4
+
+- Decision (implement a1): `resolveValues` now always returns a `ResolveResult`: it returns the cleaned values when nothing needs resolving, so the add and edit builds use its output on every path and drop their `null` branches.
+- Decision (implement a1): I did not change `e2e/assistant-sets-subscription-payment.spec.ts`: E2E-22 was already in the locked file, so I left it as it was.
+
 ## Totals
 
-- Events: 39
-- Wall time: 7h 54m 29s (first to last event)
+- Events: 51
+- Wall time: 8h 2m 3s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 382 | 204292 | 20105447 | 1898343 |
+| claude-sonnet-5-5 | 464 | 227678 | 23328962 | 2553133 |
+
+## Completion
+
+### Summary
+
+The Overview assistant can now set which card (or Cash) pays a subscription: it resolves a typed payment against the owner's spending cards, marks a card of another currency so it cannot be approved, asks one short question when the card name is unclear, and saves an approved payment through the existing owner-only payment route after the subscription change. A blank or whitespace payment on an edit is treated as not given, so it leaves the stored payer as it is.
+
+Built in 4 steps (commits 9809063, 90547a6, a719734, 63c224d), with one completion fix in step 3 (7f2d531) and two plan corrections after blocked tasks (3f416b7, 2000847). Step 4 was added to fix the feature review's blocking finding: a blank payment on an edit cleared the stored payer. Spec auto-revisions: 0.
+
+### Verification
+
+- Feature e2e spec: 23 passed, 0 failed, 0 flaky, 0 skipped (of 23).
+- Production build: ok.
+- Feature review: PASS (attempt 3).
+
+### Manual checks pending
+
+None.
+
+### Follow-ups
+
+None.

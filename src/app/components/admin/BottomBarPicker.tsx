@@ -54,6 +54,7 @@ export default function BottomBarPicker(props: {
       return;
     }
     setProblem(null);
+    setFailure(null);
     const result = await onSave(checked.sections);
     if (!result.ok) setFailure(result.message);
   };

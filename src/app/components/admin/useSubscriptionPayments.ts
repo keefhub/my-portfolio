@@ -26,13 +26,19 @@ export function useSubscriptionPayments(store?: SubscriptionPaymentStore): {
   const running = useRef(false);
   const live = useRef(true);
   const counter = useRef(0);
+  const pending = useRef(false);
+  const unsettled = useRef(false);
 
   const read = useCallback((): void => {
     const mine = ++counter.current;
+    pending.current = true;
+    if (running.current) unsettled.current = true;
     source
       .list()
       .then((answer) => {
         if (!live.current || mine !== counter.current) return;
+        pending.current = false;
+        unsettled.current = false;
         setPayments(answer.payments);
         setCards(answer.cards);
         setLoad("ready");
@@ -55,8 +61,8 @@ export function useSubscriptionPayments(store?: SubscriptionPaymentStore): {
     if (running.current) return { ok: false };
     running.current = true;
     setBusy(true);
-    // A save overtakes any read in flight.
-    counter.current += 1;
+    // A read in flight may carry pre-save payments: remember it, and read again after the save.
+    unsettled.current = pending.current;
     try {
       const saved = await source.set(subscriptionId, payer);
       if (live.current) {
@@ -65,6 +71,7 @@ export function useSubscriptionPayments(store?: SubscriptionPaymentStore): {
           return saved === null ? rest : [...rest, { subscriptionId, payer: saved }];
         });
       }
+      if (live.current && unsettled.current) read();
       return { ok: true };
     } catch {
       if (live.current) read();

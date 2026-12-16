@@ -97,6 +97,18 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-16T02:16:39.480Z | completion | 7 | - | - | e2e-pass | - | - | - |
 | 2026-12-16T02:17:25.117Z | dispatch | - | feature-review | 7 | pass | claude-sonnet-5-5 | 8/5617/338751/195614 | 44.7s |
 | 2026-12-16T02:17:25.123Z | completion | 7 | - | - | review-pass | - | - | - |
+| 2026-12-16T02:18:22.821Z | dispatch | - | spec-revise | 7 | done | claude-sonnet-5-5 | 20/8772/818244/87366 | 52.1s |
+| 2026-12-16T02:19:00.550Z | dispatch | 8 | tests | 1 | done | claude-sonnet-5-5 | 20/5046/677314/74011 | 34.5s |
+| 2026-12-16T02:19:33.373Z | red | 8 | - | - | fail | - | - | - |
+| 2026-12-16T02:19:50.698Z | dispatch | 8 | tests | 2 | done | claude-sonnet-5-5 | 12/1329/400315/62003 | 16.3s |
+| 2026-12-16T02:20:24.948Z | red | 8 | - | - | pass | - | - | - |
+| 2026-12-16T02:22:32.000Z | dispatch | 8 | implement | 1 | done | claude-sonnet-5-5 | 14/2958/494933/68041 | 125.9s |
+| 2026-12-16T02:24:07.624Z | gate | 8 | - | - | pass | - | - | - |
+| 2026-12-16T02:24:25.168Z | dispatch | 8 | risk-review | 1 | pass | claude-sonnet-5-5 | 6/2027/108120/52739 | 16.6s |
+| 2026-12-16T02:24:25.302Z | commit | 8 | - | 1 | committed | - | - | - |
+| 2026-12-16T02:25:13.480Z | completion | 8 | - | - | e2e-pass | - | - | - |
+| 2026-12-16T02:25:55.277Z | dispatch | - | feature-review | 8 | pass | claude-sonnet-5-5 | 12/4970/399984/163138 | 40.9s |
+| 2026-12-16T02:25:55.282Z | completion | 8 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -109,6 +121,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 5 | 3 | committed |
 | 6 | 1 | committed |
 | 7 | 2 | committed |
+| 8 | 2 | committed |
 
 Stops: tests-not-red, completion-fix-failed, feature-review-failed, task-failed-twice, thermos-fix-refused
 
@@ -174,14 +187,21 @@ Stops: tests-not-red, completion-fix-failed, feature-review-failed, task-failed-
 - Decision (implement a1): That removal edits the parsed values object in place. This works because `readListReply` passes the same object to `typed` and then to `build`.
 - Deviation (implement a1): The Step only says to make "cash" fall through to `named(payment)`. Done alone, that rejects the whole reply, which fails the locked tests. So I also added the removal of an unnamed Cash in `typedValues`. An unnamed card name is still rejected whole, as before.
 
+### Step 8
+
+- Decision (implement a1): A module-level WeakSet marks the stored drafts whose payer was read, so a payer is compared only when `list()` succeeded. Without it, an absent `payment` on a draft would be ambiguous between Not set and not read.
+- Decision (implement a1): A stored draft's payment is built with an empty label and a null card currency, because the comparison uses only the payer.
+- Decision (implement a1): The default payments store is built inside `load` when none is passed. A failure there is caught and the payer is left uncompared.
+- Deviation (implement a1): `e2e/subscription-paid-by-card-thermos-b2.spec.ts` already existed untracked, so I used it unchanged and did not create it.
+
 ## Totals
 
-- Events: 91
-- Wall time: 9h 6m 3s (first to last event)
+- Events: 103
+- Wall time: 9h 14m 33s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 762 | 317616 | 34743074 | 4353435 |
+| claude-sonnet-5-5 | 846 | 342718 | 37641984 | 4860733 |
 
 ## Completion
 

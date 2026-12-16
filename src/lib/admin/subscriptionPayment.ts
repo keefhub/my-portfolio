@@ -1,5 +1,5 @@
 import { CASH_SOURCE, type SpendingCard } from "./spending";
-import { SUBSCRIPTION_CURRENCIES } from "./subscriptions";
+import { SUBSCRIPTION_CURRENCIES, type SubscriptionCurrency } from "./subscriptions";
 import { tagKey } from "./taskTags";
 
 // The rules about a subscription's payer: Not set (null), Cash or one card of the subscription's currency.
@@ -41,6 +41,18 @@ export function checkPayer(
     return { ok: false, problem: "payer-currency" };
   }
   return { ok: true, payer };
+}
+
+export type DraftPaymentInput = { payer: string; label: string; cardCurrency: SubscriptionCurrency | null };
+
+// The problem of a draft's payment against the draft's currency, or null: Cash is always fine, a card must share the currency once it is known.
+export function draftPaymentProblem(payment: DraftPaymentInput, currency: string | null): PayerProblem | null {
+  if (payment.cardCurrency === null || currency === null) return null;
+  if (!(SUBSCRIPTION_CURRENCIES as readonly string[]).includes(currency)) return null;
+  const checked = checkPayer(payment.payer, currency, [
+    { id: payment.payer, name: payment.label, currency: payment.cardCurrency },
+  ]);
+  return checked.ok ? null : checked.problem;
 }
 
 export function paymentOf(subscriptionId: string, payments: readonly SubscriptionPayment[]): string | null {

@@ -1,4 +1,4 @@
-import { checkPayer } from "./subscriptionPayment";
+import { draftPaymentProblem } from "./subscriptionPayment";
 import type { SubscriptionPaymentStore } from "./subscriptionPaymentClient";
 import { checkDraft } from "./subscriptions";
 import type { Subscription, SubscriptionCurrency, SubscriptionValues } from "./subscriptions";
@@ -21,7 +21,7 @@ export type SubscriptionDraft = {
   payment?: DraftPayment;
 };
 
-export type DraftPayment = { payer: string; label: string; cardCurrency: string | null };
+export type DraftPayment = { payer: string; label: string; cardCurrency: SubscriptionCurrency | null };
 
 export type PaymentSetter = Pick<SubscriptionPaymentStore, "set">;
 
@@ -61,8 +61,7 @@ async function defaultPayments(): Promise<PaymentSetter> {
 function saveableDraft(draft: SubscriptionDraft): boolean {
   if (!checkDraft(draft).ok) return false;
   const payment = draft.payment;
-  if (payment === undefined || payment.cardCurrency === null) return true;
-  return checkPayer(payment.payer, draft.currency ?? "", [{ id: payment.payer, name: payment.label, currency: payment.cardCurrency as SubscriptionCurrency }]).ok;
+  return payment === undefined || draftPaymentProblem(payment, draft.currency) === null;
 }
 
 export function subscriptionApprove(store?: SubscriptionStoreLike, payments?: PaymentSetter): SectionApprove<SubscriptionDraft> {

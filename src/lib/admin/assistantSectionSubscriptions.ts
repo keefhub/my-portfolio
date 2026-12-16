@@ -1,8 +1,7 @@
 import { MONTH_NAMES, SUBSCRIPTION_CURRENCIES, SUBSCRIPTION_FIELDS, checkDraft, periodText, subscriptionKey, subscriptionProblemMessage } from "@/lib/admin/subscriptions";
 import { typedInLenient } from "@/lib/admin/assistantText";
 import { subscriptionApprove, type DraftPayment, type SubscriptionDraft } from "@/lib/admin/assistantSubscriptionStore";
-import { PAYMENT_TEXTS, checkPayer, matchPayer, payerAfterCurrency, payerCurrencyMessage } from "@/lib/admin/subscriptionPayment";
-import type { PayerCard } from "@/lib/admin/subscriptionPayment";
+import { PAYMENT_TEXTS, draftPaymentProblem, matchPayer, payerCurrencyMessage } from "@/lib/admin/subscriptionPayment";
 import { CASH_SOURCE } from "@/lib/admin/spending";
 import { keysWithin, keepFields, text } from "@/lib/admin/assistantSectionKit";
 import type { Checked, Errors, SectionDescriptor, SectionRow } from "@/lib/admin/assistantSectionKit";
@@ -34,19 +33,20 @@ function draftPaymentOf(value: unknown): DraftPayment | null {
   if (!isObject(value) || !keysWithin(value, ["payer", "label", "cardCurrency"])) return null;
   const { payer, label, cardCurrency } = value;
   if (typeof payer !== "string" || payer === "" || typeof label !== "string") return null;
-  if (cardCurrency !== null && typeof cardCurrency !== "string") return null;
   if (Object.keys(value).length !== 3) return null;
-  return { payer, label, cardCurrency };
+  if (cardCurrency === null) return { payer, label, cardCurrency };
+  const listed = SUBSCRIPTION_CURRENCIES.find((one) => one === cardCurrency);
+  return listed === undefined ? null : { payer, label, cardCurrency: listed };
 }
 
-function asCards(payment: DraftPayment): PayerCard[] {
-  return [{ id: payment.payer, name: payment.label, currency: payment.cardCurrency as PayerCard["currency"] }];
+function isListedCurrency(currency: string | null): currency is string {
+  return currency !== null && (SUBSCRIPTION_CURRENCIES as readonly string[]).includes(currency);
 }
 
 // The payment a working draft keeps once its currency is known: a card of another currency becomes none.
 function paymentAfterCurrency(payment: DraftPayment | undefined, currency: string | null): DraftPayment | undefined {
   if (payment === undefined || payment.cardCurrency === null) return payment;
-  return payerAfterCurrency(payment.payer, asCards(payment), currency ?? "") === null ? undefined : payment;
+  return isListedCurrency(currency) && draftPaymentProblem(payment, currency) === null ? payment : undefined;
 }
 
 function withPayment(draft: SubscriptionDraft, payment: DraftPayment | undefined): SubscriptionDraft {
@@ -182,13 +182,7 @@ function check(working: SubscriptionDraft): Checked<SubscriptionDraft> {
   }
   const payment = working.payment;
   const currency = working.currency;
-  if (
-    payment !== undefined &&
-    payment.cardCurrency !== null &&
-    currency !== null &&
-    (SUBSCRIPTION_CURRENCIES as readonly string[]).includes(currency) &&
-    !checkPayer(payment.payer, currency, asCards(payment)).ok
-  ) {
+  if (payment !== undefined && currency !== null && draftPaymentProblem(payment, currency) !== null) {
     errors.payment = payerCurrencyMessage(payment.label, currency);
   }
   return { content: trim(working), errors };

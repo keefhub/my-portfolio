@@ -59,8 +59,8 @@ Skipped entries: `bottomBarSql.ts`, `bottomBarClient.ts`, `bottomBarStore.ts` wr
 
 **Risks**
 - *Real `text[]` parameter on the real database.* `unsafe(sql, [list])` with a `::text[]` cast is the pattern of `taskTagSql.ts:33`, but the stand-in never runs SQL. Likelihood low, cost one failed save on SIT. Check: owner saves a bar on SIT. Carried in Open Questions (spec §7).
-- *An extra request on every panel load.* An existing spec that makes the database unreachable and expects no further calls could fail. Likelihood low. Carried in Step 2's Verify and Stop-if.
-- *`BottomBar` signature change* breaks any caller that passes `sections`: only `AdminPanel.tsx` calls it (grep); typecheck catches the rest. Carried in Step 2.
+- *An extra request on every panel load.* An existing spec that makes the database unreachable and expects no further calls could fail. Likelihood low. Carried in Step 3's Verify and Stop-if.
+- *`BottomBar` signature change* breaks any caller that passes `sections`: only `AdminPanel.tsx` calls it (grep); typecheck catches the rest. Carried in Step 3.
 - *Default bar flashes before the saved bar.* Product trade-off, recorded as an `[auto]` Decision.
 
 **Cleared**
@@ -76,6 +76,6 @@ Skipped entries: `bottomBarSql.ts`, `bottomBarClient.ts`, `bottomBarStore.ts` wr
 
 ## Standing documents and earlier tests to amend
 
-- `CLAUDE.md`: Routes row and Content-storage sentence (Step 3).
-- `Reference.md`: BottomBar/MenuSheet lines (Step 3).
+- `CLAUDE.md`: Routes row and Content-storage sentence (Step 4).
+- `Reference.md`: BottomBar/MenuSheet lines (Steps 3 and 4).
 - No earlier spec or test needs editing: the default bar still has five buttons (`e2e/cms-panel-shell.spec.ts`, E2E-16), and the sheet's headings and Sign out stay as `e2e/group-admin-menu-sections.spec.ts` asserts.

@@ -502,6 +502,38 @@ Orphan BR clauses: none. Orphan TS: none (TS-10 is the documents, checked by AC-
   - `npx playwright test e2e/assistant-sets-subscription-payment.spec.ts e2e/subscription-paid-by-card-design.spec.ts --workers=1` → all pass
 - **Stop-if:** `resolveValues` no longer exists in `assistantLists.ts`; `assistantSectionSubscriptions.ts` has no local `paymentOf`.
 
+## Phase E — One owner of the draft payer rule
+
+**Delivers:** the fix of thermos finding T1 (structure: the payer rule "Cash or a card of the subscription's own currency" written in several files); no behaviour change
+
+### Step 5 — thermos fix (T1): one draft-payment rule beside checkPayer
+
+- **Satisfies:** none (a structure-only fix of Steps 1 and 2; behaviour unchanged)
+- **Depends on:** Step 4
+- **Files:**
+  - change `src/lib/admin/subscriptionPayment.ts`
+  - change `src/lib/admin/assistantSubscriptionStore.ts`
+  - change `src/lib/admin/assistantSectionSubscriptions.ts`
+  - change `src/lib/server/subscriptionPaymentStore.ts`
+- **Reuse:** `checkPayer`, `payerAfterCurrency`, `SUBSCRIPTION_CURRENCIES` and `PayerProblem` already in `src/lib/admin/subscriptionPayment.ts`; the new function is built on them and adds no new file.
+- **Change:**
+  - `subscriptionPayment.ts` gains one exported `draftPaymentProblem(payment, currency)`: it takes a draft payment (`{ payer, label, cardCurrency }`, `cardCurrency` a `SubscriptionCurrency` or null, null for Cash) and the draft's currency (string or null), and returns the `PayerProblem` or null that the rule gives today: null for Cash, null when the payment's card currency is null or the draft's currency is not yet known or not a listed currency, `payer-currency` when the two differ. The same function serves the draft's "kept after a currency change" test, so `payerAfterCurrency` is not called with a built card list either. No caller builds a `PayerCard` array.
+  - `assistantSubscriptionStore.ts`: `DraftPayment.cardCurrency` is typed `SubscriptionCurrency | null`; `saveableDraft` calls `draftPaymentProblem` with no card array and no cast.
+  - `assistantSectionSubscriptions.ts`: `check()` sets `errors.payment` (message still `payerCurrencyMessage(payment.label, currency)`) when `draftPaymentProblem` returns a problem; `asCards` is deleted and `paymentAfterCurrency` uses the shared rule; `draftPaymentOf` accepts `cardCurrency` only when it is null or one of `SUBSCRIPTION_CURRENCIES`, so the type is true by construction and no cast is left.
+  - `subscriptionPaymentStore.ts`: `payerShapeOk` stays the body-shape check only (the keys, null, `cash` or a list-id pattern) with no currency rule; the server's currency rule stays its one existing `checkPayer` call.
+- **Done when:**
+  - `draftPaymentProblem` exists once in `src/lib/admin/subscriptionPayment.ts` beside `checkPayer`, and both `saveableDraft` and `check()` call it.
+  - `asCards` no longer exists, and neither `assistantSubscriptionStore.ts` nor `assistantSectionSubscriptions.ts` builds a `PayerCard` array or casts to `PayerCard["currency"]` or `SubscriptionCurrency`.
+  - `DraftPayment.cardCurrency` is typed `SubscriptionCurrency | null`.
+  - `payerShapeOk` in `subscriptionPaymentStore.ts` checks only the body's shape and holds no currency comparison; the rule is not written a third time.
+  - No existing e2e file is changed, and every existing e2e of the three slices passes.
+- **Risk:** high — it moves the rule that decides which payer a subscription may be saved with.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/assistant-sets-subscription-payment.spec.ts e2e/set-subscription-payment-method.spec.ts e2e/subscription-paid-by-card-design.spec.ts --workers=1` → all pass
+- **Stop-if:** `checkPayer` no longer exists in `subscriptionPayment.ts`; typing `cardCurrency` as `SubscriptionCurrency | null` would need an existing e2e file to change.
+
 ## Review Findings
 
 _(added in Phase 10)_
@@ -518,3 +550,4 @@ None.
 | 0.1.1 | 2026-12-15 | Applied the review: `deletionRows` excludes the Payment row; Steps carry Decisions 8 and 13 and the B-rules in words; exact CLAUDE.md sentence; clearer `matchPayer`, ask-label and Verify wording. |
 | 0.1.2 | 2026-12-16 | Plan correction (Section 8 and matrix Step cells only): browser tests E2E-12 to E2E-16, E2E-18, E2E-20 are Step 2's behaviour; Step 3 adds only E2E-17. |
 | 0.1.3 | 2026-12-16 | Fix Step 4 appended (blank payment treated as not given; E2E-22); no earlier text changed. |
+| 0.1.4 | 2026-12-16 | Fix Step 5 appended (thermos T1: one draft-payment rule); no earlier text changed. |

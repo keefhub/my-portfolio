@@ -2,7 +2,7 @@
 
 - **Slug:** `customizable-admin-navigation`
 - **Owner:** Keith (site owner)
-- **Status:** draft
+- **Status:** ready
 
 ## 1. Goal
 

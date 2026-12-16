@@ -6,9 +6,9 @@ Reports: `.run-logs/customizable-admin-navigation/thermos-1-bugs.md` (bugs/secur
 
 | Id | Finding | Class | Why | Outcome |
 | --- | --- | --- | --- | --- |
-| Q1 | `BottomBarPicker.tsx`: the not-saved alert is set and never cleared, so it stays through later edits and re-saves | blocking | Marked blocking by the quality reviewer; also raised as a note by the bugs reviewer | open |
-| Q2 | After a failed read the picker silently offers the default bar with Save enabled, so a save overwrites a stored choice the owner never saw, and the owner is not told the read failed | blocking | Marked blocking; a regression risk to the owner's stored choice (data overwritten unseen); raised by both reviewers | open |
-| Q3 | The bottom-sheet shell (scrim, dialog, close button, focus on mount, Escape) is written twice: `MenuSheet` in `PanelNav.tsx` and `BottomBarPicker.tsx` | blocking | Markup and logic duplicated across files the branch adds or changes | open |
+| Q1 | `BottomBarPicker.tsx`: the not-saved alert is set and never cleared, so it stays through later edits and re-saves | blocking | Marked blocking by the quality reviewer; also raised as a note by the bugs reviewer | fixed in e2f6200 (narrowed: the alert clears at the start of each Save and shows again on a second failure; locked E2E-04/05 keep it visible while picks change) |
+| Q2 | After a failed read the picker silently offers the default bar with Save enabled, so a save overwrites a stored choice the owner never saw, and the owner is not told the read failed | blocking | Marked blocking; a regression risk to the owner's stored choice (data overwritten unseen); raised by both reviewers | fixed in ccaefe5 |
+| Q3 | The bottom-sheet shell (scrim, dialog, close button, focus on mount, Escape) is written twice: `MenuSheet` in `PanelNav.tsx` and `BottomBarPicker.tsx` | blocking | Markup and logic duplicated across files the branch adds or changes | fixed in 40f883f (first attempt refused by an unrelated acceptance-test flake, E2E-ACC-08, corrected in 72c31d4) |
 | N1 | `AdminPanel.tsx` holds the picker state, notice and focus return (a second job); the notice is an unstyled status that lingers | note | Quality note | note |
 | N2 | `useBottomBar.save` redundant branching; ok-result shape written in three places | note | Quality note | note |
 | N3 | Section label lookup duplicated; `BAR_ICONS` a second per-section table | note | Quality note | note |

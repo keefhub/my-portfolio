@@ -1,0 +1,71 @@
+# Factory log: bottom-bar-falls-back-safely
+
+Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE worker reports and completion.md. Do not edit.
+
+## Events
+
+| Time | Type | Step | Station | Attempt | Outcome | Model | Tokens in/out/cache read/cache write | Duration |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-16T15:28:29.064Z | dispatch | - | spec-write | 1 | done | claude-sonnet-5-5 | 34/26841/1789953/130964 | 184.5s |
+| 2026-12-16T15:29:34.487Z | dispatch | - | spec-revise | 1 | done | claude-sonnet-5-5 | 24/3196/966082/77373 | 25.4s |
+| 2026-12-16T15:30:16.230Z | dispatch | - | spec-verify | 1 | pass | claude-sonnet-5-5 | 12/3666/304183/74769 | 26.0s |
+| 2026-12-16T15:30:47.260Z | dispatch | - | spec-cold-read | 1 | pass | claude-sonnet-5-5 | 12/3737/260402/66750 | 29.7s |
+| 2026-12-16T15:31:20.688Z | dispatch | - | spec-revise | 2 | done | claude-sonnet-5-5 | 14/3256/527022/77234 | 21.5s |
+| 2026-12-16T15:33:37.642Z | dispatch | 1 | tests | 1 | done | claude-sonnet-5-5 | 14/8219/548027/83123 | 119.7s |
+| 2026-12-16T15:34:31.931Z | red | 1 | - | - | pass | - | - | - |
+| 2026-12-16T15:36:23.049Z | dispatch | 1 | implement | 1 | done | claude-sonnet-5-5 | 10/1988/336689/69485 | 110.2s |
+| 2026-12-16T15:37:51.293Z | gate | 1 | - | - | pass | - | - | - |
+| 2026-12-16T15:38:03.970Z | dispatch | 1 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1541/171996/58227 | 11.5s |
+| 2026-12-16T15:38:04.118Z | commit | 1 | - | 1 | committed | - | - | - |
+| 2026-12-16T15:39:19.200Z | completion | 1 | - | - | e2e-pass | - | - | - |
+| 2026-12-16T15:39:33.132Z | dispatch | - | feature-review | 1 | pass | claude-sonnet-5-5 | 8/1530/200500/78912 | 12.9s |
+| 2026-12-16T15:39:33.136Z | completion | 1 | - | - | review-pass | - | - | - |
+
+## Steps
+
+| Step | Attempts | Outcome |
+| --- | --- | --- |
+| 1 | 1 | committed |
+
+## Decisions and deviations
+
+### Step 1
+
+- Decision (implement a1): The picker keeps a `touched` state that is null until the owner clicks Up, Down, Remove or Add. The picks are `touched ?? shown`, so there is no effect that sets state.
+- Decision (implement a1): The not-saved message state is only set when a save fails and is no longer cleared on a change. It goes away when a save succeeds, because the panel then closes the picker, or when the picker unmounts.
+- Decision (implement a1): The Step's Verify commands, typecheck and lint were run through `npm run -s verify`.
+- Deviation (implement a1): `e2e/bottom-bar-falls-back-safely.spec.ts` was already in the working tree (written by the test author, locked), so I did not touch it.
+
+## Totals
+
+- Events: 14
+- Wall time: 11m 4s (first to last event)
+
+| Model | In | Out | Cache read | Cache write |
+| --- | --- | --- | --- | --- |
+| claude-sonnet-5-5 | 136 | 53974 | 5104854 | 716837 |
+
+## Completion
+
+### Summary
+
+The phone bottom bar picker now survives a late or failed read of the stored choice and a failed save. While the stored choice is still loading, Save is disabled (Add, Move and Remove stay usable) and the picks follow the shown bar until the owner first changes them, so a picker opened during loading no longer starts from the default and overwrites the stored choice on save (the edge case raised by the previous slice's feature review). The not-saved message stays until a Save succeeds or the picker is closed. A failed read is silent and the picker falls back to the default bar; opening the picker retries the read. `AdminPanel` passes the load state to the picker.
+
+- Steps: 1 of 1, committed as 36fb38b (risk review passed on the first attempt).
+- Spec: committed as 2ba68eb after one lint-clearing revision and one review round (codebase verifier and cold reader both passed; the cold reader's three notes were applied by the writer).
+- Auto-revisions during the build: 0.
+- Decisions recorded as `[auto]` in the spec: Save disabled while loading; picks follow the shown bar until first changed; not-saved message cleared only by a successful Save or by closing; a read that never answers keeps Save disabled with no timeout; a failed read shows no banner and opening the picker retries; AdminPanel.tsx changed as a fourth file beyond the design's three; already-true rows titled `[guard]`; failures produced with the stand-in's unreachable marker and a held GET route.
+
+### Verification
+
+- Feature e2e spec: 7 passed, 0 failed, 0 flaky, 0 skipped (of 7).
+- Production build: ok.
+- Feature review: PASS with no findings. No completion fix was needed.
+
+### Manual checks pending
+
+None.
+
+### Follow-ups
+
+None.

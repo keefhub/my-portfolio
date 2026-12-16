@@ -13,13 +13,12 @@ import {
 } from "@/lib/admin/assistantListSections";
 import { isLeftOut, proseSafe, readAddValues, readSetValues, stringsOf, valuesTyped } from "@/lib/admin/assistantListFields";
 import { kindSection, listKinds, namedByKind, parsedReply, type ParsedListReply } from "@/lib/admin/assistantListKinds";
-import { findTarget, notFoundText, nothingText, readGuarded, type Found } from "@/lib/admin/assistantReader";
+import { findTarget, notFoundText, nothingText, readGuardedAsync, type Found } from "@/lib/admin/assistantReader";
 import type { ModelReply } from "@/lib/admin/assistantParse";
-import type { ReaderContext, ReplyFamily } from "@/lib/admin/assistantFamily";
+import type { ReaderContext, RecordLoaders, ReplyFamily } from "@/lib/admin/assistantFamily";
 import { missingQuestion, pickFrom } from "@/lib/admin/assistantQuestion";
 import type { PickState } from "@/lib/admin/assistantQuestion";
 import { isString } from "@/lib/admin/wire";
-import type { PayerCard } from "@/lib/admin/subscriptionPayment";
 import { missingFacts, suggestSubject, suggestedKeys } from "@/lib/admin/assistantSuggest";
 import type { SuggestValue } from "@/lib/admin/assistantSuggest";
 import { DEFAULT_LIST_UNCLEAR } from "@/lib/admin/assistantSectionKit";
@@ -148,44 +147,28 @@ function partsTexts({ values, leftOut, target }: SectionParts): string[] {
   return [...Object.values(values).flatMap(stringsOf), ...leftOut, ...(target === null ? [] : [target])];
 }
 
-// The words of a list, joined as a sentence: "a, b or c".
-function orList(items: readonly string[]): string {
-  return items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
+// The reply's values run through the section's resolver (it drops blank typed words and reads what it needs through the loaders).
+async function resolveValues(
+  section: ListSection,
+  values: Record<string, unknown>,
+  stored: SectionContent | null,
+  loaders: Loaders,
+): Promise<ResolveResult> {
+  const { resolve } = sectionOf(section);
+  return resolve === undefined ? { kind: "values", values } : resolve(values, { stored, loaders });
 }
 
-// The reply's values with every blank resolvable key dropped (a blank text is "not named"), run through the section's resolver when
-// some resolvable key holds typed text; the values come back as they are cleaned when there is nothing to resolve.
-function resolveValues(section: ListSection, values: Record<string, unknown>, payers: readonly PayerCard[], stored: SectionContent | null): ResolveResult {
-  const { resolve, resolves } = sectionOf(section);
-  const cleaned: Record<string, unknown> = { ...values };
-  for (const key of resolves ?? []) {
-    const value = cleaned[key];
-    if (typeof value === "string" && value.trim() === "") delete cleaned[key];
-  }
-  if (resolve === undefined || !holdsResolvable(section, cleaned)) return { kind: "values", values: cleaned };
-  return resolve(cleaned, { payers, stored });
-}
-
-function askReply(section: ListSection, ask: Extract<ResolveResult, { kind: "ask" }>): ListReply {
-  const d = sectionOf(section);
-  const key = d.resolves?.[0] ?? "";
-  return { kind: "message", reason: "ask", text: missingQuestion(d.noun, ask.label ?? "", [`${key} (${orList(ask.options)})`]) };
-}
-
-// Whether a reply's values hold non-blank text for a key the section resolves.
-function holdsResolvable(section: ListSection, values: Record<string, unknown>): boolean {
-  return (sectionOf(section).resolves ?? []).some((key) => typeof values[key] === "string" && (values[key] as string).trim() !== "");
-}
+type Loaders = Partial<Pick<RecordLoaders, "readPayersForAssistant">>;
 
 // Step 3, build the answer for an entry or a new one; null when the reply's prose carries numbers or links nobody typed.
-function buildReply(
+async function buildReply(
   section: ListSection,
   parts: Parts,
   instruction: string,
   entries: readonly ListItem[],
   located: Found<ListItem>,
-  payers: readonly PayerCard[],
-): ListReply | null {
+  loaders: Loaders,
+): Promise<ListReply | null> {
   const messages = listMessages(section);
   const { label, prose, disambiguate } = sectionOf(section);
   const { kind, target, leftOut } = parts;
@@ -214,8 +197,8 @@ function buildReply(
         return { kind: "message", reason: "ask", text: missingQuestion(d.noun, name === "" ? null : name, facts) };
       }
     }
-    const resolved = resolveValues(section, withDefaults, payers, null);
-    if (resolved.kind === "ask") return askReply(section, resolved);
+    const resolved = await resolveValues(section, withDefaults, null, loaders);
+    if (resolved.kind === "message") return resolved.message;
     const built = resolved.values;
     if (!proseSafe(section, built, () => instruction)) return null;
     const proposal: ListAddProposal = { ...buildAdd(section, built, entries), note };
@@ -230,8 +213,8 @@ function buildReply(
   }
   const entry = located.item;
   if (kind === "list-delete") return { kind: "list-delete", section, deletion: { entryId: entry.id, before: entry.content } };
-  const resolved = resolveValues(section, values, payers, entry.content);
-  if (resolved.kind === "ask") return askReply(section, resolved);
+  const resolved = await resolveValues(section, values, entry.content, loaders);
+  if (resolved.kind === "message") return resolved.message;
   values = resolved.values;
   if (!proseSafe(section, values, (key) => `${instruction} ${prose(entry.content, key)}`)) return null;
   const built = buildEdit(section, entry.content, values);
@@ -277,30 +260,29 @@ export async function readListReply(
   context: {
     instruction: string;
     readListEntries(section: ListSection): Promise<readonly ListItem[]>;
-    readPayersForAssistant?(): Promise<readonly PayerCard[]>;
+    readPayersForAssistant?: RecordLoaders["readPayersForAssistant"];
   } & Partial<PickState>,
 ): Promise<ListReply> {
   const parsed = parsedReply(reply.value);
   const section = parsed === null ? null : replySection(parsed);
   const entries = section === null ? [] : await context.readListEntries(section);
   const early = section === null || parsed === null ? null : listParts(section, parsed.body);
-  const payers: readonly PayerCard[] =
-    early !== null && context.readPayersForAssistant !== undefined && holdsResolvable(early.section, early.values) ? await context.readPayersForAssistant() : [];
   // A reply cut off after its kind is unclear in the words of the section the kind names.
   const unclearOf = section ?? kindSection(reply.kind);
   const unclear: ListMessage = { kind: "message", reason: "unclear", text: unclearOf === null ? DEFAULT_LIST_UNCLEAR : listMessages(unclearOf).unclear };
-  return readGuarded(
+  return readGuardedAsync(
     {
+      safe: false,
       parse: () => listParts(section, parsed === null ? null : parsed.body),
       texts: partsTexts,
       typed: ({ section, values, target, leftOut }, ctx) => valuesTyped(section, values, target, leftOut, ctx.instruction),
       unclear,
-      build: ({ section, ...parts }, ctx): ListReply => {
+      build: async ({ section, ...parts }, ctx): Promise<ListReply> => {
         // Step 2, locate: the entry a target names (a delete may find differently).
         const state = Array.isArray(context.candidates) ? { pick: context.pick ?? null, candidates: context.candidates } : undefined;
         const located: Found<ListItem> =
           parts.target === null ? { kind: "none" } : pickFrom(findEntry(section, parts.target.trim(), entries, parts.kind === "list-delete"), state);
-        return buildReply(section, parts, ctx.instruction, entries, located, payers) ?? unclear;
+        return (await buildReply(section, parts, ctx.instruction, entries, located, context)) ?? unclear;
       },
     },
     reply,

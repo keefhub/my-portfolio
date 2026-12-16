@@ -1,8 +1,8 @@
 import { MONTH_NAMES, SUBSCRIPTION_CURRENCIES, SUBSCRIPTION_FIELDS, checkDraft, periodText, subscriptionKey, subscriptionProblemMessage } from "@/lib/admin/subscriptions";
 import { typedInLenient } from "@/lib/admin/assistantText";
 import { subscriptionApprove, type DraftPayment, type SubscriptionDraft } from "@/lib/admin/assistantSubscriptionStore";
-import { PAYMENT_TEXTS, draftPaymentProblem, matchPayer, payerCurrencyMessage } from "@/lib/admin/subscriptionPayment";
-import { CASH_SOURCE } from "@/lib/admin/spending";
+import { PAYMENT_TEXTS, draftPaymentProblem, payerCurrencyMessage } from "@/lib/admin/subscriptionPayment";
+import { resolveSubscriptionPayment } from "@/lib/admin/assistantSubscriptionPayment";
 import { keysWithin, keepFields, text } from "@/lib/admin/assistantSectionKit";
 import type { Checked, Errors, SectionDescriptor, SectionRow } from "@/lib/admin/assistantSectionKit";
 import { isObject, listEntryId, requestFailure } from "@/lib/admin/wire";
@@ -317,33 +317,7 @@ export const subscriptionsSection: SectionDescriptor<SubscriptionDraft> = {
       ...(typeof values.period === "string" && values.period.trim().toLowerCase() === "yearly" ? ["month"] : []),
     ],
     approve: () => subscriptionApprove(),
-    resolves: ["payment"],
-    resolve: (values, { payers, stored }) => {
-      const typed = typeof values.payment === "string" ? values.payment : "";
-      const { payment: _typed, ...rest } = values;
-      void _typed;
-      if (typed.trim() === "") return { kind: "values", values: rest };
-      const match = matchPayer(typed, payers);
-      if (match.kind === "payer") {
-        if (match.payer === null) return { kind: "values", values: { ...rest, payment: null } };
-        if (match.payer === CASH_SOURCE) {
-          return { kind: "values", values: { ...rest, payment: { payer: CASH_SOURCE, label: PAYMENT_TEXTS.cash, cardCurrency: null } } };
-        }
-        const card = payers.find((one) => one.id === match.payer);
-        if (card !== undefined) {
-          return { kind: "values", values: { ...rest, payment: { payer: card.id, label: card.name, cardCurrency: card.currency } } };
-        }
-      }
-      const currency = typeof values.currency === "string" && values.currency.trim() !== "" ? values.currency.trim().toUpperCase() : (stored?.currency ?? null);
-      const known = currency !== null && (SUBSCRIPTION_CURRENCIES as readonly string[]).includes(currency);
-      const cards = known ? payers.filter((card) => card.currency === currency) : payers;
-      const name = stored === null ? text(values.name).trim() : stored.name;
-      return {
-        kind: "ask",
-        label: stored === null && name === "" ? null : name,
-        options: [...cards.map((card) => card.name), PAYMENT_TEXTS.cash, PAYMENT_TEXTS.notSet],
-      };
-    },
+    resolve: resolveSubscriptionPayment,
     typed: typedValues,
     disambiguate: (contents) =>
       contents.map((c) =>

@@ -277,6 +277,30 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none. Uncovered e
   - `npx playwright test e2e/choose-phone-bottom-bar.spec.ts --workers=1` → all pass (existing spec)
 - **Stop-if:** `useBottomBar` does not return `load`, or `BottomBarPicker` is rendered anywhere but `AdminPanel.tsx`, or the stand-in marker `adminBottomBarUnreachable` does not make the bar's read and write fail, or an existing `choose-phone-bottom-bar` test asserts the not-saved sentence disappears after a pick change or clicks Save before the read answered (report it; do not edit that spec).
 
+### Step 2 — thermos fix (Q1): the not-saved alert is hidden while a retry runs
+
+- **Satisfies:** none (a thermos fix to the behaviour Step 1 built; it only clears the not-saved sentence when a Save starts)
+- **Depends on:** Step 1
+- **Files:**
+  - change `src/app/components/admin/BottomBarPicker.tsx`
+  - add `e2e/customizable-admin-navigation-thermos-q1.spec.ts`
+- **Reuse:** the `failure` state and `save` of `src/app/components/admin/BottomBarPicker.tsx` (no new state, no new module); the stand-in helpers, `dbReset`, `dbSetFlag`, `dbUnsetFlag`, `openAs`, `openPicker` patterns of `e2e/bottom-bar-falls-back-safely.spec.ts` copied into the new spec, not imported; Playwright's `page.route` to hold a save request open so the in-flight moment can be observed.
+- **Change:**
+  - `src/app/components/admin/BottomBarPicker.tsx`: in `save`, after the choice check passes and before `onSave` is awaited, call `setFailure(null)`. A failed `onSave` still calls `setFailure(result.message)` as today; a successful save closes the picker as today. `change` (a change of the picks) does not touch `failure`. A Save that fails the choice check (empty or over the limit) returns before the clear, as today.
+  - `e2e/customizable-admin-navigation-thermos-q1.spec.ts` (new): with the stand-in marker `adminBottomBarUnreachable` set, the owner opens the picker, presses Save and sees the not-saved alert; the test then holds the next save request open with `page.route` and presses Save again: while it is held the alert is not visible; the held request is then answered as a failure and the alert shows again; a second test fails a save, moves one pick with Down and checks the alert stays visible.
+- **Done when:**
+  - Pressing Save after a failed save hides the not-saved alert (`role="alert"`, "The bottom bar was not saved. It stays as it was.") while that save is in flight: `save` in `BottomBarPicker.tsx` calls `setFailure(null)` before `await onSave(...)`.
+  - A second failed save shows the not-saved alert again: the failed result still reaches `setFailure(result.message)`.
+  - Rearranging the picks after a failed save leaves the alert visible: `change` in `BottomBarPicker.tsx` does not call `setFailure`, and E2E-04 and E2E-05 of `e2e/bottom-bar-falls-back-safely.spec.ts` pass unchanged.
+  - No file other than `BottomBarPicker.tsx` and the new e2e file changes, and no existing e2e file is edited.
+- **Risk:** high — the Step touches the save path of the bar's stored choice; the fix only changes when a message is shown.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/customizable-admin-navigation-thermos-q1.spec.ts` → all pass (fail on the tree before this Step)
+  - `npx playwright test e2e/bottom-bar-falls-back-safely.spec.ts e2e/choose-phone-bottom-bar.spec.ts --workers=1` → all pass (existing specs)
+- **Stop-if:** an existing test asserts the not-saved alert is visible while a second Save is in flight (report it; do not edit that spec).
+
 ## Version history
 
 | Version | Date | Change |
@@ -284,3 +308,4 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none. Uncovered e
 | 0.1.0 | 2026-12-16 | First version |
 | 0.1.1 | 2026-12-16 | Spec lint: E2E-06 and E2E-07 ids written plain in Section 4 (the `[guard]` mark moved into the title in the Steps cell) |
 | 0.1.2 | 2026-12-16 | Review notes applied: Step 1 Reuse names the flag helpers, Change (b) says which clicks count as a change, Stop-if covers the existing spec |
+| 0.1.3 | 2026-12-16 | Step 2 added: thermos fix Q1 (clear the not-saved alert when a Save starts) |

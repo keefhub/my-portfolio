@@ -57,6 +57,16 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-16T01:12:42.613Z | completion | 4 | - | - | e2e-pass | - | - | - |
 | 2026-12-16T01:13:25.947Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 10/4980/504982/182651 | 42.4s |
 | 2026-12-16T01:13:25.952Z | completion | 4 | - | - | review-pass | - | - | - |
+| 2026-12-16T01:39:12.824Z | dispatch | - | spec-revise | 4 | done | claude-sonnet-5-5 | 18/6131/726332/84155 | 40.8s |
+| 2026-12-16T01:41:28.037Z | dispatch | 5 | implement | 1 | done | claude-sonnet-5-5 | 20/5567/765415/73030 | 132.1s |
+| 2026-12-16T01:43:02.349Z | gate | 5 | - | - | fail | - | - | - |
+| 2026-12-16T01:43:14.641Z | dispatch | 5 | fix | 2 | done | claude-sonnet-5-5 | 8/1402/245641/62453 | 11.2s |
+| 2026-12-16T01:44:53.381Z | gate | 5 | - | - | fail | - | - | - |
+| 2026-12-16T01:44:53.382Z | stop | - | - | - | task-failed-twice | - | - | - |
+| 2026-12-16T01:46:56.614Z | gate | 5 | - | - | pass | - | - | - |
+| 2026-12-16T01:47:12.904Z | dispatch | 5 | risk-review | 2 | pass | claude-sonnet-5-5 | 10/2181/225243/55663 | 15.4s |
+| 2026-12-16T01:47:13.037Z | commit | 5 | - | 2 | committed | - | - | - |
+| 2026-12-16T01:47:52.223Z | completion | 5 | - | - | e2e-pass | - | - | - |
 
 ## Steps
 
@@ -66,8 +76,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2 | 2 | committed |
 | 3 | 3 | committed |
 | 4 | 1 | committed |
+| 5 | 2 | committed |
 
-Stops: tests-not-red, completion-fix-failed, feature-review-failed
+Stops: tests-not-red, completion-fix-failed, feature-review-failed, task-failed-twice
 
 ## Decisions and deviations
 
@@ -102,14 +113,24 @@ Stops: tests-not-red, completion-fix-failed, feature-review-failed
 - Decision (implement a1): `resolveValues` now always returns a `ResolveResult`: it returns the cleaned values when nothing needs resolving, so the add and edit builds use its output on every path and drop their `null` branches.
 - Decision (implement a1): I did not change `e2e/assistant-sets-subscription-payment.spec.ts`: E2E-22 was already in the locked file, so I left it as it was.
 
+### Step 5
+
+- Decision (implement a1): `paymentAfterCurrency` still drops a card payment when the draft's currency is unknown or not a listed currency, because the Step's `draftPaymentProblem` returns null in that case. The extra `isListedCurrency` guard keeps the old behaviour.
+- Decision (implement a1): `draftPaymentOf` now accepts `cardCurrency` only when it is null or one of `SUBSCRIPTION_CURRENCIES`. The type is true by construction and no cast is left.
+- Decision (implement a1): `subscriptionPaymentStore.ts` was left unchanged: `payerShapeOk` already checked only the body's shape, so nothing needed changing there.
+- Deviation (implement a1): `src/lib/server/subscriptionPaymentStore.ts` was listed in the Step's Files but needed no edit.
+- Decision (fix a2): `subscriptionPaymentStore.ts` was left untouched because `payerShapeOk` already holds no currency rule, so the Step's change there is already in place.
+- Deviation (fix a2): `src/lib/server/subscriptionPaymentStore.ts` is listed in the Step's Files but needed no change, so it is unmodified.
+- Deviation (fix a2): `docs/requirements/subscription-paid-by-card-events.jsonl` is modified by the conveyor, not by this fix, and sits outside the Step's Files.
+
 ## Totals
 
-- Events: 51
-- Wall time: 8h 2m 3s (first to last event)
+- Events: 61
+- Wall time: 8h 36m 30s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 464 | 227678 | 23328962 | 2553133 |
+| claude-sonnet-5-5 | 520 | 242959 | 25291593 | 2828434 |
 
 ## Completion
 

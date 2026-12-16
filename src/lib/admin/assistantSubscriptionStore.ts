@@ -1,7 +1,7 @@
-import { draftPaymentProblem } from "./subscriptionPayment";
+import { draftPaymentProblem, type DraftPayment } from "./subscriptionPayment";
 import type { SubscriptionPaymentStore } from "./subscriptionPaymentClient";
 import { checkDraft } from "./subscriptions";
-import type { Subscription, SubscriptionCurrency, SubscriptionValues } from "./subscriptions";
+import type { Subscription, SubscriptionValues } from "./subscriptions";
 import type { SubscriptionsStore } from "./subscriptionsClient";
 import type { SectionApprove } from "./assistantSectionApprove";
 
@@ -21,7 +21,7 @@ export type SubscriptionDraft = {
   payment?: DraftPayment;
 };
 
-export type DraftPayment = { payer: string; label: string; cardCurrency: SubscriptionCurrency | null };
+export type { DraftPayment };
 
 export type PaymentSetter = Pick<SubscriptionPaymentStore, "set">;
 

@@ -43,10 +43,10 @@ export function checkPayer(
   return { ok: true, payer };
 }
 
-export type DraftPaymentInput = { payer: string; label: string; cardCurrency: SubscriptionCurrency | null };
+export type DraftPayment = { payer: string; label: string; cardCurrency: SubscriptionCurrency | null };
 
 // The problem of a draft's payment against the draft's currency, or null: Cash is always fine, a card must share the currency once it is known.
-export function draftPaymentProblem(payment: DraftPaymentInput, currency: string | null): PayerProblem | null {
+export function draftPaymentProblem(payment: DraftPayment, currency: string | null): PayerProblem | null {
   if (payment.cardCurrency === null || currency === null) return null;
   if (!(SUBSCRIPTION_CURRENCIES as readonly string[]).includes(currency)) return null;
   const checked = checkPayer(payment.payer, currency, [

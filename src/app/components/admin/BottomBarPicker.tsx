@@ -21,8 +21,9 @@ export default function BottomBarPicker(props: {
   saving: boolean;
   onSave(sections: SectionId[]): Promise<{ ok: true } | { ok: false; message: string }>;
   onClose(): void;
+  onRetry(): void;
 }): React.JSX.Element {
-  const { shown, load, saving, onSave, onClose } = props;
+  const { shown, load, saving, onSave, onClose, onRetry } = props;
   // Null until the owner changes the picks; then the picks follow the shown bar.
   const [touched, setTouched] = useState<SectionId[] | null>(null);
   const choice: SectionId[] = touched ?? [...shown];
@@ -131,7 +132,17 @@ export default function BottomBarPicker(props: {
             {failure}
           </p>
         )}
-        <button type="button" className={styles.sheetClose} disabled={saving || load === "loading"} onClick={() => void save()}>
+        {load === "failed" && (
+          <>
+            <p role="status" className={styles.pickerNote}>
+              The saved bottom bar could not be loaded.
+            </p>
+            <button type="button" className={styles.pickerButton} onClick={onRetry}>
+              Retry
+            </button>
+          </>
+        )}
+        <button type="button" className={styles.sheetClose} disabled={saving || load !== "ready"} onClick={() => void save()}>
           Save
         </button>
       </div>

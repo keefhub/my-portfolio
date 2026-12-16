@@ -276,6 +276,7 @@ function OwnerShell(): React.JSX.Element {
         <BottomBarPicker
           shown={bar.shown}
           load={bar.load}
+          onRetry={bar.retry}
           saving={bar.saving}
           onClose={closePicker}
           onSave={async (sections) => {

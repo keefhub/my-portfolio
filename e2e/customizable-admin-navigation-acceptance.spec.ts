@@ -250,7 +250,18 @@ test("E2E-ACC-07: when the saved choice cannot be read the bar shows the default
 
 test("E2E-ACC-08: a request to the bar route without the owner's sign-in is refused and the public pages are unchanged (§6.8)", async ({ request }) => {
   const before: Record<string, string> = {};
-  for (const url of PUBLIC_URLS) before[url] = (await send(request, null, "GET", url)).text;
+  // Let each public page settle first: earlier specs can leave a kept page mid-revalidation,
+  // so request it until two consecutive responses match, then take that as the "before" copy.
+  for (const url of PUBLIC_URLS) {
+    let prev = (await send(request, null, "GET", url)).text;
+    for (let i = 0; i < 15; i++) {
+      await new Promise((r) => setTimeout(r, 400));
+      const next = (await send(request, null, "GET", url)).text;
+      if (next === prev) break;
+      prev = next;
+    }
+    before[url] = prev;
+  }
   for (const method of ["GET", "PUT"]) {
     const r = await send(request, null, method, API, method === "PUT" ? { sections: ["tasks"] } : undefined);
     expect([method, r.status]).toEqual([method, 401]);

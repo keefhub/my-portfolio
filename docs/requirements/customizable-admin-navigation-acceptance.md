@@ -29,6 +29,10 @@
 
 None.
 
+## Test corrections
+
+- E2E-ACC-08: in a combined run, earlier specs leave kept public pages mid-revalidation (stale-while-revalidate), so the first request served the old copy and triggered a refresh, making the "before" and "after" HTML differ. The test now requests each public page until two consecutive responses match before taking the "before" copy. The refusal assertions (401 for GET and PUT) and the before/after comparison are unchanged.
+
 ## Open findings
 
 None.

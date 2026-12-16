@@ -597,6 +597,34 @@ Orphan BR clauses: none. Orphan TS: none (TS-10 is the documents, checked by AC-
   - `npx playwright test e2e/assistant-sets-subscription-payment.spec.ts e2e/subscription-paid-by-card-thermos-b1.spec.ts --workers=1` → all pass
 - **Stop-if:** `paymentTyped` is no longer in `assistantSectionSubscriptions.ts`; an existing e2e file would need to change.
 
+## Phase H — A payer changed after the proposal is caught on Approve
+
+**Delivers:** the fix of thermos finding B2 (a stale payment never overwrites the owner's newer payer)
+
+### Step 8 — thermos fix (B2): a payer that changed since the proposal is caught on Approve
+
+- **Satisfies:** none (a fix of the Step 1 approve follow-up: BR-09 and the standing rule that a stale value never silently overwrites a newer one)
+- **Depends on:** Step 7
+- **Files:**
+  - change `src/lib/admin/assistantSubscriptionStore.ts`
+  - add `e2e/subscription-paid-by-card-thermos-b2.spec.ts`
+- **Reuse:** the approve core's existing "changed since the proposal" path (`approveEdit` with `SectionApprove.same` in `src/lib/admin/assistantSectionApprove.ts`, message `changed` of `src/lib/admin/assistantLists.ts`), so no new message or result kind; the payments store's existing `list()` (`SubscriptionPaymentStore` in `src/lib/admin/subscriptionPaymentClient.ts`). The new e2e file follows the stand-in database, owner cookie, `send` and `setReply` helpers of `e2e/subscription-paid-by-card-thermos-b1.spec.ts` (existing e2e files are not changed).
+- **Change:**
+  - `assistantSubscriptionStore.ts`: `PaymentSetter` also takes an optional `list` of `SubscriptionPaymentStore`. `store.load` adds to each stored subscription's draft the stored payer (`payment` with that payer, or absent for Not set) read from `list()` when the payments store has a `list`; a payments store with no `list`, or a failed `list()`, leaves `payment` off the loaded draft and the payer is then not compared (the six values still are). `sameSubscription` also compares the payer of the stored draft with the payer of the proposal's before (absent equals null) when both sides were read; it compares only the payer, never the label or card currency. A payer that differs makes `approveEdit` answer its existing "changed" result before anything is written, so neither the six values nor the payment are written.
+  - `e2e/subscription-paid-by-card-thermos-b2.spec.ts` (API level, stand-in database and answer directory): cards Visa SGD (`V`) and Amex SGD (`A`); subscription "Netflix" SGD 15.90 monthly day 5 (`S`) with `PUT` payer `V`. `setReply({kind:"sub-edit",target:"Netflix",set:{payment:"Cash"},leftOut:[]})` and owner `POST` the assistant with `"change Netflix to be paid with cash"`; assertion: 200, `kind` `list-edit`, `edit.before.payment.payer` `V`, `edit.after.payment.payer` `"cash"`. Then the owner `PUT`s payer `A` for `S` (the owner's newer change). Then the approve is driven the way `e2e/assistant-sets-subscription-payment.spec.ts` drives it (`subscriptionApprove` loaded by path, with a store and payments store that read and write the stand-in routes) with that edit; assertion: the result is the "changed" result (the card text says the subscription changed since the proposal and nothing was saved), `GET` of the payment route still has payer `A` for `S`, and `GET` of the subscriptions route shows the six values unchanged. Control: with no change between proposal and Approve the same approve saves, and the stored payer is `"cash"`. Before the fix the first assertion after the owner's change fails (the payer becomes `"cash"`).
+- **Done when:**
+  - On Approve of an edit, a stored payer that differs from the proposal's before payer is reported as changed since the proposal, through the same result as the six values, and neither a value nor the payment is written.
+  - `sameSubscription` in `src/lib/admin/assistantSubscriptionStore.ts` compares the payer; `subscriptionApprove` still works with a payments store that has only `set`.
+  - The payment's `list` is read by the existing payments store, and no new module, route, message or dependency is added.
+  - `e2e/subscription-paid-by-card-thermos-b2.spec.ts` is added, drives the Visa to Cash proposal with the owner changing the payer to Amex before Approve, asserts the stored payer stays Amex and that the card says it changed since the proposal, fails on the code before the fix and passes after; no other e2e file is changed.
+- **Risk:** high — it implements the rule about who may change a payment (a stale value must not overwrite the owner's newer one).
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/subscription-paid-by-card-thermos-b2.spec.ts` → all pass
+  - `npx playwright test e2e/assistant-sets-subscription-payment.spec.ts e2e/assistant-manages-subscriptions.spec.ts e2e/subscription-paid-by-card-thermos-b2.spec.ts --workers=1` → all pass
+- **Stop-if:** `sameSubscription` is no longer in `assistantSubscriptionStore.ts`; an existing e2e file would need to change.
+
 ## Review Findings
 
 _(added in Phase 10)_
@@ -616,3 +644,4 @@ None.
 | 0.1.4 | 2026-12-16 | Fix Step 5 appended (thermos T1: one draft-payment rule); no earlier text changed. |
 | 0.1.5 | 2026-12-16 | Fix Step 6 appended (thermos T3: one subscriptions-payment helper); no earlier text changed. |
 | 0.1.6 | 2026-12-16 | Fix Step 7 appended (thermos B1: Cash must be named by the owner); no earlier text changed. |
+| 0.1.7 | 2026-12-16 | Fix Step 8 appended (thermos B2: a payer changed since the proposal is caught on Approve); no earlier text changed. |

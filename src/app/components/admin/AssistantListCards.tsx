@@ -49,6 +49,7 @@ export function listAddSpec(reply: ListAddReply): ChangeCardSpec {
     declined: { state: "rejected", say: messages.rejected },
     approve: async () => {
       const result = await approveListAdd(section, content);
+      if (!result.ok && result.kind === "partial") return { state: "incomplete", say: messages.partial };
       return result.ok ? { state: "saved", say: messages.added } : { say: messages.notSaved };
     },
   };
@@ -89,6 +90,7 @@ export function listEditSpec(reply: ListEditReply): ChangeCardSpec {
         changed: messages.changed,
         gone: messages.gone(label(edit.before)),
         failed: messages.notSaved,
+        partial: messages.partial,
       }),
   };
 }

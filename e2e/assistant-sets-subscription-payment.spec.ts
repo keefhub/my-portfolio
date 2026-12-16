@@ -533,6 +533,23 @@ test.describe("assistant payment browser flows", () => {
     await close();
   });
 
+  test("E2E-17: a failed payment save leaves the subscription saved and says so", async ({ browser, request }) => {
+    const v = await addCard(request, "Visa", "SGD");
+    setReply(ADD("Visa"));
+    const { page, close } = await ownerPage(browser);
+    await sendInstruction(page, ADD_TEXT("Visa"));
+    const group = grp(page, "Proposed subscription");
+    await expect(group).toBeVisible();
+    expect((await owner(request, "DELETE", `${CARDS}?id=${v}`)).status).toBe(200);
+    await btn(group, "Approve").click();
+    await expect(logOf(page)).toContainText("The subscription was saved, but its payment could not be saved. The earlier payment is kept.");
+    await expect(group).toContainText("Saved without all its parts");
+    await openSubscriptions(page);
+    await expect(sectionItem(page, "Netflix")).toHaveCount(1);
+    await expect(sectionItem(page, "Netflix")).toContainText("Payment: Not set");
+    await close();
+  });
+
   test("E2E-18: an add that names no payment shows Not set and saves no payment", async ({ browser, request }) => {
     await addCard(request, "Visa", "SGD");
     setReply(ADD_NONE);

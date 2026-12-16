@@ -75,6 +75,16 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-16T01:51:39.694Z | commit | 5 | - | 3 | committed | - | - | - |
 | 2026-12-16T01:52:55.915Z | dispatch | - | feature-review | 5 | pass | claude-sonnet-5-5 | 8/4794/323542/183868 | 36.3s |
 | 2026-12-16T01:52:55.919Z | completion | 5 | - | - | review-pass | - | - | - |
+| 2026-12-16T01:53:41.214Z | dispatch | - | spec-revise | 5 | done | claude-sonnet-5-5 | 18/6455/761184/95545 | 40.0s |
+| 2026-12-16T01:59:21.227Z | dispatch | 6 | implement | 1 | blocked | claude-sonnet-5-5 | 34/14323/1702171/103107 | 336.8s |
+| 2026-12-16T01:59:21.270Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-16T02:02:58.329Z | dispatch | 6 | implement | 1 | done | claude-sonnet-5-5 | 20/7436/958347/34384 | 155.4s |
+| 2026-12-16T02:04:35.844Z | gate | 6 | - | - | pass | - | - | - |
+| 2026-12-16T02:04:56.722Z | dispatch | 6 | risk-review | 1 | pass | claude-sonnet-5-5 | 10/2617/235307/59292 | 20.0s |
+| 2026-12-16T02:04:56.856Z | commit | 6 | - | 1 | committed | - | - | - |
+| 2026-12-16T02:05:36.096Z | completion | 6 | - | - | e2e-pass | - | - | - |
+| 2026-12-16T02:06:17.197Z | dispatch | - | feature-review | 6 | pass | claude-sonnet-5-5 | 10/4657/465292/188220 | 40.2s |
+| 2026-12-16T02:06:17.201Z | completion | 6 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -85,8 +95,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 3 | 3 | committed |
 | 4 | 1 | committed |
 | 5 | 3 | committed |
+| 6 | 1 | committed |
 
-Stops: tests-not-red, completion-fix-failed, feature-review-failed, task-failed-twice
+Stops: tests-not-red, completion-fix-failed, feature-review-failed, task-failed-twice, thermos-fix-refused
 
 ## Decisions and deviations
 
@@ -133,14 +144,24 @@ Stops: tests-not-red, completion-fix-failed, feature-review-failed, task-failed-
 - Decision (fix a3): The shared type is named `DraftPayment`, so existing importers keep working. `assistantSubscriptionStore.ts` re-exports it with `export type { DraftPayment }`.
 - Decision (fix a3): I left the reviewer's `cash` note alone. Decision 8 of the spec says `cash` is read ignoring capitals, so the current behaviour follows the spec, and the review marked it a note, not a blocker.
 
+### Step 6
+
+- Decision (implement a1): The helper `resolveSubscriptionPayment` drops a blank payment and reads the payers only when a payment was named. It then calls `matchPayer` and builds the draft payment, or the finished ask message ('payment (a, b or c)', cards of the proposal's currency, Cash, Not set).
+- Decision (implement a1): `ResolveResult` is now `values` or `message`, where `message` is a finished ask reply. The kit's `resolve` hook is async and takes `{ stored, loaders }`. `resolves` and `PayerCard` are gone from the kit.
+- Decision (implement a1): `assistantLists.ts` now builds its replies asynchronously through `readGuardedAsync` with `safe: false`, so a failed payer read still propagates as before (the 503 unavailable answer) instead of becoming the unclear reply.
+- Decision (implement a1): Payers are now read only when the hook runs for a reply that passed the typed check and names a payment. Before, they were read before the typed check.
+- Decision (implement a1): `assistantFamily.ts` needed no change: `readPayersForAssistant` stays on `RecordLoaders` and only the helper reads it.
+- Deviation (implement a1): `assistantFamily.ts` is listed in the Step's Files but I left it unchanged. It already has the shape the Step wants.
+- Deviation (implement a1): With `safe: false`, an unexpected throw inside the list reply builder now reaches the caller instead of becoming the unclear answer. The Step's 'a rejection not caught' for the payer read requires this.
+
 ## Totals
 
-- Events: 69
-- Wall time: 8h 41m 33s (first to last event)
+- Events: 79
+- Wall time: 8h 54m 55s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 564 | 256008 | 26768621 | 3322122 |
+| claude-sonnet-5-5 | 656 | 291496 | 30890922 | 3802670 |
 
 ## Completion
 

@@ -42,6 +42,18 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-16T16:00:19.173Z | completion | 3 | - | - | e2e-pass | - | - | - |
 | 2026-12-16T16:00:35.363Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 8/1867/216044/90889 | 14.9s |
 | 2026-12-16T16:00:35.368Z | completion | 3 | - | - | review-pass | - | - | - |
+| 2026-12-16T16:01:24.015Z | dispatch | - | spec-revise | 6 | done | claude-sonnet-5-5 | 20/6012/804109/81470 | 39.8s |
+| 2026-12-16T16:07:26.735Z | dispatch | 4 | implement | 1 | done | claude-sonnet-5-5 | 26/5712/1000802/71252 | 359.3s |
+| 2026-12-16T16:09:29.022Z | gate | 4 | - | - | fail | - | - | - |
+| 2026-12-16T16:13:19.535Z | dispatch | 4 | fix | 2 | blocked | claude-sonnet-5-5 | 16/2804/581056/68271 | 229.4s |
+| 2026-12-16T16:13:19.564Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-16T16:18:34.608Z | dispatch | 4 | implement | 1 | done | claude-sonnet-5-5 | 16/3848/630148/8091 | 156.5s |
+| 2026-12-16T16:20:42.283Z | gate | 4 | - | - | pass | - | - | - |
+| 2026-12-16T16:20:52.851Z | dispatch | 4 | risk-review | 1 | pass | claude-sonnet-5-5 | 6/1385/107520/52261 | 9.5s |
+| 2026-12-16T16:20:52.985Z | commit | 4 | - | 1 | committed | - | - | - |
+| 2026-12-16T16:21:37.012Z | completion | 4 | - | - | e2e-pass | - | - | - |
+| 2026-12-16T16:21:57.875Z | dispatch | - | feature-review | 4 | pass | claude-sonnet-5-5 | 6/2108/121600/98036 | 19.9s |
+| 2026-12-16T16:21:57.879Z | completion | 4 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -50,8 +62,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 1 | 1 | committed |
 | 2 | 1 | committed |
 | 3 | 1 | committed |
+| 4 | 2 | committed |
 
-Stops: thermos-fix-refused
+Stops: thermos-fix-refused, thermos-fix-refused
 
 ## Decisions and deviations
 
@@ -74,14 +87,18 @@ Stops: thermos-fix-refused
 - Decision (implement a1): Save's disabled flag is now saving || load !== "ready", so it stays disabled while the read is loading or has failed.
 - Deviation (implement a1): e2e/customizable-admin-navigation-thermos-q2.spec.ts already existed in the working tree as an untracked file. I did not create or edit it and ran it as found.
 
+### Step 4
+
+- Decision (implement a1): I ran prettier on BottomBarPicker.tsx after the wrap, so its diff shows the re-indented body as changed lines.
+
 ## Totals
 
-- Events: 36
-- Wall time: 32m 6s (first to last event)
+- Events: 48
+- Wall time: 53m 29s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 278 | 91709 | 9946638 | 1516615 |
+| claude-sonnet-5-5 | 368 | 113578 | 13191873 | 1895996 |
 
 ## Completion
 

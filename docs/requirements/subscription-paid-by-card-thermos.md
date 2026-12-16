@@ -17,3 +17,18 @@ Input: `.run-logs/subscription-paid-by-card/thermos-1-input.md` (`git diff origi
 | N5 | Charts draw uncorrected while payments load, no hint | note | brief, matches the stated rule | note |
 | N6 | `set()` reads cards outside the write lock | note | covered by the foreign key | note |
 | N7 | A currency change saved while payments are not ready leaves a hidden link | note | harmless, self-correcting | note |
+
+## Round 2
+
+Input: `.run-logs/subscription-paid-by-card/thermos-2-input.md`. Reports: `.run-logs/subscription-paid-by-card/thermos-2-bugs.md`, `.run-logs/subscription-paid-by-card/thermos-2-quality.md`. Both reviewers confirm T1-T4 resolved with no regression.
+
+| Id | Finding | Class | Reason | Outcome |
+| --- | --- | --- | --- | --- |
+| B1 | `paymentTyped` (`assistantSectionSubscriptions.ts:159`) accepts a model's `payment: "Cash"` without checking the owner's words, so the assistant can propose Cash the owner never named | blocking | quality reviewer: blocking; breaks BR-09 (the assistant never picks a payment the owner did not name) | open |
+| B2 | `sameSubscription` (`assistantSubscriptionStore.ts:35`) ignores the payment, so a payer the owner changed in the Subscriptions section after the proposal is overwritten by the proposal's payment on Approve | blocking | an older value overwriting a newer one (stale-read class, always blocking) | open |
+| N8 | `draftPaymentProblem` builds a one-card list to call `checkPayer` | note | leftover of T1, behaviour-neutral | note |
+| N9 | An unreachable payments store makes every assistant subscription turn unavailable | note | the spec's own rule (Decision 16, E2E-21) | note |
+| N10 | `spendingFigures.ts` `forEach` churn and the `reduced` flag on drafts | note | style | note |
+| N11 | `rows()` casts `key as string` | note | type tidiness | note |
+| N12 | `e2e/subscription-paid-by-card-thermos-t4.spec.ts` named after a finding | note | the thermos-fix command names it so | note |
+| N13 | `toData`/`fromData` payment shapes disagree; no caller | note | unused path | note |

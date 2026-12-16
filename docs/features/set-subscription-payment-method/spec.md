@@ -465,9 +465,33 @@ Note on the Step column: a row lists every Step that holds one of its TS; the E2
   - `npx playwright test e2e/set-subscription-payment-method.spec.ts e2e/add-subscriptions.spec.ts e2e/change-and-delete-subscriptions.spec.ts e2e/tag-a-subscription.spec.ts e2e/manage-spending-cards.spec.ts --workers=1` → all pass
 - **Stop-if:** `SubscriptionEntry` already has a `payment` prop; `SpendingCards` is rendered anywhere but `SpendingArea.tsx`; `SpendingArea` is imported by any file other than `SubscriptionsSection.tsx`; the hook of Step 2 does not export `retry`, `reload` and `setPayment`.
 
+### Step 4 — thermos fix (T4): a save never discards a read that started for another reason
+
+- **Satisfies:** none new (thermos fix T4, a stale-read bug in the hook of Step 2; it keeps the numbered-read rule and the card hook-up true)
+- **Depends on:** Step 3
+- **Files:**
+  - change `src/app/components/admin/useSubscriptionPayments.ts`
+  - add `e2e/subscription-paid-by-card-thermos-t4.spec.ts`
+- **Reuse:** the hook's own numbered `read` (`counter`, `live`) and the `running` ref; the `page.route` interception pattern and stand-in fixtures of `e2e/set-subscription-payment-method.spec.ts` (add no helper file; copy what is needed into the new spec).
+- **Change:** in `setPayment`, the line `counter.current += 1` ("A save overtakes any read in flight") is removed, so a save no longer cancels a read that started for another reason (a card change's `reload`, a `retry`). Because a read that was in flight while the save ran may carry pre-save payments, the hook remembers whether a read was in flight when the save started or while it ran (a ref cleared when a read's answer is accepted) and, after the save settles with `{ ok: true }`, re-issues one `read()` (which numbers it and so supersedes the older answer). On error the existing re-read stays. The returned shapes, `busy`, the one-at-a-time rule and the other numbered-read rules of Step 2 are unchanged. The e2e file holds one test, `E2E-T4`: with two subscriptions (A paid by card X, B paid by Cash), the test holds the payments `GET` open, deletes card X in the spending cards (which calls `payments.reload`), saves B's payment (Cash to Not set) before releasing the held read, then releases it; without a page reload A's row reads "Payment: Not set" and the form's card choices no longer list X. It fails on today's code (the reload's answer is discarded and never re-run, so A still shows X's name) and passes with the fix.
+- **Done when:**
+  - `setPayment` in `src/app/components/admin/useSubscriptionPayments.ts` no longer increments `counter.current`;
+  - after a successful save, if a read was in flight when the save started or while it ran, the hook starts exactly one new `read()`; with no read in flight it starts none;
+  - a read that started for another reason (`reload`, `retry`, mount) is never left without an accepted answer: its answer is accepted, or a newer read is issued after the save;
+  - `e2e/subscription-paid-by-card-thermos-t4.spec.ts` exists, holds `E2E-T4`, and no other e2e file is added, changed or deleted;
+  - the hook still imports nothing from `@/lib/server/`, `@/lib/admin/spending` or `./useSpending`.
+- **Risk:** high — a stale-read fix on owner data shown on screen (always-blocking class).
+- **Verify:**
+  - `npx playwright test e2e/subscription-paid-by-card-thermos-t4.spec.ts` → 1 passed
+  - `npx playwright test e2e/set-subscription-payment-method.spec.ts --workers=1` → all pass
+  - `npm run typecheck` → exits 0
+  - `npm run lint:new` → exits 0
+- **Stop-if:** the hook's `reload` is not the function `SubscriptionsSection` hands to `SpendingArea` as `onCardsChange`; the spending cards cannot be deleted through the stand-in in a test.
+
 ## Version history
 
 | Version | Date | Change |
 | ------- | ---- | ------ |
 | 0.1.0 | 2026-12-15 | First version, written from the story, the goal's design and the ruling of intent §4. |
 | 0.1.1 | 2026-12-15 | Review round: the server payer check accepts `"cash"` (it fails `LIST_ID_PATTERN`); Step 1 carries the SQL, types and SQL export names inline and states the failure mapping; Step 2 and Step 3 name the existing handlers, notice kinds, outcome shape and busy behaviour; Verify commands run whole spec files. Step 1 stays one Step (6 non-test files, within the limit). |
+| 0.1.2 | 2026-12-16 | Thermos fix Step 4 (T4): a save no longer cancels a read in flight; a read is re-issued after a save. Appended only. |

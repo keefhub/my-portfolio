@@ -30,7 +30,7 @@ const ROW_KEYS = [...KEYS, "payment"] as const;
 const DENIAL = /\b(?:not|no|none|without|unset|clear|cleared|remove|removed)\b|n't/i;
 
 // The payment object of a draft, as the model-supplied or wire value holds it, or null when it is not one.
-function paymentOf(value: unknown): DraftPayment | null {
+function draftPaymentOf(value: unknown): DraftPayment | null {
   if (!isObject(value) || !keysWithin(value, ["payer", "label", "cardCurrency"])) return null;
   const { payer, label, cardCurrency } = value;
   if (typeof payer !== "string" || payer === "" || typeof label !== "string") return null;
@@ -89,7 +89,7 @@ function parseDraft(value: unknown): SubscriptionDraft | null {
   if (price === undefined || currency === undefined || period === undefined || day === undefined || month === undefined) return null;
   const draft: SubscriptionDraft = { name: value.name, price, currency, period, day, month };
   if (value.payment === undefined) return draft;
-  const payment = paymentOf(value.payment);
+  const payment = draftPaymentOf(value.payment);
   return payment === null ? null : { ...draft, payment };
 }
 
@@ -250,7 +250,7 @@ export const subscriptionsSection: SectionDescriptor<SubscriptionDraft> = {
   trim,
   check,
   blank: (fields) => {
-    const payment = paymentOf(fields.payment);
+    const payment = draftPaymentOf(fields.payment);
     return withPayment(
       {
         name: text(fields.name).trim(),
@@ -267,7 +267,7 @@ export const subscriptionsSection: SectionDescriptor<SubscriptionDraft> = {
   edit: (c, set) => {
     const currency = set.currency !== undefined ? text(set.currency).trim().toUpperCase() : c.currency;
     const named = set.payment !== undefined;
-    const typed = paymentOf(set.payment);
+    const typed = draftPaymentOf(set.payment);
     // A payment the edit names is kept as typed (a card of another currency is then the marked row problem); the stored one
     // goes when the new currency is not the card's.
     const payment = named ? (typed ?? undefined) : paymentAfterCurrency(c.payment, currency);

@@ -382,6 +382,38 @@ test.describe("assistant payment API", () => {
     expect((again.json as { kind: string }).kind).toBe("list-add");
     expect(await listSubs(request)).toHaveLength(0);
   });
+
+  test("E2E-22: a blank or whitespace payment is treated as not given and keeps the stored payer", async ({ request }) => {
+    const v = await addCard(request, "Visa", "SGD");
+    const s = await addNet(request);
+    expect((await owner(request, "PUT", `${PAY}?subscriptionId=${s}`, { payer: v })).status).toBe(200);
+    const visa = { payer: v, label: "Visa", cardCurrency: "SGD" };
+    for (const blank of ["", "   "]) {
+      setReply({ kind: "sub-edit", target: "Netflix", set: { price: 17.9, payment: blank }, leftOut: [] });
+      const r = await ask(request, { instruction: "change Netflix to SGD 17.90" });
+      expect(r.status).toBe(200);
+      const j = r.json as {
+        kind: string;
+        edit: { entryId: string; before: { payment: unknown }; after: { payment: unknown; price: number }; problems: unknown };
+      };
+      expect(j.kind).toBe("list-edit");
+      expect(j.edit.entryId).toBe(s);
+      expect(j.edit.before.payment).toEqual(visa);
+      expect(j.edit.after.payment).toEqual(visa);
+      expect(j.edit.after.price).toBe(17.9);
+      expect(j.edit.problems).toEqual({});
+    }
+    expect(await listPayments(request)).toEqual([expect.objectContaining({ subscriptionId: s, payer: v })]);
+
+    // An add with a blank payment (no card stored) carries no payment key.
+    reset();
+    setReply(ADD(""));
+    const r = await ask(request, { instruction: "add Netflix, SGD 15.90 a month, renews on the 5th" });
+    expect(r.status).toBe(200);
+    const j = r.json as { kind: string; proposal: { content: Record<string, unknown> } };
+    expect(j.kind).toBe("list-add");
+    expect("payment" in j.proposal.content).toBe(false);
+  });
 });
 
 // ---- Browser rows (Step 3) ----

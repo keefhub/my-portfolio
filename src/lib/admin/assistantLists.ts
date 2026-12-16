@@ -153,11 +153,17 @@ function orList(items: readonly string[]): string {
   return items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
 }
 
-// The section's resolver applied to the reply's values, or null when the section has none or the reply holds no typed text for it.
-function resolveValues(section: ListSection, values: Record<string, unknown>, payers: readonly PayerCard[], stored: SectionContent | null): ResolveResult | null {
-  const { resolve } = sectionOf(section);
-  if (resolve === undefined || !holdsResolvable(section, values)) return null;
-  return resolve(values, { payers, stored });
+// The reply's values with every blank resolvable key dropped (a blank text is "not named"), run through the section's resolver when
+// some resolvable key holds typed text; the values come back as they are cleaned when there is nothing to resolve.
+function resolveValues(section: ListSection, values: Record<string, unknown>, payers: readonly PayerCard[], stored: SectionContent | null): ResolveResult {
+  const { resolve, resolves } = sectionOf(section);
+  const cleaned: Record<string, unknown> = { ...values };
+  for (const key of resolves ?? []) {
+    const value = cleaned[key];
+    if (typeof value === "string" && value.trim() === "") delete cleaned[key];
+  }
+  if (resolve === undefined || !holdsResolvable(section, cleaned)) return { kind: "values", values: cleaned };
+  return resolve(cleaned, { payers, stored });
 }
 
 function askReply(section: ListSection, ask: Extract<ResolveResult, { kind: "ask" }>): ListReply {
@@ -208,12 +214,9 @@ function buildReply(
         return { kind: "message", reason: "ask", text: missingQuestion(d.noun, name === "" ? null : name, facts) };
       }
     }
-    let built: Record<string, unknown> = withDefaults;
     const resolved = resolveValues(section, withDefaults, payers, null);
-    if (resolved !== null) {
-      if (resolved.kind === "ask") return askReply(section, resolved);
-      built = resolved.values;
-    }
+    if (resolved.kind === "ask") return askReply(section, resolved);
+    const built = resolved.values;
     if (!proseSafe(section, built, () => instruction)) return null;
     const proposal: ListAddProposal = { ...buildAdd(section, built, entries), note };
     const suggested = subject === null ? [] : suggestedKeys(subject, reduced, instruction);
@@ -228,10 +231,8 @@ function buildReply(
   const entry = located.item;
   if (kind === "list-delete") return { kind: "list-delete", section, deletion: { entryId: entry.id, before: entry.content } };
   const resolved = resolveValues(section, values, payers, entry.content);
-  if (resolved !== null) {
-    if (resolved.kind === "ask") return askReply(section, resolved);
-    values = resolved.values;
-  }
+  if (resolved.kind === "ask") return askReply(section, resolved);
+  values = resolved.values;
   if (!proseSafe(section, values, (key) => `${instruction} ${prose(entry.content, key)}`)) return null;
   const built = buildEdit(section, entry.content, values);
   if (built.missing !== null) {

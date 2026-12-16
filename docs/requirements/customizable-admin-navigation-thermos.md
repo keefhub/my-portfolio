@@ -21,10 +21,12 @@ Reports: `.run-logs/customizable-admin-navigation/thermos-2-bugs.md` (no blockin
 
 | Id | Finding | Class | Why | Outcome |
 | --- | --- | --- | --- | --- |
-| B1 | `BottomBarPicker.tsx`: while the stored bar is loading (or re-loading after Retry) the picker shows the default bar with Up/Down/Remove/Add live; edits set `touched`, so once the read lands the picks are edits of the default and an enabled Save overwrites a stored choice the owner never saw | blocking | Marked blocking by the quality reviewer, noted by the bugs reviewer; the owner's stored choice can be overwritten unseen | open |
-| B2 | `AdminPanel.tsx` 282-289: Escape during an in-flight save closes the picker; when the save resolves, `closePicker` runs again, steals focus to the Menu button and shows "Bottom bar saved" after the picker is gone | blocking | An async result that overwrites newer state (the owner already closed the picker) | open |
+| B1 | `BottomBarPicker.tsx`: while the stored bar is loading (or re-loading after Retry) the picker shows the default bar with Up/Down/Remove/Add live; edits set `touched`, so once the read lands the picks are edits of the default and an enabled Save overwrites a stored choice the owner never saw | blocking | Marked blocking by the quality reviewer, noted by the bugs reviewer; the owner's stored choice can be overwritten unseen | open: the fix needs the locked E2E-03 of `bottom-bar-falls-back-safely` and its Decisions 1-2 (controls usable while loading; a touched pick is never replaced) changed, which needs the owner's ruling (spec writer report `.run-logs/bottom-bar-falls-back-safely/reports/spec-revise-feature-a7.json`) |
+| B2 | `AdminPanel.tsx` 282-289: Escape during an in-flight save closes the picker; when the save resolves, `closePicker` runs again, steals focus to the Menu button and shows "Bottom bar saved" after the picker is gone | blocking | An async result that overwrites newer state (the owner already closed the picker) | fixed in eace6fb |
 | N6 | Save reuses `styles.sheetClose` | note | Quality note | note |
 | N7 | `bottomBarClient.ts` re-lists the `BarProblem` union; message strings duplicated (extends N5) | note | Quality note | note |
 | N8 | Redundant save branch in `useBottomBar.ts` (N2 unchanged) | note | Quality note | note |
 | N9 | Picker state, notice, focus return and retry-on-open logic in `AdminPanel.tsx` (N1 continued) | note | Quality note | note |
 | N10 | `bottomBarStore.ts` `SectionId` derived (N4 unchanged) | note | Quality note | note |
+
+Result: stop (B1 open: its fix changes a locked behaviour assertion; owner ruling needed)

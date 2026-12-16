@@ -5,7 +5,7 @@
 |                  |                                                                   |
 | ---------------- | ----------------------------------------------------------------- |
 | Feature          | Choose the sections on the phone's bottom bar                     |
-| Version          | 0.2.0                                                             |
+| Version          | 0.4.0                                                             |
 | Spec source      | `docs/features/choose-phone-bottom-bar/story.md`                  |
 | Design           | `docs/requirements/customizable-admin-navigation-design.md`       |
 | Standing context | OVERVIEW §1–3 (`docs/features/OVERVIEW.md`)                       |
@@ -163,8 +163,9 @@ Added: `src/lib/admin/bottomBar.ts` (rules), `src/lib/admin/bottomBarClient.ts` 
 - `[auto]` `BAR_MESSAGES.notSaved` ("The bottom bar was not saved. It stays as it was.") and the failed-save path of the hook and picker (the picker shows a returned failure message in a `role="alert"` line and stays open) are built here because the hook's `save` must return something on any failure; the tests of those failure paths and of a failed read belong to `bottom-bar-falls-back-safely`. `AdminPanel` also calls the hook's `retry()` when the picker is opened while the read is `failed`; that too is tested by the next slice.
 - `[auto]` `BottomBar` no longer takes `sections` and no longer filters on `onBar`: it takes `bar: readonly SectionId[]`, finds each label in `ADMIN_SECTIONS`, and ends with "Menu". `BAR_ICONS` becomes a full `Record<SectionId, LucideIcon>`.
 - `[auto]` The bar's grid lays its buttons out in equal columns however many there are (auto columns, not a fixed 5), so 2 to 5 buttons fill the width.
-- `[auto]` The e2e rows seed a saved choice through the route itself (owner `PUT`) or by writing the stand-in file, and reset the stand-in file at the start of each row; existing specs are not edited, they are run in Step 2's Verify.
-- `[auto]` The standing documents `CLAUDE.md` and `Reference.md` are amended in their own last Step, because adding them to Step 2 would pass the six-file limit.
+- `[auto]` The e2e rows seed a saved choice through the route itself (owner `PUT`) or by writing the stand-in file, and reset the stand-in file at the start of each row; existing specs are not edited, they are run in Step 3's Verify.
+- `[auto]` The standing documents `CLAUDE.md` and `Reference.md` are amended in their own last Step, because adding them to Step 3 would pass the six-file limit.
+- `[human]` Ruling "Resume and fix it." after Step 2 stopped (task failed twice): Step 1's `src/lib/server/bottomBarStore.ts` imported `@/lib/admin/sections`, which breaks the existing check E2E-24 of `e2e/cms-panel-shell.spec.ts` (no file outside the panel folders, `src/lib/server/` included, may import the shell file `src/lib/admin/sections.ts`). Step 2 removes that import (the store takes the section id type from `@/lib/admin/bottomBar`) and lists the store in its Files; Step 3 lists `Reference.md` so the new component `BottomBarPicker` is named there before its gate runs. Version 0.4.0 split that single Step 2 into Steps 2 and 3 to keep each Step at six non-test files or fewer, the ruling kept. Step 1 is not rewritten.
 - `[auto]` Existing specs that assert the five-button default bar (`e2e/cms-panel-shell.spec.ts` E2E-16) stay true and are not edited.
 
 ### 2.8 Do not touch
@@ -324,27 +325,27 @@ All rows are `e2e` in `e2e/choose-phone-bottom-bar.spec.ts`. Conventions (copy t
 
 | AC | BR | TS | Step | E2E | Status |
 | -- | -- | -- | ---- | --- | ------ |
-| AC-01 | BR-01 | TS-06, TS-08 | Step 2 | E2E-05 | Specified |
-| AC-02 | BR-02, BR-16 | TS-07, TS-08, TS-09 | Step 2 | E2E-06 | Specified |
-| AC-03 | BR-03 | TS-09 | Step 2 | E2E-06 | Specified |
-| AC-04 | BR-04 | TS-02, TS-03, TS-04, TS-05, TS-06 | Step 2 | E2E-07 | Specified |
-| AC-05 | BR-04 | TS-02, TS-03, TS-04, TS-05, TS-06 | Step 2 | E2E-07 | Specified |
-| AC-06 | BR-05a | TS-01, TS-07 | Step 2 | E2E-08 | Specified |
-| AC-07 | BR-06a | TS-07 | Step 2 | E2E-09 | Specified |
-| AC-08 | BR-06b | TS-01, TS-07 | Step 2 | E2E-09 | Specified |
-| AC-09 | BR-07a | TS-07, TS-08 | Step 2 | E2E-10 | Specified |
-| AC-10 | BR-07b | TS-08 | Step 2 | E2E-10 | Specified |
-| AC-11 | BR-08 | TS-08 | Step 2 | E2E-11 | Specified |
+| AC-01 | BR-01 | TS-06, TS-08 | Step 2, Step 3 | E2E-05 | Specified |
+| AC-02 | BR-02, BR-16 | TS-07, TS-08, TS-09 | Step 3 | E2E-06 | Specified |
+| AC-03 | BR-03 | TS-09 | Step 3 | E2E-06 | Specified |
+| AC-04 | BR-04 | TS-02, TS-03, TS-04, TS-05, TS-06 | Step 2, Step 3 | E2E-07 | Specified |
+| AC-05 | BR-04 | TS-02, TS-03, TS-04, TS-05, TS-06 | Step 2, Step 3 | E2E-07 | Specified |
+| AC-06 | BR-05a | TS-01, TS-07 | Step 3 | E2E-08 | Specified |
+| AC-07 | BR-06a | TS-07 | Step 3 | E2E-09 | Specified |
+| AC-08 | BR-06b | TS-01, TS-07 | Step 3 | E2E-09 | Specified |
+| AC-09 | BR-07a | TS-07, TS-08 | Step 3 | E2E-10 | Specified |
+| AC-10 | BR-07b | TS-08 | Step 3 | E2E-10 | Specified |
+| AC-11 | BR-08 | TS-08 | Step 3 | E2E-11 | Specified |
 | AC-12 | BR-09a | TS-04 | Step 1 | E2E-04 | Specified |
-| AC-13 | BR-09b | TS-04, TS-11 | Step 1, Step 3 | E2E-04 | Specified |
+| AC-13 | BR-09b | TS-04, TS-11 | Step 1, Step 4 | E2E-04 | Specified |
 | AC-14 | BR-05b, BR-06c, BR-10a | TS-01, TS-03 | Step 1 | E2E-02 | Specified |
-| AC-15 | BR-11 | TS-01, TS-03, TS-06 | Step 1, Step 2 | E2E-03, E2E-14 | Specified |
-| AC-16 | BR-13, BR-14 | TS-07 | Step 2 | E2E-05 | Specified |
-| AC-17 | BR-10b, BR-14 | TS-01, TS-07 | Step 2 | E2E-12 | Specified |
-| AC-18 | BR-12 | TS-07, TS-09 | Step 2 | E2E-13 | Specified |
+| AC-15 | BR-11 | TS-01, TS-03, TS-06 | Step 1, Step 2, Step 3 | E2E-03, E2E-14 | Specified |
+| AC-16 | BR-13, BR-14 | TS-07 | Step 3 | E2E-05 | Specified |
+| AC-17 | BR-10b, BR-14 | TS-01, TS-07 | Step 3 | E2E-12 | Specified |
+| AC-18 | BR-12 | TS-07, TS-09 | Step 3 | E2E-13 | Specified |
 | AC-19 | BR-15 | TS-02, TS-03 | Step 1 | E2E-01 | Specified |
-| AC-20 | BR-17 | TS-07, TS-10 | Step 2 | E2E-15 | Specified |
-| AC-21 | BR-18 | TS-08 | Step 2 | E2E-16 | Specified |
+| AC-20 | BR-17 | TS-07, TS-10 | Step 3 | E2E-15 | Specified |
+| AC-21 | BR-18 | TS-08 | Step 3 | E2E-16 | Specified |
 
 Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scenarios 1–8 → AC-01, AC-02–03, AC-04–05, AC-06, AC-07–08, AC-09–10, AC-11, AC-12–13). Uncovered `[derived]` edge cases: none. Unverifiable ACs: none. TS in no Step: none. E2E in no Step: none. Compound rules counted by clause: BR-05, BR-06, BR-07, BR-09, BR-10 each split a/b/c.
 
@@ -355,16 +356,16 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
 | 1 | SA | "Shows at once, no reload" (BR-16) is untestable as worded | E2E-06 sets a window marker before saving and asserts it survives | Accepted |
 | 2 | SA | The story's "pick Tasks, Subscriptions, Overview" starts from the default four; how does the owner reach an empty choice? | Assumption 13: the picker starts from the shown bar, so the rows remove the four first; the story's scenario 4 is the same path | Accepted |
 | 3 | BA | `[auto]` `notSaved` and the retry call are built here though the story defers failures: scope creep? | They are minimal (a hook must return something on failure; the design puts the hook's retry in this slice's `AdminPanel`); tests stay with the next slice | Accepted (recorded in Decisions) |
-| 4 | BA | Step 2 holds six files and eleven rows: too big? | It is one coherent browser slice; splitting the picker from the wiring leaves no row able to fail meaningfully | Rejected |
+| 4 | BA | Step 3 holds five files and twelve rows: too big? | Step 2 took the store fix, the browser store and the hook (lint ruling: at most 6 files a Step); the picker, bar and wiring are one slice, since no row can fail meaningfully on the picker alone | Rejected |
 | 5 | SA | A fifth section with an unknown id: `invalid` or `bar-too-many`? | Decision fixes the order, E2E-02 probes both | Accepted |
 | 6 | BA | A seeded stand-in value can hide that the real `text[]` array parameter fails | The SQL uses the `$1::text[]` cast already used in `src/lib/server/taskTagSql.ts:33`; the stand-in never runs SQL, so this is an owner check on SIT (Open Questions) | Open |
-| 7 | SA | An extra `GET` on every panel load could break an existing spec that counts requests or expects a quiet console | Step 2's Verify runs the three existing nav specs; Stop-if names it | Accepted |
+| 7 | SA | An extra `GET` on every panel load could break an existing spec that counts requests or expects a quiet console | Step 3's Verify runs the three existing nav specs; Stop-if names it | Accepted |
 | 8 | BA | E2E-16 can pass before the Step | Titled `[guard]` as it checks something already true | Accepted |
 
 ## 7. Open questions & risks
 
 - **Real database arrays (owner check on SIT).** The stand-in run never executes the SQL. `BOTTOM_BAR_REPLACE_SQL` passes the list as `$1::text[]` (the cast `taskTagSql.ts:33` already uses) and reads `sections` back as an array. After the merge to `develop` the owner saves a bar on SIT and reloads once. Blocks nothing.
-- **Extra panel-load request.** Every panel load now sends one `GET /api/admin/bottom-bar/`. Existing specs that make the database unreachable or count requests are watched in Step 2's Verify.
+- **Extra panel-load request.** Every panel load now sends one `GET /api/admin/bottom-bar/`. Existing specs that make the database unreachable or count requests are watched in Step 3's Verify.
 - **Default flashes before the saved bar.** Accepted (decision): the default shows until the read answers.
 
 ## 8. Implementation plan — SA
@@ -398,45 +399,64 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
   - `npx playwright test e2e/customizable-admin-navigation-design.spec.ts` → all DESIGN rows passed (existing spec; B1, B2, B6, B7, B9 now see the new files)
 - **Stop-if:** `ownSchemaRunner`, `standInWriteQueue`, `ownerRefusal` or `guarded` is missing or has a different signature from the income route's use; `ADMIN_SECTIONS` is not exported from `src/lib/admin/sections.ts`.
 
-## Phase B — The picker on the phone
+## Phase B — The browser store and the picker on the phone
 
 **Delivers:** TS-05, TS-06, TS-07, TS-08, TS-09, TS-10; E2E-05, E2E-06, E2E-07, E2E-08, E2E-09, E2E-10, E2E-11, E2E-12, E2E-13, E2E-14, E2E-15, E2E-16
 
-### Step 2 — Browser store, hook, bar, sheet button, picker and wiring
+### Step 2 — The store's import fix, the browser store and the hook
 
-- **Satisfies:** TS-05, TS-06, TS-07, TS-08, TS-09, TS-10
+- **Satisfies:** TS-05, TS-06
 - **Depends on:** Step 1
 - **Files:**
+  - change `src/lib/server/bottomBarStore.ts`
   - add `src/lib/admin/bottomBarClient.ts`
   - add `src/app/components/admin/useBottomBar.ts`
+- **Reuse:** `src/lib/admin/restClient.ts` → `request(url, method, body?)`, `readEnvelope(body, key, reader)`, `rejectIfRefused(reply, { 400: PROBLEMS }, make)`, `Rejected<P>`; `src/lib/admin/wire.ts` → `requestFailure()`; `src/app/components/admin/useSubscriptionIncome.ts` (the one-save-at-a-time `useRef` lock and the `live` ref, same style); `src/lib/admin/subscriptionIncomeClient.ts` (copy its shape); `src/lib/admin/bottomBar.ts` (Step 1) → every rule and sentence.
+- **Change:**
+  - `src/lib/server/bottomBarStore.ts`: drop the `@/lib/admin/sections` import (Step 2 is the first Step whose Verify runs E2E-24 of `e2e/cms-panel-shell.spec.ts`, which allows no file outside the panel folders to import `src/lib/admin/sections.ts`); the store gets the section id type from `@/lib/admin/bottomBar` (for example `NonNullable<ReturnType<typeof usableBar>>[number]`); its behaviour does not change.
+  - `src/lib/admin/bottomBarClient.ts` (imports `./bottomBar`, `./sections`, `./restClient`, `./wire` only; no `react`, no server module) exports `class BottomBarRejected extends Rejected<BarProblem>` (name `"BottomBarRejected"`), `type BottomBarStore = { read(): Promise<SectionId[] | null>; save(sections: readonly SectionId[]): Promise<SectionId[]> }` and `createHttpBottomBarStore(url = "/api/admin/bottom-bar/"): BottomBarStore`. It is the only file that writes the route address. `read`: `GET`; a status other than 200, or a body that is not `{ sections }` whose value is null or passes `usableBar` as a non-null list, throws `requestFailure()`. `save`: `PUT { sections }`; 400 with `bar-empty`, `bar-too-many` or `invalid` throws `BottomBarRejected(problem)`; any other non-200 or a bad reply throws `requestFailure()`; 200 returns the reply's list.
+  - `src/app/components/admin/useBottomBar.ts` (`"use client"`; imports `react`, `@/lib/admin/bottomBarClient`, `@/lib/admin/bottomBar`, `@/lib/admin/sections`) exports `useBottomBar(store: BottomBarStore = createHttpBottomBarStore()): { load: "loading" | "ready" | "failed"; shown: readonly SectionId[]; saving: boolean; retry(): void; save(sections: readonly SectionId[]): Promise<{ ok: true } | { ok: false; message: string }> }`. It reads once on mount. `shown` is `shownBar(saved)` and `DEFAULT_BAR` while `loading` or `failed`. Every read and every save takes a sequence number; a read answered after a newer read or any save started is ignored (a slow first read never overwrites a newer save). One save at a time (a `useRef` lock; a second call while saving returns `{ ok: false, message: BAR_MESSAGES.notSaved }`). A successful save sets the saved list and `load: "ready"`; `BottomBarRejected` returns `{ ok: false, message: BAR_PROBLEM_MESSAGES[problem] }`; any other failure returns `{ ok: false, message: BAR_MESSAGES.notSaved }`; a failed save leaves `shown` as it was. `retry()` sets `load` to `loading` and starts a new read (used when `load` is `failed`). Ignores answers after unmount.
+  - No new test row is written here: nothing renders the hook until Step 3. The existing check E2E-24 of `e2e/cms-panel-shell.spec.ts` is the test of the store fix (it fails on the tree Step 1 leaves behind and passes after this Step).
+- **Risk:** low — a type-only import change in a server file plus two browser modules nothing imports yet; no access rule changes.
+- **Verify:**
+  - `npx playwright test e2e/cms-panel-shell.spec.ts -g "E2E-24"` → passed (existing spec; the shell-files import check passes with the store's import removed)
+  - `npx playwright test e2e/choose-phone-bottom-bar.spec.ts -g "E2E-01|E2E-02|E2E-03|E2E-04"` → 4 passed (the route behaves as before)
+  - `npm run typecheck` → exits 0
+- **Stop-if:** `src/lib/server/bottomBarStore.ts` needs a runtime import of `src/lib/admin/sections.ts` to work; `restClient.ts` has no `Rejected`, `readEnvelope` or `rejectIfRefused` with the shapes named above.
+
+### Step 3 — Bar, sheet button, picker and wiring
+
+- **Satisfies:** TS-07, TS-08, TS-09, TS-10
+- **Depends on:** Step 2
+- **Files:**
   - add `src/app/components/admin/BottomBarPicker.tsx`
   - change `src/app/components/admin/PanelNav.tsx`
   - change `src/app/components/admin/AdminPanel.tsx`
   - change `src/app/components/admin/panel.module.css`
+  - change `Reference.md`
   - change `e2e/choose-phone-bottom-bar.spec.ts`
-- **Reuse:** `src/lib/admin/restClient.ts` → `request(url, method, body?)`, `readEnvelope(body, key, reader)`, `rejectIfRefused(reply, { 400: PROBLEMS }, make)`, `Rejected<P>`; `src/lib/admin/wire.ts` → `requestFailure()`; `src/app/components/admin/useSubscriptionIncome.ts` (the one-save-at-a-time `useRef` lock and the `live` ref, same style); `src/lib/admin/subscriptionIncomeClient.ts` (copy its shape); `src/lib/admin/sections.ts` → `ADMIN_SECTIONS`, `groupedSections(sections)`; `src/lib/admin/bottomBar.ts` (Step 1) → every rule and sentence; the existing `styles.sheet`, `styles.scrim`, `styles.sheetClose`, `styles.menuGroupHeading` classes; `lucide-react` icons (already a dependency).
+- **Reuse:** `src/app/components/admin/useBottomBar.ts` and `src/lib/admin/bottomBarClient.ts` (Step 2); `src/lib/admin/sections.ts` → `ADMIN_SECTIONS`, `groupedSections(sections)`; `src/lib/admin/bottomBar.ts` (Step 1) → every rule and sentence; the existing `styles.sheet`, `styles.scrim`, `styles.sheetClose`, `styles.menuGroupHeading` classes; `lucide-react` icons (already a dependency).
 - **Change:**
-  - `src/lib/admin/bottomBarClient.ts` (imports `./bottomBar`, `./sections`, `./restClient`, `./wire` only; no `react`, no server module) exports `class BottomBarRejected extends Rejected<BarProblem>` (name `"BottomBarRejected"`), `type BottomBarStore = { read(): Promise<SectionId[] | null>; save(sections: readonly SectionId[]): Promise<SectionId[]> }` and `createHttpBottomBarStore(url = "/api/admin/bottom-bar/"): BottomBarStore`. It is the only file that writes the route address. `read`: `GET`; a status other than 200, or a body that is not `{ sections }` whose value is null or passes `usableBar` as a non-null list, throws `requestFailure()`. `save`: `PUT { sections }`; 400 with `bar-empty`, `bar-too-many` or `invalid` throws `BottomBarRejected(problem)`; any other non-200 or a bad reply throws `requestFailure()`; 200 returns the reply's list.
-  - `src/app/components/admin/useBottomBar.ts` (`"use client"`; imports `react`, `@/lib/admin/bottomBarClient`, `@/lib/admin/bottomBar`, `@/lib/admin/sections`) exports `useBottomBar(store: BottomBarStore = createHttpBottomBarStore()): { load: "loading" | "ready" | "failed"; shown: readonly SectionId[]; saving: boolean; retry(): void; save(sections: readonly SectionId[]): Promise<{ ok: true } | { ok: false; message: string }> }`. It reads once on mount. `shown` is `shownBar(saved)` and `DEFAULT_BAR` while `loading` or `failed`. Every read and every save takes a sequence number; a read answered after a newer read or any save started is ignored (a slow first read never overwrites a newer save). One save at a time (a `useRef` lock; a second call while saving returns `{ ok: false, message: BAR_MESSAGES.notSaved }`). A successful save sets the saved list and `load: "ready"`; `BottomBarRejected` returns `{ ok: false, message: BAR_PROBLEM_MESSAGES[problem] }`; any other failure returns `{ ok: false, message: BAR_MESSAGES.notSaved }`; a failed save leaves `shown` as it was. `retry()` sets `load` to `loading` and starts a new read (used when `load` is `failed`). Ignores answers after unmount.
   - `src/app/components/admin/BottomBarPicker.tsx` (`"use client"`; imports `react`, `@/lib/admin/bottomBar`, `@/lib/admin/sections`, `./panel.module.css`; not the client store) exports default `BottomBarPicker(props: { shown: readonly SectionId[]; saving: boolean; onSave(sections: SectionId[]): Promise<{ ok: true } | { ok: false; message: string }>; onClose(): void }): React.JSX.Element`. Markup and names exactly as the Decision "Button names": a scrim (`styles.scrim`, click closes) and a `div role="dialog" aria-label="Customize bottom bar"` (class `styles.sheet`), the first control (button text `Close`) focused when it mounts, `Escape` calls `onClose`. The choice starts as a copy of `shown`. `Add <label>` appends; `Remove <label>` removes; `Move <label> up/down` uses `moveInBar` (disabled on the first and last row); an `Add` button is shown only for a section not in the choice and only while `canAdd(choice)`; at 4 the text `BAR_MESSAGES.limitReached` shows, below 4 it does not. `Save` is disabled while `saving`; it runs `checkBarChoice(choice)`: on `ok: false` it shows `BAR_PROBLEM_MESSAGES[problem]` in the picker and does not call `onSave`; on success it awaits `onSave(sections)` and, when `{ ok: false, message }`, shows the message in a `role="alert"` line and stays open with the picks unchanged. "Menu" is never rendered as a choice or an offer. Must not call `fetch`.
   - `src/app/components/admin/PanelNav.tsx`: `BAR_ICONS` becomes `Record<SectionId, LucideIcon>` with a `lucide-react` icon for each of the 11 ids (the four existing icons stay: overview `LayoutDashboard`, profile `User`, blog-posts `FileText`, images `Image`; add experience `Briefcase`, projects `FolderKanban`, certifications `Award`, tech-stack `Layers`, knowledge-base `BookOpen`, tasks `ListChecks`, subscriptions `CreditCard`). `BottomBar` props become `{ bar: readonly SectionId[]; current: SectionId; onSelect(id: SectionId): void; menuOpen: boolean; onMenu(): void; menuRef: React.Ref<HTMLButtonElement> }`: it renders one button per id of `bar` in the given order (label from `ADMIN_SECTIONS`, `aria-current="page"` on the current one, same classes) and then the "Menu" button exactly as today; it no longer filters on `onBar` and no longer takes `sections`. `MenuSheet` gains a required prop `onCustomize(): void` and renders, after the `SectionList` and before `footer`, a button (class `styles.sheetClose`, text `Customize bottom bar`) that calls it. `SideMenu` and `SectionList` are unchanged.
   - `src/app/components/admin/AdminPanel.tsx` (`OwnerShell`): calls `useBottomBar()` once; passes `bar={bar.shown}` to `BottomBar` (replacing `sections`); the `SearchBar`'s `shortcutEnabled` also requires `!pickerOpen`; keeps state `pickerOpen` and `barNotice: string | null`. The sheet's `onCustomize` closes the sheet (`setMenuOpen(false)`), clears `barNotice`, calls `bar.retry()` when `bar.load === "failed"`, and opens the picker. The picker (`BottomBarPicker`, rendered only while `pickerOpen`) gets `shown={bar.shown}`, `saving={bar.saving}`, `onClose` that closes it and focuses the bar's `Menu` button (`menuRef`), and `onSave` that calls `bar.save`, and on `{ ok: true }` closes the picker, sets `barNotice` to `BAR_MESSAGES.saved` and focuses `Menu`. `selectSection` clears `barNotice`. While `barNotice` is non-null a `<p role="status">` with it is the first child of `<main>` (not rendered when null). No other place in the file calls the route.
   - `src/app/components/admin/panel.module.css`: in the `max-width: 767.98px` block `.bar` lays out its buttons in equal columns for any count (`grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr)` in place of the fixed `repeat(5, …)`); new classes for the picker's choice rows (label wrapping with `min-width: 0; overflow-wrap: anywhere`, buttons at least 44 px high, rows that wrap on 375 px), its offered lists and the saved-notice line; tokens only (no raw colour, no `dark:`); the picker fits 375 px with no sideways scroll in the light and the dark theme.
+  - `Reference.md`: name the new component `BottomBarPicker` (and the hook `useBottomBar`) where `BottomBar` and `MenuSheet` are named, one line each; Step 4 adds the rest of the amendment.
   - `e2e/choose-phone-bottom-bar.spec.ts` gains `E2E-05` to `E2E-16` as written in Section 4; `E2E-16` is titled `E2E-16 [guard]: …`.
 - **Risk:** low — a browser-only slice over a route Step 1 already guards; it adds no access rule.
 - **Verify:**
   - `npx playwright test e2e/choose-phone-bottom-bar.spec.ts -g "E2E-05|E2E-06|E2E-07|E2E-08|E2E-09|E2E-10|E2E-11|E2E-12|E2E-13|E2E-14|E2E-15|E2E-16"` → 12 passed
-  - `npx playwright test e2e/cms-panel-shell.spec.ts e2e/group-admin-menu-sections.spec.ts e2e/customizable-admin-navigation-design.spec.ts --workers=1` → all passed (existing specs; watch `group-admin-menu-sections` E2E-02 and E2E-08, which read the sheet: the new button sits after the nav and before the footer, so they stay true)
+  - `npx playwright test e2e/cms-panel-shell.spec.ts e2e/group-admin-menu-sections.spec.ts e2e/customizable-admin-navigation-design.spec.ts --workers=1` → all passed (existing specs; the `cms-panel-shell` shell-files import check must pass with the store's import removed; watch `group-admin-menu-sections` E2E-02 and E2E-08, which read the sheet: the new button sits after the nav and before the footer, so they stay true)
 - **Stop-if:** `BottomBar` or `MenuSheet` is used by a file other than `AdminPanel.tsx`; `ADMIN_SECTIONS`/`groupedSections` is missing from `src/lib/admin/sections.ts`; an existing spec fails only because of the extra `GET /api/admin/bottom-bar/` on panel load (the spec's premise is wrong).
 
 ## Phase C — Standing documents
 
 **Delivers:** TS-11
 
-### Step 3 — Amend CLAUDE.md and Reference.md
+### Step 4 — Amend CLAUDE.md and Reference.md
 
 - **Satisfies:** TS-11
-- **Depends on:** Step 2
+- **Depends on:** Step 3
 - **Files:**
   - change `CLAUDE.md`
   - change `Reference.md`
@@ -457,3 +477,5 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none (story scena
 | ------- | ---- | ------ |
 | 0.1.0 | 2026-12-16 | First version |
 | 0.2.0 | 2026-12-16 | Review round: E2E-02 body count, route handler shapes, store default and retry, icon names, search shortcut, Step 2 watch rows, Step 3 grep checks |
+| 0.3.0 | 2026-12-16 | Ruling: Step 2 also changes `src/lib/server/bottomBarStore.ts` (drop the `sections` import) and `Reference.md` |
+| 0.4.0 | 2026-12-16 | Lint ruling: Step 2 split into Step 2 (store import fix, browser store, hook) and Step 3 (bar, sheet button, picker, wiring); docs Step renumbered to Step 4; no row or rule changed |

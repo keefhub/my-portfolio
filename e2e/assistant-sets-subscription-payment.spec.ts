@@ -217,6 +217,8 @@ const askText = (list: string) => ({
   text: `What is the payment (${list}) of the subscription "Netflix"?`,
 });
 
+test.describe.configure({ mode: "default" });
+
 test.describe("assistant payment API", () => {
   test.describe.configure({ mode: "default" });
   test.beforeEach(() => reset());

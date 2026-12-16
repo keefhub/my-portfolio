@@ -14,3 +14,17 @@ Reports: `.run-logs/customizable-admin-navigation/thermos-1-bugs.md` (bugs/secur
 | N3 | Section label lookup duplicated; `BAR_ICONS` a second per-section table | note | Quality note | note |
 | N4 | `bottomBarStore.ts` re-derives `SectionId` (kept deliberately: importing `sections.ts` there breaks E2E-24 of the panel shell spec); a cast in `checkBarChoice` | note | Quality note | note |
 | N5 | `BAR_MESSAGES.empty` appears unused; BAR_MIN/BAR_MAX mirrored as SQL literals without a comment | note | Quality note | note |
+
+## Round 2
+
+Reports: `.run-logs/customizable-admin-navigation/thermos-2-bugs.md` (no blocking; note 1 is B1), `.run-logs/customizable-admin-navigation/thermos-2-quality.md` (1 blocking).
+
+| Id | Finding | Class | Why | Outcome |
+| --- | --- | --- | --- | --- |
+| B1 | `BottomBarPicker.tsx`: while the stored bar is loading (or re-loading after Retry) the picker shows the default bar with Up/Down/Remove/Add live; edits set `touched`, so once the read lands the picks are edits of the default and an enabled Save overwrites a stored choice the owner never saw | blocking | Marked blocking by the quality reviewer, noted by the bugs reviewer; the owner's stored choice can be overwritten unseen | open |
+| B2 | `AdminPanel.tsx` 282-289: Escape during an in-flight save closes the picker; when the save resolves, `closePicker` runs again, steals focus to the Menu button and shows "Bottom bar saved" after the picker is gone | blocking | An async result that overwrites newer state (the owner already closed the picker) | open |
+| N6 | Save reuses `styles.sheetClose` | note | Quality note | note |
+| N7 | `bottomBarClient.ts` re-lists the `BarProblem` union; message strings duplicated (extends N5) | note | Quality note | note |
+| N8 | Redundant save branch in `useBottomBar.ts` (N2 unchanged) | note | Quality note | note |
+| N9 | Picker state, notice, focus return and retry-on-open logic in `AdminPanel.tsx` (N1 continued) | note | Quality note | note |
+| N10 | `bottomBarStore.ts` `SectionId` derived (N4 unchanged) | note | Quality note | note |

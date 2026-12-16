@@ -24,8 +24,8 @@ Input: `.run-logs/subscription-paid-by-card/thermos-2-input.md`. Reports: `.run-
 
 | Id | Finding | Class | Reason | Outcome |
 | --- | --- | --- | --- | --- |
-| B1 | `paymentTyped` (`assistantSectionSubscriptions.ts:159`) accepts a model's `payment: "Cash"` without checking the owner's words, so the assistant can propose Cash the owner never named | blocking | quality reviewer: blocking; breaks BR-09 (the assistant never picks a payment the owner did not name) | open |
-| B2 | `sameSubscription` (`assistantSubscriptionStore.ts:35`) ignores the payment, so a payer the owner changed in the Subscriptions section after the proposal is overwritten by the proposal's payment on Approve | blocking | an older value overwriting a newer one (stale-read class, always blocking) | open |
+| B1 | `paymentTyped` (`assistantSectionSubscriptions.ts:159`) accepts a model's `payment: "Cash"` without checking the owner's words, so the assistant can propose Cash the owner never named | blocking | quality reviewer: blocking; breaks BR-09 (the assistant never picks a payment the owner did not name) | fixed in beac7b8 |
+| B2 | `sameSubscription` (`assistantSubscriptionStore.ts:35`) ignores the payment, so a payer the owner changed in the Subscriptions section after the proposal is overwritten by the proposal's payment on Approve | blocking | an older value overwriting a newer one (stale-read class, always blocking) | fixed in 4ef4609 |
 | N8 | `draftPaymentProblem` builds a one-card list to call `checkPayer` | note | leftover of T1, behaviour-neutral | note |
 | N9 | An unreachable payments store makes every assistant subscription turn unavailable | note | the spec's own rule (Decision 16, E2E-21) | note |
 | N10 | `spendingFigures.ts` `forEach` churn and the `reduced` flag on drafts | note | style | note |

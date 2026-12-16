@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import BottomSheet from "./BottomSheet";
 import {
   Award,
   BookOpen,
@@ -151,39 +151,20 @@ export function MenuSheet(props: {
   footer: React.ReactNode;
 }): React.JSX.Element {
   const { sections, current, counts, onSelect, onClose, onCustomize, footer } = props;
-  const closeRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    closeRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   return (
-    <>
-      <div className={styles.scrim} onClick={onClose} aria-hidden="true" />
-      <div role="dialog" aria-label="All sections" className={styles.sheet}>
-        <button type="button" ref={closeRef} className={styles.sheetClose} onClick={onClose}>
-          Close menu
-        </button>
-        <SectionList
-          sections={sections}
-          current={current}
-          counts={counts}
-          onSelect={onSelect}
-          idPrefix="sheet-count-"
-        />
-        <button type="button" className={styles.sheetClose} onClick={onCustomize}>
-          Customize bottom bar
-        </button>
-        {footer}
-      </div>
-    </>
+    <BottomSheet label="All sections" closeText="Close menu" onClose={onClose}>
+      <SectionList
+        sections={sections}
+        current={current}
+        counts={counts}
+        onSelect={onSelect}
+        idPrefix="sheet-count-"
+      />
+      <button type="button" className={styles.sheetClose} onClick={onCustomize}>
+        Customize bottom bar
+      </button>
+      {footer}
+    </BottomSheet>
   );
 }

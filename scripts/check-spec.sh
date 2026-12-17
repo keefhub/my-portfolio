@@ -14,7 +14,7 @@
 #   PHASE     every Step sits in a "## Phase" with a **Delivers:** line; every TS- id and e2e E2E- id is
 #             delivered by exactly one phase. A spec with no phase headings and no Risk line is a legacy
 #             spec (one implicit phase): reported as a warning, not a failure
-#   FILES     at most three non-test files per Step (tests/**, *.test.*, *.spec.* do not count)
+#   FILES     a warning for a Step of more than six non-test files (tests/**, *.test.*, *.spec.* do not count)
 #   WORDS     none of "choose / decide / or similar / as appropriate / TBD" in Section 8 (fails);
 #             "either" is a warning (fenced code and `inline code` are not read)
 #   PATHS     every `change` path exists (git ls-files, or was added by an earlier Step) and every `add`
@@ -366,7 +366,7 @@ for s in $steps; do
     [ -n "$path" ] || continue
     is_test "$path" || n=$((n + 1))
   done < <(files_of "$s")
-  [ "$n" -le 6 ] || { fail FILES "Step $s lists $n non-test files (max 6)"; size_bad=1; }
+  [ "$n" -le 6 ] || { warn FILES "Step $s lists $n non-test files (more than six: split it only where a later part needs an earlier one finished)"; size_bad=1; }
 done
 [ "$size_bad" -eq 0 ] && pass FILES "no Step lists more than six non-test files"
 

@@ -59,6 +59,8 @@ The `red` event records the sha256 of `spec.md`.
 
 Refused (`check-skip-run-set`) when `CHECK_SKIP_RUN` is set in the environment; the conveyor's own tests opt in with `FACTORY_TEST_SKIP_RUN=1`, which the gate passes on explicitly. Runs `step:packet` if the packet is missing, then `check:task`; writes `.run-logs/<slug>/gate-<step>.json` `{mech, tier, escalate, warnings, treeHash}`. Every `WARN` line of `check:task` is printed again under `WARNINGS to judge (n):` (so `step` shows which warnings the count means) and kept in `warnings`; the risk review's index lists them under `## Gate warnings` for the reviewer to judge. FAIL `tree-changed-during-gate` when the tree moved while the check ran. The E2E id check of `check:task` accepts a test title `E2E-NN: <title>`, `E2E-NN [tag]: <title>` (tag letters, e.g. `guard`, `regression`) and `E2E-NN: [tag] <title>`; the canonical form is `E2E-NN [guard]: <title>`. A tag is never a missing id.
 
+**What the gate allows the implementer** (`scripts/check-task.sh`). A locked (staged) test may change only in how it runs: its test titles and its assertions (each matcher with its expected value) must be the same as when it was staged, or the gate fails `LOCKED`; a change to how it runs passes with a `WARN LOCKED` line and the escalation `locked-test-edited`, so the task gets a risk review. A diff of more than 150 changed non-test lines is a `TIER-REASONS` note for the feature review, not an escalation, and `check:spec` warns (it no longer fails) about a Step of more than six non-test files.
+
 ## commit
 
 `commit <slug> <step> [--attempt N] [--no-push] [--completion-fix]`

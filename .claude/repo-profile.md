@@ -224,10 +224,13 @@ The tier is computed by the gate script, never judged.
 - The Step's `Risk:` line says `high`. `/spec-this` sets it when the Step touches `src/lib/**`, the
   build or deploy config, a route handler or metadata route, the root layout, or the server/client
   boundary of the blog barrel (the invariants in `CLAUDE.md`).
-- An escalation trigger fired: a file outside the Step's manifest; more than about 150 changed
-  non-test lines; the implementer reported a deviation; this is attempt 2; a test passed before the
-  change; the script printed a warning the orchestrator could not clear. The script sees the first
-  two itself; the orchestrator passes the others with `--escalate <reasons>` (comma-separated).
+- An escalation trigger fired: a file outside the Step's manifest; a locked test changed in how it
+  runs (`locked-test-edited`; a change to its titles or assertions fails the gate); the implementer
+  reported a deviation; this is attempt 2; a test passed before the change; the script printed a
+  warning the orchestrator could not clear. The script sees the first two itself; the orchestrator
+  passes the others with `--escalate <reasons>` (comma-separated). More than about 150 changed
+  non-test lines, or a Step of more than six non-test files, is a note for the feature review, not
+  an escalation.
 
 **Low tier** — everything else: presentation-only changes in `src/app/components/**`, token and
 style changes in `globals.css`, docs, and spec-only test

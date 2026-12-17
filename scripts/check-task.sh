@@ -21,7 +21,10 @@
 #   changed paths outside the Step's Files manifest (plus package-lock.json when package.json is listed,
 #     the feature's spec.md/impact.md, and CLAUDE.md, Reference.md and the profile, which are only
 #     warned about because the orchestrator edits them)
-#   a staged (locked) test file edited afterwards
+#   a staged (locked) test file edited afterwards in what it checks: its test titles, or its assertions (each
+#     matcher with its expected value, `.toHaveText("Lamp")`, `.not.toBeVisible()`). A change only to how it runs (a
+#     wait, a selector, a fixture) passes, with a LOCKED warning and the escalation `locked-test-edited`, so the risk
+#     reviewer sees it
 #   a silenced check in added code lines (@ts-ignore, @ts-expect-error, @ts-nocheck, eslint-disable,
 #     .skip( .only( .fixme( xit( xdescribe()
 #   an E2E- id the Step names with no test titled `E2E-NN:` in its test files, or an added test title
@@ -159,8 +162,9 @@ expand_ids() {
 }
 
 # the text through which the Step writes tests: test-file lines under Files, and Change bullets that
-# start with a test-file path
+# start with a test-file path (an older spec), or its Tests line (a five-part spec)
 writer_text() {
+  field_of tests # a five-part spec's Step names the rows it writes on its Tests line
   field_of files | grep -E '^[[:space:]]+-[[:space:]]+(add|change)[[:space:]]+`[^`]*(tests/|\.(test|spec)\.[cm]?[jt]sx?`)'
   field_of change | awk '
     function flush() { if (grp != "" && ok) print grp; grp = ""; ok = 0 }
@@ -331,12 +335,26 @@ for m in "${manifest[@]}"; do
 done
 
 # ---- locked tests -----------------------------------------------------------------------------
+# What a test checks: its titles and its assertions, each matcher with its arguments, spaces removed, sorted.
+checks_of() {
+  perl -0777 -ne '
+    while (/\b(?:test|it)(?:\.\w+)?\(\s*(["\x27`])((?:\\.|(?!\1).)*)\1/g) { print "title $2\n" }
+    while (/\.((?:not\.)?(?:resolves\.|rejects\.)?to[A-Z]\w*)\s*(\(((?:[^()]++|(?2))*)\))/g) { my $a = $3; $a =~ s/\s+//g; print "assert $1($a)\n" }
+  ' | sort
+}
 locked_bad=0
+locked_edited=0
 while IFS= read -r f; do
   [ -n "$f" ] && is_test "$f" || continue
-  if ! git diff --quiet -- "$f"; then fail LOCKED "$f was staged as a locked test and has been edited since"; locked_bad=1; fi
+  git diff --quiet -- "$f" && continue
+  if [ ! -f "$f" ]; then fail LOCKED "$f was staged as a locked test and has been deleted since"; locked_bad=1; continue; fi
+  if [ "$(git show ":$f" | checks_of)" != "$(checks_of < "$f")" ]; then
+    fail LOCKED "$f was staged as a locked test and its titles or assertions changed since (only how it runs may change)"; locked_bad=1
+  else
+    warn LOCKED "$f changed how it runs; its titles and assertions are unchanged (the implementer's report gives the reason)"; locked_edited=1
+  fi
 done < <(git diff --cached --name-only 2>/dev/null)
-[ "$locked_bad" -eq 0 ] && pass LOCKED "no staged test file edited after staging"
+[ "$locked_bad" -eq 0 ] && [ "$locked_edited" -eq 0 ] && pass LOCKED "no staged test file edited after staging"
 
 # ---- silenced checks --------------------------------------------------------------------------
 silenced="$(added_in '\\.(ts|tsx|js|jsx|mjs|cjs)$' | grep -E '@ts-ignore|@ts-expect-error|@ts-nocheck|eslint-disable|\.skip\(|\.only\(|\.fixme\(|(^|[^A-Za-z0-9_])xit\(|(^|[^A-Za-z0-9_])xdescribe\(' || true)"
@@ -540,7 +558,9 @@ for p in "${new_files[@]}"; do
   [[ "$p" == *.md || "$p" == package-lock.json ]] && continue
   nontest=$((nontest + $(wc -l < "$p")))
 done
-[ "$nontest" -gt 150 ] && escalate+=("large-diff($nontest non-test lines)")
+# A large diff is a note for the feature review, not an escalation (docs/factory/overhaul.md, Phase 2).
+[ "$nontest" -gt 150 ] && reasons+=("note: large diff ($nontest non-test lines)")
+[ "${locked_edited:-0}" -eq 1 ] && escalate+=("locked-test-edited")
 if [ -n "$extra_escalate" ]; then
   IFS=',' read -r -a extra <<< "$extra_escalate"
   for e in "${extra[@]}"; do

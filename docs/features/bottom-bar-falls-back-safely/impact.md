@@ -23,7 +23,7 @@ Unbuilt dependencies: none. `choose-phone-bottom-bar` is built (its code is in t
 
 | Path | Class | Verified | Callers affected | Shared state | Migration risk | Why |
 | ---- | ----- | -------- | ---------------- | ------------ | -------------- | --- |
-| `src/app/components/admin/BottomBarPicker.tsx` | change | `git ls-files` | only `src/app/components/admin/AdminPanel.tsx` imports it; `e2e/choose-phone-bottom-bar.spec.ts` E2E-05..14 drive it | none | none — no stored shape changes | takes a `load` prop, disables Save while loading, follows the loaded bar until touched, keeps the failure sentence until success or close |
+| `src/app/components/admin/BottomBarPicker.tsx` | change | `git ls-files` | only `src/app/components/admin/AdminPanel.tsx` imports it; `e2e/choose-phone-bottom-bar.spec.ts` E2E-05..14 drive it | none | none — no stored shape changes | takes a `load` prop, disables Save while loading, resets its picks to the bar each read returns (owner ruling, Decision 9), keeps the failure sentence until success or close |
 | `src/app/components/admin/AdminPanel.tsx` | change | `git ls-files` | `src/app/bright-warm-greenhouse/page.tsx` renders it; many specs load the panel | none | none | passes `load={bar.load}` to the picker (the design's Changes list names three files; this is a fourth, see Decision 6) |
 | `e2e/bottom-bar-falls-back-safely.spec.ts` | add | path free | none | the stand-in database file (each test starts with its own `dbReset()`) | none | the slice's own spec |
 | `src/app/components/admin/useBottomBar.ts` | read-only | `git ls-files` | `AdminPanel.tsx` only | none | none | its `failed` state, `retry` and stale-read guard already do what the story needs |
@@ -39,7 +39,7 @@ Skipped entries: `e2e/bottom-bar-falls-back-safely.spec.ts` (test file; writes o
 | Change | Safety fact | Level reached (1–5) | Proof |
 | ------ | ----------- | ------------------- | ----- |
 | `BottomBarPicker.tsx` Save | A save overwrites the stored choice only with picks the owner saw: while the read is `loading` Save is disabled, so a default copied before the read finished is never sent | 3 | Read `useBottomBar.ts`: `shown` is `shownBar(null)` while `load !== "ready"`; the picker copies `shown` once at mount; the race is reproduced by E2E-02 (slow GET) |
-| `BottomBarPicker.tsx` follow-the-bar | An untouched picker follows `shown`; a touched one keeps the owner's picks | 3 | E2E-02 (follows) and E2E-03 (keeps) |
+| `BottomBarPicker.tsx` follow-the-bar | Each read that lands resets the picks to `shown` (owner ruling, Decision 9) | 3 | E2E-02, E2E-03 and E2E-08 |
 | `AdminPanel.tsx` `onCustomize` | A failed read is retried when the picker opens, and opening or closing the picker writes nothing | 3 | `onCustomize` calls `retry()` only; E2E-01 checks the stored list is unchanged after open and Close |
 
 **Risks** — (1) A read that never answers leaves Save disabled; Close still works and a reload reads again (Decision 4; Open Questions). (2) The follow rule compares the shown bar by content, so a re-read that returns the same list while the picks are untouched changes nothing visible (TS-02).

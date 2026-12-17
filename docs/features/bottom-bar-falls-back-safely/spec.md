@@ -5,7 +5,7 @@
 |                  |                                                                   |
 | ---------------- | ----------------------------------------------------------------- |
 | Feature          | The phone's bottom bar falls back safely when its choice cannot be read or saved |
-| Version          | 0.1.2                                                             |
+| Version          | 0.2.1                                                             |
 | Spec source      | `docs/features/bottom-bar-falls-back-safely/story.md`             |
 | Design           | `docs/requirements/customizable-admin-navigation-design.md`       |
 | Standing context | OVERVIEW §1–3 (`docs/features/OVERVIEW.md`)                       |
@@ -58,7 +58,7 @@ The signed-in owner on a phone-width panel (375 px). `choose-phone-bottom-bar` i
 | BR-09 | Closing the picker (Close or Escape) discards the picks and the message; reopening starts from the bar shown | Assumption 17 |
 | BR-10a | While the saved choice is still being read, the picker's Save is disabled | Note of the previous slice's review; Assumptions 3, 10 |
 | BR-10b | Picks the owner has not touched follow the choice that was read once it arrives | same |
-| BR-10c | Picks the owner has touched are kept when the read arrives | same |
+| BR-10c | Whenever a read lands (the first read, or a read after Retry that follows a failed one), the picks are reset to the bar that read returned (the stored choice, or the default when none is stored), discarding any edit made before it; after the stored bar is shown, the owner's edits are kept | Owner ruling [human], 2026-12-17 (replaces: touched picks are kept) |
 | BR-11 | Opening the picker after a failed read reads the choice again, with no reload; if that read succeeds, untouched picks show the choice | Design § Loads; Assumption 7 |
 
 ### 1.4 Data touched
@@ -88,7 +88,7 @@ The server, the browser store and the hook already report a failed read (`load` 
 | TS | Element | Satisfies | Impact entry |
 | -- | ------- | --------- | ------------ |
 | TS-01 | `BottomBarPicker` takes `load: "loading" \| "ready" \| "failed"`; Save is disabled while `saving` or `load` is `loading` | BR-10a, BR-11 | `src/app/components/admin/BottomBarPicker.tsx` |
-| TS-02 | The picker's picks follow `shown` until the owner changes them (Up, Down, Remove or Add); after a change they never follow again | BR-10b, BR-10c, BR-11 | `src/app/components/admin/BottomBarPicker.tsx` |
+| TS-02 | The picker's picks are reset to `shown` each time `load` turns `ready` from `loading` or `failed` (first read and read after Retry alike), discarding earlier edits; Up, Down, Remove and Add stay usable while loading; once `ready`, edits are kept and never replaced | BR-10b, BR-10c, BR-11 | `src/app/components/admin/BottomBarPicker.tsx` |
 | TS-03 | The not-saved sentence is cleared only by a successful Save (the picker closes) or by closing; a change of picks leaves it; the limit and empty sentences keep their own rules | BR-05a, BR-06, BR-07a, BR-07b, BR-08b, BR-09 | `src/app/components/admin/BottomBarPicker.tsx` |
 | TS-04 | `AdminPanel` passes `load={bar.load}` to the picker; opening the picker still calls `retry()` only when `load` is `failed`, and writes nothing | BR-03, BR-10a, BR-11 | `src/app/components/admin/AdminPanel.tsx` |
 | TS-05 | Unchanged by design: the hook, store, client and route already give the default bar for an unreadable or unusable choice, leave `shown` and the stored choice alone after a failed save, and the Menu sheet lists every section; the spec's guard rows keep this true | BR-01, BR-02, BR-04, BR-05b, BR-05c, BR-08a | `src/app/components/admin/useBottomBar.ts` |
@@ -114,13 +114,15 @@ No persisted shape changes. `BottomBarPicker` props gain `load: "loading" | "rea
 ### 2.7 Decisions made (do not revisit)
 
 1. [auto] While the read is `loading`, Save is disabled and the Add, Move and Remove buttons stay usable. Reason: the smallest rule that stops the default from being saved over the stored choice.
-2. [auto] Picks follow the shown bar only until the first change by the owner (a "touched" state in the picker); after a retry succeeds or a late read arrives, untouched picks show the choice. A touched pick is never replaced.
+2. [auto] SUPERSEDED by Decision 9 (was: picks follow the shown bar only until the first change by the owner, and a touched pick is never replaced).
 3. [auto] The not-saved sentence is removed only by a successful Save or by closing the picker. Reason: story Assumption 4 (before, any change cleared it).
 4. [auto] A read that never answers keeps Save disabled; Close works and a reload reads again. No timeout is added (retry and timers are out of scope).
 5. [auto] A failed read is silent: no banner (story Assumption 2). The existing retry on opening the picker is the way to try again without a reload.
 6. [auto] `AdminPanel.tsx` is changed to pass `load`. The design's Changes list for this slice names three files; passing the state needs this fourth, and no other file can reach it (the hook's result is held there).
 7. [auto] No test row is added for behaviour the previous slice already built and tested (default bar, validation limits). Rows for failure behaviour that was already true are titled `[guard]` only when they check that something is unchanged or absent (the Menu list, the stored value after a read failure, an unusable stored value).
 8. [auto] Failure tests make the read or save fail with the stand-in marker `adminBottomBarUnreachable` set in the stand-in database file, as the other failure specs do (`dbSetFlag` pattern of `e2e/add-subscriptions.spec.ts`); a slow read is made by holding the first GET of `/api/admin/bottom-bar/` with a Playwright route.
+
+9. [human] Owner ruling 2026-12-17 (thermos finding B1 outranks Decisions 1 and 2): "Discard edits made before your saved bar appears." The picker's controls (Up, Down, Remove, Add) stay usable while the stored bar is loading (Decision 1 kept for that part). Whenever a read lands (`load` turns `ready` from `loading` or `failed`, the first read and a read after Retry alike) the picks are reset to the bar that read returned (the stored choice, or the default when none is stored), discarding edits made before it. After the stored bar is shown, edits and Save behave as before; a later failed save, Escape, Retry of a failed save and the focus rules are unchanged; Save stays disabled until a read is `ready`. So a Save never writes picks that started from the default while a stored choice was still loading. Replaces Decision 2, BR-10c, TS-02 and AC-12 as first written.
 
 ### 2.8 Do not touch
 
@@ -198,10 +200,10 @@ Scenario: A picker opened while the choice is still being read cannot save the d
   Then Save is disabled, and when the read answers the picker shows Tasks and Subscriptions and Save is enabled
 
 # AC-12
-Scenario: Picks the owner changed are kept when the read arrives
+Scenario: An edit made before the stored bar arrives is replaced by it
   Given the read has not answered and the owner removed Overview
   When the read answers
-  Then the picker still shows Profile, Posts, Images and Saving stores exactly those
+  Then the picker shows Tasks and Subscriptions and a Save after a later edit stores that edit, never Profile, Posts, Images
 ```
 
 ## 4. Verification mapping — SA
@@ -212,7 +214,9 @@ All rows are `e2e` in `e2e/bottom-bar-falls-back-safely.spec.ts`. Phone viewport
 | ------ | -- | ------ | ----- | --------- |
 | E2E-01 | AC-01, AC-02, AC-03 | e2e | Seed `["tasks","subscriptions"]`; break; open the panel on the phone; read the bar buttons; open Menu and choose "Customize bottom bar"; fix at once (before opening); in the picker read the list "Bottom bar sections"; close the picker with Close and read `admin_bottom_bar` from the stand-in file | Before the picker: buttons `Overview, Profile, Posts, Images, Menu`, no text "Application error". After opening: picker list `Tasks, Subscriptions` and the bar behind `Tasks, Subscriptions, Menu` (the failed read was retried). Stand-in file `admin_bottom_bar` equals `[{"sections":["tasks","subscriptions"]}]`. (Run this with the fix step before the click on Customize, so the test is red until the picker follows the read.) |
 | E2E-02 | AC-11 | e2e | Seed `["tasks","subscriptions"]`; register a route on the context that holds the first GET of `/api/admin/bottom-bar/` until the test releases it; open the panel; open Menu, "Customize bottom bar"; read Save; release the GET | While held: picker list `Overview, Profile, Posts, Images` and `Save` is disabled. After release: picker list `Tasks, Subscriptions`, `Save` enabled, bar behind `Tasks, Subscriptions, Menu` |
-| E2E-03 | AC-12 | e2e | Seed `["tasks","subscriptions"]`; hold the first GET as in E2E-02; open the panel; open the picker; click "Remove Overview"; read Save; release the GET; wait for the bar behind to read `Tasks, Subscriptions, Menu`; click Save | While held: `Save` disabled, list `Profile, Posts, Images`. After release: list still `Profile, Posts, Images` and `Save` enabled. After Save: picker closed, bar `Profile, Posts, Images, Menu`, `admin_bottom_bar` equals `[{"sections":["profile","blog-posts","images"]}]` |
+| E2E-03 | AC-12 | — | Removed row, kept for history; its test is removed from `e2e/bottom-bar-falls-back-safely.spec.ts` by Step 6 | Replaced by E2E-09 (owner ruling, Decision 9) |
+| E2E-09 | AC-12 | e2e | Title `E2E-09: an edit made while the read is slow is replaced by the stored bar when it arrives` (replaces E2E-03 by the owner's ruling, Decision 9; written in `e2e/bottom-bar-falls-back-safely.spec.ts` by Step 6). Seed `["tasks","subscriptions"]`; hold the first GET as in E2E-02; open the panel; open the picker; click "Remove Overview"; read Save; release the GET; wait for the bar behind to read `Tasks, Subscriptions, Menu`; click "Remove Subscriptions"; click Save | While held: `Save` disabled, list `Profile, Posts, Images`. After release: list `Tasks, Subscriptions` and `Save` enabled. After Save: picker closed, bar `Tasks, Menu`, `admin_bottom_bar` equals `[{"sections":["tasks"]}]`, never `["profile","blog-posts","images"]` |
+| E2E-08 | AC-12 | e2e | In `e2e/customizable-admin-navigation-thermos-b1.spec.ts` (Step 6). Seed `["tasks","subscriptions"]`; break; open the panel and the picker; click "Remove Overview"; fix; click the picker's `Retry`; read the list | Before Retry: list `Profile, Posts, Images`. After Retry succeeds: list `Tasks, Subscriptions` and `Save` enabled |
 | E2E-04 | AC-06, AC-07, AC-08, AC-10 | e2e | No seed; open the panel and the picker; click Remove Overview, Remove Profile, Remove Posts, Remove Images, then "Add Tasks" and "Add Subscriptions"; break; click Save; read the alert, the picker list, the bar and the stand-in file; click "Move Subscriptions up"; read the alert; click "Move Subscriptions down"; read Save; press Escape; open the picker again | After Save: alert text `The bottom bar was not saved. It stays as it was.`, picker still open, list `Tasks, Subscriptions`, bar `Overview, Profile, Posts, Images, Menu`, `admin_bottom_bar` absent from the stand-in file. After the move up: list `Subscriptions, Tasks` and the alert still visible. After move down: list `Tasks, Subscriptions`, `Save` enabled. After Escape and reopening: list `Overview, Profile, Posts, Images` and no text `The bottom bar was not saved` |
 | E2E-05 | AC-09 | e2e | As E2E-04 up to the failed Save; then click "Move Subscriptions up" and "Move Subscriptions down"; fix; click Save | Picker closed, text `Bottom bar saved` visible, text `The bottom bar was not saved` absent, bar `Tasks, Subscriptions, Menu`, `admin_bottom_bar` equals `[{"sections":["tasks","subscriptions"]}]` |
 | E2E-06 | AC-04 | e2e | Title `E2E-06 [guard]: the other sections stay in the sheet`; seed `["tasks","subscriptions"]`; break; open the panel; open Menu; read the navigation "Admin sections" in the sheet and the bar buttons | The sheet navigation has 11 buttons: `Overview, Profile, Experience, Projects, Certifications, Tech stack, Posts, Images, Knowledge base, Tasks, Subscriptions`; the last bar button is `Menu` |
@@ -233,7 +237,7 @@ All rows are `e2e` in `e2e/bottom-bar-falls-back-safely.spec.ts`. Phone viewport
 | AC-09 | BR-08a, BR-08b | TS-03, TS-05 | Step 1 | E2E-05 | Specified |
 | AC-10 | BR-09 | TS-03 | Step 1 | E2E-04 | Specified |
 | AC-11 | BR-10a, BR-10b | TS-01, TS-02, TS-04 | Step 1 | E2E-02 | Specified |
-| AC-12 | BR-10c | TS-02 | Step 1 | E2E-03 | Specified |
+| AC-12 | BR-10c | TS-02 | Step 6 | E2E-09, E2E-08 | Specified |
 
 Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none. Uncovered edge cases: none (a read that fails again on retry is Decision 4/5, no row). Unverifiable ACs: none. TS in no Step: none. E2E in no Step: none.
 
@@ -379,6 +383,36 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none. Uncovered e
   - `npx playwright test e2e/group-admin-menu-sections.spec.ts e2e/choose-phone-bottom-bar.spec.ts e2e/bottom-bar-falls-back-safely.spec.ts e2e/cms-panel-shell.spec.ts e2e/customizable-admin-navigation-thermos-q1.spec.ts e2e/customizable-admin-navigation-thermos-q2.spec.ts e2e/customizable-admin-navigation-acceptance.spec.ts --workers=1` → all pass (existing specs, unchanged)
 - **Stop-if:** an existing test depends on focus returning to the Menu button after a save that resolved once the picker was closed (report it; do not edit that spec).
 
+## Phase B — Owner ruling on edits made before the stored bar arrives
+
+**Delivers:** E2E-08, E2E-09 (the amended picker rule of Decision 9 is delivered by this phase too)
+
+### Step 6 — thermos fix (B1): a read that lands replaces the picks with the stored bar
+
+- **Satisfies:** none (the owner's ruling, Decision 9, amends the picker rule of Step 1)
+- **Depends on:** Step 5
+- **Files:**
+  - change `src/app/components/admin/BottomBarPicker.tsx`
+  - change `e2e/bottom-bar-falls-back-safely.spec.ts`
+  - add `e2e/customizable-admin-navigation-thermos-b1.spec.ts`
+- **Reuse:** the `load` prop, the `shown` prop and the picks state already in `BottomBarPicker.tsx` (no new module); the stand-in helpers, `dbReset`, `dbSetFlag`, `dbUnsetFlag`, `openAs`, `openPicker`, `seed` and `pick` patterns of `e2e/bottom-bar-falls-back-safely.spec.ts` and the picker's `Retry` button of Step 3, copied into the new spec, not imported.
+- **Change:**
+  - `src/app/components/admin/BottomBarPicker.tsx`: Up, Down, Remove and Add stay usable while `load` is `loading` or `failed`. Each time `load` turns `ready` from `loading` or `failed` (the first read and a read after Retry alike), the picks are reset to the `shown` bar of that read (the stored choice, or the default when none is stored), discarding any edit made before it. The "touched" rule of Step 1 (b) is removed: once `ready`, edits are kept and a later `shown` change does not reset them. Use the render-time "adjust state when a prop changes" pattern (compare the previous `load`), not an effect that sets state (the repo's lint forbids `set-state-in-effect`). Save stays disabled unless `load === "ready"` (and while `saving`); a later failed save, Escape, Close, Retry of a failed save, the not-saved sentence and the focus rules are unchanged.
+  - `e2e/bottom-bar-falls-back-safely.spec.ts`: the old slow-read test (the one titled `E2E-03: ...`) is removed by the owner's ruling (the one locked test allowed to change) and replaced by a new test, `E2E-09: an edit made while the read is slow is replaced by the stored bar when it arrives`. Script: seed `["tasks","subscriptions"]`; hold the first GET of `/api/admin/bottom-bar/`; open the panel and the picker; click "Remove Overview"; release the GET; the picker list reads `Tasks, Subscriptions`; click "Remove Subscriptions" and Save; the stored `admin_bottom_bar` equals `[{"sections":["tasks"]}]`, never `["profile","blog-posts","images"]`.
+  - `e2e/customizable-admin-navigation-thermos-b1.spec.ts` (new): one test `E2E-08: an edit made after a failed read is replaced by the stored bar when Retry succeeds`: seed `["tasks","subscriptions"]`; set `adminBottomBarUnreachable`; open the panel and the picker; click "Remove Overview"; remove the key; click `Retry`; the list reads `Tasks, Subscriptions` and Save is enabled.
+- **Done when:**
+  - Edits made while the stored bar is loading are replaced by it when it loads (the new E2E-09 test, which replaces E2E-03).
+  - The same holds after Retry following a failed read (the new Retry test).
+  - After the stored bar is shown, edits and Save work as before, and every other locked test of the three slices passes unchanged.
+- **Risk:** high — the Step implements the safety fact that a save overwrites the stored choice only with picks the owner saw after the stored bar appeared.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/bottom-bar-falls-back-safely.spec.ts --workers=1` → all pass
+  - `npx playwright test e2e/customizable-admin-navigation-thermos-b1.spec.ts --workers=1` → passes (fails on the tree before this Step)
+  - `npx playwright test e2e/choose-phone-bottom-bar.spec.ts e2e/customizable-admin-navigation-thermos-q1.spec.ts e2e/customizable-admin-navigation-thermos-q2.spec.ts e2e/customizable-admin-navigation-thermos-b2.spec.ts e2e/customizable-admin-navigation-design.spec.ts --workers=1` → all pass (existing specs, unchanged)
+- **Stop-if:** any other locked test edits the picks while the read is loading or failed and expects the edit kept (report BLOCKED naming it; do not change it).
+
 ## Version history
 
 | Version | Date | Change |
@@ -390,3 +424,5 @@ Orphan BR clauses: none. Orphan TS: none. Uncovered scenarios: none. Uncovered e
 | 0.1.4 | 2026-12-16 | Step 3 added: thermos fix Q2 (the picker says a failed read failed, offers Retry, Save disabled until a read succeeds) |
 | 0.1.5 | 2026-12-16 | Step 4 added: thermos fix Q3 (one shared bottom-sheet shell for the Menu sheet and the picker) |
 | 0.1.6 | 2026-12-16 | Step 5 added: thermos fix B2 (a save resolving after the picker was closed does not move focus) |
+| 0.2.0 | 2026-12-17 | Owner ruling [human] (thermos B1): a read that lands replaces the picks; Decision 9 added, Decision 2, BR-10c, TS-02, AC-12 and E2E-03 amended, E2E-08 and Step 6 added |
+| 0.2.1 | 2026-12-17 | Lint ruling: the changed slow-read test gets a new id, E2E-09; E2E-03 row kept as removed (Step 1 unchanged); Step 6, AC-12 trace and Phase B Delivers updated |

@@ -76,7 +76,7 @@ Per file or change in scope:
 `Proof` is the `file:line`, the walk, or the script command and its pasted output. Then:
 
 - **Risks** — each: how it breaks, `file:line`, likelihood × cost, and how to check. A confirmed
-  risk must reach Phase 4 as a `TS-` element or a Decision, or Open Questions with what it blocks.
+  risk must reach the spec as a Decision, a Contract line, a test row or a Step's Stop-if.
 - **Cleared** — what was checked and why it's fine, one line each.
 - **Before merge** — the cheapest check that would catch the real bug, an e2e test wherever
   one can observe it; Phase 6 turns it into an `E2E-` row.

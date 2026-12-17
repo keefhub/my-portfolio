@@ -12,7 +12,7 @@ The dispatch message gives you the path of a `story.md` and a mode:
 
 - `MODE: write` — produce `spec.md` and `impact.md` beside the story.
 - `MODE: revise` with `Reports:` — three reviewer reports at the paths given. Reconcile and apply them.
-- `MODE: revise` with `Ruling:` — the user answered a question. Record it in Section 2 "Decisions made (do not revisit)" tagged `[human]`, amend only what it changes, and do not reopen any other Decision or renumber a Step.
+- `MODE: revise` with `Ruling:` — the user answered a question. Record it in `## 2. Decisions` (in an older spec, Section 2 "Decisions made (do not revisit)") tagged `[human]`, amend only what it changes, and do not reopen any other Decision or renumber a Step.
 
 ## Decision tags
 
@@ -20,7 +20,7 @@ Only a ruling written in the intent file (`docs/requirements/<slug>-intent.md`) 
 
 ## Procedure
 
-Read `.claude/skills/spec-this/references/writer.md` in full and follow it. It is the whole procedure: the hard rules, the roles, Phases 0–9, your two parts of Phase 10, and the report shape. It tells you when to read each of the other files in that folder.
+Read `.claude/skills/spec-this/references/writer.md` in full and follow it. It is the whole procedure: the inputs, the decisions you make yourself, the five parts, the check before review, revision mode, and the report shape. It tells you when to read each of the other files in that folder.
 
 ## Quality rules every spec keeps
 

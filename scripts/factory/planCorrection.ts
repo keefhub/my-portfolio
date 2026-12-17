@@ -19,6 +19,7 @@ export function ruleText(spec: string): string {
     if (inPlan && /^## \d+\./.test(line)) inPlan = false; // a numbered section after the plan is rules again
     if (inPlan) continue;
     if (/^\|\s*Version\s*\|/.test(line)) continue;
+    if (/^>\s*Version\s/.test(line)) continue; // a thin spec's header line, "> Version 2 · <date>"
     if (!/^\s*\|/.test(line)) {
       stepColumns = null;
       out.push(line);

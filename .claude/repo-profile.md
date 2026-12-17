@@ -57,7 +57,7 @@ Three tiers, fixed by role. Never raise or lower a role's tier; retry or re-scop
 | `npm run step:packet -- <slug> <step>` | Every task, first: writes the part of `spec.md` a worker reads to `.run-logs/<slug>/step-<N>.md` (`scripts/step-packet.sh`) | Last line `PACKET: <path> (<lines> lines, E2E rows: <n>)`; exits 0 |
 | `npm run check:task -- <slug> <step> [--escalate <reasons>]` | Every task: the orchestrator runs it once the implementer has returned, and again after any fix (`scripts/check-task.sh`) | Last three lines `MECH: PASS`, `TIER: high\|low`, `ESCALATE: <reasons or none>`; exits 0 on `PASS`. It runs typecheck, `lint:new`, build and the Step's own single-test commands itself, cheapest first: a failing static check skips the rest, and a failing build skips the single-test commands (`SKIP RUN`) |
 | `npm run -s verify -- <command>` | Every test, build, lint or type run a worker, the gate or the orchestrator makes (`scripts/verify/`). Keeps the whole output in a log file (default `.run-logs/verify/<time>-<hash>.log`; `--log <path>` or `VERIFY_LOG` to choose) and prints a digest of at most 90 lines: `VERIFY`, `EXIT`, `LOG`, then per section (`[playwright]`, `[typecheck]`, `[lint]`, `[build]`) the counts and each failure's `file:line`, title and first error lines. Playwright results are read from its JSON report (`VERIFY_PLAYWRIGHT_JSON`, wired in `playwright.config.ts`) | The command's own exit status; the digest's `EXIT` line repeats it |
-| `npm run check:spec -- <slug>` | Once per spec, before the review packet is frozen (`/spec-this` Phase 10, `/enhance-this-spec`) (`scripts/check-spec.sh`) | Last line `SPEC-LINT: PASS`; exits 0 on `PASS` |
+| `npm run check:spec -- <slug>` | Once per spec, before the review packet is frozen (`/spec-this` step 3, `/enhance-this-spec`) (`scripts/check-spec.sh`; for a five-part spec also the parts, the word budget of about 5,000 (warns above 5,000, fails above 7,500) and no test row copied into a Step) | Last line `SPEC-LINT: PASS`; exits 0 on `PASS` |
 
 **There is no unit-test framework.** Playwright is the only test runner. Don't add Vitest, Jest or
 another runner without asking the user first. The database is Supabase PostgreSQL; no PostgreSQL server or test database exists on this machine, so the suite uses the in-repo stand-in (a `POSTGRES_URL` starting with `stand-in:`); it covers storage too (a `SUPABASE_URL` starting with `stand-in:`) and never runs the SQL or the real Storage. The owner's SIT check is the only test of the real database and the real storage.
@@ -120,7 +120,7 @@ changes; resolve it with `ls docs/features/<slug>`. No file name carries a date 
 | `docs/requirements/<slug>-acceptance.md` | `/agentic-accept` | yes |
 | `docs/requirements/<slug>-thermos.md` | `/agentic-run` (thermos stage) | yes |
 | `story.md` | `/help-discover-this` Mode B, `/agentic-discover` | yes |
-| `spec.md`, `impact.md` | `/spec-this` (`spec.md` §8 is the implementation plan) | yes |
+| `spec.md`, `impact.md` | `/spec-this` (five parts; `spec.md` §8 is the Step list) | yes |
 | `log.md` | rendered by `npm run factory -- complete <slug> --finish` (and `close`, `log` on demand) from `events.jsonl`, the DONE implementer/fix reports (decisions and deviations) and `.run-logs/<slug>/completion.md`; read by section: `## Decisions and deviations`, `## Completion` | yes |
 | `.run-logs/<slug>/` (step packets, gate output, review reports, briefs, `stop.md`, `completion.md`) | `scripts/step-packet.sh`, `npm run factory`, `/spec-this`, `/agentic-run`; `completion.md` by the `factory-orchestrator` | no (git-ignored) |
 | `.run-logs/<slug>/reports/<station>-<step\|feature>-a<N>.json` (validated worker reports), `.run-logs/<slug>/gate-<step>.json` (gate verdict and tree hash), `.run-logs/<slug>/run-id`, `.run-logs/factory.lock` | `npm run factory` (`scripts/factory/`) | no (git-ignored) |
@@ -193,9 +193,10 @@ Completion run or the feature review still failing after one fix; and the like).
 
 ## Phases
 
-Section 8 of a full spec groups its Steps into phases (`## Phase A — <name>`, each with a
-**Delivers** line listing the `TS-` and `E2E-` ids it completes). A phase ends where something
-coherent works: data and domain; then routes; then screens. A thin spec is one phase. Phases order
+A spec written since 2026-12-17 has five parts (`## 1. Scenarios`, `## 2. Decisions`, `## 3. Contract`,
+`## 4. Test rows`, `## 8. Steps`; `.claude/skills/spec-this/references/output-template.md`) and no phases: its Steps
+are one ordered list, each naming the test rows it writes. An older spec groups its Steps into phases
+(`## Phase A — <name>`, each with a **Delivers** line listing the `TS-` and `E2E-` ids it completes). Phases order
 the work; they are not review points. The one review of the whole feature runs at Completion.
 
 ## Known-dirty paths

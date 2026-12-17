@@ -11,7 +11,7 @@ You are the one independent reviewer of a just-completed implementation task. Yo
 
 The dispatch message gives you a feature slug, a step number, the path of the **step packet** (`.run-logs/<slug>/step-<N>.md`), the path of the mechanical gate output (`.run-logs/<slug>/gate-<N>.txt`) and a list of unrelated uncommitted paths (or "none").
 
-Read the packet and the gate output in full. Read `CLAUDE.md` § Never violate and § Conventions if they are not already in your context. Open `spec.md` only to look up a `BR-` or `TS-` id the Step's **Satisfies** line cites.
+Read the packet and the gate output in full. Read `CLAUDE.md` § Never violate and § Conventions if they are not already in your context. Open `spec.md` only to look up something the packet names but does not hold (in an older spec, a `BR-` or `TS-` id the Step's **Satisfies** line cites).
 
 The conveyor's input brief (`.run-logs/<slug>/briefs/*-review-input.md` or `feature-review-input.md`, named in the dispatch message as `Brief:`) is an index; the diff is in the part files it lists (`PART:` lines): read the index and every part in full and do not try to run git. List in `read` every file you read, the brief and each part included, and report FAIL rather than PASS when you could not see the diff.
 

@@ -26,7 +26,18 @@
 #             `add` path of the spec's Steps is listed under that slice's `Adds:`; SKIP when no design names the slice
 #   NARROWS   `factory decisions <slug> --check` (docs/factory/decisions.md): PASS with the count of tagged narrowing decisions; FAIL per
 #             malformed `[auto: narrows ...]` tag; WARN per tag that narrows the definition of done (§6; the build then stops for the owner)
-#   STEP      every Step has a Risk line (high or low), a Verify and a Stop-if
+#   STEP      every Step has a Risk line (high or low), a Verify and a Stop-if (and, in a thin spec, a Tests line)
+#
+# A thin spec (docs/factory/overhaul.md, Phase 1; .claude/skills/spec-this/references/output-template.md) has five
+# parts: "## 1. Scenarios", "## 2. Decisions", "## 3. Contract", "## 4. Test rows", "## 8. Steps". It is told apart
+# by any of the first four headings. For it TS and PHASE are not run (it has no TS- ids and no phases), a Step writes
+# the rows its Tests line names, and these run instead:
+#   SHAPE     all five parts are there
+#   BUDGET    the spec's words: a warning above 5,000, a failure above 7,500
+#   SCENARIOS every row of the Scenarios table names at least one E2E- id, and every id it names is a test row
+#   COPIED    no Step copies a test row: no "| E2E-NN |" table line in a Step, and no Start, Action or Expected cell of
+#             25 characters or more repeated word for word in a Step (the Steps name rows; the rows are the one copy)
+#   DECISIONS every Decision bullet carries a tag ([auto...] or [human...]); a warning
 #
 # Output: one "PASS|FAIL|WARN|SKIP <id> <detail>" line per finding, then a last line
 #   SPEC-LINT: PASS|FAIL (<n> failure(s), <m> warning(s))
@@ -81,6 +92,22 @@ if ! grep -q '^### Step [0-9]' "$tmp/s8.md"; then
   fail S8-SHAPE "no '### Step N' block found in Section 8"
   echo "SPEC-LINT: FAIL ($fails failure(s), $warns warning(s))"
   exit 1
+fi
+
+# ---- the thin spec: five parts ------------------------------------------------------------------
+thin=0
+grep -qE '^## (1\. Scenarios|2\. Decisions|3\. Contract|4\. Test rows)' "$spec" && thin=1
+section_of() { awk -v h="$1" 'index($0, h) == 1 { on = 1; next } on && /^## / { exit } on { print }' "$spec"; }
+if [ "$thin" -eq 1 ]; then
+  missing=""
+  for h in "## 1. Scenarios" "## 2. Decisions" "## 3. Contract" "## 4. Test rows" "## 8. Steps"; do
+    grep -qF -x -- "$h" "$spec" || missing="$missing, '$h'"
+  done
+  if [ -n "$missing" ]; then fail SHAPE "thin spec lacks ${missing#, }"; else pass SHAPE "thin spec: Scenarios, Decisions, Contract, Test rows, Steps"; fi
+  words="$(wc -w < "$spec" | tr -d ' ')"
+  if [ "$words" -gt 7500 ]; then fail BUDGET "$words words (fails above 7,500; a slice's spec is about 5,000)"
+  elif [ "$words" -gt 5000 ]; then warn BUDGET "$words words (warns above 5,000)"
+  else pass BUDGET "$words words (warns above 5,000, fails above 7,500)"; fi
 fi
 
 # Annotate every Section 8 line: step <TAB> phase <TAB> field <TAB> text.
@@ -146,6 +173,7 @@ expand_ids() {
 # The text through which a Step writes tests: its test-file lines under Files, and the Change bullets
 # that start with a test-file path. (A non-test bullet that mentions an id only refers to it.)
 writer_text() {
+  if [ "$thin" -eq 1 ]; then field_of "$1" tests; return; fi
   field_of "$1" files | grep -E '^[[:space:]]+-[[:space:]]+(add|change)[[:space:]]+`[^`]*(tests/|\.(test|spec)\.[cm]?[jt]sx?`)'
   field_of "$1" change | awk '
     function flush() { if (grp != "" && ok) print grp; grp = ""; ok = 0 }
@@ -167,6 +195,8 @@ files_of() {
 }
 
 # ---- TS ---------------------------------------------------------------------------------------
+ts_defined=""
+if [ "$thin" -eq 0 ]; then
 ts_defined="$(grep -oE '^\| TS-[0-9]+ ' "$tmp/pre8.md" | grep -oE 'TS-[0-9]+' | sort -u)"
 ts_bad=0
 for ts in $ts_defined; do
@@ -183,6 +213,7 @@ for s in $steps; do
 done
 [ -n "$ts_defined" ] || { warn TS "no '| TS-NN |' rows found before Section 8"; ts_bad=1; }
 [ "$ts_bad" -eq 0 ] && pass TS "$(echo "$ts_defined" | grep -c .) TS- id(s), each in exactly one Step"
+fi
 
 # ---- E2E --------------------------------------------------------------------------------------
 # Section 4 rows: | E2E-NN | AC | method | ...  (method e2e, e2e (P), compiler, manual, or — when removed)
@@ -259,6 +290,7 @@ done
 [ "$serial_bad" -eq 0 ] && pass VERIFY-SERIAL "no Verify command runs several spec files in parallel"
 
 # ---- PHASE ------------------------------------------------------------------------------------
+if [ "$thin" -eq 0 ]; then
 has_phases=0
 grep -q '^## Phase' "$tmp/s8.md" && has_phases=1
 any_risk=0
@@ -289,6 +321,42 @@ else
   done
 fi
 [ "$phase_bad" -eq 0 ] && pass PHASE "every Step in a phase with a Delivers line; every TS-/e2e id delivered once"
+fi
+
+# ---- SCENARIOS, COPIED, DECISIONS (thin spec only) ----------------------------------------------
+if [ "$thin" -eq 1 ]; then
+  scen_bad=0
+  while IFS= read -r row; do
+    name="$(echo "$row" | awk -F'|' '{ gsub(/^ +| +$/, "", $2); print $2 }')"
+    ids="$(echo "$row" | awk -F'|' '{ print $3 }' | expand_ids)"
+    if [ -z "$ids" ]; then fail SCENARIOS "scenario '$name' names no test row"; scen_bad=1; continue; fi
+    for id in $ids; do
+      echo "$e2e_ids_all" | grep -qx "$id" || { fail SCENARIOS "scenario '$name' names $id, which is not a test row"; scen_bad=1; }
+    done
+  done < <(section_of "## 1. Scenarios" | grep -E '^\|' | tail -n +2 | grep -vE '^\|[[:space:]:|-]+$')
+  [ "$scen_bad" -eq 0 ] && pass SCENARIOS "every scenario names a test row"
+
+  copied_bad=0
+  while IFS=$'\t' read -r s text; do
+    [ "$s" -gt 0 ] || continue
+    if [[ "$text" =~ ^\|[[:space:]]*(E2E-[0-9]+) ]]; then fail COPIED "Step $s copies test row ${BASH_REMATCH[1]} as a table row"; copied_bad=1; fi
+  done < <(awk -F'\t' '{ print $1 "\t" $4 }' "$tmp/ann.tsv")
+  awk -F'|' '/^\| E2E-[0-9]+ / { id = $2; gsub(/ /, "", id); for (i = 5; i <= 7; i++) { c = $i; gsub(/^ +| +$/, "", c); if (length(c) >= 25) print id "\t" c } }' "$tmp/s4.md" > "$tmp/cells.tsv"
+  while IFS=$'\t' read -r id cell; do
+    [ -n "$cell" ] || continue
+    for s in $(awk -F'\t' -v c="$cell" '$1 > 0 && index($4, c) && !/^\|/ { print $1 }' "$tmp/ann.tsv" | sort -un); do
+      [[ "$(awk -F'\t' -v s="$s" -v c="$cell" '$1 == s && index($4, c) { print $4; exit }' "$tmp/ann.tsv")" =~ ^\| ]] && continue
+      fail COPIED "Step $s repeats the text of test row $id: \"$(echo "$cell" | cut -c1-80)\""; copied_bad=1
+    done
+  done < "$tmp/cells.tsv"
+  [ "$copied_bad" -eq 0 ] && pass COPIED "no Step copies a test row"
+
+  dec_bad=0
+  while IFS= read -r line; do
+    echo "$line" | grep -qE '\[(auto|human)' || { warn DECISIONS "untagged decision: $(echo "$line" | cut -c1-120)"; dec_bad=1; }
+  done < <(section_of "## 2. Decisions" | grep -E '^- ')
+  [ "$dec_bad" -eq 0 ] && pass DECISIONS "every decision is tagged"
+fi
 
 # ---- FILES (size) -----------------------------------------------------------------------------
 size_bad=0
@@ -415,6 +483,7 @@ for s in $steps; do
   fi
   has_field "$s" verify || { fail STEP "Step $s has no Verify"; step_bad=1; }
   has_field "$s" stop-if || { fail STEP "Step $s has no Stop-if"; step_bad=1; }
+  [ "$thin" -eq 0 ] || has_field "$s" tests || { fail STEP "Step $s has no '- **Tests:** <E2E ids, or none>' line"; step_bad=1; }
 done
 [ "$step_bad" -eq 0 ] && pass STEP "every Step has Risk, Verify and Stop-if"
 

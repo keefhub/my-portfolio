@@ -15,7 +15,7 @@ The dispatch message gives you a feature slug, a step number, the path of the **
 
 It may also carry `CLARIFICATION:` (a fact the orchestrator settled; treat it as part of the Step) or `PREVIOUS ATTEMPT:` (the path of a failed attempt's report; read it so you do not repeat it).
 
-Read the packet in full. It holds the Step, the Decisions, the Do-not-touch list and the `E2E-` rows, copied from `spec.md`. Do not open `spec.md`. Read `CLAUDE.md` § Never violate and § Conventions if they are not already in your context, and for a Step that touches a component, only the sections of `Reference.md` and the tokens in `src/app/globals.css` it needs.
+Read the packet in full. It holds the Step, the spec's Decisions and Contract (an older spec: Approach, Decisions and Do-not-touch) and the `E2E-` rows, copied from `spec.md`. Do not open `spec.md`. Read `CLAUDE.md` § Never violate and § Conventions if they are not already in your context, and for a Step that touches a component, only the sections of `Reference.md` and the tokens in `src/app/globals.css` it needs.
 
 ## Rules
 

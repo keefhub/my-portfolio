@@ -1,154 +1,78 @@
-# Gate criteria
+# Review criteria
 
-The pass condition for every `/spec-this` gate. `/spec-this` Phase 10, `/enhance-this-spec` and the three reviewer agents in
-[`.claude/agents/`](../../../agents/) use this same file — a criterion changes here or nowhere.
+What a finished spec must meet. The writer checks it before reporting; `spec-codebase-verifier` and `spec-cold-reader`
+(the two reviewers `/spec-this` dispatches once) and `/enhance-this-spec` judge against the same list. A criterion
+changes here or nowhere. `npm run check:spec -- <slug>` checks the mechanical ones (marked **lint**); the reviewers
+spend their round on the rest.
 
-## Failure protocol
+A criterion that cannot be met is never marked met. The writer decides what it can (`[auto]`, writer.md § Decide, do
+not ask) and reports `BLOCKED` only for a stop condition.
 
-A gate that fails does not advance. Fix that phase's output and re-check, up to **2 revision
-passes** per gate. If it still fails, write the unresolved item into **Open Questions & Risks** in
-`spec.md`, mark the gate `PASSED WITH OPEN ITEMS`, and continue. Never mark a gate passed when it
-is not; never invent an answer to make a gate pass.
+## The whole spec
 
-## G0 Scope — Phase 0
+- **lint** Five parts, in order: `## 1. Scenarios`, `## 2. Decisions`, `## 3. Contract`, `## 4. Test rows`,
+  `## 8. Steps`.
+- **lint** About 5,000 words: a warning above 5,000, a failure above 7,500.
+- Nothing is said twice. The story's Gherkin, a standing rule (`CLAUDE.md`, the intent, the design) and a test row
+  each live in one place and are named elsewhere.
+- Every fact about the repo (a file exists, a signature, a caller, a route) was taken from `git`, `Grep` or an opened
+  file, and `impact.md` says how.
 
-- Exactly one story resolved: `ls docs/features/<slug>` finds the folder and its `story.md`.
-- `story.md`, the standing context named in `.claude/repo-profile.md` § Feature docs (OVERVIEW
-  §1–3 only), and that profile's § Behavioral gate are read.
-- Existing `spec.md` / `impact.md` handled: revision mode, or stopped and asked. Never overwritten
-  silently.
-- The domain entry point is chosen (the story's `domain:` file, else the fallback the profile names).
-- Full spec or thin note is decided and stated.
+## 1. Scenarios
 
-## G1 Business — Phase 1 (BA)
+- Every scenario of `story.md` is a row, under its own title; none is dropped, weakened or added.
+- **lint** Every row names at least one test row, and every id it names is in `## 4. Test rows`.
 
-- Every Gherkin scenario maps to at least one `BR-` rule.
-- Every `BR-` cites its source: a Gherkin line, an OVERVIEW bullet, or an assumption number. A rule
-  with no source moves to Open Questions.
-- A compound rule is split into lettered clauses (`BR-20a`, `BR-20b`, `BR-20c`), one testable
-  statement each.
-- Every derived edge case is flagged `[derived]`; every stated one `[in spec]`.
+## 2. Decisions
 
-## G2 Discovery — Phase 2
+- Every product question the story leaves open (what the owner sees, what is stored, who may do what, a limit, an
+  order, a message's wording) is settled here or in the Contract.
+- **lint** (warning) Every decision carries a tag: `[auto]`, `[auto: narrows …]` or `[human: …]`.
+- **lint** A narrowing tag is well formed (docs/factory/decisions.md); one that narrows the definition of done is a
+  warning, and the build stops for the owner.
+- No decision drops, weakens or adds a scenario.
 
-- The Explore subagent returned only the compact domain map: domain, verified files, exists vs.
-  missing, unbuilt dependencies. No file dumps.
-- Every line of the map carries evidence (a `find` query, a command and its result, or `file:line`).
-- Every file the later phases will name is marked `exists` or `missing`; nothing is `assumed`.
-- Each dependency on another feature is marked built (cite the commit) or unbuilt.
+## 3. Contract
 
-## G3 Impact — Phase 3 (SA)
+- Every name other code or the owner depends on is stated once: types and stored shapes, routes and their answers,
+  every visible text exactly, the shared pieces with path and signature, and what must not be added.
+- A change to a stored shape that existing data already uses says what happens to that data.
+- It agrees with the goal's design: the modules, helpers and extension points it names are used, not rebuilt.
+- No function bodies; a short snippet only for boundary-prone logic.
 
-- Every entry in `impact.md` is classified exactly one of `add` / `change` / `read-only` /
-  `don't-touch`. Nothing is unclassified.
-- Every `change` and `read-only` entry names a file verified to exist (`git ls-files` or opened).
-- Every entry states callers affected, shared state, and migration risk — or `none — <reason>`.
-- Every file the Phase 2 map marked relevant appears in `impact.md`.
-- `impact.md` § Safety facts covers every `change` entry and every `add` that writes shared state
-  (or says in one line why an entry was skipped). Each safety fact states the ladder level it
-  reached (1–5 per `references/blast-radius.md`) with its proof, or is marked `unproven`. Level 1
-  alone is `unproven`.
-- Every confirmed risk is carried forward: a `TS-`, a Decision, or an Open Question. Every
-  `unproven` fact is named in some Step's **Stop-if** once Phase 8 runs; every "Before merge"
-  check has an `E2E-` row once Phase 6 runs.
+## 4. Test rows
 
-## G4 Design — Phase 4 (SA)
+- Every row can fail: its probe values are ones at which the bug under test shows, a boundary is probed at the
+  boundary, and the arithmetic is right.
+- Literal values in Start and Expected: a test author writes the test with no product choice.
+- `e2e` for anything the runner can drive; `manual` only for what it cannot observe, with the reason.
+- Every "Before merge" check of `impact.md` that an e2e test can observe is a row.
 
-- Every `BR-` clause has at least one `TS-` element; no `TS-` element lacks a `BR-`.
-- Every `TS-` cites a `BR-` id **and** an `impact.md` entry (by file path).
-- "Decisions made (do not revisit)" and "Do not touch" sections exist; "Do not touch" includes
-  every `don't-touch` entry from `impact.md`.
-- The design respects every rule in `CLAUDE.md` § Never violate.
+## 8. Steps
 
-## G5 Acceptance — Phase 5 (BA)
+- **lint** Every Step has `Tests`, `Risk` (high or low, with a reason), `Verify` and `Stop-if`.
+- **lint** Every e2e row is named by exactly one Step's `Tests` and run by some Verify.
+- **lint** No Step copies a test row (a `| E2E-NN |` line, or a Start, Action or Expected cell repeated word for word).
+- **lint** Every `change` path exists or is added by an earlier Step; every `add` path is free; when a design names
+  the slice, every non-test `add` path is in its `Adds:`.
+- **lint** No open-decision wording (choose, decide, or similar, as appropriate, TBD).
+- **lint** A Verify that runs several spec files passes `--workers=1`.
+- Steps are ordered: a Step depends only on earlier ones.
+- Read with only the packet (Decisions, Contract, the Step, its rows), a capable implementer can build the Step
+  without a product choice. Files cover everything it must touch.
+- `Risk: high` on every Step that implements a safety fact or a rule about who may see or change data.
+- Every `unproven` safety fact of `impact.md` is some Step's Stop-if.
 
-- Every AC is atomic, observable from outside the implementation, and Given/When/Then-shaped.
-- Every original scenario is covered; every `[derived]` edge case has an AC or a stated reason it
-  does not.
-- No AC asserts an implementation detail (a hook's return value, a file path, a column name).
+## impact.md
 
-## G6 Verification — Phase 6 (SA)
-
-- Every AC has at least one `E2E-` row.
-- Every `E2E-` row has method `e2e`, `compiler` or `manual` — nothing else — with concrete
-  steps and a concrete assertion. The bare word "manual" or "e2e" is a failure.
-- Every runtime behaviour is `e2e`. A `manual` row names what the e2e runner cannot observe (a
-  screen-reader announcement, a visual judgement); a `manual` row an e2e assertion could
-  check fails.
-- An `e2e` row's steps name the entry point (from the repo's route table, if it has one), the
-  fixture data and the actions by role or label; its assertion names the expectation. No
-  literal address the repo's rules forbid hard-coding.
-- Every check can fail: probe values are chosen where the bug under test manifests, and boundary
-  cases probe the boundary itself.
-- **Every `e2e` row is test-ready.** A test author who has read only the row and the conventions
-  can write the test without a design choice: `Steps` gives literal fixture values and the actions
-  in order, `Assertion` gives literal expected values (text, count, URL, status, stored value). A
-  row that says "an invalid email", "a long name" or "an error message" without the value fails.
-
-## G7 Traceability — Phase 7 (BA), completed in Phase 8
-
-Evaluated twice: after Phase 7 with every column but **Step** filled, then again once Phase 8 has
-filled Step.
-
-- The matrix has one row per AC with columns AC | BR | TS | Step | E2E | Status. No empty cell
-  once Step is filled.
-- All of these lists are empty: orphan `BR-` clauses (no AC); orphan `TS-` ids (no AC); uncovered
-  scenarios; uncovered `[derived]` edge cases; unverifiable ACs; `TS-` ids in no Step; `E2E-` ids
-  run by no Step.
-- **Count obligations, not identifiers.** A rule that says three things is three clauses, and an AC
-  exercising one of them does not cover the rule. A report that every id appears somewhere in the
-  matrix is not a pass.
-
-## G-Exec — Phase 8 (SA)
-
-- Every `TS-` id appears in exactly one Step's **Satisfies**.
-- Every `E2E-` id is run by some Step's **Verify** (a command, or a manual step citing the id).
-- Every `e2e` `E2E-` id is written by exactly one Step: that Step's **Files** lists
-  the feature's e2e spec file, its **Change** names the `E2E-` ids it adds, and its **Verify** runs them
-  with the single-test command in `.claude/repo-profile.md` § Verification commands. A Step never runs
-  an id a later Step writes.
-- Steps are dependency-ordered: each **Depends on** names only earlier Steps.
-- Each Step is one coherent slice of at most 6 non-test files. A plan of many one-file Steps fails:
-  merge them.
-- No Step leaves a product decision open: what the user sees, what is stored, who may do what. A
-  Step that says "choose", "decide", "or similar", "as appropriate" or "TBD" about one of those, or
-  whose **Change** omits the signature of an exported symbol, fails. Implementation choices
-  (internal names, private helpers, structure) are the implementer's and are not specified.
-- **Every Step is self-contained for an implementer that sees only that Step.** Its **Change**
-  gives, per file, the contract: exported signatures, behaviour per kind of input, how each failure
-  is reported, any persisted name or shape, and any value it depends on copied in (not "see Section
-  2"). Its **Reuse** line names the existing symbols to call. It does not contain function bodies,
-  component bodies or private names.
-- Every Step is in exactly one `## Phase`; each phase has a **Delivers** line; every `TS-` and
-  `E2E-` id is delivered by exactly one phase (a spec of up to four Steps is one phase).
-- Every Step has a **Verify** (exact command + expected result) and a **Stop-if**.
-- Every Step has a **Risk** line, `high` or `low` with a one-line reason, that follows
-  `.claude/repo-profile.md` § Gate risk tiers: `high` when the Step implements a safety fact from
-  `impact.md` or a rule about who may see or change data, and `low` otherwise.
-- `npm run check:spec -- <slug>` (`scripts/check-spec.sh`) checks the bookkeeping items of this gate
-  mechanically — TS- and E2E- coverage, phases and Delivers, the six-file limit, open-decision
-  wording, path existence, and Risk / Verify / Stop-if on every Step. It must print
-  `SPEC-LINT: PASS` before the review packet is frozen; its warnings are read, not ignored.
-
-## G9 Challenge — Phase 9 (BA ↔ SA)
-
-- At least 3 substantive challenges, each resolved `Accepted`, `Rejected` (with reason) or `Open`.
-- At least one challenge attacks Section 8: a step that hides a decision, an unordered dependency,
-  a Verify that cannot fail.
-- A review that finds nothing has failed the gate. Wording nits are not challenges.
-
-## G10 Review — Phase 10
-
-- Two artifacts (`spec-codebase-verifier`, `spec-cold-reader`) validated against the same frozen packet. `spec-traceability` is not part of the pipeline's round: `npm run check:spec` covers the id bookkeeping. `/enhance-this-spec` still runs all three when a human asks for a deeper review.
-- Every Critical and Major finding has a disposition: **Applied**, **Documented** (risk, assumption or open question) or **Rejected with evidence**. Silence is not a disposition.
-- Every applied revision has real replacement text, and the affected gates above were re-checked after it.
-- One round. Anything still unresolved is decided by the writer and recorded as an `[auto]` Decision, or is in Open Questions if it is a stop condition.
-- The packet files did not change between freeze and the reviewers returning (re-hash after the round).
+- Every file the feature reaches is a row classified `add`, `change`, `read-only` or `don't-touch`, with how it was
+  verified and the callers affected.
+- Safety facts cover every `change` that could break something else, each with the ladder level it reached
+  (`blast-radius.md`) or marked `unproven`.
 
 ## Reviewer mapping
 
-| Reviewer agent | Re-checks | Gates |
-| --- | --- | --- |
-| `spec-traceability` | The matrix, counted independently — compound-rule clauses and orphans | G1, G4, G7, G-Exec |
-| `spec-codebase-verifier` | Every "change / extend / already landed" claim and every cited safety-fact proof against the real repo | G2, G3, G4 |
-| `spec-cold-reader` | Section 8 read as the implementer, with no other context | G-Exec |
+| Reviewer agent | Checks |
+| --- | --- |
+| `spec-codebase-verifier` | Every claim about the repo (a file, a signature, a caller, "already exists", "reuse") and every safety-fact proof, against the real code |
+| `spec-cold-reader` | The Steps read as the implementer with only the packet: guesses, open choices, missing Files, rows that cannot fail |

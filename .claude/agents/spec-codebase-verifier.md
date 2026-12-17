@@ -29,11 +29,11 @@ For every claim in `spec.md` and `impact.md` of these kinds:
 4. **"Already landed" / dependency built** — the cited commit exists (`git log`) and contains what is claimed; for a dependency marked unbuilt, confirm it really is absent.
 5. **Callers affected / shared state** — grep for the callers; report callers the spec omits.
 6. **Framework API claims** — verify against the installed type definitions or the pinned library source when the spec cites one; if dependencies are not installed, say the claim is unverified rather than guessing.
-7. **Repo rules** — no `TS-` breaks a rule in CLAUDE.md § Never violate (for example a hard-coded value that must come from a shared source, a changed signature of something marked stable, or a flow that must keep working in a degraded environment).
+7. **Repo rules** — nothing in the Contract or the Steps (or, in an older spec, no `TS-`) breaks a rule in CLAUDE.md § Never violate (for example a hard-coded value that must come from a shared source, a changed signature of something marked stable, or a flow that must keep working in a degraded environment).
 
 8. **Failure paths, for any Step that touches auth or logging** (optional, but ask all three) — what is logged on each failure path (the real code, not the Step's description: does a caught error object, message or request value reach a log?); what is stored in a token, cookie or response (name each field); and whether redaction runs before truncation or trimming. These are the three kinds of spec defect that were found only after the code was written.
 
-9. **Decisions that narrow** — every decision in Section 2 "Decisions made (do not revisit)" that removes or narrows a capability the story (or an intent section it cites) names carries `[auto: narrows intent §<n>]` or `[auto: narrows story]`, not a plain `[auto]` ([docs/factory/decisions.md](../../docs/factory/decisions.md)). An untagged narrowing is a **blocking** finding; quote the decision and the capability it narrows.
+9. **Decisions that narrow** — every decision in `## 2. Decisions` (an older spec: Section 2 "Decisions made (do not revisit)") that removes or narrows a capability the story (or an intent section it cites) names carries `[auto: narrows intent §<n>]` or `[auto: narrows story]`, not a plain `[auto]` ([docs/factory/decisions.md](../../docs/factory/decisions.md)). An untagged narrowing is a **blocking** finding; quote the decision and the capability it narrows.
 
 For each missing or misnamed item, say which it is: (a) does not exist and the spec wrongly implies it does; (b) does not exist and the spec correctly presents it as to-be-created; (c) exists but differs from the description. Do not collapse (a)–(c).
 

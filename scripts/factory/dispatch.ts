@@ -6,7 +6,7 @@ import { designFor, designPathOf } from "./designModel";
 import { appendEvent, checkSlug, checkStep, fail, featureScope, goalScope, lastFeatureAttempt, parseArgs, scopeOfSlug, refuse, runDir, say, sh, takeLock, treeHash, warn, writeFileDeep, type Scope, type Tokens, packetFreshness } from "./lib";
 import { briefGuards } from "./guards";
 import { validate, type Schema } from "./schema";
-import { STATIONS, type Station } from "./stations";
+import { STATIONS, fillTokens, stationTools, type Station } from "./stations";
 import { SETTINGS_FILE, factoryConfig, settingsFileAtHead } from "./config";
 
 const LEVELS = ["L1", "L2", "L3", "L4"];
@@ -96,7 +96,7 @@ function promptHead(station: Station, stationName: string, scope: Scope, step: n
       `Design: ${design}`,
       "Map: docs/factory/extension-points.md",
       "Step: none (goal level).",
-      station.promptLine === undefined ? null : station.promptLine.replaceAll("{goal}", slug),
+      station.promptLine === undefined ? null : fillTokens(station.promptLine, slug),
     ];
   }
   return [
@@ -105,7 +105,7 @@ function promptHead(station: Station, stationName: string, scope: Scope, step: n
     `Feature directory: docs/features/${slug}/`,
     design === null ? null : `Design: ${design}`,
     step === null ? "Step: none (feature level)." : `Step: ${step}.`,
-    station.promptLine === undefined ? null : station.promptLine.replaceAll("{goal}", slug),
+    station.promptLine === undefined ? null : fillTokens(station.promptLine, slug),
   ];
 }
 
@@ -205,7 +205,7 @@ export function cmdDispatch(args: string[]): string {
     "--permission-mode",
     station.permission,
     "--allowedTools",
-    station.tools.map((t) => t.replaceAll("{goal}", slug)).join(","),
+    stationTools(stationName as string, slug).join(","),
   ];
   // The settings file is the owner's once it is committed: no worker may edit or write it.
   if (settingsFileAtHead()) argv.push("--disallowedTools", `Edit(${SETTINGS_FILE}),Write(${SETTINGS_FILE})`);

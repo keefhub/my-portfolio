@@ -2,6 +2,8 @@
 // `factory dispatch` refuses to run when the agent file's `model:` front matter differs from `tier` here, so the
 // Opus/Sonnet/Haiku rule is enforced by code, not remembered.
 
+import { factoryConfig, testFile } from "./config";
+
 export type Tier = "opus" | "sonnet" | "haiku";
 export type ReportKind = "spec-report" | "test-report" | "implement-report" | "review-report" | "search-report" | "run-review-report";
 
@@ -32,7 +34,7 @@ const DESIGN_WRITE = [...READ, "Edit(docs/requirements/{goal}-design.md)", "Writ
 const DECOMPOSE_WRITE = [...READ, "Edit(docs/requirements/{goal}.md)", "Write(docs/requirements/{goal}.md)", ...GIT_READ];
 // A story author's slug is its slice's: the story, the two indexes (append only) and the decomposition's row of its slice.
 const STORY_WRITE = [...READ, "Edit(docs/features/{goal}/story.md)", "Write(docs/features/{goal}/story.md)", "Edit(docs/features/OVERVIEW.md)", "Edit(CLAUDE.md)", "Edit(docs/requirements/*.md)", ...GIT_READ];
-const ACCEPT_WRITE = [...READ, "Edit(e2e/{goal}-acceptance.spec.ts)", "Write(e2e/{goal}-acceptance.spec.ts)", "Edit(docs/requirements/{goal}-acceptance.md)", "Write(docs/requirements/{goal}-acceptance.md)", "Bash(npx playwright test*)", "Bash(npm run -s verify*)", ...GIT_READ];
+const ACCEPT_WRITE = [...READ, "Edit({acceptanceSpec})", "Write({acceptanceSpec})", "Edit(docs/requirements/{goal}-acceptance.md)", "Write(docs/requirements/{goal}-acceptance.md)", "Bash(npx playwright test*)", "Bash(npm run -s verify*)", ...GIT_READ];
 
 export const STATIONS: Record<string, Station> = {
   decompose: { agent: "pipeline-decomposer", tier: "sonnet", maxTurns: 50, permission: "acceptEdits", tools: DECOMPOSE_WRITE, report: "spec-report", needsStep: false, scope: "goal" },
@@ -49,7 +51,7 @@ export const STATIONS: Record<string, Station> = {
     tier: "sonnet",
     maxTurns: 40,
     permission: "acceptEdits",
-    tools: [...READ, "Edit(e2e/**)", "Write(e2e/**)", "Bash(npx playwright test*)", "Bash(npm run -s verify*)", ...GIT_READ],
+    tools: [...READ, "Edit({testDir}/**)", "Write({testDir}/**)", "Bash(npx playwright test*)", "Bash(npm run -s verify*)", ...GIT_READ],
     report: "test-report",
     needsStep: true,
   },
@@ -67,11 +69,11 @@ export const STATIONS: Record<string, Station> = {
     tier: "sonnet",
     maxTurns: 40,
     permission: "acceptEdits",
-    tools: [...READ, "Edit(e2e/{goal}-design.spec.ts)", "Write(e2e/{goal}-design.spec.ts)", "Bash(npx playwright test*)", "Bash(npm run -s verify*)", ...GIT_READ],
+    tools: [...READ, "Edit({designSpec})", "Write({designSpec})", "Bash(npx playwright test*)", "Bash(npm run -s verify*)", ...GIT_READ],
     report: "test-report",
     needsStep: false,
     scope: "goal",
-    promptLine: "Write e2e/{goal}-design.spec.ts only: one test per rule of the design's Boundaries, titled `DESIGN-B<n>: <the rule>`; every test must pass on the current tree.",
+    promptLine: "Write {designSpec} only: one test per rule of the design's Boundaries, titled `DESIGN-B<n>: <the rule>`; every test must pass on the current tree.",
   },
   // The after-action review of a finished run (`factory review-run`): read-only, from the run's own records only.
   "review-run": {
@@ -89,3 +91,22 @@ export const STATIONS: Record<string, Station> = {
   },
   search: { agent: "code-search", tier: "haiku", maxTurns: 15, permission: "dontAsk", tools: READ_ONLY, report: "search-report", needsStep: false },
 };
+
+/** The tokens a tool entry or prompt line may hold, each filled from the settings and the slug at dispatch. */
+export const TOOL_TOKENS: Record<string, (slug: string) => string> = {
+  "{goal}": (slug) => slug,
+  "{testDir}": () => factoryConfig().testDir,
+  "{designSpec}": (slug) => testFile(`${slug}-design`),
+  "{acceptanceSpec}": (slug) => testFile(`${slug}-acceptance`),
+};
+
+/** Fills the tokens of one text; a token left over is a mistake in the table. */
+export function fillTokens(text: string, slug: string): string {
+  for (const m of text.matchAll(/\{[A-Za-z]+\}/g)) if (!(m[0] in TOOL_TOKENS)) throw new Error(`unknown token ${m[0]} in ${text}`);
+  let out = text;
+  for (const [token, value] of Object.entries(TOOL_TOKENS)) out = out.replaceAll(token, value(slug));
+  return out;
+}
+
+/** The --allowedTools entries of a station for one slug. */
+export const stationTools = (station: string, slug: string): string[] => STATIONS[station].tools.map((t) => fillTokens(t, slug));

@@ -28,6 +28,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { isTestPath } from "./config";
 import { lineOf, readDecisions, verdictOf } from "./decisions";
 import { cmdDispatch } from "./dispatch";
 import { createRunner, findingLines, reportFileOf, type Report } from "./runner";
@@ -71,7 +72,7 @@ export function cmdStep(args: string[]): string {
   if (info === null) return refuse(`no-step-${step}-in-${specPath(slug)}`);
   // A Step whose Files add or change no test file (a docs Step, a compiler-only Step) has no tests to write and nothing
   // a red check could prove: it goes straight to implement and the gate, which still runs its Verify commands.
-  const writesTests = info.files.some((f) => /^e2e\//.test(f.path) && (f.verb === "add" || f.verb === "change"));
+  const writesTests = info.files.some((f) => isTestPath(f.path) && (f.verb === "add" || f.verb === "change"));
   const completionFix = p.flags.fix;
   const noPush = p.bools.has("no-push");
 

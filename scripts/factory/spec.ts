@@ -5,6 +5,11 @@
 
 import crypto from "node:crypto";
 import fs from "node:fs";
+import { factoryConfig } from "./config";
+
+/** Matches a test-folder path in text: the folder comes from the settings. */
+const testPathRe = (): RegExp => new RegExp(`(?:^|[^A-Za-z0-9_./-])(${escapeRe(factoryConfig().testDir)}/[A-Za-z0-9_./-]+\\.ts)`, "g");
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
 export type StepInfo = {
   number: number;
@@ -104,11 +109,10 @@ export function readStep(slug: string, number: number): StepInfo | null {
   const named = new Set<string>();
   for (const [name, body] of Object.entries(fields)) {
     if (name === "verify" || name === "stop-if" || name.startsWith("record")) continue;
-    for (const m of body.join("\n").matchAll(/(?:^|[^A-Za-z0-9_./-])(e2e\/[A-Za-z0-9_./-]+\.ts)/g)) named.add(m[1]);
+    for (const m of body.join("\n").matchAll(testPathRe())) named.add(m[1]);
   }
-  const E2E_PATH = /(?:^|[^A-Za-z0-9_./-])(e2e\/[A-Za-z0-9_./-]+\.ts)/g;
-  const tests = new Set<string>();
-  for (const text of [(fields.tests ?? []).join("\n"), commands.join("\n")]) for (const m of text.matchAll(E2E_PATH)) tests.add(m[1]);
+    const tests = new Set<string>();
+  for (const text of [(fields.tests ?? []).join("\n"), commands.join("\n")]) for (const m of text.matchAll(testPathRe())) tests.add(m[1]);
   const risk = /^- \*\*Risk:\*\*\s*(high|low)/i.exec((fields.risk ?? [])[0] ?? "");
   return { number, title, risk: risk ? (risk[1].toLowerCase() as "high" | "low") : null, files, commands, named: [...named], tests: [...tests] };
 }

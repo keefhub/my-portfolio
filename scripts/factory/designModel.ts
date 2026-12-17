@@ -4,10 +4,11 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { testFile } from "./config";
 import { readJson, refuse, sh, walkPlaywright, type PwSuite } from "./lib";
 
 export const designPathOf = (goal: string): string => `docs/requirements/${goal}-design.md`;
-export const designSpecPath = (goal: string): string => `e2e/${goal}-design.spec.ts`;
+export const designSpecPath = (goal: string): string => testFile(`${goal}-design`);
 export type DesignRef = { file: string; goal: string };
 
 /** The `##` sections of a design, in their fixed order (the header above them is the file's first part). */

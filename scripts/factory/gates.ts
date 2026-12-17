@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { SETTINGS_FILE, factoryConfig, settingsFileAtHead } from "./config";
+import { SETTINGS_FILE, factoryConfig, isTestPath, settingsFileAtHead } from "./config";
 import {
   appendEvent,
   bookkeeping,
@@ -115,7 +115,7 @@ function isNewTest(file: string, title: string, heads: Map<string, { text: strin
   let head = heads.get(file);
   if (head === undefined) {
     head = null;
-    for (const cand of [file, path.posix.join("e2e", file)]) {
+    for (const cand of [file, path.posix.join(factoryConfig().testDir, file)]) {
       if (!fs.existsSync(cand)) continue;
       const r = sh("git", ["show", `HEAD:${cand}`]);
       const text = String(r.stdout ?? "");
@@ -183,7 +183,7 @@ export function cmdRed(args: string[]): string {
     const mine = new Set(changedPaths());
     const inTests = errors.filter((l) => {
       const file = l.slice(0, l.indexOf("(")).replace(/\\/g, "/").replace(/^\.\//, "");
-      return mine.has(file) && /(^e2e\/|\.(spec|test)\.[cm]?[jt]sx?$)/.test(file);
+      return mine.has(file) && (isTestPath(file) || /\.(spec|test)\.[cm]?[jt]sx?$/.test(file));
     });
     for (const l of errors.filter((x) => !inTests.includes(x))) say(`WARNING type error outside the step's test files (not the test author's): ${l}`);
     if (inTests.length > 0) {

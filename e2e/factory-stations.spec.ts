@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { STATIONS } from "../scripts/factory/stations";
+import { STATIONS, stationTools } from "../scripts/factory/stations";
 import { ROOT, calls, factory, git, makeRepo, plan, write } from "./support/factory-fixtures";
 
 const front = (file: string): Record<string, string> => {
@@ -38,9 +38,10 @@ test("E2E-173: the discover and accept workers are stations, each allowed to wri
     expect(s.tier, name).toBe("sonnet");
     expect(s.scope, name).toBe(w.scope);
     expect(s.report, name).toBe(w.report);
-    const writes = s.tools.filter((t) => /^(Edit|Write)\b/.test(t)).map((t) => /^(?:Edit|Write)\((.*)\)$/.exec(t)?.[1] ?? "ANY");
+    const tools = stationTools(name, "{goal}");
+    const writes = tools.filter((t) => /^(Edit|Write)\b/.test(t)).map((t) => /^(?:Edit|Write)\((.*)\)$/.exec(t)?.[1] ?? "ANY");
     expect([...new Set(writes)].sort(), `${name} writes`).toEqual([...w.writes].sort());
-    expect(s.tools.some((t) => t === "Bash" || t === "Edit" || t === "Write"), `${name}: no unscoped Bash, Edit or Write`).toBe(false);
+    expect(tools.some((t) => t === "Bash" || t === "Edit" || t === "Write"), `${name}: no unscoped Bash, Edit or Write`).toBe(false);
   }
   for (const name of ["thermos-bugs", "thermos-quality"]) expect(STATIONS[name].scope, name).toBe("goal");
 });

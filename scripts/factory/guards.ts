@@ -4,6 +4,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { factoryConfig } from "./config";
 import { titleInSource } from "./gates";
 import { runDir, say, writeFileDeep } from "./lib";
 
@@ -59,7 +60,7 @@ function dropStale(list: Guard[]): Guard[] {
   const sourceOf = (file: string): string | null => {
     if (!sources.has(file)) {
       let text: string | null = null;
-      for (const cand of [file, path.posix.join("e2e", file)]) {
+      for (const cand of [file, path.posix.join(factoryConfig().testDir, file)]) {
         try {
           text = fs.readFileSync(cand, "utf8");
           break;

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { test, expect } from "@playwright/test";
-import { ROOT, REPO_SETTINGS, IMPLEMENT, TESTS_RED, makeRepo, factory, git, write, calls, plan, stepOneChange, writeFactoryConfig, type Fixture } from "./support/factory-fixtures";
+import { ROOT, REPO_SETTINGS, IMPLEMENT, events, TESTS_RED, makeRepo, factory, git, write, calls, plan, stepOneChange, writeFactoryConfig, type Fixture } from "./support/factory-fixtures";
 
 // Slice 1 of factory-reads-build-and-test-settings: the settings file, its load on every command and the owner-only rule.
 // Node only, no browser: every test builds a throwaway repository with the stub claude / npx (e2e/support/factory-fixtures.ts).
@@ -230,4 +230,67 @@ test("E2E-05: a changed feature-test command is the one complete --verify runs",
   const cmds = recordedVerify(f);
   expect(cmds[0]).toBe("npm run build && node tools/other-test.js demo");
   for (const c of cmds) expect(c).not.toContain("npx playwright test");
+});
+
+// Step 3: the test folder and the test file names come from the settings.
+const TESTS_SETTINGS = { testDir: "tests", testFileTemplate: "{slug}.test.ts" };
+function allowedOf(f: Fixture, i: number): string[] {
+  const args = calls(f)[i];
+  return args[args.indexOf("--allowedTools") + 1].split(",");
+}
+function stubAgent(f: Fixture, name: string, model: string): void {
+  write(f.dir, `.claude/agents/${name}.md`, `---\nname: ${name}\ndescription: stub\nmodel: ${model}\n---\n\nbody\n`);
+}
+
+test("E2E-06: a changed test folder and file name reach the allowed tools of tests, design-tests and accept-write", () => {
+  const f = makeRepo();
+  writeFactoryConfig(f.dir, TESTS_SETTINGS);
+  const goal = "demo";
+  stubAgent(f, "pipeline-designer", "opus");
+  stubAgent(f, "design-reviewer", "sonnet");
+  stubAgent(f, "pipeline-acceptance-author", "sonnet");
+  write(f.dir, `docs/requirements/${goal}-intent.md`, "# Intent: demo goal\n\nStatus: ready\n\nThe owner wants a demo goal.\n");
+  write(f.dir, `docs/requirements/${goal}.md`, "# Demo goal\n\n## Run order\n\n| # | Slug | Why here | Status |\n| --- | --- | --- | --- |\n| 1 | `demo` | First | written |\n");
+  write(f.dir, "docs/factory/extension-points.md", "# Extension points\n\n| Point | Where | How a feature extends it | Recorded by |\n| --- | --- | --- | --- |\n");
+  git(f.dir, "add", "factory.config.json", ".claude", "docs");
+  git(f.dir, "commit", "-q", "-m", "tests settings");
+
+  const t = factory(f, ["dispatch", "tests", "demo", "1"], plan({ station: "tests" }));
+  expect(t.status, t.text).toBe(0);
+  const d = factory(f, ["dispatch", "design-tests", goal], plan({ station: "design-tests" }));
+  expect(d.status, d.text).toBe(0);
+  const a = factory(f, ["dispatch", "accept-write", goal], plan({ station: "accept-write" }));
+  expect(a.status, a.text).toBe(0);
+
+  const tests = allowedOf(f, 0);
+  expect(tests).toContain("Edit(tests/**)");
+  expect(tests).toContain("Write(tests/**)");
+  expect(tests.some((x) => x.includes("e2e/"))).toBe(false);
+  const design = allowedOf(f, 1);
+  expect(design).toContain("Edit(tests/demo-design.test.ts)");
+  expect(design.some((x) => x.includes("e2e/"))).toBe(false);
+  const accept = allowedOf(f, 2);
+  expect(accept).toContain("Edit(tests/demo-acceptance.test.ts)");
+  expect(accept.some((x) => x.includes("e2e/"))).toBe(false);
+});
+
+test("E2E-07: a Step whose Files add a file in the changed test folder gets a tests station and a red check; one that lists only e2e/ does not", () => {
+  const f = makeRepo();
+  const spec = fs
+    .readFileSync(path.join(f.dir, "docs/features/demo/spec.md"), "utf8")
+    .replace("add `e2e/demo.spec.ts`", "add `tests/demo.test.ts`")
+    .replace("add `e2e/demo2.spec.ts`", "add `e2e/old.spec.ts`");
+  write(f.dir, "docs/features/demo/spec.md", spec);
+  writeFactoryConfig(f.dir, TESTS_SETTINGS);
+  git(f.dir, "add", "factory.config.json", "docs");
+  git(f.dir, "commit", "-q", "-m", "tests settings and spec");
+
+  const one = factory(f, ["step", "demo", "1", "--no-push"], plan({ station: "tests", write: { "tests/demo.test.ts": TESTS_RED.write["e2e/demo.spec.ts"] } }, IMPLEMENT));
+  expect(events(f).map((e) => `${e.type}:${e.station ?? ""}`), one.text).toContain("dispatch:tests");
+  expect(events(f).some((e) => e.type === "red")).toBe(true);
+
+  const before = events(f).length;
+  factory(f, ["step", "demo", "2", "--no-push"], plan({ station: "implement", write: { "src/b.ts": "export const b = 2;\n" } }));
+  const second = events(f).slice(before);
+  expect(second.some((e) => e.type === "dispatch" && e.station === "tests")).toBe(false);
 });

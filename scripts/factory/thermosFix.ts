@@ -27,6 +27,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { cmdComplete } from "./complete";
+import { factoryConfig, isTestPath, testFile } from "./config";
 import { runOrder } from "./designModel";
 import { cmdDispatch } from "./dispatch";
 import { listedPaths, newScreens, ruleText } from "./planCorrection";
@@ -131,13 +132,14 @@ export function checkAddedStep(before: string, after: string, id: string, o?: { 
   if (!last.heading.includes(`${THERMOS_FIX_HEADING}${id})`)) problems.push(`the new Step's heading does not contain "thermos fix (${id})"`);
   if (!/^- \*\*Risk:\*\*\s*high/im.test(last.text)) problems.push("the new Step's Risk line does not say high");
   const files = stepFiles(last.text);
-  for (const f of files) if (/^e2e\//.test(f.path) && f.verb !== "add") problems.push(`the new Step would ${f.verb} ${f.path}: a locked test is never rewritten by a thermos fix`);
+  for (const f of files) if (isTestPath(f.path) && f.verb !== "add") problems.push(`the new Step would ${f.verb} ${f.path}: a locked test is never rewritten by a thermos fix`);
   if (o !== undefined) {
-    const mine = `e2e/${o.goal}-thermos-${id.toLowerCase()}.spec.ts`;
-    const added = files.filter((f) => /^e2e\//.test(f.path) && f.verb === "add").map((f) => f.path);
+    const mine = testFile(`${o.goal}-thermos-${id.toLowerCase()}`);
+    const added = files.filter((f) => isTestPath(f.path) && f.verb === "add").map((f) => f.path);
     for (const a of added) if (a !== mine || o.kind === "structure") problems.push(`the new Step adds ${a}${o.kind === "structure" ? " (a structure fix adds no e2e file)" : `, not ${mine}`}`);
     if (o.kind === "bug" && !added.includes(mine)) problems.push(`a bug fix must add ${mine} (tests that fail on today's code)`);
-    if (o.kind === "structure" && !/`npx playwright test e2e\//.test(last.text.slice(Math.max(0, last.text.search(/\*\*Verify:\*\*/))))) problems.push("a structure fix's Verify must name at least one `npx playwright test e2e/...` command");
+    const verifyText = last.text.slice(Math.max(0, last.text.search(/\*\*Verify:\*\*/)));
+    if (o.kind === "structure" && !verifyText.includes(`npx playwright test ${factoryConfig().testDir}/`)) problems.push(`a structure fix's Verify must name at least one \`npx playwright test ${factoryConfig().testDir}/...\` command`);
   }
   return problems;
 }
@@ -238,8 +240,8 @@ export function cmdThermosFix(args: string[]): string {
       ``,
       `- The Step's Files may list files of any slice: every file the fix needs, each with add, change or delete. The slice only hosts the Step.`,
       fixKind === "bug"
-        ? `- This is a bug, a regression, a security issue or a broken rule: the Step's Files must \`add\` the e2e test file \`e2e/${goal}-thermos-${lower}.spec.ts\` whose tests fail on today's code and pass once the fix is made, and no other e2e file.`
-        : `- This is a structure-only finding: the Step adds no e2e file, and its Verify must name at least one \`npx playwright test e2e/<spec>\` command, the e2e specs of every slice whose files it changes.`,
+        ? `- This is a bug, a regression, a security issue or a broken rule: the Step's Files must \`add\` the e2e test file \`${testFile(`${goal}-thermos-${lower}`)}\` whose tests fail on today's code and pass once the fix is made, and no other e2e file.`
+        : `- This is a structure-only finding: the Step adds no e2e file, and its Verify must name at least one \`npx playwright test ${factoryConfig().testDir}/<spec>\` command, the e2e specs of every slice whose files it changes.`,
       `- Never change, delete or remove an existing e2e file (a locked test): if the fix cannot be made without that, report BLOCKED with the reason.`,
       `- \`Risk: high\`, always.`,
       `- Verify always includes \`npm run typecheck\` and \`npm run lint:new\`.`,

@@ -30,3 +30,15 @@ Reports: `.run-logs/customizable-admin-navigation/thermos-2-bugs.md` (no blockin
 | N10 | `bottomBarStore.ts` `SectionId` derived (N4 unchanged) | note | Quality note | note |
 
 Round result: B1 was open pending the owner's ruling; after the ruling it was fixed, so a round 3 follows.
+
+## Round 3
+
+Reports: `.run-logs/customizable-admin-navigation/thermos-3-bugs.md` (no blocking, no notes), `.run-logs/customizable-admin-navigation/thermos-3-quality.md` (no blocking). Acceptance re-run after the B1 fix: 17/17 passed.
+
+| Id | Finding | Class | Why | Outcome |
+| --- | --- | --- | --- | --- |
+| N11 | `BottomBarPicker.tsx`: the not-saved sentence is cleared only by the next Save, not also when a read lands | note | Quality note | note |
+| N12 | Picks made while the read is loading or failed are replaced when it lands | note | The owner's ruling (Decision 9), intended; Save is disabled meanwhile | note |
+| N13 | The picker's load-failure sentence is a literal, not in `BAR_MESSAGES` (extends N5/N7); `groupedSections` computed when nothing can be added | note | Quality note | note |
+
+Result: pass

@@ -4,6 +4,8 @@
 
 import { cmdBrief } from "./brief";
 import { cmdComplete } from "./complete";
+import { cmdConfig } from "./configCli";
+import { FactoryConfigError, loadFactoryConfig } from "./config";
 import { cmdDecisions } from "./decisions";
 import { cmdDesign } from "./design";
 import { cmdDesignAdds, cmdDesignLint } from "./designLint";
@@ -32,6 +34,7 @@ const HELP = `usage: npm run factory -- <command>
   check-tree <slug>
   discard <slug> <N|current>
   log <slug>
+  config <key>
   brief <slug>
   design <goal> [--pr] [--no-push]
   design <goal> --check-complete [--pr] [--no-push]
@@ -50,7 +53,8 @@ function main(argv: string[]): number {
       return refuse("no-command");
     }
     process.chdir(repoRoot());
-    const run = { dispatch: cmdDispatch, red: cmdRed, gate: cmdGate, commit: cmdCommit, close: cmdClose, step: cmdStep, stop: cmdStop, revise: cmdRevise, complete: cmdComplete, "check-tree": cmdCheckTree, discard: cmdDiscard, log: cmdLog, brief: cmdBrief, design: cmdDesign, "design-lint": cmdDesignLint, "design-adds": cmdDesignAdds, decisions: cmdDecisions, "review-run": cmdReviewRun, "thermos-fix": cmdThermosFix }[command];
+    loadFactoryConfig();
+    const run = { dispatch: cmdDispatch, red: cmdRed, gate: cmdGate, commit: cmdCommit, close: cmdClose, step: cmdStep, stop: cmdStop, revise: cmdRevise, complete: cmdComplete, "check-tree": cmdCheckTree, discard: cmdDiscard, log: cmdLog, config: cmdConfig, brief: cmdBrief, design: cmdDesign, "design-lint": cmdDesignLint, "design-adds": cmdDesignAdds, decisions: cmdDecisions, "review-run": cmdReviewRun, "thermos-fix": cmdThermosFix }[command];
     if (run === undefined) {
       say(HELP);
       return refuse("unknown-command");
@@ -59,6 +63,12 @@ function main(argv: string[]): number {
     say(`FACTORY: ${command} OK ${reason}`);
     return 0;
   } catch (e) {
+    if (e instanceof FactoryConfigError) {
+      say(e.message);
+      const reason = e.key === null ? (e.problem === "is missing" ? "settings-missing" : "settings-unreadable") : "settings-bad-value";
+      say(`FACTORY: ${tag} REFUSED ${reason} ${e.file}${e.key === null ? "" : ` ${e.key}: ${e.problem}`}`);
+      return 2;
+    }
     if (e instanceof Finish) {
       say(`FACTORY: ${tag} ${e.verdict} ${e.reason}`);
       return e.verdict === "REFUSED" ? 2 : e.verdict === "BLOCKED" ? 3 : 1;

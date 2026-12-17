@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { SPEC, ROOT, factory, git, makeRepo, write } from "./support/factory-fixtures";
+import { SPEC, ROOT, factory, git, makeRepo, write, writeFactoryConfig } from "./support/factory-fixtures";
 import { cleanEnv } from "../scripts/factory/env";
 import { sh } from "../scripts/factory/lib";
 import { readAllGuards } from "../scripts/factory/guards";
@@ -23,7 +23,8 @@ test("E2E-130: the gate's E2E id check accepts `E2E-NN [tag]:` and `E2E-NN: [tag
   git(dir, "init", "-q", "-b", "work");
   git(dir, "config", "user.email", "factory@example.test");
   git(dir, "config", "user.name", "Factory Test");
-  git(dir, "add", "docs");
+  writeFactoryConfig(dir);
+  git(dir, "add", "docs", "factory.config.json");
   git(dir, "commit", "-q", "-m", "spec");
   const run = (titles: string[]): string => {
     write(dir, "e2e/ids.spec.ts", titles.map((t) => `test("${t}", () => {});`).join("\n") + "\n");

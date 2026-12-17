@@ -242,6 +242,19 @@ export function git(dir: string, ...args: string[]): string {
   return r.stdout;
 }
 
+export const REPO_SETTINGS = {
+  commands: { build: "npm run build", featureTest: "npx playwright test e2e/{slug}.spec.ts", singleTest: "npx playwright test" },
+  testDir: "e2e",
+  testFileTemplate: "{slug}.spec.ts",
+  protectedBranches: ["develop", "main", "master"],
+  prBase: "develop",
+  docFiles: ["CLAUDE.md", "Reference.md", ".claude/repo-profile.md"],
+};
+/** Writes factory.config.json (the repo values, with shallow overrides) into dir; the caller stages it. */
+export function writeFactoryConfig(dir: string, overrides: Record<string, unknown> = {}): void {
+  write(dir, "factory.config.json", JSON.stringify({ ...REPO_SETTINGS, ...overrides }, null, 2) + "\n");
+}
+
 export function makeRepo(branch = "work"): Fixture {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "factory-conveyor-"));
   const dir = path.join(base, "repo");
@@ -263,7 +276,8 @@ export function makeRepo(branch = "work"): Fixture {
   }
   write(dir, "src/b.ts", "export const b = 1;\n");
   write(dir, "README.md", "fixture\n");
-  git(dir, "add", ".gitignore", "package.json", "tools", "docs", ".claude", "src", "README.md");
+  writeFactoryConfig(dir);
+  git(dir, "add", ".gitignore", "package.json", "tools", "docs", ".claude", "src", "README.md", "factory.config.json");
   git(dir, "commit", "-q", "-m", "fixture");
   const bin = path.join(base, "bin");
   write(base, "bin/npx", NPX_STUB, 0o755);
@@ -279,6 +293,7 @@ export type Out = { status: number | null; text: string; machine: string };
 export function factory(f: Fixture, args: string[], env: Record<string, string> = {}): Out {
   const full: Record<string, string | undefined> = { ...process.env, ...f.env, ...env };
   if (full.FACTORY_RUN === "") delete full.FACTORY_RUN;
+  if (full.FORCE_COLOR !== undefined) delete full.NO_COLOR; // node warns on both, and the warning lands in the output a test reads
   const r = spawnSync(process.execPath, [TSX, CLI, ...args], { cwd: f.dir, env: full as NodeJS.ProcessEnv, encoding: "utf8", timeout: 60_000 });
   const text = (r.stdout ?? "") + (r.stderr ?? "");
   const machine = text.split("\n").filter((l) => l.startsWith("FACTORY: ")).pop() ?? "";

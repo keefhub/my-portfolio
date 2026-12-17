@@ -7,6 +7,7 @@ import { appendEvent, checkSlug, checkStep, fail, featureScope, goalScope, lastF
 import { briefGuards } from "./guards";
 import { validate, type Schema } from "./schema";
 import { STATIONS, type Station } from "./stations";
+import { SETTINGS_FILE, settingsFileAtHead } from "./config";
 
 const LEVELS = ["L1", "L2", "L3", "L4"];
 /** Why a spec is revised (docs/factory/telemetry.md): a review, the lint, a blocked Step, a thermos finding or an owner ruling. */
@@ -206,6 +207,8 @@ export function cmdDispatch(args: string[]): string {
     "--allowedTools",
     station.tools.map((t) => t.replaceAll("{goal}", slug)).join(","),
   ];
+  // The settings file is the owner's once it is committed: no worker may edit or write it.
+  if (settingsFileAtHead()) argv.push("--disallowedTools", `Edit(${SETTINGS_FILE}),Write(${SETTINGS_FILE})`);
   const bin = process.env.FACTORY_CLAUDE_BIN || "claude";
   const label = step === null ? scope.kind : String(step);
   // A risk review is only worth something for the tree it read; `commit` compares this hash to the current one.

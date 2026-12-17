@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
-import { ROOT, git, write } from "./support/factory-fixtures";
+import { ROOT, git, write, writeFactoryConfig } from "./support/factory-fixtures";
 
 const SPEC = (files: string[]): string => `# Demo — Feature Specification
 
@@ -63,7 +63,8 @@ function lockedRepo(files = ["src/a.ts"]): string {
   git(dir, "config", "user.name", "Factory Test");
   write(dir, "docs/features/demo/spec.md", SPEC(files));
   write(dir, "README.md", "fixture\n");
-  git(dir, "add", "docs", "README.md");
+  writeFactoryConfig(dir);
+  git(dir, "add", "docs", "README.md", "factory.config.json");
   git(dir, "commit", "-q", "-m", "spec");
   write(dir, "e2e/demo.spec.ts", LOCKED);
   git(dir, "add", "e2e/demo.spec.ts");

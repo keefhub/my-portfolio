@@ -1,0 +1,8 @@
+{
+  "commands": { "build": "npm run build", "featureTest": "npx playwright test e2e/{slug}.spec.ts", "singleTest": "npx playwright test" },
+  "testDir": "e2e",
+  "testFileTemplate": "{slug}.spec.ts",
+  "protectedBranches": ["develop", "main", "master"],
+  "prBase": "develop",
+  "docFiles": ["CLAUDE.md", "Reference.md", ".claude/repo-profile.md"]
+}

@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { SETTINGS_FILE, settingsFileAtHead } from "./config";
 import {
   appendEvent,
   bookkeeping,
@@ -95,6 +96,11 @@ export function titlePatterns(source: string): RegExp[] {
     out.push(new RegExp("^" + literal.map(escapeRegExp).join("[\\s\\S]*?") + "$"));
   }
   return out;
+}
+
+/** The owner's settings file, when a conveyor change touches it (only once HEAD holds it). */
+export function ownerFileChanges(changed: string[]): string[] {
+  return settingsFileAtHead() ? changed.filter((c) => c === SETTINGS_FILE) : [];
 }
 
 export const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
@@ -358,6 +364,11 @@ export function cmdGate(args: string[]): string {
   let mech: "PASS" | "FAIL" = mechRaw;
   const extra = mech === "PASS" ? designGate(slug, design) : [];
   if (extra.length > 0) mech = "FAIL";
+  const owned = ownerFileChanges(changedPaths());
+  if (owned.length > 0) {
+    for (const f of owned) say(`MECH: FAIL ${f} is the owner's and a worker may not change it`);
+    mech = "FAIL";
+  }
   // The verdict belongs to the tree it ran on: a tree that moved while the check ran proves nothing.
   const after = treeHash(slug);
   if (after !== before) {
@@ -393,6 +404,7 @@ export function cmdCommit(args: string[]): string {
   if (!Number.isInteger(attempt) || attempt < 1) refuse("bad-attempt");
   takeLock();
   requireWorkBranch();
+  if (ownerFileChanges(changedPaths()).length > 0) return refuse("settings-file-is-the-owners");
 
   const gate = readJson<GateFile>(gatePath(slug, step));
   if (gate === null || gate.mech !== "PASS") return refuse("no-passing-gate");

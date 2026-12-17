@@ -67,6 +67,8 @@ written. A malformed event is a conveyor bug: the write fails loudly and the run
 
 Fields not relevant to a type are omitted, never filled with placeholders.
 
+A `spec-revise` dispatch always carries why the spec was revised in `detail`, as `reason=<R>`: `review`, `lint`, `ruling`, `blocked[:<step>]` or `thermos-fix[:<id>]` (`dispatch --reason`, required for that station; docs/factory/conveyor.md § dispatch). Events written before 2026-12-17 have none; the after-action review counts them as "none recorded". The after-action review (`review-run`) adds two tables from the events: **Cost by station** (calls, input tokens = fresh + cache read + cache write, output tokens, summed over the goal's slices, largest input first) and **Why the specs were revised** (per slice, the count of each reason).
+
 ### Event types
 
 | `type` | Written by | When | Type-specific fields |

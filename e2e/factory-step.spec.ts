@@ -498,7 +498,7 @@ test("E2E-66c: revise never overwrites an earlier spec-revise report: it takes t
   expect(runLogs(f, "reports")).toContain("spec-revise-feature-a2.json");
   expect((calls(f).at(-1) as string[])[1]).toContain("Attempt: 2.");
   // The spec stage's own dispatch (no --attempt) takes the next free number too.
-  const g = factory(f, ["dispatch", "spec-revise", "demo"], plan({ station: "spec-revise" }));
+  const g = factory(f, ["dispatch", "spec-revise", "demo", "--reason", "review"], plan({ station: "spec-revise" }));
   expect(g.status, g.text).toBe(0);
   expect(runLogs(f, "reports")).toContain("spec-revise-feature-a3.json");
 });
@@ -889,4 +889,26 @@ test("E2E-95: moving a test row to another Step (the Step column of a rules tabl
   // A Steps column in a table that traces nothing (no E2E or AC column) is a rule like any other.
   const scenarios = "| Scenario | Steps |\n| --- | --- |\n| Add | Given a tag, when added, then it shows |\n";
   expect(ruleText(scenarios.replace("then it shows", "then it hides"))).not.toBe(ruleText(scenarios));
+});
+
+test("E2E-158: every spec revision records why: dispatch refuses spec-revise without a known --reason, logs the reason in the event, and revise passes blocked:<step>", () => {
+  const f = makeRepo();
+  const none = factory(f, ["dispatch", "spec-revise", "demo"], plan({ station: "spec-revise" }));
+  expect(none.status, none.text).toBe(2);
+  expect(none.machine).toBe("FACTORY: dispatch REFUSED missing-reason");
+  const bad = factory(f, ["dispatch", "spec-revise", "demo", "--reason", "because"], plan({ station: "spec-revise" }));
+  expect(bad.machine).toBe("FACTORY: dispatch REFUSED bad-reason");
+  const other = factory(f, ["dispatch", "spec-write", "demo", "--reason", "review"], plan({ station: "spec-write" }));
+  expect(other.machine).toBe("FACTORY: dispatch REFUSED reason-only-for-spec-revise");
+  expect(calls(f)).toHaveLength(0);
+  for (const reason of ["review", "lint", "ruling"]) {
+    const r = factory(f, ["dispatch", "spec-revise", "demo", "--reason", reason], plan({ station: "spec-revise" }));
+    expect(r.status, `${reason}: ${r.text}`).toBe(0);
+  }
+  const blocked = factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, BLOCKED_IMPLEMENT));
+  expect(blocked.status, blocked.text).toBe(3);
+  expect(factory(f, ["revise", "demo", "--brief", BLOCKED_REPORT, "--no-push"], plan(REVISE)).status).toBe(0);
+  const details = events(f).filter((e) => e.type === "dispatch" && e.station === "spec-revise").map((e) => e.detail);
+  expect(details).toEqual(["reason=review", "reason=lint", "reason=ruling", "reason=blocked:1"]);
+  expectValidEvents(f);
 });

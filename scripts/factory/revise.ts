@@ -91,7 +91,7 @@ export function cmdRevise(args: string[]): string {
     ...(planOnly ? [``, `The rule revisions are used up: change nothing outside Section 8 and the Version history. If the plan alone cannot answer the report, report BLOCKED with the reason.`] : []),
     ``,
   ].join("\n"));
-  const d = capture(() => cmdDispatch(["spec-revise", slug, "--attempt", String(attempt), "--brief", reviseBrief]));
+  const d = capture(() => cmdDispatch(["spec-revise", slug, "--attempt", String(attempt), "--brief", reviseBrief, "--reason", blocked === null ? "blocked" : `blocked:${blocked}`]));
   if (d.finish !== null) {
     if (d.finish.verdict === "REFUSED") throw d.finish; // refused before the worker ran: nothing to stop
     return stop("station-fault", d.lines);

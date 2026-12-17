@@ -38,8 +38,28 @@ export type SliceFacts = {
   stops: string[];
   revisions: number;
   corrections: number;
+  reviseReasons: string[]; // the reason each spec-revise dispatch gave (`--reason`), "none recorded" for one that gave none
+  cost: Record<string, StationCost>; // the tokens of every worker dispatch, by station
   outside: string[]; // commits of the slice with no Factory-Run trailer: a skill stage's (the spec, the thermos fixes) or one made by hand
 };
+
+export type StationCost = { calls: number; input: number; output: number };
+const NO_REASON = "none recorded";
+const reasonOf = (detail: unknown): string => /(?:^| )reason=(\S+)/.exec(String(detail ?? ""))?.[1] ?? NO_REASON;
+const reasonKind = (reason: string): string => reason.split(":")[0];
+
+/** Input counts what the worker read: fresh, cache read and cache write tokens. */
+function costOf(ev: Record<string, unknown>[]): Record<string, StationCost> {
+  const out: Record<string, StationCost> = {};
+  for (const e of ev.filter((x) => x.type === "dispatch")) {
+    const t = (e.tokens ?? {}) as Partial<Record<"in" | "out" | "cacheRead" | "cacheWrite", number>>;
+    const c = (out[String(e.station)] ??= { calls: 0, input: 0, output: 0 });
+    c.calls += 1;
+    c.input += (t.in ?? 0) + (t.cacheRead ?? 0) + (t.cacheWrite ?? 0);
+    c.output += t.out ?? 0;
+  }
+  return out;
+}
 
 const short = (v: unknown): string => String(v ?? "").replace(/\s+/g, " ").slice(0, 160);
 
@@ -62,6 +82,8 @@ export function sliceFacts(slug: string, blocked: boolean): SliceFacts {
     stops: ev.filter((e) => e.type === "stop").map((e) => at(e) + String(e.outcome)),
     revisions: revisionCount(slug),
     corrections: correctionCount(slug),
+    reviseReasons: ev.filter((e) => e.type === "dispatch" && e.station === "spec-revise").map((e) => reasonOf(e.detail)),
+    cost: costOf(ev),
     outside,
   };
 }
@@ -84,6 +106,7 @@ function factsLines(f: SliceFacts): string[] {
     `### ${f.slug}${f.blocked ? " (BLOCKED in Run order)" : ""}`,
     `Steps: ${f.committed}/${f.steps ?? "no spec"} committed; worker dispatches: ${f.dispatches}; spec revisions: ${f.revisions}; plan corrections: ${f.corrections}`,
   ];
+  if (f.reviseReasons.length > 0) out.push(`Spec revision reasons: ${f.reviseReasons.join(", ")}`);
   const list = (name: string, xs: string[]): void => {
     out.push(`${name}: ${xs.length === 0 ? "none" : xs.length}`);
     for (const x of xs.slice(0, 20)) out.push(`  - ${x}`);
@@ -114,6 +137,22 @@ export function renderReview(goal: string, facts: SliceFacts[], r: RunReview): {
   const dropped = wrong.dropped + right.dropped + better.dropped + sugg.dropped;
   const sec = (title: string, items: Item[], line: (i: Item) => string): string[] => [`## ${title}`, "", ...(items.length === 0 ? ["None recorded."] : items.map((i) => `- ${line(i)}${ev(i)}`)), ""];
   const n = (k: keyof SliceFacts): number => facts.reduce((a, f) => a + (Array.isArray(f[k]) ? (f[k] as string[]).length : Number(f[k]) || 0), 0);
+  const thousands = (x: number): string => x.toLocaleString("en-US");
+  const cost: Record<string, StationCost> = {};
+  for (const f of facts) for (const [station, c] of Object.entries(f.cost)) {
+    const all = (cost[station] ??= { calls: 0, input: 0, output: 0 });
+    all.calls += c.calls;
+    all.input += c.input;
+    all.output += c.output;
+  }
+  const costRows = Object.entries(cost).sort((a, b) => b[1].input - a[1].input || a[0].localeCompare(b[0]));
+  const reasonCell = (reasons: string[]): string => {
+    const counts = new Map<string, number>();
+    for (const r of reasons.map(reasonKind)) counts.set(r, (counts.get(r) ?? 0) + 1);
+    const named = [...counts].filter(([k]) => k !== NO_REASON).map(([k, v]) => `${k}: ${v}`);
+    return [...named, ...(counts.has(NO_REASON) ? [`${NO_REASON}: ${counts.get(NO_REASON)}`] : [])].join(", ");
+  };
+  const revised = facts.filter((f) => f.reviseReasons.length > 0);
   const text = [
     `# After-action review: ${goal}`,
     "",
@@ -127,6 +166,22 @@ export function renderReview(goal: string, facts: SliceFacts[], r: RunReview): {
     "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ...facts.map((f) => `| ${f.slug} | ${f.committed}/${f.steps ?? "-"} | ${f.dispatches} | ${f.redFails.length} | ${f.gateFails.length} | ${f.faults.length} | ${f.blockedWorkers.length} | ${f.revisions} | ${f.corrections} | ${f.stops.length} | ${f.outside.length} |`),
     `| **all** | | ${n("dispatches")} | ${n("redFails")} | ${n("gateFails")} | ${n("faults")} | ${n("blockedWorkers")} | ${n("revisions")} | ${n("corrections")} | ${n("stops")} | ${n("outside")} |`,
+    "",
+    "## Cost by station",
+    "",
+    ...(costRows.length === 0 ? ["No worker dispatch recorded tokens."] : [
+      "| Station | Calls | Input tokens | Output tokens |",
+      "| --- | --- | --- | --- |",
+      ...costRows.map(([station, c]) => `| ${station} | ${c.calls} | ${thousands(c.input)} | ${thousands(c.output)} |`),
+    ]),
+    "",
+    "## Why the specs were revised",
+    "",
+    ...(revised.length === 0 ? ["No spec revision was dispatched."] : [
+      "| Slice | Reasons |",
+      "| --- | --- |",
+      ...revised.map((f) => `| ${f.slug} | ${reasonCell(f.reviseReasons)} |`),
+    ]),
     "",
     ...sec("What went wrong", wrong.kept, (i) => `**${i.what}** Cause: ${i.cause}`),
     ...sec("What went right", right.kept, (i) => `${i.what}`),

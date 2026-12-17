@@ -254,7 +254,7 @@ export function cmdThermosFix(args: string[]): string {
       if (!tracked) fs.rmSync(impact, { force: true });
     };
     try {
-      const d = capture(() => cmdDispatch(["spec-revise", slice, "--attempt", String(attempt), "--brief", writerBrief]));
+      const d = capture(() => cmdDispatch(["spec-revise", slice, "--attempt", String(attempt), "--brief", writerBrief, "--reason", `thermos-fix:${id}`]));
       if (d.finish !== null) {
         if (d.finish.verdict === "REFUSED") throw d.finish;
         return stop("station-fault", d.lines);

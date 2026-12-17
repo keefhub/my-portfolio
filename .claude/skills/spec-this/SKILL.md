@@ -46,7 +46,7 @@ Read its report:
 
 - `STATUS: BLOCKED` → one of the writer's stop conditions holds. Put its `Blocked on:` line to the user and stop. This is the only question this stage asks.
 - `Kind: thin` → skip to step 5. A thin note has no review.
-- `SPEC-LINT:` not `PASS` → write `Ruling: clear the spec lint` and the lint lines quoted to `.run-logs/<slug>/briefs/lint-ruling.md` and run `npm run factory -- dispatch spec-revise <slug> --brief .run-logs/<slug>/briefs/lint-ruling.md`. Still failing: carry on and name the lines in the report; the reviewers will see them.
+- `SPEC-LINT:` not `PASS` → write `Ruling: clear the spec lint` and the lint lines quoted to `.run-logs/<slug>/briefs/lint-ruling.md` and run `npm run factory -- dispatch spec-revise <slug> --reason lint --brief .run-logs/<slug>/briefs/lint-ruling.md`. Still failing: carry on and name the lines in the report; the reviewers will see them.
 
 ### 3. Review, once
 
@@ -56,7 +56,7 @@ Freeze the packet: `sha256sum` of `spec.md`, `impact.md`, `story.md` and the sta
 
 ### 4. Apply
 
-Write the two report paths to `.run-logs/<slug>/briefs/review-reports.md` and run `npm run factory -- dispatch spec-revise <slug> --brief .run-logs/<slug>/briefs/review-reports.md` (a fresh `pipeline-spec-writer` in revise mode).
+Write the two report paths to `.run-logs/<slug>/briefs/review-reports.md` and run `npm run factory -- dispatch spec-revise <slug> --reason review --brief .run-logs/<slug>/briefs/review-reports.md` (a fresh `pipeline-spec-writer` in revise mode).
 
 There is no second round. What the review did not settle, the writer settles and records as `[auto]`.
 
@@ -66,7 +66,7 @@ There is no second round. What the review did not settle, the writer settles and
 
 ## Revision
 
-`/spec-this <slug> revise`. Write `Ruling:` and the user's answer, quoted, to `.run-logs/<slug>/briefs/ruling.md` and run `npm run factory -- dispatch spec-revise <slug> --brief .run-logs/<slug>/briefs/ruling.md`; the writer records it as a `[human]` Decision. For a spec the user edited by hand, run steps 3 and 4 over it instead. Commit as in step 5. Steps that are already committed are never renumbered. (The `factory-orchestrator` dispatches `spec-revise` itself when a task is blocked; that path does not come through here.)
+`/spec-this <slug> revise`. Write `Ruling:` and the user's answer, quoted, to `.run-logs/<slug>/briefs/ruling.md` and run `npm run factory -- dispatch spec-revise <slug> --reason ruling --brief .run-logs/<slug>/briefs/ruling.md`; the writer records it as a `[human]` Decision. For a spec the user edited by hand, run steps 3 and 4 over it instead. Commit as in step 5. Steps that are already committed are never renumbered. (The `factory-orchestrator` dispatches `spec-revise` itself when a task is blocked; that path does not come through here.)
 
 ## Report
 

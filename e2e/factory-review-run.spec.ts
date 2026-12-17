@@ -120,3 +120,29 @@ test("E2E-98: with --pr the review is pushed and added to the end of the run's o
   expect(body).toContain(`Full review: \`${REVIEW}\``);
   expect(git(f.dir, "rev-parse", "HEAD").trim()).toBe(git(f.dir, "--git-dir", f.bare, "rev-parse", "refs/heads/work").trim());
 });
+
+test("E2E-159: review-run counts tokens per station and every spec revision's reason, in the brief and in the committed review", () => {
+  const f = makeRepo();
+  makeRun(f);
+  const tok = (i: number, o: number): Record<string, number> => ({ in: 10, out: o, cacheRead: i, cacheWrite: 0 });
+  fs.appendFileSync(path.join(f.dir, "docs/features/alpha-one/events.jsonl"), [
+    event({ type: "dispatch", station: "spec-revise", step: null, outcome: "done", tokens: tok(1000, 50), detail: "reason=review" }),
+    event({ type: "dispatch", station: "spec-revise", step: null, outcome: "done", tokens: tok(2000, 70), detail: "reason=blocked:2" }),
+    event({ type: "dispatch", station: "spec-revise", step: null, outcome: "done", tokens: tok(500, 10), detail: null }),
+    event({ type: "dispatch", station: "implement", outcome: "done", tokens: tok(4000, 300) }),
+  ].join(""));
+  write(f.dir, "docs/features/beta-two/events.jsonl", event({ slug: "beta-two", type: "dispatch", station: "implement", outcome: "done", tokens: tok(6000, 200) }));
+  git(f.dir, "add", "docs");
+  git(f.dir, "commit", "-q", "-m", "more events");
+  const r = factory(f, ["review-run", GOAL, "--no-push"], plan(REVIEWED));
+  expect(r.status, r.text).toBe(0);
+  const brief = fs.readFileSync(path.join(f.dir, `.run-logs/${GOAL}/briefs/review-run-input.md`), "utf8");
+  expect(brief).toContain("Spec revision reasons: review, blocked:2, none recorded");
+  const review = fs.readFileSync(path.join(f.dir, REVIEW), "utf8");
+  expect(review).toContain("## Cost by station");
+  expect(review).toContain("| implement | 2 | 10,020 | 500 |");
+  expect(review).toContain("| spec-revise | 3 | 3,530 | 130 |");
+  expect(review.indexOf("| implement |")).toBeLessThan(review.indexOf("| spec-revise |"));
+  expect(review).toContain("## Why the specs were revised");
+  expect(review).toContain("| alpha-one | review: 1, blocked: 1, none recorded: 1 |");
+});

@@ -51,4 +51,4 @@ when:
 
 ## Reply
 
-One line: `DONE <n> slices, <b> blocked`, or `STOP <reason>`.
+Your structured report's `summary` is one line: `DONE <n> slices, <b> blocked`, or `STOP <reason>`. (the agent file maps it to `status`).

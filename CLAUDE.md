@@ -261,7 +261,7 @@ uses `docs/` instead and never touches them.
 
 | Situation                                                                  | Skill                |
 | -------------------------------------------------------------------------- | -------------------- |
-| A plain-language feature ask to split and give edge cases, with the user    | `help-discover-this` |
+| A plain-language feature ask to split and give edge cases, with the user    | `help-discover-this` (only when the owner invokes it by name; never picked by default) |
 | Take a vetted story to a pull request (spec, build, push, PR)               | `run-this`           |
 | One story → `spec.md` + `impact.md` (also run by `run-this`)                | `spec-this`          |
 | Build a spec's tasks (also run by `run-this`)                               | `do-this`            |
@@ -306,8 +306,8 @@ The chat session orchestrates; leaf subagents do the work. Roles and the escalat
   `npm run factory -- step` runs one task end to end and starts each worker headlessly, so the chat
   session does not dispatch them. Neither writes production code or tests; the session asks the user.
 - **Workers are handed paths, never pasted text.** The spec writer gets the path of `story.md`; a
-  task's workers get the path of its step packet (`npm run step:packet`), which is the Step and its
-  test rows copied out of `spec.md`. The orchestrator does not read the story, the spec or a packet,
+  task's workers get the path of its step packet (`npm run step:packet`), which is the Step, the spec's
+  Decisions and Contract and the Step's test rows copied out of `spec.md`. The orchestrator does not read the story, the spec or a packet,
   so its context stays small across a whole feature.
 - **One worker writes the tests, another makes them pass, a third reviews.** Independence comes from
   a fresh context, not from a stronger model.
@@ -343,9 +343,9 @@ plain-language requirement
 Outside the main line: `/enhance-this-spec` re-reviews a spec that was edited by hand, and `/thermos`
 audits a branch.
 
-- **`/help-discover-this`** is the only interactive way a new `story.md` gets written. Never hand-author a story, and never run `/spec-this` against a prose requirement. It never writes code or commits. When a story is vetted it offers `/run-this`. The other way a story gets written is `/agentic-discover`, which works from a ready intent file (see Autonomous runs).
+- **`/help-discover-this`** is the only interactive way a new `story.md` gets written, and it runs only when the owner invokes it by name (`disable-model-invocation`); the default way in is `/ship-this`. Never hand-author a story, and never run `/spec-this` against a prose requirement. It never writes code or commits. When a story is vetted it offers `/run-this`. The other way a story gets written is `/agentic-discover`, which works from a ready intent file (see Autonomous runs).
 - **`/run-this`** chooses the next stage from what is on disk (no `spec.md` → the spec stage; a spec with no `docs(<slug>): mark implementation complete` commit → the build stage; otherwise the pull request), pushes after each stage with a plain `git push`, and opens one pull request into `develop` when every slug is complete. It never merges. `local` turns pushing and the pull request off. `/spec-this` and `/do-this` can also be run on their own.
-- **`/spec-this`** hands the story path to the `pipeline-spec-writer` subagent, which writes `spec.md` + `impact.md` (§8 is the implementation plan). The orchestrator then dispatches two read-only reviewers, once, and hands their reports back to the writer as paths. Thin features (≤2 scenarios, no new storage key or module boundary) get a short note and no review.
+- **`/spec-this`** hands the story path to the `pipeline-spec-writer` subagent, which writes `spec.md` (five parts: Scenarios, Decisions, Contract, Test rows, Steps; about 5,000 words, `check:spec` fails it above 7,500) + `impact.md` (§8 is the Step list). The orchestrator then dispatches two read-only reviewers, once, and hands their reports back to the writer as paths. Thin features (≤2 scenarios, no new storage key or module boundary) get a short note and no review.
 - **`/do-this`** starts the `factory-orchestrator` agent, which builds the whole feature on the conveyor, task by task. Per task `npm run factory -- step` writes the packet, has the test author write failing tests, checks they fail, has the implementer make them pass, runs the mechanical gate (`npm run check:task`) and commits; a failed task stops with a draft pull request, and a blocked one goes to `npm run factory -- revise` (at most two spec revisions, then a stop). A risk reviewer reviews a task before its commit only when its Step says `Risk: high` or the task escalated. `npm run factory -- complete` then runs the build and **the feature's own e2e spec** (never the full suite) and one feature review, each with at most one completion fix that may change the Files of any Step of the slice, and ends with the `mark implementation complete` commit. It needs a clean working tree. The limits and the stop tokens are in code (`scripts/factory/`), documented command by command in `docs/factory/conveyor.md`.
 - **Four checks, no more:** locked tests, the mechanical gate, the risk review of a high-risk task, and the feature review (the profile § Gate risk tiers). `/thermos` and `/enhance-this-spec` are deeper reviews you run by hand when you want one; an autonomous run (`/ship-this`, `/agentic-run`) also runs the thermos review itself before its pull request.
 - **Decisions are recorded, not asked.** The spec writer tags each question it settled `[auto]` in the spec's Decisions; audit them with `grep -rn '\[auto' docs/features/`. A decision that narrows a capability the intent or story names is tagged `[auto: narrows …]` and listed first in the pull request; one that narrows the definition of done stops the build for the owner ([docs/factory/decisions.md](docs/factory/decisions.md)). A decision never drops or weakens a scenario of the story. A user's ruling is recorded as `[human]`.

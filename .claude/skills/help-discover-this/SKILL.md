@@ -1,6 +1,7 @@
 ---
 name: help-discover-this
 description: "Use when a requirement arrives as plain prose rather than a spec — a layman ask, a one-line feature request, a stakeholder sentence, 'users should be able to X', 'can we add Y' — and it needs impact analysis against this codebase, splitting into right-sized features, and Gherkin scenarios whose edge cases were brainstormed with the user rather than guessed. Also use when a request is too big for one feature file, or when adding any new docs/features/<slug>/story.md. Not for analysing a story that already exists — that is /spec-this."
+disable-model-invocation: true
 ---
 
 # /help-discover-this

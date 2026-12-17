@@ -13,7 +13,8 @@ of the run.
 
 The dispatch message names the goal and a brief, `.run-logs/<goal>/briefs/review-run-input.md`. The brief holds the
 facts the conveyor counted from the run's own records (per slice: Steps, attempts, failed red checks and gates, worker
-faults, spec revisions and plan corrections, stops, commits made outside the conveyor) and one `Record: <path>` line for
+faults, spec revisions and plan corrections, the reason each spec revision gave (`Spec revision reasons:`), stops,
+commits made outside the conveyor) and one `Record: <path>` line for
 each record of the run it found: the slices' `log.md` and `events.jsonl`, the goal's events, the acceptance and thermos
 records, stop files, completion summaries and the run's own lessons notes. Read the brief and every `Record:` file in
 full, and list each one in `read`.
@@ -40,6 +41,10 @@ say the cause is not recorded; do not invent one. When the run went smoothly, sh
   where it goes (file or command), which item it answers, and the evidence. Prefer a check in code over a line of
   prose. Suggest nothing that the records do not show a need for. These are suggestions: the owner decides which are
   made, each in its own pull request.
+- Cost and churn: the committed review already carries a **Cost by station** table (tokens per station) and a **Why the
+  specs were revised** table, worked out by the conveyor; do not copy them. Use them: a station whose input is far above
+  the others, or a slice whose spec was revised many times for the same reason, is a `wentWrong` item when the records
+  show why, and a `suggestions` item when a change to the factory would have cut it.
 - `summary`: two or three sentences: how the run went, and the one change that would have helped most.
 
 `status` is `DONE`.

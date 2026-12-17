@@ -62,4 +62,4 @@ contradicts itself, or when the build needed for the tests does not exist (a sli
 
 ## Reply
 
-One line: `DONE <n> tests, <m> manual`, or `STOP <reason>`.
+Your structured report's `summary` is one line: `DONE <n> tests, <m> manual`, or `STOP <reason>`. (the agent file maps it to `status`).

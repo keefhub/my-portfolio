@@ -9,6 +9,8 @@ import { validate, type Schema } from "./schema";
 import { STATIONS, type Station } from "./stations";
 
 const LEVELS = ["L1", "L2", "L3", "L4"];
+/** Why a spec is revised (docs/factory/telemetry.md): a review, the lint, a blocked Step, a thermos finding or an owner ruling. */
+const REVISE_REASON = /^(?:review|lint|ruling|blocked(?::[0-9]+)?|thermos-fix(?::[A-Za-z0-9._-]+)?)$/;
 
 /** The `tools:` line of an agent file's front matter (null when it has none, which means every tool). */
 function agentTools(file: string): string[] | null {
@@ -107,7 +109,7 @@ function promptHead(station: Station, stationName: string, scope: Scope, step: n
 }
 
 export function cmdDispatch(args: string[]): string {
-  const p = parseArgs(args, ["attempt", "level", "brief", "timeout-min"]);
+  const p = parseArgs(args, ["attempt", "level", "brief", "timeout-min", "reason"]);
   const [stationName, slugArg, stepArg] = p.positional;
   if (p.positional.length > 3) refuse("too-many-arguments");
   const station = STATIONS[stationName ?? ""];
@@ -124,6 +126,10 @@ export function cmdDispatch(args: string[]): string {
   if (!Number.isInteger(attempt) || attempt < 1) refuse("bad-attempt");
   const level = p.flags.level;
   if (level !== undefined && !LEVELS.includes(level)) refuse("bad-level");
+  const reason = p.flags.reason;
+  if (stationName === "spec-revise" && reason === undefined) refuse("missing-reason");
+  if (stationName !== "spec-revise" && reason !== undefined) refuse("reason-only-for-spec-revise");
+  if (reason !== undefined && !REVISE_REASON.test(reason)) refuse("bad-reason");
   const brief = p.flags.brief;
   if (brief !== undefined) checkBrief(brief);
   // A spec writer is told which design names its slice; two designs naming it is a refusal before anything runs.
@@ -265,7 +271,7 @@ export function cmdDispatch(args: string[]): string {
         tokens: answer.tokens,
         durationMs: answer.durationMs,
         session: answer.session,
-        detail: level === undefined ? null : `level=${level}`,
+        detail: [level === undefined ? null : `level=${level}`, reason === undefined ? null : `reason=${reason}`].filter((d) => d !== null).join(" ") || null,
       });
       say(`status: ${status}`);
       say(`REPORT: ${file}`);

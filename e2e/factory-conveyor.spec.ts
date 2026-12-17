@@ -530,6 +530,7 @@ test("E2E-31: playwright skips its web server only for a run that names nothing 
   const run = (...a: string[]): boolean => needsServer(["node", "playwright", ...a]);
   expect(run("test", "e2e/factory-conveyor.spec.ts")).toBe(false);
   expect(run("test", "e2e/factory-step.spec.ts", "e2e/factory-stop.spec.ts")).toBe(false);
+  expect(run("test", "e2e/factory-review-run.spec.ts", "e2e/factory-completion.spec.ts", "e2e/factory-thermos-fix.spec.ts")).toBe(false);
   expect(run("test", "e2e/factory-conveyor.spec.ts", "factory-step.spec.ts", "./e2e/factory-stop.spec.ts")).toBe(false);
   expect(run("test", "factory-conveyor.spec.ts", "--reporter=list")).toBe(false);
   expect(run("test", "./e2e/factory-conveyor.spec.ts")).toBe(false);

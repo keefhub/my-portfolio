@@ -421,9 +421,10 @@ test("E2E-12: the spec writer's prompt names the design when one names the slice
   write(f.dir, DESIGN, GOOD);
   const line = new RegExp(`^Design: ${DESIGN.replace(/[.]/g, "\\.")}$`, "m");
   for (const station of ["spec-write", "spec-revise"]) {
-    const named = factory(f, ["dispatch", station, "alpha-one"]);
+    const why = station === "spec-revise" ? ["--reason", "review"] : [];
+    const named = factory(f, ["dispatch", station, "alpha-one", ...why]);
     expect(named.status, `${station}: ${named.text}`).toBe(0);
-    const other = factory(f, ["dispatch", station, "demo"]);
+    const other = factory(f, ["dispatch", station, "demo", ...why]);
     expect(other.status, `${station} demo: ${other.text}`).toBe(0);
   }
   const all = calls(f).map((a) => a[1]);

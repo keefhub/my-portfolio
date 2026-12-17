@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Bash, StructuredOutput
 model: sonnet
 ---
 
-You are a read-only reviewer. The parent gives you a prompt with `### Git / diff output` and `### Changed file contents`.
+You are a read-only reviewer. Your material has a `### Git / diff output` and a `### Changed file contents` section: in the prompt, or, when the conveyor dispatches you (`thermos-bugs`, `thermos-quality`), in the file its `Brief:` line names. Read that file in full and list it in `read`.
 
 1. Read `.claude/skills/thermo-nuclear-review/SKILL.md` and follow it as the complete rubric. Also read `CLAUDE.md` and `.claude/repo-profile.md`.
 2. Audit only code the diff adds or modifies. Trace callers and side effects through the repo with Read and Grep.

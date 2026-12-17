@@ -8,10 +8,11 @@
 # <step> is the number of a "### Step N" block in docs/features/<slug>/spec.md Section 8. The packet
 # is copied out of spec.md mechanically, never summarised, so it cannot drift from the spec:
 #   the feature title
-#   Section 2.1 Approach, 2.7 Decisions made (do not revisit), 2.8 Do not touch
+#   a thin spec (it has "## 3. Contract"): Section 2 Decisions and Section 3 Contract, whole
+#   an older spec: Section 2.1 Approach, 2.7 Decisions made (do not revisit), 2.8 Do not touch
 #   the Step's phase heading and its Delivers line
 #   the "### Step N" block, verbatim
-#   Section 4 (Verification mapping) with every E2E- row the Step does not name left out; the
+#   Section 4 (Test rows, or Verification mapping in an older spec) with every E2E- row the Step does not name left out; the
 #     fixtures and notes of that section are kept, because the rows refer to them
 #
 # It is written to .run-logs/<slug>/step-<N>.md (git-ignored; check-task.sh ignores .run-logs/).
@@ -125,11 +126,21 @@ named="$(grep -c . "$tmp/ids.txt" || true)"
   echo
   echo "Feature: $(grep -m1 '^# ' "$spec" | sed 's/^# //')"
   echo
-  echo "## From Section 2 of the spec"
-  echo
-  for n in 2.1 2.7 2.8; do
-    if [ -n "$(subsection "$n")" ]; then subsection "$n"; echo; else echo "### $n (not in this spec)"; echo; fi
-  done
+  if grep -qx '## 3. Contract' "$spec"; then
+    echo "## From the spec: the decisions and the contract"
+    echo
+    for h in "## 2. Decisions" "## 3. Contract"; do
+      echo "$h"
+      awk -v h="$h" '$0 == h { on = 1; next } on && /^## / { exit } on { print }' "$spec"
+      echo
+    done
+  else
+    echo "## From Section 2 of the spec"
+    echo
+    for n in 2.1 2.7 2.8; do
+      if [ -n "$(subsection "$n")" ]; then subsection "$n"; echo; else echo "### $n (not in this spec)"; echo; fi
+    done
+  fi
   echo "## The task"
   echo
   [ -s "$tmp/phase.md" ] && { cat "$tmp/phase.md"; echo; }

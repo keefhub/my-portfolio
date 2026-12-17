@@ -1,5 +1,7 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { test, expect } from "@playwright/test";
 import { ROOT, REPO_SETTINGS, IMPLEMENT, events, TESTS_RED, makeRepo, factory, git, write, calls, plan, stepOneChange, writeFactoryConfig, type Fixture } from "./support/factory-fixtures";
 
@@ -293,4 +295,91 @@ test("E2E-07: a Step whose Files add a file in the changed test folder gets a te
   factory(f, ["step", "demo", "2", "--no-push"], plan({ station: "implement", write: { "src/b.ts": "export const b = 2;\n" } }));
   const second = events(f).slice(before);
   expect(second.some((e) => e.type === "dispatch" && e.station === "tests")).toBe(false);
+});
+
+// Step 4: the single-test command comes from the settings.
+const ONE = "node tools/one.js";
+function singleSpec(verify: string[], tests: string[]): string {
+  return `# Demo — Feature Specification
+
+## 1. Scenarios
+
+| Scenario (story.md) | Test rows |
+| --- | --- |
+| The thing shows Lamp | ${tests.join(", ")} |
+
+## 2. Decisions
+
+- D1 — The heading reads Lamp. [auto]
+
+## 3. Contract
+
+- \`src/a.ts\` exports \`a\`.
+
+## 4. Test rows
+
+| ID | Scenario | Method | Start | Action | Expected |
+| --- | --- | --- | --- | --- | --- |
+${tests.map((id) => `| ${id} | The thing shows Lamp | e2e | the home page | open it | the heading reads Lamp |`).join("\n")}
+
+## 8. Steps
+
+### Step 1 — the thing
+
+- **Tests:** ${tests.join(", ")}
+- **Depends on:** none
+- **Files:**
+  - add \`src/a.ts\`
+  - add \`e2e/demo.spec.ts\`
+- **Risk:** low — small
+- **Verify:**
+${verify.map((v) => `  - ${v}`).join("\n")}
+- **Stop-if:** none
+`;
+}
+function specRepo(spec: string): string {
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "factory-single-")), "repo");
+  fs.mkdirSync(dir);
+  git(dir, "init", "-q", "-b", "work");
+  git(dir, "config", "user.email", "factory@example.test");
+  git(dir, "config", "user.name", "Factory Test");
+  write(dir, "docs/features/demo/spec.md", spec);
+  write(dir, "README.md", "fixture\n");
+  writeFactoryConfig(dir, { commands: { ...REPO_SETTINGS.commands, singleTest: ONE } });
+  git(dir, "add", "docs", "README.md", "factory.config.json");
+  git(dir, "commit", "-q", "-m", "spec");
+  write(dir, "e2e/demo.spec.ts", 'import { test } from "@playwright/test";\ntest(\x22E2E-01: a\x22, () => {});\n');
+  git(dir, "add", "e2e/demo.spec.ts");
+  write(dir, "src/a.ts", "export const a = 1;\n");
+  return dir;
+}
+
+test("E2E-08: check-task counts the owner's single-test command, not the playwright one", () => {
+  const dir = specRepo(singleSpec(["`node tools/one.js tests/demo.test.ts` → 1 passed", "`npx playwright test e2e/x.spec.ts` → 1 passed"], ["E2E-01"]));
+  const r = spawnSync("bash", [path.join(ROOT, "scripts", "check-task.sh"), "demo", "1"], { cwd: dir, encoding: "utf8", timeout: 120_000, env: { ...process.env, CHECK_SKIP_RUN: "1" } });
+  const out = (r.stdout ?? "") + (r.stderr ?? "");
+  const run = out.split("\n").find((l) => /\bRUN\b/.test(l) && l.includes("single-test command")) ?? "";
+  expect(run, out).toContain("1 single-test command");
+  expect(run, out).toContain("node tools/one.js tests/demo.test.ts");
+  expect(run, out).not.toContain("npx playwright");
+});
+
+test("E2E-09: check-spec counts a row run by the owner's command, and fails a row run only by the playwright one", () => {
+  const dir = specRepo(singleSpec(["`node tools/one.js -g E2E-01` → 1 passed", "`npx playwright test -g E2E-02` → 1 passed"], ["E2E-01", "E2E-02"]));
+  const r = spawnSync("bash", [path.join(ROOT, "scripts", "check-spec.sh"), "demo"], { cwd: dir, encoding: "utf8", timeout: 60_000 });
+  const out = (r.stdout ?? "") + (r.stderr ?? "");
+  expect(out).toMatch(/^FAIL E2E E2E-02 .*is run by no Step's Verify/m);
+  expect(out).not.toMatch(/^FAIL E2E E2E-01 /m);
+});
+
+test("E2E-17: the tests station's allowed tools hold the owner's single-test command and not playwright", () => {
+  const f = makeRepo();
+  writeFactoryConfig(f.dir, { commands: { ...REPO_SETTINGS.commands, singleTest: ONE } });
+  git(f.dir, "add", FILE);
+  git(f.dir, "commit", "-q", "-m", "single test setting");
+  const d = factory(f, ["dispatch", "tests", "demo", "1"], plan({ station: "tests" }));
+  expect(d.status, d.text).toBe(0);
+  const allowed = allowedOf(f, 0);
+  expect(allowed).toContain("Bash(node tools/one.js*)");
+  expect(allowed).not.toContain("Bash(npx playwright test*)");
 });

@@ -5,7 +5,7 @@
 
 import crypto from "node:crypto";
 import fs from "node:fs";
-import { factoryConfig } from "./config";
+import { factoryConfig, singleTestOf } from "./config";
 
 /** Matches a test-folder path in text: the folder comes from the settings. */
 const testPathRe = (): RegExp => new RegExp(`(?:^|[^A-Za-z0-9_./-])(${escapeRe(factoryConfig().testDir)}/[A-Za-z0-9_./-]+\\.ts)`, "g");
@@ -101,8 +101,9 @@ export function readStep(slug: string, number: number): StepInfo | null {
   }
   const commands: string[] = [];
   for (const m of (fields.verify ?? []).join("\n").matchAll(/`([^`]+)`/g)) {
-    if (/^(npx playwright|npm run build && npx playwright)/.test(m[1])) {
-      const cmd = m[1].replace(/^npm run build && /, "");
+    if (singleTestOf(m[1])) {
+      const build = `${factoryConfig().commands.build} && `;
+      const cmd = m[1].startsWith(build) ? m[1].slice(build.length) : m[1];
       if (!commands.includes(cmd)) commands.push(cmd);
     }
   }

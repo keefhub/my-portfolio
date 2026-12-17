@@ -139,9 +139,15 @@ export function checkAddedStep(before: string, after: string, id: string, o?: { 
     for (const a of added) if (a !== mine || o.kind === "structure") problems.push(`the new Step adds ${a}${o.kind === "structure" ? " (a structure fix adds no e2e file)" : `, not ${mine}`}`);
     if (o.kind === "bug" && !added.includes(mine)) problems.push(`a bug fix must add ${mine} (tests that fail on today's code)`);
     const verifyText = last.text.slice(Math.max(0, last.text.search(/\*\*Verify:\*\*/)));
-    if (o.kind === "structure" && !verifyText.includes(`npx playwright test ${factoryConfig().testDir}/`)) problems.push(`a structure fix's Verify must name at least one \`npx playwright test ${factoryConfig().testDir}/...\` command`);
+    if (o.kind === "structure" && !structureVerifyOk(verifyText)) problems.push(`a structure fix's Verify must name at least one \`${factoryConfig().commands.singleTest} ${factoryConfig().testDir}/...\` command`);
   }
   return problems;
+}
+
+/** True when a backticked Verify command starts with the single-test command and names a path under the test folder. */
+function structureVerifyOk(verifyText: string): boolean {
+  const c = factoryConfig();
+  return [...verifyText.matchAll(/`([^`]+)`/g)].some((m) => m[1].startsWith(c.commands.singleTest) && m[1].includes(`${c.testDir}/`));
 }
 
 export type HostSlice = { slug: string; spec: string | null };
@@ -241,7 +247,7 @@ export function cmdThermosFix(args: string[]): string {
       `- The Step's Files may list files of any slice: every file the fix needs, each with add, change or delete. The slice only hosts the Step.`,
       fixKind === "bug"
         ? `- This is a bug, a regression, a security issue or a broken rule: the Step's Files must \`add\` the e2e test file \`${testFile(`${goal}-thermos-${lower}`)}\` whose tests fail on today's code and pass once the fix is made, and no other e2e file.`
-        : `- This is a structure-only finding: the Step adds no e2e file, and its Verify must name at least one \`npx playwright test ${factoryConfig().testDir}/<spec>\` command, the e2e specs of every slice whose files it changes.`,
+        : `- This is a structure-only finding: the Step adds no e2e file, and its Verify must name at least one \`${factoryConfig().commands.singleTest} ${factoryConfig().testDir}/<spec>\` command, the e2e specs of every slice whose files it changes.`,
       `- Never change, delete or remove an existing e2e file (a locked test): if the fix cannot be made without that, report BLOCKED with the reason.`,
       `- \`Risk: high\`, always.`,
       `- Verify always includes \`npm run typecheck\` and \`npm run lint:new\`.`,

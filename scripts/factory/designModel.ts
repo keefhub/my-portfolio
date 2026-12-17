@@ -4,7 +4,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { testFile } from "./config";
+import { factoryConfig, testFile } from "./config";
 import { readJson, refuse, sh, walkPlaywright, type PwSuite } from "./lib";
 
 export const designPathOf = (goal: string): string => `docs/requirements/${goal}-design.md`;
@@ -158,7 +158,7 @@ export function checkDesignSpec(goal: string, design: string, log: string): { ok
   // Where `verify` writes the Playwright JSON report: next to the log (the stub verifies of the tests read the same variable).
   const json = path.resolve(`${log.replace(/\.[^./\\]+$/, "")}.playwright.json`);
   fs.rmSync(json, { force: true });
-  const r = sh("npm", ["run", "-s", "verify", "--", "--log", log, `npx playwright test ${spec}`], { timeout: 30 * 60_000, killSignal: "SIGKILL", env: { ...process.env, VERIFY_PLAYWRIGHT_JSON: json } });
+  const r = sh("npm", ["run", "-s", "verify", "--", "--log", log, `${factoryConfig().commands.singleTest} ${spec}`], { timeout: 30 * 60_000, killSignal: "SIGKILL", env: { ...process.env, VERIFY_PLAYWRIGHT_JSON: json } });
   const digest = ((r.stdout ?? "") + (r.stderr ?? "")).split("\n").filter((l, i, a) => l !== "" || i < a.length - 1);
   if (r.status !== 0 || r.error) return { ok: false, lines: digest };
   const report = readJson<{ suites?: PwSuite[] }>(json);

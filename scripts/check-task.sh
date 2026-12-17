@@ -269,9 +269,9 @@ factory_cli="$factory_here/factory/cli.ts"
 cfg_failed=0
 cfg() { # key, variable — sets the variable to the setting; on a refusal fails CONFIG once with the CLI's FACTORY line
   local out rc=0
-  out="$(node "$factory_tsx" "$factory_cli" config "$1" 2>&1)" || rc=$?
+  out="$(node "$factory_tsx" "$factory_cli" config "$1" 2>"$tmp/cfg.err")" || rc=$?
   if [ "$rc" -ne 0 ]; then
-    if [ "$cfg_failed" = 0 ]; then fail CONFIG "$(grep '^FACTORY: ' <<< "$out" | head -n1)"; fi
+    if [ "$cfg_failed" = 0 ]; then fail CONFIG "$( { cat "$tmp/cfg.err"; printf '%s\n' "$out"; } | grep '^FACTORY: ' | head -n1)"; fi
     cfg_failed=1; return 1
   fi
   printf -v "$2" '%s' "$(grep -v '^FACTORY: ' <<< "$out" || true)"
@@ -289,7 +289,7 @@ fi
 
 if [ "${CHECK_SKIP_RUN:-0}" = 1 ]; then
   echo "NOTE CHECK_SKIP_RUN=1: typecheck, lint, build and the Step's single-test commands were NOT run. Test fixtures only; /do-this must never set this."
-  skip RUN "typecheck, lint, build, $(grep -c . "$tmp/single.txt") single-test command(s)"
+  skip RUN "typecheck, lint, build, $(grep -c . "$tmp/single.txt") single-test command(s): $(paste -sd'|' "$tmp/single.txt")"
 else
   # Cheapest first, and each later group runs only when every run before it passed: the build
   # and the browser runs are the expensive part, and the task fails on a type error whatever they would say.

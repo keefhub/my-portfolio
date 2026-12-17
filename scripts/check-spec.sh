@@ -222,6 +222,13 @@ awk -F'|' '/^\| E2E-[0-9]+ / {
   id = $2; m = $4; gsub(/ /, "", id); gsub(/^ +| +$/, "", m); print id "\t" m
 }' "$tmp/s4.md" > "$tmp/e2e-rows.tsv"
 e2e_bad=0
+# The single-test command is the owner's setting, read only through the conveyor's CLI.
+cfg_single=""
+if cfg_out="$(node "$factory_tsx" "$factory_cli" config commands.singleTest 2>"$tmp/cfg.err")"; then
+  cfg_single="$(grep -v '^FACTORY: ' <<< "$cfg_out" || true)"
+else
+  fail CONFIG "$( { cat "$tmp/cfg.err"; printf '%s\n' "$cfg_out"; } | grep '^FACTORY: ' | head -n1)"; e2e_bad=1
+fi
 if [ ! -s "$tmp/e2e-rows.tsv" ]; then
   warn E2E "no E2E- rows found in Section 4"
   e2e_bad=1
@@ -232,13 +239,14 @@ e2e_ids_e2e="$(awk -F'\t' '$2 ~ /^e2e/ { print $1 }' "$tmp/e2e-rows.tsv")"
 # Per Step: ids it writes (writer_text), ids its Verify cites, and what its Verify runs wholesale.
 for s in $steps; do
   writer_text "$s" | expand_ids > "$tmp/writes-$s.txt"
-  field_of "$s" verify | expand_ids > "$tmp/cites-$s.txt"
+  # a command that cites a row counts only when it is the owner's single-test command
+  field_of "$s" verify | awk -v one="$cfg_single" '/`[^`]*E2E-[0-9]+[^`]*`/ && index($0, one) == 0 { next } { print }' | expand_ids > "$tmp/cites-$s.txt"
   # a Verify command that names one of the Step's own test files with no -t / -g filter runs every
   # row in that file; "npm run test:e2e" runs every row written so far
   : > "$tmp/runs-$s.txt"
   while IFS=$'\t' read -r verb path; do
     [ -n "$path" ] && is_test "$path" || continue
-    if field_of "$s" verify | grep -F -- "$path" | grep -vE -- '(^|[[:space:]])-[tg][[:space:]]' | grep -qE 'playwright'; then
+    if field_of "$s" verify | grep -F -- "$path" | grep -vE -- '(^|[[:space:]])-[tg][[:space:]]' | grep -qF -- "$cfg_single"; then
       cp "$tmp/writes-$s.txt" "$tmp/runs-$s.txt.new"; cat "$tmp/runs-$s.txt.new" >> "$tmp/runs-$s.txt"
     fi
   done < <(files_of "$s")
@@ -280,7 +288,7 @@ done
 serial_bad=0
 for s in $steps; do
   while IFS= read -r line; do
-    echo "$line" | grep -q 'playwright test' || continue
+    echo "$line" | grep -qF -- "$cfg_single" || continue
     n="$(echo "$line" | grep -oE 'e2e/[A-Za-z0-9._-]+\.spec\.ts' | sort -u | wc -l)"
     if [ "$n" -gt 1 ] && ! echo "$line" | grep -qE -- '--workers[= ]1([^0-9]|$)'; then
       fail VERIFY-SERIAL "Step $s Verify runs $n spec files without --workers=1: $(echo "$line" | sed -E 's/^[[:space:]]*-[[:space:]]*//' | cut -c1-160)"; serial_bad=1

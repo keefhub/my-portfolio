@@ -34,7 +34,7 @@ const DESIGN_WRITE = [...READ, "Edit(docs/requirements/{goal}-design.md)", "Writ
 const DECOMPOSE_WRITE = [...READ, "Edit(docs/requirements/{goal}.md)", "Write(docs/requirements/{goal}.md)", ...GIT_READ];
 // A story author's slug is its slice's: the story, the two indexes (append only) and the decomposition's row of its slice.
 const STORY_WRITE = [...READ, "Edit(docs/features/{goal}/story.md)", "Write(docs/features/{goal}/story.md)", "Edit(docs/features/OVERVIEW.md)", "Edit(CLAUDE.md)", "Edit(docs/requirements/*.md)", ...GIT_READ];
-const ACCEPT_WRITE = [...READ, "Edit({acceptanceSpec})", "Write({acceptanceSpec})", "Edit(docs/requirements/{goal}-acceptance.md)", "Write(docs/requirements/{goal}-acceptance.md)", "Bash(npx playwright test*)", "Bash(npm run -s verify*)", ...GIT_READ];
+const ACCEPT_WRITE = [...READ, "Edit({acceptanceSpec})", "Write({acceptanceSpec})", "Edit(docs/requirements/{goal}-acceptance.md)", "Write(docs/requirements/{goal}-acceptance.md)", "Bash({singleTest}*)", "Bash(npm run -s verify*)", ...GIT_READ];
 
 export const STATIONS: Record<string, Station> = {
   decompose: { agent: "pipeline-decomposer", tier: "sonnet", maxTurns: 50, permission: "acceptEdits", tools: DECOMPOSE_WRITE, report: "spec-report", needsStep: false, scope: "goal" },
@@ -51,7 +51,7 @@ export const STATIONS: Record<string, Station> = {
     tier: "sonnet",
     maxTurns: 40,
     permission: "acceptEdits",
-    tools: [...READ, "Edit({testDir}/**)", "Write({testDir}/**)", "Bash(npx playwright test*)", "Bash(npm run -s verify*)", ...GIT_READ],
+    tools: [...READ, "Edit({testDir}/**)", "Write({testDir}/**)", "Bash({singleTest}*)", "Bash(npm run -s verify*)", ...GIT_READ],
     report: "test-report",
     needsStep: true,
   },
@@ -69,7 +69,7 @@ export const STATIONS: Record<string, Station> = {
     tier: "sonnet",
     maxTurns: 40,
     permission: "acceptEdits",
-    tools: [...READ, "Edit({designSpec})", "Write({designSpec})", "Bash(npx playwright test*)", "Bash(npm run -s verify*)", ...GIT_READ],
+    tools: [...READ, "Edit({designSpec})", "Write({designSpec})", "Bash({singleTest}*)", "Bash(npm run -s verify*)", ...GIT_READ],
     report: "test-report",
     needsStep: false,
     scope: "goal",
@@ -96,6 +96,7 @@ export const STATIONS: Record<string, Station> = {
 export const TOOL_TOKENS: Record<string, (slug: string) => string> = {
   "{goal}": (slug) => slug,
   "{testDir}": () => factoryConfig().testDir,
+  "{singleTest}": () => factoryConfig().commands.singleTest,
   "{designSpec}": (slug) => testFile(`${slug}-design`),
   "{acceptanceSpec}": (slug) => testFile(`${slug}-acceptance`),
 };

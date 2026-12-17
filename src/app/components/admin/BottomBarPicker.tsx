@@ -31,14 +31,19 @@ export default function BottomBarPicker(props: {
   onRetry(): void;
 }): React.JSX.Element {
   const { shown, load, saving, onSave, onClose, onRetry } = props;
-  // Null until the owner changes the picks; then the picks follow the shown bar.
-  const [touched, setTouched] = useState<SectionId[] | null>(null);
-  const choice: SectionId[] = touched ?? [...shown];
+  // Picks start from the shown bar; each read that lands (loading or failed
+  // to ready) replaces them with the bar that read returned.
+  const [choice, setChoice] = useState<SectionId[]>([...shown]);
+  const [prevLoad, setPrevLoad] = useState(load);
+  if (prevLoad !== load) {
+    setPrevLoad(load);
+    if (load === "ready") setChoice([...shown]);
+  }
   const [problem, setProblem] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
   const change = (next: SectionId[]): void => {
-    setTouched(next);
+    setChoice(next);
     setProblem(null);
   };
 

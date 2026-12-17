@@ -169,7 +169,7 @@ test("E2E-02: while the read is slow Save is disabled, then the picker shows the
   await context.close();
 });
 
-test("E2E-03: a pick made while the read is slow is kept when the read arrives", async ({ browser, request }) => {
+test("E2E-09: an edit made while the read is slow is replaced by the stored bar when it arrives", async ({ browser, request }) => {
   dbReset();
   await seed(request, ["tasks", "subscriptions"]);
   const { hold, release } = gate();
@@ -180,12 +180,13 @@ test("E2E-03: a pick made while the read is slow is kept when the read arrives",
   await expectChoice(page, ["Profile", "Posts", "Images"]);
   release();
   await expectBar(page, ["Tasks", "Subscriptions", "Menu"]);
-  await expectChoice(page, ["Profile", "Posts", "Images"]);
+  await expectChoice(page, ["Tasks", "Subscriptions"]);
   await expect(pick(page, "Save")).toBeEnabled();
+  await pick(page, "Remove Subscriptions").click();
   await pick(page, "Save").click();
   await expect(pickerOf(page)).toHaveCount(0);
-  await expectBar(page, ["Profile", "Posts", "Images", "Menu"]);
-  await expect.poll(() => readDbFile()["admin_bottom_bar"]).toEqual([{ sections: ["profile", "blog-posts", "images"] }]);
+  await expectBar(page, ["Tasks", "Menu"]);
+  await expect.poll(() => readDbFile()["admin_bottom_bar"]).toEqual([{ sections: ["tasks"] }]);
   await context.close();
 });
 

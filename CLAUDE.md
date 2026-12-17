@@ -473,6 +473,9 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 114 | [group-admin-menu-sections](docs/features/group-admin-menu-sections/story.md) | Independent and smallest; settles the grouped `SectionList` and updates the layout tests before the bar changes |
 | 115 | [choose-phone-bottom-bar](docs/features/choose-phone-bottom-bar/story.md) | Carries the one-row store, the owner-only route and the picker; needs the Menu sheet in its grouped form |
 | 116 | [bottom-bar-falls-back-safely](docs/features/bottom-bar-falls-back-safely/story.md) | Failure paths need the read and save of the bottom bar slice to exist |
+| 117 | [factory-reads-build-and-test-settings](docs/features/factory-reads-build-and-test-settings/story.md) | Creates the settings file, the loader, the loud failure and the worker write block that the other two slices reuse; one visible result: a changed build or test value changes the run |
+| 118 | [factory-reads-branch-settings](docs/features/factory-reads-branch-settings/story.md) | Highest-risk fact (protection of live branches); needs the loader and the guard fallback pattern |
+| 119 | [factory-reads-doc-file-settings](docs/features/factory-reads-doc-file-settings/story.md) | Smallest fact; last so the docs can name all six |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

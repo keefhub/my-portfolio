@@ -169,3 +169,6 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Group the menu sections under two headings | [group-admin-menu-sections](group-admin-menu-sections/story.md) |
 | Choose the phone's bottom bar sections | [choose-phone-bottom-bar](choose-phone-bottom-bar/story.md) |
 | Bottom bar falls back safely | [bottom-bar-falls-back-safely](bottom-bar-falls-back-safely/story.md) |
+| Settings file drives the build and feature-test settings | [factory-reads-build-and-test-settings](factory-reads-build-and-test-settings/story.md) |
+| Settings file drives the protected branches and pull request base | [factory-reads-branch-settings](factory-reads-branch-settings/story.md) |
+| Settings file drives the documentation files and the docs name all six facts | [factory-reads-doc-file-settings](factory-reads-doc-file-settings/story.md) |

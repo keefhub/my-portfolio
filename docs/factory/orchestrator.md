@@ -130,6 +130,11 @@ Tier table (one place: `scripts/factory/stations.ts`):
 | implement / fix | `pipeline-implementer` | sonnet | edit, Bash (guarded) |
 | docs | new `pipeline-docs` (takes over the orchestrator's doc edits) | sonnet | edit `CLAUDE.md`, `Reference.md`, profile |
 | risk-review, feature-review | `pipeline-risk-reviewer`, `pipeline-feature-reviewer` | sonnet | read-only |
+| decompose | `pipeline-decomposer` | sonnet | write `docs/requirements/<goal>.md` only |
+| story-write | `pipeline-story-author` | sonnet | write its slice's `story.md`, append to the two indexes |
+| story-review, accept-review | `pipeline-story-reviewer`, `pipeline-acceptance-reviewer` | sonnet | read-only |
+| accept-write | `pipeline-acceptance-author` | sonnet | write `e2e/<goal>-acceptance.spec.ts` and the acceptance document only |
+| thermos-bugs, thermos-quality | the two thermo-nuclear reviewers | sonnet | read-only |
 | search (called by any station) | `code-search` | haiku | read-only |
 
 ## State machine

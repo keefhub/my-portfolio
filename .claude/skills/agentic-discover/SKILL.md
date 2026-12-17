@@ -14,8 +14,8 @@ The autonomous counterpart of [`/help-discover-this`](../help-discover-this/SKIL
 ```
 docs/requirements/<slug>-intent.md
   -> decomposer        -> docs/requirements/<slug>.md          (slices, trace, order, decisions)
-  -> author, per slice -> docs/features/<slice>/story.md       (one fresh subagent each, in order)
-  -> reviewer          -> .run-logs/<slug>/discover-review.md  (coverage of the intent, once)
+  -> author, per slice -> docs/features/<slice>/story.md       (the `story-write` station, one per slice, in order)
+  -> reviewer          -> .run-logs/<slug>/reports/story-review-goal-a1.json  (coverage of the intent, once)
   -> commit            -> /agentic-run <slug>
 ```
 
@@ -27,7 +27,7 @@ docs/requirements/<slug>-intent.md
 4. **Pre-approved decisions are the whole safety boundary.** A slice that needs a new dependency, environment variable name, external service or any other choice that intent §4 does not approve is **BLOCKED**: recorded in the decomposition document with what it needs, its story is not written, and so is no story that depends on it. Never approve it on the intent's behalf.
 5. **A conflict with `OVERVIEW.md` §2 or §3, or with the intent's own hard constraints, stops the run.** Write what was found into the decomposition document, commit nothing else, and report. Standing context is never overridden silently.
 6. **Business language only in scenarios**, as in `/help-discover-this` (no component, hook, file path, library, class, table, column or storage key in a step).
-7. **Workers are handed paths, never pasted text,** and this session never reads a story. It reads only the one-line verdicts the workers return. Every worker is Sonnet (`model: "sonnet"`).
+7. **Every worker is a conveyor station** (`npm run factory -- dispatch <station> …`: `decompose`, `story-write`, `story-review`; agents and tools in `scripts/factory/stations.ts`), handed paths, never pasted text, and this session never reads a story. It reads only the report's `summary` line (`.run-logs/<slug or slice>/reports/<station>-<goal|feature>-a<N>.json`), which the conveyor prints. Every worker is Sonnet, and its tokens are in the event log.
 8. **One author per slice, never two slices in one context.** Authors run one after another, because they append to the same index files.
 9. **Protected branches** (`develop`, `main`, `master`): never commit to them. On one, create `feat/<slug>` first.
 
@@ -42,30 +42,22 @@ docs/requirements/<slug>-intent.md
 
 ### 1. Decompose (skip if the decomposition document exists)
 
-Dispatch one subagent (`general-purpose`, `model: "sonnet"`) with this prompt shape and nothing pasted:
-
-> Follow `.claude/skills/agentic-discover/references/decomposer.md`. Intent file: `docs/requirements/<slug>-intent.md`. Write `docs/requirements/<slug>.md` using `.claude/skills/agentic-discover/references/requirements-template.md`. Reply with one line: `DONE <n> slices, <b> blocked` or `STOP <reason>`.
-
-On `STOP`, go to Report with the reason. On `DONE`, continue.
+Run `npm run factory -- dispatch decompose <slug>`. Its report's summary is `DONE <n> slices, <b> blocked` or `STOP <reason>` (status BLOCKED). On `STOP`, go to Report with the reason. On `DONE`, continue. A goal has at most six slices.
 
 ### 2. Author the stories
 
-For each slice in `Run order`, in order, skipping BLOCKED slices and slices whose dependency is BLOCKED, dispatch one **fresh** subagent (`general-purpose`, `model: "sonnet"`):
-
-> Follow `.claude/skills/agentic-discover/references/slice-author.md`. Intent: `docs/requirements/<slug>-intent.md`. Decomposition: `docs/requirements/<slug>.md`. Your slice: `<slice-slug>`. Write only `docs/features/<slice-slug>/story.md` and the three index edits. Reply with one line: `DONE <n> scenarios` or `BLOCKED <what is needed>` or `STOP <reason>`.
+For each slice in `Run order`, in order, skipping BLOCKED slices and slices whose dependency is BLOCKED, write `.run-logs/<slice-slug>/briefs/story.md` with two lines, `Intent: docs/requirements/<slug>-intent.md` and `Decomposition: docs/requirements/<slug>.md`, and run `npm run factory -- dispatch story-write <slice-slug> --brief .run-logs/<slice-slug>/briefs/story.md` (a fresh worker each time). Its report's summary is `DONE <n> scenarios`, `BLOCKED <what is needed>` or `STOP <reason>`:
 
 - `DONE`: set the slice's Status in the decomposition document's `Run order` to `written` (`/agentic-run` runs only `written` slices, so a slice left at `pending` is never built).
 - `BLOCKED`: the worker has recorded it; mark the slice BLOCKED in the decomposition document's `Run order` and skip what depends on it.
 - `STOP`: go to Report.
-- Anything else, or a story file that is missing afterwards: one retry with a fresh subagent; a second failure stops the run.
+- A station fault (the conveyor retries once itself), or a story file that is missing afterwards: one more dispatch with `--attempt 2`; a second failure stops the run.
 
 ### 3. Review once
 
-Dispatch one read-only subagent (`general-purpose`, `model: "sonnet"`):
+Run `npm run factory -- dispatch story-review <slug>` (read-only). Its report, `.run-logs/<slug>/reports/story-review-goal-a1.json`, is the review; its summary is `PASS` or `FINDINGS <n blocking>`.
 
-> Follow `.claude/skills/agentic-discover/references/coverage-review.md`. Intent: `docs/requirements/<slug>-intent.md`. Decomposition: `docs/requirements/<slug>.md`. Write your report to `.run-logs/<slug>/discover-review.md`. Edit nothing else. Reply with one line: `PASS` or `FINDINGS <n blocking>`.
-
-On `FINDINGS`, hand the report path to a fresh author subagent per affected slice (the report names them), once. The authors fix only the named findings. Do not review again; record any finding still open under `Open findings` in the decomposition document (the author or this session appends them), so the pull request carries them.
+On `FINDINGS`, for each slice a blocking finding names (its `file` is the slice's story), add a line `Review: .run-logs/<slug>/reports/story-review-goal-a1.json` to that slice's brief and run `story-write <slice-slug> --attempt 2` once. The authors fix only the named findings. Do not review again; record any finding still open under `Open findings` in the decomposition document (the author or this session appends them), so the pull request carries them.
 
 ### 4. Commit
 
@@ -86,7 +78,7 @@ A run with every slice BLOCKED, or a `STOP`, has nothing to run: say so and what
 - Asking the user a question
 - Writing a story for a BLOCKED slice, or approving a dependency, variable or service the intent did not
 - A slice with no intent citation, or a definition-of-done line or hard constraint no scenario covers
-- Two slices authored in one subagent, or two authors running at once
+- Two slices authored in one worker, two authors running at once, or a worker dispatched any way but the conveyor
 - This session opening a story or a source file
 - A scenario step naming a file path, component, library, table or column
 - Editing `OVERVIEW.md` §2 or an existing row of the order table (append only)

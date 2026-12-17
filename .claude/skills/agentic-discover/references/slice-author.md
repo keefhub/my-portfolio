@@ -58,4 +58,4 @@ Never edit or reorder an existing row.
 
 ## Reply
 
-One line: `DONE <n> scenarios`, `BLOCKED <what is needed>`, or `STOP <reason>`.
+Your structured report's `summary` is one line: `DONE <n> scenarios`, `BLOCKED <what is needed>`, or `STOP <reason>`. (the agent file maps it to `status`).

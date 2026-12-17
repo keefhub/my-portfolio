@@ -28,7 +28,18 @@ const SPEC_WRITE = [...READ, "Edit(docs/features/**)", "Write(docs/features/**)"
 // `{goal}` in a tool entry is the goal's slug, filled in at dispatch: a goal-level worker may write its own files and no others.
 const DESIGN_WRITE = [...READ, "Edit(docs/requirements/{goal}-design.md)", "Write(docs/requirements/{goal}-design.md)", "Edit(docs/factory/extension-points.md)", "Write(docs/factory/extension-points.md)", "Bash(npm run factory -- design-lint*)", ...GIT_READ];
 
+// The discover and accept workers (`/agentic-discover`, `/agentic-accept`): each writes only its own files.
+const DECOMPOSE_WRITE = [...READ, "Edit(docs/requirements/{goal}.md)", "Write(docs/requirements/{goal}.md)", ...GIT_READ];
+// A story author's slug is its slice's: the story, the two indexes (append only) and the decomposition's row of its slice.
+const STORY_WRITE = [...READ, "Edit(docs/features/{goal}/story.md)", "Write(docs/features/{goal}/story.md)", "Edit(docs/features/OVERVIEW.md)", "Edit(CLAUDE.md)", "Edit(docs/requirements/*.md)", ...GIT_READ];
+const ACCEPT_WRITE = [...READ, "Edit(e2e/{goal}-acceptance.spec.ts)", "Write(e2e/{goal}-acceptance.spec.ts)", "Edit(docs/requirements/{goal}-acceptance.md)", "Write(docs/requirements/{goal}-acceptance.md)", "Bash(npx playwright test*)", "Bash(npm run -s verify*)", ...GIT_READ];
+
 export const STATIONS: Record<string, Station> = {
+  decompose: { agent: "pipeline-decomposer", tier: "sonnet", maxTurns: 50, permission: "acceptEdits", tools: DECOMPOSE_WRITE, report: "spec-report", needsStep: false, scope: "goal" },
+  "story-write": { agent: "pipeline-story-author", tier: "sonnet", maxTurns: 50, permission: "acceptEdits", tools: STORY_WRITE, report: "spec-report", needsStep: false },
+  "story-review": { agent: "pipeline-story-reviewer", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false, scope: "goal" },
+  "accept-write": { agent: "pipeline-acceptance-author", tier: "sonnet", maxTurns: 60, permission: "acceptEdits", tools: ACCEPT_WRITE, report: "spec-report", needsStep: false, scope: "goal" },
+  "accept-review": { agent: "pipeline-acceptance-reviewer", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false, scope: "goal" },
   "spec-write": { agent: "pipeline-spec-writer", tier: "sonnet", maxTurns: 60, permission: "acceptEdits", tools: SPEC_WRITE, report: "spec-report", needsStep: false, readsDesign: true },
   "spec-revise": { agent: "pipeline-spec-writer", tier: "sonnet", maxTurns: 60, permission: "acceptEdits", tools: SPEC_WRITE, report: "spec-report", needsStep: false, readsDesign: true },
   "spec-verify": { agent: "spec-codebase-verifier", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false },
@@ -46,8 +57,8 @@ export const STATIONS: Record<string, Station> = {
   fix: { agent: "pipeline-implementer", tier: "sonnet", maxTurns: 50, permission: "acceptEdits", tools: [...READ, "Edit", "Write", "Bash"], report: "implement-report", needsStep: true },
   "risk-review": { agent: "pipeline-risk-reviewer", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: true, inputBrief: true },
   "feature-review": { agent: "pipeline-feature-reviewer", tier: "sonnet", maxTurns: 60, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false, inputBrief: true },
-  "thermos-bugs": { agent: "thermo-nuclear-review-subagent", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false },
-  "thermos-quality": { agent: "thermo-nuclear-code-quality-review-subagent", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false },
+  "thermos-bugs": { agent: "thermo-nuclear-review-subagent", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false, scope: "goal" },
+  "thermos-quality": { agent: "thermo-nuclear-code-quality-review-subagent", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false, scope: "goal" },
   // The designer answers in the spec writer's report shape (status, summary, files, decisions) on purpose: one schema, one reader.
   design: { agent: "pipeline-designer", tier: "opus", maxTurns: 80, permission: "acceptEdits", tools: DESIGN_WRITE, report: "spec-report", needsStep: false, scope: "goal" },
   "design-review": { agent: "design-reviewer", tier: "sonnet", maxTurns: 40, permission: "dontAsk", tools: READ_ONLY, report: "review-report", needsStep: false, scope: "goal", inputBrief: true, briefKeys: ["Intent", "Decomposition", "Story", "Design", "Map"] },

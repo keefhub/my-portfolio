@@ -21,9 +21,9 @@ scope; they feed the slice split in Phase 2.
 
 ## 1. Assess complexity
 
-- **Simple** — one module, one component, one narrow question. Spawn **one** subagent that
-  explores and explains in one pass, using the explainer prompt below with the "Explorer
-  findings" section removed. Go to step 4.
+- **Simple** — one module, one component, one narrow question. Spawn **one** `code-search`
+  agent (`model: "haiku"`) with the explorer prompt below, and explain its findings yourself with
+  the explainer prompt as your checklist. Go to step 4.
 - **Complex** — a flow spanning several files or layers (for example filter form → report →
   export → download). Go to step 2.
 
@@ -32,13 +32,14 @@ When in doubt, take the simple path.
 ## 2. Explore (complex only)
 
 Split the question into **2–3 angles**, each a distinct slice (e.g. "data and queries", "client state and storage", "routes and server actions" — named after the layers in `CLAUDE.md` § Layout).
-Spawn all explorers in **one message**, each an `Agent` call with `subagent_type: "Explore"`, `model: "sonnet"`,
-foreground, built from the explorer prompt below. Tell each one not to edit files.
+Spawn all explorers in **one message**, each an `Agent` call with `subagent_type: "code-search"`, `model: "haiku"`,
+foreground, built from the explorer prompt below (searches go to `code-search`, never to `Explore` or a general
+agent: `CLAUDE.md` § Never violate, Models). Tell each one not to edit files.
 
 ## 3. Synthesize (complex only)
 
-Once every explorer has returned, spawn **one** `general-purpose` subagent with `model: "sonnet"`, foreground, with the
-explainer prompt and every explorer's findings pasted in. Tell it not to edit files.
+Once every explorer has returned, write the explanation yourself, with the explainer prompt below as your checklist
+and every explorer's findings as the input. Spawn no further agent.
 
 ## 4. Use the result
 

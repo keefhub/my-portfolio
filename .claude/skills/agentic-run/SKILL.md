@@ -88,13 +88,13 @@ Its record is `docs/requirements/<slug>-thermos.md`, committed after each round,
 and the result: one section per round with every finding, its class (**blocking** or **note**), its reason and its
 outcome (fixed in `<commit>`, note, open), and a last line `Result: pass` or `Result: stop`.
 
-1. **Input, by script.** `git fetch origin develop`, then write `.run-logs/<slug>/thermos-<round>-input.md` without
+1. **Input, by script.** `git fetch origin develop`, then write `.run-logs/<slug>/briefs/thermos-<round>-input.md` without
    reading it: a `### Git / diff output` section with `git diff origin/develop...HEAD`, then a
    `### Changed file contents` section with each changed file under its path
    (`git diff --name-only origin/develop...HEAD`).
-2. **Review.** Dispatch the two reviewers `/thermos` names, in parallel, each with `model: "sonnet"`, handing them the
-   input file's path. They are read-only: save each returned report as
-   `.run-logs/<slug>/thermos-<round>-<reviewer>.md`.
+2. **Review.** Run `npm run factory -- dispatch thermos-bugs <slug> --attempt <round> --brief .run-logs/<slug>/briefs/thermos-<round>-input.md`
+   and then the same with `thermos-quality`. They are read-only; the conveyor saves each report as
+   `.run-logs/<slug>/reports/thermos-<bugs|quality>-goal-a<round>.json` and logs its tokens.
 3. **Sort,** from the two reports alone: deduplicate; a finding is **blocking** if either reviewer marks it so, or it
    is a bug, a security issue, a regression or a broken rule of `CLAUDE.md` § Never violate or § Invariants, or one of
    the tidiness defects that are always blocking: logic or markup duplicated across files the branch adds, a failure

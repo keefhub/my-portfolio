@@ -28,7 +28,7 @@ One feature per invocation. Several features: run it once per feature, in order.
 | `pipeline-spec-writer` | The five-part spec (Scenarios, Decisions, Contract, Test rows, Steps), `impact.md`, the spec lint, and applying review findings | the story path and a mode |
 | `spec-codebase-verifier`, `spec-cold-reader` | The independent review, read-only, once | the packet paths and hashes |
 
-`spec-traceability` is not part of this round: `npm run check:spec` covers the id bookkeeping it used to count. [`/enhance-this-spec`](../enhance-this-spec/SKILL.md) still runs all three reviewers when you ask for a deeper review by hand.
+`npm run check:spec` does the id and coverage bookkeeping. [`/enhance-this-spec`](../enhance-this-spec/SKILL.md) runs the same two reviewers, for up to two rounds, when you ask for a deeper review by hand.
 
 ## Procedure
 

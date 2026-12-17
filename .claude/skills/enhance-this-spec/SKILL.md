@@ -1,14 +1,14 @@
 ---
 name: enhance-this-spec
-description: "Review an existing /spec-this output (spec.md plus impact.md) through a diamond fan-out: one frozen packet, three isolated read-only reviewer agents in parallel (spec-traceability, spec-codebase-verifier, spec-cold-reader), one reconciliation, then an in-place rewrite of spec.md — at most 2 rounds. Phase 10 of /spec-this already runs this procedure, so invoke it directly only to re-review a spec that was edited afterwards or written before Phase 10 existed. Not for creating a spec from scratch."
+description: "Review an existing /spec-this output (spec.md plus impact.md) through a diamond fan-out: one frozen packet, two isolated read-only reviewers dispatched through the conveyor (spec-codebase-verifier, spec-cold-reader), one reconciliation, then an in-place rewrite of spec.md — at most 2 rounds. /spec-this already runs one round of it, so invoke it directly only to re-review a spec that was edited afterwards. Not for creating a spec from scratch."
 ---
 
 # /enhance-this-spec
 
-One diamond: a single divergence point (the frozen packet), three isolated parallel reviewers, one convergence point (you). Everything below serves two properties:
+One diamond: a single divergence point (the frozen packet), two isolated reviewers, one convergence point (you). Everything below serves two properties:
 
 - **Comparability** — all reviewers diverge from the same immutable packet, so their findings describe the same document and their disagreements are meaningful.
-- **Independence** — reviewers never see the writer's reasoning or each other's output, and none of them edits anything. A reviewer who reads another's critique is anchored by it, silently turning three reviews into one review with two echoes.
+- **Independence** — reviewers never see the writer's reasoning or each other's output, and none of them edits anything. A reviewer who reads another's critique is anchored by it, silently turning two reviews into one review with an echo.
 
 Creating a spec is [`/spec-this`](../spec-this/SKILL.md)'s job, and its Phase 10 runs the round procedure below automatically — so you do **not** run `/enhance-this-spec` after `/spec-this`. Invoke this skill directly only to re-review a spec that was edited afterwards, or one written before Phase 10 existed. Every criterion a reviewer applies is in [`../spec-this/references/gates.md`](../spec-this/references/gates.md) — it is the single source, so a criterion changes there or nowhere.
 
@@ -25,11 +25,10 @@ Resolve the slug with `ls docs/features/<slug>`. **If `spec.md` does not exist, 
 
 | Agent | Model | Reads | Checks |
 | --- | --- | --- | --- |
-| `spec-traceability` | sonnet | the full packet | the matrix, rebuilt independently; compound-rule clauses and orphans counted |
 | `spec-codebase-verifier` | sonnet | the full packet + the repo (git read-only) | every change / extend / already-landed claim against the real repo |
-| `spec-cold-reader` | sonnet | `spec.md` only + the repo | Section 8 as the implementer with no other context |
+| `spec-cold-reader` | sonnet | `spec.md` + the repo | the Steps as the implementer, with only its packet (Decisions, Contract, the Step and its rows) |
 
-Models are fixed in the agent definitions in [`.claude/agents/`](../../agents/). Pass `model` at dispatch only to raise a tier when retrying a failed reviewer. All three are read-only.
+Models are fixed in the agent definitions in [`.claude/agents/`](../../agents/). Both are read-only. (`npm run check:spec` does the id and coverage bookkeeping a third reviewer used to count.)
 
 ## Round procedure
 
@@ -43,15 +42,15 @@ Models are fixed in the agent definitions in [`.claude/agents/`](../../agents/).
 
 ### 2. Fan out
 
-Dispatch all three reviewers in **one message** as blocking foreground `Agent` calls (`subagent_type` = the agent name, `model: "sonnet"`). Do not background them and do not end your turn while one is running. Do not stagger: prompting one reviewer after seeing another's output leaks conclusions.
+Write the packet's paths, hashes and the spec's `Version` and `Date` to `.run-logs/<slug>/briefs/review-packet.md`, then run `npm run factory -- dispatch spec-verify <slug> --brief .run-logs/<slug>/briefs/review-packet.md` and `npm run factory -- dispatch spec-cold-read <slug> --brief .run-logs/<slug>/briefs/review-packet.md`, one after the other (add `--attempt 2` in round 2), before reading either report: reading one before dispatching the other leaks conclusions. The reports are `.run-logs/<slug>/reports/spec-verify-feature-a<N>.json` and `spec-cold-read-feature-a<N>.json`.
 
-Each prompt contains only: the packet paths, their hashes, the spec's `Version` and `Date`, the repository root, and one line naming its role. The cold reader gets only the `spec.md` path, its hash, and its `Version` and `Date`. **No writer reasoning** — no phase notes, no summary of what the spec "is trying to do", no hint about known weak spots — and **no output from another reviewer**.
+The brief contains only the packet paths, their hashes and the spec's `Version` and `Date`. **No writer reasoning** — no phase notes, no summary of what the spec "is trying to do", no hint about known weak spots — and **no output from another reviewer**.
 
-If parallel subagents are unavailable, run them sequentially with the same untouched packet and disclose the degradation in the report. Never merge the three into one pass.
+Never merge the two into one pass.
 
 ### 3. Validate
 
-Bind results by agent name, never by completion order. Reject an artifact that is missing, truncated, names the wrong role, echoes different hashes or a different spec version, lacks its findings table, or lacks its **Checked and sound** list. Retry only the failed reviewer, one tier up if it failed on capability, from the **original** packet. Then re-run `sha256sum` on the packet files: any change means the round is void — refreeze and start the round again.
+Bind results by agent name, never by completion order. Reject an artifact that is missing, truncated, names the wrong role, echoes different hashes or a different spec version, lacks its findings table, or lacks its **Checked and sound** list. The conveyor retries a faulted reviewer once; past that, re-dispatch only the failed one from the **original** packet. Then re-run `sha256sum` on the packet files: any change means the round is void — refreeze and start the round again.
 
 ### 4. Reconcile before you rewrite
 
@@ -71,23 +70,23 @@ A finding and its suggested fix are separable. Accepting that a gap is real does
 
 ### 5. Apply — rewrite `spec.md` in place
 
-Reviewers only report. You apply accepted revisions by following **Revision mode** in [`../spec-this/references/writer.md`](../spec-this/references/writer.md), the one procedure for amending these files: read both files, amend in place, preserve resolved Open Questions and contrarian outcomes, re-run the affected phases and every phase downstream of them, and re-check each affected gate in `references/gates.md`. Do not edit before all of these hold:
+Reviewers only report. You apply accepted revisions by following **Revision mode** in [`../spec-this/references/writer.md`](../spec-this/references/writer.md), the one procedure for amending these files: read both files, amend in place, and re-check each affected criterion in `references/gates.md`. Do not edit before all of these hold:
 
-- three artifacts validated against the same packet;
+- both reports validated against the same packet;
 - every Critical and Major finding has a disposition;
 - every applied revision has actual replacement text, not a note that something should change;
 - every remaining claim about existing code carries a `file:line` citation;
 - no `TBD` or unresolved placeholder is introduced.
 
-Then rewrite: preserve section order and any `<!-- MANUAL -->` blocks verbatim; apply revisions **inline in the sections they belong to** — never append a list of corrections; update `impact.md` too when a finding lands there; bump the minor `Version` and add a Version history row; keep requirements sections technology-agnostic. Append two tables to `spec.md`: **Review Findings** (Finding | Severity | Raised by | Disposition | Evidence | Where applied) and **Open Questions** (Question | What it blocks | Who decides). Where a reviewer *confirmed* claims as accurate, say so in Review Findings — a review that records only defects misrepresents the document.
+Then rewrite: preserve section order and any `<!-- MANUAL -->` blocks verbatim; apply revisions **inline in the sections they belong to** — never append a list of corrections; update `impact.md` too when a finding lands there; bump the `Version`. Record two tables: in a five-part spec, in `.run-logs/<slug>/enhance-review.md` (the spec keeps its word budget); in an older spec, at the end of `spec.md`: **Review Findings** (Finding | Severity | Raised by | Disposition | Evidence | Where applied) and **Open Questions** (Question | What it blocks | Who decides). Where a reviewer *confirmed* claims as accurate, say so in Review Findings — a review that records only defects misrepresents the document.
 
 ## Rounds
 
-**At most 2 rounds.** If round 1 applied any Critical or Major revision, run round 2: refreeze the *new* packet and dispatch three fresh reviewers (new `Agent` calls — they have no memory and must not be told what round 1 found). If round 1 applied none, one round is enough. After round 2, anything still unresolved goes to **Open Questions** with who decides; do not start a third round.
+**At most 2 rounds.** If round 1 applied any Critical or Major revision, run round 2: refreeze the *new* packet and dispatch two fresh reviewers (new dispatches — they have no memory and must not be told what round 1 found). If round 1 applied none, one round is enough. After round 2, anything still unresolved goes to **Open Questions** with who decides; do not start a third round.
 
 ## Report
 
-In chat: what changed at the section level; findings rejected and why; any reviewer disagreement preserved rather than resolved; the number of rounds; whether execution degraded to sequential; anything surfaced as a scope or cost question.
+In chat: what changed at the section level; findings rejected and why; any reviewer disagreement preserved rather than resolved; the number of rounds; anything surfaced as a scope or cost question.
 
 ## Constraints
 

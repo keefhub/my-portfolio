@@ -18,6 +18,7 @@
 //             rendered and committed again (`chore(<slug>): factory log after a completion fix`).
 // `--pr` makes a stop open a draft pull request, as `step --pr` does; `--no-push` turns it and every push off.
 
+import { completionCommand } from "./config";
 import fs from "node:fs";
 import path from "node:path";
 import { cmdDispatch } from "./dispatch";
@@ -77,7 +78,7 @@ export function cmdComplete(args: string[]): string {
     const n = ++runs;
     const file = path.join(briefsDir, n === 1 ? "completion.txt" : `completion-${n}.txt`);
     const log = path.join(runDir(slug), n === 1 ? "completion-raw.log" : `completion-raw-${n}.log`);
-    const r = sh("npm", ["run", "-s", "verify", "--", "--log", log, `npm run build && npx playwright test e2e/${slug}.spec.ts`], { timeout: 90 * 60_000 });
+    const r = sh("npm", ["run", "-s", "verify", "--", "--log", log, completionCommand(slug)], { timeout: 90 * 60_000 });
     const text = (r.stdout ?? "") + (r.stderr ?? "");
     fs.writeFileSync(file, text);
     say(`completion run ${n}: exit ${r.status} (${file})`);

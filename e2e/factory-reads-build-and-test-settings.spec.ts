@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { test, expect } from "@playwright/test";
-import { ROOT, REPO_SETTINGS, makeRepo, factory, git, write, calls, plan, stepOneChange, type Fixture } from "./support/factory-fixtures";
+import { ROOT, REPO_SETTINGS, IMPLEMENT, TESTS_RED, makeRepo, factory, git, write, calls, plan, stepOneChange, writeFactoryConfig, type Fixture } from "./support/factory-fixtures";
 
 // Slice 1 of factory-reads-build-and-test-settings: the settings file, its load on every command and the owner-only rule.
 // Node only, no browser: every test builds a throwaway repository with the stub claude / npx (e2e/support/factory-fixtures.ts).
@@ -187,4 +187,47 @@ test("E2E-16 [guard]: the settings file holds no secret and the dependencies are
     const listed = Object.keys(approved[g] ?? {});
     for (const name of Object.keys(pkg[g] ?? {})) expect(listed, `${g}: ${name}`).toContain(name);
   }
+});
+
+// Step 2: the build and feature-test commands of `factory complete --verify` come from the settings.
+function committedRepo(overrides: Record<string, unknown> = {}): Fixture {
+  const f = makeRepo();
+  expect(factory(f, ["step", "demo", "1", "--no-push"], plan(TESTS_RED, IMPLEMENT)).status).toBe(0);
+  const two = factory(f, ["step", "demo", "2", "--no-push"], plan({ station: "tests", write: { "e2e/demo2.spec.ts": 'test("second step test", () => {});\n' } }, { station: "implement", write: { "src/b.ts": "export const b = 2;\n" } }));
+  expect(two.status, two.text).toBe(0);
+  writeFactoryConfig(f.dir, overrides);
+  git(f.dir, "add", FILE);
+  git(f.dir, "commit", "-q", "--allow-empty", "-m", "settings for the test");
+  return f;
+}
+function recordedVerify(f: Fixture): string[] {
+  const file = path.join(f.stubDir, "verify.jsonl");
+  const lines = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
+  return lines.map((l) => (JSON.parse(l) as string[]).slice(-1)[0]);
+}
+
+test("E2E-03 [guard]: complete --verify runs the build and the feature spec exactly as before", () => {
+  const f = committedRepo();
+  const r = factory(f, ["complete", "demo", "--verify", "--no-push"]);
+  expect(r.status, r.text).toBe(0);
+  expect(recordedVerify(f)[0]).toBe("npm run build && npx playwright test e2e/demo.spec.ts");
+});
+
+test("E2E-04: a changed build command is the one complete --verify runs", () => {
+  const f = committedRepo({ commands: { ...REPO_SETTINGS.commands, build: "node tools/alt-build.js" } });
+  const r = factory(f, ["complete", "demo", "--verify", "--no-push"]);
+  expect(r.status, r.text).toBe(0);
+  const cmds = recordedVerify(f);
+  expect(cmds.length).toBeGreaterThan(0);
+  expect(cmds[0].startsWith("node tools/alt-build.js && "), cmds[0]).toBe(true);
+  for (const c of cmds) expect(c).not.toContain("npm run build");
+});
+
+test("E2E-05: a changed feature-test command is the one complete --verify runs", () => {
+  const f = committedRepo({ commands: { ...REPO_SETTINGS.commands, featureTest: "node tools/other-test.js {slug}" } });
+  const r = factory(f, ["complete", "demo", "--verify", "--no-push"]);
+  expect(r.status, r.text).toBe(0);
+  const cmds = recordedVerify(f);
+  expect(cmds[0]).toBe("npm run build && node tools/other-test.js demo");
+  for (const c of cmds) expect(c).not.toContain("npx playwright test");
 });

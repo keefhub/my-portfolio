@@ -15,7 +15,7 @@
 #     They run cheapest first and each later group only when every earlier run passed: a failing
 #     typecheck or lint skips the build and the single-test commands (printed as SKIP RUN);
 #     a failing build skips the single-test commands. A single-test command that still
-#     starts with `npm run build && ` (older specs) runs without it: the build just made is current.
+#     starts with `<build> && ` (older specs) runs without it: the build just made is current.
 #     Every run goes through `npm run verify`: its whole output is kept in .run-logs/<slug>/run-<n>.log and a
 #     failing run prints only its digest (counts, and per failure the file:line, title and first error lines).
 #   changed paths outside the Step's Files manifest (plus package-lock.json when package.json is listed,
@@ -262,9 +262,30 @@ run_cmd() { # label, command — runs it through `npm run verify`, prints PASS/F
 : > "$tmp/run-all.log"
 runs=0
 
+# Settings come only through the conveyor's CLI (`factory config <key>`); a refusal is a failed CONFIG check.
+factory_here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+factory_tsx="$factory_here/../node_modules/tsx/dist/cli.mjs"
+factory_cli="$factory_here/factory/cli.ts"
+cfg_failed=0
+cfg() { # key, variable — sets the variable to the setting; on a refusal fails CONFIG once with the CLI's FACTORY line
+  local out rc=0
+  out="$(node "$factory_tsx" "$factory_cli" config "$1" 2>&1)" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    if [ "$cfg_failed" = 0 ]; then fail CONFIG "$(grep '^FACTORY: ' <<< "$out" | head -n1)"; fi
+    cfg_failed=1; return 1
+  fi
+  printf -v "$2" '%s' "$(grep -v '^FACTORY: ' <<< "$out" || true)"
+}
+cfg_build=""; cfg_single=""
+cfg commands.build cfg_build || true; cfg commands.singleTest cfg_single || true
+
 # the Step's own single-test commands, from backticked spans of its Verify lines
-grep -oE '`[^`]+`' <<< "$(field_of verify)" | sed -E 's/^`//; s/`$//' \
-  | grep -E '^(npx playwright|npm run build && npx playwright)' | awk '!seen[$0]++' > "$tmp/single.txt"
+: > "$tmp/single.txt"
+if [ "$cfg_failed" = 0 ]; then
+  grep -oE '`[^`]+`' <<< "$(field_of verify)" | sed -E 's/^`//; s/`$//' \
+    | awk -v b="$cfg_build" -v s="$cfg_single" '{ c=$0; if (index(c, b " && ") == 1) c=substr(c, length(b) + 5); if (index(c, s) == 1) print }' \
+    | awk '!seen[$0]++' > "$tmp/single.txt"
+fi
 
 if [ "${CHECK_SKIP_RUN:-0}" = 1 ]; then
   echo "NOTE CHECK_SKIP_RUN=1: typecheck, lint, build and the Step's single-test commands were NOT run. Test fixtures only; /do-this must never set this."
@@ -277,9 +298,9 @@ else
   run_cmd "npm run typecheck" "npm run typecheck"
   run_cmd "npm run lint:new" "npm run lint:new"
   if [ "$fails" -gt "$fails_before_runs" ]; then
-    skip RUN "npm run build and $single_count single-test command(s): a static check above failed"
+    skip RUN "$cfg_build and $single_count single-test command(s): a static check above failed"
   else
-    run_cmd "npm run build" "npm run build"
+    run_cmd "$cfg_build" "$cfg_build"
     if [ "$fails" -gt "$fails_before_runs" ]; then
       skip RUN "$single_count single-test command(s): the build above failed"
     else
@@ -287,7 +308,7 @@ else
         [ -n "$c" ] || continue
         # The build above is current, so a browser command runs without the `npm run build &&` that older specs
         # still carry in front of it (the rebuild would be identical).
-        run_cmd "$c" "${c#npm run build && }"
+        run_cmd "$c" "${c#"$cfg_build && "}"
       done < "$tmp/single.txt"
     fi
   fi

@@ -7,7 +7,7 @@ import { appendEvent, checkSlug, checkStep, fail, featureScope, goalScope, lastF
 import { briefGuards } from "./guards";
 import { validate, type Schema } from "./schema";
 import { STATIONS, type Station } from "./stations";
-import { SETTINGS_FILE, settingsFileAtHead } from "./config";
+import { SETTINGS_FILE, factoryConfig, settingsFileAtHead } from "./config";
 
 const LEVELS = ["L1", "L2", "L3", "L4"];
 /** Why a spec is revised (docs/factory/telemetry.md): a review, the lint, a blocked Step, a thermos finding or an owner ruling. */
@@ -170,7 +170,7 @@ export function cmdDispatch(args: string[]): string {
     level === undefined ? null : `Level: ${level}.`,
     packet === null ? null : `Packet: ${packet}`,
     brief === undefined ? null : `Brief: ${brief}`,
-    stationName === "tests" ? "A production build already exists; do not run `npm run build`. If a test cannot run for a reason outside the tests (no server, no build), report it as a note, not BLOCKED; the conveyor's red check runs them. A new test must fail before the code; only an absence/invariant check that earlier steps already made true may pass, and its title must then contain `[guard]`; in a fix Step (heading with `thermos fix (` or `completion fix`) a test of behaviour an earlier Step already built may also pass, and its title then contains `[regression]` (never use it in another Step). A test of behaviour that passes before the code is a wrong test: rewrite it so it fails, never retitle it `[guard]`." : null,
+    stationName === "tests" ? "A production build already exists; do not run `" + factoryConfig().commands.build + "`. If a test cannot run for a reason outside the tests (no server, no build), report it as a note, not BLOCKED; the conveyor's red check runs them. A new test must fail before the code; only an absence/invariant check that earlier steps already made true may pass, and its title must then contain `[guard]`; in a fix Step (heading with `thermos fix (` or `completion fix`) a test of behaviour an earlier Step already built may also pass, and its title then contains `[regression]` (never use it in another Step). A test of behaviour that passes before the code is a wrong test: rewrite it so it fails, never retitle it `[guard]`." : null,
     station.inputBrief && brief !== undefined && guards.length > 0
       ? "Judge each test listed under Guard tests to judge: `absence` only if it checks that something forbidden is absent or unchanged (a file, import, call, write, string), `vacuous` if it asserts behaviour that should have needed the change, or would pass with the feature missing. A test titled `[regression]` (in a fix Step, for behaviour an earlier Step built) gets `real` if it would fail were the fixed behaviour to break, else `vacuous`. Give each a verdict in `guards`."
       : null,

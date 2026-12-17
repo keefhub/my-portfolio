@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { SETTINGS_FILE, settingsFileAtHead } from "./config";
+import { SETTINGS_FILE, factoryConfig, settingsFileAtHead } from "./config";
 import {
   appendEvent,
   bookkeeping,
@@ -72,7 +72,7 @@ export function buildIfStale(log?: string): { ok: boolean; built: boolean; lines
   const why = buildNeeded();
   if (why === null) return { ok: true, built: false, lines: [] };
   say(`building first: ${why}`);
-  const b = log === undefined ? sh("npm", ["run", "build"]) : sh("npm", ["run", "-s", "verify", "--", "--log", log, "npm run build"]);
+  const b = log === undefined ? sh(factoryConfig().commands.build, [], { shell: true }) : sh("npm", ["run", "-s", "verify", "--", "--log", log, factoryConfig().commands.build]);
   if (b.status === 0) return { ok: true, built: true, lines: [] };
   return { ok: false, built: true, lines: (b.stdout + b.stderr).split("\n").slice(-90) };
 }

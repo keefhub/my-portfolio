@@ -66,6 +66,24 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-16T16:32:29.772Z | completion | 5 | - | - | e2e-pass | - | - | - |
 | 2026-12-16T16:32:54.167Z | dispatch | - | feature-review | 5 | pass | claude-sonnet-5-5 | 6/2922/123107/103594 | 23.4s |
 | 2026-12-16T16:32:54.170Z | completion | 5 | - | - | review-pass | - | - | - |
+| 2026-12-17T01:03:05.029Z | dispatch | - | spec-revise | 9 | done | claude-sonnet-5-5 | 28/13774/1351165/118867 | 81.0s |
+| 2026-12-17T01:04:09.816Z | dispatch | - | spec-revise | 10 | done | claude-sonnet-5-5 | 18/5310/712270/79615 | 30.7s |
+| 2026-12-17T01:05:35.643Z | dispatch | 6 | tests | 1 | done | claude-sonnet-5-5 | 12/6942/412886/92092 | 66.3s |
+| 2026-12-17T01:06:25.720Z | red | 6 | - | - | pass | - | - | - |
+| 2026-12-17T01:08:25.567Z | dispatch | 6 | implement | 1 | done | claude-sonnet-5-5 | 10/1931/310539/81643 | 119.2s |
+| 2026-12-17T01:10:08.131Z | gate | 6 | - | - | fail | - | - | - |
+| 2026-12-17T01:10:26.211Z | dispatch | 6 | fix | 2 | blocked | claude-sonnet-5-5 | 10/2555/326871/63274 | 17.3s |
+| 2026-12-17T01:10:58.862Z | dispatch | - | spec-revise | 11 | done | claude-sonnet-5-5 | 14/1923/512892/72428 | 15.0s |
+| 2026-12-17T01:12:33.360Z | dispatch | 6 | tests | 1 | done | claude-sonnet-5-5 | 22/5297/842365/18952 | 51.0s |
+| 2026-12-17T01:13:20.750Z | red | 6 | - | - | pass | - | - | - |
+| 2026-12-17T01:15:18.408Z | dispatch | 6 | implement | 1 | done | claude-sonnet-5-5 | 12/1757/462016/8299 | 116.7s |
+| 2026-12-17T01:17:02.320Z | gate | 6 | - | - | pass | - | - | - |
+| 2026-12-17T01:17:15.605Z | dispatch | 6 | risk-review | 1 | pass | claude-sonnet-5-5 | 10/1714/222591/61791 | 12.4s |
+| 2026-12-17T01:17:15.757Z | commit | 6 | - | 1 | committed | - | - | - |
+| 2026-12-17T01:18:06.195Z | completion | 6 | - | - | e2e-pass | - | - | - |
+| 2026-12-17T01:18:19.955Z | fault | - | feature-review | 6 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-17T01:18:42.541Z | dispatch | - | feature-review | 6 | pass | claude-sonnet-5-5 | 8/3146/359251/1706 | 21.9s |
+| 2026-12-17T01:18:42.547Z | completion | 6 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -76,6 +94,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 3 | 1 | committed |
 | 4 | 2 | committed |
 | 5 | 1 | committed |
+| 6 | 2 | committed |
 
 Stops: thermos-fix-refused, thermos-fix-refused, thermos-fix-refused
 
@@ -108,14 +127,20 @@ Stops: thermos-fix-refused, thermos-fix-refused, thermos-fix-refused
 
 - Decision (implement a1): Added a pickerOpenRef ref, set true when Customize opens the picker and false in closePicker. onSave calls closePicker only while the ref is true.
 
+### Step 6
+
+- Decision (implement a1): The reset uses the render-time pattern: a `prevLoad` state is compared with `load` during render, so no effect sets state and the lint rule `set-state-in-effect` is not hit.
+- Decision (implement a1): The `touched` state is removed; the picks start from `shown` and are held in a single `choice` state.
+- Deviation (implement a1): None. The two e2e spec files (`e2e/bottom-bar-falls-back-safely.spec.ts` and `e2e/customizable-admin-navigation-thermos-b1.spec.ts`) were already in the working tree, so I did not touch them. Verify results: typecheck ok; `lint:new` 0 errors with 1 known baseline error ignored; `bottom-bar-falls-back-safely` 7/7; `thermos-b1` 1/1; the five existing specs 31/31. Manual checks pending: none.
+
 ## Totals
 
-- Events: 60
-- Wall time: 1h 4m 25s (first to last event)
+- Events: 78
+- Wall time: 9h 50m 13s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 468 | 133821 | 16711427 | 2348900 |
+| claude-sonnet-5-5 | 612 | 178170 | 22224273 | 2947567 |
 
 ## Completion
 

@@ -562,6 +562,7 @@ test("E2E-14 [guard]: repayments stay out of every other place", async ({ browse
     await expect(overviewHeading).toBeVisible();
     await expect(page.getByRole("group", { name: "My tasks", exact: true })).toBeVisible();
     await expect(page.getByText("Loading your tasks")).toHaveCount(0);
+    await expect(adminMenu(page)).not.toContainText("…");
     return [await adminMenu(page).innerText(), await page.locator("body").innerText()];
   };
   const [menuBefore, overviewBefore] = await readOverview();

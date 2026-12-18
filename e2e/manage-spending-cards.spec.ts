@@ -645,6 +645,8 @@ test("E2E-18: adding a card changes nothing in the subscriptions list or totals"
   await openDesk(page);
   const totals = page.getByRole("list", { name: "Monthly totals", exact: true });
   await expect(subsList(page).getByRole("listitem")).toHaveCount(1);
+  // wait for the payment label to load, so the first read is of the settled list, not one still loading
+  await expect(subsList(page)).toContainText("Payment: Not set");
   const listBefore = await subsList(page).innerText();
   const totalsBefore = await totals.innerText();
   await btn(areaOf(page), "New card").click();

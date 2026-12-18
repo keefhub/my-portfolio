@@ -261,3 +261,33 @@ Fixtures: owner signed in; stand-in database with the clock `taskTimeNow: "2026-
   - `npx playwright test e2e/assistant-writes-study-notes.spec.ts e2e/assistant-manages-subscription-tags.spec.ts e2e/assistant-drafts-blog-posts.spec.ts e2e/assistant-edits-profile.spec.ts e2e/assistant-manages-other-lists.spec.ts e2e/assistant-manages-certifications.spec.ts e2e/assistant-manages-spending-cards.spec.ts e2e/assistant-adds-task.spec.ts e2e/assistant-manages-subscriptions.spec.ts --workers=1` → all passed
 - **Stop-if:** `git grep` of the old sentence in `e2e/` finds a file not listed above.
 - **Notes:** `CLAUDE.md` (the `/api/admin/assistant/` row and the assistant paragraph of Content storage) and `Reference.md` say that the assistant now proposes setting the monthly income and recording a card's or Cash's amount for a month; that the server only reads them (the income through `readMoneyData`, a month's amounts through `readSpendingAmounts`); that the browser saves an approved change through the existing income and spending routes after Approve; that SGD and the current Singapore month are marked "Suggested"; that no stored figure is sent to the answer service; and that nothing is published and no saved version is kept.
+
+### Step 6 — thermos fix (Q1): one whole-word matcher, one escape helper
+
+- **Tests:** none new; structure-only fix, behaviour unchanged. The existing specs of the touched slices must still pass.
+- **Depends on:** Step 5
+- **Files:**
+  - change `src/lib/admin/assistantSectionSpendingCards.ts`
+  - change `src/lib/admin/assistantMonth.ts`
+  - change `src/lib/admin/assistantSuggest.ts`
+- **Reuse:** `wordTyped` of `src/lib/admin/assistantMonth.ts` (the whole-word, case-insensitive, escaped match) and `escapeRegExp` of `src/lib/admin/assistantSuggest.ts`; no new file.
+- **Risk:** high — shared assistant matching code used by several sections.
+- **Done when:**
+  - `typedValues` in `assistantSectionSpendingCards.ts` keeps its blank-currency pass and otherwise returns `wordTyped(currency, instruction)`, imported from `@/lib/admin/assistantMonth`; it holds no `RegExp` and no escape pattern.
+  - `assistantSectionSpendingCards.ts` contains no `new RegExp`.
+  - `escaped()` no longer exists in `assistantMonth.ts`; `wordTyped` escapes with `escapeRegExp` imported (relative path) from `./assistantSuggest`.
+  - `escapeRegExp` in `assistantSuggest.ts` is exported and is the only escape-regex function in `src/lib/admin/` (a `git grep` of the escape pattern finds one place).
+  - `assistantMonth.ts` still uses relative imports only, and `monthWordTyped` and `wordTyped` keep their signatures and results.
+  - No section-specific word is added to `assistantMonth.ts` or `assistantSuggest.ts`; no design rule text is widened.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/assistant-records-income-and-spending.spec.ts e2e/assistant-manages-spending-cards.spec.ts e2e/assistant-manages-friend-repayments.spec.ts --workers=1` → all passed
+  - `npx playwright test e2e/assistant-suggests-list-fields.spec.ts e2e/assistant-suggests-task-fields.spec.ts e2e/assistant-suggests-note-and-subscription-fields.spec.ts e2e/assistant-suggests-profile-and-post-fields.spec.ts --workers=1` → all passed
+- **Stop-if:** importing `./assistantSuggest` from `assistantMonth.ts` makes a plain-Node test load fail or creates an import cycle; no e2e file may be changed.
+
+## Version history
+
+| Version | Date | Change |
+| ------- | ---- | ------ |
+| 2 | 2026-12-18 | Appended Step 6 (thermos fix Q1: one whole-word matcher and one escape helper); no earlier text changed. |

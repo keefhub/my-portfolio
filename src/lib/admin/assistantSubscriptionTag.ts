@@ -13,7 +13,7 @@ import type { MoneyData } from "./assistantMoneyData";
 type Stored = { name: string } | null;
 
 export const NOT_SET_WORDS = ["not set", "none"];
-const DENIAL = /\b(?:not|no|none|without|unset|clear|cleared|remove|removed)\b|n't/i;
+export const DENIAL = /\b(?:not|no|none|without|unset|clear|cleared|remove|removed)\b|n't/i;
 
 // The model's tag once the instruction was seen to deny one: the words travel with the mark so an exact tag name still wins.
 export type ClearedTag = { clear: true; words: string };

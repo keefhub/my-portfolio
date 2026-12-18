@@ -3,7 +3,7 @@ import { typedInLenient } from "@/lib/admin/assistantText";
 import { subscriptionApprove, type DraftPayment, type DraftTag, type SubscriptionDraft } from "@/lib/admin/assistantSubscriptionStore";
 import { PAYMENT_TEXTS, draftPaymentProblem, payerCurrencyMessage } from "@/lib/admin/subscriptionPayment";
 import { resolveSubscriptionPayment } from "@/lib/admin/assistantSubscriptionPayment";
-import { resolveSubscriptionTag, tagTyped, unknownTagMessage } from "@/lib/admin/assistantSubscriptionTag";
+import { DENIAL, NOT_SET_WORDS, resolveSubscriptionTag, tagTyped, unknownTagMessage } from "@/lib/admin/assistantSubscriptionTag";
 import { chainResolvers, keysWithin, keepFields, text } from "@/lib/admin/assistantSectionKit";
 import type { Checked, Errors, SectionDescriptor, SectionRow } from "@/lib/admin/assistantSectionKit";
 import { isObject, listEntryId, requestFailure } from "@/lib/admin/wire";
@@ -29,7 +29,6 @@ const NOT_GIVEN = "Not given";
 const ROW_KEYS = [...KEYS, "payment", "tag"] as const;
 const TAG_LABEL = "Tag";
 const PARTIAL = "The subscription was saved, but its payment or its tag could not be saved. The earlier payment and tag are kept.";
-const DENIAL = /\b(?:not|no|none|without|unset|clear|cleared|remove|removed)\b|n't/i;
 
 // The payment object of a draft, as the model-supplied or wire value holds it, or null when it is not one.
 function draftPaymentOf(value: unknown): DraftPayment | null {
@@ -171,7 +170,7 @@ function typedValues(values: Record<string, unknown>, instruction: string, isAdd
     const payment = text(value).trim();
     const key = payment.toLowerCase();
     if (key === "") return true;
-    if (key === "not set" || key === "none") return DENIAL.test(instruction);
+    if (NOT_SET_WORDS.includes(key)) return DENIAL.test(instruction);
     return named(payment);
   };
   const tagOk = tagTyped(values, instruction, named);

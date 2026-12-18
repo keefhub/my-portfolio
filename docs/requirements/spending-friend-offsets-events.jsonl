@@ -1,0 +1,1 @@
+{"v":1,"ts":"2026-12-18T00:59:42.109Z","run":"r-20261218-0059-fef4","type":"dispatch","slug":"spending-friend-offsets","step":null,"station":"decompose","attempt":1,"outcome":"done","model":"claude-sonnet-5-5","tokens":{"in":8,"out":3738,"cacheRead":155006,"cacheWrite":57738},"durationMs":27233,"session":"8e6aa77a-87af-4830-a073-59468c77fe4d","detail":null}

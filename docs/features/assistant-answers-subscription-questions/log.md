@@ -32,6 +32,15 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-18T15:53:23.279Z | fault | - | feature-review | 1 | review-incomplete | claude-sonnet-5-5 | - | - |
 | 2026-12-18T15:53:48.562Z | dispatch | - | feature-review | 1 | pass | claude-sonnet-5-5 | 6/3288/125677/150202 | 24.6s |
 | 2026-12-18T15:53:48.568Z | completion | 3 | - | - | review-pass | - | - | - |
+| 2026-12-18T17:57:53.354Z | dispatch | - | spec-revise | 2 | done | claude-sonnet-5-5 | 18/5168/694490/79401 | 38.5s |
+| 2026-12-18T18:00:29.222Z | dispatch | 4 | implement | 1 | done | claude-sonnet-5-5 | 12/2515/456158/77753 | 152.7s |
+| 2026-12-18T18:02:56.768Z | gate | 4 | - | - | pass | - | - | - |
+| 2026-12-18T18:03:08.232Z | dispatch | 4 | risk-review | 1 | pass | claude-sonnet-5-5 | 10/1330/252453/62644 | 10.4s |
+| 2026-12-18T18:03:08.396Z | commit | 4 | - | 1 | committed | - | - | - |
+| 2026-12-18T18:03:58.149Z | completion | 4 | - | - | e2e-pass | - | - | - |
+| 2026-12-18T18:04:23.184Z | fault | - | feature-review | 2 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-18T18:04:41.259Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 10/2534/343019/117146 | 17.4s |
+| 2026-12-18T18:04:41.264Z | completion | 4 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -40,6 +49,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 1 | 1 | committed |
 | 2 | 1 | committed |
 | 3 | 1 | committed |
+| 4 | 1 | committed |
 
 ## Decisions and deviations
 
@@ -65,14 +75,21 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Decision (implement a1): [auto] In `CLAUDE.md`, the `/api/admin/assistant/` route row and the Content storage paragraph each gain the subscription-questions rule. The 'totalling subscriptions' clause was not present in `CLAUDE.md`, `Reference.md` or `src/`, so there was nothing to remove.
 - Decision (implement a1): [auto] `Reference.md` gains an 'Assistant subscription questions' paragraph after the friend repayments one.
 
+### Step 4
+
+- Decision (implement a1): [auto] I removed the now-unused `wordTyped` import from `assistantMonth.ts`, which now exports only `monthOfWords` and `monthText`.
+- Decision (implement a1): [auto] `assistantAnswers.ts` now imports `wordTyped` alongside `which` from `./assistantText`.
+- Decision (implement a1): [auto] `assistantMoney.ts` and `assistantSectionSpendingOffsets.ts` already imported `wordTyped` from `assistantText`, so I only dropped `monthWordTyped` from their `assistantMonth` imports and switched the calls.
+- Deviation (implement a1): In `assistant-manages-all-subscriptions-design.md` I also replaced `monthWordTyped` with `wordTyped` in the `Uses:` lists of the income/spending and repayments slices. I did this so the file names it nowhere; the Step only named the month-helper lines and one `Uses:` list.
+
 ## Totals
 
-- Events: 26
-- Wall time: 12h 11m 47s (first to last event)
+- Events: 35
+- Wall time: 14h 22m 40s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 342 | 132827 | 16835610 | 1411492 |
+| claude-sonnet-5-5 | 392 | 144374 | 18581730 | 1748436 |
 
 ## Completion
 

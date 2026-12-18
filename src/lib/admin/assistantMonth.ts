@@ -1,4 +1,5 @@
 import { currentSpendingMonth } from "./spending";
+import { escapeRegExp } from "./assistantSuggest";
 import { MONTH_NAMES } from "./subscriptions";
 
 // How the assistant reads and shows a month the owner typed. Relative imports only, so plain Node can load it.
@@ -41,15 +42,11 @@ export function monthOfWords(value: string, today: string): string | null {
   return `${number <= currentNumber ? year : year - 1}-${pad(number)}`;
 }
 
-function escaped(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 // Whether the word is a whole word of the instruction, ignoring capitals.
 export function wordTyped(value: string, instruction: string): boolean {
   const word = value.trim();
   if (word === "") return false;
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped(word)}(?![\\p{L}\\p{N}])`, "iu").test(instruction);
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(word)}(?![\\p{L}\\p{N}])`, "iu").test(instruction);
 }
 
 // Whether the month word is a whole word of the instruction, ignoring capitals.

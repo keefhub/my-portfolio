@@ -2,6 +2,7 @@ import { SUBSCRIPTION_CURRENCIES } from "@/lib/admin/subscriptions";
 import { cardProblemMessage, checkCardRename } from "@/lib/admin/spending";
 import { tagKey } from "@/lib/admin/taskTags";
 import { CARDS_ENDPOINT, cardApprove, type CardContent } from "@/lib/admin/assistantMoneyApprove";
+import { wordTyped } from "@/lib/admin/assistantMonth";
 import { cardDependents } from "@/lib/admin/assistantMoneyData";
 import { cappedNames, keepFields, keysWithin, orNone, text } from "@/lib/admin/assistantSectionKit";
 import type { Checked, Errors, SectionDescriptor } from "@/lib/admin/assistantSectionKit";
@@ -40,7 +41,7 @@ function check(working: CardDraft): Checked<CardDraft> {
 function typedValues(values: Record<string, unknown>, instruction: string): boolean {
   const currency = text(values.currency).trim();
   if (currency === "") return true;
-  return new RegExp("(?<![\\p{L}\\p{N}])" + currency.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}\\p{N}])", "iu").test(instruction);
+  return wordTyped(currency, instruction);
 }
 
 export const spendingCardsSection: SectionDescriptor<CardDraft> = {

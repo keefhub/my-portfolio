@@ -153,9 +153,10 @@ async function resolveValues(
   values: Record<string, unknown>,
   stored: SectionContent | null,
   loaders: SectionLoaders,
+  today: string,
 ): Promise<ResolveResult> {
   const { resolve } = sectionOf(section);
-  return resolve === undefined ? { kind: "values", values } : resolve(values, { stored, loaders });
+  return resolve === undefined ? { kind: "values", values } : resolve(values, { stored, loaders, today });
 }
 
 // Step 3, build the answer for an entry or a new one; null when the reply's prose carries numbers or links nobody typed.
@@ -166,6 +167,7 @@ async function buildReply(
   entries: readonly ListItem[],
   located: Found<ListItem>,
   loaders: SectionLoaders,
+  today: string,
 ): Promise<ListReply | null> {
   const messages = listMessages(section);
   const { label, prose, disambiguate } = sectionOf(section);
@@ -177,7 +179,8 @@ async function buildReply(
     const subject = suggestSubject(section);
     const { suggestDefaults, askAmong } = sectionOf(section);
     const withDefaults: Record<string, unknown> = { ...values };
-    for (const [key, text] of Object.entries(suggestDefaults ?? {})) {
+    const defaults = typeof suggestDefaults === "function" ? suggestDefaults(today) : suggestDefaults;
+    for (const [key, text] of Object.entries(defaults ?? {})) {
       const value = withDefaults[key];
       if (value === undefined || value === null || (typeof value === "string" && value.trim() === "")) withDefaults[key] = text;
     }
@@ -195,7 +198,7 @@ async function buildReply(
         return { kind: "message", reason: "ask", text: missingQuestion(d.noun, name === "" ? null : name, facts) };
       }
     }
-    const resolved = await resolveValues(section, withDefaults, null, loaders);
+    const resolved = await resolveValues(section, withDefaults, null, loaders, today);
     if (resolved.kind === "message") return resolved.message;
     const built = resolved.values;
     if (!proseSafe(section, built, () => instruction)) return null;
@@ -215,7 +218,7 @@ async function buildReply(
     const lines = dependents === undefined ? undefined : await dependents(entry, loaders);
     return { kind: "list-delete", section, deletion: { entryId: entry.id, before: entry.content, ...(lines === undefined ? {} : { dependents: lines }) } };
   }
-  const resolved = await resolveValues(section, values, entry.content, loaders);
+  const resolved = await resolveValues(section, values, entry.content, loaders, today);
   if (resolved.kind === "message") return resolved.message;
   values = resolved.values;
   if (!proseSafe(section, values, (key) => `${instruction} ${prose(entry.content, key)}`)) return null;
@@ -264,6 +267,7 @@ export async function readListReply(
   reply: ModelReply,
   context: {
     instruction: string;
+    today: string;
     readListEntries(section: ListSection): Promise<readonly ListItem[]>;
     readPayersForAssistant?: RecordLoaders["readPayersForAssistant"];
     readMoneyData?: RecordLoaders["readMoneyData"];
@@ -292,7 +296,7 @@ export async function readListReply(
         const state = Array.isArray(context.candidates) ? { pick: context.pick ?? null, candidates: context.candidates } : undefined;
         const located: Found<ListItem> =
           parts.target === null ? { kind: "none" } : pickFrom(findEntry(section, parts.target.trim(), entries, parts.kind === "list-delete"), state);
-        return (await buildReply(section, parts, ctx.instruction, entries, located, context)) ?? unclear;
+        return (await buildReply(section, parts, ctx.instruction, entries, located, context, ctx.today)) ?? unclear;
       },
     },
     reply,

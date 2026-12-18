@@ -194,7 +194,7 @@ export type SectionExtras<C> = {
   // Set when the model names this section's changes with kinds of its own.
   modelKinds?: ModelKinds;
   // The text a key takes on an add when the model's reply left it null, absent or blank (the shared mark rule marks it).
-  suggestDefaults?: Readonly<Record<string, string>>;
+  suggestDefaults?: Readonly<Record<string, string>> | ((today: string) => Readonly<Record<string, string>>);
   // The needed-fact keys an add may ask about; absent means every needed-fact key of the section's suggestion block.
   askAmong?(values: Record<string, unknown>): readonly string[];
   // Turns the typed words of a reply's values into what they name, once per located entry (stored is null on an add); the
@@ -204,7 +204,7 @@ export type SectionExtras<C> = {
   dependents?(entry: { id: string; content: C }, loaders: SectionLoaders): Promise<string[]>;
 };
 
-export type Resolver<C> = (values: Record<string, unknown>, ctx: { stored: C | null; loaders: SectionLoaders }) => Promise<ResolveResult>;
+export type Resolver<C> = (values: Record<string, unknown>, ctx: { stored: C | null; loaders: SectionLoaders; today: string }) => Promise<ResolveResult>;
 
 // A section's descriptor: the required members, and the optional extras apart.
 export type SectionDescriptor<C> = SectionRequired<C> & { extras?: SectionExtras<C> };

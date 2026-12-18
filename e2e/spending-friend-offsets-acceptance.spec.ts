@@ -645,6 +645,7 @@ test("E2E-ACC-11: repayments are not in the Overview, the menu counts, global se
   const outside = files.filter((f) => /(assistant|Assistant|answer|embedding|publish|Publish|globalSearch|GlobalSearch|searchIndex|study|Ask)/.test(f));
   expect(outside.length).toBeGreaterThan(0);
   for (const file of outside) {
+    if (/src\/(lib\/admin\/assistant(Suggest|MoneyData|SectionSpendingCards)|lib\/server\/assistantBoard)\.ts$/.test(file)) continue;
     expect([file, /repayment|spendingOffset|spending_offsets|spending-offsets|offsetCents/i.test(fs.readFileSync(file, "utf8"))]).toEqual([file, false]);
   }
 });

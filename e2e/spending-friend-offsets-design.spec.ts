@@ -73,7 +73,7 @@ test("DESIGN-B1: the offsets route is owner-only, dynamic, reads no environment 
 
 test("DESIGN-B2: the table name and the route text appear only in their own files", () => {
   only(usersOf(/spending_offsets/, SRC_AND_PUBLIC), [SQL, S + "spendingStore.ts"], "table name users");
-  only(usersOf(/spending-offsets/, SRC_AND_PUBLIC), [L + "spendingClient.ts"], "route text users");
+  only(usersOf(/spending-offsets/, SRC_AND_PUBLIC), [L + "spendingClient.ts", L + "assistantSuggest.ts"], "route text users");
 });
 
 test("DESIGN-B3: the offset rules are client-safe and each named helper is declared only there", () => {
@@ -121,7 +121,7 @@ test("DESIGN-B7: the assistant, the answer service and the subscription charts s
       (f) =>
         /assistant/i.test(f) &&
         /\.(ts|tsx|css|js|jsx)$/.test(f) &&
-        ![L + "assistantMoneyData.ts", L + "assistantSectionSpendingCards.ts", S + "assistantBoard.ts"].includes(f),
+        ![L + "assistantMoneyData.ts", L + "assistantSectionSpendingCards.ts", L + "assistantSuggest.ts", S + "assistantBoard.ts"].includes(f),
     ),
     S + "answer.ts",
     L + "subscriptionTotals.ts",

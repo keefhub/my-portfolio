@@ -3,7 +3,7 @@ import { isObject, type Guard } from "./wire";
 
 // Which proposal keys the owner did not state. Client-safe: no server code, no network.
 export type FieldPolicy = "judgement" | "worded" | "default" | "fact" | "needed-fact" | "rule";
-export type SuggestSubject = "task" | "experience" | "projects" | "tech-stack" | "certifications" | "profile" | "post" | "note" | "subscriptions" | "spending-cards" | "income" | "spending";
+export type SuggestSubject = "task" | "experience" | "projects" | "tech-stack" | "certifications" | "profile" | "post" | "note" | "subscriptions" | "spending-cards" | "income" | "spending" | "spending-offsets";
 
 export const SUGGEST_FIELDS: { [S in SuggestSubject]: Record<string, FieldPolicy> } = {
   experience: {
@@ -71,6 +71,12 @@ export const SUGGEST_FIELDS: { [S in SuggestSubject]: Record<string, FieldPolicy
     source: "needed-fact",
     month: "default",
     amount: "needed-fact",
+  },
+  "spending-offsets": {
+    note: "needed-fact",
+    amount: "needed-fact",
+    source: "needed-fact",
+    month: "default",
   },
   "spending-cards": {
     name: "needed-fact",

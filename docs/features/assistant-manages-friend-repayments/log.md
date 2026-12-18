@@ -60,6 +60,15 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-18T15:07:28.880Z | completion | 4 | - | - | e2e-pass | - | - | - |
 | 2026-12-18T15:08:07.297Z | dispatch | - | feature-review | 1 | pass | claude-sonnet-5-5 | 14/4315/506719/162586 | 37.6s |
 | 2026-12-18T15:08:07.300Z | completion | 4 | - | - | review-pass | - | - | - |
+| 2026-12-18T16:20:39.531Z | dispatch | - | spec-revise | 6 | done | claude-sonnet-5-5 | 26/8370/1084567/83348 | 59.2s |
+| 2026-12-18T16:24:22.701Z | dispatch | 5 | implement | 1 | done | claude-sonnet-5-5 | 14/2560/533448/75165 | 220.0s |
+| 2026-12-18T16:27:38.850Z | gate | 5 | - | - | pass | - | - | - |
+| 2026-12-18T16:27:48.135Z | dispatch | 5 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1059/182421/59011 | 8.2s |
+| 2026-12-18T16:27:48.320Z | commit | 5 | - | 1 | committed | - | - | - |
+| 2026-12-18T16:29:00.054Z | completion | 5 | - | - | e2e-pass | - | - | - |
+| 2026-12-18T16:29:28.722Z | fault | - | feature-review | 2 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-18T16:29:57.227Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 12/3571/636483/158064 | 27.6s |
+| 2026-12-18T16:29:57.232Z | completion | 5 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -69,6 +78,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2 | 2 | committed |
 | 3 | 1 | committed |
 | 4 | 1 | committed |
+| 5 | 1 | committed |
 
 Stops: task-failed-twice, refused-design-ambiguous
 
@@ -115,14 +125,18 @@ Stops: task-failed-twice, refused-design-ambiguous
 - Deviation (implement a1): The Step's Files list names e2e/spending-friend-offsets-acceptance.spec.ts without saying what changes. I widened its E2E-ACC-11 allow-list regex to include `assistant.ts`, because `assistant.ts` now contains the word 'repayment' in the `cannot` sentence. No assertion or title was changed.
 - Deviation (implement a1): In e2e/spending-friend-offsets-design.spec.ts, `assistant.ts` was added to the B6 allowed list and the B7 exclusion list. The matching sentences in the design doc were widened ('the `cannot` sentence only'). No assertion or title was changed.
 
+### Step 5
+
+- Decision (implement a1): goneOn throws a single generic message, 'The record is gone.', where the old helpers used per-section texts ('The tag is gone.' and so on). The Stop-if checked for a locked spec reading those texts, and a grep of e2e/ and src/ found none, so I kept one message.
+
 ## Totals
 
-- Events: 54
-- Wall time: 11h 26m 39s (first to last event)
+- Events: 63
+- Wall time: 12h 48m 29s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 820 | 465770 | 44234598 | 3113151 |
+| claude-sonnet-5-5 | 880 | 481330 | 46671517 | 3488739 |
 
 ## Completion
 

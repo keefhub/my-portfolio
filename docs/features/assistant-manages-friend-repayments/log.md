@@ -99,6 +99,14 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-18T17:21:07.778Z | fault | - | feature-review | 5 | review-incomplete | claude-sonnet-5-5 | - | - |
 | 2026-12-18T17:21:49.635Z | dispatch | - | feature-review | 5 | pass | claude-sonnet-5-5 | 14/4805/751217/209354 | 41.0s |
 | 2026-12-18T17:21:49.640Z | completion | 8 | - | - | review-pass | - | - | - |
+| 2026-12-18T17:26:53.223Z | dispatch | - | spec-revise | 12 | done | claude-sonnet-5-5 | 22/8593/965224/91467 | 67.0s |
+| 2026-12-18T17:30:42.758Z | dispatch | 9 | implement | 1 | done | claude-sonnet-5-5 | 12/6438/453043/77695 | 226.5s |
+| 2026-12-18T17:33:38.567Z | gate | 9 | - | - | pass | - | - | - |
+| 2026-12-18T17:33:49.864Z | dispatch | 9 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1382/188218/63946 | 10.3s |
+| 2026-12-18T17:33:50.020Z | commit | 9 | - | 1 | committed | - | - | - |
+| 2026-12-18T17:34:48.001Z | completion | 9 | - | - | e2e-pass | - | - | - |
+| 2026-12-18T17:35:30.752Z | dispatch | - | feature-review | 6 | pass | claude-sonnet-5-5 | 18/4963/832881/193528 | 41.8s |
+| 2026-12-18T17:35:30.756Z | completion | 9 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -112,6 +120,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 6 | 1 | committed |
 | 7 | 1 | committed |
 | 8 | 1 | committed |
+| 9 | 1 | committed |
 
 Stops: task-failed-twice, refused-design-ambiguous, thermos-fix-refused, thermos-fix-refused
 
@@ -178,14 +187,19 @@ Stops: task-failed-twice, refused-design-ambiguous, thermos-fix-refused, thermos
 
 - Decision (implement a1): [auto] assistantMoney.ts merged the numberTokens and wordTyped imports into its existing import from ./assistantText instead of adding a second import line.
 
+### Step 9
+
+- Decision (implement a1): [auto] Each new file has its own one-line lazy loader, named for what it serves: `defaultStore` in `assistantTagApprove.ts`, `defaultSpendingCardStore` in `assistantCardApprove.ts` and `defaultOffsetStore` in `assistantOffsetApprove.ts`. Each loader is typed to the full store, and the stores' `used` helpers narrow it to the matching `*StoreLike` type.
+- Decision (implement a1): [auto] `defaultAmountStore` in `assistantMoneyApprove.ts` loads the spending client for the monthly amounts only, and `defaultIncomeStore` stays there unchanged.
+
 ## Totals
 
-- Events: 93
-- Wall time: 13h 40m 21s (first to last event)
+- Events: 101
+- Wall time: 13h 54m 2s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 1098 | 536628 | 55622351 | 4878993 |
+| claude-sonnet-5-5 | 1158 | 558004 | 58061717 | 5305629 |
 
 ## Completion
 

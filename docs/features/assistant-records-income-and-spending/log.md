@@ -48,6 +48,13 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-18T08:21:54.411Z | gate | 5 | - | - | pass | - | - | - |
 | 2026-12-18T08:21:54.595Z | commit | 5 | - | 2 | committed | - | - | - |
 | 2026-12-18T08:23:03.477Z | completion | 5 | - | - | e2e-pass | - | - | - |
+| 2026-12-18T08:23:32.808Z | dispatch | - | feature-review | 1 | fail | claude-sonnet-5-5 | 12/3081/479975/175095 | 28.5s |
+| 2026-12-18T08:23:32.809Z | completion | 5 | - | - | review-fix | - | - | - |
+| 2026-12-18T08:24:32.988Z | dispatch | 5 | fix | 3 | done | claude-sonnet-5-5 | 12/2576/440626/73040 | 59.2s |
+| 2026-12-18T08:28:26.472Z | gate | 5 | - | - | pass | - | - | - |
+| 2026-12-18T08:28:26.642Z | commit | 5 | - | 3 | committed | - | - | - |
+| 2026-12-18T08:30:15.428Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 16/4624/653549/158681 | 37.6s |
+| 2026-12-18T08:30:15.432Z | completion | 5 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -57,7 +64,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2 | 2 | committed |
 | 3 | 1 | committed |
 | 4 | 1 | committed |
-| 5 | 2 | committed |
+| 5 | 3 | committed |
 
 ## Decisions and deviations
 
@@ -113,12 +120,41 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Deviation (implement a1): The first E2E-20 run failed because `.next` was stale. After `npm run build` it passed.
 - Decision (fix a2): [auto] Serialised the spec at file level rather than per describe, so the income and spending describes cannot run in separate workers.
 - Deviation (fix a2): Changed how the locked spec runs, not what it checks: added a file-level `test.describe.configure({ mode: "default" })` so its tests share one worker. No test title, assertion or expected value was touched. The cause is that the two describes shared the stand-in reply file across parallel workers.
+- Decision (fix a3): [auto] Exported the shared helper as `wordTyped` from assistantMonth.ts and kept `monthWordTyped` as a thin wrapper, so existing importers and the spec'd Contract signature are unchanged.
+- Deviation (fix a3): Edited assistantMonth.ts and assistantMoney.ts, which are not in Step 5's Files list, because the review finding names them.
 
 ## Totals
 
-- Events: 42
-- Wall time: 4h 42m 12s (first to last event)
+- Events: 49
+- Wall time: 4h 49m 24s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 452 | 197225 | 21371395 | 2038965 |
+| claude-sonnet-5-5 | 492 | 207506 | 22945545 | 2445781 |
+
+## Completion
+
+### Summary
+
+The Overview assistant now records the monthly income and the monthly spending amounts (per card or Cash and month) as checked proposals. The owner approves each one, and the browser then saves it through the existing owner-only income and spending routes. When the owner names no currency, SGD is filled in. When the owner names no month for a spending amount, the current Singapore month is filled in. Both defaults are marked "Suggested" (`[human: intent §4]`). The `cannot` sentence and the standing documents were updated to match.
+
+- Steps: 5 of 5 (1 the month and card-or-Cash look-ups; 2 the snapshot, the amounts loader, the suggestion subjects and the approve functions; 3 the income, end to end; 4 the monthly spending, end to end; 5 the `cannot` sentence and the standing documents).
+- Commits: spec 04021c0; steps 94dfce7, f69f0ef, 57536d4, 2fad0fe, 4b4c735; completion fixes 9eafae3 and 20d5413.
+- Auto-revisions: 0. Steps 1 and 2 each passed on their second attempt.
+- One decision narrows the intent: D13 `[auto: narrows intent §2.4]`, the assistant does not clear or delete an income or a spending amount.
+
+### Verification
+
+- First completion run: the build passed, and the feature's e2e spec passed 13 of 20 with 7 failures. The cause was in the test, not the product. The spec's two describe blocks ran in parallel workers and wrote the same stand-in reply file. Completion fix 1 (9eafae3) runs the file in a single worker. No production code or assertion changed.
+- Second run: build ok; e2e 20 passed, 0 failed, 0 flaky, 0 skipped (of 20).
+- Feature review, first pass: one blocking structure finding. `assistantMoney.ts` had copied the `escaped()` and whole-word helpers from `assistantMonth.ts`. Completion fix 2 (20d5413) now exports one `wordTyped` helper from `assistantMonth.ts` and uses it in both files.
+- Final run: build ok; e2e 20 passed, 0 failed, 0 flaky, 0 skipped (of 20). The feature review passed.
+
+### Manual checks pending
+
+None.
+
+### Follow-ups
+
+- Low-impact review note, not fixed: how a bare number is read as a month in the month look-up.
+- Audit the `[auto]` decisions in the spec, D13 (narrows intent §2.4) first.

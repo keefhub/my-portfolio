@@ -1,0 +1,9 @@
+{
+  "baseBranch": "develop",
+  "protectedBranches": ["develop", "main", "master"],
+  "buildCommand": "npm run build",
+  "sourceDir": "src",
+  "buildStamp": ".next/BUILD_ID",
+  "screenPrefix": "src/app/",
+  "standingDocs": ["CLAUDE.md", "Reference.md", ".claude/repo-profile.md"]
+}

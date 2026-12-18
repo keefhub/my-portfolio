@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { cleanEnv } from "./env";
 import { validate, type Schema } from "./schema";
+import { config } from "./config";
 
 export type Verdict = "OK" | "REFUSED" | "FAIL" | "BLOCKED";
 
@@ -112,13 +113,12 @@ export function repoRoot(): string {
 
 export const runDir = (slug: string): string => path.join(".run-logs", slug);
 
-const PROTECTED_BRANCHES = ["develop", "main", "master"];
 /** The branch a run may write to: REFUSED `detached-head` or `protected-branch-<name>` otherwise. */
 export function requireWorkBranch(): string {
   const head = git(["symbolic-ref", "--short", "-q", "HEAD"]);
   const branch = head.out.trim();
   if (head.status !== 0 || branch === "") return refuse("detached-head");
-  if (PROTECTED_BRANCHES.includes(branch)) return refuse(`protected-branch-${branch}`);
+  if (config().protectedBranches.includes(branch)) return refuse(`protected-branch-${branch}`);
   return branch;
 }
 /** What a slug names: a feature (`docs/features/<slug>/`) or a goal (the design stage's, `docs/requirements/<slug>-intent.md`). */

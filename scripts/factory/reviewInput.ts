@@ -10,6 +10,7 @@ import { bookkeeping, git, gitLiteral, IGNORED, readJson, runDir, writeFileDeep 
 import { gatePath, type GateFile } from "./gates";
 import { guardSection, readAllGuards, readGuards } from "./guards";
 import { stepManifest } from "./tree";
+import { config } from "./config";
 
 const FILE_CAP = 200_000;
 export const PART_CAP = 60_000;
@@ -17,7 +18,7 @@ const BODY_CAP = 56_000; // room left for the part header and the fences
 
 const fence = (text: string): string => "```\n" + text.replace(/\s+$/, "") + "\n```\n";
 
-/** The commit before the slice's first commit: the parent of the oldest `docs(<slug>): add the spec` or `feat(<slug>)` commit, else origin/develop. */
+/** The commit before the slice's first commit: the parent of the oldest `docs(<slug>): add the spec` or `feat(<slug>)` commit, else origin/<base branch>. */
 export function sliceBase(slug: string): string {
   const log = git(["log", "--format=%H%x09%s", "--reverse", "HEAD"]).out.split("\n");
   for (const l of log) {
@@ -26,8 +27,9 @@ export function sliceBase(slug: string): string {
     const parent = git(["rev-parse", `${sha}^`]);
     if (parent.status === 0) return parent.out.trim();
   }
-  for (const ref of ["origin/develop", "develop"]) if (git(["rev-parse", "--verify", "--quiet", ref]).status === 0) return ref;
-  return "origin/develop";
+  const base = config().baseBranch;
+  for (const ref of [`origin/${base}`, base]) if (git(["rev-parse", "--verify", "--quiet", ref]).status === 0) return ref;
+  return `origin/${base}`;
 }
 
 type Item = { title: string; body: string };

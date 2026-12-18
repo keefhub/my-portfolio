@@ -4,6 +4,7 @@
 // (a file missing from a Step, a wrong test command) and costs no rule revision; anything else is a rule revision.
 
 import { git } from "./lib";
+import { config } from "./config";
 
 /** The spec's rules: everything before `## 8.` and after the Version history, without the header's Version row. The
  *  `Step` or `Steps` column of a table (the verification mapping, the AC matrix) says which Step delivers a row: that is
@@ -58,9 +59,9 @@ export function listedPaths(spec: string): Set<string> {
   return out;
 }
 
-/** Existing screens (files under src/app/ that the branch already holds) a revision newly brings into a Step. Changing
+/** Existing screens (files under the configured screen prefix, default src/app/, that the branch already holds) a revision newly brings into a Step. Changing
  *  one is a change to what the owner sees, never a plan slip, so such a revision is a rule revision. */
 export function newScreens(before: string, after: string, exists: (p: string) => boolean): string[] {
   const was = listedPaths(before);
-  return [...listedPaths(after)].filter((p) => !was.has(p) && p.startsWith("src/app/") && exists(p));
+  return [...listedPaths(after)].filter((p) => !was.has(p) && p.startsWith(config().screenPrefix) && exists(p));
 }

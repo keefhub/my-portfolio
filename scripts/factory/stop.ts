@@ -5,6 +5,7 @@ import path from "node:path";
 import { appendEvent, capture, checkSlug, fail, git, parseArgs, pushHead, refuse, requireWorkBranch, runDir, runId, say, scopeOf, scopeOfSlug, sh, takeLock, writeBrief, writeFileDeep, type Scope } from "./lib";
 import { cmdBrief } from "./brief";
 import { isKnownStop, stopTokenFor } from "./stops";
+import { config } from "./config";
 
 const REASON = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -86,7 +87,7 @@ function prFacts(slug: string, reason: string, meta: StopMeta): string[] {
   return facts;
 }
 
-/** Pushes the branch and opens a draft pull request into develop, or appends the stop to the open one.
+/** Pushes the branch and opens a draft pull request into the base branch, or appends the stop to the open one.
  *  Returns what happened, as "opened draft pull request <url>" or "updated draft pull request #N". Only commits are
  *  pushed: work a failed step left uncommitted stays in the working tree. */
 export function openDraftPr(slug: string, reason: string, meta: StopMeta, branch: string): string {
@@ -141,7 +142,7 @@ export function openDraftPr(slug: string, reason: string, meta: StopMeta, branch
     "-f",
     `head=${branch}`,
     "-f",
-    "base=develop",
+    `base=${config().baseBranch}`,
     "-f",
     `body=${clip(section, MAX_BODY)}`,
     "-F",

@@ -33,6 +33,7 @@ import { checkDesignSpec, designFor, type DesignRef } from "./designModel";
 import { writeGuards, type GuardKind } from "./guards";
 import { logPath, writeLog } from "./log";
 import { inManifest, isFixStepTitle, listSteps, readStep, specHash, specPath } from "./spec";
+import { config } from "./config";
 
 // ---- red ----------------------------------------------------------------------------------------------------------
 
@@ -50,16 +51,18 @@ function newestMtime(dir: string): number {
   return newest;
 }
 
-/** The build is needed when src/ exists and `.next` is missing or older than the newest file in src/. */
+/** The build is needed when the source directory exists and the build stamp is missing or older than its newest file
+ *  (both from factory.config.json; defaults `src` and `.next/BUILD_ID`). */
 function buildNeeded(): string | null {
-  if (!fs.existsSync("src")) return null;
+  const { sourceDir, buildStamp } = config();
+  if (sourceDir === null || !fs.existsSync(sourceDir)) return null;
   let built = 0;
   try {
-    built = fs.statSync(path.join(".next", "BUILD_ID")).mtimeMs;
+    built = fs.statSync(buildStamp).mtimeMs;
   } catch {
-    return ".next has no build";
+    return `${path.dirname(buildStamp)} has no build`;
   }
-  return newestMtime("src") > built ? ".next is older than the last change to src/" : null;
+  return newestMtime(sourceDir) > built ? `${path.dirname(buildStamp)} is older than the last change to ${sourceDir}/` : null;
 }
 
 /**
@@ -71,7 +74,8 @@ export function buildIfStale(log?: string): { ok: boolean; built: boolean; lines
   const why = buildNeeded();
   if (why === null) return { ok: true, built: false, lines: [] };
   say(`building first: ${why}`);
-  const b = log === undefined ? sh("npm", ["run", "build"]) : sh("npm", ["run", "-s", "verify", "--", "--log", log, "npm run build"]);
+  const cmd = config().buildCommand;
+  const b = log === undefined ? sh("bash", ["-c", cmd]) : sh("npm", ["run", "-s", "verify", "--", "--log", log, cmd]);
   if (b.status === 0) return { ok: true, built: true, lines: [] };
   return { ok: false, built: true, lines: (b.stdout + b.stderr).split("\n").slice(-90) };
 }
@@ -383,7 +387,6 @@ export function cmdGate(args: string[]): string {
 
 // ---- commit -------------------------------------------------------------------------------------------------------
 
-const DOC_EDITS = ["CLAUDE.md", "Reference.md", ".claude/repo-profile.md"];
 
 export function cmdCommit(args: string[]): string {
   const p = parseArgs(args, ["attempt"], ["no-push", "completion-fix"]);
@@ -414,7 +417,7 @@ export function cmdCommit(args: string[]): string {
   // The same set scripts/check-task.sh accepts (its MANIFEST block): the Step's Files, the lockfile that goes with
   // package.json, the feature's spec and impact, and the three standing docs the orchestrator may update. Plus what
   // the conveyor adds: the e2e files the Step names and the slug's bookkeeping.
-  const allowed = [...manifest, ...stepInfos.flatMap((i) => i.named), ...bookkeeping(slug), `docs/features/${slug}/spec.md`, `docs/features/${slug}/impact.md`, ...DOC_EDITS];
+  const allowed = [...manifest, ...stepInfos.flatMap((i) => i.named), ...bookkeeping(slug), `docs/features/${slug}/spec.md`, `docs/features/${slug}/impact.md`, ...config().standingDocs];
   if (manifest.includes("package.json")) allowed.push("package-lock.json");
   const changed = [...new Set(changedPaths())];
   // A goal's events file is the conveyor's own log (thermos-fix and design write it while a Step runs): it rides along.

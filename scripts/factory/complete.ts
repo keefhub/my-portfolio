@@ -29,6 +29,7 @@ import { listSteps, specPath } from "./spec";
 import { discardStep, stepManifest } from "./tree";
 import { failWithStop } from "./stop";
 import { cmdStep } from "./step";
+import { config } from "./config";
 
 type Review = { status?: string; summary?: string; findings?: { file: string; line: number; severity: string; summary: string }[] };
 
@@ -77,7 +78,7 @@ export function cmdComplete(args: string[]): string {
     const n = ++runs;
     const file = path.join(briefsDir, n === 1 ? "completion.txt" : `completion-${n}.txt`);
     const log = path.join(runDir(slug), n === 1 ? "completion-raw.log" : `completion-raw-${n}.log`);
-    const r = sh("npm", ["run", "-s", "verify", "--", "--log", log, `npm run build && npx playwright test e2e/${slug}.spec.ts`], { timeout: 90 * 60_000 });
+    const r = sh("npm", ["run", "-s", "verify", "--", "--log", log, `${config().buildCommand} && npx playwright test e2e/${slug}.spec.ts`], { timeout: 90 * 60_000 });
     const text = (r.stdout ?? "") + (r.stderr ?? "");
     fs.writeFileSync(file, text);
     say(`completion run ${n}: exit ${r.status} (${file})`);

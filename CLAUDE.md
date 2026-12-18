@@ -25,6 +25,8 @@ summary; that one is the on-demand detail.
 | `npm run test:e2e`  | Build once, then every Playwright spec in `e2e/` as its own isolated run (own port, own copy of `.next`, own stand-ins; `E2E_CONCURRENCY`, default 3, at a time; logs in `.run-logs/e2e-isolated/`) — slow, optional, on request only; not a gate, not in CI |
 | `npx playwright test e2e/<slug>.spec.ts` | One feature's own spec against the built site served by `next start` (build first) |
 
+**The factory is shared.** The conveyor, its pipeline agents and skills, its design docs and its `e2e/factory-*.spec.ts` specs come from the separate factory repository and are listed in `factory.lock.json`: never edit one of those files here; change it in the factory repository, then `npm run factory:sync` (`-- --check` reports a managed file edited here). This repository's own values for the conveyor are in `factory.config.json`; `scripts/check-task.sh`, `scripts/guard-bash.sh`, this file, the profile and `docs/factory/reviews/` stay this repository's. The factory repository pulls the after-action reviews in `docs/factory/reviews/` to learn from them ([docs/factory/sharing.md](docs/factory/sharing.md)).
+
 `npm run factory -- <command>` is the conveyor CLI (`dispatch`, `red`, `gate`, `commit`, `step`, `revise`, `complete`, `check-tree`, `discard`, `stop`, `brief`, `close`, `log`; [docs/factory/conveyor.md](docs/factory/conveyor.md), one section per command).
 
 The pipeline's own commands (`check:task`, `step:packet`, `check:spec`, `verify`) are in

@@ -56,6 +56,14 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-18T02:52:37.184Z | completion | 4 | - | - | e2e-pass | - | - | - |
 | 2026-12-18T02:53:09.114Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 12/4044/576028/146204 | 31.2s |
 | 2026-12-18T02:53:09.118Z | completion | 4 | - | - | review-pass | - | - | - |
+| 2026-12-18T02:53:54.218Z | dispatch | - | spec-revise | 4 | done | claude-sonnet-5-5 | 20/4871/770047/78351 | 32.5s |
+| 2026-12-18T02:56:18.489Z | dispatch | 5 | implement | 1 | done | claude-sonnet-5-5 | 10/2708/348801/72442 | 141.5s |
+| 2026-12-18T02:58:18.466Z | gate | 5 | - | - | pass | - | - | - |
+| 2026-12-18T02:58:29.044Z | dispatch | 5 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1319/174670/55613 | 9.6s |
+| 2026-12-18T02:58:29.227Z | commit | 5 | - | 1 | committed | - | - | - |
+| 2026-12-18T02:59:19.221Z | completion | 5 | - | - | e2e-pass | - | - | - |
+| 2026-12-18T02:59:57.815Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 6/4978/122535/147331 | 37.8s |
+| 2026-12-18T02:59:57.819Z | completion | 5 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -65,6 +73,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2 | 2 | committed |
 | 3 | 1 | committed |
 | 4 | 2 | committed |
+| 5 | 1 | committed |
 
 Stops: task-failed-twice, completion-fix-failed
 
@@ -107,14 +116,20 @@ Stops: task-failed-twice, completion-fix-failed
 - Deviation (implement a1): The Step says a card delete removes the card's repayments through the repayments list's `settle`. It does, but with `overtakes` false. With plain `settle`, E2E-11 failed because the held read was dropped as overtaken.
 - Deviation (fix a2): I changed how E2E-14 runs, outside the Step's Files list: `readOverview` now waits with `await expect(adminMenu(page)).not.toContainText("…")` before it reads the menu text. No title, assertion or expected value changed. Without the wait, the first read could catch the menu counts still loading ("…") and fail against the later read ("0"). It failed in the completion run and again when I re-ran the whole spec.
 
+### Step 5
+
+- Decision (implement a1): [auto] `settleWrite` takes `(run, failure, onError)`. `onError` returns an outcome or `undefined`, and `undefined` means the plain failure message. A rejected `invalid` problem therefore falls through to the plain failure.
+- Decision (implement a1): [auto] `saveAmount` now computes `goneName` and `year` before calling `write`, instead of inside its callback. This changes nothing, because they are only read when an error is handled.
+- Decision (implement a1): [auto] The `offsetWrite` parameter `source` is renamed to `cardId`.
+
 ## Totals
 
-- Events: 50
-- Wall time: 1h 52m 42s (first to last event)
+- Events: 58
+- Wall time: 1h 59m 31s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 464 | 204825 | 19842700 | 1989267 |
+| claude-sonnet-5-5 | 508 | 218701 | 21258753 | 2343004 |
 
 ## Completion
 

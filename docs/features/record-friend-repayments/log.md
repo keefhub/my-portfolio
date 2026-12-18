@@ -44,6 +44,18 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-18T02:12:49.512Z | fault | - | feature-review | 1 | review-incomplete | claude-sonnet-5-5 | - | - |
 | 2026-12-18T02:13:17.663Z | dispatch | - | feature-review | 1 | pass | claude-sonnet-5-5 | 8/3789/404955/2431 | 27.3s |
 | 2026-12-18T02:13:17.667Z | completion | 3 | - | - | review-pass | - | - | - |
+| 2026-12-18T02:39:36.332Z | dispatch | - | spec-revise | 3 | done | claude-sonnet-5-5 | 24/4613/954066/76099 | 36.6s |
+| 2026-12-18T02:44:04.661Z | dispatch | 4 | implement | 1 | done | claude-sonnet-5-5 | 14/4149/530600/75595 | 265.3s |
+| 2026-12-18T02:46:01.187Z | gate | 4 | - | - | pass | - | - | - |
+| 2026-12-18T02:46:16.359Z | dispatch | 4 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/2065/173632/58270 | 14.2s |
+| 2026-12-18T02:46:16.510Z | commit | 4 | - | 1 | committed | - | - | - |
+| 2026-12-18T02:47:03.532Z | completion | 4 | - | - | e2e-fix | - | - | - |
+| 2026-12-18T02:48:47.770Z | dispatch | 4 | fix | 2 | done | claude-sonnet-5-5 | 16/2188/595071/68513 | 103.4s |
+| 2026-12-18T02:50:42.335Z | gate | 4 | - | - | fail | - | - | - |
+| 2026-12-18T02:50:42.335Z | stop | - | - | - | completion-fix-failed | - | - | - |
+| 2026-12-18T02:52:37.184Z | completion | 4 | - | - | e2e-pass | - | - | - |
+| 2026-12-18T02:53:09.114Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 12/4044/576028/146204 | 31.2s |
+| 2026-12-18T02:53:09.118Z | completion | 4 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -52,8 +64,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 1 | 2 | committed |
 | 2 | 2 | committed |
 | 3 | 1 | committed |
+| 4 | 2 | committed |
 
-Stops: task-failed-twice
+Stops: task-failed-twice, completion-fix-failed
 
 ## Decisions and deviations
 
@@ -87,14 +100,21 @@ Stops: task-failed-twice
 - Decision (implement a1): [auto] The content-storage sentence goes just before 'The bottom bar choice is stored', which keeps it next to the other spending storage notes.
 - Decision (implement a1): [auto] The route row is worded in the style of the neighbouring spending rows, with the validation rules from the Contract.
 
+### Step 4
+
+- Decision (implement a1): [auto] `useLoadedList` reads through `useEffectEvent`, so its fetch effect depends only on the attempt number, and it returns `{ list, load, bump, settle, retry }`.
+- Decision (implement a1): [auto] `settle` takes an optional second argument, `overtakes` (default true). A card delete drops that card's repayments with `overtakes` false, so a repayments read already in flight still answers and the list filter hides the deleted card's rows. E2E-11 requires this.
+- Deviation (implement a1): The Step says a card delete removes the card's repayments through the repayments list's `settle`. It does, but with `overtakes` false. With plain `settle`, E2E-11 failed because the held read was dropped as overtaken.
+- Deviation (fix a2): I changed how E2E-14 runs, outside the Step's Files list: `readOverview` now waits with `await expect(adminMenu(page)).not.toContainText("…")` before it reads the menu text. No title, assertion or expected value changed. Without the wait, the first read could catch the menu counts still loading ("…") and fail against the later read ("0"). It failed in the completion run and again when I re-ran the whole spec.
+
 ## Totals
 
-- Events: 38
-- Wall time: 1h 12m 51s (first to last event)
+- Events: 50
+- Wall time: 1h 52m 42s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 390 | 187766 | 17013303 | 1564586 |
+| claude-sonnet-5-5 | 464 | 204825 | 19842700 | 1989267 |
 
 ## Completion
 

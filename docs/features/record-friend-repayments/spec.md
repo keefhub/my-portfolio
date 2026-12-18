@@ -1,7 +1,7 @@
 # Record Friend Repayments — Feature Specification
 
 > Story: [story.md](story.md). Impact: [impact.md](impact.md). Design: [docs/requirements/spending-friend-offsets-design.md](../../requirements/spending-friend-offsets-design.md) (this slice's section under `## Slices`).
-> Version 2 · 2026-12-18
+> Version 3 · 2026-12-18
 
 ## 1. Scenarios
 
@@ -134,12 +134,13 @@ Every UI row starts signed in as the owner on the Subscriptions section with the
   - change `src/app/components/admin/SpendingArea.tsx`
   - change `src/app/components/admin/subscriptions.module.css`
   - change `e2e/record-friend-repayments.spec.ts`
+  - change `e2e/record-monthly-spending.spec.ts`
 - **Risk:** low — a screen over a route Step 1 already proves; the one rule that could leak data (what is drawn) is covered by E2E-11 and E2E-14.
 - **Verify:**
   - `npx playwright test e2e/record-friend-repayments.spec.ts -g "E2E-01|E2E-03|E2E-05|E2E-07|E2E-09|E2E-10|E2E-11|E2E-14|E2E-16"` → 9 passed
   - `npx playwright test e2e/record-monthly-spending.spec.ts e2e/manage-spending-cards.spec.ts e2e/spending-friend-offsets-design.spec.ts --workers=1` → existing specs, all pass
 - **Stop-if:** `SpendingArea.tsx` is not the only user of `useSpending`, or `MonthPicker` cannot be rendered twice on one page with different ids.
-- **Notes:** E2E-14 is titled `[guard]` (it checks that nothing leaks and passes before the screen exists, apart from its set-up through Step 1's route). The guard also holds the existing design spec rows B5, B6, B7 and B10.
+- **Notes:** E2E-14 is titled `[guard]` (it checks that nothing leaks and passes before the screen exists, apart from its set-up through Step 1's route). The guard also holds the existing design spec rows B5, B6, B7 and B10. Step 1 appended three statements to `SPENDING_SCHEMA_STATEMENTS` (8 in all), so in `e2e/record-monthly-spending.spec.ts` E2E-09 change `toHaveLength(5)` to `toHaveLength(8)` and `statements.slice(3)` to `statements.slice(3, 5)` (the amounts statements only); nothing else in that file changes.
 
 ### Step 3 — The standing documents say repayments are private
 - **Tests:** E2E-15
@@ -161,3 +162,4 @@ Every UI row starts signed in as the owner on the Subscriptions section with the
 | --- | --- | --- |
 | 1 | 2026-12-18 | First version. |
 | 2 | 2026-12-18 | Review round: E2E-14 asks in Ask; E2E-10, E2E-04 and E2E-14 made literal; route edge cases, UI details and read isolation pinned. |
+| 3 | 2026-12-18 | Plan correction (Section 8 only): Step 2 Files add `e2e/record-monthly-spending.spec.ts`, whose E2E-09 counted 5 schema statements. |

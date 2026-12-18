@@ -19,6 +19,7 @@
 | `docs/requirements/monthly-card-spending-design.md` | change | opened B2 and B5 (lines 148, 151) | pinned by `e2e/monthly-card-spending-design.spec.ts` | Amendment D13 |
 | `e2e/monthly-card-spending-design.spec.ts` | change | opened lines 74–112 (`DESIGN-B2`, `DESIGN-B5`) | itself | Same amendment |
 | `CLAUDE.md`, `Reference.md` | change | opened; spending rows at `Reference.md` 434 | `e2e/repo-policy.spec.ts` reads settings and import rules only | Route row and storage sentence |
+| `e2e/record-monthly-spending.spec.ts` | change | opened E2E-09 (lines 425–431): counts 5 `SPENDING_SCHEMA_STATEMENTS` and checks `slice(3)` against the amounts migration | itself | Count becomes 8, `slice(3, 5)`; Step 2 |
 | `e2e/record-friend-repayments.spec.ts` | add | path free | none | The feature's own spec |
 | `src/lib/admin/spendingFigures.ts`, `budgetSlices.ts`, `subscriptionTotals.ts`, `subscriptionBudget.ts`, `SubscriptionBudget.tsx`, `SubscriptionTotals.tsx` | don't-touch | opened `spendingFigures.ts` call sites in `SpendingArea.tsx` | none | The charts change in the next slice; the totals and tag pie never |
 | `src/lib/admin/spending.ts`, `moneyAmount.ts`, `taskTags.ts`, `list.ts`, `subscriptions.ts`, `restClient.ts`, `wire.ts`, `src/lib/server/adminRoute.ts`, `standin.ts`, `database.ts`, `MonthPicker.tsx`, `formParts.tsx` | read-only | opened or `git grep` for signatures | none | Reused, never copied |

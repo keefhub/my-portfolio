@@ -143,6 +143,8 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
 | E2E-21 | Sets or clears the tag (failed tag step) | e2e | Netflix tagged `Entertainment`, tag `Streaming`; the tags route answers 500 to `PATCH`; reply `sub-edit` with price 17.9 and tag `Streaming` | press Approve | the chat says `The subscription was saved, but its payment or its tag could not be saved. The earlier payment and tag are kept.`; the stored price is 17.9 and the link is still `Entertainment` |
 | E2E-22 | Names stay on the site and only the owner can ask | e2e | tag `Streaming` and `Zq-Hidden-Tag`; Netflix named `Netflix Premium 4K` at 17.35 | a signed-out request and a signed-in non-owner request; then the owner types `tag Netflix as Streaming`; read the request the stand-in answer service received | both refused before anything is read or sent (the stand-in received no request; status 401 signed out and 403 for the non-owner, as in `assistant-manages-subscriptions.spec.ts`); the one received request holds `tag Netflix as Streaming` and holds none of `Netflix Premium 4K`, `Zq-Hidden-Tag`, `17.35`; `GET` of the tags route shows no change, and no public page, feed or sitemap holds `Streaming` |
 | E2E-23 | Shared pieces (decision D12) | e2e | owner signed in; the reply is the plain `cannot` kind | owner types `play some music` | the chat shows the `ASSISTANT_MESSAGES.cannot` sentence of the Contract exactly, naming tags |
+| E2E-25 | Shared pieces (thermos fix F1) | e2e | the E2E-01 data; `src/lib/admin/subscriptionTags.ts` loaded in plain Node | import the module; call `tagOfSubscription("s1", tags, links)` and `tagOfSubscription("unknown", tags, links)` | the import succeeds; the first call gives the Streaming tag, the second gives `null` |
+| E2E-26 | Shared pieces (thermos fix F1) | e2e | the E2E-01 data; the source text of `src/lib/admin/assistantMoneyData.ts` | read the body of `tagOf`; call `tagOf` and `tagOfSubscription` for s1, s3 and an unknown id | the body calls `tagOfSubscription(` and holds no `.find(` over `tagLinks`; both functions give the same answers (Streaming, Entertainment, `null`) |
 
 ## 8. Steps
 
@@ -248,13 +250,14 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
 
 ### Step 5 — thermos fix (F1): `tagOf` goes through `tagOfSubscription`
 
-- **Tests:** none new (structure only; behaviour unchanged, the rows of the earlier Steps and the specs of the earlier subscription tag features stay as they are)
+- **Tests:** E2E-25, E2E-26, in the new file `e2e/assistant-manages-subscription-tags-fix-f1.spec.ts` (both fail on the tree Step 4 leaves: the module imports `taskTags` through `@/` and `tagOf` holds its own copy of the lookup); the existing rows and specs stay as they are
 - **Depends on:** Step 4
 - **Files:**
   - change `src/lib/admin/subscriptionTags.ts`
   - change `src/lib/admin/assistantMoneyData.ts`
   - change `e2e/filter-subscriptions-by-tag.spec.ts`
-- **Reuse:** `tagOfSubscription` of `src/lib/admin/subscriptionTags.ts` (the existing link-then-tag lookup); `assistantSectionKit.ts` already imports its neighbours relatively and is the pattern for the import change. No new file.
+  - add `e2e/assistant-manages-subscription-tags-fix-f1.spec.ts`
+- **Reuse:** `tagOfSubscription` of `src/lib/admin/subscriptionTags.ts` (the existing link-then-tag lookup); `assistantSectionKit.ts` already imports its neighbours relatively and is the pattern for the import change. No new production file; the new test file loads the module in plain Node as E2E-01 does.
 - **Risk:** high — an import path change in a module that the panel, the filter, the pie and the assistant all load, and that plain Node must now load for the first test row.
 - **Done when:**
   - `src/lib/admin/subscriptionTags.ts` imports from `./taskTags` and has no `@/` import left.
@@ -265,6 +268,7 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
   - `npm run typecheck`
   - `npm run lint:new`
   - `npx playwright test e2e/assistant-manages-subscription-tags.spec.ts` → 23 passed
+  - `npx playwright test e2e/assistant-manages-subscription-tags-fix-f1.spec.ts` → 2 passed
   - `npx playwright test e2e/manage-subscription-tags.spec.ts e2e/tag-a-subscription.spec.ts e2e/filter-subscriptions-by-tag.spec.ts e2e/subscription-spend-pie.spec.ts e2e/subscription-pie-left-over.spec.ts --workers=1` → all passed
 - **Stop-if:** the first test row can no longer load `assistantMoneyData.ts` in plain Node because another `@/` import is reachable from `subscriptionTags.ts` (change that one to a relative import too and say so in the report).
 
@@ -275,3 +279,4 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
 | 2 | 2026-12-18 | Earlier revision. |
 | 2 | 2026-12-18 | Added Step 5, the thermos fix for F1 (`tagOf` reuses `tagOfSubscription`). |
 | 2 | 2026-12-18 | Plan correction to Step 5: it also changes `e2e/filter-subscriptions-by-tag.spec.ts` (E2E-12 waits for the section's first loads before it listens). |
+| 2 | 2026-12-18 | Plan correction to Step 5: new rows E2E-25 and E2E-26 in a new test file, so the Step has tests that are red before it. |

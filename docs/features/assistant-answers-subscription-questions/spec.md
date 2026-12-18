@@ -197,9 +197,40 @@ Fixtures: the stand-in clock gives Singapore today 2026-12-12 (`taskTimeNow` of 
 - **Stop-if:** `git grep "and add, change or delete a friend repayment\."` in `e2e/` finds a spec outside the eleven named here.
 - **Notes:** `assistant.ts` is widened for the `cannot` sentence only (spending-friend-offsets B7 already allows it). In `CLAUDE.md` the `/api/admin/assistant/` route row and the Content storage paragraph gain the rule "the assistant answers read questions about the Subscriptions data: the model only names one of eight questions and copies the typed card and month words, the server reads the stored data fresh through `readMoneyData` and `readSpendingAmounts` and writes the answer with the screen's own figure modules (`monthlyTotals`, `nextRenewal`, `buildMonthPie`), a figure is one per currency and never added or converted, a month with no amount is 'none recorded', no stored value is sent to the answer service, an answer saves, publishes and changes nothing and has no Approve"; the line that the assistant is "not for totalling subscriptions" (if present) is removed. `Reference.md` gains the matching "Assistant subscription questions" paragraph beside the repayments one. Each of the eleven specs changes only the literal of the sentence.
 
+### Step 4 — thermos fix (Q9): delete the `monthWordTyped` wrapper
+
+- **Tests:** none new (structure only; no e2e file is added or changed; every existing spec of the touched slices stays green)
+- **Depends on:** Step 3
+- **Files:**
+  - change `src/lib/admin/assistantMonth.ts`
+  - change `src/lib/admin/assistantAnswers.ts`
+  - change `src/lib/admin/assistantMoney.ts`
+  - change `src/lib/admin/assistantSectionSpendingOffsets.ts`
+  - change `docs/requirements/assistant-manages-all-subscriptions-design.md`
+  - change `docs/factory/extension-points.md`
+- **Reuse:** `wordTyped` of `src/lib/admin/assistantText.ts` already is the "was it typed" check and is already imported by `assistantMonth.ts`; the three callers use it directly, so nothing new is added. This Step supersedes the mentions of `monthWordTyped` in D8, D10 and the Contract of this spec: the month check is `wordTyped(month, instruction)`.
+- **Risk:** high — it touches the typed-word guard of every month the assistant reads.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/assistant-answers-subscription-questions.spec.ts e2e/assistant-records-income-and-spending.spec.ts e2e/assistant-manages-friend-repayments.spec.ts e2e/assistant-manages-all-subscriptions-design.spec.ts --workers=1` → all passed
+- **Stop-if:** an e2e file under `e2e/` still names `monthWordTyped` (a locked test would have to change).
+- **Done when:**
+  - `monthWordTyped` is declared nowhere: `git grep -n monthWordTyped -- src e2e` finds nothing.
+  - `assistantMonth.ts` exports `monthOfWords` and `monthText` only (no `monthWordTyped`), and keeps no unused import of `wordTyped`.
+  - `assistantAnswers.ts` imports `wordTyped` from `./assistantText` (relative) and its `typed` check calls `wordTyped(p.month, c.instruction)`; it imports only `monthOfWords` and `monthText` from `./assistantMonth`.
+  - `assistantMoney.ts` calls `wordTyped(parsed.month, c.instruction)` for the month and imports only `monthOfWords` and `monthText` from `./assistantMonth` (it imports `wordTyped` from `assistantText` once, not twice).
+  - `assistantSectionSpendingOffsets.ts` calls `wordTyped(month, instruction)` and imports only `monthOfWords` and `monthText` from `@/lib/admin/assistantMonth`, with `wordTyped` from `@/lib/admin/assistantText`.
+  - Behaviour is the same: the month check is the same whole-word, case-insensitive test as before, in all three callers.
+  - `assistantMonth.ts`, `assistantText.ts` and the three callers hold no new section-specific word.
+  - `docs/requirements/assistant-manages-all-subscriptions-design.md` no longer names `monthWordTyped` (its lines on the month helpers name `monthOfWords` and `monthText` of `assistantMonth.ts` and `wordTyped` of `assistantText.ts` for the typed check, and its `Uses:` list drops it).
+  - `docs/factory/extension-points.md` row "Month from typed words" lists `monthOfWords(value, today)` and `monthText` only, and names `wordTyped` of `assistantText.ts` for the typed check.
+  - No file under `e2e/` changes.
+
 ## Version history
 
 | Version | Date | Change |
 | --- | --- | --- |
 | 1 | 2026-12-18 | First version. |
 | 2 | 2026-12-18 | Review round: B6-safe income and cents wording, card-month is the recorded amount, list cut rule, Step 3 files, test-row details. |
+| 3 | 2026-12-18 | Added Step 4, thermos fix (Q9): the `monthWordTyped` wrapper is deleted; callers use `wordTyped`. |

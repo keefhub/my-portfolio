@@ -296,6 +296,33 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
   - `npx playwright test e2e/assistant-manages-friend-repayments.spec.ts e2e/assistant-manages-spending-cards.spec.ts e2e/assistant-manages-subscription-tags.spec.ts e2e/assistant-manages-subscription-tags-fix-f1.spec.ts e2e/assistant-manages-subscriptions.spec.ts e2e/assistant-manages-certifications.spec.ts e2e/assistant-manages-other-lists.spec.ts e2e/assistant-manages-all-subscriptions-design.spec.ts e2e/spending-friend-offsets-design.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/subscription-tags-and-budget-design.spec.ts --workers=1` → all passed
 - **Stop-if:** a locked spec expects the unclear reply for a blank Subscriptions target, or a duplicate text or a problem row that differs after the merge; then keep that behaviour by a per-section `findOptions` or `duplicate` value, never by a second flag or a second path.
 
+### Step 8 — thermos fix (Q7): the text helpers leave the month file
+
+- **Tests:** none new (structure only; every existing spec of the touched slices stays green; a locked test of `e2e/assistant-records-income-and-spending.spec.ts` still calls `monthWordTyped` of `assistantMonth` by name)
+- **Depends on:** Step 7
+- **Files:**
+  - change `src/lib/admin/assistantText.ts` (adds `wordTyped`, `numberTokens` and `escapeRegExp`)
+  - change `src/lib/admin/assistantMonth.ts` (loses the three; keeps `monthWordTyped` as a one-line alias)
+  - change `src/lib/admin/assistantSuggest.ts` (imports `escapeRegExp` instead of declaring it)
+  - change `src/lib/admin/assistantMoney.ts`
+  - change `src/lib/admin/assistantSectionSpendingOffsets.ts`
+  - change `src/lib/admin/assistantSectionSpendingCards.ts`
+- **Reuse:** `assistantText.ts` already holds the general text helpers of the assistant's reply checkers (`typedIn`, `normalise`, `quotedList`), is client-safe and import-free, so the three helpers move there; no new file. `monthWordTyped` stays in `assistantMonth.ts` because a locked test calls it by name; it is a pass-through note, not a second implementation.
+- **Risk:** high — the typed-value checks of the income, spending, repayment and card readers that feed the proposal cards.
+- **Done when:**
+  - `assistantText.ts` exports `wordTyped(value, instruction)`, `numberTokens(instruction)` and `escapeRegExp(text)` with the bodies they have now, imports nothing outside itself, and holds no section-specific word.
+  - `assistantMonth.ts` declares no `wordTyped`, `numberTokens` or `escapeRegExp` and has no import of `./assistantSuggest`; it imports `wordTyped` from `./assistantText` (relative) and keeps only `monthOfWords`, `monthWordTyped` and `monthText`.
+  - `monthWordTyped(value, instruction)` is still exported from `assistantMonth.ts`, as the one line `return wordTyped(value, instruction);`.
+  - `escapeRegExp` is declared once in `src/lib/admin` (in `assistantText.ts`); `assistantSuggest.ts` imports it from `./assistantText` and no longer declares it, and its own uses are unchanged.
+  - `assistantMoney.ts`, `assistantSectionSpendingOffsets.ts` and `assistantSectionSpendingCards.ts` import `wordTyped` and `numberTokens` (where used) from `assistantText` (`./` or `@/lib/admin/` as the file already imports), and import only `monthOfWords`, `monthText` and `monthWordTyped` from `assistantMonth`; no file under `src` imports `wordTyped` or `numberTokens` from `assistantMonth` (`git grep -n "wordTyped\|numberTokens" src` shows declarations only in `assistantText.ts`).
+  - No e2e file is changed, and no behaviour changes: the three helpers keep their bodies.
+  - `docs/requirements/assistant-manages-all-subscriptions-design.md` and `docs/factory/extension-points.md` name no `wordTyped` or `numberTokens` in `assistantMonth.ts` (checked by `git grep`; none do, so neither file is edited).
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/assistant-manages-friend-repayments.spec.ts e2e/assistant-records-income-and-spending.spec.ts e2e/assistant-manages-spending-cards.spec.ts e2e/assistant-answers-subscription-questions.spec.ts e2e/assistant-manages-all-subscriptions-design.spec.ts e2e/spending-friend-offsets-design.spec.ts e2e/monthly-card-spending-design.spec.ts --workers=1` → all passed
+- **Stop-if:** a locked design test (B5 or B7) fails because `assistantText.ts` is not on its allow list or `escapeRegExp` is pinned to `assistantSuggest.ts`; then keep `escapeRegExp` where the test pins it and move only `wordTyped` and `numberTokens`, never edit the test.
+
 ## Version history
 
 | Version | Date | Change |
@@ -309,3 +336,4 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
 | 7 | 2026-12-18 | Added Step 5, thermos fix (Q2): one `goneOn` helper replaces the four gone try/catch copies; header of `assistantMoneyApprove.ts` corrected. |
 | 8 | 2026-12-18 | Added Step 6, thermos fix (Q3): one `numberTokens` in `assistantMonth.ts` for the income and repayment readers. |
 | 9 | 2026-12-18 | Added Step 7, thermos fix (Q4): `blankTargetFindsNothing` derived from `findOptions`; one unique-name path in `assistantListSections.ts`. |
+| 10 | 2026-12-18 | Added Step 8, thermos fix (Q7): `wordTyped`, `numberTokens` and `escapeRegExp` move to `assistantText.ts`; `monthWordTyped` stays as an alias. |

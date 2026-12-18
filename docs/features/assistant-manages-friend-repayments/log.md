@@ -107,6 +107,17 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-18T17:34:48.001Z | completion | 9 | - | - | e2e-pass | - | - | - |
 | 2026-12-18T17:35:30.752Z | dispatch | - | feature-review | 6 | pass | claude-sonnet-5-5 | 18/4963/832881/193528 | 41.8s |
 | 2026-12-18T17:35:30.756Z | completion | 9 | - | - | review-pass | - | - | - |
+| 2026-12-18T17:42:13.556Z | dispatch | - | spec-revise | 13 | done | claude-sonnet-5-5 | 22/8695/937555/87802 | 81.1s |
+| 2026-12-18T17:46:37.742Z | dispatch | 10 | implement | 1 | blocked | claude-sonnet-5-5 | 20/7979/871941/86102 | 260.9s |
+| 2026-12-18T17:46:37.809Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-18T17:47:26.030Z | dispatch | - | spec-revise | 14 | done | claude-sonnet-5-5 | 16/2493/585465/70508 | 25.2s |
+| 2026-12-18T17:52:05.776Z | dispatch | 10 | implement | 1 | done | claude-sonnet-5-5 | 16/7634/720812/24368 | 263.5s |
+| 2026-12-18T17:55:10.555Z | gate | 10 | - | - | pass | - | - | - |
+| 2026-12-18T17:55:26.337Z | dispatch | 10 | risk-review | 1 | pass | claude-sonnet-5-5 | 10/2085/257585/65164 | 15.1s |
+| 2026-12-18T17:55:26.524Z | commit | 10 | - | 1 | committed | - | - | - |
+| 2026-12-18T17:56:26.011Z | completion | 10 | - | - | e2e-pass | - | - | - |
+| 2026-12-18T17:57:09.794Z | dispatch | - | feature-review | 7 | pass | claude-sonnet-5-5 | 16/5434/747375/174082 | 42.9s |
+| 2026-12-18T17:57:09.798Z | completion | 10 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -121,8 +132,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 7 | 1 | committed |
 | 8 | 1 | committed |
 | 9 | 1 | committed |
+| 10 | 1 | committed |
 
-Stops: task-failed-twice, refused-design-ambiguous, thermos-fix-refused, thermos-fix-refused
+Stops: task-failed-twice, refused-design-ambiguous, thermos-fix-refused, thermos-fix-refused, thermos-fix-refused
 
 ## Decisions and deviations
 
@@ -192,14 +204,22 @@ Stops: task-failed-twice, refused-design-ambiguous, thermos-fix-refused, thermos
 - Decision (implement a1): [auto] Each new file has its own one-line lazy loader, named for what it serves: `defaultStore` in `assistantTagApprove.ts`, `defaultSpendingCardStore` in `assistantCardApprove.ts` and `defaultOffsetStore` in `assistantOffsetApprove.ts`. Each loader is typed to the full store, and the stores' `used` helpers narrow it to the matching `*StoreLike` type.
 - Decision (implement a1): [auto] `defaultAmountStore` in `assistantMoneyApprove.ts` loads the spending client for the monthly amounts only, and `defaultIncomeStore` stays there unchanged.
 
+### Step 10
+
+- Decision (implement a1): [auto] `loadSpendingClient()` is exported from `assistantMoneyApprove.ts`, the only file with `import("./spendingClient")`; `approveSpending`, `cardApprove` and `offsetApprove` all use it.
+- Decision (implement a1): [auto] `usedStore` and `approveStoreFrom` live in `assistantApproveCore.ts` and use no section words. `approveStoreFrom` takes `ops.goneOnAdd` and wraps `change` and `remove` in `goneOn`. `tagApprove` and `cardApprove` leave `goneOnAdd` off; `offsetApprove` sets it.
+- Decision (implement a1): [auto] The getter parameter of `approveStoreFrom` is named `getClient`, because a parameter named `use` tripped the React hooks lint rule.
+- Deviation (implement a1): `git grep -n 'store ?? default' src/lib/admin` still finds three lines, in `assistantNoteApprove.ts`, `assistantPostApprove.ts` and `assistantSubscriptionStore.ts`. They are outside this step's Files list, so I left them unchanged.
+- Deviation (implement a1): The design file's Modules text says an approve module must not import another approve module of this goal. `assistantCardApprove.ts` and `assistantOffsetApprove.ts` now import `loadSpendingClient` from `assistantMoneyApprove.ts`, as the step requires. I added a sentence to the design text naming that import, and the locked specs still pass.
+
 ## Totals
 
-- Events: 101
-- Wall time: 13h 54m 2s (first to last event)
+- Events: 112
+- Wall time: 14h 15m 42s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 1158 | 558004 | 58061717 | 5305629 |
+| claude-sonnet-5-5 | 1258 | 592324 | 62182450 | 5813655 |
 
 ## Completion
 

@@ -370,13 +370,13 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
 - **Reuse:** builds on `approveEdit`, `goneOn` and `ApproveStore` of `assistantApproveCore.ts`. No new file: the locked design specs (B2, B8, B12) allow `spendingClient` to be named only in the card, money and repayment approve files, so the one loader lives in `assistantMoneyApprove.ts`, and the section-free builder lives in `assistantApproveCore.ts`. Bodies keep their behaviour.
 - **Risk:** high — the one browser save path of the whole goal.
 - **Done when:**
-  - `assistantMoneyApprove.ts` exports one `spendingStore()` that loads `./spendingClient` by `import()` and returns `createHttpSpendingStore()`; `git grep -n 'import("./spendingClient")' src` finds that one line only, and `defaultAmountStore`, `defaultSpendingCardStore` and `defaultOffsetStore` no longer exist.
-  - `assistantCardApprove.ts` and `assistantOffsetApprove.ts` import `spendingStore` from `./assistantMoneyApprove` (relative, no cycle: `assistantMoneyApprove.ts` imports neither) and pass it as their loader; `approveSpending` uses it too.
+  - `assistantMoneyApprove.ts` exports one `loadSpendingClient()` that loads `./spendingClient` by `import()` and returns `createHttpSpendingStore()`; `git grep -n 'import("./spendingClient")' src` finds that one line only, and `defaultAmountStore`, `defaultSpendingCardStore` and `defaultOffsetStore` no longer exist.
+  - `assistantCardApprove.ts` and `assistantOffsetApprove.ts` import `loadSpendingClient` from `./assistantMoneyApprove` (relative, no cycle: `assistantMoneyApprove.ts` imports neither) and pass it as their loader; `approveSpending` uses it too.
   - `assistantApproveCore.ts` exports `usedStore<T>(store: T | undefined, load: () => Promise<T>): () => Promise<T>`, the one place of the `store ?? default()` wrapper; `git grep -n 'store ?? default' src/lib/admin` finds nothing, and `approveIncome`, `approveSpending`, `tagApprove`, `subscriptionTagSetter`, `cardApprove` and `offsetApprove` call `usedStore` instead of declaring `used`.
   - `assistantApproveCore.ts` exports `approveStoreFrom<Client, Stored, Written>(use, gone, ops)`, which builds an `ApproveStore` from a client getter, the gone error names and the four operations (`load`, `add`, `change`, `remove`, each taking the client), wrapping `change` and `remove` (and `add` when `ops.goneOnAdd` is true) in `goneOn(gone, …)`; `tagApprove`, `cardApprove` and `offsetApprove` build their stores with it (offsets set `goneOnAdd`, tags and cards do not), and none of the three calls `goneOn` directly. `approveSpending` keeps `goneOn(["SpendingAmountCardGone"], …)` inside its own `change`.
   - `assistantApproveCore.ts` contains no tag, card, spending, income or repayment word, and still imports nothing but `./storeErrors`.
   - `goneOn` is still declared once, in `assistantApproveCore.ts`, with the same gone names per call as before.
-  - `docs/factory/extension-points.md` and the design's Modules text name `spendingStore()` of `assistantMoneyApprove.ts`, `usedStore` and `approveStoreFrom` of `assistantApproveCore.ts`.
+  - `docs/factory/extension-points.md` and the design's Modules text name `loadSpendingClient()` of `assistantMoneyApprove.ts`, `usedStore` and `approveStoreFrom` of `assistantApproveCore.ts`.
   - No e2e file is changed and no behaviour changes.
 - **Verify:**
   - `npm run typecheck`
@@ -400,3 +400,4 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
 | 10 | 2026-12-18 | Added Step 8, thermos fix (Q7): `wordTyped`, `numberTokens` and `escapeRegExp` move to `assistantText.ts`; `monthWordTyped` stays as an alias. |
 | 11 | 2026-12-18 | Added Step 9, thermos fix (Q6): `assistantMoneyApprove.ts` splits into tag, card, offset and money approve files; `defaultCardStore` renamed per store. |
 | 12 | 2026-12-18 | Added Step 10, thermos fix (Q8): one `spendingStore()` loader, `usedStore` and `approveStoreFrom` for the four approvers. |
+| 13 | 2026-12-18 | Plan correction, Step 10 only (Section 8): the shared loader is named `loadSpendingClient()`, since no assistant file may contain the text `spendingStore` (DESIGN-B8). |

@@ -1,0 +1,1 @@
+{"v":1,"ts":"2026-12-18T01:00:59.315Z","run":"r-20261218-0100-421f","type":"dispatch","slug":"offsets-lower-card-month","step":null,"station":"story-write","attempt":1,"outcome":"done","model":"claude-sonnet-5-5","tokens":{"in":14,"out":4739,"cacheRead":353328,"cacheWrite":63187},"durationMs":31654,"session":"4d76c6de-6736-40a0-a38b-46561aef62c3","detail":null}

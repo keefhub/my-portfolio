@@ -225,6 +225,28 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
 - **Stop-if:** `git grep "set the monthly income or record a card's or Cash's spending"` in `e2e/` finds a spec outside the ten named here.
 - **Notes:** the new sentence is the Contract's `cannot` row. The older design file and specs are widened for `assistant.ts` (the `cannot` sentence only; B6, B7). In `CLAUDE.md`, the sentence "read by the assistant only to count what a card delete removes, never written" about the friend repayments becomes "read and written by the assistant: friend repayments are proposed and saved through the existing repayments route after Approve (a delete after Approve and a separate confirmation), the server reads them through `readMoneyData` to find one and to show its old values, none of it is sent to the answer service, a missing month is the current Singapore month marked 'Suggested', nothing is published and no saved version is kept"; the `/api/admin/assistant/` route row and the Content storage paragraph gain the same rule, and the Settings and Routes text change nowhere else. `Reference.md` gains the matching "Assistant friend repayments" paragraph beside the spending cards one.
 
+### Step 5 — thermos fix (Q2): one `goneOn` helper for the four approve paths
+
+- **Tests:** none new (structure only; every existing spec of the touched slices stays green)
+- **Depends on:** Step 4
+- **Files:**
+  - change `src/lib/admin/assistantApproveCore.ts` (adds `goneOn`)
+  - change `src/lib/admin/assistantMoneyApprove.ts`
+- **Reuse:** `assistantApproveCore.ts` already holds `isGone` and the generic gone handling of the approve core and no section words, so the shared helper goes there; no new file.
+- **Risk:** high — the one browser save path of the whole goal.
+- **Done when:**
+  - `assistantApproveCore.ts` exports `goneOn<T>(names: readonly string[], run: () => Promise<T>): Promise<T>`: it awaits `run`, and when the error is an `Error` whose `name` is in `names` it throws an `Error` carrying `code: "gone"`, otherwise rethrows unchanged; it holds no section-specific word.
+  - `orGone`, `cardOrGone` and `offsetOrGone` no longer exist in `assistantMoneyApprove.ts`, and `approveSpending` has no inline try/catch for `SpendingAmountCardGone`.
+  - The tag approve calls `goneOn(["SubscriptionTagGone"], …)`, the card approve `goneOn(["SpendingCardGone"], …)`, `approveSpending` `goneOn(["SpendingAmountCardGone"], …)` and the repayment approve `goneOn(["SpendingOffsetGone", "SpendingOffsetCardGone"], …)`; each wrapped call is the same call as before.
+  - `assistantMoneyApprove.ts` imports `goneOn` from `./assistantApproveCore` (relative), and `git grep -n 'code: "gone"' src/lib/admin` finds it in `assistantApproveCore.ts` only.
+  - The header comment of `assistantMoneyApprove.ts` says it holds the browser save paths of the tag and tag setter, card, income, spending amount and friend repayment approves, one section per store, each with its own endpoint constant, and no longer says it is only about tags.
+  - No new file under `src/`: the per-store split is not made, because the locked design tests (`DESIGN-B2`, `DESIGN-B8`, `DESIGN-B12` of `e2e/assistant-manages-all-subscriptions-design.spec.ts` and the allow lists of the other design specs) name `assistantMoneyApprove.ts` as the one file that imports the money clients and calls their save methods, and no locked test may change; the file stays a set of per-store sections over the shared helper.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/assistant-manages-friend-repayments.spec.ts e2e/assistant-records-income-and-spending.spec.ts e2e/assistant-manages-spending-cards.spec.ts e2e/assistant-manages-subscription-tags.spec.ts e2e/assistant-manages-all-subscriptions-design.spec.ts e2e/spending-friend-offsets-design.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/subscription-tags-and-budget-design.spec.ts --workers=1` → all passed
+- **Stop-if:** a locked spec reads the message text of the gone error ("The tag is gone.", "The card is gone.", "The repayment is gone."); keep that message per call then.
+
 ## Version history
 
 | Version | Date | Change |
@@ -235,3 +257,4 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
 | 4 | 2026-12-18 | Blocked Step 2 again: E2E-11 also strips the earlier-turn reply texts (the echo of typed words) and gives the add reply month null; fixtures say the chat is on the Overview. |
 | 5 | 2026-12-18 | Plan correction, Step 2 only (Section 8): `assistantSectionKit.ts` added to Files with the `askTogether` descriptor option; generic list files stay free of section names. |
 | 6 | 2026-12-18 | Plan correction, Step 2 only (Section 8): older design widened by naming exact files in B6 and B7 text and spec allow lists, never by a new slice block (`design-ambiguous`). |
+| 7 | 2026-12-18 | Added Step 5, thermos fix (Q2): one `goneOn` helper replaces the four gone try/catch copies; header of `assistantMoneyApprove.ts` corrected. |

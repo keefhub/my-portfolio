@@ -593,3 +593,14 @@ test("E2E-14 [guard]: repayments stay out of every other place", async ({ browse
   }
   await context.close();
 });
+
+test("E2E-15: the standing documents say where repayments are kept", () => {
+  const claude = fs.readFileSync("CLAUDE.md", "utf8");
+  const reference = fs.readFileSync("Reference.md", "utf8");
+  expect(claude).toContain("subscriptions/spending-offsets");
+  expect(claude).toContain("spending_offsets");
+  expect(reference).toContain("spending_offsets");
+  const migration = path.join("supabase", "migrations", "20261218010000_spending_offsets.sql");
+  expect(fs.existsSync(migration)).toBe(true);
+  expect(fs.readFileSync(migration, "utf8")).toContain("references spending_cards (id) on delete cascade");
+});

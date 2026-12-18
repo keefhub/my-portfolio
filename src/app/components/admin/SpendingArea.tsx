@@ -54,6 +54,8 @@ export default function SpendingArea(props: {
   const pieState = spending.amountsOf(budgetYear);
   const barsState = spending.amountsOf(barsYear);
   const income = props.income;
+  const offsets = spending.offsets.load === "ready" ? spending.offsets.list : null;
+  const offsetsFailed = spending.offsets.load === "failed";
   const monthPie = income && buildMonthPie({
     subscriptions: props.subscriptions,
     income,
@@ -62,6 +64,8 @@ export default function SpendingArea(props: {
     month: budgetMonth,
     payments: props.payments,
     paymentsFailed: props.paymentsFailed,
+    offsets,
+    offsetsFailed,
   });
   const yearBars = income && buildYearBars({
     subscriptions: props.subscriptions,
@@ -71,6 +75,8 @@ export default function SpendingArea(props: {
     year: barsYear,
     payments: props.payments,
     paymentsFailed: props.paymentsFailed,
+    offsets,
+    offsetsFailed,
   });
 
   return (

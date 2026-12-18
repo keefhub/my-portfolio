@@ -1,4 +1,6 @@
-import { expect, test } from "@playwright/test";
+import fs from "node:fs";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { encode } from "next-auth/jwt";
 
 // Plain Node imports of the figure modules, loaded by a computed path.
 type Loose = { [key: string]: Loose } & ((...args: unknown[]) => Loose);
@@ -158,4 +160,146 @@ test("E2E-11: unreadable offsets", async () => {
     const r = await bars({ amounts, ...extra });
     expect(r.bars.notes).not.toContainEqual(flag);
   }
+});
+
+// ---- Browser (Step 2) ----
+
+test.describe.configure({ mode: "default" });
+const PREFIX = "stand-in:";
+const DB_FILE = (process.env.POSTGRES_URL ?? "").startsWith(PREFIX) ? (process.env.POSTGRES_URL ?? "").slice(PREFIX.length) : "";
+const COOKIE = "authjs.session-token";
+const PANEL = "/bright-warm-greenhouse/";
+const SUBS = "/api/admin/subscriptions/";
+const ownerToken = (): Promise<string> =>
+  encode({
+    token: { sub: "owner-1", email: process.env.ADMIN_EMAIL ?? "", name: "Owner Test", emailVerified: true },
+    secret: process.env.AUTH_SECRET ?? "",
+    salt: COOKIE,
+    maxAge: 3600,
+  });
+function dbReset(): void {
+  expect(DB_FILE).not.toBe("");
+  fs.rmSync(DB_FILE, { force: true });
+}
+async function api(request: APIRequestContext, method: string, url: string, data?: unknown): Promise<{ status: number; json: unknown }> {
+  const headers: Record<string, string> = { cookie: COOKIE + "=" + (await ownerToken()) };
+  if (data !== undefined) headers["content-type"] = "application/json";
+  const res = await request.fetch(url, { method, headers, data: data === undefined ? undefined : JSON.stringify(data), maxRedirects: 0 });
+  let json: unknown = null;
+  try {
+    json = JSON.parse(await res.text());
+  } catch {
+    json = null;
+  }
+  return { status: res.status(), json };
+}
+async function newOwnerContext(browser: Browser): Promise<{ context: BrowserContext; page: Page }> {
+  const base = String(test.info().project.use.baseURL ?? "http://localhost:3100");
+  const context = await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 900 } });
+  await context.addCookies([{ name: COOKIE, value: await ownerToken(), url: base }]);
+  return { context, page: await context.newPage() };
+}
+const btn = (scope: Locator | Page, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const grp = (page: Page, name: string): Locator => page.getByRole("group", { name, exact: true });
+const pieItems = (page: Page): Locator => grp(page, "Monthly budget").getByRole("list", { name: "Monthly budget amounts", exact: true }).getByRole("listitem");
+const yearItems = (page: Page): Locator => grp(page, "Yearly spending").getByRole("list", { name: "Yearly spending amounts", exact: true }).getByRole("listitem");
+
+async function pickMonth(page: Page, trigger: Locator, dialogName: string, label: string): Promise<void> {
+  const dlg = page.getByRole("dialog", { name: dialogName, exact: true });
+  await trigger.click();
+  await expect(dlg).toBeVisible();
+  const target = btn(dlg, label);
+  const y = Number(label.split(" ")[1]);
+  const heading = dlg.getByText(/^\d{4}$/).first();
+  for (let i = 0; i < 130 && (await target.count()) === 0; i++) {
+    const shown = Number((await heading.textContent()) ?? "0");
+    await btn(dlg, y < shown ? "Previous year" : "Next year").click();
+  }
+  await target.click();
+  await expect(dlg).toBeHidden();
+  await expect(trigger).toContainText(label);
+}
+const pieMonth = (page: Page): Promise<void> =>
+  pickMonth(page, grp(page, "Monthly budget").getByRole("button", { name: /^Budget month/ }), "Choose a budget month", "Jun 2026");
+const spendMonth = (page: Page): Promise<void> =>
+  pickMonth(page, grp(page, "Monthly spending").getByRole("button", { name: /^Spending month/ }), "Choose a spending month", "Jun 2026");
+async function openDesk(page: Page): Promise<void> {
+  await page.goto(PANEL);
+  await btn(page.getByRole("navigation", { name: "Admin sections" }), "Subscriptions").click();
+  await expect(grp(page, "Monthly spending")).toBeVisible();
+}
+async function seedVisa(request: APIRequestContext): Promise<string> {
+  const c = await api(request, "POST", SUBS + "cards/", { name: "Visa", currency: "SGD" });
+  expect(c.status).toBe(200);
+  const id = (c.json as { card: { id: string } }).card.id;
+  expect((await api(request, "PUT", SUBS + "spending/", { source: id, month: "2026-06", amount: 300 })).status).toBe(200);
+  const o = await api(request, "POST", SUBS + "spending-offsets/", { note: "Ann, dinner", amount: 80, source: id, month: "2026-06" });
+  expect(o.status).toBe(200);
+  return id;
+}
+
+test("E2E-12: the monthly pie takes the repayment off the card and follows a delete", async ({ browser, request }) => {
+  dbReset();
+  await seedVisa(request);
+  const { context, page } = await newOwnerContext(browser);
+  await openDesk(page);
+  await pieMonth(page);
+  await expect(pieItems(page).filter({ hasText: /^Visa:/ })).toHaveText("Visa: SGD 220.00 (100%)");
+  await spendMonth(page);
+  await expect(grp(page, "Monthly spending").getByRole("listitem").filter({ hasText: "Visa" })).toContainText("SGD 300.00");
+  const repay = grp(page, "Repayments");
+  await btn(repay, "Delete repayment Ann, dinner").click();
+  await btn(repay, "Confirm delete repayment").click();
+  await expect(repay.getByRole("status").filter({ hasText: "Repayment deleted" })).toBeVisible();
+  await expect(pieItems(page).filter({ hasText: /^Visa:/ })).toHaveText("Visa: SGD 300.00 (100%)");
+  await context.close();
+});
+
+test("E2E-13: the yearly bars take the repayment off the card's month only", async ({ browser, request }) => {
+  dbReset();
+  const id = await seedVisa(request);
+  expect((await api(request, "PUT", SUBS + "spending/", { source: id, month: "2026-07", amount: 300 })).status).toBe(200);
+  expect((await api(request, "PUT", SUBS + "spending/", { source: "cash", month: "2026-06", amount: 200 })).status).toBe(200);
+  const { context, page } = await newOwnerContext(browser);
+  await openDesk(page);
+  const sel = grp(page, "Yearly spending").getByLabel("Chart year", { exact: true });
+  await expect(sel).toBeVisible();
+  await sel.selectOption({ label: "2026" });
+  await expect(sel).toHaveValue("2026");
+  await expect(yearItems(page).filter({ hasText: /^June:/ })).toHaveText("June: Visa SGD 220.00, Cash SGD 200.00");
+  await expect(yearItems(page).filter({ hasText: /^July:/ })).toHaveText("July: Visa SGD 300.00");
+  await context.close();
+});
+
+test("E2E-14 [guard]: the monthly totals and the spend by tag do not change", async ({ browser, request }) => {
+  dbReset();
+  await seedVisa(request);
+  expect((await api(request, "POST", SUBS, { name: "Netflix", price: 20, currency: "SGD", period: "monthly", day: 5, month: null })).status).toBe(200);
+  const { context, page } = await newOwnerContext(browser);
+  await openDesk(page);
+  await expect(page.getByRole("list", { name: "Monthly totals", exact: true }).getByRole("listitem").filter({ hasText: "SGD 20.00" })).toHaveText("SGD 20.00");
+  await expect(grp(page, "Spend by tag").getByRole("listitem").filter({ hasText: "SGD 20.00" }).first()).toBeVisible();
+  await context.close();
+});
+
+test("E2E-15: unreadable repayments take nothing off, and Try again restores the figures", async ({ browser, request }) => {
+  dbReset();
+  await seedVisa(request);
+  const { context, page } = await newOwnerContext(browser);
+  let failing = true;
+  await page.route("**/api/admin/subscriptions/spending-offsets/**", async (route) => {
+    if (route.request().method() === "GET" && failing) return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) });
+    return route.continue();
+  });
+  await openDesk(page);
+  await pieMonth(page);
+  const note = "The repayments could not be loaded, so nothing is taken off a card or Cash.";
+  await expect(pieItems(page).filter({ hasText: /^Visa:/ })).toHaveText("Visa: SGD 300.00 (100%)");
+  await expect(grp(page, "Monthly budget")).toContainText(note);
+  await expect(grp(page, "Repayments")).toContainText("The repayments could not be loaded.");
+  failing = false;
+  await btn(grp(page, "Repayments"), "Try again").click();
+  await expect(pieItems(page).filter({ hasText: /^Visa:/ })).toHaveText("Visa: SGD 220.00 (100%)");
+  await expect(grp(page, "Monthly budget")).not.toContainText(note);
+  await context.close();
 });

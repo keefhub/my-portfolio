@@ -521,8 +521,8 @@ export function createSpendingOffsetService(): SpendingOffsetService {
       const { note, cents, source, month } = checked.offset;
       return runStore("write", (store) =>
         store.exclusive(async () => {
-          // An unknown id is not-found before a deleted card is card-not-found.
-          if (!(await store.readOffsets()).some((o) => o.id === offsetId)) return { problem: "not-found" as const };
+          // An unknown id is not-found before a deleted card is card-not-found: the stand-in tests the id
+          // before the card, and the SQL update of an unknown id returns no row and raises no foreign-key error.
           const saved = await store.updateOffset({ id: offsetId, note, source, month, cents });
           if ("problem" in saved) return { problem: saved.problem };
           return { offset: shownOffset({ id: offsetId, note, source, month, cents }) };

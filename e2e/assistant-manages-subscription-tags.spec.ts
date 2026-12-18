@@ -163,6 +163,8 @@ const addGroup = (page: Page): Locator => grp(page, "Proposed tag");
 const editGroup = (page: Page): Locator => grp(page, "Proposed tag change");
 const delGroup = (page: Page): Locator => grp(page, "Proposed tag deletion");
 
+test.describe.configure({ mode: "default" });
+
 test.describe("assistant subscription tags browser flows", () => {
   test.describe.configure({ mode: "default" });
   test.beforeEach(() => reset());
@@ -715,5 +717,15 @@ test.describe("assistant subscription tag on a subscription", () => {
       const res = await request.get(p);
       expect(await res.text()).not.toContain("Zq-Hidden-Tag");
     }
+  });
+
+  test("E2E-23: the cannot sentence names subscription tags", async ({ browser }) => {
+    setReply({ kind: "cannot" });
+    const { page, close } = await ownerPage(browser);
+    await sendInstruction(page, "play some music");
+    await expect(logOf(page)).toContainText(
+      "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, change the profile, draft, change or delete a blog post, add, change or delete a study note, add, change or delete a subscription, and add, rename or delete a subscription tag or set a subscription's tag.",
+    );
+    await close();
   });
 });

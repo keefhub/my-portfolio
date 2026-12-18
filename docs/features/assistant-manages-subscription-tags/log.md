@@ -46,6 +46,30 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-18T05:04:39.263Z | dispatch | 4 | fix | 3 | done | claude-sonnet-5-5 | 10/1331/343645/68456 | 49.5s |
 | 2026-12-18T05:07:54.995Z | gate | 4 | - | - | pass | - | - | - |
 | 2026-12-18T05:07:55.132Z | commit | 4 | - | 3 | committed | - | - | - |
+| 2026-12-18T05:09:35.285Z | dispatch | - | feature-review | 2 | fail | claude-sonnet-5-5 | 12/5917/536317/174476 | 45.5s |
+| 2026-12-18T05:09:35.286Z | stop | - | - | - | feature-review-failed | - | - | - |
+| 2026-12-18T05:13:09.077Z | dispatch | - | spec-revise | 2 | done | claude-sonnet-5-5 | 26/4239/998395/89866 | 36.8s |
+| 2026-12-18T05:15:56.760Z | dispatch | 5 | implement | 1 | done | claude-sonnet-5-5 | 10/1433/337287/65887 | 164.8s |
+| 2026-12-18T05:18:24.718Z | gate | 5 | - | - | fail | - | - | - |
+| 2026-12-18T05:21:15.464Z | dispatch | 5 | fix | 2 | done | claude-sonnet-5-5 | 12/1357/425107/67476 | 169.7s |
+| 2026-12-18T05:24:02.185Z | gate | 5 | - | - | fail | - | - | - |
+| 2026-12-18T05:24:02.186Z | stop | - | - | - | task-failed-twice | - | - | - |
+| 2026-12-18T05:27:41.637Z | dispatch | - | spec-revise | 3 | done | claude-sonnet-5-5 | 16/3277/574502/68580 | 22.6s |
+| 2026-12-18T05:28:52.553Z | dispatch | 5 | tests | 1 | done | claude-sonnet-5-5 | 10/1444/347074/70097 | 14.8s |
+| 2026-12-18T05:30:26.496Z | red | 5 | - | - | fail | - | - | - |
+| 2026-12-18T05:30:40.192Z | dispatch | 5 | tests | 2 | done | claude-sonnet-5-5 | 8/1626/257530/67255 | 12.9s |
+| 2026-12-18T05:32:19.452Z | red | 5 | - | - | fail | - | - | - |
+| 2026-12-18T05:32:19.453Z | stop | - | - | - | tests-not-red | - | - | - |
+| 2026-12-18T05:33:29.349Z | dispatch | - | spec-revise | 4 | done | claude-sonnet-5-5 | 14/4592/505501/78289 | 29.8s |
+| 2026-12-18T05:34:16.283Z | dispatch | 5 | tests | 1 | done | claude-sonnet-5-5 | 12/3123/489060/13489 | 22.8s |
+| 2026-12-18T05:35:55.143Z | red | 5 | - | - | pass | - | - | - |
+| 2026-12-18T05:39:09.572Z | dispatch | 5 | implement | 1 | done | claude-sonnet-5-5 | 10/1927/343881/68768 | 193.4s |
+| 2026-12-18T05:42:04.553Z | gate | 5 | - | - | pass | - | - | - |
+| 2026-12-18T05:42:15.739Z | dispatch | 5 | risk-review | 1 | pass | claude-sonnet-5-5 | 10/1434/237738/58050 | 10.3s |
+| 2026-12-18T05:42:15.893Z | commit | 5 | - | 1 | committed | - | - | - |
+| 2026-12-18T05:43:16.305Z | completion | 5 | - | - | e2e-pass | - | - | - |
+| 2026-12-18T05:43:58.502Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 14/4973/586854/175950 | 41.1s |
+| 2026-12-18T05:43:58.506Z | completion | 5 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -55,6 +79,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2 | 1 | committed |
 | 3 | 2 | committed |
 | 4 | 3 | committed |
+| 5 | 2 | committed |
+
+Stops: feature-review-failed, task-failed-twice, tests-not-red
 
 ## Decisions and deviations
 
@@ -104,11 +131,39 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Deviation (fix a2): Changed how the locked spec e2e/assistant-manages-subscription-tags.spec.ts runs by adding a file-level `test.describe.configure({ mode: "default" })`. Its two describe blocks shared one stand-in database and reply file and ran in parallel workers, which broke E2E-03 and E2E-23 in the full-file run. No title or assertion was touched.
 - Decision (fix a3): [auto] The shared DENIAL and NOT_SET_WORDS live in assistantSubscriptionTag.ts, because the section file already imports from it and the reverse import would create a cycle.
 
+### Step 5
+
+- Decision (implement a1): [auto] Used page.waitForLoadState("networkidle") for E2E-12's wait, placed before the database snapshot and the request listener.
+- Deviation (implement a1): Verify counts differ from the Step's text. `assistant-manages-subscription-tags.spec.ts` ran 24 passed (the Step says 23), and the five-spec regression run was 82 passed, all green. `typecheck` and `lint:new` both pass, with the one known baseline lint error ignored.
+- Deviation (implement a1): `e2e/assistant-manages-subscription-tags-fix-f1.spec.ts` was already present from the test author, so I did not create it.
+
 ## Totals
 
-- Events: 40
-- Wall time: 1h 28m 38s (first to last event)
+- Events: 64
+- Wall time: 2h 4m 41s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 480 | 218260 | 23045009 | 1996948 |
+| claude-sonnet-5-5 | 634 | 253602 | 28684255 | 2995131 |
+
+## Completion
+
+### Summary
+
+The Overview assistant now manages subscription tags. It can add, rename and delete a tag (`sub-tag-add`, `sub-tag-edit`, `sub-tag-delete`), and it can set or clear a subscription's tag through the `tag` key of `sub-add` and `sub-edit`. The server reads the tags and tag links read-only to find the named tag, to list what a delete affects (at most 10 subscriptions) and to match a typed tag. No stored tag name, subscription name or id is sent to the answer service. Approve saves through the existing tags route. A delete needs Approve and then a separate confirmation. A subscription's tag is saved after its six values, and if the tag save fails the subscription stays saved and the panel says so.
+
+Steps: 5 of 5, in commits 7d15f35, 416b217, 8ed820d, 40d3c7a and 50b3b4e. There was also a step 4 completion fix in 5599a4a. Step 5 was the thermos fix F1: `tagOf` now goes through the shared subscription-tag resolver. Auto-revisions: 1, the spec revision in da017e0 after step 5 was blocked. There was also one plan correction, in 7788226.
+
+### Verification
+
+- Build: build ok.
+- The feature's own e2e spec: 24 passed, 0 failed, 0 flaky, 0 skipped, out of 24.
+- Feature review: PASS on this run, with no completion fix needed.
+
+### Manual checks pending
+
+None.
+
+### Follow-ups
+
+None from this run. An earlier feature-review stop was settled by the step 4 completion fix and the thermos fix step F1.

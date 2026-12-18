@@ -44,10 +44,52 @@ const NOT_ASKED: YearState = { load: "loading", amounts: [] };
 // a year as held; `read` names the read that owns it, so an answer of a read that was since asked again is ignored
 type Held = YearState & { read: object };
 
-// the repayments as held, numbered the way the cards are: a completed write settles the attempt then current
-type OffsetBoard = { list: SpendingOffset[]; load: Load; attempt: number; settled: number };
+// a list read from the server as held: `attempt` numbers the reads, `settled` is the attempt that was current when
+// a write last completed, so an answer of an attempt that started before that write never replaces the list
+type Loaded<T> = { list: T[]; load: Load; attempt: number; settled: number };
 
-type Board = { cards: SpendingCard[]; load: Load; attempt: number; settled: number };
+function useLoadedList<T>(fetch: () => Promise<T[]>): {
+  list: T[];
+  load: Load;
+  bump(): void;
+  settle(change: (list: T[]) => T[], overtakes?: boolean): void;
+  retry(): void;
+} {
+  const [state, setState] = useState<Loaded<T>>({ list: [], load: "loading", attempt: 0, settled: -1 });
+  const read = useEffectEvent(fetch);
+
+  useEffect(() => {
+    let live = true;
+    const attempt = state.attempt;
+    read()
+      .then((answer) => {
+        if (!live) return;
+        setState((prev) => (prev.settled >= attempt ? prev : { ...prev, list: answer, load: "ready" }));
+      })
+      .catch(() => {
+        // a failed re-read of a loaded list keeps it; a first read or a retry shows the failure
+        if (live) setState((prev) => (prev.load === "ready" ? prev : { ...prev, load: "failed" }));
+      });
+    return () => {
+      live = false;
+    };
+  }, [state.attempt]);
+
+  return {
+    list: state.list,
+    load: state.load,
+    bump: () => setState((prev) => ({ ...prev, attempt: prev.attempt + 1 })),
+    // a write that completed overtakes the read then current; an edit with `overtakes` false (a card's
+    // repayments dropped) leaves a held read free to answer, the list filter hides what the card took with it
+    settle: (change, overtakes = true) =>
+      setState((prev) => ({
+        ...prev,
+        list: change(prev.list),
+        settled: overtakes ? prev.attempt : prev.settled,
+      })),
+    retry: () => setState((prev) => ({ ...prev, load: "loading", attempt: prev.attempt + 1 })),
+  };
+}
 
 export function useSpending(
   store?: SpendingStore,
@@ -70,8 +112,8 @@ export function useSpending(
 } {
   const [source] = useState<SpendingStore>(() => store ?? createHttpSpendingStore());
   const [busy, setBusy] = useState(false);
-  const [board, setBoard] = useState<Board>({ cards: [], load: "loading", attempt: 0, settled: -1 });
-  const [offsetBoard, setOffsetBoard] = useState<OffsetBoard>({ list: [], load: "loading", attempt: 0, settled: -1 });
+  const cardList = useLoadedList(() => source.list());
+  const offsetList = useLoadedList(() => source.listOffsets());
   const [held, setHeld] = useState<Record<number, Held>>({});
   const running = useRef(false);
   const mounted = useRef(true);
@@ -79,8 +121,8 @@ export function useSpending(
   const choiceKey = yearKey + "|" + (months ?? []).join(",");
   const [yearsAttempt, setYearsAttempt] = useState(0);
   const [seenChoice, setSeenChoice] = useState(choiceKey);
-  const cardsLoad = board.load;
-  const cards = board.cards;
+  const cardsLoad = cardList.load;
+  const cards = cardList.list;
 
   useEffect(() => {
     mounted.current = true;
@@ -92,46 +134,9 @@ export function useSpending(
   // a changed choice of months or years asks a failed cards read and every failed year again
   if (seenChoice !== choiceKey) {
     setSeenChoice(choiceKey);
-    if (board.load === "failed") setBoard({ ...board, load: "loading", attempt: board.attempt + 1 });
+    if (cardList.load === "failed") cardList.retry();
     if (Object.values(held).some((own) => own.load === "failed")) setYearsAttempt((n) => n + 1);
   }
-
-  useEffect(() => {
-    let live = true;
-    const attempt = board.attempt;
-    source
-      .list()
-      .then((answer) => {
-        if (!live) return;
-        setBoard((prev) =>
-          prev.settled >= attempt ? prev : { ...prev, cards: answer, load: "ready" },
-        );
-      })
-      .catch(() => {
-        // a failed re-read of loaded cards keeps them; a first read or a retry shows the failure
-        if (live) setBoard((prev) => (prev.load === "ready" ? prev : { ...prev, load: "failed" }));
-      });
-    return () => {
-      live = false;
-    };
-  }, [source, board.attempt]);
-
-  useEffect(() => {
-    let live = true;
-    const attempt = offsetBoard.attempt;
-    source
-      .listOffsets()
-      .then((answer) => {
-        if (!live) return;
-        setOffsetBoard((prev) => (prev.settled >= attempt ? prev : { ...prev, list: answer, load: "ready" }));
-      })
-      .catch(() => {
-        if (live) setOffsetBoard((prev) => (prev.load === "ready" ? prev : { ...prev, load: "failed" }));
-      });
-    return () => {
-      live = false;
-    };
-  }, [source, offsetBoard.attempt]);
 
   const yearsHeld = useEffectEvent(() => held);
 
@@ -187,17 +192,12 @@ export function useSpending(
     }
   }
 
-  const bump = (): void => setBoard((prev) => ({ ...prev, attempt: prev.attempt + 1 }));
-  const settle = (change: (list: SpendingCard[]) => SpendingCard[]): void =>
-    setBoard((prev) => ({ ...prev, cards: change(prev.cards), settled: prev.attempt }));
-
-  const bumpOffsets = (): void => setOffsetBoard((prev) => ({ ...prev, attempt: prev.attempt + 1 }));
-  const settleOffsets = (change: (list: SpendingOffset[]) => SpendingOffset[]): void =>
-    setOffsetBoard((prev) => ({ ...prev, list: change(prev.list), settled: prev.attempt }));
+  const { bump, settle } = cardList;
+  const { bump: bumpOffsets, settle: settleOffsets } = offsetList;
 
   function retryOffsets(): void {
-    setOffsetBoard((prev) => ({ ...prev, load: "loading", attempt: prev.attempt + 1 }));
-    if (board.load === "failed") setBoard((prev) => ({ ...prev, load: "loading", attempt: prev.attempt + 1 }));
+    offsetList.retry();
+    if (cardList.load === "failed") cardList.retry();
   }
 
   function offsetWrite(failure: string, source: string, run: () => Promise<void>): Promise<OffsetOutcome> {
@@ -249,7 +249,7 @@ export function useSpending(
     cards,
     busy,
     amountsOf,
-    offsets: { load: offsetBoard.load, list: offsetBoard.list },
+    offsets: { load: offsetList.load, list: offsetList.list },
     retryOffsets,
     addOffset: (input) =>
       offsetWrite(OFFSET_MESSAGES.saveFailed, input.source, async () => {
@@ -280,7 +280,7 @@ export function useSpending(
       cardWrite(CARD_MESSAGES.deleteFailed, nameOf(id), async () => {
         await source.removeCard(id);
         settle((prev) => prev.filter((card) => card.id !== id));
-        setOffsetBoard((prev) => ({ ...prev, list: prev.list.filter((offset) => offset.source !== id) }));
+        settleOffsets((prev) => prev.filter((offset) => offset.source !== id), false);
         setHeld((prev) => {
           const next: Record<number, Held> = {};
           for (const [year, own] of Object.entries(prev)) {

@@ -726,4 +726,14 @@ test.describe("assistant spending cards browser flows", () => {
     }
     await close();
   });
+
+  test("E2E-21: the cannot sentence names spending cards", async ({ browser }) => {
+    setReply({ kind: "cannot" });
+    const { page, close } = await ownerPage(browser);
+    await sendInstruction(page, "play some music");
+    await expect(logOf(page)).toContainText(
+      "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, change the profile, draft, change or delete a blog post, add, change or delete a study note, add, change or delete a subscription, add, rename or delete a subscription tag or set a subscription's tag, and add, rename or delete a spending card.",
+    );
+    await close();
+  });
 });

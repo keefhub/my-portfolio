@@ -1,9 +1,9 @@
-import { normalise } from "@/lib/admin/assistantText";
-import { NONE_TEXT } from "@/lib/admin/list";
+import { normalise } from "./assistantText";
+import { NONE_TEXT } from "./list";
 import type { FieldErrors, ListCheck } from "@/lib/admin/list";
 import type { SectionApprove } from "@/lib/admin/assistantSectionApprove";
 import type { RecordLoaders } from "@/lib/admin/assistantFamily";
-import { isString } from "@/lib/admin/wire";
+import { isString } from "./wire";
 import type { Guard } from "@/lib/admin/wire";
 
 // What every list section's descriptor is made of, and the small helpers the descriptors share.
@@ -35,6 +35,8 @@ export type SectionRules<C> = {
   acceptsStored(content: C): boolean;
   // The problems an edit card shows, given the row keys the change altered. The default shows them all.
   shownProblems(problems: ListProblems, changedKeys: readonly string[]): ListProblems;
+  // Whether a name another entry holds (sameEntry, the edited entry excluded) is a problem of the first row.
+  uniqueName: boolean;
   // Whether an edit card marks a row as changed. The default marks the rows whose value changed.
   rowChanged(key: string, changedKeys: readonly string[], problems: ListProblems): boolean;
 };
@@ -48,6 +50,7 @@ export const DEFAULT_RULES: SectionRules<unknown> = {
   acceptsProblems: () => true,
   acceptsStored: () => true,
   shownProblems: (problems) => problems,
+  uniqueName: false,
   rowChanged: (key, changedKeys) => changedKeys.includes(key),
 };
 
@@ -80,6 +83,23 @@ export type SectionField = {
 // The keys a section takes on an add or on an edit.
 export function fieldKeys(fields: readonly SectionField[], on: "add" | "set"): string[] {
   return fields.filter((field) => field.on === "both" || field.on === on).map((field) => field.key);
+}
+
+// The read-only loaders a resolver or an extra may call.
+export type SectionLoaders = Partial<Pick<RecordLoaders, "readPayersForAssistant" | "readMoneyData">>;
+
+// Runs resolvers in order and stops at the first message; each gets the values the one before it answered.
+export function chainResolvers<C>(...resolvers: Resolver<C>[]): Resolver<C> {
+  return async (values, ctx) => {
+    let current = values;
+    let result: ResolveResult = { kind: "values", values };
+    for (const resolver of resolvers) {
+      result = await resolver(current, ctx);
+      if (result.kind === "message") return result;
+      current = result.values;
+    }
+    return result;
+  };
 }
 
 // The kinds the model names this section's changes with (cert-add, sub-edit, ...) instead of naming it with section.
@@ -176,11 +196,12 @@ export type SectionExtras<C> = {
   askAmong?(values: Record<string, unknown>): readonly string[];
   // Turns the typed words of a reply's values into what they name, once per located entry (stored is null on an add); the
   // loaders are the turn's read-only loaders, called only when the section needs one.
-  resolve?(
-    values: Record<string, unknown>,
-    ctx: { stored: C | null; loaders: Partial<Pick<RecordLoaders, "readPayersForAssistant">> },
-  ): Promise<ResolveResult>;
+  resolve?(...args: Parameters<Resolver<C>>): ReturnType<Resolver<C>>;
+  // The lines that say what goes with a deleted entry, shown before Approve.
+  dependents?(entry: { id: string; content: C }, loaders: SectionLoaders): Promise<string[]>;
 };
+
+export type Resolver<C> = (values: Record<string, unknown>, ctx: { stored: C | null; loaders: SectionLoaders }) => Promise<ResolveResult>;
 
 // A section's descriptor: the required members, and the optional extras apart.
 export type SectionDescriptor<C> = SectionRequired<C> & { extras?: SectionExtras<C> };

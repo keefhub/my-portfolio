@@ -2,6 +2,7 @@ import { SUBSCRIPTION_CURRENCIES } from "./subscriptions";
 import { PAYMENT_TEXTS, matchPayer } from "./subscriptionPayment";
 import type { PayerCard } from "./subscriptionPayment";
 import { CASH_SOURCE } from "./spending";
+import { joinWith } from "./assistantText";
 import { missingQuestion } from "./assistantQuestion";
 import type { ResolveResult } from "./assistantSectionKit";
 
@@ -11,11 +12,6 @@ import type { ResolveResult } from "./assistantSectionKit";
 
 type Stored = { name: string; currency: string | null } | null;
 
-// The words of a list, joined as a sentence: "a, b or c".
-function orList(items: readonly string[]): string {
-  return items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
-}
-
 function question(values: Record<string, unknown>, stored: Stored, payers: readonly PayerCard[]): ResolveResult {
   const currency = typeof values.currency === "string" && values.currency.trim() !== "" ? values.currency.trim().toUpperCase() : (stored?.currency ?? null);
   const known = currency !== null && (SUBSCRIPTION_CURRENCIES as readonly string[]).includes(currency);
@@ -23,7 +19,7 @@ function question(values: Record<string, unknown>, stored: Stored, payers: reado
   const typedName = typeof values.name === "string" ? values.name.trim() : "";
   const name = stored === null ? typedName : stored.name;
   const options = [...cards.map((card) => card.name), PAYMENT_TEXTS.cash, PAYMENT_TEXTS.notSet];
-  const text = missingQuestion("subscription", name, [`payment (${orList(options)})`]);
+  const text = missingQuestion("subscription", name, [`payment (${joinWith(options, "or")})`]);
   return { kind: "message", message: { kind: "message", reason: "ask", text } };
 }
 

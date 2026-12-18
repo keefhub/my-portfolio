@@ -22,7 +22,7 @@ import { isString } from "@/lib/admin/wire";
 import { missingFacts, suggestSubject, suggestedKeys } from "@/lib/admin/assistantSuggest";
 import type { SuggestValue } from "@/lib/admin/assistantSuggest";
 import { DEFAULT_LIST_UNCLEAR } from "@/lib/admin/assistantSectionKit";
-import type { ListProblems, ResolveResult } from "@/lib/admin/assistantSectionKit";
+import type { ListProblems, ResolveResult, SectionLoaders } from "@/lib/admin/assistantSectionKit";
 
 // Turns the model's reply about one experience entry, project, tech stack category or certification into a checked
 // proposal or a plain message. Client-safe: it reads nothing and writes nothing.
@@ -36,7 +36,7 @@ export type ListEditProposal = {
   duplicates: string[];
   note: string | null;
 };
-export type ListDeletion = { entryId: string; before: SectionContent };
+export type ListDeletion = { entryId: string; before: SectionContent; dependents?: string[] };
 export type ListMessage = {
   kind: "message";
   reason: "unclear" | "cannot" | "not-found" | "ambiguous" | "nothing" | "ask";
@@ -152,13 +152,11 @@ async function resolveValues(
   section: ListSection,
   values: Record<string, unknown>,
   stored: SectionContent | null,
-  loaders: Loaders,
+  loaders: SectionLoaders,
 ): Promise<ResolveResult> {
   const { resolve } = sectionOf(section);
   return resolve === undefined ? { kind: "values", values } : resolve(values, { stored, loaders });
 }
-
-type Loaders = Partial<Pick<RecordLoaders, "readPayersForAssistant">>;
 
 // Step 3, build the answer for an entry or a new one; null when the reply's prose carries numbers or links nobody typed.
 async function buildReply(
@@ -167,7 +165,7 @@ async function buildReply(
   instruction: string,
   entries: readonly ListItem[],
   located: Found<ListItem>,
-  loaders: Loaders,
+  loaders: SectionLoaders,
 ): Promise<ListReply | null> {
   const messages = listMessages(section);
   const { label, prose, disambiguate } = sectionOf(section);
@@ -261,6 +259,7 @@ export async function readListReply(
     instruction: string;
     readListEntries(section: ListSection): Promise<readonly ListItem[]>;
     readPayersForAssistant?: RecordLoaders["readPayersForAssistant"];
+    readMoneyData?: RecordLoaders["readMoneyData"];
   } & Partial<PickState>,
 ): Promise<ListReply> {
   const parsed = parsedReply(reply.value);

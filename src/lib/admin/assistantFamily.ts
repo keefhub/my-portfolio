@@ -1,3 +1,4 @@
+import type { MoneyData } from "./assistantMoneyData";
 import type { BoardData } from "./assistantTaskState";
 import type { ListItem, ListSection } from "./assistantListSections";
 import type { NoteRecord } from "./assistantNotes";
@@ -20,6 +21,7 @@ export type RecordLoaders = {
   readNoteForAssistant(id: string): Promise<NoteRecord | null>;
   readBoard(withChoices: boolean): Promise<BoardData>;
   readPayersForAssistant(): Promise<readonly PayerCard[]>;
+  readMoneyData(): Promise<MoneyData>;
 };
 
 export type ReaderContext = RecordLoaders & PickState & { instruction: string; today: string; tagNames: readonly string[] };

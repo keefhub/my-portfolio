@@ -1,4 +1,5 @@
 import "server-only";
+import type { MoneyData } from "@/lib/admin/assistantMoneyData";
 import type { ListItem, ListSection, SectionContent } from "@/lib/admin/assistantListSections";
 import type { BoardData } from "@/lib/admin/assistantTaskState";
 import {
@@ -33,6 +34,7 @@ import { loadProfile } from "@/lib/server/profile";
 import { createListService } from "@/lib/server/listStore";
 import { createSubscriptionPaymentService } from "@/lib/server/subscriptionPaymentStore";
 import { createSubscriptionService } from "@/lib/server/subscriptionStore";
+import { createSubscriptionTagService } from "@/lib/server/subscriptionTagStore";
 import { createTaskChecklistService } from "@/lib/server/taskChecklistStore";
 import { createTaskColumnService } from "@/lib/server/taskColumnStore";
 import { createTaskLinkService } from "@/lib/server/taskLinkStore";
@@ -161,4 +163,10 @@ export async function readSubscriptionsForAssistant(): Promise<Subscription[]> {
 // The spending cards a typed payment is matched against, read only.
 export async function readPayersForAssistant(): Promise<PayerCard[]> {
   return (await createSubscriptionPaymentService().list()).cards;
+}
+
+// The subscriptions, the tags and the links between them, read only.
+export async function readMoneyData(): Promise<MoneyData> {
+  const [subscriptions, { tags, links }] = await Promise.all([createSubscriptionService().list(), createSubscriptionTagService().list()]);
+  return { subscriptions, tags, tagLinks: links };
 }

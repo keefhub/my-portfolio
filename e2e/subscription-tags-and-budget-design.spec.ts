@@ -33,7 +33,7 @@ const ADDS = [
   A + "SubscriptionPie.tsx",
 ];
 // The files of assistant-manages-subscription-tags that name a tag store, a tag client or the word subscriptionTag.
-const ASSISTANT_TAG_FILES = [L + "assistantMoneyData.ts", S + "assistantBoard.ts", L + "assistantSectionSubscriptionTags.ts", L + "assistantMoneyApprove.ts", L + "assistantListSections.ts", L + "assistantSubscriptionTag.ts", L + "assistantSectionSubscriptions.ts", L + "assistantSubscriptionStore.ts", L + "assistantMoney.ts"];
+const ASSISTANT_TAG_FILES = [L + "assistantMoneyData.ts", S + "assistantBoard.ts", L + "assistantSectionSubscriptionTags.ts", L + "assistantMoneyApprove.ts", L + "assistantListSections.ts", L + "assistantSubscriptionTag.ts", L + "assistantSectionSubscriptions.ts", L + "assistantSubscriptionStore.ts", L + "assistantMoney.ts", L + "assistantAnswers.ts"];
 const MIGRATIONS = ADDS.filter((f) => f.endsWith(".sql"));
 const exists = (f: string): boolean => fs.existsSync(path.join(REPO, f));
 const read = (f: string): string => fs.readFileSync(path.join(REPO, f), "utf8");

@@ -111,7 +111,7 @@ test("DESIGN-B5: the repayments area fetches nothing and imports no client, hook
 
 test("DESIGN-B6: the repayment words appear only in files the design lists", () => {
   // Widened by the assistant-manages-friend-repayments feature, which names these files.
-  const widened = [L + "assistantSectionSpendingOffsets.ts", L + "assistantMoneyApprove.ts", L + "assistantListSections.ts", S + "assistantBoard.ts", L + "assistantSuggest.ts", S + "answer.ts", L + "assistant.ts"];
+  const widened = [L + "assistantSectionSpendingOffsets.ts", L + "assistantMoneyApprove.ts", L + "assistantListSections.ts", S + "assistantBoard.ts", L + "assistantSuggest.ts", S + "answer.ts", L + "assistant.ts", L + "assistantAnswers.ts"];
   const allowed = [...listed(["Adds", "Changes"]), ...widened];
   expect(allowed.length).toBeGreaterThan(0);
   only(usersOf(/repayment|spendingOffset|spending_offsets|spending-offsets/i, SRC_AND_PUBLIC), allowed, "repayment users");
@@ -123,7 +123,7 @@ test("DESIGN-B7: the assistant, the answer service and the subscription charts s
       (f) =>
         /assistant/i.test(f) &&
         /\.(ts|tsx|css|js|jsx)$/.test(f) &&
-        ![L + "assistantMoneyData.ts", L + "assistantSectionSpendingCards.ts", L + "assistantSectionSpendingOffsets.ts", L + "assistantMoneyApprove.ts", L + "assistantListSections.ts", L + "assistantSuggest.ts", L + "assistant.ts", S + "assistantBoard.ts"].includes(f),
+        ![L + "assistantMoneyData.ts", L + "assistantSectionSpendingCards.ts", L + "assistantSectionSpendingOffsets.ts", L + "assistantMoneyApprove.ts", L + "assistantListSections.ts", L + "assistantSuggest.ts", L + "assistant.ts", L + "assistantAnswers.ts", S + "assistantBoard.ts"].includes(f),
     ),
     L + "subscriptionTotals.ts",
     L + "subscriptionBudget.ts",

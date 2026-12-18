@@ -41,7 +41,7 @@ export type TaskProposal = {
   suggested?: string[];
 };
 
-export const MESSAGE_REASONS = ["cannot", "unclear", "rule", "ambiguous", "not-found", "nothing", "ask"] as const;
+export const MESSAGE_REASONS = ["cannot", "unclear", "rule", "ambiguous", "not-found", "nothing", "ask", "answer"] as const;
 export type MessageReason = (typeof MESSAGE_REASONS)[number];
 
 export type AssistantMessage = {

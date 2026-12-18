@@ -247,6 +247,28 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
   - `npx playwright test e2e/assistant-manages-friend-repayments.spec.ts e2e/assistant-records-income-and-spending.spec.ts e2e/assistant-manages-spending-cards.spec.ts e2e/assistant-manages-subscription-tags.spec.ts e2e/assistant-manages-all-subscriptions-design.spec.ts e2e/spending-friend-offsets-design.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/subscription-tags-and-budget-design.spec.ts --workers=1` → all passed
 - **Stop-if:** a locked spec reads the message text of the gone error ("The tag is gone.", "The card is gone.", "The repayment is gone."); keep that message per call then.
 
+### Step 6 — thermos fix (Q3): one `numberTokens` for the income and the repayment readers
+
+- **Tests:** none new (structure only; every existing spec of the touched slices stays green)
+- **Depends on:** Step 5
+- **Files:**
+  - change `src/lib/admin/assistantMonth.ts` (adds the exported `numberTokens`)
+  - change `src/lib/admin/assistantMoney.ts`
+  - change `src/lib/admin/assistantSectionSpendingOffsets.ts`
+- **Reuse:** `assistantMonth.ts` already holds `wordTyped` and `monthWordTyped`, the "was it typed" checks both readers import, with no section words, so the shared extractor goes there; no new file. The one extractor is the existing one of `assistantMoney.ts` (a leading minus, digits with commas and decimals, commas dropped), which both callers then use.
+- **Risk:** high — the typed-number check of two readers that feed the proposal cards.
+- **Done when:**
+  - `assistantMonth.ts` exports `numberTokens(instruction: string): number[]` with the body now in `assistantMoney.ts` (match `-?\d[\d,]*(?:\.\d+)?` globally, commas removed, `Number`), and holds no section-specific word.
+  - `assistantMoney.ts` has no local `numberTokens` and imports it from `./assistantMonth` (relative, in its existing import of that file); its two call sites are unchanged.
+  - `assistantSectionSpendingOffsets.ts` has no inline number regex (the `replace(/(\d),(?=\d)/g` and `match(/\d+(?:\.\d+)?/g)` expressions are gone) and `typedValues` calls `numberTokens(instruction).includes(amount)`, imported from `@/lib/admin/assistantMonth` in its existing import of that file.
+  - No number-token extractor exists in `src/lib/admin` outside `assistantMonth.ts` (a `git grep` for `match(/-?\\d` and `match(/\\d+` finds none elsewhere).
+  - The only behaviour change is the minus sign: an instruction "-5" no longer counts as typing a repayment amount of 5; no locked spec types a negative number for a repayment.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/assistant-manages-friend-repayments.spec.ts e2e/assistant-records-income-and-spending.spec.ts e2e/assistant-manages-all-subscriptions-design.spec.ts e2e/spending-friend-offsets-design.spec.ts --workers=1` → all passed
+- **Stop-if:** a locked spec types a minus-signed or comma-split number ("-5", "1,2") for a repayment and expects it counted as typed; then keep the sign handling per caller by passing it in, never by a second extractor.
+
 ## Version history
 
 | Version | Date | Change |
@@ -258,3 +280,4 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
 | 5 | 2026-12-18 | Plan correction, Step 2 only (Section 8): `assistantSectionKit.ts` added to Files with the `askTogether` descriptor option; generic list files stay free of section names. |
 | 6 | 2026-12-18 | Plan correction, Step 2 only (Section 8): older design widened by naming exact files in B6 and B7 text and spec allow lists, never by a new slice block (`design-ambiguous`). |
 | 7 | 2026-12-18 | Added Step 5, thermos fix (Q2): one `goneOn` helper replaces the four gone try/catch copies; header of `assistantMoneyApprove.ts` corrected. |
+| 8 | 2026-12-18 | Added Step 6, thermos fix (Q3): one `numberTokens` in `assistantMonth.ts` for the income and repayment readers. |

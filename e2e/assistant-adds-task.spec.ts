@@ -242,7 +242,7 @@ test("E2E-05: anything that is not one task is a plain message and changes nothi
   const cannot = {
     kind: "message",
     reason: "cannot",
-    text: "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, change the profile, draft, change or delete a blog post, add, change or delete a study note, add, change or delete a subscription, add, rename or delete a subscription tag or set a subscription's tag, add, rename or delete a spending card, and set the monthly income or record a card's or Cash's spending for a month.",
+    text: "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, change the profile, draft, change or delete a blog post, add, change or delete a study note, add, change or delete a subscription, add, rename or delete a subscription tag or set a subscription's tag, add, rename or delete a spending card, set the monthly income or record a card's or Cash's spending for a month, and add, change or delete a friend repayment.",
   };
   const unclear = {
     kind: "message",
@@ -435,7 +435,7 @@ test("E2E-13: the route is POST only, owner-first and writes nothing; the model 
 
 const EMOJI = /\p{Extended_Pictographic}/u;
 const MORE = "Only the first task is proposed. Ask for the others after you approve it.";
-const CANNOT = "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, change the profile, draft, change or delete a blog post, add, change or delete a study note, add, change or delete a subscription, add, rename or delete a subscription tag or set a subscription's tag, add, rename or delete a spending card, and set the monthly income or record a card's or Cash's spending for a month.";
+const CANNOT = "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, change the profile, draft, change or delete a blog post, add, change or delete a study note, add, change or delete a subscription, add, rename or delete a subscription tag or set a subscription's tag, add, rename or delete a spending card, set the monthly income or record a card's or Cash's spending for a month, and add, change or delete a friend repayment.";
 const UNAVAILABLE = "The assistant is not available right now. Nothing was changed.";
 const UNCLEAR = "The assistant could not prepare a task from that. Nothing was changed. Try rewording it.";
 const ADDED = "Task added to the Tasks board.";

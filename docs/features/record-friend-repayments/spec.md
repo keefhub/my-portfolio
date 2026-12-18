@@ -197,6 +197,26 @@ Every UI row starts signed in as the owner on the Subscriptions section with the
 - **Stop-if:** an existing e2e file would have to change to pass.
 - **Notes:** Builds on the existing `write` guard and the three write kinds in `useSpending.ts`; no new module. Structure only: behaviour and the returned shape do not change.
 
+### Step 6 — thermos fix (T3): no pre-read of the repayments list on a change
+- **Tests:** none new; the slice's own spec and the existing spending specs in Verify show a change answers as before, an unknown id still `not-found` and a deleted card still `card-not-found`.
+- **Depends on:** Step 5
+- **Files:**
+  - change `src/lib/server/spendingStore.ts`
+- **Risk:** high — edits the server write path of a repayment change.
+- **Done when:**
+  - The `change` method of the offsets service in `spendingStore.ts` no longer calls `store.readOffsets()` and no longer holds the "unknown id is not-found" existence test or its `.some(...)` check; it calls `store.updateOffset(...)` directly inside `store.exclusive` and returns its `problem` when there is one.
+  - `readOffsets` is still called only by the list read (`runStore("read", ...)`) in `spendingStore.ts`.
+  - The existence check lives once, in `updateOffset` of each store: the SQL store's `rows.length === 0` answer and the stand-in store's `some` check, both already there and unchanged.
+  - The stand-in `updateOffset` still tests the id before the card, and the SQL `update ... returning id` of an unknown id raises no foreign-key error, so an unknown id still answers `not-found` before a deleted card answers `card-not-found`; the comment on that order stays beside the `updateOffset` call and says where the order comes from.
+  - The routes' answers, the shapes in the Contract and the SQL text are unchanged.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/record-friend-repayments.spec.ts`
+  - `npx playwright test e2e/offsets-lower-card-month.spec.ts e2e/record-monthly-spending.spec.ts e2e/manage-spending-cards.spec.ts e2e/spending-friend-offsets-design.spec.ts --workers=1`
+- **Stop-if:** an existing e2e file would have to change to pass.
+- **Notes:** Builds on the `updateOffset` of both stores in `spendingStore.ts`, which already answer `not-found`; no new module. Structure only.
+
 ## Version history
 
 | Version | Date | Change |
@@ -206,3 +226,4 @@ Every UI row starts signed in as the owner on the Subscriptions section with the
 | 3 | 2026-12-18 | Plan correction (Section 8 only): Step 2 Files add `e2e/record-monthly-spending.spec.ts`, whose E2E-09 counted 5 schema statements. |
 | 4 | 2026-12-18 | Thermos fix Step 4 (T1) appended: one loaded-list hook in `useSpending.ts`. |
 | 5 | 2026-12-18 | Thermos fix Step 5 (T2) appended: one translation of a failed write; `source` no longer shadowed. |
+| 6 | 2026-12-18 | Thermos fix Step 6 (T3) appended: no pre-read of the repayments list on a change. |

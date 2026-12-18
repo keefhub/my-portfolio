@@ -23,6 +23,16 @@ export function isGone(error: unknown): boolean {
   return storeErrorCode(error) === "gone";
 }
 
+// Runs a store call and turns the named "record is gone" errors of a client store into the code the approve core reads.
+export async function goneOn<T>(names: readonly string[], run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof Error && names.includes(error.name)) throw Object.assign(new Error("The record is gone."), { code: "gone" });
+    throw error;
+  }
+}
+
 export function isConflict(error: unknown): boolean {
   return storeErrorCode(error) === "conflict";
 }

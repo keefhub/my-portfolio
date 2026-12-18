@@ -1,4 +1,4 @@
-import { approveEdit, type ApproveStore, type EditResult } from "./assistantApproveCore";
+import { approveEdit, goneOn, type ApproveStore, type EditResult } from "./assistantApproveCore";
 import type { SectionApprove } from "./assistantSectionApprove";
 import { checkTagName } from "./taskTags";
 import type { SubscriptionTagsStore } from "./subscriptionTagsClient";
@@ -8,8 +8,8 @@ import { checkIncome, type Income } from "./subscriptionIncome";
 import type { SubscriptionIncomeStore } from "./subscriptionIncomeClient";
 import type { SpendingStore } from "./spendingClient";
 
-// How the assistant saves a tag and a subscription's tag: the tags route's own client store, read as the approve core reads
-// a store. Relative imports only; the client is loaded by import() on first use, as it is only loadable in the browser build.
+// The browser save paths of the tag and tag setter, card, income, spending amount and friend repayment approves, one section
+// per store, each with its own endpoint constant, read as the approve core reads a store. Relative imports only; the client is loaded by import() on first use, as it is only loadable in the browser build.
 
 // The tags route the store talks to.
 export const TAGS_ENDPOINT = "/api/admin/subscriptions/tags/";
@@ -27,25 +27,15 @@ async function defaultStore(): Promise<SubscriptionTagsStore> {
   return (await import("./subscriptionTagsClient")).createHttpSubscriptionTagsStore();
 }
 
-// The route answering "the tag is not there" is a gone record to the approve core.
-async function orGone<T>(run: () => Promise<T>): Promise<T> {
-  try {
-    return await run();
-  } catch (error) {
-    if (error instanceof Error && error.name === "SubscriptionTagGone") throw Object.assign(new Error("The tag is gone."), { code: "gone" });
-    throw error;
-  }
-}
-
 export function tagApprove(store?: TagStoreLike): SectionApprove<TagContent> {
   const used = async (): Promise<TagStoreLike> => store ?? defaultStore();
   const approveStore: ApproveStore<TagContent> = {
     load: async () => (await (await used()).list()).tags.map((tag) => ({ id: tag.id, content: { name: tag.name } })),
     add: async (content) => (await (await used()).add(content.name.trim())).id,
     change: async (id, content) => {
-      await orGone(async () => (await used()).rename(id, content.name.trim()));
+      await goneOn(["SubscriptionTagGone"], async () => (await used()).rename(id, content.name.trim()));
     },
-    remove: async (id) => orGone(async () => (await used()).remove(id)),
+    remove: async (id) => goneOn(["SubscriptionTagGone"], async () => (await used()).remove(id)),
   };
   return {
     store: approveStore,
@@ -76,16 +66,6 @@ async function defaultCardStore(): Promise<SpendingStore> {
   return (await import("./spendingClient")).createHttpSpendingStore();
 }
 
-// The route answering "the card is not there" is a gone record to the approve core.
-async function cardOrGone<T>(run: () => Promise<T>): Promise<T> {
-  try {
-    return await run();
-  } catch (error) {
-    if (error instanceof Error && error.name === "SpendingCardGone") throw Object.assign(new Error("The card is gone."), { code: "gone" });
-    throw error;
-  }
-}
-
 export function cardApprove(store?: CardStoreLike): SectionApprove<CardContent> {
   const used = async (): Promise<CardStoreLike> => store ?? defaultCardStore();
   const approveStore: ApproveStore<CardContent> = {
@@ -93,9 +73,9 @@ export function cardApprove(store?: CardStoreLike): SectionApprove<CardContent> 
     add: async (content) => (await (await used()).addCard(content.name.trim(), content.currency)).id,
     // A rename sends the name only: a card's currency never changes.
     change: async (id, content) => {
-      await cardOrGone(async () => (await used()).renameCard(id, content.name.trim()));
+      await goneOn(["SpendingCardGone"], async () => (await used()).renameCard(id, content.name.trim()));
     },
-    remove: async (id) => cardOrGone(async () => (await used()).removeCard(id)),
+    remove: async (id) => goneOn(["SpendingCardGone"], async () => (await used()).removeCard(id)),
   };
   return {
     store: approveStore,
@@ -151,12 +131,7 @@ export function approveSpending(edit: SpendEditSave, store?: SpendingAmountStore
     },
     add: async () => id,
     change: async (_id, amount) => {
-      try {
-        await (await used()).saveAmount({ source: edit.source, month: edit.month, amount });
-      } catch (error) {
-        if (error instanceof Error && error.name === "SpendingAmountCardGone") throw Object.assign(new Error("The card is gone."), { code: "gone" });
-        throw error;
-      }
+      await goneOn(["SpendingAmountCardGone"], async () => (await used()).saveAmount({ source: edit.source, month: edit.month, amount }));
     },
     remove: async () => undefined,
   };
@@ -173,18 +148,6 @@ export const OFFSETS_ENDPOINT = "/api/admin/subscriptions/spending-offsets/";
 export type OffsetContent = { note: string; amount: number; source: string; sourceLabel: string; currency: string | null; month: string };
 export type OffsetStoreLike = Pick<SpendingStore, "listOffsets" | "addOffset" | "changeOffset" | "removeOffset">;
 
-// The route answering "the repayment is not there" or "the card is not there" is a gone record to the approve core.
-async function offsetOrGone<T>(run: () => Promise<T>): Promise<T> {
-  try {
-    return await run();
-  } catch (error) {
-    if (error instanceof Error && (error.name === "SpendingOffsetGone" || error.name === "SpendingOffsetCardGone")) {
-      throw Object.assign(new Error("The repayment is gone."), { code: "gone" });
-    }
-    throw error;
-  }
-}
-
 function offsetInput(content: OffsetContent): { note: string; amount: number; source: string; month: string } {
   return { note: content.note.trim(), amount: content.amount, source: content.source, month: content.month };
 }
@@ -197,11 +160,11 @@ export function offsetApprove(store?: OffsetStoreLike): SectionApprove<OffsetCon
         id: offset.id,
         content: { note: offset.note, amount: offset.amount, source: offset.source, sourceLabel: "", currency: null, month: offset.month },
       })),
-    add: async (content) => (await offsetOrGone(async () => (await used()).addOffset(offsetInput(content)))).id,
+    add: async (content) => (await goneOn(["SpendingOffsetGone", "SpendingOffsetCardGone"], async () => (await used()).addOffset(offsetInput(content)))).id,
     change: async (id, content) => {
-      await offsetOrGone(async () => (await used()).changeOffset(id, offsetInput(content)));
+      await goneOn(["SpendingOffsetGone", "SpendingOffsetCardGone"], async () => (await used()).changeOffset(id, offsetInput(content)));
     },
-    remove: async (id) => offsetOrGone(async () => (await used()).removeOffset(id)),
+    remove: async (id) => goneOn(["SpendingOffsetGone", "SpendingOffsetCardGone"], async () => (await used()).removeOffset(id)),
   };
   return {
     store: approveStore,

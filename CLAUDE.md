@@ -473,6 +473,8 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 114 | [group-admin-menu-sections](docs/features/group-admin-menu-sections/story.md) | Independent and smallest; settles the grouped `SectionList` and updates the layout tests before the bar changes |
 | 115 | [choose-phone-bottom-bar](docs/features/choose-phone-bottom-bar/story.md) | Carries the one-row store, the owner-only route and the picker; needs the Menu sheet in its grouped form |
 | 116 | [bottom-bar-falls-back-safely](docs/features/bottom-bar-falls-back-safely/story.md) | Failure paths need the read and save of the bottom bar slice to exist |
+| 117 | [record-friend-repayments](docs/features/record-friend-repayments/story.md) | Carries the table, owner-only route, list and form; the owner can act it out alone |
+| 118 | [offsets-lower-card-month](docs/features/offsets-lower-card-month/story.md) | Needs stored offsets to subtract; changes only the figures of the pie and the bars |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

@@ -47,8 +47,8 @@ Spending cards, monthly amounts, the monthly pie, the yearly bars and the payer 
 
 | # | Slug | Why here | Status |
 | --- | --- | --- | --- |
-| 1 | record-friend-repayments | Carries the table, owner-only route, list and form; the owner can act it out alone | pending |
-| 2 | offsets-lower-card-month | Needs stored offsets to subtract; changes only the figures of the pie and the bars | pending |
+| 1 | record-friend-repayments | Carries the table, owner-only route, list and form; the owner can act it out alone | written |
+| 2 | offsets-lower-card-month | Needs stored offsets to subtract; changes only the figures of the pie and the bars | written |
 
 Both are placed after the last existing row of the `CLAUDE.md` order table (row 116).
 

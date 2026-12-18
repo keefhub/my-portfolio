@@ -77,6 +77,15 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-18T16:37:07.361Z | completion | 6 | - | - | e2e-pass | - | - | - |
 | 2026-12-18T16:37:46.384Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 16/4557/850015/196106 | 38.1s |
 | 2026-12-18T16:37:46.388Z | completion | 6 | - | - | review-pass | - | - | - |
+| 2026-12-18T16:40:52.663Z | dispatch | - | spec-revise | 8 | done | claude-sonnet-5-5 | 36/8629/1644504/93748 | 61.0s |
+| 2026-12-18T16:44:49.594Z | dispatch | 7 | implement | 1 | done | claude-sonnet-5-5 | 14/3237/530461/74110 | 233.4s |
+| 2026-12-18T16:48:36.039Z | gate | 7 | - | - | pass | - | - | - |
+| 2026-12-18T16:48:47.633Z | dispatch | 7 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1436/181811/58788 | 10.4s |
+| 2026-12-18T16:48:47.810Z | commit | 7 | - | 1 | committed | - | - | - |
+| 2026-12-18T16:49:59.978Z | completion | 7 | - | - | e2e-pass | - | - | - |
+| 2026-12-18T16:50:31.590Z | fault | - | feature-review | 4 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-18T16:51:22.930Z | dispatch | - | feature-review | 4 | pass | claude-sonnet-5-5 | 18/6553/898113/177385 | 50.4s |
+| 2026-12-18T16:51:22.935Z | completion | 7 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -88,6 +97,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 4 | 1 | committed |
 | 5 | 1 | committed |
 | 6 | 1 | committed |
+| 7 | 1 | committed |
 
 Stops: task-failed-twice, refused-design-ambiguous
 
@@ -143,14 +153,21 @@ Stops: task-failed-twice, refused-design-ambiguous
 - Decision (implement a1): [auto] `numberTokens` is placed just above `wordTyped` in `assistantMonth.ts`, with the extractor body moved unchanged from `assistantMoney.ts`.
 - Decision (implement a1): [auto] `typedValues` in `assistantSectionSpendingOffsets.ts` is now a single-line `numberTokens(instruction).includes(amount)` check. A leading minus now counts as part of the number, so "-5" no longer counts as typing a repayment amount of 5.
 
+### Step 7
+
+- Decision (implement a1): [auto] The `typed` callback of `readListReply` now takes `kind` from the parsed parts and asks `rules.findOptions(kind === "list-delete").blankFindsNothing` whether a blank target finds nothing.
+- Decision (implement a1): [auto] `uniqueNameProblem` is replaced by one private `duplicateText` in `assistantListSections.ts`. It returns the section's `duplicate` text, or the "is already in the list." sentence, when `sameEntry` matches another entry. `buildAdd` puts that text on the first row key when `rules.uniqueName` is set and in `duplicates` otherwise. `buildEdit` calls it only for unique-name sections, with the edited entry excluded.
+- Decision (implement a1): [auto] `git grep -n blankTargetFindsNothing src` finds nothing, and the returned shapes and duplicate texts are unchanged.
+- Deviation (implement a1): The one stated behaviour change applies: a blank target in a Subscriptions reply now reads as the not-found reply instead of the unclear reply. No locked spec failed on it.
+
 ## Totals
 
-- Events: 71
-- Wall time: 12h 56m 18s (first to last event)
+- Events: 80
+- Wall time: 13h 9m 55s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 942 | 495716 | 49212041 | 3892851 |
+| claude-sonnet-5-5 | 1018 | 515571 | 52466930 | 4296882 |
 
 ## Completion
 

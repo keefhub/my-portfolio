@@ -323,6 +323,38 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
   - `npx playwright test e2e/assistant-manages-friend-repayments.spec.ts e2e/assistant-records-income-and-spending.spec.ts e2e/assistant-manages-spending-cards.spec.ts e2e/assistant-answers-subscription-questions.spec.ts e2e/assistant-manages-all-subscriptions-design.spec.ts e2e/spending-friend-offsets-design.spec.ts e2e/monthly-card-spending-design.spec.ts --workers=1` → all passed
 - **Stop-if:** a locked design test (B5 or B7) fails because `assistantText.ts` is not on its allow list or `escapeRegExp` is pinned to `assistantSuggest.ts`; then keep `escapeRegExp` where the test pins it and move only `wordTyped` and `numberTokens`, never edit the test.
 
+### Step 9 — thermos fix (Q6): the approve file splits by store job
+
+- **Tests:** none new (structure only; no e2e file is added or changed; every existing spec of the touched slices stays green, and the locked `e2e/assistant-records-income-and-spending.spec.ts` still loads `assistantMoneyApprove` by name)
+- **Depends on:** Step 8
+- **Files:**
+  - add `src/lib/admin/assistantTagApprove.ts`
+  - add `src/lib/admin/assistantCardApprove.ts`
+  - add `src/lib/admin/assistantOffsetApprove.ts`
+  - change `src/lib/admin/assistantMoneyApprove.ts`
+  - change `src/lib/admin/assistantSubscriptionStore.ts`
+  - change `src/lib/admin/assistantSectionSubscriptionTags.ts`
+  - change `src/lib/admin/assistantSectionSpendingCards.ts`
+  - change `src/lib/admin/assistantSectionSpendingOffsets.ts`
+- **Reuse:** the design (amended in 7f1a8ff: Modules, B2, B8, B11, B12) already names the three new files and `docs/factory/extension-points.md` already lists them, so neither is edited. Each new file is built on `approveEdit`, `goneOn` and `ApproveStore` of `assistantApproveCore.ts` and the `SectionApprove` type of `assistantSectionApprove.ts`, exactly as the code moved does today; bodies move unchanged. `goneOn` stays in `assistantApproveCore.ts`. Each file keeps its own one-line lazy loader of its client (the loaders return different store types, and a shared one would have to name `spendingClient` in a file the design's B2 does not allow).
+- **Risk:** high — the one browser save path of the whole goal, moved between files.
+- **Done when:**
+  - `assistantTagApprove.ts` holds `TAGS_ENDPOINT`, `TagContent`, `TagStoreLike`, `TagSetterLike`, `TagSetter`, `tagApprove` and `subscriptionTagSetter`, and it is the only assistant file that imports `subscriptionTagsClient`.
+  - `assistantCardApprove.ts` holds `CARDS_ENDPOINT`, `CardContent`, `CardStoreLike` and `cardApprove`.
+  - `assistantOffsetApprove.ts` holds `OFFSETS_ENDPOINT`, `OffsetContent`, `OffsetStoreLike` and `offsetApprove`.
+  - `assistantMoneyApprove.ts` holds only `IncomeEditSave`, `IncomeStoreLike`, `SpendEditSave`, `SpendingAmountStoreLike`, `approveIncome` and `approveSpending` (both still exported from this file by those names), and mentions no tag, card or repayment in code or header.
+  - `defaultCardStore` no longer exists: `git grep -n defaultCardStore src` finds nothing. Each file loads the spending client in a helper named for what it serves and typed to that one store: `defaultSpendingCardStore` in `assistantCardApprove.ts`, `defaultAmountStore` in `assistantMoneyApprove.ts`, `defaultOffsetStore` in `assistantOffsetApprove.ts`.
+  - `assistantSubscriptionStore.ts` imports `subscriptionTagSetter` and `TagSetter` from `./assistantTagApprove` and nothing from `assistantMoneyApprove`.
+  - `assistantSectionSubscriptionTags.ts` imports from `@/lib/admin/assistantTagApprove`, `assistantSectionSpendingCards.ts` from `@/lib/admin/assistantCardApprove` and `assistantSectionSpendingOffsets.ts` from `@/lib/admin/assistantOffsetApprove`; `AssistantMoneyCards.tsx` still imports `approveIncome` and `approveSpending` from `assistantMoneyApprove` unchanged; `git grep -n assistantMoneyApprove src` lists only `AssistantMoneyCards.tsx`.
+  - `goneOn` is still declared once, in `assistantApproveCore.ts`; each new file and `assistantMoneyApprove.ts` imports it from `./assistantApproveCore` (relative), and each wrapped call is the same call with the same gone names as before.
+  - Each of the four approve files starts with a header comment that says which store job it holds (tags and a subscription's tag; cards; income and monthly amounts; friend repayments), that imports are relative only, and that the client is loaded by `import()` on first use.
+  - No e2e file is changed and no behaviour changes: every body moves as it is.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/assistant-manages-friend-repayments.spec.ts e2e/assistant-records-income-and-spending.spec.ts e2e/assistant-manages-spending-cards.spec.ts e2e/assistant-manages-subscription-tags.spec.ts e2e/assistant-manages-subscriptions.spec.ts e2e/assistant-manages-all-subscriptions-design.spec.ts e2e/spending-friend-offsets-design.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/subscription-tags-and-budget-design.spec.ts e2e/subscription-paid-by-card-design.spec.ts --workers=1` → all passed
+- **Stop-if:** a locked design or slice spec fails because a new file is missing from its allow list (B2, B8, B12 and the importer lists already name the three files); then report BLOCKED, never edit the test.
+
 ## Version history
 
 | Version | Date | Change |
@@ -337,3 +369,4 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
 | 8 | 2026-12-18 | Added Step 6, thermos fix (Q3): one `numberTokens` in `assistantMonth.ts` for the income and repayment readers. |
 | 9 | 2026-12-18 | Added Step 7, thermos fix (Q4): `blankTargetFindsNothing` derived from `findOptions`; one unique-name path in `assistantListSections.ts`. |
 | 10 | 2026-12-18 | Added Step 8, thermos fix (Q7): `wordTyped`, `numberTokens` and `escapeRegExp` move to `assistantText.ts`; `monthWordTyped` stays as an alias. |
+| 11 | 2026-12-18 | Added Step 9, thermos fix (Q6): `assistantMoneyApprove.ts` splits into tag, card, offset and money approve files; `defaultCardStore` renamed per store. |

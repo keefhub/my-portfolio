@@ -53,9 +53,9 @@ None. No stored data changes shape. Delete proposals for a card or tag use the e
 | --- | --- | --- | --- |
 | 1 | `assistant-manages-subscription-tags` | First: carries the new reply family, proposal card and delete-with-dependents pattern the later slices reuse | written |
 | 2 | `assistant-manages-spending-cards` | Cards must exist for spending and repayments to name; carries the SGD default and amends the missing-currency question | written |
-| 3 | `assistant-records-income-and-spending` | Needs cards to record against; carries the month default | story written |
-| 4 | `assistant-manages-friend-repayments` | Reuses the card match and the month default; amends the repayments ruling | story written |
-| 5 | `assistant-answers-subscription-questions` | Last: reads everything the earlier slices write, and the server-built answer reuses the screen's figure modules | story written |
+| 3 | `assistant-records-income-and-spending` | Needs cards to record against; carries the month default | written |
+| 4 | `assistant-manages-friend-repayments` | Reuses the card match and the month default; amends the repayments ruling | written |
+| 5 | `assistant-answers-subscription-questions` | Last: reads everything the earlier slices write, and the server-built answer reuses the screen's figure modules | written |
 
 ## Coverage of the intent
 

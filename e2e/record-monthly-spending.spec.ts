@@ -875,6 +875,8 @@ test("E2E-24: saving an amount leaves the subscriptions, totals and income as th
   const { context, page } = await newOwnerContext(browser, 1280);
   await openDesk(page);
   await expect(subsList(page)).toContainText("Netflix");
+  // wait for the payment label to load, so the first read is of the settled list, not one still loading
+  await expect(subsList(page)).toContainText("Payment: Not set");
   const read = async (): Promise<string[]> => [
     flat(await subsList(page).innerText()),
     flat(await page.getByRole("list", { name: "Monthly totals", exact: true }).innerText()),

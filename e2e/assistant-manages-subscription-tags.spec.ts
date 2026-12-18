@@ -453,3 +453,267 @@ test.describe("assistant subscription tags browser flows", () => {
     });
   }
 });
+
+// ---- Step 3: a subscription's tag ----
+const PAYMENT = "/api/admin/subscriptions/payment/";
+const CARDS = "/api/admin/subscriptions/cards/";
+const ROUTE = "/api/admin/assistant/";
+const subGroup = (page: Page): Locator => grp(page, "Proposed subscription change");
+const subAddGroup = (page: Page): Locator => grp(page, "Proposed subscription");
+const NET = { currency: "SGD", period: "monthly", day: 14, month: null };
+const addNet = async (request: APIRequestContext, name = "Netflix", price = 15.9): Promise<string> => {
+  const r = await owner(request, "POST", SUBS, { name, price, ...NET });
+  expect(r.status).toBe(200);
+  return (r.json as { subscription: { id: string } }).subscription.id;
+};
+const payWithVisa = async (request: APIRequestContext, subId: string): Promise<string> => {
+  const c = await owner(request, "POST", CARDS, { name: "Visa", currency: "SGD" });
+  expect(c.status).toBe(200);
+  const cardId = (c.json as { card: { id: string } }).card.id;
+  expect((await owner(request, "PUT", `${PAYMENT}?subscriptionId=${subId}`, { payer: cardId })).status).toBe(200);
+  return cardId;
+};
+type Link = { subscriptionId: string; tagId: string };
+const linksOf = async (request: APIRequestContext): Promise<Link[]> => ((await owner(request, "GET", TAGS)).json as { links: Link[] }).links;
+const subOf = async (request: APIRequestContext, id: string): Promise<Record<string, unknown> | undefined> =>
+  ((await owner(request, "GET", SUBS)).json as { subscriptions: Record<string, unknown>[] }).subscriptions.find((x) => x.id === id);
+const EDIT_TAG = (tag: string) => ({ kind: "sub-edit", target: "Netflix", set: { tag }, leftOut: [] });
+
+test.describe("assistant subscription tag on a subscription", () => {
+  test.describe.configure({ mode: "default" });
+  test.beforeEach(() => reset());
+
+  test("E2E-14: tagging a subscription changes only its tag", async ({ browser, request }) => {
+    const s = await addNet(request);
+    await payWithVisa(request, s);
+    const streaming = await addTag(request, "Streaming");
+    setReply(EDIT_TAG("Streaming"));
+    const { page, close } = await ownerPage(browser);
+    await sendInstruction(page, "tag Netflix as Streaming");
+    const group = subGroup(page);
+    await expect(group).toBeVisible();
+    await expect(field(group, "Tag")).toContainText("Before: Not set");
+    await expect(field(group, "Tag")).toContainText("After: Streaming");
+    await expect(field(group, "Payment")).toContainText("Unchanged: Visa");
+    await btn(group, "Approve").click();
+    await expect(logOf(page)).toContainText("Subscription saved.");
+    await page.reload();
+    await openSubscriptions(page);
+    await expect(entryOf(page, "Netflix")).toContainText("Tag: Streaming");
+    expect(await linksOf(request)).toEqual([expect.objectContaining({ subscriptionId: s, tagId: streaming })]);
+    expect(await subOf(request, s)).toMatchObject({ price: 15.9, currency: "SGD", period: "monthly", day: 14 });
+    await expect(entryOf(page, "Netflix")).toContainText("Payment: Visa");
+    await close();
+  });
+
+  test("E2E-15: clearing the tag removes the link and keeps price and payment", async ({ browser, request }) => {
+    const s = await addNet(request);
+    await payWithVisa(request, s);
+    await link(request, s, await addTag(request, "Entertainment"));
+    setReply(EDIT_TAG("not set"));
+    const { page, close } = await ownerPage(browser);
+    await sendInstruction(page, "clear the tag of Netflix");
+    const group = subGroup(page);
+    await expect(group).toBeVisible();
+    await expect(field(group, "Tag")).toContainText("Before: Entertainment");
+    await expect(field(group, "Tag")).toContainText("After: Not set");
+    await btn(group, "Approve").click();
+    await expect(logOf(page)).toContainText("Subscription saved.");
+    await page.reload();
+    await openSubscriptions(page);
+    expect(await linksOf(request)).toEqual([]);
+    expect(await subOf(request, s)).toMatchObject({ price: 15.9 });
+    await expect(entryOf(page, "Netflix")).toContainText("Payment: Visa");
+    await expect(entryOf(page, "Netflix")).not.toContainText("Tag:");
+    await close();
+  });
+
+  test("E2E-16: not set without a denial word is an unmatched tag, not a clear", async ({ browser, request }) => {
+    const s = await addNet(request);
+    await link(request, s, await addTag(request, "Entertainment"));
+    const streaming = await addTag(request, "Streaming");
+    setReply(EDIT_TAG("Streaming"));
+    const { page, close } = await ownerPage(browser);
+    await sendInstruction(page, "tag Netflix as Streaming");
+    await expect(field(subGroup(page), "Tag")).toContainText("After: Streaming");
+    await btn(subGroup(page), "Approve").click();
+    await expect(logOf(page)).toContainText("Subscription saved.");
+    await page.reload();
+    await openSubscriptions(page);
+    expect(await linksOf(request)).toEqual([expect.objectContaining({ subscriptionId: s, tagId: streaming })]);
+    await close();
+
+    const again = await ownerPage(browser);
+    setReply(EDIT_TAG("not set"));
+    await sendInstruction(again.page, "tag Netflix as Streaming");
+    const group = subGroup(again.page);
+    await expect(group).toBeVisible();
+    await expect(field(group, "Tag")).toContainText("not set");
+    await expect(field(group, "Tag")).toContainText('There is no tag named "not set". Pick an existing tag or add it first.');
+    await expect(btn(group, "Approve")).toBeDisabled();
+    expect(await linksOf(request)).toEqual([expect.objectContaining({ subscriptionId: s, tagId: streaming })]);
+    await again.close();
+  });
+
+  test("E2E-17: a change that does not name the tag keeps it and never reaches the tags route", async ({ browser, request }) => {
+    const s = await addNet(request);
+    const streaming = await addTag(request, "Streaming");
+    await link(request, s, streaming);
+    setReply({ kind: "sub-edit", target: "Netflix", set: { price: 17.9 }, leftOut: [] });
+    const { page, requests, close } = await ownerPage(browser);
+    const mark = requests.length;
+    await sendInstruction(page, "change Netflix to SGD 17.90");
+    const group = subGroup(page);
+    await expect(group).toBeVisible();
+    await expect(field(group, "Price")).toContainText("Before: 15.90");
+    await expect(field(group, "Price")).toContainText("After: 17.90");
+    await expect(field(group, "Tag")).toContainText("Streaming");
+    await expect(field(group, "Tag")).not.toContainText("Before:");
+    await btn(group, "Approve").click();
+    await expect(logOf(page)).toContainText("Subscription saved.");
+    expect(tagWrites(requests.slice(mark))).toEqual([]);
+    await page.reload();
+    await openSubscriptions(page);
+    expect(await subOf(request, s)).toMatchObject({ price: 17.9 });
+    expect(await linksOf(request)).toEqual([expect.objectContaining({ subscriptionId: s, tagId: streaming })]);
+    await close();
+  });
+
+  test("E2E-18: an unknown tag name is marked and cannot be approved", async ({ browser, request }) => {
+    const s = await addNet(request);
+    await addTag(request, "Streaming");
+    setReply(EDIT_TAG("Nonexistent"));
+    const { page, close } = await ownerPage(browser);
+    await sendInstruction(page, "tag Netflix as Nonexistent");
+    const group = subGroup(page);
+    await expect(group).toBeVisible();
+    await expect(field(group, "Tag")).toContainText("Nonexistent");
+    await expect(field(group, "Tag")).toContainText('There is no tag named "Nonexistent". Pick an existing tag or add it first.');
+    await expect(btn(group, "Approve")).toBeDisabled();
+    await expect(logOf(page)).not.toContainText("That would not change the subscription");
+    expect(await linksOf(request)).toEqual([]);
+    expect(await subOf(request, s)).toMatchObject({ price: 15.9 });
+    await close();
+  });
+
+  test("E2E-19: a tag that fits two is asked about and the reply picks one", async ({ browser, request }) => {
+    await addNet(request);
+    await addTag(request, "Streaming");
+    await addTag(request, "Streaming Video");
+    setReply(EDIT_TAG("Stream"));
+    const { page, requests, close } = await ownerPage(browser);
+    const mark = requests.length;
+    await sendInstruction(page, "tag Netflix as Stream");
+    await expect(logOf(page)).toContainText('What is the tag (Streaming or Streaming Video) of the subscription "Netflix"?');
+    await expect(subGroup(page)).toHaveCount(0);
+    expect(requests.slice(mark).filter((r) => (r.path.startsWith(SUBS) || r.path.startsWith(TAGS)) && r.method !== "GET")).toEqual([]);
+    setReply(EDIT_TAG("Streaming Video"));
+    await sendInstruction(page, "Streaming Video");
+    const group = subGroup(page);
+    await expect(group).toBeVisible();
+    await expect(field(group, "Tag")).toContainText("Before: Not set");
+    await expect(field(group, "Tag")).toContainText("After: Streaming Video");
+    await close();
+  });
+
+  test("E2E-20: an added subscription is saved with its tag, or with none", async ({ browser, request }) => {
+    const streaming = await addTag(request, "Streaming");
+    setReply({ kind: "sub-add", name: "Hulu", price: 12.5, currency: "SGD", period: "monthly", day: 9, month: null, tag: "Streaming", leftOut: [] });
+    const { page, requests, close } = await ownerPage(browser);
+    await sendInstruction(page, "add Hulu SGD 12.50 monthly on the 9th tagged Streaming");
+    const group = subAddGroup(page);
+    await expect(group).toBeVisible();
+    await expect(field(group, "Tag")).toContainText("Streaming");
+    await btn(group, "Approve").click();
+    await expect(logOf(page)).toContainText("Subscription added.");
+    await page.reload();
+    await openSubscriptions(page);
+    await expect(entryOf(page, "Hulu")).toContainText("Tag: Streaming");
+    const list = ((await owner(request, "GET", SUBS)).json as { subscriptions: { id: string; name: string; price: number }[] }).subscriptions;
+    const hulu = list.find((x) => x.name === "Hulu");
+    expect(hulu?.price).toBe(12.5);
+    expect(await linksOf(request)).toEqual([expect.objectContaining({ subscriptionId: hulu?.id, tagId: streaming })]);
+
+    setReply({ kind: "sub-add", name: "Disney", price: 11, currency: "SGD", period: "monthly", day: 5, month: null, tag: null, leftOut: [] });
+    const mark = requests.length;
+    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await sendInstruction(page, "add Disney SGD 11 monthly on the 5th");
+    const second = subAddGroup(page).last();
+    await expect(second).toContainText("Disney");
+    await expect(field(second, "Tag")).toContainText("Not set");
+    await btn(second, "Approve").click();
+    await expect(logOf(page)).toContainText("Subscription added.");
+    expect(tagWrites(requests.slice(mark))).toEqual([]);
+    await close();
+  });
+
+  test("E2E-21: a failed tag step leaves the subscription saved and says so", async ({ browser, request }) => {
+    const s = await addNet(request);
+    const entertainment = await addTag(request, "Entertainment");
+    await addTag(request, "Streaming");
+    await link(request, s, entertainment);
+    setReply({ kind: "sub-edit", target: "Netflix", set: { price: 17.9, tag: "Streaming" }, leftOut: [] });
+    const { page, close } = await ownerPage(browser);
+    await sendInstruction(page, "change Netflix to SGD 17.90 and tag it Streaming");
+    const group = subGroup(page);
+    await expect(group).toBeVisible();
+    await page.route("**/api/admin/subscriptions/tags/**", async (route) => {
+      if (route.request().method() === "PATCH") {
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) });
+        return;
+      }
+      await route.continue();
+    });
+    await btn(group, "Approve").click();
+    await expect(logOf(page)).toContainText(
+      "The subscription was saved, but its payment or its tag could not be saved. The earlier payment and tag are kept.",
+    );
+    expect(await subOf(request, s)).toMatchObject({ price: 17.9 });
+    expect(await linksOf(request)).toEqual([expect.objectContaining({ subscriptionId: s, tagId: entertainment })]);
+    await close();
+  });
+
+  test("E2E-22 [guard]: no stored name reaches the answer service and only the owner can ask", async ({ request }) => {
+    await addTag(request, "Streaming");
+    await addTag(request, "Zq-Hidden-Tag");
+    await addNet(request, "Netflix Premium 4K", 17.35);
+    const sent = path.join(ANSWER_DIR, "received.jsonl");
+    const body = JSON.stringify({ instruction: "tag Netflix as Streaming" });
+    const bare = await request.fetch(ROUTE, { method: "POST", data: body, headers: { "content-type": "application/json" }, maxRedirects: 0 });
+    expect(bare.status()).toBe(401);
+    const otherToken = await encode({
+      token: { sub: "other-1", email: "someone-else@example.test", name: "Other", emailVerified: true },
+      secret: setting("AUTH_SECRET"),
+      salt: SESSION_COOKIE,
+      maxAge: 3600,
+    });
+    const other = await request.fetch(ROUTE, {
+      method: "POST",
+      data: body,
+      headers: { "content-type": "application/json", cookie: SESSION_COOKIE + "=" + otherToken },
+      maxRedirects: 0,
+    });
+    expect(other.status()).toBe(403);
+    expect(fs.existsSync(sent) ? fs.readFileSync(sent, "utf8").trim() : "").toBe("");
+
+    const tagsBefore = JSON.stringify((await owner(request, "GET", TAGS)).json);
+    setReply(EDIT_TAG("Streaming"));
+    const r = await owner(request, "POST", ROUTE, { instruction: "tag Netflix as Streaming" });
+    expect(r.status).toBe(200);
+    const entries = fs
+      .readFileSync(sent, "utf8")
+      .split("\n")
+      .filter((l) => l.trim() !== "")
+      .map((l) => JSON.parse(l) as { body: Record<string, unknown> })
+      .filter((e) => e.body?.model === "claude-sonnet-5-5");
+    expect(entries).toHaveLength(1);
+    const text = JSON.stringify(entries[0].body);
+    expect(text).toContain("tag Netflix as Streaming");
+    for (const hidden of ["Netflix Premium 4K", "Zq-Hidden-Tag", "17.35"]) expect(text).not.toContain(hidden);
+    expect(JSON.stringify((await owner(request, "GET", TAGS)).json)).toBe(tagsBefore);
+    for (const p of ["/", "/blog/", "/rss.xml", "/sitemap.xml"]) {
+      const res = await request.get(p);
+      expect(await res.text()).not.toContain("Zq-Hidden-Tag");
+    }
+  });
+});

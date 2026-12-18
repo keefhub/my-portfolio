@@ -576,7 +576,7 @@ test.describe("assistant payment browser flows", () => {
     await expect(group).toBeVisible();
     expect((await owner(request, "DELETE", `${CARDS}?id=${v}`)).status).toBe(200);
     await btn(group, "Approve").click();
-    await expect(logOf(page)).toContainText("The subscription was saved, but its payment could not be saved. The earlier payment is kept.");
+    await expect(logOf(page)).toContainText("The subscription was saved, but its payment or its tag could not be saved. The earlier payment and tag are kept.");
     await expect(group).toContainText("Saved without all its parts");
     await openSubscriptions(page);
     await expect(sectionItem(page, "Netflix")).toHaveCount(1);

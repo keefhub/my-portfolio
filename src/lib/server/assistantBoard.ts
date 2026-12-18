@@ -1,5 +1,5 @@
 import "server-only";
-import type { MoneyData } from "@/lib/admin/assistantMoneyData";
+import { tagOf, type MoneyData } from "@/lib/admin/assistantMoneyData";
 import type { ListItem, ListSection, SectionContent } from "@/lib/admin/assistantListSections";
 import type { BoardData } from "@/lib/admin/assistantTaskState";
 import {
@@ -117,13 +117,15 @@ const SECTION_READERS: Record<ListSection, () => Promise<ListItem[]>> = {
   certifications: entriesOf(certifications),
   "subscription-tags": async () => (await createSubscriptionTagService().list()).tags.map(({ id, name }) => ({ id, content: { name } })),
   subscriptions: async () => {
-    const [subscriptions, { payments, cards }] = await Promise.all([
+    const [subscriptions, { payments, cards }, tagData] = await Promise.all([
       readSubscriptionsForAssistant(),
       createSubscriptionPaymentService().list(),
+      createSubscriptionTagService().list(),
     ]);
     return subscriptions.map(({ id, name, price, currency, period, day, month }) => {
       const payer = paymentOf(id, payments);
-      const content = { name, price, currency, period, day, month };
+      const tag = tagOf(id, { subscriptions, tags: tagData.tags, tagLinks: tagData.links });
+      const content = { name, price, currency, period, day, month, ...(tag === null ? {} : { tag: { tagId: tag.id, label: tag.name } }) };
       if (payer === null) return { id, content };
       const cardCurrency = cards.find((card) => card.id === payer)?.currency ?? null;
       return { id, content: { ...content, payment: { payer, label: paymentLabel(payer, cards), cardCurrency } } };

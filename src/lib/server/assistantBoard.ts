@@ -117,6 +117,7 @@ const SECTION_READERS: Record<ListSection, () => Promise<ListItem[]>> = {
   "tech-stack": entriesOf(techCategories),
   certifications: entriesOf(certifications),
   "subscription-tags": async () => (await createSubscriptionTagService().list()).tags.map(({ id, name }) => ({ id, content: { name } })),
+  "spending-cards": async () => (await createSpendingCardService().list()).cards.map(({ id, name, currency }) => ({ id, content: { name, currency } })),
   subscriptions: async () => {
     const [subscriptions, { payments, cards }, tagData] = await Promise.all([
       readSubscriptionsForAssistant(),

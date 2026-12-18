@@ -2,6 +2,8 @@ import type { ApproveStore } from "./assistantApproveCore";
 import type { SectionApprove } from "./assistantSectionApprove";
 import { checkTagName } from "./taskTags";
 import type { SubscriptionTagsStore } from "./subscriptionTagsClient";
+import { checkCard } from "./spending";
+import type { SpendingStore } from "./spendingClient";
 
 // How the assistant saves a tag and a subscription's tag: the tags route's own client store, read as the approve core reads
 // a store. Relative imports only; the client is loaded by import() on first use, as it is only loadable in the browser build.
@@ -58,5 +60,45 @@ export function subscriptionTagSetter(store?: TagSetterLike): TagSetter {
       await (await used()).setForSubscription(subscriptionId, tagId);
     },
     list: async () => (await used()).list(),
+  };
+}
+
+// The cards route the card store talks to.
+export const CARDS_ENDPOINT = "/api/admin/subscriptions/cards/";
+
+export type CardContent = { name: string; currency: string };
+export type CardStoreLike = Pick<SpendingStore, "list" | "addCard" | "renameCard" | "removeCard">;
+
+async function defaultCardStore(): Promise<SpendingStore> {
+  return (await import("./spendingClient")).createHttpSpendingStore();
+}
+
+// The route answering "the card is not there" is a gone record to the approve core.
+async function cardOrGone<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof Error && error.name === "SpendingCardGone") throw Object.assign(new Error("The card is gone."), { code: "gone" });
+    throw error;
+  }
+}
+
+export function cardApprove(store?: CardStoreLike): SectionApprove<CardContent> {
+  const used = async (): Promise<CardStoreLike> => store ?? defaultCardStore();
+  const approveStore: ApproveStore<CardContent> = {
+    load: async () => (await (await used()).list()).map((card) => ({ id: card.id, content: { name: card.name, currency: card.currency } })),
+    add: async (content) => (await (await used()).addCard(content.name.trim(), content.currency)).id,
+    // A rename sends the name only: a card's currency never changes.
+    change: async (id, content) => {
+      await cardOrGone(async () => (await used()).renameCard(id, content.name.trim()));
+    },
+    remove: async (id) => cardOrGone(async () => (await used()).removeCard(id)),
+  };
+  return {
+    store: approveStore,
+    // The stored name and currency are compared exactly: a rename of the capitals only is a change.
+    same: (stored, before) => stored.name === before.name && stored.currency === before.currency,
+    // The card is checked again before anything is sent; uniqueness is the route's.
+    saveable: (content) => checkCard(content, []).ok,
   };
 }

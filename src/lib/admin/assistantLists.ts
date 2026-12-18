@@ -223,7 +223,10 @@ async function buildReply(
   if (built.missing !== null) {
     return { kind: "message", reason: "not-found", text: messages.missing(built.missing, label(entry.content)) };
   }
-  if (sameSectionContent(section, entry.content, built.after) || changedRowKeys(section, entry.content, built.after).length === 0) {
+  const changedKeys = changedRowKeys(section, entry.content, built.after);
+  // A problem on a row the edit altered is shown even when the saved values are the same (a card's refused currency change).
+  const problemOnEdit = changedKeys.some((key) => built.problems[key] !== undefined);
+  if (!problemOnEdit && (sameSectionContent(section, entry.content, built.after) || changedKeys.length === 0)) {
     return { kind: "message", reason: "nothing", text: messages.nothing };
   }
   const { problems, duplicates } = built;

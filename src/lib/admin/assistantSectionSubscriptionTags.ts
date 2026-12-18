@@ -2,7 +2,7 @@ import { checkTagName, tagKey } from "@/lib/admin/taskTags";
 import { subscriptionTagProblemMessage } from "@/lib/admin/subscriptionTags";
 import { subscriptionsOfTag } from "@/lib/admin/assistantMoneyData";
 import { TAGS_ENDPOINT, tagApprove, type TagContent } from "@/lib/admin/assistantMoneyApprove";
-import { keepFields, keysWithin, orNone, text } from "@/lib/admin/assistantSectionKit";
+import { cappedNames, keepFields, keysWithin, orNone, text } from "@/lib/admin/assistantSectionKit";
 import type { SectionDescriptor } from "@/lib/admin/assistantSectionKit";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
 
@@ -10,7 +10,6 @@ import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
 // only, to say what goes with it.
 
 const KEYS = ["name"] as const;
-const LISTED = 10;
 
 function trim(c: TagContent): TagContent {
   return { name: c.name.trim() };
@@ -19,10 +18,8 @@ function trim(c: TagContent): TagContent {
 function dependentLines(names: readonly string[]): string[] {
   const kept = "The subscriptions are kept.";
   if (names.length === 0) return ["No subscription has this tag.", kept];
-  const shown = names.slice(0, LISTED).join(", ");
-  const more = names.length > LISTED ? ` and ${names.length - LISTED} more` : "";
   const noun = names.length === 1 ? "subscription" : "subscriptions";
-  return [`The tag is removed from ${names.length} ${noun}: ${shown}${more}.`, kept];
+  return [`The tag is removed from ${names.length} ${noun}: ${cappedNames([...names])}.`, kept];
 }
 
 export const subscriptionTagsSection: SectionDescriptor<TagContent> = {

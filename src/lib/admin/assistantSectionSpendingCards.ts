@@ -2,7 +2,8 @@ import { SUBSCRIPTION_CURRENCIES } from "@/lib/admin/subscriptions";
 import { cardProblemMessage, checkCardRename } from "@/lib/admin/spending";
 import { tagKey } from "@/lib/admin/taskTags";
 import { CARDS_ENDPOINT, cardApprove, type CardContent } from "@/lib/admin/assistantMoneyApprove";
-import { keepFields, keysWithin, orNone, text } from "@/lib/admin/assistantSectionKit";
+import { cardDependents } from "@/lib/admin/assistantMoneyData";
+import { cappedNames, keepFields, keysWithin, orNone, text } from "@/lib/admin/assistantSectionKit";
 import type { Checked, Errors, SectionDescriptor } from "@/lib/admin/assistantSectionKit";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";
 
@@ -106,5 +107,19 @@ export const spendingCardsSection: SectionDescriptor<CardDraft> = {
     typed: typedValues,
     duplicate: () => cardProblemMessage("duplicate"),
     approve: () => cardApprove(),
+    dependents: async (entry, loaders) => {
+      if (loaders.readMoneyData === undefined) throw new Error("The cards could not be read.");
+      const { subscriptions, repayments } = cardDependents(entry.id, await loaders.readMoneyData());
+      const names = subscriptions.map((subscription) => subscription.name);
+      const count = names.length;
+      return [
+        "Its monthly amounts will be removed.",
+        repayments === 0 ? "No repayments are recorded on it." : `${repayments} ${repayments === 1 ? "repayment" : "repayments"} will be removed.`,
+        count === 0
+          ? "No subscription is paid by this card."
+          : `The payment ${count === 1 ? "link" : "links"} of ${count} ${count === 1 ? "subscription" : "subscriptions"} will be removed: ${cappedNames(names)}.`,
+        "The subscriptions are kept.",
+      ];
+    },
   },
 };

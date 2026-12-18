@@ -213,6 +213,14 @@ export function orNone(text: string): string {
   return text.trim() === "" ? NONE_TEXT : text;
 }
 
+const NAMES_LISTED = 10;
+
+// The first 10 names joined by ", ", then " and N more" when there are more.
+export function cappedNames(names: string[]): string {
+  const more = names.length > NAMES_LISTED ? ` and ${names.length - NAMES_LISTED} more` : "";
+  return names.slice(0, NAMES_LISTED).join(", ") + more;
+}
+
 export function lines(items: readonly string[]): string {
   return JSON.stringify(items.map((item) => item.trim()).filter((item) => item !== ""));
 }

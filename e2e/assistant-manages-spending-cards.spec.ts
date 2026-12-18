@@ -605,4 +605,125 @@ test.describe("assistant spending cards browser flows", () => {
       for (const h of ["Visa Gold", "Amex", "Zq-Card-Hidden"]) expect(t).not.toContain(h);
     }
   });
+
+  const sub = async (request: APIRequestContext, name: string, price = 15.9, day = 14): Promise<string> => {
+    const r = await send(request, "POST", SUBS, { name, price, currency: "SGD", period: "monthly", day, month: null });
+    expect(r.status).toBe(200);
+    return (r.json as { subscription: { id: string } }).subscription.id;
+  };
+  const payBy = async (request: APIRequestContext, subId: string, payer: string): Promise<void> => {
+    expect((await send(request, "PUT", `${PAYMENT}?subscriptionId=${subId}`, { payer })).status).toBe(200);
+  };
+  async function bigData(request: APIRequestContext): Promise<void> {
+    const big = await addCardApi(request, "Big", "SGD");
+    for (let i = 1; i <= 12; i++) await payBy(request, await sub(request, "Sub " + String(i).padStart(2, "0")), big);
+  }
+
+  test("E2E-17: a delete names what goes with the card, and Confirm removes it", async ({ browser, request }) => {
+    const visa = await addCardApi(request, "Visa", "SGD");
+    await payBy(request, await sub(request, "Netflix", 15.9, 14), visa);
+    await payBy(request, await sub(request, "Spotify", 9.9, 3), visa);
+    expect((await send(request, "POST", OFFSETS, { note: "Ben", amount: 10, source: visa, month: "2026-11" })).status).toBe(200);
+    expect((await send(request, "POST", OFFSETS, { note: "Ann", amount: 20, source: visa, month: "2026-11" })).status).toBe(200);
+    expect((await send(request, "PUT", SPENDING, { source: visa, month: "2026-11", amount: 120 })).status).toBe(200);
+    setReply(CARD_DEL("Visa"));
+    const { page, close } = await ownerPage(browser);
+    await sendInstruction(page, "delete my Visa card");
+    const del = delGroup(page);
+    await expect(del).toBeVisible();
+    await expect(del).toContainText('Delete the card "Visa"');
+    await expect(del).toContainText("Its monthly amounts will be removed.");
+    await expect(del).toContainText("2 repayments will be removed.");
+    await expect(del).toContainText("The payment links of 2 subscriptions will be removed: Netflix, Spotify.");
+    await expect(del).toContainText("The subscriptions are kept.");
+    await btn(del, "Approve").click();
+    await expect(field(del, "Confirm deletion")).toContainText('Delete "Visa"? This cannot be undone.');
+    expect(await cardsOf(request)).toEqual([{ name: "Visa", currency: "SGD" }]);
+    await btn(field(del, "Confirm deletion"), "Confirm delete").click();
+    await expect(logOf(page)).toContainText("Card deleted.");
+    await page.reload();
+    await openSubscriptions(page);
+    await expect(cardItems(page)).toHaveCount(0);
+    await expect(page.getByText("Payment: Not set")).toHaveCount(2);
+    expect(await cardsOf(request)).toEqual([]);
+    expect(((await send(request, "GET", OFFSETS)).json as { offsets: unknown[] }).offsets).toHaveLength(0);
+    expect(((await send(request, "GET", `${SPENDING}?year=2026`)).json as { amounts: unknown[] }).amounts).toHaveLength(0);
+    await close();
+  });
+
+  test("E2E-18: dependents wording for one, none and more than ten", async ({ browser, request }) => {
+    const solo = await addCardApi(request, "Solo", "SGD");
+    await addCardApi(request, "Empty", "SGD");
+    await payBy(request, await sub(request, "Netflix"), solo);
+    expect((await send(request, "POST", OFFSETS, { note: "Ben", amount: 10, source: solo, month: "2026-11" })).status).toBe(200);
+    await bigData(request);
+    const { page, close } = await ownerPage(browser);
+    const cases: [string, string[]][] = [
+      ["Solo", ["1 repayment will be removed.", "The payment link of 1 subscription will be removed: Netflix."]],
+      ["Empty", ["No repayments are recorded on it.", "No subscription is paid by this card."]],
+      [
+        "Big",
+        ["The payment links of 12 subscriptions will be removed: Sub 01, Sub 02, Sub 03, Sub 04, Sub 05, Sub 06, Sub 07, Sub 08, Sub 09, Sub 10 and 2 more."],
+      ],
+    ];
+    let count = 0;
+    for (const [name, lines] of cases) {
+      setReply(CARD_DEL(name));
+      await sendInstruction(page, "delete the " + name + " card");
+      count += 1;
+      await expect(delGroup(page)).toHaveCount(count);
+      const g = delGroup(page).last();
+      for (const l of lines) await expect(g).toContainText(l);
+      await expect(g).toContainText("The subscriptions are kept.");
+    }
+    await close();
+  });
+
+  test("E2E-19: delete sends nothing stored, and a failed read is the plain unavailable reply", async ({ browser, request }) => {
+    const hidden = await addCardApi(request, "Zq-Card-Hidden", "EUR");
+    const eur = await send(request, "POST", SUBS, { name: "Netflix Premium 4K", price: 17.35, currency: "EUR", period: "monthly", day: 14, month: null });
+    await payBy(request, (eur.json as { subscription: { id: string } }).subscription.id, hidden);
+    expect((await send(request, "POST", OFFSETS, { note: "Zq-Repay-Note", amount: 41.23, source: hidden, month: "2026-06" })).status).toBe(200);
+    expect((await send(request, "PUT", SPENDING, { source: hidden, month: "2026-06", amount: 88.88 })).status).toBe(200);
+    setReply(CARD_DEL("Zq"));
+    const { page, close } = await ownerPage(browser);
+    await sendInstruction(page, "delete the Zq card");
+    await expect(delGroup(page)).toBeVisible();
+    const text = JSON.stringify(answerEntries().map((e) => e.body));
+    expect(text).toContain("delete the Zq card");
+    for (const h of ["Zq-Card-Hidden", "Netflix Premium 4K", "17.35", "Zq-Repay-Note", "41.23", "88.88"]) expect(text).not.toContain(h);
+
+    // The repayments are no longer readable.
+    const file = JSON.parse(fs.readFileSync(DB_FILE, "utf8")) as Record<string, unknown>;
+    file.spendingUnreachable = true;
+    fs.writeFileSync(DB_FILE, JSON.stringify(file));
+    await sendInstruction(page, "delete the Zq card");
+    await expect(logOf(page)).toContainText("The assistant is not available right now. Nothing was changed.");
+    await expect(delGroup(page)).toHaveCount(1);
+    await close();
+    delete file.spendingUnreachable;
+    fs.writeFileSync(DB_FILE, JSON.stringify(file));
+    expect((await cardsOf(request)).map((c) => c.name)).toContain("Zq-Card-Hidden");
+  });
+
+  test("E2E-20: the delete proposal and a problem fit 375 px in both themes", async ({ browser, request }) => {
+    await bigData(request);
+    const { page, close } = await ownerPage(browser);
+    await page.setViewportSize({ width: 375, height: 800 });
+    const long = "a".repeat(61);
+    setReply(CARD_DEL("Big"));
+    await sendInstruction(page, "delete the Big card");
+    await expect(delGroup(page)).toBeVisible();
+    setReply(CARD_ADD(long, "SGD"));
+    await sendInstruction(page, "add a card " + long + " in SGD");
+    await expect(addGroup(page)).toBeVisible();
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+      expect(await logOf(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await expect(delGroup(page)).toContainText("The payment links of 12 subscriptions will be removed");
+      await expect(delGroup(page)).toContainText("The subscriptions are kept.");
+      await expect(field(addGroup(page), "Name")).toContainText("A card name can be at most 60 characters.");
+    }
+    await close();
+  });
 });

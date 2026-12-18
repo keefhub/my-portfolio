@@ -74,7 +74,7 @@ Feature: The assistant sets the monthly income and records monthly spending
 7. Approve saves through the Subscriptions section's existing income and spending routes. A failed save keeps the proposal open, says it could not be saved and leaves the stored figures as they were. [auto]
 8. Setting the income to the value it already has shows a proposal whose old and new values are equal; it saves nothing new and changes no figure. [auto]
 9. The chat is not stored and the proposals work the same in the light and dark theme and at 375 pixels wide; a signed-out visitor or another account gets nothing from the assistant, which is already covered and is not changed. [auto]
-10. Deleting an income or a spending amount is not offered: income can be set again to a new value and an amount is changed by recording a new one, as the Subscriptions section allows. [auto: narrows intent §2.4 only in that no clear action is added; the intent lists set, record and change only]
+10. Deleting an income or a spending amount is not offered: income can be set again to a new value and an amount is changed by recording a new one, as the Subscriptions section allows. The intent lists set, record and change only, so no clear action is added. [auto: narrows intent §2.4]
 11. Two proposals approved in two tabs write in the order approved; the later replaces the earlier, as saving in the section does. [auto]
 
 ## Out of Scope

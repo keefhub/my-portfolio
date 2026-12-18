@@ -1,0 +1,1 @@
+{"v":1,"ts":"2026-12-18T03:40:51.906Z","run":"r-20261218-0340-9a41","type":"dispatch","slug":"assistant-records-income-and-spending","step":null,"station":"story-write","attempt":1,"outcome":"done","model":"claude-sonnet-5-5","tokens":{"in":14,"out":6199,"cacheRead":378153,"cacheWrite":68794},"durationMs":43669,"session":"9b6e5bdf-2535-46de-bcf8-6f9fcbf2f009","detail":null}

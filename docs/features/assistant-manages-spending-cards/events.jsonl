@@ -1,0 +1,1 @@
+{"v":1,"ts":"2026-12-18T03:40:07.160Z","run":"r-20261218-0340-035a","type":"dispatch","slug":"assistant-manages-spending-cards","step":null,"station":"story-write","attempt":1,"outcome":"done","model":"claude-sonnet-5-5","tokens":{"in":14,"out":7008,"cacheRead":379326,"cacheWrite":71948},"durationMs":48832,"session":"7b32aac8-7fa7-4435-9902-6dc2b5304ef8","detail":null}

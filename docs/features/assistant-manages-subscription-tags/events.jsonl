@@ -1,0 +1,1 @@
+{"v":1,"ts":"2026-12-18T03:39:17.180Z","run":"r-20261218-0339-1038","type":"dispatch","slug":"assistant-manages-subscription-tags","step":null,"station":"story-write","attempt":1,"outcome":"done","model":"claude-sonnet-5-5","tokens":{"in":14,"out":5280,"cacheRead":373337,"cacheWrite":69084},"durationMs":33627,"session":"939d1e6c-e5c2-4a85-a1f2-fa28840c2f08","detail":null}

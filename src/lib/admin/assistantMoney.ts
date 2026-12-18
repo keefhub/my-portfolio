@@ -1,5 +1,5 @@
 import { message, readGuarded, typedChecks } from "./assistantReader";
-import { monthOfWords, monthText, monthWordTyped, wordTyped } from "./assistantMonth";
+import { monthOfWords, monthText, monthWordTyped, numberTokens, wordTyped } from "./assistantMonth";
 import { matchSource, sourceQuestion, type Source } from "./assistantMoneySource";
 import { missingQuestion, pickFrom } from "./assistantQuestion";
 import { which } from "./assistantText";
@@ -51,12 +51,6 @@ export const MONEY_MESSAGES = {
 const DEFAULT_CURRENCY = "SGD";
 
 const READ = shape({ kind: literal("income-set"), amount: nullable(isNumber), currency: nullable(isString) });
-
-// The number tokens of the instruction (a leading minus, digits with commas and decimals; commas dropped).
-function numberTokens(instruction: string): number[] {
-  const found = instruction.match(/-?\d[\d,]*(?:\.\d+)?/g) ?? [];
-  return found.map((token) => Number(token.replace(/,/g, "")));
-}
 
 function buildIncome(parsed: { amount: number | null; currency: string | null }, income: Income | null, instruction: string): MoneyReply {
   const { amount } = parsed;

@@ -3,7 +3,7 @@ import { cashCurrency, currentSpendingMonth } from "@/lib/admin/spending";
 import { checkOffset, offsetProblemMessage } from "@/lib/admin/spendingOffsets";
 import type { OffsetProblem } from "@/lib/admin/spendingOffsets";
 import { isMonthText } from "@/lib/admin/months";
-import { monthOfWords, monthText, monthWordTyped, wordTyped } from "@/lib/admin/assistantMonth";
+import { monthOfWords, monthText, monthWordTyped, numberTokens, wordTyped } from "@/lib/admin/assistantMonth";
 import { matchSource, sourceQuestion } from "@/lib/admin/assistantMoneySource";
 import { OFFSETS_ENDPOINT, offsetApprove, type OffsetContent } from "@/lib/admin/assistantMoneyApprove";
 import { keepFields, keysWithin, orNone, text } from "@/lib/admin/assistantSectionKit";
@@ -63,10 +63,7 @@ function blank(fields: Record<string, unknown>): OffsetDraft {
 // instruction holds its words as a whole word; a blank one passes.
 function typedValues(values: Record<string, unknown>, instruction: string, isAdd?: boolean): boolean {
   const { amount, source, month } = values;
-  if (typeof amount === "number") {
-    const numbers = (instruction.replace(/(\d),(?=\d)/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
-    if (!numbers.includes(amount)) return false;
-  }
+  if (typeof amount === "number" && !numberTokens(instruction).includes(amount)) return false;
   // An add that lacks its note or amount is only answered with the question about them; its other words are never shown.
   if (isAdd === true && (typeof values.note !== "string" || values.note.trim() === "" || typeof amount !== "number")) return true;
   if (typeof source === "string" && source.trim() !== "" && !wordTyped(source, instruction)) return false;

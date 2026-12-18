@@ -42,6 +42,12 @@ export function monthOfWords(value: string, today: string): string | null {
   return `${number <= currentNumber ? year : year - 1}-${pad(number)}`;
 }
 
+// The number tokens of the instruction (a leading minus, digits with commas and decimals; commas dropped).
+export function numberTokens(instruction: string): number[] {
+  const found = instruction.match(/-?\d[\d,]*(?:\.\d+)?/g) ?? [];
+  return found.map((token) => Number(token.replace(/,/g, "")));
+}
+
 // Whether the word is a whole word of the instruction, ignoring capitals.
 export function wordTyped(value: string, instruction: string): boolean {
   const word = value.trim();

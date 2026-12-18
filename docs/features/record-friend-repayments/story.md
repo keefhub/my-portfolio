@@ -54,10 +54,25 @@ Feature: Record friend repayments
     Then "Ben, dinner" is gone from the list, also after a reload
     And "Mia, tickets" is still listed with its amount
 
-  Scenario: Nobody but the owner can see a repayment
-    Given a repayment "Ben, dinner" is recorded
-    When a signed-out visitor or a signed-in person who is not the owner asks for the repayments
+  Scenario Outline: Nobody but the owner can read or change a repayment
+    Given a repayment "Ben, dinner" is recorded as 80.00 on "Visa Everyday" for "Jun 2026"
+    When a signed-out visitor or a signed-in person who is not the owner tries to <action>
     Then they are refused and receive no note, amount, card or month
+    And the recorded repayment is exactly as it was
+
+    Examples:
+      | action                                 |
+      | read the repayments                    |
+      | add a repayment                        |
+      | change "Ben, dinner" to 10.00          |
+      | delete "Ben, dinner"                   |
+
+  Scenario: Repayments stay out of every other place
+    Given a repayment "Ben, dinner" is recorded as 80.00 on "Visa Everyday" for "Jun 2026"
+    When the owner uses the global search for "Ben", asks a question in Ask, looks at the menu counts and the Overview, and tells the Overview assistant "list my repayments" and "delete the repayment Ben, dinner"
+    Then the search, the answer, the counts and the Overview show nothing of the repayment
+    And the assistant says it cannot help with repayments and proposes no change
+    And "Ben, dinner" is still recorded
     And no public page, the blog feed or the sitemap shows anything about repayments
 ```
 
@@ -76,6 +91,8 @@ Feature: Record friend repayments
 11. Repayments are not published, not tracked by Publish, not in global search, Ask, the menu counts or the Overview, never sent to an outside service and never read or written by the Overview assistant. [human: intent §5]
 12. This slice only records and lists. It never writes or changes a bill, and the pie, the bars, the monthly totals and the spend pie by tag are untouched here; their change is the next slice. [human: intent §5]
 13. A repayment cannot be dated outside January 2000 to December 2100, the same range as monthly amounts. [auto]
+
+14. Sweep of the remaining categories. Presentation: the list and form are checked on a phone (375 px) and in dark mode by the owner, which the intent lists as a human-only item; N/A as a scenario because it is a look, not behaviour. Navigation: choosing another month shows that month's repayments, and a reload keeps the chosen data (covered by the change scenario); N/A beyond that, since the list sits inside the existing spending area and adds no page or link. Time and offline: N/A — the owner is on a single screen with no schedule, and a lost connection is the "could not be saved" scenario. Scale: N/A — one owner, a few repayments a month, so no paging. [auto]
 
 ## Out of Scope
 

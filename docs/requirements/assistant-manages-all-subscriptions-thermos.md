@@ -28,11 +28,14 @@ Round 1 result: 3 blocking findings fixed; review again.
 
 | ID | Class | Finding | Reason | Outcome |
 | -- | ----- | ------- | ------ | ------- |
-| Q4 | blocking | The kit flag `blankTargetFindsNothing` repeats `findOptions().blankFindsNothing`, and `uniqueName` is a second path for duplicates | State duplicated in the shared kit | open |
-| Q5 | blocking | The tag resolver in `assistantSubscriptionTag.ts` is a near-copy of the payment resolver in `assistantSubscriptionPayment.ts` | Logic duplicated across files | open |
-| Q6 | blocking | `assistantMoneyApprove.ts` mixes the approves of five stores, and the subscription store depends on it | A module with several jobs | open |
-| Q7 | blocking | `monthWordTyped` is an alias of `wordTyped`; `numberTokens` and `wordTyped` are general text helpers kept in a file named for months | Module boundary | open |
+| Q4 | blocking | The kit flag `blankTargetFindsNothing` repeats `findOptions().blankFindsNothing`, and `uniqueName` is a second path for duplicates | State duplicated in the shared kit | fixed in ede01af |
+| Q5 | blocking | The tag resolver in `assistantSubscriptionTag.ts` is a near-copy of the payment resolver in `assistantSubscriptionPayment.ts` | Logic duplicated across files | fixed in 1020577 (after plan correction 56cc002: the Step named its caller file by description) |
+| Q6 | blocking | `assistantMoneyApprove.ts` mixes the approves of five stores, and the subscription store depends on it | A module with several jobs | fixed in a3474b4 (after the design amendment 7f1a8ff: structure-only checks of this goal and four older designs named the one file; no behaviour assertion changed) |
+| Q7 | blocking | `monthWordTyped` is an alias of `wordTyped`; `numberTokens` and `wordTyped` are general text helpers kept in a file named for months | Module boundary | fixed in 9abd312: the text helpers moved to assistantText.ts. The one-line alias `monthWordTyped` stays, because the locked behaviour test E2E-01 of assistant-records-income-and-spending calls it. A pass-through alias is not an always-blocking defect, so it is recorded as note N13 |
 | N9 | note | Casts and a nested ternary in `assistantAnswers.ts` | Tidiness | note |
 | N10 | note | `spendSetSpec` reuses `incomeRejected`; the amount rendering is repeated | Tidiness | note |
 | N11 | note | A failed tag-link or payer read quietly skips the stale-check | Tidiness | note |
 | N12 | note | The system prompt is one long literal | Tidiness | note |
+| N13 | note | `monthWordTyped` stays as a one-line alias of `wordTyped`, because a locked behaviour test pins it | Tidiness | note |
+
+Round 2 result: 4 blocking findings fixed. The specs of every touched slice, plus acceptance and design, pass 186/186 (.run-logs/assistant-manages-all-subscriptions/post-r2.log). Review again.

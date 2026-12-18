@@ -29,12 +29,26 @@ export const ANSWER_TEXTS = {
 export const ANSWER_KIND = "sub-question";
 const ANSWER_LIMIT = 1500;
 
-type QuestionArgs = { source: Source | null; month: string; amounts: readonly SpendingAmount[]; today: string };
+type MonthArgs = { month: string; amounts: readonly SpendingAmount[] };
+type NoArgs = Record<string, never>;
+// What each question's handler is given: only what that question uses.
+type QuestionArgs = {
+  "monthly-total": NoArgs;
+  renewals: { today: string };
+  "card-month": MonthArgs & { source: Source };
+  income: NoArgs;
+  "left-over": MonthArgs;
+  tags: NoArgs;
+  cards: NoArgs;
+  repayments: NoArgs;
+};
 
 const READ = shape({ kind: literal(ANSWER_KIND), question: isString, source: nullable(isString), month: nullable(isString) });
-type Parsed = { kind: typeof ANSWER_KIND; question: string; source: string | null; month: string | null };
+type Parsed = { kind: typeof ANSWER_KIND; question: QuestionKind; source: string | null; month: string | null };
 
 const toCents = (recorded: number): number => Math.round(recorded * 100);
+
+const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 function isQuestionKind(value: string): value is QuestionKind {
   return (QUESTION_KINDS as readonly string[]).includes(value);
@@ -51,15 +65,15 @@ function listText(prefix: string, items: readonly string[], separator: string): 
   return `${prefix.trimEnd()} and ${items.length} more.`.slice(0, ANSWER_LIMIT);
 }
 
-function recordedAmount(data: MoneyData, args: QuestionArgs): string {
-  const source = args.source as Source;
+function recordedAmount(data: MoneyData, args: QuestionArgs["card-month"]): string {
+  const { source } = args;
   const label = `${source.label}, ${monthText(args.month)}`;
   const found = args.amounts.find((entry) => entry.source === source.source && entry.month === args.month);
   if (found === undefined) return `No amount is recorded for ${source.label} in ${monthText(args.month)}.`;
   return `${label}: ${amountText(source.currency ?? cashCurrency(data.income), toCents(found.amount))}.`;
 }
 
-function leftOver(data: MoneyData, args: QuestionArgs): string {
+function leftOver(data: MoneyData, args: QuestionArgs["left-over"]): string {
   const income = data.income === null ? { state: "not-set" as const } : plainIncomeOf({ state: "set", income: data.income });
   const pie = buildMonthPie({
     subscriptions: data.subscriptions,
@@ -78,7 +92,7 @@ function leftOver(data: MoneyData, args: QuestionArgs): string {
   return `Nothing is left over in ${month}.`;
 }
 
-export const SUBSCRIPTION_QUESTIONS: { [Q in QuestionKind]: (data: MoneyData, args: QuestionArgs) => string | Promise<string> } = {
+export const SUBSCRIPTION_QUESTIONS: { [Q in QuestionKind]: (data: MoneyData, args: QuestionArgs[Q]) => string | Promise<string> } = {
   "monthly-total": (data) => {
     if (data.subscriptions.length === 0) return "No subscriptions are stored.";
     return `Monthly total: ${monthlyTotals(data.subscriptions).map((total) => total.text).join(", ")}.`;
@@ -87,7 +101,7 @@ export const SUBSCRIPTION_QUESTIONS: { [Q in QuestionKind]: (data: MoneyData, ar
     const coming = data.subscriptions
       .map((subscription) => ({ name: subscription.name, next: nextRenewal(subscription, args.today) }))
       .filter((entry) => isComingUp(entry.next, args.today))
-      .sort((a, b) => (a.next < b.next ? -1 : a.next > b.next ? 1 : a.name.toLowerCase() < b.name.toLowerCase() ? -1 : a.name.toLowerCase() > b.name.toLowerCase() ? 1 : 0));
+      .sort((a, b) => compareText(a.next, b.next) || compareText(a.name.toLowerCase(), b.name.toLowerCase()));
     if (coming.length === 0) return "Nothing renews in the next 7 days.";
     return listText("Coming up soon: ", coming.map((entry) => `${entry.name} (${renewalDateText(entry.next)})`), "; ");
   },
@@ -120,11 +134,17 @@ export const SUBSCRIPTION_QUESTIONS: { [Q in QuestionKind]: (data: MoneyData, ar
 
 const UNCLEAR = message("unclear", ANSWER_TEXTS.unclear);
 
+// The month asked about (the current Singapore month when none was typed), or null when it cannot be read or is out of range.
+function monthOf(words: string | null, ctx: ReaderContext): string | null {
+  const month = words === null ? currentSpendingMonth(ctx.today) : monthOfWords(words, ctx.today);
+  return month === null || spendingMonthReason(month) !== null ? null : month;
+}
+
 async function answer(reply: Parameters<ReplyFamily<AnswerReply>["read"]>[0], ctx: ReaderContext): Promise<AnswerReply> {
   const checks = typedChecks(ctx.instruction, "strict");
   const parsed = readGuarded<ReaderContext, Parsed, Parsed | AnswerReply>(
     {
-      parse: ({ value }) => (READ(value) && isQuestionKind(value.question) ? value : null),
+      parse: ({ value }) => (READ(value) && isQuestionKind(value.question) ? { ...value, question: value.question } : null),
       texts: (p) => [p.question, p.source, p.month].filter((text): text is string => text !== null),
       typed: (p, c) => (p.source === null || checks.target(p.source)) && (p.month === null || wordTyped(p.month, c.instruction)),
       unclear: UNCLEAR,
@@ -134,29 +154,36 @@ async function answer(reply: Parameters<ReplyFamily<AnswerReply>["read"]>[0], ct
     ctx,
   );
   if (parsed.kind === "message") return parsed;
-  const question = parsed.question as QuestionKind;
   const data = await ctx.readMoneyData();
-  let source: Source | null = null;
-  let month = currentSpendingMonth(ctx.today);
-  if (question === "card-month") {
-    const typed = parsed.source === null ? "" : parsed.source.trim();
-    const found = typed === "" ? ({ kind: "none" } as const) : pickFrom(matchSource(typed, data.cards), ctx);
-    if (found.kind === "many") return message("ambiguous", which("card", found.labels, true));
-    if (found.kind === "none") {
-      return typed === "" ? message("ask", sourceQuestion("spending question", null, data.cards)) : message("not-found", notFoundText("card", typed));
+  const text = (value: string | Promise<string>) => Promise.resolve(value).then((done) => message("answer", done));
+  switch (parsed.question) {
+    case "card-month": {
+      const typed = parsed.source === null ? "" : parsed.source.trim();
+      const found = typed === "" ? ({ kind: "none" } as const) : pickFrom(matchSource(typed, data.cards), ctx);
+      if (found.kind === "many") return message("ambiguous", which("card", found.labels, true));
+      if (found.kind === "none") {
+        return typed === "" ? message("ask", sourceQuestion("spending question", null, data.cards)) : message("not-found", notFoundText("card", typed));
+      }
+      const month = monthOf(parsed.month, ctx);
+      if (month === null) return UNCLEAR;
+      const amounts = await ctx.readSpendingAmounts(Number(month.slice(0, 4)));
+      return text(SUBSCRIPTION_QUESTIONS["card-month"](data, { source: found.item, month, amounts }));
     }
-    source = found.item;
-  }
-  if (question === "card-month" || question === "left-over") {
-    if (parsed.month !== null) {
-      const read = monthOfWords(parsed.month, ctx.today);
-      if (read === null) return UNCLEAR;
-      month = read;
+    case "left-over": {
+      const month = monthOf(parsed.month, ctx);
+      if (month === null) return UNCLEAR;
+      const amounts = await ctx.readSpendingAmounts(Number(month.slice(0, 4)));
+      return text(SUBSCRIPTION_QUESTIONS["left-over"](data, { month, amounts }));
     }
-    if (spendingMonthReason(month) !== null) return UNCLEAR;
+    case "renewals":
+      return text(SUBSCRIPTION_QUESTIONS.renewals(data, { today: ctx.today }));
+    case "monthly-total":
+    case "income":
+    case "tags":
+    case "cards":
+    case "repayments":
+      return text(SUBSCRIPTION_QUESTIONS[parsed.question](data, {}));
   }
-  const amounts = question === "card-month" || question === "left-over" ? await ctx.readSpendingAmounts(Number(month.slice(0, 4))) : [];
-  return message("answer", await SUBSCRIPTION_QUESTIONS[question](data, { source, month, amounts, today: ctx.today }));
 }
 
 export const answerFamily: ReplyFamily<AnswerReply> = {

@@ -355,6 +355,35 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
   - `npx playwright test e2e/assistant-manages-friend-repayments.spec.ts e2e/assistant-records-income-and-spending.spec.ts e2e/assistant-manages-spending-cards.spec.ts e2e/assistant-manages-subscription-tags.spec.ts e2e/assistant-manages-subscriptions.spec.ts e2e/assistant-manages-all-subscriptions-design.spec.ts e2e/spending-friend-offsets-design.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/subscription-tags-and-budget-design.spec.ts e2e/subscription-paid-by-card-design.spec.ts --workers=1` → all passed
 - **Stop-if:** a locked design or slice spec fails because a new file is missing from its allow list (B2, B8, B12 and the importer lists already name the three files); then report BLOCKED, never edit the test.
 
+### Step 10 — thermos fix (Q8): one spending-store loader and one approve-store builder
+
+- **Tests:** none new (structure only; no e2e file is added or changed; every existing spec of the touched slices stays green)
+- **Depends on:** Step 9
+- **Files:**
+  - change `src/lib/admin/assistantApproveCore.ts`
+  - change `src/lib/admin/assistantMoneyApprove.ts`
+  - change `src/lib/admin/assistantCardApprove.ts`
+  - change `src/lib/admin/assistantOffsetApprove.ts`
+  - change `src/lib/admin/assistantTagApprove.ts`
+  - change `docs/factory/extension-points.md` (the "Assistant Subscriptions saves" row names the shared loader and builder)
+  - change `docs/requirements/assistant-manages-all-subscriptions-design.md` (the Modules text of the approve files names the shared loader and builder; no `B<n>` text changes)
+- **Reuse:** builds on `approveEdit`, `goneOn` and `ApproveStore` of `assistantApproveCore.ts`. No new file: the locked design specs (B2, B8, B12) allow `spendingClient` to be named only in the card, money and repayment approve files, so the one loader lives in `assistantMoneyApprove.ts`, and the section-free builder lives in `assistantApproveCore.ts`. Bodies keep their behaviour.
+- **Risk:** high — the one browser save path of the whole goal.
+- **Done when:**
+  - `assistantMoneyApprove.ts` exports one `spendingStore()` that loads `./spendingClient` by `import()` and returns `createHttpSpendingStore()`; `git grep -n 'import("./spendingClient")' src` finds that one line only, and `defaultAmountStore`, `defaultSpendingCardStore` and `defaultOffsetStore` no longer exist.
+  - `assistantCardApprove.ts` and `assistantOffsetApprove.ts` import `spendingStore` from `./assistantMoneyApprove` (relative, no cycle: `assistantMoneyApprove.ts` imports neither) and pass it as their loader; `approveSpending` uses it too.
+  - `assistantApproveCore.ts` exports `usedStore<T>(store: T | undefined, load: () => Promise<T>): () => Promise<T>`, the one place of the `store ?? default()` wrapper; `git grep -n 'store ?? default' src/lib/admin` finds nothing, and `approveIncome`, `approveSpending`, `tagApprove`, `subscriptionTagSetter`, `cardApprove` and `offsetApprove` call `usedStore` instead of declaring `used`.
+  - `assistantApproveCore.ts` exports `approveStoreFrom<Client, Stored, Written>(use, gone, ops)`, which builds an `ApproveStore` from a client getter, the gone error names and the four operations (`load`, `add`, `change`, `remove`, each taking the client), wrapping `change` and `remove` (and `add` when `ops.goneOnAdd` is true) in `goneOn(gone, …)`; `tagApprove`, `cardApprove` and `offsetApprove` build their stores with it (offsets set `goneOnAdd`, tags and cards do not), and none of the three calls `goneOn` directly. `approveSpending` keeps `goneOn(["SpendingAmountCardGone"], …)` inside its own `change`.
+  - `assistantApproveCore.ts` contains no tag, card, spending, income or repayment word, and still imports nothing but `./storeErrors`.
+  - `goneOn` is still declared once, in `assistantApproveCore.ts`, with the same gone names per call as before.
+  - `docs/factory/extension-points.md` and the design's Modules text name `spendingStore()` of `assistantMoneyApprove.ts`, `usedStore` and `approveStoreFrom` of `assistantApproveCore.ts`.
+  - No e2e file is changed and no behaviour changes.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/assistant-manages-friend-repayments.spec.ts e2e/assistant-records-income-and-spending.spec.ts e2e/assistant-manages-spending-cards.spec.ts e2e/assistant-manages-subscription-tags.spec.ts e2e/assistant-manages-subscriptions.spec.ts e2e/assistant-manages-all-subscriptions-design.spec.ts e2e/spending-friend-offsets-design.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/subscription-tags-and-budget-design.spec.ts e2e/subscription-paid-by-card-design.spec.ts --workers=1` → all passed
+- **Stop-if:** a locked design or slice spec fails because of the loader's home or a word in a shared file; then report BLOCKED, never edit the test.
+
 ## Version history
 
 | Version | Date | Change |
@@ -370,3 +399,4 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
 | 9 | 2026-12-18 | Added Step 7, thermos fix (Q4): `blankTargetFindsNothing` derived from `findOptions`; one unique-name path in `assistantListSections.ts`. |
 | 10 | 2026-12-18 | Added Step 8, thermos fix (Q7): `wordTyped`, `numberTokens` and `escapeRegExp` move to `assistantText.ts`; `monthWordTyped` stays as an alias. |
 | 11 | 2026-12-18 | Added Step 9, thermos fix (Q6): `assistantMoneyApprove.ts` splits into tag, card, offset and money approve files; `defaultCardStore` renamed per store. |
+| 12 | 2026-12-18 | Added Step 10, thermos fix (Q8): one `spendingStore()` loader, `usedStore` and `approveStoreFrom` for the four approvers. |

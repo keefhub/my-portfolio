@@ -1,5 +1,4 @@
 import { currentSpendingMonth } from "./spending";
-import { wordTyped } from "./assistantText";
 import { MONTH_NAMES } from "./subscriptions";
 
 // How the assistant reads and shows a month the owner typed. Relative imports only, so plain Node can load it.
@@ -40,11 +39,6 @@ export function monthOfWords(value: string, today: string): string | null {
   const year = Number(current.slice(0, 4));
   const currentNumber = Number(current.slice(5, 7));
   return `${number <= currentNumber ? year : year - 1}-${pad(number)}`;
-}
-
-// Whether the month word is a whole word of the instruction, ignoring capitals.
-export function monthWordTyped(value: string, instruction: string): boolean {
-  return wordTyped(value, instruction);
 }
 
 // "2026-11" -> "November 2026"

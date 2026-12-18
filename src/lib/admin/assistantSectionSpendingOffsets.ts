@@ -3,7 +3,7 @@ import { cashCurrency, currentSpendingMonth } from "@/lib/admin/spending";
 import { checkOffset, offsetProblemMessage } from "@/lib/admin/spendingOffsets";
 import type { OffsetProblem } from "@/lib/admin/spendingOffsets";
 import { isMonthText } from "@/lib/admin/months";
-import { monthOfWords, monthText, monthWordTyped } from "@/lib/admin/assistantMonth";
+import { monthOfWords, monthText } from "@/lib/admin/assistantMonth";
 import { numberTokens, wordTyped } from "@/lib/admin/assistantText";
 import { matchSource, sourceQuestion } from "@/lib/admin/assistantMoneySource";
 import { OFFSETS_ENDPOINT, offsetApprove, type OffsetContent } from "@/lib/admin/assistantOffsetApprove";
@@ -68,7 +68,7 @@ function typedValues(values: Record<string, unknown>, instruction: string, isAdd
   // An add that lacks its note or amount is only answered with the question about them; its other words are never shown.
   if (isAdd === true && (typeof values.note !== "string" || values.note.trim() === "" || typeof amount !== "number")) return true;
   if (typeof source === "string" && source.trim() !== "" && !wordTyped(source, instruction)) return false;
-  if (typeof month === "string" && month.trim() !== "" && !monthWordTyped(month, instruction)) return false;
+  if (typeof month === "string" && month.trim() !== "" && !wordTyped(month, instruction)) return false;
   return true;
 }
 

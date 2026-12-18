@@ -1,5 +1,5 @@
 import { message, readGuarded, typedChecks } from "./assistantReader";
-import { monthOfWords, monthText, monthWordTyped } from "./assistantMonth";
+import { monthOfWords, monthText } from "./assistantMonth";
 import { matchSource, sourceQuestion, type Source } from "./assistantMoneySource";
 import { missingQuestion, pickFrom } from "./assistantQuestion";
 import { numberTokens, which, wordTyped } from "./assistantText";
@@ -170,7 +170,7 @@ async function readSpending(reply: ModelReply, ctx: ReaderContext): Promise<Mone
       texts: (parsed) => [parsed.source, parsed.month, parsed.currency].filter((text): text is string => text !== null),
       typed: (parsed, c) =>
         (parsed.amount === null || numberTokens(c.instruction).includes(parsed.amount)) &&
-        (parsed.month === null || monthWordTyped(parsed.month, c.instruction)) &&
+        (parsed.month === null || wordTyped(parsed.month, c.instruction)) &&
         (parsed.source === null || checks.target(parsed.source)) &&
         (parsed.currency === null || wordTyped(parsed.currency, c.instruction)),
       unclear: message("unclear", MONEY_MESSAGES.unclearSpending),

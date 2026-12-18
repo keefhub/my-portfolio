@@ -1,9 +1,9 @@
 import { message, notFoundText, readGuarded, typedChecks } from "./assistantReader";
-import { monthOfWords, monthText, monthWordTyped } from "./assistantMonth";
+import { monthOfWords, monthText } from "./assistantMonth";
 import { matchSource, sourceQuestion, type Source } from "./assistantMoneySource";
 import { subscriptionsOfTag, type MoneyData } from "./assistantMoneyData";
 import { pickFrom } from "./assistantQuestion";
-import { which } from "./assistantText";
+import { which, wordTyped } from "./assistantText";
 import type { ReaderContext, ReplyFamily } from "./assistantFamily";
 import { CASH_SOURCE, cashCurrency, currentSpendingMonth, spendingMonthReason, type SpendingAmount } from "./spending";
 import { buildMonthPie, noteText, plainIncomeOf } from "./spendingFigures";
@@ -126,7 +126,7 @@ async function answer(reply: Parameters<ReplyFamily<AnswerReply>["read"]>[0], ct
     {
       parse: ({ value }) => (READ(value) && isQuestionKind(value.question) ? value : null),
       texts: (p) => [p.question, p.source, p.month].filter((text): text is string => text !== null),
-      typed: (p, c) => (p.source === null || checks.target(p.source)) && (p.month === null || monthWordTyped(p.month, c.instruction)),
+      typed: (p, c) => (p.source === null || checks.target(p.source)) && (p.month === null || wordTyped(p.month, c.instruction)),
       unclear: UNCLEAR,
       build: (p) => p,
     },

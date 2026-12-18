@@ -92,8 +92,8 @@ the server finds the record and writes every value shown.
   `./assistantMoneyData`, `./assistantCardApprove`, `./wire`. Must not import: any `*Client` module, `@/lib/server/`.
 - `src/lib/admin/assistantMonth.ts` (new, slice 3): the month words of the goal. `monthOfWords(value, today)` takes a
   month the model copied (a month name, a three-letter name, 1–12, or `YYYY-MM`). Without a year it answers the most
-  recent such month up to the current Singapore month. It answers null for anything else. `monthWordTyped(value,
-  instruction)` is the typed-in check. `monthText(month)` gives "November 2026" for answers and cards. Today is always
+  recent such month up to the current Singapore month. It answers null for anything else. The typed-in check is `wordTyped` of
+  `assistantText.ts`. `monthText(month)` gives "November 2026" for answers and cards. Today is always
   the caller's `ctx.today`, which the server takes from the clock and turns into a Singapore day with `singaporeDay`;
   `currentSpendingMonth(today)` of `spending.ts` is the default month. May import: `./spending`, `./subscriptions`
   (`MONTH_NAMES`), `./calendar`. Must not import: `@/lib/server/`, `react`.
@@ -221,7 +221,7 @@ Existing modules this goal changes (each named again under its slices):
 - `matchSource` and `sourceQuestion` in `src/lib/admin/assistantMoneySource.ts`: a card or Cash from the owner's words,
   and the one question that names the cards and Cash. Used by: `assistant-records-income-and-spending`,
   `assistant-manages-friend-repayments`, `assistant-answers-subscription-questions`.
-- `monthOfWords`, `monthWordTyped` and `monthText` in `src/lib/admin/assistantMonth.ts`, built on `currentSpendingMonth`
+- `monthOfWords` and `monthText` in `src/lib/admin/assistantMonth.ts`, built on `currentSpendingMonth`
   of `src/lib/admin/spending.ts` (existing): the month a request means and the Singapore-month default. Used by:
   `assistant-records-income-and-spending`, `assistant-manages-friend-repayments`,
   `assistant-answers-subscription-questions`.
@@ -396,7 +396,7 @@ Changes:
 - `e2e/subscription-tags-and-budget-design.spec.ts`
 - `CLAUDE.md`
 - `Reference.md`
-Uses: Assistant reply families, Assistant record loaders, Assistant suggestion fields, Assistant approval card states, `MoneyData`, `readMoneyData`, `readSpendingAmounts`, `approveIncome`, `approveSpending`, `matchSource`, `sourceQuestion`, `monthOfWords`, `monthWordTyped`, `monthText`, `currentSpendingMonth`, `cashCurrency`, `checkIncome`, `checkSpendingEntry`, `checkMoneyAmount`, `suggestedKeys`, `pickFrom`, `missingQuestion`, `joinWith`, `amountText`, `createSubscriptionIncomeService`, `createSpendingAmountService`, `createHttpSubscriptionIncomeStore`, `createHttpSpendingStore`.
+Uses: Assistant reply families, Assistant record loaders, Assistant suggestion fields, Assistant approval card states, `MoneyData`, `readMoneyData`, `readSpendingAmounts`, `approveIncome`, `approveSpending`, `matchSource`, `sourceQuestion`, `monthOfWords`, `wordTyped`, `monthText`, `currentSpendingMonth`, `cashCurrency`, `checkIncome`, `checkSpendingEntry`, `checkMoneyAmount`, `suggestedKeys`, `pickFrom`, `missingQuestion`, `joinWith`, `amountText`, `createSubscriptionIncomeService`, `createSpendingAmountService`, `createHttpSubscriptionIncomeStore`, `createHttpSpendingStore`.
 
 ### assistant-manages-friend-repayments
 Adds:
@@ -414,7 +414,7 @@ Changes:
 - `src/lib/server/answer.ts`
 - `CLAUDE.md`
 - `Reference.md`
-Uses: Assistant list section descriptors, Assistant section look-up, Assistant suggestion fields (day-based `suggestDefaults`), Assistant record loaders, Assistant approval card states, `MoneyData`, `readMoneyData`, `offsetApprove`, `chainResolvers`, `matchSource`, `sourceQuestion`, `monthOfWords`, `monthWordTyped`, `currentSpendingMonth`, `checkOffset`, `offsetProblemMessage`, `findTarget`, `pickFrom`, `amountText`, `createSpendingOffsetService`, `createHttpSpendingStore`.
+Uses: Assistant list section descriptors, Assistant section look-up, Assistant suggestion fields (day-based `suggestDefaults`), Assistant record loaders, Assistant approval card states, `MoneyData`, `readMoneyData`, `offsetApprove`, `chainResolvers`, `matchSource`, `sourceQuestion`, `monthOfWords`, `wordTyped`, `currentSpendingMonth`, `checkOffset`, `offsetProblemMessage`, `findTarget`, `pickFrom`, `amountText`, `createSpendingOffsetService`, `createHttpSpendingStore`.
 
 ### assistant-answers-subscription-questions
 Adds:

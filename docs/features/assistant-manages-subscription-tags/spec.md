@@ -245,3 +245,31 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
   - `npx playwright test e2e/assistant-manages-subscription-tags.spec.ts` → 23 passed
 - **Stop-if:** `git grep "and add, change or delete a subscription"` in `e2e/` finds a spec outside the seven named here.
 - **Notes:** `ASSISTANT_MESSAGES.cannot` gets the Contract sentence and each of the seven specs has that literal replaced. `CLAUDE.md` and `Reference.md` gain the tag rules of the assistant: tags and a subscription's tag are proposed and saved through the existing tags route after Approve (a delete after Approve and a confirmation), the server reads the tags and links only to find them and to name the subscriptions that lose a tag, none of it is sent to the answer service, nothing is published and no saved version is kept; the assistant's route text and the "never read or written by the assistant" wording of the tags are amended in the same words as the payment rule.
+
+### Step 5 — thermos fix (F1): `tagOf` goes through `tagOfSubscription`
+
+- **Tests:** none new (structure only; behaviour unchanged, the rows of the earlier Steps and the specs of the earlier subscription tag features stay as they are)
+- **Depends on:** Step 4
+- **Files:**
+  - change `src/lib/admin/subscriptionTags.ts`
+  - change `src/lib/admin/assistantMoneyData.ts`
+- **Reuse:** `tagOfSubscription` of `src/lib/admin/subscriptionTags.ts` (the existing link-then-tag lookup); `assistantSectionKit.ts` already imports its neighbours relatively and is the pattern for the import change. No new file.
+- **Risk:** high — an import path change in a module that the panel, the filter, the pie and the assistant all load, and that plain Node must now load for the first test row.
+- **Done when:**
+  - `src/lib/admin/subscriptionTags.ts` imports from `./taskTags` and has no `@/` import left.
+  - `tagOf` in `src/lib/admin/assistantMoneyData.ts` returns `tagOfSubscription(subscriptionId, data.tags, data.tagLinks)`, imported from `./subscriptionTags`; the copied `find` over links and over tags and its "plain Node cannot load" comment are deleted.
+  - `assistantMoneyData.ts` has no second implementation of the link-then-tag lookup, and `tagOf`'s signature and results are unchanged.
+  - No e2e file is changed.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/assistant-manages-subscription-tags.spec.ts` → 23 passed
+  - `npx playwright test e2e/manage-subscription-tags.spec.ts e2e/tag-a-subscription.spec.ts e2e/filter-subscriptions-by-tag.spec.ts e2e/subscription-spend-pie.spec.ts e2e/subscription-pie-left-over.spec.ts --workers=1` → all passed
+- **Stop-if:** the first test row can no longer load `assistantMoneyData.ts` in plain Node because another `@/` import is reachable from `subscriptionTags.ts` (change that one to a relative import too and say so in the report).
+
+## Version history
+
+| Version | Date | Change |
+| ------- | ---- | ------ |
+| 2 | 2026-12-18 | Earlier revision. |
+| 2 | 2026-12-18 | Added Step 5, the thermos fix for F1 (`tagOf` reuses `tagOfSubscription`). |

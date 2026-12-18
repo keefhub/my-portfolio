@@ -86,6 +86,19 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-18T16:50:31.590Z | fault | - | feature-review | 4 | review-incomplete | claude-sonnet-5-5 | - | - |
 | 2026-12-18T16:51:22.930Z | dispatch | - | feature-review | 4 | pass | claude-sonnet-5-5 | 18/6553/898113/177385 | 50.4s |
 | 2026-12-18T16:51:22.935Z | completion | 7 | - | - | review-pass | - | - | - |
+| 2026-12-18T17:11:11.119Z | dispatch | - | spec-revise | 9 | blocked | claude-sonnet-5-5 | 14/2884/521221/80282 | 23.2s |
+| 2026-12-18T17:11:11.121Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-18T17:11:43.563Z | dispatch | - | spec-revise | 10 | blocked | claude-sonnet-5-5 | 10/1688/340057/72545 | 13.0s |
+| 2026-12-18T17:11:43.565Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-18T17:13:09.867Z | dispatch | - | spec-revise | 11 | done | claude-sonnet-5-5 | 20/7327/821900/83230 | 52.9s |
+| 2026-12-18T17:16:28.642Z | dispatch | 8 | implement | 1 | done | claude-sonnet-5-5 | 14/2939/538160/75674 | 195.4s |
+| 2026-12-18T17:19:10.979Z | gate | 8 | - | - | pass | - | - | - |
+| 2026-12-18T17:19:22.198Z | dispatch | 8 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1414/182866/61026 | 10.3s |
+| 2026-12-18T17:19:22.345Z | commit | 8 | - | 1 | committed | - | - | - |
+| 2026-12-18T17:20:25.223Z | completion | 8 | - | - | e2e-pass | - | - | - |
+| 2026-12-18T17:21:07.778Z | fault | - | feature-review | 5 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-18T17:21:49.635Z | dispatch | - | feature-review | 5 | pass | claude-sonnet-5-5 | 14/4805/751217/209354 | 41.0s |
+| 2026-12-18T17:21:49.640Z | completion | 8 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -98,8 +111,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 5 | 1 | committed |
 | 6 | 1 | committed |
 | 7 | 1 | committed |
+| 8 | 1 | committed |
 
-Stops: task-failed-twice, refused-design-ambiguous
+Stops: task-failed-twice, refused-design-ambiguous, thermos-fix-refused, thermos-fix-refused
 
 ## Decisions and deviations
 
@@ -160,14 +174,18 @@ Stops: task-failed-twice, refused-design-ambiguous
 - Decision (implement a1): [auto] `git grep -n blankTargetFindsNothing src` finds nothing, and the returned shapes and duplicate texts are unchanged.
 - Deviation (implement a1): The one stated behaviour change applies: a blank target in a Subscriptions reply now reads as the not-found reply instead of the unclear reply. No locked spec failed on it.
 
+### Step 8
+
+- Decision (implement a1): [auto] assistantMoney.ts merged the numberTokens and wordTyped imports into its existing import from ./assistantText instead of adding a second import line.
+
 ## Totals
 
-- Events: 80
-- Wall time: 13h 9m 55s (first to last event)
+- Events: 93
+- Wall time: 13h 40m 21s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 1018 | 515571 | 52466930 | 4296882 |
+| claude-sonnet-5-5 | 1098 | 536628 | 55622351 | 4878993 |
 
 ## Completion
 

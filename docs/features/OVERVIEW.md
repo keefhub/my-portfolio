@@ -171,3 +171,8 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Bottom bar falls back safely | [bottom-bar-falls-back-safely](bottom-bar-falls-back-safely/story.md) |
 | Record friend repayments | [record-friend-repayments](record-friend-repayments/story.md) |
 | Offsets lower the card's month in the charts | [offsets-lower-card-month](offsets-lower-card-month/story.md) |
+| Assistant manages subscription tags and a subscription's tag | [assistant-manages-subscription-tags](assistant-manages-subscription-tags/story.md) |
+| Assistant manages spending cards and defaults the currency to SGD | [assistant-manages-spending-cards](assistant-manages-spending-cards/story.md) |
+| Assistant sets income and records monthly spending | [assistant-records-income-and-spending](assistant-records-income-and-spending/story.md) |
+| Assistant records friend repayments | [assistant-manages-friend-repayments](assistant-manages-friend-repayments/story.md) |
+| Assistant answers questions about stored Subscriptions data | [assistant-answers-subscription-questions](assistant-answers-subscription-questions/story.md) |

@@ -476,6 +476,11 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 116 | [bottom-bar-falls-back-safely](docs/features/bottom-bar-falls-back-safely/story.md) | Failure paths need the read and save of the bottom bar slice to exist |
 | 117 | [record-friend-repayments](docs/features/record-friend-repayments/story.md) | Carries the table, owner-only route, list and form; the owner can act it out alone |
 | 118 | [offsets-lower-card-month](docs/features/offsets-lower-card-month/story.md) | Needs stored offsets to subtract; changes only the figures of the pie and the bars |
+| 119 | [assistant-manages-subscription-tags](docs/features/assistant-manages-subscription-tags/story.md) | First: carries the new reply family, proposal card and delete-with-dependents pattern the later slices reuse |
+| 120 | [assistant-manages-spending-cards](docs/features/assistant-manages-spending-cards/story.md) | Cards must exist for spending and repayments to name; carries the SGD default and amends the missing-currency question |
+| 121 | [assistant-records-income-and-spending](docs/features/assistant-records-income-and-spending/story.md) | Needs cards to record against; carries the month default |
+| 122 | [assistant-manages-friend-repayments](docs/features/assistant-manages-friend-repayments/story.md) | Reuses the card match and the month default; amends the repayments ruling |
+| 123 | [assistant-answers-subscription-questions](docs/features/assistant-answers-subscription-questions/story.md) | Last: reads everything the earlier slices write, and the server-built answer reuses the screen's figure modules |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

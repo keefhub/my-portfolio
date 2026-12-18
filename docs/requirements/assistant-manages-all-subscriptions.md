@@ -45,17 +45,17 @@ None. No stored data changes shape. Delete proposals for a card or tag use the e
 | `assistant-manages-spending-cards` | Assistant manages spending cards and defaults currency to SGD | Add, rename, delete a card; a missing currency becomes SGD marked "Suggested" (subscriptions too) | §2.4 card rules, SGD default, delete names amounts, repayments and payment links; §5 currency never changed; §6 lines 3, 4, 12 | 8 | tags (shared family and proposal shape) | Default SGD (approved) |
 | `assistant-records-income-and-spending` | Assistant sets income and records monthly spending | Set income; record or change a card's or Cash's amount for a month, month defaulting to current Singapore month | §2.4 income, spending, month default, out-of-range marked; §6 lines 5, 6, 12 | 8 | cards | Default SGD and month (approved) |
 | `assistant-manages-friend-repayments` | Assistant records friend repayments | Add, change, delete a repayment from the chat | §2.4 repayments (overrides earlier ruling); §5 delete confirmation; §6 lines 7, 12 | 6 | income-and-spending (month default), cards | Default month (approved) |
-| `assistant-answers-subscription-questions` | Assistant answers questions about stored Subscriptions data | Ask about monthly totals, renewals this week, a card's month, income, tags, cards, repayments and get a server-built answer | §2.4 read rule; §3 no model-written answer; §5 fresh server read; §6 lines 8, 9, 10, 11, 12 | 8 | none (tags, cards and repayments lists in answers are covered by their slices' stores, read only) | None |
+| `assistant-answers-subscription-questions` | Assistant answers questions about stored Subscriptions data | Ask about monthly totals, renewals this week, a card's month, income, tags, cards, repayments and get a server-built answer | §2.4 read rule; §3 no model-written answer; §5 fresh server read; §6 lines 8, 9, 10, 11, 13 | 8 | none (tags, cards and repayments lists in answers are covered by their slices' stores, read only) | None |
 
 ## Run order
 
 | # | Slug | Why here | Status |
 | --- | --- | --- | --- |
-| 1 | `assistant-manages-subscription-tags` | First: carries the new reply family, proposal card and delete-with-dependents pattern the later slices reuse | pending |
-| 2 | `assistant-manages-spending-cards` | Cards must exist for spending and repayments to name; carries the SGD default and amends the missing-currency question | pending |
-| 3 | `assistant-records-income-and-spending` | Needs cards to record against; carries the month default | pending |
-| 4 | `assistant-manages-friend-repayments` | Reuses the card match and the month default; amends the repayments ruling | pending |
-| 5 | `assistant-answers-subscription-questions` | Last: reads everything the earlier slices write, and the server-built answer reuses the screen's figure modules | pending |
+| 1 | `assistant-manages-subscription-tags` | First: carries the new reply family, proposal card and delete-with-dependents pattern the later slices reuse | written |
+| 2 | `assistant-manages-spending-cards` | Cards must exist for spending and repayments to name; carries the SGD default and amends the missing-currency question | written |
+| 3 | `assistant-records-income-and-spending` | Needs cards to record against; carries the month default | story written |
+| 4 | `assistant-manages-friend-repayments` | Reuses the card match and the month default; amends the repayments ruling | story written |
+| 5 | `assistant-answers-subscription-questions` | Last: reads everything the earlier slices write, and the server-built answer reuses the screen's figure modules | story written |
 
 ## Coverage of the intent
 
@@ -112,3 +112,12 @@ None. No stored data changes shape. Delete proposals for a card or tag use the e
 ## Open findings
 
 None.
+
+## Open findings
+
+Non-blocking notes from the story review (`.run-logs/assistant-manages-all-subscriptions/reports/story-review-goal-a1.json`), left for the spec writers:
+
+- Cards, income-and-spending and repayments slices: the owner-only and nothing-published constraint is an assumption, not a scenario.
+- Cards slice: the SGD default is limited to adds (a change keeps the stored currency).
+- Answers slice: a month's left-over answer is promised but no scenario asserts it.
+- Cards slice: Assumption 1 calls the tags slice's spec missing; it is only a dependency.

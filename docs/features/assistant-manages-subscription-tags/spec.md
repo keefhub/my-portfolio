@@ -282,7 +282,7 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
   - change `src/lib/admin/assistantSubscriptionTag.ts`
   - change `src/lib/admin/assistantSubscriptionPayment.ts`
   - change `src/lib/admin/assistantSectionSubscriptions.ts`
-  - change the file that calls a section's `resolve` and its `typed` check (find it with `git grep -n "resolve" src/lib/admin/assistantReader.ts src/lib/admin/assistantEdit.ts src/lib/admin/assistantSectionKit.ts`), only to pass the instruction into the resolver's context
+  - change `src/lib/admin/assistantLists.ts` (only to pass the instruction into the resolver's context where it calls a section's `resolve` and its `typed` check)
 - **Reuse:** `chainResolvers`, `Resolver`, `ResolveResult` (`assistantSectionKit.ts`), `findTarget` (`assistantReader.ts`), `missingQuestion` (`assistantQuestion.ts`) and `joinWith` (`assistantText.ts`) stay as they are and are the pieces the new helper is built from. The helper goes into the existing `assistantSectionKit.ts` (already in this slice's Changes in the design); no new file, so the design's `Adds:` and boundary rule B8 are untouched.
 - **Risk:** high — both resolvers sit on every subscription add and change, and the kit is shared by every list section.
 - **Done when:**
@@ -312,3 +312,4 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
 | 2 | 2026-12-18 | Plan correction to Step 5: it also changes `e2e/filter-subscriptions-by-tag.spec.ts` (E2E-12 waits for the section's first loads before it listens). |
 | 2 | 2026-12-18 | Plan correction to Step 5: new rows E2E-25 and E2E-26 in a new test file, so the Step has tests that are red before it. |
 | 2 | 2026-12-18 | Added Step 6, the thermos fix for Q5 (one shared resolve-a-named-item helper for payment and tag). |
+| 2 | 2026-12-18 | Plan correction to Step 6: its fifth Files line now names `src/lib/admin/assistantLists.ts` as a literal path. |

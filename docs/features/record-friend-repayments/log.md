@@ -64,6 +64,14 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-18T02:59:19.221Z | completion | 5 | - | - | e2e-pass | - | - | - |
 | 2026-12-18T02:59:57.815Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 6/4978/122535/147331 | 37.8s |
 | 2026-12-18T02:59:57.819Z | completion | 5 | - | - | review-pass | - | - | - |
+| 2026-12-18T03:00:28.370Z | dispatch | - | spec-revise | 5 | done | claude-sonnet-5-5 | 16/3734/580914/70453 | 27.5s |
+| 2026-12-18T03:02:43.088Z | dispatch | 6 | implement | 1 | done | claude-sonnet-5-5 | 12/1635/421400/67253 | 131.9s |
+| 2026-12-18T03:04:43.582Z | gate | 6 | - | - | pass | - | - | - |
+| 2026-12-18T03:04:54.216Z | dispatch | 6 | risk-review | 1 | pass | claude-sonnet-5-5 | 10/1421/232718/54384 | 9.8s |
+| 2026-12-18T03:04:54.359Z | commit | 6 | - | 1 | committed | - | - | - |
+| 2026-12-18T03:05:40.366Z | completion | 6 | - | - | e2e-pass | - | - | - |
+| 2026-12-18T03:06:13.266Z | dispatch | - | feature-review | 4 | pass | claude-sonnet-5-5 | 6/4013/123521/150889 | 32.1s |
+| 2026-12-18T03:06:13.270Z | completion | 6 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -74,6 +82,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 3 | 1 | committed |
 | 4 | 2 | committed |
 | 5 | 1 | committed |
+| 6 | 1 | committed |
 
 Stops: task-failed-twice, completion-fix-failed
 
@@ -122,14 +131,18 @@ Stops: task-failed-twice, completion-fix-failed
 - Decision (implement a1): [auto] `saveAmount` now computes `goneName` and `year` before calling `write`, instead of inside its callback. This changes nothing, because they are only read when an error is handled.
 - Decision (implement a1): [auto] The `offsetWrite` parameter `source` is renamed to `cardId`.
 
+### Step 6
+
+- Decision (implement a1): [auto] Kept the order comment beside the updateOffset call and extended it to say the stand-in tests the id before the card and the SQL update of an unknown id returns no row and raises no foreign-key error.
+
 ## Totals
 
-- Events: 58
-- Wall time: 1h 59m 31s (first to last event)
+- Events: 66
+- Wall time: 2h 5m 47s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 508 | 218701 | 21258753 | 2343004 |
+| claude-sonnet-5-5 | 552 | 229504 | 22617306 | 2685983 |
 
 ## Completion
 

@@ -23,7 +23,9 @@ the design and the extension-point map. Read every file the brief lists, in full
 
 1. **Duplication.** Would two slices still build the same thing twice? Look for a helper, parser, card, route
    pattern or check that more than one slice needs and the design does not give one home. Open the code the goal
-   extends: is there already a registry or shared module the design ignores and re-creates?
+   extends: is there already a registry or shared module the design ignores and re-creates? Open each existing
+   file a slice changes: would the slice add a second copy of logic already in that file (a load with its retry,
+   a failure-to-message mapping, a form) where the design should have said to make the existing one shared?
 2. **Extension points.** Where slices add variants of one thing, is there one table or registry, and would an entry
    left out be caught by the compiler or a test, not only by review?
 3. **Boundaries.** Is each `B<n>` checkable by a script reading files? Does each one hold on the code as it is now?

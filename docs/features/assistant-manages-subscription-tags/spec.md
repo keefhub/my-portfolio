@@ -272,6 +272,37 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
   - `npx playwright test e2e/manage-subscription-tags.spec.ts e2e/tag-a-subscription.spec.ts e2e/filter-subscriptions-by-tag.spec.ts e2e/subscription-spend-pie.spec.ts e2e/subscription-pie-left-over.spec.ts --workers=1` → all passed
 - **Stop-if:** the first test row can no longer load `assistantMoneyData.ts` in plain Node because another `@/` import is reachable from `subscriptionTags.ts` (change that one to a relative import too and say so in the report).
 
+### Step 6 — thermos fix (Q5): one shared "resolve a named stored item" helper for payment and tag
+
+- **Goal:** `assistantSubscriptionPayment.ts` and `assistantSubscriptionTag.ts` stop duplicating the typed-words check, the not-set denial branch, the exact-then-partial match and the one-question `ask` reply; `tagTyped` stops writing into `values`; the cast-based `ClearedTag` flag becomes a typed result. Behaviour does not change.
+- **Tests:** none new (structure-only fix); every existing row and spec of the touched slices must pass unchanged.
+- **Depends on:** Step 5
+- **Files:**
+  - change `src/lib/admin/assistantSectionKit.ts`
+  - change `src/lib/admin/assistantSubscriptionTag.ts`
+  - change `src/lib/admin/assistantSubscriptionPayment.ts`
+  - change `src/lib/admin/assistantSectionSubscriptions.ts`
+  - change the file that calls a section's `resolve` and its `typed` check (find it with `git grep -n "resolve" src/lib/admin/assistantReader.ts src/lib/admin/assistantEdit.ts src/lib/admin/assistantSectionKit.ts`), only to pass the instruction into the resolver's context
+- **Reuse:** `chainResolvers`, `Resolver`, `ResolveResult` (`assistantSectionKit.ts`), `findTarget` (`assistantReader.ts`), `missingQuestion` (`assistantQuestion.ts`) and `joinWith` (`assistantText.ts`) stay as they are and are the pieces the new helper is built from. The helper goes into the existing `assistantSectionKit.ts` (already in this slice's Changes in the design); no new file, so the design's `Adds:` and boundary rule B8 are untouched.
+- **Risk:** high — both resolvers sit on every subscription add and change, and the kit is shared by every list section.
+- **Done when:**
+  - `assistantSectionKit.ts` exports one helper (`resolveNamedItem`) that does the whole "resolve a named stored item" job: drop a blank typed field, load the items only when words were typed, try an exact match then the section's partial match, and return a pick, a no-match value or the one `ask` message. The section hands it the loader, the match, the draft each pick builds and the question's wording; the helper contains no section word (no "tag", "payment", "card", "subscription", "Cash" or "Not set").
+  - `assistantSectionKit.ts` also exports one typed-words helper (`namedOrDenied`) that answers whether a typed value was typed: blank passes, a section-given not-set word passes only with the section-given denial pattern in the instruction, any other words must satisfy `named`. Both lists are arguments of the helper, not constants of the kit.
+  - `resolveSubscriptionPayment` and `resolveSubscriptionTag` each call `resolveNamedItem`, and neither holds its own blank check, load-when-named branch, exact-then-partial match or `{ kind: "message", message: { kind: "message", reason: "ask", text } }` literal. Their `question` functions only compose the wording (`missingQuestion` with `joinWith`).
+  - `paymentTyped` in `assistantSectionSubscriptions.ts` and `tagTyped` in `assistantSubscriptionTag.ts` both call `namedOrDenied`; `NOT_SET_WORDS` and `DENIAL` are defined once and passed to it.
+  - `tagTyped` writes nothing: no assignment to `values` or any argument remains in it, and it returns a boolean.
+  - `ClearedTag` and `isClearedTag` no longer exist anywhere in `src/` or `e2e/`; the resolver decides "clear the tag" itself, as a plain local boolean (a not-set word and the denial pattern in `ctx.instruction`), and an exact tag name still wins over it.
+  - The `Resolver` context type of `assistantSectionKit.ts` gains `instruction: string`, filled by the one place that calls `resolve`; no other section's resolver changes.
+  - `draftTagOf` and `draftPaymentOf` in `assistantSectionSubscriptions.ts` share one object-shape check (known keys only, exact key count) instead of repeating it; their results are unchanged.
+  - `chainResolvers(resolveSubscriptionPayment, resolveSubscriptionTag)` is still the section's `resolve`.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/assistant-manages-subscription-tags.spec.ts` → 23 passed
+  - `npx playwright test e2e/assistant-manages-subscription-tags-fix-f1.spec.ts` → 2 passed
+  - `npx playwright test e2e/assistant-manages-subscriptions.spec.ts e2e/assistant-sets-subscription-payment.spec.ts --workers=1` → all passed
+- **Stop-if:** the `typed` check or the `resolve` call cannot reach the instruction without changing a rule of this spec (report BLOCKED); a plain-Node test of `assistantMoneyData.ts` stops loading (use relative imports only in the helper's file).
+
 ## Version history
 
 | Version | Date | Change |
@@ -280,3 +311,4 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
 | 2 | 2026-12-18 | Added Step 5, the thermos fix for F1 (`tagOf` reuses `tagOfSubscription`). |
 | 2 | 2026-12-18 | Plan correction to Step 5: it also changes `e2e/filter-subscriptions-by-tag.spec.ts` (E2E-12 waits for the section's first loads before it listens). |
 | 2 | 2026-12-18 | Plan correction to Step 5: new rows E2E-25 and E2E-26 in a new test file, so the Step has tests that are red before it. |
+| 2 | 2026-12-18 | Added Step 6, the thermos fix for Q5 (one shared resolve-a-named-item helper for payment and tag). |

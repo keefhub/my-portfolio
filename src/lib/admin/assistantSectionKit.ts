@@ -27,6 +27,8 @@ export type SectionRules<C> = {
   requiredAdd: readonly string[];
   // How a target is found. The default prefers an exact name on a delete too and lets a blank target match every entry.
   findOptions(forDelete: boolean): FindOptions;
+  // A blank target is read as a target that finds nothing (the not-found reply) instead of an unclear reply.
+  blankTargetFindsNothing: boolean;
   // The guard of a reply's entry id in the browser. The default accepts any text.
   entryId: Guard<string>;
   // Whether the browser accepts a proposal's problems for its content; a reply that breaks it reads as unusable.
@@ -46,6 +48,7 @@ export const DEFAULT_RULES: SectionRules<unknown> = {
   leftOutOnDelete: false,
   requiredAdd: [],
   findOptions: () => ({ containsOnly: false, blankFindsNothing: false }),
+  blankTargetFindsNothing: false,
   entryId: isString,
   acceptsProblems: () => true,
   acceptsStored: () => true,

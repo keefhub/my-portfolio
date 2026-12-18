@@ -126,7 +126,7 @@ function listDelete(section: ListSection) {
     kind: literal("list-delete"),
     section: literal(section),
     deletion: where(
-      shape({ entryId: entryIdOf(section), before: sectionContent(section) }),
+      shapeWith({ entryId: entryIdOf(section), before: sectionContent(section) }, { dependents: isStringList }),
       (deletion) => storedFits(section, deletion.before),
     ),
   });

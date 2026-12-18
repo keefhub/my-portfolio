@@ -210,12 +210,16 @@ async function buildReply(
     return { kind: "message", reason: "ambiguous", text: messages.which(disambiguate?.(contents) ?? contents.map(label)) };
   }
   const entry = located.item;
-  if (kind === "list-delete") return { kind: "list-delete", section, deletion: { entryId: entry.id, before: entry.content } };
+  if (kind === "list-delete") {
+    const { dependents } = sectionOf(section);
+    const lines = dependents === undefined ? undefined : await dependents(entry, loaders);
+    return { kind: "list-delete", section, deletion: { entryId: entry.id, before: entry.content, ...(lines === undefined ? {} : { dependents: lines }) } };
+  }
   const resolved = await resolveValues(section, values, entry.content, loaders);
   if (resolved.kind === "message") return resolved.message;
   values = resolved.values;
   if (!proseSafe(section, values, (key) => `${instruction} ${prose(entry.content, key)}`)) return null;
-  const built = buildEdit(section, entry.content, values);
+  const built = buildEdit(section, entry.content, values, entries, entry.id);
   if (built.missing !== null) {
     return { kind: "message", reason: "not-found", text: messages.missing(built.missing, label(entry.content)) };
   }
@@ -274,7 +278,11 @@ export async function readListReply(
       safe: false,
       parse: () => listParts(section, parsed === null ? null : parsed.body),
       texts: partsTexts,
-      typed: ({ section, values, target, leftOut }, ctx) => valuesTyped(section, values, target, leftOut, ctx.instruction),
+      typed: ({ section, values, target, leftOut }, ctx) => {
+        // A blank target of a section that reads it as finding nothing is not checked as typed words.
+        const blank = target !== null && target.trim() === "" && sectionOf(section).rules.blankTargetFindsNothing;
+        return valuesTyped(section, values, blank ? null : target, leftOut, ctx.instruction);
+      },
       unclear,
       build: async ({ section, ...parts }, ctx): Promise<ListReply> => {
         // Step 2, locate: the entry a target names (a delete may find differently).

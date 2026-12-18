@@ -269,6 +269,33 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
   - `npx playwright test e2e/assistant-manages-friend-repayments.spec.ts e2e/assistant-records-income-and-spending.spec.ts e2e/assistant-manages-all-subscriptions-design.spec.ts e2e/spending-friend-offsets-design.spec.ts --workers=1` → all passed
 - **Stop-if:** a locked spec types a minus-signed or comma-split number ("-5", "1,2") for a repayment and expects it counted as typed; then keep the sign handling per caller by passing it in, never by a second extractor.
 
+### Step 7 — thermos fix (Q4): one blank-target flag and one unique-name path
+
+- **Tests:** none new (structure only; every existing spec of the touched slices stays green)
+- **Depends on:** Step 6
+- **Files:**
+  - change `src/lib/admin/assistantSectionKit.ts` (removes `blankTargetFindsNothing` from `SectionRules` and `DEFAULT_RULES`)
+  - change `src/lib/admin/assistantLists.ts`
+  - change `src/lib/admin/assistantListSections.ts`
+  - change `src/lib/admin/assistantSectionSpendingCards.ts`
+  - change `src/lib/admin/assistantSectionSpendingOffsets.ts`
+  - change `src/lib/admin/assistantSectionSubscriptionTags.ts`
+- **Reuse:** `SectionRules.findOptions(forDelete).blankFindsNothing` already says that a blank target finds nothing, so the typed check reads it; `uniqueNameProblem`, `sameEntry` and the section's `duplicate` text in `assistantListSections.ts` already hold the duplicate rule, so the one path is made there; no new file.
+- **Risk:** high — the typed check and the add and edit proposals of every list section.
+- **Done when:**
+  - `blankTargetFindsNothing` no longer exists anywhere under `src` (`git grep -n blankTargetFindsNothing src` finds nothing): not in `SectionRules`, `DEFAULT_RULES` or the three section descriptors.
+  - The `typed` callback of `readListReply` in `assistantLists.ts` decides a blank target from `sectionOf(section).rules.findOptions(kind === "list-delete").blankFindsNothing` and has no other section test; for the three new sections its `blank ? null : target` result is the same as before.
+  - `assistantListSections.ts` has one function that answers whether another entry holds the same name (`sameEntry`) and gives the duplicate text (the section's `duplicate`, else the "is already in the list." sentence); that sentence is written once in the file.
+  - `buildAdd` calls that one function once: a section with `rules.uniqueName` puts its text on the first row key as a problem, any other section puts it in `duplicates`; `buildEdit` calls the same function (the edited entry excluded) for the unique-name problem; `buildAdd`'s `!d.rules.uniqueName && entries.some(...)` branch and `uniqueNameProblem` are no longer two copies of the check.
+  - The shape returned by `buildAdd` and `buildEdit` and every duplicate text are unchanged.
+  - No section-specific word is added to `assistantSectionKit.ts`, `assistantLists.ts` or `assistantListSections.ts`.
+  - The one behaviour change, stated: a blank target in a Subscriptions reply (its `findOptions` already says `blankFindsNothing: true`) reads as the not-found reply instead of the unclear reply, as in the three new sections; no locked spec types a blank target for a subscription.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/assistant-manages-friend-repayments.spec.ts e2e/assistant-manages-spending-cards.spec.ts e2e/assistant-manages-subscription-tags.spec.ts e2e/assistant-manages-subscription-tags-fix-f1.spec.ts e2e/assistant-manages-subscriptions.spec.ts e2e/assistant-manages-certifications.spec.ts e2e/assistant-manages-other-lists.spec.ts e2e/assistant-manages-all-subscriptions-design.spec.ts e2e/spending-friend-offsets-design.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/subscription-tags-and-budget-design.spec.ts --workers=1` → all passed
+- **Stop-if:** a locked spec expects the unclear reply for a blank Subscriptions target, or a duplicate text or a problem row that differs after the merge; then keep that behaviour by a per-section `findOptions` or `duplicate` value, never by a second flag or a second path.
+
 ## Version history
 
 | Version | Date | Change |
@@ -281,3 +308,4 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
 | 6 | 2026-12-18 | Plan correction, Step 2 only (Section 8): older design widened by naming exact files in B6 and B7 text and spec allow lists, never by a new slice block (`design-ambiguous`). |
 | 7 | 2026-12-18 | Added Step 5, thermos fix (Q2): one `goneOn` helper replaces the four gone try/catch copies; header of `assistantMoneyApprove.ts` corrected. |
 | 8 | 2026-12-18 | Added Step 6, thermos fix (Q3): one `numberTokens` in `assistantMonth.ts` for the income and repayment readers. |
+| 9 | 2026-12-18 | Added Step 7, thermos fix (Q4): `blankTargetFindsNothing` derived from `findOptions`; one unique-name path in `assistantListSections.ts`. |

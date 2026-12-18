@@ -16,6 +16,7 @@ import {
 } from "./budgetSlices";
 import { amountText, MONTH_NAMES, type Subscription, type SubscriptionCurrency } from "./subscriptions";
 import { paymentOf, type SubscriptionPayment } from "./subscriptionPayment";
+import { offsetCents, type SpendingOffset } from "./spendingOffsets";
 import { chargeCents, monthlyCents } from "./subscriptionTotals";
 
 // The monthly budget pie and the yearly bars as plain data. No data access.
@@ -86,6 +87,7 @@ function spendSources(
   amounts: readonly SpendingAmount[],
   currency: SubscriptionCurrency,
   payments: readonly SubscriptionPayment[] | null = null,
+  offsets: readonly SpendingOffset[] | null = null,
 ): {
   sources: SpendSource[];
   figureOf(source: SpendSource, month: string): { cents: number; reduced: boolean };
@@ -108,15 +110,18 @@ function spendSources(
     const id = source.kind === "cash" ? CASH_SOURCE : source.key;
     const found = amounts.find((a) => a.source === id && a.month === month);
     const recorded = found ? Math.round(found.amount * 100) : 0;
-    if (recorded <= 0 || payments === null) return { cents: recorded, reduced: false };
+    if (recorded <= 0) return { cents: recorded, reduced: false };
     let charge = 0;
-    for (const sub of inCurrency) {
-      if (paymentOf(sub.id, payments) === id) {
-        charge += chargeCents({ price: sub.price, period: sub.period, month: sub.month }, month);
+    if (payments !== null) {
+      for (const sub of inCurrency) {
+        if (paymentOf(sub.id, payments) === id) {
+          charge += chargeCents({ price: sub.price, period: sub.period, month: sub.month }, month);
+        }
       }
     }
-    const cents = Math.max(0, recorded - charge);
-    return { cents, reduced: cents === 0 && charge > 0 };
+    const taken = offsets === null ? 0 : offsetCents(offsets, id, month);
+    const cents = Math.max(0, recorded - charge - taken);
+    return { cents, reduced: cents === 0 && charge + taken > 0 };
   };
   return { sources, figureOf };
 }
@@ -131,14 +136,16 @@ export function buildMonthPie(input: {
   month: string;
   payments?: readonly SubscriptionPayment[] | null;
   paymentsFailed?: boolean;
+  offsets?: readonly SpendingOffset[] | null;
+  offsetsFailed?: boolean;
 }): MonthPie {
-  const { subscriptions, income, cards, amounts, month, payments = null, paymentsFailed = false } = input;
+  const { subscriptions, income, cards, amounts, month, payments = null, paymentsFailed = false, offsets = null, offsetsFailed = false } = input;
   const currency = chartCurrency(income);
   if (cards === null || amounts === null) {
     return { currency, slices: [], rows: [], totalCents: 0, notes: [{ kind: "spending-unreadable" }] };
   }
 
-  const { sources, figureOf } = spendSources(subscriptions, cards, amounts, currency, payments);
+  const { sources, figureOf } = spendSources(subscriptions, cards, amounts, currency, payments, offsets);
   const drafts: PieDraft[] = sources.map((s) => {
     const { cents, reduced } = figureOf(s, month);
     return { kind: s.kind, id: s.id, name: s.name, cents, cardIndex: s.cardIndex, reduced };
@@ -171,6 +178,7 @@ export function buildMonthPie(input: {
   const notes: SpendingNote[] = incomeNotes(income, currency, spend);
   if (slices.length === 0) notes.push({ kind: "nothing-to-show" });
   if (paymentsFailed) notes.push({ kind: "payments-unreadable" });
+  if (offsetsFailed) notes.push({ kind: "offsets-unreadable" });
   notes.push(...notIncludedNotes(cards, subscriptions, currency));
   return { currency, slices, rows, totalCents: slices.length > 0 ? totalCents : 0, notes };
 }
@@ -221,14 +229,16 @@ export function buildYearBars(input: {
   year: number;
   payments?: readonly SubscriptionPayment[] | null;
   paymentsFailed?: boolean;
+  offsets?: readonly SpendingOffset[] | null;
+  offsetsFailed?: boolean;
 }): YearBars {
-  const { subscriptions, income, cards, amounts, year, payments = null, paymentsFailed = false } = input;
+  const { subscriptions, income, cards, amounts, year, payments = null, paymentsFailed = false, offsets = null, offsetsFailed = false } = input;
   const currency = chartCurrency(income);
   if (cards === null || amounts === null) {
     return { currency, year, months: [], incomeCents: null, sources: [], notes: [{ kind: "spending-unreadable" }] };
   }
 
-  const { sources, figureOf } = spendSources(subscriptions, cards, amounts, currency, payments);
+  const { sources, figureOf } = spendSources(subscriptions, cards, amounts, currency, payments, offsets);
   const months: BarMonth[] = MONTH_NAMES.map((name, i) => {
     const month = `${year}-${String(i + 1).padStart(2, "0")}`;
     const segments: BarSegment[] = [];
@@ -250,6 +260,7 @@ export function buildYearBars(input: {
     notes.push({ kind: "nothing-to-show-year" });
   }
   if (paymentsFailed) notes.push({ kind: "payments-unreadable" });
+  if (offsetsFailed) notes.push({ kind: "offsets-unreadable" });
   notes.push(...notIncludedNotes(cards, subscriptions, currency));
   return { currency, year, months, incomeCents, sources: yearSources, notes };
 }

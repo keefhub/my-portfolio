@@ -8,6 +8,7 @@ const L = "src/lib/admin/";
 const S = "src/lib/server/";
 const CARDS_ROUTE = "src/app/api/admin/subscriptions/cards/route.ts";
 const SPENDING_ROUTE = "src/app/api/admin/subscriptions/spending/route.ts";
+const OFFSETS_ROUTE = "src/app/api/admin/subscriptions/spending-offsets/route.ts";
 
 const ADDS = [
   "supabase/migrations/20261215010000_spending_cards.sql",
@@ -72,7 +73,7 @@ test("DESIGN-B1: recharts, next/dynamic and the two new chart files are imported
 });
 
 test("DESIGN-B2: the spending store, client and hook have exactly the named importers", () => {
-  allowedOnly(importersOf(/@\/lib\/server\/spendingStore["']/), [CARDS_ROUTE, SPENDING_ROUTE, S + "subscriptionPaymentStore.ts"], "spendingStore importers");
+  allowedOnly(importersOf(/@\/lib\/server\/spendingStore["']/), [CARDS_ROUTE, SPENDING_ROUTE, OFFSETS_ROUTE, S + "subscriptionPaymentStore.ts"], "spendingStore importers");
   allowedOnly(importersOf(/@\/lib\/admin\/spendingClient["']|["']\.\/spendingClient["']/), [A + "useSpending.ts"], "spendingClient importers");
   allowedOnly(
     importersOf(/["']\.\/useSpending["']|@\/app\/components\/admin\/useSpending["']/),
@@ -87,7 +88,7 @@ test("DESIGN-B3: the table names and the route texts appear only in their own fi
 });
 
 test("DESIGN-B4: the new routes are owner-only, dynamic, read no environment and import only two server modules", () => {
-  for (const f of [CARDS_ROUTE, SPENDING_ROUTE].filter(exists)) {
+  for (const f of [CARDS_ROUTE, SPENDING_ROUTE, OFFSETS_ROUTE].filter(exists)) {
     const t = read(f);
     const guard = t.indexOf("ownerRefusal(getPanelState)");
     expect(guard, f + " guard").toBeGreaterThanOrEqual(0);
@@ -106,7 +107,7 @@ test("DESIGN-B4: the new routes are owner-only, dynamic, read no environment and
 });
 
 test("DESIGN-B5: the word spending appears only in the design's own files and the three named existing files", () => {
-  const allowed = [...ADDS, S + "subscriptionPaymentStore.ts", L + "subscriptionPayment.ts", A + "SubscriptionsSection.tsx", A + "subscriptions.module.css", L + "subscriptionBudget.ts"];
+  const allowed = [...ADDS, L + "assistantSubscriptionPayment.ts", S + "assistantBoard.ts", L + "spendingOffsets.ts", OFFSETS_ROUTE, A + "SpendingOffsets.tsx", S + "subscriptionPaymentStore.ts", L + "subscriptionPayment.ts", A + "SubscriptionsSection.tsx", A + "subscriptions.module.css", L + "subscriptionBudget.ts"];
   const files = [...SRC, ...walk("public")].filter((f) => !/\.(png|jpe?g|webp|gif|ico|woff2?|ttf|svg|pdf)$/i.test(f));
   allowedOnly(files.filter((f) => /spending/i.test(read(f))).sort(), allowed, "files holding the word");
 });

@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { Subscription } from "@/lib/admin/subscriptions";
 import SpendingCards from "./SpendingCards";
 import MonthlySpending from "./MonthlySpending";
+import SpendingOffsets from "./SpendingOffsets";
 import MonthlyBudget from "./MonthlyBudget";
 import YearlySpending from "./YearlySpending";
 import { useSpending, type SpendingStore } from "./useSpending";
@@ -53,6 +54,8 @@ export default function SpendingArea(props: {
   const pieState = spending.amountsOf(budgetYear);
   const barsState = spending.amountsOf(barsYear);
   const income = props.income;
+  const offsets = spending.offsets.load === "ready" ? spending.offsets.list : null;
+  const offsetsFailed = spending.offsets.load === "failed";
   const monthPie = income && buildMonthPie({
     subscriptions: props.subscriptions,
     income,
@@ -61,6 +64,8 @@ export default function SpendingArea(props: {
     month: budgetMonth,
     payments: props.payments,
     paymentsFailed: props.paymentsFailed,
+    offsets,
+    offsetsFailed,
   });
   const yearBars = income && buildYearBars({
     subscriptions: props.subscriptions,
@@ -70,6 +75,8 @@ export default function SpendingArea(props: {
     year: barsYear,
     payments: props.payments,
     paymentsFailed: props.paymentsFailed,
+    offsets,
+    offsetsFailed,
   });
 
   return (
@@ -91,6 +98,18 @@ export default function SpendingArea(props: {
         busy={spending.busy}
         onMonthChange={setChosenMonth}
         onSave={spending.saveAmount}
+      />
+      <SpendingOffsets
+        load={spending.offsets.load}
+        offsets={spending.offsets.list}
+        cards={spending.cards}
+        month={spendingMonth}
+        cashCurrency={chartCurrency(income ?? { state: "not-set" })}
+        busy={spending.busy}
+        onAdd={spending.addOffset}
+        onChange={spending.changeOffset}
+        onDelete={spending.removeOffset}
+        onRetry={spending.retryOffsets}
       />
       {monthPie && (
         <MonthlyBudget

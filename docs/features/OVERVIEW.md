@@ -169,3 +169,5 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Group the menu sections under two headings | [group-admin-menu-sections](group-admin-menu-sections/story.md) |
 | Choose the phone's bottom bar sections | [choose-phone-bottom-bar](choose-phone-bottom-bar/story.md) |
 | Bottom bar falls back safely | [bottom-bar-falls-back-safely](bottom-bar-falls-back-safely/story.md) |
+| Record friend repayments | [record-friend-repayments](record-friend-repayments/story.md) |
+| Offsets lower the card's month in the charts | [offsets-lower-card-month](offsets-lower-card-month/story.md) |

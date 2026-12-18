@@ -9,6 +9,9 @@ export const SPENDING_SCHEMA_STATEMENTS: readonly string[] = [
   "alter table spending_cards enable row level security",
   "create table if not exists spending_amounts (id bigint generated always as identity primary key, card_id uuid references spending_cards (id) on delete cascade, month text not null check (month ~ '^(20[0-9][0-9]|2100)-(0[1-9]|1[0-2])$'), amount_cents bigint not null check (amount_cents >= 0 and amount_cents <= 100000000000), updated_at timestamptz not null default now(), constraint spending_amounts_card_month unique nulls not distinct (card_id, month))",
   "alter table spending_amounts enable row level security",
+  "create table if not exists spending_offsets (seq bigint generated always as identity, id uuid primary key, card_id uuid references spending_cards (id) on delete cascade, note text not null, month text not null check (month ~ '^(20[0-9][0-9]|2100)-(0[1-9]|1[0-2])$'), amount_cents bigint not null check (amount_cents > 0 and amount_cents <= 100000000000), created_at timestamptz not null default now())",
+  "create index if not exists spending_offsets_card_id on spending_offsets (card_id)",
+  "alter table spending_offsets enable row level security",
 ];
 
 export const SPENDING_CARDS_LIST_SQL = "select id, name, currency from spending_cards order by seq";
@@ -52,3 +55,18 @@ export const SUBSCRIPTION_PAYMENT_DELETE_SQL = "delete from subscription_payment
 
 // Parameter: subscription id.
 export const SUBSCRIPTION_CURRENCY_SQL = "select currency from subscriptions where id = $1";
+
+// The owner's repayments; the same statements are in supabase/migrations/20261218010000_spending_offsets.sql.
+export const SPENDING_OFFSETS_LIST_SQL =
+  "select id, note, coalesce(card_id::text, 'cash') as source, month, amount_cents::text as cents from spending_offsets order by seq";
+
+// Parameters: id, card id or null (Cash), note, month, cents.
+export const SPENDING_OFFSET_INSERT_SQL =
+  "insert into spending_offsets (id, card_id, note, month, amount_cents) values ($1::uuid, $2::uuid, $3::text, $4::text, $5::bigint) returning id";
+
+// Parameters: id, card id or null (Cash), note, month, cents.
+export const SPENDING_OFFSET_UPDATE_SQL =
+  "update spending_offsets set card_id = $2::uuid, note = $3::text, month = $4::text, amount_cents = $5::bigint where id = $1::uuid returning id";
+
+// Parameter: id.
+export const SPENDING_OFFSET_DELETE_SQL = "delete from spending_offsets where id = $1::uuid returning id";

@@ -6,6 +6,7 @@ import {
   type SpendingCard,
   type SpendingEntryProblem,
 } from "@/lib/admin/spending";
+import { OFFSET_PROBLEMS, type OffsetInput, type OffsetProblem, type SpendingOffset } from "@/lib/admin/spendingOffsets";
 import { SUBSCRIPTION_CURRENCIES } from "@/lib/admin/subscriptions";
 import { readDeleteReply, readEnvelope, readList, rejectIfRefused, Rejected, request } from "@/lib/admin/restClient";
 import { hasOnlyKeys, isObject, requestFailure } from "@/lib/admin/wire";
@@ -41,7 +42,29 @@ export class SpendingAmountCardGone extends Gone {
   }
 }
 
+export class SpendingOffsetRejected extends Rejected<OffsetProblem | "invalid"> {
+  constructor(problem: OffsetProblem | "invalid") {
+    super(problem, "SpendingOffsetRejected");
+  }
+}
+
+export class SpendingOffsetGone extends Gone {
+  constructor() {
+    super("SpendingOffsetGone");
+  }
+}
+
+export class SpendingOffsetCardGone extends Gone {
+  constructor() {
+    super("SpendingOffsetCardGone");
+  }
+}
+
 export type SpendingStore = {
+  listOffsets(): Promise<SpendingOffset[]>;
+  addOffset(input: OffsetInput): Promise<SpendingOffset>;
+  changeOffset(id: string, input: OffsetInput): Promise<SpendingOffset>;
+  removeOffset(id: string): Promise<void>;
   listAmounts(year: number): Promise<SpendingAmount[]>;
   saveAmount(entry: SpendingAmount): Promise<SpendingAmount>;
   list(): Promise<SpendingCard[]>;
@@ -49,6 +72,8 @@ export type SpendingStore = {
   renameCard(id: string, name: string): Promise<SpendingCard>;
   removeCard(id: string): Promise<void>;
 };
+
+export const SPENDING_OFFSETS_URL = "/api/admin/subscriptions/spending-offsets/";
 
 export const SPENDING_AMOUNTS_URL = "/api/admin/subscriptions/spending/";
 
@@ -79,6 +104,20 @@ function readAmount(value: unknown): SpendingAmount {
   return { source, month, amount };
 }
 
+function readOffset(value: unknown): SpendingOffset {
+  if (!isObject(value) || !hasOnlyKeys(value, ["id", "note", "amount", "source", "month"])) throw requestFailure();
+  const { id, note, amount, source, month } = value;
+  if (typeof id !== "string" || typeof note !== "string" || typeof source !== "string" || typeof month !== "string") {
+    throw requestFailure();
+  }
+  if (typeof amount !== "number" || !Number.isFinite(amount)) throw requestFailure();
+  return { id, note, amount, source, month };
+}
+
+const OFFSET_REFUSALS = {
+  400: [...OFFSET_PROBLEMS, "invalid"] as readonly (OffsetProblem | "invalid")[],
+};
+
 const AMOUNT_REFUSALS = {
   400: [...SPENDING_ENTRY_PROBLEMS, "invalid"] as readonly (SpendingEntryProblem | "invalid")[],
 };
@@ -91,9 +130,35 @@ const REFUSALS = {
 export function createHttpSpendingStore(
   url: string = DEFAULT_URL,
   amountsUrl: string = SPENDING_AMOUNTS_URL,
+  offsetsUrl: string = SPENDING_OFFSETS_URL,
 ): SpendingStore {
+  async function writeOffset(target: string, method: string, input: OffsetInput): Promise<SpendingOffset> {
+    const reply = await request(target, method, {
+      note: input.note,
+      amount: input.amount,
+      source: input.source,
+      month: input.month,
+    });
+    rejectIfRefused<OffsetProblem | "invalid">(reply, OFFSET_REFUSALS, (p) => new SpendingOffsetRejected(p));
+    if (isNotFound(reply, "card-not-found")) throw new SpendingOffsetCardGone();
+    if (isGone(reply)) throw new SpendingOffsetGone();
+    if (reply.status !== 200) throw requestFailure();
+    return readEnvelope(reply.body, "offset", readOffset);
+  }
   const refuse = (p: CardProblem): Error => new SpendingCardRejected(p);
   return {
+    async listOffsets() {
+      const { status, body } = await request(offsetsUrl, "GET");
+      if (status !== 200 || !isObject(body) || !hasOnlyKeys(body, ["offsets"])) throw requestFailure();
+      return readList(body.offsets, readOffset);
+    },
+    addOffset: (input) => writeOffset(offsetsUrl, "POST", input),
+    changeOffset: (id, input) => writeOffset(`${offsetsUrl}?id=${encodeURIComponent(id)}`, "PUT", input),
+    async removeOffset(id) {
+      const reply = await request(`${offsetsUrl}?id=${encodeURIComponent(id)}`, "DELETE");
+      if (isGone(reply)) throw new SpendingOffsetGone();
+      readDeleteReply(reply.status, reply.body);
+    },
     async listAmounts(year) {
       const { status, body } = await request(`${amountsUrl}?year=${encodeURIComponent(String(year))}`, "GET");
       if (status !== 200 || !isObject(body) || !hasOnlyKeys(body, ["amounts"])) throw requestFailure();

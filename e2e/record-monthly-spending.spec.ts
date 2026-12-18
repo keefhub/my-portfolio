@@ -426,9 +426,9 @@ test("E2E-09: the amounts table is private and the new server files touch nothin
   const block = /SPENDING_SCHEMA_STATEMENTS[^=]*=\s*\[([\s\S]*?)\];/.exec(sql);
   expect(block, "SPENDING_SCHEMA_STATEMENTS is a plain array").not.toBeNull();
   const statements = [...(block as RegExpExecArray)[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => squash(m[1]));
-  expect(statements).toHaveLength(5);
+  expect(statements).toHaveLength(8);
   const flatMigration = squash(migration);
-  for (const statement of statements.slice(3)) expect(flatMigration).toContain(statement);
+  for (const statement of statements.slice(3, 5)) expect(flatMigration).toContain(statement);
 
   for (const [file, text] of [[sqlPath, sql], [storePath, store], [routePath, route]] as const) {
     for (const bad of ["fetch(", "embedding", "answer", "publish"]) {
@@ -875,6 +875,8 @@ test("E2E-24: saving an amount leaves the subscriptions, totals and income as th
   const { context, page } = await newOwnerContext(browser, 1280);
   await openDesk(page);
   await expect(subsList(page)).toContainText("Netflix");
+  // wait for the payment label to load, so the first read is of the settled list, not one still loading
+  await expect(subsList(page)).toContainText("Payment: Not set");
   const read = async (): Promise<string[]> => [
     flat(await subsList(page).innerText()),
     flat(await page.getByRole("list", { name: "Monthly totals", exact: true }).innerText()),

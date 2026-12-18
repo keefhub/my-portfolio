@@ -55,6 +55,15 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-18T08:28:26.642Z | commit | 5 | - | 3 | committed | - | - | - |
 | 2026-12-18T08:30:15.428Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 16/4624/653549/158681 | 37.6s |
 | 2026-12-18T08:30:15.432Z | completion | 5 | - | - | review-pass | - | - | - |
+| 2026-12-18T16:09:38.666Z | dispatch | - | spec-revise | 2 | done | claude-sonnet-5-5 | 28/8226/1127081/77909 | 60.9s |
+| 2026-12-18T16:13:09.896Z | dispatch | 6 | implement | 1 | done | claude-sonnet-5-5 | 12/1871/438136/71256 | 208.1s |
+| 2026-12-18T16:16:39.825Z | gate | 6 | - | - | pass | - | - | - |
+| 2026-12-18T16:16:54.946Z | dispatch | 6 | risk-review | 1 | pass | claude-sonnet-5-5 | 12/1638/307380/57518 | 14.1s |
+| 2026-12-18T16:16:55.101Z | commit | 6 | - | 1 | committed | - | - | - |
+| 2026-12-18T16:18:12.393Z | completion | 6 | - | - | e2e-pass | - | - | - |
+| 2026-12-18T16:18:46.166Z | fault | - | feature-review | 3 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-18T16:19:36.995Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 10/6350/415592/178578 | 49.9s |
+| 2026-12-18T16:19:37.001Z | completion | 6 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -65,6 +74,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 3 | 1 | committed |
 | 4 | 1 | committed |
 | 5 | 3 | committed |
+| 6 | 1 | committed |
 
 ## Decisions and deviations
 
@@ -123,14 +133,19 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Decision (fix a3): [auto] Exported the shared helper as `wordTyped` from assistantMonth.ts and kept `monthWordTyped` as a thin wrapper, so existing importers and the spec'd Contract signature are unchanged.
 - Deviation (fix a3): Edited assistantMonth.ts and assistantMoney.ts, which are not in Step 5's Files list, because the review finding names them.
 
+### Step 6
+
+- Decision (implement a1): [auto] `typedValues` keeps its blank-currency pass and otherwise returns `wordTyped(currency, instruction)`, imported from `@/lib/admin/assistantMonth`.
+- Decision (implement a1): [auto] `escapeRegExp` is now exported from `assistantSuggest.ts`, and `assistantMonth.ts` imports it by relative path; the `escaped()` helper was removed.
+
 ## Totals
 
-- Events: 49
-- Wall time: 4h 49m 24s (first to last event)
+- Events: 58
+- Wall time: 12h 38m 45s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 492 | 207506 | 22945545 | 2445781 |
+| claude-sonnet-5-5 | 554 | 225591 | 25233734 | 2831042 |
 
 ## Completion
 

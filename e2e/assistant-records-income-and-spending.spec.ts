@@ -426,3 +426,403 @@ test.describe("assistant income browser flows", () => {
     await close();
   });
 });
+
+// ---- Step 4: the monthly spending, end to end ----
+const SPENDING = "/api/admin/subscriptions/spending/";
+const CARDS = "/api/admin/subscriptions/cards/";
+const SUBS = "/api/admin/subscriptions/";
+const ROUTE = "/api/admin/assistant/";
+const UNCLEAR_SPEND = "The assistant could not prepare a spending change from that. Nothing was changed. Try rewording it.";
+const NOT_AVAILABLE = "The assistant is not available right now. Nothing was changed.";
+const BAD_AMOUNT = "The amount is not valid. Use a number from 0 to 1,000,000,000 with at most two decimals.";
+const spendReply = (source: string | null, month: string | null, amount: number | null, currency: string | null = null) => ({
+  kind: "spend-set",
+  source,
+  month,
+  amount,
+  currency,
+});
+const spendCard = (page: Page): Locator => grp(page, "Proposed spending");
+const spendWrites = (requests: Recorded[]): Recorded[] => requests.filter((r) => r.path.startsWith(SPENDING) && r.method !== "GET");
+const addCard = async (request: APIRequestContext, name: string, currency = "SGD"): Promise<string> => {
+  const r = await api(request, "POST", CARDS, { name, currency });
+  expect(r.status).toBe(200);
+  return (r.json as { card: { id: string } }).card.id;
+};
+const putAmount = async (request: APIRequestContext, source: string, month: string, amount: number): Promise<void> => {
+  expect((await api(request, "PUT", SPENDING, { source, month, amount })).status).toBe(200);
+};
+type Amount = { source: string; month: string; amount: number };
+const amountsOf = async (request: APIRequestContext): Promise<Amount[]> =>
+  ((await api(request, "GET", `${SPENDING}?year=2026`)).json as { amounts: Amount[] }).amounts;
+const received = (): { body: Record<string, unknown> }[] => {
+  const file = path.join(ANSWER_DIR, "received.jsonl");
+  if (!fs.existsSync(file)) return [];
+  return fs
+    .readFileSync(file, "utf8")
+    .split("\n")
+    .filter((l) => l.trim() !== "")
+    .map((l) => JSON.parse(l) as { body: Record<string, unknown> })
+    .filter((e) => e.body?.model === "claude-sonnet-5-5");
+};
+function setFault(name: string, on: boolean): void {
+  const file = JSON.parse(fs.readFileSync(DB_FILE, "utf8")) as Record<string, unknown>;
+  if (on) file[name] = true;
+  else delete file[name];
+  fs.writeFileSync(DB_FILE, JSON.stringify(file));
+}
+
+test.describe("assistant spending browser flows", () => {
+  test.describe.configure({ mode: "default" });
+  test.beforeEach(() => reset());
+
+  test("E2E-11: Owner records a month's spending for a card that already has an amount", async ({ browser, request }) => {
+    const c1 = await addCard(request, "Visa");
+    await putAmount(request, c1, "2026-11", 300);
+    await putAmount(request, c1, "2026-10", 250);
+    setReply(spendReply("Visa", "November", 420));
+    const { page, requests, close } = await ownerPage(browser);
+    await sendText(page, "Visa spent 420 in November");
+    const card = spendCard(page);
+    await expect(card).toBeVisible();
+    await expect(card).toContainText("Proposed spending");
+    await expect(card).toContainText("Spending for Visa in November 2026");
+    await expect(fld(card, "Card")).toContainText("Visa");
+    await expect(fld(card, "Month")).toContainText("November 2026");
+    await expect(fld(card, "Month")).not.toContainText("Suggested");
+    await expect(fld(card, "Amount")).toContainText("Before: SGD 300.00");
+    await expect(fld(card, "Amount")).toContainText("After: SGD 420.00");
+    await expect(fld(card, "Amount")).not.toContainText("Suggested");
+    await expect(button(card, "Approve")).toBeEnabled();
+    expect((await amountsOf(request)).find((a) => a.month === "2026-11")?.amount).toBe(300);
+    expect(spendWrites(requests)).toEqual([]);
+    await button(card, "Approve").click();
+    await expect(logOf(page)).toContainText("Amount saved.");
+    const writes = spendWrites(requests);
+    expect(writes).toHaveLength(1);
+    expect(JSON.parse(writes[0].body ?? "{}")).toEqual({ source: c1, month: "2026-11", amount: 420 });
+    await page.reload();
+    const after = await amountsOf(request);
+    expect(after.find((a) => a.month === "2026-11")?.amount).toBe(420);
+    expect(after.find((a) => a.month === "2026-10")?.amount).toBe(250);
+    await close();
+  });
+
+  test("E2E-12: Owner records spending without naming the month", async ({ browser, request }) => {
+    const c1 = await addCard(request, "Visa");
+    setReply(spendReply("Visa", null, 420));
+    const { page, close } = await ownerPage(browser);
+    await sendText(page, "Visa spent 420");
+    const card = spendCard(page);
+    await expect(card).toBeVisible();
+    await expect(fld(card, "Month")).toContainText("December 2026");
+    await expect(fld(card, "Month")).toContainText("Suggested");
+    await expect(fld(card, "Amount")).toContainText("Before: None recorded");
+    await expect(fld(card, "Amount")).toContainText("After: SGD 420.00");
+    await expect(fld(card, "Amount")).not.toContainText("Suggested");
+    await expect(fld(card, "Card")).not.toContainText("Suggested");
+    await button(card, "Approve").click();
+    await expect(logOf(page)).toContainText("Amount saved.");
+    expect(await amountsOf(request)).toEqual([expect.objectContaining({ source: c1, month: "2026-12", amount: 420 })]);
+    await page.reload();
+    setReply(spendReply("Visa", "December 2026", 420));
+    await sendText(page, "Visa spent 420 in December 2026");
+    const second = spendCard(page);
+    await expect(second).toBeVisible();
+    await expect(fld(second, "Month")).toContainText("December 2026");
+    await expect(fld(second, "Month")).not.toContainText("Suggested");
+    await close();
+  });
+
+  test("E2E-13: Owner asks for an amount the section cannot hold", async ({ browser, request }) => {
+    await addCard(request, "Visa");
+    await putIncome(request, 4000, "EUR");
+    const { page, requests, close } = await ownerPage(browser);
+    type Case = { text: string; reply: unknown; row: string; shown: string | null; problem: string | null };
+    const cases: Case[] = [
+      { text: "Visa spent -1 in November", reply: spendReply("Visa", "November", -1), row: "Amount", shown: "SGD -1", problem: BAD_AMOUNT },
+      { text: "Visa spent 1000000000.01 in November", reply: spendReply("Visa", "November", 1000000000.01), row: "Amount", shown: "SGD 1000000000.01", problem: BAD_AMOUNT },
+      { text: "Visa spent 12.345 in November", reply: spendReply("Visa", "November", 12.345), row: "Amount", shown: "SGD 12.345", problem: BAD_AMOUNT },
+      { text: "Visa spent 1000000000 in November", reply: spendReply("Visa", "November", 1000000000), row: "Amount", shown: "SGD 1,000,000,000.00", problem: null },
+      { text: "Visa spent 0 in November", reply: spendReply("Visa", "November", 0), row: "Amount", shown: "SGD 0.00", problem: null },
+      { text: "Visa spent 90 EUR in November", reply: spendReply("Visa", "November", 90, "EUR"), row: "Amount", shown: null, problem: "Visa amounts are in SGD, not EUR." },
+      { text: "Cash spent 60 SGD in March", reply: spendReply("cash", "March", 60, "SGD"), row: "Amount", shown: null, problem: "Cash amounts are in EUR, not SGD." },
+      { text: "Visa spent 5 in 1999-12", reply: spendReply("Visa", "1999-12", 5), row: "Month", shown: "December 1999", problem: "Choose a month from January 2000 to December 2100." },
+    ];
+    for (const c of cases) {
+      setReply(c.reply);
+      const before = await spendCard(page).count();
+      await sendText(page, c.text);
+      await expect(spendCard(page)).toHaveCount(before + 1);
+      const card = spendCard(page).last();
+      if (c.shown) await expect(fld(card, c.row)).toContainText(c.shown);
+      if (c.problem) {
+        await expect(fld(card, c.row)).toContainText(`Problem: ${c.problem}`);
+        await expect(button(card, "Approve")).toBeDisabled();
+      } else {
+        await expect(card).not.toContainText("Problem:");
+        await expect(button(card, "Approve")).toBeEnabled();
+      }
+    }
+    expect(spendWrites(requests)).toEqual([]);
+    expect(await amountsOf(request)).toEqual([]);
+    await close();
+  });
+
+  test("E2E-14: Owner names a card that matches no single card", async ({ browser, request }) => {
+    await addCard(request, "Visa");
+    await addCard(request, "Amex");
+    let { page, close } = await ownerPage(browser);
+    const askText = "What is the card (Visa, Amex or Cash) of this spending amount?";
+    setReply(spendReply("Mastercard", "March", 90));
+    await sendText(page, "Mastercard spent 90 in March");
+    await expect(logOf(page)).toContainText(askText);
+    await expect(spendCard(page)).toHaveCount(0);
+    setReply(spendReply(null, "March", 90));
+    await sendText(page, "spent 90 in March");
+    await expect(logOf(page).getByText(askText)).toHaveCount(2);
+    setReply(spendReply("Visa", "March", 90));
+    await sendText(page, "spent 90 in March");
+    await expect(logOf(page)).toContainText(UNCLEAR_SPEND);
+    setReply(spendReply("Visa", "March", null));
+    await sendText(page, "Visa spent in March");
+    await expect(logOf(page)).toContainText('What is the amount of the spending "Visa"?');
+    await expect(spendCard(page)).toHaveCount(0);
+    expect(await amountsOf(request)).toEqual([]);
+    await close();
+
+    reset();
+    await addCard(request, "Visa Gold");
+    await addCard(request, "Visa Debit");
+    ({ page, close } = await ownerPage(browser));
+    setReply(spendReply("Visa", "March", 90));
+    await sendText(page, "Visa spent 90 in March");
+    await expect(logOf(page)).toContainText('Which card do you mean: "Visa Gold" or "Visa Debit"? Nothing was changed.');
+    await expect(spendCard(page)).toHaveCount(0);
+    await sendText(page, "Gold");
+    await expect(spendCard(page)).toHaveCount(1);
+    await expect(fld(spendCard(page), "Card")).toContainText("Visa Gold");
+    expect(received()).toHaveLength(1);
+    expect(await amountsOf(request)).toEqual([]);
+    await close();
+  });
+
+  test("E2E-15: Owner rejects a proposal, and a failed, a changed and a gone card", async ({ browser, request }) => {
+    const CHANGED = "The amount changed since the proposal was made. Nothing was saved. Ask again for a fresh proposal.";
+    // A: reject
+    let c1 = await addCard(request, "Visa");
+    await putAmount(request, c1, "2026-11", 300);
+    setReply(spendReply("Visa", "November", 420));
+    let { page, requests, close } = await ownerPage(browser);
+    await sendText(page, "Visa spent 420 in November");
+    let card = spendCard(page);
+    await expect(card).toBeVisible();
+    await button(card, "Reject").click();
+    await expect(logOf(page)).toContainText("Nothing was changed.");
+    expect(spendWrites(requests)).toEqual([]);
+    expect((await amountsOf(request))[0].amount).toBe(300);
+    await close();
+
+    // B: failed save
+    reset();
+    c1 = await addCard(request, "Visa");
+    await putAmount(request, c1, "2026-11", 300);
+    setReply(spendReply("Visa", "November", 420));
+    ({ page, requests, close } = await ownerPage(browser));
+    let fail = true;
+    await page.route("**/api/admin/subscriptions/spending/", async (route) => {
+      if (route.request().method() === "PUT" && fail) {
+        fail = false;
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ problem: "unavailable" }) });
+      } else await route.continue();
+    });
+    await sendText(page, "Visa spent 420 in November");
+    card = spendCard(page);
+    await expect(card).toBeVisible();
+    await button(card, "Approve").click();
+    await expect(logOf(page)).toContainText("The amount was not saved. Try again.");
+    await expect(button(card, "Approve")).toBeEnabled();
+    expect((await amountsOf(request))[0].amount).toBe(300);
+    await close();
+
+    // C: changed elsewhere
+    reset();
+    c1 = await addCard(request, "Visa");
+    await putAmount(request, c1, "2026-11", 300);
+    setReply(spendReply("Visa", "November", 420));
+    ({ page, requests, close } = await ownerPage(browser));
+    await sendText(page, "Visa spent 420 in November");
+    card = spendCard(page);
+    await expect(card).toBeVisible();
+    await putAmount(request, c1, "2026-11", 310);
+    await button(card, "Approve").click();
+    await expect(logOf(page)).toContainText(CHANGED);
+    expect(spendWrites(requests)).toEqual([]);
+    expect((await amountsOf(request))[0].amount).toBe(310);
+    await close();
+
+    // D: card gone
+    reset();
+    c1 = await addCard(request, "Visa");
+    setReply(spendReply("Visa", "November", 420));
+    ({ page, requests, close } = await ownerPage(browser));
+    await sendText(page, "Visa spent 420 in November");
+    card = spendCard(page);
+    await expect(card).toBeVisible();
+    expect((await api(request, "DELETE", `${CARDS}?id=${c1}`)).status).toBe(200);
+    await button(card, "Approve").click();
+    await expect(logOf(page)).toContainText("The card no longer exists. Nothing was saved.");
+    await close();
+
+    // E: unchanged
+    reset();
+    c1 = await addCard(request, "Visa");
+    await putAmount(request, c1, "2026-11", 420);
+    setReply(spendReply("Visa", "November", 420));
+    ({ page, requests, close } = await ownerPage(browser));
+    await sendText(page, "Visa spent 420 in November");
+    card = spendCard(page);
+    await expect(card).toBeVisible();
+    await expect(fld(card, "Amount")).toContainText("Unchanged: SGD 420.00");
+    await button(card, "Approve").click();
+    await expect(logOf(page)).toContainText("Amount saved.");
+    expect((await amountsOf(request))[0].amount).toBe(420);
+    await close();
+  });
+
+  test("E2E-16: Cash", async ({ browser, request }) => {
+    await putIncome(request, 4000, "EUR");
+    await addCard(request, "Visa");
+    await addCard(request, "Cash Back");
+    setReply(spendReply("cash", "March", 60));
+    let { page, requests, close } = await ownerPage(browser);
+    await sendText(page, "Cash spent 60 in March");
+    let card = spendCard(page);
+    await expect(card).toBeVisible();
+    await expect(card).toContainText("Spending for Cash in March 2026");
+    await expect(fld(card, "Card")).toContainText("Cash");
+    await expect(fld(card, "Month")).toContainText("March 2026");
+    await expect(fld(card, "Month")).not.toContainText("Suggested");
+    await expect(fld(card, "Amount")).toContainText("Before: None recorded");
+    await expect(fld(card, "Amount")).toContainText("After: EUR 60.00");
+    await button(card, "Approve").click();
+    await expect(logOf(page)).toContainText("Amount saved.");
+    const writes = spendWrites(requests);
+    expect(writes).toHaveLength(1);
+    expect(JSON.parse(writes[0].body ?? "{}")).toEqual({ source: "cash", month: "2026-03", amount: 60 });
+    expect((await amountsOf(request)).find((a) => a.source === "cash" && a.month === "2026-03")?.amount).toBe(60);
+    await sendText(page, "cash spent 60 in March");
+    card = spendCard(page).last();
+    await expect(card).toContainText("Spending for Cash in March 2026");
+    await expect(fld(card, "Card")).not.toContainText("Back");
+    await close();
+
+    reset();
+    await addCard(request, "Visa");
+    setReply(spendReply("cash", "March", 60));
+    ({ page, requests, close } = await ownerPage(browser));
+    await sendText(page, "Cash spent 60 in March");
+    card = spendCard(page);
+    await expect(card).toBeVisible();
+    await expect(fld(card, "Amount")).toContainText("After: SGD 60.00");
+    await close();
+  });
+
+  test("E2E-17: No stored figure leaves the site while the owner works with income and spending", async ({ browser, request }) => {
+    await putIncome(request, 4321.09, "EUR");
+    const hidden = await addCard(request, "Zq-Card-Hidden", "EUR");
+    await addCard(request, "Visa");
+    await putAmount(request, hidden, "2026-06", 88.88);
+    expect((await api(request, "POST", SUBS, { name: "Netflix Premium 4K", price: 17.35, currency: "EUR", period: "monthly", day: 14, month: null })).status).toBe(200);
+
+    const body = JSON.stringify({ instruction: "set my monthly income to 5000 SGD" });
+    const bare = await request.fetch(ROUTE, { method: "POST", data: body, headers: { "content-type": "application/json" }, maxRedirects: 0 });
+    expect(bare.status()).toBe(401);
+    const otherToken = await encode({
+      token: { sub: "other-1", email: "someone-else@example.test", name: "Other", emailVerified: true },
+      secret: setting("AUTH_SECRET"),
+      salt: SESSION_COOKIE,
+      maxAge: 3600,
+    });
+    const other = await request.fetch(ROUTE, {
+      method: "POST",
+      data: body,
+      headers: { "content-type": "application/json", cookie: SESSION_COOKIE + "=" + otherToken },
+      maxRedirects: 0,
+    });
+    expect(other.status()).toBe(403);
+    expect(received()).toHaveLength(0);
+
+    const { page, close } = await ownerPage(browser);
+    setReply(incomeReply(5000, "SGD"));
+    await sendText(page, "set my monthly income to 5000 SGD");
+    await expect(incomeCard(page)).toBeVisible();
+    setReply(spendReply("Visa", "November", 420));
+    await sendText(page, "Visa spent 420 in November");
+    await expect(spendCard(page)).toBeVisible();
+    await close();
+
+    const entries = received();
+    expect(entries).toHaveLength(2);
+    const text = JSON.stringify(entries.map((e) => e.body));
+    expect(text).toContain("set my monthly income to 5000 SGD");
+    expect(text).toContain("Visa spent 420 in November");
+    for (const h of ["Zq-Card-Hidden", "4321.09", "88.88", "Netflix Premium 4K", "17.35"]) expect(text).not.toContain(h);
+
+    const status = JSON.stringify((await api(request, "GET", "/api/admin/publish/status/")).json);
+    for (const h of ["Zq-Card-Hidden", "4321.09", "Visa"]) expect(status).not.toContain(h);
+    for (const p of ["/", "/blog/", "/rss.xml", "/sitemap.xml"]) {
+      const t = await (await request.get(p)).text();
+      for (const h of ["Zq-Card-Hidden", "4321.09"]) expect(t).not.toContain(h);
+    }
+  });
+
+  test("E2E-18: Failed reads answer plainly and the next try works", async ({ browser, request }) => {
+    await putIncome(request, 4000, "SGD");
+    await addCard(request, "Visa");
+    const { page, close } = await ownerPage(browser);
+    setReply(incomeReply(5000, "SGD"));
+    setFault("subscriptionIncomeUnreachable", true);
+    await sendText(page, "set my monthly income to 5000 SGD");
+    await expect(logOf(page).getByText(NOT_AVAILABLE)).toHaveCount(1);
+    await expect(incomeCard(page)).toHaveCount(0);
+    setFault("subscriptionIncomeUnreachable", false);
+
+    setReply(spendReply("Visa", "November", 420));
+    setFault("spendingUnreachable", true);
+    await sendText(page, "Visa spent 420 in November");
+    await expect(logOf(page).getByText(NOT_AVAILABLE)).toHaveCount(2);
+    await expect(spendCard(page)).toHaveCount(0);
+    setFault("spendingUnreachable", false);
+    expect(await amountsOf(request)).toEqual([]);
+
+    await sendText(page, "Visa spent 420 in November");
+    await expect(spendCard(page)).toHaveCount(1);
+    await expect(button(spendCard(page), "Approve")).toBeEnabled();
+    await close();
+  });
+
+  test("E2E-19: the proposals fit 375 px in both themes", async ({ browser, request }) => {
+    await putIncome(request, 4000, "EUR");
+    await addCard(request, "Visa");
+    const { page, close } = await ownerPage(browser);
+    await page.setViewportSize({ width: 375, height: 800 });
+    setReply(incomeReply(2000000000, "SGD"));
+    await sendText(page, "set my monthly income to 2000000000 SGD");
+    await expect(incomeCard(page)).toHaveCount(1);
+    setReply(spendReply("cash", "March", 60, "SGD"));
+    await sendText(page, "Cash spent 60 SGD in March");
+    await expect(spendCard(page)).toHaveCount(1);
+    setReply(spendReply("Visa", null, 420));
+    await sendText(page, "Visa spent 420");
+    await expect(spendCard(page)).toHaveCount(2);
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+      expect(await logOf(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await expect(fld(incomeCard(page).first(), "Monthly income")).toContainText("Problem: The income can be at most 1,000,000,000.");
+      await expect(fld(spendCard(page).first(), "Amount")).toContainText("Problem: Cash amounts are in EUR, not SGD.");
+      await expect(fld(spendCard(page).last(), "Month")).toContainText("Suggested");
+    }
+    await close();
+  });
+});

@@ -8,7 +8,7 @@ import type { PostAddProposal, PostDeletion, PostEditProposal } from "@/lib/admi
 import type { NoteAddProposal, NoteDeletion, NoteEditProposal } from "@/lib/admin/assistantNotes";
 import { checkNote } from "@/lib/admin/notes";
 import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
-import type { IncomeEditProposal } from "@/lib/admin/assistantMoney";
+import type { IncomeEditProposal, SpendEditProposal } from "@/lib/admin/assistantMoney";
 import { SUBSCRIPTION_CURRENCIES } from "@/lib/admin/subscriptions";
 import { LIST_SECTIONS, sectionOf as descriptorOf } from "@/lib/admin/assistantListSections";
 import type { ListSection, SectionContent } from "@/lib/admin/assistantListSections";
@@ -55,7 +55,8 @@ export type AssistantClientReply =
   | { kind: "note-add"; proposal: NoteAddProposal }
   | { kind: "note-edit"; edit: NoteEditProposal }
   | { kind: "note-delete"; deletion: NoteDeletion }
-  | { kind: "income-set"; edit: IncomeEditProposal };
+  | { kind: "income-set"; edit: IncomeEditProposal }
+  | { kind: "spend-set"; edit: SpendEditProposal };
 
 export type AssistantClientAnswer = { reply: AssistantClientReply; turn: string };
 
@@ -189,6 +190,19 @@ const incomeEdit = shapeWith(
   marks,
 );
 
+const spendEdit = shapeWith(
+  {
+    source: isString,
+    sourceLabel: isString,
+    month: isString,
+    currency: oneOf(SUBSCRIPTION_CURRENCIES),
+    before: nullable(isNumber),
+    after: isNumber,
+    problems: optionalStrings(["amount", "month"]),
+  },
+  marks,
+);
+
 // ---- The reply of each kind
 
 const messageReply = shape({
@@ -243,6 +257,7 @@ const REPLY_CHECKS: { [K in Kind]: (body: unknown) => Reply<K> | null } = {
     shape({ kind: literal("note-delete"), deletion: shape({ entryId: listEntryId, before: noteContent }) }),
   ),
   "income-set": guarded(shape({ kind: literal("income-set"), edit: incomeEdit })),
+  "spend-set": guarded(shape({ kind: literal("spend-set"), edit: spendEdit })),
 };
 
 function isKind(kind: string): kind is Kind {

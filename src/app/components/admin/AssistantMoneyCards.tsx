@@ -1,8 +1,9 @@
 "use client";
 
 import { MONEY_MESSAGES as MESSAGES } from "@/lib/admin/assistantMoney";
-import type { IncomeEditProposal } from "@/lib/admin/assistantMoney";
-import { approveIncome } from "@/lib/admin/assistantMoneyApprove";
+import type { IncomeEditProposal, SpendEditProposal } from "@/lib/admin/assistantMoney";
+import { monthText } from "@/lib/admin/assistantMonth";
+import { approveIncome, approveSpending } from "@/lib/admin/assistantMoneyApprove";
 import { amountText } from "@/lib/admin/subscriptions";
 import { Changed, Field, Line, Problem, changeOutcome } from "./AssistantCardParts";
 import type { ChangeCardSpec } from "./AssistantCardParts";
@@ -40,6 +41,41 @@ export function incomeSetSpec(edit: IncomeEditProposal): ChangeCardSpec {
         changed: MESSAGES.incomeChanged,
         gone: MESSAGES.incomeNotSaved,
         failed: MESSAGES.incomeNotSaved,
+      }),
+  };
+}
+
+export function spendSetSpec(edit: SpendEditProposal): ChangeCardSpec {
+  const { source, sourceLabel, month, currency, before, after, problems } = edit;
+  const afterText = shownAmount(currency, after, problems.amount);
+  const beforeText = before === null ? "None recorded" : amountText(currency, Math.round(before * 100));
+  return {
+    label: "Proposed spending",
+    title: `Spending for ${sourceLabel} in ${monthText(month)}`,
+    body: (
+      <>
+        <Line text="Proposed spending" />
+        <Field name="Card">
+          <Line text={sourceLabel} />
+        </Field>
+        <Field name="Month">
+          <Line text={monthText(month)} suggested={edit.suggested?.includes("month") === true} />
+          <Problem message={problems.month} />
+        </Field>
+        <Field name="Amount">
+          <Changed before={beforeText} after={afterText} changed={before === null || before !== after} />
+          <Problem message={problems.amount} />
+        </Field>
+      </>
+    ),
+    approveOff: problems.amount !== undefined || problems.month !== undefined,
+    declined: { state: "rejected", say: MESSAGES.incomeRejected },
+    approve: async () =>
+      changeOutcome(await approveSpending({ source, month, before, after }), "saved", {
+        done: MESSAGES.spendingSaved,
+        changed: MESSAGES.spendingChanged,
+        gone: MESSAGES.cardGone,
+        failed: MESSAGES.spendingNotSaved,
       }),
   };
 }

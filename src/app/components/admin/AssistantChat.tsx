@@ -20,7 +20,7 @@ import { proposalSpec, taskDeleteSpec, taskEditSpec } from "./AssistantChangeCar
 import { listAddSpec, listDeleteSpec, listEditSpec } from "./AssistantListCards";
 import { noteAddSpec, noteDeleteSpec, noteEditSpec } from "./AssistantNoteCards";
 import { postAddSpec, postDeleteSpec, postEditSpec } from "./AssistantPostCards";
-import { incomeSetSpec } from "./AssistantMoneyCards";
+import { incomeSetSpec, spendSetSpec } from "./AssistantMoneyCards";
 import { profileEditSpec } from "./AssistantProfileCard";
 import { useLockedAction } from "./useLockedAction";
 import styles from "./panel.module.css";
@@ -58,6 +58,8 @@ function specOf(reply: CardReply): ChangeCardSpec {
       return noteDeleteSpec(reply);
     case "income-set":
       return incomeSetSpec(reply.edit);
+    case "spend-set":
+      return spendSetSpec(reply.edit);
     default: {
       const unreachable: never = reply;
       return unreachable;

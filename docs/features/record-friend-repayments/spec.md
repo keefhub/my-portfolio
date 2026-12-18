@@ -177,6 +177,26 @@ Every UI row starts signed in as the owner on the Subscriptions section with the
 - **Stop-if:** an existing e2e file would have to change to pass.
 - **Notes:** Builds on the existing `Board` state pattern in `useSpending.ts`; no new module. Structure only: behaviour and the returned shape do not change.
 
+### Step 5 — thermos fix (T2): one translation of a failed write, and no shadowed `source`
+- **Tests:** none new; the slice's own spec and the existing spending specs in Verify show every write answers as before.
+- **Depends on:** Step 4
+- **Files:**
+  - change `src/app/components/admin/useSpending.ts` (the helper is added in this file, its one user; no new file)
+- **Risk:** high — rewrites the failure and card-gone handling of every card, repayment and amount write.
+- **Done when:**
+  - `useSpending.ts` has one module-level helper `settleWrite` (not exported) that awaits a write's `run`, answers `{ ok: true }` when it resolves, and when it throws answers what a per-kind `onError(error)` returns, else the given failure outcome `{ ok: false, message: failure, gone: false }`.
+  - `cardWrite`, `offsetWrite` and the `saveAmount` write each call `settleWrite` and keep only their own error-class checks (`SpendingCardRejected` / `SpendingCardGone`, `SpendingOffsetRejected` / `SpendingOffsetCardGone` / `SpendingOffsetGone`, `SpendingAmountRejected` / `SpendingAmountCardGone`) and their own re-read calls (`bump`, `bumpOffsets`, the year re-ask) inside `onError`; none of the three has its own `try` / `catch` that builds `{ ok: true }` or the failure outcome any more.
+  - The parameter of `offsetWrite` that names the card is `cardId`; no parameter, local or helper in `useSpending.ts` is named `source` except the store `source` of `useState`.
+  - The messages, the `gone` flags, the busy message each `write(...)` call passes and the re-read each error triggers are exactly as before (the rejected `invalid` problem still answers the plain failure message).
+  - The returned shape of `useSpending` is unchanged, so `SpendingArea.tsx`, `SubscriptionsSection.tsx` and `SpendingOffsets.tsx` are not edited.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/record-friend-repayments.spec.ts`
+  - `npx playwright test e2e/record-monthly-spending.spec.ts e2e/manage-spending-cards.spec.ts e2e/spending-friend-offsets-design.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/subscription-paid-by-card-design.spec.ts --workers=1`
+- **Stop-if:** an existing e2e file would have to change to pass.
+- **Notes:** Builds on the existing `write` guard and the three write kinds in `useSpending.ts`; no new module. Structure only: behaviour and the returned shape do not change.
+
 ## Version history
 
 | Version | Date | Change |
@@ -185,3 +205,4 @@ Every UI row starts signed in as the owner on the Subscriptions section with the
 | 2 | 2026-12-18 | Review round: E2E-14 asks in Ask; E2E-10, E2E-04 and E2E-14 made literal; route edge cases, UI details and read isolation pinned. |
 | 3 | 2026-12-18 | Plan correction (Section 8 only): Step 2 Files add `e2e/record-monthly-spending.spec.ts`, whose E2E-09 counted 5 schema statements. |
 | 4 | 2026-12-18 | Thermos fix Step 4 (T1) appended: one loaded-list hook in `useSpending.ts`. |
+| 5 | 2026-12-18 | Thermos fix Step 5 (T2) appended: one translation of a failed write; `source` no longer shadowed. |

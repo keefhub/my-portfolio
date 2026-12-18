@@ -70,6 +70,20 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-18T05:43:16.305Z | completion | 5 | - | - | e2e-pass | - | - | - |
 | 2026-12-18T05:43:58.502Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 14/4973/586854/175950 | 41.1s |
 | 2026-12-18T05:43:58.506Z | completion | 5 | - | - | review-pass | - | - | - |
+| 2026-12-18T16:52:37.991Z | dispatch | - | spec-revise | 5 | done | claude-sonnet-5-5 | 26/10211/1124727/95061 | 71.3s |
+| 2026-12-18T16:58:20.510Z | dispatch | 6 | implement | 1 | done | claude-sonnet-5-5 | 30/12339/1485702/102942 | 339.1s |
+| 2026-12-18T17:00:37.950Z | gate | 6 | - | - | fail | - | - | - |
+| 2026-12-18T17:00:55.686Z | dispatch | 6 | fix | 2 | blocked | claude-sonnet-5-5 | 8/1858/264237/69468 | 17.0s |
+| 2026-12-18T17:00:55.698Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-18T17:01:41.630Z | dispatch | - | spec-revise | 6 | done | claude-sonnet-5-5 | 12/1565/413675/67861 | 19.0s |
+| 2026-12-18T17:05:15.551Z | dispatch | 6 | implement | 1 | done | claude-sonnet-5-5 | 16/9201/766442/37133 | 199.6s |
+| 2026-12-18T17:07:42.931Z | gate | 6 | - | - | pass | - | - | - |
+| 2026-12-18T17:08:05.212Z | dispatch | 6 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/2121/187677/65530 | 21.5s |
+| 2026-12-18T17:08:05.388Z | commit | 6 | - | 1 | committed | - | - | - |
+| 2026-12-18T17:09:11.282Z | completion | 6 | - | - | e2e-pass | - | - | - |
+| 2026-12-18T17:09:57.047Z | fault | - | feature-review | 4 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-18T17:10:44.548Z | dispatch | - | feature-review | 4 | pass | claude-sonnet-5-5 | 18/6158/839794/171329 | 46.8s |
+| 2026-12-18T17:10:44.553Z | completion | 6 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -80,8 +94,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 3 | 2 | committed |
 | 4 | 3 | committed |
 | 5 | 2 | committed |
+| 6 | 2 | committed |
 
-Stops: feature-review-failed, task-failed-twice, tests-not-red
+Stops: feature-review-failed, task-failed-twice, tests-not-red, thermos-fix-refused
 
 ## Decisions and deviations
 
@@ -137,14 +152,20 @@ Stops: feature-review-failed, task-failed-twice, tests-not-red
 - Deviation (implement a1): Verify counts differ from the Step's text. `assistant-manages-subscription-tags.spec.ts` ran 24 passed (the Step says 23), and the five-spec regression run was 82 passed, all green. `typecheck` and `lint:new` both pass, with the one known baseline lint error ignored.
 - Deviation (implement a1): `e2e/assistant-manages-subscription-tags-fix-f1.spec.ts` was already present from the test author, so I did not create it.
 
+### Step 6
+
+- Decision (implement a1): [auto] `resolveNamedItem` takes a match function that returns pick, none or many, plus an optional `unmatched` builder. Payment has none, so no match gives the question. Tag has one, so no match gives the typed tag row.
+- Decision (implement a1): [auto] `tagTyped` accepts a not-set word on its own, before calling `namedOrDenied`. That keeps D16 (a not-set word without a denial becomes the unmatched typed tag) while payment keeps the denial-required rule.
+- Decision (implement a1): [auto] A private `exactShape` helper in `assistantSectionSubscriptions.ts` does the exact-keys object check that `draftPaymentOf` and `draftTagOf` shared.
+
 ## Totals
 
-- Events: 64
-- Wall time: 2h 4m 41s (first to last event)
+- Events: 78
+- Wall time: 13h 31m 27s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 634 | 253602 | 28684255 | 2995131 |
+| claude-sonnet-5-5 | 752 | 297055 | 33766509 | 3604455 |
 
 ## Completion
 

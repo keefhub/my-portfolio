@@ -379,3 +379,19 @@ test("E2E-16: a long list is cut on whole items with a count", async ({ request 
   expect(items.length).toBeLessThan(40);
   for (const item of items) expect(item).toMatch(/^N\d\dx{97}, Visa, November 2026: USD 1\.00$/);
 });
+
+test("E2E-18: the instruction text names the kind and holds no stored value", async ({ request }) => {
+  const sub = await addSub(request, "Zq-Sub", 77.77, "SGD", "monthly", 20);
+  fs.rmSync(path.join(ANSWER_DIR, "received.jsonl"), { force: true });
+  const r = await ask(request, "what is my monthly total", Q("monthly-total"));
+  expect(r.status).toBe(200);
+  const bodies = receivedBodies().filter((l) => l.includes("claude-sonnet-5-5"));
+  expect(bodies.length).toBeGreaterThan(0);
+  const raw = bodies.join("\n");
+  expect(raw).toContain("sub-question");
+  for (const word of ["monthly-total", "renewals", "card-month", "income", "left-over", "tags", "cards", "repayments"]) {
+    expect(raw, word).toContain(word);
+  }
+  expect(raw).not.toContain("totalling subscriptions or advising on renewals");
+  for (const secret of ["Zq-Sub", "77.77", sub]) expect(raw, secret).not.toContain(secret);
+});

@@ -91,6 +91,20 @@ function useLoadedList<T>(fetch: () => Promise<T[]>): {
   };
 }
 
+// awaits a write: resolved is `{ ok: true }`, a throw is what `onError` answers, else the plain failure
+async function settleWrite(
+  run: () => Promise<void>,
+  failure: string,
+  onError: (error: unknown) => CardOutcome | undefined,
+): Promise<CardOutcome> {
+  try {
+    await run();
+    return { ok: true };
+  } catch (error) {
+    return onError(error) ?? { ok: false, message: failure, gone: false };
+  }
+}
+
 export function useSpending(
   store?: SpendingStore,
   years?: readonly number[],
@@ -200,15 +214,12 @@ export function useSpending(
     if (cardList.load === "failed") cardList.retry();
   }
 
-  function offsetWrite(failure: string, source: string, run: () => Promise<void>): Promise<OffsetOutcome> {
-    const goneName = cards.find((card) => card.id === source)?.name ?? "";
-    return write(failure, async () => {
-      try {
-        await run();
-        return { ok: true };
-      } catch (error) {
+  function offsetWrite(failure: string, cardId: string, run: () => Promise<void>): Promise<OffsetOutcome> {
+    const goneName = cards.find((card) => card.id === cardId)?.name ?? "";
+    return write(failure, () =>
+      settleWrite(run, failure, (error) => {
         if (error instanceof SpendingOffsetRejected) {
-          if (error.problem === "invalid") return { ok: false, message: failure, gone: false };
+          if (error.problem === "invalid") return undefined;
           return { ok: false, message: offsetProblemMessage(error.problem), gone: false };
         }
         if (error instanceof SpendingOffsetCardGone) {
@@ -219,19 +230,16 @@ export function useSpending(
           bumpOffsets();
           return { ok: false, message: OFFSET_MESSAGES.goneMessage, gone: true };
         }
-        return { ok: false, message: failure, gone: false };
-      }
-    });
+        return undefined;
+      }),
+    );
   }
 
   const nameOf = (id: string): string => cards.find((card) => card.id === id)?.name ?? "";
 
   function cardWrite(failure: string, goneName: string, run: () => Promise<void>): Promise<CardOutcome> {
-    return write(CARD_MESSAGES.saveFailed, async () => {
-      try {
-        await run();
-        return { ok: true };
-      } catch (error) {
+    return write(CARD_MESSAGES.saveFailed, () =>
+      settleWrite(run, failure, (error) => {
         if (error instanceof SpendingCardRejected) {
           return { ok: false, message: cardProblemMessage(error.problem), gone: false };
         }
@@ -239,9 +247,9 @@ export function useSpending(
           bump();
           return { ok: false, message: cardGoneMessage(goneName), gone: true };
         }
-        return { ok: false, message: failure, gone: false };
-      }
-    });
+        return undefined;
+      }),
+    );
   }
 
   return {
@@ -289,39 +297,43 @@ export function useSpending(
           return next;
         });
       }),
-    saveAmount: (entry) =>
-      write(SPENDING_MESSAGES.saveFailed, async () => {
-        const goneName = nameOf(entry.source);
-        const year = Number(entry.month.slice(0, 4));
-        try {
-          const saved = await source.saveAmount(entry);
-          setHeld((prev) => {
-            const own: Held = prev[year] ?? { load: "ready", amounts: [], read: {} };
-            return {
-              ...prev,
-              [year]: {
-                ...own,
-                amounts: [
-                  ...own.amounts.filter((a) => !(a.source === saved.source && a.month === saved.month)),
-                  saved,
-                ],
-              },
-            };
-          });
-          return { ok: true };
-        } catch (error) {
-          if (error instanceof SpendingAmountRejected) {
-            if (error.problem === "invalid") return { ok: false, message: SPENDING_MESSAGES.saveFailed, gone: false };
-            return { ok: false, message: spendingProblemMessage(error.problem), gone: false };
-          }
-          if (error instanceof SpendingAmountCardGone) {
-            bump();
-            setHeld((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => Number(key) !== year)));
-            setYearsAttempt((n) => n + 1);
-            return { ok: false, message: cardGoneMessage(goneName), gone: true };
-          }
-          return { ok: false, message: SPENDING_MESSAGES.saveFailed, gone: false };
-        }
-      }),
+    saveAmount: (entry) => {
+      const goneName = nameOf(entry.source);
+      const year = Number(entry.month.slice(0, 4));
+      return write(SPENDING_MESSAGES.saveFailed, () =>
+        settleWrite(
+          async () => {
+            const saved = await source.saveAmount(entry);
+            setHeld((prev) => {
+              const own: Held = prev[year] ?? { load: "ready", amounts: [], read: {} };
+              return {
+                ...prev,
+                [year]: {
+                  ...own,
+                  amounts: [
+                    ...own.amounts.filter((a) => !(a.source === saved.source && a.month === saved.month)),
+                    saved,
+                  ],
+                },
+              };
+            });
+          },
+          SPENDING_MESSAGES.saveFailed,
+          (error) => {
+            if (error instanceof SpendingAmountRejected) {
+              if (error.problem === "invalid") return undefined;
+              return { ok: false, message: spendingProblemMessage(error.problem), gone: false };
+            }
+            if (error instanceof SpendingAmountCardGone) {
+              bump();
+              setHeld((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => Number(key) !== year)));
+              setYearsAttempt((n) => n + 1);
+              return { ok: false, message: cardGoneMessage(goneName), gone: true };
+            }
+            return undefined;
+          },
+        ),
+      );
+    },
   };
 }

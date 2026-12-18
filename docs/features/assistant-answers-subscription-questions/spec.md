@@ -227,6 +227,33 @@ Fixtures: the stand-in clock gives Singapore today 2026-12-12 (`taskTimeNow` of 
   - `docs/factory/extension-points.md` row "Month from typed words" lists `monthOfWords(value, today)` and `monthText` only, and names `wordTyped` of `assistantText.ts` for the typed check.
   - No file under `e2e/` changes.
 
+### Step 5 — thermos fix (Q10): typed question arguments, no casts, one compare helper
+
+- **Tests:** none new (structure only; no e2e file is added or changed; every existing spec of the touched slices stays green)
+- **Depends on:** Step 4
+- **Files:**
+  - change `src/lib/admin/assistantAnswers.ts`
+  - change `docs/requirements/assistant-manages-all-subscriptions-design.md` (only if its text on `SUBSCRIPTION_QUESTIONS` names `QuestionArgs` or the handler signature)
+  - change `docs/factory/extension-points.md` (only if the "Assistant subscription questions" row names the handler signature)
+- **Reuse:** the existing `QuestionKind`, `QUESTION_KINDS`, `Source`, `MoneyData`, `readGuarded` and `pickFrom` stay as they are; the fix is made inside `assistantAnswers.ts` with TypeScript types and one local helper; no new file, no new module, no new import beyond types already used. This Step supersedes the single `QuestionArgs` shape in the Contract: `QuestionArgs` stays private to the module, now per kind. `SUBSCRIPTION_QUESTIONS` stays exported under that name as a map from every `QuestionKind`, and `answerFamily` and every reply text are unchanged.
+- **Risk:** high — it reshapes how the one answer family resolves a card, a month and the amounts before it dispatches.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/assistant-answers-subscription-questions.spec.ts e2e/assistant-manages-all-subscriptions-design.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/spending-friend-offsets-design.spec.ts e2e/subscription-tags-and-budget-design.spec.ts e2e/assistant-records-income-and-spending.spec.ts --workers=1` → all passed
+- **Stop-if:** an e2e file under `e2e/` reads the handler signature or `QuestionArgs` (a locked test would have to change); or `SUBSCRIPTION_QUESTIONS` can no longer be declared as a map over every `QuestionKind`.
+- **Done when:**
+  - `git grep -n " as Source\| as QuestionKind" -- src/lib/admin/assistantAnswers.ts` finds nothing: no cast of the source or the question kind remains.
+  - `QuestionArgs` is no longer one shape with a nullable `source`: it is a type per kind (a discriminated union, or a map from each `QuestionKind` to its own argument type) in which `card-month` carries a non-null `Source`, `card-month` and `left-over` carry `month` and `amounts`, `renewals` carries `today`, and the other kinds carry none of them.
+  - Each handler of `SUBSCRIPTION_QUESTIONS` takes the argument type of its own kind; `recordedAmount` reads `args.source` with no cast, and `leftOver` and `recordedAmount` no longer receive a `today` or `source` they do not use.
+  - `isQuestionKind` is a type guard (`value is QuestionKind`) and its narrowed kind is what `answer` dispatches on: the `READ` parse returns the question already typed as `QuestionKind`, so `answer` holds no `parsed.question as QuestionKind`.
+  - The dispatch in `answer` resolves the source (for `card-month`), the month and the amounts (for `card-month` and `left-over`) in one place per kind, with the same order of checks as before: read the data, then the card (many → `ambiguous`, none and typed empty → `ask`, none typed → `not-found`), then the month (unreadable or `spendingMonthReason` → `UNCLEAR`), then the amounts of the month's year.
+  - The `renewals` sort comparator is no longer a nested ternary: it is one small local compare helper (or one `localeCompare` on next day then name) with the same order, soonest day first, then name ignoring capitals.
+  - `assistantAnswers.ts` still has relative imports only (a test loads it in plain Node) and holds no new section-specific word outside this file.
+  - Behaviour is the same: every answer text, reply reason, limit and the `unavailable` path are unchanged.
+  - The design and `extension-points.md` name no handler signature that no longer exists; `SUBSCRIPTION_QUESTIONS` and `QuestionKind` keep their names and exports.
+  - No file under `e2e/` changes.
+
 ## Version history
 
 | Version | Date | Change |
@@ -234,3 +261,4 @@ Fixtures: the stand-in clock gives Singapore today 2026-12-12 (`taskTimeNow` of 
 | 1 | 2026-12-18 | First version. |
 | 2 | 2026-12-18 | Review round: B6-safe income and cents wording, card-month is the recorded amount, list cut rule, Step 3 files, test-row details. |
 | 3 | 2026-12-18 | Added Step 4, thermos fix (Q9): the `monthWordTyped` wrapper is deleted; callers use `wordTyped`. |
+| 4 | 2026-12-18 | Added Step 5, thermos fix (Q10): per-kind question arguments, no casts, one compare helper in `assistantAnswers.ts`. |

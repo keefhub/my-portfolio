@@ -332,10 +332,9 @@ export const subscriptionsSection: SectionDescriptor<SubscriptionDraft> = {
       cutOff: true,
       many: { kind: "sub-many", text: SUBSCRIPTIONS_MANY },
     },
-    suggestDefaults: { period: "monthly" },
+    suggestDefaults: { period: "monthly", currency: "SGD" },
     askAmong: (values) => [
       "price",
-      "currency",
       "day",
       ...(typeof values.period === "string" && values.period.trim().toLowerCase() === "yearly" ? ["month"] : []),
     ],

@@ -290,7 +290,7 @@ test("E2E-08: a missing price is asked and the answer gives a marked name", asyn
 test("E2E-09: price, currency and day are asked together; the monthly default is marked", async ({ request }) => {
   setReply(RS2);
   const a = await ownerPost(request, SP1);
-  expect(a.json).toEqual(msg("ask", 'What are the price, currency and renewal day of the subscription "Spotify"?'));
+  expect(a.json).toEqual(msg("ask", 'What are the price and renewal day of the subscription "Spotify"?'));
   const turns = [{ instruction: SP1, reply: JSON.stringify(RS2) }];
   setReply(RS2B);
   const b = await turnPost(request, SP2, turns);
@@ -531,7 +531,7 @@ test("E2E-20: price, currency and day are asked together; the monthly default is
   setReply(RS2);
   const { page, close } = await ownerPage(browser);
   await sendInstruction(page, SP1);
-  await expect(logOf(page)).toContainText('What are the price, currency and renewal day of the subscription "Spotify"?');
+  await expect(logOf(page)).toContainText('What are the price and renewal day of the subscription "Spotify"?');
   await expect(grp(page, "Proposed subscription")).toHaveCount(0);
   setReply(RS2B);
   await sendInstruction(page, SP2);
@@ -673,7 +673,8 @@ test("E2E-26: [guard] the word Suggested stays in the card parts and the policy 
   for (const t of ['course: "needed-fact"', 'title: "judgement"', 'text: "judgement"']) expect(note).toContain(t);
   const subs = blockOf("subscriptions");
   for (const t of ['name: "worded"', 'period: "judgement"']) expect(subs).toContain(t);
-  for (const k of ["price", "currency", "day", "month"]) expect(subs).toContain(k + ': "needed-fact"');
+  for (const k of ["price", "day", "month"]) expect(subs).toContain(k + ': "needed-fact"');
+  expect(subs).toContain('currency: "default"');
 });
 
 // ---- Step 5: the monthly default applies to an add only ----

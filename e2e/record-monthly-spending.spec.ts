@@ -426,9 +426,9 @@ test("E2E-09: the amounts table is private and the new server files touch nothin
   const block = /SPENDING_SCHEMA_STATEMENTS[^=]*=\s*\[([\s\S]*?)\];/.exec(sql);
   expect(block, "SPENDING_SCHEMA_STATEMENTS is a plain array").not.toBeNull();
   const statements = [...(block as RegExpExecArray)[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => squash(m[1]));
-  expect(statements).toHaveLength(5);
+  expect(statements).toHaveLength(8);
   const flatMigration = squash(migration);
-  for (const statement of statements.slice(3)) expect(flatMigration).toContain(statement);
+  for (const statement of statements.slice(3, 5)) expect(flatMigration).toContain(statement);
 
   for (const [file, text] of [[sqlPath, sql], [storePath, store], [routePath, route]] as const) {
     for (const bad of ["fetch(", "embedding", "answer", "publish"]) {

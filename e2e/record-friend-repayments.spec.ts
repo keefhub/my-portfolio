@@ -1,5 +1,6 @@
 import fs from "node:fs";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import path from "node:path";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 // One file in order in one worker (they share one stand-in file), yet a failure does not skip the rest.
@@ -239,4 +240,356 @@ test("E2E-13: nobody but the owner can read or change a repayment", async ({ req
 
   expect(JSON.stringify(dbOffsets())).toBe(before);
   expect(dbOffsets()).toHaveLength(1);
+});
+
+// ---- Browser area (Step 2) ----
+
+const PANEL = "/bright-warm-greenhouse/";
+const SPENDING = "/api/admin/subscriptions/spending/";
+const ANSWER_DIR = afterPrefix(process.env.ANTHROPIC_API_KEY ?? "");
+const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
+async function newOwnerContext(browser: Browser, width = 1280): Promise<{ context: BrowserContext; page: Page }> {
+  const base = baseUrlOf();
+  const context = await browser.newContext({ baseURL: base, viewport: { width, height: 900 } });
+  const value = (await ownerCookie()).slice(SESSION_COOKIE.length + 1);
+  await context.addCookies([{ name: SESSION_COOKIE, value, url: base }]);
+  return { context, page: await context.newPage() };
+}
+function setFlag(key: string, on: boolean): void {
+  const content = readDbFile();
+  if (on) content[key] = true;
+  else delete content[key];
+  fs.writeFileSync(DB_FILE, JSON.stringify(content));
+}
+test.afterEach(() => {
+  if (DB_FILE !== "" && fs.existsSync(DB_FILE)) {
+    setFlag("unreachable", false);
+    setFlag("spendingUnreachable", false);
+  }
+});
+
+const btn = (scope: Locator | Page, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const adminMenu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
+const monthlyArea = (page: Page): Locator => page.getByRole("group", { name: "Monthly spending", exact: true });
+const cardsArea = (page: Page): Locator => page.getByRole("group", { name: "Spending cards", exact: true });
+const area = (page: Page): Locator => page.getByRole("group", { name: "Repayments", exact: true });
+const list = (page: Page): Locator => area(page).getByRole("list", { name: "Repayments of the month", exact: true });
+const listRows = (page: Page): Locator => list(page).getByRole("listitem");
+const rowOf = (page: Page, note: string): Locator => listRows(page).filter({ hasText: note });
+const noteField = (page: Page): Locator => area(page).getByLabel("Note", { exact: true });
+const amountField = (page: Page): Locator => area(page).getByLabel("Amount", { exact: true });
+const monthButton = (page: Page): Locator => monthlyArea(page).getByRole("button", { name: /^Spending month/ });
+const pickerOf = (page: Page): Locator => page.getByRole("dialog", { name: "Choose a spending month", exact: true });
+const EMPTY = "No repayments recorded for this month.";
+const BAD_AMOUNT = "The amount is not valid. Use a number above 0 up to 1,000,000,000 with at most two decimals.";
+const BAD_NOTE = "The note is required. Use 1 to 100 characters.";
+
+async function openDesk(page: Page): Promise<void> {
+  await page.goto(PANEL);
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(monthlyArea(page)).toBeVisible();
+}
+async function stepTo(page: Page, label: string): Promise<void> {
+  const target = btn(pickerOf(page), label);
+  const y = Number(label.split(" ")[1]);
+  const heading = pickerOf(page).getByText(/^\d{4}$/).first();
+  for (let i = 0; i < 130 && (await target.count()) === 0; i++) {
+    const shown = Number((await heading.textContent()) ?? "0");
+    await btn(pickerOf(page), y < shown ? "Previous year" : "Next year").click();
+  }
+  await expect(target).toBeVisible();
+}
+async function chooseMonth(page: Page, label: string): Promise<void> {
+  await monthButton(page).click();
+  await expect(pickerOf(page)).toBeVisible();
+  await stepTo(page, label);
+  await btn(pickerOf(page), label).click();
+  await expect(pickerOf(page)).toBeHidden();
+  await expect(monthButton(page)).toContainText(label);
+}
+async function reopenJune(page: Page): Promise<void> {
+  await page.reload();
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(monthlyArea(page)).toBeVisible();
+  await chooseMonth(page, "Jun 2026");
+}
+async function seed(request: APIRequestContext, owner: string, names: string[]): Promise<Record<string, string>> {
+  const ids: Record<string, string> = {};
+  for (const n of names) ids[n] = await makeCard(request, owner, n);
+  const r = await send(request, owner, "PUT", SPENDING, { source: ids[names[0]], month: "2026-06", amount: 300 });
+  expect(r.status).toBe(200);
+  return ids;
+}
+async function addOffset(request: APIRequestContext, owner: string, note: string, amount: number, source: string): Promise<void> {
+  const r = await send(request, owner, "POST", API, { note, amount, source, month: "2026-06" });
+  expect(r.status).toBe(200);
+}
+const dbAmounts = (): Array<Record<string, unknown>> => (readDbFile().spending_amounts ?? []) as Array<Record<string, unknown>>;
+async function visaStill300(page: Page): Promise<void> {
+  await expect(monthlyArea(page).getByRole("listitem").filter({ hasText: "Visa Everyday" })).toContainText("SGD 300.00");
+}
+
+test("E2E-01: the owner adds a repayment and sees it listed for the month", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  await seed(request, owner, ["Visa Everyday"]);
+  const { context, page } = await newOwnerContext(browser);
+  await openDesk(page);
+  await chooseMonth(page, "Jun 2026");
+  await expect(area(page).getByText(EMPTY, { exact: true })).toBeVisible();
+  await noteField(page).fill("Ben, dinner");
+  await amountField(page).fill("80");
+  await area(page).getByLabel("Paid on", { exact: true }).selectOption({ label: "Visa Everyday" });
+  await btn(area(page), "Add repayment").click();
+  await expect(listRows(page)).toHaveCount(1);
+  await expect(rowOf(page, "Ben, dinner")).toContainText("Visa Everyday");
+  await expect(rowOf(page, "Ben, dinner")).toContainText("SGD 80.00");
+  await visaStill300(page);
+  await expect(area(page).getByRole("status").filter({ hasText: "Repayment saved" })).toBeVisible();
+  await expect(noteField(page)).toHaveValue("");
+  await expect(amountField(page)).toHaveValue("");
+  expect(dbOffsets()).toHaveLength(1);
+  expect(dbOffsets()[0].cents).toBe(8000);
+  expect(dbAmounts().map((a) => a.cents)).toEqual([30000]);
+  await context.close();
+});
+
+test("E2E-03: the owner changes a repayment and the change survives a reload", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await seed(request, owner, ["Visa Everyday"]);
+  await addOffset(request, owner, "Ben, dinner", 80, ids["Visa Everyday"]);
+  const { context, page } = await newOwnerContext(browser);
+  await openDesk(page);
+  await chooseMonth(page, "Jun 2026");
+  await expect(rowOf(page, "Ben, dinner")).toContainText("SGD 80.00");
+  await btn(area(page), "Change repayment Ben, dinner").click();
+  const form = listRows(page).filter({ has: page.getByLabel("Note", { exact: true }) });
+  await form.getByLabel("Note", { exact: true }).fill("Ben, dinner and taxi");
+  await form.getByLabel("Amount", { exact: true }).fill("95.50");
+  await form.getByLabel("Paid on", { exact: true }).selectOption({ label: "Cash" });
+  await btn(form, "Save repayment").click();
+  await expect(listRows(page)).toHaveCount(1);
+  await expect(rowOf(page, "Ben, dinner and taxi")).toContainText("Cash");
+  await expect(rowOf(page, "Ben, dinner and taxi")).toContainText("SGD 95.50");
+  expect(await list(page).innerText()).not.toContain("80.00");
+  await visaStill300(page);
+  await reopenJune(page);
+  await expect(rowOf(page, "Ben, dinner and taxi")).toContainText("Cash");
+  await expect(rowOf(page, "Ben, dinner and taxi")).toContainText("SGD 95.50");
+  expect(await list(page).innerText()).not.toContain("80.00");
+  await visaStill300(page);
+  expect(dbAmounts().map((a) => a.cents)).toEqual([30000]);
+  await context.close();
+});
+
+test("E2E-05: the owner deletes a repayment after confirming", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await seed(request, owner, ["Visa Everyday"]);
+  await addOffset(request, owner, "Ben, dinner", 80, ids["Visa Everyday"]);
+  const { context, page } = await newOwnerContext(browser);
+  await openDesk(page);
+  await chooseMonth(page, "Jun 2026");
+  await btn(area(page), "Delete repayment Ben, dinner").click();
+  await expect(area(page).getByText('Delete the repayment "Ben, dinner"? This cannot be undone.', { exact: true })).toBeVisible();
+  await btn(area(page), "Cancel").click();
+  await expect(rowOf(page, "Ben, dinner")).toBeVisible();
+  expect(dbOffsets()).toHaveLength(1);
+  await btn(area(page), "Delete repayment Ben, dinner").click();
+  await btn(area(page), "Confirm delete repayment").click();
+  await expect(area(page).getByRole("status").filter({ hasText: "Repayment deleted" })).toBeVisible();
+  await expect(listRows(page)).toHaveCount(0);
+  await expect(area(page).getByText(EMPTY, { exact: true })).toBeVisible();
+  await visaStill300(page);
+  await reopenJune(page);
+  await expect(area(page).getByText(EMPTY, { exact: true })).toBeVisible();
+  await expect(listRows(page)).toHaveCount(0);
+  await visaStill300(page);
+  expect(dbOffsets()).toEqual([]);
+  await context.close();
+});
+
+test("E2E-07: the owner is refused a repayment that cannot be kept", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  await seed(request, owner, ["Visa Everyday"]);
+  const { context, page } = await newOwnerContext(browser);
+  await openDesk(page);
+  await chooseMonth(page, "Jun 2026");
+  await expect(area(page).getByText(EMPTY, { exact: true })).toBeVisible();
+  await area(page).getByLabel("Paid on", { exact: true }).selectOption({ label: "Cash" });
+  const pairs: Array<[string, string, string]> = [
+    ["Ben, dinner", "0", BAD_AMOUNT],
+    ["Ben, dinner", "-5", BAD_AMOUNT],
+    ["Ben, dinner", "10.123", BAD_AMOUNT],
+    ["Ben, dinner", "1000000000.01", BAD_AMOUNT],
+    ["", "20", BAD_NOTE],
+    ["n".repeat(101), "20", BAD_NOTE],
+  ];
+  for (const [note, amount, text] of pairs) {
+    await noteField(page).fill(note);
+    await amountField(page).fill(amount);
+    await btn(area(page), "Add repayment").click();
+    await expect(area(page).getByText(text, { exact: true })).toBeVisible();
+    await expect(noteField(page)).toHaveValue(note);
+    await expect(amountField(page)).toHaveValue(amount);
+    await expect(listRows(page)).toHaveCount(0);
+  }
+  expect(dbOffsets()).toEqual([]);
+  await context.close();
+});
+
+test("E2E-09: a repayment that cannot be saved keeps what was typed", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  await seed(request, owner, ["Visa Everyday"]);
+  const { context, page } = await newOwnerContext(browser);
+  await openDesk(page);
+  await chooseMonth(page, "Jun 2026");
+  await expect(area(page).getByText(EMPTY, { exact: true })).toBeVisible();
+  setFlag("spendingUnreachable", true);
+  await noteField(page).fill("Ben, dinner");
+  await amountField(page).fill("80");
+  await area(page).getByLabel("Paid on", { exact: true }).selectOption({ label: "Visa Everyday" });
+  await btn(area(page), "Add repayment").click();
+  await expect(area(page).getByRole("alert").filter({ hasText: "The repayment could not be saved." })).toBeVisible();
+  await expect(noteField(page)).toHaveValue("Ben, dinner");
+  await expect(amountField(page)).toHaveValue("80");
+  await expect(listRows(page)).toHaveCount(0);
+  setFlag("spendingUnreachable", false);
+  await btn(area(page), "Add repayment").click();
+  await expect(rowOf(page, "Ben, dinner")).toBeVisible();
+  await expect(area(page).getByRole("status").filter({ hasText: "Repayment saved" })).toBeVisible();
+  await context.close();
+});
+
+test("E2E-10: repayments that cannot be loaded show one message and a retry", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await seed(request, owner, ["Visa Everyday"]);
+  await addOffset(request, owner, "Ben, dinner", 80, ids["Visa Everyday"]);
+  setFlag("spendingUnreachable", true);
+  const { context, page } = await newOwnerContext(browser);
+  await page.goto(PANEL);
+  await btn(adminMenu(page), "Subscriptions").click();
+  await expect(area(page).getByText("The repayments could not be loaded.", { exact: true })).toBeVisible();
+  await expect(btn(area(page), "Try again")).toBeVisible();
+  await expect(area(page).getByText(EMPTY, { exact: true })).toHaveCount(0);
+  await expect(listRows(page)).toHaveCount(0);
+  await expect(cardsArea(page).getByText("The cards could not be loaded.", { exact: true })).toBeVisible();
+  setFlag("spendingUnreachable", false);
+  await btn(area(page), "Try again").click();
+  await expect(cardsArea(page).getByText("Visa Everyday").first()).toBeVisible();
+  await chooseMonth(page, "Jun 2026");
+  await expect(rowOf(page, "Ben, dinner")).toBeVisible();
+  await expect(area(page).getByText("The repayments could not be loaded.", { exact: true })).toHaveCount(0);
+  await context.close();
+});
+
+async function twoOffsets(request: APIRequestContext, owner: string): Promise<void> {
+  const ids = await seed(request, owner, ["Visa Everyday", "Amex Travel"]);
+  await addOffset(request, owner, "Ben, dinner", 80, ids["Visa Everyday"]);
+  await addOffset(request, owner, "Mia, tickets", 45, ids["Amex Travel"]);
+}
+async function deleteVisa(page: Page): Promise<void> {
+  await btn(cardsArea(page), "Delete card Visa Everyday").click();
+  const confirm = cardsArea(page).getByRole("group", { name: "Confirm card delete", exact: true });
+  await btn(confirm, "Confirm delete card").click();
+  await expect(btn(cardsArea(page), "Delete card Visa Everyday")).toHaveCount(0);
+}
+
+test("E2E-11: a held repayments read never shows a deleted card's repayment", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  await twoOffsets(request, owner);
+  const { context, page } = await newOwnerContext(browser);
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let held = false;
+  await page.route("**/api/admin/subscriptions/spending-offsets/**", async (route) => {
+    if (route.request().method() !== "GET" || held) return route.continue();
+    held = true;
+    const response = await route.fetch();
+    await gate;
+    return route.fulfill({ response });
+  });
+  await openDesk(page);
+  await chooseMonth(page, "Jun 2026");
+  await expect.poll(() => held).toBe(true);
+  await deleteVisa(page);
+  await expect(area(page).getByText("Ben, dinner")).toHaveCount(0);
+  release();
+  await expect(rowOf(page, "Mia, tickets")).toBeVisible();
+  await expect(area(page).getByText("Ben, dinner")).toHaveCount(0);
+  await expect(listRows(page)).toHaveCount(1);
+  await context.close();
+});
+
+test("E2E-16: deleting a card removes only that card's repayments", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  await twoOffsets(request, owner);
+  const { context, page } = await newOwnerContext(browser);
+  await openDesk(page);
+  await chooseMonth(page, "Jun 2026");
+  await expect(listRows(page)).toHaveCount(2);
+  await deleteVisa(page);
+  await expect(area(page).getByText("Ben, dinner")).toHaveCount(0);
+  await expect(listRows(page)).toHaveCount(1);
+  await reopenJune(page);
+  await expect(listRows(page)).toHaveCount(1);
+  await expect(area(page).getByText("Ben, dinner")).toHaveCount(0);
+  await expect(rowOf(page, "Mia, tickets")).toContainText("Amex Travel");
+  await expect(rowOf(page, "Mia, tickets")).toContainText("SGD 45.00");
+  await context.close();
+});
+
+test("E2E-14 [guard]: repayments stay out of every other place", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await seed(request, owner, ["Visa Everyday"]);
+  expect(ANSWER_DIR, "the test run sets ANTHROPIC_API_KEY to a stand-in").not.toBe("");
+  fs.mkdirSync(ANSWER_DIR, { recursive: true });
+  fs.writeFileSync(path.join(ANSWER_DIR, "assistant-reply"), "I can't help with repayments.");
+
+  const { context, page } = await newOwnerContext(browser);
+  const overviewHeading = page.getByRole("heading", { level: 2, name: "Overview", exact: true });
+  const readOverview = async (): Promise<[string, string]> => {
+    await page.goto(PANEL);
+    await expect(overviewHeading).toBeVisible();
+    await expect(page.getByRole("group", { name: "My tasks", exact: true })).toBeVisible();
+    await expect(page.getByText("Loading your tasks")).toHaveCount(0);
+    return [await adminMenu(page).innerText(), await page.locator("body").innerText()];
+  };
+  const [menuBefore, overviewBefore] = await readOverview();
+  await addOffset(request, owner, "Ben, dinner", 80, ids["Visa Everyday"]);
+  const [menuAfter, overviewAfter] = await readOverview();
+  expect(menuAfter).toBe(menuBefore);
+  expect(overviewAfter).toBe(overviewBefore);
+  expect(menuAfter).not.toContain("Ben, dinner");
+  expect(overviewAfter).not.toContain("Ben, dinner");
+
+  const search = page.getByRole("combobox", { name: "Search entries", exact: true });
+  await search.fill("Ben");
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("option")).toHaveCount(0);
+
+  const ask = await send(request, owner, "POST", "/api/admin/study-notes/ask/", { question: "What did Ben, dinner cost?" });
+  expect(ask.text).not.toContain("Ben, dinner");
+  expect(ask.text.toLowerCase()).not.toContain("repayment");
+  for (const instruction of ["list my repayments", "delete the repayment Ben, dinner"]) {
+    const r = await send(request, owner, "POST", "/api/admin/assistant/", { instruction });
+    expect(r.text).not.toContain("proposal");
+    expect(r.text).not.toContain("Ben, dinner");
+  }
+  expect(dbOffsets()).toHaveLength(1);
+  for (const url of ["/", "/blog/", "/rss.xml", "/sitemap.xml"]) {
+    const r = await send(request, null, "GET", url);
+    expect(r.text, url).not.toContain("Ben, dinner");
+    expect(r.text.toLowerCase(), url).not.toContain("repayment");
+  }
+  await context.close();
 });

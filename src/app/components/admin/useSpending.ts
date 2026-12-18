@@ -7,6 +7,9 @@ import {
   SpendingAmountRejected,
   SpendingCardGone,
   SpendingCardRejected,
+  SpendingOffsetCardGone,
+  SpendingOffsetGone,
+  SpendingOffsetRejected,
   type SpendingStore,
 } from "@/lib/admin/spendingClient";
 import {
@@ -22,6 +25,14 @@ import {
   type SpendingCard,
 } from "@/lib/admin/spending";
 
+import {
+  OFFSET_MESSAGES,
+  offsetProblemMessage,
+  type OffsetInput,
+  type OffsetOutcome,
+  type SpendingOffset,
+} from "@/lib/admin/spendingOffsets";
+
 export type { SpendingStore } from "@/lib/admin/spendingClient";
 
 type YearState = { load: Load; amounts: SpendingAmount[] };
@@ -32,6 +43,9 @@ const NOT_ASKED: YearState = { load: "loading", amounts: [] };
 // last completed, so an answer of an attempt that started before that write never replaces the list
 // a year as held; `read` names the read that owns it, so an answer of a read that was since asked again is ignored
 type Held = YearState & { read: object };
+
+// the repayments as held, numbered the way the cards are: a completed write settles the attempt then current
+type OffsetBoard = { list: SpendingOffset[]; load: Load; attempt: number; settled: number };
 
 type Board = { cards: SpendingCard[]; load: Load; attempt: number; settled: number };
 
@@ -46,12 +60,18 @@ export function useSpending(
   addCard(name: string, currency: string): Promise<CardOutcome>;
   renameCard(id: string, name: string): Promise<CardOutcome>;
   removeCard(id: string): Promise<CardOutcome>;
+  offsets: { load: Load; list: SpendingOffset[] };
+  retryOffsets(): void;
+  addOffset(input: OffsetInput): Promise<OffsetOutcome>;
+  changeOffset(id: string, input: OffsetInput): Promise<OffsetOutcome>;
+  removeOffset(id: string): Promise<OffsetOutcome>;
   amountsOf(year: number): YearState;
   saveAmount(entry: { source: string; month: string; amount: number }): Promise<AmountOutcome>;
 } {
   const [source] = useState<SpendingStore>(() => store ?? createHttpSpendingStore());
   const [busy, setBusy] = useState(false);
   const [board, setBoard] = useState<Board>({ cards: [], load: "loading", attempt: 0, settled: -1 });
+  const [offsetBoard, setOffsetBoard] = useState<OffsetBoard>({ list: [], load: "loading", attempt: 0, settled: -1 });
   const [held, setHeld] = useState<Record<number, Held>>({});
   const running = useRef(false);
   const mounted = useRef(true);
@@ -95,6 +115,23 @@ export function useSpending(
       live = false;
     };
   }, [source, board.attempt]);
+
+  useEffect(() => {
+    let live = true;
+    const attempt = offsetBoard.attempt;
+    source
+      .listOffsets()
+      .then((answer) => {
+        if (!live) return;
+        setOffsetBoard((prev) => (prev.settled >= attempt ? prev : { ...prev, list: answer, load: "ready" }));
+      })
+      .catch(() => {
+        if (live) setOffsetBoard((prev) => (prev.load === "ready" ? prev : { ...prev, load: "failed" }));
+      });
+    return () => {
+      live = false;
+    };
+  }, [source, offsetBoard.attempt]);
 
   const yearsHeld = useEffectEvent(() => held);
 
@@ -154,6 +191,39 @@ export function useSpending(
   const settle = (change: (list: SpendingCard[]) => SpendingCard[]): void =>
     setBoard((prev) => ({ ...prev, cards: change(prev.cards), settled: prev.attempt }));
 
+  const bumpOffsets = (): void => setOffsetBoard((prev) => ({ ...prev, attempt: prev.attempt + 1 }));
+  const settleOffsets = (change: (list: SpendingOffset[]) => SpendingOffset[]): void =>
+    setOffsetBoard((prev) => ({ ...prev, list: change(prev.list), settled: prev.attempt }));
+
+  function retryOffsets(): void {
+    setOffsetBoard((prev) => ({ ...prev, load: "loading", attempt: prev.attempt + 1 }));
+    if (board.load === "failed") setBoard((prev) => ({ ...prev, load: "loading", attempt: prev.attempt + 1 }));
+  }
+
+  function offsetWrite(failure: string, source: string, run: () => Promise<void>): Promise<OffsetOutcome> {
+    const goneName = cards.find((card) => card.id === source)?.name ?? "";
+    return write(failure, async () => {
+      try {
+        await run();
+        return { ok: true };
+      } catch (error) {
+        if (error instanceof SpendingOffsetRejected) {
+          if (error.problem === "invalid") return { ok: false, message: failure, gone: false };
+          return { ok: false, message: offsetProblemMessage(error.problem), gone: false };
+        }
+        if (error instanceof SpendingOffsetCardGone) {
+          bump();
+          return { ok: false, message: cardGoneMessage(goneName), gone: true };
+        }
+        if (error instanceof SpendingOffsetGone) {
+          bumpOffsets();
+          return { ok: false, message: OFFSET_MESSAGES.goneMessage, gone: true };
+        }
+        return { ok: false, message: failure, gone: false };
+      }
+    });
+  }
+
   const nameOf = (id: string): string => cards.find((card) => card.id === id)?.name ?? "";
 
   function cardWrite(failure: string, goneName: string, run: () => Promise<void>): Promise<CardOutcome> {
@@ -179,6 +249,23 @@ export function useSpending(
     cards,
     busy,
     amountsOf,
+    offsets: { load: offsetBoard.load, list: offsetBoard.list },
+    retryOffsets,
+    addOffset: (input) =>
+      offsetWrite(OFFSET_MESSAGES.saveFailed, input.source, async () => {
+        const saved = await source.addOffset(input);
+        settleOffsets((prev) => [...prev, saved]);
+      }),
+    changeOffset: (id, input) =>
+      offsetWrite(OFFSET_MESSAGES.saveFailed, input.source, async () => {
+        const saved = await source.changeOffset(id, input);
+        settleOffsets((prev) => prev.map((offset) => (offset.id === saved.id ? saved : offset)));
+      }),
+    removeOffset: (id) =>
+      offsetWrite(OFFSET_MESSAGES.deleteFailed, "", async () => {
+        await source.removeOffset(id);
+        settleOffsets((prev) => prev.filter((offset) => offset.id !== id));
+      }),
     addCard: (name, currency) =>
       cardWrite(CARD_MESSAGES.saveFailed, name, async () => {
         const saved = await source.addCard(name, currency);
@@ -193,6 +280,7 @@ export function useSpending(
       cardWrite(CARD_MESSAGES.deleteFailed, nameOf(id), async () => {
         await source.removeCard(id);
         settle((prev) => prev.filter((card) => card.id !== id));
+        setOffsetBoard((prev) => ({ ...prev, list: prev.list.filter((offset) => offset.source !== id) }));
         setHeld((prev) => {
           const next: Record<number, Held> = {};
           for (const [year, own] of Object.entries(prev)) {

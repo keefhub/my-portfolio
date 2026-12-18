@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { Subscription } from "@/lib/admin/subscriptions";
 import SpendingCards from "./SpendingCards";
 import MonthlySpending from "./MonthlySpending";
+import SpendingOffsets from "./SpendingOffsets";
 import MonthlyBudget from "./MonthlyBudget";
 import YearlySpending from "./YearlySpending";
 import { useSpending, type SpendingStore } from "./useSpending";
@@ -91,6 +92,18 @@ export default function SpendingArea(props: {
         busy={spending.busy}
         onMonthChange={setChosenMonth}
         onSave={spending.saveAmount}
+      />
+      <SpendingOffsets
+        load={spending.offsets.load}
+        offsets={spending.offsets.list}
+        cards={spending.cards}
+        month={spendingMonth}
+        cashCurrency={chartCurrency(income ?? { state: "not-set" })}
+        busy={spending.busy}
+        onAdd={spending.addOffset}
+        onChange={spending.changeOffset}
+        onDelete={spending.removeOffset}
+        onRetry={spending.retryOffsets}
       />
       {monthPie && (
         <MonthlyBudget

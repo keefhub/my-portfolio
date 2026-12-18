@@ -41,6 +41,11 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-18T05:02:02.544Z | gate | 4 | - | - | pass | - | - | - |
 | 2026-12-18T05:02:02.996Z | commit | 4 | - | 2 | committed | - | - | - |
 | 2026-12-18T05:02:59.730Z | completion | 4 | - | - | e2e-pass | - | - | - |
+| 2026-12-18T05:03:48.953Z | dispatch | - | feature-review | 1 | fail | claude-sonnet-5-5 | 8/6692/297469/177072 | 48.3s |
+| 2026-12-18T05:03:48.954Z | completion | 4 | - | - | review-fix | - | - | - |
+| 2026-12-18T05:04:39.263Z | dispatch | 4 | fix | 3 | done | claude-sonnet-5-5 | 10/1331/343645/68456 | 49.5s |
+| 2026-12-18T05:07:54.995Z | gate | 4 | - | - | pass | - | - | - |
+| 2026-12-18T05:07:55.132Z | commit | 4 | - | 3 | committed | - | - | - |
 
 ## Steps
 
@@ -49,7 +54,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 1 | 1 | committed |
 | 2 | 1 | committed |
 | 3 | 2 | committed |
-| 4 | 2 | committed |
+| 4 | 3 | committed |
 
 ## Decisions and deviations
 
@@ -97,12 +102,13 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Deviation (implement a1): I did not run `npm run lint`.
 - Decision (fix a2): [auto] Put the run-mode setting at file level instead of serialising only the second describe, which matches the other assistant specs.
 - Deviation (fix a2): Changed how the locked spec e2e/assistant-manages-subscription-tags.spec.ts runs by adding a file-level `test.describe.configure({ mode: "default" })`. Its two describe blocks shared one stand-in database and reply file and ran in parallel workers, which broke E2E-03 and E2E-23 in the full-file run. No title or assertion was touched.
+- Decision (fix a3): [auto] The shared DENIAL and NOT_SET_WORDS live in assistantSubscriptionTag.ts, because the section file already imports from it and the reverse import would create a cycle.
 
 ## Totals
 
-- Events: 35
-- Wall time: 1h 23m 43s (first to last event)
+- Events: 40
+- Wall time: 1h 28m 38s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 462 | 210237 | 22403895 | 1751420 |
+| claude-sonnet-5-5 | 480 | 218260 | 23045009 | 1996948 |

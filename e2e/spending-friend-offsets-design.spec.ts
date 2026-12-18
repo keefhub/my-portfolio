@@ -117,7 +117,12 @@ test("DESIGN-B6: the repayment words appear only in files the design lists", () 
 
 test("DESIGN-B7: the assistant, the answer service and the subscription charts stay clear of offsets", () => {
   const files = [
-    ...SRC.filter((f) => /assistant/i.test(f) && /\.(ts|tsx|css|js|jsx)$/.test(f)),
+    ...SRC.filter(
+      (f) =>
+        /assistant/i.test(f) &&
+        /\.(ts|tsx|css|js|jsx)$/.test(f) &&
+        ![L + "assistantMoneyData.ts", L + "assistantSectionSpendingCards.ts", S + "assistantBoard.ts"].includes(f),
+    ),
     S + "answer.ts",
     L + "subscriptionTotals.ts",
     L + "subscriptionBudget.ts",

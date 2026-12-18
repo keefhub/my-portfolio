@@ -141,3 +141,33 @@ test("E2E-05: no question about the currency; the default is marked once price a
   expect(proposalOf(second).content).toMatchObject({ name: "Hulu", price: 10, currency: "SGD", period: "monthly", day: 5 });
   expect(proposalOf(second).suggested ?? []).toContain("currency");
 });
+
+test("E2E-01: cardDependents reads the snapshot of cards, payments and repayments", async () => {
+  const mod = (await load("assistantMoneyData")) as unknown as {
+    cardDependents(id: string, data: unknown): { subscriptions: { id: string; name: string }[]; repayments: number };
+  };
+  const sub = (id: string, name: string, day: number) => ({ id, name, price: 9.9, currency: "SGD", period: "monthly", day, month: null });
+  const netflix = sub("s1", "Netflix", 14);
+  const spotify = sub("s2", "Spotify", 3);
+  const hulu = sub("s3", "Hulu", 8);
+  const offset = (id: string, source: string) => ({ id, note: "friend", amount: 5, source, month: "2026-12" });
+  const data = {
+    subscriptions: [netflix, spotify, hulu],
+    tags: [],
+    tagLinks: [],
+    cards: [
+      { id: "c1", name: "Visa", currency: "SGD" },
+      { id: "c2", name: "Amex", currency: "SGD" },
+    ],
+    payments: [
+      { subscriptionId: "s1", payer: "c1" },
+      { subscriptionId: "s2", payer: "c1" },
+      { subscriptionId: "s3", payer: "cash" },
+    ],
+    offsets: [offset("o1", "c1"), offset("o2", "c1"), offset("o3", "cash")],
+  };
+  expect(mod.cardDependents("c1", data)).toEqual({ subscriptions: [netflix, spotify], repayments: 2 });
+  expect(mod.cardDependents("c2", data)).toEqual({ subscriptions: [], repayments: 0 });
+  expect(mod.cardDependents("cash", data)).toEqual({ subscriptions: [], repayments: 0 });
+  expect(mod.cardDependents("nope", data)).toEqual({ subscriptions: [], repayments: 0 });
+});

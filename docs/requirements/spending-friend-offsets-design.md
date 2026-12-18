@@ -166,7 +166,7 @@ same change to `e2e/monthly-card-spending-design.spec.ts`, as subscription-paid-
 - B4: In `src/lib/server/spendingSql.ts`, no `export const` whose name contains `OFFSET` has a value containing `spending_amounts`, `update spending_cards` or `delete from spending_cards`.
 - B5: `src/app/components/admin/SpendingOffsets.tsx`, when it exists, imports neither `@/lib/admin/spendingClient`, `./useSpending`, `recharts`, `next/dynamic` nor any path under `@/lib/server/`, and contains no `fetch(`.
 - B6: In `src/` and `public/`, the texts `repayment`, `spendingOffset`, `spending_offsets` and `spending-offsets` (matched ignoring capitals) appear only in files listed under some slice's `Adds:` or `Changes:` in this design.
-- B7: No file of `src/` whose path contains `assistant` (matched ignoring capitals), and none of `src/lib/server/answer.ts`, `src/lib/admin/subscriptionTotals.ts`, `src/lib/admin/subscriptionBudget.ts`, `src/app/components/admin/SubscriptionBudget.tsx` and `src/app/components/admin/SubscriptionTotals.tsx`, contains `repayment`, `spendingOffset`, `offsetCents`, `spending_offsets` or `spending-offsets` (matched ignoring capitals).
+- B7: No file of `src/` whose path contains `assistant` (matched ignoring capitals), except `src/lib/admin/assistantMoneyData.ts`, `src/lib/admin/assistantSectionSpendingCards.ts` and `src/lib/server/assistantBoard.ts` (owner-approved by the assistant-manages-spending-cards feature, which reads the repayments to name what a card delete removes), and none of `src/lib/server/answer.ts`, `src/lib/admin/subscriptionTotals.ts`, `src/lib/admin/subscriptionBudget.ts`, `src/app/components/admin/SubscriptionBudget.tsx` and `src/app/components/admin/SubscriptionTotals.tsx`, contains `repayment`, `spendingOffset`, `offsetCents`, `spending_offsets` or `spending-offsets` (matched ignoring capitals).
 - B8: The migration `supabase/migrations/20261218010000_spending_offsets.sql`, when it exists, contains `create table if not exists spending_offsets`, `references spending_cards (id) on delete cascade` and `enable row level security`, and, outside `--` comment lines and matched ignoring capitals, no `insert into`, no `delete from`, no `update `, no `drop` followed by a space, no `truncate` and no `alter table spending_amounts`.
 - B9: `src/lib/admin/spendingFigures.ts`, when it contains the word `offset` (matched ignoring capitals), imports `offsetCents` from `./spendingOffsets` or `@/lib/admin/spendingOffsets` and contains neither `offsets.reduce` nor `offset.amount`.
 - B10: Every file listed under some slice's `Adds:` in this design that ends in `.ts`, `.tsx` or `.css` and exists contains no `dark:`, `rgb(`, `hsl(`, `oklch(`, hex colour (`#` followed by 3 to 8 hex digits and a word boundary), `console.`, `localStorage` or `sessionStorage`.
@@ -213,6 +213,8 @@ Changes:
 - `src/lib/admin/spendingFigures.ts`
 - `src/lib/admin/budgetSlices.ts`
 - `src/app/components/admin/SpendingArea.tsx`
+- `src/lib/admin/assistantMoneyData.ts`
+- `src/lib/server/assistantBoard.ts`
 - `CLAUDE.md`
 - `Reference.md`
 Uses: `offsetCents`, Spending offsets of a month, Spending chart notes, Spending browser state, `chargeCents`, `chartCurrency`, `amountText`.

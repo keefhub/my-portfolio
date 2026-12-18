@@ -32,6 +32,7 @@ import { readPostRecords, type StoredPost } from "@/lib/server/database";
 import { readNoteRecord, readNoteSummaries, type StoredNote } from "@/lib/server/noteDatabase";
 import { loadProfile } from "@/lib/server/profile";
 import { createListService } from "@/lib/server/listStore";
+import { createSpendingCardService, createSpendingOffsetService } from "@/lib/server/spendingStore";
 import { createSubscriptionPaymentService } from "@/lib/server/subscriptionPaymentStore";
 import { createSubscriptionService } from "@/lib/server/subscriptionStore";
 import { createSubscriptionTagService } from "@/lib/server/subscriptionTagStore";
@@ -124,7 +125,7 @@ const SECTION_READERS: Record<ListSection, () => Promise<ListItem[]>> = {
     ]);
     return subscriptions.map(({ id, name, price, currency, period, day, month }) => {
       const payer = paymentOf(id, payments);
-      const tag = tagOf(id, { subscriptions, tags: tagData.tags, tagLinks: tagData.links });
+      const tag = tagOf(id, { tags: tagData.tags, tagLinks: tagData.links });
       const content = { name, price, currency, period, day, month, ...(tag === null ? {} : { tag: { tagId: tag.id, label: tag.name } }) };
       if (payer === null) return { id, content };
       const cardCurrency = cards.find((card) => card.id === payer)?.currency ?? null;
@@ -170,6 +171,12 @@ export async function readPayersForAssistant(): Promise<PayerCard[]> {
 
 // The subscriptions, the tags and the links between them, read only.
 export async function readMoneyData(): Promise<MoneyData> {
-  const [subscriptions, { tags, links }] = await Promise.all([createSubscriptionService().list(), createSubscriptionTagService().list()]);
-  return { subscriptions, tags, tagLinks: links };
+  const [subscriptions, { tags, links }, { cards }, { payments }, { offsets }] = await Promise.all([
+    createSubscriptionService().list(),
+    createSubscriptionTagService().list(),
+    createSpendingCardService().list(),
+    createSubscriptionPaymentService().list(),
+    createSpendingOffsetService().list(),
+  ]);
+  return { subscriptions, tags, tagLinks: links, cards, payments, offsets };
 }

@@ -177,7 +177,7 @@ B5 list of files that may hold the word `spending`), with the same change to `e2
 - B5: The migration `supabase/migrations/20261215030000_subscription_payments.sql`, when it exists, contains `create table if not exists subscription_payments`, `enable row level security` and `on delete cascade`, and, outside `--` comment lines and matched ignoring capitals, no `insert into`, no `delete from`, no `drop` followed by a space, no `truncate` and no `alter table subscriptions`.
 - B6: `src/lib/admin/subscriptionPayment.ts`, when it exists, has no import of `server-only`, `react` or any path under `@/lib/server/` and contains neither `fetch(`, `/api/` nor `process.env`; and in `src/` the names `payerChoices`, `checkPayer`, `paymentLabel`, `payerAfterCurrency` and `matchPayer` are declared (as `export const <name>` or `export function <name>`) only in `src/lib/admin/subscriptionPayment.ts`, and `chargeCents` only in `src/lib/admin/subscriptionTotals.ts`.
 - B7: Neither `src/lib/admin/spendingFigures.ts` nor `src/lib/admin/budgetSlices.ts` contains `price * 100`, `price*100` or `/ 12`, and `src/lib/admin/spendingFigures.ts`, when it contains the word `payer` or `payments`, imports `chargeCents` from `./subscriptionTotals` or `@/lib/admin/subscriptionTotals`.
-- B8: `src/lib/server/answer.ts` and `src/app/api/admin/assistant/route.ts` contain none of `subscriptionPayment`, `PayerCard` or `readPayers` (matched ignoring capitals), and no file of `src/` whose path contains `assistant` (matched ignoring capitals) contains `spendingStore`, `spendingSql`, `spendingClient`, `useSpending`, `spending_cards`, `spending_amounts` or `subscription_payments`.
+- B8: `src/lib/server/answer.ts` and `src/app/api/admin/assistant/route.ts` contain none of `subscriptionPayment`, `PayerCard` or `readPayers` (matched ignoring capitals), and no file of `src/` whose path contains `assistant` (matched ignoring capitals), except `src/lib/server/assistantBoard.ts` for `spendingStore` and `src/lib/admin/assistantMoneyApprove.ts` for `spendingClient` (assistant-manages-spending-cards), contains `spendingStore`, `spendingSql`, `spendingClient`, `useSpending`, `spending_cards`, `spending_amounts` or `subscription_payments`.
 - B9: Every file listed under some slice's `Adds:` in this design that ends in `.ts`, `.tsx` or `.css` and exists contains no `dark:`, `rgb(`, `hsl(`, `oklch(`, hex colour (`#` followed by 3 to 8 hex digits and a word boundary), `console.`, `localStorage` or `sessionStorage`.
 - B10: In `src/` and `public/`, the text `subscriptionPayment` (matched ignoring capitals) appears only in files listed under some slice's `Adds:` or `Changes:` in this design.
 
@@ -226,6 +226,7 @@ Changes:
 - `src/lib/admin/budgetSlices.ts`
 - `src/app/components/admin/SpendingArea.tsx`
 - `src/app/components/admin/SubscriptionsSection.tsx`
+- `src/lib/admin/assistantMoneyData.ts`
 - `CLAUDE.md`
 - `Reference.md`
 Uses: `chargeCents`, `paymentOf`, Subscription payer, `useSubscriptionPayments`, Spending chart notes, `monthlyCents`, `withLeftOver`, `amountText`.

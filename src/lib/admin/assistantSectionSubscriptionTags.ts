@@ -1,7 +1,7 @@
 import { checkTagName, tagKey } from "@/lib/admin/taskTags";
 import { subscriptionTagProblemMessage } from "@/lib/admin/subscriptionTags";
 import { subscriptionsOfTag } from "@/lib/admin/assistantMoneyData";
-import { TAGS_ENDPOINT, tagApprove, type TagContent } from "@/lib/admin/assistantMoneyApprove";
+import { TAGS_ENDPOINT, tagApprove, type TagContent } from "@/lib/admin/assistantTagApprove";
 import { cappedNames, keepFields, keysWithin, orNone, text } from "@/lib/admin/assistantSectionKit";
 import type { SectionDescriptor } from "@/lib/admin/assistantSectionKit";
 import { hasOnlyKeys, isObject } from "@/lib/admin/wire";

@@ -4,7 +4,7 @@ import { checkDraft } from "./subscriptions";
 import type { Subscription, SubscriptionValues } from "./subscriptions";
 import type { SubscriptionsStore } from "./subscriptionsClient";
 import type { SectionApprove } from "./assistantSectionApprove";
-import { subscriptionTagSetter, type TagSetter } from "./assistantMoneyApprove";
+import { subscriptionTagSetter, type TagSetter } from "./assistantTagApprove";
 
 // What the subscriptions section of the assistant saves through: the subscriptions route's own store, read as the approve
 // core reads a store. Relative imports only and no runtime import of the client store (it has "@/" imports a plain

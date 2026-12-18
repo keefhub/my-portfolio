@@ -6,7 +6,7 @@ import { isMonthText } from "@/lib/admin/months";
 import { monthOfWords, monthText, monthWordTyped } from "@/lib/admin/assistantMonth";
 import { numberTokens, wordTyped } from "@/lib/admin/assistantText";
 import { matchSource, sourceQuestion } from "@/lib/admin/assistantMoneySource";
-import { OFFSETS_ENDPOINT, offsetApprove, type OffsetContent } from "@/lib/admin/assistantMoneyApprove";
+import { OFFSETS_ENDPOINT, offsetApprove, type OffsetContent } from "@/lib/admin/assistantOffsetApprove";
 import { keepFields, keysWithin, orNone, text } from "@/lib/admin/assistantSectionKit";
 import type { Checked, Errors, Resolver, SectionDescriptor } from "@/lib/admin/assistantSectionKit";
 import { isObject } from "@/lib/admin/wire";

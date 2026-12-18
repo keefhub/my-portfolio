@@ -4,6 +4,7 @@ import { projectsSection } from "@/lib/admin/assistantSectionProjects";
 import { techStackSection } from "@/lib/admin/assistantSectionTechStack";
 import { subscriptionsSection } from "@/lib/admin/assistantSectionSubscriptions";
 import { spendingCardsSection } from "@/lib/admin/assistantSectionSpendingCards";
+import { spendingOffsetsSection } from "@/lib/admin/assistantSectionSpendingOffsets";
 import { subscriptionTagsSection } from "@/lib/admin/assistantSectionSubscriptionTags";
 import { DEFAULT_RULES } from "@/lib/admin/assistantSectionKit";
 import type {
@@ -61,6 +62,7 @@ const SECTIONS = {
   subscriptions: resolve(subscriptionsSection),
   "subscription-tags": resolve(subscriptionTagsSection),
   "spending-cards": resolve(spendingCardsSection),
+  "spending-offsets": resolve(spendingOffsetsSection),
 };
 
 function isListSection(name: string): name is ListSection {

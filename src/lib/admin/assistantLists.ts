@@ -107,12 +107,14 @@ function replySection(parsed: ParsedListReply): ListSection | null {
 }
 
 export function findEntry(section: ListSection, target: string, entries: readonly ListItem[], forDelete = false): Found<ListItem> {
-  const { names, label, rules } = sectionOf(section);
-  return findTarget(entries, target, {
+  const { names, label, rules, disambiguate } = sectionOf(section);
+  const found = findTarget(entries, target, {
     names: (entry) => names(entry.content),
     label: (entry) => label(entry.content),
     ...rules.findOptions(forDelete),
   });
+  // A section that tells entries of one name apart gives the lines the owner's reply is read against.
+  return found.kind === "many" && disambiguate !== undefined ? { ...found, labels: disambiguate(found.items.map((entry) => entry.content)) } : found;
 }
 
 type SectionParts = Parts & { section: ListSection };
@@ -177,7 +179,7 @@ async function buildReply(
 
   if (target === null) {
     const subject = suggestSubject(section);
-    const { suggestDefaults, askAmong } = sectionOf(section);
+    const { suggestDefaults, askAmong, askTogether } = sectionOf(section);
     const withDefaults: Record<string, unknown> = { ...values };
     const defaults = typeof suggestDefaults === "function" ? suggestDefaults(today) : suggestDefaults;
     for (const [key, text] of Object.entries(defaults ?? {})) {
@@ -191,7 +193,9 @@ async function buildReply(
       }
     }
     if (subject !== null) {
-      const facts = missingFacts(subject, reduced, askAmong?.(withDefaults));
+      const among = askAmong?.(withDefaults);
+      let facts = missingFacts(subject, reduced, among);
+      if (askTogether === true && among !== undefined && facts.length > 0 && facts[0] === among[0]) facts = [...among];
       if (facts.length > 0) {
         const d = sectionOf(section);
         const name = d.name(d.blank(withDefaults)).trim();

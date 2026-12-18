@@ -197,6 +197,8 @@ export type SectionExtras<C> = {
   suggestDefaults?: Readonly<Record<string, string>> | ((today: string) => Readonly<Record<string, string>>);
   // The needed-fact keys an add may ask about; absent means every needed-fact key of the section's suggestion block.
   askAmong?(values: Record<string, unknown>): readonly string[];
+  // When the first asked fact is missing, every asked fact is asked in one question, the ones given included.
+  askTogether?: boolean;
   // Turns the typed words of a reply's values into what they name, once per located entry (stored is null on an add); the
   // loaders are the turn's read-only loaders, called only when the section needs one.
   resolve?(...args: Parameters<Resolver<C>>): ReturnType<Resolver<C>>;

@@ -3,6 +3,7 @@ import type { SectionApprove } from "./assistantSectionApprove";
 import { checkTagName } from "./taskTags";
 import type { SubscriptionTagsStore } from "./subscriptionTagsClient";
 import { checkCard, checkSpendingEntry } from "./spending";
+import { checkOffset } from "./spendingOffsets";
 import { checkIncome, type Income } from "./subscriptionIncome";
 import type { SubscriptionIncomeStore } from "./subscriptionIncomeClient";
 import type { SpendingStore } from "./spendingClient";
@@ -163,4 +164,51 @@ export function approveSpending(edit: SpendEditSave, store?: SpendingAmountStore
     return Promise.resolve({ ok: false, kind: "not-saved" });
   }
   return approveEdit(approveStore, id, edit.before, edit.after, (stored, before) => stored === before);
+}
+
+// The repayments route the repayment store talks to.
+export const OFFSETS_ENDPOINT = "/api/admin/subscriptions/spending-offsets/";
+
+// The saved repayment is note, amount, source and month; sourceLabel and currency are for display only and never saved.
+export type OffsetContent = { note: string; amount: number; source: string; sourceLabel: string; currency: string | null; month: string };
+export type OffsetStoreLike = Pick<SpendingStore, "listOffsets" | "addOffset" | "changeOffset" | "removeOffset">;
+
+// The route answering "the repayment is not there" or "the card is not there" is a gone record to the approve core.
+async function offsetOrGone<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof Error && (error.name === "SpendingOffsetGone" || error.name === "SpendingOffsetCardGone")) {
+      throw Object.assign(new Error("The repayment is gone."), { code: "gone" });
+    }
+    throw error;
+  }
+}
+
+function offsetInput(content: OffsetContent): { note: string; amount: number; source: string; month: string } {
+  return { note: content.note.trim(), amount: content.amount, source: content.source, month: content.month };
+}
+
+export function offsetApprove(store?: OffsetStoreLike): SectionApprove<OffsetContent> {
+  const used = async (): Promise<OffsetStoreLike> => store ?? defaultCardStore();
+  const approveStore: ApproveStore<OffsetContent> = {
+    load: async () =>
+      (await (await used()).listOffsets()).map((offset) => ({
+        id: offset.id,
+        content: { note: offset.note, amount: offset.amount, source: offset.source, sourceLabel: "", currency: null, month: offset.month },
+      })),
+    add: async (content) => (await offsetOrGone(async () => (await used()).addOffset(offsetInput(content)))).id,
+    change: async (id, content) => {
+      await offsetOrGone(async () => (await used()).changeOffset(id, offsetInput(content)));
+    },
+    remove: async (id) => offsetOrGone(async () => (await used()).removeOffset(id)),
+  };
+  return {
+    store: approveStore,
+    // Note, amount, source and month are compared exactly.
+    same: (stored, before) =>
+      stored.note === before.note && stored.amount === before.amount && stored.source === before.source && stored.month === before.month,
+    // The values are checked again before anything is sent.
+    saveable: (content) => checkOffset(content).ok,
+  };
 }

@@ -25,7 +25,7 @@ import {
   type TechCategoryContent,
 } from "@/lib/admin/techstack";
 import type { ProfileContent } from "@/lib/admin/profile";
-import type { SpendingAmount } from "@/lib/admin/spending";
+import { cashCurrency, CASH_SOURCE, type SpendingAmount } from "@/lib/admin/spending";
 import type { Subscription } from "@/lib/admin/subscriptions";
 import { paymentLabel, paymentOf, type PayerCard } from "@/lib/admin/subscriptionPayment";
 import type { NoteSummary } from "@/lib/admin/notes";
@@ -120,6 +120,13 @@ const SECTION_READERS: Record<ListSection, () => Promise<ListItem[]>> = {
   certifications: entriesOf(certifications),
   "subscription-tags": async () => (await createSubscriptionTagService().list()).tags.map(({ id, name }) => ({ id, content: { name } })),
   "spending-cards": async () => (await createSpendingCardService().list()).cards.map(({ id, name, currency }) => ({ id, content: { name, currency } })),
+  "spending-offsets": async () => {
+    const { offsets, cards, income } = await readMoneyData();
+    return offsets.map(({ id, note, amount, source, month }) => {
+      const card = source === CASH_SOURCE ? null : cards.find((item) => item.id === source);
+      return { id, content: { note, amount, source, sourceLabel: card?.name ?? "Cash", currency: card?.currency ?? cashCurrency(income), month } };
+    });
+  },
   subscriptions: async () => {
     const [subscriptions, { payments, cards }, tagData] = await Promise.all([
       readSubscriptionsForAssistant(),

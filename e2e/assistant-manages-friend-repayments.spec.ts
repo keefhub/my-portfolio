@@ -676,4 +676,20 @@ test.describe("assistant repayments browser flows", () => {
     }
     await close();
   });
+
+  test("E2E-18: the instruction text names the kinds", async ({ browser, request }) => {
+    await seedHidden(request);
+    const { page, close } = await ownerPage(browser);
+    setReply({ kind: "cannot" });
+    await sendInstruction(page, "play some music");
+    await expect(logOf(page)).toContainText("The assistant cannot do that yet.");
+    await close();
+    const entries = answerEntries();
+    expect(entries.length).toBeGreaterThanOrEqual(1);
+    const text = JSON.stringify(entries.map((e) => e.body));
+    for (const word of ["repay-add", "repay-edit", "repay-delete", "note", "amount", "source", "month"]) {
+      expect(text).toContain(word);
+    }
+    for (const h of ["41.23", "Netflix Premium 4K", "17.35", "5555", ...HIDDEN]) expect(text).not.toContain(h);
+  });
 });

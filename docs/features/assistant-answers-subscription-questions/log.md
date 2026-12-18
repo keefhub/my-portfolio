@@ -41,6 +41,15 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-18T18:04:23.184Z | fault | - | feature-review | 2 | review-incomplete | claude-sonnet-5-5 | - | - |
 | 2026-12-18T18:04:41.259Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 10/2534/343019/117146 | 17.4s |
 | 2026-12-18T18:04:41.264Z | completion | 4 | - | - | review-pass | - | - | - |
+| 2026-12-18T18:05:41.695Z | dispatch | - | spec-revise | 3 | done | claude-sonnet-5-5 | 14/5611/530969/82409 | 55.2s |
+| 2026-12-18T18:08:39.307Z | dispatch | 5 | implement | 1 | done | claude-sonnet-5-5 | 14/4080/541917/76282 | 174.6s |
+| 2026-12-18T18:10:38.725Z | gate | 5 | - | - | pass | - | - | - |
+| 2026-12-18T18:10:53.656Z | dispatch | 5 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1800/182190/58935 | 14.0s |
+| 2026-12-18T18:10:53.842Z | commit | 5 | - | 1 | committed | - | - | - |
+| 2026-12-18T18:11:40.027Z | completion | 5 | - | - | e2e-pass | - | - | - |
+| 2026-12-18T18:12:04.966Z | fault | - | feature-review | 3 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-18T18:12:42.620Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 8/5048/316535/149869 | 36.8s |
+| 2026-12-18T18:12:42.625Z | completion | 5 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -50,6 +59,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2 | 1 | committed |
 | 3 | 1 | committed |
 | 4 | 1 | committed |
+| 5 | 1 | committed |
 
 ## Decisions and deviations
 
@@ -82,14 +92,23 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Decision (implement a1): [auto] `assistantMoney.ts` and `assistantSectionSpendingOffsets.ts` already imported `wordTyped` from `assistantText`, so I only dropped `monthWordTyped` from their `assistantMonth` imports and switched the calls.
 - Deviation (implement a1): In `assistant-manages-all-subscriptions-design.md` I also replaced `monthWordTyped` with `wordTyped` in the `Uses:` lists of the income/spending and repayments slices. I did this so the file names it nowhere; the Step only named the month-helper lines and one `Uses:` list.
 
+### Step 5
+
+- Decision (implement a1): [auto] `QuestionArgs` is a map from each `QuestionKind` to its own argument type. `card-month` carries a non-null `Source`, a month and amounts. `left-over` carries a month and amounts. `renewals` carries `today`. The other five kinds carry nothing (`Record<string, never>`).
+- Decision (implement a1): [auto] `SUBSCRIPTION_QUESTIONS` is typed as `{ [Q in QuestionKind]: (data, args: QuestionArgs[Q]) => … }`, so every kind still needs an entry and each handler takes its own argument type.
+- Decision (implement a1): [auto] `answer` now reads the data once and then dispatches with a `switch` on the typed question. It resolves the card, then the month, then the amounts, in the same order as before.
+- Decision (implement a1): [auto] A small local helper, `monthOf`, returns the month asked about (the current Singapore month when none was typed). It returns null when the month cannot be read or fails `spendingMonthReason`.
+- Decision (implement a1): [auto] `compareText` replaces the nested ternary in the `renewals` sort. The order is the same: soonest day first, then name ignoring capitals.
+- Decision (implement a1): [auto] The `READ` parse returns `{ ...value, question: value.question }`. `isQuestionKind` already narrowed the field, but TypeScript did not carry that onto `value` itself.
+
 ## Totals
 
-- Events: 35
-- Wall time: 14h 22m 40s (first to last event)
+- Events: 44
+- Wall time: 14h 30m 41s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 392 | 144374 | 18581730 | 1748436 |
+| claude-sonnet-5-5 | 436 | 160913 | 20153341 | 2115931 |
 
 ## Completion
 

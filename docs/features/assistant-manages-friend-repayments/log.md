@@ -69,6 +69,14 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-18T16:29:28.722Z | fault | - | feature-review | 2 | review-incomplete | claude-sonnet-5-5 | - | - |
 | 2026-12-18T16:29:57.227Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 12/3571/636483/158064 | 27.6s |
 | 2026-12-18T16:29:57.232Z | completion | 5 | - | - | review-pass | - | - | - |
+| 2026-12-18T16:30:47.871Z | dispatch | - | spec-revise | 7 | done | claude-sonnet-5-5 | 24/5519/955756/77691 | 47.5s |
+| 2026-12-18T16:33:26.535Z | dispatch | 6 | implement | 1 | done | claude-sonnet-5-5 | 16/2685/617330/73705 | 155.6s |
+| 2026-12-18T16:35:45.970Z | gate | 6 | - | - | pass | - | - | - |
+| 2026-12-18T16:35:59.870Z | dispatch | 6 | risk-review | 1 | pass | claude-sonnet-5-5 | 6/1625/117423/56610 | 12.8s |
+| 2026-12-18T16:36:00.041Z | commit | 6 | - | 1 | committed | - | - | - |
+| 2026-12-18T16:37:07.361Z | completion | 6 | - | - | e2e-pass | - | - | - |
+| 2026-12-18T16:37:46.384Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 16/4557/850015/196106 | 38.1s |
+| 2026-12-18T16:37:46.388Z | completion | 6 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -79,6 +87,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 3 | 1 | committed |
 | 4 | 1 | committed |
 | 5 | 1 | committed |
+| 6 | 1 | committed |
 
 Stops: task-failed-twice, refused-design-ambiguous
 
@@ -129,14 +138,19 @@ Stops: task-failed-twice, refused-design-ambiguous
 
 - Decision (implement a1): goneOn throws a single generic message, 'The record is gone.', where the old helpers used per-section texts ('The tag is gone.' and so on). The Stop-if checked for a locked spec reading those texts, and a grep of e2e/ and src/ found none, so I kept one message.
 
+### Step 6
+
+- Decision (implement a1): [auto] `numberTokens` is placed just above `wordTyped` in `assistantMonth.ts`, with the extractor body moved unchanged from `assistantMoney.ts`.
+- Decision (implement a1): [auto] `typedValues` in `assistantSectionSpendingOffsets.ts` is now a single-line `numberTokens(instruction).includes(amount)` check. A leading minus now counts as part of the number, so "-5" no longer counts as typing a repayment amount of 5.
+
 ## Totals
 
-- Events: 63
-- Wall time: 12h 48m 29s (first to last event)
+- Events: 71
+- Wall time: 12h 56m 18s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 880 | 481330 | 46671517 | 3488739 |
+| claude-sonnet-5-5 | 942 | 495716 | 49212041 | 3892851 |
 
 ## Completion
 

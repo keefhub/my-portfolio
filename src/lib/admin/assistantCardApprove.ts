@@ -1,4 +1,5 @@
-import { goneOn, type ApproveStore } from "./assistantApproveCore";
+import { approveStoreFrom, usedStore } from "./assistantApproveCore";
+import { loadSpendingClient } from "./assistantMoneyApprove";
 import type { SectionApprove } from "./assistantSectionApprove";
 import { checkCard } from "./spending";
 import type { SpendingStore } from "./spendingClient";
@@ -12,21 +13,16 @@ export const CARDS_ENDPOINT = "/api/admin/subscriptions/cards/";
 export type CardContent = { name: string; currency: string };
 export type CardStoreLike = Pick<SpendingStore, "list" | "addCard" | "renameCard" | "removeCard">;
 
-async function defaultSpendingCardStore(): Promise<SpendingStore> {
-  return (await import("./spendingClient")).createHttpSpendingStore();
-}
-
 export function cardApprove(store?: CardStoreLike): SectionApprove<CardContent> {
-  const used = async (): Promise<CardStoreLike> => store ?? defaultSpendingCardStore();
-  const approveStore: ApproveStore<CardContent> = {
-    load: async () => (await (await used()).list()).map((card) => ({ id: card.id, content: { name: card.name, currency: card.currency } })),
-    add: async (content) => (await (await used()).addCard(content.name.trim(), content.currency)).id,
+  const approveStore = approveStoreFrom<CardStoreLike, CardContent>(usedStore<CardStoreLike>(store, loadSpendingClient), ["SpendingCardGone"], {
+    load: async (client) => (await client.list()).map((card) => ({ id: card.id, content: { name: card.name, currency: card.currency } })),
+    add: async (client, content) => (await client.addCard(content.name.trim(), content.currency)).id,
     // A rename sends the name only: a card's currency never changes.
-    change: async (id, content) => {
-      await goneOn(["SpendingCardGone"], async () => (await used()).renameCard(id, content.name.trim()));
+    change: async (client, id, content) => {
+      await client.renameCard(id, content.name.trim());
     },
-    remove: async (id) => goneOn(["SpendingCardGone"], async () => (await used()).removeCard(id)),
-  };
+    remove: async (client, id) => client.removeCard(id),
+  });
   return {
     store: approveStore,
     // The stored name and currency are compared exactly: a rename of the capitals only is a change.

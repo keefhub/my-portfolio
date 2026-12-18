@@ -1,4 +1,4 @@
-import { approveEdit, goneOn, type ApproveStore, type EditResult } from "./assistantApproveCore";
+import { approveEdit, goneOn, usedStore, type ApproveStore, type EditResult } from "./assistantApproveCore";
 import { checkSpendingEntry } from "./spending";
 import { checkIncome, type Income } from "./subscriptionIncome";
 import type { SubscriptionIncomeStore } from "./subscriptionIncomeClient";
@@ -18,7 +18,7 @@ async function defaultIncomeStore(): Promise<SubscriptionIncomeStore> {
 }
 
 export function approveIncome(edit: IncomeEditSave, store?: IncomeStoreLike): Promise<EditResult> {
-  const used = async (): Promise<IncomeStoreLike> => store ?? defaultIncomeStore();
+  const used = usedStore<IncomeStoreLike>(store, defaultIncomeStore);
   const approveStore: ApproveStore<Income | null, { amount: number; currency: string }> = {
     load: async () => [{ id: INCOME_ID, content: await (await used()).read() }],
     add: async () => INCOME_ID,
@@ -40,12 +40,13 @@ export function approveIncome(edit: IncomeEditSave, store?: IncomeStoreLike): Pr
 export type SpendEditSave = { source: string; month: string; before: number | null; after: number };
 export type SpendingAmountStoreLike = Pick<SpendingStore, "listAmounts" | "saveAmount">;
 
-async function defaultAmountStore(): Promise<SpendingStore> {
+// The one loader of the spending client, shared by the amount, card and repayment approve paths.
+export async function loadSpendingClient(): Promise<SpendingStore> {
   return (await import("./spendingClient")).createHttpSpendingStore();
 }
 
 export function approveSpending(edit: SpendEditSave, store?: SpendingAmountStoreLike): Promise<EditResult> {
-  const used = async (): Promise<SpendingAmountStoreLike> => store ?? defaultAmountStore();
+  const used = usedStore<SpendingAmountStoreLike>(store, loadSpendingClient);
   const id = `${edit.source}:${edit.month}`;
   const approveStore: ApproveStore<number | null, number> = {
     load: async () => {

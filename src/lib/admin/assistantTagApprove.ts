@@ -1,4 +1,4 @@
-import { goneOn, type ApproveStore } from "./assistantApproveCore";
+import { approveStoreFrom, usedStore } from "./assistantApproveCore";
 import type { SectionApprove } from "./assistantSectionApprove";
 import { checkTagName } from "./taskTags";
 import type { SubscriptionTagsStore } from "./subscriptionTagsClient";
@@ -23,15 +23,14 @@ async function defaultStore(): Promise<SubscriptionTagsStore> {
 }
 
 export function tagApprove(store?: TagStoreLike): SectionApprove<TagContent> {
-  const used = async (): Promise<TagStoreLike> => store ?? defaultStore();
-  const approveStore: ApproveStore<TagContent> = {
-    load: async () => (await (await used()).list()).tags.map((tag) => ({ id: tag.id, content: { name: tag.name } })),
-    add: async (content) => (await (await used()).add(content.name.trim())).id,
-    change: async (id, content) => {
-      await goneOn(["SubscriptionTagGone"], async () => (await used()).rename(id, content.name.trim()));
+  const approveStore = approveStoreFrom<TagStoreLike, TagContent>(usedStore<TagStoreLike>(store, defaultStore), ["SubscriptionTagGone"], {
+    load: async (client) => (await client.list()).tags.map((tag) => ({ id: tag.id, content: { name: tag.name } })),
+    add: async (client, content) => (await client.add(content.name.trim())).id,
+    change: async (client, id, content) => {
+      await client.rename(id, content.name.trim());
     },
-    remove: async (id) => goneOn(["SubscriptionTagGone"], async () => (await used()).remove(id)),
-  };
+    remove: async (client, id) => client.remove(id),
+  });
   return {
     store: approveStore,
     // The stored name is compared exactly: a rename of the capitals only is a change.
@@ -42,7 +41,7 @@ export function tagApprove(store?: TagStoreLike): SectionApprove<TagContent> {
 }
 
 export function subscriptionTagSetter(store?: TagSetterLike): TagSetter {
-  const used = async (): Promise<TagSetterLike> => store ?? defaultStore();
+  const used = usedStore<TagSetterLike>(store, defaultStore);
   return {
     set: async (subscriptionId, tagId) => {
       await (await used()).setForSubscription(subscriptionId, tagId);

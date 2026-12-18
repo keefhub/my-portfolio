@@ -61,7 +61,10 @@ the server finds the record and writes every value shown.
   subscription store no longer depends on every money save). Each loads only the client it saves through, with a relative
   `import()` on first use, as `assistantSubscriptionStore.ts` does today, so plain Node can load the descriptors. Every
   store is passed in optionally, so the specs can inject one. The shared gone-mapping `goneOn` stays in
-  `assistantApproveCore.ts`; no approve module declares its own. Each may import: `./assistantApproveCore`,
+  `assistantApproveCore.ts`; no approve module declares its own, nor its own `store ?? default` wrapper (`usedStore`) or
+  gone-wrapped store (`approveStoreFrom`), both also of `assistantApproveCore.ts`. The one loader of the spending client is
+  `loadSpendingClient()` of `assistantMoneyApprove.ts`, which `assistantCardApprove.ts` and `assistantOffsetApprove.ts` import.
+  Each may import: `./assistantApproveCore`,
   `./assistantSectionApprove`, its own client (by `import()` only, types by `import type`) and the rules module its
   content is checked by. Must not import: `react`, `@/lib/server/`, any `@/` path (relative only), another approve
   module of this goal.

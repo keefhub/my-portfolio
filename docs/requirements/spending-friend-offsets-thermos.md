@@ -15,3 +15,9 @@ Reports: `.run-logs/spending-friend-offsets/reports/thermos-bugs-goal-a1.json` (
 | T7 | note | `SpendingOffsets.tsx`: 311 lines; add form and row could be subcomponents | Size suggestion | note |
 
 Round 1 note: the T1 re-verify hit two flaky older tests (manage-spending-cards E2E-18, record-friend-repayments E2E-14); each now waits for the loaded state (bf95aec), assertions unchanged.
+
+## Round 2
+
+Reports: `.run-logs/spending-friend-offsets/reports/thermos-bugs-goal-a2.json` (PASS), `.run-logs/spending-friend-offsets/reports/thermos-quality-goal-a2.json` (PASS). No blocking finding. Notes only: the charts draw without repayments for the moment the repayments list is still loading (by design, self-correcting), and repeats of T4, T5, T6 and T7.
+
+Result: pass

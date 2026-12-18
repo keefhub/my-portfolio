@@ -39,3 +39,21 @@ Round 1 result: 3 blocking findings fixed; review again.
 | N13 | note | `monthWordTyped` stays as a one-line alias of `wordTyped`, because a locked behaviour test pins it | Tidiness | note |
 
 Round 2 result: 4 blocking findings fixed. The specs of every touched slice, plus acceptance and design, pass 186/186 (.run-logs/assistant-manages-all-subscriptions/post-r2.log). Review again.
+
+## Round 3
+
+- Bugs and security reviewer: PASS (.run-logs/assistant-manages-all-subscriptions/reports/thermos-bugs-goal-a3.json), with 1 note: in `storedTags` of `assistantSubscriptionStore.ts`, a failed tags-client load throws, which leaves the approve unsaved rather than saving a wrong value.
+- Code-quality reviewer: FAIL (.run-logs/assistant-manages-all-subscriptions/reports/thermos-quality-goal-a3.json).
+
+| ID | Class | Finding | Reason | Outcome |
+| -- | ----- | ------- | ------ | ------- |
+| Q8 | blocking | The same lazy `spendingClient` loader and the same store wrapper are copied into the money, card and offset approve files | Logic duplicated across files the branch adds | open |
+| Q9 | blocking | `monthWordTyped` is a pass-through wrapper of `wordTyped` (raised again; the reviewer marks it blocking) | Blocking because a reviewer marks it so. It was pinned only by E2E-01 of assistant-records-income-and-spending; the orchestrator pointed those three assertions at `wordTyped` in `assistantText.ts`, with identical inputs and expected values, so no assertion is loosened | open |
+| Q10 | blocking | `assistantAnswers.ts` hides its rules behind the casts `args.source as Source` and `parsed.question as QuestionKind`, and sorts renewals with a nested ternary | Blocking because a reviewer marks it so | open |
+| N14 | note | `answer()` handles its special cases with repeated question checks | Tidiness | note |
+| N15 | note | `readMoneyData` reads every money table for a single income read | Tidiness | note |
+| N16 | note | `spendSetSpec` reuses `incomeRejected` | Tidiness | note |
+| N17 | note | The payment resolver imports the denial constants from the tag module | Tidiness | note |
+| N18 | note | A draft tag uses a sentinel value and `WeakMap` read marks | Tidiness | note |
+| N19 | note | The shared builder has gained hooks that each serve one section | Tidiness | note |
+| N20 | note | The system prompt is one long literal | Tidiness | note |

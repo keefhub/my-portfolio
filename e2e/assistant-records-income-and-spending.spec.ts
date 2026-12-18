@@ -11,7 +11,7 @@ const TODAY = "2026-12-12";
 // The stand-in reply file is shared, so every test of this file runs in one worker, one after another.
 test.describe.configure({ mode: "default" });
 
-test("E2E-01: monthOfWords, monthWordTyped and monthText read and show months", async () => {
+test("E2E-01: monthOfWords, wordTyped and monthText read and show months", async () => {
   const m = await load("assistantMonth");
   const of = (value: string, today = TODAY) => m.monthOfWords(value, today);
   expect(of("November")).toBe("2026-11");
@@ -28,9 +28,10 @@ test("E2E-01: monthOfWords, monthWordTyped and monthText read and show months", 
   expect(of("December", "2026-01-05")).toBe("2025-12");
   expect(m.monthText("2026-11")).toBe("November 2026");
   expect(m.monthText("1999-12")).toBe("December 1999");
-  expect(m.monthWordTyped("November", "Visa spent 420 in November")).toBe(true);
-  expect(m.monthWordTyped("November", "Visa spent 420")).toBe(false);
-  expect(m.monthWordTyped("nov", "spent in Nov")).toBe(true);
+  const text = await load("assistantText");
+  expect(text.wordTyped("November", "Visa spent 420 in November")).toBe(true);
+  expect(text.wordTyped("November", "Visa spent 420")).toBe(false);
+  expect(text.wordTyped("nov", "spent in Nov")).toBe(true);
 });
 
 test("E2E-02: matchSource finds a card or Cash and sourceQuestion names them", async () => {

@@ -253,13 +253,14 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
 - **Files:**
   - change `src/lib/admin/subscriptionTags.ts`
   - change `src/lib/admin/assistantMoneyData.ts`
+  - change `e2e/filter-subscriptions-by-tag.spec.ts`
 - **Reuse:** `tagOfSubscription` of `src/lib/admin/subscriptionTags.ts` (the existing link-then-tag lookup); `assistantSectionKit.ts` already imports its neighbours relatively and is the pattern for the import change. No new file.
 - **Risk:** high — an import path change in a module that the panel, the filter, the pie and the assistant all load, and that plain Node must now load for the first test row.
 - **Done when:**
   - `src/lib/admin/subscriptionTags.ts` imports from `./taskTags` and has no `@/` import left.
   - `tagOf` in `src/lib/admin/assistantMoneyData.ts` returns `tagOfSubscription(subscriptionId, data.tags, data.tagLinks)`, imported from `./subscriptionTags`; the copied `find` over links and over tags and its "plain Node cannot load" comment are deleted.
   - `assistantMoneyData.ts` has no second implementation of the link-then-tag lookup, and `tagOf`'s signature and results are unchanged.
-  - No e2e file is changed.
+  - In `e2e/filter-subscriptions-by-tag.spec.ts`, E2E-12 only: before its request listener (`seen`) is attached, the test waits until the Subscriptions section's first loads have settled (the responses of `/api/admin/subscriptions/cards/`, `/api/admin/subscriptions/spending-offsets/` and `/api/admin/subscriptions/spending/`, or `page.waitForLoadState("networkidle")`), because the spending area's page-load requests otherwise count as sent by the filter. Every assertion of E2E-12 stays as it is (no request during the filter clicks, the database file unchanged, neither name on a public page or in publish status). No other e2e file is changed.
 - **Verify:**
   - `npm run typecheck`
   - `npm run lint:new`
@@ -273,3 +274,4 @@ Fixtures: the owner signed in; stand-in database; the model's reply written to t
 | ------- | ---- | ------ |
 | 2 | 2026-12-18 | Earlier revision. |
 | 2 | 2026-12-18 | Added Step 5, the thermos fix for F1 (`tagOf` reuses `tagOfSubscription`). |
+| 2 | 2026-12-18 | Plan correction to Step 5: it also changes `e2e/filter-subscriptions-by-tag.spec.ts` (E2E-12 waits for the section's first loads before it listens). |

@@ -395,3 +395,13 @@ test("E2E-18: the instruction text names the kind and holds no stored value", as
   expect(raw).not.toContain("totalling subscriptions or advising on renewals");
   for (const secret of ["Zq-Sub", "77.77", sub]) expect(raw, secret).not.toContain(secret);
 });
+
+test("E2E-19: an instruction the model cannot do gets the cannot text naming the answers", async ({ request }) => {
+  const r = await ask(request, "play some music", { kind: "cannot" });
+  expect(r.status).toBe(200);
+  expect(r.msg.kind).toBe("message");
+  expect(r.msg.reason).toBe("cannot");
+  expect(r.msg.text).toBe(
+    "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, change the profile, draft, change or delete a blog post, add, change or delete a study note, add, change or delete a subscription, add, rename or delete a subscription tag or set a subscription's tag, add, rename or delete a spending card, set the monthly income or record a card's or Cash's spending for a month, add, change or delete a friend repayment, and answer questions about the subscriptions, tags, cards, income and repayments.",
+  );
+});

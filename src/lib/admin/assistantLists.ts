@@ -289,9 +289,9 @@ export async function readListReply(
       safe: false,
       parse: () => listParts(section, parsed === null ? null : parsed.body),
       texts: partsTexts,
-      typed: ({ section, values, target, leftOut }, ctx) => {
+      typed: ({ section, kind, values, target, leftOut }, ctx) => {
         // A blank target of a section that reads it as finding nothing is not checked as typed words.
-        const blank = target !== null && target.trim() === "" && sectionOf(section).rules.blankTargetFindsNothing;
+        const blank = target !== null && target.trim() === "" && sectionOf(section).rules.findOptions(kind === "list-delete").blankFindsNothing;
         return valuesTyped(section, values, blank ? null : target, leftOut, ctx.instruction);
       },
       unclear,

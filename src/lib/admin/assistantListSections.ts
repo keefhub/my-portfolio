@@ -101,11 +101,10 @@ function problemsOfErrors(d: Section<SectionContent>, errors: Record<string, str
   return problems;
 }
 
-// The first row's problem when a unique-name section already holds the name (the section's duplicate text), else none.
-function uniqueNameProblem(d: Section<SectionContent>, content: SectionContent, others: readonly ListItem[]): ListProblems {
-  const row = d.rowKeys[0];
-  if (!d.rules.uniqueName || !others.some((entry) => d.sameEntry(entry.content, content))) return {};
-  return { [row]: d.duplicate?.(content) ?? `A ${d.noun} named "${d.label(content)}" is already in the list.` };
+// The section's duplicate text when another entry holds the same name (sameEntry), else null.
+function duplicateText(d: Section<SectionContent>, content: SectionContent, others: readonly ListItem[]): string | null {
+  if (!others.some((entry) => d.sameEntry(entry.content, content))) return null;
+  return d.duplicate?.(content) ?? `A ${d.noun} named "${d.label(content)}" is already in the list.`;
 }
 
 export function buildAdd(
@@ -116,11 +115,10 @@ export function buildAdd(
   const d = sectionOf(section);
   const result = d.check(d.blank(fields));
   const duplicates: string[] = [];
-  if (!d.rules.uniqueName && entries.some((entry) => d.sameEntry(entry.content, result.content))) {
-    duplicates.push(d.duplicate?.(result.content) ?? `A ${d.noun} named "${d.label(result.content)}" is already in the list.`);
-  }
+  const same = duplicateText(d, result.content, entries);
+  if (same !== null && !d.rules.uniqueName) duplicates.push(same);
   const problems = problemsOfErrors(d, result.errors, 0);
-  const taken = uniqueNameProblem(d, result.content, entries);
+  const taken: ListProblems = same !== null && d.rules.uniqueName ? { [d.rowKeys[0]]: same } : {};
   return { content: result.content, problems: { ...taken, ...problems }, duplicates };
 }
 
@@ -135,7 +133,8 @@ export function buildEdit(
   const { working, newFrom, duplicates, missing }: EditWork<SectionContent> = d.edit(before, set);
   const result = d.check(working);
   const shown = d.rules.shownProblems(problemsOfErrors(d, result.errors, newFrom), changedRowKeys(section, before, result.content));
-  const taken = uniqueNameProblem(d, result.content, entries.filter((entry) => entry.id !== selfId));
+  const same = d.rules.uniqueName ? duplicateText(d, result.content, entries.filter((entry) => entry.id !== selfId)) : null;
+  const taken: ListProblems = same === null ? {} : { [d.rowKeys[0]]: same };
   const problems = { ...taken, ...shown };
   // A field the edit did not set keeps its stored value, spacing included: the save's trimming is not a change.
   const baseline = d.trim(d.edit(before, {}).working);

@@ -164,7 +164,6 @@ export const spendingOffsetsSection: SectionDescriptor<OffsetDraft> = {
     modelKinds: { add: "repay-add", edit: "repay-edit", delete: "repay-delete", flattenSet: true, cutOff: true },
     rules: {
       findOptions: () => ({ containsOnly: false, blankFindsNothing: true }),
-      blankTargetFindsNothing: true,
       acceptsProblems: (problems) => keysWithin(problems, KEYS),
     },
     suggestDefaults: (today) => ({ month: currentSpendingMonth(today) }),

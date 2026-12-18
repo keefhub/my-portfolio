@@ -100,7 +100,6 @@ export const spendingCardsSection: SectionDescriptor<CardDraft> = {
     modelKinds: { add: "card-add", edit: "card-edit", delete: "card-delete", flattenSet: true, cutOff: true },
     rules: {
       findOptions: () => ({ containsOnly: false, blankFindsNothing: true }),
-      blankTargetFindsNothing: true,
       uniqueName: true,
       acceptsProblems: (problems) => keysWithin(problems, KEYS),
     },

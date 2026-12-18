@@ -61,7 +61,6 @@ export const subscriptionTagsSection: SectionDescriptor<TagContent> = {
       requiredAdd: ["name"],
       // An exact name is preferred and a blank target finds nothing.
       findOptions: () => ({ containsOnly: false, blankFindsNothing: true }),
-      blankTargetFindsNothing: true,
       uniqueName: true,
       acceptsProblems: (problems) => keysWithin(problems, KEYS),
     },

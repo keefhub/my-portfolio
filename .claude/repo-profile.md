@@ -166,7 +166,7 @@ worker's brief is its agent definition in `.claude/agents/`; every worker is Son
 
 | Role | Agent | Does | Never |
 | --- | --- | --- | --- |
-| Orchestrator (the chat session) | — | Starts a stage, hands over the slug, runs acceptance, thermos and the pull request of `/agentic-run`, updates the docs the workers cannot, asks the user only at a stop condition | Writes production code or tests; reads the spec or a diff |
+| Orchestrator (the chat session) | — | Starts a stage, hands over the slug, runs acceptance, thermos and the pull request of `/agentic-run`, updates the docs the workers cannot, decides every stop and blocker itself ([docs/factory/stop-routing.md](../docs/factory/stop-routing.md)), never asks the user after the intent read-back | Writes production code or tests; reads the spec or a diff |
 | Factory orchestrator | `factory-orchestrator` (Opus) | Runs `npm run factory` for one slug: `check-tree`, spec dispatches, `step` per task, `revise` on `BLOCKED`, `complete`, writes `completion.md`; never restores or deletes a file itself (`discard` does, by path) | Writes code, tests or specs; reads the story, spec, a packet or a diff; merges; pushes to a protected branch |
 | Spec writer | `pipeline-spec-writer` | Writes `spec.md` and `impact.md` from the story path; applies review findings from report paths; decides open questions itself and records them `[auto]`; revises the spec when a task is blocked on it | Rules against the story; commits |
 | Spec reviewers | `spec-codebase-verifier`, `spec-cold-reader` | The independent review of a spec, one round (`/enhance-this-spec` runs the same two, up to two rounds) | Edit files |
@@ -180,14 +180,14 @@ worker's brief is its agent definition in `.claude/agents/`; every worker is Son
 
 **Escalation chain for one task.** Attempt 1 → (on failure, a second mechanical-gate fail in the same
 attempt, or a risk review still failing after one fix) attempt 2, a fresh implementer given the
-failed attempt's report → stop and ask the user. `npm run factory -- step` keeps the count: the
+failed attempt's report → a stop, which the orchestrator decides and resumes from (`docs/factory/stop-routing.md`), never a question for the user. `npm run factory -- step` keeps the count: the
 worker reports `.run-logs/<slug>/reports/<station>-<step>-a<N>.json` carry the attempt, so it
 survives a restarted session.
 
 **A blocked task is not a failed attempt and not a question for the user.** When a worker reports
 `BLOCKED` or a Stop-if condition, `npm run factory -- revise` (run by the `factory-orchestrator`) hands the question to the spec writer, which decides it
 (`[auto]`), amends the Step; the command commits the revision, discards the task's own work and run-log files, and the task starts again from a fresh packet. The command counts the
-auto-revisions: at most two per feature; after that, or when the writer itself is blocked, the run stops.
+auto-revisions: at most two per feature; after that, or when the writer itself is blocked, it is a stop the orchestrator decides (`docs/factory/stop-routing.md`).
 
 **The pipeline is meant to run without the user.** The only stops are the ones in
 `docs/factory/conveyor.md` § Stops (a story that cannot be specified without a new dependency, a

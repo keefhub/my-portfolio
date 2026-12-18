@@ -305,7 +305,7 @@ The chat session orchestrates; leaf subagents do the work. Roles and the escalat
   conveyor's station table say `sonnet`.
 - **The chat session starts a run; the `factory-orchestrator` agent (Opus) runs the build through the conveyor.**
   `npm run factory -- step` runs one task end to end and starts each worker headlessly, so the chat
-  session does not dispatch them. Neither writes production code or tests; the session asks the user.
+  session does not dispatch them. Neither writes production code or tests; the session decides every stop and blocker itself ([docs/factory/stop-routing.md](docs/factory/stop-routing.md)) and does not ask the user.
 - **Workers are handed paths, never pasted text.** The spec writer gets the path of `story.md`; a
   task's workers get the path of its step packet (`npm run step:packet`), which is the Step, the spec's
   Decisions and Contract and the Step's test rows copied out of `spec.md`. The orchestrator does not read the story, the spec or a packet,
@@ -318,8 +318,7 @@ The chat session orchestrates; leaf subagents do the work. Roles and the escalat
 - **The pipeline runs without the user.** An implementer makes its own implementation choices and
   reports them. A product question (what the visitor sees, what content is published) is decided by
   the spec writer and recorded in the spec as `[auto]`; a task blocked on the spec triggers an
-  automatic spec revision, at most twice per feature. The user is asked only at a stop condition (the
-  profile lists them), and audits the `[auto]` decisions in the pull request.
+  automatic spec revision, at most twice per feature. The user is never asked after the intent read-back: every stop and blocker goes back to the orchestrator, which decides it and carries on ([docs/factory/stop-routing.md](docs/factory/stop-routing.md), owner's ruling). The user audits the `[auto]` decisions in the pull request.
 
 ## Source of truth
 
@@ -500,7 +499,7 @@ guard hook is unchanged.
 
 - **The intent file is the user's whole input.** Its "Pre-approved decisions" (§4) are the only approvals an autonomous run may treat as the user's: a new dependency, an external service, or any other choice the pipeline would otherwise stop and ask about. Anything not listed still stops the run. Secret values are never in the file and never set by an agent (§7).
 - **The agent decides what it would have asked.** Those decisions are tagged `[auto]`; what the intent rules is tagged `[human: intent §N]` and is never overridden. A story's non-goals and hard constraints (intent §3, §5) bind every slice. Append to the order table and `OVERVIEW.md`; never reorder.
-- **One branch, one pull request.** All slices are committed on one feature branch, in order; the pull request targets `develop` and has a section per slice. A stop no intent decision settles (a task failed twice, two spec revisions used up, a failed feature review or intent acceptance, a rejected push) ends the run in a **draft** pull request carrying the failure digest and the pending slices; re-running the same command resumes from disk. A human merges.
+- **One branch, one pull request.** All slices are committed on one feature branch, in order; the pull request targets `develop` and has a section per slice. A stop no intent decision settles (a task failed twice, two spec revisions used up, a failed feature review or intent acceptance, a rejected push) goes back to the orchestrator, which decides it and carries on ([docs/factory/stop-routing.md](docs/factory/stop-routing.md)); a draft pull request a stop opened is updated, never waited on, and re-running the same command resumes from disk. A human merges.
 - **Never** per-slice branches, stacked pull requests, a secret in the repo, a loosened test to pass a stop, or anything marked ready while acceptance or the thermos review is red or unrun.
 
 ## Per-feature loop
@@ -512,7 +511,7 @@ guard hook is unchanged.
 3. **`/do-this <slug>`** → runs every task of Section 8 in one session, then Completion. If the session dies, run the same command: the commit trailers say where to resume (`npm run factory -- brief <slug>`).
    - **Finishes** (every task ticked, `docs(<slug>): mark implementation complete` committed) → next feature. Report any `manual` checks left pending; they were never run.
    - **Blocked task.** A worker reports `BLOCKED` or a Stop-if condition → `npm run factory -- revise` has the spec writer decide it, commits the revised spec and discards the task's work, and the task restarts. No question to the user.
-   - **Stops.** The reasons are listed in `docs/factory/conveyor.md` § Stops; each ends in a draft pull request and the run asks the user. Do not retry blindly. An answer that changes what is built goes in through `/spec-this <slug> revise`, then `/do-this <slug>`.
+   - **Stops.** The reasons are listed in `docs/factory/conveyor.md` § Stops; the orchestrator decides each one and resumes ([docs/factory/stop-routing.md](docs/factory/stop-routing.md)); the user is not asked. Do not retry blindly. A ruling that changes what is built goes in through `/spec-this <slug> revise`, then `/do-this <slug>`.
    - **Feature review.** After the last task, the build and the feature's own spec, one reviewer checks the whole feature's diff against the spec, including the tasks that had no reviewer. Blocking findings are fixed before the feature is marked complete.
 4. **Pull request** → one pull request into `develop`, opened by `/run-this`, following `.github/pull_request_template.md`. A human merges.
 

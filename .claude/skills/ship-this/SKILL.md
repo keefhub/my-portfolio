@@ -1,6 +1,6 @@
 ---
 name: ship-this
-description: "Take one feature, stated in plain words, all the way to a reviewed pull request: one short interview with the owner (edge cases, what must never happen, what done means, what may be added), then hands-off: the intent file, the stories (/agentic-discover), spec and build per slice (/agentic-run), the intent's acceptance tests, a /thermos review of the whole branch with its blocking findings fixed, and one pull request into develop. Asks the owner only in the interview; a stop nothing settles ends in a draft pull request. Never merges. Use when the owner says ship this, build this feature end to end, or gives a feature and wants a pull request back. Resumes from disk when run again."
+description: "Take one feature, stated in plain words, all the way to a reviewed pull request: one short interview with the owner (edge cases, what must never happen, what done means, what may be added), then hands-off: the intent file, the stories (/agentic-discover), spec and build per slice (/agentic-run), the intent's acceptance tests, a /thermos review of the whole branch with its blocking findings fixed, and one pull request into develop. Asks the owner only in the interview; every stop or blocker goes back to the orchestrator, which decides it and carries on (docs/factory/stop-routing.md). Never merges. Use when the owner says ship this, build this feature end to end, or gives a feature and wants a pull request back. Resumes from disk when run again."
 ---
 
 # /ship-this
@@ -26,7 +26,7 @@ which it runs unchanged, with a short interview in front and the thermos stage o
    | --- | --- |
    | no `docs/requirements/<slug>-intent.md`, or one not `Status: ready` | Follow [`/agentic-intent`](../agentic-intent/SKILL.md) in **short** mode for `<slug>`, with the owner's feature text as the opening statement. |
    | intent ready, no `docs/requirements/<slug>.md` | Follow [`/agentic-discover`](../agentic-discover/SKILL.md) for `<slug>`. |
-   | decomposition present | Follow [`/agentic-run`](../agentic-run/SKILL.md) for `<slug>` (with `local` if given). It runs the design stage first (one design for the whole goal, `npm run factory -- design <slug>`); its build stage then hands each slice to the `factory-orchestrator` agent (the conveyor); a stop (a failed `step`, or `npm run factory -- stop <slice> <reason> --pr`) ends in a draft pull request that the conveyor opens, which `/agentic-run` then updates, never duplicates. It runs to the pull request, the thermos stage included, then the after-action review (`npm run factory -- review-run <slug> --pr`). |
+   | decomposition present | Follow [`/agentic-run`](../agentic-run/SKILL.md) for `<slug>` (with `local` if given). It runs the design stage first (one design for the whole goal, `npm run factory -- design <slug>`); its build stage then hands each slice to the `factory-orchestrator` agent (the conveyor); a stop (a failed `step`, or `npm run factory -- stop <slice> <reason> --pr`) is decided by the orchestrator, which resumes the run ([docs/factory/stop-routing.md](../../../docs/factory/stop-routing.md)); a draft pull request the conveyor opened is updated by `/agentic-run`, never duplicated or waited on. It runs to the pull request, the thermos stage included, then the after-action review (`npm run factory -- review-run <slug> --pr`). |
 
    Read each skill when you reach it, not before. Go straight from one stage to the next.
 4. **Commit the intent.** `/agentic-intent` never commits: once the owner confirms the read-back, commit the
@@ -36,7 +36,7 @@ which it runs unchanged, with a short interview in front and the thermos stage o
 ## Rules
 
 - **The interview is the only time the owner is asked.** After the owner confirms the read-back, never ask again:
-  every later question is decided by the agent as `[auto]` or ends the run in a draft pull request.
+  every later question, stop or blocker is decided by the orchestrator (`[auto]`, or a ruling as [docs/factory/stop-routing.md](../../../docs/factory/stop-routing.md) says) and the run carries on. It never ends for the owner.
 - Every rule of the skills it runs, and of `CLAUDE.md` § Never violate, still holds: in particular only what intent
   §4 approves may be added, and a pull request is never merged.
 

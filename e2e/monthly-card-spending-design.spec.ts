@@ -74,7 +74,7 @@ test("DESIGN-B1: recharts, next/dynamic and the two new chart files are imported
 
 test("DESIGN-B2: the spending store, client and hook have exactly the named importers", () => {
   allowedOnly(importersOf(/@\/lib\/server\/spendingStore["']/), [CARDS_ROUTE, SPENDING_ROUTE, OFFSETS_ROUTE, S + "subscriptionPaymentStore.ts", S + "assistantBoard.ts"], "spendingStore importers");
-  allowedOnly(importersOf(/@\/lib\/admin\/spendingClient["']|["']\.\/spendingClient["']/), [A + "useSpending.ts", L + "assistantMoneyApprove.ts"], "spendingClient importers");
+  allowedOnly(importersOf(/@\/lib\/admin\/spendingClient["']|["']\.\/spendingClient["']/), [A + "useSpending.ts", L + "assistantMoneyApprove.ts", L + "assistantCardApprove.ts", L + "assistantOffsetApprove.ts"], "spendingClient importers");
   allowedOnly(
     importersOf(/["']\.\/useSpending["']|@\/app\/components\/admin\/useSpending["']/),
     [A + "SubscriptionsSection.tsx", A + "SpendingArea.tsx"],
@@ -84,7 +84,7 @@ test("DESIGN-B2: the spending store, client and hook have exactly the named impo
 
 test("DESIGN-B3: the table names and the route texts appear only in their own files", () => {
   allowedOnly(importersOf(/spending_cards|spending_amounts/, SRC), [S + "spendingSql.ts", S + "spendingStore.ts"], "table name users");
-  allowedOnly(importersOf(/subscriptions\/cards|subscriptions\/spending/, SRC), [L + "spendingClient.ts", L + "assistantMoneyApprove.ts"], "route text users");
+  allowedOnly(importersOf(/subscriptions\/cards|subscriptions\/spending/, SRC), [L + "spendingClient.ts", L + "assistantMoneyApprove.ts", L + "assistantCardApprove.ts", L + "assistantOffsetApprove.ts"], "route text users");
 });
 
 test("DESIGN-B4: the new routes are owner-only, dynamic, read no environment and import only two server modules", () => {
@@ -107,7 +107,7 @@ test("DESIGN-B4: the new routes are owner-only, dynamic, read no environment and
 });
 
 test("DESIGN-B5: the word spending appears only in the design's own files and the three named existing files", () => {
-  const allowed = [...ADDS, L + "assistantSubscriptionPayment.ts", S + "assistantBoard.ts", L + "assistantMoneyData.ts", L + "assistantSuggest.ts", L + "spendingOffsets.ts", OFFSETS_ROUTE, A + "SpendingOffsets.tsx", S + "subscriptionPaymentStore.ts", L + "subscriptionPayment.ts", A + "SubscriptionsSection.tsx", A + "subscriptions.module.css", L + "subscriptionBudget.ts", L + "assistantListSections.ts", L + "assistantMoneyApprove.ts", L + "assistantSectionSpendingCards.ts", L + "assistantSectionSpendingOffsets.ts", A + "AssistantMoneyCards.tsx", L + "assistantMonth.ts", L + "assistantFamily.ts", S + "assistantStore.ts", L + "assistantMoneySource.ts", L + "assistantMoney.ts", L + "assistant.ts", S + "answer.ts", L + "assistantAnswers.ts"];
+  const allowed = [...ADDS, L + "assistantSubscriptionPayment.ts", S + "assistantBoard.ts", L + "assistantMoneyData.ts", L + "assistantSuggest.ts", L + "spendingOffsets.ts", OFFSETS_ROUTE, A + "SpendingOffsets.tsx", S + "subscriptionPaymentStore.ts", L + "subscriptionPayment.ts", A + "SubscriptionsSection.tsx", A + "subscriptions.module.css", L + "subscriptionBudget.ts", L + "assistantListSections.ts", L + "assistantMoneyApprove.ts", L + "assistantCardApprove.ts", L + "assistantOffsetApprove.ts", L + "assistantSectionSpendingCards.ts", L + "assistantSectionSpendingOffsets.ts", A + "AssistantMoneyCards.tsx", L + "assistantMonth.ts", L + "assistantFamily.ts", S + "assistantStore.ts", L + "assistantMoneySource.ts", L + "assistantMoney.ts", L + "assistant.ts", S + "answer.ts", L + "assistantAnswers.ts"];
   const files = [...SRC, ...walk("public")].filter((f) => !/\.(png|jpe?g|webp|gif|ico|woff2?|ttf|svg|pdf)$/i.test(f));
   allowedOnly(files.filter((f) => /spending/i.test(read(f))).sort(), allowed, "files holding the word");
 });

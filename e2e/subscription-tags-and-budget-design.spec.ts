@@ -33,7 +33,7 @@ const ADDS = [
   A + "SubscriptionPie.tsx",
 ];
 // The files of assistant-manages-subscription-tags that name a tag store, a tag client or the word subscriptionTag.
-const ASSISTANT_TAG_FILES = [L + "assistantMoneyData.ts", S + "assistantBoard.ts", L + "assistantSectionSubscriptionTags.ts", L + "assistantMoneyApprove.ts", L + "assistantListSections.ts", L + "assistantSubscriptionTag.ts", L + "assistantSectionSubscriptions.ts", L + "assistantSubscriptionStore.ts", L + "assistantMoney.ts", L + "assistantAnswers.ts"];
+const ASSISTANT_TAG_FILES = [L + "assistantMoneyData.ts", S + "assistantBoard.ts", L + "assistantSectionSubscriptionTags.ts", L + "assistantMoneyApprove.ts", L + "assistantTagApprove.ts", L + "assistantListSections.ts", L + "assistantSubscriptionTag.ts", L + "assistantSectionSubscriptions.ts", L + "assistantSubscriptionStore.ts", L + "assistantMoney.ts", L + "assistantAnswers.ts"];
 const MIGRATIONS = ADDS.filter((f) => f.endsWith(".sql"));
 const exists = (f: string): boolean => fs.existsSync(path.join(REPO, f));
 const read = (f: string): string => fs.readFileSync(path.join(REPO, f), "utf8");
@@ -68,7 +68,7 @@ test("DESIGN-B2: the new stores and clients have exactly one importer each", () 
   const cases: [RegExp, ...string[]][] = [
     [/@\/lib\/server\/subscriptionTagStore["']/, "src/app/api/admin/subscriptions/tags/route.ts", S + "assistantBoard.ts"],
     [/@\/lib\/server\/subscriptionIncomeStore["']/, "src/app/api/admin/subscriptions/income/route.ts", S + "assistantBoard.ts"],
-    [/@\/lib\/admin\/subscriptionTagsClient["']/, A + "useSubscriptionTags.ts"],
+    [/@\/lib\/admin\/subscriptionTagsClient["']/, A + "useSubscriptionTags.ts", L + "assistantTagApprove.ts"],
     [/@\/lib\/admin\/subscriptionIncomeClient["']/, A + "useSubscriptionIncome.ts", L + "assistantMoneyApprove.ts"],
   ];
   for (const [re, ...only] of cases) allowedOnly(importersOf(re), only, String(re));

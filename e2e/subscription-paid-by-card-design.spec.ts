@@ -168,7 +168,7 @@ test("DESIGN-B8: the answer service, the assistant route and the assistant files
     const text = read(f);
     if (/spendingSql|useSpending|spending_cards|spending_amounts|subscription_payments/.test(text)) return true;
     if (f !== S + "assistantBoard.ts" && /spendingStore/.test(text)) return true;
-    return f !== L + "assistantMoneyApprove.ts" && /spendingClient/.test(text);
+    return ![L + "assistantMoneyApprove.ts", L + "assistantCardApprove.ts", L + "assistantOffsetApprove.ts"].includes(f) && /spendingClient/.test(text);
   });
   expect(bad).toEqual([]);
 });

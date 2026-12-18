@@ -32,10 +32,17 @@ test("DESIGN-B1: only assistantBoard.ts imports the subscription, tag, income, s
   expect(holders(re, ASSISTANT).filter((f) => f !== S + "assistantBoard.ts")).toEqual([]);
 });
 
-test("DESIGN-B2: only assistantMoneyApprove.ts names the tag, income and spending clients in an import", () => {
-  const re = /(subscriptionTagsClient|subscriptionIncomeClient|spendingClient)/;
-  const found = ASSISTANT.filter((f) => importLines(read(f)).some((l) => re.test(l)));
-  expect(found.filter((f) => f !== L + "assistantMoneyApprove.ts")).toEqual([]);
+test("DESIGN-B2: only the approve files that save through a client name it in an import", () => {
+  // Widened by thermos fix Q6: each client stays confined to the approve file or files that use it.
+  const allowed: [RegExp, string[]][] = [
+    [/subscriptionTagsClient/, [L + "assistantTagApprove.ts", L + "assistantMoneyApprove.ts"]],
+    [/subscriptionIncomeClient/, [L + "assistantMoneyApprove.ts"]],
+    [/spendingClient/, [L + "assistantCardApprove.ts", L + "assistantMoneyApprove.ts", L + "assistantOffsetApprove.ts"]],
+  ];
+  for (const [re, ok] of allowed) {
+    const found = ASSISTANT.filter((f) => importLines(read(f)).some((l) => re.test(l)));
+    expect(found.filter((f) => !ok.includes(f)), String(re)).toEqual([]);
+  }
 });
 
 test("DESIGN-B3: answer.ts imports no subscription, spending or money module and names no money reader", () => {
@@ -139,6 +146,8 @@ test("DESIGN-B8: the money, tag, spending, repayment and answer assistant files 
     "assistantMoneyData.ts",
     "assistantMoneySource.ts",
     "assistantMoneyApprove.ts",
+    "assistantTagApprove.ts",
+    "assistantOffsetApprove.ts",
     "assistantAnswers.ts",
     "AssistantMoneyCards.tsx",
   ];
@@ -179,6 +188,9 @@ test("DESIGN-B11: the files this goal adds use no raw colour, dark variant or br
     L + "assistantSectionSubscriptionTags.ts",
     L + "assistantSubscriptionTag.ts",
     L + "assistantMoneyApprove.ts",
+    L + "assistantTagApprove.ts",
+    L + "assistantCardApprove.ts",
+    L + "assistantOffsetApprove.ts",
     L + "assistantSectionSpendingCards.ts",
     L + "assistantMonth.ts",
     L + "assistantMoneySource.ts",
@@ -193,7 +205,15 @@ test("DESIGN-B11: the files this goal adds use no raw colour, dark variant or br
   }
 });
 
-test("DESIGN-B12: only assistantMoneyApprove.ts names the money client save methods", () => {
-  const re = /setForSubscription|addCard|renameCard|removeCard|saveAmount|addOffset|changeOffset|removeOffset/;
-  expect(holders(re, ASSISTANT).filter((f) => f !== L + "assistantMoneyApprove.ts")).toEqual([]);
+test("DESIGN-B12: only the approve files that save through a store method name it", () => {
+  // Widened by thermos fix Q6: each store method stays confined to the approve file or files that use it.
+  const allowed: [RegExp, string[]][] = [
+    [/setForSubscription/, [L + "assistantTagApprove.ts", L + "assistantMoneyApprove.ts"]],
+    [/addCard|renameCard|removeCard/, [L + "assistantCardApprove.ts", L + "assistantMoneyApprove.ts"]],
+    [/saveAmount/, [L + "assistantMoneyApprove.ts"]],
+    [/addOffset|changeOffset|removeOffset/, [L + "assistantOffsetApprove.ts", L + "assistantMoneyApprove.ts"]],
+  ];
+  for (const [re, ok] of allowed) {
+    expect(holders(re, ASSISTANT).filter((f) => !ok.includes(f)), String(re)).toEqual([]);
+  }
 });

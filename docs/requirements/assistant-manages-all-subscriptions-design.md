@@ -23,8 +23,10 @@ answers are one more family** (`assistantAnswers.ts`, model kind `sub-question`)
 reason `answer`, worked out on the server from a fresh read through a typed table of questions. Every figure in an answer
 comes from the module the screen uses (`subscriptionTotals.ts`, `subscriptionRenewal.ts`, `spendingFigures.ts`), so the
 chat and the section agree. All the server reads go through two new read-only record loaders in `assistantBoard.ts`:
-`readMoneyData` (one snapshot) and `readSpendingAmounts(year)`. All the browser saves go through one new module,
-`assistantMoneyApprove.ts`, the only assistant file that loads the tags, income and spending clients. The model still gets
+`readMoneyData` (one snapshot) and `readSpendingAmounts(year)`. All the browser saves go through four approve modules, one per store job:
+`assistantTagApprove.ts` (tags and a subscription's tag), `assistantCardApprove.ts` (cards), `assistantMoneyApprove.ts`
+(income and a month's amount) and `assistantOffsetApprove.ts` (repayments). They are the only assistant files that load
+the tags, income and spending clients, each only the client it saves through. The model still gets
 only the owner's typed words and the earlier turns that are already allowed. It names a kind and copies typed words, and
 the server finds the record and writes every value shown.
 
@@ -44,7 +46,7 @@ the server finds the record and writes every value shown.
   `rules.uniqueName: true`, so a name another tag holds (ignoring capitals) is a problem on the name row and cannot be
   approved. `dependents` reads `readMoneyData` and names the subscriptions that lose the tag, with their count; the
   subscriptions themselves are kept. `approve: () => tagApprove()`. May import: `./assistantSectionKit`, `./taskTags`,
-  `./subscriptionTags`, `./assistantMoneyData`, `./assistantMoneyApprove`, `./wire`. Must not import: any `*Client`
+  `./subscriptionTags`, `./assistantMoneyData`, `./assistantTagApprove`, `./wire`. Must not import: any `*Client`
   module, `@/lib/server/`, `react`.
 - `src/lib/admin/assistantSubscriptionTag.ts` (new, slice 1): the tag job of the subscriptions section, the twin of
   `assistantSubscriptionPayment.ts`. `resolveSubscriptionTag(values, ctx)` drops a blank `tag`. Otherwise it reads
@@ -55,17 +57,27 @@ the server finds the record and writes every value shown.
   tag". The assistant never picks a tag the owner did not name. May import: `./assistantReader`, `./assistantQuestion`,
   `./assistantText`, `./assistantMoneyData`, `./assistantSectionKit` (types). Must not import: `@/lib/server/`, any
   `*Client` module.
-- `src/lib/admin/assistantMoneyApprove.ts` (new, slice 1; slices 2–4 extend it): the one browser save path of this goal.
-  It is the only assistant file that loads `./subscriptionTagsClient`, `./spendingClient` and `./subscriptionIncomeClient`,
-  each with a relative `import()` on first use, as `assistantSubscriptionStore.ts` does today, so plain Node can load the
-  descriptors. Exports: `tagApprove(): SectionApprove<TagContent>` and `subscriptionTagSetter()` (slice 1, used by the
-  follow-up step in `assistantSubscriptionStore.ts`); `cardApprove()` (slice 2: `addCard`, `renameCard`, `removeCard`; a
-  rename sends the name only, never a currency); `approveIncome(edit)` and `approveSpending(edit)` (slice 3, through
-  `approveEdit` of `assistantApproveCore.ts`: a fresh read, a compare with the card's old value, one write); and
-  `offsetApprove()` (slice 4). Every store is passed in optionally, so the specs can inject one. May import:
-  `./assistantApproveCore`, `./assistantSectionApprove`, the three clients (by `import()` only), `./subscriptionTags`,
-  `./spending`, `./spendingOffsets`, `./subscriptionIncome`, `./moneyAmount`. Must not import: `react`, `@/lib/server/`,
-  any `@/` path (relative only).
+- The browser save paths of this goal are four approve modules, one store job each (split by thermos fix Q6, so the
+  subscription store no longer depends on every money save). Each loads only the client it saves through, with a relative
+  `import()` on first use, as `assistantSubscriptionStore.ts` does today, so plain Node can load the descriptors. Every
+  store is passed in optionally, so the specs can inject one. The shared gone-mapping `goneOn` stays in
+  `assistantApproveCore.ts`; no approve module declares its own. Each may import: `./assistantApproveCore`,
+  `./assistantSectionApprove`, its own client (by `import()` only, types by `import type`) and the rules module its
+  content is checked by. Must not import: `react`, `@/lib/server/`, any `@/` path (relative only), another approve
+  module of this goal.
+  - `src/lib/admin/assistantTagApprove.ts` (new, thermos fix Q6, slice 1): `TAGS_ENDPOINT`, `tagApprove():
+    SectionApprove<TagContent>` and `subscriptionTagSetter()` (used by the follow-up step in
+    `assistantSubscriptionStore.ts`, which imports this module and no other approve module of this goal). The only
+    assistant file that loads `./subscriptionTagsClient`. Rules: `./taskTags`.
+  - `src/lib/admin/assistantCardApprove.ts` (new, thermos fix Q6, slice 2): `CARDS_ENDPOINT` and `cardApprove()`
+    (`addCard`, `renameCard`, `removeCard`; a rename sends the name only, never a currency). Loads `./spendingClient`.
+    Rules: `./spending`.
+  - `src/lib/admin/assistantMoneyApprove.ts` (new, slice 1; keeps slice 3's saves after thermos fix Q6):
+    `approveIncome(edit)` and `approveSpending(edit)` (through `approveEdit` of `assistantApproveCore.ts`: a fresh read,
+    a compare with the card's old value, one write). Loads `./subscriptionIncomeClient` and `./spendingClient`. Rules:
+    `./subscriptionIncome`, `./spending`. Until the split lands it still holds the other three modules' exports.
+  - `src/lib/admin/assistantOffsetApprove.ts` (new, thermos fix Q6, slice 4): `OFFSETS_ENDPOINT` and `offsetApprove()`
+    (`addOffset`, `changeOffset`, `removeOffset`). Loads `./spendingClient`. Rules: `./spendingOffsets`.
 - `src/lib/admin/assistantSectionSpendingCards.ts` (new, slice 2): the descriptor of spending cards. Its content is
   `{ name, currency }`. Model kinds `card-add`, `card-edit` and `card-delete`. The check is `checkCard` of `spending.ts`
   (1 to 60 characters, never Cash), worded by `cardProblemMessage`, with `rules.uniqueName: true`. An edit's `set` takes
@@ -74,7 +86,7 @@ the server finds the record and writes every value shown.
   `spending-cards` marks it. `dependents` names the card's monthly amounts, repayments and payment links (the last two
   counted through `cardDependents`). `approve: () => cardApprove()`. Cash is never an entry, so it can never be renamed
   or deleted. May import: `./assistantSectionKit`, `./spending`, `./subscriptions` (`SUBSCRIPTION_CURRENCIES`),
-  `./assistantMoneyData`, `./assistantMoneyApprove`, `./wire`. Must not import: any `*Client` module, `@/lib/server/`.
+  `./assistantMoneyData`, `./assistantCardApprove`, `./wire`. Must not import: any `*Client` module, `@/lib/server/`.
 - `src/lib/admin/assistantMonth.ts` (new, slice 3): the month words of the goal. `monthOfWords(value, today)` takes a
   month the model copied (a month name, a three-letter name, 1–12, or `YYYY-MM`). Without a year it answers the most
   recent such month up to the current Singapore month. It answers null for anything else. `monthWordTyped(value,
@@ -116,7 +128,7 @@ the server finds the record and writes every value shown.
   ({ month: currentSpendingMonth(today) })` gives the default month, marked through the subject `spending-offsets`.
   `disambiguate` names entries by note, month and amount. `approve: () => offsetApprove()`. May import:
   `./assistantSectionKit`, `./spendingOffsets`, `./spending`, `./assistantMoneySource`, `./assistantMonth`,
-  `./assistantMoneyData`, `./assistantMoneyApprove`, `./subscriptions` (`amountText`), `./wire`. Must not import: any
+  `./assistantMoneyData`, `./assistantOffsetApprove`, `./subscriptions` (`amountText`), `./wire`. Must not import: any
   `*Client` module, `@/lib/server/`.
 - `src/lib/admin/assistantAnswers.ts` (new, slice 5): `answerFamily: ReplyFamily<AnswerReply>`, model kind `sub-question`
   with `{ question, source: string | null, month: string | null }`. `SUBSCRIPTION_QUESTIONS: { [Q in QuestionKind]:
@@ -147,7 +159,7 @@ Existing modules this goal changes (each named again under its slices):
   `resolve: chainResolvers(resolveSubscriptionPayment, resolveSubscriptionTag)`. Slice 2: `suggestDefaults` gains
   `currency: "SGD"` and `askAmong` drops `currency`.
 - `src/lib/admin/assistantSubscriptionStore.ts` (slice 1): `SubscriptionDraft.tag?: DraftTag`, plus a `followUp` step
-  that sets the tag through `subscriptionTagSetter()` only when it differs from the stored one. The six values and the
+  that sets the tag through `subscriptionTagSetter()` of `assistantTagApprove.ts` only when it differs from the stored one. The six values and the
   payment keep their own paths.
 - `src/lib/admin/assistantSubscriptionPayment.ts` (slice 1): its private `orList` is replaced by `joinWith(…, "or")` of
   `assistantText.ts`. The tag and source questions use the same helper.
@@ -188,10 +200,12 @@ Existing modules this goal changes (each named again under its slices):
   `createSubscriptionIncomeService`, `createSpendingAmountService`). Used by: `assistant-manages-subscription-tags`,
   `assistant-manages-spending-cards`, `assistant-records-income-and-spending`, `assistant-manages-friend-repayments`,
   `assistant-answers-subscription-questions`.
-- `tagApprove`, `subscriptionTagSetter`, `cardApprove`, `approveIncome`, `approveSpending` and `offsetApprove` in
-  `src/lib/admin/assistantMoneyApprove.ts`: every browser save of this goal, through the existing clients and the
-  approve core. Used by: `assistant-manages-subscription-tags`, `assistant-manages-spending-cards`,
-  `assistant-records-income-and-spending`, `assistant-manages-friend-repayments`.
+- The four approve modules, every browser save of this goal through the existing clients and the approve core (`goneOn`
+  and `approveEdit` of `src/lib/admin/assistantApproveCore.ts`): `tagApprove` and `subscriptionTagSetter` in
+  `src/lib/admin/assistantTagApprove.ts` (used by `assistant-manages-subscription-tags`), `cardApprove` in
+  `src/lib/admin/assistantCardApprove.ts` (used by `assistant-manages-spending-cards`), `approveIncome` and
+  `approveSpending` in `src/lib/admin/assistantMoneyApprove.ts` (used by `assistant-records-income-and-spending`) and
+  `offsetApprove` in `src/lib/admin/assistantOffsetApprove.ts` (used by `assistant-manages-friend-repayments`).
 - `chainResolvers` in `src/lib/admin/assistantSectionKit.ts`: runs a section's resolvers in order and stops at the first
   question. Used by: `assistant-manages-subscription-tags`, `assistant-manages-friend-repayments`.
 - `joinWith` in `src/lib/admin/assistantText.ts` (existing): the "a, b or c" join of every question that lists choices;
@@ -272,15 +286,16 @@ made by the first slice that crosses the rule, in both the older design file and
 allowed-file list to the exact files named here. B1, B2 and B12 below pin those files.
 
 - `subscription-tags-and-budget` B2 (`subscriptionTagStore` and `subscriptionIncomeStore` importers gain
-  `src/lib/server/assistantBoard.ts`; `subscriptionTagsClient` and `subscriptionIncomeClient` importers gain
-  `src/lib/admin/assistantMoneyApprove.ts`) and B3 (the word list also allows this design's `Adds:` and `Changes:`
+  `src/lib/server/assistantBoard.ts`; `subscriptionTagsClient` importers gain `src/lib/admin/assistantTagApprove.ts`
+  and `subscriptionIncomeClient` importers gain `src/lib/admin/assistantMoneyApprove.ts`) and B3 (the word list also allows this design's `Adds:` and `Changes:`
   files): the tag importers in slice 1, the income importers in slice 3.
 - `monthly-card-spending` B2 (`spendingStore` importers gain `assistantBoard.ts`; `spendingClient` importers gain
-  `assistantMoneyApprove.ts`) and B5 (the word `spending` is also allowed in this design's files): slice 2.
+  `assistantCardApprove.ts`, `assistantMoneyApprove.ts` and `assistantOffsetApprove.ts`), B3 (the route texts gain the
+  same three files) and B5 (the word `spending` is also allowed in this design's files): slice 2.
 - `subscription-paid-by-card` B8 (assistant files may name `spendingStore` only in `assistantBoard.ts` and
-  `spendingClient` only in `assistantMoneyApprove.ts`) and B10 (`subscriptionPayment` is also allowed in this design's
+  `spendingClient` only in `assistantCardApprove.ts`, `assistantMoneyApprove.ts` and `assistantOffsetApprove.ts`) and B10 (`subscriptionPayment` is also allowed in this design's
   files): slice 2.
-- `spending-friend-offsets` B6 (the repayment words are also allowed in this design's files) and B7 (the assistant files
+- `spending-friend-offsets` B2 (the route text `spending-offsets` gains `assistantOffsetApprove.ts`), B6 (the repayment words are also allowed in this design's files) and B7 (the assistant files
   of this design and `answer.ts` may name repayments; the charts' files stay clear): slice 2, because a card delete must
   name the card's repayments (intent §2.4, §5). Slice 4 then amends the CLAUDE.md ruling "never read or written by the
   assistant" (intent §2.4 [human]).
@@ -288,17 +303,17 @@ allowed-file list to the exact files named here. B1, B2 and B12 below pin those 
 ## Boundaries
 
 - B1: Among the files of `src/` whose path contains `assistant` (ignoring capitals), only `src/lib/server/assistantBoard.ts` imports `@/lib/server/subscriptionTagStore`, `@/lib/server/subscriptionIncomeStore`, `@/lib/server/spendingStore`, `@/lib/server/subscriptionStore` or `@/lib/server/subscriptionPaymentStore`.
-- B2: Among the files of `src/` whose path contains `assistant` (ignoring capitals), only `src/lib/admin/assistantMoneyApprove.ts` names `subscriptionTagsClient`, `subscriptionIncomeClient` or `spendingClient` in an `import` statement or an `import(...)` call.
+- B2: Among the files of `src/` whose path contains `assistant` (ignoring capitals), only `src/lib/admin/assistantTagApprove.ts` and `src/lib/admin/assistantMoneyApprove.ts` name `subscriptionTagsClient`, only `src/lib/admin/assistantMoneyApprove.ts` names `subscriptionIncomeClient`, and only `src/lib/admin/assistantCardApprove.ts`, `src/lib/admin/assistantMoneyApprove.ts` and `src/lib/admin/assistantOffsetApprove.ts` name `spendingClient`, in an `import` statement or an `import(...)` call.
 - B3: `src/lib/server/answer.ts` imports no module whose path contains `subscription`, `spending`, `income`, `assistantBoard`, `assistantMoney` or `assistantAnswers` (ignoring capitals), and contains none of `readMoneyData`, `readSpendingAmounts`, `MoneyData` or `SUBSCRIPTION_QUESTIONS`.
 - B4: `src/app/api/admin/assistant/` holds only `route.ts`; the files under `src/app/api/admin/subscriptions/` are exactly `route.ts`, `tags/route.ts`, `income/route.ts`, `cards/route.ts`, `spending/route.ts`, `spending-offsets/route.ts` and `payment/route.ts`; and no file name in `supabase/migrations/` contains `assistant`, `answer` or `question`.
 - B5: Each of `assistantMoneyData.ts`, `assistantSectionSubscriptionTags.ts`, `assistantSubscriptionTag.ts`, `assistantSectionSpendingCards.ts`, `assistantMonth.ts`, `assistantMoneySource.ts`, `assistantMoney.ts`, `assistantSectionSpendingOffsets.ts` and `assistantAnswers.ts` under `src/lib/admin/` that exists has no import of `server-only`, `react` or any path under `@/lib/server/`, and contains none of `fetch(`, `/api/`, `process.env` or `console.`.
 - B6: `src/lib/admin/assistantAnswers.ts`, when it exists, imports `monthlyTotals` from `subscriptionTotals`, `nextRenewal` and `isComingUp` from `subscriptionRenewal`, and `buildMonthPie` from `spendingFigures` (each as `./<module>` or `@/lib/admin/<module>`), and contains none of `price * 100`, `/ 12`, `offset.amount` or `amount * 100`.
 - B7: In `src/`, these names are declared (as `export const <name>`, `export function <name>`, `export async function <name>` or `export type <name>`) only in the file named: `MoneyData` in `src/lib/admin/assistantMoneyData.ts`; `matchSource` and `sourceQuestion` in `src/lib/admin/assistantMoneySource.ts`; `monthOfWords` in `src/lib/admin/assistantMonth.ts`; `moneyFamily` in `src/lib/admin/assistantMoney.ts`; `answerFamily` and `SUBSCRIPTION_QUESTIONS` in `src/lib/admin/assistantAnswers.ts`; `readMoneyData` and `readSpendingAmounts` in `src/lib/server/assistantBoard.ts`; and no file of `src/lib/admin/` declares a function named `orList`.
-- B8: The files of `src/lib/admin/` and `src/app/components/admin/` whose name starts with `assistant` or `Assistant` and contains `Tag`, `Spend`, `Income`, `Offset`, `Repay`, `Money` or `Answer` are only `assistantSectionSubscriptionTags.ts`, `assistantSubscriptionTag.ts`, `assistantSectionSpendingCards.ts`, `assistantSectionSpendingOffsets.ts`, `assistantMoney.ts`, `assistantMoneyData.ts`, `assistantMoneySource.ts`, `assistantMoneyApprove.ts`, `assistantAnswers.ts` and `AssistantMoneyCards.tsx`.
+- B8: The files of `src/lib/admin/` and `src/app/components/admin/` whose name starts with `assistant` or `Assistant` and contains `Tag`, `Spend`, `Income`, `Offset`, `Repay`, `Money` or `Answer` are only `assistantSectionSubscriptionTags.ts`, `assistantSubscriptionTag.ts`, `assistantSectionSpendingCards.ts`, `assistantSectionSpendingOffsets.ts`, `assistantMoney.ts`, `assistantMoneyData.ts`, `assistantMoneySource.ts`, `assistantMoneyApprove.ts`, `assistantTagApprove.ts`, `assistantOffsetApprove.ts`, `assistantAnswers.ts` and `AssistantMoneyCards.tsx`.
 - B9: A declaration `export const <name>: ReplyFamily<` appears in `src/` only in `src/lib/admin/assistantLists.ts`, `assistantProfile.ts`, `assistantPosts.ts`, `assistantNotes.ts`, `assistantEdit.ts`, `assistantQuestion.ts`, `assistantMoney.ts` and `assistantAnswers.ts` (all under `src/lib/admin/`).
 - B10: Each of `src/lib/admin/assistantSectionSubscriptionTags.ts`, `src/lib/admin/assistantSectionSpendingCards.ts` and `src/lib/admin/assistantSectionSpendingOffsets.ts` that exists is imported by `src/lib/admin/assistantListSections.ts` and by no other file of `src/`.
 - B11: Every file listed under some slice's `Adds:` in this design that ends in `.ts` or `.tsx` and exists contains no `dark:`, `rgb(`, `hsl(`, `oklch(`, hex colour (`#` followed by 3 to 8 hex digits and a word boundary), `localStorage`, `sessionStorage` or `document.cookie`.
-- B12: Among the files of `src/` whose path contains `assistant` (ignoring capitals), only `src/lib/admin/assistantMoneyApprove.ts` contains `setForSubscription`, `addCard`, `renameCard`, `removeCard`, `saveAmount`, `addOffset`, `changeOffset` or `removeOffset`.
+- B12: Among the files of `src/` whose path contains `assistant` (ignoring capitals), only `src/lib/admin/assistantTagApprove.ts` and `src/lib/admin/assistantMoneyApprove.ts` contain `setForSubscription`; only `src/lib/admin/assistantCardApprove.ts` and `src/lib/admin/assistantMoneyApprove.ts` contain `addCard`, `renameCard` or `removeCard`; only `src/lib/admin/assistantMoneyApprove.ts` contains `saveAmount`; and only `src/lib/admin/assistantOffsetApprove.ts` and `src/lib/admin/assistantMoneyApprove.ts` contain `addOffset`, `changeOffset` or `removeOffset`.
 
 ## Slices
 
@@ -308,6 +323,7 @@ Adds:
 - `src/lib/admin/assistantSectionSubscriptionTags.ts`
 - `src/lib/admin/assistantSubscriptionTag.ts`
 - `src/lib/admin/assistantMoneyApprove.ts`
+- `src/lib/admin/assistantTagApprove.ts`
 Changes:
 - `src/lib/admin/assistantSectionKit.ts`
 - `src/lib/admin/assistantListSections.ts`
@@ -331,6 +347,7 @@ Uses: Assistant list section descriptors, Assistant delete dependents, Assistant
 ### assistant-manages-spending-cards
 Adds:
 - `src/lib/admin/assistantSectionSpendingCards.ts`
+- `src/lib/admin/assistantCardApprove.ts`
 Changes:
 - `src/lib/admin/assistantListSections.ts`
 - `src/lib/admin/assistantMoneyData.ts`
@@ -381,6 +398,7 @@ Uses: Assistant reply families, Assistant record loaders, Assistant suggestion f
 ### assistant-manages-friend-repayments
 Adds:
 - `src/lib/admin/assistantSectionSpendingOffsets.ts`
+- `src/lib/admin/assistantOffsetApprove.ts`
 Changes:
 - `src/lib/admin/assistantSectionKit.ts`
 - `src/lib/admin/assistantListSections.ts`

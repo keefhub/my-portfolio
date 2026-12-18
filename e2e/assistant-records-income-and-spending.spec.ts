@@ -8,6 +8,9 @@ const load = (name: string): Promise<Loose> => import(`../src/lib/admin/${name}`
 
 const TODAY = "2026-12-12";
 
+// The stand-in reply file is shared, so every test of this file runs in one worker, one after another.
+test.describe.configure({ mode: "default" });
+
 test("E2E-01: monthOfWords, monthWordTyped and monthText read and show months", async () => {
   const m = await load("assistantMonth");
   const of = (value: string, today = TODAY) => m.monthOfWords(value, today);

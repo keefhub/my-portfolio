@@ -2,7 +2,7 @@
 
 - **Slug:** `assistant-manages-all-subscriptions`
 - **Owner:** Keith (the site owner)
-- **Status:** draft
+- **Status:** ready
 
 ## 1. Goal
 

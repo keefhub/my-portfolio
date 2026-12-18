@@ -45,11 +45,16 @@ function escaped(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-// Whether the month word is a whole word of the instruction, ignoring capitals.
-export function monthWordTyped(value: string, instruction: string): boolean {
+// Whether the word is a whole word of the instruction, ignoring capitals.
+export function wordTyped(value: string, instruction: string): boolean {
   const word = value.trim();
   if (word === "") return false;
   return new RegExp(`(?<![\\p{L}\\p{N}])${escaped(word)}(?![\\p{L}\\p{N}])`, "iu").test(instruction);
+}
+
+// Whether the month word is a whole word of the instruction, ignoring capitals.
+export function monthWordTyped(value: string, instruction: string): boolean {
+  return wordTyped(value, instruction);
 }
 
 // "2026-11" -> "November 2026"

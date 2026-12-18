@@ -1,13 +1,12 @@
 import { message, readGuarded, typedChecks } from "./assistantReader";
-import { monthOfWords, monthText, monthWordTyped } from "./assistantMonth";
+import { monthOfWords, monthText, monthWordTyped, wordTyped } from "./assistantMonth";
 import { matchSource, sourceQuestion, type Source } from "./assistantMoneySource";
-import { pickFrom } from "./assistantQuestion";
+import { missingQuestion, pickFrom } from "./assistantQuestion";
 import { which } from "./assistantText";
 import { cashCurrency, checkSpendingEntry, currentSpendingMonth, spendingProblemMessage, spendingMonthReason, type SpendingAmount, type SpendingCard } from "./spending";
 import type { SubscriptionCurrency } from "./subscriptions";
 import type { ModelReply } from "./assistantParse";
 import type { ReaderContext, ReplyFamily } from "./assistantFamily";
-import { missingQuestion } from "./assistantQuestion";
 import { missingFacts, suggestedKeys } from "./assistantSuggest";
 import { checkIncome, incomeProblemMessage, type Income } from "./subscriptionIncome";
 import { isNumber, isString, literal, nullable, shape } from "./wire";
@@ -57,17 +56,6 @@ const READ = shape({ kind: literal("income-set"), amount: nullable(isNumber), cu
 function numberTokens(instruction: string): number[] {
   const found = instruction.match(/-?\d[\d,]*(?:\.\d+)?/g) ?? [];
   return found.map((token) => Number(token.replace(/,/g, "")));
-}
-
-function escaped(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-// Whether the word is a whole word of the instruction, ignoring capitals.
-function wordTyped(word: string, instruction: string): boolean {
-  const wanted = word.trim();
-  if (wanted === "") return false;
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped(wanted)}(?![\\p{L}\\p{N}])`, "iu").test(instruction);
 }
 
 function buildIncome(parsed: { amount: number | null; currency: string | null }, income: Income | null, instruction: string): MoneyReply {

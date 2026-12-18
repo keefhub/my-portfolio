@@ -107,7 +107,7 @@ test("DESIGN-B4: the new routes are owner-only, dynamic, read no environment and
 });
 
 test("DESIGN-B5: the word spending appears only in the design's own files and the three named existing files", () => {
-  const allowed = [...ADDS, L + "assistantSubscriptionPayment.ts", S + "assistantBoard.ts", L + "assistantMoneyData.ts", L + "assistantSuggest.ts", L + "spendingOffsets.ts", OFFSETS_ROUTE, A + "SpendingOffsets.tsx", S + "subscriptionPaymentStore.ts", L + "subscriptionPayment.ts", A + "SubscriptionsSection.tsx", A + "subscriptions.module.css", L + "subscriptionBudget.ts", L + "assistantListSections.ts", L + "assistantMoneyApprove.ts", L + "assistantSectionSpendingCards.ts", L + "assistantMonth.ts", L + "assistantMoneySource.ts", L + "assistant.ts", S + "answer.ts"];
+  const allowed = [...ADDS, L + "assistantSubscriptionPayment.ts", S + "assistantBoard.ts", L + "assistantMoneyData.ts", L + "assistantSuggest.ts", L + "spendingOffsets.ts", OFFSETS_ROUTE, A + "SpendingOffsets.tsx", S + "subscriptionPaymentStore.ts", L + "subscriptionPayment.ts", A + "SubscriptionsSection.tsx", A + "subscriptions.module.css", L + "subscriptionBudget.ts", L + "assistantListSections.ts", L + "assistantMoneyApprove.ts", L + "assistantSectionSpendingCards.ts", L + "assistantMonth.ts", L + "assistantFamily.ts", S + "assistantStore.ts", L + "assistantMoneySource.ts", L + "assistant.ts", S + "answer.ts"];
   const files = [...SRC, ...walk("public")].filter((f) => !/\.(png|jpe?g|webp|gif|ico|woff2?|ttf|svg|pdf)$/i.test(f));
   allowedOnly(files.filter((f) => /spending/i.test(read(f))).sort(), allowed, "files holding the word");
 });

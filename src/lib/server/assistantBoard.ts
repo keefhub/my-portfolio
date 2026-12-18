@@ -25,6 +25,7 @@ import {
   type TechCategoryContent,
 } from "@/lib/admin/techstack";
 import type { ProfileContent } from "@/lib/admin/profile";
+import type { SpendingAmount } from "@/lib/admin/spending";
 import type { Subscription } from "@/lib/admin/subscriptions";
 import { paymentLabel, paymentOf, type PayerCard } from "@/lib/admin/subscriptionPayment";
 import type { NoteSummary } from "@/lib/admin/notes";
@@ -32,7 +33,8 @@ import { readPostRecords, type StoredPost } from "@/lib/server/database";
 import { readNoteRecord, readNoteSummaries, type StoredNote } from "@/lib/server/noteDatabase";
 import { loadProfile } from "@/lib/server/profile";
 import { createListService } from "@/lib/server/listStore";
-import { createSpendingCardService, createSpendingOffsetService } from "@/lib/server/spendingStore";
+import { createSpendingAmountService, createSpendingCardService, createSpendingOffsetService } from "@/lib/server/spendingStore";
+import { createSubscriptionIncomeService } from "@/lib/server/subscriptionIncomeStore";
 import { createSubscriptionPaymentService } from "@/lib/server/subscriptionPaymentStore";
 import { createSubscriptionService } from "@/lib/server/subscriptionStore";
 import { createSubscriptionTagService } from "@/lib/server/subscriptionTagStore";
@@ -172,12 +174,20 @@ export async function readPayersForAssistant(): Promise<PayerCard[]> {
 
 // The subscriptions, the tags and the links between them, read only.
 export async function readMoneyData(): Promise<MoneyData> {
-  const [subscriptions, { tags, links }, { cards }, { payments }, { offsets }] = await Promise.all([
+  const [subscriptions, { tags, links }, { cards }, { payments }, { offsets }, income] = await Promise.all([
     createSubscriptionService().list(),
     createSubscriptionTagService().list(),
     createSpendingCardService().list(),
     createSubscriptionPaymentService().list(),
     createSpendingOffsetService().list(),
+    createSubscriptionIncomeService().read(),
   ]);
-  return { subscriptions, tags, tagLinks: links, cards, payments, offsets };
+  return { subscriptions, tags, tagLinks: links, cards, payments, offsets, income };
+}
+
+// One year's recorded card and Cash amounts, read only. A failed read throws, never an empty list.
+export async function readSpendingAmounts(year: number): Promise<SpendingAmount[]> {
+  const result = await createSpendingAmountService().list(String(year));
+  if ("problem" in result) throw new Error("The spending amounts could not be read.");
+  return result.amounts;
 }

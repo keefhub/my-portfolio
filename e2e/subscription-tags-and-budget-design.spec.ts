@@ -67,9 +67,9 @@ test("DESIGN-B1: recharts, next/dynamic and ./SubscriptionPie are imported only 
 test("DESIGN-B2: the new stores and clients have exactly one importer each", () => {
   const cases: [RegExp, ...string[]][] = [
     [/@\/lib\/server\/subscriptionTagStore["']/, "src/app/api/admin/subscriptions/tags/route.ts", S + "assistantBoard.ts"],
-    [/@\/lib\/server\/subscriptionIncomeStore["']/, "src/app/api/admin/subscriptions/income/route.ts"],
+    [/@\/lib\/server\/subscriptionIncomeStore["']/, "src/app/api/admin/subscriptions/income/route.ts", S + "assistantBoard.ts"],
     [/@\/lib\/admin\/subscriptionTagsClient["']/, A + "useSubscriptionTags.ts"],
-    [/@\/lib\/admin\/subscriptionIncomeClient["']/, A + "useSubscriptionIncome.ts"],
+    [/@\/lib\/admin\/subscriptionIncomeClient["']/, A + "useSubscriptionIncome.ts", L + "assistantMoneyApprove.ts"],
   ];
   for (const [re, ...only] of cases) allowedOnly(importersOf(re), only, String(re));
 });
@@ -129,7 +129,7 @@ test("DESIGN-B8: TAG_NAME_LIMIT is defined only in taskTags.ts and subscriptionT
   const definers = SRC_CODE.filter((f) => /export\s+const\s+TAG_NAME_LIMIT\b/.test(read(f)));
   expect(definers).toEqual([L + "taskTags.ts"]);
   if (exists(L + "subscriptionTags.ts")) {
-    expect(read(L + "subscriptionTags.ts")).toMatch(/import\s*\{[^}]*\bcheckTagName\b[^}]*\}\s*from\s*["']@\/lib\/admin\/taskTags["']/);
+    expect(read(L + "subscriptionTags.ts")).toMatch(/import\s*\{[^}]*\bcheckTagName\b[^}]*\}\s*from\s*["'](?:@\/lib\/admin\/taskTags|\.\/taskTags)["']/);
   }
 });
 

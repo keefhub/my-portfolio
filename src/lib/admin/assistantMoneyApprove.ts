@@ -1,8 +1,10 @@
-import type { ApproveStore } from "./assistantApproveCore";
+import { approveEdit, type ApproveStore, type EditResult } from "./assistantApproveCore";
 import type { SectionApprove } from "./assistantSectionApprove";
 import { checkTagName } from "./taskTags";
 import type { SubscriptionTagsStore } from "./subscriptionTagsClient";
-import { checkCard } from "./spending";
+import { checkCard, checkSpendingEntry } from "./spending";
+import { checkIncome, type Income } from "./subscriptionIncome";
+import type { SubscriptionIncomeStore } from "./subscriptionIncomeClient";
 import type { SpendingStore } from "./spendingClient";
 
 // How the assistant saves a tag and a subscription's tag: the tags route's own client store, read as the approve core reads
@@ -101,4 +103,64 @@ export function cardApprove(store?: CardStoreLike): SectionApprove<CardContent> 
     // The card is checked again before anything is sent; uniqueness is the route's.
     saveable: (content) => checkCard(content, []).ok,
   };
+}
+
+// The income: one record, saved through the income route's client store.
+export type IncomeEditSave = { before: Income | null; after: { amount: number; currency: string } };
+export type IncomeStoreLike = Pick<SubscriptionIncomeStore, "read" | "save">;
+
+const INCOME_ID = "income";
+
+async function defaultIncomeStore(): Promise<SubscriptionIncomeStore> {
+  return (await import("./subscriptionIncomeClient")).createHttpSubscriptionIncomeStore();
+}
+
+export function approveIncome(edit: IncomeEditSave, store?: IncomeStoreLike): Promise<EditResult> {
+  const used = async (): Promise<IncomeStoreLike> => store ?? defaultIncomeStore();
+  const approveStore: ApproveStore<Income | null, { amount: number; currency: string }> = {
+    load: async () => [{ id: INCOME_ID, content: await (await used()).read() }],
+    add: async () => INCOME_ID,
+    change: async (_id, content) => {
+      await (await used()).save(content.amount, content.currency);
+    },
+    remove: async () => undefined,
+  };
+  // The new value is checked again before anything is sent.
+  if (!checkIncome(edit.after).ok) return Promise.resolve({ ok: false, kind: "not-saved" });
+  const same = (stored: Income | null, before: Income | null): boolean =>
+    stored === null || before === null
+      ? stored === before
+      : stored.amount === before.amount && stored.currency === before.currency;
+  return approveEdit(approveStore, INCOME_ID, edit.before, edit.after, same);
+}
+
+// A card's or Cash's amount for one month: keyed by the source and the month.
+export type SpendEditSave = { source: string; month: string; before: number | null; after: number };
+export type SpendingAmountStoreLike = Pick<SpendingStore, "listAmounts" | "saveAmount">;
+
+export function approveSpending(edit: SpendEditSave, store?: SpendingAmountStoreLike): Promise<EditResult> {
+  const used = async (): Promise<SpendingAmountStoreLike> => store ?? defaultCardStore();
+  const id = `${edit.source}:${edit.month}`;
+  const approveStore: ApproveStore<number | null, number> = {
+    load: async () => {
+      const year = Number(edit.month.slice(0, 4));
+      const amounts = await (await used()).listAmounts(year);
+      const found = amounts.find((entry) => entry.source === edit.source && entry.month === edit.month);
+      return [{ id, content: found === undefined ? null : found.amount }];
+    },
+    add: async () => id,
+    change: async (_id, amount) => {
+      try {
+        await (await used()).saveAmount({ source: edit.source, month: edit.month, amount });
+      } catch (error) {
+        if (error instanceof Error && error.name === "SpendingAmountCardGone") throw Object.assign(new Error("The card is gone."), { code: "gone" });
+        throw error;
+      }
+    },
+    remove: async () => undefined,
+  };
+  if (!checkSpendingEntry({ source: edit.source, month: edit.month, amount: edit.after }).ok) {
+    return Promise.resolve({ ok: false, kind: "not-saved" });
+  }
+  return approveEdit(approveStore, id, edit.before, edit.after, (stored, before) => stored === before);
 }

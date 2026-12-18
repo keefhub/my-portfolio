@@ -1,6 +1,7 @@
 import { CASH_SOURCE, type SpendingCard } from "./spending";
 import type { SpendingOffset } from "./spendingOffsets";
 import type { SubscriptionPayment } from "./subscriptionPayment";
+import type { Income } from "./subscriptionIncome";
 import type { Subscription } from "./subscriptions";
 import { tagOfSubscription, type SubscriptionTag, type SubscriptionTagLink } from "./subscriptionTags";
 
@@ -11,6 +12,7 @@ export type MoneyData = { subscriptions: Subscription[]; tags: SubscriptionTag[]
   cards: SpendingCard[];
   payments: SubscriptionPayment[];
   offsets: SpendingOffset[];
+  income: Income | null;
 };
 
 // The tag a subscription holds, or null.

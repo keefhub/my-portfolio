@@ -9,7 +9,7 @@ import { ownerWords, readAssistantRequest, turnFits } from "@/lib/admin/assistan
 import { parseModelText } from "@/lib/admin/assistantParse";
 import { singaporeDay } from "@/lib/admin/singaporeDay";
 import { assistantFromInstruction } from "@/lib/server/answer";
-import { readBoard, readListEntries, readMoneyData, readNoteForAssistant, readNotesForAssistant, readPayersForAssistant, readPostsForAssistant, readProfileForAssistant } from "@/lib/server/assistantBoard";
+import { readBoard, readListEntries, readMoneyData, readNoteForAssistant, readNotesForAssistant, readPayersForAssistant, readPostsForAssistant, readProfileForAssistant, readSpendingAmounts } from "@/lib/server/assistantBoard";
 import { readTaskSummary } from "@/lib/server/assistantTaskSummary";
 import { createTaskTagService } from "@/lib/server/taskTagStore";
 import { createTaskTimeService } from "@/lib/server/taskTimeStore";
@@ -84,6 +84,7 @@ function contextOf(request: Request, board: Board, pick: number | null, candidat
     readBoard,
     readPayersForAssistant,
     readMoneyData,
+    readSpendingAmounts,
   };
 }
 

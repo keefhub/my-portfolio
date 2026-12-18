@@ -156,6 +156,27 @@ Every UI row starts signed in as the owner on the Subscriptions section with the
 - **Stop-if:** none
 - **Notes:** The wording is the Contract's "Standing documents" item; `CLAUDE.md` keeps its route table order (the new row after `/api/admin/subscriptions/spending/`).
 
+### Step 4 — thermos fix (T1): one loaded-list hook for the cards and the repayments
+- **Tests:** none new; the slice's own spec and the existing spending specs in Verify show the held lists behave as before.
+- **Depends on:** Step 3
+- **Files:**
+  - change `src/app/components/admin/useSpending.ts` (the hook is added in this file, its one user; no new file)
+- **Risk:** high — rewrites the stale-answer rules every card and repayment read depends on.
+- **Done when:**
+  - `useSpending.ts` has one hook `useLoadedList(fetch)` (not exported) that holds `{ list, load, attempt, settled }` and returns `{ list, load, bump, settle, retry }`; its fetch effect keeps the `attempt` / `settled` / `live` rules exactly (an answer of an attempt that started before a completed write is ignored; a failed re-read of a loaded list keeps it; a first read or a retry shows the failure).
+  - The cards are held by `useLoadedList(() => source.list())` and the repayments by `useLoadedList(() => source.listOffsets())`; the types `OffsetBoard` and `Board`, the names `bumpOffsets` and `settleOffsets`, the second fetch effect and the two board `useState` calls no longer exist in the file.
+  - `retryOffsets` is the repayments list's own `retry` plus one line that calls the cards list's `retry` when the cards load is `failed`; it builds no board object by hand.
+  - The choice-change rule (a changed month or year choice asks a failed cards read again) calls the cards list's `retry`, not a hand-built board object.
+  - A card delete still removes that card's repayments from the held list, through the repayments list's `settle`, not through a direct board setter.
+  - The returned shape of `useSpending` (names, types, `offsets: { load, list }`) is unchanged, so `SpendingArea.tsx`, `SubscriptionsSection.tsx` and `SpendingOffsets.tsx` are not edited.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/record-friend-repayments.spec.ts`
+  - `npx playwright test e2e/record-monthly-spending.spec.ts e2e/manage-spending-cards.spec.ts e2e/spending-friend-offsets-design.spec.ts e2e/monthly-card-spending-design.spec.ts e2e/subscription-paid-by-card-design.spec.ts --workers=1`
+- **Stop-if:** an existing e2e file would have to change to pass.
+- **Notes:** Builds on the existing `Board` state pattern in `useSpending.ts`; no new module. Structure only: behaviour and the returned shape do not change.
+
 ## Version history
 
 | Version | Date | Change |
@@ -163,3 +184,4 @@ Every UI row starts signed in as the owner on the Subscriptions section with the
 | 1 | 2026-12-18 | First version. |
 | 2 | 2026-12-18 | Review round: E2E-14 asks in Ask; E2E-10, E2E-04 and E2E-14 made literal; route edge cases, UI details and read isolation pinned. |
 | 3 | 2026-12-18 | Plan correction (Section 8 only): Step 2 Files add `e2e/record-monthly-spending.spec.ts`, whose E2E-09 counted 5 schema statements. |
+| 4 | 2026-12-18 | Thermos fix Step 4 (T1) appended: one loaded-list hook in `useSpending.ts`. |

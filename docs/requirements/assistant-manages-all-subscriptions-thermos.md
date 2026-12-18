@@ -20,3 +20,19 @@
 | N8 | note | The assistant system prompt is one string literal of about 20k characters | Tidiness | note |
 
 Round 1 result: 3 blocking findings fixed; review again.
+
+## Round 2
+
+- Bugs and security reviewer: PASS (.run-logs/assistant-manages-all-subscriptions/reports/thermos-bugs-goal-a2.json), with 2 notes. The shared `numberTokens` reads "100-200" as a negative token and fails safe. `goneOn` now gives one generic gone message.
+- Code-quality reviewer: FAIL (.run-logs/assistant-manages-all-subscriptions/reports/thermos-quality-goal-a2.json).
+
+| ID | Class | Finding | Reason | Outcome |
+| -- | ----- | ------- | ------ | ------- |
+| Q4 | blocking | The kit flag `blankTargetFindsNothing` repeats `findOptions().blankFindsNothing`, and `uniqueName` is a second path for duplicates | State duplicated in the shared kit | open |
+| Q5 | blocking | The tag resolver in `assistantSubscriptionTag.ts` is a near-copy of the payment resolver in `assistantSubscriptionPayment.ts` | Logic duplicated across files | open |
+| Q6 | blocking | `assistantMoneyApprove.ts` mixes the approves of five stores, and the subscription store depends on it | A module with several jobs | open |
+| Q7 | blocking | `monthWordTyped` is an alias of `wordTyped`; `numberTokens` and `wordTyped` are general text helpers kept in a file named for months | Module boundary | open |
+| N9 | note | Casts and a nested ternary in `assistantAnswers.ts` | Tidiness | note |
+| N10 | note | `spendSetSpec` reuses `incomeRejected`; the amount rendering is repeated | Tidiness | note |
+| N11 | note | A failed tag-link or payer read quietly skips the stale-check | Tidiness | note |
+| N12 | note | The system prompt is one long literal | Tidiness | note |

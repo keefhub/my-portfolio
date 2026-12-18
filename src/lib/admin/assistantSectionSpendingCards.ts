@@ -2,7 +2,7 @@ import { SUBSCRIPTION_CURRENCIES } from "@/lib/admin/subscriptions";
 import { cardProblemMessage, checkCardRename } from "@/lib/admin/spending";
 import { tagKey } from "@/lib/admin/taskTags";
 import { CARDS_ENDPOINT, cardApprove, type CardContent } from "@/lib/admin/assistantMoneyApprove";
-import { wordTyped } from "@/lib/admin/assistantMonth";
+import { wordTyped } from "@/lib/admin/assistantText";
 import { cardDependents } from "@/lib/admin/assistantMoneyData";
 import { cappedNames, keepFields, keysWithin, orNone, text } from "@/lib/admin/assistantSectionKit";
 import type { Checked, Errors, SectionDescriptor } from "@/lib/admin/assistantSectionKit";

@@ -1,4 +1,4 @@
-import { normalise } from "./assistantText";
+import { escapeRegExp, normalise } from "./assistantText";
 import { isObject, type Guard } from "./wire";
 
 // Which proposal keys the owner did not state. Client-safe: no server code, no network.
@@ -97,10 +97,6 @@ export type RawDue = null | { date: string } | { weekday: string } | { relative:
 export type SuggestValue = string | number | null | undefined | readonly string[] | RawDue;
 
 const TOKEN = /^[\p{L}\p{N}_-]+$/u;
-
-export function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 function standsAsWord(token: string, words: string): boolean {
   return new RegExp("(?<![\\p{L}\\p{N}])" + escapeRegExp(token) + "(?![\\p{L}\\p{N}])", "iu").test(words);

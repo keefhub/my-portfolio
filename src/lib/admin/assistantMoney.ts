@@ -1,8 +1,8 @@
 import { message, readGuarded, typedChecks } from "./assistantReader";
-import { monthOfWords, monthText, monthWordTyped, numberTokens, wordTyped } from "./assistantMonth";
+import { monthOfWords, monthText, monthWordTyped } from "./assistantMonth";
 import { matchSource, sourceQuestion, type Source } from "./assistantMoneySource";
 import { missingQuestion, pickFrom } from "./assistantQuestion";
-import { which } from "./assistantText";
+import { numberTokens, which, wordTyped } from "./assistantText";
 import { cashCurrency, checkSpendingEntry, currentSpendingMonth, spendingProblemMessage, spendingMonthReason, type SpendingAmount, type SpendingCard } from "./spending";
 import type { SubscriptionCurrency } from "./subscriptions";
 import type { ModelReply } from "./assistantParse";

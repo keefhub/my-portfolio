@@ -15,6 +15,7 @@ export type SpendingNote =
   | { kind: "spending-unreadable" }
   | { kind: "nothing-to-chart" }
   | { kind: "payments-unreadable" }
+  | { kind: "offsets-unreadable" }
   | { kind: "not-in-chart"; items: { name: string; currency: SubscriptionCurrency }[] };
 
 /** The one income shape the figures take: the amount in cents and its currency, not set, or unreadable. */
@@ -73,6 +74,7 @@ export const SPENDING_NOTES: {
   "spending-unreadable": () => "The spending could not be loaded.",
   "nothing-to-chart": () => "Nothing to chart",
   "payments-unreadable": () => "The payments could not be loaded, so nothing is taken off a card or Cash.",
+  "offsets-unreadable": () => "The repayments could not be loaded, so nothing is taken off a card or Cash.",
   "not-in-chart": (n) => "Not in this chart: " + n.items.map((item) => `${item.name} (${item.currency})`).join(", "),
 };
 
@@ -95,6 +97,8 @@ export function noteText(note: SpendingNote): string {
     case "nothing-to-chart":
       return SPENDING_NOTES[note.kind](note);
     case "payments-unreadable":
+      return SPENDING_NOTES[note.kind](note);
+    case "offsets-unreadable":
       return SPENDING_NOTES[note.kind](note);
     case "not-in-chart":
       return SPENDING_NOTES[note.kind](note);

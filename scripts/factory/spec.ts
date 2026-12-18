@@ -5,11 +5,10 @@
 
 import crypto from "node:crypto";
 import fs from "node:fs";
-import { factoryConfig, singleTestOf } from "./config";
+import { factoryConfig, singleTestOf, testPathPattern } from "./config";
 
 /** Matches a test-folder path in text: the folder comes from the settings. */
-const testPathRe = (): RegExp => new RegExp(`(?:^|[^A-Za-z0-9_./-])(${escapeRe(factoryConfig().testDir)}/[A-Za-z0-9_./-]+\\.ts)`, "g");
-const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+const testPathRe = (): RegExp => new RegExp(`(?:^|[^A-Za-z0-9_./-])(${testPathPattern().slice(1)}[A-Za-z0-9_./-]+\\.ts)`, "g");
 
 export type StepInfo = {
   number: number;

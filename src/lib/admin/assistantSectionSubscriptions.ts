@@ -4,7 +4,7 @@ import { subscriptionApprove, type DraftPayment, type DraftTag, type Subscriptio
 import { PAYMENT_TEXTS, draftPaymentProblem, payerCurrencyMessage } from "@/lib/admin/subscriptionPayment";
 import { resolveSubscriptionPayment } from "@/lib/admin/assistantSubscriptionPayment";
 import { DENIAL, NOT_SET_WORDS, resolveSubscriptionTag, tagTyped, unknownTagMessage } from "@/lib/admin/assistantSubscriptionTag";
-import { chainResolvers, keysWithin, keepFields, text } from "@/lib/admin/assistantSectionKit";
+import { chainResolvers, keysWithin, namedOrDenied, keepFields, text } from "@/lib/admin/assistantSectionKit";
 import type { Checked, Errors, SectionDescriptor, SectionRow } from "@/lib/admin/assistantSectionKit";
 import { isObject, listEntryId, requestFailure } from "@/lib/admin/wire";
 
@@ -30,12 +30,17 @@ const ROW_KEYS = [...KEYS, "payment", "tag"] as const;
 const TAG_LABEL = "Tag";
 const PARTIAL = "The subscription was saved, but its payment or its tag could not be saved. The earlier payment and tag are kept.";
 
+// The value when it is an object with exactly these keys (no other key, none missing), else null.
+function exactShape(value: unknown, keys: readonly string[]): Record<string, unknown> | null {
+  return isObject(value) && keysWithin(value, keys) && Object.keys(value).length === keys.length ? value : null;
+}
+
 // The payment object of a draft, as the model-supplied or wire value holds it, or null when it is not one.
 function draftPaymentOf(value: unknown): DraftPayment | null {
-  if (!isObject(value) || !keysWithin(value, ["payer", "label", "cardCurrency"])) return null;
-  const { payer, label, cardCurrency } = value;
+  const shaped = exactShape(value, ["payer", "label", "cardCurrency"]);
+  if (shaped === null) return null;
+  const { payer, label, cardCurrency } = shaped;
   if (typeof payer !== "string" || payer === "" || typeof label !== "string") return null;
-  if (Object.keys(value).length !== 3) return null;
   if (cardCurrency === null) return { payer, label, cardCurrency };
   const listed = SUBSCRIPTION_CURRENCIES.find((one) => one === cardCurrency);
   return listed === undefined ? null : { payer, label, cardCurrency: listed };
@@ -43,8 +48,9 @@ function draftPaymentOf(value: unknown): DraftPayment | null {
 
 // The tag object of a draft, as the model-supplied or wire value holds it, or null when it is not one.
 function draftTagOf(value: unknown): DraftTag | null {
-  if (!isObject(value) || !keysWithin(value, ["tagId", "label"]) || Object.keys(value).length !== 2) return null;
-  const { tagId, label } = value;
+  const shaped = exactShape(value, ["tagId", "label"]);
+  if (shaped === null) return null;
+  const { tagId, label } = shaped;
   if (typeof label !== "string" || (tagId !== null && typeof tagId !== "string")) return null;
   return { tagId, label };
 }
@@ -166,13 +172,7 @@ function typedValues(values: Record<string, unknown>, instruction: string, isAdd
     if (key === "yearly") return YEAR_REGEX.test(instruction);
     return named(period);
   };
-  const paymentTyped = (value: unknown): boolean => {
-    const payment = text(value).trim();
-    const key = payment.toLowerCase();
-    if (key === "") return true;
-    if (NOT_SET_WORDS.includes(key)) return DENIAL.test(instruction);
-    return named(payment);
-  };
+  const paymentTyped = (value: unknown): boolean => namedOrDenied(value, instruction, { notSet: NOT_SET_WORDS, denial: DENIAL, named });
   const tagOk = tagTyped(values, instruction, named);
   // A Cash the owner's words never name is dropped, so the rest of the reply stands and the stored payer is kept.
   if (text(values.payment).trim().toLowerCase() === "cash" && !named("cash")) delete values.payment;

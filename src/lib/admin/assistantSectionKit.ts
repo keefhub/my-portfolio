@@ -203,7 +203,48 @@ export type SectionExtras<C> = {
   dependents?(entry: { id: string; content: C }, loaders: SectionLoaders): Promise<string[]>;
 };
 
-export type Resolver<C> = (values: Record<string, unknown>, ctx: { stored: C | null; loaders: SectionLoaders; today: string }) => Promise<ResolveResult>;
+// instruction is the owner's typed instruction of the turn.
+export type Resolver<C> = (
+  values: Record<string, unknown>,
+  ctx: { stored: C | null; loaders: SectionLoaders; today: string; instruction: string },
+) => Promise<ResolveResult>;
+
+// Whether a typed value was typed. Blank passes; a not-set word passes only when the instruction holds the denial pattern; any
+// other words must satisfy named. Both lists are the section's.
+export function namedOrDenied(
+  value: unknown,
+  instruction: string,
+  rules: { notSet: readonly string[]; denial: RegExp; named: (words: string) => boolean },
+): boolean {
+  const words = typeof value === "string" ? value.trim() : "";
+  if (words === "") return true;
+  if (rules.notSet.includes(words.toLowerCase())) return rules.denial.test(instruction);
+  return rules.named(words);
+}
+
+// What a section's match says about the typed words: the value to store, no match, or several matches (the items to ask about).
+export type NamedMatch<T> = { kind: "pick"; value: unknown } | { kind: "none" } | { kind: "many"; items: readonly T[] };
+
+// Turns the typed words of one key into the stored item they name: a blank key is dropped, the items are loaded only when words
+// were typed, the section's match picks a value, and several matches (or none, when the section has no value for them) give the
+// one ask message.
+export async function resolveNamedItem<T>(job: {
+  values: Record<string, unknown>;
+  key: string;
+  load(): Promise<readonly T[]>;
+  match(words: string, items: readonly T[]): NamedMatch<T>;
+  question(items: readonly T[]): string;
+  unmatched?(words: string): unknown;
+}): Promise<ResolveResult> {
+  const { [job.key]: given, ...rest } = job.values;
+  const words = typeof given === "string" ? given.trim() : "";
+  if (words === "") return { kind: "values", values: rest };
+  const items = await job.load();
+  const found = job.match(words, items);
+  if (found.kind === "pick") return { kind: "values", values: { ...rest, [job.key]: found.value } };
+  if (found.kind === "none" && job.unmatched !== undefined) return { kind: "values", values: { ...rest, [job.key]: job.unmatched(words) } };
+  return { kind: "message", message: { kind: "message", reason: "ask", text: job.question(found.kind === "many" ? found.items : items) } };
+}
 
 // A section's descriptor: the required members, and the optional extras apart.
 export type SectionDescriptor<C> = SectionRequired<C> & { extras?: SectionExtras<C> };

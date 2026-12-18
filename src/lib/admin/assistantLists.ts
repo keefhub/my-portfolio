@@ -156,9 +156,10 @@ async function resolveValues(
   stored: SectionContent | null,
   loaders: SectionLoaders,
   today: string,
+  instruction: string,
 ): Promise<ResolveResult> {
   const { resolve } = sectionOf(section);
-  return resolve === undefined ? { kind: "values", values } : resolve(values, { stored, loaders, today });
+  return resolve === undefined ? { kind: "values", values } : resolve(values, { stored, loaders, today, instruction });
 }
 
 // Step 3, build the answer for an entry or a new one; null when the reply's prose carries numbers or links nobody typed.
@@ -202,7 +203,7 @@ async function buildReply(
         return { kind: "message", reason: "ask", text: missingQuestion(d.noun, name === "" ? null : name, facts) };
       }
     }
-    const resolved = await resolveValues(section, withDefaults, null, loaders, today);
+    const resolved = await resolveValues(section, withDefaults, null, loaders, today, instruction);
     if (resolved.kind === "message") return resolved.message;
     const built = resolved.values;
     if (!proseSafe(section, built, () => instruction)) return null;
@@ -222,7 +223,7 @@ async function buildReply(
     const lines = dependents === undefined ? undefined : await dependents(entry, loaders);
     return { kind: "list-delete", section, deletion: { entryId: entry.id, before: entry.content, ...(lines === undefined ? {} : { dependents: lines }) } };
   }
-  const resolved = await resolveValues(section, values, entry.content, loaders, today);
+  const resolved = await resolveValues(section, values, entry.content, loaders, today, instruction);
   if (resolved.kind === "message") return resolved.message;
   values = resolved.values;
   if (!proseSafe(section, values, (key) => `${instruction} ${prose(entry.content, key)}`)) return null;

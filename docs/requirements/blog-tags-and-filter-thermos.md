@@ -8,12 +8,18 @@ Input note: files with 3 or fewer changed lines outside `src/` (fixture tag addi
 
 | Id | Class | Finding | Reason | Outcome |
 | --- | --- | --- | --- | --- |
-| Q1 | blocking | `postStore.ts` `checkedContent` infers "tag-required" from the error keys being exactly `["tags"]` and re-reads the slug; the rule has no single home | Logic of one rule spread across modules; brittle | open |
-| Q2 | blocking | `historyStore.ts` restore re-implements the publish-tag rule inline with shape guards and a cast | Logic duplicated across files the branch adds | open |
-| Q3 | blocking | Tag-required reaches the UI by three routes (field error, store reason, ad-hoc `PostEditResult` narrowed with `"kind" in result`) | Duplicated contract; second job for the card | open |
-| Q4 | blocking | `BlogTagFilter.tsx` renders the same `<div onClickCapture><BlogTagView/></div>` in two branches; the pushState capture is not isolated or explained | Markup duplicated | open |
+| Q1 | blocking | `postStore.ts` `checkedContent` infers "tag-required" from the error keys being exactly `["tags"]` and re-reads the slug; the rule has no single home | Logic of one rule spread across modules; brittle | fixed in ecce426 |
+| Q2 | blocking | `historyStore.ts` restore re-implements the publish-tag rule inline with shape guards and a cast | Logic duplicated across files the branch adds | fixed in 23e7584 |
+| Q3 | blocking | Tag-required reaches the UI by three routes (field error, store reason, ad-hoc `PostEditResult` narrowed with `"kind" in result`) | Duplicated contract; second job for the card | fixed in f31dd1f |
+| Q4 | blocking | `BlogTagFilter.tsx` renders the same `<div onClickCapture><BlogTagView/></div>` in two branches; the pushState capture is not isolated or explained | Markup duplicated | fixed in 5cfe73c |
 | B1 | note | `?tag=` with an empty value shows 'No posts have the tag ""' | Cosmetic; all posts still shown | note |
 | B2 | note | An already published untagged post cannot be saved as published until tagged | Intended by intent §2.4 | note |
 | Q5 | note | Blank-tag predicate duplicated in `BlogArticle` and `PostTagLinks`; `key={index}` | Minor | note |
 | Q6 | note | `BlogCard` meta offset `pl-20 sm:pl-28` coupled to thumbnail width | Minor | note |
-| Q7 | note | Cards passed to both the Suspense fallback and the client filter, doubling HTML | Size, not correctness | note |
+| Q7 | note | Cards passed to both the Suspense fallback and the client filter, doubling HTML | Size, not correctness | fixed with Q4 in 5cfe73c (the double render caused a post-load swap of the blog list that made blog-featured-and-readable-posts E2E-15/16 flaky) |
+
+Fixing round 1 also needed (orchestrator rulings, by plan correction or revision through the conveyor):
+- Slice 1's Step 1 left untagged published-post fixtures in 13 older e2e specs, which then failed only on this branch (found by running the older specs on this branch and on origin/develop). Step 4 of require-tag-to-publish-post repaired the test data (a tag added, no assertion changed) and added one `[regression]` test (E2E-13).
+- Four other older tests failed only under concurrent load and pass alone (flaky, not caused by this branch).
+
+Result (round 1): all blocking findings fixed; round 2 follows.

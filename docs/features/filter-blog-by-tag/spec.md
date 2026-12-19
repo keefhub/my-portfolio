@@ -1,7 +1,7 @@
 # Filter Blog By Tag — Feature Specification
 
 > Story: [story.md](story.md). Impact: [impact.md](impact.md). Design: docs/requirements/blog-tags-and-filter-design.md.
-> Version 2 · 2026-12-19
+> Version 3 · 2026-12-19
 
 ## 1. Scenarios
 
@@ -117,21 +117,25 @@ Fixtures (seeded through the owner's blog-posts route and Publish, as `blog-feat
 - **Stop-if:** `npm run build` lists `/blog` as dynamic after the change (the `<Suspense>` boundary is missing or `useSearchParams` leaked outside `BlogTagFilter.tsx`).
 - **Notes:** The Suspense fallback is the same `BlogTagView` with selection `all` that Step 1 renders. E2E-10, E2E-11 and E2E-15 are `[guard]` rows: they already hold and must keep holding.
 
-### Step 3 — thermos fix (Q4): render the filtered view once
+### Step 3 — thermos fix (Q4, Q7): render the filtered view once
 
-- **Tests:** none new (structure only); the E2E rows of Steps 1 and 2 must keep passing.
+- **Tests:** none new (structure only); the E2E rows of Steps 1 and 2 must keep passing, and `e2e/blog-featured-and-readable-posts.spec.ts` must pass again (its card-holding checks).
 - **Depends on:** Step 2
 - **Files:**
   - change `src/app/components/blog/BlogTagFilter.tsx`
+  - change `src/app/components/blog/BlogIndex.tsx`
+  - change `src/app/components/blog/BlogTagView.tsx`
 - **Risk:** high — behaviour must not change on a kept page.
-- **Reuse:** `BlogTagView`, `FilterEntry`, `postHasTag` and `resolveTagParam` stay as they are; the fix only removes the duplicated `<div onClickCapture><BlogTagView/></div>` inside `BlogTagFilter.tsx`.
+- **Reuse:** `BlogTagView`, `FilterEntry`, `postHasTag` and `resolveTagParam` stay the shared pieces; nothing is copied.
 - **Done when:**
-  - `BlogTagFilter.tsx` renders `<BlogTagView>` in exactly one place, inside one `<div onClickCapture={...}>`; the `selection.kind === "tag"` branch with its own copy of the markup is gone.
-  - The key is computed once as `selection.kind === "tag" ? selection.choice.key : null`; `featured` and `rows` are filtered with `postHasTag` only when the key is not null, and passed through unchanged otherwise.
+  - The published cards are rendered once, on the server, and are never replaced after load: no card is passed to a client component as a prop, none is rendered as a `<Suspense>` fallback and again inside the client filter, and nothing in the list is re-mounted when the page loads with no tag. A card held by a test before hydration is still attached afterwards.
+  - The client part reads the tag from the address (the sole `useSearchParams` use, under a `<Suspense>` whose fallback is not a second copy of the list) and only shows or hides: the cards that do or do not match (for example by marking non-matching cards hidden), the "Featured" and "All Posts" headings, the empty-result note, the chosen tag's state (`aria-current`) and the unknown-tag note. The unfiltered first paint and the no-script view stay as D3 says.
+  - Behaviour is exactly the slice's scenarios (choices row, filtered view, address, unknown-tag note, "All", static page, no draft tags); the Contract's row, texts and markup are unchanged.
+  - The client file has one render branch (no `selection.kind === "tag"` branch with its own copy of the markup); the key is computed once as `selection.kind === "tag" ? selection.choice.key : null`.
   - The click-capture handler that calls `window.history.pushState` is isolated in a small named hook or wrapper in the same file (for example `useChooseInPlace`), not written inline in the component body.
   - A comment on that hook or wrapper says why a `Link` cannot do the job: the router would answer a link back to `/blog/` from a page opened with a tag by reusing that page's kept entry with the address unchanged, so a choice changes the address in place and the address stays the only state.
   - The handler's guards are unchanged: primary button only, no meta/ctrl/shift/alt key, only an `a` inside a `nav`, with `preventDefault`, `stopPropagation` and `pushState(null, "", href)`.
-  - `BlogTagFilter`'s props and default (`empty = false`), `"use client"` and the sole `useSearchParams` use are unchanged; no file other than `BlogTagFilter.tsx` changes and no e2e file is added, changed or deleted.
+  - `"use client"` and the sole `useSearchParams` use stay in `BlogTagFilter.tsx`; only the three files above change and no e2e file is added, changed or deleted.
 - **Verify:**
   - `npm run typecheck`
   - `npm run lint:new`
@@ -139,9 +143,11 @@ Fixtures (seeded through the owner's blog-posts route and Publish, as `blog-feat
   - `npx playwright test e2e/blog-featured-and-readable-posts.spec.ts e2e/blog-tags-and-filter-design.spec.ts --workers=1` → existing specs pass
   - `npm run build` → `/blog` listed as static
 - **Stop-if:** `npm run build` lists `/blog` as dynamic, or any E2E row of `filter-blog-by-tag.spec.ts` fails after the change.
+- **Notes:** [auto: orchestrator] The first version of this Step only de-duplicated `BlogTagFilter.tsx`; the post-load swap of the whole list (Q7) broke `blog-featured-and-readable-posts.spec.ts`, so the Step now also removes it. D4's "client component receives each card as a ReactNode" is superseded by this Step.
 
 ## Version history
 
 | Version | Date | Change |
 | ------- | ---- | ------ |
 | 2 | 2026-12-19 | Step 3: thermos fix Q4, render the filtered view once in `BlogTagFilter.tsx` |
+| 3 | 2026-12-19 | Step 3 widened (plan correction): cards rendered once on the server and never swapped after load (Q7); Files gain `BlogIndex.tsx`, `BlogTagView.tsx` |

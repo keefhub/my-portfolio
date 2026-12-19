@@ -1,3 +1,4 @@
+import { missingPublishTag } from "./blogposts";
 import type { BlogPostContent } from "@/lib/admin/blogposts";
 import type { PostDeletion, PostEditProposal } from "@/lib/admin/assistantPosts";
 import type { ListStore } from "@/lib/admin/list";
@@ -33,7 +34,10 @@ export function approvePostAdd(content: BlogPostContent, store?: PostStore): Pro
   return approveAdd(adapt(store), content, isConflict);
 }
 
-export function approvePostEdit(edit: PostEditProposal, store?: PostStore): Promise<EditResult> {
+export type PostEditResult = EditResult | { ok: false; kind: "tag-required" };
+
+export async function approvePostEdit(edit: PostEditProposal, store?: PostStore): Promise<PostEditResult> {
+  if (missingPublishTag(edit.after)) return { ok: false, kind: "tag-required" };
   return approveEdit(adapt(store), edit.entryId, edit.before, edit.after, sameContent);
 }
 

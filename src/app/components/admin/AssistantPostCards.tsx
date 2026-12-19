@@ -9,7 +9,7 @@ import { POST_ASSISTANT_MESSAGES } from "@/lib/admin/assistantPosts";
 import type { PostReply } from "@/lib/admin/assistantPosts";
 import { orNone } from "@/lib/admin/assistantSectionKit";
 import type { SectionRow } from "@/lib/admin/assistantSectionKit";
-import { blogPostLabel } from "@/lib/admin/blogposts";
+import { BLOG_MESSAGES, blogPostLabel } from "@/lib/admin/blogposts";
 import type { BlogPostContent } from "@/lib/admin/blogposts";
 import {
   Changed,
@@ -122,13 +122,18 @@ export function postEditSpec(reply: Reply<"post-edit">): ChangeCardSpec {
     )),
     approveOff: Object.keys(edit.problems).length > 0,
     declined: { state: "rejected", say: POST_ASSISTANT_MESSAGES.rejected },
-    approve: async () =>
-      changeOutcome(await approvePostEdit(edit), "saved", {
+    approve: async () => {
+      const result = await approvePostEdit(edit);
+      if (!result.ok && "kind" in result && result.kind === "tag-required") {
+        return { say: BLOG_MESSAGES.tagRequired };
+      }
+      return changeOutcome(result, "saved", {
         done: POST_ASSISTANT_MESSAGES.saved,
         changed: POST_ASSISTANT_MESSAGES.changed,
         gone: POST_ASSISTANT_MESSAGES.gone,
         failed: POST_ASSISTANT_MESSAGES.notSaved,
-      }),
+      });
+    },
   };
 }
 

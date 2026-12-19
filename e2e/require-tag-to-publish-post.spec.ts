@@ -312,3 +312,81 @@ test("E2E-12 [guard]: a post already published with no tag stays public and can 
   expect(reply.status).toBe(200);
   expect(dbPosts().find((p) => p.slug === "old-post")?.status).toBe("draft");
 });
+
+// ---- Step 2: the assistant's Approve ----
+const APPROVE_MODULE = "../src/lib/admin/assistantPostApprove";
+const ANSWER_DIR = ((): string => {
+  const key = process.env.ANTHROPIC_API_KEY ?? "";
+  return key.startsWith(STAND_IN_PREFIX) ? key.slice(STAND_IN_PREFIX.length) : "";
+})();
+
+test("E2E-10: approvePostEdit refuses a published result with no tag before any store call", async () => {
+  type Mod = { approvePostEdit: (e: unknown, s?: unknown) => Promise<unknown> };
+  const mod = (await import(APPROVE_MODULE)) as Mod;
+  const ID = "sit-checks-notes";
+  const base = {
+    title: "SIT checks notes",
+    excerpt: "What I checked",
+    date: "2026-12-01",
+    slug: ID,
+    tags: "react",
+    coverImage: "",
+    coverAlt: "",
+    body: "Body",
+    featured: false,
+    status: "Published",
+  };
+  const calls = { load: 0, add: 0, update: 0, remove: 0 };
+  const store = {
+    load: async () => {
+      calls.load += 1;
+      return [{ id: ID, position: 0, content: base }];
+    },
+    add: async (...a: unknown[]) => {
+      calls.add += 1;
+      return { id: ID, position: 0, content: a[0] };
+    },
+    update: async (...a: unknown[]) => {
+      calls.update += 1;
+      return { id: ID, position: 0, content: a[1] };
+    },
+    remove: async () => {
+      calls.remove += 1;
+    },
+  };
+  const refused = await mod.approvePostEdit({ entryId: ID, before: base, after: { ...base, tags: "" }, problems: {}, note: null }, store);
+  expect(refused).toEqual({ ok: false, kind: "tag-required" });
+  expect(calls).toEqual({ load: 0, add: 0, update: 0, remove: 0 });
+  const allowed = await mod.approvePostEdit({ entryId: ID, before: base, after: { ...base, tags: "react", excerpt: "New" }, problems: {}, note: null }, store);
+  expect(allowed).toEqual({ ok: true });
+});
+
+test("E2E-11: Approve on a proposal that would clear the last tag of a published post is refused and the card stays", async ({ browser }) => {
+  expect(ANSWER_DIR, "the test run sets ANTHROPIC_API_KEY to a stand-in").not.toBe("");
+  seedFile("sit-checks-notes", "published", ["react"]);
+  fs.mkdirSync(ANSWER_DIR, { recursive: true });
+  fs.writeFileSync(
+    ANSWER_DIR + "/assistant-reply",
+    JSON.stringify({ kind: "post-edit", target: "Post sit-checks-notes", set: { tags: [] }, leftOut: [] }),
+  );
+  const base = baseUrlOf();
+  const context = await browser.newContext({ baseURL: base, viewport: { width: 1280, height: 800 } });
+  await context.addCookies([{ name: SESSION_COOKIE, value: await cookie(), url: base }]);
+  const page = await context.newPage();
+  try {
+    await page.goto(PANEL);
+    await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+    await page.getByRole("textbox", { name: "Instruction" }).fill("change the tags of Post sit-checks-notes to nothing");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const group = page.getByRole("group", { name: "Proposed post change", exact: true });
+    await expect(group).toBeVisible();
+    await group.getByRole("button", { name: "Approve", exact: true }).click();
+    await expect(page.getByRole("log", { name: "Assistant chat" })).toContainText(MESSAGE);
+    await expect(group.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+    const stored = dbPosts().find((p) => p.slug === "sit-checks-notes");
+    expect(stored?.status).toBe("published");
+    expect(stored?.data.tags).toEqual(["react"]);
+  } finally {
+    await context.close();
+  }
+});

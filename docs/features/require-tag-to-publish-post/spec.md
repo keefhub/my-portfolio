@@ -8,7 +8,7 @@
 | Scenario (story.md) | Test rows |
 | --- | --- |
 | Owner publishes a post that has a tag | E2E-01 |
-| Owner tries to publish a post that has no tags | E2E-02, E2E-03, E2E-09 |
+| Owner tries to publish a post that has no tags | E2E-02, E2E-03, E2E-09, E2E-13 |
 | Owner saves a draft that has no tags | E2E-04 |
 | Autosave keeps a fresh untagged draft | E2E-05, E2E-06 |
 | Owner publishes a post whose tags are only blanks | E2E-07 |
@@ -64,6 +64,7 @@ Rows use the stand-in database and the owner session as the neighbouring blog sp
 | E2E-10 | Assistant proposal would leave a published post with no tags | e2e | `approvePostEdit` with an edit whose `after` is published with `tags:""` and a recording store | Call it | Returns `{ ok: false, kind: "tag-required" }`; the store's `load`, `update` and `add` are never called; with `after.tags = "react"` it returns `{ ok: true }` |
 | E2E-11 | Assistant proposal would leave a published post with no tags | e2e | Stored published post with tag `react`; send the instruction the stand-in of `assistant-drafts-blog-posts.spec.ts` maps to a tags edit (`change the tags of <post title> to` with no tag left, the edit `editBy({ tags: [] })`); proposal card shown | Press Approve | The chat log (`getByRole("log", { name: "Assistant chat" })`) shows `At least one tag is needed to publish a post.`; the card stays open (group `Proposed post change` still has Approve); the stored post keeps `["react"]` and stays published |
 | E2E-12 | Owner tries to publish a post that has no tags | e2e | `[guard]` Stored post published with no tags (written into the stand-in file directly) | GET the published read; PUT it with `draft:true` and no tags | The published read still lists it; the PUT answers 200 and the post is a draft |
+| E2E-13 | Owner tries to publish a post that has no tags | e2e | `[regression]` Stored published post `restore-keep` with tag `react`; its saved versions (seeded into the stand-in version store as E2E-09 does) include a published version with no tags | POST the history restore of that version for `blog-posts` as the owner | Answers 400 `{error:"invalid"}`; the stored post is unchanged (published, tags `["react"]`) and its saved-version count is unchanged |
 
 ## 8. Steps
 
@@ -153,10 +154,11 @@ Rows use the stand-in database and the owner session as the neighbouring blog sp
 
 ### Step 4 — thermos fix (Q2): one publish-rule helper for a stored version, restore only calls it
 
-- **Tests:** none (structure only; behaviour unchanged: restoring an untagged published version answers `invalid`, held by the earlier Steps' rows)
+- **Tests:** E2E-13 `[regression]` (behaviour already holds from Step 1, so it may pass before the code; it must fail if the restore stopped refusing) `[auto: orchestrator]`
 - **Depends on:** Step 1
 - **Files:**
   - change `src/lib/admin/blogposts.ts`
+  - change `e2e/require-tag-to-publish-post.spec.ts`
   - change `src/lib/server/historyStore.ts`
   - change `e2e/ask-about-blog-posts.spec.ts`
   - change `e2e/assistant-suggests-profile-and-post-fields.spec.ts`
@@ -185,6 +187,7 @@ Rows use the stand-in database and the owner session as the neighbouring blog sp
   - `npx playwright test e2e/cms-post-visual-editor.spec.ts --workers=1` → existing specs pass
   - `npx playwright test e2e/group-admin-menu-sections.spec.ts --workers=1` → existing specs pass
   - `npx playwright test e2e/hosting-and-backend-migration-acceptance.spec.ts --grep "E2E-ACC-12" --workers=1` → existing specs pass `[auto: orchestrator]` (only the test the repair touches; that spec's looped titles cannot be matched by the red check and four of its tests already fail on origin/develop)
+  - `npx playwright test e2e/require-tag-to-publish-post.spec.ts --workers=1 --grep "E2E-13"` → passes
   - `npx playwright test e2e/knowledge-base-acceptance.spec.ts --workers=1` → existing specs pass
   - `npx playwright test e2e/public-site-reads-database-acceptance.spec.ts --workers=1` → existing specs pass
   - `npx playwright test e2e/quiz-and-flashcards-from-notes.spec.ts --workers=1` → existing specs pass
@@ -197,7 +200,7 @@ Rows use the stand-in database and the owner session as the neighbouring blog sp
   - It returns false when `data` is not a plain object (not an object, null or an array), as the restore's guard does today; otherwise it returns `missingPublishTag(blogPostFromData({ ...data, draft: status !== "published" }))`, the draft flag coming from `status`, not from the data.
   - `historyStore.ts` restore calls `versionBreaksPublishRule(version.data, version.status)` for the `blog-posts` section and returns `"invalid"` before `updatePostRecord` when it holds.
   - `historyStore.ts` no longer has the `typeof`/`null`/`Array.isArray` guard, the `Record<string, unknown>` cast or the hand-built `{ ...data, slug, draft }` object, and no longer imports `blogPostFromData` or `missingPublishTag` from `@/lib/admin/blogposts`.
-  - `missingPublishTag`, `blogPostFromData`, `checkBlogPost`, `BLOG_MESSAGES.tagRequired` and the history route are unchanged; of the e2e files only the 13 listed in Files change, and only as the test-data repair in Notes.
+  - `missingPublishTag`, `blogPostFromData`, `checkBlogPost`, `BLOG_MESSAGES.tagRequired` and the history route are unchanged; of the e2e files only `e2e/require-tag-to-publish-post.spec.ts` (the new E2E-13 row) and the 13 other listed in Files change, the 13 only as the test-data repair in Notes.
 
 ### Step 5 — thermos fix (Q3): the tag-required outcome joins the shared EditResult contract
 
@@ -233,3 +236,4 @@ Rows use the stand-in database and the owner session as the neighbouring blog sp
 | 3.3 | 2026-12-19 | Step 5 added: thermos fix Q3 (tag-required joins the shared EditResult contract). |
 | 3.4 | 2026-12-19 | Step 4 plan correction: 13 older e2e specs added to Files and Verify as a test-data repair (tag-required fixtures); no rule, row or decision changed. |
 | 3.5 | 2026-12-19 | Step 4 plan correction: the hosting-and-backend-migration-acceptance Verify line narrowed to `--grep "E2E-ACC-12"`; no rule, row or decision changed. |
+| 3.6 | 2026-12-19 | Step 4 rule revision: one `[regression]` row E2E-13 (restore of an untagged published version is refused) so red proves a new test; no other rule, row or decision changed. |

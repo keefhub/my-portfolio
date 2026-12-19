@@ -30,13 +30,12 @@ function adapt(store: PostStore | undefined): ApproveStore<BlogPostContent> {
   };
 }
 
+// The add path is not checked for a tag: an assistant add is always a draft, and a draft needs no tag.
 export function approvePostAdd(content: BlogPostContent, store?: PostStore): Promise<AddResult> {
   return approveAdd(adapt(store), content, isConflict);
 }
 
-export type PostEditResult = EditResult | { ok: false; kind: "tag-required" };
-
-export async function approvePostEdit(edit: PostEditProposal, store?: PostStore): Promise<PostEditResult> {
+export async function approvePostEdit(edit: PostEditProposal, store?: PostStore): Promise<EditResult> {
   if (missingPublishTag(edit.after)) return { ok: false, kind: "tag-required" };
   return approveEdit(adapt(store), edit.entryId, edit.before, edit.after, sameContent);
 }

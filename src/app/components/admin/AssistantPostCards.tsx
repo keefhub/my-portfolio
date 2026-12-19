@@ -122,18 +122,14 @@ export function postEditSpec(reply: Reply<"post-edit">): ChangeCardSpec {
     )),
     approveOff: Object.keys(edit.problems).length > 0,
     declined: { state: "rejected", say: POST_ASSISTANT_MESSAGES.rejected },
-    approve: async () => {
-      const result = await approvePostEdit(edit);
-      if (!result.ok && "kind" in result && result.kind === "tag-required") {
-        return { say: BLOG_MESSAGES.tagRequired };
-      }
-      return changeOutcome(result, "saved", {
+    approve: async () =>
+      changeOutcome(await approvePostEdit(edit), "saved", {
         done: POST_ASSISTANT_MESSAGES.saved,
         changed: POST_ASSISTANT_MESSAGES.changed,
         gone: POST_ASSISTANT_MESSAGES.gone,
         failed: POST_ASSISTANT_MESSAGES.notSaved,
-      });
-    },
+        tagRequired: BLOG_MESSAGES.tagRequired,
+      }),
   };
 }
 

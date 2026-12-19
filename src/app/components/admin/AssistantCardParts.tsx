@@ -61,9 +61,10 @@ export function useApprovalCard(context: CardContext): {
 export function changeOutcome(
   result: EditResult | DeleteResult,
   done: "saved" | "deleted",
-  lines: { done: string; changed: string; gone: string; failed: string; partial?: string },
+  lines: { done: string; changed: string; gone: string; failed: string; partial?: string; tagRequired?: string },
 ): Outcome {
   if (result.ok) return { state: done, say: lines.done };
+  if (result.kind === "tag-required" && lines.tagRequired !== undefined) return { say: lines.tagRequired };
   if (result.kind === "partial" && lines.partial !== undefined) return { state: "incomplete", say: lines.partial };
   if (result.kind === "changed") return { state: "stale", say: lines.changed };
   if (result.kind === "gone") return { state: "stale", say: lines.gone };

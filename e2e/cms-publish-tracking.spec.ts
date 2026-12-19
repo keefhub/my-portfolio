@@ -96,7 +96,7 @@ async function seedProfile(base: string): Promise<void> {
 }
 const seedPost = (base: string) =>
   add(base, "/api/admin/blog-posts/", {
-    content: { title: "Hello world", excerpt: "Excerpt", date: "2026-03-01", slug: "hello-world", tags: [], draft: false, featured: false, coverImage: "", coverAlt: "", body: "Body" },
+    content: { title: "Hello world", excerpt: "Excerpt", date: "2026-03-01", slug: "hello-world", tags: ["tagged"], draft: false, featured: false, coverImage: "", coverAlt: "", body: "Body" },
   });
 
 async function ownerPage(browser: Browser, width = 1280, height = 800): Promise<{ context: BrowserContext; page: Page }> {
@@ -187,7 +187,7 @@ const projContent = (title: string, shortDesc: string) => ({ title, shortDesc, d
 const CERT = { name: "Cloud Practitioner", icon: "/badges/cloud.png", url: "https://example.test/cloud" };
 const TECH = { category: "Languages", tools: [{ name: "Go", icon: "/icons/go.svg" }] };
 const PROFILE = { name: "Keith Lim", headline: "Engineer", about: ["Hello"], photo: "", email: "keith@example.com", resumeLink: "", socialLinks: [] };
-const POST = { title: "Hello world", excerpt: "Excerpt", date: "2026-03-01", slug: "hello-world", tags: [], draft: false, featured: false, coverImage: "", coverAlt: "", body: "Body" };
+const POST = { title: "Hello world", excerpt: "Excerpt", date: "2026-03-01", slug: "hello-world", tags: ["tagged"], draft: false, featured: false, coverImage: "", coverAlt: "", body: "Body" };
 const DRAFT = { ...POST, title: "Draft one", slug: "draft-one", draft: true };
 
 const sExp = (b: string) => seed(b, "/api/admin/experience/", { position: 0, content: EXP });

@@ -31,6 +31,7 @@ const P_PUB: PostInput = {
   slug: "notes-on-postgres-indexing",
   title: "Notes on Postgres indexing",
   body: "A B-tree index speeds up equality and range lookups",
+  tags: ["tagged"],
   draft: false,
 };
 const P_DRAFT: PostInput = {

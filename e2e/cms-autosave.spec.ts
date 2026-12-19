@@ -99,7 +99,7 @@ const seedExp = (base: string) =>
 const seedTech = (base: string) =>
   add(base, "/api/admin/tech-stack/", { position: 0, content: { category: "Languages", tools: [{ name: "Go", icon: "/icons/go.svg" }] } });
 const postBody = (title: string, slug: string, date: string, draft: boolean) => ({
-  content: { title, excerpt: "Excerpt", date, slug, tags: [], draft, featured: false, coverImage: "", coverAlt: "", body: "Body" },
+  content: { title, excerpt: "Excerpt", date, slug, tags: draft ? [] : ["tagged"], draft, featured: false, coverImage: "", coverAlt: "", body: "Body" },
 });
 const seedPost = (base: string) => add(base, "/api/admin/blog-posts/", postBody("Hello world", "hello-world", "2026-03-01", false));
 const seedDraft = (base: string) => add(base, "/api/admin/blog-posts/", postBody("Hello world", "hello-world", "2026-03-01", true));

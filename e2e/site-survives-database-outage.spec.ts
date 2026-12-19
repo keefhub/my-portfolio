@@ -122,7 +122,7 @@ const PROJECT = (title: string) => ({
 });
 
 const POST = (title: string, excerpt: string, date: string, slug: string, body: string, draft = false) => ({
-  content: { title, excerpt, date, slug, tags: [], draft, featured: false, coverImage: "", coverAlt: "", body },
+  content: { title, excerpt, date, slug, tags: draft ? [] : ["tagged"], draft, featured: false, coverImage: "", coverAlt: "", body },
 });
 
 type Fixture = { projectId: string };

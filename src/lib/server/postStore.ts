@@ -38,8 +38,8 @@ export type PostService = {
   get(slug: unknown): Promise<PostEntry | "invalid" | "not-found">;
   listPublished(): Promise<PublicPost[]>;
   getPublished(slug: unknown): Promise<PublicPost | "invalid" | "not-found">;
-  add(body: unknown): Promise<{ ok: true; id: string } | { ok: false; reason: "invalid" | "slug-taken" }>;
-  update(id: unknown, body: unknown): Promise<"updated" | "not-found" | "invalid">;
+  add(body: unknown): Promise<{ ok: true; id: string } | { ok: false; reason: "invalid" | "slug-taken" | "tag-required" }>;
+  update(id: unknown, body: unknown): Promise<"updated" | "not-found" | "invalid" | "tag-required">;
   remove(id: unknown): Promise<"deleted" | "not-found" | "invalid">;
 };
 
@@ -54,13 +54,23 @@ function plainObject(value: unknown): Record<string, unknown> | null {
   return value as Record<string, unknown>;
 }
 
-function checkedContent(body: unknown): BlogPostContent | null {
+type Checked =
+  | { kind: "ok"; content: BlogPostContent }
+  | { kind: "invalid" }
+  | { kind: "tag-required"; slug: string };
+
+function checkedContent(body: unknown): Checked {
   const object = plainObject(body);
-  if (object === null) return null;
+  if (object === null) return { kind: "invalid" };
   const shaped = blogPostShape(object.content);
-  if (shaped === null) return null;
+  if (shaped === null) return { kind: "invalid" };
   const checked = checkBlogPost(shaped);
-  return checked.ok ? checked.content : null;
+  if (checked.ok) return { kind: "ok", content: checked.content };
+  const fields = Object.keys(checked.errors);
+  if (fields.length === 1 && fields[0] === "tags") {
+    return { kind: "tag-required", slug: shaped.slug.trim() };
+  }
+  return { kind: "invalid" };
 }
 
 function recordOf(content: BlogPostContent): StoredPost {
@@ -134,8 +144,10 @@ export function createPostService(): PostService {
     },
 
     async add(body) {
-      const content = checkedContent(body);
-      if (content === null) return { ok: false, reason: "invalid" };
+      const checked = checkedContent(body);
+      if (checked.kind === "invalid") return { ok: false, reason: "invalid" };
+      if (checked.kind === "tag-required") return { ok: false, reason: "tag-required" };
+      const content = checked.content;
       const inserted = await insertPostRecord(recordOf(content));
       if (!inserted) return { ok: false, reason: "slug-taken" };
       return { ok: true, id: content.slug };
@@ -143,8 +155,11 @@ export function createPostService(): PostService {
 
     async update(id, body) {
       if (!validSlug(id)) return "invalid";
-      const content = checkedContent(body);
-      if (content === null || content.slug !== id) return "invalid";
+      const checked = checkedContent(body);
+      if (checked.kind === "invalid") return "invalid";
+      if (checked.kind === "tag-required") return checked.slug === id ? "tag-required" : "invalid";
+      const content = checked.content;
+      if (content.slug !== id) return "invalid";
       const updated = await updatePostRecord(recordOf(content));
       return updated ? "updated" : "not-found";
     },

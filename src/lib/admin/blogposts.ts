@@ -36,6 +36,7 @@ export const BLOG_MESSAGES = {
   noDraft: "No draft posts.",
   filterLabel: "Filter by status",
   showAll: "Show all posts",
+  tagRequired: "At least one tag is needed to publish a post.",
 };
 
 const SLUG_SHAPE = /^[a-z0-9-]+$/;
@@ -70,6 +71,10 @@ export function isRealDate(text: string): boolean {
   return isDayText(text);
 }
 
+export function missingPublishTag(content: BlogPostContent): boolean {
+  return content.status === "Published" && parseTags(content.tags).length === 0;
+}
+
 export function checkBlogPost(input: BlogPostContent): ListCheck<BlogPostContent> {
   const content: BlogPostContent = {
     title: input.title.trim(),
@@ -89,6 +94,7 @@ export function checkBlogPost(input: BlogPostContent): ListCheck<BlogPostContent
   if (!isRealDate(content.date)) errors.date = BLOG_MESSAGES.dateInvalid;
   if (!SLUG_SHAPE.test(content.slug)) errors.slug = BLOG_MESSAGES.slugInvalid;
   if (input.body.trim() === "") errors.body = BLOG_MESSAGES.bodyRequired;
+  if (missingPublishTag(content)) errors.tags = BLOG_MESSAGES.tagRequired;
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return { ok: true, content };
 }

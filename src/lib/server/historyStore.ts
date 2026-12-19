@@ -8,6 +8,7 @@ import {
   type HistorySection,
   type HistoryVersion,
 } from "@/lib/admin/history";
+import { blogPostFromData, missingPublishTag } from "@/lib/admin/blogposts";
 import { checkNote, noteShape } from "@/lib/admin/notes";
 import { itemsFromRaw } from "@/lib/admin/search";
 import { profileFromData } from "@/lib/admin/profile";
@@ -80,6 +81,17 @@ export function createHistoryService(): HistoryService {
       if (index === -1) return "not-found";
       if (index === 0) return "invalid";
       const version = stored[index];
+      if (
+        target.section === "blog-posts" &&
+        typeof version.data === "object" &&
+        version.data !== null &&
+        !Array.isArray(version.data) &&
+        missingPublishTag(
+          blogPostFromData({ ...(version.data as Record<string, unknown>), slug: target.id, draft: version.status !== "published" }),
+        )
+      ) {
+        return "invalid";
+      }
       const written =
         target.section === "blog-posts"
           ? await updatePostRecord({ slug: target.id, published: version.status === "published", data: version.data })

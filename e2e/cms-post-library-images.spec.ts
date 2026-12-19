@@ -134,7 +134,7 @@ const P_OTHER: Fixture = { title: "Visible post", slug: "visible-post", date: "2
 
 async function seedPost(base: string, post: Fixture): Promise<void> {
   const reply = await apiCall(base, "post", "/api/admin/blog-posts/", OWNER(), {
-    content: { title: post.title, excerpt: "Excerpt", date: post.date, slug: post.slug, tags: [], draft: post.draft, featured: false, coverImage: "", coverAlt: "", body: post.body },
+    content: { title: post.title, excerpt: "Excerpt", date: post.date, slug: post.slug, tags: post.draft ? [] : ["tagged"], draft: post.draft, featured: false, coverImage: "", coverAlt: "", body: post.body },
   });
   expect(reply.status, reply.text).toBeLessThan(300);
 }

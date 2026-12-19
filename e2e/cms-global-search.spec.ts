@@ -92,7 +92,7 @@ const postOf = (title: string, slug: string, date: string, draft: boolean) => ({
   excerpt: "Excerpt",
   date,
   slug,
-  tags: [] as string[],
+  tags: draft ? [] : ["tagged"],
   draft,
   featured: false,
   coverImage: "",

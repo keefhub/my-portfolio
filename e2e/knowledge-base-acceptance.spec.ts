@@ -74,6 +74,7 @@ const P_PUB: PostInput = {
   slug: "notes-on-postgres-indexing",
   title: "Notes on Postgres indexing",
   body: "A B-tree index speeds up equality and range lookups",
+  tags: ["tagged"],
   draft: false,
 };
 const P_DRAFT: PostInput = {
@@ -82,7 +83,7 @@ const P_DRAFT: PostInput = {
   body: "Stale-while-revalidate serves the old copy while a new one builds",
   draft: true,
 };
-const P_FILL: PostInput = { slug: "index-fill-factor", title: "Index fill factor", body: "The default fill factor is 90", draft: false };
+const P_FILL: PostInput = { slug: "index-fill-factor", tags: ["tagged"], title: "Index fill factor", body: "The default fill factor is 90", draft: false };
 const Q_BTREE = "What does a B-tree index speed up?";
 const Q_SWR = "What does stale-while-revalidate serve?";
 const Q_FILL = "What is the default fill factor?";

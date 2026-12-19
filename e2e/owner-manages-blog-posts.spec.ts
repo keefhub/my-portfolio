@@ -1221,7 +1221,7 @@ test("E2E-14: a post is public exactly while it is published, and saving it as a
   storeReset();
   seedBoth();
   const owner = await ownerCookie();
-  const readyData: PostData = { ...DRAFT_DATA, body: "Now ready" };
+  const readyData: PostData = { ...DRAFT_DATA, tags: ["tagged"], body: "Now ready" };
 
   const first = await apiGet(request, undefined, PUB);
   await expectAnswer(first, 200, { posts: [publicOf("moving-to-vercel", MOVING_DATA)] }, "first GET PUB");

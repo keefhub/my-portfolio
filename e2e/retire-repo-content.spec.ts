@@ -626,7 +626,7 @@ const POST = {
   excerpt: "How to keep a pothos happy indoors",
   date: "2026-05-15",
   slug: "retire-growing-pothos",
-  tags: [] as string[],
+  tags: ["tagged"],
   draft: false,
   featured: false,
   coverImage: "",

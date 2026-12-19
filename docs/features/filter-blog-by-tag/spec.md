@@ -117,7 +117,9 @@ Fixtures (seeded through the owner's blog-posts route and Publish, as `blog-feat
 - **Stop-if:** `npm run build` lists `/blog` as dynamic after the change (the `<Suspense>` boundary is missing or `useSearchParams` leaked outside `BlogTagFilter.tsx`).
 - **Notes:** The Suspense fallback is the same `BlogTagView` with selection `all` that Step 1 renders. E2E-10, E2E-11 and E2E-15 are `[guard]` rows: they already hold and must keep holding.
 
-### Step 3 — thermos fix (Q4, Q7): render the filtered view once
+### Step 3 — thermos fix (Q4): render the filtered view once
+
+This Step also settles thermos note Q7.
 
 - **Tests:** none new (structure only); the E2E rows of Steps 1 and 2 must keep passing, and `e2e/blog-featured-and-readable-posts.spec.ts` must pass again (its card-holding checks).
 - **Depends on:** Step 2
@@ -151,3 +153,4 @@ Fixtures (seeded through the owner's blog-posts route and Publish, as `blog-feat
 | ------- | ---- | ------ |
 | 2 | 2026-12-19 | Step 3: thermos fix Q4, render the filtered view once in `BlogTagFilter.tsx` |
 | 3 | 2026-12-19 | Step 3 widened (plan correction): cards rendered once on the server and never swapped after load (Q7); Files gain `BlogIndex.tsx`, `BlogTagView.tsx` |
+| 4 | 2026-12-19 | Step 3 heading restored to "thermos fix (Q4)" (plan correction, [auto: orchestrator]); Q7 mentioned in the body |

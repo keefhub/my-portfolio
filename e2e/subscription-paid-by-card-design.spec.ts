@@ -164,9 +164,12 @@ test("DESIGN-B8: the answer service, the assistant route and the assistant files
     expect(/subscriptionPayment|PayerCard|readPayers/i.test(read(f)), f).toBe(false);
   }
   const assistant = SRC.filter((f) => /assistant/i.test(f) && /\.(ts|tsx|css|js|jsx)$/.test(f));
-  const bad = assistant.filter((f) =>
-    /spendingStore|spendingSql|spendingClient|useSpending|spending_cards|spending_amounts|subscription_payments/.test(read(f)),
-  );
+  const bad = assistant.filter((f) => {
+    const text = read(f);
+    if (/spendingSql|useSpending|spending_cards|spending_amounts|subscription_payments/.test(text)) return true;
+    if (f !== S + "assistantBoard.ts" && /spendingStore/.test(text)) return true;
+    return ![L + "assistantMoneyApprove.ts", L + "assistantCardApprove.ts", L + "assistantOffsetApprove.ts"].includes(f) && /spendingClient/.test(text);
+  });
   expect(bad).toEqual([]);
 });
 

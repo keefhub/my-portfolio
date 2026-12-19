@@ -1,6 +1,6 @@
 ---
 name: agentic-run
-description: "Run the stories that /agentic-discover wrote, from spec to one pull request, with nobody answering questions: every slice is specced (/spec-this) and built (/do-this) in order on one feature branch, the intent file's pre-approved decisions answer the stops that would normally ask the user, a stop nothing pre-approves ends in a draft pull request carrying the failure digest and what is left, the intent's definition of done is checked at the end (/agentic-accept), and one pull request into develop is opened with a section per slice. Never merges. Resumes from what is on disk when run again. Use when asked to run, build or continue an autonomous goal after /agentic-discover, including in a cloud session."
+description: "Run the stories that /agentic-discover wrote, from spec to one pull request, with nobody answering questions: every slice is specced (/spec-this) and built (/do-this) in order on one feature branch, the intent file's pre-approved decisions answer the stops that would normally ask the user, a stop nothing pre-approves goes back to the orchestrator, which decides it and carries on (docs/factory/stop-routing.md), the intent's definition of done is checked at the end (/agentic-accept), and one pull request into develop is opened with a section per slice. Never merges. Resumes from what is on disk when run again. Use when asked to run, build or continue an autonomous goal after /agentic-discover, including in a cloud session."
 ---
 
 # /agentic-run
@@ -24,7 +24,7 @@ docs/requirements/<slug>.md  (Run order)
 
 ## Hard rules
 
-1. **Never ask the user.** There may be nobody to answer. A stop is resolved by the intent's pre-approved decisions (step 3 below) or ends the run in a draft pull request.
+1. **Never ask the user, and never stop for them.** Every stop and every blocker goes back to this session, the orchestrator, which decides it and carries on ([docs/factory/stop-routing.md](../../../docs/factory/stop-routing.md), the owner's ruling).
 2. **One branch, one pull request.** No per-slice branches, no stacked pull requests, no waiting for a merge between slices. The branch is a feature branch; on `develop`, `main` or `master`, create `feat/<slug>` first.
 3. **Pre-approved decisions are the whole safety boundary.** Only what intent §4 lists may be treated as a `[human]` ruling. Nothing else is ever approved on the user's behalf: no new dependency, environment variable name, external service or guessed choice beyond it.
 4. **Never write a secret.** Environment variable values, keys and tokens are the user's; intent §7 lists them as human-only. Never read or edit `.env`, and never set an environment variable or a secret anywhere.
@@ -41,7 +41,7 @@ docs/requirements/<slug>.md  (Run order)
 
 ## Design stage, before the first slice
 
-No commit with the trailers `Factory-Stage: design` and `Factory-Goal: <slug>`: run `npm run factory -- design <slug> --pr` (`--no-push` instead of `--pr` when `local`). It writes `docs/requirements/<slug>-design.md` (the designer, on Opus), lints it, has it reviewed, writes the design's boundary tests (`e2e/<slug>-design.spec.ts`) and commits them; [`docs/factory/design-stage.md`](../../../docs/factory/design-stage.md) is the whole procedure. **OK** (or `already-done`): go on to the loop. **FAIL**: the conveyor wrote the stop (`design-failed`) and, with `--pr`, the draft pull request: end the run. **REFUSED**: report the reason and end the run.
+No commit with the trailers `Factory-Stage: design` and `Factory-Goal: <slug>`: run `npm run factory -- design <slug> --pr` (`--no-push` instead of `--pr` when `local`). It writes `docs/requirements/<slug>-design.md` (the designer, on Opus), lints it, has it reviewed, writes the design's boundary tests (`e2e/<slug>-design.spec.ts`) and commits them; [`docs/factory/design-stage.md`](../../../docs/factory/design-stage.md) is the whole procedure. **OK** (or `already-done`): go on to the loop. **FAIL**: the conveyor wrote the stop (`design-failed`): decide it as the stop routing says (the designer, with a brief naming the failure) and run the design stage again. **REFUSED**: report the reason and end the run.
 
 A goal whose first slice was specced before the design stage existed has no design and needs none: if any slice of the goal already has a `spec.md` and there is no design commit, skip this stage and say so in the pull request.
 
@@ -56,28 +56,25 @@ Choose the stage from the disk, never from memory, exactly as `/run-this` does:
 | `spec.md`, no `docs(<slice>): mark implementation complete` commit | Hand the slice to the `factory-orchestrator` agent, as [`/do-this`](../do-this/SKILL.md) says, with `local` when the run is `local` (it runs the conveyor, `npm run factory -- step`, per task). |
 | that commit exists | Next slice. |
 
-After the last slice, when the goal has a design: `npm run factory -- design <slug> --check-complete`. **FAIL** is the stop `design-incomplete` (the conveyor writes it): end the run. Then: no `docs/requirements/<slug>-acceptance.md`, run Acceptance; then the Thermos stage, as its
+After the last slice, when the goal has a design: `npm run factory -- design <slug> --check-complete`. **FAIL** is the stop `design-incomplete` (the conveyor writes it): decide it as the stop routing says, then check again. Then: no `docs/requirements/<slug>-acceptance.md`, run Acceptance; then the Thermos stage, as its
 record says; then the Pull request.
 
 Read a stage's skill file when you reach it, not before. After each stage, each completed slice and each thermos
-fix, push with a plain `git push -u origin HEAD` unless the run is `local`. A rejected push is not retried: end the run (step 3) and say the remote has commits this branch lacks.
+fix, push with a plain `git push -u origin HEAD` unless the run is `local`. A rejected push is decided as the stop routing says: fetch and merge the branch (never force), then push again.
 
 **Rulings handed to `/spec-this`.** In the invocation text for a slice, name the intent path and say: "Intent §4 approves exactly these, record each as `[human: intent §4]` and treat it as settled: <the slice's `Needs` from the decomposition>. Intent §5 hard constraints and §3 non-goals bind the spec. Everything else the story cannot settle is yours to decide as `[auto]`." A slice with no `Needs` gets no ruling line.
 
 ## A stop is never a question
 
-`/spec-this` and `/do-this` list their stop conditions. When one hits, in this order:
+`/spec-this` and `/do-this` list their stop conditions. When one hits, or any other blocker does, it comes back to this session, which decides it and resumes. The run never ends for the owner ([docs/factory/stop-routing.md](../../../docs/factory/stop-routing.md)):
 
-1. **Is the answer in the intent?** If the stop is a dependency, environment variable name, external service or choice that intent §4 approves, or a decision a hard constraint or non-goal settles, send the answer through `/spec-this <slice> revise` naming the intent line as a `[human: intent §N]` ruling, then resume the loop. Count it toward the spec's two automatic revisions as the `factory-orchestrator` does (its file, § Build stage).
-2. **Otherwise the run ends here, as a draft pull request.** Do not guess, loosen a test, skip a check or retry past the stage's own limit (a task failed twice, two revisions used up, the feature review failed twice, a rejected push, a missing human-only item).
-
-   - Run `npm run factory -- stop <slice> <token> [--detail <file>] --pr` (the token is one of `scripts/factory/stops.ts`, listed in `docs/factory/conveyor.md` § Stops: `acceptance-failed`, `thermos-failed`, `needs-owner-decision`, or the more specific one that fits; `stop` refuses any other) (unless `local`, then without `--pr`): it writes `.run-logs/<slice>/stop.md`, pushes the branch and opens or updates the **draft** pull request into `develop`. A stop the conveyor or the `factory-orchestrator` already ran (every failed `step` is one) is not run again. Add the slice, the stage, the path of the failing digest and the slices still pending to `.run-logs/<slug>/stop.md` for the body.
-   - The pull request step below updates that draft with the stop at the top of the body; it never opens a second.
-   - Print the same, and end the session's work. Re-running `/agentic-run <slug>` resumes from the disk once the user has fixed the cause, and finishes the same pull request.
+1. **Is the answer in the intent?** If the stop is a dependency, environment variable name, external service or choice that intent §4 approves, or a decision a hard constraint or non-goal settles, send the answer through `/spec-this <slice> revise` naming the intent line as a `[human: intent §N]` ruling, then resume the loop.
+2. **Otherwise decide it yourself**, as the routing table in [docs/factory/stop-routing.md](../../../docs/factory/stop-routing.md) says for its token: read the stop's detail, record the ruling in a brief, resume with the command it names (a `revise` ruling, a `thermos-fix` fix Step, a `discard` and a fresh `step`, the designer for a design failure), and continue the loop. A draft pull request a command already opened is updated later, never waited on.
+3. **The limits still hold** (that file, § The limits that still hold): no secret, nothing outside intent §4, no loosened behaviour test, no force push or merge. After three rulings for the same stop on one slice, leave that item open (first in the pull request, which stays a draft) and go on to the next slice.
 
 ## Acceptance
 
-After the last runnable slice completes, follow [`/agentic-accept`](../agentic-accept/SKILL.md) for `<slug>`: it turns the intent's definition of done and hard constraints into end-to-end tests and runs them. If that skill is not installed, record "intent acceptance not run" in the pull request and open it as a draft. A failing acceptance is a stop: it ends the run as a draft pull request, with the failing outcome named.
+After the last runnable slice completes, follow [`/agentic-accept`](../agentic-accept/SKILL.md) for `<slug>`: it turns the intent's definition of done and hard constraints into end-to-end tests and runs them. If that skill is not installed, record "intent acceptance not run" in the pull request and open it as a draft. A failing acceptance is a stop the orchestrator decides (stop routing): each failing outcome becomes a fix Step, then acceptance runs again.
 
 ## Thermos stage
 
@@ -129,8 +126,8 @@ outcome (fixed in `<commit>`, note, open), and a last line `Result: pass` or `Re
 5. **Review again** with steps 1–3 on the new diff, and fix again with step 4: at most **3 rounds** in all. A round with
    no blocking finding ends the loop.
 6. **Result.** No open blocking finding: `Result: pass`. Otherwise (after round 3, or a finding left open by step 4)
-   `Result: stop`, and the run ends as a draft pull request (see "A stop is never a question") that lists the open
-   findings. Notes are never fixed unasked. **The pull request is marked ready only on `Result: pass`**: the factory
+   `Result: stop`: the open findings are listed first in the pull request, which stays a draft (the loop limit of
+   docs/factory/stop-routing.md); nothing waits for the owner. Notes are never fixed unasked. **The pull request is marked ready only on `Result: pass`**: the factory
    ships tidy, bug-free code or a draft that says what is left, never untidy or buggy code marked ready.
 
 On resume, the record decides: no record, start round 1; a round without a result, finish it; `Result: pass`, go to

@@ -17,7 +17,7 @@ import { isBoolean, isNumber, isObject, isString, isStringList, nullable, oneOf,
 export const ASSISTANT_INSTRUCTION_LIMIT = 2000;
 
 export const ASSISTANT_MESSAGES = {
-  cannot: "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, change the profile, draft, change or delete a blog post, add, change or delete a study note, and add, change or delete a subscription.",
+  cannot: "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, change the profile, draft, change or delete a blog post, add, change or delete a study note, add, change or delete a subscription, add, rename or delete a subscription tag or set a subscription's tag, add, rename or delete a spending card, set the monthly income or record a card's or Cash's spending for a month, add, change or delete a friend repayment, and answer questions about the subscriptions, tags, cards, income and repayments.",
   unavailable: "The assistant is not available right now. Nothing was changed.",
   unclear: "The assistant could not prepare a task from that. Nothing was changed. Try rewording it.",
   more: "Only the first task is proposed. Ask for the others after you approve it.",
@@ -41,7 +41,7 @@ export type TaskProposal = {
   suggested?: string[];
 };
 
-export const MESSAGE_REASONS = ["cannot", "unclear", "rule", "ambiguous", "not-found", "nothing", "ask"] as const;
+export const MESSAGE_REASONS = ["cannot", "unclear", "rule", "ambiguous", "not-found", "nothing", "ask", "answer"] as const;
 export type MessageReason = (typeof MESSAGE_REASONS)[number];
 
 export type AssistantMessage = {

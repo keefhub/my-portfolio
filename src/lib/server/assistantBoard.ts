@@ -1,4 +1,5 @@
 import "server-only";
+import { tagOf, type MoneyData } from "@/lib/admin/assistantMoneyData";
 import type { ListItem, ListSection, SectionContent } from "@/lib/admin/assistantListSections";
 import type { BoardData } from "@/lib/admin/assistantTaskState";
 import {
@@ -24,6 +25,7 @@ import {
   type TechCategoryContent,
 } from "@/lib/admin/techstack";
 import type { ProfileContent } from "@/lib/admin/profile";
+import { cashCurrency, CASH_SOURCE, type SpendingAmount } from "@/lib/admin/spending";
 import type { Subscription } from "@/lib/admin/subscriptions";
 import { paymentLabel, paymentOf, type PayerCard } from "@/lib/admin/subscriptionPayment";
 import type { NoteSummary } from "@/lib/admin/notes";
@@ -31,8 +33,11 @@ import { readPostRecords, type StoredPost } from "@/lib/server/database";
 import { readNoteRecord, readNoteSummaries, type StoredNote } from "@/lib/server/noteDatabase";
 import { loadProfile } from "@/lib/server/profile";
 import { createListService } from "@/lib/server/listStore";
+import { createSpendingAmountService, createSpendingCardService, createSpendingOffsetService } from "@/lib/server/spendingStore";
+import { createSubscriptionIncomeService } from "@/lib/server/subscriptionIncomeStore";
 import { createSubscriptionPaymentService } from "@/lib/server/subscriptionPaymentStore";
 import { createSubscriptionService } from "@/lib/server/subscriptionStore";
+import { createSubscriptionTagService } from "@/lib/server/subscriptionTagStore";
 import { createTaskChecklistService } from "@/lib/server/taskChecklistStore";
 import { createTaskColumnService } from "@/lib/server/taskColumnStore";
 import { createTaskLinkService } from "@/lib/server/taskLinkStore";
@@ -113,14 +118,25 @@ const SECTION_READERS: Record<ListSection, () => Promise<ListItem[]>> = {
   projects: entriesOf(projects),
   "tech-stack": entriesOf(techCategories),
   certifications: entriesOf(certifications),
+  "subscription-tags": async () => (await createSubscriptionTagService().list()).tags.map(({ id, name }) => ({ id, content: { name } })),
+  "spending-cards": async () => (await createSpendingCardService().list()).cards.map(({ id, name, currency }) => ({ id, content: { name, currency } })),
+  "spending-offsets": async () => {
+    const { offsets, cards, income } = await readMoneyData();
+    return offsets.map(({ id, note, amount, source, month }) => {
+      const card = source === CASH_SOURCE ? null : cards.find((item) => item.id === source);
+      return { id, content: { note, amount, source, sourceLabel: card?.name ?? "Cash", currency: card?.currency ?? cashCurrency(income), month } };
+    });
+  },
   subscriptions: async () => {
-    const [subscriptions, { payments, cards }] = await Promise.all([
+    const [subscriptions, { payments, cards }, tagData] = await Promise.all([
       readSubscriptionsForAssistant(),
       createSubscriptionPaymentService().list(),
+      createSubscriptionTagService().list(),
     ]);
     return subscriptions.map(({ id, name, price, currency, period, day, month }) => {
       const payer = paymentOf(id, payments);
-      const content = { name, price, currency, period, day, month };
+      const tag = tagOf(id, { tags: tagData.tags, tagLinks: tagData.links });
+      const content = { name, price, currency, period, day, month, ...(tag === null ? {} : { tag: { tagId: tag.id, label: tag.name } }) };
       if (payer === null) return { id, content };
       const cardCurrency = cards.find((card) => card.id === payer)?.currency ?? null;
       return { id, content: { ...content, payment: { payer, label: paymentLabel(payer, cards), cardCurrency } } };
@@ -161,4 +177,24 @@ export async function readSubscriptionsForAssistant(): Promise<Subscription[]> {
 // The spending cards a typed payment is matched against, read only.
 export async function readPayersForAssistant(): Promise<PayerCard[]> {
   return (await createSubscriptionPaymentService().list()).cards;
+}
+
+// The subscriptions, the tags and the links between them, read only.
+export async function readMoneyData(): Promise<MoneyData> {
+  const [subscriptions, { tags, links }, { cards }, { payments }, { offsets }, income] = await Promise.all([
+    createSubscriptionService().list(),
+    createSubscriptionTagService().list(),
+    createSpendingCardService().list(),
+    createSubscriptionPaymentService().list(),
+    createSpendingOffsetService().list(),
+    createSubscriptionIncomeService().read(),
+  ]);
+  return { subscriptions, tags, tagLinks: links, cards, payments, offsets, income };
+}
+
+// One year's recorded card and Cash amounts, read only. A failed read throws, never an empty list.
+export async function readSpendingAmounts(year: number): Promise<SpendingAmount[]> {
+  const result = await createSpendingAmountService().list(String(year));
+  if ("problem" in result) throw new Error("The spending amounts could not be read.");
+  return result.amounts;
 }

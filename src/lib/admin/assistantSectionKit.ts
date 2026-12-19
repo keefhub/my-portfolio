@@ -1,9 +1,9 @@
-import { normalise } from "@/lib/admin/assistantText";
-import { NONE_TEXT } from "@/lib/admin/list";
+import { normalise } from "./assistantText";
+import { NONE_TEXT } from "./list";
 import type { FieldErrors, ListCheck } from "@/lib/admin/list";
 import type { SectionApprove } from "@/lib/admin/assistantSectionApprove";
 import type { RecordLoaders } from "@/lib/admin/assistantFamily";
-import { isString } from "@/lib/admin/wire";
+import { isString } from "./wire";
 import type { Guard } from "@/lib/admin/wire";
 
 // What every list section's descriptor is made of, and the small helpers the descriptors share.
@@ -35,6 +35,8 @@ export type SectionRules<C> = {
   acceptsStored(content: C): boolean;
   // The problems an edit card shows, given the row keys the change altered. The default shows them all.
   shownProblems(problems: ListProblems, changedKeys: readonly string[]): ListProblems;
+  // Whether a name another entry holds (sameEntry, the edited entry excluded) is a problem of the first row.
+  uniqueName: boolean;
   // Whether an edit card marks a row as changed. The default marks the rows whose value changed.
   rowChanged(key: string, changedKeys: readonly string[], problems: ListProblems): boolean;
 };
@@ -48,6 +50,7 @@ export const DEFAULT_RULES: SectionRules<unknown> = {
   acceptsProblems: () => true,
   acceptsStored: () => true,
   shownProblems: (problems) => problems,
+  uniqueName: false,
   rowChanged: (key, changedKeys) => changedKeys.includes(key),
 };
 
@@ -80,6 +83,23 @@ export type SectionField = {
 // The keys a section takes on an add or on an edit.
 export function fieldKeys(fields: readonly SectionField[], on: "add" | "set"): string[] {
   return fields.filter((field) => field.on === "both" || field.on === on).map((field) => field.key);
+}
+
+// The read-only loaders a resolver or an extra may call.
+export type SectionLoaders = Partial<Pick<RecordLoaders, "readPayersForAssistant" | "readMoneyData">>;
+
+// Runs resolvers in order and stops at the first message; each gets the values the one before it answered.
+export function chainResolvers<C>(...resolvers: Resolver<C>[]): Resolver<C> {
+  return async (values, ctx) => {
+    let current = values;
+    let result: ResolveResult = { kind: "values", values };
+    for (const resolver of resolvers) {
+      result = await resolver(current, ctx);
+      if (result.kind === "message") return result;
+      current = result.values;
+    }
+    return result;
+  };
 }
 
 // The kinds the model names this section's changes with (cert-add, sub-edit, ...) instead of naming it with section.
@@ -171,22 +191,74 @@ export type SectionExtras<C> = {
   // Set when the model names this section's changes with kinds of its own.
   modelKinds?: ModelKinds;
   // The text a key takes on an add when the model's reply left it null, absent or blank (the shared mark rule marks it).
-  suggestDefaults?: Readonly<Record<string, string>>;
+  suggestDefaults?: Readonly<Record<string, string>> | ((today: string) => Readonly<Record<string, string>>);
   // The needed-fact keys an add may ask about; absent means every needed-fact key of the section's suggestion block.
   askAmong?(values: Record<string, unknown>): readonly string[];
+  // When the first asked fact is missing, every asked fact is asked in one question, the ones given included.
+  askTogether?: boolean;
   // Turns the typed words of a reply's values into what they name, once per located entry (stored is null on an add); the
   // loaders are the turn's read-only loaders, called only when the section needs one.
-  resolve?(
-    values: Record<string, unknown>,
-    ctx: { stored: C | null; loaders: Partial<Pick<RecordLoaders, "readPayersForAssistant">> },
-  ): Promise<ResolveResult>;
+  resolve?(...args: Parameters<Resolver<C>>): ReturnType<Resolver<C>>;
+  // The lines that say what goes with a deleted entry, shown before Approve.
+  dependents?(entry: { id: string; content: C }, loaders: SectionLoaders): Promise<string[]>;
 };
+
+// instruction is the owner's typed instruction of the turn.
+export type Resolver<C> = (
+  values: Record<string, unknown>,
+  ctx: { stored: C | null; loaders: SectionLoaders; today: string; instruction: string },
+) => Promise<ResolveResult>;
+
+// Whether a typed value was typed. Blank passes; a not-set word passes only when the instruction holds the denial pattern; any
+// other words must satisfy named. Both lists are the section's.
+export function namedOrDenied(
+  value: unknown,
+  instruction: string,
+  rules: { notSet: readonly string[]; denial: RegExp; named: (words: string) => boolean },
+): boolean {
+  const words = typeof value === "string" ? value.trim() : "";
+  if (words === "") return true;
+  if (rules.notSet.includes(words.toLowerCase())) return rules.denial.test(instruction);
+  return rules.named(words);
+}
+
+// What a section's match says about the typed words: the value to store, no match, or several matches (the items to ask about).
+export type NamedMatch<T> = { kind: "pick"; value: unknown } | { kind: "none" } | { kind: "many"; items: readonly T[] };
+
+// Turns the typed words of one key into the stored item they name: a blank key is dropped, the items are loaded only when words
+// were typed, the section's match picks a value, and several matches (or none, when the section has no value for them) give the
+// one ask message.
+export async function resolveNamedItem<T>(job: {
+  values: Record<string, unknown>;
+  key: string;
+  load(): Promise<readonly T[]>;
+  match(words: string, items: readonly T[]): NamedMatch<T>;
+  question(items: readonly T[]): string;
+  unmatched?(words: string): unknown;
+}): Promise<ResolveResult> {
+  const { [job.key]: given, ...rest } = job.values;
+  const words = typeof given === "string" ? given.trim() : "";
+  if (words === "") return { kind: "values", values: rest };
+  const items = await job.load();
+  const found = job.match(words, items);
+  if (found.kind === "pick") return { kind: "values", values: { ...rest, [job.key]: found.value } };
+  if (found.kind === "none" && job.unmatched !== undefined) return { kind: "values", values: { ...rest, [job.key]: job.unmatched(words) } };
+  return { kind: "message", message: { kind: "message", reason: "ask", text: job.question(found.kind === "many" ? found.items : items) } };
+}
 
 // A section's descriptor: the required members, and the optional extras apart.
 export type SectionDescriptor<C> = SectionRequired<C> & { extras?: SectionExtras<C> };
 
 export function orNone(text: string): string {
   return text.trim() === "" ? NONE_TEXT : text;
+}
+
+const NAMES_LISTED = 10;
+
+// The first 10 names joined by ", ", then " and N more" when there are more.
+export function cappedNames(names: string[]): string {
+  const more = names.length > NAMES_LISTED ? ` and ${names.length - NAMES_LISTED} more` : "";
+  return names.slice(0, NAMES_LISTED).join(", ") + more;
 }
 
 export function lines(items: readonly string[]): string {

@@ -22,7 +22,7 @@ import { isString } from "@/lib/admin/wire";
 import { missingFacts, suggestSubject, suggestedKeys } from "@/lib/admin/assistantSuggest";
 import type { SuggestValue } from "@/lib/admin/assistantSuggest";
 import { DEFAULT_LIST_UNCLEAR } from "@/lib/admin/assistantSectionKit";
-import type { ListProblems, ResolveResult } from "@/lib/admin/assistantSectionKit";
+import type { ListProblems, ResolveResult, SectionLoaders } from "@/lib/admin/assistantSectionKit";
 
 // Turns the model's reply about one experience entry, project, tech stack category or certification into a checked
 // proposal or a plain message. Client-safe: it reads nothing and writes nothing.
@@ -36,7 +36,7 @@ export type ListEditProposal = {
   duplicates: string[];
   note: string | null;
 };
-export type ListDeletion = { entryId: string; before: SectionContent };
+export type ListDeletion = { entryId: string; before: SectionContent; dependents?: string[] };
 export type ListMessage = {
   kind: "message";
   reason: "unclear" | "cannot" | "not-found" | "ambiguous" | "nothing" | "ask";
@@ -107,12 +107,14 @@ function replySection(parsed: ParsedListReply): ListSection | null {
 }
 
 export function findEntry(section: ListSection, target: string, entries: readonly ListItem[], forDelete = false): Found<ListItem> {
-  const { names, label, rules } = sectionOf(section);
-  return findTarget(entries, target, {
+  const { names, label, rules, disambiguate } = sectionOf(section);
+  const found = findTarget(entries, target, {
     names: (entry) => names(entry.content),
     label: (entry) => label(entry.content),
     ...rules.findOptions(forDelete),
   });
+  // A section that tells entries of one name apart gives the lines the owner's reply is read against.
+  return found.kind === "many" && disambiguate !== undefined ? { ...found, labels: disambiguate(found.items.map((entry) => entry.content)) } : found;
 }
 
 type SectionParts = Parts & { section: ListSection };
@@ -152,13 +154,13 @@ async function resolveValues(
   section: ListSection,
   values: Record<string, unknown>,
   stored: SectionContent | null,
-  loaders: Loaders,
+  loaders: SectionLoaders,
+  today: string,
+  instruction: string,
 ): Promise<ResolveResult> {
   const { resolve } = sectionOf(section);
-  return resolve === undefined ? { kind: "values", values } : resolve(values, { stored, loaders });
+  return resolve === undefined ? { kind: "values", values } : resolve(values, { stored, loaders, today, instruction });
 }
-
-type Loaders = Partial<Pick<RecordLoaders, "readPayersForAssistant">>;
 
 // Step 3, build the answer for an entry or a new one; null when the reply's prose carries numbers or links nobody typed.
 async function buildReply(
@@ -167,7 +169,8 @@ async function buildReply(
   instruction: string,
   entries: readonly ListItem[],
   located: Found<ListItem>,
-  loaders: Loaders,
+  loaders: SectionLoaders,
+  today: string,
 ): Promise<ListReply | null> {
   const messages = listMessages(section);
   const { label, prose, disambiguate } = sectionOf(section);
@@ -177,9 +180,10 @@ async function buildReply(
 
   if (target === null) {
     const subject = suggestSubject(section);
-    const { suggestDefaults, askAmong } = sectionOf(section);
+    const { suggestDefaults, askAmong, askTogether } = sectionOf(section);
     const withDefaults: Record<string, unknown> = { ...values };
-    for (const [key, text] of Object.entries(suggestDefaults ?? {})) {
+    const defaults = typeof suggestDefaults === "function" ? suggestDefaults(today) : suggestDefaults;
+    for (const [key, text] of Object.entries(defaults ?? {})) {
       const value = withDefaults[key];
       if (value === undefined || value === null || (typeof value === "string" && value.trim() === "")) withDefaults[key] = text;
     }
@@ -190,14 +194,16 @@ async function buildReply(
       }
     }
     if (subject !== null) {
-      const facts = missingFacts(subject, reduced, askAmong?.(withDefaults));
+      const among = askAmong?.(withDefaults);
+      let facts = missingFacts(subject, reduced, among);
+      if (askTogether === true && among !== undefined && facts.length > 0 && facts[0] === among[0]) facts = [...among];
       if (facts.length > 0) {
         const d = sectionOf(section);
         const name = d.name(d.blank(withDefaults)).trim();
         return { kind: "message", reason: "ask", text: missingQuestion(d.noun, name === "" ? null : name, facts) };
       }
     }
-    const resolved = await resolveValues(section, withDefaults, null, loaders);
+    const resolved = await resolveValues(section, withDefaults, null, loaders, today, instruction);
     if (resolved.kind === "message") return resolved.message;
     const built = resolved.values;
     if (!proseSafe(section, built, () => instruction)) return null;
@@ -212,16 +218,23 @@ async function buildReply(
     return { kind: "message", reason: "ambiguous", text: messages.which(disambiguate?.(contents) ?? contents.map(label)) };
   }
   const entry = located.item;
-  if (kind === "list-delete") return { kind: "list-delete", section, deletion: { entryId: entry.id, before: entry.content } };
-  const resolved = await resolveValues(section, values, entry.content, loaders);
+  if (kind === "list-delete") {
+    const { dependents } = sectionOf(section);
+    const lines = dependents === undefined ? undefined : await dependents(entry, loaders);
+    return { kind: "list-delete", section, deletion: { entryId: entry.id, before: entry.content, ...(lines === undefined ? {} : { dependents: lines }) } };
+  }
+  const resolved = await resolveValues(section, values, entry.content, loaders, today, instruction);
   if (resolved.kind === "message") return resolved.message;
   values = resolved.values;
   if (!proseSafe(section, values, (key) => `${instruction} ${prose(entry.content, key)}`)) return null;
-  const built = buildEdit(section, entry.content, values);
+  const built = buildEdit(section, entry.content, values, entries, entry.id);
   if (built.missing !== null) {
     return { kind: "message", reason: "not-found", text: messages.missing(built.missing, label(entry.content)) };
   }
-  if (sameSectionContent(section, entry.content, built.after) || changedRowKeys(section, entry.content, built.after).length === 0) {
+  const changedKeys = changedRowKeys(section, entry.content, built.after);
+  // A problem on a row the edit altered is shown even when the saved values are the same (a card's refused currency change).
+  const problemOnEdit = changedKeys.some((key) => built.problems[key] !== undefined);
+  if (!problemOnEdit && (sameSectionContent(section, entry.content, built.after) || changedKeys.length === 0)) {
     return { kind: "message", reason: "nothing", text: messages.nothing };
   }
   const { problems, duplicates } = built;
@@ -259,8 +272,10 @@ export async function readListReply(
   reply: ModelReply,
   context: {
     instruction: string;
+    today: string;
     readListEntries(section: ListSection): Promise<readonly ListItem[]>;
     readPayersForAssistant?: RecordLoaders["readPayersForAssistant"];
+    readMoneyData?: RecordLoaders["readMoneyData"];
   } & Partial<PickState>,
 ): Promise<ListReply> {
   const parsed = parsedReply(reply.value);
@@ -275,14 +290,18 @@ export async function readListReply(
       safe: false,
       parse: () => listParts(section, parsed === null ? null : parsed.body),
       texts: partsTexts,
-      typed: ({ section, values, target, leftOut }, ctx) => valuesTyped(section, values, target, leftOut, ctx.instruction),
+      typed: ({ section, kind, values, target, leftOut }, ctx) => {
+        // A blank target of a section that reads it as finding nothing is not checked as typed words.
+        const blank = target !== null && target.trim() === "" && sectionOf(section).rules.findOptions(kind === "list-delete").blankFindsNothing;
+        return valuesTyped(section, values, blank ? null : target, leftOut, ctx.instruction);
+      },
       unclear,
       build: async ({ section, ...parts }, ctx): Promise<ListReply> => {
         // Step 2, locate: the entry a target names (a delete may find differently).
         const state = Array.isArray(context.candidates) ? { pick: context.pick ?? null, candidates: context.candidates } : undefined;
         const located: Found<ListItem> =
           parts.target === null ? { kind: "none" } : pickFrom(findEntry(section, parts.target.trim(), entries, parts.kind === "list-delete"), state);
-        return (await buildReply(section, parts, ctx.instruction, entries, located, context)) ?? unclear;
+        return (await buildReply(section, parts, ctx.instruction, entries, located, context, ctx.today)) ?? unclear;
       },
     },
     reply,

@@ -54,7 +54,7 @@ The run is meant to go from a vetted story to a pull request with nobody answeri
 
 A stop ends in the draft pull request that `npm run factory -- stop <slug> <token> --pr` already opened (the orchestrator runs it); the pull request step below then updates that one and never opens a second.
 
-A stage stops only on its own stop conditions (its skill lists them): the story cannot be specified without a new dependency, a secret, or a ruling on stored data or permissions; a task failed twice; the feature review failed twice. Then ask the user in the chat, with the options and your recommendation. When the answer changes what is built, send it through `/spec-this <slug> revise` before resuming, so it is in the spec the workers read. Then carry on from the table above.
+A stage stops only on its own stop conditions (its skill lists them): the story cannot be specified without a new dependency, a secret, or a ruling on stored data or permissions; a task failed twice; the feature review failed twice. Then this session, the orchestrator, decides it as [docs/factory/stop-routing.md](../../../docs/factory/stop-routing.md) says. It does not ask the user. A ruling that changes what is built goes through `/spec-this <slug> revise` before resuming, so it is in the spec the workers read. Then carry on from the table above.
 
 Do not stop to report progress, to confirm a stage, or to ask whether to continue to the next slug.
 

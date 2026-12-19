@@ -44,7 +44,7 @@ The writer looks facts up with `git ls-files`, `git grep`, `Grep` and by opening
 
 Read its report:
 
-- `STATUS: BLOCKED` → one of the writer's stop conditions holds. Put its `Blocked on:` line to the user and stop. This is the only question this stage asks.
+- `STATUS: BLOCKED` → one of the writer's stop conditions holds. The orchestrator decides its `Blocked on:` line itself ([docs/factory/stop-routing.md](../../../docs/factory/stop-routing.md): the simple way for this app, within intent §4, nothing that needs a secret or an unapproved dependency). It writes the ruling to `.run-logs/<slug>/briefs/ruling.md` and runs `npm run factory -- dispatch spec-revise <slug> --reason ruling --brief .run-logs/<slug>/briefs/ruling.md`. This stage asks the user nothing.
 - `Counts:` 2 or fewer scenarios and 2 or fewer Steps, with no new stored shape in the Contract → skip to step 5. A spec that small gets no review.
 - `SPEC-LINT:` not `PASS` → write `Ruling: clear the spec lint` and the lint lines quoted to `.run-logs/<slug>/briefs/lint-ruling.md` and run `npm run factory -- dispatch spec-revise <slug> --reason lint --brief .run-logs/<slug>/briefs/lint-ruling.md`. Still failing: carry on and name the lines in the report; the reviewers will see them.
 

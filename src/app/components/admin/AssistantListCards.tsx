@@ -103,7 +103,12 @@ export function listDeleteSpec(reply: ListDeleteReply): ChangeCardSpec {
   return {
     label: `Proposed ${noun} deletion`,
     title: `Delete the ${noun} "${label}"`,
-    body: <Rows rows={deletionRows(deletion.before)} />,
+    body: (
+      <>
+        <Rows rows={deletionRows(deletion.before)} />
+        <Duplicates lines={deletion.dependents ?? []} />
+      </>
+    ),
     confirm: { question: messages.confirm(label), cancelSay: messages.cancelled },
     declined: { state: "rejected", say: messages.rejectedDelete },
     approve: async () =>

@@ -1,9 +1,9 @@
-import { normalise } from "./assistantText";
+import { escapeRegExp, normalise } from "./assistantText";
 import { isObject, type Guard } from "./wire";
 
 // Which proposal keys the owner did not state. Client-safe: no server code, no network.
-export type FieldPolicy = "judgement" | "worded" | "fact" | "needed-fact" | "rule";
-export type SuggestSubject = "task" | "experience" | "projects" | "tech-stack" | "certifications" | "profile" | "post" | "note" | "subscriptions";
+export type FieldPolicy = "judgement" | "worded" | "default" | "fact" | "needed-fact" | "rule";
+export type SuggestSubject = "task" | "experience" | "projects" | "tech-stack" | "certifications" | "profile" | "post" | "note" | "subscriptions" | "spending-cards" | "income" | "spending" | "spending-offsets";
 
 export const SUGGEST_FIELDS: { [S in SuggestSubject]: Record<string, FieldPolicy> } = {
   experience: {
@@ -57,11 +57,30 @@ export const SUGGEST_FIELDS: { [S in SuggestSubject]: Record<string, FieldPolicy
   subscriptions: {
     name: "worded",
     price: "needed-fact",
-    currency: "needed-fact",
+    currency: "default",
     period: "judgement",
     day: "needed-fact",
     month: "needed-fact",
     payment: "fact",
+  },
+  income: {
+    amount: "needed-fact",
+    currency: "default",
+  },
+  spending: {
+    source: "needed-fact",
+    month: "default",
+    amount: "needed-fact",
+  },
+  "spending-offsets": {
+    note: "needed-fact",
+    amount: "needed-fact",
+    source: "needed-fact",
+    month: "default",
+  },
+  "spending-cards": {
+    name: "needed-fact",
+    currency: "default",
   },
   task: {
     title: "fact",
@@ -78,10 +97,6 @@ export type RawDue = null | { date: string } | { weekday: string } | { relative:
 export type SuggestValue = string | number | null | undefined | readonly string[] | RawDue;
 
 const TOKEN = /^[\p{L}\p{N}_-]+$/u;
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 function standsAsWord(token: string, words: string): boolean {
   return new RegExp("(?<![\\p{L}\\p{N}])" + escapeRegExp(token) + "(?![\\p{L}\\p{N}])", "iu").test(words);
@@ -180,7 +195,7 @@ export function suggestedKeys(
 ): string[] {
   const keys: string[] = [];
   for (const [key, policy] of Object.entries(SUGGEST_FIELDS[subject])) {
-    if (policy !== "judgement" && policy !== "worded") continue;
+    if (policy !== "judgement" && policy !== "worded" && policy !== "default") continue;
     if (!Object.hasOwn(values, key)) continue;
     const value = values[key];
     if (filled(value) && !keyTyped(subject, key, policy, value, ownerWords)) keys.push(key);
@@ -208,7 +223,7 @@ export function suggestSubject(section: string): SuggestSubject | null {
 
 function suggestible(key: string): boolean {
   return Object.values(SUGGEST_FIELDS).some(
-    (block) => Object.hasOwn(block, key) && (block[key] === "judgement" || block[key] === "worded"),
+    (block) => Object.hasOwn(block, key) && (block[key] === "judgement" || block[key] === "worded" || block[key] === "default"),
   );
 }
 

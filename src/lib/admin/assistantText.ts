@@ -91,3 +91,20 @@ export function quotedFragments(text: string): string[] {
   for (let index = 1; index + 1 < parts.length; index += 2) fragments.push(parts[index]);
   return fragments;
 }
+
+// The number tokens of the instruction (a leading minus, digits with commas and decimals; commas dropped).
+export function numberTokens(instruction: string): number[] {
+  const found = instruction.match(/-?\d[\d,]*(?:\.\d+)?/g) ?? [];
+  return found.map((token) => Number(token.replace(/,/g, "")));
+}
+
+// Whether the word is a whole word of the instruction, ignoring capitals.
+export function wordTyped(value: string, instruction: string): boolean {
+  const word = value.trim();
+  if (word === "") return false;
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(word)}(?![\\p{L}\\p{N}])`, "iu").test(instruction);
+}
+
+export function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}

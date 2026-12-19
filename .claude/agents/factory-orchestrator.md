@@ -55,6 +55,8 @@ For each `### Step N` not yet done, in order: `npm run factory -- step <slug> <N
 
 ## Stops
 
+A STOPPED report goes back to the chat session, the orchestrator, which decides the stop and dispatches you again ([docs/factory/stop-routing.md](../../docs/factory/stop-routing.md)). A stop never goes to the owner, and you never ask the owner anything.
+
 A stop is a token from this table (the same list as `docs/factory/conveyor.md` § Stops and `scripts/factory/stops.ts`, which every command checks). You run `stop` yourself only for the tokens whose "Written by" is you: `npm run factory -- stop <slug> <token> [--detail <file>] --pr` (without `--pr` when `local`). For every other token the command that failed has already written the stop and opened the pull request; you only report it. Leave the tree as it is. Never ask the user; your caller does.
 
 | Token | Written by |

@@ -8,6 +8,8 @@ import type { PostAddProposal, PostDeletion, PostEditProposal } from "@/lib/admi
 import type { NoteAddProposal, NoteDeletion, NoteEditProposal } from "@/lib/admin/assistantNotes";
 import { checkNote } from "@/lib/admin/notes";
 import type { ProfileEditProposal } from "@/lib/admin/assistantProfile";
+import type { IncomeEditProposal, SpendEditProposal } from "@/lib/admin/assistantMoney";
+import { SUBSCRIPTION_CURRENCIES } from "@/lib/admin/subscriptions";
 import { LIST_SECTIONS, sectionOf as descriptorOf } from "@/lib/admin/assistantListSections";
 import type { ListSection, SectionContent } from "@/lib/admin/assistantListSections";
 import { taskDeletion, taskEdit, taskProposal } from "@/lib/admin/assistantTaskWire";
@@ -52,7 +54,9 @@ export type AssistantClientReply =
   | { kind: "post-delete"; deletion: PostDeletion }
   | { kind: "note-add"; proposal: NoteAddProposal }
   | { kind: "note-edit"; edit: NoteEditProposal }
-  | { kind: "note-delete"; deletion: NoteDeletion };
+  | { kind: "note-delete"; deletion: NoteDeletion }
+  | { kind: "income-set"; edit: IncomeEditProposal }
+  | { kind: "spend-set"; edit: SpendEditProposal };
 
 export type AssistantClientAnswer = { reply: AssistantClientReply; turn: string };
 
@@ -126,7 +130,7 @@ function listDelete(section: ListSection) {
     kind: literal("list-delete"),
     section: literal(section),
     deletion: where(
-      shape({ entryId: entryIdOf(section), before: sectionContent(section) }),
+      shapeWith({ entryId: entryIdOf(section), before: sectionContent(section) }, { dependents: isStringList }),
       (deletion) => storedFits(section, deletion.before),
     ),
   });
@@ -173,6 +177,31 @@ const draftContent = where(postContent, (content) => content.status === "Draft")
 
 const noteContent = shape({ title: isString, course: isString, text: isString });
 const checkedNote = where(noteContent, (content) => checkNote(content).ok);
+
+// ---- The monthly income
+
+const storedIncome = shape({ amount: isNumber, currency: oneOf(SUBSCRIPTION_CURRENCIES) });
+const incomeEdit = shapeWith(
+  {
+    before: nullable(storedIncome),
+    after: shape({ amount: isNumber, currency: isString }),
+    problems: optionalStrings(["amount", "currency"]),
+  },
+  marks,
+);
+
+const spendEdit = shapeWith(
+  {
+    source: isString,
+    sourceLabel: isString,
+    month: isString,
+    currency: oneOf(SUBSCRIPTION_CURRENCIES),
+    before: nullable(isNumber),
+    after: isNumber,
+    problems: optionalStrings(["amount", "month"]),
+  },
+  marks,
+);
 
 // ---- The reply of each kind
 
@@ -227,6 +256,8 @@ const REPLY_CHECKS: { [K in Kind]: (body: unknown) => Reply<K> | null } = {
   "note-delete": guarded(
     shape({ kind: literal("note-delete"), deletion: shape({ entryId: listEntryId, before: noteContent }) }),
   ),
+  "income-set": guarded(shape({ kind: literal("income-set"), edit: incomeEdit })),
+  "spend-set": guarded(shape({ kind: literal("spend-set"), edit: spendEdit })),
 };
 
 function isKind(kind: string): kind is Kind {

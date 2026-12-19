@@ -23,6 +23,51 @@ export function isGone(error: unknown): boolean {
   return storeErrorCode(error) === "gone";
 }
 
+// Runs a store call and turns the named "record is gone" errors of a client store into the code the approve core reads.
+export async function goneOn<T>(names: readonly string[], run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof Error && names.includes(error.name)) throw Object.assign(new Error("The record is gone."), { code: "gone" });
+    throw error;
+  }
+}
+
+// The one place of "the store the caller handed in, else the client loaded on first use".
+export function usedStore<T>(store: T | undefined, load: () => Promise<T>): () => Promise<T> {
+  return async () => store ?? load();
+}
+
+// Builds an ApproveStore from a client getter, the names of its "record is gone" errors and the four operations.
+// A change and a delete (and an add when `goneOnAdd` is set) turn those names into the gone code.
+export function approveStoreFrom<Client, Stored, Written = Stored>(
+  getClient: () => Promise<Client>,
+  gone: readonly string[],
+  ops: {
+    load(client: Client): Promise<Array<{ id: string; content: Stored }>>;
+    add(client: Client, content: Written): Promise<string>;
+    change(client: Client, id: string, content: Written): Promise<void>;
+    remove(client: Client, id: string): Promise<void>;
+    goneOnAdd?: boolean;
+  },
+): ApproveStore<Stored, Written> {
+  return {
+    load: async () => ops.load(await getClient()),
+    add: async (content) => {
+      const client = await getClient();
+      return ops.goneOnAdd === true ? goneOn(gone, async () => ops.add(client, content)) : ops.add(client, content);
+    },
+    change: async (id, content) => {
+      const client = await getClient();
+      await goneOn(gone, async () => ops.change(client, id, content));
+    },
+    remove: async (id) => {
+      const client = await getClient();
+      await goneOn(gone, async () => ops.remove(client, id));
+    },
+  };
+}
+
 export function isConflict(error: unknown): boolean {
   return storeErrorCode(error) === "conflict";
 }

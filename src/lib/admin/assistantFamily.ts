@@ -1,3 +1,4 @@
+import type { MoneyData } from "./assistantMoneyData";
 import type { BoardData } from "./assistantTaskState";
 import type { ListItem, ListSection } from "./assistantListSections";
 import type { NoteRecord } from "./assistantNotes";
@@ -6,6 +7,7 @@ import type { PostRecord } from "./assistantPosts";
 import type { PickState } from "./assistantQuestion";
 import type { NoteSummary } from "./notes";
 import type { ProfileContent } from "./profile";
+import type { SpendingAmount } from "./spending";
 import type { PayerCard } from "./subscriptionPayment";
 
 // What every reader of a model reply is handed, and what a family of readers registers. Types only, so it costs nothing at
@@ -20,6 +22,8 @@ export type RecordLoaders = {
   readNoteForAssistant(id: string): Promise<NoteRecord | null>;
   readBoard(withChoices: boolean): Promise<BoardData>;
   readPayersForAssistant(): Promise<readonly PayerCard[]>;
+  readMoneyData(): Promise<MoneyData>;
+  readSpendingAmounts(year: number): Promise<SpendingAmount[]>;
 };
 
 export type ReaderContext = RecordLoaders & PickState & { instruction: string; today: string; tagNames: readonly string[] };

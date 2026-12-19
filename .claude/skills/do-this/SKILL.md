@@ -1,6 +1,6 @@
 ---
 name: do-this
-description: "Build a feature from docs/features/<slug>/spec.md (Section 8), task by task, on the conveyor (`npm run factory`): the session dispatches the `factory-orchestrator` agent, which is the whole build procedure (setup, each task end to end, then the build, the feature's own e2e spec and one feature review). The run is autonomous: a blocked task is resolved by an automatic spec revision, and a stop ends in a draft pull request. Use when asked to run, execute or implement a feature's spec. State is on disk (commit trailers, events.jsonl), so a dead session resumes with the same command. Does not write specs (see spec-this)."
+description: "Build a feature from docs/features/<slug>/spec.md (Section 8), task by task, on the conveyor (`npm run factory`): the session dispatches the `factory-orchestrator` agent, which is the whole build procedure (setup, each task end to end, then the build, the feature's own e2e spec and one feature review). The run is autonomous: a blocked task is resolved by an automatic spec revision, and a stop goes back to the orchestrator, which decides it and resumes (docs/factory/stop-routing.md). Use when asked to run, execute or implement a feature's spec. State is on disk (commit trailers, events.jsonl), so a dead session resumes with the same command. Does not write specs (see spec-this)."
 ---
 
 # /do-this
@@ -39,7 +39,7 @@ Tasks and commits, every auto-revision and what it decided, the feature review v
 
 ## A stop (`STATUS: STOPPED`)
 
-The stop's reasons are listed in [docs/factory/conveyor.md § Stops](../../../docs/factory/conveyor.md) and the agent file; each ends in a draft pull request (none when `local`). Ask the user: say which task, what was observed (quote the stop's detail, `.run-logs/<slug>/stop.md`) and the options with your recommendation. When the answer changes what is built, send it through `/spec-this <slug> revise` before resuming, so it is in the spec the workers read; then `/do-this <slug>` again.
+The stop's reasons are listed in [docs/factory/conveyor.md § Stops](../../../docs/factory/conveyor.md) and the agent file. A stop is not a question for the user: this session is the orchestrator and decides it, as [docs/factory/stop-routing.md](../../../docs/factory/stop-routing.md) says for its token (read the stop's detail, `.run-logs/<slug>/stop.md`, rule, resume with the command named there). A ruling that changes what is built goes through `/spec-this <slug> revise` before resuming, so it is in the spec the workers read; then `/do-this <slug>` again. The draft pull request a stop opened is updated later, never waited on.
 
 ## Thin specs
 

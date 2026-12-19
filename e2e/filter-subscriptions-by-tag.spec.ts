@@ -340,6 +340,7 @@ test("E2E-12: filtering sends and stores nothing and is on no public page", asyn
   const sub = await addSub(request, "Hidden-Sub-Zq");
   await link(request, sub, tag);
   const { context, page } = await desk(browser);
+  await page.waitForLoadState("networkidle");
   const before = fs.readFileSync(DB_FILE, "utf8");
   const seen: string[] = [];
   page.on("request", (r) => {

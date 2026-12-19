@@ -1,4 +1,4 @@
-import { checkTagName, tagKey, type TagNameProblem } from "@/lib/admin/taskTags";
+import { checkTagName, tagKey, type TagNameProblem } from "./taskTags";
 
 // The owner's subscription tags: types, the one name rule (shared with the task tags) and the texts.
 

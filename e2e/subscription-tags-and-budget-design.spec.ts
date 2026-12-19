@@ -32,6 +32,8 @@ const ADDS = [
   A + "SubscriptionBudget.tsx",
   A + "SubscriptionPie.tsx",
 ];
+// The files of assistant-manages-subscription-tags that name a tag store, a tag client or the word subscriptionTag.
+const ASSISTANT_TAG_FILES = [L + "assistantMoneyData.ts", S + "assistantBoard.ts", L + "assistantSectionSubscriptionTags.ts", L + "assistantMoneyApprove.ts", L + "assistantTagApprove.ts", L + "assistantListSections.ts", L + "assistantSubscriptionTag.ts", L + "assistantSectionSubscriptions.ts", L + "assistantSubscriptionStore.ts", L + "assistantMoney.ts", L + "assistantAnswers.ts"];
 const MIGRATIONS = ADDS.filter((f) => f.endsWith(".sql"));
 const exists = (f: string): boolean => fs.existsSync(path.join(REPO, f));
 const read = (f: string): string => fs.readFileSync(path.join(REPO, f), "utf8");
@@ -63,18 +65,18 @@ test("DESIGN-B1: recharts, next/dynamic and ./SubscriptionPie are imported only 
 });
 
 test("DESIGN-B2: the new stores and clients have exactly one importer each", () => {
-  const cases: [RegExp, string][] = [
-    [/@\/lib\/server\/subscriptionTagStore["']/, "src/app/api/admin/subscriptions/tags/route.ts"],
-    [/@\/lib\/server\/subscriptionIncomeStore["']/, "src/app/api/admin/subscriptions/income/route.ts"],
-    [/@\/lib\/admin\/subscriptionTagsClient["']/, A + "useSubscriptionTags.ts"],
-    [/@\/lib\/admin\/subscriptionIncomeClient["']/, A + "useSubscriptionIncome.ts"],
+  const cases: [RegExp, ...string[]][] = [
+    [/@\/lib\/server\/subscriptionTagStore["']/, "src/app/api/admin/subscriptions/tags/route.ts", S + "assistantBoard.ts"],
+    [/@\/lib\/server\/subscriptionIncomeStore["']/, "src/app/api/admin/subscriptions/income/route.ts", S + "assistantBoard.ts"],
+    [/@\/lib\/admin\/subscriptionTagsClient["']/, A + "useSubscriptionTags.ts", L + "assistantTagApprove.ts"],
+    [/@\/lib\/admin\/subscriptionIncomeClient["']/, A + "useSubscriptionIncome.ts", L + "assistantMoneyApprove.ts"],
   ];
-  for (const [re, only] of cases) allowedOnly(importersOf(re), [only], String(re));
+  for (const [re, ...only] of cases) allowedOnly(importersOf(re), only, String(re));
 });
 
 test("DESIGN-B3: the feature's words appear only in the design's own files and the two changed components", () => {
   const re = /subscriptionTag|subscriptionIncome|subscriptionBudget|subscriptionFilter|SubscriptionPie|subscriptions\/tags|subscriptions\/income/i;
-  const allowed = [...ADDS, A + "SubscriptionsSection.tsx", A + "SubscriptionEntry.tsx"];
+  const allowed = [...ADDS, A + "SubscriptionsSection.tsx", A + "SubscriptionEntry.tsx", ...ASSISTANT_TAG_FILES];
   const files = [...SRC, ...walk("public")].filter((f) => !/\.(png|jpe?g|webp|gif|ico|woff2?|ttf|svg|pdf)$/i.test(f));
   allowedOnly(files.filter((f) => re.test(read(f))).sort(), allowed, "files holding the words");
 });
@@ -127,7 +129,7 @@ test("DESIGN-B8: TAG_NAME_LIMIT is defined only in taskTags.ts and subscriptionT
   const definers = SRC_CODE.filter((f) => /export\s+const\s+TAG_NAME_LIMIT\b/.test(read(f)));
   expect(definers).toEqual([L + "taskTags.ts"]);
   if (exists(L + "subscriptionTags.ts")) {
-    expect(read(L + "subscriptionTags.ts")).toMatch(/import\s*\{[^}]*\bcheckTagName\b[^}]*\}\s*from\s*["']@\/lib\/admin\/taskTags["']/);
+    expect(read(L + "subscriptionTags.ts")).toMatch(/import\s*\{[^}]*\bcheckTagName\b[^}]*\}\s*from\s*["'](?:@\/lib\/admin\/taskTags|\.\/taskTags)["']/);
   }
 });
 

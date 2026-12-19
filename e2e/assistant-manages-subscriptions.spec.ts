@@ -99,7 +99,7 @@ const DELREPLY = { kind: "sub-delete", target: "Old Magazine" };
 const UNCLEAR = "The assistant could not prepare a subscription change from that. Nothing was changed. Try rewording it.";
 const NOTHING = "That would not change the subscription. Nothing was changed.";
 const CANNOT =
-  "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, change the profile, draft, change or delete a blog post, add, change or delete a study note, and add, change or delete a subscription.";
+  "The assistant cannot do that yet. It can add, change or delete a task, a certification, an experience entry, a project or a tech stack category, change the profile, draft, change or delete a blog post, add, change or delete a study note, add, change or delete a subscription, add, rename or delete a subscription tag or set a subscription's tag, add, rename or delete a spending card, set the monthly income or record a card's or Cash's spending for a month, add, change or delete a friend repayment, and answer questions about the subscriptions, tags, cards, income and repayments.";
 const MANY = "The assistant handles one subscription at a time. Ask for one, then ask for the next. Nothing was changed.";
 const msg = (reason: string, text: string) => ({ kind: "message", reason, text });
 
@@ -177,14 +177,14 @@ test("E2E-05: a missing value is marked, never guessed", async ({ request }) => 
   type Row = { instruction: string; reply: Record<string, unknown>; problems?: Record<string, string>; content?: unknown; ask?: string };
   const rows: Row[] = [
     { instruction: "Add Hulu, SGD 10 a month", reply: { name: "Hulu", price: 10, currency: "SGD", period: "monthly", day: null, month: null }, ask: 'What is the renewal day of the subscription "Hulu"?' },
-    { instruction: "Add Hulu, 10 a month, renews on the 5th", reply: { name: "Hulu", price: 10, currency: null, period: "monthly", day: 5, month: null }, ask: 'What is the currency of the subscription "Hulu"?' },
+    { instruction: "Add Hulu, 10 a month, renews on the 5th", reply: { name: "Hulu", price: 10, currency: null, period: "monthly", day: 5, month: null }, problems: {}, content: { name: "Hulu", price: 10, currency: "SGD", period: "monthly", day: 5, month: null } },
     { instruction: "Add Hulu, SGD 10, renews on the 5th", reply: { name: "Hulu", price: 10, currency: "SGD", period: null, day: 5, month: null }, problems: {}, content: { name: "Hulu", price: 10, currency: "SGD", period: "monthly", day: 5, month: null } },
     { instruction: "Add Hulu, SGD 10 a year, renews on the 5th", reply: { name: "Hulu", price: 10, currency: "SGD", period: "yearly", day: 5, month: null }, ask: 'What is the renewal month of the subscription "Hulu"?' },
     { instruction: "Add Hulu, SGD 10 a month, renews on the 5th of March", reply: { name: "Hulu", price: 10, currency: "SGD", period: "monthly", day: 5, month: 3 }, problems: { month: "A monthly subscription has no renewal month." } },
     {
       instruction: "Add Hulu",
       reply: { name: "Hulu", price: null, currency: null, period: null, day: null, month: null },
-      ask: 'What are the price, currency and renewal day of the subscription "Hulu"?',
+      ask: 'What are the price and renewal day of the subscription "Hulu"?',
     },
     { instruction: "Add " + hundred + ", SGD 10 a month, renews on the 5th", reply: { name: hundred, price: 10, currency: "SGD", period: "monthly", day: 5, month: null }, problems: { name: "A name can have at most 100 characters." } },
     {

@@ -3,6 +3,9 @@ import { experienceSection } from "@/lib/admin/assistantSectionExperience";
 import { projectsSection } from "@/lib/admin/assistantSectionProjects";
 import { techStackSection } from "@/lib/admin/assistantSectionTechStack";
 import { subscriptionsSection } from "@/lib/admin/assistantSectionSubscriptions";
+import { spendingCardsSection } from "@/lib/admin/assistantSectionSpendingCards";
+import { spendingOffsetsSection } from "@/lib/admin/assistantSectionSpendingOffsets";
+import { subscriptionTagsSection } from "@/lib/admin/assistantSectionSubscriptionTags";
 import { DEFAULT_RULES } from "@/lib/admin/assistantSectionKit";
 import type {
   EditWork,
@@ -57,6 +60,9 @@ const SECTIONS = {
   "tech-stack": resolve(techStackSection),
   certifications: resolve(certificationsSection),
   subscriptions: resolve(subscriptionsSection),
+  "subscription-tags": resolve(subscriptionTagsSection),
+  "spending-cards": resolve(spendingCardsSection),
+  "spending-offsets": resolve(spendingOffsetsSection),
 };
 
 function isListSection(name: string): name is ListSection {
@@ -95,6 +101,12 @@ function problemsOfErrors(d: Section<SectionContent>, errors: Record<string, str
   return problems;
 }
 
+// The section's duplicate text when another entry holds the same name (sameEntry), else null.
+function duplicateText(d: Section<SectionContent>, content: SectionContent, others: readonly ListItem[]): string | null {
+  if (!others.some((entry) => d.sameEntry(entry.content, content))) return null;
+  return d.duplicate?.(content) ?? `A ${d.noun} named "${d.label(content)}" is already in the list.`;
+}
+
 export function buildAdd(
   section: ListSection,
   fields: Record<string, unknown>,
@@ -103,21 +115,27 @@ export function buildAdd(
   const d = sectionOf(section);
   const result = d.check(d.blank(fields));
   const duplicates: string[] = [];
-  if (entries.some((entry) => d.sameEntry(entry.content, result.content))) {
-    duplicates.push(d.duplicate?.(result.content) ?? `A ${d.noun} named "${d.label(result.content)}" is already in the list.`);
-  }
-  return { content: result.content, problems: problemsOfErrors(d, result.errors, 0), duplicates };
+  const same = duplicateText(d, result.content, entries);
+  if (same !== null && !d.rules.uniqueName) duplicates.push(same);
+  const problems = problemsOfErrors(d, result.errors, 0);
+  const taken: ListProblems = same !== null && d.rules.uniqueName ? { [d.rowKeys[0]]: same } : {};
+  return { content: result.content, problems: { ...taken, ...problems }, duplicates };
 }
 
 export function buildEdit(
   section: ListSection,
   before: SectionContent,
   set: Record<string, unknown>,
+  entries: readonly ListItem[] = [],
+  selfId: string | null = null,
 ): { after: SectionContent; problems: ListProblems; duplicates: string[]; missing: string | null } {
   const d = sectionOf(section);
   const { working, newFrom, duplicates, missing }: EditWork<SectionContent> = d.edit(before, set);
   const result = d.check(working);
-  const problems = d.rules.shownProblems(problemsOfErrors(d, result.errors, newFrom), changedRowKeys(section, before, result.content));
+  const shown = d.rules.shownProblems(problemsOfErrors(d, result.errors, newFrom), changedRowKeys(section, before, result.content));
+  const same = d.rules.uniqueName ? duplicateText(d, result.content, entries.filter((entry) => entry.id !== selfId)) : null;
+  const taken: ListProblems = same === null ? {} : { [d.rowKeys[0]]: same };
+  const problems = { ...taken, ...shown };
   // A field the edit did not set keeps its stored value, spacing included: the save's trimming is not a change.
   const baseline = d.trim(d.edit(before, {}).working);
   return { after: d.keepStored(before, result.content, baseline), problems, duplicates, missing };

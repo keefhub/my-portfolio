@@ -184,7 +184,7 @@ Rows use the stand-in database and the owner session as the neighbouring blog sp
   - `npx playwright test e2e/cms-post-library-images.spec.ts --workers=1` → existing specs pass
   - `npx playwright test e2e/cms-post-visual-editor.spec.ts --workers=1` → existing specs pass
   - `npx playwright test e2e/group-admin-menu-sections.spec.ts --workers=1` → existing specs pass
-  - `npx playwright test e2e/hosting-and-backend-migration-acceptance.spec.ts --workers=1` → existing specs pass
+  - `npx playwright test e2e/hosting-and-backend-migration-acceptance.spec.ts --grep "E2E-ACC-12" --workers=1` → existing specs pass `[auto: orchestrator]` (only the test the repair touches; that spec's looped titles cannot be matched by the red check and four of its tests already fail on origin/develop)
   - `npx playwright test e2e/knowledge-base-acceptance.spec.ts --workers=1` → existing specs pass
   - `npx playwright test e2e/public-site-reads-database-acceptance.spec.ts --workers=1` → existing specs pass
   - `npx playwright test e2e/quiz-and-flashcards-from-notes.spec.ts --workers=1` → existing specs pass
@@ -232,3 +232,4 @@ Rows use the stand-in database and the owner session as the neighbouring blog sp
 | 3.2 | 2026-12-19 | Step 4 added: thermos fix Q2 (one publish-rule helper for a stored version). |
 | 3.3 | 2026-12-19 | Step 5 added: thermos fix Q3 (tag-required joins the shared EditResult contract). |
 | 3.4 | 2026-12-19 | Step 4 plan correction: 13 older e2e specs added to Files and Verify as a test-data repair (tag-required fixtures); no rule, row or decision changed. |
+| 3.5 | 2026-12-19 | Step 4 plan correction: the hosting-and-backend-migration-acceptance Verify line narrowed to `--grep "E2E-ACC-12"`; no rule, row or decision changed. |

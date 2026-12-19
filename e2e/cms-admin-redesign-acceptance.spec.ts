@@ -141,7 +141,7 @@ const projContent = (title: string, shortDesc = "My site") => ({ title, shortDes
 const certContent = (name: string) => ({ name, icon: "/badges/cloud.png", url: "https://example.test/cloud" });
 const techContent = (category: string) => ({ category, tools: [{ name: "Go", icon: "/icons/go.svg" }] });
 const postContent = (title: string, slug: string, date = "2026-03-01", draft = false, body = "Body") => ({
-  title, excerpt: "Excerpt", date, slug, tags: [] as string[], draft, featured: false, coverImage: "", coverAlt: "", body,
+  title, excerpt: "Excerpt", date, slug, tags: draft ? ([] as string[]) : ["notes"], draft, featured: false, coverImage: "", coverAlt: "", body,
 });
 const PROFILE = (headline: string) => ({ name: "Keith Lim", headline, about: ["Hello"], photo: "", email: "keith@example.com", resumeLink: "", socialLinks: [] as string[] });
 
@@ -1032,6 +1032,7 @@ test("E2E-ACC-15: a post is written in the visual editor with headings, bold, it
   const { context, page } = await openOwner(browser);
   try {
     await openNewPost(page, "Release notes", "What changed", "release-notes");
+    await page.getByRole("textbox", { name: "Tags", exact: true }).fill("notes");
     await page.getByRole("combobox", { name: "Status", exact: true }).selectOption({ label: "Published" });
     await Surface(page).click();
     const tool = (name: string): Locator => Toolbar(page).getByRole("button", { name, exact: true });
@@ -1104,6 +1105,7 @@ test("E2E-ACC-16: an image chosen from the library is inserted into the post and
   const { context, page } = await openOwner(browser);
   try {
     await openNewPost(page, "Garden tour", "Excerpt", "garden-tour");
+    await page.getByRole("textbox", { name: "Tags", exact: true }).fill("notes");
     await page.getByRole("combobox", { name: "Status", exact: true }).selectOption({ label: "Published" });
     await Surface(page).click();
     await page.keyboard.type("Welcome");

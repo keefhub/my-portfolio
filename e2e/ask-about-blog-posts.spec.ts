@@ -193,7 +193,7 @@ function contentOf(post: PostInput): PostContent {
     excerpt: post.excerpt ?? "Excerpt",
     date: "2026-03-01",
     slug: post.slug,
-    tags: post.tags ?? [],
+    tags: post.tags ?? (post.draft === true ? [] : ["tagged"]),
     draft: post.draft ?? false,
     featured: false,
     coverImage: "",

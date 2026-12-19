@@ -1126,7 +1126,7 @@ async function seedPost(slug: string, draft: boolean, body: string): Promise<voi
       excerpt: "Excerpt",
       date: "2026-03-01",
       slug,
-      tags: [],
+      tags: draft ? [] : ["notes"],
       draft,
       featured: false,
       coverImage: "",

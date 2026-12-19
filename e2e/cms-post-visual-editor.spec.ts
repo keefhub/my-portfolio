@@ -280,6 +280,7 @@ test("E2E-03: the owner writes a post visually and visitors see the formatting",
   const { context, page } = await ownerPage(browser);
   try {
     await openNewPost(page, "Release notes", "What changed", "release-notes");
+    await page.getByRole("textbox", { name: "Tags", exact: true }).fill("notes");
     await page.getByRole("combobox", { name: "Status", exact: true }).selectOption({ label: "Published" });
     const surface = Surface(page);
     await surface.click();

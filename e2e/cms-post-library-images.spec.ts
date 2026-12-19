@@ -479,6 +479,7 @@ test("E2E-08: a pick in the visual view inserts the image and it reaches the pub
   const { context, page } = await ownerPage(browser);
   try {
     await openNewPost(page, "Garden tour", "Excerpt", "garden-tour");
+    await page.getByRole("textbox", { name: "Tags", exact: true }).fill("notes");
     await page.getByRole("combobox", { name: "Status", exact: true }).selectOption({ label: "Published" });
     await Surface(page).click();
     await page.keyboard.type("Welcome");

@@ -313,6 +313,31 @@ test("E2E-12 [guard]: a post already published with no tag stays public and can 
   expect(dbPosts().find((p) => p.slug === "old-post")?.status).toBe("draft");
 });
 
+test("E2E-13 [regression]: a restore of a published version with no tag is refused and nothing changes", async () => {
+  expect((await post(content("restore-keep", ["react"], false))).status).toBe(200);
+  const data = (tags: string[]) => ({ title: "Post restore-keep", excerpt: "Excerpt", date: "2026-03-01", tags, featured: false, coverImage: "", coverAlt: "", body: "Body" });
+  writeDbFile({
+    entryHistory: {
+      blog_posts: {
+        "restore-keep": [
+          { id: "1", savedAt: "2026-03-01T09:00:00.000Z", status: "published", data: data([]) },
+          { id: "2", savedAt: "2026-03-02T09:00:00.000Z", status: "published", data: data(["react"]) },
+        ],
+      },
+    },
+  });
+  const storedBefore = JSON.stringify(dbPosts().find((p) => p.slug === "restore-keep"));
+  const versionsBefore = dbVersions("restore-keep").length;
+  const refused = await call("post", "/api/admin/history/", { section: "blog-posts", id: "restore-keep", versionId: "1" });
+  expect(refused.status).toBe(400);
+  expect(refused.json).toEqual({ error: "invalid" });
+  const stored = dbPosts().find((p) => p.slug === "restore-keep");
+  expect(JSON.stringify(stored)).toBe(storedBefore);
+  expect(stored?.status).toBe("published");
+  expect(stored?.data.tags).toEqual(["react"]);
+  expect(dbVersions("restore-keep").length).toBe(versionsBefore);
+});
+
 // ---- Step 2: the assistant's Approve ----
 const APPROVE_MODULE = "../src/lib/admin/assistantPostApprove";
 const ANSWER_DIR = ((): string => {

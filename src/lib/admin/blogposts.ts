@@ -148,6 +148,11 @@ export function blogPostFromData(data: unknown, id?: string): BlogPostContent {
   };
 }
 
+export function versionBreaksPublishRule(data: unknown, status: string): boolean {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return false;
+  return missingPublishTag(blogPostFromData({ ...data, draft: status !== "published" }));
+}
+
 export function blogPostToData(content: BlogPostContent): BlogPostWire {
   return {
     title: content.title,

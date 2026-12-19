@@ -624,7 +624,7 @@ test("E2E-31: [guard] a saved draft is absent from the public blog after Publish
     excerpt: "Marker for the renewed copy.",
     date: "2026-12-01",
     slug: "renewal-marker-post",
-    tags: [],
+    tags: ["notes"],
     coverImage: "",
     coverAlt: "",
     body: "Marker body.",

@@ -197,7 +197,7 @@ const seedCertId = (base: string, name: string, url: string) => idOf(base, "/api
 const seedTechId = (base: string) =>
   idOf(base, "/api/admin/tech-stack/", { position: 0, content: { category: "Languages", tools: [{ name: "Go", icon: "/icons/go.svg" }] } });
 const postContent = (title: string, draft: boolean) => ({
-  title, excerpt: "Excerpt", date: "2026-03-01", slug: "hello-world", tags: [], draft, featured: false, coverImage: "", coverAlt: "", body: "Body",
+  title, excerpt: "Excerpt", date: "2026-03-01", slug: "hello-world", tags: draft ? [] : ["tagged"], draft, featured: false, coverImage: "", coverAlt: "", body: "Body",
 });
 const seedPostT = (base: string, title: string, draft: boolean) => add(base, "/api/admin/blog-posts/", { content: postContent(title, draft) });
 const putPost = async (base: string, content: unknown) => {

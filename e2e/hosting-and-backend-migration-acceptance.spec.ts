@@ -1079,6 +1079,7 @@ test("E2E-ACC-12: a post saved as a draft is readable by the owner and refused t
   await page.reload();
   await openList(page, "Blog posts");
   await page.getByRole("table", { name: "Blog posts list" }).locator("tbody > tr").first().getByRole("button", { name: "Edit", exact: true }).click();
+  await byLabel(page, "Tags").fill("notes");
   await byLabel(page, "Status").selectOption("Published");
   await saveButton(screen).click();
   await expect(screen.getByRole("status").filter({ hasText: "Entry saved" })).toBeVisible();

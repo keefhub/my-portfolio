@@ -27,6 +27,22 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-19T20:41:06.811Z | completion | 2 | - | - | e2e-pass | - | - | - |
 | 2026-12-19T20:41:22.969Z | dispatch | - | feature-review | 1 | pass | claude-sonnet-5-5 | 6/1879/118212/75059 | 15.5s |
 | 2026-12-19T20:41:22.974Z | completion | 2 | - | - | review-pass | - | - | - |
+| 2026-12-19T23:33:43.090Z | dispatch | - | spec-revise | 2 | done | claude-sonnet-5-5 | 18/5198/684258/72997 | 31.4s |
+| 2026-12-19T23:38:43.701Z | dispatch | 3 | implement | 1 | done | claude-sonnet-5-5 | 20/3508/755324/67626 | 297.9s |
+| 2026-12-19T23:40:17.922Z | gate | 3 | - | - | fail | - | - | - |
+| 2026-12-19T23:44:19.073Z | dispatch | 3 | fix | 2 | done | claude-sonnet-5-5 | 20/3643/775907/71904 | 240.1s |
+| 2026-12-19T23:45:53.774Z | gate | 3 | - | - | fail | - | - | - |
+| 2026-12-19T23:45:53.775Z | stop | - | - | - | task-failed-twice | - | - | - |
+| 2026-12-19T23:47:12.026Z | dispatch | - | spec-revise | 3 | done | claude-sonnet-5-5 | 18/6475/739115/82635 | 44.0s |
+| 2026-12-19T23:49:07.719Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-19T23:49:33.786Z | dispatch | - | spec-revise | 4 | done | claude-sonnet-5-5 | 8/1338/258889/72081 | 10.4s |
+| 2026-12-19T23:55:45.764Z | dispatch | 3 | implement | 1 | done | claude-sonnet-5-5 | 24/9942/1032375/21165 | 252.6s |
+| 2026-12-19T23:57:21.389Z | gate | 3 | - | - | pass | - | - | - |
+| 2026-12-19T23:57:52.958Z | dispatch | 3 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/3737/176736/58828 | 30.9s |
+| 2026-12-19T23:57:53.099Z | commit | 3 | - | 1 | committed | - | - | - |
+| 2026-12-19T23:58:35.576Z | completion | 3 | - | - | e2e-pass | - | - | - |
+| 2026-12-19T23:59:08.017Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 6/3958/119867/79303 | 31.8s |
+| 2026-12-19T23:59:08.020Z | completion | 3 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -34,6 +50,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | --- | --- | --- |
 | 1 | 1 | committed |
 | 2 | 2 | committed |
+| 3 | 2 | committed |
+
+Stops: task-failed-twice, thermos-fix-refused
 
 ## Decisions and deviations
 
@@ -54,14 +73,24 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Deviation (implement a1): D10 asked for `E2E-07` of `blog-featured-and-readable-posts.spec.ts` to be amended, but that file is not in this Step's Files. I left it alone, and the spec passed unchanged in all three full runs.
 - Deviation (implement a1): E2E-15 of `blog-featured-and-readable-posts.spec.ts` failed once with "no box". I think this is a race: the server HTML holds the Suspense fallback, and the client then replaces it with the filter's content, so a locator can lose its element between the visibility check and the box read. I did not confirm that. It did not recur in three further runs.
 
+### Step 3
+
+- Decision (implement a1): [auto] Hiding takes a card or section out of the page and puts the same DOM node back later, leaving a comment node in its place. It is not CSS or the `hidden` attribute, because the locked E2E tests expect `toHaveCount(0)` for non-matching titles. A card that stays is never re-mounted.
+- Decision (implement a1): [auto] The show/hide logic lives in a `useShowOnly` hook in BlogTagFilter.tsx. It records the marked nodes once and works from that record, so a node already taken out can be put back.
+- Decision (implement a1): [auto] The click-capture handler that calls `pushState` moved into a named hook, `useChooseInPlace`, with the comment saying why a `Link` cannot be used. Its guards are unchanged.
+- Decision (implement a1): [auto] The Suspense fallback is the tag row with All chosen, without any cards, so the kept HTML and a visitor without script see the unfiltered view. The Featured and All Posts sections and the cards sit outside the Suspense, so they are rendered only once.
+- Decision (implement a1): [auto] `FilterEntry` is now a private type inside BlogIndex.tsx. The client component receives only `FilterPost` objects (slug and tags), and no card is passed to it as a prop.
+- Deviation (implement a1): The Step suggests marking non-matching cards hidden. I removed them from the DOM instead, because the locked E2E tests expect `toHaveCount(0)` for the titles of non-matching posts, and a hidden element still counts. I did not change any test.
+- Deviation (implement a1): BlogTagView no longer takes `featured` and `rows` and no longer draws the two sections, which differs from the Contract. The sections now sit in BlogIndex, in the same order with the same markup and classes. Each card is wrapped in one extra div that carries `data-post-slug`.
+
 ## Totals
 
-- Events: 21
-- Wall time: 1h 46m 16s (first to last event)
+- Events: 37
+- Wall time: 5h 4m 1s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 202 | 82655 | 7464435 | 937384 |
+| claude-sonnet-5-5 | 324 | 120454 | 12006906 | 1463923 |
 
 ## Completion
 

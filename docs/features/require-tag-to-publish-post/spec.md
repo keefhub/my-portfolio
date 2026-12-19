@@ -173,9 +173,35 @@ Rows use the stand-in database and the owner session as the neighbouring blog sp
   - `historyStore.ts` no longer has the `typeof`/`null`/`Array.isArray` guard, the `Record<string, unknown>` cast or the hand-built `{ ...data, slug, draft }` object, and no longer imports `blogPostFromData` or `missingPublishTag` from `@/lib/admin/blogposts`.
   - `missingPublishTag`, `blogPostFromData`, `checkBlogPost`, `BLOG_MESSAGES.tagRequired`, the history route and every e2e file are unchanged.
 
+### Step 5 — thermos fix (Q3): the tag-required outcome joins the shared EditResult contract
+
+- **Tests:** none (structure only; behaviour unchanged: an approved untagged published post edit leaves the card open with `BLOG_MESSAGES.tagRequired`, held by Step 2's rows)
+- **Depends on:** Step 2
+- **Files:**
+  - change `src/lib/admin/assistantApproveCore.ts`
+  - change `src/lib/admin/assistantPostApprove.ts`
+  - change `src/app/components/admin/AssistantCardParts.tsx`
+  - change `src/app/components/admin/AssistantPostCards.tsx`
+- **Risk:** high — it widens the `EditResult` contract every assistant section's approve shares.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/require-tag-to-publish-post.spec.ts --workers=1` → existing rows pass
+  - `npx playwright test e2e/assistant-drafts-blog-posts.spec.ts e2e/assistant-suggests-profile-and-post-fields.spec.ts e2e/assistant-manages-certifications.spec.ts e2e/assistant-manages-other-lists.spec.ts e2e/assistant-edits-profile.spec.ts e2e/assistant-writes-study-notes.spec.ts --workers=1` → existing specs pass
+- **Stop-if:** widening `EditResult` breaks an exhaustive check in another section's approve or card file that cannot be fixed inside the Files above.
+- **Notes:** Builds on `EditResult` of `assistantApproveCore.ts` and `changeOutcome` of `AssistantCardParts.tsx`; no new file. `changeOutcome`'s other callers pass no `tagRequired` line and behave as before.
+- **Done when:**
+  - `EditResult` in `assistantApproveCore.ts` includes `"tag-required"` in its `kind` union.
+  - `changeOutcome` takes an optional `tagRequired?: string` in its `lines` and returns `{ say: lines.tagRequired }` (no `state`, so the card stays open) when `result.kind === "tag-required"` and the line is given; any other result is handled as before.
+  - `assistantPostApprove.ts` no longer exports `PostEditResult`; `approvePostEdit` returns `Promise<EditResult>` and still returns `{ ok: false, kind: "tag-required" }` before any store call when `missingPublishTag(edit.after)` holds.
+  - `AssistantPostCards.tsx` has no `"kind" in result` test and no `tag-required` branch before `changeOutcome`; the post edit card passes `tagRequired: BLOG_MESSAGES.tagRequired` in the lines it hands `changeOutcome`.
+  - `approvePostAdd` in `assistantPostApprove.ts` has a comment saying the add path is not checked for a tag because an assistant add is always a draft.
+  - `missingPublishTag`, `BLOG_MESSAGES.tagRequired`, the server, the history store and every e2e file are unchanged.
+
 ## Version history
 
 | Version | Date | Change |
 | --- | --- | --- |
 | 3.1 | 2026-12-19 | Step 3 added: thermos fix Q1 (one typed publish-check result). |
 | 3.2 | 2026-12-19 | Step 4 added: thermos fix Q2 (one publish-rule helper for a stored version). |
+| 3.3 | 2026-12-19 | Step 5 added: thermos fix Q3 (tag-required joins the shared EditResult contract). |

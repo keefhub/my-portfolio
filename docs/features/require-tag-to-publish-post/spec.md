@@ -151,8 +151,31 @@ Rows use the stand-in database and the owner session as the neighbouring blog sp
   - In `update`, a result whose `content.slug` differs from `id` answers `"invalid"` before the tag reason is returned (Contract rule kept), using the `content` the result carries, not a second read of the body.
   - The route, the history store, `assistantPostApprove.ts` and every e2e file are untouched.
 
+### Step 4 — thermos fix (Q2): one publish-rule helper for a stored version, restore only calls it
+
+- **Tests:** none (structure only; behaviour unchanged: restoring an untagged published version answers `invalid`, held by the earlier Steps' rows)
+- **Depends on:** Step 1
+- **Files:**
+  - change `src/lib/admin/blogposts.ts`
+  - change `src/lib/server/historyStore.ts`
+- **Risk:** high — it changes who may publish (the restore refusal path).
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/require-tag-to-publish-post.spec.ts --workers=1` → existing rows pass
+  - `npx playwright test e2e/cms-entry-history.spec.ts --workers=1` → existing specs pass
+- **Stop-if:** the fix needs a change to `missingPublishTag`, `blogPostFromData` or `checkBlogPost` themselves (build on them, do not alter them).
+- **Notes:** Builds on `blogPostFromData` and `missingPublishTag` of `blogposts.ts`; no new file.
+- **Done when:**
+  - `blogposts.ts` exports `versionBreaksPublishRule(data: unknown, status: string): boolean`, placed next to `blogPostFromData`, built on `blogPostFromData` and `missingPublishTag`.
+  - It returns false when `data` is not a plain object (not an object, null or an array), as the restore's guard does today; otherwise it returns `missingPublishTag(blogPostFromData({ ...data, draft: status !== "published" }))`, the draft flag coming from `status`, not from the data.
+  - `historyStore.ts` restore calls `versionBreaksPublishRule(version.data, version.status)` for the `blog-posts` section and returns `"invalid"` before `updatePostRecord` when it holds.
+  - `historyStore.ts` no longer has the `typeof`/`null`/`Array.isArray` guard, the `Record<string, unknown>` cast or the hand-built `{ ...data, slug, draft }` object, and no longer imports `blogPostFromData` or `missingPublishTag` from `@/lib/admin/blogposts`.
+  - `missingPublishTag`, `blogPostFromData`, `checkBlogPost`, `BLOG_MESSAGES.tagRequired`, the history route and every e2e file are unchanged.
+
 ## Version history
 
 | Version | Date | Change |
 | --- | --- | --- |
 | 3.1 | 2026-12-19 | Step 3 added: thermos fix Q1 (one typed publish-check result). |
+| 3.2 | 2026-12-19 | Step 4 added: thermos fix Q2 (one publish-rule helper for a stored version). |

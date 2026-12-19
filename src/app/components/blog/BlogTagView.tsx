@@ -1,22 +1,13 @@
-import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import {
   tagFilterHref,
-  type FilterPost,
   type TagChoice,
   type TagSelection,
 } from "@/lib/blog/types";
 
-export interface FilterEntry {
-  post: FilterPost;
-  card: ReactNode;
-}
-
 interface BlogTagViewProps {
   choices: TagChoice[];
   selection: TagSelection;
-  featured: FilterEntry | null;
-  rows: FilterEntry[];
   /** True when there are no published posts at all. */
   empty?: boolean;
 }
@@ -28,11 +19,11 @@ const chipOn =
 const chipOff =
   "border-[var(--border)] text-[var(--muted)] hover:text-[var(--accent-primary)]";
 
+// The tag row and the unknown-tag note. The post cards are not here: they are
+// drawn once by the server in BlogIndex and only shown or hidden.
 export default function BlogTagView({
   choices,
   selection,
-  featured,
-  rows,
   empty = false,
 }: BlogTagViewProps) {
   let chosenKey: string | null;
@@ -83,40 +74,6 @@ export default function BlogTagView({
         <p className="mb-10 text-[var(--muted)] [overflow-wrap:anywhere]">
           {`No posts have the tag "${selection.typed}". Showing all posts.`}
         </p>
-      )}
-
-      {featured && (
-        <section className="mb-16" aria-labelledby="featured-heading">
-          <h2
-            id="featured-heading"
-            className="text-sm font-semibold uppercase tracking-widest text-[var(--accent-primary)] mb-6"
-          >
-            Featured
-          </h2>
-          {featured.card}
-        </section>
-      )}
-
-      {(rows.length > 0 || empty) && (
-        <section aria-labelledby="all-posts-heading">
-          <h2
-            id="all-posts-heading"
-            className="text-sm font-semibold uppercase tracking-widest text-[var(--muted-soft)] mb-6"
-          >
-            All Posts
-          </h2>
-          {empty ? (
-            <p className="text-[var(--muted)] italic">
-              No posts yet — check back soon!
-            </p>
-          ) : (
-            <div className="border-t border-[var(--border)]">
-              {rows.map((e) => (
-                <Fragment key={e.post.slug}>{e.card}</Fragment>
-              ))}
-            </div>
-          )}
-        </section>
       )}
     </>
   );

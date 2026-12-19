@@ -1,8 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { BlogPost } from "@/lib/blog/types";
-import { formatDate } from "@/lib/blog/types";
+import { blogTagKey, formatDate } from "@/lib/blog/types";
 import PostBody from "./PostBody";
+import PostTagLinks from "./PostTagLinks";
 
 interface BlogArticleProps {
   post: BlogPost;
@@ -37,16 +38,9 @@ export default function BlogArticle({ post, htmlContent }: BlogArticleProps) {
       {/* Header */}
       <header className="mb-10">
         {/* Tags */}
-        {post.tags && post.tags.length > 0 && (
+        {(post.tags ?? []).some((tag) => blogTagKey(tag) !== "") && (
           <div className="flex flex-wrap gap-2 mb-4">
-            {post.tags.map((tag) => (
-              <span
-                key={tag}
-                className="min-w-0 [overflow-wrap:anywhere] font-mono text-xs font-medium px-2.5 py-1 rounded-full bg-[var(--accent-primary-subtle)] text-[var(--accent-primary)]"
-              >
-                {tag}
-              </span>
-            ))}
+            <PostTagLinks tags={post.tags} look="article" />
           </div>
         )}
 

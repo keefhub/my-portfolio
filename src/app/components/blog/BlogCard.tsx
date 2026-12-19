@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { BlogPostLite } from "@/lib/blog/types";
 import { formatDate } from "@/lib/blog/types";
+import PostTagLinks from "./PostTagLinks";
 
 interface BlogCardProps {
   post: BlogPostLite;
@@ -11,20 +12,14 @@ interface BlogCardProps {
 export default function BlogCard({ post, featured }: BlogCardProps) {
   const hasCover = Boolean(post.coverImage);
   const hasExcerpt = Boolean(post.excerpt);
-  const tags = post.tags ?? [];
 
-  const meta = (
-    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-[var(--muted)]">
-      <time dateTime={post.date}>{formatDate(post.date)}</time>
-      {(post.readingTime ?? 0) > 0 && <span>{post.readingTime} min read</span>}
-      {tags.map((tag) => (
-        <span
-          key={tag}
-          className="min-w-0 [overflow-wrap:anywhere] text-[var(--accent-primary)]"
-        >
-          {tag}
-        </span>
-      ))}
+  const meta = (wrapperClass: string) => (
+    <div className={wrapperClass}>
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-[var(--muted)]">
+        <time dateTime={post.date}>{formatDate(post.date)}</time>
+        {(post.readingTime ?? 0) > 0 && <span>{post.readingTime} min read</span>}
+        <PostTagLinks tags={post.tags} look="card" />
+      </div>
     </div>
   );
 
@@ -33,7 +28,7 @@ export default function BlogCard({ post, featured }: BlogCardProps) {
       <article className="min-w-0 [overflow-wrap:anywhere] rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-md)] transition-shadow duration-300 hover:shadow-[var(--shadow-lg)]">
         <Link
           href={`/blog/${post.slug}`}
-          className="block min-h-11 min-w-0 p-5 sm:p-8"
+          className="block min-h-11 min-w-0 px-5 pt-5 sm:px-8 sm:pt-8"
           aria-label={`Read "${post.title}"`}
         >
           {hasCover ? (
@@ -53,8 +48,8 @@ export default function BlogCard({ post, featured }: BlogCardProps) {
               {post.excerpt}
             </p>
           )}
-          {meta}
         </Link>
+        {meta("px-5 pb-5 sm:px-8 sm:pb-8")}
       </article>
     );
   }
@@ -63,7 +58,7 @@ export default function BlogCard({ post, featured }: BlogCardProps) {
     <article className="min-w-0 [overflow-wrap:anywhere] border-b border-[var(--border)]">
       <Link
         href={`/blog/${post.slug}`}
-        className="group flex min-h-11 min-w-0 items-start gap-4 py-5"
+        className="group flex min-h-11 min-w-0 items-start gap-4 pt-5"
         aria-label={`Read "${post.title}"`}
       >
         {hasCover ? (
@@ -84,9 +79,9 @@ export default function BlogCard({ post, featured }: BlogCardProps) {
               {post.excerpt}
             </p>
           )}
-          {meta}
         </div>
       </Link>
+      {meta(hasCover ? "pb-5 pl-20 sm:pl-28" : "pb-5")}
     </article>
   );
 }

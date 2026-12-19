@@ -116,3 +116,32 @@ Fixtures (seeded through the owner's blog-posts route and Publish, as `blog-feat
   - `npm run build` → `/blog` listed as static
 - **Stop-if:** `npm run build` lists `/blog` as dynamic after the change (the `<Suspense>` boundary is missing or `useSearchParams` leaked outside `BlogTagFilter.tsx`).
 - **Notes:** The Suspense fallback is the same `BlogTagView` with selection `all` that Step 1 renders. E2E-10, E2E-11 and E2E-15 are `[guard]` rows: they already hold and must keep holding.
+
+### Step 3 — thermos fix (Q4): render the filtered view once
+
+- **Tests:** none new (structure only); the E2E rows of Steps 1 and 2 must keep passing.
+- **Depends on:** Step 2
+- **Files:**
+  - change `src/app/components/blog/BlogTagFilter.tsx`
+- **Risk:** high — behaviour must not change on a kept page.
+- **Reuse:** `BlogTagView`, `FilterEntry`, `postHasTag` and `resolveTagParam` stay as they are; the fix only removes the duplicated `<div onClickCapture><BlogTagView/></div>` inside `BlogTagFilter.tsx`.
+- **Done when:**
+  - `BlogTagFilter.tsx` renders `<BlogTagView>` in exactly one place, inside one `<div onClickCapture={...}>`; the `selection.kind === "tag"` branch with its own copy of the markup is gone.
+  - The key is computed once as `selection.kind === "tag" ? selection.choice.key : null`; `featured` and `rows` are filtered with `postHasTag` only when the key is not null, and passed through unchanged otherwise.
+  - The click-capture handler that calls `window.history.pushState` is isolated in a small named hook or wrapper in the same file (for example `useChooseInPlace`), not written inline in the component body.
+  - A comment on that hook or wrapper says why a `Link` cannot do the job: the router would answer a link back to `/blog/` from a page opened with a tag by reusing that page's kept entry with the address unchanged, so a choice changes the address in place and the address stays the only state.
+  - The handler's guards are unchanged: primary button only, no meta/ctrl/shift/alt key, only an `a` inside a `nav`, with `preventDefault`, `stopPropagation` and `pushState(null, "", href)`.
+  - `BlogTagFilter`'s props and default (`empty = false`), `"use client"` and the sole `useSearchParams` use are unchanged; no file other than `BlogTagFilter.tsx` changes and no e2e file is added, changed or deleted.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/filter-blog-by-tag.spec.ts` → 15 passed
+  - `npx playwright test e2e/blog-featured-and-readable-posts.spec.ts e2e/blog-tags-and-filter-design.spec.ts --workers=1` → existing specs pass
+  - `npm run build` → `/blog` listed as static
+- **Stop-if:** `npm run build` lists `/blog` as dynamic, or any E2E row of `filter-blog-by-tag.spec.ts` fails after the change.
+
+## Version history
+
+| Version | Date | Change |
+| ------- | ---- | ------ |
+| 2 | 2026-12-19 | Step 3: thermos fix Q4, render the filtered view once in `BlogTagFilter.tsx` |

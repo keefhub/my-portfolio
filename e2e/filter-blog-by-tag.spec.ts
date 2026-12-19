@@ -166,3 +166,168 @@ test("E2E-13: a very long tag and many tags wrap on a 360 px screen", async ({ b
   expect(new Set(tops).size).toBeGreaterThan(1);
   await context.close();
 });
+
+const noteFor = (typed: string): string => 'No posts have the tag "' + typed + '". Showing all posts.';
+const titleOn = (page: Page, title: string) => page.getByText(title, { exact: true });
+const choiceLink = (page: Page, name: string) => tagNav(page).getByRole("link", { name, exact: true });
+
+async function expectTitles(page: Page, shown: Fx[], hidden: Fx[]): Promise<void> {
+  for (const p of shown) await expect(titleOn(page, p.title)).toBeVisible();
+  for (const p of hidden) await expect(titleOn(page, p.title)).toHaveCount(0);
+}
+
+test("E2E-02: visitor chooses a tag and sees only its posts", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seed(base, [P1, P2, P3]);
+  const context = await browser.newContext({ baseURL: base });
+  const page = await context.newPage();
+  await page.goto("/blog/");
+  await choiceLink(page, "React").click();
+  await expect(page).toHaveURL(/\/blog\/\?tag=react$/);
+  await expectTitles(page, [P1, P2], [P3]);
+  await expect(choiceLink(page, "React")).toHaveAttribute("aria-current", "page");
+  await expect(choiceLink(page, "All")).not.toHaveAttribute("aria-current", "page");
+  await context.close();
+});
+
+test("E2E-04: tags that differ only in capital letters are one choice when filtering", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seed(base, [P1, { ...P2, tags: ["react"] }, P3]);
+  const context = await browser.newContext({ baseURL: base });
+  const page = await context.newPage();
+  await page.goto("/blog/");
+  await choiceLink(page, "React").click();
+  await expect(page).toHaveURL(/\?tag=react$/);
+  await expectTitles(page, [P1, P2], [P3]);
+  await context.close();
+});
+
+test("E2E-05: visitor opens a shared address that carries a tag", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seed(base, [P1, P2, P3]);
+  const context = await browser.newContext({ baseURL: base });
+  const page = await context.newPage();
+  await page.goto("/blog/?tag=REACT");
+  await expectTitles(page, [P1, P2], [P3]);
+  await expect(choiceLink(page, "React")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText("Showing all posts")).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-06: visitor opens the blog with a tag no published post has", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seed(base, [P1, P2, P3]);
+  const context = await browser.newContext({ baseURL: base });
+  const page = await context.newPage();
+  for (const [url, typed] of [["/blog/?tag=Rust", "Rust"], ["/blog/?tag=Reakt", "Reakt"], ["/blog/?tag=", ""]] as const) {
+    await page.goto(url);
+    await expect(page.getByText(noteFor(typed), { exact: true })).toBeVisible();
+    await expectTitles(page, [P1, P2, P3], []);
+    await expect(choiceLink(page, "All")).toHaveAttribute("aria-current", "page");
+  }
+  await context.close();
+});
+
+test("E2E-07: a tag used only by drafts is not a known tag", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seed(base, [P1, P2, P3, D1]);
+  const context = await browser.newContext({ baseURL: base });
+  const page = await context.newPage();
+  await page.goto("/blog/?tag=Secret");
+  await expect(page.getByText(noteFor("Secret"), { exact: true })).toBeVisible();
+  await expectTitles(page, [P1, P2, P3], [D1]);
+  await expect(choiceLink(page, "All")).toHaveAttribute("aria-current", "page");
+  await context.close();
+});
+
+test("E2E-08: visitor chooses All and sees every post including untagged ones", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seed(base, [P1, P2, P4]);
+  const context = await browser.newContext({ baseURL: base });
+  const page = await context.newPage();
+  await page.goto("/blog/?tag=react");
+  await expect(titleOn(page, P4.title)).toHaveCount(0);
+  await choiceLink(page, "All").click();
+  await expect(page).toHaveURL(/\/blog\/$/);
+  await expectTitles(page, [P1, P2, P4], []);
+  await context.close();
+});
+
+test("E2E-09: visitor goes back after choosing a tag", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seed(base, [P1, P2, P3]);
+  const context = await browser.newContext({ baseURL: base });
+  const page = await context.newPage();
+  await page.goto("/blog/");
+  await choiceLink(page, "React").click();
+  await expect(page).toHaveURL(/\?tag=react$/);
+  await expect(titleOn(page, P3.title)).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/blog\/$/);
+  await expectTitles(page, [P1, P2, P3], []);
+  await expect(choiceLink(page, "All")).toHaveAttribute("aria-current", "page");
+  await context.close();
+});
+
+test("E2E-10 [guard]: the blog stays a kept page that is the same for every visitor", async () => {
+  const base = baseUrlOf();
+  await seed(base, [P1, P2, P3, D1]);
+  const plain = await rawHtml(base, "/blog/");
+  const tagged = await rawHtml(base, "/blog/?tag=react");
+  expect(tagged).toBe(plain);
+  expect(fs.existsSync(".next/server/app/blog.html")).toBe(true);
+});
+
+test("E2E-11 [guard]: the feed and the sitemap are the same with or without a tag", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seed(base, [P1, P2, P3, D1]);
+  await expect.poll(() => rawHtml(base, "/rss.xml"), { timeout: 60000 }).toContain(P3.title);
+  await expect.poll(() => rawHtml(base, "/sitemap.xml"), { timeout: 60000 }).toContain(P3.slug);
+  const feedBefore = await rawHtml(base, "/rss.xml");
+  const mapBefore = await rawHtml(base, "/sitemap.xml");
+  const context = await browser.newContext({ baseURL: base });
+  const page = await context.newPage();
+  await page.goto("/blog/?tag=React");
+  await expect(choiceLink(page, "React")).toHaveAttribute("aria-current", "page");
+  await context.close();
+  expect(await rawHtml(base, "/rss.xml")).toBe(feedBefore);
+  expect(await rawHtml(base, "/sitemap.xml")).toBe(mapBefore);
+  for (const p of [P1, P2, P3]) expect(feedBefore).toContain(p.title);
+  expect(feedBefore).not.toContain("Secret");
+  expect(mapBefore).not.toContain("Secret");
+});
+
+test("E2E-14: visitor chooses a tag and sees only its posts in Featured and All Posts", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seed(base, [P1, P2, P3]);
+  const context = await browser.newContext({ baseURL: base });
+  const page = await context.newPage();
+  await page.goto("/blog/");
+  const featured = page.getByRole("region", { name: "Featured" });
+  const all = page.getByRole("region", { name: "All Posts" });
+  await choiceLink(page, "Coffee").click();
+  await expect(page).toHaveURL(/\?tag=coffee$/);
+  await expect(featured).toHaveCount(0);
+  await expect(all.getByText(P3.title, { exact: true })).toBeVisible();
+  await expect(all.getByText(P1.title, { exact: true })).toHaveCount(0);
+  await expect(all.getByText(P2.title, { exact: true })).toHaveCount(0);
+  await choiceLink(page, "React").click();
+  await expect(page).toHaveURL(/\?tag=react$/);
+  await expect(featured.getByText(P1.title, { exact: true })).toBeVisible();
+  await expect(all.getByText(P2.title, { exact: true })).toBeVisible();
+  await expect(all.getByText(P1.title, { exact: true })).toHaveCount(0);
+  await expect(all.getByText(P3.title, { exact: true })).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-15 [guard]: a visitor without script sees the unfiltered view", async ({ browser }) => {
+  const base = baseUrlOf();
+  await seed(base, [P1, P2, P3]);
+  const context = await browser.newContext({ baseURL: base, javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto("/blog/?tag=react");
+  await expectTitles(page, [P1, P2, P3], []);
+  await expect(choiceLink(page, "All")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText("Showing all posts")).toHaveCount(0);
+  await context.close();
+});

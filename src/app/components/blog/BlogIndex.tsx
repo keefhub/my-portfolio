@@ -1,7 +1,9 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import type { BlogPostLite } from "@/lib/blog/types";
 import { tagChoices } from "@/lib/blog/types";
 import BlogCard from "./BlogCard";
+import BlogTagFilter from "./BlogTagFilter";
 import BlogTagView, { type FilterEntry } from "./BlogTagView";
 
 interface BlogIndexProps {
@@ -33,13 +35,24 @@ export default function BlogIndex({ posts }: BlogIndexProps) {
         </p>
       </div>
 
-      <BlogTagView
-        choices={choices}
-        selection={{ kind: "all" }}
-        featured={featured}
-        rows={rows}
-        empty={posts.length === 0}
-      />
+      <Suspense
+        fallback={
+          <BlogTagView
+            choices={choices}
+            selection={{ kind: "all" }}
+            featured={featured}
+            rows={rows}
+            empty={posts.length === 0}
+          />
+        }
+      >
+        <BlogTagFilter
+          choices={choices}
+          featured={featured}
+          rows={rows}
+          empty={posts.length === 0}
+        />
+      </Suspense>
 
       {/* Back link */}
       <div className="mt-16 pt-8 border-t border-[var(--border)]">

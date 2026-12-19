@@ -39,6 +39,43 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-19T21:15:31.960Z | completion | 3 | - | - | e2e-pass | - | - | - |
 | 2026-12-19T21:15:48.277Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 6/2049/119297/87203 | 15.7s |
 | 2026-12-19T21:15:48.282Z | completion | 3 | - | - | review-pass | - | - | - |
+| 2026-12-19T21:16:16.379Z | dispatch | - | spec-revise | 4 | done | claude-sonnet-5-5 | 18/3833/682215/73100 | 25.3s |
+| 2026-12-19T21:18:27.809Z | dispatch | 4 | implement | 1 | done | claude-sonnet-5-5 | 18/3464/667221/67805 | 128.6s |
+| 2026-12-19T21:20:01.395Z | gate | 4 | - | - | fail | - | - | - |
+| 2026-12-19T21:20:35.553Z | dispatch | 4 | fix | 2 | blocked | claude-sonnet-5-5 | 12/2166/428252/69547 | 33.6s |
+| 2026-12-19T21:20:35.580Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-19T21:21:19.890Z | dispatch | - | spec-revise | 5 | done | claude-sonnet-5-5 | 22/5867/884425/78673 | 41.0s |
+| 2026-12-19T21:24:28.409Z | dispatch | 5 | implement | 1 | done | claude-sonnet-5-5 | 16/3475/600544/70446 | 185.7s |
+| 2026-12-19T21:27:13.728Z | gate | 5 | - | - | fail | - | - | - |
+| 2026-12-19T21:27:41.793Z | dispatch | 5 | fix | 2 | done | claude-sonnet-5-5 | 12/1719/422989/67504 | 27.3s |
+| 2026-12-19T21:30:27.844Z | gate | 5 | - | - | fail | - | - | - |
+| 2026-12-19T21:30:27.844Z | stop | - | - | - | task-failed-twice | - | - | - |
+| 2026-12-19T21:51:55.186Z | dispatch | - | spec-revise | 6 | done | claude-sonnet-5-5 | 10/4819/352981/78909 | 27.4s |
+| 2026-12-19T22:01:11.593Z | dispatch | 4 | tests | 1 | done | claude-sonnet-5-5 | 40/10969/1827446/111109 | 541.6s |
+| 2026-12-19T22:09:35.784Z | red | 4 | - | - | fail | - | - | - |
+| 2026-12-19T22:11:04.334Z | dispatch | 4 | tests | 2 | done | claude-sonnet-5-5 | 18/2729/605751/71579 | 87.8s |
+| 2026-12-19T22:19:51.600Z | red | 4 | - | - | fail | - | - | - |
+| 2026-12-19T22:19:51.601Z | stop | - | - | - | tests-not-red | - | - | - |
+| 2026-12-19T22:20:45.078Z | dispatch | - | spec-revise | 7 | done | claude-sonnet-5-5 | 10/1335/352446/74748 | 11.6s |
+| 2026-12-19T22:22:40.923Z | dispatch | 4 | tests | 1 | done | claude-sonnet-5-5 | 32/7586/1515869/31614 | 46.9s |
+| 2026-12-19T22:30:45.917Z | red | 4 | - | - | fail | - | - | - |
+| 2026-12-19T22:35:50.646Z | dispatch | 4 | tests | 2 | done | claude-sonnet-5-5 | 30/5153/1302207/17335 | 303.9s |
+| 2026-12-19T22:43:16.340Z | red | 4 | - | - | fail | - | - | - |
+| 2026-12-19T22:43:16.341Z | stop | - | - | - | tests-not-red | - | - | - |
+| 2026-12-19T22:44:36.638Z | dispatch | - | spec-revise | 8 | done | claude-sonnet-5-5 | 18/4411/699671/78778 | 28.1s |
+| 2026-12-19T22:59:38.426Z | dispatch | 4 | tests | 1 | done | claude-sonnet-5-5 | 72/14508/3568167/47160 | 793.2s |
+| 2026-12-19T23:06:59.577Z | red | 4 | - | - | pass | - | - | - |
+| 2026-12-19T23:16:05.957Z | dispatch | 4 | implement | 1 | done | claude-sonnet-5-5 | 18/2983/666904/88189 | 545.5s |
+| 2026-12-19T23:24:48.589Z | gate | 4 | - | - | pass | - | - | - |
+| 2026-12-19T23:25:01.869Z | dispatch | 4 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1727/175037/66994 | 12.3s |
+| 2026-12-19T23:25:02.042Z | commit | 4 | - | 1 | committed | - | - | - |
+| 2026-12-19T23:28:29.958Z | dispatch | 5 | implement | 1 | done | claude-sonnet-5-5 | 12/2829/426404/70091 | 189.3s |
+| 2026-12-19T23:31:40.814Z | gate | 5 | - | - | pass | - | - | - |
+| 2026-12-19T23:31:50.570Z | dispatch | 5 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1244/172169/54201 | 8.8s |
+| 2026-12-19T23:31:50.722Z | commit | 5 | - | 1 | committed | - | - | - |
+| 2026-12-19T23:32:48.904Z | completion | 5 | - | - | e2e-pass | - | - | - |
+| 2026-12-19T23:33:08.369Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 12/2411/450411/107800 | 18.6s |
+| 2026-12-19T23:33:08.373Z | completion | 5 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -47,6 +84,10 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 1 | 2 | committed |
 | 2 | 1 | committed |
 | 3 | 1 | committed |
+| 4 | 2 | committed |
+| 5 | 2 | committed |
+
+Stops: thermos-fix-refused, task-failed-twice, tests-not-red, tests-not-red
 
 ## Decisions and deviations
 
@@ -72,14 +113,26 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Decision (implement a1): [auto] The "tag-required" result carries the trimmed content from the Draft check with `status` set back to the input's status, so `update` can compare `content.slug` to the id without re-reading the body.
 - Decision (implement a1): [auto] I exported the result type as `StoreCheck` from `blogposts.ts`, and `postStore.ts` uses it as `checkedContent`'s return type.
 
+### Step 4
+
+- Decision (implement a1): `versionBreaksPublishRule` returns false when `data` is null, not an object or an array. Otherwise it returns `missingPublishTag(blogPostFromData({ ...data, draft: status !== "published" }))`, so the draft flag comes from `status` and not from the data.
+- Decision (implement a1): The restore passes `version.status ?? ""` to the helper, because `HistoryVersion.status` can be null and the helper takes a string. A null status still counts as a draft, as before.
+- Decision (implement a1): The helper does not set the slug, because the publish-tag rule does not use it.
+- Deviation (implement a1): The `hosting-and-backend-migration-acceptance` spec was run only with `--grep E2E-ACC-12` (1 passed), as the Step's Verify line says.
+- Deviation (implement a1): I did not change any e2e file: the test-data repair was already in the working tree before I started.
+
+### Step 5
+
+- Decision (implement a1): [auto] changeOutcome checks the tag-required kind right after the ok check and only when the caller passed a tagRequired line, so every other section's approve behaves as before.
+
 ## Totals
 
-- Events: 33
-- Wall time: 2h 21m 12s (first to last event)
+- Events: 70
+- Wall time: 4h 38m 32s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 362 | 110487 | 13853988 | 1471884 |
+| claude-sonnet-5-5 | 748 | 193715 | 29655097 | 2797466 |
 
 ## Completion
 

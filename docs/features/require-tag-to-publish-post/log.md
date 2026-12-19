@@ -31,6 +31,14 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-19T20:08:22.905Z | completion | 2 | - | - | e2e-pass | - | - | - |
 | 2026-12-19T20:08:42.652Z | dispatch | - | feature-review | 1 | pass | claude-sonnet-5-5 | 12/2612/393981/90891 | 19.0s |
 | 2026-12-19T20:08:42.656Z | completion | 2 | - | - | review-pass | - | - | - |
+| 2026-12-19T21:00:47.138Z | dispatch | - | spec-revise | 3 | done | claude-sonnet-5-5 | 22/6252/906806/82797 | 46.8s |
+| 2026-12-19T21:10:06.521Z | dispatch | 3 | implement | 1 | done | claude-sonnet-5-5 | 36/7010/1494256/77518 | 556.8s |
+| 2026-12-19T21:14:32.451Z | gate | 3 | - | - | pass | - | - | - |
+| 2026-12-19T21:14:42.063Z | dispatch | 3 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1213/170055/55618 | 8.8s |
+| 2026-12-19T21:14:42.203Z | commit | 3 | - | 1 | committed | - | - | - |
+| 2026-12-19T21:15:31.960Z | completion | 3 | - | - | e2e-pass | - | - | - |
+| 2026-12-19T21:15:48.277Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 6/2049/119297/87203 | 15.7s |
+| 2026-12-19T21:15:48.282Z | completion | 3 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -38,6 +46,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | --- | --- | --- |
 | 1 | 2 | committed |
 | 2 | 1 | committed |
+| 3 | 1 | committed |
 
 ## Decisions and deviations
 
@@ -57,14 +66,20 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Decision (implement a1): [auto] `assistantPostApprove.ts` imports `missingPublishTag` from `./blogposts` by relative path, because the plain-Node specs cannot resolve the `@/` alias. The new import is static, the same as the file's existing static `@/` type imports.
 - Deviation (implement a1): The Step lists `e2e/require-tag-to-publish-post.spec.ts` under Files, but I did not change it. The tests were already written and pass as they are.
 
+### Step 3
+
+- Decision (implement a1): [auto] `checkBlogPostForStore` re-runs `checkBlogPost` with status "Draft" to decide the reason. It returns "tag-required" only when `missingPublishTag(input)` holds and the draft check passes; any other failure is "invalid".
+- Decision (implement a1): [auto] The "tag-required" result carries the trimmed content from the Draft check with `status` set back to the input's status, so `update` can compare `content.slug` to the id without re-reading the body.
+- Decision (implement a1): [auto] I exported the result type as `StoreCheck` from `blogposts.ts`, and `postStore.ts` uses it as `checkedContent`'s return type.
+
 ## Totals
 
-- Events: 25
-- Wall time: 1h 14m 6s (first to last event)
+- Events: 33
+- Wall time: 2h 21m 12s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 290 | 93963 | 11163574 | 1168748 |
+| claude-sonnet-5-5 | 362 | 110487 | 13853988 | 1471884 |
 
 ## Completion
 

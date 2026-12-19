@@ -126,3 +126,33 @@ Rows use the stand-in database and the owner session as the neighbouring blog sp
   - `npx playwright test e2e/assistant-drafts-blog-posts.spec.ts --workers=1` → existing specs pass
 - **Stop-if:** none.
 - **Notes:** In the `approve` of the post edit card in `AssistantPostCards.tsx`, take the result first; when `!result.ok && result.kind === "tag-required"` return `{ say: BLOG_MESSAGES.tagRequired }` (no state, card stays open), else pass it to `changeOutcome` unchanged. `AssistantCardParts.tsx` is not changed.
+
+### Step 3 — thermos fix (Q1): one typed publish-check result, the store only maps it
+
+- **Tests:** none (structure only; behaviour unchanged: 400 `tag-required` for a published untagged body, `invalid` otherwise, held by the earlier Steps' rows)
+- **Depends on:** Step 1
+- **Files:**
+  - change `src/lib/admin/blogposts.ts`
+  - change `src/lib/server/postStore.ts`
+- **Risk:** high — it changes who may publish (the server's refusal path).
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/require-tag-to-publish-post.spec.ts --workers=1` → existing rows pass
+  - `npx playwright test e2e/owner-manages-blog-posts.spec.ts e2e/owner-publishes-blog-posts.spec.ts e2e/cms-autosave.spec.ts --workers=1` → existing specs pass
+- **Stop-if:** the fix needs a change to `checkBlogPost`'s own return value or to `ListCheck` (`ListEditor` depends on both; build on them, do not alter them).
+- **Notes:** Builds on `checkBlogPost` and `missingPublishTag` of `blogposts.ts`; no new file.
+- **Done when:**
+  - `blogposts.ts` exports one function (e.g. `checkBlogPostForStore(input: BlogPostContent)`) returning `{ ok: true; content } | { ok: false; reason: "tag-required"; content } | { ok: false; reason: "invalid" }`, built on `checkBlogPost` and `missingPublishTag`; `content` is the trimmed content `checkBlogPost` returns.
+  - The reason is `"tag-required"` exactly when `missingPublishTag(input)` holds and `checkBlogPost` of the same input with `status` set to `"Draft"` passes; any other failure is `"invalid"`. Nothing inspects `Object.keys(errors)`.
+  - `checkBlogPost`, `ListCheck`, `BLOG_MESSAGES.tagRequired` and the editor's path are unchanged.
+  - `postStore.ts` no longer has the `Checked` type or the `fields.length === 1 && fields[0] === "tags"` test, and `shaped.slug.trim()` is not re-read there.
+  - `postStore.ts`'s body check (`checkedContent`) only shapes the body (`plainObject`, `blogPostShape`) and returns the new function's result; `add` maps `reason` to `{ ok: false, reason }` and `update` maps it to `"invalid"` / `"tag-required"`.
+  - In `update`, a result whose `content.slug` differs from `id` answers `"invalid"` before the tag reason is returned (Contract rule kept), using the `content` the result carries, not a second read of the body.
+  - The route, the history store, `assistantPostApprove.ts` and every e2e file are untouched.
+
+## Version history
+
+| Version | Date | Change |
+| --- | --- | --- |
+| 3.1 | 2026-12-19 | Step 3 added: thermos fix Q1 (one typed publish-check result). |

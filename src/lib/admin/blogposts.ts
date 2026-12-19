@@ -99,6 +99,20 @@ export function checkBlogPost(input: BlogPostContent): ListCheck<BlogPostContent
   return { ok: true, content };
 }
 
+export type StoreCheck =
+  | { ok: true; content: BlogPostContent }
+  | { ok: false; reason: "tag-required"; content: BlogPostContent }
+  | { ok: false; reason: "invalid" };
+
+export function checkBlogPostForStore(input: BlogPostContent): StoreCheck {
+  const checked = checkBlogPost(input);
+  if (checked.ok) return { ok: true, content: checked.content };
+  if (!missingPublishTag(input)) return { ok: false, reason: "invalid" };
+  const asDraft = checkBlogPost({ ...input, status: "Draft" });
+  if (!asDraft.ok) return { ok: false, reason: "invalid" };
+  return { ok: false, reason: "tag-required", content: { ...asDraft.content, status: input.status } };
+}
+
 export type BlogPostWire = {
   title: string;
   excerpt: string;

@@ -2,7 +2,7 @@
 
 - **Slug:** `blog-tags-and-filter`
 - **Owner:** the site owner (Keith Lim)
-- **Status:** draft
+- **Status:** ready
 
 ## 1. Goal
 

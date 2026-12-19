@@ -1,0 +1,128 @@
+# A Published Post Needs A Tag — Feature Specification
+
+> Story: [story.md](story.md). Impact: [impact.md](impact.md). Design: docs/requirements/blog-tags-and-filter-design.md.
+> Version 2 · 2026-12-19
+
+## 1. Scenarios
+
+| Scenario (story.md) | Test rows |
+| --- | --- |
+| Owner publishes a post that has a tag | E2E-01 |
+| Owner tries to publish a post that has no tags | E2E-02, E2E-03, E2E-09 |
+| Owner saves a draft that has no tags | E2E-04 |
+| Autosave keeps a fresh untagged draft | E2E-05, E2E-06 |
+| Owner publishes a post whose tags are only blanks | E2E-07 |
+| Owner removes the last tag from a published post | E2E-08 |
+| Assistant proposal would leave a published post with no tags | E2E-10, E2E-11 |
+
+## 2. Decisions
+
+- D1 — The rule is the design's `missingPublishTag` in `src/lib/admin/blogposts.ts`, applied through `checkBlogPost` as `errors.tags`; no second statement of the rule or of its text anywhere (design B6). [auto]
+- D2 — A tag counts only after `parseTags` (trimmed, non-empty), so commas and spaces alone are no tag. [auto]
+- D3 — The editor's client check refuses an untagged published post before any request, for save and for autosave, so the server's `tag-required` reply only reaches a hand-made request; no change to `ListEditor.tsx` or `listClient.ts`. [auto]
+- D4 — A refused write stores nothing and adds no saved version (the refusal happens before `insertPostRecord`/`updatePostRecord`). [auto]
+- D5 — A restore of a saved version that is published with no tag answers `"invalid"` and writes nothing, so the history cannot bring back what a save would refuse; the history route and its panel message are unchanged. [auto]
+- D6 — The assistant's proposal stays approvable (`problemsOf` unchanged); the refusal happens on Approve, before any load or save, and the card stays open with the message. The server refuses the same edit anyway. [auto]
+- D7 — Posts already published with no tag stay as they are in the store and on the public blog; the rule bites only on their next save as published. Saving one as Draft is allowed. [human: intent §2.4]
+- D8 — Earlier specs that save a published post with no tag through the route or editor get one tag added to that fixture; fixtures written straight into the stand-in database file are untouched. [auto]
+- D9 — Nothing publishes, no public page, feed or sitemap changes, no new dependency, setting, route or table. [human: intent §2.4]
+
+## 3. Contract
+
+### Shared pieces
+- `missingPublishTag(content: BlogPostContent): boolean` in `src/lib/admin/blogposts.ts`: true when `content.status === "Published"` and `parseTags(content.tags)` is empty.
+- `BLOG_MESSAGES.tagRequired` in the same file: `At least one tag is needed to publish a post.`
+- `checkBlogPost` returns `{ ok: false, errors: { tags: BLOG_MESSAGES.tagRequired, … } }` when `missingPublishTag` holds (alongside any other field errors). A draft with no tag passes as today.
+- `postStore.ts`: `add` answers `{ ok: false, reason: "tag-required" }` and `update` answers `"tag-required"` when the check failed on `tags` alone; if other fields are also invalid the answer stays `"invalid"`. In `update`, a body whose `content.slug` differs from the id stays `"invalid"` and is decided first, before the tag check.
+- `historyStore.restore` (blog-posts): builds `blogPostFromData({ ...version.data, slug: target.id, draft: version.status !== "published" })` (the draft flag comes from the version's `status`, not from its data); when `missingPublishTag` of it holds it returns `"invalid"` before `updatePostRecord`. A version whose data is not an object is handled as today.
+- `assistantPostApprove.ts`: `approvePostEdit` returns `EditResult | { ok: false; kind: "tag-required" }` (`changeOutcome` in `AssistantCardParts.tsx` stays as it is; `AssistantPostCards.tsx` handles the new kind itself, see Step 2); when `missingPublishTag(edit.after)` holds it returns that before any store call.
+
+### Routes
+`/api/admin/blog-posts/`: POST and PUT?id= answer `400 { "error": "tag-required" }` for a published body with no tag, after the owner check, nothing stored. Every other answer is unchanged. The history restore answers its existing 400 `{ "error": "invalid" }` for the case in D5.
+
+### Visible text
+- `At least one tag is needed to publish a post.` under the Tags field of the post editor (`FieldError` with `id="blog-tags-error"`, the Tags input given `fieldProps("blog-tags-error", errors.tags)`), and as the assistant card's answer on a refused Approve. No other new text.
+
+### Must not
+No new route, table, dependency or setting; no change to `ListEditor.tsx`, `listClient.ts`, `assistantPosts.ts` (`problemsOf`), the history route, the public blog, the feed or the sitemap; no copy of the rule or of its text outside `blogposts.ts`.
+
+## 4. Test rows
+
+Rows use the stand-in database and the owner session as the neighbouring blog specs do.
+
+| ID | Scenario | Method | Start | Action | Expected |
+| --- | --- | --- | --- | --- | --- |
+| E2E-01 | Owner publishes a post that has a tag | e2e | Owner signed in; new post with title, excerpt, date, slug `tagged-post`, body, Tags `react` | Set Status to Published, save; also POST `{content:{…,tags:["react"],draft:false}}` | Editor shows the saved state with no tag message; route answers 200; stored post is published with tags `["react"]` |
+| E2E-02 | Owner tries to publish a post that has no tags | e2e | POST then PUT with `draft:false` and `tags:[]`, and once with `tags` omitted | Send the requests | Each answers `400 {error:"tag-required"}`; the store holds no new post; a PUT leaves the stored post and its saved-version count unchanged |
+| E2E-03 | Owner tries to publish a post that has no tags | e2e | Editor with a new post, all fields filled, Tags empty | Set Status to Published, save | The text `At least one tag is needed to publish a post.` shows under Tags; every typed value is still in the editor; the store has no published post |
+| E2E-04 | Owner saves a draft that has no tags | e2e | Editor with a complete new post, Tags empty, Status Draft | Save | Post stored as draft with `tags:[]`; the tag message is not on the page |
+| E2E-05 | Autosave keeps a fresh untagged draft | e2e | A stored complete draft post with Tags empty, opened in the editor (mode edit), autosave on as in `cms-autosave.spec.ts` | Change the Title and wait for autosave (the wait `cms-autosave.spec.ts` uses) | Stored post has the new title, is a draft with `tags:[]`; the tag message is not on the page |
+| E2E-06 | Autosave keeps a fresh untagged draft | e2e | Stored published post with tag `react` opened in the editor | Clear Tags, wait for autosave (the wait `cms-autosave.spec.ts` uses) | Nothing is written (stored post still has `react`, is published, saved-version count unchanged); the tag message shows under Tags |
+| E2E-07 | Owner publishes a post whose tags are only blanks | e2e | Editor, complete post, Tags `, ,  ,` | Set Status Published, save | Message `At least one tag is needed to publish a post.`; the store has no published post; a route PUT with `tags:[" ",","]` and `draft:false` answers 400 `tag-required` |
+| E2E-08 | Owner removes the last tag from a published post | e2e | Stored published post `kept-tag` with tags `["react"]`, opened in the editor | Clear Tags, save; then PUT the same body | Message shown; stored post still has tags `["react"]` and is published; the PUT answers 400 `tag-required`; no new saved version |
+| E2E-09 | Owner tries to publish a post that has no tags | e2e | A post whose saved versions include a published version with no tag (seeded into the stand-in version store as `cms-entry-history.spec.ts` does) and a newer version | POST the history restore of that version for `blog-posts` | Answers the existing 400 `invalid`; the stored post is unchanged; a restore of a published version that has a tag still answers 200 |
+| E2E-10 | Assistant proposal would leave a published post with no tags | e2e | `approvePostEdit` with an edit whose `after` is published with `tags:""` and a recording store | Call it | Returns `{ ok: false, kind: "tag-required" }`; the store's `load`, `update` and `add` are never called; with `after.tags = "react"` it returns `{ ok: true }` |
+| E2E-11 | Assistant proposal would leave a published post with no tags | e2e | Stored published post with tag `react`; send the instruction the stand-in of `assistant-drafts-blog-posts.spec.ts` maps to a tags edit (`change the tags of <post title> to` with no tag left, the edit `editBy({ tags: [] })`); proposal card shown | Press Approve | Card shows `At least one tag is needed to publish a post.` and stays open; the stored post keeps `["react"]` and stays published |
+| E2E-12 | Owner tries to publish a post that has no tags | e2e | `[guard]` Stored post published with no tags (written into the stand-in file directly) | GET the published read; PUT it with `draft:true` and no tags | The published read still lists it; the PUT answers 200 and the post is a draft |
+
+## 8. Steps
+
+### Step 1 — The rule, the server refusal, the restore refusal and the editor message
+
+- **Tests:** E2E-01, E2E-02, E2E-03, E2E-04, E2E-05, E2E-06, E2E-07, E2E-08, E2E-09, E2E-12
+- **Depends on:** none
+- **Files:**
+  - change `src/lib/admin/blogposts.ts`
+  - change `src/lib/server/postStore.ts`
+  - change `src/app/api/admin/blog-posts/route.ts`
+  - change `src/lib/server/historyStore.ts`
+  - change `src/app/components/admin/BlogPostsEditor.tsx`
+  - add `e2e/require-tag-to-publish-post.spec.ts`
+  - change `e2e/owner-manages-blog-posts.spec.ts`
+  - change `e2e/owner-publishes-blog-posts.spec.ts`
+  - change `e2e/owner-publishes-posts-to-feeds.spec.ts`
+  - change `e2e/owner-previews-blog-post.spec.ts`
+  - change `e2e/cms-post-library-images.spec.ts`
+  - change `e2e/cms-post-visual-editor.spec.ts`
+  - change `e2e/cms-post-date-calendar.spec.ts`
+  - change `e2e/cms-autosave.spec.ts`
+  - change `e2e/cms-editor-save-state.spec.ts`
+  - change `e2e/cms-entry-history.spec.ts`
+  - change `e2e/cms-publish-tracking.spec.ts`
+  - change `e2e/cms-reorder-entries.spec.ts`
+  - change `e2e/cms-entry-lists.spec.ts`
+  - change `e2e/cms-global-search.spec.ts`
+  - change `e2e/blog-featured-and-readable-posts.spec.ts`
+  - change `e2e/golden-pothos-site-frame.spec.ts`
+  - change `e2e/retire-repo-content.spec.ts`
+  - change `e2e/site-survives-database-outage.spec.ts`
+  - change `e2e/ask-about-blog-posts.spec.ts`
+  - change `e2e/ask-chat-and-courses-acceptance.spec.ts`
+  - change `e2e/ask-follow-ups-in-a-chat.spec.ts`
+  - change `e2e/ask-from-tasks.spec.ts`
+  - change `e2e/ask-several-courses.spec.ts`
+  - change `e2e/saved-ask-conversations.spec.ts`
+  - change `e2e/knowledge-base-acceptance.spec.ts`
+  - change `e2e/assistant-drafts-blog-posts.spec.ts`
+  - change `e2e/assistant-suggests-profile-and-post-fields.spec.ts`
+- **Risk:** high — implements who may publish (the server refuses any untagged published save, including restore).
+- **Verify:**
+  - `npx playwright test e2e/require-tag-to-publish-post.spec.ts -g "E2E-0[1-9]|E2E-12"` → 10 passed
+  - `npx playwright test e2e/owner-manages-blog-posts.spec.ts e2e/owner-publishes-blog-posts.spec.ts e2e/cms-autosave.spec.ts --workers=1` → existing specs pass
+- **Stop-if:** `ListEditor` does not run `check` before autosave.
+- **Notes:** Earlier specs are edited only where a published fixture is saved through the route or editor without a tag (D8): add one tag. Find them with `git grep -ln 'draft: false' e2e` and keep only a fixture saved through the route or editor with `tags` empty; add the tag `"tagged"`; leave a listed file with no such fixture unchanged. Reuse `FieldError` and `fieldProps` of `formParts.tsx`; the Tags input follows the other fields' pattern.
+
+### Step 2 — The assistant's approve refuses an untagged published result
+
+- **Tests:** E2E-10, E2E-11
+- **Depends on:** Step 1
+- **Files:**
+  - change `src/lib/admin/assistantPostApprove.ts`
+  - change `src/app/components/admin/AssistantPostCards.tsx`
+  - change `e2e/require-tag-to-publish-post.spec.ts`
+- **Risk:** low — reuses `missingPublishTag`; the server rule already refuses the write.
+- **Verify:**
+  - `npx playwright test e2e/require-tag-to-publish-post.spec.ts -g "E2E-10|E2E-11"` → 2 passed
+  - `npx playwright test e2e/assistant-drafts-blog-posts.spec.ts --workers=1` → existing specs pass
+- **Stop-if:** none.
+- **Notes:** In the `approve` of the post edit card in `AssistantPostCards.tsx`, take the result first; when `!result.ok && result.kind === "tag-required"` return `{ say: BLOG_MESSAGES.tagRequired }` (no state, card stays open), else pass it to `changeOutcome` unchanged. `AssistantCardParts.tsx` is not changed.

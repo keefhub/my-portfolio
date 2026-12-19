@@ -480,6 +480,9 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 121 | [assistant-records-income-and-spending](docs/features/assistant-records-income-and-spending/story.md) | Needs cards to record against; carries the month default |
 | 122 | [assistant-manages-friend-repayments](docs/features/assistant-manages-friend-repayments/story.md) | Reuses the card match and the month default; amends the repayments ruling |
 | 123 | [assistant-answers-subscription-questions](docs/features/assistant-answers-subscription-questions/story.md) | Last: reads everything the earlier slices write, and the server-built answer reuses the screen's figure modules |
+| 124 | [require-tag-to-publish-post](docs/features/require-tag-to-publish-post/story.md) | Independent and server-side; the owner can act it out in the panel |
+| 125 | [filter-blog-by-tag](docs/features/filter-blog-by-tag/story.md) | Carries the tag helper, the choices and the `?tag=` handling that the links use |
+| 126 | [link-post-tags-to-filter](docs/features/link-post-tags-to-filter/story.md) | Needs the filtered view to point to |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

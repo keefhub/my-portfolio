@@ -49,9 +49,9 @@ None for stored data: published untagged posts stay as they are and show under "
 
 | # | Slug | Why here | Status |
 | --- | --- | --- | --- |
-| 1 | require-tag-to-publish-post | Independent and server-side; owner can act it out in the panel | pending |
-| 2 | filter-blog-by-tag | Carries the tag helper, the choices and the `?tag=` handling that the links use | pending |
-| 3 | link-post-tags-to-filter | Needs the filtered view to point to | pending |
+| 1 | require-tag-to-publish-post | Independent and server-side; owner can act it out in the panel | written |
+| 2 | filter-blog-by-tag | Carries the tag helper, the choices and the `?tag=` handling that the links use | written |
+| 3 | link-post-tags-to-filter | Needs the filtered view to point to | written |
 
 ## Coverage of the intent
 

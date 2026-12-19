@@ -176,3 +176,6 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Assistant sets income and records monthly spending | [assistant-records-income-and-spending](assistant-records-income-and-spending/story.md) |
 | Assistant records friend repayments | [assistant-manages-friend-repayments](assistant-manages-friend-repayments/story.md) |
 | Assistant answers questions about stored Subscriptions data | [assistant-answers-subscription-questions](assistant-answers-subscription-questions/story.md) |
+| Require a tag to publish a blog post | [require-tag-to-publish-post](require-tag-to-publish-post/story.md) |
+| Filter the blog by tag | [filter-blog-by-tag](filter-blog-by-tag/story.md) |
+| Link post tags to the blog filter | [link-post-tags-to-filter](link-post-tags-to-filter/story.md) |

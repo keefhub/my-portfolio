@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { BlogPostLite } from "@/lib/blog/types";
+import { tagChoices } from "@/lib/blog/types";
 import BlogCard from "./BlogCard";
+import BlogTagView, { type FilterEntry } from "./BlogTagView";
 
 interface BlogIndexProps {
   posts: BlogPostLite[];
@@ -8,9 +10,16 @@ interface BlogIndexProps {
 
 export default function BlogIndex({ posts }: BlogIndexProps) {
   // The list is already sorted newest first; the first marked post is featured.
-  const featured = posts.find((p) => p.featured);
-  const rows = featured ? posts.filter((p) => p.slug !== featured.slug) : posts;
-  const noPosts = posts.length === 0;
+  const featuredPost = posts.find((p) => p.featured);
+  const entry = (post: BlogPostLite, isFeatured = false): FilterEntry => ({
+    post: { slug: post.slug, tags: post.tags ?? [] },
+    card: <BlogCard post={post} featured={isFeatured} />,
+  });
+  const featured = featuredPost ? entry(featuredPost, true) : null;
+  const rows = posts
+    .filter((p) => !featuredPost || p.slug !== featuredPost.slug)
+    .map((p) => entry(p));
+  const choices = tagChoices(posts);
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-16 md:py-24">
@@ -24,41 +33,13 @@ export default function BlogIndex({ posts }: BlogIndexProps) {
         </p>
       </div>
 
-      {/* Featured post */}
-      {featured && (
-        <section className="mb-16" aria-labelledby="featured-heading">
-          <h2
-            id="featured-heading"
-            className="text-sm font-semibold uppercase tracking-widest text-[var(--accent-primary)] mb-6"
-          >
-            Featured
-          </h2>
-          <BlogCard post={featured} featured />
-        </section>
-      )}
-
-      {/* All posts */}
-      {(rows.length > 0 || noPosts) && (
-        <section aria-labelledby="all-posts-heading">
-          <h2
-            id="all-posts-heading"
-            className="text-sm font-semibold uppercase tracking-widest text-[var(--muted-soft)] mb-6"
-          >
-            All Posts
-          </h2>
-          {noPosts ? (
-            <p className="text-[var(--muted)] italic">
-              No posts yet — check back soon!
-            </p>
-          ) : (
-            <div className="border-t border-[var(--border)]">
-              {rows.map((post) => (
-                <BlogCard key={post.slug} post={post} />
-              ))}
-            </div>
-          )}
-        </section>
-      )}
+      <BlogTagView
+        choices={choices}
+        selection={{ kind: "all" }}
+        featured={featured}
+        rows={rows}
+        empty={posts.length === 0}
+      />
 
       {/* Back link */}
       <div className="mt-16 pt-8 border-t border-[var(--border)]">

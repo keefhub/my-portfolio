@@ -426,7 +426,8 @@ for (const width of [360, 430]) {
       [P_LONG_R.excerpt, 150],
     ];
     for (const [text, length] of strings) {
-      const el = page.getByText(text, { exact: true });
+      const isTag = P_LONG_F.tags.includes(text) || P_LONG_R.tags.includes(text);
+      const el = (isTag ? articles(page) : page).getByText(text, { exact: true });
       await expect(el).toBeVisible();
       const m = await el.evaluate((node) => {
         const r = node.getBoundingClientRect();

@@ -1,0 +1,118 @@
+# Filter Blog By Tag — Feature Specification
+
+> Story: [story.md](story.md). Impact: [impact.md](impact.md). Design: docs/requirements/blog-tags-and-filter-design.md.
+> Version 2 · 2026-12-19
+
+## 1. Scenarios
+
+| Scenario (story.md) | Test rows |
+| --- | --- |
+| Visitor sees All and one choice per tag of the published posts | E2E-01, E2E-12, E2E-13 |
+| Visitor chooses a tag and sees only its posts | E2E-02, E2E-14 |
+| Tags that differ only in capital letters are one choice | E2E-03, E2E-04 |
+| Visitor opens a shared address that carries a tag | E2E-05 |
+| Visitor opens the blog with a tag no published post has | E2E-06 |
+| A tag used only by drafts is not a known tag | E2E-07 |
+| Visitor chooses All and sees every post including untagged ones | E2E-08 |
+| Visitor goes back after choosing a tag | E2E-09 |
+| The blog stays a kept page that is the same for every visitor | E2E-10, E2E-15 |
+| The feed and the sitemap are the same with or without a tag | E2E-11 |
+
+## 2. Decisions
+
+- D1 — The design's modules, helpers, extension point and boundaries B1–B7 bind this slice; `src/app/blog/page.tsx` is not changed and the address is read only in `BlogTagFilter.tsx` under a `<Suspense>` in `BlogIndex.tsx` (Invariant 1, intent §5, §8). [human: intent §5]
+- D2 — Only published posts feed the choices and the view (`loadPublishedPosts` already returns published posts only), so a draft's tag can never be offered. [human: intent §5]
+- D3 — The first paint (kept HTML, the `<Suspense>` fallback, and a visitor without script) is the unfiltered view with "All" chosen; a tag address narrows it after hydration (story assumption 9). [human: intent §5]
+- D4 — The choices and cards are server-rendered once in `BlogIndex`; the client component receives each card as a ReactNode plus `{ slug, tags }` and never a body or excerpt. [auto]
+- D5 — Order of choices: "All" first, then by number of published posts using the tag (most first), then label by `localeCompare` (default locale); the label is the first spelling met. The count is not shown (story Deferred). [auto]
+- D6 — With posts but no tag anywhere, the row holds only "All". With no published posts at all there is no row and no note, only "No posts yet — check back soon!" as today. [auto]
+- D7 — The row is `<nav aria-label="Blog tags">` holding a list of `next/link` links; the chosen link has `aria-current="page"`; "All" is chosen for the `all` and `unknown` kinds. [auto]
+- D8 — Under a chosen tag: Featured shows only when the featured post has the tag; All Posts lists the matching others; a section with nothing to list is left out (story assumption 6). [auto]
+- D9 — The note for an unknown tag is one line above the Featured block, with the typed text as given (an empty address tag gives `""`), wrapped with `[overflow-wrap:anywhere]`. [auto]
+- D10 — The existing `E2E-07` of `blog-featured-and-readable-posts.spec.ts` looks up a tag text on `/blog/` with `getByText`, which now also matches the choice; it is amended to look inside the cards only. [auto]
+- D11 — No change to `globals.css`, `CLAUDE.md`, the feed, the sitemap, the admin panel, any route, table, setting or dependency. [auto]
+
+## 3. Contract
+
+### Shared pieces
+`src/lib/blog/types.ts` gains, with no import statement (B3), the design's signatures:
+- `blogTagKey(tag: string): string` — trimmed and lowercased; the only lowercasing of a blog tag (B4).
+- `interface TagChoice { key: string; label: string; count: number }`
+- `tagChoices(posts: readonly { tags?: string[] }[]): TagChoice[]` — distinct keys, blank tags skipped, order per D5.
+- `postHasTag(post: { tags?: string[] }, key: string): boolean`
+- `type TagSelection = { kind: "all" } | { kind: "tag"; choice: TagChoice } | { kind: "unknown"; typed: string }`
+- `resolveTagParam(raw: string | null, choices: readonly TagChoice[]): TagSelection` — null gives `all`; a `blogTagKey(raw)` that matches a choice gives `tag`; anything else (including `""`) gives `unknown` with `typed: raw`.
+- `tagFilterHref(tag: string): string` — `"/blog/?tag=" + encodeURIComponent(tag)`; the only builder (B5).
+- `interface FilterPost { slug: string; tags: string[] }`
+
+`src/app/components/blog/BlogTagView.tsx` (no `"use client"`, no hooks): default export taking `{ choices: TagChoice[]; selection: TagSelection; featured: FilterEntry | null; rows: FilterEntry[] }` where `FilterEntry = { post: FilterPost; card: ReactNode }`. It draws, in order, the row, the unknown note, the Featured section (`aria-labelledby="featured-heading"`, heading "Featured") and the All Posts section (`aria-labelledby="all-posts-heading"`, heading "All Posts"), keeping the current markup and token classes of `BlogIndex`. It switches on `selection.kind` with an exhaustive `never` default.
+
+`src/app/components/blog/BlogTagFilter.tsx` (`"use client"`): same props; reads `useSearchParams().get("tag")`, calls `resolveTagParam`, filters `featured` and `rows` with `postHasTag(post, choice.key)` for kind `tag`, and renders `BlogTagView`. No state, no storage.
+
+`BlogIndex.tsx` (server): keeps the page header, the back link and the featured rule (first post marked featured); builds `tagChoices(posts)`, one `BlogCard` per post, and renders `<Suspense fallback={<BlogTagView … selection all />}><BlogTagFilter … /></Suspense>` between the header and the back link.
+
+### Visible text
+- Row label (`aria-label`): `Blog tags`. First choice: `All` (href `/blog/`). Other choices: the label, href `/blog/?tag=<key>` encoded.
+- Note: `No posts have the tag "<typed>". Showing all posts.`
+- Unchanged: `Featured`, `All Posts`, `No posts yet — check back soon!`.
+
+### Must not
+`src/app/blog/page.tsx`, `rss.xml/route.ts`, `sitemap.ts`, `src/lib/blog/rss.ts`, `BlogCard.tsx` and `BlogArticle.tsx` are not changed (tag links on cards are the next slice). No raw colour, no `dark:`, no `toLowerCase`/`toUpperCase` in blog files, no second statement of the filter address.
+
+## 4. Test rows
+
+Fixtures (seeded through the owner's blog-posts route and Publish, as `blog-featured-and-readable-posts.spec.ts` does; a complete post has title, excerpt, date, body): **P1** "Hooks in practice", tags `["React"]`, 2026-05-10; **P2** "Reducers explained", tags `["React"]`, 2026-05-09; **P3** "Cold brew notes", tags `["Coffee"]`, 2026-05-08; **P4** "Untagged musings", no tags; **D1** draft "Secret plans", tags `["Secret"]`. Visitors use a fresh browser, no sign-in.
+
+| ID | Scenario | Method | Start | Action | Expected |
+| --- | --- | --- | --- | --- | --- |
+| E2E-01 | Visitor sees All and one choice per tag of the published posts | e2e | P1, P2, P3 published, D1 draft | GET `/blog/` raw HTML, then open `/blog/` | Raw HTML contains all three titles, `Blog tags` and `/blog/?tag=react`; links in the `Blog tags` nav read `All`, `React`, `Coffee` in that order with hrefs `/blog/`, `/blog/?tag=react`, `/blog/?tag=coffee`; `All` alone has `aria-current="page"`; neither HTML nor page contains `Secret` |
+| E2E-02 | Visitor chooses a tag and sees only its posts | e2e | P1, P2, P3 published | Open `/blog/`, click `React` | URL is `/blog/?tag=react`; titles shown: Hooks in practice, Reducers explained; Cold brew notes not on the page; `React` has `aria-current="page"`, `All` has not |
+| E2E-03 | Tags that differ only in capital letters are one choice | e2e | P1 tagged `["React"]`, P2 tagged `["react"]` | Open `/blog/` | Exactly two links in the nav (`All`, `React`); label `React` (P1 is first); href `/blog/?tag=react` |
+| E2E-04 | Tags that differ only in capital letters are one choice | e2e | same as E2E-03 | Click `React` | Both titles shown |
+| E2E-05 | Visitor opens a shared address that carries a tag | e2e | P1, P2, P3 published | Open `/blog/?tag=REACT` directly | Only P1 and P2 shown (P3 absent); `React` has `aria-current="page"`; no note |
+| E2E-06 | Visitor opens the blog with a tag no published post has | e2e | P1, P2, P3 published | Open `/blog/?tag=Rust`, `/blog/?tag=Reakt`, `/blog/?tag=` in turn | Each shows all three titles with `All` chosen, and the lines `No posts have the tag "Rust". Showing all posts.`, `No posts have the tag "Reakt". Showing all posts.`, `No posts have the tag "". Showing all posts.` |
+| E2E-07 | A tag used only by drafts is not a known tag | e2e | P1, P2, P3 published, D1 draft | Open `/blog/?tag=Secret` | All three published titles shown; line `No posts have the tag "Secret". Showing all posts.`; `Secret plans` not on the page; `All` chosen |
+| E2E-08 | Visitor chooses All and sees every post including untagged ones | e2e | P1, P2, P4 published | Open `/blog/?tag=react`, click `All` | URL is `/blog/` with no query; P1, P2 and P4 shown |
+| E2E-09 | Visitor goes back after choosing a tag | e2e | P1, P2, P3 published | Open `/blog/`, click `React`, browser back | URL `/blog/`; all three titles shown; `All` has `aria-current="page"` |
+| E2E-10 | The blog stays a kept page that is the same for every visitor | e2e | P1, P2, P3 published, D1 draft | GET `/blog/` and `/blog/?tag=react`; read the build output | `[guard]` Both bodies are byte-identical; the prerendered `.next/server/app/blog.html` exists |
+| E2E-11 | The feed and the sitemap are the same with or without a tag | e2e | P1, P2, P3 published, D1 draft | GET `/rss.xml` and `/sitemap.xml`, open `/blog/?tag=React` in a browser, GET both again | `[guard]` Each body is identical before and after; the feed lists the three published titles and neither file mentions `Secret` |
+| E2E-12 | Visitor sees All and one choice per tag of the published posts | e2e | (a) only P4 published; (b) nothing published | Open `/blog/` in each | (a) nav holds only `All`, chosen, and P4 is shown; (b) no `Blog tags` nav and no note, text `No posts yet — check back soon!` |
+| E2E-13 | Visitor sees All and one choice per tag of the published posts | e2e | One post tagged with 60 `T` characters and 8 other posts each with its own 12-letter tag (`tagaaaaaaaaa`, `tagbbbbbbbbb`, `tagccccccccc`, `tagddddddddd`, `tageeeeeeeee`, `tagfffffffff`, `taggggggggg`, `taghhhhhhhhh`); viewport 360×800 | Open `/blog/` | No sideways scroll (`scrollWidth` ≤ 360); the 60-character choice has `scrollWidth` ≤ `clientWidth`+1; the distinct `offsetTop` values of the nav's links number more than 1 |
+| E2E-14 | Visitor chooses a tag and sees only its posts | e2e | P1 marked featured; P1, P2, P3 published | Click `Coffee`, then `React` | Coffee: no `Featured` region, `All Posts` lists only Cold brew notes. React: `Featured` holds Hooks in practice, `All Posts` holds only Reducers explained |
+| E2E-15 | The blog stays a kept page that is the same for every visitor | e2e | P1, P2, P3 published; browser with JavaScript off | Open `/blog/?tag=react` | `[guard]` All three titles shown, `All` chosen, no note |
+
+## 8. Steps
+
+### Step 1 — Tag rules, the choices row and the shared view
+
+- **Tests:** E2E-01, E2E-03, E2E-12, E2E-13
+- **Depends on:** none
+- **Files:**
+  - change `src/lib/blog/types.ts`
+  - add `src/app/components/blog/BlogTagView.tsx`
+  - change `src/app/components/blog/BlogIndex.tsx`
+  - add `e2e/filter-blog-by-tag.spec.ts`
+  - change `e2e/blog-featured-and-readable-posts.spec.ts`
+- **Risk:** low — a rendering change on a kept page; no data, no permission.
+- **Verify:**
+  - `npx playwright test e2e/filter-blog-by-tag.spec.ts -g "E2E-01|E2E-03|E2E-12|E2E-13"` → 4 passed
+  - `npx playwright test e2e/blog-featured-and-readable-posts.spec.ts e2e/blog-tags-and-filter-design.spec.ts --workers=1` → existing specs pass
+- **Stop-if:** `npm run build` fails because `BlogCard` cannot be rendered from `BlogIndex`.
+- **Reuse:** `BlogCard`, `BlogPostLite` and `formatDate` from `src/lib/blog/types.ts`; the Featured and All Posts markup of `BlogIndex` moves into `BlogTagView`.
+- **Notes:** Move the Featured and All Posts markup of `BlogIndex` into `BlogTagView`; do not copy it. `BlogIndex` renders `BlogTagView` directly with selection `all` in this Step. Amend `E2E-07` of the featured spec per D10 (for the tag strings only, use `articles(page).getByText(text, { exact: true })` in place of `page.getByText`); `git grep -n "getByText" e2e` on specs that open `/blog/` finds any other ambiguous tag lookup, and the specs that open `/blog/` (site-smoke, golden-pothos-site-frame, greenhouse-redesign-acceptance) are run to catch any break.
+
+### Step 2 — The address narrows the list in the browser
+
+- **Tests:** E2E-02, E2E-04, E2E-05, E2E-06, E2E-07, E2E-08, E2E-09, E2E-10, E2E-11, E2E-14, E2E-15
+- **Depends on:** Step 1
+- **Files:**
+  - add `src/app/components/blog/BlogTagFilter.tsx`
+  - change `src/app/components/blog/BlogIndex.tsx`
+  - change `e2e/filter-blog-by-tag.spec.ts`
+- **Risk:** low — the page stays kept; the filter reads only the browser's address.
+- **Verify:**
+  - `npx playwright test e2e/filter-blog-by-tag.spec.ts` → 15 passed
+  - `npx playwright test e2e/blog-featured-and-readable-posts.spec.ts e2e/blog-tags-and-filter-design.spec.ts --workers=1` → existing specs pass
+  - `npm run build` → `/blog` listed as static
+- **Stop-if:** `npm run build` lists `/blog` as dynamic after the change (the `<Suspense>` boundary is missing or `useSearchParams` leaked outside `BlogTagFilter.tsx`).
+- **Notes:** The Suspense fallback is the same `BlogTagView` with selection `all` that Step 1 renders. E2E-10, E2E-11 and E2E-15 are `[guard]` rows: they already hold and must keep holding.

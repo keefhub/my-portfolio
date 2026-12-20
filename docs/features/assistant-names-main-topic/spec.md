@@ -202,6 +202,27 @@ All rows are in `e2e/assistant-names-main-topic.spec.ts`, each test titled `E2E-
   - `findRaw`'s `names`, `label` and course filter are unchanged, and `findMainTopic` still uses `byCourseThenTitle`.
   - No file under `e2e/` is changed and no file is added.
 
+### Step 7 — thermos fix (B1): a sub topic button asks before it discards unsaved edits
+
+- **Tests:** a new e2e file `e2e/study-note-subtopics-thermos-b1.spec.ts` (a main topic with a sub topic is open, the title is edited, the sub topic button is pressed: the leave prompt shows, Cancel keeps the form and the typed title, Leave opens the sub topic; with no edit the sub topic opens at once with no prompt); these fail on the tree the Steps before it leave behind, because `openNote` is called with no `confirmLeave`.
+- **Depends on:** Step 6
+- **Files:**
+  - change `src/app/components/admin/NotesEditor.tsx`
+  - add `e2e/study-note-subtopics-thermos-b1.spec.ts`
+- **Risk:** high — a bug that loses the owner's typed work (intent §5: no note content lost).
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/study-note-subtopics-thermos-b1.spec.ts e2e/add-note-sub-topics.spec.ts e2e/move-note-sub-topics.spec.ts --workers=1` → all passed
+- **Stop-if:** the fix needs a change to an existing e2e file, to a rule of this spec, or a new non-test file.
+- **Notes:** Build on the leave guard `NotesEditor.tsx` already uses (`useLeaveGuard`: `reportDirty`, `confirmLeave`, as `cancelForm` does); no new helper or component. State stays in React; do not patch browser globals, hand-edit the DOM or add module-level state. `NoteForm.tsx` and `NoteSubTopics` are unchanged. The list's `onOpen` and the hand-in `openNoteId` effect keep calling `openNote` directly (the list has no form to lose, and the hand-in runs before any edit).
+- **Done when:**
+  - The `onOpenNote` prop that `NotesEditor.tsx` gives `NoteForm` calls `confirmLeave(() => void openNote(noteId))` in place of `void openNote(noteId)`.
+  - With unsaved changes (title, text, course or main-topic choice), the prompt shows; Cancel leaves the form and every edit as typed, and leaving opens the sub topic.
+  - With no unsaved change, the sub topic opens at once with no prompt, as before.
+  - `openNote` itself, the list's `onOpen` and the hand-in effect are unchanged.
+  - `e2e/study-note-subtopics-thermos-b1.spec.ts` is the only e2e file added; no existing e2e file is changed.
+
 ## Version history
 
 | Version | Date | Change |
@@ -213,3 +234,4 @@ All rows are in `e2e/assistant-names-main-topic.spec.ts`, each test titled `E2E-
 | 5 | 2026-12-20 | Thermos fix Q2: appended Step 4 (notes editor placement check and parent/course helpers in `noteTopics.ts`); no earlier text changed |
 | 6 | 2026-12-20 | Thermos fix Q3: appended Step 5 (typed refusal codes and options object in `assistantNoteApprove.ts`); no earlier text changed |
 | 7 | 2026-12-20 | Thermos fix Q10: appended Step 6 (`findRaw` uses `byCourseThenTitle` in `assistantNotes.ts`); no earlier text changed |
+| 8 | 2026-12-20 | Thermos fix B1: appended Step 7 (sub topic button goes through the leave guard in `NotesEditor.tsx`); no earlier text changed |

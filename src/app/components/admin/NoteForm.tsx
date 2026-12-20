@@ -2,7 +2,10 @@
 
 import type { FieldErrors } from "@/lib/admin/list";
 import { HISTORY_MESSAGES } from "@/lib/admin/history";
-import type { NoteContent } from "@/lib/admin/notes";
+import type { NoteContent, NoteSummary } from "@/lib/admin/notes";
+import { subTopicsOf, TOPIC_MESSAGES } from "@/lib/admin/noteTopics";
+import NoteSubTopics from "./NoteSubTopics";
+import NoteTopicChoice from "./NoteTopicChoice";
 import { buttonStyle, FieldError, fieldProps, inputStyle, labelStyle } from "./formParts";
 import HistoryPanel from "./HistoryPanel";
 import styles from "./notes.module.css";
@@ -20,6 +23,11 @@ const textareaBase: React.CSSProperties = {
 export default function NoteForm(props: {
   id: string | null;
   fields: NoteContent;
+  notes: NoteSummary[];
+  parentId: string | null;
+  isSubTopic: boolean;
+  onParentChange: (parentId: string | null) => void;
+  onOpenNote: (id: string) => void;
   errors: FieldErrors;
   busy: boolean;
   dirty: boolean;
@@ -34,7 +42,8 @@ export default function NoteForm(props: {
   onToggleHistory: () => void;
   onRestore: (versionId: string) => Promise<boolean>;
 }): React.JSX.Element {
-  const { id, fields, errors, busy, dirty, noticeLine, historyOpen, historyTick, titleRef, textRef, onChange } = props;
+  const { id, fields, notes, parentId, isSubTopic, errors, busy, dirty, noticeLine, historyOpen, historyTick, titleRef, textRef, onChange } = props;
+  const holdsSubTopics = id !== null && subTopicsOf(notes, id).length > 0;
   return (
     <>
       <h3 className={styles.heading}>{id === null ? "Add note" : "Edit note"}</h3>
@@ -87,6 +96,14 @@ export default function NoteForm(props: {
           />
           <FieldError id="note-title-error" text={errors.title} />
         </div>
+        <NoteTopicChoice
+          notes={notes}
+          noteId={id}
+          parentId={parentId}
+          disabled={busy || holdsSubTopics}
+          reason={holdsSubTopics ? TOPIC_MESSAGES["has-sub-topics"](fields.title) : undefined}
+          onChange={props.onParentChange}
+        />
         <div className={styles.field}>
           <label htmlFor="note-course" className={styles.label} style={labelStyle}>
             Course
@@ -96,6 +113,7 @@ export default function NoteForm(props: {
             type="text"
             value={fields.course}
             disabled={busy}
+            readOnly={parentId !== null}
             style={inputStyle}
             onChange={(event) => onChange("course", event.target.value)}
             {...fieldProps("note-course-error", errors.course)}
@@ -117,6 +135,9 @@ export default function NoteForm(props: {
           />
           <FieldError id="note-text-error" text={errors.text} />
         </div>
+        {id !== null && !isSubTopic ? (
+          <NoteSubTopics notes={notes} noteId={id} busy={busy} onOpen={props.onOpenNote} />
+        ) : null}
         <div className={styles.formButtons}>
           <button type="submit" style={buttonStyle} disabled={busy}>
             Save

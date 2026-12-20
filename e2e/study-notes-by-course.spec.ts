@@ -135,14 +135,14 @@ test("E2E-01: the owner can add, list, open, change and delete a note through th
   expect(listed.status()).toBe(200);
   expect(listed.headers()["cache-control"] ?? "").toContain("no-store");
   const listedText = await listed.text();
-  expect(JSON.parse(listedText)).toEqual({ notes: [{ id, title: "Week 1 - Big O", course: "COMP101" }] });
+  expect(JSON.parse(listedText)).toEqual({ notes: [{ id, title: "Week 1 - Big O", course: "COMP101", parentId: null }] });
   expect(listedText).not.toContain("Big O describes");
 
   // (3) GET one
   const opened = await send(request, "GET", { cookie: owner, query: "?id=" + id });
   expect(opened.status()).toBe(200);
   expect(await opened.json()).toEqual({
-    note: { id, title: "Week 1 - Big O", course: "COMP101", text: typedText },
+    note: { id, title: "Week 1 - Big O", course: "COMP101", text: typedText, parentId: null },
   });
 
   // (4) PUT
@@ -264,7 +264,7 @@ test("E2E-03: anyone but the owner is refused on every method and leaves the not
   const owner = await ownerCookie();
   const list = await send(request, "GET", { cookie: owner });
   expect(list.status()).toBe(200);
-  expect(await list.json()).toEqual({ notes: [{ id, title: "Week 1 - Big O", course: "COMP101" }] });
+  expect(await list.json()).toEqual({ notes: [{ id, title: "Week 1 - Big O", course: "COMP101", parentId: null }] });
   const one = await send(request, "GET", { cookie: owner, query: "?id=" + id });
   expect(one.status()).toBe(200);
   const oneJson = (await one.json()) as { note: { text: string } };

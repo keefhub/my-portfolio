@@ -29,11 +29,21 @@ import {
 import { readStandInTaskOwners } from "@/lib/server/taskSearchDatabase";
 import { readStandInHistory, readStandInList, writeStandInList } from "@/lib/server/standin";
 import { versionsAfter } from "@/lib/server/standInVersions";
+import { placementProblem, type TopicProblem, type TopicRow } from "@/lib/admin/noteTopics";
 
 export type StoredNote = { id: string; title: string; course: string; body: string };
-export type StoredNoteSummary = { id: string; title: string; course: string };
+export type StoredNoteSummary = { id: string; title: string; course: string; parentId: string | null };
+export type NoteWriteResult =
+  | { kind: "done" }
+  | { kind: "not-found" }
+  | { kind: "refused"; problem: TopicProblem };
 
-type StandInNote = StoredNote & { savedAt: string };
+const DONE: NoteWriteResult = { kind: "done" };
+const NOT_FOUND: NoteWriteResult = { kind: "not-found" };
+
+export type StoredNoteRead = StoredNote & { parentId: string | null };
+
+type StandInNote = StoredNote & { parentId: string | null; savedAt: string };
 
 const NOTES_KEY = "study_notes";
 const NOTE_PARTS_KEY = "study_note_parts";
@@ -60,6 +70,7 @@ function asStandInNote(value: unknown): StandInNote | null {
     title: item.title,
     course: item.course,
     body: item.body,
+    parentId: typeof item.parentId === "string" ? item.parentId : null,
     savedAt: typeof item.savedAt === "string" ? item.savedAt : "",
   };
 }
@@ -82,6 +93,38 @@ function nextNoteTime(stored: unknown[]): string {
 
 const serialiseNoteWrite = standInWriteQueue();
 
+function topicRowsOf(stored: unknown[]): TopicRow[] {
+  const rows: TopicRow[] = [];
+  for (const element of stored) {
+    const note = asStandInNote(element);
+    if (note !== null) rows.push({ id: note.id, parentId: note.parentId });
+  }
+  return rows;
+}
+
+// The stand-in's course rule: a note under a main topic takes that main topic's course, otherwise it keeps `fallback`.
+// SQL twin: NOTE_INSERT_VERSIONED_SQL and NOTE_UPDATE_VERSIONED_SQL (historySql.ts) apply the same rule; change them together.
+function standInCourse(stored: unknown[], parentId: string | null, fallback: string): string {
+  if (parentId === null) return fallback;
+  for (const element of stored) {
+    const note = asStandInNote(element);
+    if (note !== null && note.id === parentId) return note.course;
+  }
+  return fallback;
+}
+
+const NOTE_TOPIC_LOCK_SQL = "lock table study_notes in share row exclusive mode";
+const NOTE_TOPIC_ROWS_SQL = "select id, parent_id from study_notes";
+
+async function topicRowsIn(tx: { unsafe: (sql: string) => PromiseLike<unknown[]> }): Promise<TopicRow[]> {
+  await tx.unsafe(NOTE_TOPIC_LOCK_SQL);
+  const rows = await tx.unsafe(NOTE_TOPIC_ROWS_SQL);
+  return rows.map((row) => {
+    const item = row as { id: string; parent_id: string | null };
+    return { id: item.id, parentId: item.parent_id ?? null };
+  });
+}
+
 export async function readNoteSummaries(): Promise<StoredNoteSummary[]> {
   return run("read", async (setting, path) => {
     if (path !== null) {
@@ -92,49 +135,57 @@ export async function readNoteSummaries(): Promise<StoredNoteSummary[]> {
       });
       return notes
         .sort((a, b) => noteTime(b.note.savedAt) - noteTime(a.note.savedAt) || b.index - a.index)
-        .map(({ note }) => ({ id: note.id, title: note.title, course: note.course }));
+        .map(({ note }) => ({ id: note.id, title: note.title, course: note.course, parentId: note.parentId }));
     }
     const rows = await clientFor(setting).unsafe(NOTE_LIST_SQL);
     return rows.map((row) => {
-      const item = row as unknown as StoredNoteSummary;
-      return { id: item.id, title: item.title, course: item.course };
+      const item = row as unknown as { id: string; title: string; course: string; parent_id: string | null };
+      return { id: item.id, title: item.title, course: item.course, parentId: item.parent_id ?? null };
     });
   });
 }
 
-export async function readNoteRecord(id: string): Promise<StoredNote | null> {
+export async function readNoteRecord(id: string): Promise<StoredNoteRead | null> {
   return run("read", async (setting, path) => {
     if (path !== null) {
       for (const element of await readStandInList(path, NOTES_KEY)) {
         const note = asStandInNote(element);
         if (note !== null && note.id === id) {
-          return { id: note.id, title: note.title, course: note.course, body: note.body };
+          return { id: note.id, title: note.title, course: note.course, body: note.body, parentId: note.parentId };
         }
       }
       return null;
     }
     const rows = await clientFor(setting).unsafe(NOTE_READ_ONE_SQL, [id]);
     if (rows.length === 0) return null;
-    const item = rows[0] as unknown as StoredNote;
-    return { id: item.id, title: item.title, course: item.course, body: item.body };
+    const item = rows[0] as unknown as StoredNote & { parent_id: string | null };
+    return { id: item.id, title: item.title, course: item.course, body: item.body, parentId: item.parent_id ?? null };
   });
 }
 
-export async function insertNoteRecord(record: StoredNote): Promise<void> {
-  await run("write", async (setting, path) => {
+// Null when the note was written, else the rule that refused it (nothing is written then).
+export async function insertNoteRecord(
+  record: StoredNote,
+  parentId: string | null = null,
+): Promise<TopicProblem | null> {
+  return run("write", async (setting, path) => {
     if (path !== null) {
-      await serialiseNoteWrite(async () => {
+      return serialiseNoteWrite(async () => {
         const stored = await readStandInList(path, NOTES_KEY);
+        const problem = placementProblem({ noteId: null, parentId, rows: topicRowsOf(stored) });
+        if (problem !== null) return problem;
+        const course = standInCourse(stored, parentId, record.course);
         const added = {
           id: record.id,
           title: record.title,
-          course: record.course,
+          course,
           body: record.body,
+          parentId,
           savedAt: nextNoteTime(stored),
         };
         const versions = versionsAfter(
           await readStandInHistory(path, NOTES_KEY, record.id),
-          { title: record.title, course: record.course, text: record.body },
+          { title: record.title, course, text: record.body },
           undefined,
           null,
         );
@@ -144,76 +195,125 @@ export async function insertNoteRecord(record: StoredNote): Promise<void> {
           [...stored, added],
           versions === null ? undefined : { history: { id: record.id, versions } },
         );
+        return null;
       });
-      return;
     }
-    await clientFor(setting).unsafe(NOTE_INSERT_VERSIONED_SQL, [record.id, record.title, record.course, record.body]);
+    return clientFor(setting).begin(async (tx) => {
+      const problem = placementProblem({ noteId: null, parentId, rows: await topicRowsIn(tx) });
+      if (problem !== null) return problem;
+      await tx.unsafe(NOTE_INSERT_VERSIONED_SQL, [record.id, record.title, record.course, record.body, parentId]);
+      return null;
+    });
   });
 }
 
-export async function updateNoteRecord(record: StoredNote): Promise<boolean> {
+// Without a placement the note keeps its link. With one, the note goes under `parentId` (null: a main topic) when the
+// placement rules allow it; the rule that refused it is answered and nothing is written then.
+export async function updateNoteRecord(
+  record: StoredNote,
+  placement?: { parentId: string | null },
+): Promise<NoteWriteResult> {
   return run("write", async (setting, path) => {
     if (path !== null) {
       return serialiseNoteWrite(async () => {
         const stored = await readStandInList(path, NOTES_KEY);
+        const notes = stored.map(asStandInNote);
+        const own = notes.find((note) => note?.id === record.id);
+        if (own === undefined || own === null) return NOT_FOUND;
+        if (placement !== undefined) {
+          const problem = placementProblem({ noteId: record.id, parentId: placement.parentId, rows: topicRowsOf(stored) });
+          if (problem !== null) return { kind: "refused", problem };
+        }
+        const course = standInCourse(
+          stored,
+          placement !== undefined ? placement.parentId : own.parentId,
+          placement !== undefined ? own.course : record.course,
+        );
         const savedAt = nextNoteTime(stored);
-        let found = false;
-        let before: { title: string; course: string; text: string } | null = null;
+        const before = { title: own.title, course: own.course, text: own.body };
         const next = stored.map((element) => {
           const note = asStandInNote(element);
-          if (note === null || note.id !== record.id) return element;
-          found = true;
-          before = { title: note.title, course: note.course, text: note.body };
-          return {
-            ...(element as Record<string, unknown>),
-            title: record.title,
-            course: record.course,
-            body: record.body,
-            savedAt,
-          };
+          if (note === null) return element;
+          if (note.id === record.id) {
+            return {
+              ...(element as Record<string, unknown>),
+              title: record.title,
+              course,
+              body: record.body,
+              parentId: placement !== undefined ? placement.parentId : note.parentId,
+              savedAt,
+            };
+          }
+          if (note.parentId === record.id && note.course !== course) {
+            return { ...(element as Record<string, unknown>), course };
+          }
+          return element;
         });
-        if (!found) return false;
-        const versions = versionsAfter(
-          await readStandInHistory(path, NOTES_KEY, record.id),
-          { title: record.title, course: record.course, text: record.body },
-          undefined,
-          { data: before },
-        );
+        const unchangedText = record.title === own.title && record.body === own.body;
+        const versions =
+          placement !== undefined && unchangedText
+            ? null
+            : versionsAfter(
+                await readStandInHistory(path, NOTES_KEY, record.id),
+                { title: record.title, course, text: record.body },
+                undefined,
+                { data: before },
+              );
         await writeStandInList(
           path,
           NOTES_KEY,
           next,
           versions === null ? undefined : { history: { id: record.id, versions } },
         );
-        return true;
+        return DONE;
       });
     }
-    const rows = await clientFor(setting).unsafe(NOTE_UPDATE_VERSIONED_SQL, [
-      record.id,
-      record.title,
-      record.course,
-      record.body,
-    ]);
-    return rows.length > 0;
+    const values = [record.id, record.title, record.course, record.body];
+    if (placement === undefined) {
+      const rows = await clientFor(setting).unsafe(NOTE_UPDATE_VERSIONED_SQL, [...values, false, null]);
+      return rows.length > 0 ? DONE : NOT_FOUND;
+    }
+    return clientFor(setting).begin(async (tx) => {
+      const topics = await topicRowsIn(tx);
+      if (!topics.some((row) => row.id === record.id)) return NOT_FOUND;
+      const problem = placementProblem({ noteId: record.id, parentId: placement.parentId, rows: topics });
+      if (problem !== null) return { kind: "refused", problem } as NoteWriteResult;
+      const rows = await tx.unsafe(NOTE_UPDATE_VERSIONED_SQL, [...values, true, placement.parentId]);
+      return rows.length > 0 ? DONE : NOT_FOUND;
+    });
   });
 }
 
-export async function deleteNoteRecord(id: string): Promise<boolean> {
+// Deletes a note and its sub topics when their stored count equals `subTopics`; `not-found` for an unknown note,
+// a refusal `sub-topics-changed` for a different count, nothing deleted then.
+export async function deleteNoteRecord(id: string, subTopics: number): Promise<NoteWriteResult> {
   return run("write", async (setting, path) => {
     if (path !== null) {
       return serialiseNoteWrite(async () => {
         const stored = await readStandInList(path, NOTES_KEY);
-        const kept = stored.filter((element) => asStandInNote(element)?.id !== id);
-        if (kept.length === stored.length) return false;
-        await writeStandInList(path, NOTES_KEY, kept, { history: { id, versions: null } });
+        const rows = topicRowsOf(stored);
+        if (!rows.some((row) => row.id === id)) return NOT_FOUND;
+        const gone = new Set([id, ...rows.filter((row) => row.parentId === id).map((row) => row.id)]);
+        if (gone.size - 1 !== subTopics) return { kind: "refused", problem: "sub-topics-changed" } as NoteWriteResult;
+        const keptNotes = stored.filter((element) => !gone.has(asStandInNote(element)?.id ?? ""));
         const parts = await readStandInList(path, NOTE_PARTS_KEY);
-        const keptParts = parts.filter((element) => asStandInPartNoteId(element) !== id);
-        if (keptParts.length !== parts.length) await writeStandInList(path, NOTE_PARTS_KEY, keptParts);
-        return true;
+        const keptParts = parts.filter((element) => !gone.has(asStandInPartNoteId(element) ?? ""));
+        await writeStandInList(path, NOTES_KEY, keptNotes, {
+          history: [...gone].map((goneId) => ({ id: goneId, versions: null })),
+          ...(keptParts.length !== parts.length ? { lists: { [NOTE_PARTS_KEY]: keptParts } } : {}),
+        });
+        return DONE;
       });
     }
-    const rows = await clientFor(setting).unsafe(NOTE_DELETE_VERSIONED_SQL, [id]);
-    return rows.length > 0;
+    return clientFor(setting).begin(async (tx) => {
+      const topics = await topicRowsIn(tx);
+      if (!topics.some((row) => row.id === id)) return NOT_FOUND;
+      if (topics.filter((row) => row.parentId === id).length !== subTopics) {
+        return { kind: "refused", problem: "sub-topics-changed" } as NoteWriteResult;
+      }
+      const rows = await tx.unsafe(NOTE_DELETE_VERSIONED_SQL, [id]);
+      return rows.length > 0 ? DONE : NOT_FOUND;
+    });
   });
 }
 

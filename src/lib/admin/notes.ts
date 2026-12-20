@@ -1,8 +1,8 @@
 import type { FieldErrors, ListCheck } from "@/lib/admin/list";
 
 export type NoteContent = { title: string; course: string; text: string };
-export type Note = NoteContent & { id: string };
-export type NoteSummary = { id: string; title: string; course: string };
+export type Note = NoteContent & { id: string; parentId: string | null };
+export type NoteSummary = { id: string; title: string; course: string; parentId: string | null };
 export type CourseGroup = { key: string; label: string; notes: NoteSummary[] };
 
 export const NOTE_LIMITS = { title: 200, course: 100, text: 100000 } as const;
@@ -17,6 +17,7 @@ export const NOTE_MESSAGES = {
   badCharacter: "Remove the character that cannot be saved",
   empty: "No notes yet.",
   loadFailed: "The notes could not be loaded.",
+  retry: "Try again",
   openFailed: "The note could not be loaded.",
   saved: "Note saved",
   deleted: "Note deleted",

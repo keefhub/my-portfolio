@@ -1,13 +1,14 @@
 import type { Note, NoteContent, NoteSummary } from "@/lib/admin/notes";
 import type { NoteSearchState, RebuildOutcome, SetUpOutcome } from "@/lib/admin/noteSearch";
+import { isTopicProblem, type TopicProblem } from "@/lib/admin/noteTopics";
 import { StoreError } from "@/lib/admin/storeErrors";
 
 export type NotesStore = {
   list(): Promise<NoteSummary[]>;
   get(id: string): Promise<Note>;
-  add(content: NoteContent): Promise<string>;
-  update(id: string, content: NoteContent): Promise<void>;
-  remove(id: string): Promise<void>;
+  add(content: NoteContent, parentId?: string | null): Promise<string>;
+  update(id: string, content: NoteContent, parentId?: string | null): Promise<void>;
+  remove(id: string, subTopics?: number): Promise<void>;
 };
 
 const DEFAULT_URL = "/api/admin/study-notes/";
@@ -26,6 +27,16 @@ function failure(): Error {
 export class NoteGoneError extends StoreError {
   constructor() {
     super("NoteGoneError", FAILED);
+  }
+}
+
+/** The route refused the placement of a note under a main topic (409 with a problem code). */
+export class NoteTopicError extends StoreError {
+  readonly problem: TopicProblem;
+
+  constructor(problem: TopicProblem) {
+    super("ListConflictError", FAILED);
+    this.problem = problem;
   }
 }
 
@@ -56,6 +67,16 @@ async function send(
     throw failure();
   }
   if (response.status === 404 && notFound !== undefined) throw notFound();
+  if (response.status === 409) {
+    let refused: unknown;
+    try {
+      refused = await response.json();
+    } catch {
+      throw failure();
+    }
+    if (isObject(refused) && isTopicProblem(refused.error)) throw new NoteTopicError(refused.error);
+    throw failure();
+  }
   if (response.status !== 200) throw failure();
   try {
     return await response.json();
@@ -76,11 +97,12 @@ export function createHttpNotesStore(url: string = DEFAULT_URL): NotesStore {
           !isObject(item) ||
           typeof item.id !== "string" ||
           typeof item.title !== "string" ||
-          typeof item.course !== "string"
+          typeof item.course !== "string" ||
+          !(item.parentId === null || typeof item.parentId === "string")
         ) {
           throw failure();
         }
-        notes.push({ id: item.id, title: item.title, course: item.course });
+        notes.push({ id: item.id, title: item.title, course: item.course, parentId: item.parentId });
       }
       return notes;
     },
@@ -92,23 +114,24 @@ export function createHttpNotesStore(url: string = DEFAULT_URL): NotesStore {
         typeof note.id !== "string" ||
         typeof note.title !== "string" ||
         typeof note.course !== "string" ||
-        typeof note.text !== "string"
+        typeof note.text !== "string" ||
+        !(note.parentId === null || typeof note.parentId === "string")
       ) {
         throw failure();
       }
-      return { id: note.id, title: note.title, course: note.course, text: note.text };
+      return { id: note.id, title: note.title, course: note.course, text: note.text, parentId: note.parentId };
     },
-    async add(content) {
-      const body = await send(url, "POST", { note: content });
+    async add(content, parentId) {
+      const body = await send(url, "POST", parentId === undefined ? { note: content } : { note: content, parentId });
       if (!isObject(body) || typeof body.id !== "string") throw failure();
       return body.id;
     },
-    async update(id, content) {
-      const body = await send(withId(id), "PUT", { note: content });
+    async update(id, content, parentId) {
+      const body = await send(withId(id), "PUT", parentId === undefined ? { note: content } : { note: content, parentId });
       if (!isObject(body) || body.updated !== true) throw failure();
     },
-    async remove(id) {
-      const body = await send(withId(id), "DELETE");
+    async remove(id, subTopics) {
+      const body = await send(subTopics !== undefined && subTopics > 0 ? `${withId(id)}&subTopics=${subTopics}` : withId(id), "DELETE");
       if (!isObject(body) || body.deleted !== true) throw failure();
     },
   };

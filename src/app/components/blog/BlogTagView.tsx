@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import Link from "next/link";
 import {
   tagFilterHref,
@@ -10,6 +11,8 @@ interface BlogTagViewProps {
   selection: TagSelection;
   /** True when there are no published posts at all. */
   empty?: boolean;
+  /** Click handler for the choices row (capture phase); none on the server-drawn fallback. */
+  onChoose?: (e: MouseEvent<HTMLElement>) => void;
 }
 
 const chipBase =
@@ -25,6 +28,7 @@ export default function BlogTagView({
   choices,
   selection,
   empty = false,
+  onChoose,
 }: BlogTagViewProps) {
   let chosenKey: string | null;
   switch (selection.kind) {
@@ -44,7 +48,11 @@ export default function BlogTagView({
   return (
     <>
       {!empty && (
-        <nav aria-label="Blog tags" className="mb-10">
+        <nav
+          aria-label="Blog tags"
+          className="mb-10"
+          onClickCapture={onChoose}
+        >
           <ul className="flex flex-wrap gap-2 list-none p-0 m-0">
             <li className="max-w-full">
               <Link

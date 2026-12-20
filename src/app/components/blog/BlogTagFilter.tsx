@@ -21,14 +21,16 @@ interface BlogTagFilterProps {
 }
 
 // The router would answer a link back to /blog/ from a page that was opened
-// with a tag by reusing that page's kept entry (address unchanged), so a Link
-// cannot do the job. A choice changes the address in place instead, and the
-// address stays the only state.
-function useChooseInPlace() {
-  return (e: MouseEvent<HTMLDivElement>) => {
+// with a tag by reusing that page's kept entry (address unchanged), so
+// router.push/replace and a Link cannot make the address and the list change
+// in place on this kept static page. A choice changes the address in place
+// instead, and the address stays the only state. A plain factory (no hook): it
+// is attached to the choices row by BlogTagView.
+function inPlaceClick() {
+  return (e: MouseEvent<HTMLElement>) => {
     if (e.button !== 0) return;
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    const link = (e.target as Element).closest("nav a");
+    const link = (e.target as Element).closest("a");
     const href = link?.getAttribute("href");
     if (!href) return;
     e.preventDefault();
@@ -98,15 +100,17 @@ export default function BlogTagFilter({
 }: BlogTagFilterProps) {
   const selection = resolveTagParam(useSearchParams().get("tag"), choices);
   const key = selection.kind === "tag" ? selection.choice.key : null;
-  const choose = useChooseInPlace();
   useEffect(() => {
     publish(key);
     return () => publish(null);
   }, [key]);
 
   return (
-    <div onClickCapture={choose}>
-      <BlogTagView choices={choices} selection={selection} empty={empty} />
-    </div>
+    <BlogTagView
+      choices={choices}
+      selection={selection}
+      empty={empty}
+      onChoose={inPlaceClick()}
+    />
   );
 }

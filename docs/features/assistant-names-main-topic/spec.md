@@ -160,6 +160,29 @@ All rows are in `e2e/assistant-names-main-topic.spec.ts`, each test titled `E2E-
   - `NotesEditor.tsx` has no second `placementProblem` call and no `mainCourseChanged` declaration.
   - No file under `e2e/` is changed and no file is added.
 
+### Step 5 — thermos fix (Q3): typed refusal codes and an options object in `assistantNoteApprove.ts`
+
+- **Tests:** none (structure only; the existing specs are the proof, no e2e file is added or changed)
+- **Depends on:** Step 4
+- **Files:**
+  - change `src/lib/admin/assistantNoteApprove.ts`
+  - change `src/app/components/admin/AssistantNoteCards.tsx`
+- **Risk:** high — the approve path of every note proposal is rewired; behaviour must stay identical.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/assistant-writes-study-notes.spec.ts e2e/assistant-names-main-topic.spec.ts e2e/delete-main-topic-with-sub-topics.spec.ts e2e/move-note-sub-topics.spec.ts e2e/add-note-sub-topics.spec.ts --workers=1` → all passed
+- **Stop-if:** the fix needs a change to `assistantApproveCore.ts`, to any e2e file, to a rule of this spec, or a new file. The locked E2E-23 of `assistant-writes-study-notes.spec.ts` calls `approveNoteAdd(content, store)`, `approveNoteEdit(edit, store)` and `confirmNoteDelete(deletion, store)` and compares results with `toEqual`, so the store stays the second positional argument and the result shapes stay as they are.
+- **Notes:** Build on `NoteTopicError` (exported by `notesClient.ts`) and `TopicProblem` (exported by `noteTopics.ts`); import `NoteTopicError` from `notesClient` with a dynamic `import()` only if a static import would load the client store in plain Node (the existing `defaultNotes` already loads it lazily; keep that). Keep every behaviour; change structure only.
+- **Done when:**
+  - `assistantNoteApprove.ts` has no `Seen` type, no `watch` wrapper and no `problemOf` function, and no `as { problem: unknown }` cast.
+  - A refusal is recognised with `error instanceof NoteTopicError` and held as a `TopicProblem | null` read from `error.problem`; nothing is duck-typed.
+  - The strings `"parent-not-found"` and `"sub-topics-changed"` appear in the file only as keys typed `TopicProblem` of one small table that maps a problem to the result kind (`parent-not-found` → `parent-gone`, `sub-topics-changed` → `changed`); the three public functions use that table and no longer compare a literal.
+  - `approveNoteAdd` takes the store second (as the locked test calls it) and an options object third (`{ mainTopic?: NoteAddProposal["mainTopic"] }`), in place of the bare `mainTopic` third argument; `AssistantNoteCards.tsx` calls `approveNoteAdd(content, undefined, { mainTopic })` through that object. The `undefined` store argument remains only because E2E-23 pins the store as second, and this is the one residual the fix cannot remove without changing a locked test.
+  - The `adapt` placement argument (`Placing`) stays internal and is built from the options object or the proposal, not from loose positional values.
+  - `assistantApproveCore.ts` is unchanged; the results of E2E-23 (`not-saved`, `gone`, `changed`, `not-deleted`, `parent-gone`) are the same as before.
+  - No file under `e2e/` is changed and no file is added.
+
 ## Version history
 
 | Version | Date | Change |
@@ -169,3 +192,4 @@ All rows are in `e2e/assistant-names-main-topic.spec.ts`, each test titled `E2E-
 | 3 | 2026-12-20 | Blocked task: rows E2E-01, 08, 09, 10, 14 and the Contract now name the wire key (`proposal`, `edit`, `deletion`); the earlier test read `proposal` on a note-edit |
 | 4 | 2026-12-20 | Plan correction (Section 8 only): Step 1 Files now lists `noteTopics.ts` (relative imports for plain-Node load) |
 | 5 | 2026-12-20 | Thermos fix Q2: appended Step 4 (notes editor placement check and parent/course helpers in `noteTopics.ts`); no earlier text changed |
+| 6 | 2026-12-20 | Thermos fix Q3: appended Step 5 (typed refusal codes and options object in `assistantNoteApprove.ts`); no earlier text changed |

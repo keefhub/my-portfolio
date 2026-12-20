@@ -451,7 +451,7 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
         parentId={parentId}
         isSubTopic={parentId !== null}
         onParentChange={changeParent}
-        onOpenNote={(noteId) => void openNote(noteId)}
+        onOpenNote={(noteId) => confirmLeave(() => void openNote(noteId))}
         errors={errors}
         busy={busy}
         dirty={dirty}

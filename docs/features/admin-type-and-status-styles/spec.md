@@ -249,7 +249,6 @@ Reuse: every Step builds on `buttonStyle`, `Notice`, `FieldError`, `PUBLISH_MESS
   - change `src/app/components/admin/ReminderToggle.tsx`
   - change `src/app/components/admin/SubscriptionTagChoice.tsx`
   - change `src/app/components/admin/TagParts.tsx`
-  - change `src/app/components/admin/AdminPanel.tsx`
   - change `src/app/components/admin/panel.module.css`
   - change `src/app/components/admin/subscriptions.module.css`
   - change `src/app/components/admin/taskBoard.module.css`
@@ -259,8 +258,7 @@ Reuse: every Step builds on `buttonStyle`, `Notice`, `FieldError`, `PUBLISH_MESS
   - `ReminderToggle.tsx` renders its failure as `<ErrorMessage text={message} />`; `.alert` is deleted from `panel.module.css` (no other user).
   - `SubscriptionTagChoice.tsx` renders its failure as `<ErrorMessage text={message} />`; `.tagChoiceAlert` is deleted from `subscriptions.module.css`, both its own rule and its entry in the shared selector list; `git grep -n "fieldAlert\|tagChoiceAlert" src` is empty.
   - `TagParts.tsx` renders its error as `<ErrorMessage text={props.error} />`; `.tagAlert` is deleted from `taskBoard.module.css`.
-  - The two sign-in-shell alerts of `AdminPanel.tsx` (sign-in not completed; account not allowed) render through `ErrorMessage` too, and `messageStyle` is removed if nothing else uses it.
-  - `git grep -n 'role="alert"' src/app/components/admin` finds only `formParts.tsx` (the `ErrorMessage` definition).
+  - `git grep -n 'role="alert"' src/app/components/admin` finds only `formParts.tsx` (the `ErrorMessage` definition) and the two sign-in alerts of `AdminPanel.tsx`, which keep their look (D10, E2E-11).
   - No new dependency, route, setting or locked e2e file change.
 - **Verify:**
   - `npm run typecheck`
@@ -268,7 +266,7 @@ Reuse: every Step builds on `buttonStyle`, `Notice`, `FieldError`, `PUBLISH_MESS
   - `npx playwright test e2e/admin-panel-redesign-thermos-f1.spec.ts` → all passed
   - `npx playwright test e2e/admin-type-and-status-styles.spec.ts` → 19 passed
   - `npx playwright test e2e/admin-panel-redesign-design.spec.ts` → all passed
-- **Stop-if:** an older spec locates one of these alerts by its removed class, or checks the sign-in shell's old `messageStyle` look (report it; never edit that spec).
+- **Stop-if:** an older spec locates one of these alerts by its removed class (report it; never edit that spec).
 - **Notes:** Builds on `ErrorMessage` of `src/app/components/admin/formParts.tsx`; no second copy of the look.
 
 ## Version history
@@ -280,3 +278,4 @@ Reuse: every Step builds on `buttonStyle`, `Notice`, `FieldError`, `PUBLISH_MESS
 | 2b | 2026-12-20 | Plan correction to Step 5 only: Files written one full path per line; two older failing tests (tag-tasks E2E-20, task-checklists E2E-19) left out of its Verify. |
 | 2c | 2026-12-20 | Plan correction to Steps 7 and 8 only: Files written one full path per line (the gate keeps only the first path of a bullet). |
 | 2d | 2026-12-20 | Added Step 9 (thermos fix F1): the remaining alerts render through `ErrorMessage`. |
+| 2e | 2026-12-20 | Plan correction to Step 9 only: `AdminPanel.tsx` removed from its Files; the sign-in card's two alerts keep their look (D10, E2E-11); grep Done-when line narrowed. |

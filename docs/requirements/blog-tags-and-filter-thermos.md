@@ -45,8 +45,8 @@ Reports: `.run-logs/blog-tags-and-filter/reports/thermos-bugs-goal-a3.json` (PAS
 
 | Id | Class | Finding | Reason | Outcome |
 | --- | --- | --- | --- | --- |
-| Q13 | blocking | `checkBlogPostForStore` re-runs `checkBlogPost` as a draft to learn the tag was the only error; three-arm `StoreCheck` with `content` on two arms; fragile narrowing in `postStore.update` (also round 2 note Q12) | Validation logic run twice for one rule. Orchestrator ruling: fix with one validation pass that returns a typed reason, NOT by inferring from the error keys (that is what round 1's Q1 removed) | open |
-| Q14 | blocking | `BlogTagFilter.tsx` keeps the selection in a module-level mutable singleton fed from an effect | Hidden global state, two sources of truth, an extra unfiltered render | open |
+| Q13 | blocking | `checkBlogPostForStore` re-runs `checkBlogPost` as a draft to learn the tag was the only error; three-arm `StoreCheck` with `content` on two arms; fragile narrowing in `postStore.update` (also round 2 note Q12) | Validation logic run twice for one rule. Orchestrator ruling: fix with one validation pass that returns a typed reason, NOT by inferring from the error keys (that is what round 1's Q1 removed) | fixed in eef5c96 |
+| Q14 | blocking | `BlogTagFilter.tsx` keeps the selection in a module-level mutable singleton fed from an effect | Hidden global state, two sources of truth, an extra unfiltered render | fixed in 7ce8ee4 (provider outside the Suspense boundary, orchestrator ruling) |
 | B4 | note | A restore of an untagged published version answers the generic `invalid`; check the panel's message | Owner sees a generic failure | note |
 | B5 / Q20 | note | CLAUDE.md route rows lack the 400 `tag-required` reply and the `?tag=` filter | Docs gap; folded into the Q13 and Q14 fix Steps | note (fixed with Q13/Q14) |
 | Q15 | note | `inPlaceClick()` zero-argument factory | Minor | note |
@@ -54,3 +54,7 @@ Reports: `.run-logs/blog-tags-and-filter/reports/thermos-bugs-goal-a3.json` (PAS
 | Q17 | note | Blank-tag predicate repeated in `BlogArticle` | Minor | note |
 | Q18 | note | `BlogCard` meta indent hard-codes the thumbnail size | Minor | note |
 | Q19 | note | History restore cannot say "tag required" | Same as B4 | note |
+
+After round 3, rerun on the final branch: typecheck, lint:new and the build pass; the acceptance, design, three slice specs and blog-featured-and-readable-posts specs pass 82 of 82; the older blog specs touched by the test-data repair (cms-post-visual-editor, cms-post-library-images, cms-admin-redesign-acceptance, public-site-reads-database-acceptance, owner-publishes-blog-posts, and hosting-and-backend-migration-acceptance E2E-ACC-12) pass 120 of 120.
+
+Result: pass

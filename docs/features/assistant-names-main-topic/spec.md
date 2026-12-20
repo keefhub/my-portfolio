@@ -1,7 +1,7 @@
 # Assistant Names A Main Topic For A Note — Feature Specification
 
 > Story: [story.md](story.md). Impact: [impact.md](impact.md). Design: [study-note-subtopics-design.md](../../requirements/study-note-subtopics-design.md) (slice `assistant-names-main-topic`).
-> Version 3 · 2026-12-20
+> Version 4 · 2026-12-20
 
 ## 1. Scenarios
 
@@ -101,6 +101,7 @@ All rows are in `e2e/assistant-names-main-topic.spec.ts`, each test titled `E2E-
 - **Depends on:** none
 - **Files:**
   - change `src/lib/admin/assistantNotes.ts`
+  - change `src/lib/admin/noteTopics.ts`
   - change `src/lib/server/answer.ts`
   - add `e2e/assistant-names-main-topic.spec.ts`
 - **Risk:** low — a read-only reader of the model's reply; the owner check, the writes and the placement rule are untouched.
@@ -108,7 +109,7 @@ All rows are in `e2e/assistant-names-main-topic.spec.ts`, each test titled `E2E-
   - `npx playwright test e2e/assistant-names-main-topic.spec.ts -g "E2E-0[1-9]|E2E-1[0-5]"` → 15 passed (E2E-14 and E2E-15 are `[guard]`, and E2E-12 may pass before the slice; tests that already pass are expected not to be red)
   - `npx playwright test e2e/assistant-writes-study-notes.spec.ts e2e/assistant-suggests-note-and-subscription-fields.spec.ts e2e/assistant-asks-when-unsure.spec.ts e2e/assistant-chat-follow-ups.spec.ts e2e/assistant-suggest-typed-values.spec.ts --workers=1` → all passed
 - **Stop-if:** `readNotesForAssistant` does not answer `parentId`, or `grep -n "parentId\|parent_id" src/lib/server/answer.ts` finds anything after the change.
-- **Notes:** In `assistantNotes.ts` extend `parse`, `proposalTyped`, `textsOf` and `buildReply` as D1–D9 and D11 say; resolve the main topic through one local function used by add and edit. Add `NOTE_ASSISTANT_MESSAGES.mainTopics(labels)`, `noMainTopic`, `placement`, `parentGone` and `noMainTopicShown` (`None (a main topic)`) here so Step 2 only draws them. In `answer.ts` append to the note sentences: a note may sit under one main topic; put `mainTopic` (the main topic's title as the owner wrote it) only when the owner named one, null otherwise, never a guess, and leave the course null when only a main topic is named; for a change put it in `set`; when the earlier reply's main topic matched none and the newest message names it, reply with the same kind in full with it filled in. Extend the two JSON shapes in the instruction with the key. The instruction is the one string constant of `answer.ts` that holds the assistant's fixed text; add the wording there, with no stored value in it.
+- **Notes:** In `assistantNotes.ts` extend `parse`, `proposalTyped`, `textsOf` and `buildReply` as D1–D9 and D11 say; resolve the main topic through one local function used by add and edit. Add `NOTE_ASSISTANT_MESSAGES.mainTopics(labels)`, `noMainTopic`, `placement`, `parentGone` and `noMainTopicShown` (`None (a main topic)`) here so Step 2 only draws them. In `answer.ts` append to the note sentences: a note may sit under one main topic; put `mainTopic` (the main topic's title as the owner wrote it) only when the owner named one, null otherwise, never a guess, and leave the course null when only a main topic is named; for a change put it in `set`; when the earlier reply's main topic matched none and the newest message names it, reply with the same kind in full with it filled in. Extend the two JSON shapes in the instruction with the key. The instruction is the one string constant of `answer.ts` that holds the assistant's fixed text; add the wording there, with no stored value in it. In `noteTopics.ts` change only its two imports to relative ones (`./list`, `./notes`), because `assistantNotes.ts` now imports it and a locked test (E2E-30 of `assistant-writes-study-notes.spec.ts`) loads `assistantNotes.ts` in plain Node, where `@/` does not resolve; change nothing else in the file.
 
 ### Step 2 — The cards show the main topic and approve, move and delete through it
 
@@ -145,3 +146,4 @@ All rows are in `e2e/assistant-names-main-topic.spec.ts`, each test titled `E2E-
 | 1 | 2026-12-20 | First write |
 | 2 | 2026-12-20 | Review: approve adapter mapping, replayPick, course tie-break, placement texts, Verify and Stop-if fixes |
 | 3 | 2026-12-20 | Blocked task: rows E2E-01, 08, 09, 10, 14 and the Contract now name the wire key (`proposal`, `edit`, `deletion`); the earlier test read `proposal` on a note-edit |
+| 4 | 2026-12-20 | Plan correction (Section 8 only): Step 1 Files now lists `noteTopics.ts` (relative imports for plain-Node load) |

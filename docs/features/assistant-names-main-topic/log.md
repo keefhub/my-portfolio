@@ -60,6 +60,17 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-20T09:21:26.981Z | completion | 4 | - | - | e2e-pass | - | - | - |
 | 2026-12-20T09:22:05.493Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 6/4848/115301/137702 | 37.7s |
 | 2026-12-20T09:22:05.497Z | completion | 4 | - | - | review-pass | - | - | - |
+| 2026-12-20T09:22:52.673Z | dispatch | - | spec-revise | 5 | done | claude-sonnet-5-5 | 14/6072/539157/82179 | 44.4s |
+| 2026-12-20T09:25:13.997Z | dispatch | 5 | implement | 1 | done | claude-sonnet-5-5 | 12/3609/439044/72133 | 138.6s |
+| 2026-12-20T09:27:11.319Z | gate | 5 | - | - | pass | - | - | - |
+| 2026-12-20T09:27:22.414Z | dispatch | 5 | risk-review | 1 | fail | claude-sonnet-5-5 | 8/1362/182678/58108 | 10.3s |
+| 2026-12-20T09:29:26.386Z | dispatch | 5 | fix | 2 | done | claude-sonnet-5-5 | 10/2644/352452/71110 | 123.2s |
+| 2026-12-20T09:31:16.054Z | gate | 5 | - | - | pass | - | - | - |
+| 2026-12-20T09:31:27.266Z | dispatch | 5 | risk-review | 2 | pass | claude-sonnet-5-5 | 8/1521/183236/58811 | 10.4s |
+| 2026-12-20T09:31:27.428Z | commit | 5 | - | 2 | committed | - | - | - |
+| 2026-12-20T09:32:19.794Z | completion | 5 | - | - | e2e-pass | - | - | - |
+| 2026-12-20T09:32:56.030Z | dispatch | - | feature-review | 4 | pass | claude-sonnet-5-5 | 8/4404/274892/155738 | 35.5s |
+| 2026-12-20T09:32:56.034Z | completion | 5 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -69,6 +80,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2 | 2 | committed |
 | 3 | 2 | committed |
 | 4 | 1 | committed |
+| 5 | 2 | committed |
 
 ## Decisions and deviations
 
@@ -110,14 +122,22 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Decision (implement a1): [auto] parentChange takes an input object and returns { course: string | null, typedCourse }. A null course means the form's course stays as it is, which is what happens when the chosen main topic is not found.
 - Decision (implement a1): [auto] savedCourse(parentId, typedCourse, notes) and mainCourseChanged({ noteId, parentId, course, openedCourse }) are exported from noteTopics.ts. They replace the inline saved.course expression and the local mainCourseChanged constant in NotesEditor.tsx.
 
+### Step 5
+
+- Decision (implement a1): [auto] The error class `NoteTopicError` is loaded with a dynamic `import("./notesClient")` inside the catch path, the same way `defaultNotes` loads the client store. I did not check whether a static import would load the client store in plain Node.
+- Decision (implement a1): [auto] The `adapt` placement argument (`Placing`) stays internal. It is still built from `options.mainTopic?.id`, `edit.move?.after.id` and `deletion.subTopics`.
+- Decision (implement a1): [auto] The options type is exported as `NoteAddOptions` from `assistantNoteApprove.ts`.
+- Decision (fix a2): `adapt` keeps the last refusal in a local variable and returns `refusedAs`, which replaces the `Refusal` out-parameter the reviewer flagged.
+- Decision (fix a2): `refusalOf` returns a `TopicProblem | null` and still loads `NoteTopicError` through a dynamic import, so plain Node never loads the client store.
+
 ## Totals
 
-- Events: 54
-- Wall time: 3h 54m 9s (first to last event)
+- Events: 65
+- Wall time: 4h 4m 59s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 502 | 207839 | 21043273 | 2183064 |
+| claude-sonnet-5-5 | 562 | 227451 | 23014732 | 2681143 |
 
 ## Completion
 

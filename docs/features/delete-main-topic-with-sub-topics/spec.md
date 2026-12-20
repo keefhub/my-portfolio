@@ -121,9 +121,32 @@ All rows are in `e2e/delete-main-topic-with-sub-topics.spec.ts`, helpers as in `
 - **Stop-if:** the first grep finds no hit or the second finds a delete mention
 - **Notes:** in the `/api/admin/study-notes/` row of `CLAUDE.md` replace "a delete of a note that holds sub topics is 409 `has-sub-topics`" with: a delete carries `subTopics=<n>` (absent is 0) and removes a note together with its sub topics, with their saved versions and searchable parts, only when the note holds exactly `n` sub topics, otherwise 409 `sub-topics-changed` and nothing is deleted. In `Reference.md` replace "a note that holds sub topics cannot be a sub topic or be deleted, answered 409 with a problem code" with the same facts ("cannot be a sub topic; a delete of it needs the confirmed sub topic count"). Keep every other fact.
 
+### Step 4 — thermos fix (Q1): one-pass stand-in delete and one course rule
+
+- **Tests:** none (structure only; the existing specs listed in Verify must keep passing)
+- **Depends on:** Step 3
+- **Files:**
+  - change `src/lib/server/noteDatabase.ts`
+  - change `src/lib/server/standin.ts`
+- **Risk:** high — the stand-in must behave like the one-transaction delete of production; a stored-data rule.
+- **Verify:**
+  - `npm run typecheck` and `npm run lint:new`
+  - `npx playwright test e2e/delete-main-topic-with-sub-topics.spec.ts e2e/add-note-sub-topics.spec.ts e2e/move-note-sub-topics.spec.ts e2e/study-note-history.spec.ts e2e/study-notes-by-course.spec.ts e2e/notes-searchable-by-meaning.spec.ts --workers=1` → all passed
+- **Done when:**
+  - `deleteNoteRecord`'s stand-in branch has no loop that calls `writeStandInList` (`grep -n "for (const goneId" src/lib/server/noteDatabase.ts` finds nothing).
+  - The stand-in branch computes the kept notes list once (stored minus every id in `gone`) and the kept parts list once, then writes the notes, the removal of every deleted id's saved versions and the kept parts in one file write, so a failure leaves all of it changed or none of it.
+  - That single write is done by an existing writer in `src/lib/server/standin.ts` (`writeStandInList` or `writeStandInLists`) extended to take more than one list and more than one history removal in one `writeFileObject` call, not by a second hand-rolled writer; every other caller of those functions keeps its behaviour.
+  - A delete of a note with no stored parts leaves the parts list as it was.
+  - The stand-in's course and parent derivation (a sub topic takes its main topic's course; a main topic's course change is set on its sub topics; an unplaced note keeps its link) is one named function in `noteDatabase.ts` used by the add and update stand-in branches, with no second inline copy, and a comment on it names `NOTE_INSERT_VERSIONED_SQL` and `NOTE_UPDATE_VERSIONED_SQL` as the SQL twin of the rule so the two are changed together.
+  - The stand-in and the transaction path return the same values for the same cases (`false` for an unknown note, `"sub-topics-changed"` for a different count, `true` after a delete).
+  - No e2e file is added, changed or deleted, and no behaviour, route answer or visible text changes.
+- **Stop-if:** `standin.ts` cannot take the extra lists without changing another caller's result, or an existing e2e spec fails only because the stand-in file's shape changed.
+- **Notes:** reuse `topicRowsOf`, `asStandInNote`, `asStandInPartNoteId`, `serialiseNoteWrite` and the `edits.history` option of `writeStandInList`; extend them rather than adding a module.
+
 ## Version history
 
 | Version | Date | Change |
 | --- | --- | --- |
 | 1 | 2026-12-20 | First write |
 | 2 | 2026-12-20 | Review notes: empty `subTopics=` is 400, notice survives reload, Step 1 note on E2E-19, Step 3 greps |
+| 3 | 2026-12-20 | Step 4: thermos fix Q1 (one-pass stand-in delete, one course rule) |

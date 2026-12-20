@@ -80,6 +80,28 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-20T20:18:27.300Z | gate | 8 | - | - | pass | - | - | - |
 | 2026-12-20T20:18:27.494Z | commit | 8 | - | 2 | committed | - | - | - |
 | 2026-12-20T20:19:31.628Z | completion | 8 | - | - | e2e-pass | - | - | - |
+| 2026-12-20T20:19:59.635Z | dispatch | - | feature-review | 1 | fail | claude-sonnet-5-5 | 10/3855/380772/131102 | 27.1s |
+| 2026-12-20T20:19:59.636Z | completion | 8 | - | - | review-fix | - | - | - |
+| 2026-12-20T20:22:07.203Z | dispatch | 8 | fix | 3 | done | claude-sonnet-5-5 | 14/2629/532883/72547 | 126.6s |
+| 2026-12-20T20:24:18.002Z | gate | 8 | - | - | fail | - | - | - |
+| 2026-12-20T20:24:18.004Z | stop | - | - | - | completion-fix-failed | - | - | - |
+| 2026-12-20T20:25:39.046Z | dispatch | - | spec-revise | 6 | done | claude-sonnet-5-5 | 14/4754/522760/75487 | 32.5s |
+| 2026-12-20T20:27:44.343Z | dispatch | 9 | tests | 1 | done | claude-sonnet-5-5 | 28/9570/1245206/94098 | 85.4s |
+| 2026-12-20T20:28:38.034Z | red | 9 | - | - | pass | - | - | - |
+| 2026-12-20T20:32:47.319Z | dispatch | 9 | implement | 1 | blocked | claude-sonnet-5-5 | 24/5183/986459/76735 | 248.4s |
+| 2026-12-20T20:32:47.404Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-20T20:33:26.291Z | dispatch | - | spec-revise | 7 | done | claude-sonnet-5-5 | 16/2952/603815/73218 | 22.1s |
+| 2026-12-20T20:35:55.173Z | dispatch | 9 | tests | 1 | done | claude-sonnet-5-5 | 32/10890/1586172/38655 | 103.6s |
+| 2026-12-20T20:36:00.114Z | red | 9 | - | - | fail | - | - | - |
+| 2026-12-20T20:36:38.378Z | dispatch | 9 | tests | 2 | done | claude-sonnet-5-5 | 10/1240/353260/71799 | 37.5s |
+| 2026-12-20T20:37:29.991Z | red | 9 | - | - | pass | - | - | - |
+| 2026-12-20T20:41:31.556Z | dispatch | 9 | implement | 1 | done | claude-sonnet-5-5 | 20/3384/855189/13614 | 240.7s |
+| 2026-12-20T20:43:14.358Z | gate | 9 | - | - | pass | - | - | - |
+| 2026-12-20T20:43:25.960Z | dispatch | 9 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1449/183880/63053 | 10.6s |
+| 2026-12-20T20:43:26.123Z | commit | 9 | - | 1 | committed | - | - | - |
+| 2026-12-20T20:44:19.183Z | completion | 9 | - | - | e2e-pass | - | - | - |
+| 2026-12-20T20:44:37.996Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 8/2461/254448/132633 | 17.9s |
+| 2026-12-20T20:44:38.001Z | completion | 9 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -92,7 +114,10 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 5 | 2 | committed |
 | 6 | 2 | committed |
 | 7 | 2 | committed |
-| 8 | 2 | committed |
+| 8 | 3 | committed |
+| 9 | 2 | committed |
+
+Stops: completion-fix-failed, thermos-fix-refused
 
 ## Decisions and deviations
 
@@ -163,12 +188,25 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Deviation (implement a1): In `e2e/hosting-and-backend-migration-acceptance.spec.ts` the alert check is now per state, not the single swap to `--status-danger` that D12 describes. It would otherwise fail on the sign-in card's alert in the not-allowed state.
 - Decision (fix a2): Kept `.alert` in panel.module.css instead of moving ReminderToggle to ErrorMessage, because ReminderToggle.tsx is outside this Step's Files.
 - Deviation (fix a2): The Step says to remove `.alert` from panel.module.css, but I left it because ReminderToggle.tsx still uses it. To finish the removal, ReminderToggle.tsx must be added to the Step's Files (or a later step) so it can move to ErrorMessage. `git grep errorStyle|failureStyle src` is empty.
+- Decision (fix a3): [auto] `.pickerNote` stays in `panel.module.css` because `BottomBarPicker.tsx` still uses it for two non-alert notes, the limit-reached note and the status note.
+- Decision (fix a3): [auto] `.fieldAlert` was already gone, so I left it alone.
+- Decision (fix a3): [auto] `searchBar.module.css` no longer defined `.alert`, so there was nothing to remove there.
+
+### Step 9
+
+- Decision (implement a1): [auto] Changed the `.reminderRow p` rule in panel.module.css to `.reminderRow p:not([data-variant="error"])`. Without this the row's foreground colour overrode the red text of the reminder `ErrorMessage`, which failed E2E-F1-02.
 
 ## Totals
 
-- Events: 74
-- Wall time: 2h 18m 23s (first to last event)
+- Events: 96
+- Wall time: 2h 43m 29s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 846 | 238244 | 35682036 | 2803787 |
+| claude-sonnet-5-5 | 1030 | 286611 | 43186880 | 3646728 |
+
+## Completion
+
+### Completion of admin-type-and-status-styles
+
+The slice was re-verified after thermos fix F1 (step 9).

@@ -43,6 +43,13 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-20T06:36:07.690Z | gate | 4 | - | - | pass | - | - | - |
 | 2026-12-20T06:36:07.873Z | commit | 4 | - | 1 | committed | - | - | - |
 | 2026-12-20T06:37:00.705Z | completion | 4 | - | - | e2e-pass | - | - | - |
+| 2026-12-20T06:37:42.758Z | dispatch | - | feature-review | 1 | fail | claude-sonnet-5-5 | 10/5292/410839/142702 | 41.0s |
+| 2026-12-20T06:37:42.759Z | completion | 4 | - | - | review-fix | - | - | - |
+| 2026-12-20T06:38:05.789Z | dispatch | 4 | fix | 2 | done | claude-sonnet-5-5 | 14/1914/524665/71203 | 22.4s |
+| 2026-12-20T06:39:24.680Z | gate | 4 | - | - | pass | - | - | - |
+| 2026-12-20T06:39:24.842Z | commit | 4 | - | 2 | committed | - | - | - |
+| 2026-12-20T06:40:53.414Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 6/4517/124066/136406 | 36.0s |
+| 2026-12-20T06:40:53.420Z | completion | 4 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -51,7 +58,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 1 | 2 | committed |
 | 2 | 1 | committed |
 | 3 | 1 | committed |
-| 4 | 1 | committed |
+| 4 | 2 | committed |
 
 ## Decisions and deviations
 
@@ -91,12 +98,41 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 
 - Decision (implement a1): [auto] In CLAUDE.md I changed the `/api/admin/study-notes/` row to add `parentId` to the list answer. I also added the POST-only `parentId` rule and the 409 answers. In Content storage I added the `parent_id` link, the 50 sub topic limit, the course inheritance and the migration name.
 - Decision (implement a1): [auto] In Reference.md I changed the study notes route paragraph to carry the same facts. I also named `src/lib/admin/noteTopics.ts` as the place for the rules.
+- Decision (fix a2): Kept the existing history-list assertion that the JSON lacks 'parent', and added the stand-in file check next to it.
+- Deviation (fix a2): The review finding was in a locked test, so this edit changes an assertion (the version-data check) in `e2e/add-note-sub-topics.spec.ts`. The test's title is unchanged. I made the change because the review found the old check could never fail.
 
 ## Totals
 
-- Events: 37
-- Wall time: 1h 10m 43s (first to last event)
+- Events: 44
+- Wall time: 1h 14m 36s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 434 | 174346 | 18237586 | 1687005 |
+| claude-sonnet-5-5 | 464 | 186069 | 19297156 | 2037316 |
+
+## Completion
+
+### Summary
+
+add-note-sub-topics lets the owner file a study note as a sub topic under a main topic. It is two levels only, and a main topic keeps its own text. The work adds a stored main-topic link on each note (a migration plus the first-use step), a `parentId` field on the notes route, and two-level placement rules. The rules are checked in the browser and again inside the write: a sub topic cannot hold sub topics, a main topic that holds sub topics cannot be deleted in this slice, and a sub topic takes its main topic's course. The Knowledge base gets a nested list and a main-topic choice in the add form. CLAUDE.md and Reference.md were updated to match. Existing notes become main topics with no sub topics and are otherwise unchanged.
+
+- Steps: 4 of 4. Step 1 stores the link and reads and writes it. Step 2 enforces the two-level rules. Step 3 shows, picks and adds sub topics. Step 4 updates the standing documents.
+- Commits: 66c7215 (spec), f8571bc and b71f5f5 (plan corrections), 06bf303, 53c30dc, d1704dd and ae9e226 (steps 1 to 4), 4e64d35 (completion fix).
+- Auto-revisions: 2 plan corrections, both on Step 1. In both, older locked specs (study-notes-by-course and assistant-writes-study-notes) compared note objects exactly, so they failed once list items and opened notes carried the new `parentId: null`. The plan was corrected so those expectations include the new field.
+- Completion fix: the first feature review found that the E2E-14 guard read the stand-in file under the wrong key, so its version-data check could never fail. The fix makes it read the stored note versions and assert that each version keeps exactly title, course and text. The second review passed.
+
+### Verification
+
+- Build: ok (exit 0) in both completion runs.
+- The feature's own e2e spec: 19 passed, 0 failed, 0 flaky, 0 skipped (of 19), before and after the completion fix.
+- Feature review: PASS on the second review.
+
+### Manual checks pending
+
+None.
+
+### Follow-ups
+
+- When a main topic's course is changed, its sub topics keep their old stored course until each is saved again. The cascade belongs to the move-note-sub-topics slice.
+- After a save, the editor takes a sub topic's course from the reloaded list, not from the server's reply. The add call returns only the id. The spec says the course comes from the server's reply, so this is a small difference.
+- The Postgres write paths for the placement check were checked by code reading only. The e2e tests run against the stand-in.

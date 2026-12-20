@@ -47,6 +47,8 @@ Feature: The task board shows only its tasks, with overdue and due-today work ea
     Given the owner opens the Tasks section on a 375 px wide screen
     When the owner scrolls through the lanes
     Then the page itself should not scroll sideways
+    And a task with a very long title should wrap inside its card without widening the lane
+    And a lane holding many tasks should scroll within the board, not push the page
     And "Add task", "Rename", "Delete" and "Mark as done" should each be reachable by touch
 ```
 
@@ -60,6 +62,7 @@ Feature: The task board shows only its tasks, with overdue and due-today work ea
 6. The column's "Delete" keeps today's confirmation and its refusal for a column that still holds tasks; only its wording position and look change. [auto]
 7. On a phone the lanes keep the layout the board has today (stacked or scrolled within the board); only the board's own area may scroll, never the page. [auto]
 8. The word for the column action stays whatever the wording slice later sets; this slice does not rewrite words beyond the labels named above. [auto]
+9. Sweep of the remaining edge-case categories. Boundaries (a long title, many tasks in a lane) are covered by the phone scenario. Invalid input: N/A — this slice adds no field and no typing; the forms and their rules are the form-window slice's and the existing ones. Duplicates: N/A — nothing is created or named by this slice; column and task name rules are unchanged. Offline and time: N/A — the due labels still come from the server's clock as today and a board left open past midnight keeps its labels until reloaded, unchanged; a failed load or save shows today's messages. Navigation: N/A — no route, link or focus order changes, only where the triggers sit. Multi-actor: N/A — one owner, and nothing about saving or moving changes. Permissions and persistence: N/A — nothing is stored or newly read. [auto]
 
 ## Out of Scope
 

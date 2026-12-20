@@ -64,6 +64,7 @@ Feature: The admin top bar, menu and Overview show what matters first
 6. The empty My tasks case (a group with no tasks) keeps today's wording and shows the group with its word, icon and a count of 0; only an unreadable list shows the "could not be loaded" message. [auto]
 7. Two panel tabs open at once need no new rule, because the Overview works its figures out each time it opens and stores nothing. [auto]
 8. The existing end-to-end specs that read the old Overview, top bar and menu markup are updated to the new layout while checking the same behaviour; none is deleted, skipped or loosened. [human: intent §4]
+9. Sweep of the remaining edge-case categories. Boundaries: N/A — the owner types and stores nothing here; the only size case is the 375 pixel width, covered by the phone scenario, and a group with no tasks is settled by assumption 6. Invalid input: N/A — the top bar, menu and Overview take no typed input. Duplicates: N/A — nothing is created or saved on these screens, and pressing Publish twice keeps today's behaviour (assumption 4). Navigation: N/A beyond the menu scenario — choosing a section opens it as before, and the keyboard and touch reach of the menu, Publish and Sign out is part of the phone scenario's reachability line. Offline and time: N/A — the Overview works its figures out each time it opens, a board left open past midnight keeps today's behaviour, and an unreadable list is covered by the "could not be loaded" scenario. [auto]
 
 ## Out of Scope
 

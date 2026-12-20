@@ -23,18 +23,20 @@ Feature: Clear page titles, button kinds and error and status styles in the admi
     Given the owner is using the light theme
     When a save fails and the panel shows "The card could not be saved. Try again."
     Then the message appears in the one shared error style: red text on a light red tint with a red bar on its left
-    And the message text is readable against its background
+    And the message text reaches at least 4.5 : 1 contrast against its background
 
   Scenario: Owner reads the same error message in the dark theme
     Given the owner is using the dark theme
     When a save fails and the panel shows "The card could not be saved. Try again."
-    Then the message appears in the same shared error style, with a lighter red that is readable on the dark background
-    And the message stays readable right after the owner switches theme
+    Then the message appears in the same shared error style, with a lighter red
+    And the message text reaches at least 4.5 : 1 contrast against its background
+    And the message still reaches 4.5 : 1 right after the owner switches theme
 
   Scenario: Owner can tell a failed Publish without relying on colour
     Given the owner presses "Publish" while the site cannot be updated
     When the panel shows "Publish failed"
     Then the status shows its words and an alert icon as well as its red colour
+    And the status text reaches at least 4.5 : 1 contrast against its background in both themes
     And a quiet confirmation such as "Saved" stays in plain muted text with no red
 
   Scenario: Typed text survives a failed save

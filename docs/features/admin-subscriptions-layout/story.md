@@ -76,6 +76,13 @@ Feature: Subscriptions reads in order and the yearly chart is explored month by 
 9. "Coming up soon" keeps today's rule (renews today or within 7 days); only its colour, icon and weight change, using the warning status token from the earlier slice and the same colours as the Due this week label. [auto]
 10. The year choice, the one-currency rule, the income line and the not-included notes of the chart behave as today. [auto]
 11. A month that is selected is kept in the open page only and is not stored; reopening the section opens on the current month again. [auto]
+12. Sweep of the remaining edge-case categories:
+    - Invalid input: N/A — nothing is typed or saved by this slice; the month is chosen from fixed buttons, so no invalid value can be entered. [auto]
+    - Duplicates: N/A — a month can be chosen again with no effect beyond showing the same figures; no data is created. [auto]
+    - Persistence failure and unreadable figures: when the figures behind the chart cannot be read, the section keeps today's message for that case and the month choice shows no zero total as if it were data; this slice adds no new failure state and saves nothing that could fail. [auto]
+    - Navigation: arrow keys act only while the month choice has focus; with a form window open they do not move the chart, and Escape and Close behave as in the window slice. Reopening the section opens on the current month again (assumption 11). [auto]
+    - Multi-actor: N/A — the panel has one user, and the chart is worked out in the open page from data already loaded. [auto]
+    - Boundaries: January and December stop the arrow keys (assumption 7); a section with no subscriptions shows its existing empty message and no first subscription is expected on the phone screen. [auto]
 
 ## Out of Scope
 

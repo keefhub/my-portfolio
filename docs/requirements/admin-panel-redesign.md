@@ -43,7 +43,7 @@ None. No stored data is read or written differently.
 | Slug | Title | User goal | Intent lines served | Scenarios (est.) | Depends on | Needs (intent §4) |
 | --- | --- | --- | --- | --- | --- | --- |
 | `admin-type-and-status-styles` | Shared type, button kinds and status styles | Each screen has a clear page title, buttons look like what they do, and every error and status reads clearly in both themes | §1; §2.1; §5 contrast, colour-not-alone, tokens; §6 page title and Publish only ink-filled (partly), error style | 5 | none | None |
-| `admin-shell-and-overview` | Top bar, menu and Overview status labels | The owner sees Publish stand out, a menu with icons, and Overdue, Due this week and In progress at a glance | §2.2; §6 look of Overview and phone screens, My tasks colours, Publish only ink-filled | 5 | `admin-type-and-status-styles` | None |
+| `admin-shell-and-overview` | Top bar, menu and Overview status labels | The owner sees Publish stand out, a menu with icons, and Overdue, Due this week and In progress at a glance | §2.2; §6 look of Overview and phone screens, My tasks colours, Publish only ink-filled | 5 | `admin-type-and-status-styles` | Updating existing specs that read the old Overview, top bar and menu markup (approved, intent §4) |
 | `admin-form-window` | Create and edit forms in a window | Adding or changing anything opens a window (bottom sheet on a phone) with "Save <thing>" and Cancel, that never closes on an outside tap | §2.4 window rules; §5 reachability, outside click, no test loosened; §6 window, outside click, list editor look | 8 | `admin-type-and-status-styles` | Updating about 45 existing spec references (approved) |
 | `admin-task-board-look` | Task board lanes and due labels | The board shows only its tasks, with overdue and due-today work easy to spot | §2.2; §6 Tasks look, task card labels share My tasks colours | 4 | `admin-form-window` | None |
 | `admin-subscriptions-layout` | Subscriptions order, toolbar and yearly chart | The first subscription is on the first phone screen; the yearly chart is explored month by month | §2.2; §2.4 chart and toolbar rules; §5 no sideways scroll; §6 Subscriptions order, yearly chart, toolbar, "Coming up soon" | 7 | `admin-form-window` | None |
@@ -112,4 +112,8 @@ None. No stored data is read or written differently.
 
 ## Open findings
 
-None.
+Non-blocking notes from the story review (`.run-logs/admin-panel-redesign/reports/story-review-goal-a1.json`), left for the spec stage:
+
+- `admin-wording-and-knowledge-base`: the Assistant's description reword rests on intent §3 (its one-line description), which the slice row does not cite.
+- `admin-task-board-look` and `admin-subscriptions-layout` reuse the status colours and icons that `admin-shell-and-overview` puts on the Overview, but list only `admin-type-and-status-styles` under Depends on; the run order already puts them after it.
+- `admin-shell-and-overview` updates existing e2e specs under intent §4, while its Needs column says None.

@@ -1,6 +1,7 @@
 import fs from "node:fs";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page, type Route } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 test.use({ actionTimeout: 15_000 });
@@ -166,4 +167,190 @@ test("E2E-11 [guard]: someone who is not the owner tries to delete a main topic"
   expect((await send(request, "DELETE", url, await otherCookie())).status).toBe(403);
   expect((await ownerSend(request, "GET", NOTES + "?id=" + main)).status).toBe(200);
   expect((await ownerSend(request, "GET", NOTES + "?id=" + tcp)).status).toBe(200);
+});
+
+// ---- Knowledge base screen (Step 2) ----
+
+const PANEL = "/bright-warm-greenhouse/";
+const DELETE_FAILED = "The note could not be deleted. Try again, and check that you are signed in as the owner.";
+const screenOf = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"]');
+const button = (scope: Page | Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const courseList = (page: Page, course: string): Locator => screenOf(page).getByRole("list", { name: "Notes in " + course, exact: true });
+const subList = (page: Page, main: string): Locator => screenOf(page).getByRole("list", { name: "Sub topics of " + main, exact: true });
+const confirmGroup = (page: Page): Locator => page.getByRole("group", { name: "Confirm delete", exact: true });
+const question = (title: string, n: number): string =>
+  n === 0
+    ? `Delete "${title}"? This cannot be undone.`
+    : `Delete "${title}"? ${n} sub topic${n === 1 ? "" : "s"} will be deleted with it. This cannot be undone.`;
+
+async function ownerPage(browser: Browser, width: number): Promise<{ context: BrowserContext; page: Page }> {
+  const base = String(test.info().project.use.baseURL ?? "http://localhost:3100");
+  const context = await browser.newContext({ baseURL: base, viewport: { width, height: 800 } });
+  const [name, ...rest] = (await ownerCookie()).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  return { context, page: await context.newPage() };
+}
+
+async function chooseKnowledgeBase(page: Page, width: number): Promise<void> {
+  await page.goto(PANEL);
+  await expect(page.getByRole("heading", { level: 2, name: "Overview", exact: true })).toBeVisible();
+  if (width >= 768) {
+    await button(page.getByRole("navigation", { name: "Admin sections" }), "Knowledge base").click();
+  } else {
+    await button(page.getByRole("navigation", { name: "Main sections" }), "Menu").click();
+    await button(page.getByRole("dialog", { name: "All sections" }), "Knowledge base").click();
+  }
+  await expect(screenOf(page)).toBeVisible();
+  await expect(page.getByRole("heading", { level: 3, name: "Notes", exact: true })).toBeVisible();
+}
+
+async function openKnowledgeBase(browser: Browser, width = 1280): Promise<{ context: BrowserContext; page: Page }> {
+  const { context, page } = await ownerPage(browser, width);
+  await chooseKnowledgeBase(page, width);
+  return { context, page };
+}
+
+// A main topic's own Delete button comes first in its item; a sub topic is looked up inside its list.
+const deleteMain = (page: Page, course: string, title: string): Locator =>
+  button(courseList(page, course).getByRole("listitem").filter({ has: page.getByRole("button", { name: title, exact: true }) }), "Delete").first();
+const deleteSub = (page: Page, main: string, title: string): Locator =>
+  button(subList(page, main).getByRole("listitem").filter({ has: page.getByRole("button", { name: title, exact: true }) }), "Delete");
+
+async function seedNetworking(request: APIRequestContext, subs: NoteContent[]): Promise<{ main: string; subs: string[]; db: string }> {
+  dbReset();
+  const main = await create(request, NETWORKING);
+  const ids: string[] = [];
+  for (const s of subs) ids.push(await create(request, s, main));
+  const db = await create(request, DATABASES);
+  return { main, subs: ids, db };
+}
+
+test("E2E-01: the owner confirms deleting a main topic that holds sub topics in the panel", async ({ browser, request }) => {
+  await seedNetworking(request, [TCP, DNS, UDP]);
+  const { context, page } = await openKnowledgeBase(browser);
+  await expect(subList(page, "Networking")).toBeVisible();
+  await deleteMain(page, "CS101", "Networking").click();
+  await expect(confirmGroup(page).getByText(question("Networking", 3), { exact: true })).toBeVisible();
+  await button(confirmGroup(page), "Confirm delete").click();
+  await expect(page.getByText("Note deleted", { exact: true })).toBeVisible();
+  for (const t of ["Networking", "TCP", "DNS", "UDP"]) await expect(button(screenOf(page), t)).toHaveCount(0);
+  await expect(button(screenOf(page), "Databases")).toBeVisible();
+  await chooseKnowledgeBase(page, 1280);
+  await expect(button(screenOf(page), "Databases")).toBeVisible();
+  for (const t of ["Networking", "TCP", "DNS", "UDP"]) await expect(button(screenOf(page), t)).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-03: the owner cancels deleting a main topic that holds sub topics", async ({ browser, request }) => {
+  await seedNetworking(request, [TCP, DNS, UDP]);
+  const { context, page } = await openKnowledgeBase(browser);
+  let deletes = 0;
+  await page.route("**/api/admin/study-notes/**", (route) => {
+    if (route.request().method() === "DELETE") deletes++;
+    return route.continue();
+  });
+  await expect(subList(page, "Networking")).toBeVisible();
+  await deleteMain(page, "CS101", "Networking").click();
+  await expect(confirmGroup(page).getByText(question("Networking", 3), { exact: true })).toBeVisible();
+  await button(confirmGroup(page), "Cancel").click();
+  await expect(confirmGroup(page)).toHaveCount(0);
+  await expect(button(courseList(page, "CS101"), "Networking")).toBeVisible();
+  for (const t of ["TCP", "DNS", "UDP"]) await expect(button(subList(page, "Networking"), t)).toBeVisible();
+  await button(subList(page, "Networking"), "TCP").click();
+  await expect(page.getByRole("textbox", { name: "Text", exact: true })).toHaveValue("Segments carry ports.");
+  expect(deletes).toBe(0);
+  await context.close();
+});
+
+test("E2E-04 [guard]: the owner deletes a single sub topic and its main topic stays in the panel", async ({ browser, request }) => {
+  await seedNetworking(request, [TCP, DNS]);
+  const { context, page } = await openKnowledgeBase(browser);
+  await deleteSub(page, "Networking", "TCP").click();
+  await expect(confirmGroup(page).getByText(question("TCP", 0), { exact: true })).toBeVisible();
+  await button(confirmGroup(page), "Confirm delete").click();
+  await expect(page.getByText("Note deleted", { exact: true })).toBeVisible();
+  await expect(button(screenOf(page), "TCP")).toHaveCount(0);
+  await expect(button(courseList(page, "CS101"), "Networking")).toBeVisible();
+  await expect(button(subList(page, "Networking"), "DNS")).toBeVisible();
+  await context.close();
+});
+
+test("E2E-06 [guard]: the question for a main topic with no sub topics is unchanged", async ({ browser, request }) => {
+  await seedNetworking(request, [TCP]);
+  const { context, page } = await openKnowledgeBase(browser);
+  await deleteMain(page, "DB201", "Databases").click();
+  await expect(confirmGroup(page).getByText(question("Databases", 0), { exact: true })).toBeVisible();
+  await context.close();
+});
+
+test("E2E-07: the question names one sub topic in the singular", async ({ browser, request }) => {
+  await seedNetworking(request, [TCP]);
+  const { context, page } = await openKnowledgeBase(browser);
+  await deleteMain(page, "CS101", "Networking").click();
+  await expect(confirmGroup(page).getByText(question("Networking", 1), { exact: true })).toBeVisible();
+  await button(confirmGroup(page), "Confirm delete").click();
+  await expect(page.getByText("Note deleted", { exact: true })).toBeVisible();
+  await expect(button(screenOf(page), "Networking")).toHaveCount(0);
+  await expect(button(screenOf(page), "TCP")).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-08: another sub topic was added after the delete question was shown", async ({ browser, request }) => {
+  const seeded = await seedNetworking(request, [TCP, DNS, UDP]);
+  const { context, page } = await openKnowledgeBase(browser);
+  await deleteMain(page, "CS101", "Networking").click();
+  await expect(confirmGroup(page).getByText(question("Networking", 3), { exact: true })).toBeVisible();
+  const arp = await create(request, { title: "ARP", course: "CS101", text: "Maps IP to MAC." }, seeded.main);
+  await button(confirmGroup(page), "Confirm delete").click();
+  const changed = page.getByText('"Networking" changed, so nothing was deleted.', { exact: true });
+  await expect(changed).toBeVisible();
+  await expect(confirmGroup(page)).toHaveCount(0);
+  for (const t of ["TCP", "DNS", "UDP", "ARP"]) await expect(button(subList(page, "Networking"), t)).toBeVisible();
+  await expect(changed).toBeVisible();
+  for (const id of [seeded.main, ...seeded.subs, arp]) expect((await ownerSend(request, "GET", NOTES + "?id=" + id)).status).toBe(200);
+  await context.close();
+});
+
+test("E2E-10: deleting fails because the notes could not be reached", async ({ browser, request }) => {
+  await seedNetworking(request, [TCP, DNS, UDP]);
+  const { context, page } = await openKnowledgeBase(browser);
+  const failing = (route: Route): Promise<void> =>
+    route.request().method() === "DELETE"
+      ? route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"unavailable"}' })
+      : route.continue();
+  await page.route("**/api/admin/study-notes/**", failing);
+  await deleteMain(page, "CS101", "Networking").click();
+  await expect(confirmGroup(page).getByText(question("Networking", 3), { exact: true })).toBeVisible();
+  await button(confirmGroup(page), "Confirm delete").click();
+  await expect(page.getByText(DELETE_FAILED, { exact: true })).toBeVisible();
+  await expect(button(courseList(page, "CS101"), "Networking")).toBeVisible();
+  for (const t of ["TCP", "DNS", "UDP"]) await expect(button(subList(page, "Networking"), t)).toBeVisible();
+  await page.unroute("**/api/admin/study-notes/**", failing);
+  await button(confirmGroup(page), "Confirm delete").click();
+  await expect(page.getByText("Note deleted", { exact: true })).toBeVisible();
+  await context.close();
+});
+
+test("E2E-12: at 375 px the question wraps inside the screen in both themes", async ({ browser, request }) => {
+  await seedNetworking(request, [TCP, DNS, UDP]);
+  const { context, page } = await openKnowledgeBase(browser, 375);
+  await deleteMain(page, "CS101", "Networking").click();
+  const text = confirmGroup(page).getByText(question("Networking", 3), { exact: true });
+  await expect(text).toBeVisible();
+  for (const theme of ["light", "dark"] as const) {
+    await toTheme(page, theme);
+    const vw = await page.evaluate(() => document.documentElement.clientWidth);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), theme + ": page fits").toBe(true);
+    const box = (await text.boundingBox()) as { x: number; width: number; height: number };
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(vw);
+    const lh = await text.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight) || parseFloat(getComputedStyle(el).fontSize) * 1.2);
+    expect(box.height, theme + ": wrapped").toBeGreaterThan(1.5 * lh);
+    for (const name of ["Confirm delete", "Cancel"]) {
+      const b = (await button(confirmGroup(page), name).boundingBox()) as { x: number; width: number };
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(vw);
+    }
+  }
+  await context.close();
 });

@@ -15,7 +15,7 @@ import {
   type SearchCause,
   type SetUpOutcome,
 } from "@/lib/admin/noteSearch";
-import { placementProblem, TOPIC_MESSAGES } from "@/lib/admin/noteTopics";
+import { placementProblem, subTopicsOf, TOPIC_MESSAGES } from "@/lib/admin/noteTopics";
 import { sameContent, saveStateOf, type SaveState } from "@/lib/admin/saveState";
 import { buttonStyle, Notice, statusStyle, type NoticeKind } from "./formParts";
 import { useLeaveGuard } from "./LeaveGuard";
@@ -46,6 +46,7 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
   const [errors, setErrors] = useState<FieldErrors>({});
   const [notice, setNotice] = useState<NoticeState | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [confirmSubTopics, setConfirmSubTopics] = useState(0);
   const [busy, setBusy] = useState(false);
   const [parentId, setParentId] = useState<string | null>(null);
   const typedCourseRef = useRef("");
@@ -138,6 +139,7 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
   const askDelete = (id: string): void => {
     if (busyRef.current) return;
     setNotice(null);
+    setConfirmSubTopics(subTopicsOf(notes, id).length);
     setConfirmId(id);
   };
 
@@ -151,16 +153,21 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
     if (!startBusy()) return;
     setNotice(null);
     try {
-      await store.remove(id);
-      setNotes((previous) => previous.filter((note) => note.id !== id));
-      setSearchStates((previous) => {
-        const { [id]: _removed, ...rest } = previous;
-        return rest;
-      });
+      await store.remove(id, confirmSubTopics);
+      const gone = new Set([id, ...subTopicsOf(notes, id).map((sub) => sub.id)]);
+      setNotes((previous) => previous.filter((note) => !gone.has(note.id)));
+      setSearchStates((previous) => Object.fromEntries(Object.entries(previous).filter(([key]) => !gone.has(key))));
       setConfirmId(null);
       setNotice({ kind: "success", text: NOTE_MESSAGES.deleted });
-    } catch {
-      setNotice({ kind: "alert", text: NOTE_MESSAGES.deleteFailed });
+    } catch (error) {
+      if (error instanceof NoteTopicError && error.problem === "sub-topics-changed") {
+        const title = notes.find((note) => note.id === id)?.title ?? "";
+        setConfirmId(null);
+        reload();
+        setNotice({ kind: "alert", text: TOPIC_MESSAGES["sub-topics-changed"](title) });
+      } else {
+        setNotice({ kind: "alert", text: NOTE_MESSAGES.deleteFailed });
+      }
     } finally {
       endBusy();
     }
@@ -423,6 +430,7 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
         searchStates={searchStates}
         busy={busy}
         confirmId={confirmId}
+        confirmSubTopics={confirmSubTopics}
         noticeLine={noticeLine}
         groupPrefix={groupPrefix}
         onAdd={addNote}

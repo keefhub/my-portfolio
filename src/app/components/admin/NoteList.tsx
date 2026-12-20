@@ -1,8 +1,8 @@
 "use client";
 
-import { deleteQuestion, LIST_MESSAGES } from "@/lib/admin/list";
+import { LIST_MESSAGES } from "@/lib/admin/list";
 import { NOTE_MESSAGES, type NoteSummary } from "@/lib/admin/notes";
-import { topicTree } from "@/lib/admin/noteTopics";
+import { deleteTopicQuestion, topicTree } from "@/lib/admin/noteTopics";
 import { SEARCH_MESSAGES, summaryText } from "@/lib/admin/noteSearch";
 import { buttonStyle, statusStyle } from "./formParts";
 import styles from "./notes.module.css";
@@ -25,6 +25,7 @@ type RowProps = {
   searchStates: SearchMap;
   busy: boolean;
   confirmId: string | null;
+  confirmSubTopics: number;
   onOpen: (id: string) => void;
   onAskDelete: (id: string) => void;
   onConfirmDelete: (id: string) => void;
@@ -33,7 +34,7 @@ type RowProps = {
 
 // One row of a main or a sub topic; a main topic draws its sub topics in a nested list.
 function NoteRow(props: RowProps): React.JSX.Element {
-  const { note, subs, searchStates, busy, confirmId } = props;
+  const { note, subs, searchStates, busy, confirmId, confirmSubTopics } = props;
   return (
     <li className={styles.row}>
       <button type="button" className={styles.titleButton} style={titleButtonStyle} disabled={busy} onClick={() => props.onOpen(note.id)}>
@@ -45,7 +46,7 @@ function NoteRow(props: RowProps): React.JSX.Element {
       <span className={styles.status}>{SEARCH_WORDS[searchStates[note.id] ?? "not"]}</span>
       {confirmId === note.id ? (
         <div role="group" aria-label="Confirm delete" className={styles.confirm}>
-          <p className={styles.confirmText}>{deleteQuestion(note.title)}</p>
+          <p className={styles.confirmText}>{deleteTopicQuestion(note.title, confirmSubTopics)}</p>
           <div className={styles.confirmButtons}>
             <button type="button" style={buttonStyle} disabled={busy} onClick={() => props.onConfirmDelete(note.id)}>
               {LIST_MESSAGES.confirmDelete}
@@ -73,6 +74,7 @@ export default function NoteList(props: {
   searchStates: SearchMap;
   busy: boolean;
   confirmId: string | null;
+  confirmSubTopics: number;
   noticeLine: React.ReactNode;
   groupPrefix: string;
   onAdd: () => void;

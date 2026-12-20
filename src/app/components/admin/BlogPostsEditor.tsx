@@ -30,7 +30,7 @@ import ListEditor, { StatusBadge, type ListFieldsProps } from "./ListEditor";
 import {
   FieldError,
   buttonStyle,
-  errorStyle,
+  ErrorMessage,
   fieldProps,
   groupStyle,
   inputStyle,
@@ -161,9 +161,7 @@ export default function BlogPostsEditor(props: ListScreenHooks): React.JSX.Eleme
         <fieldset style={groupStyle}>
           <legend style={legendStyle}>Cover image</legend>
           {failed && (
-            <p role="alert" style={errorStyle}>
-              {BLOG_MESSAGES.imagesFailed}
-            </p>
+            <ErrorMessage text={BLOG_MESSAGES.imagesFailed} />
           )}
           <div style={labelStyle}>
             <label htmlFor="blog-cover-uploaded">Uploaded image</label>

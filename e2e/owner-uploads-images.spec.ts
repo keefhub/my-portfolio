@@ -2237,7 +2237,7 @@ test("E2E-29: the Images screen fits a phone, follows the theme tokens and works
       await probe("color", "--muted"),
     );
     const alert = libraryAlert(page).filter({ hasText: "Choose an image first." });
-    expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--accent-secondary-ink"));
+    expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--status-danger"));
     surfaceByTheme[theme] = surfaceAlt;
     if (theme === "dark") await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 

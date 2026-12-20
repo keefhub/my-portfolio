@@ -30,7 +30,7 @@ import { $prose, callCommand } from "@milkdown/utils";
 import { Plugin, Selection, TextSelection } from "@milkdown/prose/state";
 import { POST_BODY_MESSAGES, isSafeLinkAddress } from "@/lib/admin/postBody";
 import type { VisualImageTarget } from "@/lib/admin/postImages";
-import { buttonStyle, inputStyle } from "./formParts";
+import { buttonStyle, ErrorMessage, inputStyle } from "./formParts";
 import styles from "./postEditor.module.css";
 
 export type VisualHandle = {
@@ -411,9 +411,7 @@ export default function PostBodyVisual(props: Props): React.JSX.Element {
             Cancel link
           </button>
           {linkError && (
-            <p role="alert" className={styles.linkError}>
-              {linkError}
-            </p>
+            <ErrorMessage text={linkError} />
           )}
         </div>
       )}

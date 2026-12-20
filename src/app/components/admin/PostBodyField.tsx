@@ -10,7 +10,7 @@ import {
 import {
   FieldError,
   buttonStyle,
-  errorStyle,
+  ErrorMessage,
   fieldProps,
   labelStyle,
   statusStyle,
@@ -274,9 +274,7 @@ export default function PostBodyField(props: Props): React.JSX.Element {
         </p>
       )}
       {view === "markdown" && loadFailed && (
-        <p role="alert" style={errorStyle}>
-          {POST_BODY_MESSAGES.loadFailed}
-        </p>
+        <ErrorMessage text={POST_BODY_MESSAGES.loadFailed} />
       )}
       {view === "markdown" ? (
         <>

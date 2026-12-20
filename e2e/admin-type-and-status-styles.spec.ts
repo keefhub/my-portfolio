@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import fs from "node:fs";
 import { encode } from "next-auth/jwt";
 import { toTheme } from "./support/theme";
 
@@ -508,5 +509,66 @@ test("E2E-15: a failed subscription save is a red error message and keeps the ty
   await confirm.getByRole("button", { name: "Confirm delete", exact: true }).click();
   await expect(confirm.locator('[role="alert"][data-variant="error"]')).toBeVisible();
   await expect(screen.locator('[role="alert"]:not([data-variant="error"])')).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-16: a failed post save and a failed image delete are red error messages", async ({ browser }) => {
+  const prefix = "stand-in:";
+  const dbUrl = setting("POSTGRES_URL");
+  const dbFile = dbUrl.startsWith(prefix) ? dbUrl.slice(prefix.length) : "";
+  expect(dbFile).not.toBe("");
+  const imageId = "11111111-1111-4111-8111-111111111111.png";
+  fs.writeFileSync(
+    dbFile,
+    JSON.stringify({
+      images: [{ id: imageId, name: "headshot.png", contentType: "image/png", size: 1024 }],
+      blog_posts: [
+        {
+          slug: "style-check",
+          status: "published",
+          data: { title: "Style check", excerpt: "x", date: "2026-01-05", tags: ["a"], featured: false, coverImage: "", coverAlt: "", body: "x" },
+        },
+      ],
+    }),
+  );
+  const { context, page } = await open(browser, 1280, true);
+  const fail = async (route: import("@playwright/test").Route): Promise<void> => {
+    await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) });
+  };
+  await page.route(/\/api\/admin\/blog-posts\/(\?.*)?$/, async (route) => {
+    if (route.request().method() === "PUT") await fail(route);
+    else await route.fallback();
+  });
+  await page.route(/\/api\/admin\/images\/(\?.*)?$/, async (route) => {
+    if (route.request().method() === "DELETE") await fail(route);
+    else await route.fallback();
+  });
+  const nav = page.getByRole("navigation", { name: "Admin sections" });
+  await nav.getByRole("button", { name: /^Posts/ }).first().click();
+  const screen = page.locator('section[aria-label="Blog posts editor"]');
+  await expect(screen).toBeVisible();
+  const row = screen.getByRole("table", { name: "Blog posts list" }).locator("tbody > tr");
+  await expect(row).toHaveCount(1);
+  await row.first().getByRole("button", { name: "Edit", exact: true }).click();
+  const title = screen.getByRole("textbox", { name: "Title", exact: true });
+  await expect(title).toHaveValue("Style check");
+  await title.fill("Style check 2");
+  await screen.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(screen.locator('[role="alert"][data-variant="error"]').first()).toBeVisible();
+  await expect(screen.locator('[role="alert"]:not([data-variant="error"])')).toHaveCount(0);
+
+  // The form holds unsaved text, so start the Images screen from a fresh load.
+  await page.reload();
+  const library = page.locator('section[aria-label="Image library"]');
+  await expect(async () => {
+    await nav.getByRole("button", { name: /^Images/ }).first().click();
+    await expect(library).toBeVisible({ timeout: 2000 });
+  }).toPass();
+  const item = library.getByRole("list", { name: "Uploaded images" }).getByRole("listitem");
+  await expect(item).toHaveCount(1);
+  await item.first().getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("group", { name: "Confirm delete" }).getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(library.locator('[role="alert"][data-variant="error"]').first()).toBeVisible();
+  await expect(library.locator('[role="alert"]:not([data-variant="error"])')).toHaveCount(0);
   await context.close();
 });

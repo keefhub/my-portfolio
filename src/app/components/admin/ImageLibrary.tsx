@@ -20,6 +20,7 @@ import {
   loadImageUsage,
   uploadImage,
 } from "@/lib/admin/imagesClient";
+import { ErrorMessage } from "./formParts";
 import styles from "./imageGallery.module.css";
 
 type ListState =
@@ -346,9 +347,7 @@ export default function ImageLibrary(props: { onCount?: (count: number) => void 
     );
   } else if (list.kind === "failed") {
     area = (
-      <p role="alert" style={{ margin: 0, color: "var(--accent-secondary-ink)" }}>
-        {IMAGE_MESSAGES.loadFailed}
-      </p>
+      <ErrorMessage text={IMAGE_MESSAGES.loadFailed} />
     );
   } else if (list.images.length === 0) {
     area = <p style={{ margin: 0, color: "var(--muted)" }}>{IMAGE_MESSAGES.emptyList}</p>;
@@ -417,9 +416,7 @@ export default function ImageLibrary(props: { onCount?: (count: number) => void 
       </div>
       {message ? (
         message.kind === "error" ? (
-          <p role="alert" style={{ margin: 0, color: "var(--accent-secondary-ink)", overflowWrap: "anywhere" }}>
-            {message.text}
-          </p>
+          <ErrorMessage text={message.text} />
         ) : (
           <p role="status" style={{ margin: 0, color: "var(--muted)" }}>
             {message.text}

@@ -173,6 +173,31 @@ This Step also settles thermos note Q7.
 - **Stop-if:** `npm run build` lists `/blog` as dynamic or fails with a missing-Suspense error, or a card is missing from the static HTML.
 - **Notes:** [auto] Supersedes the DOM-surgery approach of Step 3 (`useShowOnly`); D4 and Step 3's "only shows or hides" still hold, now done by React returning `null` for a non-matching child rather than by moving nodes.
 
+### Step 5 — thermos fix (Q9): the in-place click handler belongs to the choices row
+
+- **Tests:** none new (structure only); the E2E rows of Steps 1 and 2 must keep passing, and the existing blog specs must pass.
+- **Depends on:** Step 4
+- **Files:**
+  - change `src/app/components/blog/BlogTagFilter.tsx`
+  - change `src/app/components/blog/BlogTagView.tsx`
+- **Risk:** high — behaviour must not change on a kept page.
+- **Reuse:** `BlogTagView` (the row, already the one owner of the `nav` and its links) hosts the handler's attachment point; the handler body is the existing one, moved not rewritten. No new file. Not the Next router: a choice from a page opened with a tag back to `/blog/` is answered by reusing that page's kept entry with the address unchanged (the limitation of Step 3), so `router.push`/`router.replace` and `Link` cannot make the address and the list change in place.
+- **Done when:**
+  - The name `useChooseInPlace` no longer exists under `src`, and no function with a `use` name is a plain function that calls no hook; the handler is a plain factory with a non-`use` name (for example `inPlaceClick`) in `BlogTagFilter.tsx`.
+  - `BlogTagFilter.tsx` no longer wraps `BlogTagView` in a `<div onClickCapture>` and no handler there matches markup with `closest("nav a")`; `BlogTagView.tsx` takes an optional `onChoose` prop (a mouse-event handler, no hooks, no `"use client"` added) and puts it on its own `<nav aria-label="Blog tags">` as `onClickCapture`, so the handler is attached to the choices row it belongs to; the server-drawn fallback row in `BlogIndex.tsx` passes none and is unchanged.
+  - The handler only reacts to a click on an `a` inside that `nav` (`closest("a")` from the target), with the unchanged guards: primary button only, no meta/ctrl/shift/alt key, `preventDefault`, `stopPropagation` and `pushState(null, "", href)`.
+  - A comment on the factory names the limitation above (why the router or a `Link` cannot do the job on this kept static page, so the address stays the only state).
+  - Behaviour is unchanged: picking a tag or All updates the address and the list in place, back/forward work, and the choices stay real links (`href` kept, no-script and modified clicks fall through).
+  - Only the two files above change; the Step 4 selection store, `ShowWhen`, `ShowSectionWhen` and `BlogIndex.tsx` are untouched; no e2e file is added, changed or deleted.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/filter-blog-by-tag.spec.ts` → 15 passed
+  - `npx playwright test e2e/link-post-tags-to-filter.spec.ts e2e/blog-featured-and-readable-posts.spec.ts e2e/blog-tags-and-filter-acceptance.spec.ts e2e/blog-tags-and-filter-design.spec.ts --workers=1` → existing specs pass
+  - `npm run build` → `/blog` listed as static
+- **Stop-if:** `npm run build` lists `/blog` as dynamic, or any E2E row of `filter-blog-by-tag.spec.ts` fails after the change.
+- **Notes:** [auto] Router rejected for the reason Step 3 recorded; the brief's fallback (one plain factory attached to its own row, with a comment) is used. Supersedes Step 3's "small named hook or wrapper" wording only for the name and the attachment point.
+
 ## Version history
 
 | Version | Date | Change |
@@ -181,3 +206,4 @@ This Step also settles thermos note Q7.
 | 3 | 2026-12-19 | Step 3 widened (plan correction): cards rendered once on the server and never swapped after load (Q7); Files gain `BlogIndex.tsx`, `BlogTagView.tsx` |
 | 4 | 2026-12-19 | Step 3 heading restored to "thermos fix (Q4)" (plan correction, [auto: orchestrator]); Q7 mentioned in the body |
 | 5 | 2026-12-20 | Step 4: thermos fix Q8, React-owned show/hide of the server-drawn cards replaces `useShowOnly` |
+| 6 | 2026-12-20 | Step 5: thermos fix Q9, in-place click handler becomes a plain factory attached to the choices row |

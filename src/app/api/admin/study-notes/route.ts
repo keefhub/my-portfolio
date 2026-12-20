@@ -63,6 +63,7 @@ export async function PUT(request: Request): Promise<Response> {
   if (refused) return refused;
   try {
     const result = await service.update(idOf(request), await readBody(request));
+    if (typeof result === "object") return reply({ error: result.problem }, 409);
     if (result === "updated") return reply({ updated: true }, 200);
     if (result === "not-found") return reply({ error: "not-found" }, 404);
     return reply({ error: "invalid" }, 400);

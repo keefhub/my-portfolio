@@ -14,7 +14,7 @@ export type NoteService = {
   list(): Promise<NoteSummary[]>;
   get(id: unknown): Promise<Note | "invalid" | "not-found">;
   add(body: unknown): Promise<{ ok: true; id: string } | { ok: false; problem?: TopicProblem }>;
-  update(id: unknown, body: unknown): Promise<"updated" | "not-found" | "invalid">;
+  update(id: unknown, body: unknown): Promise<"updated" | "not-found" | "invalid" | { problem: TopicProblem }>;
   remove(id: unknown): Promise<"deleted" | "not-found" | "invalid" | { problem: TopicProblem }>;
 };
 
@@ -59,9 +59,18 @@ export function createNoteService(): NoteService {
     async update(id, body) {
       if (!validId(id)) return "invalid";
       const content = checkedContent(body);
-      if (content === null || "parentId" in (body as Record<string, unknown>)) return "invalid";
-      const updated = await updateNoteRecord({ id, title: content.title, course: content.course, body: content.text });
-      return updated ? "updated" : "not-found";
+      if (content === null) return "invalid";
+      const record = { id, title: content.title, course: content.course, body: content.text };
+      if ((await readNoteRecord(id)) === null) return "not-found";
+      const sent = body as Record<string, unknown>;
+      if (!("parentId" in sent)) {
+        return (await updateNoteRecord(record)) ? "updated" : "not-found";
+      }
+      const parentId = sent.parentId;
+      if (parentId !== null && !validId(parentId)) return "invalid";
+      const result = await updateNoteRecord(record, { parentId });
+      if (isTopicProblem(result)) return { problem: result };
+      return result ? "updated" : "not-found";
     },
 
     async remove(id) {

@@ -189,38 +189,62 @@ export async function insertNoteRecord(
   });
 }
 
-export async function updateNoteRecord(record: StoredNote): Promise<boolean> {
+// Without a placement the note keeps its link. With one, the note goes under `parentId` (null: a main topic) when the
+// placement rules allow it; the rule that refused it is answered and nothing is written then.
+export async function updateNoteRecord(record: StoredNote): Promise<boolean>;
+export async function updateNoteRecord(
+  record: StoredNote,
+  placement: { parentId: string | null },
+): Promise<boolean | TopicProblem>;
+export async function updateNoteRecord(
+  record: StoredNote,
+  placement?: { parentId: string | null },
+): Promise<boolean | TopicProblem> {
   return run("write", async (setting, path) => {
     if (path !== null) {
       return serialiseNoteWrite(async () => {
         const stored = await readStandInList(path, NOTES_KEY);
+        const notes = stored.map(asStandInNote);
+        const own = notes.find((note) => note?.id === record.id);
+        if (own === undefined || own === null) return false;
+        if (placement !== undefined) {
+          const problem = placementProblem({ noteId: record.id, parentId: placement.parentId, rows: topicRowsOf(stored) });
+          if (problem !== null) return problem;
+        }
+        const parentOf = (parentId: string | null): StandInNote | null =>
+          parentId === null ? null : (notes.find((note) => note?.id === parentId) ?? null);
+        const parent = parentOf(placement !== undefined ? placement.parentId : own.parentId);
+        const course = placement !== undefined ? (parent ? parent.course : own.course) : parent ? parent.course : record.course;
         const savedAt = nextNoteTime(stored);
-        let found = false;
-        let before: { title: string; course: string; text: string } | null = null;
-        let course = record.course;
-        const own = stored.map(asStandInNote).find((note) => note?.id === record.id);
-        const parent = own?.parentId ? stored.map(asStandInNote).find((note) => note?.id === own.parentId) : null;
-        if (parent) course = parent.course;
+        const before = { title: own.title, course: own.course, text: own.body };
         const next = stored.map((element) => {
           const note = asStandInNote(element);
-          if (note === null || note.id !== record.id) return element;
-          found = true;
-          before = { title: note.title, course: note.course, text: note.body };
-          return {
-            ...(element as Record<string, unknown>),
-            title: record.title,
-            course,
-            body: record.body,
-            savedAt,
-          };
+          if (note === null) return element;
+          if (note.id === record.id) {
+            return {
+              ...(element as Record<string, unknown>),
+              title: record.title,
+              course,
+              body: record.body,
+              parentId: placement !== undefined ? placement.parentId : note.parentId,
+              savedAt,
+            };
+          }
+          if (note.parentId === record.id && note.course !== course) {
+            return { ...(element as Record<string, unknown>), course };
+          }
+          return element;
         });
-        if (!found) return false;
-        const versions = versionsAfter(
-          await readStandInHistory(path, NOTES_KEY, record.id),
-          { title: record.title, course, text: record.body },
-          undefined,
-          { data: before },
-        );
+        const unchangedText = record.title === own.title && record.body === own.body;
+        const versions =
+          placement !== undefined && unchangedText
+            ? null
+            : versionsAfter(
+                await readStandInHistory(path, NOTES_KEY, record.id),
+                { title: record.title, course, text: record.body },
+                undefined,
+                { data: before },
+              );
         await writeStandInList(
           path,
           NOTES_KEY,
@@ -230,13 +254,19 @@ export async function updateNoteRecord(record: StoredNote): Promise<boolean> {
         return true;
       });
     }
-    const rows = await clientFor(setting).unsafe(NOTE_UPDATE_VERSIONED_SQL, [
-      record.id,
-      record.title,
-      record.course,
-      record.body,
-    ]);
-    return rows.length > 0;
+    const values = [record.id, record.title, record.course, record.body];
+    if (placement === undefined) {
+      const rows = await clientFor(setting).unsafe(NOTE_UPDATE_VERSIONED_SQL, [...values, false, null]);
+      return rows.length > 0;
+    }
+    return clientFor(setting).begin(async (tx) => {
+      const topics = await topicRowsIn(tx);
+      if (!topics.some((row) => row.id === record.id)) return false;
+      const problem = placementProblem({ noteId: record.id, parentId: placement.parentId, rows: topics });
+      if (problem !== null) return problem;
+      const rows = await tx.unsafe(NOTE_UPDATE_VERSIONED_SQL, [...values, true, placement.parentId]);
+      return rows.length > 0;
+    });
   });
 }
 

@@ -7,7 +7,7 @@ export type NotesStore = {
   list(): Promise<NoteSummary[]>;
   get(id: string): Promise<Note>;
   add(content: NoteContent, parentId?: string | null): Promise<string>;
-  update(id: string, content: NoteContent): Promise<void>;
+  update(id: string, content: NoteContent, parentId?: string | null): Promise<void>;
   remove(id: string): Promise<void>;
 };
 
@@ -126,8 +126,8 @@ export function createHttpNotesStore(url: string = DEFAULT_URL): NotesStore {
       if (!isObject(body) || typeof body.id !== "string") throw failure();
       return body.id;
     },
-    async update(id, content) {
-      const body = await send(withId(id), "PUT", { note: content });
+    async update(id, content, parentId) {
+      const body = await send(withId(id), "PUT", parentId === undefined ? { note: content } : { note: content, parentId });
       if (!isObject(body) || body.updated !== true) throw failure();
     },
     async remove(id) {

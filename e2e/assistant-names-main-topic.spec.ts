@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 
@@ -327,4 +328,258 @@ test("E2E-15 [guard]: a signed-out or other account is refused before the model"
   expect(other.status).toBe(403);
   expect(other.json).toEqual({ error: "not-allowed" });
   expect(received()).toHaveLength(0);
+});
+
+// ---- Step 2: the cards, Approve, the move and the counted delete ----
+type Recorded = { method: string; path: string; body: string | null };
+async function ownerPage(browser: Browser, viewport?: { width: number; height: number }) {
+  const base = test.info().project.use.baseURL ?? "http://localhost:3000";
+  const context = await browser.newContext({ baseURL: base, ...(viewport ? { viewport } : {}) });
+  const token = (await cookieOf(OWNER)).slice(SESSION_COOKIE.length + 1);
+  await context.addCookies([{ name: SESSION_COOKIE, value: token, url: base }]);
+  const page = await context.newPage();
+  const requests: Recorded[] = [];
+  page.on("request", (r) => {
+    const u = new URL(r.url());
+    requests.push({ method: r.method(), path: u.pathname + u.search, body: r.postData() });
+  });
+  await page.goto("/bright-warm-greenhouse/");
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  return { page, requests, close: () => context.close() };
+}
+const logOf = (page: Page): Locator => page.getByRole("log", { name: "Assistant chat" });
+const grp = (page: Page, name: string): Locator => page.getByRole("group", { name, exact: true });
+const sub = (group: Locator, name: string): Locator => group.getByRole("group", { name, exact: true });
+const btn = (scope: Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+async function sendInstruction(page: Page, text: string): Promise<void> {
+  await page.getByRole("textbox", { name: "Instruction" }).fill(text);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+}
+async function openKnowledge(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Knowledge base", exact: true }).click();
+}
+const subList = (page: Page, main: string): Locator =>
+  page.locator('section[aria-label="Knowledge base editor"]').getByRole("list", { name: "Sub topics of " + main, exact: true });
+type Full = { id: string; title: string; course: string; parentId: string | null };
+async function fullNote(request: APIRequestContext, id: string): Promise<Full> {
+  const r = await ownerSend(request, "GET", NOTES + "?id=" + id);
+  return (r.json as { note: Full }).note;
+}
+const PARENT_GONE = "The main topic no longer exists. The note was not saved.";
+const MOVE1 = "Move the Indexes note under Networking";
+
+async function addCard(browser: Browser, request: APIRequestContext) {
+  const ids = await seedA(request);
+  setReply(addReply({}));
+  const o = await ownerPage(browser);
+  await sendInstruction(o.page, POST1);
+  const group = grp(o.page, "Proposed note");
+  await expect(group).toBeVisible();
+  return { ...o, ...ids, group };
+}
+async function moveCard(browser: Browser, request: APIRequestContext) {
+  const db = await seed(request, note("Databases", "DB101"));
+  const net = await seed(request, note("Networking", "CCNA"));
+  const idx = await seed(request, note("Indexes", "DB101", "Keys and pages"), db);
+  setReply(editReply("Indexes", { mainTopic: "Networking" }));
+  const o = await ownerPage(browser);
+  await sendInstruction(o.page, MOVE1);
+  const group = grp(o.page, "Proposed note change");
+  await expect(group).toBeVisible();
+  return { ...o, db, net, idx, group };
+}
+
+test("E2E-16: a new note is added under the named main topic", async ({ browser, request }) => {
+  test.setTimeout(120000);
+  const { page, close, group, net } = await addCard(browser, request);
+  await expect(sub(group, "Main topic")).toContainText("Networking");
+  await expect(sub(group, "Course")).toContainText("CCNA");
+  expect(await listNotes(request)).toHaveLength(2);
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  const added = (await listNotes(request)).find((n) => n.title === "Subnet masks");
+  expect(added?.parentId).toBe(net);
+  expect((await fullNote(request, added!.id)).course).toBe("CCNA");
+  await openKnowledge(page);
+  await expect(subList(page, "Networking").getByText("Subnet masks")).toBeVisible();
+  await close();
+});
+
+test("E2E-17 [guard]: a main topic that matches none shows the question and no Approve", async ({ browser, request }) => {
+  await seedA(request);
+  setReply(addReply({ title: "Routing", text: "Routing", mainTopic: "Netwerking" }));
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, "Add a note on routing under the Netwerking main topic");
+  await expect(logOf(page)).toContainText(ASK2);
+  await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+  expect(await listNotes(request)).toHaveLength(2);
+  await close();
+});
+
+test("E2E-18: an existing note is moved under a main topic", async ({ browser, request }) => {
+  test.setTimeout(120000);
+  const { page, close, group, db, idx } = await moveCard(browser, request);
+  await expect(sub(group, "Main topic")).toContainText("Before: Databases");
+  await expect(sub(group, "Main topic")).toContainText("After: Networking");
+  expect((await fullNote(request, idx)).parentId).toBe(db);
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  expect((await fullNote(request, idx)).course).toBe("CCNA");
+  await openKnowledge(page);
+  await expect(subList(page, "Networking").getByText("Indexes")).toBeVisible();
+  await close();
+});
+
+test("E2E-19: a main topic that holds sub topics shows the marked line and Approve is off", async ({ browser, request }) => {
+  const net = await seed(request, note("Networking", "CCNA"));
+  await seed(request, note("Databases", "DB101"));
+  for (const t of ["Routing", "Switching", "Ports"]) await seed(request, note(t, "CCNA"), net);
+  setReply(editReply("Networking", { mainTopic: "Databases" }));
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, "Put the Networking note under Databases");
+  const group = grp(page, "Proposed note change");
+  await expect(group).toBeVisible();
+  await expect(group).toContainText("A main topic that holds sub topics cannot be placed under another main topic");
+  await expect(btn(group, "Approve")).toBeDisabled();
+  expect((await fullNote(request, net)).parentId).toBeNull();
+  expect((await listNotes(request)).filter((n) => n.parentId === net)).toHaveLength(3);
+  await close();
+});
+
+test("E2E-20: a main topic at the sub topic limit shows the marked line and Approve is off", async ({ browser, request }) => {
+  test.setTimeout(120000);
+  const { db } = await seedA(request);
+  for (let i = 0; i < 50; i++) await seed(request, note("Sub " + i, "DB101"), db);
+  setReply(addReply({ title: "Views", text: "Views", mainTopic: "Databases" }));
+  const { page, close } = await ownerPage(browser);
+  await sendInstruction(page, "Add a note on views under Databases");
+  const group = grp(page, "Proposed note");
+  await expect(group).toBeVisible();
+  await expect(group).toContainText("A main topic can hold at most 50 sub topics.");
+  await expect(btn(group, "Approve")).toBeDisabled();
+  await close();
+});
+
+test("E2E-21: a main topic deleted before Approve saves no note and the card stays pending", async ({ browser, request }) => {
+  const { page, close, group, net } = await addCard(browser, request);
+  expect((await ownerSend(request, "DELETE", NOTES + "?id=" + net)).status).toBe(200);
+  await btn(group, "Approve").click();
+  await expect(logOf(page)).toContainText(PARENT_GONE);
+  expect((await listNotes(request)).filter((n) => n.title === "Subnet masks")).toHaveLength(0);
+  await expect(btn(group, "Approve")).toBeEnabled();
+  await expect(group).not.toContainText("Saved");
+  await close();
+});
+
+test("E2E-22: a main topic deleted before Approve leaves the moved note unchanged", async ({ browser, request }) => {
+  const { page, close, group, net, db, idx } = await moveCard(browser, request);
+  expect((await ownerSend(request, "DELETE", NOTES + "?id=" + net)).status).toBe(200);
+  await btn(group, "Approve").click();
+  await expect(logOf(page)).toContainText(PARENT_GONE);
+  const n = await fullNote(request, idx);
+  expect(n.parentId).toBe(db);
+  expect(n.course).toBe("DB101");
+  await expect(btn(group, "Approve")).toBeEnabled();
+  await close();
+});
+
+async function deleteTopicCard(browser: Browser, request: APIRequestContext) {
+  const net = await seed(request, note("Networking", "CCNA"));
+  const subs: string[] = [];
+  for (const t of ["TCP", "DNS", "UDP"]) subs.push(await seed(request, note(t, "CCNA"), net));
+  setReply({ kind: "note-delete", target: "Networking", targetCourse: null });
+  const o = await ownerPage(browser);
+  await sendInstruction(o.page, "Delete the Networking note");
+  const group = grp(o.page, "Proposed note deletion");
+  await expect(group).toBeVisible();
+  return { ...o, net, subs, group };
+}
+
+test("E2E-23: deleting a main topic names its sub topics and removes them", async ({ browser, request }) => {
+  const { page, close, group, net, subs } = await deleteTopicCard(browser, request);
+  await expect(group).toContainText('Delete "Networking"? 3 sub topics will be deleted with it. This cannot be undone.');
+  await btn(group, "Delete").click();
+  await btn(group, "Confirm delete").click();
+  await expect(logOf(page)).toContainText("Note deleted.");
+  for (const id of [net, ...subs]) expect((await ownerSend(request, "GET", NOTES + "?id=" + id)).status).toBe(404);
+  await close();
+});
+
+test("E2E-24: a sub topic added after the proposal stops the delete", async ({ browser, request }) => {
+  const { page, close, group, net, subs } = await deleteTopicCard(browser, request);
+  const arp = await seed(request, note("ARP", "CCNA"), net);
+  await btn(group, "Delete").click();
+  await btn(group, "Confirm delete").click();
+  await expect(logOf(page)).toContainText("The note changed since the proposal was made. Nothing was deleted. Ask again for a fresh proposal.");
+  for (const id of [net, arp, ...subs]) expect((await ownerSend(request, "GET", NOTES + "?id=" + id)).status).toBe(200);
+  await close();
+});
+
+test("E2E-25 [guard]: a change that names no main topic sends no parentId", async ({ browser, request }) => {
+  test.setTimeout(120000);
+  const db = await seed(request, note("Databases", "DB101"));
+  await seed(request, note("Networking", "CCNA"));
+  const idx = await seed(request, note("Indexes", "DB101", "Keys"), db);
+  setReply(editReply("Indexes", { title: "Index design" }));
+  const { page, requests, close } = await ownerPage(browser);
+  await sendInstruction(page, "Rename the Indexes note to Index design");
+  const group = grp(page, "Proposed note change");
+  await expect(group).toBeVisible();
+  await btn(group, "Approve").click();
+  await expect(group).toContainText("Saved");
+  const puts = requests.filter((r) => r.method === "PUT" && r.path.split("?")[0] === NOTES);
+  expect(puts).toHaveLength(1);
+  expect(puts[0].body ?? "").not.toContain("parentId");
+  const n = await fullNote(request, idx);
+  expect(n.title).toBe("Index design");
+  expect(n.parentId).toBe(db);
+  await close();
+});
+
+test("E2E-26: the cards and the question fit a 375 px screen in both themes", async ({ browser, request }) => {
+  test.setTimeout(180000);
+  const long = "Long main topic " + "x".repeat(104);
+  expect(long).toHaveLength(120);
+  const db = await seed(request, note("Databases", "DB101"));
+  await seed(request, note("Indexes", "DB101", "Keys"), db);
+  await seed(request, note("Networking", "CCNA"));
+  const holder = await seed(request, note("Holder", "CCNA"));
+  await seed(request, note("Child", "CCNA"), holder);
+  await seed(request, note(long, "CCNA"));
+  await seed(request, note(long, "Security"));
+  const { page, close } = await ownerPage(browser, { width: 375, height: 800 });
+  const fits = async (loc: Locator): Promise<void> => {
+    await loc.scrollIntoViewIfNeeded();
+    const box = await loc.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(375.5);
+    const sw = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+    expect(sw[0]).toBeLessThanOrEqual(sw[1]);
+  };
+  const shots: { reply: unknown; text: string; card: string | null }[] = [
+    { reply: addReply({}), text: POST1, card: "Proposed note" },
+    { reply: editReply("Indexes", { mainTopic: "Networking" }), text: MOVE1, card: "Proposed note change" },
+    { reply: editReply("Holder", { mainTopic: "Databases" }), text: "Put Holder under Databases", card: "Proposed note change" },
+    { reply: addReply({ title: "Ports", text: "Ports", mainTopic: long }), text: `Add a note on ports under ${long}`, card: null },
+  ];
+  for (const theme of ["light", "dark"] as const) {
+    await toTheme(page, theme);
+    for (const s of shots) {
+      setReply(s.reply);
+      await sendInstruction(page, s.text);
+      if (s.card !== null) {
+        const g = grp(page, s.card).last();
+        await expect(g).toBeVisible();
+        await expect(g).toContainText(/Networking|Databases/);
+        await fits(g);
+      } else {
+        const q = logOf(page).getByText("Which main topic do you mean", { exact: false }).last();
+        await expect(q).toBeVisible();
+        await expect(q).toContainText("Long main topic");
+        await fits(q);
+      }
+    }
+  }
+  await close();
 });

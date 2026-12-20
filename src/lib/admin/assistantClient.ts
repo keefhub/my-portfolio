@@ -176,6 +176,8 @@ const draftContent = where(postContent, (content) => content.status === "Draft")
 // ---- Study notes
 
 const noteContent = shape({ title: isString, course: isString, text: isString });
+const noteTopicRef = shape({ id: isString, title: isString });
+const noteTopicRefWithCourse = shape({ id: isString, title: isString, course: isString });
 const checkedNote = where(noteContent, (content) => checkNote(content).ok);
 
 // ---- The monthly income
@@ -244,17 +246,29 @@ const REPLY_CHECKS: { [K in Kind]: (body: unknown) => Reply<K> | null } = {
   "note-add": guarded(
     shape({
       kind: literal("note-add"),
-      proposal: shapeWith({ content: checkedNote, duplicate: isBoolean, note: optionalText }, marks),
+      proposal: shapeWith(
+        { content: checkedNote, duplicate: isBoolean, note: optionalText },
+        { ...marks, mainTopic: noteTopicRefWithCourse, placement: oneOf(["sub-topic-limit"]) },
+      ),
     }),
   ),
   "note-edit": guarded(
     shape({
       kind: literal("note-edit"),
-      edit: shape({ entryId: listEntryId, before: noteContent, after: checkedNote, note: optionalText }),
+      edit: shapeWith(
+        { entryId: listEntryId, before: noteContent, after: checkedNote, note: optionalText },
+        {
+          move: shape({ before: nullable(noteTopicRef), after: noteTopicRef }),
+          placement: oneOf(["has-sub-topics", "sub-topic-limit"]),
+        },
+      ),
     }),
   ),
   "note-delete": guarded(
-    shape({ kind: literal("note-delete"), deletion: shape({ entryId: listEntryId, before: noteContent }) }),
+    shape({
+      kind: literal("note-delete"),
+      deletion: shapeWith({ entryId: listEntryId, before: noteContent }, { subTopics: isNumber }),
+    }),
   ),
   "income-set": guarded(shape({ kind: literal("income-set"), edit: incomeEdit })),
   "spend-set": guarded(shape({ kind: literal("spend-set"), edit: spendEdit })),

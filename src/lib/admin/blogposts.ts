@@ -75,7 +75,11 @@ export function missingPublishTag(content: BlogPostContent): boolean {
   return content.status === "Published" && parseTags(content.tags).length === 0;
 }
 
-export function checkBlogPost(input: BlogPostContent): ListCheck<BlogPostContent> {
+function evaluateBlogPost(input: BlogPostContent): {
+  content: BlogPostContent;
+  errors: Record<string, string>;
+  tagMissing: boolean;
+} {
   const content: BlogPostContent = {
     title: input.title.trim(),
     excerpt: input.excerpt.trim(),
@@ -94,23 +98,25 @@ export function checkBlogPost(input: BlogPostContent): ListCheck<BlogPostContent
   if (!isRealDate(content.date)) errors.date = BLOG_MESSAGES.dateInvalid;
   if (!SLUG_SHAPE.test(content.slug)) errors.slug = BLOG_MESSAGES.slugInvalid;
   if (input.body.trim() === "") errors.body = BLOG_MESSAGES.bodyRequired;
-  if (missingPublishTag(content)) errors.tags = BLOG_MESSAGES.tagRequired;
+  return { content, errors, tagMissing: missingPublishTag(content) };
+}
+
+export function checkBlogPost(input: BlogPostContent): ListCheck<BlogPostContent> {
+  const { content, errors, tagMissing } = evaluateBlogPost(input);
+  if (tagMissing) errors.tags = BLOG_MESSAGES.tagRequired;
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return { ok: true, content };
 }
 
 export type StoreCheck =
   | { ok: true; content: BlogPostContent }
-  | { ok: false; reason: "tag-required"; content: BlogPostContent }
-  | { ok: false; reason: "invalid" };
+  | { ok: false; reason: "tag-required" | "invalid"; content: BlogPostContent };
 
 export function checkBlogPostForStore(input: BlogPostContent): StoreCheck {
-  const checked = checkBlogPost(input);
-  if (checked.ok) return { ok: true, content: checked.content };
-  if (!missingPublishTag(input)) return { ok: false, reason: "invalid" };
-  const asDraft = checkBlogPost({ ...input, status: "Draft" });
-  if (!asDraft.ok) return { ok: false, reason: "invalid" };
-  return { ok: false, reason: "tag-required", content: { ...asDraft.content, status: input.status } };
+  const { content, errors, tagMissing } = evaluateBlogPost(input);
+  if (Object.keys(errors).length > 0) return { ok: false, reason: "invalid", content };
+  if (tagMissing) return { ok: false, reason: "tag-required", content };
+  return { ok: true, content };
 }
 
 export type BlogPostWire = {

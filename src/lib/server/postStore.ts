@@ -55,11 +55,11 @@ function plainObject(value: unknown): Record<string, unknown> | null {
   return value as Record<string, unknown>;
 }
 
-function checkedContent(body: unknown): StoreCheck {
+function checkedContent(body: unknown): StoreCheck | "invalid" {
   const object = plainObject(body);
-  if (object === null) return { ok: false, reason: "invalid" };
+  if (object === null) return "invalid";
   const shaped = blogPostShape(object.content);
-  if (shaped === null) return { ok: false, reason: "invalid" };
+  if (shaped === null) return "invalid";
   return checkBlogPostForStore(shaped);
 }
 
@@ -135,6 +135,7 @@ export function createPostService(): PostService {
 
     async add(body) {
       const checked = checkedContent(body);
+      if (checked === "invalid") return { ok: false, reason: "invalid" };
       if (!checked.ok) return { ok: false, reason: checked.reason };
       const content = checked.content;
       const inserted = await insertPostRecord(recordOf(content));
@@ -145,8 +146,8 @@ export function createPostService(): PostService {
     async update(id, body) {
       if (!validSlug(id)) return "invalid";
       const checked = checkedContent(body);
-      if (!checked.ok && checked.reason === "invalid") return "invalid";
-      if (checked.content.slug !== id) return "invalid";
+      if (checked === "invalid") return "invalid";
+      if ((!checked.ok && checked.reason === "invalid") || checked.content.slug !== id) return "invalid";
       if (!checked.ok) return "tag-required";
       const content = checked.content;
       const updated = await updatePostRecord(recordOf(content));

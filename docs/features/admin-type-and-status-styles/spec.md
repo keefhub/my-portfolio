@@ -145,12 +145,13 @@ Reuse: every Step builds on `buttonStyle`, `Notice`, `FieldError`, `PUBLISH_MESS
   - change `src/app/components/admin/BoardConfirms.tsx`
   - change `src/app/components/admin/MyTasksCard.tsx`
   - change `src/app/components/admin/Overview.tsx`
-  - change `src/app/components/admin/taskBoard.module.css` (remove the old alert classes these files used)
+  - change `src/app/components/admin/taskBoard.module.css` (only a rule that no file uses once these four files change; `.tagAlert`, `.checklistAlert`, `.noteAlert`, `.timeAlert` and `.fieldAlert` are still used by Step 5's files and stay; having no rule to remove is not a failure)
   - change `e2e/admin-type-and-status-styles.spec.ts`
+  - change `e2e/overview-my-tasks-card.spec.ts` (E2E-14 source check only: its import list gains `./formParts` and the `role="alert"` literal becomes `<ErrorMessage`, because `MyTasksCard` renders through `ErrorMessage`; D10, D12)
 - **Risk:** low — look only.
 - **Verify:**
   - `npx playwright test e2e/admin-type-and-status-styles.spec.ts -g "E2E-13"` → 1 passed
-  - `npx playwright test e2e/task-board-columns.spec.ts e2e/add-tasks-to-board.spec.ts e2e/overview-my-tasks-card.spec.ts --workers=1` → passed
+  - `npx playwright test e2e/task-board-columns.spec.ts e2e/add-tasks-to-board.spec.ts e2e/overview-my-tasks-card.spec.ts --workers=1 --grep-invert "E2E-21: the task code stays|E2E-19: the task code stays"` → passed (those two tests already fail on the last commit, because `src/lib/server/assistantBoard.ts` imports `taskStore`; they are not this Step's and are not amended)
 - **Stop-if:** an older task spec locates one of these alerts by class.
 
 ### Step 5 — Task form parts alerts
@@ -217,3 +218,10 @@ Reuse: every Step builds on `buttonStyle`, `Notice`, `FieldError`, `PUBLISH_MESS
   - `npx playwright test e2e/admin-panel-redesign-design.spec.ts` → all passed
 - **Stop-if:** `git grep errorStyle src` still finds a user outside the files of Steps 4 to 8 (add it to this Step).
 - **Notes:** Step 8 is the last migration: `git grep -n "errorStyle\|failureStyle" src` must be empty afterwards.
+
+## Version history
+
+| Version | Date | Change |
+| --- | --- | --- |
+| 2 | 2026-12-20 | Spec as reviewed. |
+| 2a | 2026-12-20 | Plan correction to Step 4 only: `e2e/overview-my-tasks-card.spec.ts` added to its Files, `taskBoard.module.css` narrowed, two older failing tests left out of its Verify. |

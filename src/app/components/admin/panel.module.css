@@ -149,15 +149,6 @@
   color: var(--foreground-soft);
 }
 
-.alert {
-  margin: 0;
-  padding: 0.75rem 1rem;
-  color: var(--foreground);
-  background: var(--accent-secondary-subtle);
-  border: 1px solid var(--accent-secondary);
-  border-radius: var(--radius-md);
-}
-
 .cards {
   list-style: none;
   margin: 0;
@@ -238,7 +229,7 @@
   overflow-wrap: anywhere;
 }
 
-.reminderRow p {
+.reminderRow p:not([data-variant="error"]) {
   margin: 0;
   min-width: 0;
   color: var(--foreground);

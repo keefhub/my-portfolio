@@ -7,7 +7,7 @@ import {
   type SubscriptionTag,
   type TagOutcome,
 } from "@/lib/admin/subscriptionTags";
-import { buttonStyle } from "./formParts";
+import { ErrorMessage, buttonStyle } from "./formParts";
 import styles from "./subscriptions.module.css";
 
 export default function SubscriptionTagChoice(props: {
@@ -82,9 +82,7 @@ export default function SubscriptionTagChoice(props: {
         </div>
       ) : null}
       {message !== null ? (
-        <p role="alert" className={styles.tagChoiceAlert}>
-          {message}
-        </p>
+        <ErrorMessage text={message} />
       ) : null}
     </>
   );

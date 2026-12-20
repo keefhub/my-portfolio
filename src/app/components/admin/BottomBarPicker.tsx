@@ -14,6 +14,7 @@ import {
   type SectionId,
 } from "@/lib/admin/sections";
 import BottomSheet from "./BottomSheet";
+import { ErrorMessage } from "./formParts";
 import styles from "./panel.module.css";
 
 function labelOf(id: SectionId): string {
@@ -128,9 +129,7 @@ export default function BottomBarPicker(props: {
         ))}
       {problem !== null && <p className={styles.pickerNote}>{problem}</p>}
       {failure !== null && (
-        <p role="alert" className={styles.pickerNote}>
-          {failure}
-        </p>
+        <ErrorMessage text={failure} />
       )}
       {load === "failed" && (
         <>

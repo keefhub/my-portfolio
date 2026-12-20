@@ -203,7 +203,6 @@
 /* The shared box of the tag and filter texts: shrinks, wraps long words, reads in the foreground colour. */
 .tagRow,
 .tagConfirm,
-.tagChoiceAlert,
 .filterStatus,
 .incomeBox {
   min-width: 0;
@@ -275,11 +274,6 @@
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
-}
-
-.tagChoiceAlert {
-  margin: 4px 0 0;
-  font-weight: 600;
 }
 
 .filterGroup {

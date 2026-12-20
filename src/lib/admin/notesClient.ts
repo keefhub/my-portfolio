@@ -1,5 +1,6 @@
 import type { Note, NoteContent, NoteSummary } from "@/lib/admin/notes";
 import type { NoteSearchState, RebuildOutcome, SetUpOutcome } from "@/lib/admin/noteSearch";
+import { isTopicProblem, type TopicProblem } from "@/lib/admin/noteTopics";
 import { StoreError } from "@/lib/admin/storeErrors";
 
 export type NotesStore = {
@@ -26,6 +27,16 @@ function failure(): Error {
 export class NoteGoneError extends StoreError {
   constructor() {
     super("NoteGoneError", FAILED);
+  }
+}
+
+/** The route refused the placement of a note under a main topic (409 with a problem code). */
+export class NoteTopicError extends StoreError {
+  readonly problem: TopicProblem;
+
+  constructor(problem: TopicProblem) {
+    super("ListConflictError", FAILED);
+    this.problem = problem;
   }
 }
 
@@ -56,6 +67,16 @@ async function send(
     throw failure();
   }
   if (response.status === 404 && notFound !== undefined) throw notFound();
+  if (response.status === 409) {
+    let refused: unknown;
+    try {
+      refused = await response.json();
+    } catch {
+      throw failure();
+    }
+    if (isObject(refused) && isTopicProblem(refused.error)) throw new NoteTopicError(refused.error);
+    throw failure();
+  }
   if (response.status !== 200) throw failure();
   try {
     return await response.json();

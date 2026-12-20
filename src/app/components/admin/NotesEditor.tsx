@@ -6,7 +6,7 @@ import { HISTORY_MESSAGES } from "@/lib/admin/history";
 import { restoreNoteVersion } from "@/lib/admin/historyClient";
 import { LIST_MESSAGES, type FieldErrors } from "@/lib/admin/list";
 import { checkNote, emptyNote, NOTE_MESSAGES, type NoteContent, type NoteSummary } from "@/lib/admin/notes";
-import { createHttpNotesStore, createHttpSearchStore, NoteGoneError } from "@/lib/admin/notesClient";
+import { createHttpNotesStore, createHttpSearchStore, NoteGoneError, NoteTopicError } from "@/lib/admin/notesClient";
 import {
   rebuildDoneMessage,
   rebuildFailedMessage,
@@ -15,19 +15,20 @@ import {
   type SearchCause,
   type SetUpOutcome,
 } from "@/lib/admin/noteSearch";
+import { placementProblem, TOPIC_MESSAGES } from "@/lib/admin/noteTopics";
 import { sameContent, saveStateOf, type SaveState } from "@/lib/admin/saveState";
-import { Notice, statusStyle, type NoticeKind } from "./formParts";
+import { buttonStyle, Notice, statusStyle, type NoticeKind } from "./formParts";
 import { useLeaveGuard } from "./LeaveGuard";
 import NoteForm from "./NoteForm";
 import NoteList, { type SearchMap, type SearchState } from "./NoteList";
+import { useNotesList } from "./useNotesList";
 import styles from "./notes.module.css";
 import { EditorHeading } from "./SaveIndicator";
 
 const store = createHttpNotesStore();
 const searchStore = createHttpSearchStore();
 
-type Phase = "loading" | "failed" | "ready";
-type View = { mode: "list" } | { mode: "form"; id: string | null; opened: NoteContent };
+type View = { mode: "list" } | { mode: "form"; id: string | null; opened: NoteContent; openedParent: string | null };
 type NoticeState = { kind: NoticeKind; text: string };
 
 function grow(element: HTMLTextAreaElement | null): void {
@@ -39,15 +40,15 @@ function grow(element: HTMLTextAreaElement | null): void {
 export default function NotesEditor(props: { openNoteId?: string | null } = {}): React.JSX.Element {
   const { openNoteId = null } = props;
   const { reportDirty, confirmLeave } = useLeaveGuard();
-  const [phase, setPhase] = useState<Phase>("loading");
-  const [notes, setNotes] = useState<NoteSummary[]>([]);
+  const { phase, notes, setNotes, searchStates, setSearchStates, reload } = useNotesList();
   const [view, setView] = useState<View>({ mode: "list" });
   const [fields, setFields] = useState<NoteContent>(emptyNote());
   const [errors, setErrors] = useState<FieldErrors>({});
   const [notice, setNotice] = useState<NoticeState | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [searchStates, setSearchStates] = useState<SearchMap>({});
+  const [parentId, setParentId] = useState<string | null>(null);
+  const typedCourseRef = useRef("");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyTick, setHistoryTick] = useState(0);
   const busyRef = useRef(false);
@@ -60,28 +61,13 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
   const groupPrefix = useId();
 
   useEffect(() => {
-    let alive = true;
     mountedRef.current = true;
-    Promise.all([store.list(), searchStore.states()]).then(
-      ([loaded, loadedStates]) => {
-        if (!alive) return;
-        const map: SearchMap = {};
-        for (const item of loadedStates) map[item.id] = item.searchable ? "searchable" : "not";
-        setNotes(loaded);
-        setSearchStates(map);
-        setPhase("ready");
-      },
-      () => {
-        if (alive) setPhase("failed");
-      },
-    );
     return () => {
-      alive = false;
       mountedRef.current = false;
     };
   }, []);
 
-  const dirty = view.mode === "form" && !sameContent(view.opened, fields);
+  const dirty = view.mode === "form" && (!sameContent(view.opened, fields) || view.openedParent !== parentId);
 
   useEffect(() => {
     reportDirty(dirty);
@@ -116,7 +102,8 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
     setHistoryOpen(false);
     setErrors({});
     setFields(emptyNote());
-    setView({ mode: "form", id: null, opened: emptyNote() });
+    setParentId(null);
+    setView({ mode: "form", id: null, opened: emptyNote(), openedParent: null });
   };
 
   const openNote = async (id: string): Promise<void> => {
@@ -128,8 +115,9 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
       const content: NoteContent = { title: note.title, course: note.course, text: note.text };
       setErrors({});
       setFields(content);
+      setParentId(note.parentId);
       setHistoryOpen(false);
-      setView({ mode: "form", id: note.id, opened: content });
+      setView({ mode: "form", id: note.id, opened: content, openedParent: note.parentId });
     } catch (error) {
       setNotice({ kind: "alert", text: error instanceof NoteGoneError ? ASK_MESSAGES.noteGone : NOTE_MESSAGES.openFailed });
     } finally {
@@ -255,10 +243,18 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
     if (!startBusy()) return;
     setNotice({ kind: "status", text: LIST_MESSAGES.saving });
     const content = check.content;
+    if (view.id === null) {
+      const problem = placementProblem({ noteId: null, parentId, rows: notes });
+      if (problem !== null) {
+        setNotice({ kind: "alert", text: TOPIC_MESSAGES[problem](content.title) });
+        endBusy();
+        return;
+      }
+    }
     try {
       let id: string;
       if (view.id === null) {
-        id = await store.add(content);
+        id = await store.add(content, parentId);
       } else {
         await store.update(view.id, content);
         id = view.id;
@@ -266,8 +262,8 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
       const saved: NoteSummary = {
         id,
         title: content.title,
-        course: content.course,
-        parentId: notes.find((item) => item.id === id)?.parentId ?? null,
+        course: parentId === null ? content.course : (notes.find((item) => item.id === parentId)?.course ?? content.course),
+        parentId: view.id === null ? parentId : (notes.find((item) => item.id === id)?.parentId ?? null),
       };
       saveCountRef.current += 1;
       const saveNumber = saveCountRef.current;
@@ -284,8 +280,11 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
       setView({ mode: "list" });
       setNotice({ kind: "success", text: NOTE_MESSAGES.saved });
       if (!unchangedSearchText) void startSetUp(id, saveNumber);
-    } catch {
-      setNotice({ kind: "alert", text: NOTE_MESSAGES.saveFailed });
+    } catch (error) {
+      setNotice({
+        kind: "alert",
+        text: error instanceof NoteTopicError ? TOPIC_MESSAGES[error.problem](content.title) : NOTE_MESSAGES.saveFailed,
+      });
     } finally {
       endBusy();
     }
@@ -348,7 +347,8 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
       const content: NoteContent = { title: note.title, course: note.course, text: note.text };
       setErrors({});
       setFields(content);
-      setView({ mode: "form", id, opened: content });
+      setParentId(note.parentId);
+      setView({ mode: "form", id, opened: content, openedParent: note.parentId });
       setNotes((previous) => [
         { id, title: content.title, course: content.course, parentId: note.parentId },
         ...previous.filter((item) => item.id !== id),
@@ -366,6 +366,18 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
     setErrors((previous) => (previous[name] === undefined ? previous : { ...previous, [name]: undefined }));
   };
 
+  const changeParent = (next: string | null): void => {
+    if (next === null) {
+      setFields((previous) => ({ ...previous, course: typedCourseRef.current }));
+    } else {
+      if (parentId === null) typedCourseRef.current = fields.course;
+      const main = notes.find((item) => item.id === next);
+      if (main !== undefined) setFields((previous) => ({ ...previous, course: main.course }));
+    }
+    setParentId(next);
+    setErrors((previous) => (previous.course === undefined ? previous : { ...previous, course: undefined }));
+  };
+
   let state: SaveState | null = null;
   if (phase === "ready") state = view.mode === "list" ? "saved" : saveStateOf(view.opened, fields);
 
@@ -379,7 +391,16 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
       </p>
     );
   } else if (phase === "failed") {
-    body = <Notice kind="alert" text={NOTE_MESSAGES.loadFailed} />;
+    body = (
+      <>
+        <Notice kind="alert" text={NOTE_MESSAGES.loadFailed} />
+        <div>
+          <button type="button" style={buttonStyle} onClick={reload}>
+            {NOTE_MESSAGES.retry}
+          </button>
+        </div>
+      </>
+    );
   } else if (view.mode === "list") {
     body = (
       <NoteList
@@ -402,6 +423,11 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
       <NoteForm
         id={view.id}
         fields={fields}
+        notes={notes}
+        parentId={parentId}
+        isSubTopic={parentId !== null}
+        onParentChange={changeParent}
+        onOpenNote={(noteId) => void openNote(noteId)}
         errors={errors}
         busy={busy}
         dirty={dirty}

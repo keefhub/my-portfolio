@@ -52,6 +52,14 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-20T08:58:55.481Z | commit | 3 | - | 2 | committed | - | - | - |
 | 2026-12-20T09:00:17.997Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 8/4778/253332/134444 | 37.4s |
 | 2026-12-20T09:00:18.000Z | completion | 3 | - | - | review-pass | - | - | - |
+| 2026-12-20T09:14:51.617Z | dispatch | - | spec-revise | 4 | done | claude-sonnet-5-5 | 20/8108/830794/87708 | 52.8s |
+| 2026-12-20T09:17:55.961Z | dispatch | 4 | implement | 1 | done | claude-sonnet-5-5 | 14/3617/533802/75089 | 181.6s |
+| 2026-12-20T09:20:23.574Z | gate | 4 | - | - | pass | - | - | - |
+| 2026-12-20T09:20:34.834Z | dispatch | 4 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1433/181121/57403 | 10.4s |
+| 2026-12-20T09:20:34.964Z | commit | 4 | - | 1 | committed | - | - | - |
+| 2026-12-20T09:21:26.981Z | completion | 4 | - | - | e2e-pass | - | - | - |
+| 2026-12-20T09:22:05.493Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 6/4848/115301/137702 | 37.7s |
+| 2026-12-20T09:22:05.497Z | completion | 4 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -60,6 +68,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 1 | 2 | committed |
 | 2 | 2 | committed |
 | 3 | 2 | committed |
+| 4 | 1 | committed |
 
 ## Decisions and deviations
 
@@ -96,14 +105,19 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Decision (fix a2): [auto] `buildAdd` and `buildEdit` are private functions in `assistantNotes.ts`, and I moved the code over unchanged. `buildEdit` takes a `targetMany` flag so the pick state is still withheld from the main-topic step when the target step was a `many` result.
 - Deviation (fix a2): The fix edits `src/lib/admin/assistantNotes.ts`, which Step 3's Files list does not name. The reviewer's blocking finding was about that file.
 
+### Step 4
+
+- Decision (implement a1): [auto] parentChange takes an input object and returns { course: string | null, typedCourse }. A null course means the form's course stays as it is, which is what happens when the chosen main topic is not found.
+- Decision (implement a1): [auto] savedCourse(parentId, typedCourse, notes) and mainCourseChanged({ noteId, parentId, course, openedCourse }) are exported from noteTopics.ts. They replace the inline saved.course expression and the local mainCourseChanged constant in NotesEditor.tsx.
+
 ## Totals
 
-- Events: 46
-- Wall time: 3h 32m 21s (first to last event)
+- Events: 54
+- Wall time: 3h 54m 9s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 454 | 189833 | 19382255 | 1825162 |
+| claude-sonnet-5-5 | 502 | 207839 | 21043273 | 2183064 |
 
 ## Completion
 

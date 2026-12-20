@@ -2,7 +2,7 @@
 
 - **Slug:** `study-note-subtopics`
 - **Owner:** Keith Lim, the site owner and the only user of the knowledge base
-- **Status:** draft
+- **Status:** ready
 
 ## 1. Goal
 

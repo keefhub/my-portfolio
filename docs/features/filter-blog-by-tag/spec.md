@@ -147,6 +147,32 @@ This Step also settles thermos note Q7.
 - **Stop-if:** `npm run build` lists `/blog` as dynamic, or any E2E row of `filter-blog-by-tag.spec.ts` fails after the change.
 - **Notes:** [auto: orchestrator] The first version of this Step only de-duplicated `BlogTagFilter.tsx`; the post-load swap of the whole list (Q7) broke `blog-featured-and-readable-posts.spec.ts`, so the Step now also removes it. D4's "client component receives each card as a ReactNode" is superseded by this Step.
 
+### Step 4 — thermos fix (Q8): show or hide the server-drawn cards inside React
+
+- **Tests:** none new (structure only); the E2E rows of Steps 1 and 2 must keep passing, and `e2e/link-post-tags-to-filter.spec.ts`, `e2e/blog-featured-and-readable-posts.spec.ts` and `e2e/blog-tags-and-filter-acceptance.spec.ts` must pass.
+- **Depends on:** Step 3
+- **Files:**
+  - change `src/app/components/blog/BlogTagFilter.tsx`
+  - change `src/app/components/blog/BlogIndex.tsx`
+- **Risk:** high — behaviour must not change on a kept page.
+- **Reuse:** `resolveTagParam`, `postHasTag`, `FilterPost` and `BlogTagView` (the row and the unknown note) stay the shared pieces; `useChooseInPlace` stays as it is. No new file: DESIGN-B2 allows `"use client"` and `useSearchParams` in `BlogTagFilter.tsx` only, so the new small client wrappers are named exports of that file.
+- **Done when:**
+  - The function `useShowOnly` no longer exists; nothing in the blog files calls `replaceWith`, `document.createComment`, `querySelector` or `querySelectorAll`, and no `useRef` registry of elements is kept.
+  - `BlogIndex.tsx` has no `data-blog-list`, `data-post-slug`, `data-featured-section` or `data-all-section` attribute and no other attribute that exists for the filter to find a node by; `git grep` for the four names finds nothing under `src`.
+  - Each card and each section (the "Featured" and "All Posts" blocks with their headings) is drawn once, on the server, in `BlogIndex.tsx` and passed as `children` to a small client wrapper exported by `BlogTagFilter.tsx` (for example `ShowWhen`, given the post's `tags` or the posts of the section); the wrapper returns its children when the selection matches and `null` when it does not (a `hidden` attribute is not enough: E2E-02 and E2E-14 count a non-matching title as 0, and `getByText` counts hidden elements). The "All Posts" section wrapper hides the section when none of its posts match, as today.
+  - No node is removed or re-inserted outside React; no wrapper holds a copy of a card, and no card is passed as a prop (only as `children`).
+  - The selection reaches the wrappers without any of them calling `useSearchParams` (a wrapper that suspended would leave the cards out of the static HTML): the one `useSearchParams` use stays in `BlogTagFilter.tsx` under a `<Suspense>` whose fallback is the row only (no cards), and publishes the resolved key to the wrappers through one small selection store in the same file (read with `useSyncExternalStore`, server snapshot "no filter", so the static HTML and the first client render show every card). The cards are in the static HTML, and a card held by a test before hydration is still attached afterwards.
+  - The row, the `aria-current` state, the unknown-tag note, the "No posts yet — check back soon!" text, the click-capture hook with its comment and guards and the tag links are unchanged; behaviour is exactly the slice's scenarios and `/blog/` stays a static page.
+  - Only the two files above change; no e2e file is added, changed or deleted.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/filter-blog-by-tag.spec.ts` → 15 passed
+  - `npx playwright test e2e/link-post-tags-to-filter.spec.ts e2e/blog-featured-and-readable-posts.spec.ts e2e/blog-tags-and-filter-acceptance.spec.ts e2e/blog-tags-and-filter-design.spec.ts --workers=1` → existing specs pass
+  - `npm run build` → `/blog` listed as static
+- **Stop-if:** `npm run build` lists `/blog` as dynamic or fails with a missing-Suspense error, or a card is missing from the static HTML.
+- **Notes:** [auto] Supersedes the DOM-surgery approach of Step 3 (`useShowOnly`); D4 and Step 3's "only shows or hides" still hold, now done by React returning `null` for a non-matching child rather than by moving nodes.
+
 ## Version history
 
 | Version | Date | Change |
@@ -154,3 +180,4 @@ This Step also settles thermos note Q7.
 | 2 | 2026-12-19 | Step 3: thermos fix Q4, render the filtered view once in `BlogTagFilter.tsx` |
 | 3 | 2026-12-19 | Step 3 widened (plan correction): cards rendered once on the server and never swapped after load (Q7); Files gain `BlogIndex.tsx`, `BlogTagView.tsx` |
 | 4 | 2026-12-19 | Step 3 heading restored to "thermos fix (Q4)" (plan correction, [auto: orchestrator]); Q7 mentioned in the body |
+| 5 | 2026-12-20 | Step 4: thermos fix Q8, React-owned show/hide of the server-drawn cards replaces `useShowOnly` |

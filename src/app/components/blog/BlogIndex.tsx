@@ -3,7 +3,11 @@ import Link from "next/link";
 import type { BlogPostLite, FilterPost } from "@/lib/blog/types";
 import { tagChoices } from "@/lib/blog/types";
 import BlogCard from "./BlogCard";
-import BlogTagFilter, { ShowSectionWhen, ShowWhen } from "./BlogTagFilter";
+import BlogTagFilter, {
+  BlogTagProvider,
+  ShowSectionWhen,
+  ShowWhen,
+} from "./BlogTagFilter";
 import BlogTagView from "./BlogTagView";
 import type { ReactNode } from "react";
 
@@ -65,7 +69,7 @@ export default function BlogIndex({ posts }: BlogIndexProps) {
         </p>
       </div>
 
-      <div>
+      <BlogTagProvider>
         <Suspense
           fallback={
             <BlogTagView
@@ -98,7 +102,7 @@ export default function BlogIndex({ posts }: BlogIndexProps) {
             {allPosts}
           </ShowSectionWhen>
         )}
-      </div>
+      </BlogTagProvider>
 
       {/* Back link */}
       <div className="mt-16 pt-8 border-t border-[var(--border)]">

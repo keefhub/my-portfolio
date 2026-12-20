@@ -1,8 +1,10 @@
 "use client";
 
 import {
+  createContext,
+  useContext,
   useEffect,
-  useSyncExternalStore,
+  useState,
   type MouseEvent,
   type ReactNode,
 } from "react";
@@ -39,31 +41,32 @@ function inPlaceClick() {
   };
 }
 
-// The one selection store: the chosen tag key, or null for no filter. The
-// server snapshot is null, so the static HTML and the first client render show
-// every card; BlogTagFilter publishes the key once the address is known.
-let selectedKey: string | null = null;
-const listeners = new Set<() => void>();
-
-function publish(key: string | null) {
-  if (selectedKey === key) return;
-  selectedKey = key;
-  listeners.forEach((l) => l());
+// The chosen tag key, or null for no filter. The provider starts at null, so
+// the static HTML and the first client render show every card; the choices row
+// reports the key once the address is known.
+interface TagSelectionContext {
+  key: string | null;
+  setKey: (key: string | null) => void;
 }
 
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+const SelectionContext = createContext<TagSelectionContext>({
+  key: null,
+  setKey: () => {},
+});
+
+// Sits outside the Suspense boundary and wraps the choices row and the
+// server-drawn cards (children), so the cards stay in the static HTML.
+export function BlogTagProvider({ children }: { children: ReactNode }) {
+  const [key, setKey] = useState<string | null>(null);
+  return (
+    <SelectionContext.Provider value={{ key, setKey }}>
+      {children}
+    </SelectionContext.Provider>
+  );
 }
 
 function useSelectedKey() {
-  return useSyncExternalStore(
-    subscribe,
-    () => selectedKey,
-    () => null,
-  );
+  return useContext(SelectionContext).key;
 }
 
 // Returns the server-drawn children when the post has the chosen tag (or no
@@ -100,10 +103,10 @@ export default function BlogTagFilter({
 }: BlogTagFilterProps) {
   const selection = resolveTagParam(useSearchParams().get("tag"), choices);
   const key = selection.kind === "tag" ? selection.choice.key : null;
+  const { setKey } = useContext(SelectionContext);
   useEffect(() => {
-    publish(key);
-    return () => publish(null);
-  }, [key]);
+    setKey(key);
+  }, [key, setKey]);
 
   return (
     <BlogTagView

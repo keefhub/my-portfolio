@@ -233,10 +233,7 @@ function findRaw(parsed: Parsed, notes: readonly NoteSummary[]) {
     {
       names: (note) => [note.title],
       label: (note) => `"${note.title}" (${note.course})`,
-      sort: (a, b) => {
-        const byCourse = courseKey(a.course).localeCompare(courseKey(b.course));
-        return byCourse !== 0 ? byCourse : normalise(a.title).localeCompare(normalise(b.title));
-      },
+      sort: byCourseThenTitle,
     },
   );
 }

@@ -51,6 +51,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const result = await service.add(await readBody(request));
     if (result.ok) return reply({ id: result.id }, 200);
+    if (result.problem !== undefined) return reply({ error: result.problem }, 409);
     return reply({ error: "invalid" }, 400);
   } catch {
     return reply({ error: "unavailable" }, 503);
@@ -75,6 +76,7 @@ export async function DELETE(request: Request): Promise<Response> {
   if (refused) return refused;
   try {
     const result = await service.remove(idOf(request));
+    if (typeof result === "object") return reply({ error: result.problem }, 409);
     if (result === "deleted") return reply({ deleted: true }, 200);
     if (result === "not-found") return reply({ error: "not-found" }, 404);
     return reply({ error: "invalid" }, 400);

@@ -1,6 +1,7 @@
 import "server-only";
 import { LIST_ID_PATTERN } from "@/lib/admin/list";
 import { checkNote, noteShape, type Note, type NoteContent, type NoteSummary } from "@/lib/admin/notes";
+import { isTopicProblem, type TopicProblem } from "@/lib/admin/noteTopics";
 import {
   deleteNoteRecord,
   insertNoteRecord,
@@ -12,9 +13,9 @@ import {
 export type NoteService = {
   list(): Promise<NoteSummary[]>;
   get(id: unknown): Promise<Note | "invalid" | "not-found">;
-  add(body: unknown): Promise<{ ok: true; id: string } | { ok: false }>;
+  add(body: unknown): Promise<{ ok: true; id: string } | { ok: false; problem?: TopicProblem }>;
   update(id: unknown, body: unknown): Promise<"updated" | "not-found" | "invalid">;
-  remove(id: unknown): Promise<"deleted" | "not-found" | "invalid">;
+  remove(id: unknown): Promise<"deleted" | "not-found" | "invalid" | { problem: TopicProblem }>;
 };
 
 function validId(value: unknown): value is string {
@@ -48,8 +49,11 @@ export function createNoteService(): NoteService {
       const parentId = (body as Record<string, unknown>).parentId;
       if (parentId !== undefined && parentId !== null && !validId(parentId)) return { ok: false };
       const id = crypto.randomUUID();
-      await insertNoteRecord({ id, title: content.title, course: content.course, body: content.text }, parentId);
-      return { ok: true, id };
+      const problem = await insertNoteRecord(
+        { id, title: content.title, course: content.course, body: content.text },
+        parentId ?? null,
+      );
+      return problem === null ? { ok: true, id } : { ok: false, problem };
     },
 
     async update(id, body) {
@@ -63,6 +67,7 @@ export function createNoteService(): NoteService {
     async remove(id) {
       if (!validId(id)) return "invalid";
       const deleted = await deleteNoteRecord(id);
+      if (isTopicProblem(deleted)) return { problem: deleted };
       return deleted ? "deleted" : "not-found";
     },
   };

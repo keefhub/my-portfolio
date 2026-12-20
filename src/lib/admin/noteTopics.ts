@@ -1,0 +1,72 @@
+import { courseKey, groupNotes, type NoteSummary } from "@/lib/admin/notes";
+
+export const SUB_TOPIC_LIMIT = 50;
+
+export type TopicProblem = "parent-not-found" | "sub-topic-limit" | "has-sub-topics";
+
+export const TOPIC_MESSAGES: { [P in TopicProblem]: (title: string) => string } = {
+  "parent-not-found": () => "That main topic no longer exists. Choose another.",
+  "sub-topic-limit": () => `A main topic can hold at most ${SUB_TOPIC_LIMIT} sub topics.`,
+  "has-sub-topics": () =>
+    "This topic holds sub topics, so it cannot be a sub topic itself. Move or delete them first.",
+};
+
+export function isTopicProblem(value: unknown): value is TopicProblem {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(TOPIC_MESSAGES, value);
+}
+
+export type TopicRow = { id: string; parentId: string | null };
+
+export function placementProblem(input: {
+  noteId: string | null;
+  parentId: string | null;
+  rows: readonly TopicRow[];
+}): TopicProblem | null {
+  const { noteId, parentId, rows } = input;
+  if (parentId === null) return null;
+  const parent = rows.find((row) => row.id === parentId);
+  if (parent === undefined || parent.id === noteId || parent.parentId !== null) return "parent-not-found";
+  if (noteId !== null && rows.some((row) => row.parentId === noteId)) return "has-sub-topics";
+  const held = rows.filter((row) => row.parentId === parentId && row.id !== noteId).length;
+  return held >= SUB_TOPIC_LIMIT ? "sub-topic-limit" : null;
+}
+
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+export function mainTopicsOf<T extends { parentId: string | null }>(notes: readonly T[]): T[] {
+  return notes.filter((note) => note.parentId === null);
+}
+
+export function subTopicsOf(notes: readonly NoteSummary[], id: string): NoteSummary[] {
+  return notes
+    .filter((note) => note.parentId === id)
+    .sort(
+      (a, b) =>
+        compareText(a.title.toLowerCase(), b.title.toLowerCase()) || compareText(a.id, b.id),
+    );
+}
+
+export function topicChoices(notes: readonly NoteSummary[], noteId: string | null): NoteSummary[] {
+  return mainTopicsOf(notes)
+    .filter((note) => note.id !== noteId)
+    .sort(
+      (a, b) =>
+        compareText(courseKey(a.course), courseKey(b.course)) ||
+        compareText(a.title.toLowerCase(), b.title.toLowerCase()),
+    );
+}
+
+export type TopicBranch = { note: NoteSummary; subs: NoteSummary[] };
+export type TopicGroup = { key: string; label: string; mains: TopicBranch[] };
+
+export function topicTree(notes: readonly NoteSummary[]): TopicGroup[] {
+  const ids = new Set(notes.map((note) => note.id));
+  const drawnAsMain = notes.filter((note) => note.parentId === null || !ids.has(note.parentId));
+  return groupNotes(drawnAsMain).map((group) => ({
+    key: group.key,
+    label: group.label,
+    mains: group.notes.map((note) => ({ note, subs: subTopicsOf(notes, note.id) })),
+  }));
+}

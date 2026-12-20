@@ -29,6 +29,7 @@ import {
 import { readStandInTaskOwners } from "@/lib/server/taskSearchDatabase";
 import { readStandInHistory, readStandInList, writeStandInList } from "@/lib/server/standin";
 import { versionsAfter } from "@/lib/server/standInVersions";
+import { placementProblem, type TopicProblem, type TopicRow } from "@/lib/admin/noteTopics";
 
 export type StoredNote = { id: string; title: string; course: string; body: string };
 export type StoredNoteSummary = { id: string; title: string; course: string; parentId: string | null };
@@ -84,6 +85,27 @@ function nextNoteTime(stored: unknown[]): string {
 
 const serialiseNoteWrite = standInWriteQueue();
 
+function topicRowsOf(stored: unknown[]): TopicRow[] {
+  const rows: TopicRow[] = [];
+  for (const element of stored) {
+    const note = asStandInNote(element);
+    if (note !== null) rows.push({ id: note.id, parentId: note.parentId });
+  }
+  return rows;
+}
+
+const NOTE_TOPIC_LOCK_SQL = "lock table study_notes in share row exclusive mode";
+const NOTE_TOPIC_ROWS_SQL = "select id, parent_id from study_notes";
+
+async function topicRowsIn(tx: { unsafe: (sql: string) => PromiseLike<unknown[]> }): Promise<TopicRow[]> {
+  await tx.unsafe(NOTE_TOPIC_LOCK_SQL);
+  const rows = await tx.unsafe(NOTE_TOPIC_ROWS_SQL);
+  return rows.map((row) => {
+    const item = row as { id: string; parent_id: string | null };
+    return { id: item.id, parentId: item.parent_id ?? null };
+  });
+}
+
 export async function readNoteSummaries(): Promise<StoredNoteSummary[]> {
   return run("read", async (setting, path) => {
     if (path !== null) {
@@ -122,11 +144,17 @@ export async function readNoteRecord(id: string): Promise<StoredNoteRead | null>
   });
 }
 
-export async function insertNoteRecord(record: StoredNote, parentId: string | null = null): Promise<void> {
-  await run("write", async (setting, path) => {
+// Null when the note was written, else the rule that refused it (nothing is written then).
+export async function insertNoteRecord(
+  record: StoredNote,
+  parentId: string | null = null,
+): Promise<TopicProblem | null> {
+  return run("write", async (setting, path) => {
     if (path !== null) {
-      await serialiseNoteWrite(async () => {
+      return serialiseNoteWrite(async () => {
         const stored = await readStandInList(path, NOTES_KEY);
+        const problem = placementProblem({ noteId: null, parentId, rows: topicRowsOf(stored) });
+        if (problem !== null) return problem;
         const parent = parentId === null ? null : stored.map(asStandInNote).find((note) => note?.id === parentId);
         const course = parent ? parent.course : record.course;
         const added = {
@@ -149,16 +177,15 @@ export async function insertNoteRecord(record: StoredNote, parentId: string | nu
           [...stored, added],
           versions === null ? undefined : { history: { id: record.id, versions } },
         );
+        return null;
       });
-      return;
     }
-    await clientFor(setting).unsafe(NOTE_INSERT_VERSIONED_SQL, [
-      record.id,
-      record.title,
-      record.course,
-      record.body,
-      parentId,
-    ]);
+    return clientFor(setting).begin(async (tx) => {
+      const problem = placementProblem({ noteId: null, parentId, rows: await topicRowsIn(tx) });
+      if (problem !== null) return problem;
+      await tx.unsafe(NOTE_INSERT_VERSIONED_SQL, [record.id, record.title, record.course, record.body, parentId]);
+      return null;
+    });
   });
 }
 
@@ -213,11 +240,13 @@ export async function updateNoteRecord(record: StoredNote): Promise<boolean> {
   });
 }
 
-export async function deleteNoteRecord(id: string): Promise<boolean> {
+// A note that holds sub topics is refused with `has-sub-topics`; true when one note was deleted.
+export async function deleteNoteRecord(id: string): Promise<boolean | TopicProblem> {
   return run("write", async (setting, path) => {
     if (path !== null) {
       return serialiseNoteWrite(async () => {
         const stored = await readStandInList(path, NOTES_KEY);
+        if (topicRowsOf(stored).some((row) => row.parentId === id)) return "has-sub-topics" as const;
         const kept = stored.filter((element) => asStandInNote(element)?.id !== id);
         if (kept.length === stored.length) return false;
         await writeStandInList(path, NOTES_KEY, kept, { history: { id, versions: null } });
@@ -227,8 +256,11 @@ export async function deleteNoteRecord(id: string): Promise<boolean> {
         return true;
       });
     }
-    const rows = await clientFor(setting).unsafe(NOTE_DELETE_VERSIONED_SQL, [id]);
-    return rows.length > 0;
+    return clientFor(setting).begin(async (tx) => {
+      if ((await topicRowsIn(tx)).some((row) => row.parentId === id)) return "has-sub-topics" as const;
+      const rows = await tx.unsafe(NOTE_DELETE_VERSIONED_SQL, [id]);
+      return rows.length > 0;
+    });
   });
 }
 

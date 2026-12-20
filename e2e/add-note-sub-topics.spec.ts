@@ -21,6 +21,18 @@ const SCHED2: NoteContent = { title: "Scheduling policies", course: "CS2106", te
 
 const SESSION_COOKIE = "authjs.session-token";
 const setting = (name: string): string => process.env[name] ?? "";
+const afterPrefix = (value: string): string => (value.startsWith(STAND_IN_PREFIX) ? value.slice(STAND_IN_PREFIX.length) : "");
+const EMBED_DIR = afterPrefix(process.env.DEEPINFRA_API_KEY ?? "");
+const ANSWER_DIR = afterPrefix(process.env.ANTHROPIC_API_KEY ?? "");
+async function otherCookie(): Promise<string> {
+  const token = await encode({
+    token: { sub: "other-1", email: "mallory@example.test", name: "Mallory Intruder", emailVerified: true },
+    secret: setting("AUTH_SECRET"),
+    salt: SESSION_COOKIE,
+    maxAge: 3600,
+  });
+  return SESSION_COOKIE + "=" + token;
+}
 
 async function ownerCookie(): Promise<string> {
   const token = await encode({
@@ -128,4 +140,122 @@ test("E2E-15: restoring a version of a sub topic keeps its main topic and course
   expect(note.title).toBe(SCHED.title);
   expect(note.parentId).toBe(main);
   expect(note.course).toBe("CS2106");
+});
+
+test("E2E-08: the main topic choice never offers a sub topic", async ({ request }) => {
+  dbReset();
+  const main = await create(request, MAIN);
+  const sub = await create(request, SCHED, main);
+  await create(request, { title: "Networks", course: "CS2106", text: "Packets." });
+  const under = await ownerSend(request, "POST", NOTES, { note: SCHED2, parentId: sub });
+  expect(under.status).toBe(409);
+  expect(under.json).toEqual({ error: "parent-not-found" });
+  const unknown = await ownerSend(request, "POST", NOTES, { note: SCHED2, parentId: "a1b2c3d4-e5f6-4a1b-8c3d-4e5f6a1b2c3d" });
+  expect(unknown.status).toBe(409);
+  expect(unknown.json).toEqual({ error: "parent-not-found" });
+  const bad = await ownerSend(request, "POST", NOTES, { note: SCHED2, parentId: 5 });
+  expect(bad.status).toBe(400);
+  expect(bad.json).toEqual({ error: "invalid" });
+  const list = await ownerSend(request, "GET", NOTES);
+  expect((list.json as { notes: unknown[] }).notes).toHaveLength(3);
+});
+
+test("E2E-09: a main topic holding 50 sub topics refuses a 51st, and a sub topic can still be changed", async ({ request }) => {
+  test.setTimeout(120_000);
+  dbReset();
+  const main = await create(request, MAIN);
+  let first = "";
+  for (let i = 0; i < 50; i++) {
+    const id = await create(request, { title: "Sub " + i, course: "CS2106", text: "Text " + i }, main);
+    if (i === 0) first = id;
+  }
+  const over = await ownerSend(request, "POST", NOTES, { note: SCHED, parentId: main });
+  expect(over.status).toBe(409);
+  expect(over.json).toEqual({ error: "sub-topic-limit" });
+  const list = await ownerSend(request, "GET", NOTES);
+  expect((list.json as { notes: unknown[] }).notes).toHaveLength(51);
+  const put = await ownerSend(request, "PUT", NOTES + "?id=" + first, { note: { title: "Sub zero", course: "CS2106", text: "Changed" } });
+  expect(put.status).toBe(200);
+});
+
+test("E2E-18: a main topic that holds a sub topic cannot be deleted until the sub topic is", async ({ request }) => {
+  dbReset();
+  const main = await create(request, MAIN);
+  const sub = await create(request, SCHED, main);
+  const first = await ownerSend(request, "DELETE", NOTES + "?id=" + main);
+  expect(first.status).toBe(409);
+  expect(first.json).toEqual({ error: "has-sub-topics" });
+  expect(((await ownerSend(request, "GET", NOTES)).json as { notes: unknown[] }).notes).toHaveLength(2);
+  expect((await ownerSend(request, "DELETE", NOTES + "?id=" + sub)).status).toBe(200);
+  expect((await ownerSend(request, "DELETE", NOTES + "?id=" + main)).status).toBe(200);
+});
+
+test("E2E-12 [guard]: a question whose answer is in a sub topic is answered from it and lists it as a source", async ({ request }) => {
+  dbReset();
+  for (const dir of [EMBED_DIR, ANSWER_DIR]) {
+    expect(dir, "stand-in directory").not.toBe("");
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  const main = await create(request, MAIN);
+  const sub = await create(request, { title: "Scheduling", course: "CS2106", text: "Round robin gives each process a time slice of 10 ms" }, main);
+  expect((await readNote(request, sub)).parentId).toBe(main);
+  const set = await ownerSend(request, "POST", NOTES + "searching/?id=" + sub);
+  expect(set.status).toBe(200);
+  const res = await ownerSend(request, "POST", NOTES + "ask/", { question: "How long is a round robin time slice?" });
+  expect(res.status).toBe(200);
+  const json = res.json as { status: string; answer: string; sources: { id: string; title: string }[] };
+  expect(json.status).toBe("answered");
+  expect(json.answer).toContain("Round robin gives each process a time slice of 10 ms");
+  expect(json.sources.map((x) => x.title)).toEqual(["Scheduling"]);
+});
+
+test("E2E-13 [guard]: notes and sub topics stay private", async ({ request }) => {
+  dbReset();
+  const main = await create(request, MAIN);
+  const sub = await create(request, SCHED, main);
+  const body = JSON.stringify({ note: SCHED2, parentId: main });
+  const cookies: [string | null, number][] = [[null, 401], [await otherCookie(), 403]];
+  for (const [cookie, status] of cookies) {
+    const headers: Record<string, string> = cookie === null ? {} : { cookie };
+    const calls: [string, string, string | undefined][] = [
+      ["GET", NOTES, undefined],
+      ["GET", NOTES + "?id=" + sub, undefined],
+      ["POST", NOTES, body],
+      ["PUT", NOTES + "?id=" + sub, JSON.stringify({ note: SCHED2 })],
+      ["DELETE", NOTES + "?id=" + sub, undefined],
+    ];
+    for (const [method, url, data] of calls) {
+      const res = await request.fetch(url, {
+        method,
+        headers: data === undefined ? headers : { ...headers, "content-type": "application/json" },
+        data,
+        maxRedirects: 0,
+      });
+      expect(res.status(), `${method} ${url} ${status}`).toBe(status);
+      expect(await res.text()).not.toContain("Scheduling");
+    }
+  }
+  for (const url of ["/sitemap.xml", "/rss.xml"]) {
+    const res = await request.get(url);
+    expect(await res.text()).not.toContain("Scheduling");
+  }
+  const status = await ownerSend(request, "GET", "/api/admin/publish/status/");
+  expect(JSON.stringify(status.json)).not.toContain("Scheduling");
+});
+
+test("E2E-14 [guard]: a saved version of a sub topic holds only title, course and text", async ({ request }) => {
+  dbReset();
+  const main = await create(request, MAIN);
+  const sub = await create(request, SCHED, main);
+  expect((await ownerSend(request, "PUT", NOTES + "?id=" + sub, { note: SCHED2 })).status).toBe(200);
+  expect((await ownerSend(request, "PUT", NOTES + "?id=" + sub, { note: { ...SCHED2, text: "Third text" } })).status).toBe(200);
+  const res = await ownerSend(request, "GET", HISTORY + "?id=" + sub);
+  expect(res.status).toBe(200);
+  const versions = (res.json as { versions: unknown[] }).versions;
+  expect(versions.length).toBeGreaterThanOrEqual(3);
+  expect(JSON.stringify(versions)).not.toContain("parent");
+  const file = JSON.parse(fs.readFileSync(DB_FILE, "utf8")) as Record<string, unknown>;
+  const rows = (file.entry_versions ?? []) as { data?: Record<string, unknown> }[];
+  for (const r of rows) if (r.data) expect(Object.keys(r.data).sort()).toEqual(["course", "text", "title"]);
 });

@@ -7,6 +7,7 @@ import { appendEvent, checkSlug, checkStep, fail, featureScope, goalScope, lastF
 import { briefGuards } from "./guards";
 import { validate, type Schema } from "./schema";
 import { STATIONS, type Station } from "./stations";
+import { eventWhy } from "./stop";
 
 const LEVELS = ["L1", "L2", "L3", "L4"];
 /** Why a spec is revised (docs/factory/telemetry.md): a review, the lint, a blocked Step, a thermos finding or an owner ruling. */
@@ -260,6 +261,8 @@ export function cmdDispatch(args: string[]): string {
       const stored = reviewedTree === null ? answer.report : { ...answer.report, treeHash: reviewedTree };
       writeFileDeep(file, JSON.stringify(stored, null, 2) + "\n");
       const status = String(answer.report.status);
+      // A worker's own reason for BLOCKED or FAIL is kept in the event, so a run's review can say why without the report.
+      const why = status === "BLOCKED" || status === "FAIL" ? eventWhy(answer.report.summary) : null;
       appendEvent({
         type: "dispatch",
         slug: scope,
@@ -271,7 +274,7 @@ export function cmdDispatch(args: string[]): string {
         tokens: answer.tokens,
         durationMs: answer.durationMs,
         session: answer.session,
-        detail: [level === undefined ? null : `level=${level}`, reason === undefined ? null : `reason=${reason}`].filter((d) => d !== null).join(" ") || null,
+        detail: [level === undefined ? null : `level=${level}`, reason === undefined ? null : `reason=${reason}`, why === null ? null : `why=${why}`].filter((d) => d !== null).join(" ") || null,
       });
       say(`status: ${status}`);
       say(`REPORT: ${file}`);

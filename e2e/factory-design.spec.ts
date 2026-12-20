@@ -821,6 +821,17 @@ test("E2E-25: design is refused goal-slug-is-a-feature when docs/features/<goal>
   expect(fs.existsSync(path.join(f.dir, GOAL_EVENTS))).toBe(false);
 });
 
+test("E2E-177: a BLOCKED worker's own reason is kept in its dispatch event as why=, and a secret-shaped reason is left out", () => {
+  const f = makeDesignRepo();
+  factory(f, DESIGN_RUN, plan({ station: "design", status: "BLOCKED", report: { summary: "Needs a ruling on where the tag rule lives\nsecond line" } }, DESIGNER_OK, DTESTS_OK));
+  const blockedEvent = goalEvents(f).filter((e) => e.type === "dispatch" && e.station === "design").at(-1);
+  expect(blockedEvent).toMatchObject({ outcome: "blocked", detail: "why=Needs a ruling on where the tag rule lives" });
+  const g = makeDesignRepo();
+  factory(g, DESIGN_RUN, plan({ station: "design", status: "BLOCKED", report: { summary: "API_TOKEN=abcdef is missing" } }, DESIGNER_OK, DTESTS_OK));
+  const quiet = goalEvents(g).filter((e) => e.type === "dispatch" && e.station === "design").at(-1);
+  expect(quiet).toMatchObject({ outcome: "blocked", detail: null });
+});
+
 test("E2E-26: design-tests BLOCKED gets a second attempt; a design commit on another branch does not make design answer already-done", () => {
   // another branch holds the design commit; this one does not
   const f = makeDesignRepo();

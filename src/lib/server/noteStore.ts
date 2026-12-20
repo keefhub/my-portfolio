@@ -1,22 +1,35 @@
 import "server-only";
 import { LIST_ID_PATTERN } from "@/lib/admin/list";
 import { checkNote, noteShape, type Note, type NoteContent, type NoteSummary } from "@/lib/admin/notes";
-import { SUB_TOPIC_LIMIT, isTopicProblem, type TopicProblem } from "@/lib/admin/noteTopics";
+import { SUB_TOPIC_LIMIT, type TopicProblem } from "@/lib/admin/noteTopics";
 import {
   deleteNoteRecord,
   insertNoteRecord,
   readNoteRecord,
   readNoteSummaries,
   updateNoteRecord,
+  type NoteWriteResult,
 } from "@/lib/server/noteDatabase";
 
 export type NoteService = {
   list(): Promise<NoteSummary[]>;
   get(id: unknown): Promise<Note | "invalid" | "not-found">;
   add(body: unknown): Promise<{ ok: true; id: string } | { ok: false; problem?: TopicProblem }>;
-  update(id: unknown, body: unknown): Promise<"updated" | "not-found" | "invalid" | { problem: TopicProblem }>;
-  remove(id: unknown, subTopics?: unknown): Promise<"deleted" | "not-found" | "invalid" | { problem: TopicProblem }>;
+  update(id: unknown, body: unknown): Promise<NoteResult>;
+  remove(id: unknown, subTopics?: unknown): Promise<NoteResult>;
 };
+
+export type NoteResult =
+  | { kind: "updated" | "deleted" }
+  | { kind: "not-found" }
+  | { kind: "invalid" }
+  | { kind: "refused"; problem: TopicProblem };
+
+const INVALID: NoteResult = { kind: "invalid" };
+
+function resultOf(written: NoteWriteResult, done: "updated" | "deleted"): NoteResult {
+  return written.kind === "done" ? { kind: done } : written;
+}
 
 function validId(value: unknown): value is string {
   return typeof value === "string" && LIST_ID_PATTERN.test(value);
@@ -63,29 +76,23 @@ export function createNoteService(): NoteService {
     },
 
     async update(id, body) {
-      if (!validId(id)) return "invalid";
+      if (!validId(id)) return INVALID;
       const content = checkedContent(body);
-      if (content === null) return "invalid";
+      if (content === null) return INVALID;
       const record = { id, title: content.title, course: content.course, body: content.text };
-      if ((await readNoteRecord(id)) === null) return "not-found";
+      if ((await readNoteRecord(id)) === null) return { kind: "not-found" };
       const sent = body as Record<string, unknown>;
-      if (!("parentId" in sent)) {
-        return (await updateNoteRecord(record)) ? "updated" : "not-found";
-      }
+      if (!("parentId" in sent)) return resultOf(await updateNoteRecord(record), "updated");
       const parentId = sent.parentId;
-      if (parentId !== null && !validId(parentId)) return "invalid";
-      const result = await updateNoteRecord(record, { parentId });
-      if (isTopicProblem(result)) return { problem: result };
-      return result ? "updated" : "not-found";
+      if (parentId !== null && !validId(parentId)) return INVALID;
+      return resultOf(await updateNoteRecord(record, { parentId }), "updated");
     },
 
     async remove(id, subTopics) {
-      if (!validId(id)) return "invalid";
+      if (!validId(id)) return INVALID;
       const count = subTopics === undefined ? 0 : subTopicCount(subTopics);
-      if (count === null) return "invalid";
-      const deleted = await deleteNoteRecord(id, count);
-      if (isTopicProblem(deleted)) return { problem: deleted };
-      return deleted ? "deleted" : "not-found";
+      if (count === null) return INVALID;
+      return resultOf(await deleteNoteRecord(id, count), "deleted");
     },
   };
 }

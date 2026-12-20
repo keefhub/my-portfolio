@@ -63,9 +63,9 @@ export async function PUT(request: Request): Promise<Response> {
   if (refused) return refused;
   try {
     const result = await service.update(idOf(request), await readBody(request));
-    if (typeof result === "object") return reply({ error: result.problem }, 409);
-    if (result === "updated") return reply({ updated: true }, 200);
-    if (result === "not-found") return reply({ error: "not-found" }, 404);
+    if (result.kind === "refused") return reply({ error: result.problem }, 409);
+    if (result.kind === "updated") return reply({ updated: true }, 200);
+    if (result.kind === "not-found") return reply({ error: "not-found" }, 404);
     return reply({ error: "invalid" }, 400);
   } catch {
     return reply({ error: "unavailable" }, 503);
@@ -77,9 +77,9 @@ export async function DELETE(request: Request): Promise<Response> {
   if (refused) return refused;
   try {
     const result = await service.remove(idOf(request), new URL(request.url).searchParams.get("subTopics") ?? undefined);
-    if (typeof result === "object") return reply({ error: result.problem }, 409);
-    if (result === "deleted") return reply({ deleted: true }, 200);
-    if (result === "not-found") return reply({ error: "not-found" }, 404);
+    if (result.kind === "refused") return reply({ error: result.problem }, 409);
+    if (result.kind === "deleted") return reply({ deleted: true }, 200);
+    if (result.kind === "not-found") return reply({ error: "not-found" }, 404);
     return reply({ error: "invalid" }, 400);
   } catch {
     return reply({ error: "unavailable" }, 503);

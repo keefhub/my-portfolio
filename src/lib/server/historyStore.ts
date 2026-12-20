@@ -166,7 +166,7 @@ export function createNoteHistoryService(): NoteHistoryService {
       if (!checked.ok) return "invalid";
       const content = checked.content;
       const written = await updateNoteRecord({ id, title: content.title, course: content.course, body: content.text });
-      return written ? "restored" : "not-found";
+      return written.kind === "done" ? "restored" : "not-found";
     },
   };
 }

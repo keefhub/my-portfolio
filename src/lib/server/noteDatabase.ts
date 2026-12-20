@@ -33,6 +33,14 @@ import { placementProblem, type TopicProblem, type TopicRow } from "@/lib/admin/
 
 export type StoredNote = { id: string; title: string; course: string; body: string };
 export type StoredNoteSummary = { id: string; title: string; course: string; parentId: string | null };
+export type NoteWriteResult =
+  | { kind: "done" }
+  | { kind: "not-found" }
+  | { kind: "refused"; problem: TopicProblem };
+
+const DONE: NoteWriteResult = { kind: "done" };
+const NOT_FOUND: NoteWriteResult = { kind: "not-found" };
+
 export type StoredNoteRead = StoredNote & { parentId: string | null };
 
 type StandInNote = StoredNote & { parentId: string | null; savedAt: string };
@@ -201,25 +209,20 @@ export async function insertNoteRecord(
 
 // Without a placement the note keeps its link. With one, the note goes under `parentId` (null: a main topic) when the
 // placement rules allow it; the rule that refused it is answered and nothing is written then.
-export async function updateNoteRecord(record: StoredNote): Promise<boolean>;
-export async function updateNoteRecord(
-  record: StoredNote,
-  placement: { parentId: string | null },
-): Promise<boolean | TopicProblem>;
 export async function updateNoteRecord(
   record: StoredNote,
   placement?: { parentId: string | null },
-): Promise<boolean | TopicProblem> {
+): Promise<NoteWriteResult> {
   return run("write", async (setting, path) => {
     if (path !== null) {
       return serialiseNoteWrite(async () => {
         const stored = await readStandInList(path, NOTES_KEY);
         const notes = stored.map(asStandInNote);
         const own = notes.find((note) => note?.id === record.id);
-        if (own === undefined || own === null) return false;
+        if (own === undefined || own === null) return NOT_FOUND;
         if (placement !== undefined) {
           const problem = placementProblem({ noteId: record.id, parentId: placement.parentId, rows: topicRowsOf(stored) });
-          if (problem !== null) return problem;
+          if (problem !== null) return { kind: "refused", problem };
         }
         const course = standInCourse(
           stored,
@@ -262,36 +265,36 @@ export async function updateNoteRecord(
           next,
           versions === null ? undefined : { history: { id: record.id, versions } },
         );
-        return true;
+        return DONE;
       });
     }
     const values = [record.id, record.title, record.course, record.body];
     if (placement === undefined) {
       const rows = await clientFor(setting).unsafe(NOTE_UPDATE_VERSIONED_SQL, [...values, false, null]);
-      return rows.length > 0;
+      return rows.length > 0 ? DONE : NOT_FOUND;
     }
     return clientFor(setting).begin(async (tx) => {
       const topics = await topicRowsIn(tx);
-      if (!topics.some((row) => row.id === record.id)) return false;
+      if (!topics.some((row) => row.id === record.id)) return NOT_FOUND;
       const problem = placementProblem({ noteId: record.id, parentId: placement.parentId, rows: topics });
-      if (problem !== null) return problem;
+      if (problem !== null) return { kind: "refused", problem } as NoteWriteResult;
       const rows = await tx.unsafe(NOTE_UPDATE_VERSIONED_SQL, [...values, true, placement.parentId]);
-      return rows.length > 0;
+      return rows.length > 0 ? DONE : NOT_FOUND;
     });
   });
 }
 
-// Deletes a note and its sub topics when their stored count equals `subTopics`; `false` for an unknown note,
-// `sub-topics-changed` for a different count, nothing deleted then.
-export async function deleteNoteRecord(id: string, subTopics: number): Promise<boolean | TopicProblem> {
+// Deletes a note and its sub topics when their stored count equals `subTopics`; `not-found` for an unknown note,
+// a refusal `sub-topics-changed` for a different count, nothing deleted then.
+export async function deleteNoteRecord(id: string, subTopics: number): Promise<NoteWriteResult> {
   return run("write", async (setting, path) => {
     if (path !== null) {
       return serialiseNoteWrite(async () => {
         const stored = await readStandInList(path, NOTES_KEY);
         const rows = topicRowsOf(stored);
-        if (!rows.some((row) => row.id === id)) return false;
+        if (!rows.some((row) => row.id === id)) return NOT_FOUND;
         const gone = new Set([id, ...rows.filter((row) => row.parentId === id).map((row) => row.id)]);
-        if (gone.size - 1 !== subTopics) return "sub-topics-changed" as const;
+        if (gone.size - 1 !== subTopics) return { kind: "refused", problem: "sub-topics-changed" } as NoteWriteResult;
         const keptNotes = stored.filter((element) => !gone.has(asStandInNote(element)?.id ?? ""));
         const parts = await readStandInList(path, NOTE_PARTS_KEY);
         const keptParts = parts.filter((element) => !gone.has(asStandInPartNoteId(element) ?? ""));
@@ -299,15 +302,17 @@ export async function deleteNoteRecord(id: string, subTopics: number): Promise<b
           history: [...gone].map((goneId) => ({ id: goneId, versions: null })),
           ...(keptParts.length !== parts.length ? { lists: { [NOTE_PARTS_KEY]: keptParts } } : {}),
         });
-        return true;
+        return DONE;
       });
     }
     return clientFor(setting).begin(async (tx) => {
       const topics = await topicRowsIn(tx);
-      if (!topics.some((row) => row.id === id)) return false;
-      if (topics.filter((row) => row.parentId === id).length !== subTopics) return "sub-topics-changed" as const;
+      if (!topics.some((row) => row.id === id)) return NOT_FOUND;
+      if (topics.filter((row) => row.parentId === id).length !== subTopics) {
+        return { kind: "refused", problem: "sub-topics-changed" } as NoteWriteResult;
+      }
       const rows = await tx.unsafe(NOTE_DELETE_VERSIONED_SQL, [id]);
-      return rows.length > 0;
+      return rows.length > 0 ? DONE : NOT_FOUND;
     });
   });
 }

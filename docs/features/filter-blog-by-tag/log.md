@@ -59,6 +59,17 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-20T00:13:07.391Z | completion | 5 | - | - | e2e-pass | - | - | - |
 | 2026-12-20T00:13:31.101Z | dispatch | - | feature-review | 4 | pass | claude-sonnet-5-5 | 6/3013/123351/88743 | 23.0s |
 | 2026-12-20T00:13:31.106Z | completion | 5 | - | - | review-pass | - | - | - |
+| 2026-12-20T00:27:31.234Z | dispatch | - | spec-revise | 7 | done | claude-sonnet-5-5 | 20/7195/800315/83010 | 45.7s |
+| 2026-12-20T00:28:40.685Z | dispatch | 6 | implement | 1 | blocked | claude-sonnet-5-5 | 12/2820/431987/69969 | 66.7s |
+| 2026-12-20T00:28:40.703Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-20T00:29:38.157Z | dispatch | - | spec-revise | 8 | done | claude-sonnet-5-5 | 16/4415/592647/74283 | 28.4s |
+| 2026-12-20T00:32:21.927Z | dispatch | 6 | implement | 1 | done | claude-sonnet-5-5 | 12/2882/492831/11430 | 160.4s |
+| 2026-12-20T00:34:07.091Z | gate | 6 | - | - | pass | - | - | - |
+| 2026-12-20T00:34:18.682Z | dispatch | 6 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1412/176658/58235 | 10.8s |
+| 2026-12-20T00:34:18.821Z | commit | 6 | - | 1 | committed | - | - | - |
+| 2026-12-20T00:34:58.085Z | completion | 6 | - | - | e2e-pass | - | - | - |
+| 2026-12-20T00:35:21.162Z | dispatch | - | feature-review | 5 | pass | claude-sonnet-5-5 | 6/3003/125897/96353 | 22.3s |
+| 2026-12-20T00:35:21.166Z | completion | 6 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -69,8 +80,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 3 | 2 | committed |
 | 4 | 1 | committed |
 | 5 | 1 | committed |
+| 6 | 1 | committed |
 
-Stops: task-failed-twice, thermos-fix-refused
+Stops: task-failed-twice, thermos-fix-refused, thermos-fix-refused
 
 ## Decisions and deviations
 
@@ -115,14 +127,19 @@ Stops: task-failed-twice, thermos-fix-refused
 - Decision (implement a1): [auto] BlogTagFilter creates the handler with inPlaceClick() on each render. It is a plain function with no hooks, so no memoisation is needed.
 - Decision (implement a1): [auto] The factory comment names the router limitation: the router reuses the kept entry with the address unchanged, so router.push/replace and Link cannot make the address and the list change in place.
 
+### Step 6
+
+- Decision (implement a1): [auto] BlogTagProvider takes only children. The choices and empty props stay on the row component, because the provider has no use for them.
+- Decision (implement a1): [auto] The row's effect has no cleanup that resets the key. It reports on every change of the resolved key, and the provider outlives the row.
+
 ## Totals
 
-- Events: 53
-- Wall time: 5h 18m 24s (first to last event)
+- Events: 64
+- Wall time: 5h 40m 14s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 414 | 151612 | 15016503 | 2062391 |
+| claude-sonnet-5-5 | 488 | 173339 | 17636838 | 2455671 |
 
 ## Completion
 

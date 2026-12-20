@@ -475,3 +475,38 @@ test("E2E-14: task form and checklist failures are red error messages", async ({
   await expect(form.locator('[role="alert"][data-variant="error"]')).toHaveCount(1);
   await context.close();
 });
+
+test("E2E-15: a failed subscription save is a red error message and keeps the typed name", async ({ browser }) => {
+  const { context, page } = await open(browser, 1280, true);
+  await page.route(/\/api\/admin\/subscriptions\/(\?.*)?$/, async (route) => {
+    if (route.request().method() === "POST") {
+      await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) });
+    } else await route.fallback();
+  });
+  await page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: /^Subscriptions/ }).first().click();
+  const screen = page.locator('section[aria-label="Subscriptions section"]');
+  await expect(screen).toBeVisible();
+  await screen.getByRole("button", { name: "Add subscription", exact: true }).click();
+  await screen.getByLabel("Name", { exact: true }).fill("Netflix");
+  await screen.getByLabel("Price", { exact: true }).fill("10");
+  await screen.getByLabel("Billing period", { exact: true }).selectOption({ label: "Monthly" });
+  await screen.getByLabel("Renewal day", { exact: true }).fill("5");
+  await screen.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(screen.locator('[role="alert"][data-variant="error"]')).toBeVisible();
+  await expect(screen.getByLabel("Name", { exact: true })).toHaveValue("Netflix");
+  // Every other alert on this screen renders through ErrorMessage too: a failed delete.
+  await page.unroute(/\/api\/admin\/subscriptions\/(\?.*)?$/);
+  await page.route(/\/api\/admin\/subscriptions\/(\?.*)?$/, async (route) => {
+    if (route.request().method() === "DELETE") {
+      await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) });
+    } else await route.fallback();
+  });
+  await screen.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(screen.getByRole("button", { name: "Delete Netflix", exact: true })).toBeVisible();
+  await screen.getByRole("button", { name: "Delete Netflix", exact: true }).click();
+  const confirm = screen.getByRole("group", { name: "Confirm delete" });
+  await confirm.getByRole("button", { name: "Confirm delete", exact: true }).click();
+  await expect(confirm.locator('[role="alert"][data-variant="error"]')).toBeVisible();
+  await expect(screen.locator('[role="alert"]:not([data-variant="error"])')).toHaveCount(0);
+  await context.close();
+});

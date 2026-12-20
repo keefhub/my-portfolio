@@ -22,7 +22,7 @@ import {
   type TagOutcome,
 } from "@/lib/admin/subscriptionTags";
 import SubscriptionTagChoice from "./SubscriptionTagChoice";
-import { buttonStyle, errorStyle } from "./formParts";
+import { ErrorMessage, buttonStyle } from "./formParts";
 import styles from "./subscriptions.module.css";
 
 export default function SubscriptionEntry(props: {
@@ -114,9 +114,7 @@ export default function SubscriptionEntry(props: {
         <div ref={groupRef} role="group" aria-label="Confirm delete" className={styles.confirm}>
           <p className={styles.question}>{subscriptionDeleteQuestion(item.name)}</p>
           {failed ? (
-            <p role="alert" style={{ ...errorStyle, color: "var(--foreground)", fontWeight: 600 }}>
-              {SUBSCRIPTION_MESSAGES.deleteFailed}
-            </p>
+            <ErrorMessage text={SUBSCRIPTION_MESSAGES.deleteFailed} />
           ) : null}
           <div className={styles.actions}>
             <button

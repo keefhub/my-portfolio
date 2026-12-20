@@ -38,3 +38,19 @@ Reports: `.run-logs/blog-tags-and-filter/reports/thermos-bugs-goal-a2.json` (PAS
 | Q12 | note | `postStore.update` narrows `StoreCheck` by an order-sensitive sequence | Minor | note |
 
 Result (round 2): all blocking findings fixed; round 3 follows.
+
+## Round 3
+
+Reports: `.run-logs/blog-tags-and-filter/reports/thermos-bugs-goal-a3.json` (PASS), `.run-logs/blog-tags-and-filter/reports/thermos-quality-goal-a3.json` (FAIL, 2 blocking). Input: the source diff in full and the e2e diff by stat (rounds 1–2 covered the e2e changes).
+
+| Id | Class | Finding | Reason | Outcome |
+| --- | --- | --- | --- | --- |
+| Q13 | blocking | `checkBlogPostForStore` re-runs `checkBlogPost` as a draft to learn the tag was the only error; three-arm `StoreCheck` with `content` on two arms; fragile narrowing in `postStore.update` (also round 2 note Q12) | Validation logic run twice for one rule. Orchestrator ruling: fix with one validation pass that returns a typed reason, NOT by inferring from the error keys (that is what round 1's Q1 removed) | open |
+| Q14 | blocking | `BlogTagFilter.tsx` keeps the selection in a module-level mutable singleton fed from an effect | Hidden global state, two sources of truth, an extra unfiltered render | open |
+| B4 | note | A restore of an untagged published version answers the generic `invalid`; check the panel's message | Owner sees a generic failure | note |
+| B5 / Q20 | note | CLAUDE.md route rows lack the 400 `tag-required` reply and the `?tag=` filter | Docs gap; folded into the Q13 and Q14 fix Steps | note (fixed with Q13/Q14) |
+| Q15 | note | `inPlaceClick()` zero-argument factory | Minor | note |
+| Q16 | note | `tag-required` added to the shared `EditResult` / `changeOutcome` | Post rule in the shared approve core | note |
+| Q17 | note | Blank-tag predicate repeated in `BlogArticle` | Minor | note |
+| Q18 | note | `BlogCard` meta indent hard-codes the thumbnail size | Minor | note |
+| Q19 | note | History restore cannot say "tag required" | Same as B4 | note |

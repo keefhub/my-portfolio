@@ -3,7 +3,7 @@
 import { LIST_MESSAGES } from "@/lib/admin/list";
 import { columnRemoveQuestion, type TaskColumn } from "@/lib/admin/taskColumns";
 import { TASK_MESSAGES, taskDeleteQuestion, type Task } from "@/lib/admin/tasks";
-import { buttonStyle, errorStyle } from "./formParts";
+import { buttonStyle, ErrorMessage } from "./formParts";
 import styles from "./taskBoard.module.css";
 
 export function RemoveColumnConfirm(props: {
@@ -41,9 +41,7 @@ export function DeleteTaskConfirm(props: {
     <div ref={groupRef} role="group" aria-label="Confirm delete" className={styles.confirm}>
       <p className={styles.question}>{taskDeleteQuestion(task.title)}</p>
       {failed ? (
-        <p role="alert" style={{ ...errorStyle, color: "var(--foreground)", fontWeight: 600 }}>
-          {TASK_MESSAGES.deleteFailed}
-        </p>
+        <ErrorMessage text={TASK_MESSAGES.deleteFailed} />
       ) : null}
       <div className={styles.actions}>
         <button type="button" style={buttonStyle} disabled={busy} ref={cancelRef} onClick={onCancel}>

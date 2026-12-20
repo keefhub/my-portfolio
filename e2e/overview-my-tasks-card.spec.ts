@@ -747,9 +747,9 @@ test("E2E-14: the card adds no importer, no clock, no request, no table and no r
   const targetsOf = (text: string): string[] => [...text.matchAll(/from "([^"]+)"/g)].map((m) => m[1]).sort();
   expect(targetsOf(rulesFile)).toEqual(["@/lib/admin/calendar", "@/lib/admin/taskColumns", "@/lib/admin/tasks"]);
   expect(rulesFile).toContain("shiftDay(");
-  expect(targetsOf(cardFile)).toEqual(["./panel.module.css", "@/lib/admin/taskOverview", "react"]);
+  expect(targetsOf(cardFile)).toEqual(["./formParts", "./panel.module.css", "@/lib/admin/taskOverview", "react"]);
   expect(cardFile.split('from "@/lib/admin/taskOverview"').length - 1).toBe(1);
-  for (const t of ['role="alert"', 'role="group"', "useEffect("]) expect(cardFile).toContain(t);
+  for (const t of ["<ErrorMessage", 'role="group"', "useEffect("]) expect(cardFile).toContain(t);
   expect(board).toContain("export async function loadMyTasks(");
   expect(board).toContain("summariseMyTasks(");
   expect(board).not.toContain("singaporeDay");

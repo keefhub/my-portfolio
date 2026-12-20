@@ -11,6 +11,7 @@ import { changeLabel, PUBLISH_STATUS_MESSAGES, type NotLiveChange } from "@/lib/
 import type { MyTasksSummary } from "@/lib/admin/taskOverview";
 import AssistantChat from "./AssistantChat";
 import MyTasksCard from "./MyTasksCard";
+import { ErrorMessage } from "./formParts";
 import { usePublishStatus } from "./PublishStatus";
 import styles from "./panel.module.css";
 
@@ -29,9 +30,7 @@ export function Overview(props: {
       <h2 className={styles.heading}>Overview</h2>
       <p className={styles.text}>Welcome back. Pick a section to edit your site.</p>
       {anyUnavailable(counts) && (
-        <p role="alert" className={styles.alert}>
-          {COUNT_MESSAGES.unavailable}
-        </p>
+        <ErrorMessage text={COUNT_MESSAGES.unavailable} />
       )}
       {changes.length > 0 && (
         <>

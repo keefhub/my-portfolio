@@ -402,3 +402,37 @@ test("E2E-18: a long error stays inside a phone screen", async ({ browser }) => 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await context.close();
 });
+
+test("E2E-13: a failed task save is a red error message and keeps the typed title", async ({ browser }) => {
+  const { context, page } = await open(browser, 1280, true);
+  await page.route(/\/api\/admin\/tasks\/(\?.*)?$/, async (route) => {
+    if (route.request().method() === "POST") {
+      await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) });
+    } else await route.fallback();
+  });
+  await page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: /^Tasks/ }).first().click();
+  const board = page.locator('section[aria-label="Tasks board"]');
+  await expect(board).toBeVisible();
+  await board.getByRole("button", { name: "Add task", exact: true }).first().click();
+  const form = board.getByRole("form", { name: "New task" });
+  await expect(form).toBeVisible();
+  await form.getByLabel("Title", { exact: true }).fill("Write post");
+  await form.getByRole("button", { name: "Save", exact: true }).click();
+  const failure = form.locator('[role="alert"][data-variant="error"]').filter({ hasText: "The task could not be saved. Try again." });
+  await expect(failure).toBeVisible();
+  await expect(form.getByLabel("Title", { exact: true })).toHaveValue("Write post");
+  await page.route("**/api/admin/tasks/done-column/**", async (route) => {
+    if (route.request().method() === "PUT") {
+      await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) });
+    } else await route.fallback();
+  });
+  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await board.getByRole("button", { name: /^(Mark as done column|Clear done column)$/ }).first().click();
+  const doneFailure = board
+    .locator('[role="alert"][data-variant="error"]')
+    .filter({ hasText: "The done column could not be saved. Try again." });
+  await expect(doneFailure).toBeVisible();
+  // Every alert on the board screen renders through ErrorMessage.
+  await expect(board.locator('[role="alert"]:not([data-variant="error"])')).toHaveCount(0);
+  await context.close();
+});

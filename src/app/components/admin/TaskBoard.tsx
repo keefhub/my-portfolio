@@ -4,7 +4,7 @@ import { TASK_COLUMN_MESSAGES } from "@/lib/admin/taskColumns";
 import { TASK_MOVE_MESSAGES } from "@/lib/admin/taskMove";
 import { NO_FILTERS } from "@/lib/admin/taskFilter";
 import { SPRINT_MESSAGES } from "@/lib/admin/taskSprints";
-import { buttonStyle, errorStyle, Notice } from "./formParts";
+import { buttonStyle, ErrorMessage, Notice } from "./formParts";
 import BoardColumn from "./BoardColumn";
 import BoardDnd from "./BoardDnd";
 import BurndownPanel from "./BurndownPanel";
@@ -14,8 +14,6 @@ import TagManager from "./TagManager";
 import TaskFilters from "./TaskFilters";
 import { useTaskBoard } from "./useTaskBoard";
 import styles from "./taskBoard.module.css";
-
-const failureStyle = { ...errorStyle, color: "var(--foreground)", fontWeight: 600 };
 
 export default function TaskBoard(props: {
   onOpenNote: (id: string) => void;
@@ -43,14 +41,10 @@ export default function TaskBoard(props: {
         <>
           {board.notice !== null ? <Notice kind={board.notice.kind} text={board.notice.text} /> : null}
           {failed.move ? (
-            <p role="alert" style={failureStyle}>
-              {TASK_MOVE_MESSAGES.failed}
-            </p>
+            <ErrorMessage text={TASK_MOVE_MESSAGES.failed} />
           ) : null}
           {failed.done ? (
-            <p role="alert" style={failureStyle}>
-              {TASK_COLUMN_MESSAGES.doneFailed}
-            </p>
+            <ErrorMessage text={TASK_COLUMN_MESSAGES.doneFailed} />
           ) : null}
           <div className={styles.toolbar}>
             <button type="button" style={buttonStyle} disabled={busy} onClick={() => start({ kind: "add" })}>

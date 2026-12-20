@@ -40,7 +40,7 @@ export function noteAddSpec(reply: Reply<"note-add">): ChangeCardSpec {
     declined: { state: "rejected", say: MESSAGES.rejected },
     // "Saved" lands before the search set-up is awaited, so this one applies its first outcome itself.
     approve: async (apply) => {
-      const result = await approveNoteAdd(content, undefined, mainTopic);
+      const result = await approveNoteAdd(content, undefined, { mainTopic });
       if (!result.ok) return { say: result.kind === "parent-gone" ? MESSAGES.parentGone : MESSAGES.notSaved };
       apply({ state: "saved", say: MESSAGES.saved });
       if ((await setUpNoteSearching(result.id)) === "not-yet") apply({ say: MESSAGES.notSearchable });

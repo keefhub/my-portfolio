@@ -8,7 +8,7 @@ export type NotesStore = {
   get(id: string): Promise<Note>;
   add(content: NoteContent, parentId?: string | null): Promise<string>;
   update(id: string, content: NoteContent, parentId?: string | null): Promise<void>;
-  remove(id: string): Promise<void>;
+  remove(id: string, subTopics?: number): Promise<void>;
 };
 
 const DEFAULT_URL = "/api/admin/study-notes/";
@@ -130,8 +130,8 @@ export function createHttpNotesStore(url: string = DEFAULT_URL): NotesStore {
       const body = await send(withId(id), "PUT", parentId === undefined ? { note: content } : { note: content, parentId });
       if (!isObject(body) || body.updated !== true) throw failure();
     },
-    async remove(id) {
-      const body = await send(withId(id), "DELETE");
+    async remove(id, subTopics) {
+      const body = await send(subTopics !== undefined && subTopics > 0 ? `${withId(id)}&subTopics=${subTopics}` : withId(id), "DELETE");
       if (!isObject(body) || body.deleted !== true) throw failure();
     },
   };

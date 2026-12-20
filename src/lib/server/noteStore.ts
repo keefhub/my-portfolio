@@ -1,7 +1,7 @@
 import "server-only";
 import { LIST_ID_PATTERN } from "@/lib/admin/list";
 import { checkNote, noteShape, type Note, type NoteContent, type NoteSummary } from "@/lib/admin/notes";
-import { isTopicProblem, type TopicProblem } from "@/lib/admin/noteTopics";
+import { SUB_TOPIC_LIMIT, isTopicProblem, type TopicProblem } from "@/lib/admin/noteTopics";
 import {
   deleteNoteRecord,
   insertNoteRecord,
@@ -15,11 +15,17 @@ export type NoteService = {
   get(id: unknown): Promise<Note | "invalid" | "not-found">;
   add(body: unknown): Promise<{ ok: true; id: string } | { ok: false; problem?: TopicProblem }>;
   update(id: unknown, body: unknown): Promise<"updated" | "not-found" | "invalid" | { problem: TopicProblem }>;
-  remove(id: unknown): Promise<"deleted" | "not-found" | "invalid" | { problem: TopicProblem }>;
+  remove(id: unknown, subTopics?: unknown): Promise<"deleted" | "not-found" | "invalid" | { problem: TopicProblem }>;
 };
 
 function validId(value: unknown): value is string {
   return typeof value === "string" && LIST_ID_PATTERN.test(value);
+}
+
+function subTopicCount(value: unknown): number | null {
+  if (typeof value !== "string" || !/^(0|[1-9][0-9]*)$/.test(value)) return null;
+  const n = Number(value);
+  return n <= SUB_TOPIC_LIMIT ? n : null;
 }
 
 function checkedContent(body: unknown): NoteContent | null {
@@ -73,9 +79,11 @@ export function createNoteService(): NoteService {
       return result ? "updated" : "not-found";
     },
 
-    async remove(id) {
+    async remove(id, subTopics) {
       if (!validId(id)) return "invalid";
-      const deleted = await deleteNoteRecord(id);
+      const count = subTopics === undefined ? 0 : subTopicCount(subTopics);
+      if (count === null) return "invalid";
+      const deleted = await deleteNoteRecord(id, count);
       if (isTopicProblem(deleted)) return { problem: deleted };
       return deleted ? "deleted" : "not-found";
     },

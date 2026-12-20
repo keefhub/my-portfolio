@@ -185,7 +185,7 @@ test("E2E-18: a main topic that holds a sub topic cannot be deleted until the su
   const sub = await create(request, SCHED, main);
   const first = await ownerSend(request, "DELETE", NOTES + "?id=" + main);
   expect(first.status).toBe(409);
-  expect(first.json).toEqual({ error: "has-sub-topics" });
+  expect(first.json).toEqual({ error: "sub-topics-changed" });
   expect(((await ownerSend(request, "GET", NOTES)).json as { notes: unknown[] }).notes).toHaveLength(2);
   expect((await ownerSend(request, "DELETE", NOTES + "?id=" + sub)).status).toBe(200);
   expect((await ownerSend(request, "DELETE", NOTES + "?id=" + main)).status).toBe(200);

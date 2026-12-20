@@ -1,15 +1,26 @@
+import { deleteQuestion } from "@/lib/admin/list";
 import { courseKey, groupNotes, type NoteSummary } from "@/lib/admin/notes";
 
 export const SUB_TOPIC_LIMIT = 50;
 
-export type TopicProblem = "parent-not-found" | "sub-topic-limit" | "has-sub-topics";
+export type TopicProblem = "parent-not-found" | "sub-topic-limit" | "has-sub-topics" | "sub-topics-changed";
 
 export const TOPIC_MESSAGES: { [P in TopicProblem]: (title: string) => string } = {
   "parent-not-found": () => "That main topic no longer exists. Choose another.",
   "sub-topic-limit": () => `A main topic can hold at most ${SUB_TOPIC_LIMIT} sub topics.`,
   "has-sub-topics": () =>
     "This topic holds sub topics, so it cannot be a sub topic itself. Move or delete them first.",
+  "sub-topics-changed": (title) => `"${title}" changed, so nothing was deleted.`,
 };
+
+export function subTopicCountText(n: number): string {
+  return n === 1 ? "1 sub topic" : `${n} sub topics`;
+}
+
+export function deleteTopicQuestion(title: string, n: number): string {
+  if (n <= 0) return deleteQuestion(title);
+  return `Delete "${title}"? ${subTopicCountText(n)} will be deleted with it. This cannot be undone.`;
+}
 
 export function isTopicProblem(value: unknown): value is TopicProblem {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(TOPIC_MESSAGES, value);

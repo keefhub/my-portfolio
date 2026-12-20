@@ -270,24 +270,32 @@ export async function updateNoteRecord(
   });
 }
 
-// A note that holds sub topics is refused with `has-sub-topics`; true when one note was deleted.
-export async function deleteNoteRecord(id: string): Promise<boolean | TopicProblem> {
+// Deletes a note and its sub topics when their stored count equals `subTopics`; `false` for an unknown note,
+// `sub-topics-changed` for a different count, nothing deleted then.
+export async function deleteNoteRecord(id: string, subTopics: number): Promise<boolean | TopicProblem> {
   return run("write", async (setting, path) => {
     if (path !== null) {
       return serialiseNoteWrite(async () => {
         const stored = await readStandInList(path, NOTES_KEY);
-        if (topicRowsOf(stored).some((row) => row.parentId === id)) return "has-sub-topics" as const;
-        const kept = stored.filter((element) => asStandInNote(element)?.id !== id);
-        if (kept.length === stored.length) return false;
-        await writeStandInList(path, NOTES_KEY, kept, { history: { id, versions: null } });
+        const rows = topicRowsOf(stored);
+        if (!rows.some((row) => row.id === id)) return false;
+        const gone = new Set([id, ...rows.filter((row) => row.parentId === id).map((row) => row.id)]);
+        if (gone.size - 1 !== subTopics) return "sub-topics-changed" as const;
+        let current = stored;
+        for (const goneId of gone) {
+          current = current.filter((element) => asStandInNote(element)?.id !== goneId);
+          await writeStandInList(path, NOTES_KEY, current, { history: { id: goneId, versions: null } });
+        }
         const parts = await readStandInList(path, NOTE_PARTS_KEY);
-        const keptParts = parts.filter((element) => asStandInPartNoteId(element) !== id);
+        const keptParts = parts.filter((element) => !gone.has(asStandInPartNoteId(element) ?? ""));
         if (keptParts.length !== parts.length) await writeStandInList(path, NOTE_PARTS_KEY, keptParts);
         return true;
       });
     }
     return clientFor(setting).begin(async (tx) => {
-      if ((await topicRowsIn(tx)).some((row) => row.parentId === id)) return "has-sub-topics" as const;
+      const topics = await topicRowsIn(tx);
+      if (!topics.some((row) => row.id === id)) return false;
+      if (topics.filter((row) => row.parentId === id).length !== subTopics) return "sub-topics-changed" as const;
       const rows = await tx.unsafe(NOTE_DELETE_VERSIONED_SQL, [id]);
       return rows.length > 0;
     });

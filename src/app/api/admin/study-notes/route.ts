@@ -76,7 +76,7 @@ export async function DELETE(request: Request): Promise<Response> {
   const refused = await refusal();
   if (refused) return refused;
   try {
-    const result = await service.remove(idOf(request));
+    const result = await service.remove(idOf(request), new URL(request.url).searchParams.get("subTopics") ?? undefined);
     if (typeof result === "object") return reply({ error: result.problem }, 409);
     if (result === "deleted") return reply({ deleted: true }, 200);
     if (result === "not-found") return reply({ error: "not-found" }, 404);

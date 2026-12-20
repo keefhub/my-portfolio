@@ -94,6 +94,17 @@ function topicRowsOf(stored: unknown[]): TopicRow[] {
   return rows;
 }
 
+// The stand-in's course rule: a note under a main topic takes that main topic's course, otherwise it keeps `fallback`.
+// SQL twin: NOTE_INSERT_VERSIONED_SQL and NOTE_UPDATE_VERSIONED_SQL (historySql.ts) apply the same rule; change them together.
+function standInCourse(stored: unknown[], parentId: string | null, fallback: string): string {
+  if (parentId === null) return fallback;
+  for (const element of stored) {
+    const note = asStandInNote(element);
+    if (note !== null && note.id === parentId) return note.course;
+  }
+  return fallback;
+}
+
 const NOTE_TOPIC_LOCK_SQL = "lock table study_notes in share row exclusive mode";
 const NOTE_TOPIC_ROWS_SQL = "select id, parent_id from study_notes";
 
@@ -155,8 +166,7 @@ export async function insertNoteRecord(
         const stored = await readStandInList(path, NOTES_KEY);
         const problem = placementProblem({ noteId: null, parentId, rows: topicRowsOf(stored) });
         if (problem !== null) return problem;
-        const parent = parentId === null ? null : stored.map(asStandInNote).find((note) => note?.id === parentId);
-        const course = parent ? parent.course : record.course;
+        const course = standInCourse(stored, parentId, record.course);
         const added = {
           id: record.id,
           title: record.title,
@@ -211,10 +221,11 @@ export async function updateNoteRecord(
           const problem = placementProblem({ noteId: record.id, parentId: placement.parentId, rows: topicRowsOf(stored) });
           if (problem !== null) return problem;
         }
-        const parentOf = (parentId: string | null): StandInNote | null =>
-          parentId === null ? null : (notes.find((note) => note?.id === parentId) ?? null);
-        const parent = parentOf(placement !== undefined ? placement.parentId : own.parentId);
-        const course = placement !== undefined ? (parent ? parent.course : own.course) : parent ? parent.course : record.course;
+        const course = standInCourse(
+          stored,
+          placement !== undefined ? placement.parentId : own.parentId,
+          placement !== undefined ? own.course : record.course,
+        );
         const savedAt = nextNoteTime(stored);
         const before = { title: own.title, course: own.course, text: own.body };
         const next = stored.map((element) => {
@@ -281,14 +292,13 @@ export async function deleteNoteRecord(id: string, subTopics: number): Promise<b
         if (!rows.some((row) => row.id === id)) return false;
         const gone = new Set([id, ...rows.filter((row) => row.parentId === id).map((row) => row.id)]);
         if (gone.size - 1 !== subTopics) return "sub-topics-changed" as const;
-        let current = stored;
-        for (const goneId of gone) {
-          current = current.filter((element) => asStandInNote(element)?.id !== goneId);
-          await writeStandInList(path, NOTES_KEY, current, { history: { id: goneId, versions: null } });
-        }
+        const keptNotes = stored.filter((element) => !gone.has(asStandInNote(element)?.id ?? ""));
         const parts = await readStandInList(path, NOTE_PARTS_KEY);
         const keptParts = parts.filter((element) => !gone.has(asStandInPartNoteId(element) ?? ""));
-        if (keptParts.length !== parts.length) await writeStandInList(path, NOTE_PARTS_KEY, keptParts);
+        await writeStandInList(path, NOTES_KEY, keptNotes, {
+          history: [...gone].map((goneId) => ({ id: goneId, versions: null })),
+          ...(keptParts.length !== parts.length ? { lists: { [NOTE_PARTS_KEY]: keptParts } } : {}),
+        });
         return true;
       });
     }

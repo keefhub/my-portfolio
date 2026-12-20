@@ -198,6 +198,35 @@ This Step also settles thermos note Q7.
 - **Stop-if:** `npm run build` lists `/blog` as dynamic, or any E2E row of `filter-blog-by-tag.spec.ts` fails after the change.
 - **Notes:** [auto] Router rejected for the reason Step 3 recorded; the brief's fallback (one plain factory attached to its own row, with a comment) is used. Supersedes Step 3's "small named hook or wrapper" wording only for the name and the attachment point.
 
+### Step 6 — thermos fix (Q14): a context provider replaces the module-level selection store
+
+- **Tests:** none new (structure only); the E2E rows of Steps 1 and 2 must keep passing, and `e2e/link-post-tags-to-filter.spec.ts`, `e2e/blog-featured-and-readable-posts.spec.ts` and `e2e/blog-tags-and-filter-acceptance.spec.ts` must pass.
+- **Depends on:** Step 5
+- **Files:**
+  - change `src/app/components/blog/BlogTagFilter.tsx`
+  - change `src/app/components/blog/BlogIndex.tsx`
+  - change `CLAUDE.md`
+- **Risk:** high — behaviour must not change on a kept page.
+- **Reuse:** `resolveTagParam`, `postHasTag`, `FilterPost`, `BlogTagView` (the row and the unknown note) and `inPlaceClick` stay as they are; React's own `createContext`/`useContext` replaces the hand-made store. No new file: DESIGN-B2 allows `"use client"` and `useSearchParams` in `BlogTagFilter.tsx` only, so the provider is a named export of that file.
+- **Done when:**
+  - `BlogTagFilter.tsx` has no `selectedKey`, `listeners`, `publish`, `subscribe`, `useSelectedKey`, `useSyncExternalStore`, `useEffect` or `publish(null)` cleanup, and no server-snapshot trick; no module-level mutable variable remains in the file.
+  - A client context provider exported by `BlogTagFilter.tsx` (for example `BlogTagProvider`, given `choices`, `empty` and `children`) reads `useSearchParams` once, resolves it with `resolveTagParam`, and provides the selection (the key, or null for no filter) through a context; it renders the choices row (`BlogTagView` with `onChoose={inPlaceClick()}`) and then its `children`.
+  - `ShowWhen` and `ShowSectionWhen` read that context with `useContext` and nothing else; neither calls `useSearchParams`; their output (the children, or `null` when no tag matches) is unchanged. Outside a provider the context reads "no filter".
+  - The cards stay drawn once, on the server, in `BlogIndex.tsx` and are passed to the provider as `children` (never as a prop other than `children`); no second copy of the list is rendered as a `<Suspense>` fallback or after load, and nothing is re-mounted when the page loads with no tag: the cards are in the static HTML and a card held by a test before hydration is still attached afterwards (Q7, Q8).
+  - `BlogIndex.tsx` places the provider (with the cards inside it) in the existing `<Suspense>` boundary, or an equivalent one, so the page does not read the request on the server and `/blog/` stays a static page; the fallback is the choices row only, as before.
+  - The in-place click handling of Q9 is unchanged: `inPlaceClick`, its comment and guards, and its attachment to the row's own `nav` through `BlogTagView`'s `onChoose`.
+  - The row, `aria-current`, the unknown-tag note, "No posts yet — check back soon!", the tag links and the Contract's texts are unchanged; behaviour is exactly the slice's scenarios.
+  - The `/blog/` row of the Routes table in `CLAUDE.md` says that the page filters by one tag from the `?tag=` address in the browser (a client part under a Suspense boundary), with the page still static (`revalidate = false`, drafts never listed); no other row or paragraph of `CLAUDE.md` changes.
+  - Only the three files above change; no e2e file is added, changed or deleted.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/filter-blog-by-tag.spec.ts` → 15 passed
+  - `npx playwright test e2e/link-post-tags-to-filter.spec.ts e2e/blog-featured-and-readable-posts.spec.ts e2e/blog-tags-and-filter-acceptance.spec.ts e2e/blog-tags-and-filter-design.spec.ts --workers=1` → existing specs pass
+  - `npm run build` → `/blog` listed as static
+- **Stop-if:** `npm run build` lists `/blog` as dynamic or fails with a missing-Suspense error, a card is missing from the static HTML, or a card held before hydration is detached afterwards (the provider cannot sit under a boundary without leaving the cards out or re-mounting them: report BLOCKED with the evidence).
+- **Notes:** [auto] Supersedes Step 4's "one small selection store ... read with `useSyncExternalStore`" wording only; the wrappers' behaviour (return children or `null`) and Step 5's handler placement hold. The `CLAUDE.md` edit follows thermos round 3 notes B5/Q20.
+
 ## Version history
 
 | Version | Date | Change |
@@ -207,3 +236,4 @@ This Step also settles thermos note Q7.
 | 4 | 2026-12-19 | Step 3 heading restored to "thermos fix (Q4)" (plan correction, [auto: orchestrator]); Q7 mentioned in the body |
 | 5 | 2026-12-20 | Step 4: thermos fix Q8, React-owned show/hide of the server-drawn cards replaces `useShowOnly` |
 | 6 | 2026-12-20 | Step 5: thermos fix Q9, in-place click handler becomes a plain factory attached to the choices row |
+| 7 | 2026-12-20 | Step 6: thermos fix Q14, a context provider replaces the module-level selection store; CLAUDE.md `/blog/` row |

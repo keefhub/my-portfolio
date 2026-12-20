@@ -1,6 +1,7 @@
 import fs from "node:fs";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { toTheme } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 test.use({ actionTimeout: 15_000 });
@@ -263,4 +264,241 @@ test("E2E-18: restoring a main topic's older version carries its course to its s
   expect((await readNote(request, net)).course).toBe("CS101");
   expect((await readNote(request, tcp)).course).toBe("CS101");
   expect(await versionsOf(request, tcp)).toEqual(tcpVersions);
+});
+
+// ---- Knowledge base screen (Step 2) ----
+
+const PANEL = "/bright-warm-greenhouse/";
+const SAVED = "Note saved";
+const SAVE_FAILED = "The note could not be saved. Try again, and check that you are signed in as the owner.";
+const HAS_SUBS = "This topic holds sub topics, so it cannot be a sub topic itself. Move or delete them first.";
+const NOT_FOUND = "That main topic no longer exists. Choose another.";
+const LIMIT = "A main topic can hold at most 50 sub topics.";
+const NONE = "None \u2014 this is a main topic";
+const LOAD_FAILED = "The notes could not be loaded.";
+
+const screenOf = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"]');
+const h3 = (page: Page, name: string): Locator => page.getByRole("heading", { level: 3, name, exact: true });
+const button = (scope: Page | Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const field = (page: Page, name: "Title" | "Course" | "Text"): Locator => page.getByRole("textbox", { name, exact: true });
+const mainSelect = (page: Page): Locator => page.getByLabel("Main topic", { exact: true });
+const subList = (page: Page, mainTitle: string): Locator =>
+  screenOf(page).getByRole("list", { name: "Sub topics of " + mainTitle, exact: true });
+const courseGroup = (page: Page, course: string): Locator => screenOf(page).getByRole("list", { name: "Notes in " + course, exact: true });
+
+async function openKnowledgeBase(browser: Browser, width = 1280): Promise<{ context: BrowserContext; page: Page }> {
+  const base = String(test.info().project.use.baseURL ?? "http://localhost:3100");
+  const context = await browser.newContext({ baseURL: base, viewport: { width, height: 800 } });
+  const [name, ...rest] = (await ownerCookie()).split("=");
+  await context.addCookies([{ name, value: rest.join("="), url: base }]);
+  const page = await context.newPage();
+  await page.goto(PANEL);
+  await expect(page.getByRole("heading", { level: 2, name: "Overview", exact: true })).toBeVisible();
+  if (width >= 768) {
+    await button(page.getByRole("navigation", { name: "Admin sections" }), "Knowledge base").click();
+  } else {
+    await button(page.getByRole("navigation", { name: "Main sections" }), "Menu").click();
+    await button(page.getByRole("dialog", { name: "All sections" }), "Knowledge base").click();
+  }
+  await expect(screenOf(page)).toBeVisible();
+  await expect(h3(page, "Notes").or(page.getByRole("alert").filter({ hasText: LOAD_FAILED }))).toBeVisible();
+  return { context, page };
+}
+
+async function openNote(page: Page, title: string): Promise<void> {
+  await button(screenOf(page), title).click();
+  await expect(h3(page, "Edit note")).toBeVisible();
+  await expect(field(page, "Title")).toHaveValue(title);
+}
+
+test("E2E-01: the owner moves a sub topic under another main topic", async ({ browser, request }) => {
+  dbReset();
+  const net = await create(request, NETWORKING);
+  const db = await create(request, DATABASES);
+  await create(request, TCP, net);
+  await create(request, INDEX, db);
+  const { context, page } = await openKnowledgeBase(browser);
+  await openNote(page, "TCP");
+  await mainSelect(page).selectOption({ label: "Databases (DB201)" });
+  await expect(field(page, "Course")).toHaveValue("DB201");
+  await expect(field(page, "Course")).toHaveAttribute("readonly", "");
+  await button(page, "Save").click();
+  await expect(page.getByText(SAVED, { exact: true })).toBeVisible();
+  const dbSubs = subList(page, "Databases");
+  await expect(dbSubs.getByRole("button", { name: /^(Index|TCP)$/ })).toHaveText(["Index", "TCP"]);
+  await expect(subList(page, "Networking")).toHaveCount(0);
+  await button(dbSubs, "TCP").click();
+  await expect(field(page, "Title")).toHaveValue("TCP");
+  await expect(field(page, "Text")).toHaveValue(TCP.text);
+  await expect(field(page, "Course")).toHaveValue("DB201");
+  await expect(mainSelect(page).locator("option:checked")).toHaveText("Databases (DB201)");
+  await context.close();
+});
+
+test("E2E-03: the owner makes a sub topic a main topic of its own", async ({ browser, request }) => {
+  dbReset();
+  const net = await create(request, NETWORKING);
+  await create(request, TCP, net);
+  const { context, page } = await openKnowledgeBase(browser);
+  await openNote(page, "TCP");
+  await mainSelect(page).selectOption({ label: NONE });
+  await button(page, "Save").click();
+  await expect(page.getByText(SAVED, { exact: true })).toBeVisible();
+  await expect(subList(page, "Networking")).toHaveCount(0);
+  await expect(button(courseGroup(page, "CS101"), "TCP")).toBeVisible();
+  await expect(subList(page, "TCP")).toHaveCount(0);
+  await button(courseGroup(page, "CS101"), "TCP").click();
+  await expect(field(page, "Title")).toHaveValue("TCP");
+  await expect(field(page, "Course")).toHaveValue("CS101");
+  await expect(field(page, "Course")).not.toHaveAttribute("readonly", "");
+  await expect(page.getByText("No sub topics yet", { exact: true })).toBeVisible();
+  await context.close();
+});
+
+test("E2E-06: changing a main topic's course changes it on its sub topics in the list", async ({ browser, request }) => {
+  dbReset();
+  const net = await create(request, NETWORKING);
+  await create(request, TCP, net);
+  await create(request, DNS, net);
+  const { context, page } = await openKnowledgeBase(browser);
+  await openNote(page, "Networking");
+  await field(page, "Course").fill("CS202");
+  await button(page, "Save").click();
+  await expect(page.getByText(SAVED, { exact: true })).toBeVisible();
+  const group = courseGroup(page, "CS202");
+  await expect(button(group, "Networking")).toBeVisible();
+  await expect(subList(page, "Networking").getByRole("button", { name: /^(TCP|DNS)$/ })).toHaveText(["DNS", "TCP"]);
+  await expect(courseGroup(page, "CS101")).toHaveCount(0);
+  // The list was read again: a sub topic opened and moved to no main topic keeps the course it shows.
+  await button(subList(page, "Networking"), "TCP").click();
+  await expect(field(page, "Course")).toHaveValue("CS202");
+  await mainSelect(page).selectOption({ label: NONE });
+  await expect(field(page, "Course")).toHaveValue("CS202");
+  await button(page, "Save").click();
+  await expect(button(courseGroup(page, "CS202"), "TCP")).toBeVisible();
+  await expect(courseGroup(page, "CS101")).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-07: a main topic that holds sub topics cannot be placed", async ({ browser, request }) => {
+  dbReset();
+  const net = await create(request, NETWORKING);
+  await create(request, DATABASES);
+  await create(request, TCP, net);
+  const { context, page } = await openKnowledgeBase(browser);
+  await openNote(page, "Networking");
+  await expect(mainSelect(page)).toBeVisible();
+  await expect(mainSelect(page)).toBeDisabled();
+  await expect(page.getByText(HAS_SUBS, { exact: true })).toBeVisible();
+  await field(page, "Title").fill("Networking basics");
+  await button(page, "Save").click();
+  await expect(page.getByText(SAVED, { exact: true })).toBeVisible();
+  await context.close();
+});
+
+test("E2E-10: a main topic that already holds 50 sub topics refuses another move", async ({ browser, request }) => {
+  test.setTimeout(150_000);
+  dbReset();
+  const net = await create(request, NETWORKING);
+  const db = await create(request, DATABASES);
+  await create(request, INDEX, db);
+  for (let i = 0; i < 50; i += 1) await create(request, { title: "Sub " + i, course: "CS101", text: "Text " + i }, net);
+  const { context, page } = await openKnowledgeBase(browser);
+  await openNote(page, "Index");
+  await mainSelect(page).selectOption({ label: "Networking (CS101)" });
+  await button(page, "Save").click();
+  await expect(page.getByText(LIMIT, { exact: true })).toBeVisible();
+  await expect(mainSelect(page).locator("option:checked")).toHaveText("Networking (CS101)");
+  await button(screenOf(page), "Cancel").click();
+  const leave = button(page, "Leave without saving");
+  await expect(h3(page, "Notes").or(leave)).toBeVisible();
+  if (await leave.isVisible()) await leave.click();
+  await expect(h3(page, "Notes")).toBeVisible();
+  await expect(button(subList(page, "Databases"), "Index")).toBeVisible();
+  await context.close();
+});
+
+test("E2E-11: a move that fails to save keeps the sub topic where it was", async ({ browser, request }) => {
+  dbReset();
+  const net = await create(request, NETWORKING);
+  await create(request, DATABASES);
+  await create(request, TCP, net);
+  const { context, page } = await openKnowledgeBase(browser);
+  await openNote(page, "TCP");
+  await page.route("**/api/admin/study-notes/**", (route) =>
+    route.request().method() === "PUT"
+      ? route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"unavailable"}' })
+      : route.continue(),
+  );
+  await mainSelect(page).selectOption({ label: "Databases (DB201)" });
+  await button(page, "Save").click();
+  await expect(page.getByText(SAVE_FAILED, { exact: true })).toBeVisible();
+  await expect(mainSelect(page).locator("option:checked")).toHaveText("Databases (DB201)");
+  await button(screenOf(page), "Cancel").click();
+  const leave = button(page, "Leave without saving");
+  await expect(h3(page, "Notes").or(leave)).toBeVisible();
+  if (await leave.isVisible()) await leave.click();
+  await expect(h3(page, "Notes")).toBeVisible();
+  await expect(button(subList(page, "Networking"), "TCP")).toBeVisible();
+  await context.close();
+});
+
+test("E2E-12: a move under a main topic that was deleted is refused and the note stays", async ({ browser, request }) => {
+  dbReset();
+  const net = await create(request, NETWORKING);
+  const db = await create(request, DATABASES);
+  const tcp = await create(request, TCP, net);
+  const { context, page } = await openKnowledgeBase(browser);
+  await openNote(page, "TCP");
+  await mainSelect(page).selectOption({ label: "Databases (DB201)" });
+  expect((await send(request, "DELETE", NOTES + "?id=" + db)).status).toBe(200);
+  await button(page, "Save").click();
+  await expect(page.getByText(NOT_FOUND, { exact: true })).toBeVisible();
+  const note = await readNote(request, tcp);
+  expect(note.parentId).toBe(net);
+  expect(note.course).toBe("CS101");
+  await context.close();
+});
+
+test("E2E-15: at 375 px the reason text wraps inside the screen in both themes", async ({ browser, request }) => {
+  dbReset();
+  const net = await create(request, NETWORKING);
+  await create(request, TCP, net);
+  const { context, page } = await openKnowledgeBase(browser, 375);
+  await openNote(page, "Networking");
+  const reason = page.getByText(HAS_SUBS, { exact: true });
+  await expect(reason).toBeVisible();
+  for (const theme of ["light", "dark"] as const) {
+    await toTheme(page, theme);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), theme + ": page fits").toBe(true);
+    const box = (await reason.boundingBox()) as { x: number; width: number; height: number };
+    const vw = await page.evaluate(() => document.documentElement.clientWidth);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(vw);
+    const line = await reason.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const lh = parseFloat(cs.lineHeight);
+      return Number.isNaN(lh) ? parseFloat(cs.fontSize) * 1.2 : lh;
+    });
+    expect(box.height, theme + ": wrapped").toBeGreaterThan(1.5 * line);
+  }
+  await context.close();
+});
+
+test("E2E-17: the main topic choice of a main topic offers no sub topic and the move lands under the other", async ({ browser, request }) => {
+  dbReset();
+  const net = await create(request, NETWORKING);
+  await create(request, DATABASES);
+  await create(request, TCP, net);
+  const { context, page } = await openKnowledgeBase(browser);
+  await openNote(page, "Databases");
+  await expect(mainSelect(page)).toBeEnabled();
+  await expect(mainSelect(page).locator("option")).toHaveText([NONE, "Networking (CS101)"]);
+  await mainSelect(page).selectOption({ label: "Networking (CS101)" });
+  await button(page, "Save").click();
+  await expect(page.getByText(SAVED, { exact: true })).toBeVisible();
+  await expect(subList(page, "Networking").getByRole("button", { name: "Databases", exact: true })).toBeVisible();
+  await button(subList(page, "Networking"), "Databases").click();
+  await expect(field(page, "Course")).toHaveValue("CS101");
+  await context.close();
 });

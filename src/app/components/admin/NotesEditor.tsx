@@ -103,6 +103,7 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
     setErrors({});
     setFields(emptyNote());
     setParentId(null);
+    typedCourseRef.current = "";
     setView({ mode: "form", id: null, opened: emptyNote(), openedParent: null });
   };
 
@@ -115,6 +116,7 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
       const content: NoteContent = { title: note.title, course: note.course, text: note.text };
       setErrors({});
       setFields(content);
+      typedCourseRef.current = content.course;
       setParentId(note.parentId);
       setHistoryOpen(false);
       setView({ mode: "form", id: note.id, opened: content, openedParent: note.parentId });
@@ -251,19 +253,28 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
         return;
       }
     }
+    const moved = view.id !== null && parentId !== view.openedParent;
+    if (moved) {
+      const problem = placementProblem({ noteId: view.id, parentId, rows: notes });
+      if (problem !== null) {
+        setNotice({ kind: "alert", text: TOPIC_MESSAGES[problem](content.title) });
+        endBusy();
+        return;
+      }
+    }
     try {
       let id: string;
       if (view.id === null) {
         id = await store.add(content, parentId);
       } else {
-        await store.update(view.id, content);
+        await store.update(view.id, content, moved ? parentId : undefined);
         id = view.id;
       }
       const saved: NoteSummary = {
         id,
         title: content.title,
         course: parentId === null ? content.course : (notes.find((item) => item.id === parentId)?.course ?? content.course),
-        parentId: view.id === null ? parentId : (notes.find((item) => item.id === id)?.parentId ?? null),
+        parentId,
       };
       saveCountRef.current += 1;
       const saveNumber = saveCountRef.current;
@@ -279,6 +290,8 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
       setHistoryOpen(false);
       setView({ mode: "list" });
       setNotice({ kind: "success", text: NOTE_MESSAGES.saved });
+      const mainCourseChanged = view.id !== null && parentId === null && content.course !== view.opened.course;
+      if (moved || mainCourseChanged) reload();
       if (!unchangedSearchText) void startSetUp(id, saveNumber);
     } catch (error) {
       setNotice({
@@ -347,12 +360,14 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
       const content: NoteContent = { title: note.title, course: note.course, text: note.text };
       setErrors({});
       setFields(content);
+      typedCourseRef.current = content.course;
       setParentId(note.parentId);
       setView({ mode: "form", id, opened: content, openedParent: note.parentId });
       setNotes((previous) => [
         { id, title: content.title, course: content.course, parentId: note.parentId },
         ...previous.filter((item) => item.id !== id),
       ]);
+      if (note.parentId === null && content.course !== view.opened.course) reload();
       setNotice({ kind: "success", text: HISTORY_MESSAGES.restored });
       setHistoryTick((n) => n + 1);
       return true;

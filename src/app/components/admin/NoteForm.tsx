@@ -3,6 +3,7 @@
 import type { FieldErrors } from "@/lib/admin/list";
 import { HISTORY_MESSAGES } from "@/lib/admin/history";
 import type { NoteContent, NoteSummary } from "@/lib/admin/notes";
+import { subTopicsOf, TOPIC_MESSAGES } from "@/lib/admin/noteTopics";
 import NoteSubTopics from "./NoteSubTopics";
 import NoteTopicChoice from "./NoteTopicChoice";
 import { buttonStyle, FieldError, fieldProps, inputStyle, labelStyle } from "./formParts";
@@ -42,6 +43,7 @@ export default function NoteForm(props: {
   onRestore: (versionId: string) => Promise<boolean>;
 }): React.JSX.Element {
   const { id, fields, notes, parentId, isSubTopic, errors, busy, dirty, noticeLine, historyOpen, historyTick, titleRef, textRef, onChange } = props;
+  const holdsSubTopics = id !== null && subTopicsOf(notes, id).length > 0;
   return (
     <>
       <h3 className={styles.heading}>{id === null ? "Add note" : "Edit note"}</h3>
@@ -94,15 +96,14 @@ export default function NoteForm(props: {
           />
           <FieldError id="note-title-error" text={errors.title} />
         </div>
-        {id === null || isSubTopic ? (
-          <NoteTopicChoice
-            notes={notes}
-            noteId={id}
-            parentId={parentId}
-            disabled={busy || id !== null}
-            onChange={props.onParentChange}
-          />
-        ) : null}
+        <NoteTopicChoice
+          notes={notes}
+          noteId={id}
+          parentId={parentId}
+          disabled={busy || holdsSubTopics}
+          reason={holdsSubTopics ? TOPIC_MESSAGES["has-sub-topics"](fields.title) : undefined}
+          onChange={props.onParentChange}
+        />
         <div className={styles.field}>
           <label htmlFor="note-course" className={styles.label} style={labelStyle}>
             Course

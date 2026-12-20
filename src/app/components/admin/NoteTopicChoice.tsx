@@ -13,6 +13,7 @@ export default function NoteTopicChoice(props: {
   noteId: string | null;
   parentId: string | null;
   disabled: boolean;
+  reason?: string;
   onChange: (parentId: string | null) => void;
 }): React.JSX.Element {
   const { notes, noteId, parentId, disabled } = props;
@@ -40,6 +41,11 @@ export default function NoteTopicChoice(props: {
           <option value={parentId}>{notes.find((note) => note.id === parentId)?.title ?? parentId}</option>
         ) : null}
       </select>
+      {props.reason === undefined ? null : (
+        <p role="note" className={styles.reason}>
+          {props.reason}
+        </p>
+      )}
     </div>
   );
 }

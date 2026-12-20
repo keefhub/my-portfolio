@@ -385,7 +385,8 @@ test("E2E-06: notes saved before the change are top-level main topics with no su
   await button(courseList(page), "Networks").click();
   await expect(h3(page, "Edit note")).toBeVisible();
   await expect(page.getByText("No sub topics yet", { exact: true })).toBeVisible();
-  await expect(mainSelect(page)).toHaveCount(0);
+  await expect(mainSelect(page)).toBeVisible();
+  await expect(mainSelect(page)).toBeEnabled();
   await context.close();
 });
 
@@ -535,7 +536,7 @@ test("E2E-19: a main topic with a sub topic is not deleted; the sub topic form l
 
   await button(subList(page, "Operating systems"), "Scheduling").click();
   await expect(h3(page, "Edit note")).toBeVisible();
-  await expect(mainSelect(page)).toBeDisabled();
+  await expect(mainSelect(page)).toBeEnabled();
   await expect(mainSelect(page).locator("option:checked")).toHaveText("Operating systems (CS2106)");
 
   await button(page, "Cancel").click();

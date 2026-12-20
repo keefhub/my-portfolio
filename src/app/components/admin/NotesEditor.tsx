@@ -15,7 +15,14 @@ import {
   type SearchCause,
   type SetUpOutcome,
 } from "@/lib/admin/noteSearch";
-import { placementProblem, subTopicsOf, TOPIC_MESSAGES } from "@/lib/admin/noteTopics";
+import {
+  mainCourseChanged,
+  parentChange,
+  placementProblem,
+  savedCourse,
+  subTopicsOf,
+  TOPIC_MESSAGES,
+} from "@/lib/admin/noteTopics";
 import { sameContent, saveStateOf, type SaveState } from "@/lib/admin/saveState";
 import { buttonStyle, Notice, statusStyle, type NoticeKind } from "./formParts";
 import { useLeaveGuard } from "./LeaveGuard";
@@ -252,22 +259,12 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
     if (!startBusy()) return;
     setNotice({ kind: "status", text: LIST_MESSAGES.saving });
     const content = check.content;
-    if (view.id === null) {
-      const problem = placementProblem({ noteId: null, parentId, rows: notes });
-      if (problem !== null) {
-        setNotice({ kind: "alert", text: TOPIC_MESSAGES[problem](content.title) });
-        endBusy();
-        return;
-      }
-    }
     const moved = view.id !== null && parentId !== view.openedParent;
-    if (moved) {
-      const problem = placementProblem({ noteId: view.id, parentId, rows: notes });
-      if (problem !== null) {
-        setNotice({ kind: "alert", text: TOPIC_MESSAGES[problem](content.title) });
-        endBusy();
-        return;
-      }
+    const problem = view.id === null || moved ? placementProblem({ noteId: view.id, parentId, rows: notes }) : null;
+    if (problem !== null) {
+      setNotice({ kind: "alert", text: TOPIC_MESSAGES[problem](content.title) });
+      endBusy();
+      return;
     }
     try {
       let id: string;
@@ -280,7 +277,7 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
       const saved: NoteSummary = {
         id,
         title: content.title,
-        course: parentId === null ? content.course : (notes.find((item) => item.id === parentId)?.course ?? content.course),
+        course: savedCourse(parentId, content.course, notes),
         parentId,
       };
       saveCountRef.current += 1;
@@ -297,8 +294,9 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
       setHistoryOpen(false);
       setView({ mode: "list" });
       setNotice({ kind: "success", text: NOTE_MESSAGES.saved });
-      const mainCourseChanged = view.id !== null && parentId === null && content.course !== view.opened.course;
-      if (moved || mainCourseChanged) reload();
+      if (moved || mainCourseChanged({ noteId: view.id, parentId, course: content.course, openedCourse: view.opened.course })) {
+        reload();
+      }
       if (!unchangedSearchText) void startSetUp(id, saveNumber);
     } catch (error) {
       setNotice({
@@ -389,13 +387,16 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
   };
 
   const changeParent = (next: string | null): void => {
-    if (next === null) {
-      setFields((previous) => ({ ...previous, course: typedCourseRef.current }));
-    } else {
-      if (parentId === null) typedCourseRef.current = fields.course;
-      const main = notes.find((item) => item.id === next);
-      if (main !== undefined) setFields((previous) => ({ ...previous, course: main.course }));
-    }
+    const result = parentChange({
+      next,
+      currentParentId: parentId,
+      formCourse: fields.course,
+      typedCourse: typedCourseRef.current,
+      notes,
+    });
+    typedCourseRef.current = result.typedCourse;
+    const { course } = result;
+    if (course !== null) setFields((previous) => ({ ...previous, course }));
     setParentId(next);
     setErrors((previous) => (previous.course === undefined ? previous : { ...previous, course: undefined }));
   };

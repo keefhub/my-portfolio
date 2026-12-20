@@ -42,6 +42,37 @@ export function placementProblem(input: {
   return held >= SUB_TOPIC_LIMIT ? "sub-topic-limit" : null;
 }
 
+/** The course a form shows after the parent choice changes, and the typed course to remember (course null: leave as is). */
+export function parentChange(input: {
+  next: string | null;
+  currentParentId: string | null;
+  formCourse: string;
+  typedCourse: string;
+  notes: readonly NoteSummary[];
+}): { course: string | null; typedCourse: string } {
+  const { next, currentParentId, formCourse, typedCourse, notes } = input;
+  if (next === null) return { course: typedCourse, typedCourse };
+  const remembered = currentParentId === null ? formCourse : typedCourse;
+  const main = notes.find((item) => item.id === next);
+  return { course: main === undefined ? null : main.course, typedCourse: remembered };
+}
+
+/** The course a saved note shows: its main topic's for a sub topic, else the typed one. */
+export function savedCourse(parentId: string | null, typedCourse: string, notes: readonly NoteSummary[]): string {
+  if (parentId === null) return typedCourse;
+  return notes.find((item) => item.id === parentId)?.course ?? typedCourse;
+}
+
+/** Whether a main topic's course changed with a save (its sub topics follow, so the list is read again). */
+export function mainCourseChanged(input: {
+  noteId: string | null;
+  parentId: string | null;
+  course: string;
+  openedCourse: string;
+}): boolean {
+  return input.noteId !== null && input.parentId === null && input.course !== input.openedCourse;
+}
+
 function compareText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }

@@ -76,6 +76,14 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-19T23:32:48.904Z | completion | 5 | - | - | e2e-pass | - | - | - |
 | 2026-12-19T23:33:08.369Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 12/2411/450411/107800 | 18.6s |
 | 2026-12-19T23:33:08.373Z | completion | 5 | - | - | review-pass | - | - | - |
+| 2026-12-20T00:15:59.041Z | dispatch | - | spec-revise | 9 | done | claude-sonnet-5-5 | 24/5601/962025/78620 | 38.1s |
+| 2026-12-20T00:20:53.177Z | dispatch | 6 | implement | 1 | done | claude-sonnet-5-5 | 12/3167/432626/70739 | 291.5s |
+| 2026-12-20T00:25:18.427Z | gate | 6 | - | - | pass | - | - | - |
+| 2026-12-20T00:25:29.938Z | dispatch | 6 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1475/175040/55894 | 10.7s |
+| 2026-12-20T00:25:30.087Z | commit | 6 | - | 1 | committed | - | - | - |
+| 2026-12-20T00:26:22.393Z | completion | 6 | - | - | e2e-pass | - | - | - |
+| 2026-12-20T00:26:42.730Z | dispatch | - | feature-review | 4 | pass | claude-sonnet-5-5 | 14/2304/597592/113969 | 19.6s |
+| 2026-12-20T00:26:42.734Z | completion | 6 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -86,6 +94,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 3 | 1 | committed |
 | 4 | 2 | committed |
 | 5 | 2 | committed |
+| 6 | 1 | committed |
 
 Stops: thermos-fix-refused, task-failed-twice, tests-not-red, tests-not-red
 
@@ -125,14 +134,21 @@ Stops: thermos-fix-refused, task-failed-twice, tests-not-red, tests-not-red
 
 - Decision (implement a1): [auto] changeOutcome checks the tag-required kind right after the ok check and only when the caller passed a tagRequired line, so every other section's approve behaves as before.
 
+### Step 6
+
+- Decision (implement a1): [auto] In `blogposts.ts`, a private `evaluateBlogPost` trims the input and runs every rule once. It returns the trimmed content, the errors of the non-tag rules and a `tagMissing` boolean from `missingPublishTag(content)`. `checkBlogPost` and `checkBlogPostForStore` are both built on it.
+- Decision (implement a1): [auto] `StoreCheck` now has `{ ok: true; content }` and one failure variant `{ ok: false; reason: "tag-required" | "invalid"; content }`. `reason` is `tag-required` only when the other rules have no error and the tag rule fails.
+- Decision (implement a1): [auto] `checkedContent` in `postStore.ts` returns `StoreCheck | "invalid"`. A body that is not a plain object or has no content shape has no content to attach, so it answers the literal `"invalid"`.
+- Decision (implement a1): [auto] `update` answers `"invalid"` first when the reason is `invalid` or `content.slug` differs from the id (also for `tag-required`), then `"tag-required"`, then saves.
+
 ## Totals
 
-- Events: 70
-- Wall time: 4h 38m 32s (first to last event)
+- Events: 78
+- Wall time: 5h 32m 7s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 748 | 193715 | 29655097 | 2797466 |
+| claude-sonnet-5-5 | 806 | 206262 | 31822380 | 3116688 |
 
 ## Completion
 

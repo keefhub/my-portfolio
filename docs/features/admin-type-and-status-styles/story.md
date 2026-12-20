@@ -57,7 +57,7 @@ Feature: Clear page titles, button kinds and error and status styles in the admi
 
 1. The three status colours are red, orange and green, each with a light-theme and a dark-theme value; this slice adds them and uses red for errors, and the Overview and task labels that use orange and green are applied in later slices. [human: intent §6, decomposition Decision 10]
 2. The type scale follows the proposal: page title 26 px at weight 650, card title 17 px at 600, area title 15 px at 600, status label at 700, body 16 px; defined once so a component's own rule still wins. [auto]
-3. "Publish is the one ink-filled button" is asserted for the top bar only. Each form's Save and a page's one create button also become ink-filled when their windows arrive in later slices. [auto: narrows intent §6, Publish is the top bar's only ink-filled button; the slice asserts the top bar, the full line completes with `admin-shell-and-overview`]
+3. "Publish is the one ink-filled button" is asserted for the top bar only. Each form's Save and a page's one create button also become ink-filled when their windows arrive in later slices. [human: intent §6, which names the top bar; not a narrowing]
 4. Four button kinds exist (primary, secondary, quiet, add row). This slice sets the styles and applies them to the buttons that exist today; moving forms into windows is not done here. [auto]
 5. The error style replaces every existing error look (about 22 styles in three looks) on the screens that exist today, with the same words; a message's wording changes only in the wording slice. [auto]
 6. Contrast of at least 4.5 : 1 for status and error text is judged against the card colour in each theme, and a theme toggle must not leave a faded colour while it changes. [human: intent §5]

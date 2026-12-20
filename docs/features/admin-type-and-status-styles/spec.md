@@ -159,13 +159,19 @@ Reuse: every Step builds on `buttonStyle`, `Notice`, `FieldError`, `PUBLISH_MESS
 - **Tests:** E2E-14
 - **Depends on:** Step 2
 - **Files:**
-  - change `src/app/components/admin/TaskForm.tsx`, `TaskChecklist.tsx`, `TaskLinks.tsx`, `TaskNotes.tsx`, `TaskTagsEditor.tsx`, `TaskTime.tsx`, `TagManager.tsx` (each alert through `ErrorMessage`; `TaskLinks` drops its four `errorStyle` uses)
+  - change `src/app/components/admin/TaskForm.tsx` (alert through `ErrorMessage`)
+  - change `src/app/components/admin/TaskChecklist.tsx` (same)
+  - change `src/app/components/admin/TaskLinks.tsx` (same; drops its four `errorStyle` uses)
+  - change `src/app/components/admin/TaskNotes.tsx` (same)
+  - change `src/app/components/admin/TaskTagsEditor.tsx` (same)
+  - change `src/app/components/admin/TaskTime.tsx` (same)
+  - change `src/app/components/admin/TagManager.tsx` (same)
   - change `src/app/components/admin/taskBoard.module.css` (remove `.tagAlert`, `.checklistAlert`, `.noteAlert`, `.timeAlert`, `.linkError` once unused)
   - change `e2e/admin-type-and-status-styles.spec.ts`
 - **Risk:** low — look only.
 - **Verify:**
   - `npx playwright test e2e/admin-type-and-status-styles.spec.ts -g "E2E-14"` → 1 passed
-  - `npx playwright test e2e/task-checklists.spec.ts e2e/task-dated-notes.spec.ts e2e/tag-tasks.spec.ts --workers=1` → passed
+  - `npx playwright test e2e/task-checklists.spec.ts e2e/task-dated-notes.spec.ts e2e/tag-tasks.spec.ts --workers=1 --grep-invert "E2E-20: no public page or script carries a tag|E2E-19: no public page or script carries a checklist"` → passed (those two tests already fail on the last commit, because `src/lib/server/assistantBoard.ts` imports the tag and checklist stores; they are not this Step's and are not amended)
 - **Stop-if:** an older task spec locates an alert by class.
 
 ### Step 6 — Subscriptions and bottom-bar alerts
@@ -225,3 +231,4 @@ Reuse: every Step builds on `buttonStyle`, `Notice`, `FieldError`, `PUBLISH_MESS
 | --- | --- | --- |
 | 2 | 2026-12-20 | Spec as reviewed. |
 | 2a | 2026-12-20 | Plan correction to Step 4 only: `e2e/overview-my-tasks-card.spec.ts` added to its Files, `taskBoard.module.css` narrowed, two older failing tests left out of its Verify. |
+| 2b | 2026-12-20 | Plan correction to Step 5 only: Files written one full path per line; two older failing tests (tag-tasks E2E-20, task-checklists E2E-19) left out of its Verify. |

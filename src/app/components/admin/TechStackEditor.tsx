@@ -26,7 +26,7 @@ import ListEditor, { type ListFieldsProps } from "./ListEditor";
 import {
   FieldError,
   buttonStyle,
-  errorStyle,
+  ErrorMessage,
   fieldProps,
   groupStyle,
   inputStyle,
@@ -100,9 +100,7 @@ function TechFields({ fields, images, failed }: FieldsProps): React.JSX.Element 
       <fieldset style={groupStyle}>
         <legend style={legendStyle}>Items</legend>
         {failed && (
-          <p role="alert" style={errorStyle}>
-            {TECH_MESSAGES.imagesFailed}
-          </p>
+          <ErrorMessage text={TECH_MESSAGES.imagesFailed} />
         )}
         {value.tools.map((item, i) => {
           const n = i + 1;

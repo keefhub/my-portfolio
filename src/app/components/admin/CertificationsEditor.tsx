@@ -21,7 +21,7 @@ import type { ListScreenHooks } from "@/lib/admin/search";
 import ListEditor, { type ListFieldsProps } from "./ListEditor";
 import {
   FieldError,
-  errorStyle,
+  ErrorMessage,
   fieldProps,
   groupStyle,
   inputStyle,
@@ -81,9 +81,7 @@ export default function CertificationsEditor(props: ListScreenHooks): React.JSX.
         <fieldset style={groupStyle}>
           <legend style={legendStyle}>Badge image</legend>
           {failed && (
-            <p role="alert" style={errorStyle}>
-              {CERT_MESSAGES.imagesFailed}
-            </p>
+            <ErrorMessage text={CERT_MESSAGES.imagesFailed} />
           )}
           <div style={labelStyle}>
             <label htmlFor="certification-uploaded-image">Uploaded image</label>

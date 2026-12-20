@@ -2530,7 +2530,7 @@ test("E2E-29: the Tech stack screen fits a phone, follows the theme tokens and w
     await button(screen, "Save").click();
     const alert = page.getByRole("alert").filter({ hasText: CAT_REQUIRED });
     await expect(alert).toHaveText(CAT_REQUIRED);
-    expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--accent-secondary-ink"));
+    expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--status-danger"));
     await fits("form with an error");
     await button(screen, "Cancel").click();
     await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();

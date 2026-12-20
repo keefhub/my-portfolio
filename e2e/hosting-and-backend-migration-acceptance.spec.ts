@@ -2285,6 +2285,7 @@ test("E2E-ACC-37: the panel is painted from the site's colour tokens in the ligh
     background: string;
     foreground: string;
     rose: string;
+    danger: string;
     altSurface: string;
     section: string;
     main: string;
@@ -2319,6 +2320,7 @@ test("E2E-ACC-37: the panel is painted from the site's colour tokens in the ligh
         background: resolved("background-color:var(--background)", "backgroundColor"),
         foreground: resolved("color:var(--foreground)", "color"),
         rose: resolved("color:var(--accent-secondary-ink)", "color"),
+        danger: resolved("color:var(--status-danger)", "color"),
         altSurface: resolved("background-color:var(--surface-alt)", "backgroundColor"),
         section: getComputedStyle(box).backgroundColor,
         main: getComputedStyle(document.querySelector("main") as HTMLElement).backgroundColor,
@@ -2352,7 +2354,11 @@ test("E2E-ACC-37: the panel is painted from the site's colour tokens in the ligh
       expect(p.section, `${key}: the panel box is not --surface`).toBe(p.surface);
       expect(p.main, `${key}: the page behind the panel is not --background`).toBe(p.background);
       expect(p.h1, `${key}: the title is not --foreground`).toBe(p.foreground);
-      if (p.alert !== null) expect(p.alert, `${key}: the alert is not --accent-secondary-ink`).toBe(p.rose);
+      // the sign-in card keeps its own alert look (D5); the owner shell's alerts are --status-danger
+      if (p.alert !== null)
+        expect(p.alert, `${key}: the alert is not ${state === "owner" ? "--status-danger" : "--accent-secondary-ink"}`).toBe(
+          state === "owner" ? p.danger : p.rose,
+        );
       if (p.button !== null) expect(p.button, `${key}: a button is not --surface-alt`).toBe(p.altSurface);
       await visit.context.close();
     }

@@ -73,8 +73,7 @@
   font-size: 0.875rem;
 }
 
-.message,
-.alert {
+.message {
   margin: 0;
   padding: 0.5rem 0.75rem;
   background: var(--surface);
@@ -85,10 +84,6 @@
 
 .message {
   color: var(--foreground-soft);
-}
-
-.alert {
-  color: var(--accent-secondary-ink);
 }
 
 .openButton {

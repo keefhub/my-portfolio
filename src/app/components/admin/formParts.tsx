@@ -83,12 +83,6 @@ export const labelStyle: React.CSSProperties = {
   overflowWrap: "anywhere",
 };
 
-export const errorStyle: React.CSSProperties = {
-  color: "var(--accent-secondary-ink)",
-  margin: 0,
-  overflowWrap: "anywhere",
-};
-
 export const statusStyle: React.CSSProperties = {
   color: "var(--muted)",
   margin: 0,

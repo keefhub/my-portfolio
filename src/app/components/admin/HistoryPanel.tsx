@@ -9,7 +9,7 @@ import {
   type HistoryVersion,
 } from "@/lib/admin/history";
 import { loadHistory, loadNoteHistory, loadProfileHistory } from "@/lib/admin/historyClient";
-import { buttonStyle, errorStyle, statusStyle } from "./formParts";
+import { buttonStyle, ErrorMessage, statusStyle } from "./formParts";
 
 type LoadState = "loading" | "failed" | "ready";
 
@@ -112,9 +112,7 @@ export default function HistoryPanel(props: {
     );
   } else if (state === "failed") {
     content = (
-      <p role="alert" style={errorStyle}>
-        {HISTORY_MESSAGES.loadFailed}
-      </p>
+      <ErrorMessage text={HISTORY_MESSAGES.loadFailed} />
     );
   } else if (versions.length === 0) {
     content = <p style={statusStyle}>

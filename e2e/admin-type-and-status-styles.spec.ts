@@ -572,3 +572,28 @@ test("E2E-16: a failed post save and a failed image delete are red error message
   await expect(library.locator('[role="alert"]:not([data-variant="error"])')).toHaveCount(0);
   await context.close();
 });
+
+test("E2E-17: a failed certification save is a red error message and keeps the typed name", async ({ browser }) => {
+  const { context, page } = await open(browser, 1280, true);
+  await page.route(/\/api\/admin\/images\/(\?.*)?$/, async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) });
+    } else await route.fallback();
+  });
+  await page.route(/\/api\/admin\/certifications\/(\?.*)?$/, async (route) => {
+    if (route.request().method() === "POST") {
+      await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) });
+    } else await route.fallback();
+  });
+  await page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: /^Certifications/ }).first().click();
+  const screen = page.locator('section[aria-label="Certifications editor"]');
+  await expect(screen).toBeVisible();
+  await screen.getByRole("button", { name: "Add certification", exact: true }).click();
+  await screen.getByLabel("Name", { exact: true }).fill("AWS");
+  await screen.getByLabel("Badge image path", { exact: true }).fill("/certs/aws.png");
+  await screen.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(screen.locator('[role="alert"][data-variant="error"]').first()).toBeVisible();
+  await expect(screen.locator('[role="alert"]:not([data-variant="error"])')).toHaveCount(0);
+  await expect(screen.getByLabel("Name", { exact: true })).toHaveValue("AWS");
+  await context.close();
+});

@@ -23,7 +23,7 @@ import {
 import {
   Notice,
   buttonStyle,
-  errorStyle,
+  ErrorMessage,
   statusStyle,
   type NoticeKind,
 } from "./formParts";
@@ -611,9 +611,7 @@ export default function ListEditor<T>(
     );
   } else if (loadState === "failed") {
     body = (
-      <p role="alert" style={errorStyle}>
-        {LIST_MESSAGES.loadFailed}
-      </p>
+      <ErrorMessage text={LIST_MESSAGES.loadFailed} />
     );
   } else if (form !== null && draft !== null) {
     body = (

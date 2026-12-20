@@ -1,0 +1,1 @@
+{"v":1,"ts":"2026-12-20T18:03:20.311Z","run":"r-20261220-1803-33e2","type":"dispatch","slug":"admin-subscriptions-layout","step":null,"station":"story-write","attempt":1,"outcome":"done","model":"claude-sonnet-5-5","tokens":{"in":12,"out":4833,"cacheRead":312975,"cacheWrite":68088},"durationMs":32032,"session":"5b7babcb-a956-4c7c-81cc-21113ef23c65","detail":null}

@@ -183,3 +183,9 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Move a sub topic and keep its course with the main topic | [move-note-sub-topics](move-note-sub-topics/story.md) |
 | Delete a main topic with its sub topics | [delete-main-topic-with-sub-topics](delete-main-topic-with-sub-topics/story.md) |
 | Assistant adds a note under a named main topic | [assistant-names-main-topic](assistant-names-main-topic/story.md) |
+| Shared type, button kinds and status styles in the admin panel | [admin-type-and-status-styles](admin-type-and-status-styles/story.md) |
+| Admin top bar, menu and Overview status labels | [admin-shell-and-overview](admin-shell-and-overview/story.md) |
+| Create and edit forms in a window in the admin panel | [admin-form-window](admin-form-window/story.md) |
+| Task board lanes and due labels in the admin panel | [admin-task-board-look](admin-task-board-look/story.md) |
+| Subscriptions order, toolbar and yearly chart in the admin panel | [admin-subscriptions-layout](admin-subscriptions-layout/story.md) |
+| Wording table and Knowledge base switch in the admin panel | [admin-wording-and-knowledge-base](admin-wording-and-knowledge-base/story.md) |

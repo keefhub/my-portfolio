@@ -1,0 +1,1 @@
+{"v":1,"ts":"2026-12-20T18:03:56.666Z","run":"r-20261220-1803-0f8e","type":"dispatch","slug":"admin-wording-and-knowledge-base","step":null,"station":"story-write","attempt":1,"outcome":"done","model":"claude-sonnet-5-5","tokens":{"in":16,"out":5046,"cacheRead":466437,"cacheWrite":72024},"durationMs":35420,"session":"903aaf3e-ec2a-48a1-a2ad-987bfbceba2c","detail":null}

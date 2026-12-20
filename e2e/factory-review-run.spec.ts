@@ -146,3 +146,19 @@ test("E2E-159: review-run counts tokens per station and every spec revision's re
   expect(review).toContain("## Why the specs were revised");
   expect(review).toContain("| alpha-one | review: 1, blocked: 1, none recorded: 1 |");
 });
+
+test("E2E-178: review-run lists a blocked worker with the reason its dispatch event kept", () => {
+  const f = makeRepo();
+  makeRun(f);
+  fs.appendFileSync(path.join(f.dir, "docs/features/alpha-one/events.jsonl"), [
+    event({ type: "dispatch", station: "implement", step: 2, outcome: "blocked", detail: "why=The spec does not say which module decides the rule" }),
+    event({ type: "dispatch", station: "tests", step: 3, outcome: "blocked", detail: null }),
+  ].join(""));
+  git(f.dir, "add", "docs");
+  git(f.dir, "commit", "-q", "-m", "blocked events");
+  const r = factory(f, ["review-run", GOAL, "--no-push"], plan(REVIEWED));
+  expect(r.status, r.text).toBe(0);
+  const brief = fs.readFileSync(path.join(f.dir, `.run-logs/${GOAL}/briefs/review-run-input.md`), "utf8");
+  expect(brief).toContain("  - step 2: implement: The spec does not say which module decides the rule");
+  expect(brief).toContain("  - step 3: tests\n");
+});

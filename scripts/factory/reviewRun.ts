@@ -61,6 +61,11 @@ function costOf(ev: Record<string, unknown>[]): Record<string, StationCost> {
   return out;
 }
 
+/** A blocked worker's own reason, kept in its dispatch event's detail as `why=...` (the rest of the detail). */
+const whyOf = (detail: unknown): string => {
+  const why = /(?:^| )why=(.+)$/.exec(String(detail ?? ""))?.[1];
+  return why === undefined ? "" : `: ${why}`;
+};
 const short = (v: unknown): string => String(v ?? "").replace(/\s+/g, " ").slice(0, 160);
 
 /** The facts of one slice, counted from its events and the branch's commits. */
@@ -78,7 +83,7 @@ export function sliceFacts(slug: string, blocked: boolean): SliceFacts {
     redFails: ev.filter((e) => e.type === "red" && e.outcome === "fail").map((e) => at(e) + short(e.detail)),
     gateFails: ev.filter((e) => e.type === "gate" && e.outcome !== "pass").map((e) => at(e) + short(e.detail ?? e.outcome)),
     faults: ev.filter((e) => e.type === "fault").map((e) => `${at(e)}${String(e.station)} ${String(e.outcome)} ${short(e.detail)}`),
-    blockedWorkers: ev.filter((e) => e.type === "dispatch" && e.outcome === "blocked").map((e) => `${at(e)}${String(e.station)}`),
+    blockedWorkers: ev.filter((e) => e.type === "dispatch" && e.outcome === "blocked").map((e) => `${at(e)}${String(e.station)}${whyOf(e.detail)}`),
     stops: ev.filter((e) => e.type === "stop").map((e) => at(e) + String(e.outcome)),
     revisions: revisionCount(slug),
     corrections: correctionCount(slug),

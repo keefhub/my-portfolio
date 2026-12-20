@@ -68,6 +68,15 @@ export function failLines(text: string): string[] {
   return out;
 }
 
+/** One line of a worker's own reason (a BLOCKED or FAIL report's summary) for an event's detail: the first line, cut at
+ *  160 characters, or null when it looks like an environment value, a secret or a path outside the repo. */
+export function eventWhy(text: unknown): string | null {
+  if (typeof text !== "string") return null;
+  const line = text.trim().split("\n")[0].trimEnd().slice(0, 160);
+  if (line === "" || ENV_LIKE.test(line) || SECRET_LIKE.test(line)) return null;
+  return line;
+}
+
 function prFacts(slug: string, reason: string, meta: StopMeta): string[] {
   const facts = [`- Token: \`${reason}\``, `- Run: ${runId(slug)}`];
   if (meta.step != null) facts.push(`- Step: ${meta.step}`);

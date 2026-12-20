@@ -106,13 +106,18 @@ All rows are in `e2e/add-note-sub-topics.spec.ts`. Course "CS2106"; main "Operat
   - change `src/lib/server/noteDatabase.ts`
   - change `src/lib/server/noteStore.ts`
   - change `src/app/api/admin/study-notes/route.ts`
+  - change `src/lib/admin/notesClient.ts`
+  - change `src/lib/server/assistantBoard.ts`
+  - change `src/app/components/admin/NotesEditor.tsx`
+  - change `e2e/study-notes-by-course.spec.ts`
+  - change `e2e/assistant-writes-study-notes.spec.ts`
   - add `e2e/add-note-sub-topics.spec.ts`
 - **Risk:** high — a stored-data change and the version-never-holds-the-link fact.
 - **Verify:**
   - `npx playwright test e2e/add-note-sub-topics.spec.ts -g "E2E-04|E2E-05|E2E-15"` → 3 passed
   - `npx playwright test e2e/study-note-subtopics-design.spec.ts e2e/study-note-history.spec.ts e2e/study-notes-by-course.spec.ts e2e/assistant-writes-study-notes.spec.ts --workers=1` → all passed
 - **Stop-if:** `historyStore.ts` needs a change to compile.
-- **Notes:** the link, its reads and its route answer cannot be tested apart, hence 7 non-test files. List and read SQL return `parent_id`; insert takes `parentId`; a sub topic's stored course is its main topic's (stand-in and SQL) on insert, update and restore. `NoteSummary`/`Note` gain `parentId`; the route passes `parentId` on `POST` and refuses a `PUT` body with `parentId` (D5). No placement rule yet (Step 2).
+- **Notes:** the link, its reads and its route answer cannot be tested apart, hence 10 non-test files. List and read SQL return `parent_id`; insert takes `parentId`; a sub topic's stored course is its main topic's (stand-in and SQL) on insert, update and restore. `NoteSummary`/`Note` gain `parentId`; the route passes `parentId` on `POST` and refuses a `PUT` body with `parentId` (D5). No placement rule yet (Step 2). The `parentId` type change forces three more edits to compile, and they are only that: `notesClient.ts` (its mapping reads `parentId`), `assistantBoard.ts` (`readNotesForAssistant` answers `parentId`; nothing in `assistantNotes` changes) and `NotesEditor.tsx` (the type fix only; its load is replaced in Step 3). Older specs: because every list item and opened note now carries `parentId: null` (E2E-05), the exact-equality expected objects of the older specs gain `parentId: null`: in `e2e/study-notes-by-course.spec.ts` the list and opened-note objects of E2E-01 and E2E-03, and in `e2e/assistant-writes-study-notes.spec.ts` the `getNote` comparisons of E2E-08 and E2E-09. This is expected data only, no assertion changes what it checks, and the test author makes the edit (the implementer never edits a locked test).
 
 ### Step 2 — Enforce the two-level rules
 
@@ -123,14 +128,13 @@ All rows are in `e2e/add-note-sub-topics.spec.ts`. Course "CS2106"; main "Operat
   - change `src/lib/server/noteDatabase.ts`
   - change `src/lib/server/noteStore.ts`
   - change `src/app/api/admin/study-notes/route.ts`
-  - change `src/lib/server/assistantBoard.ts`
   - change `e2e/add-note-sub-topics.spec.ts`
 - **Risk:** high — a rule about stored data, run inside the write.
 - **Verify:**
   - `npx playwright test e2e/add-note-sub-topics.spec.ts -g "E2E-08|E2E-09|E2E-18|E2E-12|E2E-13|E2E-14"` → 6 passed (E2E-12, E2E-13, E2E-14 are `[guard]` and pass already)
   - `npx playwright test e2e/study-note-subtopics-design.spec.ts e2e/study-note-history.spec.ts e2e/study-notes-by-course.spec.ts e2e/assistant-writes-study-notes.spec.ts --workers=1` → all passed
 - **Stop-if:** `clientFor(setting).begin` is not usable for the notes writes (it is used in `taskTagStore.ts`).
-- **Notes:** `noteTopics.ts` is built with the whole slice-1 set of the Contract so Step 3 only imports. The route maps a `TopicProblem` to 409; `readNotesForAssistant` answers `parentId` and nothing in `assistantNotes` changes.
+- **Notes:** `noteTopics.ts` is built with the whole slice-1 set of the Contract so Step 3 only imports. The route maps a `TopicProblem` to 409.
 
 ### Step 3 — Show, pick and add sub topics in the Knowledge base
 
@@ -171,3 +175,4 @@ All rows are in `e2e/add-note-sub-topics.spec.ts`. Course "CS2106"; main "Operat
 | --- | --- | --- |
 | 1 | 2026-12-20 | First write |
 | 2 | 2026-12-20 | Review round: Steps split, helper signatures and mechanism in the Contract, rows tightened |
+| 2.1 | 2026-12-20 | Plan correction (Section 8 only): Step 1 Files gain `notesClient.ts`, `assistantBoard.ts` (moved from Step 2), `NotesEditor.tsx` and the two older specs whose expected objects gain `parentId: null` |

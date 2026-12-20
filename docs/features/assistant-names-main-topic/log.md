@@ -79,6 +79,16 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-20T09:51:47.332Z | completion | 6 | - | - | e2e-pass | - | - | - |
 | 2026-12-20T09:52:33.350Z | dispatch | - | feature-review | 5 | pass | claude-sonnet-5-5 | 8/5905/263334/145666 | 45.0s |
 | 2026-12-20T09:52:33.354Z | completion | 6 | - | - | review-pass | - | - | - |
+| 2026-12-20T09:54:49.529Z | dispatch | - | spec-revise | 7 | done | claude-sonnet-5-5 | 16/4120/608118/74145 | 27.6s |
+| 2026-12-20T09:56:01.737Z | dispatch | 7 | tests | 1 | done | claude-sonnet-5-5 | 28/7397/1202114/103332 | 69.6s |
+| 2026-12-20T09:56:45.541Z | red | 7 | - | - | pass | - | - | - |
+| 2026-12-20T09:58:16.529Z | dispatch | 7 | implement | 1 | done | claude-sonnet-5-5 | 10/1199/344089/66943 | 90.1s |
+| 2026-12-20T09:59:38.640Z | gate | 7 | - | - | pass | - | - | - |
+| 2026-12-20T09:59:48.545Z | dispatch | 7 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1188/180973/56448 | 9.0s |
+| 2026-12-20T09:59:48.688Z | commit | 7 | - | 1 | committed | - | - | - |
+| 2026-12-20T10:00:38.354Z | completion | 7 | - | - | e2e-pass | - | - | - |
+| 2026-12-20T10:01:40.169Z | dispatch | - | feature-review | 6 | pass | claude-sonnet-5-5 | 6/7693/115699/161353 | 60.9s |
+| 2026-12-20T10:01:40.173Z | completion | 7 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -90,6 +100,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 4 | 1 | committed |
 | 5 | 2 | committed |
 | 6 | 1 | committed |
+| 7 | 1 | committed |
 
 ## Decisions and deviations
 
@@ -143,14 +154,18 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 
 - Decision (implement a1): [auto] Left the `byCourseThenTitle` declaration below `findRaw`, since lint did not require moving it.
 
+### Step 7
+
+- Decision (implement a1): [auto] Reused the existing `confirmLeave` from `useLeaveGuard` as `cancelForm` does, with no new helper.
+
 ## Totals
 
-- Events: 73
-- Wall time: 4h 24m 36s (first to last event)
+- Events: 83
+- Wall time: 4h 33m 43s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 606 | 239083 | 24494674 | 3022642 |
+| claude-sonnet-5-5 | 674 | 260680 | 26945667 | 3484863 |
 
 ## Completion
 

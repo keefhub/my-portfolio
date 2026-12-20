@@ -15,3 +15,19 @@ Reports: `.run-logs/study-note-subtopics/reports/thermos-bugs-goal-a1.json` (PAS
 | Q7 | src/lib/server/historySql.ts | note | `NOTE_UPDATE_VERSIONED_SQL` is one long statement with mode flags | Readability | note |
 | Q8 | src/lib/admin/assistantNotes.ts | note | Comparator duplicated in `findRaw`; needless row copy; dummy-argument message reuse | Readability | note |
 | Q9 | src/lib/admin/noteTopics.ts | note | `compareText` and comparators repeat; inline button style copy | Readability | note |
+
+## Round 2
+
+Reports: `.run-logs/study-note-subtopics/reports/thermos-bugs-goal-a2.json` (PASS), `.run-logs/study-note-subtopics/reports/thermos-quality-goal-a2.json` (FAIL).
+
+| Id | File | Class | Finding | Reason | Outcome |
+| --- | --- | --- | --- | --- | --- |
+| Q10 | src/lib/admin/assistantNotes.ts | blocking | `findRaw` keeps an inline course-then-title comparator identical to the added `byCourseThenTitle` | Duplicated logic | open |
+| Q11 | src/lib/server/noteDatabase.ts | note | Moving a sub topic out to no main topic and typing a new course in the same save keeps the stored course without a message | Behaviour decided as D5 of move-note-sub-topics; listed as a follow-up | note |
+| Q12 | src/app/components/admin/useNotesList.ts | note | A reload in flight can briefly bring back a row deleted meanwhile, until the next load | Narrow window, self-clearing | note |
+| Q13 | src/lib/admin/assistantNoteApprove.ts | note | Three try/catch wrappers set a `refusal` variable and import `notesClient` dynamically | Readability | note |
+| Q14 | src/lib/server/noteDatabase.ts | note | `{ kind: "refused", problem } as NoteWriteResult` cast three times | Readability | note |
+| Q15 | src/lib/server/noteDatabase.ts | note | Course-follows-main rule written twice (stand-in and SQL); SQL update branches on flags | Readability; SIT check advised | note |
+| Q16 | src/lib/server/noteStore.ts | note | Pre-read in `update` kept | Kept on purpose: locked E2E-08 asserts 404 first (round 1, Q4) | note |
+| Q17 | src/app/components/admin/NoteForm.tsx | note | `isSubTopic` prop derivable from `parentId` | Readability | note |
+| Q18 | src/app/components/admin/NotesEditor.tsx | note | Save handler and topic state still grow the editor | Readability | note |

@@ -257,8 +257,13 @@ test("E2E-14 [guard]: a saved version of a sub topic holds only title, course an
   expect(versions.length).toBeGreaterThanOrEqual(3);
   expect(JSON.stringify(versions)).not.toContain("parent");
   const file = JSON.parse(fs.readFileSync(DB_FILE, "utf8")) as Record<string, unknown>;
-  const rows = (file.entry_versions ?? []) as { data?: Record<string, unknown> }[];
-  for (const r of rows) if (r.data) expect(Object.keys(r.data).sort()).toEqual(["course", "text", "title"]);
+  const history = (file.entryHistory ?? {}) as Record<string, Record<string, unknown>>;
+  const rows = (history.study_notes?.[sub] ?? []) as { data?: Record<string, unknown> }[];
+  expect(rows.length).toBeGreaterThanOrEqual(3);
+  for (const r of rows) {
+    expect(r.data).toBeTruthy();
+    expect(Object.keys(r.data ?? {}).sort()).toEqual(["course", "text", "title"]);
+  }
 });
 
 // ---- Knowledge base screen (Step 3) ----

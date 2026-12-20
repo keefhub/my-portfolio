@@ -22,7 +22,7 @@ Reports: `.run-logs/study-note-subtopics/reports/thermos-bugs-goal-a2.json` (PAS
 
 | Id | File | Class | Finding | Reason | Outcome |
 | --- | --- | --- | --- | --- | --- |
-| Q10 | src/lib/admin/assistantNotes.ts | blocking | `findRaw` keeps an inline course-then-title comparator identical to the added `byCourseThenTitle` | Duplicated logic | open |
+| Q10 | src/lib/admin/assistantNotes.ts | blocking | `findRaw` keeps an inline course-then-title comparator identical to the added `byCourseThenTitle` | Duplicated logic | fixed in ac5fcd4 |
 | Q11 | src/lib/server/noteDatabase.ts | note | Moving a sub topic out to no main topic and typing a new course in the same save keeps the stored course without a message | Behaviour decided as D5 of move-note-sub-topics; listed as a follow-up | note |
 | Q12 | src/app/components/admin/useNotesList.ts | note | A reload in flight can briefly bring back a row deleted meanwhile, until the next load | Narrow window, self-clearing | note |
 | Q13 | src/lib/admin/assistantNoteApprove.ts | note | Three try/catch wrappers set a `refusal` variable and import `notesClient` dynamically | Readability | note |

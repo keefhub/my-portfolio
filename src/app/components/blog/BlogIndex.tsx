@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { BlogPostLite, FilterPost } from "@/lib/blog/types";
 import { tagChoices } from "@/lib/blog/types";
 import BlogCard from "./BlogCard";
-import BlogTagFilter from "./BlogTagFilter";
+import BlogTagFilter, { ShowSectionWhen, ShowWhen } from "./BlogTagFilter";
 import BlogTagView from "./BlogTagView";
 import type { ReactNode } from "react";
 
@@ -29,6 +29,30 @@ export default function BlogIndex({ posts }: BlogIndexProps) {
     .map((p) => entry(p));
   const choices = tagChoices(posts);
 
+  const allPosts = (
+    <section aria-labelledby="all-posts-heading">
+      <h2
+        id="all-posts-heading"
+        className="text-sm font-semibold uppercase tracking-widest text-[var(--muted-soft)] mb-6"
+      >
+        All Posts
+      </h2>
+      {posts.length === 0 ? (
+        <p className="text-[var(--muted)] italic">
+          No posts yet — check back soon!
+        </p>
+      ) : (
+        <div className="border-t border-[var(--border)]">
+          {rows.map((e) => (
+            <ShowWhen key={e.post.slug} tags={e.post.tags}>
+              <div>{e.card}</div>
+            </ShowWhen>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-16 md:py-24">
       {/* Page header */}
@@ -41,7 +65,7 @@ export default function BlogIndex({ posts }: BlogIndexProps) {
         </p>
       </div>
 
-      <div data-blog-list>
+      <div>
         <Suspense
           fallback={
             <BlogTagView
@@ -51,52 +75,28 @@ export default function BlogIndex({ posts }: BlogIndexProps) {
             />
           }
         >
-          <BlogTagFilter
-            choices={choices}
-            featured={featured?.post ?? null}
-            rows={rows.map((r) => r.post)}
-            empty={posts.length === 0}
-          />
+          <BlogTagFilter choices={choices} empty={posts.length === 0} />
         </Suspense>
 
         {featured && (
-          <section
-            className="mb-16"
-            aria-labelledby="featured-heading"
-            data-featured-section
-          >
-            <h2
-              id="featured-heading"
-              className="text-sm font-semibold uppercase tracking-widest text-[var(--accent-primary)] mb-6"
-            >
-              Featured
-            </h2>
-            <div data-post-slug={featured.post.slug}>{featured.card}</div>
-          </section>
+          <ShowWhen tags={featured.post.tags}>
+            <section className="mb-16" aria-labelledby="featured-heading">
+              <h2
+                id="featured-heading"
+                className="text-sm font-semibold uppercase tracking-widest text-[var(--accent-primary)] mb-6"
+              >
+                Featured
+              </h2>
+              <div>{featured.card}</div>
+            </section>
+          </ShowWhen>
         )}
 
-        {(rows.length > 0 || posts.length === 0) && (
-          <section aria-labelledby="all-posts-heading" data-all-section>
-            <h2
-              id="all-posts-heading"
-              className="text-sm font-semibold uppercase tracking-widest text-[var(--muted-soft)] mb-6"
-            >
-              All Posts
-            </h2>
-            {posts.length === 0 ? (
-              <p className="text-[var(--muted)] italic">
-                No posts yet — check back soon!
-              </p>
-            ) : (
-              <div className="border-t border-[var(--border)]">
-                {rows.map((e) => (
-                  <div key={e.post.slug} data-post-slug={e.post.slug}>
-                    {e.card}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+        {posts.length === 0 && allPosts}
+        {rows.length > 0 && (
+          <ShowSectionWhen posts={rows.map((r) => r.post)}>
+            {allPosts}
+          </ShowSectionWhen>
         )}
       </div>
 

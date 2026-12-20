@@ -1,6 +1,11 @@
 "use client";
 
-import { useEffect, useRef, type MouseEvent } from "react";
+import {
+  useEffect,
+  useSyncExternalStore,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { useSearchParams } from "next/navigation";
 import {
   postHasTag,
@@ -12,8 +17,6 @@ import BlogTagView from "./BlogTagView";
 
 interface BlogTagFilterProps {
   choices: TagChoice[];
-  featured: FilterPost | null;
-  rows: FilterPost[];
   empty?: boolean;
 }
 
@@ -34,59 +37,72 @@ function useChooseInPlace() {
   };
 }
 
-// Shows or hides the cards and headings the server drew once. A hidden element
-// is taken out of the page and put back as the same node, so a card that stays
-// is never re-mounted and the ones that do not match are not on the page.
-function useShowOnly(key: string | null, featured: FilterPost | null, rows: FilterPost[]) {
-  const registry = useRef<{ el: HTMLElement; slug: string | null; kind: "card" | "featured" | "all" }[] | null>(null);
-  const places = useRef(new Map<HTMLElement, Comment>());
-  useEffect(() => {
-    const root = document.querySelector("[data-blog-list]");
-    if (!root) return;
-    if (!registry.current) {
-      registry.current = [
-        ...root.querySelectorAll<HTMLElement>("[data-post-slug]"),
-      ].map((el) => ({ el, slug: el.getAttribute("data-post-slug"), kind: "card" as const }));
-      const f = root.querySelector<HTMLElement>("[data-featured-section]");
-      if (f) registry.current.push({ el: f, slug: null, kind: "featured" });
-      const a = root.querySelector<HTMLElement>("[data-all-section]");
-      if (a) registry.current.push({ el: a, slug: null, kind: "all" });
-    }
-    const matches = (p: FilterPost) => key === null || postHasTag(p, key);
-    const set = (el: HTMLElement, hide: boolean) => {
-      const place = places.current.get(el);
-      if (hide && !place) {
-        const marker = document.createComment("");
-        el.replaceWith(marker);
-        places.current.set(el, marker);
-      } else if (!hide && place) {
-        place.replaceWith(el);
-        places.current.delete(el);
-      }
-    };
-    for (const { el, slug, kind } of registry.current) {
-      if (kind === "card") {
-        const post = featured?.slug === slug ? featured : rows.find((r) => r.slug === slug);
-        set(el, post ? !matches(post) : false);
-      } else if (kind === "featured") {
-        set(el, !!featured && !matches(featured));
-      } else {
-        set(el, rows.length > 0 && !rows.some(matches));
-      }
-    }
-  }, [key, featured, rows]);
+// The one selection store: the chosen tag key, or null for no filter. The
+// server snapshot is null, so the static HTML and the first client render show
+// every card; BlogTagFilter publishes the key once the address is known.
+let selectedKey: string | null = null;
+const listeners = new Set<() => void>();
+
+function publish(key: string | null) {
+  if (selectedKey === key) return;
+  selectedKey = key;
+  listeners.forEach((l) => l());
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function useSelectedKey() {
+  return useSyncExternalStore(
+    subscribe,
+    () => selectedKey,
+    () => null,
+  );
+}
+
+// Returns the server-drawn children when the post has the chosen tag (or no
+// tag is chosen), and nothing otherwise.
+export function ShowWhen({
+  tags,
+  children,
+}: {
+  tags: string[];
+  children: ReactNode;
+}) {
+  const key = useSelectedKey();
+  if (key !== null && !postHasTag({ tags }, key)) return null;
+  return <>{children}</>;
+}
+
+// Like ShowWhen for a section: shown while no tag is chosen or at least one of
+// its posts has the chosen tag.
+export function ShowSectionWhen({
+  posts,
+  children,
+}: {
+  posts: FilterPost[];
+  children: ReactNode;
+}) {
+  const key = useSelectedKey();
+  if (key !== null && !posts.some((p) => postHasTag(p, key))) return null;
+  return <>{children}</>;
 }
 
 export default function BlogTagFilter({
   choices,
-  featured,
-  rows,
   empty = false,
 }: BlogTagFilterProps) {
   const selection = resolveTagParam(useSearchParams().get("tag"), choices);
   const key = selection.kind === "tag" ? selection.choice.key : null;
   const choose = useChooseInPlace();
-  useShowOnly(key, featured, rows);
+  useEffect(() => {
+    publish(key);
+    return () => publish(null);
+  }, [key]);
 
   return (
     <div onClickCapture={choose}>

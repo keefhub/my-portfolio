@@ -45,6 +45,13 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-20T08:55:22.990Z | gate | 3 | - | - | pass | - | - | - |
 | 2026-12-20T08:55:23.166Z | commit | 3 | - | 1 | committed | - | - | - |
 | 2026-12-20T08:56:19.159Z | completion | 3 | - | - | e2e-pass | - | - | - |
+| 2026-12-20T08:57:02.174Z | dispatch | - | feature-review | 1 | fail | claude-sonnet-5-5 | 10/5420/382123/131612 | 42.2s |
+| 2026-12-20T08:57:02.174Z | completion | 3 | - | - | review-fix | - | - | - |
+| 2026-12-20T08:57:56.617Z | dispatch | 3 | fix | 2 | done | claude-sonnet-5-5 | 14/3099/539969/76571 | 53.8s |
+| 2026-12-20T08:58:55.347Z | gate | 3 | - | - | pass | - | - | - |
+| 2026-12-20T08:58:55.481Z | commit | 3 | - | 2 | committed | - | - | - |
+| 2026-12-20T09:00:17.997Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 8/4778/253332/134444 | 37.4s |
+| 2026-12-20T09:00:18.000Z | completion | 3 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -52,7 +59,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | --- | --- | --- |
 | 1 | 2 | committed |
 | 2 | 2 | committed |
-| 3 | 1 | committed |
+| 3 | 2 | committed |
 
 ## Decisions and deviations
 
@@ -86,12 +93,39 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Decision (implement a1): [auto] The CLAUDE.md sentence went into the 'Overview assistant proposes changes' paragraph, right after the study-note sentence. I left the `/api/admin/assistant/` table row unchanged: it names `note-add`, so Stop-if did not hold, and the Step's notes needed no more there.
 - Decision (implement a1): [auto] The Reference.md sentence was appended to the AssistantChat line, since that is the assistant line there.
 - Deviation (implement a1): The Step says to add the facts to both the `/api/admin/assistant/` row and the paragraph in CLAUDE.md. I added them to the paragraph only: the table row is long, and the CLAUDE.md paragraph already holds the same material.
+- Decision (fix a2): [auto] `buildAdd` and `buildEdit` are private functions in `assistantNotes.ts`, and I moved the code over unchanged. `buildEdit` takes a `targetMany` flag so the pick state is still withheld from the main-topic step when the target step was a `many` result.
+- Deviation (fix a2): The fix edits `src/lib/admin/assistantNotes.ts`, which Step 3's Files list does not name. The reviewer's blocking finding was about that file.
 
 ## Totals
 
-- Events: 39
-- Wall time: 3h 28m 22s (first to last event)
+- Events: 46
+- Wall time: 3h 32m 21s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 422 | 176536 | 18206831 | 1482535 |
+| claude-sonnet-5-5 | 454 | 189833 | 19382255 | 1825162 |
+
+## Completion
+
+### Summary
+
+The Overview assistant can now name a main topic for a study note. A note add can place the new note under a named main topic, and the note then takes that main topic's course. A note change can move the note under another main topic. The main topic is matched among main topics only, on the server. A name that matches none, or that matches only a sub topic, gets one short question that lists the main topics. A name that fits several gets a which-one question. A placement the notes route would refuse turns Approve off. The carry-over from delete-main-topic-with-sub-topics is done too: an assistant delete of a main topic now carries the sub topic count. The confirmation says how many sub topics go with it, and the delete sends `subTopics=<n>`, so there is no silent cascade and no generic failure. No route, table, migration or dependency was added, and no stored title, course or link is sent to the model.
+
+Three steps, committed as 10f0c0e (server reading of the main topic, the move and the sub topic count), 2ddfbb3 (the cards, Approve, the move and the counted delete) and 381482f (standing documents). The spec is 8380e50.
+
+There was one automatic spec revision (4a21c2e). Step 1's first tests read the note-edit proposal under the wrong wire key (`proposal` instead of `edit`), and the revision corrected that. There was also one plan correction (f6eca33): `src/lib/admin/noteTopics.ts` was added to Step 1's Files, because its imports had to become relative so that an existing Node-loaded test still resolves them.
+
+Completion fix (bbb82f5): the feature review asked for two things. First, `buildReply` in `assistantNotes.ts` had grown to about 106 lines, so it was split into `buildAdd` and `buildEdit`. Second, the `/api/admin/assistant/` row of CLAUDE.md was missing the main-topic facts, and they were added. The review passed after the fix.
+
+### Verification
+
+- Build: ok, both before and after the completion fix.
+- Feature e2e spec (`e2e/assistant-names-main-topic.spec.ts`): 26 passed, 0 failed, 0 flaky, 0 skipped (of 26), both before and after the completion fix.
+
+### Manual checks pending
+
+None.
+
+### Follow-ups
+
+- Cosmetic note from the review: the course-then-title comparator in `findRaw` could reuse the `byCourseThenTitle` helper. It does not change behaviour.

@@ -23,3 +23,16 @@ Fixing round 1 also needed (orchestrator rulings, by plan correction or revision
 - Four other older tests failed only under concurrent load and pass alone (flaky, not caused by this branch).
 
 Result (round 1): all blocking findings fixed; round 2 follows.
+
+## Round 2
+
+Reports: `.run-logs/blog-tags-and-filter/reports/thermos-bugs-goal-a2.json` (PASS), `.run-logs/blog-tags-and-filter/reports/thermos-quality-goal-a2.json` (FAIL, 2 blocking). Same input rule as round 1.
+
+| Id | Class | Finding | Reason | Outcome |
+| --- | --- | --- | --- | --- |
+| Q8 | blocking | `BlogTagFilter.tsx` `useShowOnly` hides cards by `replaceWith`-ing React-rendered nodes with comment markers and a cached registry, coupled to the server markup only by data attributes (the bugs reviewer raised the same risk as a note) | DOM surgery under React's reconciler can throw or leave stale nodes; a failure state | open |
+| Q9 | blocking | `useChooseInPlace` is not a hook; a capture handler on `nav a` calls `history.pushState` instead of the router | Hand-rolls the router; couples to markup in another file | open |
+| B3 | note | Comma inside a stored tag splits into two on the next save | Not new behaviour | note |
+| Q10 | note | `BlogCard` meta padding still hard-codes the thumbnail width | Minor | note |
+| Q11 | note | `BlogIndex` `FilterEntry` and per-card wrapper div exist only for the filter | Goes away with Q8 | note |
+| Q12 | note | `postStore.update` narrows `StoreCheck` by an order-sensitive sequence | Minor | note |

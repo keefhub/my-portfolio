@@ -179,3 +179,7 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Require a tag to publish a blog post | [require-tag-to-publish-post](require-tag-to-publish-post/story.md) |
 | Filter the blog by tag | [filter-blog-by-tag](filter-blog-by-tag/story.md) |
 | Link post tags to the blog filter | [link-post-tags-to-filter](link-post-tags-to-filter/story.md) |
+| Add a sub topic under a main topic | [add-note-sub-topics](add-note-sub-topics/story.md) |
+| Move a sub topic and keep its course with the main topic | [move-note-sub-topics](move-note-sub-topics/story.md) |
+| Delete a main topic with its sub topics | [delete-main-topic-with-sub-topics](delete-main-topic-with-sub-topics/story.md) |
+| Assistant adds a note under a named main topic | [assistant-names-main-topic](assistant-names-main-topic/story.md) |

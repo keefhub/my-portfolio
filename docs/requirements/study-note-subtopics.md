@@ -49,10 +49,10 @@ Notes CRUD, course grouping, saved versions, searching set-up, the assistant's n
 
 | # | Slug | Why here | Status |
 | --- | --- | --- | --- |
-| 1 | add-note-sub-topics | Carries the column, migration, route field, nested list and form; everything else sits on it | pending |
-| 2 | move-note-sub-topics | Needs sub topics to exist; adds the move, the main-with-subs rule and course cascade | pending |
-| 3 | delete-main-topic-with-sub-topics | Needs sub topics to delete; independent of the move | pending |
-| 4 | assistant-names-main-topic | Last: saves through the notes route and uses the nesting and move rules | pending |
+| 1 | add-note-sub-topics | Carries the column, migration, route field, nested list and form; everything else sits on it | written |
+| 2 | move-note-sub-topics | Needs sub topics to exist; adds the move, the main-with-subs rule and course cascade | written |
+| 3 | delete-main-topic-with-sub-topics | Needs sub topics to delete; independent of the move | written |
+| 4 | assistant-names-main-topic | Last: saves through the notes route and uses the nesting and move rules | written |
 
 ## Coverage of the intent
 

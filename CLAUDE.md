@@ -483,6 +483,10 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 124 | [require-tag-to-publish-post](docs/features/require-tag-to-publish-post/story.md) | Independent and server-side; the owner can act it out in the panel |
 | 125 | [filter-blog-by-tag](docs/features/filter-blog-by-tag/story.md) | Carries the tag helper, the choices and the `?tag=` handling that the links use |
 | 126 | [link-post-tags-to-filter](docs/features/link-post-tags-to-filter/story.md) | Needs the filtered view to point to |
+| 127 | [add-note-sub-topics](docs/features/add-note-sub-topics/story.md) | Carries the column, migration, route field, nested list and form; everything else sits on it |
+| 128 | [move-note-sub-topics](docs/features/move-note-sub-topics/story.md) | Needs sub topics to exist; adds the move, the main-with-subs rule and course cascade |
+| 129 | [delete-main-topic-with-sub-topics](docs/features/delete-main-topic-with-sub-topics/story.md) | Needs sub topics to delete; independent of the move |
+| 130 | [assistant-names-main-topic](docs/features/assistant-names-main-topic/story.md) | Last: saves through the notes route and uses the nesting and move rules |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

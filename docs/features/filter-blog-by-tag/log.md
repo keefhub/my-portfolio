@@ -43,6 +43,14 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-19T23:58:35.576Z | completion | 3 | - | - | e2e-pass | - | - | - |
 | 2026-12-19T23:59:08.017Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 6/3958/119867/79303 | 31.8s |
 | 2026-12-19T23:59:08.020Z | completion | 3 | - | - | review-pass | - | - | - |
+| 2026-12-20T00:01:37.189Z | dispatch | - | spec-revise | 5 | done | claude-sonnet-5-5 | 18/8076/737390/86812 | 57.2s |
+| 2026-12-20T00:03:52.305Z | dispatch | 4 | implement | 1 | done | claude-sonnet-5-5 | 12/3831/437112/71809 | 132.2s |
+| 2026-12-20T00:05:37.516Z | gate | 4 | - | - | pass | - | - | - |
+| 2026-12-20T00:05:54.497Z | dispatch | 4 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/2230/178246/59822 | 16.4s |
+| 2026-12-20T00:05:54.644Z | commit | 4 | - | 1 | committed | - | - | - |
+| 2026-12-20T00:06:34.988Z | completion | 4 | - | - | e2e-pass | - | - | - |
+| 2026-12-20T00:06:58.018Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 6/2917/121973/85645 | 22.3s |
+| 2026-12-20T00:06:58.022Z | completion | 4 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -51,6 +59,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 1 | 1 | committed |
 | 2 | 2 | committed |
 | 3 | 2 | committed |
+| 4 | 1 | committed |
 
 Stops: task-failed-twice, thermos-fix-refused
 
@@ -83,14 +92,22 @@ Stops: task-failed-twice, thermos-fix-refused
 - Deviation (implement a1): The Step suggests marking non-matching cards hidden. I removed them from the DOM instead, because the locked E2E tests expect `toHaveCount(0)` for the titles of non-matching posts, and a hidden element still counts. I did not change any test.
 - Deviation (implement a1): BlogTagView no longer takes `featured` and `rows` and no longer draws the two sections, which differs from the Contract. The sections now sit in BlogIndex, in the same order with the same markup and classes. Each card is wrapped in one extra div that carries `data-post-slug`.
 
+### Step 4
+
+- Decision (implement a1): [auto] The selection store is a module-level variable with a listener set, read through `useSyncExternalStore`. `BlogTagFilter` publishes the key in a `useEffect` and resets it to null on unmount. The effect, not the render, publishes it, so the static HTML and the first client render show every card.
+- Decision (implement a1): [auto] `BlogTagFilter` no longer takes `featured` or `rows` props, since the cards are shown or hidden by the wrappers.
+- Decision (implement a1): [auto] The 'All Posts' section is one element built once in `BlogIndex`. With no posts it renders directly; with posts it is wrapped in `ShowSectionWhen`, which hides the section when no row matches.
+- Decision (implement a1): [auto] An unknown tag publishes a null key, so every card shows, as before.
+- Decision (implement a1): [auto] I ran prettier on `BlogIndex.tsx` after editing it.
+
 ## Totals
 
-- Events: 37
-- Wall time: 5h 4m 1s (first to last event)
+- Events: 45
+- Wall time: 5h 11m 51s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 324 | 120454 | 12006906 | 1463923 |
+| claude-sonnet-5-5 | 368 | 137508 | 13481627 | 1768011 |
 
 ## Completion
 

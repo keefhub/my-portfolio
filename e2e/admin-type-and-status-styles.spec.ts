@@ -265,15 +265,61 @@ async function expectErrorLook(page: Page, a: Locator, label: string): Promise<{
   return { color };
 }
 
+const publishFailure = (page: Page): Locator => page.locator('[data-admin-root] header [role="alert"]');
+
 async function expectPublishFailureLook(page: Page, label: string): Promise<void> {
   await page.route("**/api/admin/publish/", (route) =>
     route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) }),
   );
   await page.locator("[data-admin-root] header").first().getByRole("button", { name: "Publish", exact: true }).click();
-  const failed = page.locator('[data-admin-root] header [role="alert"][data-variant="error"]');
+  const failed = publishFailure(page);
   await expect(failed, label + " publish failure").toBeVisible();
-  await expectErrorLook(page, failed, label + " publish");
+  expect(await computed(failed, "color"), label + " publish colour").toBe(await probe(page, "color", "--status-danger"));
 }
+
+const opaqueBackground = (l: Locator): Promise<string> =>
+  l.evaluate((el) => {
+    for (let n: Element | null = el; n; n = n.parentElement) {
+      const bg = getComputedStyle(n).backgroundColor;
+      const m = bg.match(/[\d.]+/g);
+      if (m && (m.length < 4 || Number(m[3]) >= 0.99)) return bg;
+    }
+    return "rgb(255, 255, 255)";
+  });
+
+test("E2E-08: a failed Publish is a status label with an icon, in both themes", async ({ browser }) => {
+  const { context, page } = await open(browser, 1440, true);
+  await page.route("**/api/admin/publish/", (route) =>
+    route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) }),
+  );
+  for (const theme of ["light", "dark"] as const) {
+    await toTheme(page, theme);
+    await page.locator("[data-admin-root] header").first().getByRole("button", { name: "Publish", exact: true }).click();
+    const failed = publishFailure(page);
+    await expect(failed, theme).toBeVisible();
+    await expect(failed, theme).toContainText("The site could not be published");
+    await expect(failed, theme).toHaveAttribute("data-tone", "danger");
+    await expect(failed.locator("svg"), theme).toBeVisible();
+    const color = await computed(failed, "color");
+    expect(contrast(color, await opaqueBackground(failed)), theme + " contrast").toBeGreaterThanOrEqual(4.5);
+  }
+  await context.close();
+});
+
+test("E2E-09 [guard]: a successful Publish stays plain muted text", async ({ browser }) => {
+  const { context, page } = await open(browser, 1440, true);
+  await page.route("**/api/admin/publish/", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ published: true }) }),
+  );
+  await page.locator("[data-admin-root] header").first().getByRole("button", { name: "Publish", exact: true }).click();
+  const done = page.locator('[data-admin-root] [role="status"]').filter({ hasText: "Published." });
+  await expect(done).toBeVisible();
+  expect(await computed(done, "color")).toBe(await probe(page, "color", "--muted"));
+  expect(await computed(done, "color")).not.toBe(await probe(page, "color", "--status-danger"));
+  await expect(publishFailure(page)).toHaveCount(0);
+  await expect(done.locator("svg")).toHaveCount(0);
+  await context.close();
+});
 
 test("E2E-05: an error message in the light theme", async ({ browser }) => {
   const { context, page } = await openProfileWithFailingSave(browser, 1440, "light");
@@ -350,7 +396,7 @@ test("E2E-18: a long error stays inside a phone screen", async ({ browser }) => 
   const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(fits).toBe(true);
   await expectPublishFailureLook(page, "phone");
-  const failed = page.locator('[data-admin-root] header [role="alert"][data-variant="error"]');
+  const failed = publishFailure(page);
   const [fw, fc] = await failed.evaluate((el) => [el.scrollWidth, el.clientWidth]);
   expect(fw).toBeLessThanOrEqual(fc);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

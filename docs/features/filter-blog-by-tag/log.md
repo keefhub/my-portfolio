@@ -51,6 +51,14 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-20T00:06:34.988Z | completion | 4 | - | - | e2e-pass | - | - | - |
 | 2026-12-20T00:06:58.018Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 6/2917/121973/85645 | 22.3s |
 | 2026-12-20T00:06:58.022Z | completion | 4 | - | - | review-pass | - | - | - |
+| 2026-12-20T00:07:48.350Z | dispatch | - | spec-revise | 6 | done | claude-sonnet-5-5 | 20/6846/809949/83240 | 47.5s |
+| 2026-12-20T00:10:22.192Z | dispatch | 5 | implement | 1 | done | claude-sonnet-5-5 | 12/3030/427671/68904 | 151.1s |
+| 2026-12-20T00:12:14.004Z | gate | 5 | - | - | pass | - | - | - |
+| 2026-12-20T00:12:24.071Z | dispatch | 5 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1215/173905/53493 | 9.2s |
+| 2026-12-20T00:12:24.255Z | commit | 5 | - | 1 | committed | - | - | - |
+| 2026-12-20T00:13:07.391Z | completion | 5 | - | - | e2e-pass | - | - | - |
+| 2026-12-20T00:13:31.101Z | dispatch | - | feature-review | 4 | pass | claude-sonnet-5-5 | 6/3013/123351/88743 | 23.0s |
+| 2026-12-20T00:13:31.106Z | completion | 5 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -60,6 +68,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2 | 2 | committed |
 | 3 | 2 | committed |
 | 4 | 1 | committed |
+| 5 | 1 | committed |
 
 Stops: task-failed-twice, thermos-fix-refused
 
@@ -100,14 +109,20 @@ Stops: task-failed-twice, thermos-fix-refused
 - Decision (implement a1): [auto] An unknown tag publishes a null key, so every card shows, as before.
 - Decision (implement a1): [auto] I ran prettier on `BlogIndex.tsx` after editing it.
 
+### Step 5
+
+- Decision (implement a1): [auto] The handler type is MouseEvent<HTMLElement>, so it fits the nav element.
+- Decision (implement a1): [auto] BlogTagFilter creates the handler with inPlaceClick() on each render. It is a plain function with no hooks, so no memoisation is needed.
+- Decision (implement a1): [auto] The factory comment names the router limitation: the router reuses the kept entry with the address unchanged, so router.push/replace and Link cannot make the address and the list change in place.
+
 ## Totals
 
-- Events: 45
-- Wall time: 5h 11m 51s (first to last event)
+- Events: 53
+- Wall time: 5h 18m 24s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 368 | 137508 | 13481627 | 1768011 |
+| claude-sonnet-5-5 | 414 | 151612 | 15016503 | 2062391 |
 
 ## Completion
 

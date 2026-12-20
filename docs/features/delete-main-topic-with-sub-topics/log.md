@@ -30,6 +30,14 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-20T07:57:35.586Z | completion | 3 | - | - | e2e-pass | - | - | - |
 | 2026-12-20T07:57:53.221Z | dispatch | - | feature-review | 1 | pass | claude-sonnet-5-5 | 6/2313/121792/87623 | 16.8s |
 | 2026-12-20T07:57:53.225Z | completion | 3 | - | - | review-pass | - | - | - |
+| 2026-12-20T09:07:51.822Z | dispatch | - | spec-revise | 2 | done | claude-sonnet-5-5 | 18/5028/728152/84307 | 36.0s |
+| 2026-12-20T09:10:28.469Z | dispatch | 4 | implement | 1 | done | claude-sonnet-5-5 | 14/4414/554454/80849 | 153.9s |
+| 2026-12-20T09:12:42.265Z | gate | 4 | - | - | pass | - | - | - |
+| 2026-12-20T09:12:52.961Z | dispatch | 4 | risk-review | 1 | pass | claude-sonnet-5-5 | 6/1368/115023/56230 | 9.8s |
+| 2026-12-20T09:12:53.099Z | commit | 4 | - | 1 | committed | - | - | - |
+| 2026-12-20T09:13:29.171Z | completion | 4 | - | - | e2e-pass | - | - | - |
+| 2026-12-20T09:13:56.117Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 10/3497/374828/121775 | 26.0s |
+| 2026-12-20T09:13:56.121Z | completion | 4 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -38,6 +46,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 1 | 2 | committed |
 | 2 | 1 | committed |
 | 3 | 1 | committed |
+| 4 | 1 | committed |
 
 ## Decisions and deviations
 
@@ -65,14 +74,20 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Decision (implement a1): [auto] In Reference.md the sentence now also says the delete removes the sub topics with the note, in addition to the required wording about the confirmed count.
 - Deviation (implement a1): The second Verify grep expected a placement mention of `has-sub-topics`, but no such mention exists in either file, so it returns zero hits. The Stop-if for that grep (a delete mention remaining) does not hold.
 
+### Step 4
+
+- Decision (implement a1): [auto] writeStandInList's `edits` option now also takes `lists` (other lists replaced in the same file write) and `history` as one change or an array of changes, so the existing writer is extended and no second one was added; every existing caller passes the same arguments as before and behaves the same.
+- Decision (implement a1): [auto] The parts list is passed in `lists` only when the delete actually removed parts, so a delete of a note with no stored parts leaves that list untouched.
+- Decision (implement a1): [auto] `standInCourse(stored, parentId, fallback)` returns the main topic's course, or the fallback when there is no parent or the parent is not found. The update branch passes the note's own course as the fallback when a placement is given, and the record's course otherwise. The cascade of a main topic's course onto its sub topics stays in the update branch's list map, as before. The comment on `standInCourse` names `NOTE_INSERT_VERSIONED_SQL` and `NOTE_UPDATE_VERSIONED_SQL` as the SQL twin.
+
 ## Totals
 
-- Events: 24
-- Wall time: 2h 30m 34s (first to last event)
+- Events: 32
+- Wall time: 3h 46m 37s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 220 | 84920 | 8588709 | 1049165 |
+| claude-sonnet-5-5 | 268 | 99227 | 10361166 | 1392326 |
 
 ## Completion
 

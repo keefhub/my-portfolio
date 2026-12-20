@@ -139,6 +139,27 @@ All rows are in `e2e/assistant-names-main-topic.spec.ts`, each test titled `E2E-
 - **Stop-if:** the `/api/admin/assistant/` row of `CLAUDE.md` no longer names `note-add`.
 - **Notes:** In the `/api/admin/assistant/` row and the "Overview assistant proposes changes" paragraph of `CLAUDE.md`, add the facts: a note add or change may name a main topic (`mainTopic`, typed, matched on the server against the main topics of the notes it already reads, a name that matches none or only a sub topic is an `ask` question of at most 10 main topics, several are an `ambiguous` question and a position or distinguishing-word reply resolves it with no request to Anthropic); the proposal shows the main topic's course; a placement the two-level rule refuses is marked and cannot be approved; a main topic deleted before Approve saves nothing; a note delete of a main topic names how many sub topics go with it and is sent with that count; no stored title, course or link is sent to Anthropic. Mirror one sentence in the `Reference.md` assistant line and keep every other fact.
 
+### Step 4 — thermos fix (Q2): one placement check and the parent and course coupling in `noteTopics.ts`
+
+- **Tests:** none (structure only; the existing specs are the proof, no e2e file is added or changed)
+- **Depends on:** Step 3
+- **Files:**
+  - change `src/app/components/admin/NotesEditor.tsx`
+  - change `src/lib/admin/noteTopics.ts`
+- **Risk:** high — the notes editor's save path is rewired; behaviour must stay identical.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/add-note-sub-topics.spec.ts e2e/move-note-sub-topics.spec.ts e2e/delete-main-topic-with-sub-topics.spec.ts e2e/study-notes-by-course.spec.ts e2e/study-note-history.spec.ts e2e/assistant-writes-study-notes.spec.ts e2e/assistant-names-main-topic.spec.ts --workers=1` → all passed
+- **Stop-if:** the fix needs a change to any e2e file, to a rule of this spec, or a new file (the design lists none for this fix).
+- **Notes:** Build on `placementProblem` and `TOPIC_MESSAGES` of `noteTopics.ts` and leave `useNotesList.ts` as it is. Pure helpers only: no React in `noteTopics.ts`, its imports stay relative. Keep every behaviour; change structure only.
+- **Done when:**
+  - `NotesEditor.tsx` calls `placementProblem` once in the save handler, as `const problem = view.id === null || moved ? placementProblem({ noteId: view.id, parentId, rows: notes }) : null`, and the notice (`setNotice` with `TOPIC_MESSAGES[problem](content.title)`) and `endBusy()` for a refused placement appear in one block, not two; `moved` is computed before it.
+  - `noteTopics.ts` exports one pure helper for a parent change that returns the course to show and the typed course to remember (restore the typed course on a main topic, remember it on first leaving a main topic, take the main topic's course otherwise); `changeParent` in `NotesEditor.tsx` only calls it and sets state, and `typedCourseRef` is read and written only around that call.
+  - `noteTopics.ts` exports one pure helper for the course a saved note shows (the main topic's course for a sub topic, else the typed course) and one for whether a main topic's course changed; `NotesEditor.tsx` uses both in place of the inline `saved.course` expression and `mainCourseChanged`.
+  - `NotesEditor.tsx` has no second `placementProblem` call and no `mainCourseChanged` declaration.
+  - No file under `e2e/` is changed and no file is added.
+
 ## Version history
 
 | Version | Date | Change |
@@ -147,3 +168,4 @@ All rows are in `e2e/assistant-names-main-topic.spec.ts`, each test titled `E2E-
 | 2 | 2026-12-20 | Review: approve adapter mapping, replayPick, course tie-break, placement texts, Verify and Stop-if fixes |
 | 3 | 2026-12-20 | Blocked task: rows E2E-01, 08, 09, 10, 14 and the Contract now name the wire key (`proposal`, `edit`, `deletion`); the earlier test read `proposal` on a note-edit |
 | 4 | 2026-12-20 | Plan correction (Section 8 only): Step 1 Files now lists `noteTopics.ts` (relative imports for plain-Node load) |
+| 5 | 2026-12-20 | Thermos fix Q2: appended Step 4 (notes editor placement check and parent/course helpers in `noteTopics.ts`); no earlier text changed |

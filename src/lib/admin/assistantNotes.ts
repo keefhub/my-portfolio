@@ -8,6 +8,7 @@ import type { PickState } from "./assistantQuestion";
 import type { ModelReply } from "./assistantParse";
 import { checkNote, courseKey } from "./notes";
 import { suggestedKeys } from "./assistantSuggest";
+import { mainTopicsOf, placementProblem, TOPIC_MESSAGES } from "./noteTopics";
 import { isObject, isString, isStringList, nullable, oneOf, optional, pick, where } from "./wire";
 
 // Turns the model's reply about one study note into a checked proposal or a plain message.
@@ -15,9 +16,23 @@ import { isObject, isString, isStringList, nullable, oneOf, optional, pick, wher
 
 export type NoteRecord = { id: string; title: string; course: string; body: string };
 
-export type NoteAddProposal = { content: NoteContent; duplicate: boolean; note: string | null; suggested?: string[] };
-export type NoteEditProposal = { entryId: string; before: NoteContent; after: NoteContent; note: string | null };
-export type NoteDeletion = { entryId: string; before: NoteContent };
+export type NoteAddProposal = {
+  content: NoteContent;
+  duplicate: boolean;
+  note: string | null;
+  suggested?: string[];
+  mainTopic?: { id: string; title: string; course: string };
+  placement?: "sub-topic-limit";
+};
+export type NoteEditProposal = {
+  entryId: string;
+  before: NoteContent;
+  after: NoteContent;
+  note: string | null;
+  move?: { before: { id: string; title: string } | null; after: { id: string; title: string } };
+  placement?: "has-sub-topics" | "sub-topic-limit";
+};
+export type NoteDeletion = { entryId: string; before: NoteContent; subTopics?: number };
 
 export type NoteMessage = {
   kind: "message";
@@ -68,6 +83,16 @@ export const NOTE_ASSISTANT_MESSAGES = {
   leftOut(details: readonly string[]): string {
     return leftOutText(details, "The assistant writes only a note's title, course and text");
   },
+  mainTopics(labels: readonly string[]): string {
+    return whichText("main topic", labels, false);
+  },
+  noMainTopic: "You have no main topic yet, so a note cannot be placed under one. Nothing was changed.",
+  noMainTopicShown: "None (a main topic)",
+  placement: {
+    "has-sub-topics": "A main topic that holds sub topics cannot be placed under another main topic",
+    "sub-topic-limit": TOPIC_MESSAGES["sub-topic-limit"](""),
+  },
+  parentGone: "The main topic no longer exists. The note was not saved.",
   duplicate(title: string, course: string): string {
     return `A note titled "${title}" already exists in the course "${course}". A second note will be added.`;
   },
@@ -129,7 +154,8 @@ type Parsed = {
   title: string;
   course: string;
   text: string;
-  set: { title?: string; course?: string; text?: string };
+  mainTopic: string;
+  set: { title?: string; course?: string; text?: string; mainTopic?: string };
   append: string;
   leftOut: string[];
 };
@@ -137,13 +163,13 @@ type Parsed = {
 const leftOutOf = optional(where(isStringList, (list) => list.length <= 5));
 const textOf = optional(nullable(isString));
 const isKind = oneOf(KINDS);
-const ADD = pick({ leftOut: leftOutOf, title: isString, course: textOf, text: textOf });
+const ADD = pick({ leftOut: leftOutOf, title: isString, course: textOf, text: textOf, mainTopic: textOf });
 const DELETE = pick({ target: isString, targetCourse: textOf });
 const EDIT = pick({
   leftOut: leftOutOf,
   target: isString,
   targetCourse: textOf,
-  set: optional(pick({ title: optional(isString), course: optional(isString), text: optional(isString) })),
+  set: optional(pick({ title: optional(isString), course: optional(isString), text: optional(isString), mainTopic: textOf })),
   append: textOf,
 });
 
@@ -151,20 +177,21 @@ function parse(raw: unknown): Parsed | null {
   if (!isObject(raw)) return null;
   const kind = raw.kind;
   if (!isKind(kind)) return null;
-  const out: Parsed = { kind, target: "", targetCourse: "", title: "", course: "", text: "", set: {}, append: "", leftOut: [] };
+  const out: Parsed = { kind, target: "", targetCourse: "", title: "", course: "", text: "", mainTopic: "", set: {}, append: "", leftOut: [] };
   if (kind === "note-add") {
     if (!ADD(raw)) return null;
-    return { ...out, leftOut: raw.leftOut ?? [], title: raw.title, course: raw.course ?? "", text: raw.text ?? "" };
+    return { ...out, leftOut: raw.leftOut ?? [], title: raw.title, course: raw.course ?? "", text: raw.text ?? "", mainTopic: raw.mainTopic ?? "" };
   }
   if (kind === "note-delete") {
     return DELETE(raw) ? { ...out, target: raw.target, targetCourse: raw.targetCourse ?? "" } : null;
   }
   if (!EDIT(raw)) return null;
-  const { title, course, text } = raw.set ?? {};
+  const { title, course, text, mainTopic } = raw.set ?? {};
   const set: Parsed["set"] = {
     ...(title !== undefined && { title }),
     ...(course !== undefined && { course }),
     ...(text !== undefined && { text }),
+    ...(typeof mainTopic === "string" && { mainTopic }),
   };
   return { ...out, leftOut: raw.leftOut ?? [], target: raw.target, targetCourse: raw.targetCourse ?? "", set, append: raw.append ?? "" };
 }
@@ -172,9 +199,9 @@ function parse(raw: unknown): Parsed | null {
 function proposalTyped(parsed: Parsed, instruction: string): boolean {
   const { named, leftOut } = typedChecks(instruction, "strict");
   if (parsed.kind === "note-add") {
-    return named(parsed.course) && figuresTyped(parsed.title, instruction) && newTextTyped(parsed.text, instruction) && leftOut(parsed.leftOut);
+    return named(parsed.course) && named(parsed.mainTopic) && figuresTyped(parsed.title, instruction) && newTextTyped(parsed.text, instruction) && leftOut(parsed.leftOut);
   }
-  const values = [parsed.title, parsed.course, parsed.target, parsed.targetCourse, parsed.set.title ?? "", parsed.set.course ?? ""];
+  const values = [parsed.title, parsed.course, parsed.target, parsed.targetCourse, parsed.set.title ?? "", parsed.set.course ?? "", parsed.set.mainTopic ?? ""];
   if (!values.every(named)) return false;
   for (const prose of [parsed.text, parsed.append, parsed.set.text ?? ""]) {
     if (!proseTyped(prose, instruction)) return false;
@@ -183,9 +210,9 @@ function proposalTyped(parsed: Parsed, instruction: string): boolean {
 }
 
 function textsOf(parsed: Parsed): string[] {
-  const { target, targetCourse, title, course, text, append, leftOut, set } = parsed;
-  const setTexts = [set.title, set.course, set.text].filter(isString);
-  return [target, targetCourse, title, course, text, append, ...leftOut, ...setTexts];
+  const { target, targetCourse, title, course, text, mainTopic, append, leftOut, set } = parsed;
+  const setTexts = [set.title, set.course, set.text, set.mainTopic].filter(isString);
+  return [target, targetCourse, title, course, text, mainTopic, append, ...leftOut, ...setTexts];
 }
 
 function problemOf(content: NoteContent): NoteMessage | null {
@@ -198,9 +225,9 @@ function problemOf(content: NoteContent): NoteMessage | null {
   return { kind: "message", reason: "unclear", text: NOTE_ASSISTANT_MESSAGES.problem(messages) };
 }
 
-function find(parsed: Parsed, notes: readonly NoteSummary[], state?: PickState) {
+function findRaw(parsed: Parsed, notes: readonly NoteSummary[]) {
   const wantedCourse = parsed.targetCourse.trim() === "" ? null : courseKey(parsed.targetCourse);
-  return pickFrom(findTarget(
+  return findTarget(
     notes.filter((note) => wantedCourse === null || courseKey(note.course) === wantedCourse),
     parsed.target,
     {
@@ -211,7 +238,38 @@ function find(parsed: Parsed, notes: readonly NoteSummary[], state?: PickState) 
         return byCourse !== 0 ? byCourse : normalise(a.title).localeCompare(normalise(b.title));
       },
     },
-  ), state);
+  );
+}
+
+const byCourseThenTitle = (a: NoteSummary, b: NoteSummary): number => {
+  const byCourse = courseKey(a.course).localeCompare(courseKey(b.course));
+  return byCourse !== 0 ? byCourse : normalise(a.title).localeCompare(normalise(b.title));
+};
+
+// The main topic a note is placed under: never a sub topic, never the note itself. A typed course only breaks a tie.
+function findMainTopic(
+  name: string,
+  typedCourse: string,
+  notes: readonly NoteSummary[],
+  exceptId: string | null,
+  state?: PickState,
+): { kind: "one"; item: NoteSummary } | { kind: "message"; message: NoteMessage } {
+  const mains = mainTopicsOf(notes).filter((note) => note.id !== exceptId);
+  const label = (note: NoteSummary): string => `"${note.title}" (${note.course})`;
+  const found = findTarget(mains, name, { names: (note) => [note.title], label, sort: byCourseThenTitle });
+  if (found.kind === "none") {
+    const text = mains.length === 0 ? NOTE_ASSISTANT_MESSAGES.noMainTopic : NOTE_ASSISTANT_MESSAGES.mainTopics(mains.slice(0, 10).map(label));
+    return { kind: "message", message: message("ask", text) };
+  }
+  let result = found;
+  if (found.kind === "many" && typedCourse.trim() !== "") {
+    const narrowed = found.items.filter((note) => courseKey(note.course) === courseKey(typedCourse));
+    if (narrowed.length === 1) result = { kind: "one", item: narrowed[0] };
+  }
+  const picked = pickFrom(result, state);
+  if (picked.kind === "one") return { kind: "one", item: picked.item };
+  if (picked.kind === "many") return { kind: "message", message: message("ambiguous", NOTE_ASSISTANT_MESSAGES.mainTopics(picked.labels)) };
+  return { kind: "message", message: message("ask", NOTE_ASSISTANT_MESSAGES.noMainTopic) };
 }
 
 // The notes' titles are read for every note reply; a failed read is not an unclear reply.
@@ -252,7 +310,13 @@ async function buildReply(
   const note = parsed.leftOut.length > 0 ? NOTE_ASSISTANT_MESSAGES.leftOut(parsed.leftOut) : null;
 
   if (parsed.kind === "note-add") {
-    if (parsed.course.trim() === "") {
+    let main: NoteSummary | null = null;
+    if (parsed.mainTopic.trim() !== "") {
+      const topic = findMainTopic(parsed.mainTopic, parsed.course, notes, null, state);
+      if (topic.kind === "message") return topic.message;
+      main = topic.item;
+    }
+    if (main === null && parsed.course.trim() === "") {
       return { kind: "message", reason: "ask", text: NOTE_ASSISTANT_MESSAGES.course(coursesInUse(notes)) };
     }
     const missing: string[] = [];
@@ -261,7 +325,7 @@ async function buildReply(
     if (missing.length > 0) {
       return { kind: "message", reason: "unclear", text: NOTE_ASSISTANT_MESSAGES.needs(missing) };
     }
-    const content: NoteContent = { title: parsed.title.trim(), course: parsed.course.trim(), text: parsed.text.trim() };
+    const content: NoteContent = { title: parsed.title.trim(), course: main !== null ? main.course.trim() : parsed.course.trim(), text: parsed.text.trim() };
     const problem = problemOf(content);
     if (problem !== null) return problem;
     const duplicate = notes.some(
@@ -270,36 +334,75 @@ async function buildReply(
         courseKey(stored.course) === courseKey(content.course),
     );
     const suggested = suggestedKeys("note", { title: content.title, text: content.text }, context.instruction);
-    return { kind: "note-add", proposal: { content, duplicate, note, ...(suggested.length > 0 && { suggested }) } };
+    const placement =
+      main === null
+        ? null
+        : placementProblem({ noteId: null, parentId: main.id, rows: notes.map(({ id, parentId }) => ({ id, parentId })) });
+    return {
+      kind: "note-add",
+      proposal: {
+        content,
+        duplicate,
+        note,
+        ...(suggested.length > 0 && { suggested }),
+        ...(main !== null && { mainTopic: { id: main.id, title: main.title, course: main.course } }),
+        ...(placement === "sub-topic-limit" && { placement }),
+      },
+    };
   }
 
   const target = parsed.target.trim();
   if (target === "") return UNCLEAR;
   const course = parsed.targetCourse.trim() === "" ? null : parsed.targetCourse.trim();
   const notFound = message("not-found", NOTE_ASSISTANT_MESSAGES.notFound(target, course));
-  const found = find(parsed, notes, state);
+  const raw = findRaw(parsed, notes);
+  const found = pickFrom(raw, state);
   if (found.kind === "none") return notFound;
   if (found.kind === "many") return message("ambiguous", NOTE_ASSISTANT_MESSAGES.which(found.labels));
   const entryId = found.item.id;
   const record = await load(entryId);
   if (record === null) return notFound;
   const before: NoteContent = { title: record.title, course: record.course, text: record.body };
-  if (parsed.kind === "note-delete") return { kind: "note-delete", deletion: { entryId, before } };
+  if (parsed.kind === "note-delete") {
+    const subTopics = notes.filter((stored) => stored.parentId === entryId).length;
+    return { kind: "note-delete", deletion: { entryId, before, ...(subTopics > 0 && { subTopics }) } };
+  }
 
   const set = parsed.set;
   const append = parsed.append.trim();
-  if (set.title === undefined && set.course === undefined && set.text === undefined && append === "") {
+  const named = (set.mainTopic ?? "").trim();
+  if (set.title === undefined && set.course === undefined && set.text === undefined && append === "" && named === "") {
     return message("nothing", NOTE_ASSISTANT_MESSAGES.nothing);
+  }
+  let main: NoteSummary | null = null;
+  if (named !== "") {
+    // One pick state serves one question: it is handed on only when the target step was not a many result.
+    const topic = findMainTopic(named, set.course ?? "", notes, entryId, raw.kind === "many" ? undefined : state);
+    if (topic.kind === "message") return topic.message;
+    if (topic.item.id !== found.item.parentId) main = topic.item;
   }
   let body = set.text !== undefined ? set.text.trim() : before.text;
   if (append !== "") body = `${body.trimEnd()}\n\n${append}`;
   const after: NoteContent = {
     title: set.title !== undefined ? set.title.trim() : before.title,
-    course: set.course !== undefined ? set.course.trim() : before.course,
+    course: main !== null ? main.course.trim() : set.course !== undefined ? set.course.trim() : before.course,
     text: body,
   };
-  if (sameNote(before, after)) return message("nothing", NOTE_ASSISTANT_MESSAGES.nothing);
+  if (main === null && sameNote(before, after)) return message("nothing", NOTE_ASSISTANT_MESSAGES.nothing);
   const problem = problemOf(after);
   if (problem !== null) return problem;
-  return { kind: "note-edit", edit: { entryId, before, after, note } };
+  if (main === null) return { kind: "note-edit", edit: { entryId, before, after, note } };
+  const present = notes.find((stored) => stored.id === found.item.parentId);
+  const placement = placementProblem({ noteId: entryId, parentId: main.id, rows: notes.map(({ id, parentId }) => ({ id, parentId })) });
+  return {
+    kind: "note-edit",
+    edit: {
+      entryId,
+      before,
+      after,
+      note,
+      move: { before: present === undefined ? null : { id: present.id, title: present.title }, after: { id: main.id, title: main.title } },
+      ...((placement === "has-sub-topics" || placement === "sub-topic-limit") && { placement }),
+    },
+  };
 }

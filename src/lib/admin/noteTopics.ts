@@ -1,5 +1,5 @@
-import { deleteQuestion } from "@/lib/admin/list";
-import { courseKey, groupNotes, type NoteSummary } from "@/lib/admin/notes";
+import { deleteQuestion } from "./list";
+import { courseKey, groupNotes, type NoteSummary } from "./notes";
 
 export const SUB_TOPIC_LIMIT = 50;
 

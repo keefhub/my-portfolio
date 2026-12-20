@@ -244,9 +244,7 @@ export const softTextStyle: React.CSSProperties = {
 export function FieldError(props: { id: string; text: string | undefined }): React.JSX.Element | null {
   if (!props.text) return null;
   return (
-    <p role="alert" id={props.id} style={errorStyle}>
-      {props.text}
-    </p>
+    <ErrorMessage id={props.id} text={props.text} />
   );
 }
 

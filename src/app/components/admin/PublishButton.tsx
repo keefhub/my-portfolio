@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PUBLISH_MESSAGES, publishSite } from "@/lib/admin/publish";
-import { buttonProps, errorStyle, statusStyle } from "./formParts";
+import { buttonProps, ErrorMessage, statusStyle } from "./formParts";
 import { PublishStatusLines, usePublishStatus } from "./PublishStatus";
 
 type Message = { kind: "status" | "alert"; text: string } | null;
@@ -52,11 +52,9 @@ export default function PublishButton(): React.JSX.Element {
         Publish
       </button>
       <PublishStatusLines />
-      {message && (
-        <p
-          role={message.kind === "alert" ? "alert" : "status"}
-          style={message.kind === "alert" ? errorStyle : statusStyle}
-        >
+      {message && message.kind === "alert" && <ErrorMessage text={message.text} />}
+      {message && message.kind !== "alert" && (
+        <p role="status" style={statusStyle}>
           {message.text}
         </p>
       )}

@@ -21,7 +21,7 @@ import {
   Notice,
   type NoticeKind,
   buttonStyle,
-  errorStyle,
+  ErrorMessage,
   fieldProps,
   groupStyle,
   inputStyle,
@@ -322,9 +322,7 @@ export default function ProfileEditor(): React.JSX.Element {
     );
   } else if (load.kind === "failed") {
     content = (
-      <p role="alert" style={errorStyle}>
-        {PROFILE_MESSAGES.loadFailed}
-      </p>
+      <ErrorMessage text={PROFILE_MESSAGES.loadFailed} />
     );
   } else {
     const { form } = load;
@@ -431,9 +429,7 @@ export default function ProfileEditor(): React.JSX.Element {
           <fieldset style={groupStyle}>
             <legend style={legendStyle}>Photo</legend>
             {imagesFailed && (
-              <p role="alert" style={errorStyle}>
-                {PROFILE_MESSAGES.imagesFailed}
-              </p>
+              <ErrorMessage text={PROFILE_MESSAGES.imagesFailed} />
             )}
             <label htmlFor="profile-photo-image" style={labelBox}>
               Uploaded image

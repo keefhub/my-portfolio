@@ -1304,7 +1304,7 @@ test("E2E-27: the screen fits a 375-pixel phone and is styled from the theme tok
     expect(await computed(page.getByText("Headline", { exact: true }).first(), "color"), theme + " label").toBe(
       await probe("color", "--foreground"),
     );
-    expect(await computed(nameAlert, "color"), theme + " error").toBe(await probe("color", "--accent-secondary-ink"));
+    expect(await computed(nameAlert, "color"), theme + " error").toBe(await probe("color", "--status-danger"));
     if (theme === "dark") await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     surfaceByTheme[theme] = surfaceAlt;
     await context.close();

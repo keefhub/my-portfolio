@@ -193,3 +193,166 @@ test("E2E-19 [guard]: menu group headings keep 13px / 600 on a phone", async ({ 
   }
   await context.close();
 });
+
+const SAVE_FAILED = "The profile could not be saved. Try again, and check that you are signed in as the owner.";
+
+async function openProfileWithFailingSave(
+  browser: Browser,
+  width: number,
+  theme: "light" | "dark",
+): Promise<{ context: BrowserContext; page: Page; puts: () => number }> {
+  const { context, page } = await open(browser, width, true);
+  let puts = 0;
+  await page.route("**/api/admin/profile/**", async (route) => {
+    if (route.request().method() === "PUT") {
+      puts += 1;
+      await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) });
+    } else await route.continue();
+  });
+  await toTheme(page, theme);
+  if (width < 700) {
+    await page.getByRole("navigation", { name: "Main sections" }).getByRole("button", { name: "Menu", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "All sections" });
+    await sheet.getByRole("button", { name: /^Profile/ }).first().click();
+  } else {
+    await page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: /^Profile/ }).first().click();
+  }
+  await expect(page.getByLabel("Headline", { exact: true })).toBeVisible();
+  return { context, page, puts: () => puts };
+}
+
+async function fillValidProfile(page: Page, headline: string): Promise<void> {
+  await page.getByLabel("Name", { exact: true }).fill("Keith Lim");
+  await page.getByLabel("Headline", { exact: true }).fill(headline);
+  const paragraph = page.getByLabel("About paragraph 1", { exact: true });
+  if ((await paragraph.count()) === 0) await page.getByRole("button", { name: "Add paragraph", exact: true }).click();
+  await paragraph.fill("First paragraph.");
+}
+
+const alertOf = (page: Page): Locator => page.locator('[role="alert"][data-variant="error"]').filter({ hasText: SAVE_FAILED });
+
+function luminance(rgb: string): number {
+  const m = rgb.match(/[\d.]+/g)!.map(Number);
+  const unit = rgb.startsWith("color(");
+  const ch = m.slice(0, 3).map((v) => {
+    const s = unit ? v : v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+}
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+async function expectErrorLook(page: Page, a: Locator, label: string): Promise<{ color: string }> {
+  const color = await computed(a, "color");
+  const bg = await computed(a, "background-color");
+  expect(color, label + " colour").toBe(await probe(page, "color", "--status-danger"));
+  const expectedBg = await page.evaluate(() => {
+    const div = document.createElement("div");
+    div.style.backgroundColor = "color-mix(in srgb, var(--status-danger) 8%, var(--surface))";
+    document.body.appendChild(div);
+    const c = getComputedStyle(div).backgroundColor;
+    div.remove();
+    return c;
+  });
+  expect(bg, label + " background").toBe(expectedBg);
+  expect(await computed(a, "border-left-width"), label).toBe("3px");
+  expect(await computed(a, "border-left-style"), label).toBe("solid");
+  expect(await computed(a, "border-left-color"), label).toBe(await probe(page, "color", "--status-danger"));
+  expect(contrast(color, bg), label + " contrast").toBeGreaterThanOrEqual(4.5);
+  return { color };
+}
+
+async function expectPublishFailureLook(page: Page, label: string): Promise<void> {
+  await page.route("**/api/admin/publish/", (route) =>
+    route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) }),
+  );
+  await page.locator("[data-admin-root] header").first().getByRole("button", { name: "Publish", exact: true }).click();
+  const failed = page.locator('[data-admin-root] header [role="alert"][data-variant="error"]');
+  await expect(failed, label + " publish failure").toBeVisible();
+  await expectErrorLook(page, failed, label + " publish");
+}
+
+test("E2E-05: an error message in the light theme", async ({ browser }) => {
+  const { context, page } = await openProfileWithFailingSave(browser, 1440, "light");
+  await fillValidProfile(page, "Changed headline");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const a = alertOf(page);
+  await expect(a).toHaveText(SAVE_FAILED);
+  await expectErrorLook(page, a, "light");
+  await expectPublishFailureLook(page, "light");
+  await context.close();
+});
+
+test("E2E-06: the same error in the dark theme", async ({ browser }) => {
+  const light = await openProfileWithFailingSave(browser, 1440, "light");
+  await fillValidProfile(light.page, "Changed headline");
+  await light.page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(alertOf(light.page)).toHaveText(SAVE_FAILED);
+  const lightColor = await computed(alertOf(light.page), "color");
+  await light.context.close();
+
+  const { context, page } = await openProfileWithFailingSave(browser, 1440, "dark");
+  await fillValidProfile(page, "Changed headline");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const a = alertOf(page);
+  await expect(a).toHaveText(SAVE_FAILED);
+  const { color } = await expectErrorLook(page, a, "dark");
+  expect(color).not.toBe(lightColor);
+  await expectPublishFailureLook(page, "dark");
+  await context.close();
+});
+
+test("E2E-07: the error follows a theme switch at once and later", async ({ browser }) => {
+  const { context, page } = await openProfileWithFailingSave(browser, 1440, "light");
+  await fillValidProfile(page, "Changed headline");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const a = alertOf(page);
+  await expect(a).toHaveText(SAVE_FAILED);
+  await expectErrorLook(page, a, "light");
+  await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expectErrorLook(page, a, "dark at once");
+  await page.waitForTimeout(500);
+  await expectErrorLook(page, a, "dark later");
+  await expectPublishFailureLook(page, "dark after switch");
+  await context.close();
+});
+
+test("E2E-10: typed text survives a failed save", async ({ browser }) => {
+  const { context, page, puts } = await openProfileWithFailingSave(browser, 1440, "light");
+  await fillValidProfile(page, "Builder of calm software");
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await save.click();
+  const a = alertOf(page);
+  await expect(a).toBeVisible();
+  expect(await computed(a, "border-left-width")).toBe("3px");
+  await expect(page.getByLabel("Headline", { exact: true })).toHaveValue("Builder of calm software");
+  await expect(save).toBeEnabled();
+  await expectPublishFailureLook(page, "light");
+  await expect(page.getByLabel("Headline", { exact: true })).toHaveValue("Builder of calm software");
+  const before = puts();
+  await save.click();
+  await expect.poll(puts).toBeGreaterThan(before);
+  await context.close();
+});
+
+test("E2E-18: a long error stays inside a phone screen", async ({ browser }) => {
+  const { context, page } = await openProfileWithFailingSave(browser, 375, "light");
+  await fillValidProfile(page, "x".repeat(120));
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const a = alertOf(page);
+  await expect(a).toBeVisible();
+  const [sw, cw] = await a.evaluate((el) => [el.scrollWidth, el.clientWidth]);
+  expect(sw).toBeLessThanOrEqual(cw);
+  const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  expect(fits).toBe(true);
+  await expectPublishFailureLook(page, "phone");
+  const failed = page.locator('[data-admin-root] header [role="alert"][data-variant="error"]');
+  const [fw, fc] = await failed.evaluate((el) => [el.scrollWidth, el.clientWidth]);
+  expect(fw).toBeLessThanOrEqual(fc);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await context.close();
+});

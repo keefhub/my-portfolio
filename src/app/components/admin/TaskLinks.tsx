@@ -15,7 +15,7 @@ import { LIST_MESSAGES } from "@/lib/admin/list";
 import {
   buttonRowStyle,
   buttonStyle,
-  errorStyle,
+  ErrorMessage,
   groupStyle,
   inputStyle,
   labelStyle,
@@ -181,9 +181,7 @@ export default function TaskLinks(props: Props): React.JSX.Element {
     } else if (choices === "failed") {
       content = (
         <>
-          <p role="alert" style={errorStyle}>
-            {LINK_MESSAGES.choicesFailed}
-          </p>
+          <ErrorMessage text={LINK_MESSAGES.choicesFailed} />
           <div style={buttonRowStyle}>{cancel}</div>
         </>
       );
@@ -222,9 +220,7 @@ export default function TaskLinks(props: Props): React.JSX.Element {
             })}
           </fieldset>
           {alertText !== null ? (
-            <p role="alert" style={errorStyle}>
-              {alertText}
-            </p>
+            <ErrorMessage text={alertText} />
           ) : null}
           <div style={buttonRowStyle}>
             <button
@@ -286,9 +282,7 @@ export default function TaskLinks(props: Props): React.JSX.Element {
           >
             <p style={plainTextStyle}>{removeQuestion(link.title)}</p>
             {alertText !== null ? (
-              <p role="alert" style={errorStyle}>
-                {alertText}
-              </p>
+              <ErrorMessage text={alertText} />
             ) : null}
             <div style={buttonRowStyle}>
               <button

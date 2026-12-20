@@ -12,7 +12,7 @@ import {
 } from "@/lib/admin/taskNotes";
 import { formatDay } from "@/lib/admin/calendar";
 import { LIST_MESSAGES } from "@/lib/admin/list";
-import { buttonStyle, inputStyle, labelStyle } from "./formParts";
+import { buttonStyle, ErrorMessage, inputStyle, labelStyle } from "./formParts";
 import { bindNode } from "./bindNode";
 import type { Outcome } from "./useLockedAction";
 import styles from "./taskBoard.module.css";
@@ -231,9 +231,7 @@ export default function TaskNotes(props: Props): React.JSX.Element {
           >
             <p className={styles.question}>{noteDeleteQuestion(note.text)}</p>
             {alertText !== null ? (
-              <p role="alert" className={styles.noteAlert}>
-                {alertText}
-              </p>
+              <ErrorMessage text={alertText} />
             ) : null}
             <div className={styles.noteButtons}>
               <button
@@ -268,9 +266,7 @@ export default function TaskNotes(props: Props): React.JSX.Element {
         </ul>
       )}
       {alertText !== null && !removeOpen ? (
-        <p role="alert" className={styles.noteAlert}>
-          {alertText}
-        </p>
+        <ErrorMessage text={alertText} />
       ) : null}
       <form aria-label="Add dated note" noValidate className={styles.noteForm} onSubmit={submitAdd}>
         <label style={labelStyle}>

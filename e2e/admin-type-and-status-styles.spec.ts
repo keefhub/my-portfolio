@@ -436,3 +436,42 @@ test("E2E-13: a failed task save is a red error message and keeps the typed titl
   await expect(board.locator('[role="alert"]:not([data-variant="error"])')).toHaveCount(0);
   await context.close();
 });
+
+test("E2E-14: task form and checklist failures are red error messages", async ({ browser }) => {
+  const { context, page } = await open(browser, 1280, true);
+  const fail = async (route: import("@playwright/test").Route): Promise<void> => {
+    await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) });
+  };
+  await page.route(/\/api\/admin\/tasks\/(\?.*)?$/, async (route) => {
+    if (route.request().method() === "PUT") await fail(route);
+    else await route.fallback();
+  });
+  await page.route(/\/api\/admin\/tasks\/checklist\/(\?.*)?$/, async (route) => {
+    if (route.request().method() === "POST") await fail(route);
+    else await route.fallback();
+  });
+  await page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: /^Tasks/ }).first().click();
+  const board = page.locator('section[aria-label="Tasks board"]');
+  await expect(board).toBeVisible();
+  await board.getByRole("button", { name: "Add task", exact: true }).first().click();
+  const created = board.getByRole("form", { name: "New task" });
+  await created.getByLabel("Title", { exact: true }).fill("Style check");
+  await created.getByRole("button", { name: "Save", exact: true }).click();
+  const card = board.getByRole("list", { name: "Tasks in To do" }).getByRole("button").filter({ hasText: "Style check" });
+  await expect(card).toHaveCount(1);
+  await card.click();
+  const checklist = page.getByRole("group", { name: "Checklist", exact: true });
+  await expect(checklist).toBeVisible();
+  await checklist.getByRole("textbox", { name: "New checklist item", exact: true }).fill("Draft");
+  await checklist.getByRole("button", { name: "Add item", exact: true }).click();
+  await expect(checklist.getByRole("alert")).toHaveCount(1);
+  await expect(checklist.locator('[role="alert"][data-variant="error"]')).toHaveCount(1);
+  await page.getByRole("button", { name: "Edit task", exact: true }).click();
+  const form = page.getByRole("form", { name: "Change task" });
+  await expect(form).toBeVisible();
+  await form.getByLabel("Title", { exact: true }).fill("Style check 2");
+  await form.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(form.getByRole("alert")).toHaveCount(1);
+  await expect(form.locator('[role="alert"][data-variant="error"]')).toHaveCount(1);
+  await context.close();
+});

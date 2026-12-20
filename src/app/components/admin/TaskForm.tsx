@@ -12,7 +12,7 @@ import {
 import { isTaskRepeat, REPEAT_LABELS, REPEATS_LABEL, TASK_REPEATS } from "@/lib/admin/taskRepeat";
 import { NO_SPRINT_LABEL, SPRINT_FIELD_LABEL, type TaskSprint } from "@/lib/admin/taskSprints";
 import DatePicker from "./DatePicker";
-import { buttonStyle, fieldProps, FieldError, inputStyle, labelStyle, Notice, textareaStyle } from "./formParts";
+import { buttonStyle, ErrorMessage, fieldProps, FieldError, inputStyle, labelStyle, Notice, textareaStyle } from "./formParts";
 import styles from "./taskBoard.module.css";
 
 export type TaskFormErrors = Partial<Record<TaskField, string>>;
@@ -105,9 +105,7 @@ export default function TaskForm(props: {
         Points
       </label>
       {errors.points ? (
-        <p role="alert" id={pointsErrorId} className={styles.fieldAlert}>
-          {errors.points}
-        </p>
+        <ErrorMessage text={errors.points} id={pointsErrorId} />
       ) : null}
       <input
         id={pointsId}

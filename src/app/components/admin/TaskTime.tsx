@@ -19,7 +19,7 @@ import {
 } from "@/lib/admin/taskTime";
 import { formatDay } from "@/lib/admin/calendar";
 import { LIST_MESSAGES } from "@/lib/admin/list";
-import { buttonStyle, inputStyle, labelStyle } from "./formParts";
+import { buttonStyle, ErrorMessage, inputStyle, labelStyle } from "./formParts";
 import { bindNode } from "./bindNode";
 import type { Outcome } from "./useLockedAction";
 import styles from "./taskBoard.module.css";
@@ -177,9 +177,7 @@ export default function TaskTime(props: Props): React.JSX.Element {
           >
             <p className={styles.timeRowText}>{timeDeleteQuestion(entry)}</p>
             {alertText !== null ? (
-              <p role="alert" className={styles.timeAlert}>
-                {alertText}
-              </p>
+              <ErrorMessage text={alertText} />
             ) : null}
             <div className={styles.timeButtons}>
               <button
@@ -216,9 +214,7 @@ export default function TaskTime(props: Props): React.JSX.Element {
         </button>
       </div>
       {alertText !== null && !removeOpen ? (
-        <p role="alert" className={styles.timeAlert}>
-          {alertText}
-        </p>
+        <ErrorMessage text={alertText} />
       ) : null}
       <form aria-label="Log time by hand" noValidate className={styles.timeForm} onSubmit={submitAdd}>
         <label style={labelStyle}>

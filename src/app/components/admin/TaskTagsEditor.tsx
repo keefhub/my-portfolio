@@ -9,7 +9,7 @@ import {
   type TagColour,
   type TaskTag,
 } from "@/lib/admin/taskTags";
-import { buttonStyle } from "./formParts";
+import { buttonStyle, ErrorMessage } from "./formParts";
 import { TagChip, TagForm } from "./TagParts";
 import styles from "./taskBoard.module.css";
 
@@ -112,9 +112,7 @@ export default function TaskTagsEditor(props: {
         onCancel={undefined}
       />
       {showMessage ? (
-        <p role="alert" className={styles.tagAlert}>
-          {message}
-        </p>
+        <ErrorMessage text={message} />
       ) : null}
       <div className={styles.actions}>
         <button

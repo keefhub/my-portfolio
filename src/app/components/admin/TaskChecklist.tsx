@@ -12,7 +12,7 @@ import {
   type ChecklistItem,
 } from "@/lib/admin/taskChecklist";
 import { LIST_MESSAGES } from "@/lib/admin/list";
-import { buttonStyle, inputStyle, labelStyle } from "./formParts";
+import { buttonStyle, ErrorMessage, inputStyle, labelStyle } from "./formParts";
 import { bindNode } from "./bindNode";
 import type { Outcome } from "./useLockedAction";
 import styles from "./taskBoard.module.css";
@@ -246,9 +246,7 @@ export default function TaskChecklist(props: Props): React.JSX.Element {
           >
             <p className={styles.question}>{checklistRemoveQuestion(item.text)}</p>
             {alertText !== null ? (
-              <p role="alert" className={styles.checklistAlert}>
-                {alertText}
-              </p>
+              <ErrorMessage text={alertText} />
             ) : null}
             <div className={styles.checklistButtons}>
               <button
@@ -293,9 +291,7 @@ export default function TaskChecklist(props: Props): React.JSX.Element {
         </ul>
       )}
       {alertText !== null && !removeOpen ? (
-        <p role="alert" className={styles.checklistAlert}>
-          {alertText}
-        </p>
+        <ErrorMessage text={alertText} />
       ) : null}
       <form aria-label="Add checklist item" noValidate className={styles.checklistForm} onSubmit={submitAdd}>
         <label style={labelStyle}>

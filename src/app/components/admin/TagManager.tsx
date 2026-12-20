@@ -12,7 +12,7 @@ import {
   type TaskTag,
   type TaskTagLink,
 } from "@/lib/admin/taskTags";
-import { buttonStyle } from "./formParts";
+import { buttonStyle, ErrorMessage } from "./formParts";
 import { TagChip, TagForm } from "./TagParts";
 import styles from "./taskBoard.module.css";
 
@@ -128,9 +128,7 @@ export default function TagManager(props: {
                   <div role="group" aria-label="Confirm tag delete" className={styles.confirm}>
                     <p className={styles.question}>{tagDeleteQuestion(tag.name, count)}</p>
                     {message ? (
-                      <p role="alert" className={styles.tagAlert}>
-                        {message}
-                      </p>
+                      <ErrorMessage text={message} />
                     ) : null}
                     <div className={styles.actions}>
                       <button type="button" style={buttonStyle} onClick={() => show(null)}>

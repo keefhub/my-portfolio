@@ -379,8 +379,8 @@ Portfolio data is embedded as TypeScript constants in each component file:
 Blog data comes from the published posts saved in the panel, read through `src/lib/server/publicPosts.ts`.
 
 The study notes are served by the owner-only route `/api/admin/study-notes/` (GET, GET?id=, POST, PUT?id=, DELETE?id=;
-dynamic; the owner check runs first, before the body or any database call; the list answer carries id, title and course
-only). Its logic is `src/lib/server/noteStore.ts` (with the SQL in `noteSql.ts`), and the panel reaches it through
+dynamic; the owner check runs first, before the body or any database call; the list answer carries id, title, course and parentId
+only). A note may sit under one main topic through `parent_id` (a sub topic; at most 50 sub topics per main topic, a sub topic's course is always its main topic's, a note that holds sub topics cannot be a sub topic or be deleted, answered 409 with a problem code; the rules are in `src/lib/admin/noteTopics.ts`, checked inside the write's transaction); the link is never in a saved version, search, Ask or Publish. Its logic is `src/lib/server/noteStore.ts` (with the SQL in `noteSql.ts`), and the panel reaches it through
 `src/lib/admin/notesClient.ts`; no public page reads notes.
 
 A note's saves have their own owner-only route `/api/admin/history/study-notes/` (GET with `?id=`, POST; dynamic; the owner check runs first,

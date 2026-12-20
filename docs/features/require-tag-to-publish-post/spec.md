@@ -227,6 +227,31 @@ Rows use the stand-in database and the owner session as the neighbouring blog sp
   - `approvePostAdd` in `assistantPostApprove.ts` has a comment saying the add path is not checked for a tag because an assistant add is always a draft.
   - `missingPublishTag`, `BLOG_MESSAGES.tagRequired`, the server, the history store and every e2e file are unchanged.
 
+### Step 6 — thermos fix (Q13): validate once, one failure variant
+
+- **Tests:** none (structure only; behaviour unchanged: 400 `tag-required` for a published post with no tag on POST and PUT, 400 `invalid` otherwise, drafts save without tags)
+- **Depends on:** Step 3
+- **Files:**
+  - change `src/lib/admin/blogposts.ts`
+  - change `src/lib/server/postStore.ts`
+  - change `CLAUDE.md`
+- **Risk:** high — it changes who may publish (the server's refusal path).
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/require-tag-to-publish-post.spec.ts --workers=1` → existing rows pass
+  - `npx playwright test e2e/owner-manages-blog-posts.spec.ts e2e/owner-publishes-blog-posts.spec.ts e2e/cms-autosave.spec.ts --workers=1` → existing specs pass
+- **Stop-if:** the fix needs a change to `checkBlogPost`'s return value, to `ListCheck` or to any `BLOG_MESSAGES` text (`ListEditor` and the editor depend on them).
+- **Notes:** Builds on `checkBlogPost`, `missingPublishTag` and `parseTags` of `blogposts.ts` and on `checkedContent` of `postStore.ts`; no new file. The tag-only case comes from the tag rule's own result inside the one pass, never from the keys of `errors` (thermos Q1 removed that).
+- **Done when:**
+  - `blogposts.ts` has one internal (not exported) function that trims the input into `content` and evaluates every rule once, returning the trimmed `content`, the errors of the rules other than the tag rule and a boolean for the tag rule (`missingPublishTag(content)`); `checkBlogPost` is built on it and returns exactly what it returned before (same `errors` keys and messages, same `ok: true` content).
+  - `checkBlogPostForStore` is built on the same function, calls it once and never calls `checkBlogPost` or the evaluator a second time (the `{ ...input, status: "Draft" }` re-check is gone).
+  - `StoreCheck` has `{ ok: true; content }` and exactly one `ok: false` variant, `{ ok: false; reason: "tag-required" | "invalid"; content: BlogPostContent }`, so `content` is present on every result; `reason` is `"tag-required"` exactly when the other rules have no error and the tag rule fails, otherwise `"invalid"`; nothing reads `Object.keys(errors)`.
+  - `update` in `postStore.ts` has no order-sensitive narrowing chain: it answers `"invalid"` when `reason` is `invalid` or `content.slug` differs from `id` (also for `tag-required`), then `"tag-required"` for that reason, then saves; the slug comparison does not rely on narrowing by an earlier test.
+  - `add` still maps `reason` straight to `{ ok: false, reason }`; `checkedContent` still answers `invalid` for a body that is not a plain object or has no content shape.
+  - `checkBlogPost`, `ListCheck`, `missingPublishTag`, `BLOG_MESSAGES`, the route, the history store, `assistantPostApprove.ts` and every e2e file are unchanged.
+  - The `/api/admin/blog-posts/` row of the Routes table in `CLAUDE.md` says a POST or PUT of a published post with no tag answers 400 `tag-required` and a draft saves without tags; nothing else in `CLAUDE.md` changes.
+
 ## Version history
 
 | Version | Date | Change |
@@ -237,3 +262,4 @@ Rows use the stand-in database and the owner session as the neighbouring blog sp
 | 3.4 | 2026-12-19 | Step 4 plan correction: 13 older e2e specs added to Files and Verify as a test-data repair (tag-required fixtures); no rule, row or decision changed. |
 | 3.5 | 2026-12-19 | Step 4 plan correction: the hosting-and-backend-migration-acceptance Verify line narrowed to `--grep "E2E-ACC-12"`; no rule, row or decision changed. |
 | 3.6 | 2026-12-19 | Step 4 rule revision: one `[regression]` row E2E-13 (restore of an untagged published version is refused) so red proves a new test; no other rule, row or decision changed. |
+| 3.7 | 2026-12-20 | Step 6 added: thermos fix Q13 (validate once; one failure variant in StoreCheck; CLAUDE.md route row). |

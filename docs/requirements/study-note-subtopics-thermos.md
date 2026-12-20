@@ -31,3 +31,16 @@ Reports: `.run-logs/study-note-subtopics/reports/thermos-bugs-goal-a2.json` (PAS
 | Q16 | src/lib/server/noteStore.ts | note | Pre-read in `update` kept | Kept on purpose: locked E2E-08 asserts 404 first (round 1, Q4) | note |
 | Q17 | src/app/components/admin/NoteForm.tsx | note | `isSubTopic` prop derivable from `parentId` | Readability | note |
 | Q18 | src/app/components/admin/NotesEditor.tsx | note | Save handler and topic state still grow the editor | Readability | note |
+
+## Round 3
+
+Reports: `.run-logs/study-note-subtopics/reports/thermos-bugs-goal-a3.json` (FAIL), `.run-logs/study-note-subtopics/reports/thermos-quality-goal-a3.json` (PASS).
+
+| Id | File | Class | Finding | Reason | Outcome |
+| --- | --- | --- | --- | --- | --- |
+| B1 | src/app/components/admin/NotesEditor.tsx | blocking | Opening a sub topic from an open main topic's form discards unsaved edits without the leave guard (`confirmLeave`) | Bug: loses the owner's typed work | open |
+| B2 | src/lib/server/historySql.ts | note | Same as Q11: a course typed while moving a sub topic out is not applied (also on the assistant card) | Decided as D5 of move-note-sub-topics; follow-up | note |
+| Q19 | src/lib/server/noteDatabase.ts | note | `refused` cast three times; insert returns a third result shape | Readability | note |
+| Q20 | src/lib/server/historySql.ts | note | Long flagged update statement; course rule written twice | Readability; SIT check advised | note |
+| Q21 | src/lib/server/noteStore.ts | note | Pre-read in `update` kept for locked E2E-08 | Kept on purpose | note |
+| Q22 | src/app/components/admin/NotesEditor.tsx | note | Save handler orchestration grows the editor | Readability | note |

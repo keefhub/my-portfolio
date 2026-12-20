@@ -71,6 +71,14 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-20T09:32:19.794Z | completion | 5 | - | - | e2e-pass | - | - | - |
 | 2026-12-20T09:32:56.030Z | dispatch | - | feature-review | 4 | pass | claude-sonnet-5-5 | 8/4404/274892/155738 | 35.5s |
 | 2026-12-20T09:32:56.034Z | completion | 5 | - | - | review-pass | - | - | - |
+| 2026-12-20T09:47:06.677Z | dispatch | - | spec-revise | 6 | done | claude-sonnet-5-5 | 16/3354/612030/74863 | 23.0s |
+| 2026-12-20T09:49:04.991Z | dispatch | 6 | implement | 1 | done | claude-sonnet-5-5 | 12/1279/427463/67375 | 115.6s |
+| 2026-12-20T09:50:48.459Z | gate | 6 | - | - | pass | - | - | - |
+| 2026-12-20T09:50:57.144Z | dispatch | 6 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1094/177115/53595 | 7.9s |
+| 2026-12-20T09:50:57.289Z | commit | 6 | - | 1 | committed | - | - | - |
+| 2026-12-20T09:51:47.332Z | completion | 6 | - | - | e2e-pass | - | - | - |
+| 2026-12-20T09:52:33.350Z | dispatch | - | feature-review | 5 | pass | claude-sonnet-5-5 | 8/5905/263334/145666 | 45.0s |
+| 2026-12-20T09:52:33.354Z | completion | 6 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -81,6 +89,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 3 | 2 | committed |
 | 4 | 1 | committed |
 | 5 | 2 | committed |
+| 6 | 1 | committed |
 
 ## Decisions and deviations
 
@@ -130,14 +139,18 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Decision (fix a2): `adapt` keeps the last refusal in a local variable and returns `refusedAs`, which replaces the `Refusal` out-parameter the reviewer flagged.
 - Decision (fix a2): `refusalOf` returns a `TopicProblem | null` and still loads `NoteTopicError` through a dynamic import, so plain Node never loads the client store.
 
+### Step 6
+
+- Decision (implement a1): [auto] Left the `byCourseThenTitle` declaration below `findRaw`, since lint did not require moving it.
+
 ## Totals
 
-- Events: 65
-- Wall time: 4h 4m 59s (first to last event)
+- Events: 73
+- Wall time: 4h 24m 36s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 562 | 227451 | 23014732 | 2681143 |
+| claude-sonnet-5-5 | 606 | 239083 | 24494674 | 3022642 |
 
 ## Completion
 

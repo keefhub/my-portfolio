@@ -1,0 +1,1 @@
+{"v":1,"ts":"2026-12-20T05:25:35.806Z","run":"r-20261220-0525-0f5f","type":"dispatch","slug":"study-note-subtopics","step":null,"station":"decompose","attempt":1,"outcome":"done","model":"claude-sonnet-5-5","tokens":{"in":8,"out":4594,"cacheRead":163439,"cacheWrite":60435},"durationMs":31546,"session":"1888568f-98e9-436e-a06c-895f0181cbc3","detail":null}

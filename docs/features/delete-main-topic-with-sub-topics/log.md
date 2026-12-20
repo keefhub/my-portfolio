@@ -38,6 +38,17 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-20T09:13:29.171Z | completion | 4 | - | - | e2e-pass | - | - | - |
 | 2026-12-20T09:13:56.117Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 10/3497/374828/121775 | 26.0s |
 | 2026-12-20T09:13:56.121Z | completion | 4 | - | - | review-pass | - | - | - |
+| 2026-12-20T09:34:01.995Z | dispatch | - | spec-revise | 3 | done | claude-sonnet-5-5 | 30/8461/1377992/93227 | 63.1s |
+| 2026-12-20T09:37:01.670Z | dispatch | 5 | implement | 1 | blocked | claude-sonnet-5-5 | 18/5646/772281/85049 | 177.0s |
+| 2026-12-20T09:37:01.707Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-20T09:37:47.666Z | dispatch | - | spec-revise | 4 | done | claude-sonnet-5-5 | 8/2199/266573/76892 | 17.2s |
+| 2026-12-20T09:41:18.305Z | dispatch | 5 | implement | 1 | done | claude-sonnet-5-5 | 16/5169/733433/25360 | 197.8s |
+| 2026-12-20T09:43:39.218Z | gate | 5 | - | - | pass | - | - | - |
+| 2026-12-20T09:43:50.139Z | dispatch | 5 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1278/182179/61290 | 9.9s |
+| 2026-12-20T09:43:50.282Z | commit | 5 | - | 1 | committed | - | - | - |
+| 2026-12-20T09:44:28.201Z | completion | 5 | - | - | e2e-pass | - | - | - |
+| 2026-12-20T09:44:53.175Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 6/3295/125941/126743 | 24.2s |
+| 2026-12-20T09:44:53.179Z | completion | 5 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -47,6 +58,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2 | 1 | committed |
 | 3 | 1 | committed |
 | 4 | 1 | committed |
+| 5 | 1 | committed |
+
+Stops: thermos-fix-refused
 
 ## Decisions and deviations
 
@@ -80,14 +94,20 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Decision (implement a1): [auto] The parts list is passed in `lists` only when the delete actually removed parts, so a delete of a note with no stored parts leaves that list untouched.
 - Decision (implement a1): [auto] `standInCourse(stored, parentId, fallback)` returns the main topic's course, or the fallback when there is no parent or the parent is not found. The update branch passes the note's own course as the fallback when a placement is given, and the record's course otherwise. The cascade of a main topic's course onto its sub topics stays in the update branch's list map, as before. The comment on `standInCourse` names `NOTE_INSERT_VERSIONED_SQL` and `NOTE_UPDATE_VERSIONED_SQL` as the SQL twin.
 
+### Step 5
+
+- Decision (implement a1): [auto] `NoteResult` is exported from noteStore.ts as the one type for update and remove, built from `NoteWriteResult` by a small `resultOf(written, done)` helper.
+- Decision (implement a1): [auto] The `readNoteRecord` pre-read stays in `NoteService.update`, so an unknown id with an invalid `parentId` still answers 404.
+- Decision (implement a1): [auto] Module-level `DONE` and `NOT_FOUND` constants are shared across the two write functions in noteDatabase.ts.
+
 ## Totals
 
-- Events: 32
-- Wall time: 3h 46m 37s (first to last event)
+- Events: 43
+- Wall time: 4h 17m 34s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 268 | 99227 | 10361166 | 1392326 |
+| claude-sonnet-5-5 | 354 | 125275 | 13819565 | 1860887 |
 
 ## Completion
 

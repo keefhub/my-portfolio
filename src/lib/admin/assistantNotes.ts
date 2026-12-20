@@ -300,74 +300,64 @@ export function readNoteReply(
   );
 }
 
-async function buildReply(
+function buildAdd(
   parsed: Parsed,
   notes: readonly NoteSummary[],
-  load: (id: string) => Promise<NoteRecord | null>,
   context: { instruction: string },
+  note: string | null,
   state?: PickState,
-): Promise<NoteReply> {
-  const note = parsed.leftOut.length > 0 ? NOTE_ASSISTANT_MESSAGES.leftOut(parsed.leftOut) : null;
-
-  if (parsed.kind === "note-add") {
-    let main: NoteSummary | null = null;
-    if (parsed.mainTopic.trim() !== "") {
-      const topic = findMainTopic(parsed.mainTopic, parsed.course, notes, null, state);
-      if (topic.kind === "message") return topic.message;
-      main = topic.item;
-    }
-    if (main === null && parsed.course.trim() === "") {
-      return { kind: "message", reason: "ask", text: NOTE_ASSISTANT_MESSAGES.course(coursesInUse(notes)) };
-    }
-    const missing: string[] = [];
-    if (parsed.title.trim() === "") missing.push("a title");
-    if (parsed.text.trim() === "") missing.push("the note text");
-    if (missing.length > 0) {
-      return { kind: "message", reason: "unclear", text: NOTE_ASSISTANT_MESSAGES.needs(missing) };
-    }
-    const content: NoteContent = { title: parsed.title.trim(), course: main !== null ? main.course.trim() : parsed.course.trim(), text: parsed.text.trim() };
-    const problem = problemOf(content);
-    if (problem !== null) return problem;
-    const duplicate = notes.some(
-      (stored) =>
-        stored.title.trim().toLowerCase() === content.title.toLowerCase() &&
-        courseKey(stored.course) === courseKey(content.course),
-    );
-    const suggested = suggestedKeys("note", { title: content.title, text: content.text }, context.instruction);
-    const placement =
-      main === null
-        ? null
-        : placementProblem({ noteId: null, parentId: main.id, rows: notes.map(({ id, parentId }) => ({ id, parentId })) });
-    return {
-      kind: "note-add",
-      proposal: {
-        content,
-        duplicate,
-        note,
-        ...(suggested.length > 0 && { suggested }),
-        ...(main !== null && { mainTopic: { id: main.id, title: main.title, course: main.course } }),
-        ...(placement === "sub-topic-limit" && { placement }),
-      },
-    };
+): NoteReply {
+  let main: NoteSummary | null = null;
+  if (parsed.mainTopic.trim() !== "") {
+    const topic = findMainTopic(parsed.mainTopic, parsed.course, notes, null, state);
+    if (topic.kind === "message") return topic.message;
+    main = topic.item;
   }
+  if (main === null && parsed.course.trim() === "") {
+    return { kind: "message", reason: "ask", text: NOTE_ASSISTANT_MESSAGES.course(coursesInUse(notes)) };
+  }
+  const missing: string[] = [];
+  if (parsed.title.trim() === "") missing.push("a title");
+  if (parsed.text.trim() === "") missing.push("the note text");
+  if (missing.length > 0) {
+    return { kind: "message", reason: "unclear", text: NOTE_ASSISTANT_MESSAGES.needs(missing) };
+  }
+  const content: NoteContent = { title: parsed.title.trim(), course: main !== null ? main.course.trim() : parsed.course.trim(), text: parsed.text.trim() };
+  const problem = problemOf(content);
+  if (problem !== null) return problem;
+  const duplicate = notes.some(
+    (stored) =>
+      stored.title.trim().toLowerCase() === content.title.toLowerCase() &&
+      courseKey(stored.course) === courseKey(content.course),
+  );
+  const suggested = suggestedKeys("note", { title: content.title, text: content.text }, context.instruction);
+  const placement =
+    main === null
+      ? null
+      : placementProblem({ noteId: null, parentId: main.id, rows: notes.map(({ id, parentId }) => ({ id, parentId })) });
+  return {
+    kind: "note-add",
+    proposal: {
+      content,
+      duplicate,
+      note,
+      ...(suggested.length > 0 && { suggested }),
+      ...(main !== null && { mainTopic: { id: main.id, title: main.title, course: main.course } }),
+      ...(placement === "sub-topic-limit" && { placement }),
+    },
+  };
+}
 
-  const target = parsed.target.trim();
-  if (target === "") return UNCLEAR;
-  const course = parsed.targetCourse.trim() === "" ? null : parsed.targetCourse.trim();
-  const notFound = message("not-found", NOTE_ASSISTANT_MESSAGES.notFound(target, course));
-  const raw = findRaw(parsed, notes);
-  const found = pickFrom(raw, state);
-  if (found.kind === "none") return notFound;
-  if (found.kind === "many") return message("ambiguous", NOTE_ASSISTANT_MESSAGES.which(found.labels));
+function buildEdit(
+  parsed: Parsed,
+  notes: readonly NoteSummary[],
+  found: { item: NoteSummary },
+  before: NoteContent,
+  note: string | null,
+  state: PickState | undefined,
+  targetMany: boolean,
+): NoteReply {
   const entryId = found.item.id;
-  const record = await load(entryId);
-  if (record === null) return notFound;
-  const before: NoteContent = { title: record.title, course: record.course, text: record.body };
-  if (parsed.kind === "note-delete") {
-    const subTopics = notes.filter((stored) => stored.parentId === entryId).length;
-    return { kind: "note-delete", deletion: { entryId, before, ...(subTopics > 0 && { subTopics }) } };
-  }
-
   const set = parsed.set;
   const append = parsed.append.trim();
   const named = (set.mainTopic ?? "").trim();
@@ -377,7 +367,7 @@ async function buildReply(
   let main: NoteSummary | null = null;
   if (named !== "") {
     // One pick state serves one question: it is handed on only when the target step was not a many result.
-    const topic = findMainTopic(named, set.course ?? "", notes, entryId, raw.kind === "many" ? undefined : state);
+    const topic = findMainTopic(named, set.course ?? "", notes, entryId, targetMany ? undefined : state);
     if (topic.kind === "message") return topic.message;
     if (topic.item.id !== found.item.parentId) main = topic.item;
   }
@@ -405,4 +395,35 @@ async function buildReply(
       ...((placement === "has-sub-topics" || placement === "sub-topic-limit") && { placement }),
     },
   };
+}
+
+async function buildReply(
+  parsed: Parsed,
+  notes: readonly NoteSummary[],
+  load: (id: string) => Promise<NoteRecord | null>,
+  context: { instruction: string },
+  state?: PickState,
+): Promise<NoteReply> {
+  const note = parsed.leftOut.length > 0 ? NOTE_ASSISTANT_MESSAGES.leftOut(parsed.leftOut) : null;
+
+  if (parsed.kind === "note-add") return buildAdd(parsed, notes, context, note, state);
+
+  const target = parsed.target.trim();
+  if (target === "") return UNCLEAR;
+  const course = parsed.targetCourse.trim() === "" ? null : parsed.targetCourse.trim();
+  const notFound = message("not-found", NOTE_ASSISTANT_MESSAGES.notFound(target, course));
+  const raw = findRaw(parsed, notes);
+  const found = pickFrom(raw, state);
+  if (found.kind === "none") return notFound;
+  if (found.kind === "many") return message("ambiguous", NOTE_ASSISTANT_MESSAGES.which(found.labels));
+  const entryId = found.item.id;
+  const record = await load(entryId);
+  if (record === null) return notFound;
+  const before: NoteContent = { title: record.title, course: record.course, text: record.body };
+  if (parsed.kind === "note-delete") {
+    const subTopics = notes.filter((stored) => stored.parentId === entryId).length;
+    return { kind: "note-delete", deletion: { entryId, before, ...(subTopics > 0 && { subTopics }) } };
+  }
+
+  return buildEdit(parsed, notes, found, before, note, state, raw.kind === "many");
 }

@@ -91,7 +91,7 @@ const P2: Post = {
   excerpt: "A second excerpt",
   date: "2026-06-01",
   slug: "second-post",
-  tags: [],
+  tags: ["tagged"],
   draft: false,
   featured: false,
   coverImage: "",

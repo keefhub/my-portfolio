@@ -9,7 +9,7 @@ import { POST_ASSISTANT_MESSAGES } from "@/lib/admin/assistantPosts";
 import type { PostReply } from "@/lib/admin/assistantPosts";
 import { orNone } from "@/lib/admin/assistantSectionKit";
 import type { SectionRow } from "@/lib/admin/assistantSectionKit";
-import { blogPostLabel } from "@/lib/admin/blogposts";
+import { BLOG_MESSAGES, blogPostLabel } from "@/lib/admin/blogposts";
 import type { BlogPostContent } from "@/lib/admin/blogposts";
 import {
   Changed,
@@ -128,6 +128,7 @@ export function postEditSpec(reply: Reply<"post-edit">): ChangeCardSpec {
         changed: POST_ASSISTANT_MESSAGES.changed,
         gone: POST_ASSISTANT_MESSAGES.gone,
         failed: POST_ASSISTANT_MESSAGES.notSaved,
+        tagRequired: BLOG_MESSAGES.tagRequired,
       }),
   };
 }

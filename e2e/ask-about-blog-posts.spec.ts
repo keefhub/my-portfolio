@@ -31,6 +31,7 @@ const P_PUB: PostInput = {
   slug: "notes-on-postgres-indexing",
   title: "Notes on Postgres indexing",
   body: "A B-tree index speeds up equality and range lookups",
+  tags: ["tagged"],
   draft: false,
 };
 const P_DRAFT: PostInput = {
@@ -192,7 +193,7 @@ function contentOf(post: PostInput): PostContent {
     excerpt: post.excerpt ?? "Excerpt",
     date: "2026-03-01",
     slug: post.slug,
-    tags: post.tags ?? [],
+    tags: post.tags ?? (post.draft === true ? [] : ["tagged"]),
     draft: post.draft ?? false,
     featured: false,
     coverImage: "",

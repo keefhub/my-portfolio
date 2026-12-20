@@ -1,3 +1,4 @@
+import { missingPublishTag } from "./blogposts";
 import type { BlogPostContent } from "@/lib/admin/blogposts";
 import type { PostDeletion, PostEditProposal } from "@/lib/admin/assistantPosts";
 import type { ListStore } from "@/lib/admin/list";
@@ -29,11 +30,13 @@ function adapt(store: PostStore | undefined): ApproveStore<BlogPostContent> {
   };
 }
 
+// The add path is not checked for a tag: an assistant add is always a draft, and a draft needs no tag.
 export function approvePostAdd(content: BlogPostContent, store?: PostStore): Promise<AddResult> {
   return approveAdd(adapt(store), content, isConflict);
 }
 
-export function approvePostEdit(edit: PostEditProposal, store?: PostStore): Promise<EditResult> {
+export async function approvePostEdit(edit: PostEditProposal, store?: PostStore): Promise<EditResult> {
+  if (missingPublishTag(edit.after)) return { ok: false, kind: "tag-required" };
   return approveEdit(adapt(store), edit.entryId, edit.before, edit.after, sameContent);
 }
 

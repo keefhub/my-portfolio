@@ -154,7 +154,9 @@ export default function BlogPostsEditor(props: ListScreenHooks): React.JSX.Eleme
             value={value.tags}
             disabled={disabled}
             onChange={(e) => onChange({ ...value, tags: e.target.value })}
+            {...fieldProps("blog-tags-error", errors.tags)}
           />
+          <FieldError id="blog-tags-error" text={errors.tags} />
         </div>
         <fieldset style={groupStyle}>
           <legend style={legendStyle}>Cover image</legend>

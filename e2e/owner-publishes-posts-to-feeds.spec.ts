@@ -81,7 +81,7 @@ const mk = (slug: string, title: string, excerpt: string, date: string, draft: b
   excerpt,
   date,
   slug,
-  tags: [],
+  tags: draft ? [] : ["tagged"],
   draft,
   featured: false,
   coverImage: "",

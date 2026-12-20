@@ -4,7 +4,7 @@
 import { storeErrorCode } from "./storeErrors";
 
 export type AddResult = { ok: true; id: string } | { ok: false; kind: "not-saved" | "taken" | "partial" };
-export type EditResult = { ok: true } | { ok: false; kind: "not-saved" | "partial" | "changed" | "gone" };
+export type EditResult = { ok: true } | { ok: false; kind: "not-saved" | "partial" | "changed" | "gone" | "tag-required" };
 export type DeleteResult = { ok: true } | { ok: false; kind: "not-deleted" | "changed" | "gone" };
 
 // What a section hands the core: its stored records as { id, content } and the three writes.

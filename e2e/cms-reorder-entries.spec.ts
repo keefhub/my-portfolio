@@ -598,7 +598,7 @@ test("E2E-19: no handle and no move controls on lists that cannot be reordered",
   ].entries()) {
     void i;
     await add(base, "/api/admin/blog-posts/", {
-      content: { title, excerpt: "Excerpt", date, slug, tags: [], draft: false, featured: false, coverImage: "", coverAlt: "", body: "Body" },
+      content: { title, excerpt: "Excerpt", date, slug, tags: ["tagged"], draft: false, featured: false, coverImage: "", coverAlt: "", body: "Body" },
     });
   }
   await page.reload();

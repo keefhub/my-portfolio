@@ -36,6 +36,7 @@ export const BLOG_MESSAGES = {
   noDraft: "No draft posts.",
   filterLabel: "Filter by status",
   showAll: "Show all posts",
+  tagRequired: "At least one tag is needed to publish a post.",
 };
 
 const SLUG_SHAPE = /^[a-z0-9-]+$/;
@@ -70,7 +71,15 @@ export function isRealDate(text: string): boolean {
   return isDayText(text);
 }
 
-export function checkBlogPost(input: BlogPostContent): ListCheck<BlogPostContent> {
+export function missingPublishTag(content: BlogPostContent): boolean {
+  return content.status === "Published" && parseTags(content.tags).length === 0;
+}
+
+function evaluateBlogPost(input: BlogPostContent): {
+  content: BlogPostContent;
+  errors: Record<string, string>;
+  tagMissing: boolean;
+} {
   const content: BlogPostContent = {
     title: input.title.trim(),
     excerpt: input.excerpt.trim(),
@@ -89,7 +98,24 @@ export function checkBlogPost(input: BlogPostContent): ListCheck<BlogPostContent
   if (!isRealDate(content.date)) errors.date = BLOG_MESSAGES.dateInvalid;
   if (!SLUG_SHAPE.test(content.slug)) errors.slug = BLOG_MESSAGES.slugInvalid;
   if (input.body.trim() === "") errors.body = BLOG_MESSAGES.bodyRequired;
+  return { content, errors, tagMissing: missingPublishTag(content) };
+}
+
+export function checkBlogPost(input: BlogPostContent): ListCheck<BlogPostContent> {
+  const { content, errors, tagMissing } = evaluateBlogPost(input);
+  if (tagMissing) errors.tags = BLOG_MESSAGES.tagRequired;
   if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return { ok: true, content };
+}
+
+export type StoreCheck =
+  | { ok: true; content: BlogPostContent }
+  | { ok: false; reason: "tag-required" | "invalid"; content: BlogPostContent };
+
+export function checkBlogPostForStore(input: BlogPostContent): StoreCheck {
+  const { content, errors, tagMissing } = evaluateBlogPost(input);
+  if (Object.keys(errors).length > 0) return { ok: false, reason: "invalid", content };
+  if (tagMissing) return { ok: false, reason: "tag-required", content };
   return { ok: true, content };
 }
 
@@ -126,6 +152,11 @@ export function blogPostFromData(data: unknown, id?: string): BlogPostContent {
     featured: d.featured === true,
     status: d.draft === false ? "Published" : "Draft",
   };
+}
+
+export function versionBreaksPublishRule(data: unknown, status: string): boolean {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return false;
+  return missingPublishTag(blogPostFromData({ ...data, draft: status !== "published" }));
 }
 
 export function blogPostToData(content: BlogPostContent): BlogPostWire {

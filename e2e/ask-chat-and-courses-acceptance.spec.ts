@@ -152,7 +152,7 @@ async function seedPost(request: APIRequestContext): Promise<void> {
     excerpt: "Excerpt",
     date: "2026-03-01",
     slug: POST_SLUG,
-    tags: [],
+    tags: ["tagged"],
     draft: false,
     featured: false,
     coverImage: "",

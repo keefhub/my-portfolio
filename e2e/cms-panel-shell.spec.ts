@@ -78,7 +78,7 @@ const post = (n: number, draft: boolean) => ({
   excerpt: "Excerpt",
   date: "2026-01-0" + n,
   slug: "post-" + n,
-  tags: [] as string[],
+  tags: draft ? ([] as string[]) : ["notes"],
   draft,
   featured: false,
   coverImage: "",

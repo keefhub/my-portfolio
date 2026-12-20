@@ -52,6 +52,7 @@ export async function POST(request: Request): Promise<Response> {
     const result = await service.add(await readBody(request));
     if (result.ok) return reply({ id: result.id }, 200);
     if (result.reason === "slug-taken") return reply({ error: "slug-taken" }, 409);
+    if (result.reason === "tag-required") return reply({ error: "tag-required" }, 400);
     return reply({ error: "invalid" }, 400);
   } catch {
     return reply({ error: "unavailable" }, 503);
@@ -66,6 +67,7 @@ export async function PUT(request: Request): Promise<Response> {
     const result = await service.update(id, await readBody(request));
     if (result === "updated") return reply({ updated: true }, 200);
     if (result === "not-found") return reply({ error: "not-found" }, 404);
+    if (result === "tag-required") return reply({ error: "tag-required" }, 400);
     return reply({ error: "invalid" }, 400);
   } catch {
     return reply({ error: "unavailable" }, 503);

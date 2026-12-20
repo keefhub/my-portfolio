@@ -193,8 +193,14 @@ Reuse: every Step builds on `buttonStyle`, `Notice`, `FieldError`, `PUBLISH_MESS
 - **Tests:** E2E-16
 - **Depends on:** Step 2
 - **Files:**
-  - change `src/app/components/admin/BlogPostsEditor.tsx`, `PostBodyField.tsx`, `PostBodyVisual.tsx`, `PostImagePicker.tsx`, `PostPreview.tsx`, `ImageLibrary.tsx`
-  - change `src/app/components/admin/postEditor.module.css`, `imagePicker.module.css` (remove `.pickerNote`, `.error` once unused)
+  - change `src/app/components/admin/BlogPostsEditor.tsx`
+  - change `src/app/components/admin/PostBodyField.tsx`
+  - change `src/app/components/admin/PostBodyVisual.tsx`
+  - change `src/app/components/admin/PostImagePicker.tsx`
+  - change `src/app/components/admin/PostPreview.tsx`
+  - change `src/app/components/admin/ImageLibrary.tsx`
+  - change `src/app/components/admin/postEditor.module.css`
+  - change `src/app/components/admin/imagePicker.module.css` (remove `.pickerNote`, `.error` once unused)
   - change `e2e/admin-type-and-status-styles.spec.ts`
   - change `e2e/owner-manages-blog-posts.spec.ts` (E2E-30, alert colour, D12)
   - change `e2e/owner-uploads-images.spec.ts` (E2E-29, same)
@@ -209,12 +215,20 @@ Reuse: every Step builds on `buttonStyle`, `Notice`, `FieldError`, `PUBLISH_MESS
 - **Tests:** E2E-17
 - **Depends on:** Steps 4, 5, 6, 7
 - **Files:**
-  - change `src/app/components/admin/ListEditor.tsx`, `CertificationsEditor.tsx`, `TechStackEditor.tsx`, `HistoryPanel.tsx`, `SearchBar.tsx`
+  - change `src/app/components/admin/ListEditor.tsx`
+  - change `src/app/components/admin/CertificationsEditor.tsx`
+  - change `src/app/components/admin/TechStackEditor.tsx`
+  - change `src/app/components/admin/HistoryPanel.tsx`
+  - change `src/app/components/admin/SearchBar.tsx`
   - change `src/app/components/admin/formParts.tsx` (delete `errorStyle` once no file imports it)
   - change `src/app/components/admin/PublishButton.tsx` (drop the `errorStyle` import and its `Message` type)
-  - change `src/app/components/admin/panel.module.css`, `searchBar.module.css` (remove `.alert`)
+  - change `src/app/components/admin/panel.module.css` (remove `.alert`)
+  - change `src/app/components/admin/searchBar.module.css` (remove `.alert`)
   - change `e2e/admin-type-and-status-styles.spec.ts`
-  - change `e2e/owner-manages-certifications.spec.ts`, `owner-manages-experience.spec.ts`, `owner-manages-projects.spec.ts`, `owner-manages-tech-stack.spec.ts` (alert colour, D12)
+  - change `e2e/owner-manages-certifications.spec.ts` (alert colour, D12)
+  - change `e2e/owner-manages-experience.spec.ts` (alert colour, D12)
+  - change `e2e/owner-manages-projects.spec.ts` (alert colour, D12)
+  - change `e2e/owner-manages-tech-stack.spec.ts` (alert colour, D12)
   - change `e2e/hosting-and-backend-migration-acceptance.spec.ts` (`E2E-ACC-37` alert colour, D12)
 - **Risk:** low — look only; the deletion is checked by the typecheck.
 - **Verify:**
@@ -232,3 +246,4 @@ Reuse: every Step builds on `buttonStyle`, `Notice`, `FieldError`, `PUBLISH_MESS
 | 2 | 2026-12-20 | Spec as reviewed. |
 | 2a | 2026-12-20 | Plan correction to Step 4 only: `e2e/overview-my-tasks-card.spec.ts` added to its Files, `taskBoard.module.css` narrowed, two older failing tests left out of its Verify. |
 | 2b | 2026-12-20 | Plan correction to Step 5 only: Files written one full path per line; two older failing tests (tag-tasks E2E-20, task-checklists E2E-19) left out of its Verify. |
+| 2c | 2026-12-20 | Plan correction to Steps 7 and 8 only: Files written one full path per line (the gate keeps only the first path of a bullet). |

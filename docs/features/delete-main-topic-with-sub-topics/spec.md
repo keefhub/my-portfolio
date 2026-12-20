@@ -159,14 +159,14 @@ All rows are in `e2e/delete-main-topic-with-sub-topics.spec.ts`, helpers as in `
 - **Done when:**
   - `noteDatabase.ts` exports one type, `NoteWriteResult = { kind: "done" } | { kind: "not-found" } | { kind: "refused"; problem: TopicProblem }`, and `updateNoteRecord` (one signature with an optional placement, no overloads) and `deleteNoteRecord` both return `Promise<NoteWriteResult>` from the stand-in branch and the transaction branch alike; neither returns a `boolean` or a bare `TopicProblem` string.
   - `NoteService.update` and `NoteService.remove` return one discriminated type in `noteStore.ts`, `{ kind: "updated" | "deleted" } | { kind: "not-found" } | { kind: "invalid" } | { kind: "refused"; problem: TopicProblem }`, built from `NoteWriteResult` by one small mapping, with no string results.
-  - `NoteService.update` makes no `readNoteRecord` call: `grep -n "readNoteRecord" src/lib/server/noteStore.ts` finds only the one in `get`. A missing note is the `not-found` the write itself returns.
+  - `NoteService.update` keeps the existence check in front of the `parentId` validation (the `readNoteRecord` pre-read may stay, or existence is decided in the same transaction before the placement check), so a `PUT` for an unknown id with an invalid `parentId` still answers 404, as locked E2E-08 of `e2e/move-note-sub-topics.spec.ts` asserts. A missing note is a `not-found` result.
   - `noteStore.ts` no longer imports `isTopicProblem`, and `route.ts` tells results apart by their `kind` field alone and tests no value's type: `PUT` and `DELETE` pick the reply from the kind (`refused` 409 with `result.problem`, `updated`/`deleted` 200, `not-found` 404, `invalid` 400).
   - `isTopicProblem` is still used by `notesClient.ts` for the browser's reading of a 409 body and is not moved or renamed.
   - `historyStore.ts` `restore` reads `written.kind` (`done` is `"restored"`, anything else `"not-found"`, as today); that call site is the only change in the file.
   - `NoteService.add` and `insertNoteRecord` are not changed.
   - No e2e file is added, changed or deleted, and no route answer, status code or visible text changes.
-- **Stop-if:** an existing e2e spec fails because a `PUT` for an unknown id with an invalid `parentId` now answers 400 instead of 404 (the pre-read is gone, so the `parentId` check runs first); or `updateNoteRecord` or `deleteNoteRecord` has a caller other than `noteStore.ts` and `historyStore.ts`.
-- **Notes:** build on the existing `TopicProblem`, `run`, `serialiseNoteWrite` and `topicRowsIn`; add no module. The unknown-note case is decided inside the write (stand-in: not found in the stored list; database: no row in `topicRowsIn`, or no row from `NOTE_UPDATE_VERSIONED_SQL`), so the check and the write are one step. The Section 3 lines giving `deleteNoteRecord` the answer `boolean | TopicProblem` and saying `historyStore.ts` is not changed were Step 1's scope; this fix supersedes them for the result shape only, at the thermos finding's request.
+- **Stop-if:** an existing e2e spec fails because a `PUT` for an unknown id with an invalid `parentId` answers 400 instead of 404 (existence must be decided before the `parentId` check; never change E2E-08 of `e2e/move-note-sub-topics.spec.ts`); or `updateNoteRecord` or `deleteNoteRecord` has a caller other than `noteStore.ts` and `historyStore.ts`.
+- **Notes:** build on the existing `TopicProblem`, `run`, `serialiseNoteWrite` and `topicRowsIn`; add no module. The unknown-note case is a `not-found` result and is decided before the placement check, by the existing pre-read or inside the write's transaction, whichever keeps 404 first. The Section 3 lines giving `deleteNoteRecord` the answer `boolean | TopicProblem` and saying `historyStore.ts` is not changed were Step 1's scope; this fix supersedes them for the result shape only, at the thermos finding's request.
 
 ## Version history
 
@@ -176,3 +176,4 @@ All rows are in `e2e/delete-main-topic-with-sub-topics.spec.ts`, helpers as in `
 | 2 | 2026-12-20 | Review notes: empty `subTopics=` is 400, notice survives reload, Step 1 note on E2E-19, Step 3 greps |
 | 3 | 2026-12-20 | Step 4: thermos fix Q1 (one-pass stand-in delete, one course rule) |
 | 4 | 2026-12-20 | Step 5: thermos fix Q4 (one discriminated write result) |
+| 5 | 2026-12-20 | Step 5 plan correction: existence check stays before the `parentId` validation (404 kept, E2E-08 of move-note-sub-topics unchanged) |

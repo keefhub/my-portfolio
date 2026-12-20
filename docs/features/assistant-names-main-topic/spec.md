@@ -183,6 +183,25 @@ All rows are in `e2e/assistant-names-main-topic.spec.ts`, each test titled `E2E-
   - `assistantApproveCore.ts` is unchanged; the results of E2E-23 (`not-saved`, `gone`, `changed`, `not-deleted`, `parent-gone`) are the same as before.
   - No file under `e2e/` is changed and no file is added.
 
+### Step 6 — thermos fix (Q10): `findRaw` uses `byCourseThenTitle`
+
+- **Tests:** none (structure only; the existing specs are the proof, no e2e file is added or changed)
+- **Depends on:** Step 5
+- **Files:**
+  - change `src/lib/admin/assistantNotes.ts`
+- **Risk:** high — the note matcher of the assistant is touched; behaviour must stay identical.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/assistant-writes-study-notes.spec.ts e2e/assistant-names-main-topic.spec.ts e2e/assistant-suggests-note-and-subscription-fields.spec.ts e2e/assistant-asks-when-unsure.spec.ts --workers=1` → all passed
+- **Stop-if:** the fix needs a change to any e2e file, to a rule of this spec, or a new file.
+- **Notes:** Build on the `byCourseThenTitle` comparator already in `assistantNotes.ts` (used by `findMainTopic`); no new helper. Keep every behaviour; change structure only. Move the `byCourseThenTitle` declaration above `findRaw` only if lint requires it.
+- **Done when:**
+  - `findRaw` passes `sort: byCourseThenTitle` to `findTarget`, in place of its inline comparator.
+  - `assistantNotes.ts` holds the course-then-title comparison body (`courseKey(a.course).localeCompare(courseKey(b.course))` then `normalise(a.title).localeCompare(normalise(b.title))`) exactly once, in `byCourseThenTitle`.
+  - `findRaw`'s `names`, `label` and course filter are unchanged, and `findMainTopic` still uses `byCourseThenTitle`.
+  - No file under `e2e/` is changed and no file is added.
+
 ## Version history
 
 | Version | Date | Change |
@@ -193,3 +212,4 @@ All rows are in `e2e/assistant-names-main-topic.spec.ts`, each test titled `E2E-
 | 4 | 2026-12-20 | Plan correction (Section 8 only): Step 1 Files now lists `noteTopics.ts` (relative imports for plain-Node load) |
 | 5 | 2026-12-20 | Thermos fix Q2: appended Step 4 (notes editor placement check and parent/course helpers in `noteTopics.ts`); no earlier text changed |
 | 6 | 2026-12-20 | Thermos fix Q3: appended Step 5 (typed refusal codes and options object in `assistantNoteApprove.ts`); no earlier text changed |
+| 7 | 2026-12-20 | Thermos fix Q10: appended Step 6 (`findRaw` uses `byCourseThenTitle` in `assistantNotes.ts`); no earlier text changed |

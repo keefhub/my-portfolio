@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PUBLISH_MESSAGES, publishSite } from "@/lib/admin/publish";
-import { buttonStyle, errorStyle, statusStyle } from "./formParts";
+import { buttonProps, errorStyle, statusStyle } from "./formParts";
 import { PublishStatusLines, usePublishStatus } from "./PublishStatus";
 
 type Message = { kind: "status" | "alert"; text: string } | null;
@@ -44,7 +44,8 @@ export default function PublishButton(): React.JSX.Element {
     <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
       <button
         type="button"
-        style={{ ...buttonStyle, opacity: running ? 0.6 : 1 }}
+        {...buttonProps("primary")}
+        style={{ ...buttonProps("primary").style, opacity: running ? 0.6 : 1 }}
         disabled={running}
         onClick={() => void handlePress()}
       >

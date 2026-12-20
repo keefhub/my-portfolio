@@ -2305,8 +2305,15 @@ test("E2E-ACC-37: the panel is painted from the site's colour tokens in the ligh
       const box = document.querySelector('section[aria-label="Admin"]') as HTMLElement;
       const alert = box.querySelector('[role="alert"]');
       // the first button that is on screen: the search button is display:none on a wide screen
+      // the theme control (quiet) and Publish (primary) have their own look since admin-type-and-status-styles
       const button =
-        Array.from(box.querySelectorAll("button")).find((b) => b.getClientRects().length > 0) ?? null;
+        Array.from(box.querySelectorAll("button")).find(
+          (b) =>
+            b.getClientRects().length > 0 &&
+            !(b.getAttribute("aria-label") ?? "").startsWith("Switch to") &&
+            (b.textContent ?? "").trim() !== "Publish" &&
+            b.closest("nav") === null,
+        ) ?? null;
       return {
         surface: resolved("background-color:var(--surface)", "backgroundColor"),
         background: resolved("background-color:var(--background)", "backgroundColor"),

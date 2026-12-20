@@ -1,16 +1,64 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import controls from "./controls.module.css";
 
-export const buttonStyle: React.CSSProperties = {
-  minHeight: 44,
-  background: "var(--surface-alt)",
-  border: "1px solid var(--border-strong)",
-  color: "var(--foreground)",
-  borderRadius: "var(--radius-md)",
-  padding: "0 16px",
-  cursor: "pointer",
+export type ButtonKind = "primary" | "secondary" | "quiet" | "addRow";
+
+export const BUTTON_KINDS: Record<ButtonKind, React.CSSProperties> = {
+  primary: {
+    minHeight: 44,
+    background: "var(--foreground)",
+    border: "1px solid var(--foreground)",
+    color: "var(--background)",
+    borderRadius: "0.5rem",
+    padding: "0.5rem 1rem",
+    fontWeight: 600,
+    cursor: "pointer",
+  },
+  secondary: {
+    minHeight: 44,
+    background: "var(--surface-alt)",
+    border: "1px solid var(--border-strong)",
+    color: "var(--foreground)",
+    borderRadius: "var(--radius-md)",
+    padding: "0 16px",
+    cursor: "pointer",
+  },
+  quiet: {
+    minHeight: 44,
+    minWidth: 44,
+    background: "transparent",
+    border: "none",
+    color: "var(--foreground)",
+    cursor: "pointer",
+  },
+  addRow: {
+    minHeight: 44,
+    width: "100%",
+    background: "transparent",
+    border: "1px dashed var(--border)",
+    color: "var(--foreground)",
+    borderRadius: "0.5rem",
+    padding: "0.75rem",
+    cursor: "pointer",
+  },
 };
+
+export const buttonStyle: React.CSSProperties = BUTTON_KINDS.secondary;
+
+export function buttonProps(kind: ButtonKind): { style: React.CSSProperties; "data-variant": ButtonKind } {
+  return { style: BUTTON_KINDS[kind], "data-variant": kind };
+}
+
+/** One failure message: red text on a tint with a left bar; words come from the caller. */
+export function ErrorMessage(props: { text: string; id?: string }): React.JSX.Element {
+  return (
+    <p role="alert" id={props.id} data-variant="error" className={controls.error}>
+      {props.text}
+    </p>
+  );
+}
 
 export const inputStyle: React.CSSProperties = {
   width: "100%",
@@ -79,9 +127,7 @@ export function Notice(props: { kind: NoticeKind; text: string }): React.JSX.Ele
 
   if (kind === "alert") {
     return (
-      <p role="alert" style={errorStyle}>
-        {text}
-      </p>
+      <ErrorMessage text={text} />
     );
   }
   if (kind === "success") {

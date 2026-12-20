@@ -24,6 +24,7 @@ import { LeaveGuardProvider, useLeaveGuard } from "./LeaveGuard";
 import { Overview } from "./Overview";
 import { BottomBar, MenuSheet, SideMenu } from "./PanelNav";
 import PublishButton from "./PublishButton";
+import { buttonProps } from "./formParts";
 import { PublishStatusProvider } from "./PublishStatus";
 import SearchBar from "./SearchBar";
 import styles from "./panel.module.css";
@@ -205,13 +206,14 @@ function OwnerShell(): React.JSX.Element {
   const dark = theme === "dark";
 
   return (
-    <section aria-label="Admin" data-admin-root="true" className={styles.cmsPanelShell}>
+    <section aria-label="Admin" data-admin-root="true" data-admin-shell="true" className={styles.cmsPanelShell}>
       <header className={styles.topBar}>
         <h1 className={styles.title}>Admin</h1>
         <SearchBar index={searchIndex} onPick={pickResult} shortcutEnabled={!menuOpen && !pickerOpen && !guard.promptOpen} />
         <button
           type="button"
           className={styles.themeToggle}
+          {...buttonProps("quiet")}
           aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
           onClick={toggleTheme}
         >

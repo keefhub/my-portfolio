@@ -5,7 +5,7 @@ import { StoreError } from "@/lib/admin/storeErrors";
 export type NotesStore = {
   list(): Promise<NoteSummary[]>;
   get(id: string): Promise<Note>;
-  add(content: NoteContent): Promise<string>;
+  add(content: NoteContent, parentId?: string | null): Promise<string>;
   update(id: string, content: NoteContent): Promise<void>;
   remove(id: string): Promise<void>;
 };
@@ -76,11 +76,12 @@ export function createHttpNotesStore(url: string = DEFAULT_URL): NotesStore {
           !isObject(item) ||
           typeof item.id !== "string" ||
           typeof item.title !== "string" ||
-          typeof item.course !== "string"
+          typeof item.course !== "string" ||
+          !(item.parentId === null || typeof item.parentId === "string")
         ) {
           throw failure();
         }
-        notes.push({ id: item.id, title: item.title, course: item.course });
+        notes.push({ id: item.id, title: item.title, course: item.course, parentId: item.parentId });
       }
       return notes;
     },
@@ -92,14 +93,15 @@ export function createHttpNotesStore(url: string = DEFAULT_URL): NotesStore {
         typeof note.id !== "string" ||
         typeof note.title !== "string" ||
         typeof note.course !== "string" ||
-        typeof note.text !== "string"
+        typeof note.text !== "string" ||
+        !(note.parentId === null || typeof note.parentId === "string")
       ) {
         throw failure();
       }
-      return { id: note.id, title: note.title, course: note.course, text: note.text };
+      return { id: note.id, title: note.title, course: note.course, text: note.text, parentId: note.parentId };
     },
-    async add(content) {
-      const body = await send(url, "POST", { note: content });
+    async add(content, parentId) {
+      const body = await send(url, "POST", parentId === undefined ? { note: content } : { note: content, parentId });
       if (!isObject(body) || typeof body.id !== "string") throw failure();
       return body.id;
     },

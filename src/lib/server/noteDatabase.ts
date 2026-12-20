@@ -31,9 +31,10 @@ import { readStandInHistory, readStandInList, writeStandInList } from "@/lib/ser
 import { versionsAfter } from "@/lib/server/standInVersions";
 
 export type StoredNote = { id: string; title: string; course: string; body: string };
-export type StoredNoteSummary = { id: string; title: string; course: string };
+export type StoredNoteSummary = { id: string; title: string; course: string; parentId: string | null };
+export type StoredNoteRead = StoredNote & { parentId: string | null };
 
-type StandInNote = StoredNote & { savedAt: string };
+type StandInNote = StoredNote & { parentId: string | null; savedAt: string };
 
 const NOTES_KEY = "study_notes";
 const NOTE_PARTS_KEY = "study_note_parts";
@@ -60,6 +61,7 @@ function asStandInNote(value: unknown): StandInNote | null {
     title: item.title,
     course: item.course,
     body: item.body,
+    parentId: typeof item.parentId === "string" ? item.parentId : null,
     savedAt: typeof item.savedAt === "string" ? item.savedAt : "",
   };
 }
@@ -92,49 +94,52 @@ export async function readNoteSummaries(): Promise<StoredNoteSummary[]> {
       });
       return notes
         .sort((a, b) => noteTime(b.note.savedAt) - noteTime(a.note.savedAt) || b.index - a.index)
-        .map(({ note }) => ({ id: note.id, title: note.title, course: note.course }));
+        .map(({ note }) => ({ id: note.id, title: note.title, course: note.course, parentId: note.parentId }));
     }
     const rows = await clientFor(setting).unsafe(NOTE_LIST_SQL);
     return rows.map((row) => {
-      const item = row as unknown as StoredNoteSummary;
-      return { id: item.id, title: item.title, course: item.course };
+      const item = row as unknown as { id: string; title: string; course: string; parent_id: string | null };
+      return { id: item.id, title: item.title, course: item.course, parentId: item.parent_id ?? null };
     });
   });
 }
 
-export async function readNoteRecord(id: string): Promise<StoredNote | null> {
+export async function readNoteRecord(id: string): Promise<StoredNoteRead | null> {
   return run("read", async (setting, path) => {
     if (path !== null) {
       for (const element of await readStandInList(path, NOTES_KEY)) {
         const note = asStandInNote(element);
         if (note !== null && note.id === id) {
-          return { id: note.id, title: note.title, course: note.course, body: note.body };
+          return { id: note.id, title: note.title, course: note.course, body: note.body, parentId: note.parentId };
         }
       }
       return null;
     }
     const rows = await clientFor(setting).unsafe(NOTE_READ_ONE_SQL, [id]);
     if (rows.length === 0) return null;
-    const item = rows[0] as unknown as StoredNote;
-    return { id: item.id, title: item.title, course: item.course, body: item.body };
+    const item = rows[0] as unknown as StoredNote & { parent_id: string | null };
+    return { id: item.id, title: item.title, course: item.course, body: item.body, parentId: item.parent_id ?? null };
   });
 }
 
-export async function insertNoteRecord(record: StoredNote): Promise<void> {
+export async function insertNoteRecord(record: StoredNote, parentId: string | null = null): Promise<void> {
   await run("write", async (setting, path) => {
     if (path !== null) {
       await serialiseNoteWrite(async () => {
         const stored = await readStandInList(path, NOTES_KEY);
+        const parent = parentId === null ? null : stored.map(asStandInNote).find((note) => note?.id === parentId);
+        const course = parent ? parent.course : record.course;
         const added = {
           id: record.id,
           title: record.title,
-          course: record.course,
+          course,
           body: record.body,
+          parentId,
           savedAt: nextNoteTime(stored),
         };
         const versions = versionsAfter(
           await readStandInHistory(path, NOTES_KEY, record.id),
-          { title: record.title, course: record.course, text: record.body },
+          { title: record.title, course, text: record.body },
           undefined,
           null,
         );
@@ -147,7 +152,13 @@ export async function insertNoteRecord(record: StoredNote): Promise<void> {
       });
       return;
     }
-    await clientFor(setting).unsafe(NOTE_INSERT_VERSIONED_SQL, [record.id, record.title, record.course, record.body]);
+    await clientFor(setting).unsafe(NOTE_INSERT_VERSIONED_SQL, [
+      record.id,
+      record.title,
+      record.course,
+      record.body,
+      parentId,
+    ]);
   });
 }
 
@@ -159,6 +170,10 @@ export async function updateNoteRecord(record: StoredNote): Promise<boolean> {
         const savedAt = nextNoteTime(stored);
         let found = false;
         let before: { title: string; course: string; text: string } | null = null;
+        let course = record.course;
+        const own = stored.map(asStandInNote).find((note) => note?.id === record.id);
+        const parent = own?.parentId ? stored.map(asStandInNote).find((note) => note?.id === own.parentId) : null;
+        if (parent) course = parent.course;
         const next = stored.map((element) => {
           const note = asStandInNote(element);
           if (note === null || note.id !== record.id) return element;
@@ -167,7 +182,7 @@ export async function updateNoteRecord(record: StoredNote): Promise<boolean> {
           return {
             ...(element as Record<string, unknown>),
             title: record.title,
-            course: record.course,
+            course,
             body: record.body,
             savedAt,
           };
@@ -175,7 +190,7 @@ export async function updateNoteRecord(record: StoredNote): Promise<boolean> {
         if (!found) return false;
         const versions = versionsAfter(
           await readStandInHistory(path, NOTES_KEY, record.id),
-          { title: record.title, course: record.course, text: record.body },
+          { title: record.title, course, text: record.body },
           undefined,
           { data: before },
         );

@@ -244,7 +244,7 @@ test("E2E-08: an add-to-note instruction gives a note-edit proposal and changes 
   setReply(EDITREPLY);
   const r = await ownerPost(request, N2);
   expect(r.json).toEqual({ kind: "note-edit", edit: { entryId: id1, before: S1, after: EDITAFTER, note: null } });
-  expect(await getNote(request, id1)).toEqual({ id: id1, ...S1 });
+  expect(await getNote(request, id1)).toEqual({ id: id1, ...S1, parentId: null });
 });
 
 test("E2E-09: set, replace and append build the new note in code", async ({ request }) => {
@@ -262,7 +262,7 @@ test("E2E-09: set, replace and append build the new note in code", async ({ requ
   expect(await afterOf("rename Week 3 to Joins and move it to course Databases", edit({ title: "Joins", course: "Databases" }, null))).toEqual({ title: "Joins", course: "Databases", text: "Routing basics for week three" });
   const c = await afterOf("in Week 3 replace the text with cover joins and add that views are covered", edit({ text: "Cover joins" }, "Views are covered"));
   expect(c.text).toBe("Cover joins\n\nViews are covered");
-  expect(await getNote(request, id2)).toEqual({ id: id2, ...S2 });
+  expect(await getNote(request, id2)).toEqual({ id: id2, ...S2, parentId: null });
 });
 
 test("E2E-10: the named note is found by title and course, or a message says why not", async ({ request }) => {

@@ -161,7 +161,7 @@ export async function readPostsForAssistant(): Promise<StoredPost[]> {
 // The notes' titles and courses, read only. No note text is read here.
 export async function readNotesForAssistant(): Promise<NoteSummary[]> {
   const rows = await readNoteSummaries();
-  return rows.map((row) => ({ id: row.id, title: row.title, course: row.course }));
+  return rows.map((row) => ({ id: row.id, title: row.title, course: row.course, parentId: row.parentId }));
 }
 
 // One stored note with its text, read only, for the note the instruction names.

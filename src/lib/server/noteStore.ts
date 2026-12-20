@@ -39,21 +39,23 @@ export function createNoteService(): NoteService {
       if (!validId(id)) return "invalid";
       const record = await readNoteRecord(id);
       if (record === null) return "not-found";
-      return { id: record.id, title: record.title, course: record.course, text: record.body };
+      return { id: record.id, title: record.title, course: record.course, text: record.body, parentId: record.parentId };
     },
 
     async add(body) {
       const content = checkedContent(body);
       if (content === null) return { ok: false };
+      const parentId = (body as Record<string, unknown>).parentId;
+      if (parentId !== undefined && parentId !== null && !validId(parentId)) return { ok: false };
       const id = crypto.randomUUID();
-      await insertNoteRecord({ id, title: content.title, course: content.course, body: content.text });
+      await insertNoteRecord({ id, title: content.title, course: content.course, body: content.text }, parentId);
       return { ok: true, id };
     },
 
     async update(id, body) {
       if (!validId(id)) return "invalid";
       const content = checkedContent(body);
-      if (content === null) return "invalid";
+      if (content === null || "parentId" in (body as Record<string, unknown>)) return "invalid";
       const updated = await updateNoteRecord({ id, title: content.title, course: content.course, body: content.text });
       return updated ? "updated" : "not-found";
     },

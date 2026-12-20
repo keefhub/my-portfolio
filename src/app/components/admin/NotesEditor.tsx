@@ -263,7 +263,12 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
         await store.update(view.id, content);
         id = view.id;
       }
-      const saved: NoteSummary = { id, title: content.title, course: content.course };
+      const saved: NoteSummary = {
+        id,
+        title: content.title,
+        course: content.course,
+        parentId: notes.find((item) => item.id === id)?.parentId ?? null,
+      };
       saveCountRef.current += 1;
       const saveNumber = saveCountRef.current;
       savedNoticeRef.current = saveNumber;
@@ -344,7 +349,10 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
       setErrors({});
       setFields(content);
       setView({ mode: "form", id, opened: content });
-      setNotes((previous) => [{ id, title: content.title, course: content.course }, ...previous.filter((item) => item.id !== id)]);
+      setNotes((previous) => [
+        { id, title: content.title, course: content.course, parentId: note.parentId },
+        ...previous.filter((item) => item.id !== id),
+      ]);
       setNotice({ kind: "success", text: HISTORY_MESSAGES.restored });
       setHistoryTick((n) => n + 1);
       return true;

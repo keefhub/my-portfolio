@@ -1,0 +1,104 @@
+# Factory log: delete-main-topic-with-sub-topics
+
+Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE worker reports and completion.md. Do not edit.
+
+## Events
+
+| Time | Type | Step | Station | Attempt | Outcome | Model | Tokens in/out/cache read/cache write | Duration |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-20T05:27:19.306Z | dispatch | - | story-write | 1 | done | claude-sonnet-5-5 | 16/4623/436519/64704 | 31.5s |
+| 2026-12-20T07:19:53.390Z | dispatch | - | spec-write | 1 | done | claude-sonnet-5-5 | 32/26556/1950952/141048 | 158.3s |
+| 2026-12-20T07:20:59.000Z | dispatch | - | spec-verify | 1 | pass | claude-sonnet-5-5 | 18/4079/555027/76550 | 28.1s |
+| 2026-12-20T07:21:33.397Z | dispatch | - | spec-cold-read | 1 | pass | claude-sonnet-5-5 | 16/4593/447877/71540 | 33.4s |
+| 2026-12-20T07:22:35.985Z | dispatch | - | spec-revise | 1 | done | claude-sonnet-5-5 | 12/3581/448420/77125 | 21.8s |
+| 2026-12-20T07:23:51.218Z | dispatch | 1 | tests | 1 | done | claude-sonnet-5-5 | 26/10494/994599/82257 | 58.0s |
+| 2026-12-20T07:25:16.953Z | red | 1 | - | - | pass | - | - | - |
+| 2026-12-20T07:28:31.176Z | dispatch | 1 | implement | 1 | done | claude-sonnet-5-5 | 22/5536/914686/80268 | 193.4s |
+| 2026-12-20T07:31:02.363Z | gate | 1 | - | - | fail | - | - | - |
+| 2026-12-20T07:31:14.676Z | dispatch | 1 | fix | 2 | done | claude-sonnet-5-5 | 8/1047/260723/66943 | 11.4s |
+| 2026-12-20T07:33:49.589Z | gate | 1 | - | - | pass | - | - | - |
+| 2026-12-20T07:34:08.242Z | dispatch | 1 | risk-review | 2 | pass | claude-sonnet-5-5 | 10/2310/256009/63897 | 18.0s |
+| 2026-12-20T07:34:08.396Z | commit | 1 | - | 2 | committed | - | - | - |
+| 2026-12-20T07:46:23.281Z | dispatch | 2 | tests | 1 | done | claude-sonnet-5-5 | 26/14766/1169585/96443 | 253.5s |
+| 2026-12-20T07:48:43.163Z | red | 2 | - | - | pass | - | - | - |
+| 2026-12-20T07:51:33.400Z | dispatch | 2 | implement | 1 | done | claude-sonnet-5-5 | 16/3093/616307/75030 | 169.3s |
+| 2026-12-20T07:54:13.045Z | gate | 2 | - | - | pass | - | - | - |
+| 2026-12-20T07:54:13.249Z | commit | 2 | - | 1 | committed | - | - | - |
+| 2026-12-20T07:55:05.417Z | dispatch | 3 | implement | 1 | done | claude-sonnet-5-5 | 12/1929/416213/65737 | 17.3s |
+| 2026-12-20T07:56:23.139Z | gate | 3 | - | - | pass | - | - | - |
+| 2026-12-20T07:56:23.304Z | commit | 3 | - | 1 | committed | - | - | - |
+| 2026-12-20T07:57:35.586Z | completion | 3 | - | - | e2e-pass | - | - | - |
+| 2026-12-20T07:57:53.221Z | dispatch | - | feature-review | 1 | pass | claude-sonnet-5-5 | 6/2313/121792/87623 | 16.8s |
+| 2026-12-20T07:57:53.225Z | completion | 3 | - | - | review-pass | - | - | - |
+
+## Steps
+
+| Step | Attempts | Outcome |
+| --- | --- | --- |
+| 1 | 2 | committed |
+| 2 | 1 | committed |
+| 3 | 1 | committed |
+
+## Decisions and deviations
+
+### Step 1
+
+- Decision (implement a1): [auto] `subTopicCount` in noteStore.ts parses the `subTopics` query: it accepts only `0` or a whole number without a leading zero up to SUB_TOPIC_LIMIT, otherwise 400 `invalid`.
+- Decision (implement a1): [auto] The stand-in delete removes the note and each sub topic one at a time, dropping each one's saved versions, then removes the searchable parts of all of them.
+- Decision (implement a1): [auto] The Postgres delete counts sub topics from the `topicRowsIn` rows read under the lock, in the same transaction as the one-statement versioned delete.
+- Decision (implement a1): [auto] `deleteTopicQuestion` imports `deleteQuestion` from `@/lib/admin/list`.
+- Deviation (implement a1): The Files list names `e2e/delete-main-topic-with-sub-topics.spec.ts` and `e2e/add-note-sub-topics.spec.ts` as changes, but both were already in the tree (E2E-18 was already amended), so I did not edit them.
+- Deviation (implement a1): I ran `npm run build` once before the Playwright runs.
+- Decision (fix a2): Kept the original E2E-18 test title and changed only the expected error code, because the gate treats a changed title as a new E2E id the Step does not name.
+
+### Step 2
+
+- Decision (implement a1): [auto] NotesEditor keeps the count in a `confirmSubTopics` state set in askDelete from subTopicsOf(notes, id).length, and sends that same value to store.remove.
+- Decision (implement a1): [auto] On success the note and its sub topics are removed from the notes and search states in place, using the ids from subTopicsOf.
+- Decision (implement a1): [auto] On sub-topics-changed the confirm question closes, reload() is called, and the notice is set after that call.
+- Decision (implement a1): [auto] The sub-topics-changed sentence uses the title read from the loaded notes.
+- Deviation (implement a1): e2e/delete-main-topic-with-sub-topics.spec.ts and e2e/add-note-sub-topics.spec.ts are listed under the Step's Files but I did not change them. The add-note-sub-topics E2E-19 already uses Cancel and the delete-main-topic spec already exists, so nothing needed amending.
+
+### Step 3
+
+- Decision (implement a1): [auto] Added `sub-topics-changed` to the CLAUDE.md row as one clause on the delete, leaving the placement sentence about a refused placement unchanged.
+- Decision (implement a1): [auto] In Reference.md the sentence now also says the delete removes the sub topics with the note, in addition to the required wording about the confirmed count.
+- Deviation (implement a1): The second Verify grep expected a placement mention of `has-sub-topics`, but no such mention exists in either file, so it returns zero hits. The Stop-if for that grep (a delete mention remaining) does not hold.
+
+## Totals
+
+- Events: 24
+- Wall time: 2h 30m 34s (first to last event)
+
+| Model | In | Out | Cache read | Cache write |
+| --- | --- | --- | --- | --- |
+| claude-sonnet-5-5 | 220 | 84920 | 8588709 | 1049165 |
+
+## Completion
+
+### Summary
+
+A main topic that holds sub topics can now be deleted from the Knowledge base. The panel asks a question that names how many sub topics go with it; Confirm deletes the main topic and its sub topics, and Cancel keeps everything. The delete route takes the count the owner saw (`DELETE ?id=&subTopics=<n>`). The server deletes the note, its sub topics and their saved versions in one statement only when the stored count still matches that number. If it does not, the server answers 409 `sub-topics-changed`, deletes nothing, and the panel shows a message and reloads the list. This replaces the 409 `has-sub-topics` refusal that slice 1 gave on delete.
+
+- Spec: Version 2, reviewed once by the verifier and the cold reader (both PASS), and the writer applied five minor notes.
+- Steps: 3 of 3. Commits: 9c61947 (spec), bcfbad9 (Step 1, server, Risk: high, risk review passed), 0c9c72f (Step 2, panel question and changed-count message), f336ecc (Step 3, CLAUDE.md and Reference.md).
+- Step 1 took a second attempt. The mechanical gate failed the first one because it amended E2E-18 in `e2e/add-note-sub-topics.spec.ts`, which the Step did not name. The fix worker corrected this and the gate then passed.
+- Auto-revisions: 0. No completion fix was needed.
+- E2E-18 and E2E-19 of `e2e/add-note-sub-topics.spec.ts` were amended to the new behaviour (Decision D7).
+
+### Verification
+
+- Build: build ok.
+- The feature's own e2e spec, `e2e/delete-main-topic-with-sub-topics.spec.ts`: 12 passed, 0 failed, 0 flaky, 0 skipped (of 12).
+- Feature review: PASS.
+
+### Manual checks pending
+
+None.
+
+### Follow-ups
+
+- The delete is proven only against the test stand-in. Against real Postgres, the one-statement delete of a main topic and its sub topics should satisfy the `parent_id` foreign key, but no test has proven it. Check it once on SIT.
+- The stand-in removes notes one by one, so a failure part-way could leave a partial delete there. This affects the test stand-in only.
+- If the assistant deletes a main topic that holds sub topics, it now gets 409 `sub-topics-changed` and shows its existing failure text. The assistant slice (assistant-names-main-topic) should handle that.
+- When run in the same regression run, move-note-sub-topics E2E-07 once failed on a strict-mode clash between two "Networking" buttons. It passes when run alone. It looks like test data left over from another test, and was not confirmed as pre-existing.

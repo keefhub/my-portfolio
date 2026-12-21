@@ -251,7 +251,8 @@ async function contrastOf(locator: Locator): Promise<number> {
   });
 }
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const formOf = (page: Page, label: "New task" | "Change task"): Locator => screenOf(page).getByRole("form", { name: label });
+const formOf = (page: Page, label: "New task" | "Change task"): Locator =>
+  label === "New task" ? page.getByRole("dialog", { name: "Add task", exact: true }) : screenOf(page).getByRole("form", { name: label });
 const dateButtonOf = (form: Locator): Locator => form.getByRole("button", { name: /^Due date/ });
 // Chooses a day through the date picker of a form: steps to its month, then presses the day.
 async function chooseDate(page: Page, form: Locator, iso: string): Promise<void> {
@@ -476,7 +477,7 @@ test("E2E-05: changing a due date in the form changes the label at once", async 
     await btn(detailsOf(page, TODO_COLUMN), "Edit task").click();
     const form = formOf(page, "Change task");
     await chooseDate(page, form, "2026-12-09");
-    await btn(form, "Save").click();
+    await btn(form, "Save task").click();
     await expect(formOf(page, "Change task")).toHaveCount(0);
     await expect(statusOf(page, "Task saved")).toBeVisible();
     await expectDue(page, TODO_COLUMN, "Renew domain", "Due today");
@@ -486,12 +487,12 @@ test("E2E-05: changing a due date in the form changes the label at once", async 
     await openCard(page, "Renew domain");
     await btn(detailsOf(page, TODO_COLUMN), "Edit task").click();
     await chooseDate(page, formOf(page, "Change task"), "2026-12-12");
-    await btn(formOf(page, "Change task"), "Save").click();
+    await btn(formOf(page, "Change task"), "Save task").click();
     await expectDue(page, TODO_COLUMN, "Renew domain", null);
 
     await btn(detailsOf(page, TODO_COLUMN), "Edit task").click();
     await chooseDate(page, formOf(page, "Change task"), "2026-12-07");
-    await btn(formOf(page, "Change task"), "Save").click();
+    await btn(formOf(page, "Change task"), "Save task").click();
     await expectDue(page, TODO_COLUMN, "Renew domain", "Overdue");
     const reply = await send(request, owner, "GET", API);
     const tasks = (reply.json as { tasks: Task[] }).tasks;

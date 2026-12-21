@@ -528,7 +528,8 @@ test("E2E-03: a row from before the column reads as no estimate and a move keeps
 });
 
 // Step 2 fixtures: the browser screens.
-const formOf = (page: Page, label: string): Locator => screenOf(page).getByRole("form", { name: label });
+const formOf = (page: Page, label: string): Locator =>
+  label === "New task" ? page.getByRole("dialog", { name: "Add task", exact: true }) : screenOf(page).getByRole("form", { name: label });
 const pointsField = (form: Locator): Locator => form.getByLabel("Points", { exact: true });
 const pointsError = (form: Locator): Locator => form.getByRole("alert").filter({ hasText: "Points must be" });
 const pointsTotal = (page: Page, column: string): Locator =>
@@ -580,7 +581,7 @@ test("E2E-04: the Points field saves an estimate and the card and details show i
   let form = await openChangeForm(page, "To do", "Write the Ask chapter");
   await expect(pointsField(form)).toHaveValue("");
   await pointsField(form).fill("5");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(statusOf(page, "Task saved")).toHaveCount(1);
   await expect(pointsOn(card1())).toHaveText("5 points");
   await expect(pointsInDetails(page, "To do")).toHaveText("Points: 5");
@@ -592,25 +593,25 @@ test("E2E-04: the Points field saves an estimate and the card and details show i
   await expect(pointsField(form)).toHaveValue("5");
 
   await pointsField(form).fill("  7  ");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(pointsOn(card1())).toHaveText("7 points");
   form = await editForm(page, "To do");
   await pointsField(form).fill("007");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(pointsOn(card1())).toHaveText("7 points");
 
   form = await editForm(page, "To do");
   await pointsField(form).fill("1");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(pointsOn(card1())).toHaveText("1 point");
   form = await editForm(page, "To do");
   await pointsField(form).fill("0");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(pointsOn(card1())).toHaveText("0 points");
   expect(pointsOfTitle(await apiTasks(request, owner), "Write the Ask chapter")).toBe(0);
   form = await editForm(page, "To do");
   await pointsField(form).fill("999");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(pointsOn(card1())).toHaveText("999 points");
 
   await expect(cardsIn(page, "To do").nth(0)).toHaveText(x0);
@@ -621,7 +622,7 @@ test("E2E-04: the Points field saves an estimate and the card and details show i
   form = await openAddForm(page, "To do");
   await form.getByLabel("Title", { exact: true }).fill("New one");
   await pointsField(form).fill("3");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(pointsOn(cardsIn(page, "To do").nth(2))).toHaveText("3 points");
   expect(pointsOfTitle(await apiTasks(request, owner), "New one")).toBe(3);
   await context.close();
@@ -643,7 +644,7 @@ test("E2E-05: the column total follows the saved estimates and counts a zero as 
 
   let form = await openChangeForm(page, "To do", "Renew passport");
   await pointsField(form).fill("");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(pointsTotal(page, "To do")).toHaveText("3 points");
   await expect(pointsOn(cardsIn(page, "To do").nth(1))).toHaveCount(0);
   await expect(pointsInDetails(page, "To do")).toHaveText("Points: not set");
@@ -654,13 +655,13 @@ test("E2E-05: the column total follows the saved estimates and counts a zero as 
 
   form = await openChangeForm(page, "To do", "Book flights");
   await pointsField(form).fill("1");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(pointsOn(cardsIn(page, "To do").nth(0))).toHaveText("1 point");
   await expect(pointsTotal(page, "To do")).toHaveText("1 point");
 
   form = await openChangeForm(page, "To do", "Renew passport");
   await pointsField(form).fill("0");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(pointsOn(cardsIn(page, "To do").nth(1))).toHaveText("0 points");
   await expect(pointsTotal(page, "To do")).toHaveText("1 point");
 
@@ -692,7 +693,7 @@ test("E2E-06: a refused estimate shows one message, keeps the typed value and se
   const form = await openChangeForm(page, "To do", "Write the Ask chapter");
   for (const value of ["-1", "2.5", "abc", "1000", "1e2", "5 5"]) {
     await pointsField(form).fill(value);
-    await btn(form, "Save").click();
+    await btn(form, "Save task").click();
     await expect(pointsError(form)).toHaveCount(1);
     await expect(pointsError(form)).toHaveText(POINTS_MESSAGE);
     await expect(form.getByRole("alert")).toHaveCount(1);
@@ -705,7 +706,7 @@ test("E2E-06: a refused estimate shows one message, keeps the typed value and se
 
   await pointsField(form).fill("abc");
   await form.getByLabel("Title", { exact: true }).fill("");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(form.getByRole("alert")).toHaveText(["A task needs a title.", POINTS_MESSAGE]);
   expect(counts).toEqual({ put: 0, post: 0 });
 
@@ -717,7 +718,7 @@ test("E2E-06: a refused estimate shows one message, keeps the typed value and se
   const add = await openAddForm(page, "To do");
   await add.getByLabel("Title", { exact: true }).fill("New one");
   await pointsField(add).fill("-1");
-  await btn(add, "Save").click();
+  await btn(add, "Save task").click();
   await expect(pointsError(add)).toHaveCount(1);
   await expect(pointsError(add)).toHaveText(POINTS_MESSAGE);
   await expect(pointsField(add)).toHaveValue("-1");
@@ -737,7 +738,7 @@ test("E2E-07: a failed save keeps what was typed and stores nothing", async ({ b
   let form = await openChangeForm(page, "To do", "Write the Ask chapter");
   await pointsField(form).fill("8");
   dbMark();
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(form.getByRole("alert")).toHaveText("The task could not be saved. Try again.");
   await expect(formOf(page, "Change task")).toHaveCount(1);
   await expect(pointsField(form)).toHaveValue("8");
@@ -752,7 +753,7 @@ test("E2E-07: a failed save keeps what was typed and stores nothing", async ({ b
 
   form = await openChangeForm(page, "To do", "Write the Ask chapter");
   await pointsField(form).fill("8");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(statusOf(page, "Task saved")).toHaveCount(1);
   await expect(pointsOn(card())).toHaveText("8 points");
   await expect(pointsTotal(page, "To do")).toHaveText("8 points");
@@ -775,7 +776,7 @@ test("E2E-08: a double click sends one request and the last save wins across tab
 
   let form = await openChangeForm(page, "To do", "Write the Ask chapter");
   await pointsField(form).fill("8");
-  await btn(form, "Save").click({ clickCount: 2 });
+  await btn(form, "Save task").click({ clickCount: 2 });
   await expect(statusOf(page, "Task saved")).toBeVisible();
   expect(puts).toBe(1);
   await expect(pointsOn(cardsIn(page, "To do").nth(0))).toHaveText("8 points");
@@ -790,10 +791,10 @@ test("E2E-08: a double click sends one request and the last save wins across tab
 
   form = await editForm(page, "To do");
   await pointsField(form).fill("9");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(statusOf(page, "Task saved")).toBeVisible();
 
-  await btn(form2, "Save").click();
+  await btn(form2, "Save task").click();
   await expect(statusOf(page2, "Task saved")).toBeVisible();
   const last = await apiTasks(request, owner);
   expect(last).toHaveLength(1);
@@ -878,7 +879,7 @@ test("E2E-10: the estimate screens fit 375 px and read well in both themes", asy
     expect(await contrastOf(label)).toBeGreaterThanOrEqual(4.5);
 
     await pointsField(form).fill("abc");
-    await btn(form, "Save").click();
+    await btn(form, "Save task").click();
     await expect(pointsError(form)).toHaveText(POINTS_MESSAGE);
     expect(await rightEdge(pointsError(form))).toBeLessThanOrEqual(375);
     expect(await contrastOf(pointsError(form))).toBeGreaterThanOrEqual(4.5);

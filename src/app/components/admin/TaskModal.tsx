@@ -22,9 +22,11 @@ export default function TaskModal(props: {
   size: "wide" | "narrow";
   canDismiss: boolean;
   onDismiss: () => void;
+  onEscape?: () => void;
+  sheet?: boolean;
   children: React.ReactNode;
 }): React.JSX.Element {
-  const { label, size, canDismiss, onDismiss, children } = props;
+  const { label, size, canDismiss, onDismiss, onEscape, sheet, children } = props;
   const dialogRef = useRef<HTMLDivElement>(null);
   // Whether the press that started on the scrim was allowed to close the dialog when it started.
   const armedRef = useRef(false);
@@ -43,6 +45,13 @@ export default function TaskModal(props: {
 
   function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {
     if (event.key === "Escape") {
+      if (onEscape !== undefined) {
+        event.preventDefault();
+        // Stop here so a prompt opened by this Escape does not see the same key on `document` and close at once.
+        event.stopPropagation();
+        onEscape();
+        return;
+      }
       if (event.defaultPrevented || !canDismiss) return;
       const target = event.target;
       if (target instanceof HTMLElement && TEXT_FIELDS.has(target.tagName)) return;
@@ -74,6 +83,7 @@ export default function TaskModal(props: {
   return (
     <div
       data-task-scrim=""
+      data-sheet={sheet ? "true" : undefined}
       className={styles.scrim}
       onPointerDown={(event) => {
         armedRef.current = canDismiss && event.target === event.currentTarget;
@@ -91,6 +101,7 @@ export default function TaskModal(props: {
         aria-label={label}
         tabIndex={-1}
         data-size={size}
+        data-sheet={sheet ? "true" : undefined}
         className={styles.modal}
         onKeyDown={onKeyDown}
       >

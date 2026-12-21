@@ -1108,9 +1108,9 @@ test("E2E-14: a rename keeps the label, a removal clears the mark, and a column 
   await markBtn(page, "Shipped").click();
   await expect(doneLabel(page, "Shipped")).toHaveCount(1);
   await btn(itemOf(page, "Shipped"), "Add task").click();
-  const form = screenOf(page).getByRole("form", { name: "New task" });
+  const form = page.getByRole("dialog", { name: "Add task", exact: true });
   await form.getByLabel("Title", { exact: true }).fill("Pay rent");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(finishedLine(cardOf(page, "Shipped", "Pay rent"))).toHaveText(FINISHED_8);
   const g3 = await send(request, owner, "GET", API);
   expect(tasksOf(g3).find((t) => t.title === "Pay rent")?.finishedOn).toBe("2026-12-08");

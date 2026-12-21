@@ -839,3 +839,28 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+@media (max-width: 40rem) {
+  .scrim[data-sheet="true"] {
+    align-items: flex-end;
+    justify-content: stretch;
+    padding: 0;
+  }
+
+  .modal[data-sheet="true"],
+  .modal[data-sheet="true"][data-size="wide"],
+  .modal[data-sheet="true"][data-size="narrow"] {
+    width: 100%;
+    max-width: none;
+    height: auto;
+    max-height: 92dvh;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    border-bottom: 0;
+    overflow-x: hidden;
+  }
+
+  .modal[data-sheet="true"] .modalFooter {
+    position: sticky;
+    bottom: 0;
+  }
+}

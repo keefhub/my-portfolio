@@ -1,5 +1,7 @@
 "use client";
 
+import { useMemo, useState } from "react";
+
 import { checklistCount, itemsOfTask } from "@/lib/admin/taskChecklist";
 import { CLEAR_DONE_LABEL, DONE_COLUMN_LABEL, MARK_DONE_LABEL, type TaskColumn } from "@/lib/admin/taskColumns";
 import { dueState } from "@/lib/admin/taskDue";
@@ -13,6 +15,7 @@ import { ColumnItem, SortableCard } from "./BoardDnd";
 import { DeleteTaskConfirm, RemoveColumnConfirm } from "./BoardConfirms";
 import { openTaskId } from "./boardTypes";
 import { buttonStyle } from "./formParts";
+import FormWindow from "./FormWindow";
 import NameForm from "./NameForm";
 import TaskForm from "./TaskForm";
 import TaskModal from "./TaskModal";
@@ -30,6 +33,8 @@ export default function BoardColumn(props: {
 }): React.JSX.Element {
   const { board, column } = props;
   const { open, busy, start, detail, focus, sprint } = board;
+  const [addDirty, setAddDirty] = useState(false);
+  const addInitial = useMemo(() => ({ ...NEW_TASK, sprintId: sprint.activeView ?? "" }), [sprint.activeView]);
   const inColumn = columnTasks(board.shownTasks, column.id);
   const isDone = column.id === board.doneColumnId;
   const openId = openTaskId(open);
@@ -91,16 +96,27 @@ export default function BoardColumn(props: {
         />
       ) : null}
       {open?.kind === "add-task" && open.columnId === column.id ? (
-        <TaskForm
-          label="New task"
-          initial={{ ...NEW_TASK, sprintId: sprint.activeView ?? "" }}
-          sprints={sprint.sprints}
+        <FormWindow
+          title="Add task"
+          thing="task"
+          formId={`add-task-${column.id}`}
+          dirty={addDirty}
           busy={busy}
-          errors={board.taskErrors}
-          message={board.formMessage}
-          onSubmit={(values) => void board.saveTask(values, { kind: "add", columnId: column.id })}
-          onCancel={() => start(null)}
-        />
+          onClose={() => start(null)}
+        >
+          <TaskForm
+            label="New task"
+            formId={`add-task-${column.id}`}
+            onDirtyChange={setAddDirty}
+            initial={addInitial}
+            sprints={sprint.sprints}
+            busy={busy}
+            errors={board.taskErrors}
+            message={board.formMessage}
+            onSubmit={(values) => void board.saveTask(values, { kind: "add", columnId: column.id })}
+            onCancel={() => start(null)}
+          />
+        </FormWindow>
       ) : null}
       {inColumn.length === 0 ? <p className={styles.note}>{TASK_MOVE_MESSAGES.empty}</p> : null}
       {inColumn.length > 0 ? (

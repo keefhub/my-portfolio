@@ -420,8 +420,6 @@ the only user of `useSpending` and passes `currentSpendingMonth(today)` to `Year
 the charts is unchanged.
 
 ### admin-wording-and-knowledge-base
-Adds:
-- `src/app/components/admin/useFormWindow.ts`
 Changes:
 - `src/lib/admin/formWords.ts`
 - `src/app/components/admin/KnowledgeBase.tsx`
@@ -495,4 +493,4 @@ strip keeps its text and numbers at 14px or more, above the switch, with a rule 
 window hosts onto it (B17); R22 gives `SubscriptionTagManager.tsx` one `Part` union with `new`, held in one place,
 and its window props from `useFormWindow`; R23 moves the button kinds into classes of `controls.module.css`, makes
 `buttonProps(kind)` return `className` and `data-variant`, replaces every `buttonStyle` use and deletes `buttonStyle`
-and `BUTTON_KINDS` (B8, B16). Behaviour, words, the DOM and every computed colour and size stay as they are.
+and `BUTTON_KINDS` (B8, B16). Round 3: T31 makes `NameForm.tsx` the one name form (`SubscriptionTagManager.tsx`'s `TagNameForm` is deleted); T32 makes `FormWindow` own the form id and dirty flag through a render prop and deletes `useFormWindow.ts`, so the slice adds no file that remains. Behaviour, words, the DOM and every computed colour and size stay as they are.

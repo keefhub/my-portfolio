@@ -36,15 +36,16 @@ const resolveImport = (from: string, spec: string): string => {
   return spec;
 };
 
-test("DESIGN-B1: TaskModal is imported only by BoardColumn and FormWindow", () => {
-  only(usersOf(/["'](?:\.\/|@\/app\/components\/admin\/)TaskModal["']/), [A + "BoardColumn.tsx", A + "FormWindow.tsx"], "TaskModal importers");
+test("DESIGN-B1: TaskModal is imported only by BoardColumn", () => {
+  only(usersOf(/["'](?:\.\/|@\/app\/components\/admin\/)TaskModal["']/), [A + "BoardColumn.tsx"], "TaskModal importers");
 });
 
-test("DESIGN-B2: FormWindow, once it exists, imports TaskModal and LeaveGuard", () => {
+test("DESIGN-B2: FormWindow, once it exists, imports Modal and LeaveGuard and not TaskModal", () => {
   if (!exists(A + "FormWindow.tsx")) return;
   const i = importsOf(A + "FormWindow.tsx");
-  expect(i).toContain("./TaskModal");
+  expect(i).toContain("./Modal");
   expect(i).toContain("./LeaveGuard");
+  expect(i).not.toContain("./TaskModal");
 });
 
 test("DESIGN-B3: no dialog or modal package is imported or listed in package.json", () => {
@@ -95,9 +96,9 @@ test("DESIGN-B7: only StatusLabel imports an alert icon from lucide-react", () =
   only(bad, [A + "StatusLabel.tsx"], "alert icon importers");
 });
 
-test("DESIGN-B8: a var(--foreground) fill is written only in formParts and picker.module.css", () => {
+test("DESIGN-B8: a var(--foreground) fill is written only in controls.module.css and picker.module.css", () => {
   const fill = /\bbackground(?:-color|Color)?\s*:\s*["'`]?\s*var\(\s*--foreground\s*\)/;
-  only(usersOf(fill, SRC_CODE.filter((f) => f.startsWith(A))), [A + "formParts.tsx", A + "picker.module.css"], "foreground fill users");
+  only(usersOf(fill, SRC_CODE.filter((f) => f.startsWith(A))), [A + "controls.module.css", A + "picker.module.css"], "foreground fill users");
 });
 
 test("DESIGN-B9: recharts is imported only by the four chart files", () => {
@@ -138,4 +139,22 @@ test(`DESIGN-B13: no other spec contains ${DISABLERS.join(", ")}`, () => {
 
 test("DESIGN-B14: no admin component file contains dark:", () => {
   only(usersOf(/dark:/, SRC_CODE.filter((f) => f.startsWith(A))), [], "dark: users");
+});
+
+test("DESIGN-B15: Modal, once it exists, is imported only by TaskModal and FormWindow, and both import it", () => {
+  if (!exists(A + "Modal.tsx")) return;
+  only(usersOf(/["'](?:\.\/|@\/app\/components\/admin\/)Modal["']/), [A + "TaskModal.tsx", A + "FormWindow.tsx"], "Modal importers");
+  expect(importsOf(A + "TaskModal.tsx")).toContain("./Modal");
+  expect(importsOf(A + "FormWindow.tsx")).toContain("./Modal");
+});
+
+test("DESIGN-B16: no file under src/ names buttonStyle or BUTTON_KINDS", () => {
+  only(usersOf(/\b(?:buttonStyle|BUTTON_KINDS)\b/), [], "buttonStyle or BUTTON_KINDS users");
+});
+
+test("DESIGN-B17: useFormWindow, once it exists, imports only react and is used by the seven window hosts", () => {
+  if (!exists(A + "useFormWindow.ts")) return;
+  expect(importsOf(A + "useFormWindow.ts").filter((s) => s !== "react")).toEqual([]);
+  const hosts = ["BoardColumn.tsx", "TagManager.tsx", "SubscriptionIncome.tsx", "SpendingCards.tsx", "SpendingOffsets.tsx", "MonthlySpending.tsx", "SubscriptionTagManager.tsx"];
+  for (const h of hosts) expect(importsOf(A + h), h).toContain("./useFormWindow");
 });

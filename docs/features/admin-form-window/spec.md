@@ -1,7 +1,7 @@
 # Create And Edit Forms In A Window — Feature Specification
 
 > Story: [story.md](story.md). Impact: [impact.md](impact.md). Design: docs/requirements/admin-panel-redesign-design.md.
-> Version 6 · 2026-12-21
+> Version 7 · 2026-12-21
 
 ## 1. Scenarios
 
@@ -220,6 +220,12 @@ Titles of tests start with their id; E2E-23 is titled `[guard]`.
   - `npx playwright test e2e/cms-entry-lists.spec.ts e2e/cms-autosave.spec.ts e2e/cms-entry-history.spec.ts e2e/cms-editor-save-state.spec.ts e2e/owner-manages-experience.spec.ts e2e/owner-manages-blog-posts.spec.ts e2e/owner-previews-blog-post.spec.ts e2e/require-tag-to-publish-post.spec.ts --workers=1` → all passed
 - **Stop-if:** an editor passes `hideFormActions` for a reason other than the Blog preview, or autosave starts while the window's Save is pressed (the `busyRef` guard no longer holds).
 - **Notes:** `ListEditor` takes a new prop `thing?: FormThing` (default `"entry"`; Blog posts `"post"`) and a `listBody` that renders always once loaded; when `form !== null` it also renders `FormWindow` with title `Add entry`/`Edit entry` (`Add post`/`Edit post` for Blog), `size="wide"`, `dirty={unsaved}`, `hideActions={hideFormActions}`, `busy`, the existing `<form id>` holding `FieldsHost`. Its old `Save`/`Cancel` buttons, its `reportDirty` calls and the heading focus effect go. The history toggle and panel, `messageLine` (shown in the window while open, on the list otherwise, D12) and autosave stay. Other editors keep their `addLabel`; Blog's becomes `addLabel("post")` ("Add post") in `BLOG_MESSAGES.addLabel`, the default `"Add entry"` is `addLabel("entry")`. `ListEditor` holds all the window work; the Experience, Projects, Certifications and Tech stack editors are not edited (they use the default `thing` and their own `addLabel`), so only Blog posts passes a new prop.
+- **Test data to update first (the test author does this before any code):** in every e2e file of this Step's Files, a list or post form is now inside the window (role `dialog`, accessible name `Add entry`/`Edit entry`, `Add post`/`Edit post`).
+  - Its Save button reads `saveLabel(thing)` ("Save entry" / "Save post") and its Cancel button `CANCEL_LABEL`, both inside the dialog. A click on a bare "Save" or "Cancel" of the old inline form becomes a click on those, scoped to the dialog.
+  - Its heading is the window's title (same words, inside the dialog). A check that the heading is gone after Save or Cancel becomes a check that the dialog is gone.
+  - Nothing else a test checks changes: messages, stored values, the leave prompt and its words, autosave timing and Saved/Unsaved indicators keep their assertions.
+  - Named explicitly: `e2e/cms-editor-save-state.spec.ts` (E2E-02, 03, 04, 08, 09, 10 at least) and `e2e/cms-autosave.spec.ts` (E2E-06, 07, 15, 16, and E2E-20's file-read check if it reads the ListEditor's old buttons or `reportDirty` call: the dirty report now lives in `FormWindow`, so read it there).
+  - Every Verify spec must run to a result in well under a minute per test; a test that waits out its timeout is a missed test-data update, not a code fault.
 
 ### Step 5 — Notes in a window
 
@@ -316,3 +322,4 @@ Titles of tests start with their id; E2E-23 is titled `[guard]`.
 | 4 | 2026-12-21 | Plan correction (Section 8 only): every Files path on its own line; Step 1 Verify has no exclusion. |
 | 5 | 2026-12-21 | Plan correction (Section 8 only): Step 2 Files add `BoardColumn.tsx` and `FormWindow.tsx`. |
 | 6 | 2026-12-21 | Test row E2E-10 amended: the sign-out form (hidden server-action input) is the one allowed form outside the dialog, as in E2E-02. No other rule, Step or decision changed. |
+| 7 | 2026-12-21 | Plan correction (Section 8 only): Step 4 Notes list the test data to update first, including `cms-editor-save-state.spec.ts` and `cms-autosave.spec.ts`. No Files line, Verify, test row or Risk changed. |

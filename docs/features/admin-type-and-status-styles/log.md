@@ -102,6 +102,14 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-20T20:44:19.183Z | completion | 9 | - | - | e2e-pass | - | - | - |
 | 2026-12-20T20:44:37.996Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 8/2461/254448/132633 | 17.9s |
 | 2026-12-20T20:44:38.001Z | completion | 9 | - | - | review-pass | - | - | - |
+| 2026-12-21T16:24:59.955Z | dispatch | - | spec-revise | 8 | done | claude-sonnet-5-5 | 20/4608/785953/74853 | 31.6s |
+| 2026-12-21T16:26:52.986Z | dispatch | 10 | implement | 1 | done | claude-sonnet-5-5 | 14/1955/514926/68471 | 109.8s |
+| 2026-12-21T16:28:31.772Z | gate | 10 | - | - | pass | - | - | - |
+| 2026-12-21T16:28:45.588Z | dispatch | 10 | risk-review | 1 | pass | claude-sonnet-5-5 | 10/1691/241439/56237 | 12.7s |
+| 2026-12-21T16:28:45.733Z | commit | 10 | - | 1 | committed | - | - | - |
+| 2026-12-21T16:29:32.219Z | completion | 10 | - | - | e2e-pass | - | - | - |
+| 2026-12-21T16:30:04.932Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 18/3802/1083712/199539 | 31.8s |
+| 2026-12-21T16:30:04.936Z | completion | 10 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -116,6 +124,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 7 | 2 | committed |
 | 8 | 3 | committed |
 | 9 | 2 | committed |
+| 10 | 1 | committed |
 
 Stops: completion-fix-failed, thermos-fix-refused
 
@@ -196,14 +205,18 @@ Stops: completion-fix-failed, thermos-fix-refused
 
 - Decision (implement a1): [auto] Changed the `.reminderRow p` rule in panel.module.css to `.reminderRow p:not([data-variant="error"])`. Without this the row's foreground colour overrode the red text of the reminder `ErrorMessage`, which failed E2E-F1-02.
 
+### Step 10
+
+- Decision (implement a1): [auto] The comment above BUTTON_KINDS avoids a quoted 0.5rem string, so the grep for `"0.5rem"` in the file finds nothing.
+
 ## Totals
 
-- Events: 96
-- Wall time: 2h 43m 29s (first to last event)
+- Events: 104
+- Wall time: 22h 28m 56s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 1030 | 286611 | 43186880 | 3646728 |
+| claude-sonnet-5-5 | 1092 | 298667 | 45812910 | 4045828 |
 
 ## Completion
 

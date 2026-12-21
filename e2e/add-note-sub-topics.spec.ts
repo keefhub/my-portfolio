@@ -276,7 +276,7 @@ const NONE = "None \u2014 this is a main topic";
 const NETWORKS: NoteContent = { title: "Networks", course: "CS2106", text: "Packets travel in layers." };
 const UNAVAILABLE = { status: 503, contentType: "application/json", body: '{"error":"unavailable"}' };
 
-const screenOf = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"]');
+const screenOf = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"], [role="dialog"][aria-label="Add note"], [role="dialog"][aria-label="Edit note"]');
 const h3 = (page: Page, name: string): Locator => page.getByRole("heading", { level: 3, name, exact: true });
 const button = (scope: Page | Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
 const field = (page: Page, name: "Title" | "Course" | "Text"): Locator => page.getByRole("textbox", { name, exact: true });
@@ -325,7 +325,7 @@ test("E2E-01: the owner adds a sub topic under a main topic and it is listed ben
   await expect(h3(page, "Add note")).toBeVisible();
   await mainSelect(page).selectOption({ label: "Operating systems (CS2106)" });
   await fillSub(page, SCHED);
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
 
   const sub = subList(page, "Operating systems");
   await expect(sub.getByRole("button", { name: "Scheduling", exact: true })).toBeVisible();
@@ -363,7 +363,7 @@ test("E2E-03: choosing a main topic fills and locks the course; the saved sub to
   await expect(field(page, "Course")).toHaveValue("CS2106");
   await expect(field(page, "Course")).toHaveAttribute("readonly", "");
   await fillSub(page, SCHED);
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(courseList(page).getByRole("list", { name: "Sub topics of Operating systems", exact: true })).toBeVisible();
   await expect(subList(page, "Operating systems").getByRole("button", { name: "Scheduling", exact: true })).toBeVisible();
   await context.close();
@@ -411,7 +411,7 @@ test("E2E-10: a main topic holding 50 sub topics refuses another and the form st
   await button(page, "Add note").click();
   await mainSelect(page).selectOption({ label: "Operating systems (CS2106)" });
   await fillSub(page, { title: "Deadlocks", course: "CS2106", text: "Four conditions." });
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(page.getByText("A main topic can hold at most 50 sub topics.", { exact: true })).toBeVisible();
   await expect(field(page, "Title")).toHaveValue("Deadlocks");
   await expect(field(page, "Text")).toHaveValue("Four conditions.");
@@ -430,7 +430,7 @@ test("E2E-11: a failed save under a main topic keeps the form and adds nothing",
   await page.route("**/api/admin/study-notes/", (route) =>
     route.request().method() === "POST" ? route.fulfill(UNAVAILABLE) : route.continue(),
   );
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(page.getByText(SAVE_FAILED, { exact: true })).toBeVisible();
   await expect(field(page, "Title")).toHaveValue(SCHED.title);
   await expect(field(page, "Text")).toHaveValue(SCHED.text);
@@ -504,11 +504,11 @@ test("E2E-17: at 375 px a long sub topic title and the choice stay inside the sc
     await toTheme(page, theme);
     expect(await nested.evaluate((el) => el.scrollWidth <= el.clientWidth), theme + ": nested list fits").toBe(true);
   }
-  await button(page, "Add note").click();
   const select = mainSelect(page);
-  await expect(select).toBeVisible();
   for (const theme of ["light", "dark"] as const) {
     await toTheme(page, theme);
+    await button(page, "Add note").click();
+    await expect(select).toBeVisible();
     const doc = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
     expect(doc, theme + ": page fits").toBe(true);
     const box = await select.boundingBox();
@@ -517,6 +517,8 @@ test("E2E-17: at 375 px a long sub topic title and the choice stay inside the sc
     const vw = await page.evaluate(() => document.documentElement.clientWidth);
     expect(b.x).toBeGreaterThanOrEqual(0);
     expect(b.x + b.width).toBeLessThanOrEqual(vw);
+    await button(page, "Cancel").click();
+    await expect(select).toHaveCount(0);
   }
   await context.close();
 });

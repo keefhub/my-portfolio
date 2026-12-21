@@ -458,7 +458,7 @@ const QUESTION_DIRTY = "Restore this save? Your unsaved changes will be lost.";
 const RESTORE_FAILED = "The save could not be restored. Try again, and check that you are signed in as the owner.";
 const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
 
-const screenOf = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"]');
+const screenOf = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"], [role="dialog"][aria-label="Add note"], [role="dialog"][aria-label="Edit note"]');
 const adminMenu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
 const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "Main sections" });
 const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
@@ -552,7 +552,7 @@ async function openNote(page: Page, title: string): Promise<void> {
 
 /** Leaves the form with Cancel, going through the leave prompt when it is asked. */
 async function leaveEditor(page: Page): Promise<void> {
-  await button(screenOf(page), "Cancel").click();
+  await button(page, "Cancel").click();
   const leave = button(page, "Leave without saving");
   await expect(h3(page, "Notes").or(leave)).toBeVisible();
   if (await leave.isVisible()) await leave.click();
@@ -766,7 +766,7 @@ test("E2E-12: History toggles, and the panel closes when another note is opened,
   await historyButton(page).click();
   await expect(historyRegion(page)).toBeVisible();
   await field(page, "Text").fill("Merge sort splits the list in half.");
-  await button(screenOf(page), "Save").click();
+  await button(page, "Save note").click();
   await expect(screenOf(page).getByText("Note saved", { exact: true })).toBeVisible();
   await openNote(page, "Sorting");
   await expect(historyButton(page)).toHaveAttribute("aria-expanded", "false");

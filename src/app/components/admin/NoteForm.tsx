@@ -22,6 +22,7 @@ const textareaBase: React.CSSProperties = {
 // The add / edit form of one note, with its history toggle. Presentational: every state and handler comes from NotesEditor.
 export default function NoteForm(props: {
   id: string | null;
+  formId: string;
   fields: NoteContent;
   notes: NoteSummary[];
   parentId: string | null;
@@ -38,7 +39,6 @@ export default function NoteForm(props: {
   textRef: React.RefObject<HTMLTextAreaElement | null>;
   onChange: (name: keyof NoteContent, value: string) => void;
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
-  onCancel: () => void;
   onToggleHistory: () => void;
   onRestore: (versionId: string) => Promise<boolean>;
 }): React.JSX.Element {
@@ -46,7 +46,6 @@ export default function NoteForm(props: {
   const holdsSubTopics = id !== null && subTopicsOf(notes, id).length > 0;
   return (
     <>
-      <h3 className={styles.heading}>{id === null ? "Add note" : "Edit note"}</h3>
       {noticeLine}
       {id !== null ? (
         <>
@@ -76,7 +75,7 @@ export default function NoteForm(props: {
           ) : null}
         </>
       ) : null}
-      <form noValidate className={styles.form} onSubmit={props.onSubmit}>
+      <form id={props.formId} noValidate className={styles.form} onSubmit={props.onSubmit}>
         <div className={styles.field}>
           <label htmlFor="note-title" className={styles.label} style={labelStyle}>
             Title
@@ -138,14 +137,6 @@ export default function NoteForm(props: {
         {id !== null && !isSubTopic ? (
           <NoteSubTopics notes={notes} noteId={id} busy={busy} onOpen={props.onOpenNote} />
         ) : null}
-        <div className={styles.formButtons}>
-          <button type="submit" style={buttonStyle} disabled={busy}>
-            Save
-          </button>
-          <button type="button" style={buttonStyle} disabled={busy} onClick={props.onCancel}>
-            Cancel
-          </button>
-        </div>
       </form>
     </>
   );

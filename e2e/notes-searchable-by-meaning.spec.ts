@@ -763,7 +763,7 @@ const PANEL = "/bright-warm-greenhouse/";
 const LOAD_FAILED = "The notes could not be loaded.";
 const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
 
-const screenOf = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"]');
+const screenOf = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"], [role="dialog"][aria-label="Add note"], [role="dialog"][aria-label="Edit note"]');
 const adminMenu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
 const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "Main sections" });
 const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
@@ -852,7 +852,7 @@ async function addNote(page: Page, note: NoteContent): Promise<void> {
   await button(page, "Add note").click();
   await expect(h3(page, "Add note")).toBeVisible();
   await fillNote(page, note);
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
 }
 
 async function deleteRow(page: Page, title: string): Promise<void> {
@@ -1027,7 +1027,7 @@ test("E2E-04: an edited note is never shown Searchable, not while its set-up run
   await button(page, "Networks week 1").click();
   await expect(h3(page, "Edit note")).toBeVisible();
   await field(page, "Text").fill("TCP uses a three-way handshake and a four-way close");
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
 
   await expect(h3(page, "Notes")).toBeVisible();
   await expect(statusOf(page, "Networks week 1", "Setting up searching")).toBeVisible();
@@ -1244,7 +1244,7 @@ test("E2E-23: with only the search tables down the notes cannot be loaded and th
   await expect(h3(page, "Add note")).toBeVisible();
   await fillNote(page, { title: "Networks week 3", course: "COMP2310", text: "ARP maps addresses" });
   searchDown();
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(alertOf(page, DOWN)).toBeVisible();
   await expect(statusOf(page, "Networks week 3", "Not yet searchable")).toBeVisible();
   expect(await ownerNoteId(request, "Networks week 3")).not.toBe("");
@@ -1272,7 +1272,7 @@ test("E2E-27: a save that changes only the course leaves the note Searchable, sh
     await button(page, "Networks week 1").click();
     await expect(h3(page, "Edit note")).toBeVisible();
     await field(page, "Course").fill("COMP2311");
-    await button(page, "Save").click();
+    await button(page, "Save note").click();
 
     await expect(h3(page, "Notes")).toBeVisible();
     await expect(button(regionOf(page, "COMP2311"), "Networks week 1")).toBeVisible();

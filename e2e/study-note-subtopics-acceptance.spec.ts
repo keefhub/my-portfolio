@@ -112,7 +112,7 @@ async function versionCount(request: APIRequestContext, id: string): Promise<num
 }
 
 // ---- screen helpers ----
-const screenOf = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"]');
+const screenOf = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"], [role="dialog"][aria-label="Add note"], [role="dialog"][aria-label="Edit note"]');
 const h3 = (page: Page, name: string): Locator => page.getByRole("heading", { level: 3, name, exact: true });
 const button = (scope: Page | Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
 const field = (page: Page, name: "Title" | "Course" | "Text"): Locator => page.getByRole("textbox", { name, exact: true });
@@ -166,7 +166,7 @@ test("E2E-ACC-01: the owner adds a note as a sub topic of an existing main topic
   await mainSelect(page).selectOption({ label: "Networking (CS101)" });
   await field(page, "Title").fill(TCP.title);
   await field(page, "Text").fill(TCP.text);
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(button(subList(page, "Networking"), "TCP")).toBeVisible();
   await expect(button(courseList(page, "CS101"), "Networking")).toBeVisible();
   // Still there after the list is read again.
@@ -206,7 +206,7 @@ test("E2E-ACC-03: a sub topic shows its main topic's course, and changing the ma
   await button(page, "Cancel").click();
   await openNote(page, "Networking");
   await field(page, "Course").fill("CS202");
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(page.getByText("Note saved", { exact: true })).toBeVisible();
   await expect(courseList(page, "CS202")).toBeVisible();
   await expect(subList(page, "Networking").getByRole("button", { name: /^(TCP|DNS)$/ })).toHaveText(["DNS", "TCP"]);
@@ -225,7 +225,7 @@ test("E2E-ACC-04: the owner moves a sub topic to another main topic and makes an
   const { context, page } = await openKnowledgeBase(browser);
   await openNote(page, "TCP");
   await mainSelect(page).selectOption({ label: "Databases (DB201)" });
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(page.getByText("Note saved", { exact: true })).toBeVisible();
   await expect(subList(page, "Databases").getByRole("button", { name: /^(Index|TCP)$/ })).toHaveText(["Index", "TCP"]);
   await expect(button(subList(page, "Networking"), "TCP")).toHaveCount(0);
@@ -235,7 +235,7 @@ test("E2E-ACC-04: the owner moves a sub topic to another main topic and makes an
 
   await openNote(page, "DNS");
   await mainSelect(page).selectOption({ label: NONE });
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(page.getByText("Note saved", { exact: true })).toBeVisible();
   await expect(subList(page, "Networking")).toHaveCount(0);
   await expect(button(courseList(page, "CS101"), "DNS")).toBeVisible();

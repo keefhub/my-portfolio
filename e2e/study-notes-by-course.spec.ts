@@ -419,7 +419,7 @@ const LOAD_FAILED = "The notes could not be loaded.";
 
 const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
 
-const screenOf = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"]');
+const screenOf = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"], [role="dialog"][aria-label="Add note"], [role="dialog"][aria-label="Edit note"]');
 const adminMenu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
 const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "Main sections" });
 const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
@@ -570,7 +570,7 @@ test("E2E-07: the owner adds a note to a course and sees it on the list", async 
   await button(page, "Add note").click();
   await expect(h3(page, "Add note")).toBeVisible();
   await fillNote(page, NOTE_A);
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
 
   await expect(textOf(page, "Note saved")).toBeVisible();
   await expect(h3(page, "Notes")).toBeVisible();
@@ -612,7 +612,7 @@ test("E2E-09: changing a note keeps the new text and leaves the other notes alon
   await button(page, "Week 1 - Big O").click();
   await expect(h3(page, "Edit note")).toBeVisible();
   await field(page, "Text").fill("Big O gives an upper bound on growth.");
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(textOf(page, "Note saved")).toBeVisible();
 
   await button(page, "Week 1 - Big O").click();
@@ -689,7 +689,7 @@ test("E2E-12: a note that breaks a rule is not saved and says which rule", async
     const label = "case " + (index + 1) + " (" + c.field + ")";
     await fillNote(page, NOTE_A);
     await field(page, c.field).fill(c.value);
-    await button(page, "Save").click();
+    await button(page, "Save note").click();
     await expect(textOf(page, c.message), label + " message").toBeVisible();
     await expect(h3(page, "Add note"), label + " heading").toBeVisible();
     for (const name of ["Title", "Course", "Text"] as const) {
@@ -709,7 +709,7 @@ test("E2E-13: title and course are trimmed and the longest allowed note is saved
   await field(page, "Title").fill(" " + "T".repeat(200) + " ");
   await field(page, "Course").fill(" " + "C".repeat(100) + " ");
   await field(page, "Text").fill("x".repeat(100000));
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(textOf(page, "Note saved")).toBeVisible();
 
   const list = (await ownerList(request)) as { notes: { id: string }[] };
@@ -748,7 +748,7 @@ test("E2E-15: a failed save keeps the form as typed and a later save works", asy
   await fillNote(page, NOTE_A);
 
   dbBreak();
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(screenOf(page).getByRole("alert").filter({ hasText: SAVE_FAILED })).toBeVisible();
   await expect(textOf(page, SAVE_FAILED)).toBeVisible();
   await expect(h3(page, "Add note")).toBeVisible();
@@ -757,7 +757,7 @@ test("E2E-15: a failed save keeps the form as typed and a later save works", asy
   await expect(field(page, "Text")).toHaveValue(NOTE_A.text);
 
   dbFix();
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(textOf(page, "Note saved")).toBeVisible();
   expect(((await ownerList(request)) as { notes: unknown[] }).notes).toHaveLength(1);
   await context.close();
@@ -774,7 +774,7 @@ test("E2E-16: saving a note that was deleted elsewhere fails and does not bring 
   expect(gone.status()).toBe(200);
 
   await field(page, "Text").fill("Changed text.");
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(screenOf(page).getByRole("alert").filter({ hasText: SAVE_FAILED })).toBeVisible();
   await expect(h3(page, "Edit note")).toBeVisible();
   await expect(field(page, "Text")).toHaveValue("Changed text.");
@@ -823,7 +823,7 @@ test("E2E-18: a changed course moves the note, and an emptied course disappears"
   await button(page, "Alpha note").click();
   await expect(h3(page, "Edit note")).toBeVisible();
   await field(page, "Course").fill("math201");
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(textOf(page, "Note saved")).toBeVisible();
   await expect(screen.getByRole("region")).toHaveCount(1);
   await expect(regionOf(page, "math201")).toBeVisible();
@@ -852,7 +852,7 @@ test("E2E-19: two notes with the same title in one course stay two notes, newest
     await button(page, "Add note").click();
     await expect(h3(page, "Add note")).toBeVisible();
     await fillNote(page, { title: "Same title", course: "COMP101", text });
-    await button(page, "Save").click();
+    await button(page, "Save note").click();
     await expect(textOf(page, "Note saved")).toBeVisible();
   }
   const same = button(regionOf(page, "COMP101"), "Same title");
@@ -895,7 +895,7 @@ test("E2E-20: nothing is saved on its own, the form shows unsaved changes and th
   await expect(textOf(page, "Unsaved changes")).toBeVisible();
   expect(await original()).toBe(NOTE_A.text);
 
-  await button(adminMenu(page), "Projects").click();
+  await button(adminMenu(page), "Projects").dispatchEvent("click");
   await expect(leavePrompt(page)).toBeVisible();
   await expect(page.locator('section[aria-label="Projects editor"]')).toHaveCount(0);
   await button(leavePrompt(page), "Stay").click();
@@ -933,7 +933,7 @@ test("E2E-21: a double click on Save sends one request and adds one note", async
   await button(page, "Add note").click();
   await expect(h3(page, "Add note")).toBeVisible();
   await fillNote(page, NOTE_A);
-  await button(page, "Save").dblclick();
+  await button(page, "Save note").dblclick();
   release();
 
   await expect(textOf(page, "Note saved")).toBeVisible();
@@ -995,7 +995,7 @@ test("E2E-23: notes are not changes to publish and the top-bar search does not f
   await button(page, "Add note").click();
   await expect(h3(page, "Add note")).toBeVisible();
   await fillNote(page, { title: "Fresh note", course: "COMP101", text: "fresh text" });
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(textOf(page, "Note saved")).toBeVisible();
 
   await expect(topBar(page).getByText("No changes waiting", { exact: true })).toBeVisible();
@@ -1075,8 +1075,8 @@ test("E2E-24: at 375 px the list and the form fit with no sideways scroll and st
       "label Title": screen.locator("label").filter({ hasText: /^Title$/ }),
       "label Course": screen.locator("label").filter({ hasText: /^Course$/ }),
       "label Text": screen.locator("label").filter({ hasText: /^Text$/ }),
-      "Save button": button(screen, "Save"),
-      "Cancel button": button(screen, "Cancel"),
+      "Save button": button(page, "Save note"),
+      "Cancel button": button(page, "Cancel"),
       "typed title": field(page, "Title"),
       "typed text": field(page, "Text"),
     };

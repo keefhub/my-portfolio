@@ -411,3 +411,73 @@ test("E2E-22: the blog post window shows Save post and hides it while previewing
   await expect(editWindow.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
   await context.close();
 });
+
+// ---- Step 5: notes in a window ----
+
+async function openKnowledgeBase(page: Page): Promise<void> {
+  await openSection(page, "Knowledge base", "Knowledge base");
+}
+
+test("E2E-12: a press outside the note window never closes it", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await ownerContext(browser, 1440, 900);
+  await openKnowledgeBase(page);
+  await page.getByRole("button", { name: "Add note", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add note", exact: true });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Title", { exact: true }).fill("Week 3 revision");
+  await page.mouse.click(5, 5);
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Title", { exact: true })).toHaveValue("Week 3 revision");
+  await expect(page.getByText("Leave without saving?")).toHaveCount(0);
+  await context.close();
+
+  const base = String(test.info().project.use.baseURL ?? "http://localhost:3100");
+  const phone = await browser.newContext({ baseURL: base, viewport: { width: 390, height: 844 }, hasTouch: true });
+  const value = await encode({
+    token: { sub: "owner-1", email: setting("ADMIN_EMAIL"), name: "Owner Test", emailVerified: true },
+    secret: setting("AUTH_SECRET"),
+    salt: SESSION_COOKIE,
+    maxAge: 3600,
+  });
+  await phone.addCookies([{ name: SESSION_COOKIE, value, url: base }]);
+  const p = await phone.newPage();
+  await p.goto(PANEL);
+  await p.getByRole("navigation", { name: "Main sections" }).getByRole("button", { name: "Menu", exact: true }).click();
+  await p.getByRole("dialog", { name: "All sections" }).getByRole("button", { name: "Knowledge base", exact: true }).click();
+  await p.getByRole("button", { name: "Add note", exact: true }).click();
+  const d2 = p.getByRole("dialog", { name: "Add note", exact: true });
+  await expect(d2).toBeVisible();
+  await d2.getByLabel("Title", { exact: true }).fill("Week 3 revision");
+  await p.touchscreen.tap(5, 5);
+  await expect(d2).toBeVisible();
+  await expect(d2.getByLabel("Title", { exact: true })).toHaveValue("Week 3 revision");
+  await expect(p.getByText("Leave without saving?")).toHaveCount(0);
+  await phone.close();
+});
+
+test("E2E-13: a saved note opens in an Edit note window with its values", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await ownerContext(browser, 1440, 900);
+  const res = await page.request.post("/api/admin/study-notes/", {
+    data: { note: { title: "Calculus", course: "Maths", text: "Limits and derivatives." } },
+  });
+  expect(res.ok()).toBe(true);
+  await openKnowledgeBase(page);
+  const open = page.getByRole("button", { name: /Calculus/ }).first();
+  await expect(open).toBeVisible();
+  await open.click();
+  const dialog = page.getByRole("dialog", { name: "Edit note", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Title", { exact: true })).toHaveValue("Calculus");
+  await expect(dialog.getByLabel("Course", { exact: true })).toHaveValue("Maths");
+  await expect(dialog.getByRole("button", { name: "Save note", exact: true })).toBeVisible();
+  await expect(page.getByText("Calculus").first()).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Leave without saving?")).toHaveCount(0);
+  await page.getByRole("button", { name: "Add note", exact: true }).click();
+  const add = page.getByRole("dialog", { name: "Add note", exact: true });
+  await expect(add.getByRole("button", { name: "Save note", exact: true })).toBeVisible();
+  await context.close();
+});

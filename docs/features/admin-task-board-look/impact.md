@@ -25,9 +25,9 @@
 | ------ | ----------- | ------------------- | ----- |
 | `StatusKind` gains `due-today` | The only `StatusKind` users pass literal kinds or `StatusKind` variables (`MyTasksCard.tsx:13`, `PublishButton.tsx:59`); a union member added breaks none | 3 | git grep `StatusKind`, opened both users |
 | Card uses `StatusLabel` | `DueState` non-null is exactly `"overdue" \| "due-today"` (`taskDue.ts:4`), both now keys of `STATUS_LOOKS` | 2 | `taskDue.ts:4`, `StatusLabel.tsx` |
-| `.cards` gets `overflow-y: auto` | Drag uses `@dnd-kit` overlay and a custom target pick in `BoardDnd.tsx` (`inside(rect…)`); scrolling ancestors are supported by the library | 1 | unproven: Step 3 Stop-if, the move spec is its Verify |
+| `.cards` gets `overflow-y: auto` | Drag uses `@dnd-kit` overlay and a custom target pick in `BoardDnd.tsx` (`inside(rect…)`); scrolling ancestors are supported by the library | 1 | unproven: Step 2 Stop-if, the move spec is its Verify |
 | Add task moves below the cards | The button keeps `focus.addTaskRef(column.id)` so focus return after the window closes is unchanged | 2 | `BoardColumn.tsx` ref use |
 | Forms stay clickable inside a lane | No `transform`/`filter`/`contain` on `.column` (a fixed window inside would be trapped) | 2 | Step 2 Stop-if; `.column` rules read |
 
-**Risks**: the scroll limit (`BoardDnd.tsx` drop target) — carried by Step 3's Stop-if. Older specs that assume the old order of buttons and card lines — carried by the Files and Verify of Steps 1–3.
+**Risks**: the scroll limit (`BoardDnd.tsx` drop target) — carried by Step 2's Stop-if. Older specs that assume the old order of buttons and card lines — carried by the Files and Verify of Steps 1–2.
 **Before merge**: E2E-01…E2E-08; the regression runs in each Step's Verify with `--workers=1`.

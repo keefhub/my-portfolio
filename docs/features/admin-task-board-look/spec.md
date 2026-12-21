@@ -1,7 +1,7 @@
 # Task Board Lanes And Due Labels — Feature Specification
 
 > Story: [story.md](story.md). Impact: [impact.md](impact.md). Design: docs/requirements/admin-panel-redesign-design.md.
-> Version 3 · 2026-12-21
+> Version 3.1 · 2026-12-21
 
 ## 1. Scenarios
 
@@ -85,7 +85,7 @@ All rows are in `e2e/admin-task-board-look.spec.ts`, signed in as the owner on t
 
 ### Step 2 — Tinted lanes, one-line head, quiet column actions and the Add task row
 
-- **Tests:** E2E-01, E2E-02
+- **Tests:** E2E-01, E2E-02, E2E-07, E2E-08
 - **Depends on:** Step 1
 - **Files:**
   - change `src/app/components/admin/BoardColumn.tsx`
@@ -103,25 +103,12 @@ All rows are in `e2e/admin-task-board-look.spec.ts`, signed in as the owner on t
   - change `e2e/sprint-burndown.spec.ts`
   - change `e2e/recurring-tasks.spec.ts`
   - change `e2e/admin-form-window.spec.ts`
+  - change `e2e/move-tasks-between-columns.spec.ts`
   - change `e2e/admin-type-and-status-styles.spec.ts`
 - **Risk:** low — layout only; the handlers, refs and windows move unchanged.
 - **Verify:**
-  - `npx playwright test e2e/admin-task-board-look.spec.ts -g "E2E-01|E2E-02"` → 2 passed
+  - `npx playwright test e2e/admin-task-board-look.spec.ts -g "E2E-01|E2E-02|E2E-07|E2E-08"` → 4 passed
   - `npx playwright test e2e/task-board-columns.spec.ts e2e/add-tasks-to-board.spec.ts e2e/delete-a-task.spec.ts e2e/mark-a-done-column.spec.ts e2e/task-estimates-and-points.spec.ts e2e/task-sprints.spec.ts e2e/admin-form-window.spec.ts e2e/move-tasks-between-columns.spec.ts e2e/sprint-burndown.spec.ts e2e/recurring-tasks.spec.ts e2e/task-board-acceptance.spec.ts e2e/admin-type-and-status-styles.spec.ts --workers=1` → all passed
-- **Stop-if:** `FormWindow` or `TaskModal` is rendered inside an element that this Step gives a `transform`, `filter` or `contain`.
-- **Notes:** D4–D7, D9. Reuse `buttonProps` and the existing `focus.addTaskRef` / `focus.doneRef`; do not write a second button style. Test author: grep `e2e/` for `"Add task"`, `"Rename"`, `"Remove"`, `"Mark as done column"`, `Points in` and the lane `listitem` locators; update to the new layout only the locators that break (for example a check that the buttons sit above the cards), keeping each test's check.
+- **Stop-if:** `FormWindow` or `TaskModal` is rendered inside an element that this Step gives a `transform`, `filter` or `contain`; or dragging a card to another lane stops working while `.cards` scrolls (the move spec fails on drag), then the scroll limit moves to the board area, which is a spec revision.
+- **Notes:** D4–D9. The scroll limit of D8 (`max-height: 32rem; overflow-y: auto` on `.cards`) is already in the committed lane CSS of this Step, so E2E-07 and E2E-08 are written here and confirm it; E2E-08 is a `[guard]` (the touch targets already hold and must stay). Update `e2e/move-tasks-between-columns.spec.ts` only if a locator breaks. Reuse `buttonProps` and the existing `focus.addTaskRef` / `focus.doneRef`; do not write a second button style. Test author: grep `e2e/` for `"Add task"`, `"Rename"`, `"Remove"`, `"Mark as done column"`, `Points in` and the lane `listitem` locators; update to the new layout only the locators that break (for example a check that the buttons sit above the cards), keeping each test's check.
 
-### Step 3 — Lanes scroll inside themselves on a phone
-
-- **Tests:** E2E-07, E2E-08
-- **Depends on:** Step 2
-- **Files:**
-  - change `src/app/components/admin/taskBoard.module.css`
-  - change `e2e/admin-task-board-look.spec.ts`
-  - change `e2e/move-tasks-between-columns.spec.ts`
-- **Risk:** low — one scroll limit on the card list; drag is covered by the existing spec.
-- **Verify:**
-  - `npx playwright test e2e/admin-task-board-look.spec.ts -g "E2E-07|E2E-08"` → 2 passed
-  - `npx playwright test e2e/move-tasks-between-columns.spec.ts e2e/task-board-columns.spec.ts e2e/sprint-burndown.spec.ts --workers=1` → all passed
-- **Stop-if:** dragging a card to another lane stops working with `.cards` scrolling (the move spec fails on drag); then the scroll limit moves to the board area, which is a spec revision.
-- **Notes:** D8. E2E-08 is a `[guard]`: the touch targets already hold and must stay. Update `e2e/move-tasks-between-columns.spec.ts` only if a locator breaks.

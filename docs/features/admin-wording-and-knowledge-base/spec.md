@@ -241,6 +241,36 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
   - The focus return to the Tags button after the window closes (`tagButton?.focus()`) still happens in `SubscriptionsSection`.
   - No visible text, label, form id value, role or DOM structure changes, and no e2e file is added, changed or deleted.
 
+### Step 6 — thermos fix (R23): button kinds become classes of `controls.module.css`
+
+- **Tests:** none new (structure only; the computed look, words and DOM do not change).
+- **Depends on:** Step 5
+- **Files:**
+  - change `src/app/components/admin/formParts.tsx`
+  - change `src/app/components/admin/controls.module.css`
+  - change every other file under `src/app/components/admin/` that names `buttonStyle`, `BUTTON_KINDS` or spreads `buttonProps(...)` with its `style` (find them with `git grep -nE "buttonStyle|BUTTON_KINDS|buttonProps" -- src`; at spec time 42 files name `buttonStyle`, among them `AdminPanel.tsx`, `BlogPostsEditor.tsx`, `BoardColumn.tsx`, `BoardConfirms.tsx`, `BurndownPanel.tsx`, `ExperienceEditor.tsx`, `FormWindow.tsx`, `HistoryPanel.tsx`, `ImageLibrary.tsx`, `KnowledgeBase.tsx`, `LeaveGuard.tsx`, `ListEditor.tsx`, `MonthlySpending.tsx`, `NameForm.tsx`, `NoteForm.tsx`, `NoteList.tsx`, `NoteSubTopics.tsx`, `NotesEditor.tsx`, `PostBodyField.tsx`, `PostBodyVisual.tsx`, `PostPreview.tsx`, `ProfileEditor.tsx`, `ProjectsEditor.tsx`, `PublishButton.tsx`, `SpendingCards.tsx`, `SpendingOffsets.tsx`, `SprintPanel.tsx`, `StudyPanel.tsx`, `SubscriptionEntry.tsx`, `SubscriptionTagChoice.tsx`, `SubscriptionTagManager.tsx`, `SubscriptionsSection.tsx`, `SubscriptionsToolbar.tsx`, `SummaryView.tsx`, `TagManager.tsx`, `TagParts.tsx`, `TaskBoard.tsx`, `TaskChecklist.tsx`, `TaskDetails.tsx`, `TaskFilters.tsx`, `TaskForm.tsx`, `TaskLinks.tsx`, `TaskNotes.tsx`, `TaskTagsEditor.tsx`, `TaskTime.tsx`, `TechStackEditor.tsx`, `YearMonthChoice.tsx`)
+- **Risk:** high — about fifty call sites of the one button family, in light and dark.
+- **Verify:**
+  - `npm run typecheck` and `npm run lint:new`
+  - `npx playwright test e2e/admin-panel-redesign-design.spec.ts e2e/admin-type-and-status-styles.spec.ts e2e/admin-shell-and-overview.spec.ts e2e/admin-panel-redesign-thermos-f1.spec.ts e2e/owner-publishes-profile.spec.ts e2e/admin-wording-and-knowledge-base.spec.ts e2e/admin-form-window.spec.ts --workers=1` → all pass
+  - `npx playwright test e2e/task-*.spec.ts e2e/add-tasks-to-board.spec.ts e2e/tag-tasks.spec.ts e2e/mark-a-done-column.spec.ts --workers=1` → all pass (task board)
+  - `npx playwright test e2e/*subscription*.spec.ts e2e/monthly-card-spending-acceptance.spec.ts e2e/spending-friend-offsets-acceptance.spec.ts --workers=1` → all pass (subscriptions)
+  - `npx playwright test e2e/knowledge-base-acceptance.spec.ts e2e/study-*.spec.ts --workers=1` → all pass (knowledge base)
+  - `npx playwright test e2e/owner-manages-*.spec.ts e2e/owner-edits-profile.spec.ts e2e/cms-entry-history.spec.ts e2e/cms-post-visual-editor.spec.ts --workers=1` → all pass (list editors)
+- **Stop-if:** a locked spec reads a button's computed colour, size, padding or radius and would differ after the move; report it, never edit the spec. A call site's one-off style cannot sit beside a `className`; report it.
+- **Notes:** Reuse: `controls.module.css` already holds the `error` and `status` classes of `ErrorMessage` and `StatusLabel`; the button classes go in the same module, which `formParts.tsx` already imports. Style with the tokens of `globals.css` only, giving the old objects' values (`--foreground`, `--background`, `--surface-alt`, `--border`, `--border-strong`, `--radius-sm`, `--radius-md`); no raw colour, no Tailwind `dark:`. Hover, focus-visible and disabled states use existing tokens. State lives in CSS: never a style object toggled in React for hover or focus, never DOM moved by hand, never a patched browser global. A call site with its own `className` merges it with the kind's class by a plain template string, as `ErrorMessage` does; a call site's one-off style (`alignSelf`, `font`, `padding`, `opacity`, `borderColor`) stays on that site as a `style` object that no longer spreads `buttonStyle`. `PublishButton.tsx` must keep a `var(--` string or a `./formParts` import (E2E-17 of `owner-publishes-profile.spec.ts`).
+- **Done when:**
+  - `controls.module.css` has one class for each of `primary`, `secondary`, `quiet` and `addRow`, with the same computed colours, min sizes, border, padding and radius as the four old objects in light and dark.
+  - Each of the four classes has a `:hover`, a `:focus-visible` and a `:disabled` rule that use existing `globals.css` tokens only.
+  - `formParts.tsx` has no `BUTTON_KINDS`, no `buttonStyle` and no `React.CSSProperties` object for a button.
+  - `buttonProps(kind)` returns `{ className, "data-variant": kind }` and no `style` key.
+  - No file under `src/` contains `buttonStyle` or `BUTTON_KINDS`, and none reads `buttonProps(...).style` (rule B16 of `admin-panel-redesign-design.spec.ts` passes).
+  - Every former `style={buttonStyle}` and every `...buttonStyle` spread uses `buttonProps("secondary")` (or the kind the site already used), with its existing `className` merged and its extra one-off style left on that site.
+  - `NoteList.tsx`, `TaskLinks.tsx`, `ProfileEditor.tsx`, `StudyPanel.tsx` and `SummaryView.tsx` have no module-level style constant that spreads `buttonStyle`.
+  - `ListEditor.tsx` and `KnowledgeBase.tsx` mark a pressed button through `aria-pressed` and the CSS module, not a spread style object.
+  - `data-variant` stays on every button that had it.
+  - No visible text, label, role or DOM structure changes, and no e2e file is added, changed or deleted.
+
 ## Version history
 
 | Version | Date | Change |
@@ -248,3 +278,4 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
 | 3 | 2026-12-21 | Steps 1–3 as written |
 | 3 | 2026-12-21 | Appended Step 4, thermos fix R21 (shared `useFormWindow` hook); nothing earlier changed |
 | 3 | 2026-12-21 | Appended Step 5, thermos fix R22 (one tag Part union); nothing earlier changed |
+| 3 | 2026-12-21 | Appended Step 6, thermos fix R23 (button kinds as `controls.module.css` classes); nothing earlier changed |

@@ -45,7 +45,7 @@ import SubscriptionEntry from "./SubscriptionEntry";
 import SubscriptionPaymentChoice from "./SubscriptionPaymentChoice";
 import { useSubscriptionPayments, type SubscriptionPaymentStore } from "./useSubscriptionPayments";
 import SubscriptionTotals from "./SubscriptionTotals";
-import SubscriptionTagManager from "./SubscriptionTagManager";
+import SubscriptionTagManager, { type Part as TagPart } from "./SubscriptionTagManager";
 import SubscriptionTagFilter, { SubscriptionFilterStatus } from "./SubscriptionTagFilter";
 import {
   ALL_SUBSCRIPTIONS,
@@ -119,7 +119,7 @@ export default function SubscriptionsSection(props: {
   const [deleteFailed, setDeleteFailed] = useState(false);
   const [choice, setChoice] = useState<SubscriptionFilterChoice>(ALL_SUBSCRIPTIONS);
   const [incomeOpen, setIncomeOpen] = useState(false);
-  const [creatingTag, setCreatingTag] = useState(false);
+  const [tagPart, setTagPart] = useState<TagPart>(null);
   const [incomeButton, setIncomeButton] = useState<HTMLButtonElement | null>(null);
   const [tagButton, setTagButton] = useState<HTMLButtonElement | null>(null);
   const busy = useRef(false);
@@ -420,7 +420,7 @@ export default function SubscriptionsSection(props: {
                 capture: setIncomeButton,
               }
         }
-        onAddTag={tags.load !== "failed" ? () => setCreatingTag(true) : null}
+        onAddTag={tags.load !== "failed" ? () => setTagPart({ kind: "new" }) : null}
         captureTag={setTagButton}
         filter={
           tags.load === "ready" && tags.tags.length > 0 ? (
@@ -621,9 +621,9 @@ export default function SubscriptionsSection(props: {
         onCreate={tags.add}
         onRename={tags.rename}
         onDelete={tags.remove}
-        creating={creatingTag}
-        onCreatingChange={(next) => {
-          setCreatingTag(next);
+        part={tagPart}
+        onPartChange={(next) => {
+          setTagPart(next);
           if (!next) tagButton?.focus();
         }}
       />

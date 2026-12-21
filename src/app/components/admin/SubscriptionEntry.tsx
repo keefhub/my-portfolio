@@ -23,7 +23,7 @@ import {
 } from "@/lib/admin/subscriptionTags";
 import SubscriptionTagChoice from "./SubscriptionTagChoice";
 import StatusLabel from "./StatusLabel";
-import { ErrorMessage, buttonStyle } from "./formParts";
+import { ErrorMessage, buttonProps } from "./formParts";
 import styles from "./subscriptions.module.css";
 
 export default function SubscriptionEntry(props: {
@@ -98,12 +98,12 @@ export default function SubscriptionEntry(props: {
       ) : null}
       {payment !== null ? <p className={styles.entryPayment}>{payment}</p> : null}
       <div className={styles.entryActions}>
-        <button type="button" style={buttonStyle} aria-label={`Edit ${item.name}`} onClick={onEdit}>
+        <button type="button" {...buttonProps("secondary")} aria-label={`Edit ${item.name}`} onClick={onEdit}>
           Edit
         </button>
         <button
           type="button"
-          style={buttonStyle}
+          {...buttonProps("secondary")}
           aria-label={`Delete ${item.name}`}
           ref={deleteRef}
           onClick={onAskDelete}
@@ -120,7 +120,7 @@ export default function SubscriptionEntry(props: {
           <div className={styles.actions}>
             <button
               type="button"
-              style={buttonStyle}
+              {...buttonProps("secondary")}
               disabled={busy}
               ref={cancelRef}
               onClick={() => {
@@ -130,7 +130,7 @@ export default function SubscriptionEntry(props: {
             >
               {LIST_MESSAGES.cancel}
             </button>
-            <button type="button" style={buttonStyle} disabled={busy} onClick={onConfirmDelete}>
+            <button type="button" {...buttonProps("secondary")} disabled={busy} onClick={onConfirmDelete}>
               Confirm delete
             </button>
           </div>

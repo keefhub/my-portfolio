@@ -5,7 +5,7 @@ import { TASK_COLUMN_MESSAGES } from "@/lib/admin/taskColumns";
 import { TASK_MOVE_MESSAGES } from "@/lib/admin/taskMove";
 import { NO_FILTERS } from "@/lib/admin/taskFilter";
 import { SPRINT_MESSAGES } from "@/lib/admin/taskSprints";
-import { buttonStyle, ErrorMessage, Notice } from "./formParts";
+import { buttonProps, ErrorMessage, Notice } from "./formParts";
 import BoardColumn from "./BoardColumn";
 import BoardDnd from "./BoardDnd";
 import BurndownPanel from "./BurndownPanel";
@@ -50,12 +50,12 @@ export default function TaskBoard(props: {
             <ErrorMessage text={TASK_COLUMN_MESSAGES.doneFailed} />
           ) : null}
           <div className={styles.toolbar}>
-            <button type="button" style={buttonStyle} disabled={busy} onClick={() => start({ kind: "add" })}>
+            <button type="button" {...buttonProps("secondary")} disabled={busy} onClick={() => start({ kind: "add" })}>
               Add column
             </button>
             <button
               type="button"
-              style={buttonStyle}
+              {...buttonProps("secondary")}
               disabled={busy}
               aria-expanded={board.manageOpen}
               onClick={board.toggleManage}

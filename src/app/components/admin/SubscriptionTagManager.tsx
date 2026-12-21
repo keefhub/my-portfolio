@@ -10,7 +10,7 @@ import {
   type SubscriptionTag,
   type TagOutcome,
 } from "@/lib/admin/subscriptionTags";
-import { buttonStyle, inputStyle, labelStyle, Notice } from "./formParts";
+import { buttonProps, inputStyle, labelStyle, Notice } from "./formParts";
 import FormWindow from "./FormWindow";
 import { useFormWindow } from "./useFormWindow";
 import styles from "./subscriptions.module.css";
@@ -160,12 +160,12 @@ export default function SubscriptionTagManager(props: {
         <div role="group" aria-label="Confirm tag delete" className={styles.tagConfirm}>
           <p className={styles.note}>{subscriptionTagDeleteQuestion(part.tag.name)}</p>
           <div className={styles.tagActions}>
-            <button type="button" style={buttonStyle} onClick={close}>
+            <button type="button" {...buttonProps("secondary")} onClick={close}>
               {LIST_MESSAGES.cancel}
             </button>
             <button
               type="button"
-              style={buttonStyle}
+              {...buttonProps("secondary")}
               disabled={busy}
               onClick={() => void confirm(part.tag)}
             >
@@ -183,7 +183,7 @@ export default function SubscriptionTagManager(props: {
               <span className={styles.tagActions}>
                 <button
                   type="button"
-                  style={buttonStyle}
+                  {...buttonProps("secondary")}
                   aria-label={`Rename tag ${tag.name}`}
                   onClick={() => open({ kind: "rename", tag })}
                 >
@@ -191,7 +191,7 @@ export default function SubscriptionTagManager(props: {
                 </button>
                 <button
                   type="button"
-                  style={buttonStyle}
+                  {...buttonProps("secondary")}
                   aria-label={`Delete tag ${tag.name}`}
                   onClick={() => open({ kind: "delete", tag })}
                 >

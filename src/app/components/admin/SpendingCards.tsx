@@ -15,7 +15,7 @@ import {
   type SpendingCard,
 } from "@/lib/admin/spending";
 import { SUBSCRIPTION_CURRENCIES } from "@/lib/admin/subscriptions";
-import { buttonStyle, inputStyle, labelStyle, Notice } from "./formParts";
+import { buttonProps, inputStyle, labelStyle, Notice } from "./formParts";
 import FormWindow from "./FormWindow";
 import { useFormWindow } from "./useFormWindow";
 import styles from "./subscriptions.module.css";
@@ -112,7 +112,7 @@ export default function SpendingCards(props: {
         <>
           {message && !inWindow && <Notice kind={message.kind} text={message.text} />}
           <div className={styles.cardActions}>
-            <button type="button" ref={newRef} style={buttonStyle} onClick={() => open({ kind: "new" }, "")}>
+            <button type="button" ref={newRef} {...buttonProps("secondary")} onClick={() => open({ kind: "new" }, "")}>
               {addLabel("card")}
             </button>
           </div>
@@ -173,10 +173,10 @@ export default function SpendingCards(props: {
             <div role="group" aria-label="Confirm card delete" className={styles.cardConfirm}>
               <p className={styles.note}>{cardDeleteQuestion(part.card.name)}</p>
               <div className={styles.cardActions}>
-                <button type="button" style={buttonStyle} onClick={close}>
+                <button type="button" {...buttonProps("secondary")} onClick={close}>
                   {LIST_MESSAGES.cancel}
                 </button>
-                <button type="button" style={buttonStyle} disabled={busy} onClick={() => void confirm(part.card)}>
+                <button type="button" {...buttonProps("secondary")} disabled={busy} onClick={() => void confirm(part.card)}>
                   Confirm delete card
                 </button>
               </div>
@@ -193,7 +193,7 @@ export default function SpendingCards(props: {
                 <span className={styles.cardActions}>
                   <button
                     type="button"
-                    style={buttonStyle}
+                    {...buttonProps("secondary")}
                     aria-label={`Rename card ${card.name}`}
                     data-label="Rename"
                     className={styles.cardButton}
@@ -201,7 +201,7 @@ export default function SpendingCards(props: {
                   />
                   <button
                     type="button"
-                    style={buttonStyle}
+                    {...buttonProps("secondary")}
                     aria-label={`Delete card ${card.name}`}
                     data-label="Delete"
                     className={styles.cardButton}

@@ -24,7 +24,7 @@ import { LeaveGuardProvider, useLeaveGuard } from "./LeaveGuard";
 import { Overview } from "./Overview";
 import { BottomBar, MenuSheet, SideMenu } from "./PanelNav";
 import PublishButton from "./PublishButton";
-import { buttonProps } from "./formParts";
+import { buttonClass, buttonProps } from "./formParts";
 import { PublishStatusProvider } from "./PublishStatus";
 import SearchBar from "./SearchBar";
 import styles from "./panel.module.css";
@@ -34,7 +34,7 @@ import TaskBoard from "./TaskBoard";
 import { loadMyTasks } from "@/lib/admin/loadMyTasks";
 import TechStackEditor from "./TechStackEditor";
 
-const buttonStyle: React.CSSProperties = {
+const submitStyle: React.CSSProperties = {
   width: "100%",
   minHeight: 44,
   background: "var(--surface-alt)",
@@ -55,7 +55,7 @@ function SubmitButton({ label }: { label: string }): React.JSX.Element {
   return (
     <button
       type="submit"
-      style={{ ...buttonStyle, opacity: pending ? 0.6 : 1 }}
+      style={{ ...submitStyle, opacity: pending ? 0.6 : 1 }}
       disabled={pending}
     >
       {label}
@@ -212,8 +212,8 @@ function OwnerShell(): React.JSX.Element {
         <SearchBar index={searchIndex} onPick={pickResult} shortcutEnabled={!menuOpen && !pickerOpen && !guard.promptOpen} />
         <button
           type="button"
-          className={styles.themeToggle}
           {...buttonProps("quiet")}
+          className={buttonClass("quiet", styles.themeToggle)}
           aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
           onClick={toggleTheme}
         >

@@ -17,7 +17,7 @@ import type { ListScreenHooks } from "@/lib/admin/search";
 import ListEditor, { type ListFieldsProps } from "./ListEditor";
 import {
   FieldError,
-  buttonStyle,
+  buttonProps,
   fieldProps,
   groupStyle,
   inputStyle,
@@ -101,7 +101,7 @@ function renderFields(props: ListFieldsProps<ProjectContent>): React.ReactNode {
               <button
                 type="button"
                 aria-label={`Remove paragraph ${index + 1}`}
-                style={buttonStyle}
+                {...buttonProps("secondary")}
                 disabled={disabled}
                 onClick={() => removeLine("description", index)}
               >
@@ -113,7 +113,7 @@ function renderFields(props: ListFieldsProps<ProjectContent>): React.ReactNode {
         <div>
           <button
             type="button"
-            style={buttonStyle}
+            {...buttonProps("secondary")}
             disabled={disabled}
             onClick={() => addLine("description")}
           >
@@ -137,7 +137,7 @@ function renderFields(props: ListFieldsProps<ProjectContent>): React.ReactNode {
               <button
                 type="button"
                 aria-label={`Remove tech name ${index + 1}`}
-                style={buttonStyle}
+                {...buttonProps("secondary")}
                 disabled={disabled}
                 onClick={() => removeLine("tech", index)}
               >
@@ -149,7 +149,7 @@ function renderFields(props: ListFieldsProps<ProjectContent>): React.ReactNode {
         <div>
           <button
             type="button"
-            style={buttonStyle}
+            {...buttonProps("secondary")}
             disabled={disabled}
             onClick={() => addLine("tech")}
           >

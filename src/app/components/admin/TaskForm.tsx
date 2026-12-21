@@ -13,7 +13,7 @@ import {
 import { isTaskRepeat, REPEAT_LABELS, REPEATS_LABEL, TASK_REPEATS } from "@/lib/admin/taskRepeat";
 import { NO_SPRINT_LABEL, SPRINT_FIELD_LABEL, type TaskSprint } from "@/lib/admin/taskSprints";
 import DatePicker from "./DatePicker";
-import { buttonStyle, ErrorMessage, fieldProps, FieldError, inputStyle, labelStyle, Notice, textareaStyle } from "./formParts";
+import { buttonProps, ErrorMessage, fieldProps, FieldError, inputStyle, labelStyle, Notice, textareaStyle } from "./formParts";
 import styles from "./taskBoard.module.css";
 
 export type TaskFormErrors = Partial<Record<TaskField, string>>;
@@ -137,7 +137,7 @@ export default function TaskForm(props: {
       />
       {values.dueDate !== "" ? (
         <div className={styles.actions}>
-          <button type="button" style={buttonStyle} onClick={() => setValues({ ...values, dueDate: "" })}>
+          <button type="button" {...buttonProps("secondary")} onClick={() => setValues({ ...values, dueDate: "" })}>
             Clear due date
           </button>
         </div>
@@ -181,10 +181,10 @@ export default function TaskForm(props: {
       {message !== undefined ? <Notice kind="alert" text={message} /> : null}
       {props.formId === undefined ? (
         <div className={styles.actions}>
-          <button type="submit" style={buttonStyle} disabled={busy}>
+          <button type="submit" {...buttonProps("secondary")} disabled={busy}>
             {saveLabel("task")}
           </button>
-          <button type="button" style={buttonStyle} onClick={props.onCancel}>
+          <button type="button" {...buttonProps("secondary")} onClick={props.onCancel}>
             {LIST_MESSAGES.cancel}
           </button>
         </div>

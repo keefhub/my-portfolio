@@ -22,7 +22,7 @@ import {
 } from "@/lib/admin/list";
 import {
   Notice,
-  buttonStyle,
+  buttonProps,
   ErrorMessage,
   statusStyle,
   type NoticeKind,
@@ -121,13 +121,11 @@ type Message = { kind: NoticeKind; text: string } | null;
 type ReorderControl = "up" | "down" | "handle";
 type FormState = { mode: "add" } | { mode: "edit"; id: string };
 
-const {
-  cursor: _cursor,
-  color: _color,
-  padding: _padding,
-  background: _background,
-  ...handleStyle
-} = buttonStyle;
+const handleStyle: React.CSSProperties = {
+  minHeight: 44,
+  border: "1px solid var(--border-strong)",
+  borderRadius: "var(--radius-md)",
+};
 
 function FieldsHost<T>(props: {
   render: (fields: ListFieldsProps<T>) => React.ReactNode;
@@ -608,10 +606,6 @@ export default function ListEditor<T>(
         return { id: others[drag.target].id, side: "before" };
       return { id: others[others.length - 1].id, side: "after" };
     })();
-    const pressedStyle: React.CSSProperties = {
-      background: "var(--accent-primary-subtle)",
-      boxShadow: "inset 3px 0 0 var(--accent-primary)",
-    };
     const choiceButtons: { id: string; label: string }[] = filter
       ? [
           { id: "all", label: "All" },
@@ -634,7 +628,7 @@ export default function ListEditor<T>(
                     key={choice.id}
                     type="button"
                     aria-pressed={pressed}
-                    style={{ ...buttonStyle, ...(pressed ? pressedStyle : {}) }}
+                    {...buttonProps("secondary")}
                     onClick={() => setChoiceId(choice.id)}
                   >
                     {choice.label}
@@ -645,7 +639,7 @@ export default function ListEditor<T>(
           )}
           <button
             type="button"
-            style={buttonStyle}
+            {...buttonProps("secondary")}
             disabled={busy}
             onClick={() => openForm({ mode: "add" }, emptyContent())}
           >
@@ -665,7 +659,7 @@ export default function ListEditor<T>(
             <div>
               <button
                 type="button"
-                style={buttonStyle}
+                {...buttonProps("secondary")}
                 onClick={() => setChoiceId("all")}
               >
                 {filter?.showAllLabel}
@@ -730,7 +724,7 @@ export default function ListEditor<T>(
                       )}
                       <button
                         type="button"
-                        style={buttonStyle}
+                        {...buttonProps("secondary")}
                         disabled={busy}
                         onClick={() =>
                           openForm(
@@ -744,7 +738,7 @@ export default function ListEditor<T>(
                       {movable && index > 0 && (
                         <button
                           type="button"
-                          style={buttonStyle}
+                          {...buttonProps("secondary")}
                           disabled={busy}
                           data-reorder-control="up"
                           onClick={() => handleMove(entry.id, "up")}
@@ -755,7 +749,7 @@ export default function ListEditor<T>(
                       {movable && index < shown.length - 1 && (
                         <button
                           type="button"
-                          style={buttonStyle}
+                          {...buttonProps("secondary")}
                           disabled={busy}
                           data-reorder-control="down"
                           onClick={() => handleMove(entry.id, "down")}
@@ -765,7 +759,7 @@ export default function ListEditor<T>(
                       )}
                       <button
                         type="button"
-                        style={buttonStyle}
+                        {...buttonProps("secondary")}
                         disabled={busy || confirming === entry.id}
                         onClick={() => setConfirming(entry.id)}
                       >
@@ -786,7 +780,7 @@ export default function ListEditor<T>(
                         <div className={styles.actionButtons}>
                           <button
                             type="button"
-                            style={buttonStyle}
+                            {...buttonProps("secondary")}
                             disabled={busy}
                             onClick={() => void handleConfirmDelete(entry.id)}
                           >
@@ -794,7 +788,7 @@ export default function ListEditor<T>(
                           </button>
                           <button
                             type="button"
-                            style={buttonStyle}
+                            {...buttonProps("secondary")}
                             disabled={busy}
                             onClick={() => setConfirming(null)}
                           >
@@ -833,7 +827,7 @@ export default function ListEditor<T>(
                 type="button"
                 aria-expanded={historyOpen}
                 aria-controls="entry-history-panel"
-                style={buttonStyle}
+                {...buttonProps("secondary")}
                 disabled={busy}
                 onClick={() => setHistoryOpen((open) => !open)}
               >

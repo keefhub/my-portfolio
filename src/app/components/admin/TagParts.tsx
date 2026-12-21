@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { TAG_COLOURS, type TagColour, type TaskTag } from "@/lib/admin/taskTags";
-import { ErrorMessage, buttonStyle, inputStyle, labelStyle, legendStyle } from "./formParts";
+import { ErrorMessage, buttonProps, inputStyle, labelStyle, legendStyle } from "./formParts";
 import styles from "./taskBoard.module.css";
 
 export function TagChip(props: { tag: TaskTag }): React.JSX.Element {
@@ -96,11 +96,11 @@ export function TagForm(props: {
       ) : null}
       {props.formId ? null : (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-          <button type="submit" disabled={props.busy} style={buttonStyle}>
+          <button type="submit" disabled={props.busy} {...buttonProps("secondary")}>
             {props.submitLabel}
           </button>
           {props.onCancel ? (
-            <button type="button" style={buttonStyle} onClick={props.onCancel}>
+            <button type="button" {...buttonProps("secondary")} onClick={props.onCancel}>
               Cancel
             </button>
           ) : null}

@@ -47,7 +47,7 @@ export default function PublishButton(): React.JSX.Element {
       <button
         type="button"
         {...buttonProps("primary")}
-        style={{ ...buttonProps("primary").style, opacity: running ? 0.6 : 1 }}
+        style={{ opacity: running ? 0.6 : 1 }}
         disabled={running}
         onClick={() => void handlePress()}
       >

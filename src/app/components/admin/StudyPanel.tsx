@@ -17,20 +17,7 @@ import {
 import { createHttpStudyStore, StudyNotSetUpError } from "@/lib/admin/studyClient";
 import { SUMMARY_MESSAGES } from "@/lib/admin/summary";
 import { createHttpSummaryStore, SummaryNotSetUpError } from "@/lib/admin/summaryClient";
-import {
-  buttonStyle,
-  FieldError,
-  fieldProps,
-  groupStyle,
-  inputStyle,
-  labelStyle,
-  legendStyle,
-  Notice,
-  optionStyle,
-  optionTextStyle,
-  plainTextStyle,
-  radioStyle,
-} from "./formParts";
+import { FieldError, fieldProps, groupStyle, inputStyle, labelStyle, legendStyle, Notice, optionStyle, optionTextStyle, plainTextStyle, radioStyle, buttonProps } from "./formParts";
 import { EditorHeading } from "./SaveIndicator";
 import SummaryView from "./SummaryView";
 
@@ -57,7 +44,6 @@ const textStyle = plainTextStyle;
 const mutedTextStyle: React.CSSProperties = { ...plainTextStyle, color: "var(--muted)" };
 
 const wrapButtonStyle: React.CSSProperties = {
-  ...buttonStyle,
   font: "inherit",
   textAlign: "left",
   minWidth: 0,
@@ -82,13 +68,13 @@ function StudyItemRow(props: { item: StudyItem; onOpenNote: (id: string) => void
     >
       <p style={textStyle}>{item.prompt}</p>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, minWidth: 0 }}>
-        <button type="button" aria-expanded={open} style={wrapButtonStyle} onClick={() => setOpen((value) => !value)}>
+        <button type="button" aria-expanded={open} {...buttonProps("secondary")} style={wrapButtonStyle} onClick={() => setOpen((value) => !value)}>
           {open ? "Hide answer" : "Show answer"}
         </button>
       </div>
       {open ? <p style={{ ...textStyle, whiteSpace: "pre-wrap" }}>{item.answer}</p> : null}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", minWidth: 0 }}>
-        <button type="button" style={wrapButtonStyle} onClick={() => props.onOpenNote(item.source.id)}>
+        <button type="button" {...buttonProps("secondary")} style={wrapButtonStyle} onClick={() => props.onOpenNote(item.source.id)}>
           {item.source.title}
         </button>
         <span style={textStyle}>{item.source.course}</span>
@@ -273,7 +259,7 @@ export default function StudyPanel(props: { onOpenNote: (id: string) => void; on
             <FieldError id="study-topic-error" text={fieldError} />
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <button type="submit" style={{ ...buttonStyle, font: "inherit" }} disabled={busy || courses.kind === "failed"}>
+            <button type="submit" {...buttonProps("secondary")} style={{ font: "inherit" }} disabled={busy || courses.kind === "failed"}>
               {busy && outcome.for === "quiz" ? "Generating" : "Generate"}
             </button>
           </div>
@@ -295,7 +281,7 @@ export default function StudyPanel(props: { onOpenNote: (id: string) => void; on
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           <button
             type="button"
-            style={{ ...buttonStyle, font: "inherit" }}
+            {...buttonProps("secondary")} style={{ font: "inherit" }}
             disabled={busy || courses.kind === "failed"}
             onClick={() => void run("summary")}
           >

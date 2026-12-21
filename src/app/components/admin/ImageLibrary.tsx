@@ -20,7 +20,7 @@ import {
   loadImageUsage,
   uploadImage,
 } from "@/lib/admin/imagesClient";
-import { ErrorMessage } from "./formParts";
+import { ErrorMessage, buttonProps } from "./formParts";
 import styles from "./imageGallery.module.css";
 
 type ListState =
@@ -38,16 +38,6 @@ type Message = { kind: "error" | "status"; text: string } | null;
 
 const SVG_READ_LIMIT = 4096;
 const PIXEL_TYPES: readonly string[] = ["image/png", "image/jpeg", "image/webp"];
-
-const buttonStyle: React.CSSProperties = {
-  minHeight: 44,
-  background: "var(--surface-alt)",
-  border: "1px solid var(--border-strong)",
-  color: "var(--foreground)",
-  borderRadius: "var(--radius-md)",
-  padding: "0 16px",
-  cursor: "pointer",
-};
 
 function carriesFiles(event: { dataTransfer: DataTransfer | null }): boolean {
   const types = event.dataTransfer?.types;
@@ -130,12 +120,12 @@ function GalleryCard(props: CardProps): React.JSX.Element {
       <span className={styles.muted}>{dimensions}</span>
       {usageLine !== null && <span className={styles.muted}>{usageLine}</span>}
       <div className={styles.actions}>
-        <button type="button" style={buttonStyle} disabled={busy} onClick={props.onCopy}>
+        <button type="button" {...buttonProps("secondary")} disabled={busy} onClick={props.onCopy}>
           Copy address
         </button>
         <button
           type="button"
-          style={buttonStyle}
+          {...buttonProps("secondary")}
           disabled={busy || confirming}
           onClick={props.onAskDelete}
         >
@@ -148,10 +138,10 @@ function GalleryCard(props: CardProps): React.JSX.Element {
             {`Delete "${record.name}"? Records that still use this image will show a broken image.`}
           </p>
           <div className={styles.actions}>
-            <button type="button" style={buttonStyle} disabled={busy} onClick={props.onConfirm}>
+            <button type="button" {...buttonProps("secondary")} disabled={busy} onClick={props.onConfirm}>
               Confirm
             </button>
-            <button type="button" style={buttonStyle} disabled={busy} onClick={props.onCancel}>
+            <button type="button" {...buttonProps("secondary")} disabled={busy} onClick={props.onCancel}>
               Cancel
             </button>
           </div>
@@ -398,7 +388,7 @@ export default function ImageLibrary(props: { onCount?: (count: number) => void 
         <span>Drop an image here or</span>
         <button
           type="button"
-          style={buttonStyle}
+          {...buttonProps("secondary")}
           disabled={busy}
           onClick={() => inputRef.current?.click()}
         >

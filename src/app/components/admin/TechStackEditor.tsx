@@ -25,7 +25,7 @@ import type { ListScreenHooks } from "@/lib/admin/search";
 import ListEditor, { type ListFieldsProps } from "./ListEditor";
 import {
   FieldError,
-  buttonStyle,
+  buttonProps,
   ErrorMessage,
   fieldProps,
   groupStyle,
@@ -163,7 +163,7 @@ function TechFields({ fields, images, failed }: FieldsProps): React.JSX.Element 
                 {i > 0 && (
                   <button
                     type="button"
-                    style={buttonStyle}
+                    {...buttonProps("secondary")}
                     disabled={disabled}
                     onClick={() => move(i, "up")}
                   >
@@ -173,7 +173,7 @@ function TechFields({ fields, images, failed }: FieldsProps): React.JSX.Element 
                 {i < last && (
                   <button
                     type="button"
-                    style={buttonStyle}
+                    {...buttonProps("secondary")}
                     disabled={disabled}
                     onClick={() => move(i, "down")}
                   >
@@ -182,7 +182,7 @@ function TechFields({ fields, images, failed }: FieldsProps): React.JSX.Element 
                 )}
                 <button
                   type="button"
-                  style={buttonStyle}
+                  {...buttonProps("secondary")}
                   disabled={disabled}
                   onClick={() => setConfirming(i)}
                 >
@@ -201,7 +201,7 @@ function TechFields({ fields, images, failed }: FieldsProps): React.JSX.Element 
                   <div style={rowStyle}>
                     <button
                       type="button"
-                      style={buttonStyle}
+                      {...buttonProps("secondary")}
                       disabled={disabled}
                       onClick={() => confirmRemove(i)}
                     >
@@ -209,7 +209,7 @@ function TechFields({ fields, images, failed }: FieldsProps): React.JSX.Element 
                     </button>
                     <button
                       type="button"
-                      style={buttonStyle}
+                      {...buttonProps("secondary")}
                       disabled={disabled}
                       onClick={() => setConfirming(null)}
                     >
@@ -224,7 +224,7 @@ function TechFields({ fields, images, failed }: FieldsProps): React.JSX.Element 
         <div style={rowStyle}>
           <button
             type="button"
-            style={buttonStyle}
+            {...buttonProps("secondary")}
             disabled={disabled}
             onClick={() => {
               setConfirming(null);

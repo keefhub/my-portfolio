@@ -22,7 +22,7 @@ import {
   type SpendingOffset,
 } from "@/lib/admin/spendingOffsets";
 import { amountText, type SubscriptionCurrency } from "@/lib/admin/subscriptions";
-import { buttonStyle, inputStyle, labelStyle, Notice } from "./formParts";
+import { buttonProps, inputStyle, labelStyle, Notice } from "./formParts";
 import FormWindow from "./FormWindow";
 import { useFormWindow } from "./useFormWindow";
 import MonthPicker from "./MonthPicker";
@@ -222,7 +222,7 @@ export default function SpendingOffsets(props: {
         <>
           <Notice kind="alert" text={OFFSET_MESSAGES.loadFailed} />
           <div className={styles.cardActions}>
-            <button type="button" style={buttonStyle} onClick={props.onRetry}>
+            <button type="button" {...buttonProps("secondary")} onClick={props.onRetry}>
               {OFFSET_MESSAGES.retry}
             </button>
           </div>
@@ -232,7 +232,7 @@ export default function SpendingOffsets(props: {
         <>
           {message && part?.kind !== "add" && part?.kind !== "change" && <Notice kind={message.kind} text={message.text} />}
           <div className={styles.cardActions}>
-            <button type="button" style={buttonStyle} onClick={openAdd}>
+            <button type="button" {...buttonProps("secondary")} onClick={openAdd}>
               {addLabel("repayment")}
             </button>
           </div>
@@ -273,7 +273,7 @@ export default function SpendingOffsets(props: {
                   <span className={styles.cardActions}>
                     <button
                       type="button"
-                      style={buttonStyle}
+                      {...buttonProps("secondary")}
                       aria-label={`Change repayment ${offset.note}`}
                       data-label="Change"
                       className={styles.cardButton}
@@ -281,7 +281,7 @@ export default function SpendingOffsets(props: {
                     />
                     <button
                       type="button"
-                      style={buttonStyle}
+                      {...buttonProps("secondary")}
                       aria-label={`Delete repayment ${offset.note}`}
                       data-label="Delete"
                       className={styles.cardButton}
@@ -295,10 +295,10 @@ export default function SpendingOffsets(props: {
                     <div role="group" aria-label="Confirm repayment delete" className={styles.cardConfirm} style={{ flex: "1 1 100%" }}>
                       <p className={styles.note}>{offsetDeleteQuestion(offset.note)}</p>
                       <div className={styles.cardActions}>
-                        <button type="button" style={buttonStyle} onClick={() => setPart(null)}>
+                        <button type="button" {...buttonProps("secondary")} onClick={() => setPart(null)}>
                           {LIST_MESSAGES.cancel}
                         </button>
-                        <button type="button" style={buttonStyle} disabled={busy} onClick={() => void confirmDelete(offset)}>
+                        <button type="button" {...buttonProps("secondary")} disabled={busy} onClick={() => void confirmDelete(offset)}>
                           Confirm delete repayment
                         </button>
                       </div>

@@ -8,7 +8,7 @@ import { isActiveRepeat, repeatsText, type TaskRepeat } from "@/lib/admin/taskRe
 import { TAG_MESSAGES, type TaskTag } from "@/lib/admin/taskTags";
 import { markdownToHtml } from "@/lib/markdown";
 import PostBody from "@/app/components/blog/PostBody";
-import { buttonStyle } from "./formParts";
+import { buttonProps, buttonClass } from "./formParts";
 import type { ChecklistItem } from "@/lib/admin/taskChecklist";
 import type { TaskNote } from "@/lib/admin/taskNotes";
 import type { LinkChoice, TaskLink } from "@/lib/admin/taskLinks";
@@ -182,7 +182,7 @@ export default function TaskDetails(props: {
                 <div className={styles.moveGroup}>
                   <button
                     type="button"
-                    style={buttonStyle}
+                    {...buttonProps("secondary")}
                     disabled={busy || props.place.index === 0}
                     onClick={() => {
                       setPickOpen(false);
@@ -193,7 +193,7 @@ export default function TaskDetails(props: {
                   </button>
                   <button
                     type="button"
-                    style={buttonStyle}
+                    {...buttonProps("secondary")}
                     disabled={busy || props.place.index === props.place.count - 1}
                     onClick={() => {
                       setPickOpen(false);
@@ -204,7 +204,7 @@ export default function TaskDetails(props: {
                   </button>
                   <button
                     type="button"
-                    style={buttonStyle}
+                    {...buttonProps("secondary")}
                     disabled={busy}
                     aria-expanded={pickOpen}
                     ref={moveToRef}
@@ -218,7 +218,7 @@ export default function TaskDetails(props: {
                         <button
                           key={item.id}
                           type="button"
-                          style={buttonStyle}
+                          {...buttonProps("secondary")}
                           disabled={item.id === task.columnId}
                           aria-current={item.id === task.columnId ? "true" : undefined}
                           onClick={() => {
@@ -238,14 +238,14 @@ export default function TaskDetails(props: {
         </div>
       </div>
       <footer className={windowStyles.modalFooter}>
-        <button type="button" style={buttonStyle} className={styles.footerButton} disabled={busy} onClick={actions.onEdit}>
+        <button type="button" {...buttonProps("secondary")} className={buttonClass("secondary", styles.footerButton)} disabled={busy} onClick={actions.onEdit}>
           <Pencil size={16} aria-hidden="true" />
           Edit task
         </button>
         <button
           type="button"
-          style={buttonStyle}
-          className={styles.footerButton}
+          {...buttonProps("secondary")}
+          className={buttonClass("secondary", styles.footerButton)}
           disabled={busy}
           onClick={actions.onEditTags}
           ref={editTagsRef}
@@ -255,8 +255,9 @@ export default function TaskDetails(props: {
         </button>
         <button
           type="button"
-          style={{ ...buttonStyle, borderColor: "var(--accent-secondary)" }}
-          className={`${styles.footerButton} ${styles.footerDelete}`}
+          {...buttonProps("secondary")}
+          style={{ borderColor: "var(--accent-secondary)" }}
+          className={buttonClass("secondary", `${styles.footerButton} ${styles.footerDelete}`)}
           disabled={busy}
           onClick={actions.onDelete}
           ref={deleteRef}

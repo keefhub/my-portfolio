@@ -24,7 +24,7 @@ import {
   TOPIC_MESSAGES,
 } from "@/lib/admin/noteTopics";
 import { sameContent, saveStateOf, type SaveState } from "@/lib/admin/saveState";
-import { buttonStyle, Notice, statusStyle, type NoticeKind } from "./formParts";
+import { buttonProps, Notice, statusStyle, type NoticeKind } from "./formParts";
 import { useLeaveGuard } from "./LeaveGuard";
 import NoteForm from "./NoteForm";
 import NoteList, { type SearchMap, type SearchState } from "./NoteList";
@@ -409,7 +409,7 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
       <>
         <Notice kind="alert" text={NOTE_MESSAGES.loadFailed} />
         <div>
-          <button type="button" style={buttonStyle} onClick={reload}>
+          <button type="button" {...buttonProps("secondary")} onClick={reload}>
             {NOTE_MESSAGES.retry}
           </button>
         </div>

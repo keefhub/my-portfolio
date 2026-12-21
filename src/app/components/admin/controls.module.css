@@ -49,3 +49,69 @@
   line-height: 1.4;
   text-align: center;
 }
+
+.primary,
+.secondary,
+.quiet,
+.addRow {
+  min-height: 44px;
+  cursor: pointer;
+  color: var(--foreground);
+}
+
+.primary {
+  background: var(--foreground);
+  border: 1px solid var(--foreground);
+  color: var(--background);
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 1rem;
+  font-weight: 600;
+}
+
+.secondary {
+  background: var(--surface-alt);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 0 16px;
+}
+
+.quiet {
+  min-width: 44px;
+  background: transparent;
+  border: none;
+}
+
+.addRow {
+  width: 100%;
+  background: transparent;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.75rem;
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--foreground-soft);
+  border-color: var(--foreground-soft);
+}
+
+.secondary:hover:not(:disabled),
+.addRow:hover:not(:disabled),
+.quiet:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.primary:focus-visible,
+.secondary:focus-visible,
+.quiet:focus-visible,
+.addRow:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.primary:disabled,
+.secondary:disabled,
+.quiet:disabled,
+.addRow:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}

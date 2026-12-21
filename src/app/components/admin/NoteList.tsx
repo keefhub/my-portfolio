@@ -4,7 +4,7 @@ import { LIST_MESSAGES } from "@/lib/admin/list";
 import { NOTE_MESSAGES, type NoteSummary } from "@/lib/admin/notes";
 import { deleteTopicQuestion, topicTree } from "@/lib/admin/noteTopics";
 import { SEARCH_MESSAGES, summaryText } from "@/lib/admin/noteSearch";
-import { buttonStyle, statusStyle } from "./formParts";
+import { buttonProps, statusStyle, buttonClass } from "./formParts";
 import styles from "./notes.module.css";
 
 export type SearchState = "searchable" | "not" | "pending";
@@ -16,8 +16,8 @@ const SEARCH_WORDS: Record<SearchState, string> = {
   pending: SEARCH_MESSAGES.settingUp,
 };
 
-const titleButtonStyle: React.CSSProperties = { ...buttonStyle, padding: "10px 12px", textAlign: "left" };
-const deleteButtonStyle: React.CSSProperties = { ...buttonStyle, color: "var(--foreground-soft)" };
+const titleButtonStyle: React.CSSProperties = { padding: "10px 12px", textAlign: "left" };
+const deleteButtonStyle: React.CSSProperties = { color: "var(--foreground-soft)" };
 
 type RowProps = {
   note: NoteSummary;
@@ -37,10 +37,10 @@ function NoteRow(props: RowProps): React.JSX.Element {
   const { note, subs, searchStates, busy, confirmId, confirmSubTopics } = props;
   return (
     <li className={styles.row}>
-      <button type="button" className={styles.titleButton} style={titleButtonStyle} disabled={busy} onClick={() => props.onOpen(note.id)}>
+      <button type="button" {...buttonProps("secondary")} className={buttonClass("secondary", styles.titleButton)} style={titleButtonStyle} disabled={busy} onClick={() => props.onOpen(note.id)}>
         {note.title}
       </button>
-      <button type="button" className={styles.deleteButton} style={deleteButtonStyle} disabled={busy} onClick={() => props.onAskDelete(note.id)}>
+      <button type="button" {...buttonProps("secondary")} className={buttonClass("secondary", styles.deleteButton)} style={deleteButtonStyle} disabled={busy} onClick={() => props.onAskDelete(note.id)}>
         Delete
       </button>
       <span className={styles.status}>{SEARCH_WORDS[searchStates[note.id] ?? "not"]}</span>
@@ -48,10 +48,10 @@ function NoteRow(props: RowProps): React.JSX.Element {
         <div role="group" aria-label="Confirm delete" className={styles.confirm}>
           <p className={styles.confirmText}>{deleteTopicQuestion(note.title, confirmSubTopics)}</p>
           <div className={styles.confirmButtons}>
-            <button type="button" style={buttonStyle} disabled={busy} onClick={() => props.onConfirmDelete(note.id)}>
+            <button type="button" {...buttonProps("secondary")} disabled={busy} onClick={() => props.onConfirmDelete(note.id)}>
               {LIST_MESSAGES.confirmDelete}
             </button>
-            <button type="button" style={buttonStyle} disabled={busy} onClick={props.onCancelDelete}>
+            <button type="button" {...buttonProps("secondary")} disabled={busy} onClick={props.onCancelDelete}>
               {LIST_MESSAGES.cancel}
             </button>
           </div>
@@ -91,11 +91,11 @@ export default function NoteList(props: {
     <>
       <h3 className={styles.heading}>Notes</h3>
       <div className={styles.toolbar}>
-        <button type="button" style={buttonStyle} disabled={busy} onClick={props.onAdd}>
+        <button type="button" {...buttonProps("secondary")} disabled={busy} onClick={props.onAdd}>
           Add note
         </button>
         {notes.length > 0 ? (
-          <button type="button" className={styles.rebuildButton} style={buttonStyle} disabled={busy} onClick={props.onRebuild}>
+          <button type="button" {...buttonProps("secondary")} className={buttonClass("secondary", styles.rebuildButton)} disabled={busy} onClick={props.onRebuild}>
             {SEARCH_MESSAGES.rebuildButton}
           </button>
         ) : null}

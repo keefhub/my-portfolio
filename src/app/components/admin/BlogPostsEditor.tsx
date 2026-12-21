@@ -27,17 +27,7 @@ import DatePicker from "./DatePicker";
 import PostBodyField, { type BodyMemory } from "./PostBodyField";
 import type { ListScreenHooks } from "@/lib/admin/search";
 import ListEditor, { StatusBadge, type ListFieldsProps } from "./ListEditor";
-import {
-  FieldError,
-  buttonStyle,
-  ErrorMessage,
-  fieldProps,
-  groupStyle,
-  inputStyle,
-  labelStyle,
-  legendStyle,
-  textareaStyle,
-} from "./formParts";
+import { FieldError, ErrorMessage, fieldProps, groupStyle, inputStyle, labelStyle, legendStyle, textareaStyle, buttonProps } from "./formParts";
 
 type ImagesState = { images: UploadedImage[]; failed: boolean };
 
@@ -215,7 +205,7 @@ export default function BlogPostsEditor(props: ListScreenHooks): React.JSX.Eleme
         />
         <button
           type="button"
-          style={{ ...buttonStyle, alignSelf: "flex-start" }}
+          {...buttonProps("secondary")} style={{ alignSelf: "flex-start" }}
           disabled={disabled}
           onClick={() => {
             bodyMemory.current.previewing = true;

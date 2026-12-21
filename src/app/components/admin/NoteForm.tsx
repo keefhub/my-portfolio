@@ -6,7 +6,7 @@ import type { NoteContent, NoteSummary } from "@/lib/admin/notes";
 import { subTopicsOf, TOPIC_MESSAGES } from "@/lib/admin/noteTopics";
 import NoteSubTopics from "./NoteSubTopics";
 import NoteTopicChoice from "./NoteTopicChoice";
-import { buttonStyle, FieldError, fieldProps, inputStyle, labelStyle } from "./formParts";
+import { buttonProps, FieldError, fieldProps, inputStyle, labelStyle } from "./formParts";
 import HistoryPanel from "./HistoryPanel";
 import styles from "./notes.module.css";
 
@@ -54,7 +54,7 @@ export default function NoteForm(props: {
               type="button"
               aria-expanded={historyOpen}
               aria-controls="entry-history-panel"
-              style={buttonStyle}
+              {...buttonProps("secondary")}
               disabled={busy}
               onClick={props.onToggleHistory}
             >

@@ -24,7 +24,7 @@ import {
   type SubscriptionsStore,
 } from "@/lib/admin/subscriptionsClient";
 import {
-  buttonStyle,
+  buttonProps,
   fieldProps,
   FieldError,
   inputStyle,
@@ -434,7 +434,7 @@ export default function SubscriptionsSection(props: {
         <div role="group" aria-label="Payments" className={styles.field}>
           <Notice kind="alert" text={PAYMENT_TEXTS.loadFailed} />
           <div className={styles.actions}>
-            <button type="button" style={buttonStyle} onClick={payments.retry}>
+            <button type="button" {...buttonProps("secondary")} onClick={payments.retry}>
               Try again
             </button>
           </div>

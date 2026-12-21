@@ -13,7 +13,7 @@ import {
   type TaskTag,
   type TaskTagLink,
 } from "@/lib/admin/taskTags";
-import { buttonStyle, ErrorMessage } from "./formParts";
+import { buttonProps, ErrorMessage } from "./formParts";
 import FormWindow from "./FormWindow";
 import { useFormWindow } from "./useFormWindow";
 import { TagChip, TagForm } from "./TagParts";
@@ -75,7 +75,7 @@ export default function TagManager(props: {
   return (
     <div role="group" aria-label="Manage tags" className={styles.tagForm}>
       <div className={styles.actions}>
-        <button type="button" ref={newRef} style={buttonStyle} onClick={() => show({ kind: "new" })}>
+        <button type="button" ref={newRef} {...buttonProps("secondary")} onClick={() => show({ kind: "new" })}>
           {addLabel("tag")}
         </button>
       </div>
@@ -131,7 +131,7 @@ export default function TagManager(props: {
                   <span>{count === 1 ? "On 1 task" : `On ${count} tasks`}</span>
                   <button
                     type="button"
-                    style={buttonStyle}
+                    {...buttonProps("secondary")}
                     aria-label={`Edit tag ${tag.name}`}
                     onClick={() => show({ kind: "change", id: tag.id })}
                   >
@@ -139,7 +139,7 @@ export default function TagManager(props: {
                   </button>
                   <button
                     type="button"
-                    style={buttonStyle}
+                    {...buttonProps("secondary")}
                     aria-label={`Delete tag ${tag.name}`}
                     onClick={() => show({ kind: "delete", id: tag.id })}
                   >
@@ -153,12 +153,12 @@ export default function TagManager(props: {
                       <ErrorMessage text={message} />
                     ) : null}
                     <div className={styles.actions}>
-                      <button type="button" style={buttonStyle} onClick={() => show(null)}>
+                      <button type="button" {...buttonProps("secondary")} onClick={() => show(null)}>
                         {LIST_MESSAGES.cancel}
                       </button>
                       <button
                         type="button"
-                        style={buttonStyle}
+                        {...buttonProps("secondary")}
                         disabled={props.busy}
                         onClick={() => void confirm(tag.id)}
                       >

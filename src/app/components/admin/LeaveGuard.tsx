@@ -2,7 +2,7 @@
 
 import React from "react";
 import { LEAVE_MESSAGES } from "@/lib/admin/saveState";
-import { buttonStyle } from "./formParts";
+import { buttonProps } from "./formParts";
 
 export type LeaveGuard = {
   reportDirty: (dirty: boolean) => void;
@@ -151,10 +151,10 @@ export function LeaveGuardProvider(props: { children: React.ReactNode }): React.
               {LEAVE_MESSAGES.body}
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button type="button" ref={stayRef} style={buttonStyle} onClick={stay}>
+              <button type="button" ref={stayRef} {...buttonProps("secondary")} onClick={stay}>
                 {LEAVE_MESSAGES.stay}
               </button>
-              <button type="button" ref={leaveRef} style={buttonStyle} onClick={leave}>
+              <button type="button" ref={leaveRef} {...buttonProps("secondary")} onClick={leave}>
                 {LEAVE_MESSAGES.leave}
               </button>
             </div>

@@ -2,7 +2,7 @@
 
 import type { NoteSummary } from "@/lib/admin/notes";
 import { subTopicsOf } from "@/lib/admin/noteTopics";
-import { buttonStyle } from "./formParts";
+import { buttonProps, buttonClass } from "./formParts";
 import styles from "./notes.module.css";
 
 // The sub topics area of an opened main topic: one button per sub topic, or a line saying there are none.
@@ -24,8 +24,9 @@ export default function NoteSubTopics(props: {
             <button
               key={note.id}
               type="button"
-              className={styles.titleButton}
-              style={{ ...buttonStyle, padding: "10px 12px", textAlign: "left" }}
+              {...buttonProps("secondary")}
+              className={buttonClass("secondary", styles.titleButton)}
+              style={{ padding: "10px 12px", textAlign: "left" }}
               disabled={props.busy}
               onClick={() => props.onOpen(note.id)}
             >

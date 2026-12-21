@@ -5,52 +5,13 @@ import controls from "./controls.module.css";
 
 export type ButtonKind = "primary" | "secondary" | "quiet" | "addRow";
 
-// Radii use the --radius-sm token. The paddings (primary, secondary, addRow) stay raw lengths
-// because globals.css has no spacing token with those values.
-export const BUTTON_KINDS: Record<ButtonKind, React.CSSProperties> = {
-  primary: {
-    minHeight: 44,
-    background: "var(--foreground)",
-    border: "1px solid var(--foreground)",
-    color: "var(--background)",
-    borderRadius: "var(--radius-sm)",
-    padding: "0.5rem 1rem",
-    fontWeight: 600,
-    cursor: "pointer",
-  },
-  secondary: {
-    minHeight: 44,
-    background: "var(--surface-alt)",
-    border: "1px solid var(--border-strong)",
-    color: "var(--foreground)",
-    borderRadius: "var(--radius-md)",
-    padding: "0 16px",
-    cursor: "pointer",
-  },
-  quiet: {
-    minHeight: 44,
-    minWidth: 44,
-    background: "transparent",
-    border: "none",
-    color: "var(--foreground)",
-    cursor: "pointer",
-  },
-  addRow: {
-    minHeight: 44,
-    width: "100%",
-    background: "transparent",
-    border: "1px dashed var(--border)",
-    color: "var(--foreground)",
-    borderRadius: "var(--radius-sm)",
-    padding: "0.75rem",
-    cursor: "pointer",
-  },
-};
+export function buttonProps(kind: ButtonKind): { className: string; "data-variant": ButtonKind } {
+  return { className: controls[kind], "data-variant": kind };
+}
 
-export const buttonStyle: React.CSSProperties = BUTTON_KINDS.secondary;
-
-export function buttonProps(kind: ButtonKind): { style: React.CSSProperties; "data-variant": ButtonKind } {
-  return { style: BUTTON_KINDS[kind], "data-variant": kind };
+/** A button's kind class joined with a call site's own class. */
+export function buttonClass(kind: ButtonKind, extra?: string): string {
+  return extra ? `${controls[kind]} ${extra}` : controls[kind];
 }
 
 /** One failure message: red text on a tint with a left bar; words come from the caller. */

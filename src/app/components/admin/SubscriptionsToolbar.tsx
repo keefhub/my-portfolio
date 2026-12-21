@@ -1,7 +1,7 @@
 "use client";
 
 import { addLabel } from "@/lib/admin/formWords";
-import { buttonProps } from "./formParts";
+import { buttonClass, buttonProps } from "./formParts";
 import styles from "./subscriptions.module.css";
 
 export default function SubscriptionsToolbar(props: {
@@ -16,8 +16,8 @@ export default function SubscriptionsToolbar(props: {
     <div role="group" aria-label="Subscriptions toolbar" className={styles.toolbar}>
       <button
         type="button"
-        className={styles.toolbarItem}
         {...buttonProps("primary")}
+        className={buttonClass("primary", styles.toolbarItem)}
         onClick={props.onAddSubscription}
       >
         {addLabel("subscription")}
@@ -26,8 +26,8 @@ export default function SubscriptionsToolbar(props: {
         <button
           type="button"
           ref={(element) => income.capture?.(element)}
-          className={styles.toolbarItem}
           {...buttonProps("secondary")}
+          className={buttonClass("secondary", styles.toolbarItem)}
           onClick={income.onOpen}
         >
           {income.label}
@@ -37,8 +37,8 @@ export default function SubscriptionsToolbar(props: {
         <button
           type="button"
           ref={(element) => props.captureTag?.(element)}
-          className={styles.toolbarItem}
           {...buttonProps("secondary")}
+          className={buttonClass("secondary", styles.toolbarItem)}
           onClick={onAddTag}
         >
           {addLabel("tag")}

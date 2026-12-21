@@ -18,7 +18,7 @@ import ListEditor, { type ListFieldsProps } from "./ListEditor";
 import MonthPicker from "./MonthPicker";
 import {
   FieldError,
-  buttonStyle,
+  buttonProps,
   fieldProps,
   groupStyle,
   inputStyle,
@@ -163,7 +163,7 @@ function renderFields(props: ListFieldsProps<ExperienceContent>): React.ReactNod
               <button
                 type="button"
                 aria-label={`Remove detail line ${index + 1}`}
-                style={buttonStyle}
+                {...buttonProps("secondary")}
                 disabled={disabled}
                 onClick={() =>
                   onChange({ ...value, details: value.details.filter((_, i) => i !== index) })
@@ -177,7 +177,7 @@ function renderFields(props: ListFieldsProps<ExperienceContent>): React.ReactNod
         <div>
           <button
             type="button"
-            style={buttonStyle}
+            {...buttonProps("secondary")}
             disabled={disabled}
             onClick={() => onChange({ ...value, details: [...value.details, ""] })}
           >

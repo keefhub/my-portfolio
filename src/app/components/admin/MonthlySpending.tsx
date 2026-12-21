@@ -15,7 +15,7 @@ import {
   type SpendingCard,
 } from "@/lib/admin/spending";
 import { amountText, type SubscriptionCurrency } from "@/lib/admin/subscriptions";
-import { buttonStyle, inputStyle, labelStyle, Notice } from "./formParts";
+import { buttonProps, inputStyle, labelStyle, Notice } from "./formParts";
 import FormWindow from "./FormWindow";
 import { useFormWindow } from "./useFormWindow";
 import MonthPicker from "./MonthPicker";
@@ -63,7 +63,7 @@ function Row(props: {
       <span className={styles.spendForm}>
         <button
           type="button"
-          style={buttonStyle}
+          {...buttonProps("secondary")}
           aria-label={`Record amount for ${name}`}
           disabled={busy}
           onClick={() => {

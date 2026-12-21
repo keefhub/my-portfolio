@@ -3,7 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { LIST_MESSAGES } from "@/lib/admin/list";
 import { saveLabel } from "@/lib/admin/formWords";
-import { buttonStyle, fieldProps, FieldError, inputStyle, labelStyle } from "./formParts";
+import { buttonProps, fieldProps, FieldError, inputStyle, labelStyle } from "./formParts";
 import styles from "./taskBoard.module.css";
 
 export default function NameForm(props: {
@@ -55,10 +55,10 @@ export default function NameForm(props: {
       />
       {props.formId === undefined ? (
         <div className={styles.actions}>
-          <button type="submit" style={buttonStyle} disabled={props.busy}>
+          <button type="submit" {...buttonProps("secondary")} disabled={props.busy}>
             {saveLabel("column")}
           </button>
-          <button type="button" style={buttonStyle} onClick={props.onCancel}>
+          <button type="button" {...buttonProps("secondary")} onClick={props.onCancel}>
             {LIST_MESSAGES.cancel}
           </button>
         </div>

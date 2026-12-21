@@ -1,10 +1,9 @@
 "use client";
 
 import type { StudySource } from "@/lib/admin/study";
-import { buttonStyle, plainTextStyle } from "./formParts";
+import { plainTextStyle, buttonProps } from "./formParts";
 
 const sourceButtonStyle: React.CSSProperties = {
-  ...buttonStyle,
   font: "inherit",
   textAlign: "left",
   minWidth: 0,
@@ -38,7 +37,7 @@ export default function SummaryView(props: {
       >
         {props.sources.map((source) => (
           <li key={source.id} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", minWidth: 0 }}>
-            <button type="button" style={sourceButtonStyle} onClick={() => props.onOpenNote(source.id)}>
+            <button type="button" {...buttonProps("secondary")} style={sourceButtonStyle} onClick={() => props.onOpenNote(source.id)}>
               {source.title}
             </button>
             <span style={plainTextStyle}>{source.course}</span>

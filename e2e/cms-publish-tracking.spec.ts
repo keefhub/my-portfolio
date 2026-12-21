@@ -519,8 +519,8 @@ test("E2E-12: the not-live count sits next to Publish and stays on every screen"
     expect(t).not.toBeNull();
     expect(b).not.toBeNull();
     if (t && b) {
-      expect(t.x < b.x + b.width && b.x < t.x + t.width, "boxes overlap horizontally").toBe(true);
-      expect(Math.abs(t.y - (b.y + b.height))).toBeLessThanOrEqual(80);
+      expect(t.x, "status sits at or right of the button").toBeGreaterThanOrEqual(b.x + b.width - 1);
+      expect(t.y < b.y + b.height && b.y < t.y + t.height, "vertical ranges overlap").toBe(true);
     }
     await Go(page, "Posts");
     await expect(TopText(page, "2 changes not live")).toBeVisible();

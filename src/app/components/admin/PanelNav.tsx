@@ -41,6 +41,7 @@ function SectionList(props: {
               {groupSections.map((s) => {
                 const isCurrent = s.id === current;
                 const countId = `${idPrefix}${s.id}`;
+                const Icon = BAR_ICONS[s.id];
                 return (
                   <li key={s.id} className={styles.menuItem}>
                     <button
@@ -50,6 +51,7 @@ function SectionList(props: {
                       aria-describedby={hasMenuCount(s.id) ? countId : undefined}
                       onClick={() => onSelect(s.id)}
                     >
+                      <Icon size={20} aria-hidden="true" />
                       {s.label}
                     </button>
                     {hasMenuCount(s.id) && (

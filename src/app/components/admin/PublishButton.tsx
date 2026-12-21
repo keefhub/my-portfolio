@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PUBLISH_MESSAGES, publishSite } from "@/lib/admin/publish";
 import { buttonProps, statusStyle } from "./formParts";
+import styles from "./panel.module.css";
 import StatusLabel from "./StatusLabel";
 import { PublishStatusLines, usePublishStatus } from "./PublishStatus";
 
@@ -42,7 +43,7 @@ export default function PublishButton(): React.JSX.Element {
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
+    <div className={styles.publishGroup}>
       <button
         type="button"
         {...buttonProps("primary")}
@@ -53,9 +54,13 @@ export default function PublishButton(): React.JSX.Element {
         Publish
       </button>
       <PublishStatusLines />
-      {message && message.kind === "alert" && <StatusLabel kind="failed" live="alert" text={message.text} />}
+      {message && message.kind === "alert" && (
+        <div className={styles.publishMessage}>
+          <StatusLabel kind="failed" live="alert" text={message.text} />
+        </div>
+      )}
       {message && message.kind !== "alert" && (
-        <p role="status" style={{ ...statusStyle, color: "var(--muted)" }}>
+        <p role="status" className={styles.publishMessage} style={{ ...statusStyle, color: "var(--muted)" }}>
           {message.text}
         </p>
       )}

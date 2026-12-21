@@ -221,6 +221,7 @@ function OwnerShell(): React.JSX.Element {
         </button>
         <PublishButton />
       </header>
+      <div className={styles.shellBody}>
       <SideMenu
         sections={ADMIN_SECTIONS}
         current={selected}
@@ -249,6 +250,7 @@ function OwnerShell(): React.JSX.Element {
         {selected === "tech-stack" && <TechStackEditor key={screenKey("tech-stack")} {...screenProps("tech-stack")} />}
         {selected === "blog-posts" && <BlogPostsEditor key={screenKey("blog-posts")} {...screenProps("blog-posts")} />}
       </main>
+      </div>
       <BottomBar
         bar={bar.shown}
         current={selected}

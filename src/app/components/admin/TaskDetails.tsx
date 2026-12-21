@@ -20,6 +20,7 @@ import TaskLinks from "./TaskLinks";
 import TaskNotes from "./TaskNotes";
 import TaskTime from "./TaskTime";
 import styles from "./taskBoard.module.css";
+import windowStyles from "./formWindow.module.css";
 
 type Converted = { source: string; html: string; failed: boolean };
 
@@ -126,17 +127,17 @@ export default function TaskDetails(props: {
   const moveId = useId();
 
   return (
-    <div role="group" aria-label="Task details" className={styles.modalGroup}>
-      <header className={styles.modalHeader}>
+    <div role="group" aria-label="Task details" className={windowStyles.modalGroup}>
+      <header className={windowStyles.modalHeader}>
         <div className={styles.modalHeading}>
           {column !== undefined ? <p className={styles.modalCrumb}>{column.name}</p> : null}
-          <h4 className={styles.modalTitle}>{task.title}</h4>
+          <h4 className={windowStyles.modalTitle}>{task.title}</h4>
         </div>
-        <button type="button" className={styles.modalClose} aria-label="Close" onClick={actions.onClose}>
+        <button type="button" className={windowStyles.modalClose} aria-label="Close" onClick={actions.onClose}>
           <X size={20} aria-hidden="true" />
         </button>
       </header>
-      <div className={styles.modalBody}>
+      <div className={windowStyles.modalBody}>
         <div className={styles.propertyBar}>
           <p className={styles.property} data-priority={task.priority}>
             Priority: {PRIORITY_LABELS[task.priority]}
@@ -236,7 +237,7 @@ export default function TaskDetails(props: {
           </div>
         </div>
       </div>
-      <footer className={styles.modalFooter}>
+      <footer className={windowStyles.modalFooter}>
         <button type="button" style={buttonStyle} className={styles.footerButton} disabled={busy} onClick={actions.onEdit}>
           <Pencil size={16} aria-hidden="true" />
           Edit task

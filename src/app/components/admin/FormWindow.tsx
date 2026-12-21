@@ -6,7 +6,7 @@ import { CANCEL_LABEL, saveLabel, type FormThing } from "@/lib/admin/formWords";
 import { buttonProps } from "./formParts";
 import { useLeaveGuard } from "./LeaveGuard";
 import TaskModal from "./TaskModal";
-import styles from "./taskBoard.module.css";
+import styles from "./formWindow.module.css";
 
 /**
  * A create or change form in a window (a bottom sheet on a phone). The form inside keeps its own

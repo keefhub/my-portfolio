@@ -1,12 +1,13 @@
-import { CalendarClock, CircleDot, TriangleAlert, type LucideIcon } from "lucide-react";
+import { CalendarClock, CircleDot, Clock, TriangleAlert, type LucideIcon } from "lucide-react";
 import controls from "./controls.module.css";
 
-export type StatusKind = "failed" | "overdue" | "due-this-week" | "in-progress";
+export type StatusKind = "failed" | "overdue" | "due-today" | "due-this-week" | "in-progress";
 export type StatusTone = "danger" | "warning" | "success";
 
 export const STATUS_LOOKS: Record<StatusKind, { tone: StatusTone; icon: LucideIcon }> = {
   failed: { tone: "danger", icon: TriangleAlert },
   overdue: { tone: "danger", icon: TriangleAlert },
+  "due-today": { tone: "warning", icon: Clock },
   "due-this-week": { tone: "warning", icon: CalendarClock },
   "in-progress": { tone: "success", icon: CircleDot },
 };

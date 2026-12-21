@@ -700,7 +700,7 @@ test("E2E-09: the label code is reached only by the board, and nothing public, s
   expect(dnd).not.toContain("singaporeDay");
   expect(board).not.toContain("singaporeDay");
   expect(dnd).toContain("@/lib/admin/taskDue");
-  expect(dnd).toContain("fontWeight: 700");
+  expect(dnd).toContain("StatusLabel");
   expect(board).toContain("dueToday");
   expect(board.split("burndownToday(timeData.now)").length - 1).toBeGreaterThanOrEqual(2);
 

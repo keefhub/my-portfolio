@@ -785,6 +785,7 @@ test("E2E-ACC-11: the owner links a task to a study note and a draft post, and e
     await btn(items, "Notes on caching").click();
     await expect(screenOf(page)).toHaveCount(0);
     await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Notes on caching");
+    await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
     await btn(adminMenu(page), "Tasks").click();
     await openCard(page, "Write caching summary");
     await btn(detailsOf(page, "To do").getByRole("group", { name: "Links", exact: true }).getByRole("listitem"), "Binary trees").click();

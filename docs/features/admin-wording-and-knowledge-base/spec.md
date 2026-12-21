@@ -1,14 +1,14 @@
 # Same Words And A Calmer Knowledge Base In The Admin Panel — Feature Specification
 
 > Story: [story.md](story.md). Impact: [impact.md](impact.md). Design: docs/requirements/admin-panel-redesign-design.md.
-> Version 2 · 2026-12-21
+> Version 3 · 2026-12-21
 
 ## 1. Scenarios
 
 | Scenario (story.md) | Test rows |
 | --- | --- |
 | Owner sees "Add" on every create button | E2E-04 |
-| Owner sees "Delete" only where the thing is gone for good | E2E-01, E2E-02, E2E-03 |
+| Owner sees "Delete" only where the thing is gone for good | E2E-01, E2E-02, E2E-03, E2E-14, E2E-15 |
 | Owner sees what each form saves | E2E-05, E2E-06, E2E-07, E2E-08 |
 | Owner sees empty states that end in a full stop | E2E-09, E2E-10 |
 | Owner sees the chosen Knowledge base area clearly | E2E-11 |
@@ -20,7 +20,7 @@
 - D1 — Updating existing specs to read the new words is approved; each keeps what it checks, none is deleted, skipped or loosened (B13 holds). [human: intent §4]
 - D2 — Words follow the proposal's wording table; "Delete" where a thing is gone for good, "Remove" only where the original survives (task link, a paragraph or detail line of an unsaved form, a bottom-bar pick, a course chip). [human: intent §2.4]
 - D3 — Look, layout and words only: no route, table, store, load or public file changes; the sign-in card is untouched. [human: intent §3]
-- D4 — The text of the delete flow moves with its button: the column's and the checklist item's confirm question, confirm button, confirm group name and the item button's accessible name say "Delete"; the success message "Column removed" and the three error texts "…could not be removed. Try again." stay, as they are not in the table. [auto: narrows intent §2.4]
+- D4 — The text of the delete flow moves with its button: the column's and the checklist item's confirm question, confirm button, confirm group name and the item button's accessible name say "Delete"; and so do the messages of the same action, by the error rule of intent §2.4 and the proposal's wording table: the column's success message becomes "Column deleted." (a sentence, so a full stop), its failure "The column could not be deleted. Try again." and the item's failure "The item could not be deleted. Try again."; the link's "The link could not be removed. Try again." stays (the original survives). [human: orchestrator ruling]
 - D5 — Create buttons already read "Add tag" (task tags, subscription tags), "Add card" and "Add note" (landed with `admin-form-window` through `addLabel`). This slice only adds a `[guard]` row (E2E-04) and leaves form names ("New tag form", "New card form", "New sprint") and the task note box label "New note" alone: they are not buttons and many specs find them by name. [auto]
 - D6 — The inline create form of the task tag editor (`TaskTagsEditor.tsx`) has its button renamed from "Create tag" to "Save tag"; the form-in-window tag forms already get "Save tag" from the window's foot, and `TagManager.tsx` keeps passing the required `submitLabel` of `TagForm` (`TagParts.tsx` is not touched) but as `saveLabel("tag")` instead of "Save" (the window hides the form's own buttons). [auto]
 - D7 — "Save profile" (the profile form) and "Save sprint" (the sprint form) come from `saveLabel`, so `FormThing` gains `profile` and `sprint` as the design says. The Customize bottom bar picker's "Save" is a sheet action, not one of the table's forms: it keeps "Save" (it is read by about ten specs that would otherwise change for no table row). [auto]
@@ -41,6 +41,10 @@
 | Column confirm group name, question, button | `Confirm remove`, `Remove the column "<name>"?`, `Confirm remove` | `Confirm delete`, `Delete the column "<name>"?`, `Confirm delete` |
 | Checklist item button name and text | `Remove item <text>`, Remove | `Delete item <text>`, Delete |
 | Checklist confirm group, question, button | `Confirm item remove`, `Remove the item "<text>" permanently? This cannot be undone.`, `Confirm remove item` | `Confirm item delete`, `Delete the item "<text>" permanently? This cannot be undone.`, `Confirm delete item` |
+| Column delete success message | Column removed | Column deleted. |
+| Column delete failure | The column could not be removed. Try again. | The column could not be deleted. Try again. |
+| Checklist item delete failure | The item could not be removed. Try again. | The item could not be deleted. Try again. |
+| Task link failure | The link could not be removed. Try again. | unchanged |
 | Task link button and confirm | `Remove link <title>`, `Confirm remove link` | unchanged |
 | Profile form button | Save | Save profile |
 | Sprint form button | Save | Save sprint |
@@ -51,7 +55,7 @@
 ### Shared pieces
 
 - `src/lib/admin/formWords.ts`: `FormThing` gains `"profile" | "sprint"`; `FORM_THINGS` gains `profile: "profile"`, `sprint: "sprint"`; `saveLabel` and `addLabel` unchanged.
-- `src/lib/admin/taskColumns.ts` `columnRemoveQuestion(name)` and `src/lib/admin/taskChecklist.ts` `checklistRemoveQuestion(text)` keep their names and return the new wording.
+- `src/lib/admin/taskColumns.ts` `columnRemoveQuestion(name)` and `src/lib/admin/taskChecklist.ts` `checklistRemoveQuestion(text)` keep their names and return the new wording; `COLUMN_MESSAGES.removed` / `removeFailed` and `CHECKLIST_MESSAGES.removeFailed` keep their keys and carry the new texts (a component reads them, never a copy).
 - Segmented control and strip: classes added to `src/app/components/admin/notes.module.css` (tokens only, no raw colours, no `dark:`), used by `KnowledgeBase.tsx` and `UsageLine.tsx`. `UsageLine.tsx` keeps `Notice` for its failure and `USAGE_LABELS` / `figureText` for its figures.
 
 ### Must not
@@ -62,9 +66,11 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
 
 | ID | Scenario | Method | Start | Action | Expected |
 | --- | --- | --- | --- | --- | --- |
-| E2E-01 | Delete only where gone for good | e2e | Signed-in owner, Tasks board with the column "Waiting" holding no task | Read the column's actions; press "Delete" | Buttons "Rename", "Delete", "Mark as done column" and none named "Remove"; a group "Confirm delete" shows `Delete the column "Waiting"?` and a "Confirm delete" button; pressing Cancel leaves the column and the group disappears; pressing "Confirm delete" shows "Column removed" |
+| E2E-01 | Delete only where gone for good | e2e | Signed-in owner, Tasks board with the column "Waiting" holding no task | Read the column's actions; press "Delete" | Buttons "Rename", "Delete", "Mark as done column" and none named "Remove"; a group "Confirm delete" shows `Delete the column "Waiting"?` and a "Confirm delete" button; pressing Cancel leaves the column and the group disappears; pressing "Confirm delete" shows "Column deleted." and no "Column removed" |
 | E2E-02 | Delete only where gone for good | e2e | A task with the checklist item "Book photo" opened | Read the item's buttons; press "Delete item Book photo" | Buttons "Edit item Book photo" and "Delete item Book photo", no "Remove item …"; group "Confirm item delete" shows `Delete the item "Book photo" permanently? This cannot be undone.` with buttons "Cancel" and "Confirm delete item"; confirming removes the item |
 | E2E-03 | Delete only where gone for good | e2e | `[guard]` A task with a link titled "Binary trees" | Read the link's button; press it | The button reads "Remove" (name "Remove link Binary trees") and opens the group "Confirm remove link" with `Remove the link "Binary trees"? Only the link is removed.` |
+| E2E-14 | Delete only where gone for good | e2e | Signed-in owner, column "Waiting" with no task, the column delete request made to fail (the test intercepts it with a 500) | Press "Delete", then "Confirm delete" | An alert reads exactly "The column could not be deleted. Try again." and none reads "could not be removed"; the column stays |
+| E2E-15 | Delete only where gone for good | e2e | A task with the checklist item "Book photo" opened, the item delete request made to fail (intercepted, 500) | Press "Delete item Book photo", then "Confirm delete item" | An alert in the confirm group reads exactly "The item could not be deleted. Try again." and none reads "could not be removed"; the item stays |
 | E2E-04 | "Add" on every create button | e2e | `[guard]` Tasks (Manage tags, a task's tag editor and notes), Subscriptions (Tags, Cards) | Read the create buttons | Buttons "Add tag" (Manage tags and the subscription Tags area), "Add card", "Add note" (a task's notes); no button named "New tag", "New card", "New note" or "Create tag" |
 | E2E-05 | What each form saves | e2e | Profile section with the form loaded | Read the form's save button, change the name, press it | The button is named "Save profile" and no button named exactly "Save" is in the section; pressing it saves as before and the saved notice shows |
 | E2E-06 | What each form saves | e2e | Tasks board, Sprints form opened | Read the form's save button, fill name and two dates, press it | The button is named "Save sprint", none is named exactly "Save"; the sprint is added as before |
@@ -80,7 +86,7 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
 
 ### Step 1 — Delete, Save <thing>, the tag button and the Assistant line
 
-- **Tests:** E2E-01, E2E-02, E2E-03, E2E-04, E2E-05, E2E-06, E2E-07, E2E-08, E2E-13
+- **Tests:** E2E-01, E2E-02, E2E-03, E2E-14, E2E-15, E2E-04, E2E-05, E2E-06, E2E-07, E2E-08, E2E-13
 - **Depends on:** none
 - **Files:**
   - change `src/lib/admin/formWords.ts`
@@ -98,10 +104,10 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
   - change `e2e/task-board-columns.spec.ts`, `e2e/add-tasks-to-board.spec.ts`, `e2e/delete-a-task.spec.ts`, `e2e/mark-a-done-column.spec.ts`, `e2e/task-board-acceptance.spec.ts`, `e2e/admin-task-board-look.spec.ts`, `e2e/task-checklists.spec.ts`, `e2e/task-sprints.spec.ts`, `e2e/tag-tasks.spec.ts`, `e2e/owner-edits-profile.spec.ts`, `e2e/cms-profile-history.spec.ts`, `e2e/cms-publish-tracking.spec.ts`, `e2e/cms-autosave.spec.ts`, `e2e/cms-editor-save-state.spec.ts`, `e2e/admin-type-and-status-styles.spec.ts`, `e2e/owner-uploads-images.spec.ts`, `e2e/hosting-and-backend-migration-acceptance.spec.ts`
 - **Risk:** low — words only; each button keeps its handler.
 - **Verify:**
-  - `npx playwright test e2e/admin-wording-and-knowledge-base.spec.ts -g "E2E-01|E2E-02|E2E-03|E2E-04|E2E-05|E2E-06|E2E-07|E2E-08|E2E-13"` → 9 passed
+  - `npx playwright test e2e/admin-wording-and-knowledge-base.spec.ts -g "E2E-01|E2E-02|E2E-03|E2E-04|E2E-05|E2E-06|E2E-07|E2E-08|E2E-13|E2E-14|E2E-15"` → 11 passed
   - `npx playwright test e2e/task-board-columns.spec.ts e2e/add-tasks-to-board.spec.ts e2e/delete-a-task.spec.ts e2e/mark-a-done-column.spec.ts e2e/task-board-acceptance.spec.ts e2e/admin-task-board-look.spec.ts e2e/task-checklists.spec.ts e2e/task-sprints.spec.ts e2e/tag-tasks.spec.ts e2e/owner-edits-profile.spec.ts e2e/cms-profile-history.spec.ts e2e/cms-publish-tracking.spec.ts e2e/cms-autosave.spec.ts e2e/cms-editor-save-state.spec.ts e2e/admin-type-and-status-styles.spec.ts e2e/owner-uploads-images.spec.ts e2e/hosting-and-backend-migration-acceptance.spec.ts e2e/task-links.spec.ts e2e/choose-phone-bottom-bar.spec.ts --workers=1` → all pass (built site; run after the test data below is updated)
 - **Stop-if:** `saveLabel` is not what `FormWindow` renders for the window foot (then E2E-08 cannot be a guard); `ProfileEditor.tsx` or `SprintPanel.tsx` has more than one submit button.
-- **Notes:** Test-data note for the test author: in the older specs above change only locators and expected words to the new UI and keep every assertion's meaning: column "Remove" → "Delete", group "Confirm remove" → "Confirm delete", `Remove the column …` → `Delete the column …`; checklist `Remove item …` → `Delete item …`, `Confirm remove item` → `Confirm delete item`, group `Confirm item remove` → `Confirm item delete`, its question likewise; profile "Save" → "Save profile" (only where the click or check is on the profile form: `owner-edits-profile`, `cms-profile-history`, `cms-publish-tracking`, `cms-autosave`, `cms-editor-save-state`, `admin-type-and-status-styles`, `owner-uploads-images`, `hosting-and-backend-migration-acceptance`; other "Save" clicks on the bottom bar picker or a form already in a window stay); sprint "Save" → "Save sprint" (`task-sprints`, `task-board-acceptance`); "Create tag" → "Save tag" (`tag-tasks`); the Assistant text in `hosting-and-backend-migration-acceptance` (line 54 text snapshot) to the new description. `task-links` and `choose-phone-bottom-bar` change nothing; they are listed to prove the link and the bar keep their words. `admin-task-board-look` reads "Remove" on lines 349 and 474. Grep each file for the old word before editing; edit only the lines that read it. Extend `formWords.ts` first.
+- **Notes:** Test-data note for the test author: in the older specs above change only locators and expected words to the new UI and keep every assertion's meaning: column "Remove" → "Delete", group "Confirm remove" → "Confirm delete", `Remove the column …` → `Delete the column …`; checklist `Remove item …` → `Delete item …`, `Confirm remove item` → `Confirm delete item`, group `Confirm item remove` → `Confirm item delete`, its question likewise; "Column removed" → "Column deleted." (`task-board-columns` lines 535, 559; `add-tasks-to-board` lines 939, 945; `delete-a-task` line 483; `task-board-acceptance` line 331), "The column could not be removed. Try again." → "The column could not be deleted. Try again." (`task-board-columns` line 644) and "The item could not be removed. Try again." → "The item could not be deleted. Try again." (`task-checklists` line 903), text only; `task-links` line 842 ("The link could not be removed. Try again.") stays; profile "Save" → "Save profile" (only where the click or check is on the profile form: `owner-edits-profile`, `cms-profile-history`, `cms-publish-tracking`, `cms-autosave`, `cms-editor-save-state`, `admin-type-and-status-styles`, `owner-uploads-images`, `hosting-and-backend-migration-acceptance`; other "Save" clicks on the bottom bar picker or a form already in a window stay); sprint "Save" → "Save sprint" (`task-sprints`, `task-board-acceptance`); "Create tag" → "Save tag" (`tag-tasks`); the Assistant text in `hosting-and-backend-migration-acceptance` (line 54 text snapshot) to the new description. `task-links` and `choose-phone-bottom-bar` change nothing; they are listed to prove the link and the bar keep their words. `admin-task-board-look` reads "Remove" on lines 349 and 474. Grep each file for the old word before editing; edit only the lines that read it. Extend `formWords.ts` first.
 
 ### Step 2 — Empty states end in a full stop
 

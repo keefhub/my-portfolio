@@ -1091,8 +1091,9 @@ test("E2E-14: a rename keeps the label, a removal clears the mark, and a column 
 
   // (1)
   await btn(itemOf(page, "Done"), "Rename").click();
-  await itemOf(page, "Done").getByRole("textbox", { name: "Column name" }).fill("Finished");
-  await btn(itemOf(page, "Done"), "Save").click();
+  const renameWindow = page.getByRole("dialog", { name: "Rename column", exact: true });
+  await renameWindow.getByRole("textbox", { name: "Column name" }).fill("Finished");
+  await btn(renameWindow, "Save column").click();
   await expect(doneLabel(page, "Finished")).toHaveCount(1);
   expect(await getDone(request, owner)).toBe(ids.DONE);
 

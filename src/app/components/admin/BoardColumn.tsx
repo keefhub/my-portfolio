@@ -14,7 +14,7 @@ import { columnPoints, DEFAULT_PRIORITY, pointsText, type TaskFormValues } from 
 import { ColumnItem, SortableCard } from "./BoardDnd";
 import { DeleteTaskConfirm, RemoveColumnConfirm } from "./BoardConfirms";
 import { openTaskId } from "./boardTypes";
-import { buttonStyle } from "./formParts";
+import { buttonProps } from "./formParts";
 import FormWindow from "./FormWindow";
 import NameForm from "./NameForm";
 import TaskForm from "./TaskForm";
@@ -28,6 +28,7 @@ const NEW_TASK: TaskFormValues = { title: "", description: "", priority: DEFAULT
 export default function BoardColumn(props: {
   board: TaskBoardModel;
   column: TaskColumn;
+  lane: number;
   onOpenNote: (id: string) => void;
   onOpenPost: (slug: string) => void;
 }): React.JSX.Element {
@@ -45,33 +46,40 @@ export default function BoardColumn(props: {
   return (
     <ColumnItem
       columnId={column.id}
+      lane={props.lane}
       className={styles.column}
       taskIds={inColumn.map((task) => task.id)}
     >
-      <h3 className={styles.columnName}>{column.name}</h3>
-      <div role="group" aria-label={`Points in ${column.name}`}>
-        <p className={styles.columnPoints}>{pointsText(columnPoints(board.shownTasks, column.id))}</p>
+      <div className={styles.laneHead}>
+        <h3 className={styles.columnName}>{column.name}</h3>
+        <div role="group" aria-label={`Points in ${column.name}`}>
+          <p className={styles.columnPoints}>{pointsText(columnPoints(board.shownTasks, column.id))}</p>
+        </div>
       </div>
       {isDone ? <p className={styles.doneLabel}>{DONE_COLUMN_LABEL}</p> : null}
-      <div className={styles.actions}>
+      <div className={styles.laneActions}>
         <button
           type="button"
-          style={buttonStyle}
+          {...buttonProps("quiet")}
+          className={styles.laneAction}
           disabled={busy}
-          ref={focus.addTaskRef(column.id)}
-          onClick={() => start({ kind: "add-task", columnId: column.id })}
+          onClick={() => start({ kind: "rename", id: column.id })}
         >
-          Add task
-        </button>
-        <button type="button" style={buttonStyle} disabled={busy} onClick={() => start({ kind: "rename", id: column.id })}>
           Rename
         </button>
-        <button type="button" style={buttonStyle} disabled={busy} onClick={() => start({ kind: "remove", id: column.id })}>
+        <button
+          type="button"
+          {...buttonProps("quiet")}
+          className={styles.laneAction}
+          disabled={busy}
+          onClick={() => start({ kind: "remove", id: column.id })}
+        >
           Remove
         </button>
         <button
           type="button"
-          style={buttonStyle}
+          {...buttonProps("quiet")}
+          className={styles.laneAction}
           disabled={busy}
           ref={focus.doneRef(column.id)}
           onClick={() => void board.markDone(isDone ? null : column.id, column.id)}
@@ -153,6 +161,15 @@ export default function BoardColumn(props: {
           })}
         </ul>
       ) : null}
+      <button
+        type="button"
+        {...buttonProps("addRow")}
+        disabled={busy}
+        ref={focus.addTaskRef(column.id)}
+        onClick={() => start({ kind: "add-task", columnId: column.id })}
+      >
+        Add task
+      </button>
       {modalTask !== undefined ? (
         <TaskModal
           key={modalTask.id}

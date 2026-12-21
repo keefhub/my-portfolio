@@ -344,6 +344,7 @@ export function SortableCard(props: {
 
 export function ColumnItem(props: {
   columnId: string;
+  lane: number;
   className: string;
   taskIds: string[];
   children: React.ReactNode;
@@ -351,7 +352,7 @@ export function ColumnItem(props: {
   const { setNodeRef } = useDroppable({ id: `${COLUMN_PREFIX}${props.columnId}` });
   const aimed = useContext(AimedColumn) === props.columnId;
   return (
-    <li ref={setNodeRef} className={aimed ? `${props.className} ${styles.columnAimed}` : props.className}>
+    <li ref={setNodeRef} data-lane={props.lane} className={aimed ? `${props.className} ${styles.columnAimed}` : props.className}>
       <SortableContext items={props.taskIds} strategy={verticalListSortingStrategy}>
         {props.children}
       </SortableContext>

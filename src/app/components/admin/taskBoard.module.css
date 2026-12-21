@@ -77,6 +77,41 @@
   min-height: 8rem;
 }
 
+.column[data-lane="0"] {
+  background: color-mix(in srgb, var(--accent-primary) 7%, var(--surface));
+}
+
+.column[data-lane="1"] {
+  background: color-mix(in srgb, var(--accent-secondary) 7%, var(--surface));
+}
+
+.column[data-lane="2"] {
+  background: color-mix(in srgb, var(--foreground) 7%, var(--surface));
+}
+
+.laneHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.laneActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.laneAction {
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 0 8px;
+}
+
 .columnAimed {
   outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
@@ -122,6 +157,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  max-height: 32rem;
+  overflow-y: auto;
 }
 
 .card {

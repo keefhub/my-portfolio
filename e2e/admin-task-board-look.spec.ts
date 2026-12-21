@@ -290,6 +290,88 @@ async function labelCheck(browser: Browser, request: APIRequestContext, title: s
   }
 }
 
+test("E2E-01: lanes are tinted, heads sit on one line and Add task closes each lane", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  dbSetClock(CLOCK_9_DEC);
+  await postTaskIn(request, owner, ids.TODO, "Write report");
+  await postTaskIn(request, owner, ids.TODO, "Send invoice");
+  await postTaskIn(request, owner, ids.PROG, "Review draft");
+  await postTaskIn(request, owner, ids.DONE, "File taxes");
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+    await expect(cardsIn(page, TODO_COLUMN)).toHaveCount(2);
+    await expect(cardsIn(page, "In progress")).toHaveCount(1);
+    await expect(cardsIn(page, "Done")).toHaveCount(1);
+    const surface = await resolved(page, "--surface");
+    const centre = (l: Locator): Promise<number> =>
+      l.first().evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return r.top + r.height / 2;
+      });
+    for (const name of [TODO_COLUMN, "In progress", "Done"]) {
+      const laneEl = itemOf(page, name);
+      const heading = laneEl.getByRole("heading", { level: 3, name, exact: true });
+      const points = laneEl.getByRole("group", { name: `Points in ${name}` });
+      expect(Math.abs((await centre(heading)) - (await centre(points))), `${name} head on one line`).toBeLessThanOrEqual(6);
+      const bg = await laneEl.evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(bg, `${name} tint`).not.toBe(surface);
+    }
+    const lane = itemOf(page, TODO_COLUMN);
+    const add = btn(lane, "Add task");
+    const addBox = (await add.boundingBox())!;
+    const laneBox = (await lane.boundingBox())!;
+    const lastBox = (await cardsIn(page, TODO_COLUMN).last().boundingBox())!;
+    expect(addBox.y).toBeGreaterThanOrEqual(lastBox.y + lastBox.height - 1);
+    expect(addBox.width).toBeGreaterThanOrEqual(laneBox.width * 0.9);
+    expect(await add.evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe("dashed");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(columnsList(page).locator("form")).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-02: column actions read as quiet text actions", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  dbSetClock(CLOCK_9_DEC);
+  await postTaskIn(request, owner, ids.TODO, "Write report");
+  const { context, page } = await newOwnerContext(browser, 1280, { light: true });
+  try {
+    await openTasks(page, 1280);
+    const lane = itemOf(page, TODO_COLUMN);
+    await expect(cardsIn(page, TODO_COLUMN)).toHaveCount(1);
+    const firstCardTop = await top(cardsIn(page, TODO_COLUMN));
+    for (const name of ["Rename", "Remove", "Mark as done column"]) {
+      const b = btn(lane, name);
+      await expect(b).toHaveCount(1);
+      const look = await b.evaluate((el) => {
+        const cs = getComputedStyle(el);
+        return {
+          bg: cs.backgroundColor,
+          border: parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth),
+          h: el.getBoundingClientRect().height,
+        };
+      });
+      expect(["rgba(0, 0, 0, 0)", "transparent"], `${name} background`).toContain(look.bg);
+      expect(look.border, `${name} border`).toBe(0);
+      expect(look.h, `${name} height`).toBeGreaterThanOrEqual(44);
+      const bBox = (await b.boundingBox())!;
+      expect(bBox.y + bBox.height, `${name} above the first card`).toBeLessThanOrEqual(firstCardTop + 1);
+    }
+    const addBox = (await btn(lane, "Add task").boundingBox())!;
+    expect(addBox.y, "Add task is not in the action row").toBeGreaterThan(firstCardTop);
+    await btn(lane, "Rename").click();
+    await expect(page.getByRole("dialog", { name: "Rename column" })).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
 test("E2E-03: overdue task card leads with a red Overdue label and an alert icon", async ({ browser, request }) => {
   await labelCheck(browser, request, "Renew passport", "2026-12-08", "Overdue", "danger", "--status-danger");
 });

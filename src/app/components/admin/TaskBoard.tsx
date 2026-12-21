@@ -137,11 +137,12 @@ export default function TaskBoard(props: {
           ) : (
             <BoardDnd columns={columns} tasks={board.shownTasks} disabled={busy} onMove={(move) => void board.moveTask(move, "drag")}>
               <ol aria-label="Columns" className={styles.columns}>
-                {columns.map((column) => (
+                {columns.map((column, index) => (
                   <BoardColumn
                     key={column.id}
                     board={board}
                     column={column}
+                    lane={index % 3}
                     onOpenNote={props.onOpenNote}
                     onOpenPost={props.onOpenPost}
                   />

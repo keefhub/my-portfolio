@@ -302,7 +302,7 @@ async function openPhone(page: Page): Promise<void> {
 }
 type Fill = { name?: string; price?: string; currency?: string; period?: string; month?: string; day?: string };
 async function fillForm(page: Page, f: Fill): Promise<void> {
-  const s = screenOf(page);
+  const s = page.getByRole("dialog");
   if (f.name !== undefined) await s.getByLabel("Name", { exact: true }).fill(f.name);
   if (f.price !== undefined) await s.getByLabel("Price", { exact: true }).fill(f.price);
   if (f.currency !== undefined) await s.getByLabel("Currency", { exact: true }).selectOption(f.currency);
@@ -313,7 +313,7 @@ async function fillForm(page: Page, f: Fill): Promise<void> {
 async function addOne(page: Page, f: Fill): Promise<void> {
   await btn(screenOf(page), "Add subscription").click();
   await fillForm(page, f);
-  await btn(screenOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
   await expect(screenOf(page).getByText("Subscription added")).toBeVisible();
 }
 async function noOverflow(page: Page, label: string): Promise<void> {
@@ -347,9 +347,9 @@ test("E2E-02: the owner adds a subscription and it is still there after a reload
   await openDesk(page);
   await btn(screenOf(page), "Add subscription").click();
   await fillForm(page, { name: "Netflix", price: "15.90", day: "14" });
-  await btn(screenOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
   await expect(page.getByText("Subscription added")).toBeVisible();
-  await expect(screenOf(page).getByLabel("Name", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("dialog").getByLabel("Name", { exact: true })).toHaveCount(0);
   await expect(itemsOf(page)).toHaveCount(1);
   const item = itemsOf(page).first();
   await expect(item.getByRole("heading", { level: 3, name: "Netflix", exact: true })).toBeVisible();
@@ -389,7 +389,7 @@ test("E2E-05: a form that breaks a rule shows the problem at its field and sends
   const { context, page } = await newOwnerContext(browser, 1280);
   await openDesk(page);
   await btn(screenOf(page), "Add subscription").click();
-  const s = screenOf(page);
+  const s = page.getByRole("dialog");
   const DAY = "The renewal day must be a whole number from 1 to 31.";
   const rows: Array<[string, Fill, string]> = [
     ["a", { name: "", price: "10", day: "5" }, "A subscription needs a name."],
@@ -402,7 +402,7 @@ test("E2E-05: a form that breaks a rule shows the problem at its field and sends
   ];
   for (const [label, fill, text] of rows) {
     await fillForm(page, fill);
-    await btn(s, "Save").click();
+    await btn(s, "Save subscription").click();
     await expect(s.getByText(text, { exact: true }).first(), label).toBeVisible();
     await expect(itemsOf(page), label).toHaveCount(0);
     expect(storedSubs(), label).toHaveLength(0);
@@ -412,7 +412,7 @@ test("E2E-05: a form that breaks a rule shows the problem at its field and sends
   expect(await options("Currency")).toEqual(["SGD", "USD", "EUR", "GBP", "MYR", "AUD", "JPY"]);
   await fillForm(page, { name: "Spotify", price: "10", period: "Monthly", day: "5" });
   expect(await options("Billing period")).toEqual(["Monthly", "Yearly"]);
-  await btn(s, "Save").click();
+  await btn(s, "Save subscription").click();
   await expect(itemsOf(page)).toHaveCount(1);
   await expect(itemsOf(page).first().getByRole("heading", { level: 3, name: "Spotify", exact: true })).toBeVisible();
   await context.close();
@@ -426,9 +426,9 @@ test("E2E-06: a failed save keeps the form open with what was typed and stores n
   dbBreak();
   await btn(screenOf(page), "Add subscription").click();
   await fillForm(page, { name: "Netflix", price: "15.90", currency: "SGD", period: "Monthly", day: "14" });
-  await btn(screenOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
   await expect(page.getByRole("alert").filter({ hasText: "The subscription could not be saved." })).toBeVisible();
-  const s = screenOf(page);
+  const s = page.getByRole("dialog");
   await expect(s.getByLabel("Name", { exact: true })).toHaveValue("Netflix");
   await expect(s.getByLabel("Price", { exact: true })).toHaveValue("15.90");
   await expect(s.getByLabel("Currency", { exact: true })).toHaveValue("SGD");
@@ -463,7 +463,7 @@ test("E2E-11: a double tap on Save adds one subscription", async ({ browser, req
   await openDesk(page);
   await btn(screenOf(page), "Add subscription").click();
   await fillForm(page, { name: "Spotify", price: "9.99", currency: "SGD", period: "Monthly", day: "5" });
-  await btn(screenOf(page), "Save").click({ clickCount: 2 });
+  await btn(page.getByRole("dialog"), "Save subscription").click({ clickCount: 2 });
   await expect(page.getByText("Subscription added")).toBeVisible();
   await expect(itemsOf(page)).toHaveCount(1);
   await expect(itemsOf(page).first().getByRole("heading", { level: 3, name: "Spotify", exact: true })).toBeVisible();

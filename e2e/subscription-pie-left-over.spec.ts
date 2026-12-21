@@ -243,8 +243,9 @@ test("E2E-06: saving a new income updates the Left over slice without a reload",
   await base(request);
   const { context, page } = await desk(browser);
   await expect(slices(page).nth(2)).toHaveText("Left over: SGD 4,250.00 (85%)");
-  await incomeBox(page).getByLabel("Income amount", { exact: true }).fill("2000");
-  await btn(incomeBox(page), "Save income").click();
+  await page.getByRole("group", { name: "Monthly income", exact: true }).getByRole("button", { name: /^(Set|Change) income$/ }).click();
+  await page.getByRole("dialog", { name: "Monthly income", exact: true }).getByLabel("Income amount", { exact: true }).fill("2000");
+  await btn(page.getByRole("dialog", { name: "Monthly income", exact: true }), "Save income").click();
   await expect(slices(page).nth(0)).toHaveText("Hosting: SGD 500.00 (25%)");
   await expect(slices(page).nth(1)).toHaveText("Work: SGD 250.00 (13%)");
   await expect(slices(page).nth(2)).toHaveText("Left over: SGD 1,250.00 (63%)");

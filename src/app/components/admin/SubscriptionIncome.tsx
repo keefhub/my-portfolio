@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   checkIncome,
   incomeCents,
@@ -11,6 +11,7 @@ import {
 import { amountText, parsePriceText, SUBSCRIPTION_CURRENCIES } from "@/lib/admin/subscriptions";
 import type { IncomeLoad } from "./useSubscriptionIncome";
 import { buttonStyle, inputStyle, labelStyle, Notice } from "./formParts";
+import FormWindow from "./FormWindow";
 import styles from "./subscriptions.module.css";
 
 type Message = { kind: "status" | "alert"; text: string };
@@ -23,12 +24,21 @@ function IncomeForm(props: {
   message: Message | null;
   setMessage(message: Message | null): void;
   onSave: Save;
+  onSaved(): void;
+  onDirtyChange(dirty: boolean): void;
 }): React.JSX.Element {
-  const { income, busy, message, setMessage } = props;
+  const { income, busy, message, setMessage, onDirtyChange } = props;
+  const sending = useRef(false);
   const [amount, setAmount] = useState(income === null ? "" : income.amount.toFixed(2));
   const [currency, setCurrency] = useState<string>(income?.currency ?? "SGD");
 
+  const dirty = amount !== (income === null ? "" : income.amount.toFixed(2)) || currency !== (income?.currency ?? "SGD");
+  useEffect(() => {
+    onDirtyChange(dirty);
+  }, [dirty, onDirtyChange]);
+
   async function submit(): Promise<void> {
+    if (busy || sending.current) return;
     setMessage(null);
     const parsed = parsePriceText(amount);
     const checked = checkIncome({ amount: parsed === "bad" ? amount : parsed, currency });
@@ -36,16 +46,24 @@ function IncomeForm(props: {
       setMessage({ kind: "alert", text: incomeProblemMessage(checked.problem) });
       return;
     }
-    const outcome = await props.onSave(checked.income.amount, checked.income.currency);
-    setMessage(
-      outcome.ok
-        ? { kind: "status", text: INCOME_MESSAGES.saved }
-        : { kind: "alert", text: outcome.message },
-    );
+    sending.current = true;
+    let outcome: Awaited<ReturnType<Save>>;
+    try {
+      outcome = await props.onSave(checked.income.amount, checked.income.currency);
+    } finally {
+      sending.current = false;
+    }
+    if (outcome.ok) {
+      setMessage({ kind: "status", text: INCOME_MESSAGES.saved });
+      props.onSaved();
+    } else {
+      setMessage({ kind: "alert", text: outcome.message });
+    }
   }
 
   return (
     <form
+      id="income-form"
       aria-label="Monthly income form"
       noValidate
       className={styles.incomeForm}
@@ -86,12 +104,7 @@ function IncomeForm(props: {
           </select>
         </div>
       </div>
-      <div className={styles.actions}>
-        <button type="submit" style={buttonStyle} disabled={busy}>
-          Save income
-        </button>
-      </div>
-    {message && <Notice kind={message.kind} text={message.text} />}
+      {message && <Notice kind={message.kind} text={message.text} />}
     </form>
   );
 }
@@ -103,6 +116,8 @@ export default function SubscriptionIncome(props: {
 }): React.JSX.Element | null {
   const { load, busy } = props;
   const [message, setMessage] = useState<Message | null>(null);
+  const [open, setOpen] = useState(false);
+  const [dirty, setDirty] = useState(false);
 
   if (load.state === "loading") return null;
   const income = load.state === "set" ? load.income : null;
@@ -117,14 +132,40 @@ export default function SubscriptionIncome(props: {
           <p className={styles.incomeLine}>
             {income === null ? INCOME_MESSAGES.notSet : amountText(income.currency, incomeCents(income))}
           </p>
-          <IncomeForm
-            key={income === null ? "none" : `${income.amount}:${income.currency}`}
-            income={income}
-            busy={busy}
-            message={message}
-            setMessage={setMessage}
-            onSave={props.onSave}
-          />
+          {message && !open && <Notice kind={message.kind} text={message.text} />}
+          <div className={styles.actions}>
+            <button
+              type="button"
+              style={buttonStyle}
+              onClick={() => {
+                setMessage(null);
+                setDirty(false);
+                setOpen(true);
+              }}
+            >
+              {income === null ? "Set income" : "Change income"}
+            </button>
+          </div>
+          {open && (
+            <FormWindow
+              title="Monthly income"
+              thing="income"
+              formId="income-form"
+              dirty={dirty}
+              busy={busy}
+              onClose={() => setOpen(false)}
+            >
+              <IncomeForm
+                income={income}
+                busy={busy}
+                message={message}
+                setMessage={setMessage}
+                onSave={props.onSave}
+                onSaved={() => setOpen(false)}
+                onDirtyChange={setDirty}
+              />
+            </FormWindow>
+          )}
         </>
       )}
     </div>

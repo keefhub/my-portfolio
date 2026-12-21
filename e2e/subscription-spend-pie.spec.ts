@@ -385,9 +385,10 @@ test("E2E-15: the chart follows a tag choice, a tag delete and an income save wi
   await btn(areaOf(page).getByRole("group", { name: "Confirm tag delete", exact: true }), "Confirm delete tag").click();
   await expect(slices(page).nth(0)).toHaveText("Untagged: SGD 20.00 (100%)");
   await expect(slices(page)).toHaveCount(1);
-  await incomeBox(page).getByLabel("Income amount", { exact: true }).fill("3000");
-  await incomeBox(page).getByLabel("Income currency", { exact: true }).selectOption("USD");
-  await btn(incomeBox(page), "Save income").click();
+  await page.getByRole("group", { name: "Monthly income", exact: true }).getByRole("button", { name: /^(Set|Change) income$/ }).click();
+  await page.getByRole("dialog", { name: "Monthly income", exact: true }).getByLabel("Income amount", { exact: true }).fill("3000");
+  await page.getByRole("dialog", { name: "Monthly income", exact: true }).getByLabel("Income currency", { exact: true }).selectOption("USD");
+  await btn(page.getByRole("dialog", { name: "Monthly income", exact: true }), "Save income").click();
   await expect(slices(page)).toHaveCount(1);
   await expect(slices(page).nth(0)).toHaveText("Left over: USD 3,000.00 (100%)");
   await expect(panelOf(page)).toContainText("Not in this chart: Netflix (SGD)");

@@ -84,7 +84,7 @@ const adminMenu = (page: Page): Locator => page.getByRole("navigation", { name: 
 const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "Main sections" });
 const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
 const screenOf = (page: Page): Locator => page.locator('section[aria-label="Subscriptions section"]');
-const field = (page: Page, label: string): Locator => screenOf(page).getByLabel(label, { exact: true });
+const field = (page: Page, label: string): Locator => page.getByRole("dialog").getByLabel(label, { exact: true });
 const totalsList = (scope: Locator | Page): Locator => scope.getByRole("list", { name: "Monthly totals", exact: true });
 const totalsHeading = (scope: Locator | Page): Locator => scope.getByRole("heading", { name: "Monthly totals", level: 3 });
 const totalsOf = async (page: Page): Promise<string[]> =>
@@ -132,7 +132,7 @@ test("E2E-02: adding a plan in another currency adds a total and leaves the firs
   await field(page, "Price").fill("5");
   await field(page, "Currency").selectOption("USD");
   await field(page, "Renewal day").fill("9");
-  await btn(screenOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
   await expect(screenOf(page).getByText("Subscription added")).toBeVisible();
   await expectTotals(page, ["SGD 20.00", "USD 5.00"]);
   await expect(totalsList(screenOf(page)).getByText("25.00")).toHaveCount(0);
@@ -193,12 +193,12 @@ test("E2E-06: a delete, a price change and a currency change update the totals; 
 
   await btn(screenOf(page), "Edit Netflix").click();
   await field(page, "Price").fill("12");
-  await btn(screenOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
   await expectTotals(page, ["SGD 12.00"]);
 
   await btn(screenOf(page), "Edit Netflix").click();
   await field(page, "Currency").selectOption("EUR");
-  await btn(screenOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
   await expectTotals(page, ["EUR 12.00"]);
 
   await btn(screenOf(page), "Delete Netflix").click();

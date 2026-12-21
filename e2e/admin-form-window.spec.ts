@@ -481,3 +481,113 @@ test("E2E-13: a saved note opens in an Edit note window with its values", async 
   await expect(add.getByRole("button", { name: "Save note", exact: true })).toBeVisible();
   await context.close();
 });
+
+// ---- Step 6: subscription and income windows ----
+
+async function openSubscriptions(page: Page, width: number): Promise<void> {
+  await page.goto(PANEL);
+  if (width >= 1000) {
+    await page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: "Subscriptions", exact: true }).click();
+  } else {
+    await page.getByRole("navigation", { name: "Main sections" }).getByRole("button", { name: "Menu", exact: true }).click();
+    await page.getByRole("dialog", { name: "All sections" }).getByRole("button", { name: "Subscriptions", exact: true }).click();
+  }
+  await expect(page.locator('section[aria-label="Subscriptions section"]')).toBeVisible();
+}
+
+test("E2E-09: a double press on Save subscription sends one request", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await ownerContext(browser, 1440, 900);
+  await openSubscriptions(page, 1440);
+  let posts = 0;
+  await page.route("**/api/admin/subscriptions/", async (route) => {
+    if (route.request().method() === "POST") posts += 1;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Add subscription", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add subscription", exact: true });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Name", { exact: true }).fill("Netflix");
+  await dialog.getByLabel("Price", { exact: true }).fill("15.90");
+  await dialog.getByLabel("Renewal day", { exact: true }).fill("5");
+  await dialog.getByRole("button", { name: "Save subscription", exact: true }).dblclick({ delay: 0 });
+  const list = page.getByRole("list", { name: "Subscriptions", exact: true });
+  await expect(list.getByText("Netflix", { exact: true })).toHaveCount(1);
+  expect(posts).toBe(1);
+  await context.close();
+});
+
+test("E2E-16: the subscription window opens as a bottom sheet on a phone", async ({ browser }) => {
+  dbReset();
+  const base = String(test.info().project.use.baseURL ?? "http://localhost:3100");
+  const phone = await browser.newContext({ baseURL: base, viewport: { width: 390, height: 844 }, hasTouch: true });
+  const value = await encode({
+    token: { sub: "owner-1", email: setting("ADMIN_EMAIL"), name: "Owner Test", emailVerified: true },
+    secret: setting("AUTH_SECRET"),
+    salt: SESSION_COOKIE,
+    maxAge: 3600,
+  });
+  await phone.addCookies([{ name: SESSION_COOKIE, value, url: base }]);
+  const page = await phone.newPage();
+  await openSubscriptions(page, 390);
+  await page.getByRole("button", { name: "Add subscription", exact: true }).tap();
+  const dialog = page.getByRole("dialog", { name: "Add subscription", exact: true });
+  await expect(dialog).toBeVisible();
+  const box = await dialog.boundingBox();
+  expect(box).not.toBeNull();
+  expect(Math.round(box!.width)).toBe(390);
+  expect(Math.round(box!.y + box!.height)).toBe(844);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  for (const name of ["Save subscription", "Cancel"]) {
+    const b = await dialog.getByRole("button", { name, exact: true }).boundingBox();
+    expect(b, name).not.toBeNull();
+    expect(b!.y + b!.height).toBeLessThanOrEqual(844);
+  }
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).tap();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Leave without saving?")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await phone.close();
+});
+
+test("E2E-17: the owner sets the income in a window", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await ownerContext(browser, 1440, 900);
+  await openSubscriptions(page, 1440);
+  const box = page.getByRole("group", { name: "Monthly income", exact: true });
+  await expect(box).toBeVisible();
+  await box.getByRole("button", { name: "Set income", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Monthly income", exact: true });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Income amount", { exact: true }).fill("3000");
+  await dialog.getByLabel("Income currency", { exact: true }).selectOption("USD");
+  await dialog.getByRole("button", { name: "Save income", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(box).toContainText("USD 3,000.00");
+  await expect(box.getByRole("button", { name: "Change income", exact: true })).toBeVisible();
+  await expect(box.locator("form")).toHaveCount(0);
+  await expect(page.getByLabel("Income amount", { exact: true })).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-18: the owner changes a subscription in a window", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await ownerContext(browser, 1440, 900);
+  const res = await page.request.post("/api/admin/subscriptions/", {
+    data: { name: "Netflix", price: 15.9, currency: "SGD", period: "monthly", day: 5, month: null },
+  });
+  expect(res.ok()).toBe(true);
+  await openSubscriptions(page, 1440);
+  const list = page.getByRole("list", { name: "Subscriptions", exact: true });
+  await expect(list.getByText("Netflix", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Edit Netflix", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit subscription", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("Netflix");
+  await expect(dialog.getByLabel("Price", { exact: true })).toHaveValue("15.90");
+  await dialog.getByLabel("Price", { exact: true }).fill("17.00");
+  await dialog.getByRole("button", { name: "Save subscription", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(list).toContainText("17.00");
+  await context.close();
+});

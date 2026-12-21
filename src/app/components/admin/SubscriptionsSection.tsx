@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { LIST_MESSAGES } from "@/lib/admin/list";
 import {
   checkSubscription,
   MONTH_NAMES,
@@ -40,6 +39,8 @@ import {
   paymentLineText,
   paymentOf,
 } from "@/lib/admin/subscriptionPayment";
+import { addLabel } from "@/lib/admin/formWords";
+import FormWindow from "./FormWindow";
 import SubscriptionEntry from "./SubscriptionEntry";
 import SubscriptionPaymentChoice from "./SubscriptionPaymentChoice";
 import { useSubscriptionPayments, type SubscriptionPaymentStore } from "./useSubscriptionPayments";
@@ -98,6 +99,14 @@ export default function SubscriptionsSection(props: {
   const [day, setDay] = useState("");
   const [month, setMonth] = useState("");
   const [payment, setPayment] = useState<string | null>(null);
+  const [initial, setInitial] = useState({
+    name: "",
+    price: "",
+    currency: "SGD",
+    period: "monthly",
+    day: "",
+    month: "",
+  });
   const [errors, setErrors] = useState<Errors>({});
   const [saveFailed, setSaveFailed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -162,6 +171,7 @@ export default function SubscriptionsSection(props: {
     setDay("");
     setMonth("");
     setPayment(null);
+    setInitial({ name: "", price: "", currency: "SGD", period: "monthly", day: "", month: "" });
     setErrors({});
     setSaveFailed(false);
     setNotice(null);
@@ -179,6 +189,14 @@ export default function SubscriptionsSection(props: {
     setDay(String(item.day));
     setMonth(item.month === null ? "" : String(item.month));
     setPayment(null);
+    setInitial({
+      name: item.name,
+      price: item.price.toFixed(2),
+      currency: item.currency,
+      period: item.period,
+      day: String(item.day),
+      month: item.month === null ? "" : String(item.month),
+    });
     setErrors({});
     setSaveFailed(false);
     setNotice(null);
@@ -354,6 +372,22 @@ export default function SubscriptionsSection(props: {
     );
   }
 
+  const dirty =
+    name !== initial.name ||
+    price !== initial.price ||
+    currency !== initial.currency ||
+    period !== initial.period ||
+    day !== initial.day ||
+    month !== initial.month ||
+    payment !== null;
+
+  function closeWindow(): void {
+    setOpen(false);
+    setEditing(null);
+    setSaveFailed(false);
+    setErrors({});
+  }
+
   const plainIncome = plainIncomeOf(income.load);
 
   const effective = effectiveChoice(choice, tags.tags, tags.load === "ready");
@@ -371,13 +405,11 @@ export default function SubscriptionsSection(props: {
       <h2 className={styles.heading} ref={headingRef} tabIndex={-1}>
         Subscriptions
       </h2>
-      {!open && (
-        <div className={styles.toolbar}>
-          <button type="button" style={buttonStyle} onClick={openForm}>
-            Add subscription
-          </button>
-        </div>
-      )}
+      <div className={styles.toolbar}>
+        <button type="button" style={buttonStyle} onClick={openForm}>
+          {addLabel("subscription")}
+        </button>
+      </div>
       {notice && !open && <Notice kind={notice.kind} text={notice.text} />}
       {payments.load === "failed" && (
         <div role="group" aria-label="Payments" className={styles.field}>
@@ -390,7 +422,16 @@ export default function SubscriptionsSection(props: {
         </div>
       )}
       {open && (
+        <FormWindow
+          title={editing ? "Edit subscription" : "Add subscription"}
+          thing="subscription"
+          formId="subscription-form"
+          dirty={dirty}
+          busy={saving}
+          onClose={closeWindow}
+        >
         <form
+          id="subscription-form"
           aria-label={editing ? "Edit subscription" : "Add subscription form"}
           noValidate
           className={styles.form}
@@ -492,23 +533,8 @@ export default function SubscriptionsSection(props: {
           {saveFailed && (
             <Notice kind="alert" text={SUBSCRIPTION_MESSAGES.saveFailed} />
           )}
-          <div className={styles.actions}>
-            <button type="submit" style={buttonStyle} disabled={saving}>
-              Save
-            </button>
-            <button
-              type="button"
-              style={buttonStyle}
-              onClick={() => {
-                setOpen(false);
-                setEditing(null);
-                setSaveFailed(false);
-              }}
-            >
-              {LIST_MESSAGES.cancel}
-            </button>
-          </div>
         </form>
+        </FormWindow>
       )}
       {list.length === 0 ? (
         <p className={styles.note}>{SUBSCRIPTION_MESSAGES.empty}</p>

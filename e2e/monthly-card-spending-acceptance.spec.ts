@@ -925,8 +925,9 @@ test("E2E-ACC-16: the subscriptions, tags, tag filter, income, monthly totals an
   expect(await snapshot(page)).toEqual(plain);
 
   // Changing the income still changes the tag pie and the new pie, and saves as before.
-  await incomeBox(page).getByLabel("Income amount", { exact: true }).fill("2000");
-  await btn(incomeBox(page), "Save income").click();
+  await page.getByRole("group", { name: "Monthly income", exact: true }).getByRole("button", { name: /^(Set|Change) income$/ }).click();
+  await page.getByRole("dialog", { name: "Monthly income", exact: true }).getByLabel("Income amount", { exact: true }).fill("2000");
+  await btn(page.getByRole("dialog", { name: "Monthly income", exact: true }), "Save income").click();
   await expect(incomeBox(page)).toContainText("SGD 2,000.00");
   expect(JSON.stringify((await send(request, await ownerCookie(), "GET", INCOME)).json)).toContain("2000");
   await expect(pieItems(page).last()).toContainText("Left over: SGD 1,238.00");

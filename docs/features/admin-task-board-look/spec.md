@@ -140,9 +140,35 @@ All rows are in `e2e/admin-task-board-look.spec.ts`, signed in as the owner on t
   - `npx playwright test e2e/admin-form-window.spec.ts e2e/task-detail-modal.spec.ts e2e/admin-task-board-look.spec.ts e2e/delete-a-task.spec.ts e2e/tag-tasks.spec.ts e2e/show-overdue-tasks.spec.ts e2e/task-links.spec.ts e2e/task-board-acceptance.spec.ts e2e/task-board-columns.spec.ts e2e/sprint-burndown.spec.ts --workers=1` → all passed
 - **Stop-if:** a locked spec fails because it reads a moved rule from `taskBoard.module.css` by text (then BLOCKED: a locked test cannot be changed); or a class is needed by both stylesheets.
 
+### Step 4 — thermos fix (R24): a neutral Modal primitive under FormWindow and TaskModal
+
+- **Tests:** none new. This is a structure-only fix (thermos finding R24: `FormWindow`, used by every section, is built on the Tasks board's `TaskModal` and overrides its task behaviour with `canDismiss={false}`, `onEscape` and `sheet`). The existing specs in Verify are the check; no e2e file is added, changed or deleted.
+- **Depends on:** Step 3
+- **Files:**
+  - add `src/app/components/admin/Modal.tsx`
+  - change `src/app/components/admin/TaskModal.tsx`
+  - change `src/app/components/admin/FormWindow.tsx`
+- **Risk:** high — one dialog shell serves every form window and the opened task; a lost focus, Escape or busy rule changes every section.
+- **Reuse:** the code of `Modal.tsx` is the body of the existing `TaskModal.tsx` moved, not rewritten (scrim, `role="dialog"`, `aria-label`, `data-size`, focus in/trap/return, body scroll lock, Tab trap, Escape), styled by the existing `formWindow.module.css` from Step 3. `TaskModal` and `FormWindow` keep their public props; the callers (`BoardColumn.tsx`, the sections) are not touched. No second dialog component and no library.
+- **Done when:**
+  - `Modal.tsx` exists, imports only `react` and `./formWindow.module.css`, and knows no task, form, `LeaveGuard` or `canDismiss`; it takes `label`, `size`, `sheet`, an Escape handler and a scrim-press handler (both optional) and `children`.
+  - `Modal.tsx` renders exactly the DOM `TaskModal` rendered before: the scrim with `data-task-scrim` and `data-sheet`, the dialog with `role="dialog"`, `aria-modal`, `aria-label`, `data-size`, `data-sheet` and `tabIndex={-1}`; it keeps the focus move-in, Tab trap, focus return and body scroll lock; a scrim press is armed on pointer down and fires only when it started and ended on the scrim itself, so the press keeps focus where it was.
+  - In `Modal.tsx` an Escape already handled by a nested control (`defaultPrevented`) never reaches the Escape handler.
+  - `TaskModal.tsx` keeps its props (`label`, `size`, `canDismiss`, `onDismiss`, `sheet`, `children`), renders `Modal`, and holds the task rules: Escape outside an input, textarea or select closes only when `canDismiss` is true, and a scrim press closes only when `canDismiss` is true. `TaskModal.tsx` no longer contains the focus, Tab, scroll-lock or dialog markup code, and no longer imports `./formWindow.module.css`.
+  - `TaskModal.tsx` no longer has the `onEscape` prop (nothing else passes it); it is imported only by `BoardColumn.tsx`.
+  - `FormWindow.tsx` imports `Modal` from `./Modal` and no longer imports `./TaskModal`; it passes no `canDismiss`; a scrim press does nothing; Escape calls its leave function (which asks first when dirty) with `preventDefault` and `stopPropagation`; while `busy`, Close, Cancel and Escape do nothing; the dialog takes the phone sheet.
+  - `Modal.tsx` is imported only by `TaskModal.tsx` and `FormWindow.tsx`, and both import it.
+  - No file other than the three listed is changed; behaviour and DOM are unchanged: dialog role and accessible name, `data-task-scrim`, `data-sheet`, the Close button, the busy rule, Escape inside a nested control not closing the window, the scrim press keeping focus.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/admin-panel-redesign-design.spec.ts e2e/admin-form-window.spec.ts e2e/task-detail-modal.spec.ts e2e/admin-task-board-look.spec.ts e2e/delete-a-task.spec.ts e2e/tag-tasks.spec.ts e2e/show-overdue-tasks.spec.ts e2e/task-links.spec.ts e2e/task-board-acceptance.spec.ts e2e/task-board-columns.spec.ts e2e/sprint-burndown.spec.ts --workers=1` → all passed
+- **Stop-if:** a locked spec fails because it reads `TaskModal.tsx` source text for the moved code (then BLOCKED: a locked test cannot be changed); or `TaskModal` or `FormWindow` needs a prop `Modal` cannot express without a task or form concept in `Modal.tsx`.
+
 ## Version history
 
 | Version | Date | Change |
 | ------- | ---- | ------ |
 | 3.1 | 2026-12-21 | Steps 1–2 as written |
 | 3.1 | 2026-12-21 | Added Step 3 (thermos fix Q2): window chrome moved to `formWindow.module.css` |
+| 3.1 | 2026-12-21 | Added Step 4 (thermos fix R24): neutral `Modal` primitive under `FormWindow` and `TaskModal` |

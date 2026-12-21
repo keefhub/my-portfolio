@@ -653,8 +653,16 @@ for (const theme of ["light", "dark"] as const) {
       expect(await pageWidth(page)).toBeLessThanOrEqual(375);
       expect(await contrastOf(alert)).toBeGreaterThanOrEqual(4.5);
       const colourOf = (locator: Locator): Promise<string> => locator.first().evaluate((el) => getComputedStyle(el).color);
-      const heading = listOf(page).getByRole("heading", { level: 3, name: "To do", exact: true });
-      expect(await colourOf(alert)).toBe(await colourOf(heading));
+      // admin-type-and-status-styles: a failure reads in the danger status colour, like every admin alert.
+      const danger = await alert.first().evaluate((el) => {
+        const probe = document.createElement("span");
+        probe.style.color = "var(--status-danger)";
+        el.appendChild(probe);
+        const value = getComputedStyle(probe).color;
+        probe.remove();
+        return value;
+      });
+      expect(await colourOf(alert)).toBe(danger);
     } finally {
       await context.close();
     }
@@ -1012,7 +1020,7 @@ test("E2E-16: no public page or script carries the move, and the drag code stays
   expect(grep("./BoardDnd")).toEqual(["src/app/components/admin/BoardColumn.tsx", "src/app/components/admin/TaskBoard.tsx"]);
   expect(grep("@/lib/admin/taskMoveClient")).toEqual(["src/lib/admin/taskStores.ts"]);
   expect(grep("@/lib/server/taskMoveStore")).toEqual(["src/app/api/admin/tasks/move/route.ts"]);
-  expect(grep("@/lib/server/taskStore")).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/dailyReminderStore.ts"]);
+  expect(grep("@/lib/server/taskStore")).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/assistantBoard.ts", "src/lib/server/assistantTaskSummary.ts", "src/lib/server/dailyReminderStore.ts"]);
   expect(
     grep(
       "taskMove\\|taskMoveStore\\|BoardDnd\\|tasks/move",

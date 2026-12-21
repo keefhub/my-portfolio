@@ -445,7 +445,7 @@ test("E2E-09: the amounts table is private and the new server files touch nothin
   const holders = files.filter((f) => fs.readFileSync(f, "utf8").includes("spending_amounts")).map(rel).sort();
   expect(holders).toEqual([sqlPath, storePath]);
   const clients = files.filter((f) => fs.readFileSync(f, "utf8").includes("subscriptions/spending")).map(rel).sort();
-  expect(clients).toEqual([clientPath]);
+  expect(clients).toEqual(["src/lib/admin/assistantOffsetApprove.ts", clientPath]);
 });
 
 test("E2E-10: an unreachable database answers one word and stores nothing", async ({ request }) => {

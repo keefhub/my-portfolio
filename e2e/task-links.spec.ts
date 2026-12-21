@@ -1273,7 +1273,7 @@ test("E2E-19: no link data reaches a public page, a feed, Publish or an outside 
   }
 
   const importers = (pattern: string): string[] => gitFiles([pattern, "--", "src"]);
-  expect(importers('@/lib/server/taskLinkStore"')).toEqual(["src/app/api/admin/tasks/links/route.ts"]);
+  expect(importers('@/lib/server/taskLinkStore"')).toEqual(["src/app/api/admin/tasks/links/route.ts", "src/lib/server/assistantBoard.ts"]);
   expect(importers('@/lib/admin/taskLinksClient"')).toEqual(["src/app/components/admin/useTaskDetailData.ts", "src/lib/admin/taskStores.ts"]);
   expect(importers('./TaskLinks"')).toEqual(["src/app/components/admin/TaskDetails.tsx"]);
   const rulesImporters = importers('@/lib/admin/taskLinks"');
@@ -1287,9 +1287,10 @@ test("E2E-19: no link data reaches a public page, a feed, Publish or an outside 
     "src/app/api/admin/blog-posts/route.ts",
     "src/lib/server/taskLinkStore.ts",
   ]);
-  expect(importers('@/lib/server/taskStore"')).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/dailyReminderStore.ts"]);
+  expect(importers('@/lib/server/taskStore"')).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/assistantBoard.ts", "src/lib/server/assistantTaskSummary.ts", "src/lib/server/dailyReminderStore.ts"]);
   expect(importers('@/lib/server/taskRepeatStore"')).toEqual([
     "src/app/api/admin/tasks/repeats/route.ts",
+    "src/lib/server/assistantBoard.ts",
     "src/lib/server/taskMoveStore.ts",
     "src/lib/server/taskStore.ts",
   ]);

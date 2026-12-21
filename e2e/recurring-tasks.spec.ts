@@ -988,6 +988,7 @@ test("E2E-13: repeats stay out of public pages and outside services, and the imp
   const importers = (pattern: string): string[] => gitFiles([pattern, "--", "src"]);
   expect(importers('@/lib/server/taskRepeatStore"')).toEqual([
     "src/app/api/admin/tasks/repeats/route.ts",
+    "src/lib/server/assistantBoard.ts",
     "src/lib/server/taskMoveStore.ts",
     "src/lib/server/taskStore.ts",
   ]);
@@ -1001,7 +1002,7 @@ test("E2E-13: repeats stay out of public pages and outside services, and the imp
     "src/lib/server/taskMoveStore.ts",
     "src/lib/server/taskStore.ts",
   ]);
-  expect(importers('@/lib/server/taskStore"')).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/dailyReminderStore.ts"]);
+  expect(importers('@/lib/server/taskStore"')).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/assistantBoard.ts", "src/lib/server/assistantTaskSummary.ts", "src/lib/server/dailyReminderStore.ts"]);
   expect(importers('@/lib/server/taskMoveStore"')).toEqual(["src/app/api/admin/tasks/move/route.ts"]);
 
   const publicPaths = [
@@ -1032,6 +1033,7 @@ test("E2E-13: repeats stay out of public pages and outside services, and the imp
     "src/lib/server/taskMoveStore.ts",
     "src/lib/admin/tasksClient.ts",
     "src/app/api/admin/tasks/repeats/route.ts",
+    "src/lib/server/assistantBoard.ts",
     admin + "TaskBoard.tsx",
     ...MOVED_BOARD_FILES,
     admin + "TaskForm.tsx",

@@ -1570,7 +1570,7 @@ test("E2E-19: time is on no public page and its code stays in the admin layers",
   }
   for (const [name, text] of bodies) for (const word of forbidden) expect(text.includes(word), `${name} holds ${word}`).toBe(false);
 
-  expect(gitFiles(["@/lib/server/taskTimeStore", "--", "src"])).toEqual(["src/app/api/admin/tasks/time/route.ts"]);
+  expect(gitFiles(["@/lib/server/taskTimeStore", "--", "src"])).toEqual(["src/app/api/admin/tasks/time/route.ts", "src/lib/server/assistantStore.ts"]);
   expect(gitFiles(["@/lib/admin/taskTimeClient", "--", "src"])).toEqual(["src/app/components/admin/useTaskDetailData.ts", "src/lib/admin/taskStores.ts"]);
   expect(gitFiles(["./TaskTime", "--", "src"])).toEqual(["src/app/components/admin/TaskDetails.tsx"]);
   const sgImporters = gitFiles(['/singaporeDay"', "--", "src"]);

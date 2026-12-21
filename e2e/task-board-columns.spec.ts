@@ -787,7 +787,7 @@ test("E2E-21: the task code stays in its own files and follows the route and sty
     const run = spawnSync("git", ["grep", "-l", pattern, "--", "src"], { cwd: root, encoding: "utf8" });
     return run.stdout.split("\n").filter((line) => line !== "").sort();
   };
-  expect(grep("@/lib/server/taskColumnStore")).toEqual(["src/app/api/admin/tasks/columns/route.ts"]);
+  expect(grep("@/lib/server/taskColumnStore")).toEqual(["src/app/api/admin/tasks/columns/route.ts", "src/lib/server/assistantBoard.ts", "src/lib/server/assistantTaskSummary.ts"]);
   expect(grep("@/lib/admin/taskColumnsClient")).toEqual(["src/app/components/admin/useTaskBoard.ts", "src/lib/admin/taskStores.ts"]);
   expect(grep("components/admin/TaskBoard\\|./TaskBoard")).toEqual(["src/app/components/admin/AdminPanel.tsx"]);
   expect(grep('from "postgres"')).toEqual(["src/lib/server/database.ts"]);

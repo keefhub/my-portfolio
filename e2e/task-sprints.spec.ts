@@ -1410,13 +1410,13 @@ test("E2E-20: no sprint data reaches a public page, a feed, Publish or an outsid
   for (const text of texts) for (const word of forbidden) expect(text).not.toContain(word);
 
   const importers = (pattern: string): string[] => gitFiles([pattern, "--", "src"]);
-  expect(importers('@/lib/server/taskSprintStore"')).toEqual(["src/app/api/admin/tasks/sprints/route.ts", "src/lib/server/taskStore.ts"]);
+  expect(importers('@/lib/server/taskSprintStore"')).toEqual(["src/app/api/admin/tasks/sprints/route.ts", "src/lib/server/assistantBoard.ts", "src/lib/server/assistantTaskSummary.ts", "src/lib/server/taskStore.ts"]);
   expect(importers('@/lib/admin/taskSprintsClient"')).toEqual(["src/app/components/admin/useBoardSprints.ts", "src/lib/admin/taskStores.ts"]);
   expect(importers('./SprintPanel"')).toEqual(["src/app/components/admin/TaskBoard.tsx", "src/app/components/admin/useBoardSprints.ts"]);
   for (const file of importers('@/lib/admin/taskSprints"')) {
     expect(file.startsWith("src/lib/admin/") || file.startsWith("src/lib/server/") || file.startsWith("src/app/components/admin/"), file).toBe(true);
   }
-  expect(importers('@/lib/server/taskStore"')).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/dailyReminderStore.ts"]);
+  expect(importers('@/lib/server/taskStore"')).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/assistantBoard.ts", "src/lib/server/assistantTaskSummary.ts", "src/lib/server/dailyReminderStore.ts"]);
   expect(importers('@/lib/server/taskMoveStore"')).toEqual(["src/app/api/admin/tasks/move/route.ts"]);
 
   const publicPaths = [

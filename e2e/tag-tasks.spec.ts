@@ -1370,7 +1370,7 @@ test("E2E-20: no public page or script carries a tag, and the tag code stays in 
     const run = spawnSync("git", ["grep", "-l", pattern, "--", ...(where.length > 0 ? where : ["src"])], { cwd: root, encoding: "utf8" });
     return run.stdout.split("\n").filter((line) => line !== "").sort();
   };
-  expect(grep("@/lib/server/taskTagStore")).toEqual(["src/app/api/admin/tasks/tags/route.ts"]);
+  expect(grep("@/lib/server/taskTagStore")).toEqual(["src/app/api/admin/tasks/tags/route.ts", "src/lib/server/assistantBoard.ts", "src/lib/server/assistantStore.ts", "src/lib/server/assistantTaskSummary.ts"]);
   expect(grep("@/lib/admin/taskTagsClient")).toEqual(["src/app/components/admin/useTaskBoard.ts", "src/lib/admin/taskStores.ts"]);
   expect(grep("./TagManager")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
   expect(grep("./TaskTagsEditor")).toEqual(["src/app/components/admin/TaskPanel.tsx"]);

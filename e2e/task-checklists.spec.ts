@@ -1262,7 +1262,7 @@ test("E2E-19: no public page or script carries a checklist, and the checklist co
     });
     return run.stdout.split("\n").filter((line) => line !== "").sort();
   };
-  expect(grep("@/lib/server/taskChecklistStore")).toEqual(["src/app/api/admin/tasks/checklist/route.ts"]);
+  expect(grep("@/lib/server/taskChecklistStore")).toEqual(["src/app/api/admin/tasks/checklist/route.ts", "src/lib/server/assistantBoard.ts"]);
   expect(grep("@/lib/admin/taskChecklistClient")).toEqual(["src/app/components/admin/useTaskDetailData.ts", "src/lib/admin/taskStores.ts"]);
   expect(grep("\\./TaskChecklist")).toEqual(["src/app/components/admin/TaskDetails.tsx"]);
   expect(

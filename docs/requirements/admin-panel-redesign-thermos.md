@@ -21,3 +21,16 @@ Round 1 left no blocking finding open; round 2 reviews the new diff.
 ## Round 2
 
 Input: to make a full audit possible, the round-2 brief holds only the `src/` part of the branch (`git diff origin/develop...HEAD -- src` and the changed `src/` files, 0.7 MB). Round 1's 7.8 MB brief let the bugs reviewer read only part of the `src/` diff. Tests, specs and documents were reviewed by each slice's feature review and by acceptance.
+
+Reports: `.run-logs/admin-panel-redesign/reports/thermos-bugs-goal-a2.json` (PASS; partial: the server side it read had no defect, it did not read every UI file), `.run-logs/admin-panel-redesign/reports/thermos-quality-goal-a2.json` (FAIL).
+
+| Id | Class | Finding | Reason | Outcome |
+| -- | ----- | ------- | ------ | ------- |
+| R2-1 | blocking | The form-in-a-window wiring (FormWindow props, a host `dirty` state, `formId`) is copied into every host; BoardColumn keeps two dirty states and TagManager shares one `dirty` between its new and edit windows | logic duplicated across files the branch adds; the shared flag can carry one window's state into the other | open |
+| R2-2 | blocking | `SubscriptionTagManager` splits window state between a lifted `creating` prop and a local `part` with derived flags and a set-state-during-render reset | tangled nullable modes; restore one `Part` union with `new` | open |
+| R2-3 | blocking | Button kinds are inline style objects next to a CSS module (no hover, focus-visible or disabled states; raw lengths); `buttonStyle` call sites remain | two styling mechanisms for one control family; round 1's fix (Q3) kept the inline objects | open |
+| R2-4 | blocking | `FormWindow` is still built on `TaskModal` and overrides its task behaviour (`canDismiss`, `onEscape`, `sheet`) | wrong dependency direction; round 1's fix (Q2) moved only the CSS | open |
+| R2-N1 | note | `FORM_THINGS` identity map; ListEditor's default add label from "entry" | same as N1, N2 | note |
+| R2-N2 | note | ListEditor's fixed form id `list-entry-form` repeated; `messageLine` rendered in two places | tidiness | note |
+| R2-N3 | note | `dueLabel(props.due) ?? ""` in BoardDnd hides an invariant | tidiness | note |
+| R2-N4 | note | Note update without placement takes no lock; the note SQL runs only against the stand-in in tests | read, no defect traced | note |

@@ -706,6 +706,8 @@ test("E2E-08: the owner links a task to a note and a post from the panel, and a 
     await btn(linkItems(page, TODO_COLUMN), "Notes on caching").click();
     await expect(screenOf(page)).toHaveCount(0);
     await expect(titleField(page)).toHaveValue("Notes on caching");
+    // The post opens in its window, which covers the menu; close it before going back to Tasks.
+    await page.getByRole("dialog", { name: "Edit post" }).getByRole("button", { name: "Close", exact: true }).click();
 
     await btn(adminMenu(page), "Tasks").click();
     await openCard(page, "Write caching summary");

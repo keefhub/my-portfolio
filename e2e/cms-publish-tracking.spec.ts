@@ -970,7 +970,9 @@ test("E2E-30: the earlier owner specs keep their tests and expect the status tex
   expect(countTests(signIn)).toBeGreaterThanOrEqual(33);
   expect(countTests(hosting)).toBeGreaterThanOrEqual(32);
   for (const rel of [signIn, hosting]) {
-    expect(ownerText(rel)).toContain("Admin Publish No changes waiting Not published since this update Overview Profile");
+    // The menu gained group headings ("Site content") in the redesign; the status text and the menu entries are what count.
+    expect(ownerText(rel)).toContain("Admin Publish No changes waiting Not published since this update");
+    expect(ownerText(rel)).toMatch(/Not published since this update (Site content )?Overview Profile/);
   }
   const found = spawnSync("git", ["grep", "-l", "publishStatus\\|PublishStatus", "--", "src"], { cwd: ROOT, encoding: "utf8" });
   const files = found.stdout.split("\n").map((line) => line.trim()).filter(Boolean);

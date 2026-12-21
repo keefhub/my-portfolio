@@ -14,7 +14,7 @@ import { columnPoints, DEFAULT_PRIORITY, pointsText, type TaskFormValues } from 
 import { ColumnItem, SortableCard } from "./BoardDnd";
 import { DeleteTaskConfirm, RemoveColumnConfirm } from "./BoardConfirms";
 import { openTaskId } from "./boardTypes";
-import { buttonProps } from "./formParts";
+import { buttonClass, buttonProps } from "./formParts";
 import FormWindow from "./FormWindow";
 import { useFormWindow } from "./useFormWindow";
 import NameForm from "./NameForm";
@@ -62,7 +62,7 @@ export default function BoardColumn(props: {
         <button
           type="button"
           {...buttonProps("quiet")}
-          className={styles.laneAction}
+          className={buttonClass("quiet", styles.laneAction)}
           disabled={busy}
           onClick={() => start({ kind: "rename", id: column.id })}
         >
@@ -71,7 +71,7 @@ export default function BoardColumn(props: {
         <button
           type="button"
           {...buttonProps("quiet")}
-          className={styles.laneAction}
+          className={buttonClass("quiet", styles.laneAction)}
           disabled={busy}
           onClick={() => start({ kind: "remove", id: column.id })}
         >
@@ -80,7 +80,7 @@ export default function BoardColumn(props: {
         <button
           type="button"
           {...buttonProps("quiet")}
-          className={styles.laneAction}
+          className={buttonClass("quiet", styles.laneAction)}
           disabled={busy}
           ref={focus.doneRef(column.id)}
           onClick={() => void board.markDone(isDone ? null : column.id, column.id)}

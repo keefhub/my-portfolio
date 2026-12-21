@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { addLabel } from "@/lib/admin/formWords";
 import { LIST_MESSAGES } from "@/lib/admin/list";
 import { checkTagName } from "@/lib/admin/taskTags";
 import {
@@ -11,6 +12,7 @@ import {
   type TagOutcome,
 } from "@/lib/admin/subscriptionTags";
 import { buttonStyle, inputStyle, labelStyle, Notice } from "./formParts";
+import FormWindow from "./FormWindow";
 import styles from "./subscriptions.module.css";
 
 type Part = { kind: "new" } | { kind: "rename"; tag: SubscriptionTag } | { kind: "delete"; tag: SubscriptionTag } | null;
@@ -28,6 +30,7 @@ export default function SubscriptionTagManager(props: {
   const [part, setPart] = useState<Part>(null);
   const [text, setText] = useState("");
   const [message, setMessage] = useState<Message | null>(null);
+  const inWindow = part !== null && part.kind !== "delete";
   const newRef = useRef<HTMLButtonElement>(null);
   const boxRef = useRef<HTMLInputElement>(null);
   const [focusBox, setFocusBox] = useState(0);
@@ -95,13 +98,22 @@ export default function SubscriptionTagManager(props: {
             style={buttonStyle}
             onClick={() => open({ kind: "new" }, "")}
           >
-            New tag
+            {addLabel("tag")}
           </button>
         </div>
       )}
-      {message && <Notice kind={message.kind} text={message.text} />}
+      {message && !inWindow && <Notice kind={message.kind} text={message.text} />}
       {part && part.kind !== "delete" && (
+        <FormWindow
+          title={part.kind === "new" ? "Add tag" : "Rename tag"}
+          thing="tag"
+          formId="subscription-tag-form"
+          dirty={text !== (part.kind === "rename" ? part.tag.name : "")}
+          busy={busy}
+          onClose={close}
+        >
         <form
+          id="subscription-tag-form"
           aria-label={part.kind === "new" ? "New tag form" : "Rename tag form"}
           noValidate
           className={styles.tagForm}
@@ -121,15 +133,9 @@ export default function SubscriptionTagManager(props: {
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
-          <div className={styles.tagActions}>
-            <button type="submit" style={buttonStyle} disabled={busy}>
-              Save
-            </button>
-            <button type="button" style={buttonStyle} onClick={close}>
-              {LIST_MESSAGES.cancel}
-            </button>
-          </div>
+          {message && <Notice kind={message.kind} text={message.text} />}
         </form>
+        </FormWindow>
       )}
       {part && part.kind === "delete" && (
         <div role="group" aria-label="Confirm tag delete" className={styles.tagConfirm}>

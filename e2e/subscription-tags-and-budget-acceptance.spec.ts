@@ -176,7 +176,7 @@ const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "M
 const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
 const tagsArea = (page: Page): Locator => page.getByRole("group", { name: "Subscription tags", exact: true });
 const tagList = (page: Page): Locator => tagsArea(page).getByRole("list", { name: "All subscription tags", exact: true });
-const tagNameBox = (page: Page): Locator => tagsArea(page).getByLabel("Tag name", { exact: true });
+const tagNameBox = (page: Page): Locator => page.getByRole("dialog").getByLabel("Tag name", { exact: true });
 const subsList = (page: Page): Locator => page.getByRole("list", { name: "Subscriptions", exact: true });
 const entryOf = (page: Page, name: string): Locator =>
   subsList(page).getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name, exact: true }) });
@@ -215,9 +215,9 @@ test("E2E-ACC-01: the owner creates a tag, renames it and deletes it in the Subs
   const { context, page } = await desk(browser);
   await expect(tagsArea(page)).toContainText("No tags yet");
 
-  await btn(tagsArea(page), "New tag").click();
+  await btn(tagsArea(page), "Add tag").click();
   await tagNameBox(page).fill("Work");
-  await btn(tagsArea(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save tag").click();
   await expect(tagList(page).getByRole("listitem")).toHaveCount(1);
   await page.reload();
   await btn(adminMenu(page), "Subscriptions").click();
@@ -226,7 +226,7 @@ test("E2E-ACC-01: the owner creates a tag, renames it and deletes it in the Subs
 
   await btn(tagsArea(page), "Rename tag Work").click();
   await tagNameBox(page).fill("Office");
-  await btn(tagsArea(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save tag").click();
   await expect(tagList(page).getByRole("listitem")).toContainText("Office");
   await page.reload();
   await btn(adminMenu(page), "Subscriptions").click();
@@ -836,9 +836,9 @@ test("E2E-ACC-18: at 375 px wide, in the light and the dark theme, the section w
     await toTheme(left.page, theme);
     await expect(pieOf(left.page)).toBeVisible();
     await overflow(left.page, theme + " left over");
-    await btn(tagsArea(left.page), "New tag").click();
+    await btn(tagsArea(left.page), "Add tag").click();
     await overflow(left.page, theme + " new tag form");
-    await btn(tagsArea(left.page), "Cancel").click();
+    await btn(left.page.getByRole("dialog"), "Cancel").click();
     await btn(filterOf(left.page), longTag).click();
     await overflow(left.page, theme + " filtered");
     await btn(left.page, "Clear filter").click();

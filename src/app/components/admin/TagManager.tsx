@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { addLabel } from "@/lib/admin/formWords";
 import { LIST_MESSAGES } from "@/lib/admin/list";
 import {
   checkTagName,
@@ -13,6 +14,7 @@ import {
   type TaskTagLink,
 } from "@/lib/admin/taskTags";
 import { buttonStyle, ErrorMessage } from "./formParts";
+import FormWindow from "./FormWindow";
 import { TagChip, TagForm } from "./TagParts";
 import styles from "./taskBoard.module.css";
 
@@ -29,12 +31,15 @@ export default function TagManager(props: {
 }): React.JSX.Element {
   const [open, setOpen] = useState<OpenPart>(null);
   const [message, setMessage] = useState<string | undefined>(undefined);
+  const [dirty, setDirty] = useState(false);
   const newRef = useRef<HTMLButtonElement>(null);
 
   const show = (next: OpenPart): void => {
     setMessage(undefined);
     setOpen(next);
   };
+
+  const changing = open?.kind === "change" ? props.tags.find((tag) => tag.id === open.id) : undefined;
 
   const closeNew = (): void => {
     show(null);
@@ -69,20 +74,47 @@ export default function TagManager(props: {
     <div role="group" aria-label="Manage tags" className={styles.tagForm}>
       <div className={styles.actions}>
         <button type="button" ref={newRef} style={buttonStyle} onClick={() => show({ kind: "new" })}>
-          New tag
+          {addLabel("tag")}
         </button>
       </div>
       {open?.kind === "new" ? (
-        <TagForm
-          label="New tag"
-          submitLabel="Save"
-          initial={{ name: "", colour: 1 }}
+        <FormWindow title="Add tag" thing="tag" formId="add-tag" dirty={dirty} busy={props.busy} onClose={closeNew}>
+          <TagForm
+            label="New tag"
+            submitLabel="Save"
+            formId="add-tag"
+            onDirtyChange={setDirty}
+            initial={{ name: "", colour: 1 }}
+            busy={props.busy}
+            error={message}
+            autoFocus
+            onSubmit={(name, colour) => void submit(name, colour, undefined)}
+            onCancel={closeNew}
+          />
+        </FormWindow>
+      ) : null}
+      {changing ? (
+        <FormWindow
+          title="Edit tag"
+          thing="tag"
+          formId="edit-tag"
+          dirty={dirty}
           busy={props.busy}
-          error={message}
-          autoFocus
-          onSubmit={(name, colour) => void submit(name, colour, undefined)}
-          onCancel={closeNew}
-        />
+          onClose={() => show(null)}
+        >
+          <TagForm
+            label="Change tag"
+            submitLabel="Save"
+            formId="edit-tag"
+            onDirtyChange={setDirty}
+            initial={{ name: changing.name, colour: changing.colour }}
+            busy={props.busy}
+            error={message}
+            autoFocus
+            onSubmit={(name, colour) => void submit(name, colour, changing.id)}
+            onCancel={() => show(null)}
+          />
+        </FormWindow>
       ) : null}
       {props.tags.length === 0 ? (
         <p className={styles.note}>{TAG_MESSAGES.noTags}</p>
@@ -112,18 +144,6 @@ export default function TagManager(props: {
                     Delete
                   </button>
                 </div>
-                {open?.kind === "change" && open.id === tag.id ? (
-                  <TagForm
-                    label="Change tag"
-                    submitLabel="Save"
-                    initial={{ name: tag.name, colour: tag.colour }}
-                    busy={props.busy}
-                    error={message}
-                    autoFocus
-                    onSubmit={(name, colour) => void submit(name, colour, tag.id)}
-                    onCancel={() => show(null)}
-                  />
-                ) : null}
                 {open?.kind === "delete" && open.id === tag.id ? (
                   <div role="group" aria-label="Confirm tag delete" className={styles.confirm}>
                     <p className={styles.question}>{tagDeleteQuestion(tag.name, count)}</p>

@@ -197,3 +197,96 @@ test("E2E-23 [guard]: the window sends the same task body as the inline form did
   expect(body.sprintId === undefined || body.sprintId === null || body.sprintId === "").toBe(true);
   await context.close();
 });
+
+const manageGroup = (page: Page) => board(page).getByRole("group", { name: "Manage tags", exact: true });
+const tagWindow = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
+
+async function openManageTags(page: Page): Promise<void> {
+  await openBoard(page, 1440);
+  await board(page).getByRole("button", { name: "Manage tags", exact: true }).click();
+  await expect(manageGroup(page)).toBeVisible();
+}
+
+async function openUnsavedTag(page: Page): Promise<void> {
+  await openManageTags(page);
+  await manageGroup(page).getByRole("button", { name: "Add tag", exact: true }).click();
+  await expect(tagWindow(page, "Add tag")).toBeVisible();
+  await tagWindow(page, "Add tag").getByLabel("Tag name", { exact: true }).fill("urgent");
+}
+
+test("E2E-05: cancelling a tag window with typed text asks first", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await ownerContext(browser, 1440, 900);
+  await openUnsavedTag(page);
+  await tagWindow(page, "Add tag").getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByText("Leave without saving?")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stay", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Leave without saving", exact: true })).toBeVisible();
+  await context.close();
+});
+
+test("E2E-06: Stay keeps the tag window and its text, leaving drops it", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await ownerContext(browser, 1440, 900);
+  await openUnsavedTag(page);
+  const dialog = tagWindow(page, "Add tag");
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Stay", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Tag name", { exact: true })).toHaveValue("urgent");
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Leave without saving", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(manageGroup(page).getByRole("list", { name: "All tags" }).getByText("urgent")).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-14: the owner adds and edits a board tag in windows", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await ownerContext(browser, 1440, 900);
+  await openManageTags(page);
+  await manageGroup(page).getByRole("button", { name: "Add tag", exact: true }).click();
+  const addWin = tagWindow(page, "Add tag");
+  await addWin.getByLabel("Tag name", { exact: true }).fill("urgent");
+  await addWin.getByRole("button", { name: "Save tag", exact: true }).click();
+  await expect(addWin).toHaveCount(0);
+  const list = manageGroup(page).getByRole("list", { name: "All tags" });
+  await expect(list.getByText("urgent", { exact: true })).toBeVisible();
+
+  await manageGroup(page).getByRole("button", { name: "Edit tag urgent", exact: true }).click();
+  const editWin = tagWindow(page, "Edit tag");
+  await expect(editWin).toBeVisible();
+  await editWin.getByLabel("Tag name", { exact: true }).fill("urgent!");
+  await editWin.getByRole("button", { name: "Save tag", exact: true }).click();
+  await expect(editWin).toHaveCount(0);
+  await expect(list.getByText("urgent!", { exact: true })).toBeVisible();
+  await expect(board(page).locator("form")).toHaveCount(0);
+  await context.close();
+});
+
+test("E2E-15: the owner adds and renames a subscription tag in windows", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await ownerContext(browser, 1440, 900);
+  await page.goto(PANEL);
+  await page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: "Subscriptions", exact: true }).click();
+  const area = page.getByRole("group", { name: "Subscription tags", exact: true });
+  await expect(area).toBeVisible();
+  await area.getByRole("button", { name: "Add tag", exact: true }).click();
+  const addWin = tagWindow(page, "Add tag");
+  await expect(addWin).toBeVisible();
+  await addWin.getByLabel("Tag name", { exact: true }).fill("bills");
+  await addWin.getByRole("button", { name: "Save tag", exact: true }).click();
+  await expect(addWin).toHaveCount(0);
+  const list = area.getByRole("list", { name: "All subscription tags" });
+  await expect(list.getByText("bills", { exact: true })).toBeVisible();
+
+  await area.getByRole("button", { name: "Rename tag bills", exact: true }).click();
+  const renameWin = tagWindow(page, "Rename tag");
+  await expect(renameWin).toBeVisible();
+  await renameWin.getByLabel("Tag name", { exact: true }).fill("bills2");
+  await renameWin.getByRole("button", { name: "Save tag", exact: true }).click();
+  await expect(renameWin).toHaveCount(0);
+  await expect(list.getByText("bills2", { exact: true })).toBeVisible();
+  await expect(area.locator("form")).toHaveCount(0);
+  await context.close();
+});

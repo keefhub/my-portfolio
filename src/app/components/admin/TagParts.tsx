@@ -33,12 +33,21 @@ export function TagForm(props: {
   autoFocus: boolean;
   onSubmit: (name: string, colour: TagColour) => void;
   onCancel: (() => void) | undefined;
+  /** With a form id the form sits in a window: its own buttons go (the window's foot submits it). */
+  formId?: string;
+  onDirtyChange?: (dirty: boolean) => void;
 }): React.JSX.Element {
   const [name, setName] = useState(props.initial.name);
   const [colour, setColour] = useState<TagColour>(props.initial.colour);
   const nameRef = useRef<HTMLInputElement>(null);
   const fieldId = useId();
   const group = useId();
+
+  const { onDirtyChange } = props;
+  const dirty = name !== props.initial.name || colour !== props.initial.colour;
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   useEffect(() => {
     if (props.autoFocus) nameRef.current?.focus();
@@ -47,6 +56,7 @@ export function TagForm(props: {
   return (
     <form
       noValidate
+      id={props.formId}
       aria-label={props.label}
       className={styles.tagForm}
       onSubmit={(event) => {
@@ -84,16 +94,18 @@ export function TagForm(props: {
       {props.error ? (
         <ErrorMessage text={props.error} />
       ) : null}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-        <button type="submit" disabled={props.busy} style={buttonStyle}>
-          {props.submitLabel}
-        </button>
-        {props.onCancel ? (
-          <button type="button" style={buttonStyle} onClick={props.onCancel}>
-            Cancel
+      {props.formId ? null : (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          <button type="submit" disabled={props.busy} style={buttonStyle}>
+            {props.submitLabel}
           </button>
-        ) : null}
-      </div>
+          {props.onCancel ? (
+            <button type="button" style={buttonStyle} onClick={props.onCancel}>
+              Cancel
+            </button>
+          ) : null}
+        </div>
+      )}
     </form>
   );
 }

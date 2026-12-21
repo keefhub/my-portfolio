@@ -251,7 +251,7 @@ const tagList = (page: Page): Locator => areaOf(page).getByRole("list", { name: 
 const tagNames = async (page: Page): Promise<string[]> =>
   (await tagList(page).getByRole("listitem").allTextContents()).map((t) => t.replace(/RenameDelete\s*$/, "").trim());
 const subsList = (page: Page): Locator => page.getByRole("list", { name: "Subscriptions", exact: true });
-const nameBox = (page: Page): Locator => areaOf(page).getByLabel("Tag name", { exact: true });
+const nameBox = (page: Page): Locator => page.getByRole("dialog").getByLabel("Tag name", { exact: true });
 
 async function openDesk(page: Page): Promise<void> {
   await page.goto(PANEL);
@@ -277,9 +277,9 @@ async function seedSub(request: APIRequestContext, owner: string, body: unknown)
   expect((await send(request, owner, "POST", SUBS_API, body)).status).toBe(200);
 }
 async function addTag(page: Page, name: string): Promise<void> {
-  await btn(areaOf(page), "New tag").click();
+  await btn(areaOf(page), "Add tag").click();
   await nameBox(page).fill(name);
-  await btn(areaOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save tag").click();
 }
 
 test("E2E-01: a new tag is added and stays after a reload", async ({ browser }) => {
@@ -309,7 +309,7 @@ test("E2E-02: a tag is renamed and the new name stays after a reload", async ({ 
   await openDesk(page);
   await btn(areaOf(page), "Rename tag Work").click();
   await nameBox(page).fill("Office");
-  await btn(areaOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save tag").click();
   await expect(areaOf(page)).toContainText("Tag saved");
   await expect(tagList(page).getByRole("listitem")).toHaveCount(1);
   expect(await tagNames(page)).toEqual(["Office"]);
@@ -376,7 +376,7 @@ for (const [label, value, message] of [
     const { context, page } = await newOwnerContext(browser, 1280);
     await openDesk(page);
     await addTag(page, value);
-    await expect(areaOf(page).getByRole("alert")).toHaveText(message);
+    await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(message);
     await expect(nameBox(page)).toHaveValue(value);
     await expect(tagList(page).getByRole("listitem")).toHaveCount(1);
     expect(await tagNames(page)).toEqual(["Work"]);
@@ -384,7 +384,7 @@ for (const [label, value, message] of [
     expect((r.json as { tags: Tag[] }).tags).toHaveLength(1);
     if (label === "b") {
       await nameBox(page).fill("A".repeat(30));
-      await btn(areaOf(page), "Save").click();
+      await btn(page.getByRole("dialog"), "Save tag").click();
       await expect(tagList(page).getByRole("listitem")).toHaveCount(2);
     }
     await context.close();
@@ -400,7 +400,7 @@ test("E2E-07: a failed save shows the message and keeps the typed name", async (
   await expect(tagList(page).getByRole("listitem")).toHaveCount(1);
   dbSetFlag("subscriptionTagsUnreachable");
   await addTag(page, "Office");
-  await expect(areaOf(page).getByRole("alert")).toHaveText("The tag could not be saved. Try again.");
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("The tag could not be saved. Try again.");
   await expect(nameBox(page)).toHaveValue("Office");
   await expect(tagList(page).getByRole("listitem")).toHaveCount(1);
   expect(await tagNames(page)).toEqual(["Work"]);
@@ -499,7 +499,7 @@ test("E2E-13: a tag deleted elsewhere is reported and the section stays usable",
   expect((await send(request, owner, "DELETE", `${API}?id=${home.id}`)).status).toBe(200);
   await btn(areaOf(page), "Rename tag Home").click();
   await nameBox(page).fill("House");
-  await btn(areaOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save tag").click();
   await expect(areaOf(page).getByRole("alert")).toHaveText('The tag "Home" no longer exists.');
   await expect(tagList(page).getByRole("listitem")).toHaveCount(0);
   await expect(areaOf(page)).toContainText("No tags yet");
@@ -516,13 +516,13 @@ test("E2E-16: a rename may change only the capitals, and a rename onto another t
   await openDesk(page);
   await btn(areaOf(page), "Rename tag Work").click();
   await nameBox(page).fill("WORK");
-  await btn(areaOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save tag").click();
   await expect(areaOf(page)).toContainText("Tag saved");
   expect(await tagNames(page)).toEqual(["Home", "WORK"]);
   await btn(areaOf(page), "Rename tag WORK").click();
   await nameBox(page).fill("home");
-  await btn(areaOf(page), "Save").click();
-  await expect(areaOf(page).getByRole("alert")).toHaveText("A tag with that name already exists.");
+  await btn(page.getByRole("dialog"), "Save tag").click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("A tag with that name already exists.");
   await expect(nameBox(page)).toHaveValue("home");
   const r = await send(request, owner, "GET", API);
   expect((r.json as { tags: Tag[] }).tags.map((t) => t.name).sort()).toEqual(["Home", "WORK"]);

@@ -144,9 +144,9 @@ test("E2E-F1-04: the task tag form error renders with the ErrorMessage look", as
   await expect(board).toBeVisible();
   await board.getByRole("button", { name: "Manage tags", exact: true }).click();
   const manage = board.getByRole("group", { name: "Manage tags", exact: true });
-  await manage.getByRole("button", { name: "New tag", exact: true }).click();
-  const form = manage.getByRole("form", { name: "New tag" });
-  await form.getByRole("button", { name: "Save", exact: true }).click();
+  await manage.getByRole("button", { name: "Add tag", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Add tag", exact: true });
+  await form.getByRole("button", { name: "Save tag", exact: true }).click();
   await expectErrorLook(page, form.getByRole("alert"), "task tag form");
   await context.close();
 });

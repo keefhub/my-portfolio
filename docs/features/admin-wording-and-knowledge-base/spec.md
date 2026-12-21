@@ -341,6 +341,43 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
   - `TagParts.tsx` is unchanged.
   - No visible text, label, form id value, role or DOM structure changes, and no e2e file is added, changed or deleted.
 
+### Step 8 — thermos fix (T32): FormWindow owns its form id and dirty flag
+
+- **Tests:** none new (structure only; behaviour, words and DOM do not change).
+- **Depends on:** Step 7
+- **Files:**
+  - change `src/app/components/admin/FormWindow.tsx`
+  - delete `src/app/components/admin/useFormWindow.ts`
+  - change `src/app/components/admin/BoardColumn.tsx`
+  - change `src/app/components/admin/TagManager.tsx`
+  - change `src/app/components/admin/SpendingOffsets.tsx`
+  - change `src/app/components/admin/SpendingCards.tsx`
+  - change `src/app/components/admin/MonthlySpending.tsx`
+  - change `src/app/components/admin/SubscriptionIncome.tsx`
+  - change `src/app/components/admin/SubscriptionTagManager.tsx`
+  - change `src/app/components/admin/SubscriptionsSection.tsx`
+  - change `src/app/components/admin/NotesEditor.tsx`
+  - change `src/app/components/admin/TaskBoard.tsx`
+  - change `src/app/components/admin/ListEditor.tsx`
+- **Risk:** high — about fifteen hosts of the window the panel's forms open in; the leave guard must keep asking exactly when it did.
+- **Verify:**
+  - `npm run typecheck` and `npm run lint:new`
+  - `npx playwright test e2e/admin-wording-and-knowledge-base.spec.ts e2e/admin-panel-redesign-design.spec.ts e2e/admin-form-window.spec.ts e2e/cms-editor-save-state.spec.ts e2e/task-board-columns.spec.ts e2e/add-tasks-to-board.spec.ts e2e/mark-a-done-column.spec.ts e2e/tag-tasks.spec.ts --workers=1` → all pass
+  - `npx playwright test e2e/subscription-tags-and-budget-acceptance.spec.ts e2e/monthly-card-spending-acceptance.spec.ts e2e/spending-friend-offsets-acceptance.spec.ts e2e/manage-subscription-tags.spec.ts e2e/tag-a-subscription.spec.ts e2e/admin-subscriptions-layout.spec.ts --workers=1` → all pass
+  - `npx playwright test e2e/study-notes-by-course.spec.ts e2e/add-note-sub-topics.spec.ts e2e/cms-entry-lists.spec.ts e2e/owner-manages-experience.spec.ts --workers=1` → all pass
+- **Stop-if:** a host's leave guard would ask at a different moment, or a dialog name, focus return or Escape behaviour would change, once `FormWindow` owns the flag; report it. A locked e2e file would need a change; report BLOCKED.
+- **Notes:** Reuse: `FormWindow.tsx` is extended in place and keeps importing `./Modal` and `./LeaveGuard` and not `./TaskModal` (design row B2); no new file. The host renders `{open && <FormWindow ...>}`, so the dirty flag (React state inside `FormWindow`) resets because the window unmounts when it closes; where one host switches between things without closing, the host gives `FormWindow` a `key` for the thing. `children` becomes a function receiving `{ formId, onDirtyChange }`; `formId` is a prop of `FormWindow` given once. A host whose dirty value is computed from its own fields (`MonthlySpending`, `SpendingCards`, `SpendingOffsets`) passes an optional `dirty` prop that takes precedence over the reported flag. State lives in React (props, state); never module-level state, never a patched browser global, never DOM moved by hand.
+- **Done when:**
+  - `src/app/components/admin/useFormWindow.ts` no longer exists and no file in `src/` imports or names `useFormWindow`.
+  - `FormWindow.tsx` holds the dirty flag in its own `useState`, passes it to its leave guard and takes `formId` as a prop used for the foot's Save button.
+  - `FormWindow.tsx` hands `{ formId, onDirtyChange }` to its child through a render-prop `children` function, and takes an optional `dirty` prop that overrides the reported flag for a host that works it out from its own fields.
+  - `FormWindow.tsx` imports `./Modal` and `./LeaveGuard` and does not import `./TaskModal`.
+  - `BoardColumn.tsx` (add-task and rename windows), `TagManager.tsx` (new and edit windows), `SpendingOffsets.tsx` (both windows), `SpendingCards.tsx`, `MonthlySpending.tsx`, `SubscriptionIncome.tsx`, `SubscriptionTagManager.tsx`, `SubscriptionsSection.tsx`, `NotesEditor.tsx`, `TaskBoard.tsx` and `ListEditor.tsx` render `FormWindow` only while their window is open and call no hook for the window's flag or id.
+  - In those files no `open` expression is passed to a hook, no literal form id string appears both on a `FormWindow` and on the form it holds (it is given once and reaches the form through the render prop), and each form receives `formId` and `onDirtyChange` from the render prop.
+  - `SubscriptionIncome.tsx` has no `wasOpen` state or reset and no constant named `window` that shadows the global.
+  - The leave prompt (Stay / Leave without saving), the dialog names, Close, focus return, Escape and every visible word are unchanged.
+  - No visible text, label, form id value, role or DOM structure changes, and no e2e file is added, changed or deleted.
+
 ## Version history
 
 | Version | Date | Change |
@@ -351,3 +388,4 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
 | 3 | 2026-12-21 | Appended Step 6, thermos fix R23 (button kinds as `controls.module.css` classes); nothing earlier changed |
 | 3 | 2026-12-21 | Step 6's Files list each file on its own line (the gate reads one path per line); orchestrator ruling |
 | 3 | 2026-12-21 | Appended Step 7, thermos fix T31 (`NameForm` is the one name form); nothing earlier changed |
+| 3 | 2026-12-21 | Appended Step 8, thermos fix T32 (`FormWindow` owns its form id and dirty flag; `useFormWindow` deleted); nothing earlier changed |

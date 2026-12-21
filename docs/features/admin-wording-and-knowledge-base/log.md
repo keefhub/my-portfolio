@@ -81,6 +81,16 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-21T19:41:33.224Z | completion | 7 | - | - | e2e-pass | - | - | - |
 | 2026-12-21T19:42:27.298Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 18/6662/1226451/221039 | 53.1s |
 | 2026-12-21T19:42:27.303Z | completion | 7 | - | - | review-pass | - | - | - |
+| 2026-12-21T19:43:22.710Z | dispatch | - | spec-revise | 7 | done | claude-sonnet-5-5 | 18/8944/745599/87648 | 50.1s |
+| 2026-12-21T19:49:49.238Z | dispatch | 8 | implement | 1 | done | claude-sonnet-5-5 | 40/10796/1922244/94349 | 383.5s |
+| 2026-12-21T19:55:02.980Z | gate | 8 | - | - | pass | - | - | - |
+| 2026-12-21T19:55:23.618Z | dispatch | 8 | risk-review | 1 | pass | claude-sonnet-5-5 | 10/2695/267861/70997 | 19.9s |
+| 2026-12-21T19:55:23.650Z | fault | 8 | - | 1 | git-add-failed | - | - | - |
+| 2026-12-21T19:55:23.651Z | stop | - | - | - | git-add-failed | - | - | - |
+| 2026-12-21T19:55:37.023Z | commit | 8 | - | 1 | committed | - | - | - |
+| 2026-12-21T19:56:24.169Z | completion | 8 | - | - | e2e-pass | - | - | - |
+| 2026-12-21T19:56:59.993Z | dispatch | - | feature-review | 4 | pass | claude-sonnet-5-5 | 16/4458/1002966/224143 | 35.0s |
+| 2026-12-21T19:56:59.997Z | completion | 8 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -93,8 +103,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 5 | 1 | committed |
 | 6 | 2 | committed |
 | 7 | 2 | committed |
+| 8 | 1 | committed |
 
-Stops: tests-not-red, tests-not-red, thermos-fix-refused, thermos-fix-refused, thermos-fix-refused, task-failed-twice
+Stops: tests-not-red, tests-not-red, thermos-fix-refused, thermos-fix-refused, thermos-fix-refused, task-failed-twice, git-add-failed
 
 ## Decisions and deviations
 
@@ -161,14 +172,21 @@ Stops: tests-not-red, tests-not-red, thermos-fix-refused, thermos-fix-refused, t
 - Decision (fix a2): [auto] Cleared formError at the three places the window opens or closes rather than moving the error into NameForm, to keep the change minimal.
 - Decision (fix a2): The CSS-class note about NameForm using the taskBoard styles instead of the subscriptions tagForm class is non-blocking; I left the styling alone.
 
+### Step 8
+
+- Decision (implement a1): [auto] FormWindow's `dirty` prop is optional. Hosts that work dirtiness out from their own fields (MonthlySpending, SpendingCards, SpendingOffsets, SubscriptionsSection, NotesEditor, ListEditor) still pass it, and it takes precedence over the form's report.
+- Decision (implement a1): [auto] TagManager's edit window and SubscriptionTagManager's window get `key` (the tag id, or `formKey`), so the dirty flag resets when the host switches between tags without closing.
+- Decision (implement a1): [auto] SubscriptionIncome dropped its `wasOpen` state and the `window` constant. IncomeForm now clears the old message in a mount effect, because it mounts fresh on every open.
+- Decision (implement a1): [auto] TaskBoard's add-column window no longer keeps its own `addDirty` state; the NameForm reports through the render prop. TaskBoard's unused `useState` import was removed.
+
 ## Totals
 
-- Events: 75
-- Wall time: 25h 38m 31s (first to last event)
+- Events: 85
+- Wall time: 25h 53m 3s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 810 | 252694 | 35932115 | 3319378 |
+| claude-sonnet-5-5 | 894 | 279587 | 39870785 | 3796515 |
 
 ## Completion
 

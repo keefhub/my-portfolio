@@ -70,6 +70,17 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-21T19:20:29.699Z | completion | 6 | - | - | e2e-pass | - | - | - |
 | 2026-12-21T19:21:15.867Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 14/5811/809669/219207 | 45.2s |
 | 2026-12-21T19:21:15.872Z | completion | 6 | - | - | review-pass | - | - | - |
+| 2026-12-21T19:24:44.548Z | dispatch | - | spec-revise | 6 | done | claude-sonnet-5-5 | 16/5637/635641/104620 | 36.3s |
+| 2026-12-21T19:29:25.626Z | dispatch | 7 | implement | 1 | done | claude-sonnet-5-5 | 14/3956/533081/73847 | 277.9s |
+| 2026-12-21T19:33:35.879Z | gate | 7 | - | - | pass | - | - | - |
+| 2026-12-21T19:33:52.878Z | dispatch | 7 | risk-review | 1 | fail | claude-sonnet-5-5 | 10/2134/245646/60065 | 16.1s |
+| 2026-12-21T19:36:21.261Z | dispatch | 7 | fix | 2 | done | claude-sonnet-5-5 | 10/1594/351401/70126 | 147.5s |
+| 2026-12-21T19:40:32.631Z | gate | 7 | - | - | pass | - | - | - |
+| 2026-12-21T19:40:47.188Z | dispatch | 7 | risk-review | 2 | pass | claude-sonnet-5-5 | 8/1729/181605/58093 | 13.5s |
+| 2026-12-21T19:40:47.332Z | commit | 7 | - | 2 | committed | - | - | - |
+| 2026-12-21T19:41:33.224Z | completion | 7 | - | - | e2e-pass | - | - | - |
+| 2026-12-21T19:42:27.298Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 18/6662/1226451/221039 | 53.1s |
+| 2026-12-21T19:42:27.303Z | completion | 7 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -81,6 +92,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 4 | 2 | committed |
 | 5 | 1 | committed |
 | 6 | 2 | committed |
+| 7 | 2 | committed |
 
 Stops: tests-not-red, tests-not-red, thermos-fix-refused, thermos-fix-refused, thermos-fix-refused, task-failed-twice
 
@@ -139,14 +151,24 @@ Stops: tests-not-red, tests-not-red, thermos-fix-refused, thermos-fix-refused, t
 - Deviation (fix a2): The Step's Files lists several files I did not touch, because they had no call site left to change (BoardColumn.tsx, FormWindow.tsx, YearMonthChoice.tsx, TaskFilters.tsx and others already used buttonProps or only needed the style swap). I touched every file that needed a change and no file outside the Files list.
 - Deviation (fix a2): Buttons that previously used buttonStyle without a data-variant attribute now carry data-variant="secondary", because the Step says to use buttonProps("secondary") for them. No spec depended on its absence.
 
+### Step 7
+
+- Decision (implement a1): [auto] NameForm gets optional props label, ariaLabel, inputId and errorSlot. With none given, its markup and words are the same as before.
+- Decision (implement a1): [auto] When errorSlot is given it replaces the FieldError line and the aria-invalid/aria-describedby attributes, so the tag window's DOM stays as before. The slot renders after the input, where the tag form's Notice used to sit.
+- Decision (implement a1): [auto] The tag window's failure message lives in SubscriptionTagManager as {key, message}. It shows only while the open form's key (new or the tag id) matches, so a stale error never appears on another form.
+- Decision (implement a1): [auto] NameForm's onSubmit now accepts a function returning void or a Promise, so the host can run checkTagName and the save asynchronously. The host still sends the trimmed name to onCreate or onRename.
+- Decision (implement a1): [auto] The host passes an empty fragment as errorSlot when there is no error, so the slot mode stays on without rendering anything.
+- Decision (fix a2): [auto] Cleared formError at the three places the window opens or closes rather than moving the error into NameForm, to keep the change minimal.
+- Decision (fix a2): The CSS-class note about NameForm using the taskBoard styles instead of the subscriptions tagForm class is non-blocking; I left the styling alone.
+
 ## Totals
 
-- Events: 64
-- Wall time: 25h 17m 19s (first to last event)
+- Events: 75
+- Wall time: 25h 38m 31s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 734 | 230982 | 32758290 | 2731588 |
+| claude-sonnet-5-5 | 810 | 252694 | 35932115 | 3319378 |
 
 ## Completion
 

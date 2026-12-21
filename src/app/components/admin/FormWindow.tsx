@@ -12,6 +12,7 @@ import styles from "./taskBoard.module.css";
  * A create or change form in a window (a bottom sheet on a phone). The form inside keeps its own
  * `<form id={formId}>`; the foot's Save button submits it. A press on the scrim never closes the window;
  * Close, Cancel and Escape do, asking first when a field differs from its value when the window opened.
+ * While a save is in flight (`busy`) the window cannot be left: Close and Cancel are disabled and Escape does nothing.
  */
 export default function FormWindow(props: {
   title: string;
@@ -33,7 +34,9 @@ export default function FormWindow(props: {
   }, [dirty, reportDirty]);
   useEffect(() => () => reportDirty(false), [reportDirty]);
 
-  const leave = (): void => confirmLeave(onClose);
+  const leave = (): void => {
+    if (!busy) confirmLeave(onClose);
+  };
 
   // Portalled to the body: the window is never inside its host's column or list, so no transform there can trap it.
   return createPortal(
@@ -48,7 +51,7 @@ export default function FormWindow(props: {
       <div className={styles.modalGroup}>
         <header className={styles.modalHeader}>
           <h3 className={styles.modalTitle}>{title}</h3>
-          <button type="button" aria-label="Close" className={styles.modalClose} onClick={leave}>
+          <button type="button" aria-label="Close" className={styles.modalClose} onClick={leave} disabled={busy}>
             <span aria-hidden="true">×</span>
           </button>
         </header>
@@ -58,7 +61,7 @@ export default function FormWindow(props: {
             <button type="submit" form={formId} disabled={busy} {...buttonProps("primary")}>
               {saveLabel(thing)}
             </button>
-            <button type="button" onClick={leave} {...buttonProps("secondary")}>
+            <button type="button" onClick={leave} disabled={busy} {...buttonProps("secondary")}>
               {CANCEL_LABEL}
             </button>
           </footer>

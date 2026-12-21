@@ -317,6 +317,30 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
   - `data-variant` stays on every button that had it.
   - No visible text, label, role or DOM structure changes, and no e2e file is added, changed or deleted.
 
+### Step 7 — thermos fix (T31): NameForm is the one name form
+
+- **Tests:** none new (structure only; behaviour, words and DOM do not change).
+- **Depends on:** Step 6
+- **Files:**
+  - change `src/app/components/admin/NameForm.tsx`
+  - change `src/app/components/admin/SubscriptionTagManager.tsx`
+- **Risk:** high — two windows' leave guard, focus on open and error display must behave as before.
+- **Verify:**
+  - `npm run typecheck` and `npm run lint:new`
+  - `npx playwright test e2e/admin-wording-and-knowledge-base.spec.ts e2e/manage-subscription-tags.spec.ts e2e/tag-a-subscription.spec.ts e2e/filter-subscriptions-by-tag.spec.ts e2e/subscription-tags-and-budget-acceptance.spec.ts e2e/assistant-manages-subscription-tags.spec.ts e2e/admin-form-window.spec.ts e2e/admin-subscriptions-layout.spec.ts --workers=1` → all pass
+  - `npx playwright test e2e/task-board-columns.spec.ts e2e/add-tasks-to-board.spec.ts e2e/mark-a-done-column.spec.ts e2e/tag-tasks.spec.ts --workers=1` → all pass
+- **Stop-if:** the subscription tag window cannot be built on `NameForm` without changing a visible word, label, error element, form `aria-label`, input id or when the leave guard asks; report it.
+- **Notes:** Reuse: `NameForm.tsx` (the Tasks board's column rename, also used by `TaskBoard.tsx`) becomes the one name form; `useFormWindow` (Step 4) and `FormWindow` stay as they are. The new props are optional and default to the column rename's current words, so `BoardColumn.tsx` and `TaskBoard.tsx` need no edit. The window's own check (`checkTagName`) and save stay in `SubscriptionTagManager`; `NameForm` only gets an error slot for what the host returns. State lives in React (props and state); never DOM moved by hand, never a patched browser global or module-level state. `TagForm` (`TagParts.tsx`) is left unchanged: its name sits inside a `<label>` beside a colour fieldset, reports dirty from name and colour together and focuses by an `autoFocus` prop, so sharing the name field would need a mode for each.
+- **Done when:**
+  - `NameForm.tsx` takes optional props for its label text (default "Column name"), its form `aria-label`, its input id and an error slot that, when given, replaces the `FieldError` line; with none given its markup and words are the same as today.
+  - `NameForm` reports dirty in one way only, `typed !== initial` through `onDirtyChange`, and focuses its input on mount.
+  - `SubscriptionTagManager.tsx` has no `TagNameForm` function and no `useRef` or focus effect of its own for the name box; its window renders `NameForm` keyed as before (`new` or the tag's id).
+  - The label stays "Tag name", the form `aria-label` stays "New tag form" or "Rename tag form", the input id stays `subscription-tag-name`, and the failure shows as the same `Notice` (`status` or `alert`) inside the window.
+  - The host still runs `checkTagName` and `subscriptionTagProblemMessage` before saving and sends the trimmed name to `onCreate` or `onRename`; the problem is shown in the slot.
+  - `NameForm` imports no subscription module, and `SubscriptionTagManager.tsx` imports `NameForm` from `./NameForm`.
+  - `TagParts.tsx` is unchanged.
+  - No visible text, label, form id value, role or DOM structure changes, and no e2e file is added, changed or deleted.
+
 ## Version history
 
 | Version | Date | Change |
@@ -326,3 +350,4 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
 | 3 | 2026-12-21 | Appended Step 5, thermos fix R22 (one tag Part union); nothing earlier changed |
 | 3 | 2026-12-21 | Appended Step 6, thermos fix R23 (button kinds as `controls.module.css` classes); nothing earlier changed |
 | 3 | 2026-12-21 | Step 6's Files list each file on its own line (the gate reads one path per line); orchestrator ruling |
+| 3 | 2026-12-21 | Appended Step 7, thermos fix T31 (`NameForm` is the one name form); nothing earlier changed |

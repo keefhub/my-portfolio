@@ -10,10 +10,14 @@ export default function NameForm(props: {
   initial: string;
   busy: boolean;
   message: string | undefined;
-  onSubmit: (typed: string) => void;
+  onSubmit: (typed: string) => void | Promise<void>;
   onCancel: () => void;
   formId?: string;
   onDirtyChange?: (dirty: boolean) => void;
+  label?: string;
+  ariaLabel?: string;
+  inputId?: string;
+  errorSlot?: React.ReactNode;
 }): React.JSX.Element {
   const [typed, setTyped] = useState(props.initial);
   const fieldId = useId();
@@ -32,27 +36,29 @@ export default function NameForm(props: {
   return (
     <form
       id={props.formId}
+      aria-label={props.ariaLabel}
       noValidate
       className={styles.form}
       onSubmit={(event) => {
         event.preventDefault();
-        props.onSubmit(typed);
+        void props.onSubmit(typed);
       }}
     >
-      <label htmlFor={fieldId} className={styles.label} style={labelStyle}>
-        Column name
+      <label htmlFor={props.inputId ?? fieldId} className={styles.label} style={labelStyle}>
+        {props.label ?? "Column name"}
       </label>
-      <FieldError id={errorId} text={props.message} />
+      {props.errorSlot === undefined ? <FieldError id={errorId} text={props.message} /> : null}
       <input
         ref={inputRef}
-        id={fieldId}
+        id={props.inputId ?? fieldId}
         type="text"
         className={styles.input}
         style={inputStyle}
         value={typed}
         onChange={(event) => setTyped(event.target.value)}
-        {...fieldProps(errorId, props.message)}
+        {...(props.errorSlot === undefined ? fieldProps(errorId, props.message) : {})}
       />
+      {props.errorSlot}
       {props.formId === undefined ? (
         <div className={styles.actions}>
           <button type="submit" {...buttonProps("secondary")} disabled={props.busy}>

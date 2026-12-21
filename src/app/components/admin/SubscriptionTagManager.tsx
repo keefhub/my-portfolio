@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { LIST_MESSAGES } from "@/lib/admin/list";
 import { checkTagName } from "@/lib/admin/taskTags";
 import {
@@ -10,8 +10,9 @@ import {
   type SubscriptionTag,
   type TagOutcome,
 } from "@/lib/admin/subscriptionTags";
-import { buttonProps, inputStyle, labelStyle, Notice } from "./formParts";
+import { buttonProps, Notice } from "./formParts";
 import FormWindow from "./FormWindow";
+import NameForm from "./NameForm";
 import { useFormWindow } from "./useFormWindow";
 import styles from "./subscriptions.module.css";
 
@@ -21,63 +22,6 @@ export type Part =
   | { kind: "delete"; tag: SubscriptionTag }
   | null;
 type Message = { kind: "status" | "alert"; text: string };
-
-function TagNameForm(props: {
-  formId: string;
-  part: { kind: "new" } | { kind: "rename"; tag: SubscriptionTag };
-  tags: SubscriptionTag[];
-  onSubmit(name: string): Promise<Message | null>;
-  onDirtyChange(dirty: boolean): void;
-}): React.JSX.Element {
-  const { part, tags } = props;
-  const initial = part.kind === "rename" ? part.tag.name : "";
-  const [text, setText] = useState(initial);
-  const [error, setError] = useState<Message | null>(null);
-  const boxRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    boxRef.current?.focus();
-  }, []);
-
-  async function submit(): Promise<void> {
-    const checked = checkTagName(text, tags, part.kind === "rename" ? part.tag.id : undefined);
-    if (!checked.ok) {
-      setError({ kind: "alert", text: subscriptionTagProblemMessage(checked.problem) });
-      return;
-    }
-    const failure = await props.onSubmit(text.trim());
-    if (failure) setError(failure);
-  }
-
-  return (
-    <form
-      id={props.formId}
-      aria-label={part.kind === "new" ? "New tag form" : "Rename tag form"}
-      noValidate
-      className={styles.tagForm}
-      onSubmit={(event) => {
-        event.preventDefault();
-        void submit();
-      }}
-    >
-      <label htmlFor="subscription-tag-name" style={labelStyle}>
-        Tag name
-      </label>
-      <input
-        id="subscription-tag-name"
-        ref={boxRef}
-        type="text"
-        style={inputStyle}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          props.onDirtyChange(e.target.value !== initial);
-        }}
-      />
-      {error && <Notice kind={error.kind} text={error.text} />}
-    </form>
-  );
-}
 
 export default function SubscriptionTagManager(props: {
   load: "loading" | "failed" | "ready";
@@ -91,16 +35,20 @@ export default function SubscriptionTagManager(props: {
 }): React.JSX.Element {
   const { load, tags, busy, part, onPartChange } = props;
   const [message, setMessage] = useState<Message | null>(null);
+  const [formError, setFormError] = useState<{ key: string; message: Message } | null>(null);
+  const formKey = part && part.kind !== "delete" ? (part.kind === "new" ? "new" : part.tag.id) : "";
   const inWindow = part !== null && part.kind !== "delete";
   const windowState = useFormWindow("subscription-tag-form", { open: inWindow });
 
   function open(next: Part): void {
     setMessage(null);
+    setFormError(null);
     onPartChange(next);
   }
 
   function close(): void {
     setMessage(null);
+    setFormError(null);
     onPartChange(null);
   }
 
@@ -108,12 +56,14 @@ export default function SubscriptionTagManager(props: {
   function finish(outcome: TagOutcome, success: string): Message | null {
     if (outcome.ok) {
       setMessage({ kind: "status", text: success });
+      setFormError(null);
       onPartChange(null);
       return null;
     }
     const failure: Message = { kind: "alert", text: outcome.message };
     if (outcome.gone) {
       setMessage(failure);
+      setFormError(null);
       onPartChange(null);
       return null;
     }
@@ -124,6 +74,17 @@ export default function SubscriptionTagManager(props: {
     if (!part || part.kind === "delete") return null;
     if (part.kind === "new") return finish(await props.onCreate(name), SUBSCRIPTION_TAG_MESSAGES.added);
     return finish(await props.onRename(part.tag.id, name), SUBSCRIPTION_TAG_MESSAGES.saved);
+  }
+
+  async function submitName(key: string, name: string): Promise<void> {
+    if (!part || part.kind === "delete") return;
+    const checked = checkTagName(name, tags, part.kind === "rename" ? part.tag.id : undefined);
+    if (!checked.ok) {
+      setFormError({ key, message: { kind: "alert", text: subscriptionTagProblemMessage(checked.problem) } });
+      return;
+    }
+    const failure = await submit(name.trim());
+    if (failure) setFormError({ key, message: failure });
   }
 
   async function confirm(tag: SubscriptionTag): Promise<void> {
@@ -146,12 +107,24 @@ export default function SubscriptionTagManager(props: {
           busy={busy}
           onClose={close}
         >
-          <TagNameForm
-            key={part.kind === "new" ? "new" : part.tag.id}
+          <NameForm
+            key={formKey}
+            initial={part.kind === "rename" ? part.tag.name : ""}
+            busy={busy}
+            message={undefined}
             formId={windowState.formId}
-            part={part}
-            tags={tags}
-            onSubmit={submit}
+            label="Tag name"
+            ariaLabel={part.kind === "new" ? "New tag form" : "Rename tag form"}
+            inputId="subscription-tag-name"
+            errorSlot={
+              formError && formError.key === formKey ? (
+                <Notice kind={formError.message.kind} text={formError.message.text} />
+              ) : (
+                <></>
+              )
+            }
+            onSubmit={(typed) => submitName(formKey, typed)}
+            onCancel={close}
             onDirtyChange={windowState.onDirtyChange}
           />
         </FormWindow>

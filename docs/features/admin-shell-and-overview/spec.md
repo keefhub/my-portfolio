@@ -90,10 +90,9 @@ Reuse: both Steps build on `StatusLabel`, `controls.module.css`, `buttonProps`, 
   - `npx playwright test e2e/admin-shell-and-overview.spec.ts -g "E2E-01|E2E-02|E2E-03|E2E-04|E2E-05|E2E-11|E2E-12"` → 7 passed
   - `npx playwright test e2e/cms-publish-tracking.spec.ts --workers=1 -g "E2E-12|E2E-13|E2E-14|E2E-15"` → passed
   - `npx playwright test e2e/cms-panel-shell.spec.ts e2e/group-admin-menu-sections.spec.ts --workers=1` → passed
-  - `npx playwright test e2e/owner-google-sign-in.spec.ts --workers=1 -g "E2E-02|Sign out|menu"` → passed
   - `npx playwright test e2e/admin-panel-redesign-design.spec.ts` → passed
 - **Stop-if:** an older spec fails because the sticky bar covers a control it clicks (report the spec; do not loosen it), or `cms-panel-shell` E2E-22 (Publish's top under 120 px at 375 px) cannot hold with Publish on its own row.
-- **Notes:** `position: sticky` on a grid item is bounded by its own grid area, so the bar will not stay in view unless the shell stops being the grid that holds the header (for example the header sits above one wrapper holding the side menu and `main`, which keeps DOM order and text order, D9). The side menu's own sticky `top` and height use the bar-height property of D18. On desktop `cms-panel-shell` E2E-12 still holds (Publish top under 80 px, Sign out at x < 300). `PublishStatus.tsx` is not edited; its lines move through CSS only.
+- **Notes:** `position: sticky` on a grid item is bounded by its own grid area, so the bar will not stay in view unless the shell stops being the grid that holds the header (for example the header sits above one wrapper holding the side menu and `main`, which keeps DOM order and text order, D9). The side menu's own sticky `top` and height use the bar-height property of D18. On desktop `cms-panel-shell` E2E-12 still holds (Publish top under 80 px, Sign out at x < 300). `PublishStatus.tsx` is not edited; its lines move through CSS only. owner-google-sign-in E2E-01, E2E-02 and E2E-13 fail before this slice (pinned whole-region text). Removed from Verify by the owner's decision [human]; reported in the pull request; the spec file is not edited.
 
 ### Step 2 — My tasks groups as status labels
 
@@ -115,3 +114,9 @@ Reuse: both Steps build on `StatusLabel`, `controls.module.css`, `buttonProps`, 
   - `npx playwright test e2e/admin-panel-redesign-design.spec.ts` → passed
 - **Stop-if:** a contrast of D14 fails with the slice-1 token values, or an older spec reads a My tasks heading's text and gets something other than "Overdue 1" form (D5).
 - **Notes:** Publish's failure keeps `StatusLabel kind="failed"` with the default `p`.
+
+## Version history
+
+| Version | Date | Change |
+| --- | --- | --- |
+| 2.1 | 2026-12-21 | Plan correction (Section 8 only): owner-google-sign-in command removed from Step 1 Verify, with a note [human]. |

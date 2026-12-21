@@ -396,3 +396,131 @@ test("E2E-10: empty states end in a full stop (overview, images, entry history)"
   await expect(exactText(page, "No earlier saves yet.")).toBeVisible();
   await context.close();
 });
+
+// ---- Step 3: the segmented Knowledge base switch and the quiet usage strip ----
+
+const USAGE_API = "**/api/admin/study-notes/usage/";
+const areasGroup = (page: Page): Locator => page.getByRole("group", { name: "Knowledge base areas", exact: true });
+
+async function openKnowledgeBase(page: Page, narrow: boolean): Promise<void> {
+  await page.goto(PANEL);
+  if (narrow) {
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    await page.getByRole("dialog", { name: "All sections" }).getByRole("button", { name: "Knowledge base", exact: true }).click();
+  } else {
+    await btn(page.getByRole("navigation", { name: "Admin sections" }), "Knowledge base").click();
+  }
+  await expect(areasGroup(page)).toBeVisible();
+}
+
+// Normalise any CSS colour to [r, g, b, a] through a canvas pixel.
+async function rgba(page: Page, css: string): Promise<number[]> {
+  return page.evaluate((c) => {
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = "#000";
+    ctx.fillStyle = c;
+    ctx.fillRect(0, 0, 1, 1);
+    return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+  }, css);
+}
+function lum(c: number[]): number {
+  const ch = c.slice(0, 3).map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+}
+function ratio(a: number[], b: number[]): number {
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+const styleOf = (l: Locator, prop: string): Promise<string> =>
+  l.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
+
+for (const narrow of [false, true]) {
+  test(`E2E-11: the chosen Knowledge base area is a lifted segment (${narrow ? "375" : "1280"} px)`, async ({ browser }) => {
+    dbReset();
+    const { context, page } = await ownerContext(browser, narrow ? 375 : 1280, narrow ? 800 : 900);
+    await openKnowledgeBase(page, narrow);
+    for (const theme of ["light", "dark"] as const) {
+      await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+      const group = areasGroup(page);
+      const buttons = group.getByRole("button");
+      await expect(buttons).toHaveText(["Notes", "Ask", "Study"]);
+      for (const name of ["Ask", "Notes"]) {
+        await btn(group, name).click();
+        await expect(btn(group, name)).toHaveAttribute("aria-pressed", "true");
+        const chosen = btn(group, name);
+        const chosenBg = await styleOf(chosen, "background-color");
+        expect(await styleOf(chosen, "box-shadow"), `${theme} ${name} shadow`).not.toBe("none");
+        for (const other of ["Notes", "Ask", "Study"].filter((n) => n !== name)) {
+          const o = btn(group, other);
+          await expect(o).toHaveAttribute("aria-pressed", "false");
+          expect(await styleOf(o, "background-color"), `${theme} ${other} bg differs from ${name}`).not.toBe(chosenBg);
+        }
+        const bg = await rgba(page, chosenBg);
+        const fg = await rgba(page, await styleOf(chosen, "color"));
+        expect(ratio(fg, bg), `${theme} ${name} contrast`).toBeGreaterThanOrEqual(4.5);
+      }
+      // One container: neighbours close together, one parent box containing all three.
+      const boxes = await Promise.all((await buttons.all()).map((b) => b.boundingBox()));
+      for (let i = 1; i < boxes.length; i++) {
+        const gap = boxes[i]!.x - (boxes[i - 1]!.x + boxes[i - 1]!.width);
+        expect(gap, `${theme} gap`).toBeLessThanOrEqual(8);
+      }
+      const track = await group.boundingBox();
+      for (const b of boxes) {
+        expect(b!.x).toBeGreaterThanOrEqual(track!.x - 0.5);
+        expect(b!.x + b!.width).toBeLessThanOrEqual(track!.x + track!.width + 0.5);
+      }
+      // The track is a drawn box of its own (a border), not a bare wrapper.
+      expect(await styleOf(group, "border-top-width"), `${theme} track border`).not.toBe("0px");
+      if (narrow) {
+        for (const b of boxes) expect(b!.height, `${theme} height`).toBeGreaterThanOrEqual(44);
+        const fit = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+        expect(fit, `${theme} no sideways scroll`).toBe(true);
+      }
+    }
+    await context.close();
+  });
+}
+
+test("E2E-12: the usage strip has no box, only a bottom rule", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await ownerContext(browser);
+  await page.route(USAGE_API, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ questions: { today: 2, month: 5 }, study: { today: 1, month: 3 } }),
+    }),
+  );
+  await openKnowledgeBase(page, false);
+  const region = page.getByRole("region", { name: "Usage", exact: true });
+  await expect(region).toBeVisible();
+  await expect(region.getByText("Questions today (UTC): 2", { exact: true })).toBeVisible();
+  const regionBox = await region.boundingBox();
+  const groupBox = await areasGroup(page).boundingBox();
+  expect(regionBox!.y + regionBox!.height, "Usage above the group").toBeLessThanOrEqual(groupBox!.y + 0.5);
+  for (const side of ["left", "right", "top"]) {
+    expect(await styleOf(region, `border-${side}-width`), side + " border").toBe("0px");
+  }
+  expect(await styleOf(region, "background-color")).toBe("rgba(0, 0, 0, 0)");
+  expect(parseFloat(await styleOf(region, "border-bottom-width"))).toBeGreaterThanOrEqual(1);
+  expect(await styleOf(region, "border-bottom-style")).not.toBe("none");
+  const lines = ["Questions today (UTC): 2", "Questions this month (UTC): 5", "Study requests today (UTC): 1", "Study requests this month (UTC): 3"];
+  for (const line of lines) {
+    const el = region.getByText(line, { exact: true });
+    await expect(el).toBeVisible();
+    expect(parseFloat(await styleOf(el, "font-size")), line).toBeGreaterThanOrEqual(14);
+  }
+  expect((await region.innerText()).replace(/\s+/g, " ").trim()).toBe(lines.join(" "));
+
+  await page.unroute(USAGE_API);
+  await page.route(USAGE_API, (route) => route.fulfill({ status: 503, contentType: "application/json", body: "{}" }));
+  await page.reload();
+  await btn(page.getByRole("navigation", { name: "Admin sections" }), "Knowledge base").click();
+  await expect(page.getByRole("region", { name: "Usage", exact: true }).getByRole("alert")).toHaveText("Usage could not be loaded.");
+  await context.close();
+});

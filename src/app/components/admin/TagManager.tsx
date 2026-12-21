@@ -15,6 +15,7 @@ import {
 } from "@/lib/admin/taskTags";
 import { buttonStyle, ErrorMessage } from "./formParts";
 import FormWindow from "./FormWindow";
+import { useFormWindow } from "./useFormWindow";
 import { TagChip, TagForm } from "./TagParts";
 import styles from "./taskBoard.module.css";
 
@@ -31,7 +32,8 @@ export default function TagManager(props: {
 }): React.JSX.Element {
   const [open, setOpen] = useState<OpenPart>(null);
   const [message, setMessage] = useState<string | undefined>(undefined);
-  const [dirty, setDirty] = useState(false);
+  const newWindow = useFormWindow("add-tag", { open: open?.kind === "new" });
+  const editWindow = useFormWindow("edit-tag", { open: open?.kind === "change" });
   const newRef = useRef<HTMLButtonElement>(null);
 
   const show = (next: OpenPart): void => {
@@ -78,12 +80,12 @@ export default function TagManager(props: {
         </button>
       </div>
       {open?.kind === "new" ? (
-        <FormWindow title="Add tag" thing="tag" formId="add-tag" dirty={dirty} busy={props.busy} onClose={closeNew}>
+        <FormWindow title="Add tag" thing="tag" formId={newWindow.formId} dirty={newWindow.dirty} busy={props.busy} onClose={closeNew}>
           <TagForm
             label="New tag"
             submitLabel={saveLabel("tag")}
-            formId="add-tag"
-            onDirtyChange={setDirty}
+            formId={newWindow.formId}
+            onDirtyChange={newWindow.onDirtyChange}
             initial={{ name: "", colour: 1 }}
             busy={props.busy}
             error={message}
@@ -97,16 +99,16 @@ export default function TagManager(props: {
         <FormWindow
           title="Edit tag"
           thing="tag"
-          formId="edit-tag"
-          dirty={dirty}
+          formId={editWindow.formId}
+          dirty={editWindow.dirty}
           busy={props.busy}
           onClose={() => show(null)}
         >
           <TagForm
             label="Change tag"
             submitLabel={saveLabel("tag")}
-            formId="edit-tag"
-            onDirtyChange={setDirty}
+            formId={editWindow.formId}
+            onDirtyChange={editWindow.onDirtyChange}
             initial={{ name: changing.name, colour: changing.colour }}
             busy={props.busy}
             error={message}

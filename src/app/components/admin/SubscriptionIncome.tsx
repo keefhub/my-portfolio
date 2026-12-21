@@ -12,6 +12,7 @@ import { amountText, parsePriceText, SUBSCRIPTION_CURRENCIES } from "@/lib/admin
 import type { IncomeLoad } from "./useSubscriptionIncome";
 import { inputStyle, labelStyle, Notice } from "./formParts";
 import FormWindow from "./FormWindow";
+import { useFormWindow } from "./useFormWindow";
 import styles from "./subscriptions.module.css";
 
 type Message = { kind: "status" | "alert"; text: string };
@@ -118,13 +119,12 @@ export default function SubscriptionIncome(props: {
 }): React.JSX.Element | null {
   const { load, busy, open, onOpenChange } = props;
   const [message, setMessage] = useState<Message | null>(null);
-  const [dirty, setDirty] = useState(false);
+  const window = useFormWindow("income-form", { open });
   const [wasOpen, setWasOpen] = useState(false);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
       setMessage(null);
-      setDirty(false);
     }
   }
 
@@ -146,8 +146,8 @@ export default function SubscriptionIncome(props: {
             <FormWindow
               title="Monthly income"
               thing="income"
-              formId="income-form"
-              dirty={dirty}
+              formId={window.formId}
+              dirty={window.dirty}
               busy={busy}
               onClose={() => onOpenChange(false)}
             >
@@ -158,7 +158,7 @@ export default function SubscriptionIncome(props: {
                 setMessage={setMessage}
                 onSave={props.onSave}
                 onSaved={() => onOpenChange(false)}
-                onDirtyChange={setDirty}
+                onDirtyChange={window.onDirtyChange}
               />
             </FormWindow>
           )}

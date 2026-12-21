@@ -24,6 +24,7 @@ import {
 import { amountText, type SubscriptionCurrency } from "@/lib/admin/subscriptions";
 import { buttonStyle, inputStyle, labelStyle, Notice } from "./formParts";
 import FormWindow from "./FormWindow";
+import { useFormWindow } from "./useFormWindow";
 import MonthPicker from "./MonthPicker";
 import styles from "./subscriptions.module.css";
 
@@ -127,6 +128,19 @@ export default function SpendingOffsets(props: {
   const [edit, setEdit] = useState<Values>({ note: "", amount: "", source: CASH_SOURCE, month });
   const [part, setPart] = useState<Part>(null);
   const [message, setMessage] = useState<Message | null>(null);
+  const addWindow = useFormWindow("repayment-form", {
+    open: part?.kind === "add",
+    dirty: draft.note !== "" || draft.amount !== "" || draft.source !== CASH_SOURCE || draft.month !== month,
+  });
+  const changeWindow = useFormWindow("repayment-change-form", {
+    open: part?.kind === "change",
+    dirty:
+      part?.kind === "change" &&
+      (edit.note !== part.offset.note ||
+        edit.amount !== part.offset.amount.toFixed(2) ||
+        edit.source !== part.offset.source ||
+        edit.month !== part.offset.month),
+  });
 
   // the form re-opens on the amounts' month whenever that month changes; what was typed is kept
   if (seenMonth !== month) {
@@ -226,13 +240,13 @@ export default function SpendingOffsets(props: {
             <FormWindow
               title="Add repayment"
               thing="repayment"
-              formId="repayment-form"
-              dirty={draft.note !== "" || draft.amount !== "" || draft.source !== CASH_SOURCE || draft.month !== month}
+              formId={addWindow.formId}
+              dirty={addWindow.dirty}
               busy={busy}
               onClose={() => setPart(null)}
             >
               <form
-                id="repayment-form"
+                id={addWindow.formId}
                 aria-label="New repayment form"
                 noValidate
                 className={styles.cardForm}
@@ -298,18 +312,13 @@ export default function SpendingOffsets(props: {
             <FormWindow
               title="Change repayment"
               thing="repayment"
-              formId="repayment-change-form"
-              dirty={
-                edit.note !== part.offset.note ||
-                edit.amount !== part.offset.amount.toFixed(2) ||
-                edit.source !== part.offset.source ||
-                edit.month !== part.offset.month
-              }
+              formId={changeWindow.formId}
+              dirty={changeWindow.dirty}
               busy={busy}
               onClose={() => setPart(null)}
             >
               <form
-                id="repayment-change-form"
+                id={changeWindow.formId}
                 aria-label="Change repayment form"
                 noValidate
                 className={styles.cardForm}

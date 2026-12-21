@@ -16,6 +16,7 @@ import { DeleteTaskConfirm, RemoveColumnConfirm } from "./BoardConfirms";
 import { openTaskId } from "./boardTypes";
 import { buttonProps } from "./formParts";
 import FormWindow from "./FormWindow";
+import { useFormWindow } from "./useFormWindow";
 import NameForm from "./NameForm";
 import TaskForm from "./TaskForm";
 import TaskModal from "./TaskModal";
@@ -34,8 +35,8 @@ export default function BoardColumn(props: {
 }): React.JSX.Element {
   const { board, column } = props;
   const { open, busy, start, detail, focus, sprint } = board;
-  const [addDirty, setAddDirty] = useState(false);
-  const [renameDirty, setRenameDirty] = useState(false);
+  const renameWindow = useFormWindow(`rename-column-${column.id}`, { open: props.board.open?.kind === "rename" && props.board.open.id === column.id });
+  const addWindow = useFormWindow(`add-task-${column.id}`, { open: props.board.open?.kind === "add-task" && props.board.open.columnId === column.id });
   const addInitial = useMemo(() => ({ ...NEW_TASK, sprintId: sprint.activeView ?? "" }), [sprint.activeView]);
   const inColumn = columnTasks(board.shownTasks, column.id);
   const isDone = column.id === board.doneColumnId;
@@ -91,15 +92,15 @@ export default function BoardColumn(props: {
         <FormWindow
           title="Rename column"
           thing="column"
-          formId={`rename-column-${column.id}`}
-          dirty={renameDirty}
+          formId={renameWindow.formId}
+          dirty={renameWindow.dirty}
           busy={busy}
           onClose={() => start(null)}
         >
           <NameForm
             initial={column.name}
-            formId={`rename-column-${column.id}`}
-            onDirtyChange={setRenameDirty}
+            formId={renameWindow.formId}
+            onDirtyChange={renameWindow.onDirtyChange}
             busy={busy}
             message={board.formMessage}
             onSubmit={(typed) => void board.saveColumn(typed, column.id)}
@@ -119,15 +120,15 @@ export default function BoardColumn(props: {
         <FormWindow
           title="Add task"
           thing="task"
-          formId={`add-task-${column.id}`}
-          dirty={addDirty}
+          formId={addWindow.formId}
+          dirty={addWindow.dirty}
           busy={busy}
           onClose={() => start(null)}
         >
           <TaskForm
             label="New task"
-            formId={`add-task-${column.id}`}
-            onDirtyChange={setAddDirty}
+            formId={addWindow.formId}
+            onDirtyChange={addWindow.onDirtyChange}
             initial={addInitial}
             sprints={sprint.sprints}
             busy={busy}

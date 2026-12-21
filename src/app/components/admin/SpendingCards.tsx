@@ -17,6 +17,7 @@ import {
 import { SUBSCRIPTION_CURRENCIES } from "@/lib/admin/subscriptions";
 import { buttonStyle, inputStyle, labelStyle, Notice } from "./formParts";
 import FormWindow from "./FormWindow";
+import { useFormWindow } from "./useFormWindow";
 import styles from "./subscriptions.module.css";
 
 type Part = { kind: "new" } | { kind: "rename"; card: SpendingCard } | { kind: "delete"; card: SpendingCard } | null;
@@ -38,6 +39,15 @@ export default function SpendingCards(props: {
   const boxRef = useRef<HTMLInputElement>(null);
   const [focusBox, setFocusBox] = useState(0);
   const inWindow = part !== null && part.kind !== "delete";
+  const cardWindow = useFormWindow("spending-card-form", {
+    open: inWindow,
+    dirty:
+      part === null || part.kind === "delete"
+        ? false
+        : part.kind === "new"
+          ? text !== "" || currency !== SUBSCRIPTION_CURRENCIES[0]
+          : text !== part.card.name,
+  });
 
   useEffect(() => {
     if (focusBox > 0) boxRef.current?.focus();
@@ -110,13 +120,13 @@ export default function SpendingCards(props: {
             <FormWindow
               title={part.kind === "new" ? "Add card" : "Rename card"}
               thing="card"
-              formId="spending-card-form"
-              dirty={part.kind === "new" ? text !== "" || currency !== SUBSCRIPTION_CURRENCIES[0] : text !== part.card.name}
+              formId={cardWindow.formId}
+              dirty={cardWindow.dirty}
               busy={busy}
               onClose={close}
             >
             <form
-              id="spending-card-form"
+              id={cardWindow.formId}
               aria-label={part.kind === "new" ? "New card form" : "Rename card form"}
               noValidate
               className={styles.cardForm}

@@ -450,3 +450,57 @@ test("E2E-16: the tag filter sits in the toolbar and its status below it", async
   await expect(list.getByRole("listitem")).toHaveCount(2);
   await expect(status).toHaveCount(0);
 });
+
+// ---- Browser tests (Step 5): totals and subscriptions before the charts ----
+
+async function seedLayout(request: APIRequestContext, withMoney: boolean): Promise<void> {
+  dbReset(CLOCK_10_DEC);
+  await owner(request, "PUT", SUBS_API + "income/", { amount: 3000, currency: "SGD" });
+  const a = await ownerJson(request, "POST", SUBS_API, { name: "Netflix", price: 15, currency: "SGD", period: "monthly", day: 25, month: null });
+  await ownerJson(request, "POST", SUBS_API, { name: "Spotify", price: 10, currency: "USD", period: "monthly", day: 26, month: null });
+  const work = await ownerJson(request, "POST", TAGS_API, { name: "Work" });
+  await ownerJson(request, "POST", TAGS_API, { name: "Home" });
+  await ownerJson(request, "PATCH", TAGS_API + "?subscriptionId=" + a.subscription.id, { tagId: work.tag.id });
+  if (!withMoney) return;
+  const card = await ownerJson(request, "POST", SUBS_API + "cards/", { name: "Visa", currency: "SGD" });
+  await owner(request, "PUT", SUBS_API + "spending/", { source: "cash", month: "2026-12", amount: 35 });
+  await ownerJson(request, "POST", SUBS_API + "spending-offsets/", { note: "Ann, dinner", amount: 8, source: card.card.id, month: "2026-12" });
+}
+
+test("E2E-12: the toolbar, totals and subscriptions come before any chart", async ({ page, request }) => {
+  await seedLayout(request, true);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openSubsList(page);
+  const ordered: Locator[] = [
+    toolbar(page),
+    page.getByRole("list", { name: "Monthly totals", exact: true }),
+    page.getByRole("list", { name: "Subscriptions", exact: true }),
+    page.getByRole("group", { name: "Spend by tag", exact: true }),
+    page.getByRole("group", { name: "Monthly budget", exact: true }),
+    page.getByRole("group", { name: "Yearly spending", exact: true }),
+    page.getByRole("group", { name: "Spending cards", exact: true }),
+    page.getByRole("group", { name: "Monthly spending", exact: true }),
+    page.getByRole("group", { name: "Repayments", exact: true }),
+    page.getByRole("group", { name: "Monthly income", exact: true }),
+    page.getByRole("group", { name: "Subscription tags", exact: true }),
+  ];
+  const tops: number[] = [];
+  for (const l of ordered) {
+    await expect(l).toBeVisible();
+    tops.push((await l.boundingBox())!.y);
+  }
+  for (let i = 1; i < tops.length; i++) expect(tops[i]).toBeGreaterThan(tops[i - 1]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByLabel("Subscriptions section").locator("form")).toHaveCount(0);
+});
+
+test("E2E-14: the first subscription is on the first phone screen", async ({ page, request }) => {
+  await seedLayout(request, false);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openSubsList(page);
+  const first = page.getByRole("list", { name: "Subscriptions", exact: true }).getByRole("listitem").first().getByRole("heading", { level: 3 });
+  await expect(first).toBeVisible();
+  const box = (await first.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(844);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});

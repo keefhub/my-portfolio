@@ -70,7 +70,7 @@ const screenOf = (page: Page): Locator => page.locator('section[aria-label="Subs
 const cardsArea = (page: Page): Locator => page.getByRole("group", { name: "Spending cards", exact: true });
 const entryOf = (page: Page, name: string): Locator =>
   subsList(page).getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name, exact: true }) });
-const payField = (page: Page): Locator => screenOf(page).getByLabel("Payment", { exact: true });
+const payField = (page: Page): Locator => page.getByRole("dialog").getByLabel("Payment", { exact: true });
 const optionsOf = async (page: Page): Promise<string[]> =>
   (await payField(page).locator("option").allTextContents()).map((t) => t.trim());
 
@@ -108,7 +108,7 @@ test("E2E-T4: a save does not discard a payments read started by a card change",
   await btn(screenOf(page), "Edit Beta").click();
   await expect(payField(page)).toBeEnabled();
   await payField(page).selectOption({ label: "Not set" });
-  await btn(screenOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
   await expect(screenOf(page).getByText("Subscription saved")).toBeVisible();
 
   await (release as unknown as () => Promise<void>)();

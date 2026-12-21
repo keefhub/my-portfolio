@@ -559,41 +559,6 @@ export default function SubscriptionsSection(props: {
         <p className={styles.note}>{SUBSCRIPTION_MESSAGES.empty}</p>
       ) : null}
       <SubscriptionTotals list={list} />
-      <SubscriptionIncome
-        load={income.load}
-        busy={income.busy}
-        onSave={income.save}
-        open={incomeOpen}
-        onOpenChange={(next) => {
-          setIncomeOpen(next);
-          if (!next) incomeButton?.focus();
-        }}
-      />
-      {tags.load !== "loading" && income.load.state !== "loading" && (
-        <SubscriptionBudget budget={budget} />
-      )}
-      <SubscriptionTagManager
-        load={tags.load}
-        tags={tags.tags}
-        busy={tags.busy}
-        onCreate={tags.add}
-        onRename={tags.rename}
-        onDelete={tags.remove}
-        creating={creatingTag}
-        onCreatingChange={(next) => {
-          setCreatingTag(next);
-          if (!next) tagButton?.focus();
-        }}
-      />
-      <SpendingArea
-        subscriptions={list}
-        today={today}
-        income={plainIncome}
-        spendingStore={props.spendingStore}
-        onCardsChange={payments.reload}
-        payments={payments.load === "ready" ? payments.payments : null}
-        paymentsFailed={payments.load === "failed"}
-      />
       {!(filterActive(effective) && shownList.length === 0) && (
         <ul aria-label="Subscriptions" className={styles.list}>
           {shownList.map((item) => (
@@ -627,6 +592,41 @@ export default function SubscriptionsSection(props: {
           ))}
         </ul>
       )}
+      {tags.load !== "loading" && income.load.state !== "loading" && (
+        <SubscriptionBudget budget={budget} />
+      )}
+      <SpendingArea
+        subscriptions={list}
+        today={today}
+        income={plainIncome}
+        spendingStore={props.spendingStore}
+        onCardsChange={payments.reload}
+        payments={payments.load === "ready" ? payments.payments : null}
+        paymentsFailed={payments.load === "failed"}
+      />
+      <SubscriptionIncome
+        load={income.load}
+        busy={income.busy}
+        onSave={income.save}
+        open={incomeOpen}
+        onOpenChange={(next) => {
+          setIncomeOpen(next);
+          if (!next) incomeButton?.focus();
+        }}
+      />
+      <SubscriptionTagManager
+        load={tags.load}
+        tags={tags.tags}
+        busy={tags.busy}
+        onCreate={tags.add}
+        onRename={tags.rename}
+        onDelete={tags.remove}
+        creating={creatingTag}
+        onCreatingChange={(next) => {
+          setCreatingTag(next);
+          if (!next) tagButton?.focus();
+        }}
+      />
     </section>
   );
 }

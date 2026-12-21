@@ -81,6 +81,23 @@ export default function SpendingArea(props: {
 
   return (
     <>
+      {monthPie && (
+        <MonthlyBudget
+          load={pieState.load}
+          month={budgetMonth}
+          onMonthChange={setPieMonth}
+          pie={monthPie}
+        />
+      )}
+      {yearBars && (
+        <YearlySpending
+          load={barsState.load}
+          year={barsYear}
+          onYearChange={setChartYear}
+          bars={yearBars}
+          currentMonth={currentMonth}
+        />
+      )}
       <SpendingCards
         load={spending.load}
         cards={spending.cards}
@@ -111,23 +128,6 @@ export default function SpendingArea(props: {
         onDelete={spending.removeOffset}
         onRetry={spending.retryOffsets}
       />
-      {monthPie && (
-        <MonthlyBudget
-          load={pieState.load}
-          month={budgetMonth}
-          onMonthChange={setPieMonth}
-          pie={monthPie}
-        />
-      )}
-      {yearBars && (
-        <YearlySpending
-          load={barsState.load}
-          year={barsYear}
-          onYearChange={setChartYear}
-          bars={yearBars}
-          currentMonth={currentMonth}
-        />
-      )}
     </>
   );
 }

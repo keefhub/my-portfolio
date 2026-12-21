@@ -1,17 +1,19 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useState } from "react";
 import { sliceColour } from "@/lib/admin/budgetSlices";
 import { SPENDING_YEARS, type Load } from "@/lib/admin/spending";
 import {
   incomeLineText,
-  monthLineText,
+  openingMonthIndex,
   noteText,
   sourceYearText,
   YEAR_BARS_TEXTS,
   type YearBars,
 } from "@/lib/admin/spendingFigures";
 import BudgetSwatchList from "./BudgetSwatchList";
+import YearMonthChoice from "./YearMonthChoice";
 import { inputStyle, labelStyle } from "./formParts";
 import styles from "./subscriptions.module.css";
 
@@ -30,8 +32,13 @@ export default function YearlySpending(props: {
   year: number;
   onYearChange(year: number): void;
   bars: YearBars;
+  currentMonth: string;
 }): React.JSX.Element {
-  const { load, year, onYearChange, bars } = props;
+  const { load, year, onYearChange, bars, currentMonth } = props;
+  const [choice, setChoice] = useState<{ year: number; index: number } | null>(null);
+  const chosen = choice !== null && choice.year === bars.year ? choice.index : openingMonthIndex(bars, currentMonth);
+  const [showAll, setShowAll] = useState(false);
+  const choose = (index: number): void => setChoice({ year: bars.year, index });
   const drawn = bars.incomeCents !== null || bars.months.some((m) => m.segments.length > 0);
   return (
     <div role="group" aria-label={YEAR_BARS_TEXTS.title} className={styles.budget}>
@@ -59,17 +66,17 @@ export default function YearlySpending(props: {
         <>
           {bars.months.length > 0 && (
             <div className={styles.yearBody}>
-              {drawn && <Chart bars={bars} />}
+              {drawn && <Chart bars={bars} chosen={chosen} onChoose={choose} />}
               {bars.incomeCents !== null && (
                 <p>{incomeLineText(bars.currency, bars.incomeCents)}</p>
               )}
-              <ul aria-label={YEAR_BARS_TEXTS.amountsLabel} className={styles.budgetList}>
-                {bars.months.map((month) => (
-                  <li key={month.month} className={styles.budgetItem}>
-                    {monthLineText(month, bars.currency)}
-                  </li>
-                ))}
-              </ul>
+              <YearMonthChoice
+                bars={bars}
+                chosen={chosen}
+                onChoose={choose}
+                showAll={showAll}
+                onShowAllChange={setShowAll}
+              />
               <BudgetSwatchList
                 label={YEAR_BARS_TEXTS.sourcesLabel}
                 rows={bars.sources.map((source) => ({

@@ -196,6 +196,11 @@ const pieOf = (page: Page): Locator => pieGroup(page).getByRole("img", { name: "
 const sectors = (page: Page): Locator => pieOf(page).locator("path.recharts-sector");
 const yearGroup = (page: Page): Locator => page.getByRole("group", { name: "Yearly spending", exact: true });
 const chartOf = (page: Page): Locator => yearGroup(page).getByRole("img", { name: "Bar chart of the year's spending", exact: true });
+async function showAllMonths(page: Page): Promise<void> {
+  const toggle = page.getByRole("group", { name: "Yearly spending", exact: true }).getByRole("button", { name: "Show all months", exact: true });
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+}
 const yearAmounts = (page: Page): Locator => yearGroup(page).getByRole("list", { name: "Yearly spending amounts", exact: true });
 const yearSources = (page: Page): Locator => yearGroup(page).getByRole("list", { name: "Yearly spending sources", exact: true });
 const yearSel = (page: Page): Locator => yearGroup(page).getByLabel("Chart year", { exact: true });
@@ -473,6 +478,7 @@ test("E2E-ACC-07: for a chosen year the section shows a bar for each month from 
   await openDesk(page);
   await yearSel(page).selectOption({ label: y });
   await expect(yearSel(page)).toHaveValue(y);
+  await showAllMonths(page);
   const items = yearAmounts(page).getByRole("listitem");
   await expect(items).toHaveCount(12);
   for (let i = 0; i < 12; i++) await expect(items.nth(i)).toContainText(MONTHS[i] + ":");
@@ -747,6 +753,7 @@ test("E2E-ACC-12: no total, slice, bar or Left over figure adds amounts of diffe
   for (const name of ["Amex", "Euro Card", "Yen Card", "Zoom"]) await expect(pieGroup(page)).toContainText(`${name} is not included because it is not in SGD`);
   await yearSel(page).selectOption({ label: YEAR() });
   for (const name of ["Amex", "Euro Card", "Yen Card", "Zoom"]) await expect(yearGroup(page)).toContainText(`${name} is not included because it is not in SGD`);
+  await showAllMonths(page);
   await expect(yearAmounts(page).getByRole("listitem").nth(ALT_INDEX())).toHaveText(`${MONTHS[ALT_INDEX()]}: Subscriptions SGD 100.00, Visa SGD 1,200.00, Cash SGD 300.00`);
   await expect(yearSources(page).getByRole("listitem")).toHaveText([
     "Subscriptions: SGD 1,200.00 for the year",

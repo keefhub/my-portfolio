@@ -125,6 +125,7 @@ export default function SpendingArea(props: {
           year={barsYear}
           onYearChange={setChartYear}
           bars={yearBars}
+          currentMonth={currentMonth}
         />
       )}
     </>

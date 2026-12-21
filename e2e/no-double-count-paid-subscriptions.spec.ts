@@ -258,6 +258,11 @@ const pieItems = (page: Page): Locator => pieGroup(page).getByRole("list", { nam
 const pieBtn = (page: Page): Locator => pieGroup(page).getByRole("button", { name: /^Budget month/ });
 const pieDlg = (page: Page): Locator => page.getByRole("dialog", { name: "Choose a budget month", exact: true });
 const yearGroup = (page: Page): Locator => page.getByRole("group", { name: "Yearly spending", exact: true });
+async function showAllMonths(page: Page): Promise<void> {
+  const toggle = page.getByRole("group", { name: "Yearly spending", exact: true }).getByRole("button", { name: "Show all months", exact: true });
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+}
 const yearItems = (page: Page): Locator => yearGroup(page).getByRole("list", { name: "Yearly spending amounts", exact: true }).getByRole("listitem");
 const spendArea = (page: Page): Locator => page.getByRole("group", { name: "Monthly spending", exact: true });
 
@@ -322,6 +327,7 @@ test("E2E-13: the yearly bars take a yearly subscription off in its renewal mont
   await expect(sel).toBeVisible();
   await sel.selectOption({ label: "2026" });
   await expect(sel).toHaveValue("2026");
+  await showAllMonths(page);
   await expect(yearItems(page).filter({ hasText: /^March:/ })).toHaveText("March: Subscriptions SGD 30.00, Visa SGD 160.00");
   await expect(yearItems(page).filter({ hasText: /^April:/ })).toHaveText("April: Subscriptions SGD 30.00, Visa SGD 280.00");
   await expect(yearItems(page).filter({ hasText: /^June:/ })).toHaveText("June: Subscriptions SGD 30.00, Visa SGD 0.00");

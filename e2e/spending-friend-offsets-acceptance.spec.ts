@@ -183,6 +183,11 @@ const pieItems = (page: Page): Locator => pieGroup(page).getByRole("list", { nam
 const pieRow = (page: Page, name: string): Locator => pieItems(page).filter({ hasText: new RegExp(`^${name}:`) });
 const yearGroup = (page: Page): Locator => page.getByRole("group", { name: "Yearly spending", exact: true });
 const yearSel = (page: Page): Locator => yearGroup(page).getByLabel("Chart year", { exact: true });
+async function showAllMonths(page: Page): Promise<void> {
+  const toggle = page.getByRole("group", { name: "Yearly spending", exact: true }).getByRole("button", { name: "Show all months", exact: true });
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+}
 const yearLine = (page: Page, index: number): Locator =>
   yearGroup(page).getByRole("list", { name: "Yearly spending amounts", exact: true }).getByRole("listitem").nth(index);
 const tagPanel = (page: Page): Locator => page.getByRole("group", { name: "Spend by tag", exact: true });
@@ -308,6 +313,7 @@ test("E2E-ACC-03: a bill of 300 with a repayment of 80 on the same card and mont
   await btn(addWin(page), "Save repayment").click();
   await expect(repayRows(page)).toHaveCount(1);
   await expect(pieRow(page, "Visa Everyday")).toContainText("Visa Everyday: SGD 220.00");
+  await showAllMonths(page);
   await expect(yearLine(page, CUR_INDEX())).toContainText("Visa Everyday SGD 220.00");
   expect(await yearLine(page, CUR_INDEX()).innerText()).not.toContain("300.00");
   await billStays();
@@ -328,6 +334,7 @@ test("E2E-ACC-03: a bill of 300 with a repayment of 80 on the same card and mont
   await btn(repay(page), "Confirm delete repayment").click();
   await expect(repayRows(page)).toHaveCount(0);
   await expect(pieRow(page, "Visa Everyday")).toContainText("Visa Everyday: SGD 300.00");
+  await showAllMonths(page);
   await expect(yearLine(page, CUR_INDEX())).toContainText("Visa Everyday SGD 300.00");
   await billStays();
   await context.close();
@@ -350,6 +357,7 @@ test("E2E-ACC-04: repayments larger than a card's or Cash's bill draw that month
   await openYear(page);
   await expect(pieRow(page, "Visa Everyday")).toContainText("Visa Everyday: SGD 0.00");
   await expect(pieRow(page, "Cash")).toContainText("Cash: SGD 0.00");
+  await showAllMonths(page);
   await expect(yearLine(page, CUR_INDEX())).toContainText("Visa Everyday SGD 0.00");
   await expect(yearLine(page, CUR_INDEX())).toContainText("Cash SGD 0.00");
   for (const text of [await pieGroup(page).innerText(), await yearGroup(page).innerText()]) {
@@ -383,6 +391,7 @@ test("E2E-ACC-05: a repayment on one card or month leaves every other card and m
   await expect(pieRow(page, "Visa Everyday")).toContainText("Visa Everyday: SGD 220.00");
   await expect(pieRow(page, "Amex Travel")).toContainText("Amex Travel: SGD 400.00");
   await expect(pieRow(page, "Cash")).toContainText("Cash: SGD 200.00");
+  await showAllMonths(page);
   const now = yearLine(page, CUR_INDEX());
   await expect(now).toContainText("Visa Everyday SGD 220.00");
   await expect(now).toContainText("Amex Travel SGD 400.00");
@@ -533,6 +542,7 @@ test("E2E-ACC-09: a repayment on a card in another currency is kept in that curr
   await expect(repayRow(page, "Ben, dinner")).toContainText("SGD 20.00");
   await expect(pieRow(page, "Visa")).toContainText("Visa: SGD 280.00");
   await expect(pieGroup(page)).toContainText("Amex is not included because it is not in SGD");
+  await showAllMonths(page);
   await expect(yearLine(page, CUR_INDEX())).toContainText("Visa SGD 280.00");
   const text = flat((await pieGroup(page).innerText()) + " " + (await yearGroup(page).innerText()));
   // Not the other card's offset taken off Visa, not the amounts added, not Amex drawn at any rate.

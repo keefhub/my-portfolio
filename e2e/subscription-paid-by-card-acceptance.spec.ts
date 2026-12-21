@@ -180,6 +180,11 @@ const pieGroup = (page: Page): Locator => page.getByRole("group", { name: "Month
 const pieItems = (page: Page): Locator => pieGroup(page).getByRole("list", { name: "Monthly budget amounts", exact: true }).getByRole("listitem");
 const pieRow = (page: Page, label: string): Locator => pieItems(page).filter({ hasText: new RegExp("^" + label + ":") });
 const yearGroup = (page: Page): Locator => page.getByRole("group", { name: "Yearly spending", exact: true });
+async function showAllMonths(page: Page): Promise<void> {
+  const toggle = page.getByRole("group", { name: "Yearly spending", exact: true }).getByRole("button", { name: "Show all months", exact: true });
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+}
 const yearItems = (page: Page): Locator => yearGroup(page).getByRole("list", { name: "Yearly spending amounts", exact: true }).getByRole("listitem");
 const yearRow = (page: Page, month: string): Locator => yearItems(page).filter({ hasText: new RegExp("^" + month + ":") });
 const totalsList = (page: Page): Locator => page.getByRole("list", { name: "Monthly totals", exact: true });
@@ -330,6 +335,7 @@ test("E2E-ACC-05: Visa recorded as 10 with a 20 subscription paid by Visa shows 
   await expect(pieRow(page, "Subscriptions")).toHaveText("Subscriptions: SGD 20.00 (100%)");
   await expect(pieGroup(page)).toContainText("Chart adds up to SGD 20.00");
   const month = new Date(`${CUR()}-01T00:00:00Z`).toLocaleString("en-US", { month: "long", timeZone: "UTC" });
+  await showAllMonths(page);
   await expect(yearRow(page, month)).toHaveText(`${month}: Subscriptions SGD 20.00, Visa SGD 0.00`);
   for (const text of await pieItems(page).allTextContents()) expect(text).not.toMatch(/-\s?\d|-SGD|SGD -/);
   for (const text of await yearItems(page).allTextContents()) expect(text).not.toMatch(/-\s?\d|-SGD|SGD -/);
@@ -364,6 +370,7 @@ test("E2E-ACC-07: a yearly 120 subscription paid by Visa and renewing in March t
   await putAmount(request, visa, `${YEAR()}-04`, 300);
   const { context, page } = await newOwnerContext(browser);
   await openCharts(page);
+  await showAllMonths(page);
   await expect(yearRow(page, "March")).toHaveText("March: Subscriptions SGD 10.00, Visa SGD 180.00");
   await expect(yearRow(page, "April")).toHaveText("April: Subscriptions SGD 10.00, Visa SGD 300.00");
   await expect(yearRow(page, "January")).toHaveText("January: Subscriptions SGD 10.00");

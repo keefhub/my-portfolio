@@ -1,7 +1,7 @@
 # Task Board Lanes And Due Labels — Feature Specification
 
 > Story: [story.md](story.md). Impact: [impact.md](impact.md). Design: docs/requirements/admin-panel-redesign-design.md.
-> Version 2 · 2026-12-21
+> Version 3 · 2026-12-21
 
 ## 1. Scenarios
 
@@ -52,7 +52,7 @@ All rows are in `e2e/admin-task-board-look.spec.ts`, signed in as the owner on t
 
 | ID | Scenario | Method | Start | Action | Expected |
 | --- | --- | --- | --- | --- | --- |
-| E2E-01 | Owner opens the board and sees lanes of tasks with no form open | e2e | 1280 px; To do holds "Write report" and "Send invoice", In progress and Done each hold one task | Open Tasks | In every lane the column name and its "Points in <name>" text have vertical centres within 6 px of each other; each lane's computed background-colour differs from that lane's resolved `--surface`; the "Add task" button of To do is below the bottom of the last card, spans at least 90% of the lane's width and has a dashed top border; no `dialog` and no `form` exists on the page |
+| E2E-01 | Owner opens the board and sees lanes of tasks with no form open | e2e | 1280 px; To do holds "Write report" and "Send invoice", In progress and Done each hold one task | Open Tasks | In every lane the column name and its "Points in <name>" text have vertical centres within 6 px of each other; each lane's computed background-colour differs from that lane's resolved `--surface`; the "Add task" button of To do is below the bottom of the last card, spans at least 90% of the lane's width and has a dashed top border; no `dialog` exists on the page and no `form` exists inside the board's lane list (the shell's sign-out form is outside it and is ignored) |
 | E2E-02 | Column actions read as quiet text actions | e2e | 1280 px; To do holds a task | Read the To do lane's "Rename", "Remove" and "Mark as done column" buttons, then press "Rename" | Each of the three has computed background transparent, border width 0 and height at least 44 px, and sits above the first card; "Add task" is not among them; after "Rename" a `dialog` named "Rename column" is visible over the board |
 | E2E-03 | Overdue task card leads with a red Overdue label and an alert icon | e2e | Clock 9 Dec; "Renew passport" in To do due 2026-12-08 | Open Tasks | The card's text "Overdue" occurs exactly once in the card; it is inside an element with `data-tone="danger"` that contains an `svg`; that element's computed colour equals the resolved `--status-danger`; its top is above the top of the "Renew passport" title button |
 | E2E-04 | Due-today task card leads with an orange Due today label | e2e | Clock 9 Dec; "Pay rent" in To do due 2026-12-09 | Open Tasks | The card's text "Due today" occurs once; it is inside an element with `data-tone="warning"` that contains an `svg`; its computed colour equals the resolved `--status-warning`; its top is above the title button's top; the card has no "Overdue" |

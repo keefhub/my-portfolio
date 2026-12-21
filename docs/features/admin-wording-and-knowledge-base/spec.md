@@ -217,9 +217,34 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
   - `FormWindow.tsx` and `SubscriptionTagManager.tsx` are unchanged.
   - No visible text, label, form id value, role or DOM structure changes, and no e2e file is added, changed or deleted.
 
+### Step 5 — thermos fix (R22): one tag Part union for the subscription tag window
+
+- **Tests:** none new (structure only; behaviour, words and DOM do not change).
+- **Depends on:** Step 4
+- **Files:**
+  - change `src/app/components/admin/SubscriptionTagManager.tsx`
+  - change `src/app/components/admin/SubscriptionsSection.tsx`
+- **Risk:** high — the window's leave guard and its focus return must keep working exactly as before.
+- **Verify:**
+  - `npm run typecheck` and `npm run lint:new`
+  - `npx playwright test e2e/admin-wording-and-knowledge-base.spec.ts e2e/manage-subscription-tags.spec.ts e2e/tag-a-subscription.spec.ts e2e/filter-subscriptions-by-tag.spec.ts e2e/subscription-tags-and-budget-acceptance.spec.ts e2e/assistant-manages-subscription-tags.spec.ts e2e/admin-form-window.spec.ts e2e/admin-subscriptions-layout.spec.ts --workers=1` → all pass
+- **Stop-if:** `useFormWindow` (Step 4) is not on the tree, or the leave guard would ask at a different moment once the hook supplies the dirty flag; report it.
+- **Notes:** Reuse: `useFormWindow.ts` from Step 4 (dirty flag and form id), `FormWindow.tsx` (props unchanged) and the existing `SubscriptionTagManager`. The one Part value is lifted to `SubscriptionsSection` because its toolbar button opens the new-tag window; the manager receives it and a change callback as props. State lives in React (props and state); never a render-time set-state reset, never DOM moved by hand, never a patched browser global or module-level state. The name text, the message and the focus request live in the window's form, mounted keyed by the Part and initialised from it (`new` empty, `rename` the tag's name), so opening a Part needs no reset code.
+- **Done when:**
+  - `SubscriptionTagManager.tsx` declares one `Part` union that includes `{ kind: "new" }` beside `rename`, `delete` and `null`, and exports it.
+  - `SubscriptionsSection.tsx` holds that Part in one `useState` and has no `creatingTag` or `setCreatingTag`; the toolbar's `onAddTag` sets `{ kind: "new" }`.
+  - `SubscriptionTagManager` takes `part` and `onPartChange` props, no longer takes `creating` or `onCreatingChange`, and has no local `useState` for the Part.
+  - `SubscriptionTagManager.tsx` has no `inWindow` derived from two sources, no `wasCreating` state and no set-state-during-render block; the window-open check reads `part` alone.
+  - `submit()` branches on `part.kind` only (`new` creates, `rename` renames, `delete` returns), with no `creating || !part` or `part && !creating` test.
+  - `finish()` closes the window through one `onPartChange(null)` call, with no paired `setPart(null)` plus `onCreatingChange(false)` in any of its branches or in `close()`.
+  - The window's dirty flag and form id come from `useFormWindow`; the literal `subscription-tag-form` appears once, as the hook's argument.
+  - The focus return to the Tags button after the window closes (`tagButton?.focus()`) still happens in `SubscriptionsSection`.
+  - No visible text, label, form id value, role or DOM structure changes, and no e2e file is added, changed or deleted.
+
 ## Version history
 
 | Version | Date | Change |
 | --- | --- | --- |
 | 3 | 2026-12-21 | Steps 1–3 as written |
 | 3 | 2026-12-21 | Appended Step 4, thermos fix R21 (shared `useFormWindow` hook); nothing earlier changed |
+| 3 | 2026-12-21 | Appended Step 5, thermos fix R22 (one tag Part union); nothing earlier changed |

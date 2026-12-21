@@ -204,8 +204,13 @@ test("E2E-07: the income is on no public page, no other answer, no saved version
 
   for (const key of Object.keys(readDbFile())) expect(key).not.toMatch(/version|history/);
   expect(readDbFile()["subscription_income"]).toEqual([{ amountCents: 432198, currency: "EUR" }]);
+  // answer.ts names the income in the assistant's fixed instruction text (assistant-records-income-and-spending),
+  // so it is held to the rule that matters: no outside-service file reads the income store or holds a figure.
   for (const file of ["src/lib/server/answer.ts", "src/lib/server/embedding.ts", "src/app/api/admin/assistant/route.ts"]) {
-    expect(fs.readFileSync(path.join(process.cwd(), file), "utf8")).not.toMatch(/income/i);
+    const source = fs.readFileSync(path.join(process.cwd(), file), "utf8");
+    expect(source).not.toMatch(/subscriptionIncome(Store|Sql)/);
+    expect(source).not.toContain("4321.98");
+    if (file !== "src/lib/server/answer.ts") expect(source).not.toMatch(/income/i);
   }
 });
 
@@ -251,9 +256,15 @@ const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "M
 const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
 const tagsArea = (page: Page): Locator => page.getByRole("group", { name: "Subscription tags", exact: true });
 const box = (page: Page): Locator => page.getByRole("group", { name: "Monthly income", exact: true });
-const amountField = (page: Page): Locator => box(page).getByLabel("Income amount", { exact: true });
-const currencyField = (page: Page): Locator => box(page).getByLabel("Income currency", { exact: true });
-const saveButton = (page: Page): Locator => box(page).getByRole("button", { name: "Save income", exact: true });
+const windowOf = (page: Page): Locator => page.getByRole("dialog", { name: "Monthly income", exact: true });
+const amountField = (page: Page): Locator => windowOf(page).getByLabel("Income amount", { exact: true });
+const currencyField = (page: Page): Locator => windowOf(page).getByLabel("Income currency", { exact: true });
+const saveButton = (page: Page): Locator => windowOf(page).getByRole("button", { name: "Save income", exact: true });
+async function openIncome(page: Page): Promise<void> {
+  if (await windowOf(page).isVisible()) return;
+  await box(page).getByRole("button", { name: /^(Set|Change) income$/ }).click();
+  await expect(windowOf(page)).toBeVisible();
+}
 
 async function openDesk(page: Page): Promise<void> {
   await page.goto(PANEL);
@@ -268,6 +279,7 @@ async function openPhone(page: Page): Promise<void> {
   await expect(tagsArea(page)).toBeVisible();
 }
 async function fillAndSave(page: Page, amount: string, currency?: string): Promise<void> {
+  await openIncome(page);
   await amountField(page).fill(amount);
   if (currency !== undefined) await currencyField(page).selectOption(currency);
   await saveButton(page).click();
@@ -294,6 +306,7 @@ test("E2E-01: a saved income shows at once and after a reload", async ({ browser
     await page.reload();
     await openDesk(page);
     await expect(box(page)).toContainText(shown);
+    await openIncome(page);
     await expect(amountField(page)).toHaveValue(field);
     await expect(currencyField(page)).toHaveValue(currency);
     await expect(box(page)).not.toContainText("Monthly income is not set");
@@ -325,6 +338,7 @@ test("E2E-03: with no income the block says so and offers the form", async ({ br
   const { context, page } = await newOwnerContext(browser, 1280);
   await openDesk(page);
   await expect(box(page)).toContainText("Monthly income is not set");
+  await openIncome(page);
   await expect(amountField(page)).toHaveValue("");
   await expect(currencyField(page)).toHaveValue("SGD");
   await expect(saveButton(page)).toBeVisible();
@@ -352,7 +366,7 @@ test("E2E-04: a refused value shows its message, sends nothing and keeps the inc
   ];
   for (const [amount, message] of cases) {
     await fillAndSave(page, amount);
-    await expect(box(page).getByRole("alert")).toHaveText(message);
+    await expect(windowOf(page).getByRole("alert")).toHaveText(message);
     await expect(amountField(page)).toHaveValue(amount);
     await expect(currencyField(page)).toHaveValue("SGD");
     await expect(box(page)).toContainText("SGD 4,200.00");
@@ -372,7 +386,7 @@ test("E2E-08: a failed save says so, keeps what was typed and stores nothing", a
   await expect(box(page)).toContainText("USD 3,000.00");
   dbSetFlag("subscriptionIncomeUnreachable");
   await fillAndSave(page, "5000", "SGD");
-  await expect(box(page).getByRole("alert")).toHaveText("The income could not be saved.");
+  await expect(windowOf(page).getByRole("alert")).toHaveText("The income could not be saved.");
   await expect(amountField(page)).toHaveValue("5000");
   await expect(currencyField(page)).toHaveValue("SGD");
   dbUnsetFlag("subscriptionIncomeUnreachable");
@@ -387,7 +401,7 @@ test("E2E-08: a failed save says so, keeps what was typed and stores nothing", a
   await expect(box(page)).toContainText("Monthly income is not set");
   dbSetFlag("subscriptionIncomeUnreachable");
   await fillAndSave(page, "5000", "SGD");
-  await expect(box(page).getByRole("alert")).toHaveText("The income could not be saved.");
+  await expect(windowOf(page).getByRole("alert")).toHaveText("The income could not be saved.");
   await expect(amountField(page)).toHaveValue("5000");
   await expect(currencyField(page)).toHaveValue("SGD");
   dbUnsetFlag("subscriptionIncomeUnreachable");
@@ -409,6 +423,7 @@ test("E2E-09: on a phone the income block stays inside the screen in both themes
     });
     expect(flags).toEqual([true, true]);
     await expect(box(page)).toContainText("EUR 1,000,000,000.00");
+    await openIncome(page);
     for (const part of [box(page), amountField(page), currencyField(page), saveButton(page)]) {
       await part.scrollIntoViewIfNeeded();
       const b = await part.boundingBox();
@@ -422,8 +437,10 @@ test("E2E-09: on a phone the income block stays inside the screen in both themes
     await measure();
     await fillAndSave(page, "abc");
     await measure();
-    await expect(box(page).getByRole("alert")).toHaveText("The income must be a number, for example 4200.");
-    await expect(box(page).getByRole("alert")).toBeVisible();
+    await expect(windowOf(page).getByRole("alert")).toHaveText("The income must be a number, for example 4200.");
+    await expect(windowOf(page).getByRole("alert")).toBeVisible();
+    await page.reload();
+    await openPhone(page);
   }
   await context.close();
 });
@@ -474,16 +491,16 @@ test("E2E-13: a refusal by the route shows its message and any other failure the
     return route.fulfill({ status: answer.status, contentType: "application/json", body: JSON.stringify(answer.body) });
   });
   await fillAndSave(page, "4200");
-  await expect(box(page).getByRole("alert")).toHaveText("The income can be at most 1,000,000,000.");
+  await expect(windowOf(page).getByRole("alert")).toHaveText("The income can be at most 1,000,000,000.");
   await expect(amountField(page)).toHaveValue("4200");
   answer.body = { error: "invalid" };
   await saveButton(page).click();
-  await expect(box(page).getByRole("alert")).toHaveText("The income could not be saved.");
+  await expect(windowOf(page).getByRole("alert")).toHaveText("The income could not be saved.");
   await expect(amountField(page)).toHaveValue("4200");
   answer.status = 503;
   answer.body = { error: "unavailable" };
   await saveButton(page).click();
-  await expect(box(page).getByRole("alert")).toHaveText("The income could not be saved.");
+  await expect(windowOf(page).getByRole("alert")).toHaveText("The income could not be saved.");
   await expect(amountField(page)).toHaveValue("4200");
   await page.unroute(isApi);
   expect(await getIncome(request)).toEqual({ income: null });

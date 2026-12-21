@@ -112,3 +112,37 @@ All rows are in `e2e/admin-task-board-look.spec.ts`, signed in as the owner on t
 - **Stop-if:** `FormWindow` or `TaskModal` is rendered inside an element that this Step gives a `transform`, `filter` or `contain`; or dragging a card to another lane stops working while `.cards` scrolls (the move spec fails on drag), then the scroll limit moves to the board area, which is a spec revision.
 - **Notes:** D4–D9. The scroll limit of D8 (`max-height: 32rem; overflow-y: auto` on `.cards`) is already in the committed lane CSS of this Step, so E2E-07 and E2E-08 are written here and confirm it; E2E-08 is a `[guard]` (the touch targets already hold and must stay). Update `e2e/move-tasks-between-columns.spec.ts` only if a locator breaks. Reuse `buttonProps` and the existing `focus.addTaskRef` / `focus.doneRef`; do not write a second button style. Test author: grep `e2e/` for `"Add task"`, `"Rename"`, `"Remove"`, `"Mark as done column"`, `Points in` and the lane `listitem` locators; update to the new layout only the locators that break (for example a check that the buttons sit above the cards), keeping each test's check.
 
+
+### Step 3 — thermos fix (Q2): the window chrome gets its own stylesheet
+
+- **Tests:** none new. This is a structure-only fix (thermos finding Q2: `FormWindow`, used by every section, depends on the Tasks board's `TaskModal` stylesheet). The existing specs listed in Verify are the check; no e2e file is added, changed or deleted.
+- **Depends on:** Step 2
+- **Files:**
+  - add `src/app/components/admin/formWindow.module.css`
+  - change `src/app/components/admin/taskBoard.module.css`
+  - change `src/app/components/admin/FormWindow.tsx`
+  - change `src/app/components/admin/TaskModal.tsx`
+  - change `src/app/components/admin/TaskDetails.tsx`
+  - change `src/app/components/admin/TaskPanel.tsx`
+- **Risk:** high — one stylesheet serves the window of every section; a lost rule changes the look of every form.
+- **Reuse:** builds on the existing `TaskModal` (scrim, Escape, focus, busy, sizes, `data-task-scrim`, `data-sheet`) and `FormWindow`; no new component. The rules are moved, not rewritten.
+- **Done when:**
+  - `formWindow.module.css` exists and holds the window chrome moved out of `taskBoard.module.css` with declarations unchanged: `.scrim`, `.modal` (with `[data-size="wide"]` and `[data-size="narrow"]`), the reduced-motion block and `modalFade` keyframes, `.modalGroup`, `.modalHeader`, `.modalTitle`, `.modalClose` (and `:hover`), `.modalBody`, `.modalFooter`, the `.modal` focus-visible rules, the phone rules of the `max-width: 40rem` blocks for these classes, and the phone sheet rules keyed on `data-sheet="true"` (scrim, modal, sticky footer).
+  - `taskBoard.module.css` no longer defines any of those rules; it keeps `.modalHeading`, `.modalCrumb`, `.modalGrid`, `.modalMain`, `.modalSide`, `.modalPlain`, `.modalConfirm`, `.footerButton`, `.footerDelete` and their own phone padding rules (a shared `@media` selector list is split, not duplicated).
+  - `FormWindow.tsx` imports `styles` from `./formWindow.module.css` only and no longer imports `./taskBoard.module.css`.
+  - `TaskModal.tsx` imports `styles` from `./formWindow.module.css` and does not import `./taskBoard.module.css`; it still sets `data-task-scrim` and `data-sheet` exactly as before.
+  - `TaskDetails.tsx` and `TaskPanel.tsx` take the chrome classes they use (`modalGroup`, `modalHeader`, `modalTitle`, `modalClose`, `modalBody`, `modalFooter`) from `formWindow.module.css` and keep their other classes from `taskBoard.module.css`; no class name is defined in both files.
+  - No file other than the six listed is changed.
+  - Behaviour is unchanged: Escape, scrim click, focus return, busy, the three sizes and the phone sheet; no CSS value, class role or attribute is renamed.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/admin-form-window.spec.ts e2e/task-detail-modal.spec.ts e2e/admin-task-board-look.spec.ts e2e/delete-a-task.spec.ts e2e/tag-tasks.spec.ts e2e/show-overdue-tasks.spec.ts e2e/task-links.spec.ts e2e/task-board-acceptance.spec.ts e2e/task-board-columns.spec.ts e2e/sprint-burndown.spec.ts --workers=1` → all passed
+- **Stop-if:** a locked spec fails because it reads a moved rule from `taskBoard.module.css` by text (then BLOCKED: a locked test cannot be changed); or a class is needed by both stylesheets.
+
+## Version history
+
+| Version | Date | Change |
+| ------- | ---- | ------ |
+| 3.1 | 2026-12-21 | Steps 1–2 as written |
+| 3.1 | 2026-12-21 | Added Step 3 (thermos fix Q2): window chrome moved to `formWindow.module.css` |

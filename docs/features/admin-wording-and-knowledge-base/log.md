@@ -39,6 +39,37 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-21T15:14:30.863Z | completion | 3 | - | - | e2e-pass | - | - | - |
 | 2026-12-21T15:14:59.378Z | dispatch | - | feature-review | 1 | pass | claude-sonnet-5-5 | 12/3629/496219/152779 | 27.6s |
 | 2026-12-21T15:14:59.382Z | completion | 3 | - | - | review-pass | - | - | - |
+| 2026-12-21T16:54:13.202Z | dispatch | - | spec-revise | 3 | done | claude-sonnet-5-5 | 16/5966/629216/79306 | 38.4s |
+| 2026-12-21T16:58:30.901Z | dispatch | 4 | implement | 1 | done | claude-sonnet-5-5 | 24/7113/1010135/81783 | 254.7s |
+| 2026-12-21T17:01:58.119Z | gate | 4 | - | - | fail | - | - | - |
+| 2026-12-21T17:02:18.361Z | dispatch | 4 | fix | 2 | blocked | claude-sonnet-5-5 | 12/2077/435976/71579 | 19.4s |
+| 2026-12-21T17:02:18.418Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-21T17:02:57.470Z | dispatch | - | spec-revise | 4 | done | claude-sonnet-5-5 | 14/5383/540287/81336 | 36.1s |
+| 2026-12-21T17:03:10.886Z | dispatch | 5 | implement | 1 | blocked | claude-sonnet-5-5 | 8/1013/263446/69360 | 10.6s |
+| 2026-12-21T17:03:10.906Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-21T17:04:05.309Z | dispatch | - | spec-revise | 5 | done | claude-sonnet-5-5 | 22/8242/922140/85235 | 51.1s |
+| 2026-12-21T17:23:06.865Z | dispatch | 6 | implement | 1 | done | claude-sonnet-5-5 | 58/13276/3032555/103047 | 1138.4s |
+| 2026-12-21T17:38:08.910Z | gate | 6 | - | - | fail | - | - | - |
+| 2026-12-21T17:38:25.465Z | dispatch | 6 | fix | 2 | blocked | claude-sonnet-5-5 | 10/1972/358064/71795 | 15.8s |
+| 2026-12-21T17:38:25.482Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-21T17:53:23.657Z | dispatch | 4 | implement | 1 | done | claude-sonnet-5-5 | 16/5725/707992/16960 | 271.2s |
+| 2026-12-21T17:57:08.737Z | gate | 4 | - | - | pass | - | - | - |
+| 2026-12-21T17:57:23.315Z | dispatch | 4 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/1850/184961/61180 | 13.6s |
+| 2026-12-21T17:57:23.502Z | commit | 4 | - | 1 | committed | - | - | - |
+| 2026-12-21T18:01:23.314Z | dispatch | 5 | implement | 1 | done | claude-sonnet-5-5 | 12/5168/507482/9773 | 236.2s |
+| 2026-12-21T18:04:42.657Z | gate | 5 | - | - | pass | - | - | - |
+| 2026-12-21T18:05:00.413Z | dispatch | 5 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/2250/183050/60991 | 17.0s |
+| 2026-12-21T18:05:00.603Z | commit | 5 | - | 1 | committed | - | - | - |
+| 2026-12-21T18:19:59.942Z | gate | 6 | - | - | fail | - | - | - |
+| 2026-12-21T18:41:24.074Z | dispatch | 6 | fix | 2 | done | claude-sonnet-5-5 | 40/13361/2195861/46707 | 1283.2s |
+| 2026-12-21T18:56:31.787Z | gate | 6 | - | - | fail | - | - | - |
+| 2026-12-21T18:56:31.789Z | stop | - | - | - | task-failed-twice | - | - | - |
+| 2026-12-21T19:12:30.211Z | gate | 6 | - | - | pass | - | - | - |
+| 2026-12-21T19:13:02.265Z | dispatch | 6 | risk-review | 2 | pass | claude-sonnet-5-5 | 18/4032/536470/76883 | 30.9s |
+| 2026-12-21T19:13:02.681Z | commit | 6 | - | 2 | committed | - | - | - |
+| 2026-12-21T19:20:29.699Z | completion | 6 | - | - | e2e-pass | - | - | - |
+| 2026-12-21T19:21:15.867Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 14/5811/809669/219207 | 45.2s |
+| 2026-12-21T19:21:15.872Z | completion | 6 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -47,8 +78,11 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 1 | 2 | committed |
 | 2 | 2 | committed |
 | 3 | 2 | committed |
+| 4 | 2 | committed |
+| 5 | 1 | committed |
+| 6 | 2 | committed |
 
-Stops: tests-not-red, tests-not-red
+Stops: tests-not-red, tests-not-red, thermos-fix-refused, thermos-fix-refused, thermos-fix-refused, task-failed-twice
 
 ## Decisions and deviations
 
@@ -74,14 +108,45 @@ Stops: tests-not-red, tests-not-red
 - Deviation (implement a1): The fifth failure is ask-follow-ups-in-a-chat E2E-08. It runs `git show 3c8b8c7:package.json` and that commit hash no longer exists in the repository.
 - Deviation (implement a1): Neither category is caused by Step 3. The Step's second verify command therefore does not read 'all pass'.
 
+### Step 4
+
+- Decision (implement a1): [auto] The hook is useFormWindow(formId, { open?, dirty? }). It returns { formId, dirty, onDirtyChange }. It keeps a reported-dirty state and resets it during render (no effect) whenever `open` or `formId` changes.
+- Decision (implement a1): [auto] A host that computes its own dirty value passes it as `options.dirty`, which then wins over the reported flag. SpendingCards, both SpendingOffsets windows and MonthlySpending do this and keep no dirty state of their own.
+- Decision (implement a1): [auto] SubscriptionIncome keeps its existing wasOpen reset for the message. The dirty reset moved into the hook, which is called with open set to the host's open prop.
+- Decision (implement a1): [auto] BoardColumn and TagManager call the hook twice each, so the add and rename windows, and the new-tag and edit-tag windows, share no flag.
+
+### Step 5
+
+- Decision (implement a1): [auto] The name text, the in-window error and the focus request live in a new private `TagNameForm` child inside `SubscriptionTagManager.tsx`. It is keyed by the Part and starts from it (empty for `new`, the tag's name for `rename`), so opening a Part needs no reset code.
+- Decision (implement a1): [auto] The form reports its dirty state through `useFormWindow`'s `onDirtyChange` on each keystroke, comparing against its initial name. The hook's `open` option follows whether a form window is showing.
+- Decision (implement a1): [auto] The manager keeps one `message` state, used for outside messages only (a success, a gone tag, or a failed delete). Cancelling the window clears it, so a stale success message can't reappear.
+- Decision (implement a1): [auto] A failed create or rename is shown inside the window's form, as before. Unlike before, it no longer survives a cancel and reappears outside the window.
+
+### Step 6
+
+- Decision (implement a1): [auto] Hover uses opacity (primary, quiet) or a 1px box-shadow (secondary, addRow). A background change on hover broke E2E-03's transparent theme-toggle check while the mouse rested on it.
+- Decision (implement a1): [auto] A call site that has its own module class merges it with the kind's class by a template string, with the spread placed first.
+- Decision (implement a1): [auto] ListEditor's pressed filter button is styled by `.filter button[aria-pressed="true"]` in entryList.module.css.
+- Decision (implement a1): [auto] AdminPanel's full-width submit button keeps only `width: 100%` plus its opacity as inline style, now beside buttonProps("secondary").
+- Decision (implement a1): [auto] ListEditor's drag handle keeps its former inline values (min-height 44, 1px border-strong border, radius-md) as a small constant.
+- Deviation (implement a1): Buttons that used style={buttonStyle} now also carry data-variant="secondary", because buttonProps adds it. No visible text, role or structure changes.
+- Deviation (implement a1): The module class of a button that has one (laneAction, themeToggle, footerButton, titleButton and similar) used to beat the kind's look through the inline style. Both are now class rules of equal specificity, so the winner depends on stylesheet order. The specs that read these buttons still pass.
+- Decision (fix a2): [auto] formParts.tsx now exports buttonProps(kind), which returns { className, data-variant }, and a small buttonClass(kind, extra) helper that joins a kind class with a call site's own class. Sites with their own className use buttonClass in a plain template string.
+- Decision (fix a2): [auto] Hover on the button classes is a 1px inset box-shadow in --border for secondary, quiet and addRow, and a --foreground-soft fill for primary. A background change on hover broke E2E-03 of admin-type-and-status-styles and E2E-26 of cms-entry-history, which read computed backgrounds while the mouse rests on a button. Each kind also has a :focus-visible outline in --accent-primary and a :disabled rule (not-allowed cursor, opacity 0.6).
+- Decision (fix a2): [auto] ListEditor's pressed filter button is styled by .filter button[aria-pressed="true"] in entryList.module.css; the pressedStyle object is gone. The drag handle keeps an inline style with only minHeight, border and radius, as the old rest-destructured object did.
+- Decision (fix a2): [auto] The local buttonStyle constants in AdminPanel.tsx (full-width submit) and ImageLibrary.tsx were renamed or replaced so the name no longer appears under src/. ImageLibrary now uses buttonProps("secondary"), and AdminPanel keeps its full-width object as submitStyle.
+- Decision (fix a2): [auto] Module-level style constants that spread buttonStyle (NoteList, TaskLinks, ProfileEditor, StudyPanel, SummaryView) now hold only the one-off values. Their buttons also spread buttonProps("secondary").
+- Deviation (fix a2): The Step's Files lists several files I did not touch, because they had no call site left to change (BoardColumn.tsx, FormWindow.tsx, YearMonthChoice.tsx, TaskFilters.tsx and others already used buttonProps or only needed the style swap). I touched every file that needed a change and no file outside the Files list.
+- Deviation (fix a2): Buttons that previously used buttonStyle without a data-variant attribute now carry data-variant="secondary", because the Step says to use buttonProps("secondary") for them. No spec depended on its absence.
+
 ## Totals
 
-- Events: 33
-- Wall time: 21h 11m 3s (first to last event)
+- Events: 64
+- Wall time: 25h 17m 19s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 454 | 147743 | 20440986 | 1596446 |
+| claude-sonnet-5-5 | 734 | 230982 | 32758290 | 2731588 |
 
 ## Completion
 
@@ -111,3 +176,9 @@ None.
 
 - E2E-04 does not itself assert that "Create tag" is absent; E2E-07 covers it.
 - `.segmented` uses `--radius-md`.
+
+### Round 2 (thermos fixes R21, R22, R23)
+
+- Step 4 (R21: `useFormWindow` hook) 1a7ef535; Step 5 (R22: one tag `Part` union) 50d6267e; Step 6 (R23: button kinds as `controls.module.css` classes, `buttonStyle` and `BUTTON_KINDS` removed) b7432aef, after its gate's one failure was traced to an older test's timing.
+- That older test, `spending-friend-offsets-acceptance` E2E-ACC-11, took its first Overview snapshot before the redesigned top bar's Publish status had loaded. It now waits for the status line in both snapshots (59ab0035) and still asserts that a repayment changes nothing on the Overview. It passed 3 of 3 runs.
+- Build ok; `e2e/admin-wording-and-knowledge-base.spec.ts` 16 passed; feature review a2 PASS.

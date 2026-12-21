@@ -1,7 +1,7 @@
 import { CalendarClock, CircleDot, Clock, TriangleAlert, type LucideIcon } from "lucide-react";
 import controls from "./controls.module.css";
 
-export type StatusKind = "failed" | "overdue" | "due-today" | "due-this-week" | "in-progress";
+export type StatusKind = "failed" | "overdue" | "due-today" | "due-this-week" | "in-progress" | "coming-up";
 export type StatusTone = "danger" | "warning" | "success";
 
 export const STATUS_LOOKS: Record<StatusKind, { tone: StatusTone; icon: LucideIcon }> = {
@@ -10,6 +10,7 @@ export const STATUS_LOOKS: Record<StatusKind, { tone: StatusTone; icon: LucideIc
   "due-today": { tone: "warning", icon: Clock },
   "due-this-week": { tone: "warning", icon: CalendarClock },
   "in-progress": { tone: "success", icon: CircleDot },
+  "coming-up": { tone: "warning", icon: CalendarClock },
 };
 
 /** An icon and words in the status colour; the words come from the caller. */

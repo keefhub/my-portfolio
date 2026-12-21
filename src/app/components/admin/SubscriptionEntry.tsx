@@ -22,6 +22,7 @@ import {
   type TagOutcome,
 } from "@/lib/admin/subscriptionTags";
 import SubscriptionTagChoice from "./SubscriptionTagChoice";
+import StatusLabel from "./StatusLabel";
 import { ErrorMessage, buttonStyle } from "./formParts";
 import styles from "./subscriptions.module.css";
 
@@ -80,7 +81,7 @@ export default function SubscriptionEntry(props: {
       {today !== null && next !== null ? (
         <>
           <p className={styles.entryText}>{renewalDateText(next)}</p>
-          {isComingUp(next, today) ? <p className={styles.soon}>{COMING_UP_TEXT}</p> : null}
+          {isComingUp(next, today) ? <StatusLabel kind="coming-up" text={COMING_UP_TEXT} /> : null}
         </>
       ) : null}
       {tagging !== null ? (

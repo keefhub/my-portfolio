@@ -259,3 +259,75 @@ test("E2E-09: keys stop at the ends and a year change reopens on a month", async
   await expect(month(page, "January")).toHaveAttribute("aria-pressed", "true");
   await expect(text(page, "Nothing recorded")).toBeVisible();
 });
+
+// ---- Browser tests (Step 3): Coming up soon as a warning status label ----
+
+async function seedSoon(request: APIRequestContext, soonDay: number): Promise<void> {
+  dbReset(CLOCK_10_DEC);
+  await owner(request, "POST", SUBS_API, { name: "Soon Co", price: 10, currency: "SGD", period: "monthly", day: soonDay, month: null });
+  await owner(request, "POST", SUBS_API, { name: "Later Co", price: 12, currency: "SGD", period: "monthly", day: 25, month: null });
+}
+async function openSubsList(page: Page): Promise<void> {
+  await page.context().addCookies([{ name: SESSION_COOKIE, value: await ownerToken(), url: String(test.info().project.use.baseURL ?? "http://localhost:3100") }]);
+  await page.goto(PANEL);
+  await page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: "Subscriptions", exact: true }).click();
+}
+const entryByName = (page: Page, name: string): Locator =>
+  page
+    .getByRole("list", { name: "Subscriptions", exact: true })
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("heading", { name, level: 3, exact: true }) });
+
+test("E2E-10: a subscription due soon is marked in the warning colour with its word and icon", async ({ page, request }) => {
+  await seedSoon(request, 14);
+  await openSubsList(page);
+  const entry = entryByName(page, "Soon Co");
+  await expect(entry).toHaveCount(1);
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+    const label = entry.locator("[data-tone='warning']").filter({ hasText: "Coming up soon" });
+    await expect(label).toHaveCount(1);
+    await expect(label.locator("svg")).not.toHaveCount(0);
+    await expect(label).toHaveAttribute("data-kind", "coming-up");
+    const r = await label.evaluate((el) => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--status-warning)";
+      el.parentElement!.appendChild(probe);
+      const resolved = getComputedStyle(probe).color;
+      probe.remove();
+      const parse = (c: string): number[] => (c.match(/[\d.]+/g) ?? []).map(Number);
+      let bg = [0, 0, 0, 0];
+      for (let n: Element | null = el.closest("li") ?? el; n; n = n.parentElement) {
+        const v = parse(getComputedStyle(n).backgroundColor);
+        if (v.length >= 3 && (v.length === 3 || v[3] > 0)) {
+          bg = v;
+          break;
+        }
+      }
+      const lum = (v: number[]): number => {
+        const f = v.slice(0, 3).map((x) => {
+          const s = x / 255;
+          return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+        });
+        return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2];
+      };
+      const fg = parse(getComputedStyle(el).color);
+      const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+      return { color: getComputedStyle(el).color, resolved, ratio: (a + 0.05) / (b + 0.05) };
+    });
+    expect(r.color).toBe(r.resolved);
+    expect(r.ratio).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
+test("E2E-11 [guard]: the due-soon rule holds at 7 days and not at 15", async ({ page, request }) => {
+  await seedSoon(request, 17);
+  await openSubsList(page);
+  const soon = entryByName(page, "Soon Co");
+  const later = entryByName(page, "Later Co");
+  await expect(soon).toHaveCount(1);
+  await expect(later).toHaveCount(1);
+  await expect(soon.getByText("Coming up soon", { exact: true })).toHaveCount(1);
+  await expect(later.getByText("Coming up soon", { exact: true })).toHaveCount(0);
+  await expect(later.locator("[data-kind='coming-up']")).toHaveCount(0);
+});

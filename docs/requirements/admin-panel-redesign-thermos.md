@@ -36,3 +36,19 @@ Reports: `.run-logs/admin-panel-redesign/reports/thermos-bugs-goal-a2.json` (PAS
 | R2-N4 | note | Note update without placement takes no lock; the note SQL runs only against the stand-in in tests | read, no defect traced | note |
 
 Round 2's four blocking findings are fixed; round 3 reviews the new diff. To let the fixes pass checks that depended on one another, the design rows they change were switched on in three stages (66938540, 2cbbee7b, 17c00368). One older test, `spending-friend-offsets-acceptance` E2E-ACC-11, was updated to wait for the redesigned top bar's Publish status before its Overview snapshot (59ab0035).
+
+## Round 3
+
+Input: the `src/` part of the branch, as in round 2 (`.run-logs/admin-panel-redesign/briefs/thermos-3-input.md`, 0.9 MB).
+
+Reports: `.run-logs/admin-panel-redesign/reports/thermos-bugs-goal-a3.json` (PASS; partial: it traced the server side end to end and did not read every UI file), `.run-logs/admin-panel-redesign/reports/thermos-quality-goal-a3.json` (FAIL).
+
+| Id | Class | Finding | Reason | Outcome |
+| -- | ----- | ------- | ------- | ------- |
+| T31 | blocking | `SubscriptionTagManager`'s new `TagNameForm` is a third copy of the one-name-field form (`NameForm`, the name field of `TagForm`) | markup and logic duplicated across files the branch adds | open |
+| T32 | blocking | The window wiring (`useFormWindow(...)`, a six-prop `FormWindow`, `formId` and `onDirtyChange` handed to the form, a long `open` mirror) is repeated by hand at about 15 sites | logic duplicated across files the branch adds; the quality reviewer marks it blocking | open |
+| R3-N1 | note | A note update with no placement takes no topic lock | low; no corruption path found (bugs reviewer) | note |
+| R3-N2 | note | `FORM_THINGS` identity map | same as N2 | note |
+| R3-N3 | note | `NameForm`, `TagForm` and `TaskForm` keep an inline Save and Cancel mode for `TaskPanel` and `TaskTagsEditor` | tidiness | note |
+| R3-N4 | note | `const window = useFormWindow(...)` in `SubscriptionIncome` shadows the global `window` and keeps its own `wasOpen` reset | tidiness; goes with T32 if the hook is removed | note |
+| R3-N5 | note | `ListEditor`'s `handleStyle` and the filter buttons' pressed look are inline next to the class system | tidiness | note |

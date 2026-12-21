@@ -1,7 +1,7 @@
 # Create And Edit Forms In A Window — Feature Specification
 
 > Story: [story.md](story.md). Impact: [impact.md](impact.md). Design: docs/requirements/admin-panel-redesign-design.md.
-> Version 4 · 2026-12-21
+> Version 5 · 2026-12-21
 
 ## 1. Scenarios
 
@@ -141,6 +141,8 @@ Titles of tests start with their id; E2E-23 is titled `[guard]`.
   - change `src/app/components/admin/TaskBoard.tsx`
   - change `src/app/components/admin/NameForm.tsx`
   - change `src/app/components/admin/TaskPanel.tsx`
+  - change `src/app/components/admin/BoardColumn.tsx`
+  - change `src/app/components/admin/FormWindow.tsx`
   - change `e2e/admin-form-window.spec.ts`
   - change `e2e/task-board-columns.spec.ts`
   - change `e2e/task-board-acceptance.spec.ts`
@@ -312,3 +314,4 @@ Titles of tests start with their id; E2E-23 is titled `[guard]`.
 | Version | Date | Change |
 | --- | --- | --- |
 | 4 | 2026-12-21 | Plan correction (Section 8 only): every Files path on its own line; Step 1 Verify has no exclusion. |
+| 5 | 2026-12-21 | Plan correction (Section 8 only): Step 2 Files add `BoardColumn.tsx` and `FormWindow.tsx`. |

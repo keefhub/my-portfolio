@@ -1,7 +1,7 @@
 # Create And Edit Forms In A Window — Feature Specification
 
 > Story: [story.md](story.md). Impact: [impact.md](impact.md). Design: docs/requirements/admin-panel-redesign-design.md.
-> Version 5 · 2026-12-21
+> Version 6 · 2026-12-21
 
 ## 1. Scenarios
 
@@ -77,7 +77,7 @@ All rows are `e2e` in `e2e/admin-form-window.spec.ts`, signed in as owner agains
 | E2E-07 | Owner cancels with unsaved text | e2e | "Add task" window, nothing typed; then again with "Pay rent" typed | Press Escape each time | First: window closes at once, no prompt. Second: the prompt shows; Escape on the prompt keeps the window and "Pay rent" |
 | E2E-08 | Owner presses Save twice | e2e | "Add task" window, Title "Pay rent" | Double-click "Save task" (two clicks within 50 ms); count POSTs to `/api/admin/tasks/` | Exactly one POST; one card "Pay rent" on the board |
 | E2E-09 | Owner presses Save twice | e2e | "Add subscription" window filled (Name "Netflix", Price "15.90", Renewal day "5") | Double-click "Save subscription"; count POSTs to `/api/admin/subscriptions/` | Exactly one POST; one row "Netflix" |
-| E2E-10 | Owner changes a list entry | e2e | Experience list with an entry titled "Backend engineer" (company "Acme") | Click that row's "Edit" | Dialog "Edit entry" shows Title field value "Backend engineer" and the saved company "Acme"; the list table is still visible; no `form` outside the dialog |
+| E2E-10 | Owner changes a list entry | e2e | Experience list with an entry titled "Backend engineer" (company "Acme") | Click that row's "Edit" | Dialog "Edit entry" shows Title field value "Backend engineer" and the saved company "Acme"; the list table is still visible; the page holds no `form` outside the dialog except the panel's sign-out form (as E2E-02) |
 | E2E-11 | Owner changes a list entry | e2e | Window of E-10, "Save entry" and "Cancel" present | Change title to "Staff engineer", click "Save entry" | Dialog closes, the row reads "Staff engineer"; the stored title is "Staff engineer" |
 | E2E-12 | Owner taps outside the window | e2e | Knowledge base, "Add note" window, Title "Week 3 revision" typed | Click the scrim at (5, 5); then tap it with touch at 390 px | Dialog still open both times; Title reads "Week 3 revision"; no prompt appears |
 | E2E-13 | Owner changes a list entry in a window with its saved values filled in | e2e | Knowledge base with a saved note "Calculus" under course "Maths" | Open it from the list; then click "Cancel"; then click "Add note" | Dialog "Edit note" shows Title "Calculus", Course "Maths" and "Save note" while the notes list stays visible; Cancel closes with no prompt; the "Add note" dialog also shows "Save note" |
@@ -315,3 +315,4 @@ Titles of tests start with their id; E2E-23 is titled `[guard]`.
 | --- | --- | --- |
 | 4 | 2026-12-21 | Plan correction (Section 8 only): every Files path on its own line; Step 1 Verify has no exclusion. |
 | 5 | 2026-12-21 | Plan correction (Section 8 only): Step 2 Files add `BoardColumn.tsx` and `FormWindow.tsx`. |
+| 6 | 2026-12-21 | Test row E2E-10 amended: the sign-out form (hidden server-action input) is the one allowed form outside the dialog, as in E2E-02. No other rule, Step or decision changed. |

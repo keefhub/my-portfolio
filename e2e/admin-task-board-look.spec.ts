@@ -425,3 +425,62 @@ test("E2E-06 [guard]: finished task never shows an Overdue or Due today label", 
     await context.close();
   }
 });
+
+test("E2E-07: board on a phone keeps every lane and action reachable without sideways page scroll", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  dbSetClock(CLOCK_9_DEC);
+  const longTitle = "W".repeat(100);
+  await postTaskIn(request, owner, ids.TODO, longTitle);
+  for (let i = 1; i <= 14; i += 1) await postTaskIn(request, owner, ids.TODO, `Other task ${i}`);
+  const { context, page } = await newOwnerContext(browser, 375, { light: true });
+  try {
+    await openTasks(page, 375);
+    const list = tasksIn(page, TODO_COLUMN);
+    await expect(cardsIn(page, TODO_COLUMN)).toHaveCount(15);
+    await list.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+    const longButton = cardButtons(page, TODO_COLUMN).filter({ hasText: longTitle });
+    expect(await rightEdge(longButton)).toBeLessThanOrEqual(375);
+    const fit = await longButton.first().evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
+    expect(fit.sw).toBeLessThanOrEqual(fit.cw);
+    const box = await list.evaluate((el) => ({
+      overflowY: getComputedStyle(el).overflowY,
+      sh: el.scrollHeight,
+      ch: el.clientHeight,
+    }));
+    expect(box.overflowY).toBe("auto");
+    expect(box.sh).toBeGreaterThan(box.ch);
+    expect(box.ch).toBeLessThanOrEqual(540);
+  } finally {
+    await context.close();
+  }
+});
+
+test("E2E-08 [guard]: phone lane actions stay visible, 44 px and inside the page", async ({ browser, request }) => {
+  dbReset();
+  const owner = await ownerCookie();
+  const ids = await boardIds(request, owner);
+  dbSetClock(CLOCK_9_DEC);
+  await postTaskIn(request, owner, ids.TODO, "Write report");
+  const { context, page } = await newOwnerContext(browser, 375, { light: true });
+  try {
+    await openTasks(page, 375);
+    const lane = itemOf(page, TODO_COLUMN);
+    await expect(cardsIn(page, TODO_COLUMN)).toHaveCount(1);
+    for (const name of ["Add task", "Rename", "Remove", "Mark as done column"]) {
+      const b = btn(lane, name);
+      await expect(b, name).toBeVisible();
+      const box = (await b.boundingBox())!;
+      expect(box.height, `${name} height`).toBeGreaterThanOrEqual(44);
+      expect(box.width, `${name} width`).toBeGreaterThanOrEqual(44);
+      expect(box.x + box.width, `${name} right edge`).toBeLessThanOrEqual(375);
+    }
+    expect(await pageWidth(page)).toBeLessThanOrEqual(375);
+  } finally {
+    await context.close();
+  }
+});

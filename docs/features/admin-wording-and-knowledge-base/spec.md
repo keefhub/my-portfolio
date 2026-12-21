@@ -101,7 +101,23 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
   - change `src/app/components/admin/TagManager.tsx`
   - change `src/app/components/admin/AssistantChat.tsx`
   - add `e2e/admin-wording-and-knowledge-base.spec.ts`
-  - change `e2e/task-board-columns.spec.ts`, `e2e/add-tasks-to-board.spec.ts`, `e2e/delete-a-task.spec.ts`, `e2e/mark-a-done-column.spec.ts`, `e2e/task-board-acceptance.spec.ts`, `e2e/admin-task-board-look.spec.ts`, `e2e/task-checklists.spec.ts`, `e2e/task-sprints.spec.ts`, `e2e/tag-tasks.spec.ts`, `e2e/owner-edits-profile.spec.ts`, `e2e/cms-profile-history.spec.ts`, `e2e/cms-publish-tracking.spec.ts`, `e2e/cms-autosave.spec.ts`, `e2e/cms-editor-save-state.spec.ts`, `e2e/admin-type-and-status-styles.spec.ts`, `e2e/owner-uploads-images.spec.ts`, `e2e/hosting-and-backend-migration-acceptance.spec.ts`
+  - change `e2e/task-board-columns.spec.ts`
+  - change `e2e/add-tasks-to-board.spec.ts`
+  - change `e2e/delete-a-task.spec.ts`
+  - change `e2e/mark-a-done-column.spec.ts`
+  - change `e2e/task-board-acceptance.spec.ts`
+  - change `e2e/admin-task-board-look.spec.ts`
+  - change `e2e/task-checklists.spec.ts`
+  - change `e2e/task-sprints.spec.ts`
+  - change `e2e/tag-tasks.spec.ts`
+  - change `e2e/owner-edits-profile.spec.ts`
+  - change `e2e/cms-profile-history.spec.ts`
+  - change `e2e/cms-publish-tracking.spec.ts`
+  - change `e2e/cms-autosave.spec.ts`
+  - change `e2e/cms-editor-save-state.spec.ts`
+  - change `e2e/admin-type-and-status-styles.spec.ts`
+  - change `e2e/owner-uploads-images.spec.ts`
+  - change `e2e/hosting-and-backend-migration-acceptance.spec.ts`
 - **Risk:** low — words only; each button keeps its handler.
 - **Verify:**
   - `npx playwright test e2e/admin-wording-and-knowledge-base.spec.ts -g "E2E-01|E2E-02|E2E-03|E2E-04|E2E-05|E2E-06|E2E-07|E2E-08|E2E-13|E2E-14|E2E-15"` → 11 passed
@@ -126,7 +142,27 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
   - change `src/lib/admin/taskOverview.ts`
   - change `src/lib/admin/taskSprints.ts`
   - change `e2e/admin-wording-and-knowledge-base.spec.ts`
-  - change `e2e/add-subscriptions.spec.ts`, `e2e/cms-entry-history.spec.ts`, `e2e/cms-image-gallery.spec.ts`, `e2e/cms-profile-history.spec.ts`, `e2e/filter-the-board.spec.ts`, `e2e/hosting-and-backend-migration-acceptance.spec.ts`, `e2e/manage-subscription-tags.spec.ts`, `e2e/move-tasks-between-columns.spec.ts`, `e2e/overview-my-tasks-card.spec.ts`, `e2e/owner-uploads-images.spec.ts`, `e2e/study-note-history.spec.ts`, `e2e/subscription-monthly-totals.spec.ts`, `e2e/subscription-tags-and-budget-acceptance.spec.ts`, `e2e/subscriptions-tracker-acceptance.spec.ts`, `e2e/tag-tasks.spec.ts`, `e2e/task-board-acceptance.spec.ts`, `e2e/task-dated-notes.spec.ts`, `e2e/task-links.spec.ts`, `e2e/task-sprints.spec.ts`, `e2e/task-time-tracking.spec.ts`, `e2e/owner-google-sign-in.spec.ts`
+  - change `e2e/add-subscriptions.spec.ts`
+  - change `e2e/cms-entry-history.spec.ts`
+  - change `e2e/cms-image-gallery.spec.ts`
+  - change `e2e/cms-profile-history.spec.ts`
+  - change `e2e/filter-the-board.spec.ts`
+  - change `e2e/hosting-and-backend-migration-acceptance.spec.ts`
+  - change `e2e/manage-subscription-tags.spec.ts`
+  - change `e2e/move-tasks-between-columns.spec.ts`
+  - change `e2e/overview-my-tasks-card.spec.ts`
+  - change `e2e/owner-uploads-images.spec.ts`
+  - change `e2e/study-note-history.spec.ts`
+  - change `e2e/subscription-monthly-totals.spec.ts`
+  - change `e2e/subscription-tags-and-budget-acceptance.spec.ts`
+  - change `e2e/subscriptions-tracker-acceptance.spec.ts`
+  - change `e2e/tag-tasks.spec.ts`
+  - change `e2e/task-board-acceptance.spec.ts`
+  - change `e2e/task-dated-notes.spec.ts`
+  - change `e2e/task-links.spec.ts`
+  - change `e2e/task-sprints.spec.ts`
+  - change `e2e/task-time-tracking.spec.ts`
+  - change `e2e/owner-google-sign-in.spec.ts`
 - **Risk:** low — message constants only.
 - **Verify:**
   - `npx playwright test e2e/admin-wording-and-knowledge-base.spec.ts -g "E2E-09|E2E-10"` → 2 passed
@@ -143,7 +179,8 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
   - change `src/app/components/admin/UsageLine.tsx`
   - change `src/app/components/admin/notes.module.css`
   - change `e2e/admin-wording-and-knowledge-base.spec.ts`
-  - change `e2e/question-usage-counts.spec.ts`, `e2e/knowledge-base-acceptance.spec.ts`
+  - change `e2e/question-usage-counts.spec.ts`
+  - change `e2e/knowledge-base-acceptance.spec.ts`
 - **Risk:** low — look only; the handler and `aria-pressed` stay.
 - **Verify:**
   - `npx playwright test e2e/admin-wording-and-knowledge-base.spec.ts -g "E2E-11|E2E-12"` → 2 passed

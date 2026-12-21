@@ -10,7 +10,7 @@ import {
 } from "@/lib/admin/subscriptionIncome";
 import { amountText, parsePriceText, SUBSCRIPTION_CURRENCIES } from "@/lib/admin/subscriptions";
 import type { IncomeLoad } from "./useSubscriptionIncome";
-import { buttonStyle, inputStyle, labelStyle, Notice } from "./formParts";
+import { inputStyle, labelStyle, Notice } from "./formParts";
 import FormWindow from "./FormWindow";
 import styles from "./subscriptions.module.css";
 
@@ -113,11 +113,20 @@ export default function SubscriptionIncome(props: {
   load: IncomeLoad;
   busy: boolean;
   onSave: Save;
+  open: boolean;
+  onOpenChange(open: boolean): void;
 }): React.JSX.Element | null {
-  const { load, busy } = props;
+  const { load, busy, open, onOpenChange } = props;
   const [message, setMessage] = useState<Message | null>(null);
-  const [open, setOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setMessage(null);
+      setDirty(false);
+    }
+  }
 
   if (load.state === "loading") return null;
   const income = load.state === "set" ? load.income : null;
@@ -133,19 +142,6 @@ export default function SubscriptionIncome(props: {
             {income === null ? INCOME_MESSAGES.notSet : amountText(income.currency, incomeCents(income))}
           </p>
           {message && !open && <Notice kind={message.kind} text={message.text} />}
-          <div className={styles.actions}>
-            <button
-              type="button"
-              style={buttonStyle}
-              onClick={() => {
-                setMessage(null);
-                setDirty(false);
-                setOpen(true);
-              }}
-            >
-              {income === null ? "Set income" : "Change income"}
-            </button>
-          </div>
           {open && (
             <FormWindow
               title="Monthly income"
@@ -153,7 +149,7 @@ export default function SubscriptionIncome(props: {
               formId="income-form"
               dirty={dirty}
               busy={busy}
-              onClose={() => setOpen(false)}
+              onClose={() => onOpenChange(false)}
             >
               <IncomeForm
                 income={income}
@@ -161,7 +157,7 @@ export default function SubscriptionIncome(props: {
                 message={message}
                 setMessage={setMessage}
                 onSave={props.onSave}
-                onSaved={() => setOpen(false)}
+                onSaved={() => onOpenChange(false)}
                 onDirtyChange={setDirty}
               />
             </FormWindow>

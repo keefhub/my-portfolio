@@ -13,9 +13,21 @@
 
 .toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: 8px;
   min-width: 0;
+  overflow-x: auto;
+}
+
+.toolbar > * {
+  flex: none;
+}
+
+.toolbarItem {
+  flex: none;
+  min-height: 44px;
+  white-space: nowrap;
 }
 
 .note {
@@ -265,12 +277,15 @@
 
 .filterGroup {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex: none;
   gap: 8px;
   min-width: 0;
 }
 
 .filterButton {
+  flex: none;
+  white-space: nowrap;
   min-height: 44px;
   padding: 8px 16px;
   background: var(--surface-alt);

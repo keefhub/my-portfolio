@@ -13,11 +13,9 @@ import styles from "./subscriptions.module.css";
 export default function SubscriptionTagFilter(props: {
   tags: SubscriptionTag[];
   choice: SubscriptionFilterChoice;
-  shown: number;
-  total: number;
   onChoose(choice: SubscriptionFilterChoice): void;
 }): React.JSX.Element {
-  const { tags, choice, shown, total, onChoose } = props;
+  const { tags, choice, onChoose } = props;
   const active = filterActive(choice);
 
   function option(
@@ -43,7 +41,6 @@ export default function SubscriptionTagFilter(props: {
   }
 
   return (
-    <>
       <div
         role="group"
         aria-label={SUBSCRIPTION_FILTER_TEXTS.groupLabel}
@@ -73,6 +70,19 @@ export default function SubscriptionTagFilter(props: {
           </button>
         )}
       </div>
+  );
+}
+
+export function SubscriptionFilterStatus(props: {
+  choice: SubscriptionFilterChoice;
+  shown: number;
+  total: number;
+}): React.JSX.Element | null {
+  const { choice, shown, total } = props;
+  const active = filterActive(choice);
+  if (!active) return null;
+  return (
+    <>
       {active && (
         <p role="status" className={styles.filterStatus}>
           {filterCountText(shown, total)}

@@ -39,14 +39,14 @@ import {
   paymentLineText,
   paymentOf,
 } from "@/lib/admin/subscriptionPayment";
-import { addLabel } from "@/lib/admin/formWords";
+import SubscriptionsToolbar from "./SubscriptionsToolbar";
 import FormWindow from "./FormWindow";
 import SubscriptionEntry from "./SubscriptionEntry";
 import SubscriptionPaymentChoice from "./SubscriptionPaymentChoice";
 import { useSubscriptionPayments, type SubscriptionPaymentStore } from "./useSubscriptionPayments";
 import SubscriptionTotals from "./SubscriptionTotals";
 import SubscriptionTagManager from "./SubscriptionTagManager";
-import SubscriptionTagFilter from "./SubscriptionTagFilter";
+import SubscriptionTagFilter, { SubscriptionFilterStatus } from "./SubscriptionTagFilter";
 import {
   ALL_SUBSCRIPTIONS,
   effectiveChoice,
@@ -118,6 +118,10 @@ export default function SubscriptionsSection(props: {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
   const [choice, setChoice] = useState<SubscriptionFilterChoice>(ALL_SUBSCRIPTIONS);
+  const [incomeOpen, setIncomeOpen] = useState(false);
+  const [creatingTag, setCreatingTag] = useState(false);
+  const [incomeButton, setIncomeButton] = useState<HTMLButtonElement | null>(null);
+  const [tagButton, setTagButton] = useState<HTMLButtonElement | null>(null);
   const busy = useRef(false);
   const deleting = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -405,11 +409,26 @@ export default function SubscriptionsSection(props: {
       <h2 className={styles.heading} ref={headingRef} tabIndex={-1}>
         Subscriptions
       </h2>
-      <div className={styles.toolbar}>
-        <button type="button" style={buttonStyle} onClick={openForm}>
-          {addLabel("subscription")}
-        </button>
-      </div>
+      <SubscriptionsToolbar
+        onAddSubscription={openForm}
+        income={
+          income.load.state === "loading" || income.load.state === "failed"
+            ? null
+            : {
+                label: income.load.state === "set" ? "Change income" : "Set income",
+                onOpen: () => setIncomeOpen(true),
+                capture: setIncomeButton,
+              }
+        }
+        onAddTag={tags.load !== "failed" ? () => setCreatingTag(true) : null}
+        captureTag={setTagButton}
+        filter={
+          tags.load === "ready" && tags.tags.length > 0 ? (
+            <SubscriptionTagFilter tags={tags.tags} choice={effective} onChoose={setChoice} />
+          ) : null
+        }
+      />
+      <SubscriptionFilterStatus choice={effective} shown={shownList.length} total={list.length} />
       {notice && !open && <Notice kind={notice.kind} text={notice.text} />}
       {payments.load === "failed" && (
         <div role="group" aria-label="Payments" className={styles.field}>
@@ -540,7 +559,16 @@ export default function SubscriptionsSection(props: {
         <p className={styles.note}>{SUBSCRIPTION_MESSAGES.empty}</p>
       ) : null}
       <SubscriptionTotals list={list} />
-      <SubscriptionIncome load={income.load} busy={income.busy} onSave={income.save} />
+      <SubscriptionIncome
+        load={income.load}
+        busy={income.busy}
+        onSave={income.save}
+        open={incomeOpen}
+        onOpenChange={(next) => {
+          setIncomeOpen(next);
+          if (!next) incomeButton?.focus();
+        }}
+      />
       {tags.load !== "loading" && income.load.state !== "loading" && (
         <SubscriptionBudget budget={budget} />
       )}
@@ -551,6 +579,11 @@ export default function SubscriptionsSection(props: {
         onCreate={tags.add}
         onRename={tags.rename}
         onDelete={tags.remove}
+        creating={creatingTag}
+        onCreatingChange={(next) => {
+          setCreatingTag(next);
+          if (!next) tagButton?.focus();
+        }}
       />
       <SpendingArea
         subscriptions={list}
@@ -561,15 +594,6 @@ export default function SubscriptionsSection(props: {
         payments={payments.load === "ready" ? payments.payments : null}
         paymentsFailed={payments.load === "failed"}
       />
-      {tags.load === "ready" && tags.tags.length > 0 && (
-        <SubscriptionTagFilter
-          tags={tags.tags}
-          choice={effective}
-          shown={shownList.length}
-          total={list.length}
-          onChoose={setChoice}
-        />
-      )}
       {!(filterActive(effective) && shownList.length === 0) && (
         <ul aria-label="Subscriptions" className={styles.list}>
           {shownList.map((item) => (

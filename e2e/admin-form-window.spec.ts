@@ -271,7 +271,7 @@ test("E2E-15: the owner adds and renames a subscription tag in windows", async (
   await page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: "Subscriptions", exact: true }).click();
   const area = page.getByRole("group", { name: "Subscription tags", exact: true });
   await expect(area).toBeVisible();
-  await area.getByRole("button", { name: "Add tag", exact: true }).click();
+  await page.getByRole("group", { name: "Subscriptions toolbar", exact: true }).getByRole("button", { name: "Add tag", exact: true }).click();
   const addWin = tagWindow(page, "Add tag");
   await expect(addWin).toBeVisible();
   await addWin.getByLabel("Tag name", { exact: true }).fill("bills");
@@ -555,8 +555,9 @@ test("E2E-17: the owner sets the income in a window", async ({ browser }) => {
   const { context, page } = await ownerContext(browser, 1440, 900);
   await openSubscriptions(page, 1440);
   const box = page.getByRole("group", { name: "Monthly income", exact: true });
+  const bar = page.getByRole("group", { name: "Subscriptions toolbar", exact: true });
   await expect(box).toBeVisible();
-  await box.getByRole("button", { name: "Set income", exact: true }).click();
+  await bar.getByRole("button", { name: "Set income", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Monthly income", exact: true });
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Income amount", { exact: true }).fill("3000");
@@ -564,7 +565,7 @@ test("E2E-17: the owner sets the income in a window", async ({ browser }) => {
   await dialog.getByRole("button", { name: "Save income", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(box).toContainText("USD 3,000.00");
-  await expect(box.getByRole("button", { name: "Change income", exact: true })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Change income", exact: true })).toBeVisible();
   await expect(box.locator("form")).toHaveCount(0);
   await expect(page.getByLabel("Income amount", { exact: true })).toHaveCount(0);
   await context.close();

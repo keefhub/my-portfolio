@@ -262,7 +262,7 @@ const currencyField = (page: Page): Locator => windowOf(page).getByLabel("Income
 const saveButton = (page: Page): Locator => windowOf(page).getByRole("button", { name: "Save income", exact: true });
 async function openIncome(page: Page): Promise<void> {
   if (await windowOf(page).isVisible()) return;
-  await box(page).getByRole("button", { name: /^(Set|Change) income$/ }).click();
+  await page.getByRole("group", { name: "Subscriptions toolbar", exact: true }).getByRole("button", { name: /^(Set|Change) income$/ }).click();
   await expect(windowOf(page)).toBeVisible();
 }
 

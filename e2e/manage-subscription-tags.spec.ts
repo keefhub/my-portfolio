@@ -277,7 +277,7 @@ async function seedSub(request: APIRequestContext, owner: string, body: unknown)
   expect((await send(request, owner, "POST", SUBS_API, body)).status).toBe(200);
 }
 async function addTag(page: Page, name: string): Promise<void> {
-  await btn(areaOf(page), "Add tag").click();
+  await btn(page.getByRole("group", { name: "Subscriptions toolbar", exact: true }), "Add tag").click();
   await nameBox(page).fill(name);
   await btn(page.getByRole("dialog"), "Save tag").click();
 }

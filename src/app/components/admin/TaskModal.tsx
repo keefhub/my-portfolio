@@ -46,6 +46,7 @@ export default function TaskModal(props: {
   function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {
     if (event.key === "Escape") {
       if (onEscape !== undefined) {
+        if (event.defaultPrevented) return;
         event.preventDefault();
         // Stop here so a prompt opened by this Escape does not see the same key on `document` and close at once.
         event.stopPropagation();

@@ -187,3 +187,39 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
   - `npx playwright test e2e/question-usage-counts.spec.ts e2e/knowledge-base-acceptance.spec.ts e2e/ask-about-blog-posts.spec.ts e2e/ask-chat-and-courses-acceptance.spec.ts e2e/ask-follow-ups-in-a-chat.spec.ts e2e/ask-from-tasks.spec.ts e2e/ask-notes-with-sources.spec.ts e2e/ask-several-courses.spec.ts e2e/ask-within-one-course.spec.ts e2e/quiz-and-flashcards-from-notes.spec.ts e2e/saved-ask-conversations.spec.ts e2e/summaries-from-notes.spec.ts --workers=1` → all pass
 - **Stop-if:** no existing token in `globals.css` reads as a track fill at 4.5 : 1 text contrast in both admin themes; then report it; the track is `--background` with a 1 px `--border` and the chosen segment `--surface`.
 - **Notes:** Reuse: `KnowledgeBase.tsx` keeps `choose`, `AREAS` and `aria-pressed`; remove its `pressedStyle` and the `buttonStyle` use once unused. `UsageLine.tsx` drops `regionStyle`'s box, keeps `Notice` and its two rows. Client work: the chosen look comes from `aria-pressed` through the CSS module; never by moving or replacing DOM by hand, never a patched browser global or module-level state. Test-data note: `question-usage-counts` and `knowledge-base-acceptance` read the group and the Usage region: update their locators only if the new markup changes the role or name (it should not; the group name, button names and region name stay); the other Ask and study specs are run, with no edit expected.
+
+### Step 4 — thermos fix (R21): one shared hook for a form window's dirty flag and form id
+
+- **Tests:** none new (structure only; behaviour, words and DOM do not change).
+- **Depends on:** Step 1
+- **Files:**
+  - add `src/app/components/admin/useFormWindow.ts`
+  - change `src/app/components/admin/BoardColumn.tsx`
+  - change `src/app/components/admin/TagManager.tsx`
+  - change `src/app/components/admin/SubscriptionIncome.tsx`
+  - change `src/app/components/admin/SpendingCards.tsx`
+  - change `src/app/components/admin/SpendingOffsets.tsx`
+  - change `src/app/components/admin/MonthlySpending.tsx`
+- **Risk:** high — six hosts of the window the panel's forms open in; the leave guard must keep asking exactly when it did.
+- **Verify:**
+  - `npm run typecheck` and `npm run lint:new`
+  - `npx playwright test e2e/admin-wording-and-knowledge-base.spec.ts e2e/task-board-columns.spec.ts e2e/add-tasks-to-board.spec.ts e2e/mark-a-done-column.spec.ts e2e/tag-tasks.spec.ts e2e/subscription-tags-and-budget-acceptance.spec.ts e2e/monthly-card-spending-acceptance.spec.ts e2e/spending-friend-offsets-acceptance.spec.ts e2e/cms-editor-save-state.spec.ts --workers=1` → all pass
+- **Stop-if:** a host's dirty rule cannot be passed to the hook without changing when its leave guard asks; report it.
+- **Notes:** Reuse: `FormWindow.tsx` (keeps its props `title thing formId dirty busy onClose`) and the `LeaveGuard` it already uses; the hook only supplies `formId` and `dirty` to it and `formId` and `onDirtyChange` to the form. `SubscriptionTagManager` is left to finding R22. State lives in React (the hook's own `useState`/`useEffect`); never module-level state, never a patched browser global, never DOM moved by hand.
+- **Done when:**
+  - `src/app/components/admin/useFormWindow.ts` exists and exports one hook, `useFormWindow`, that owns a window's dirty flag and its form id and returns the props for `FormWindow` (`formId`, `dirty`) and for the form (`formId`, `onDirtyChange`).
+  - The hook resets the dirty flag to false when its window closes or changes (a new open, or another thing edited).
+  - The hook lets a host whose dirty state is computed from its own fields (`MonthlySpending`, `SpendingCards`, `SpendingOffsets`) hand that value in, so the host keeps no `useState` dirty flag of its own.
+  - `BoardColumn.tsx` has no `useState` named `addDirty` or `renameDirty` and no `setAddDirty` or `setRenameDirty`; it calls `useFormWindow` once for the add-task window and once for the rename window.
+  - `TagManager.tsx` has no `const [dirty, setDirty] = useState`; it calls `useFormWindow` once for the new-tag window and once for the edit-tag window, so the two windows share no flag.
+  - `SubscriptionIncome.tsx` has no `const [dirty, setDirty] = useState` in its host and takes its `formId` and `dirty` from `useFormWindow`.
+  - `SpendingCards.tsx`, `SpendingOffsets.tsx` (both windows) and `MonthlySpending.tsx` take `formId` and `dirty` for `FormWindow` from `useFormWindow`, and no literal `formId=` string is repeated between a `FormWindow` and its form in those files.
+  - `FormWindow.tsx` and `SubscriptionTagManager.tsx` are unchanged.
+  - No visible text, label, form id value, role or DOM structure changes, and no e2e file is added, changed or deleted.
+
+## Version history
+
+| Version | Date | Change |
+| --- | --- | --- |
+| 3 | 2026-12-21 | Steps 1–3 as written |
+| 3 | 2026-12-21 | Appended Step 4, thermos fix R21 (shared `useFormWindow` hook); nothing earlier changed |

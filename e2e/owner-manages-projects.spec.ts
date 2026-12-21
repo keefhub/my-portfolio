@@ -904,7 +904,8 @@ async function ensureMenu(page: Page): Promise<void> {
   if ((await page.getByRole("dialog", { name: "All sections" }).count()) > 0) return;
   await page.getByRole("button", { name: "Menu", exact: true }).click({ timeout: 5000 });
 }
-const screenOf = (page: Page) => page.locator('section[aria-label="Projects editor"]');
+// The list and, while a form is open, the window it opens in (a dialog portalled to the body).
+const screenOf = (page: Page) => page.locator('section[aria-label="Projects editor"], [role="dialog"]');
 const listOf = (page: Page) => page.getByRole("table", { name: "Projects list" });
 const itemsOf = (page: Page) => listOf(page).locator("tbody > tr");
 const labelsOf = (page: Page) => listOf(page).locator("th > span:first-child");
@@ -1009,9 +1010,9 @@ test("E2E-13: the owner adds a project to an empty list and it is stored and lis
   await FULL(page);
   await button(screen, "Add tech name").click();
   await techName(page, 2).fill("Supabase");
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
 
-  await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
+  await expect(screen.getByRole("status").filter({ hasNotText: / yet\.$/ })).toHaveText(ENTRY_SAVED);
   await expect(itemsOf(page)).toHaveCount(1);
   await expect(labelsOf(page)).toHaveText(["Quantum Notes"]);
   await expect(addHeading(page)).toHaveCount(0);
@@ -1057,7 +1058,7 @@ test("E2E-14: the owner edits a project and the change is stored and kept after 
   await expect(page.getByLabel("Demo link", { exact: true })).toHaveValue("https://notes.example.com");
 
   await fill(page, { title: "Quantum Notes 2", demo: "" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
 
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(labelsOf(page)).toHaveText(["Quantum Notes 2"]);
@@ -1127,7 +1128,7 @@ test("E2E-16: a new project goes to the bottom of the list, one above the highes
 
   await button(screen, "Add entry").click();
   await fill(page, { title: "Delta" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
 
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(labelsOf(page)).toHaveText(["Alpha", "Beta", "Delta"]);
@@ -1221,7 +1222,7 @@ test("E2E-18: a blank title or a link without a scheme is refused next to the fi
     await button(screen, "Add entry").click();
     await FULL(page);
     await fill(page, c.replace);
-    await button(screen, "Save").click();
+    await button(screen, "Save entry").click();
 
     const expected: Fields = { ...FULL_FIELDS, ...c.replace };
     for (const [label, message] of c.errors) {
@@ -1262,7 +1263,7 @@ test("E2E-19: a blank title is refused on an edit, and saved text is trimmed wit
 
   await button(itemStarting(page, "Alpha"), "Edit").click();
   await fill(page, { title: "   " });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   const title = page.getByLabel("Title", { exact: true });
   await expect(title).toHaveAttribute("aria-invalid", "true");
   await expect(page.locator("#" + (await title.getAttribute("aria-describedby")))).toHaveText(TITLE_REQUIRED);
@@ -1286,7 +1287,7 @@ test("E2E-19: a blank title is refused on an edit, and saved text is trimmed wit
   await techName(page, 1).fill(" Go ");
   await techName(page, 2).fill("");
   await techName(page, 3).fill("SQL ");
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(labelsOf(page)).toHaveText(["Alpha", "Delta"]);
   const afterDelta = (dbProjects() as { id: string; position: number; data: unknown }[]).filter((r) => r.id !== ALPHA_ID);
@@ -1303,7 +1304,7 @@ test("E2E-19: a blank title is refused on an edit, and saved text is trimmed wit
 
   await button(screen, "Add entry").click();
   await fill(page, { title: "Epsilon" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(labelsOf(page)).toHaveText(["Alpha", "Delta", "Epsilon"]);
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   const epsilon = (dbProjects() as { id: string; position: number; data: { title: string } }[]).filter(
@@ -1366,7 +1367,7 @@ test("E2E-21: a failed save, move or delete shows one fixed message, keeps the f
 
   await button(itemsOf(page).first(), "Edit").click();
   await fill(page, { title: "Staff Project" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(screen.getByRole("alert")).toHaveText(SAVE_FAILED);
   await expect(editHeading(page)).toBeVisible();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Staff Project");
@@ -1380,7 +1381,7 @@ test("E2E-21: a failed save, move or delete shows one fixed message, keeps the f
 
   await button(screen, "Add entry").click();
   await fill(page, { title: "Gamma" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(screen.getByRole("alert")).toHaveText(SAVE_FAILED);
   await expect(addHeading(page)).toBeVisible();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Gamma");
@@ -1401,7 +1402,7 @@ test("E2E-21: a failed save, move or delete shows one fixed message, keeps the f
   await button(confirmGroup(page), "Cancel").click();
   await button(itemsOf(page).first(), "Edit").click();
   await fill(page, { title: "Staff Project" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(labelsOf(page).first()).toHaveText("Staff Project");
   const stored = dbProjects() as { id: string; position: number; data: { title: string } }[];
@@ -1435,7 +1436,7 @@ test("E2E-22: a project deleted in another tab is not brought back and the stale
   const screen2 = screenOf(second);
   await button(itemStarting(second, "Alpha"), "Edit").click();
   await fill(second, { title: "Resurrected" });
-  await button(screen2, "Save").click();
+  await button(screen2, "Save entry").click();
   await expect(screen2.getByRole("alert")).toHaveText(SAVE_FAILED);
   await button(screen2, "Cancel").click();
   await second.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
@@ -1475,7 +1476,7 @@ test("E2E-23: a move or save after sign-in ended or with no network shows the fi
   await expect(screen1.getByRole("alert")).toHaveText(MOVE_FAILED);
   await button(itemsOf(one.page).first(), "Edit").click();
   await fill(one.page, { title: "Staff Project" });
-  await button(screen1, "Save").click();
+  await button(screen1, "Save entry").click();
   await expect(screen1.getByRole("alert")).toHaveText(SAVE_FAILED);
   await expect(editHeading(one.page)).toBeVisible();
   await expect(one.page.getByLabel("Title", { exact: true })).toHaveValue("Staff Project");
@@ -1494,12 +1495,12 @@ test("E2E-23: a move or save after sign-in ended or with no network shows the fi
   await expect(screen2.getByRole("alert")).toHaveText(MOVE_FAILED);
   await button(itemsOf(two.page).first(), "Edit").click();
   await fill(two.page, { title: "Offline Title" });
-  await button(screen2, "Save").click();
+  await button(screen2, "Save entry").click();
   await expect(screen2.getByRole("alert")).toHaveText(SAVE_FAILED);
   await expect(two.page.getByLabel("Title", { exact: true })).toHaveValue("Offline Title");
   expect(dbProjects()).toEqual(seed);
   await two.context.setOffline(false);
-  await button(screen2, "Save").click();
+  await button(screen2, "Save entry").click();
   await expect(screen2.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(labelsOf(two.page).first()).toHaveText("Offline Title");
   await two.context.close();
@@ -1519,9 +1520,9 @@ test("E2E-24: while a request is in flight the screen shows its state, disables 
   const post = await holdRoute(page, "POST");
   await button(screen, "Add entry").click();
   await fill(page, { title: "Quantum Notes" });
-  await button(screen, "Save").dblclick();
-  await expect(screen.getByRole("status")).toHaveText("Saving…");
-  await expect(button(screen, "Save")).toBeDisabled();
+  await button(screen, "Save entry").dblclick();
+  await expect(screen.getByRole("status").filter({ hasNotText: / yet\.$/ })).toHaveText("Saving…");
+  await expect(button(screen, "Save entry")).toBeDisabled();
   await expect(button(screen, "Cancel")).toBeDisabled();
   for (const [, label] of FIELD_LABELS) await expect(page.getByLabel(label, { exact: true }), label).toBeDisabled();
   await expect(button(screen, "Add paragraph")).toBeDisabled();
@@ -1610,7 +1611,7 @@ test("E2E-26: two projects with the same text are two projects, and the last sav
   for (let i = 0; i < 2; i += 1) {
     await button(screen, "Add entry").click();
     await fill(first.page, { title: "Quantum Notes" });
-    await button(screen, "Save").click();
+    await button(screen, "Save entry").click();
     await expect(itemsOf(first.page)).toHaveCount(i + 1);
     await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   }
@@ -1635,13 +1636,13 @@ test("E2E-26: two projects with the same text are two projects, and the last sav
 
   await button(itemsOf(one.page).first(), "Edit").click();
   await fill(one.page, { title: "First" });
-  await button(screenOf(one.page), "Save").click();
+  await button(screenOf(one.page), "Save entry").click();
   await expect(screenOf(one.page).getByRole("status")).toHaveText(ENTRY_SAVED);
 
   await button(itemsOf(two).first(), "Edit").click();
   await expect(two.getByLabel("Title", { exact: true })).toHaveValue("Alpha");
   await fill(two, { title: "Second" });
-  await button(screenOf(two), "Save").click();
+  await button(screenOf(two), "Save entry").click();
   await expect(screenOf(two).getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(screenOf(two).getByRole("alert")).toHaveCount(0);
 
@@ -1753,7 +1754,7 @@ test("E2E-27: the Projects screen fits a phone, follows the theme tokens and wor
 
     await button(itemsOf(page).first(), "Edit").click();
     await fill(page, { title: "   " });
-    await button(screen, "Save").click();
+    await button(screen, "Save entry").click();
     const alert = page.getByRole("alert").filter({ hasText: TITLE_REQUIRED });
     await expect(alert).toHaveText(TITLE_REQUIRED);
     expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--status-danger"));

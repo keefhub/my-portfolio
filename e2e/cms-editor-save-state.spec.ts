@@ -126,14 +126,25 @@ const Edit = (row: Locator): Locator => row.getByRole("button", { name: "Edit", 
 const Title = (page: Page): Locator => page.getByRole("textbox", { name: "Title", exact: true });
 const Heading = (page: Page, level: number, name: string): Locator => page.getByRole("heading", { level, name, exact: true });
 const Button = (page: Page, name: string): Locator => page.getByRole("button", { name, exact: true });
+const Win = (page: Page): Locator => page.getByRole("dialog", { name: /^(Add|Edit) (entry|post)$/ });
+// An open form window covers the page with its scrim, so a real pointer cannot reach what is behind it; the press itself is sent.
+async function Press(page: Page, target: Locator): Promise<void> {
+  if ((await Win(page).count()) > 0) {
+    await target.focus();
+    await target.dispatchEvent("click");
+  } else {
+    await target.click();
+  }
+}
+const WinButton = (page: Page, name: string): Locator => Win(page).getByRole("button", { name, exact: true });
 
 async function Go(page: Page, name: string): Promise<void> {
   const width = page.viewportSize()?.width ?? 1280;
   if (width >= 1000) {
-    await Nav(page).getByRole("button", { name, exact: true }).click();
+    await Press(page, Nav(page).getByRole("button", { name, exact: true }));
   } else {
-    await Bar(page).getByRole("button", { name: "Menu", exact: true }).click();
-    await Sheet(page).getByRole("button", { name, exact: true }).click();
+    await Press(page, Bar(page).getByRole("button", { name: "Menu", exact: true }));
+    await Press(page, Sheet(page).getByRole("button", { name, exact: true }));
   }
 }
 
@@ -224,7 +235,7 @@ test("E2E-02: Save returns to the list reading Saved with the new title stored",
   await Edit(Row(page, "Alpha")).click();
   await Title(page).fill("Alpha 2");
   await expect(Unsaved(page)).toBeVisible();
-  await Button(page, "Save").click();
+  await WinButton(page, "Save entry").click();
   await expect(page.getByRole("status").filter({ hasText: "Entry saved" })).toBeVisible();
   await expect(Saved(page)).toBeVisible();
   await expect(Unsaved(page)).toHaveCount(0);
@@ -333,7 +344,7 @@ test("E2E-08: a failed Save keeps the edit unsaved and still guards the exit", a
   await Edit(Row(page, "Alpha")).click();
   await Title(page).fill("Alpha 2");
   dbBreak();
-  await Button(page, "Save").click();
+  await WinButton(page, "Save entry").click();
   await expect(page.getByRole("alert").filter({ hasText: "The entry could not be saved." })).toBeVisible();
   await expect(Unsaved(page)).toBeVisible();
   await expect(Saved(page)).toHaveCount(0);
@@ -392,18 +403,18 @@ test("E2E-13: Cancel asks only when the form has unsaved edits", async ({ browse
   const { context, page } = await ownerPage(browser);
   await Go(page, "Projects");
   await Edit(Row(page, "Alpha")).click();
-  await Button(page, "Cancel").click();
+  await WinButton(page, "Cancel").click();
   await expect(Heading(page, 3, "Edit entry")).toHaveCount(0);
   await expect(Row(page, "Alpha")).toHaveCount(1);
   await expect(Prompt(page)).toHaveCount(0);
   await Edit(Row(page, "Alpha")).click();
   await Title(page).fill("Alpha 2");
-  await Button(page, "Cancel").click();
+  await WinButton(page, "Cancel").click();
   await expect(Prompt(page)).toBeVisible();
   await Stay(page).click();
   await expect(Title(page)).toHaveValue("Alpha 2");
   await expect(Unsaved(page)).toBeVisible();
-  await Button(page, "Cancel").click();
+  await WinButton(page, "Cancel").click();
   await Leave(page).click();
   await expect(Heading(page, 3, "Edit entry")).toHaveCount(0);
   await expect(Row(page, "Alpha")).toHaveCount(1);
@@ -422,13 +433,13 @@ test("E2E-14: picking a search result from an edited form asks first", async ({ 
   await Title(page).fill("Alpha 2");
   const search = page.getByRole("combobox", { name: "Search entries", exact: true });
   await search.fill("Beta");
-  await page.getByRole("option").filter({ hasText: "Beta" }).click();
+  await Press(page, page.getByRole("option").filter({ hasText: "Beta" }));
   await expect(Prompt(page)).toBeVisible();
   await Stay(page).click();
   await expect(Title(page)).toHaveValue("Alpha 2");
   await expect(Unsaved(page)).toBeVisible();
   await search.fill("Beta");
-  await page.getByRole("option").filter({ hasText: "Beta" }).click();
+  await Press(page, page.getByRole("option").filter({ hasText: "Beta" }));
   await Leave(page).click();
   await expect(Prompt(page)).toHaveCount(0);
   await expect(Heading(page, 3, "Edit entry")).toBeVisible();
@@ -447,13 +458,13 @@ test("E2E-15: the bottom bar and the All sections sheet ask first on a phone", a
   await Go(page, "Projects");
   await Edit(Row(page, "Alpha")).click();
   await Title(page).fill("Alpha 2");
-  await Bar(page).getByRole("button", { name: "Posts", exact: true }).click();
+  await Press(page, Bar(page).getByRole("button", { name: "Posts", exact: true }));
   await expect(Prompt(page)).toBeVisible();
   await Stay(page).click();
   await expect(Title(page)).toHaveValue("Alpha 2");
   await expect(Unsaved(page)).toBeVisible();
-  await Bar(page).getByRole("button", { name: "Menu", exact: true }).click();
-  await Sheet(page).getByRole("button", { name: "Certifications", exact: true }).click();
+  await Press(page, Bar(page).getByRole("button", { name: "Menu", exact: true }));
+  await Press(page, Sheet(page).getByRole("button", { name: "Certifications", exact: true }));
   await expect(Sheet(page)).toHaveCount(0);
   await expect(Prompt(page)).toBeVisible();
   await Leave(page).click();
@@ -469,7 +480,7 @@ test("E2E-16: Sign out from an edited form asks first and Stay keeps the owner s
   await Go(page, "Projects");
   await Edit(Row(page, "Alpha")).click();
   await Title(page).fill("Alpha 2");
-  await Button(page, "Sign out").click();
+  await Press(page, Button(page, "Sign out"));
   await expect(Prompt(page)).toBeVisible();
   await Stay(page).click();
   await expect(Prompt(page)).toHaveCount(0);
@@ -501,7 +512,7 @@ test("E2E-18: a refused Save keeps the form unsaved", async ({ browser }) => {
   await Go(page, "Projects");
   await Edit(Row(page, "Alpha")).click();
   await Title(page).fill("");
-  await Button(page, "Save").click();
+  await WinButton(page, "Save entry").click();
   await expect(page.getByRole("alert").filter({ hasText: "Title is required" })).toBeVisible();
   await expect(Unsaved(page)).toBeVisible();
   await expect(Saved(page)).toHaveCount(0);
@@ -611,7 +622,7 @@ test("E2E-22: the indicator and the prompt keep a 4.5 contrast ratio in both the
     ratios.push(await contrastOf(Stay(page)));
     ratios.push(await contrastOf(Leave(page)));
     await Stay(page).click();
-    await Button(page, "Cancel").click();
+    await WinButton(page, "Cancel").click();
     await Leave(page).click();
   }
   expect(themes).toEqual(["light", "dark"]);
@@ -722,7 +733,7 @@ test("E2E-11: every editor opened untouched reads Saved and leaves without askin
     await Go(page, c.section);
     if (c.row !== null) {
       await Edit(Row(page, c.row)).click();
-      await expect(Heading(page, 3, "Edit entry")).toBeVisible();
+      await expect(Heading(page, 3, c.section === "Posts" ? "Edit post" : "Edit entry")).toBeVisible();
     }
     await expect(Saved(page)).toBeVisible();
     await expect(Unsaved(page)).toHaveCount(0);
@@ -787,14 +798,17 @@ test("E2E-26: the editors stay token-styled and client-safe, ListEditorProps is 
   const names = block.map((line) => /^\s{2}(\w+)\??\s*:/.exec(line)?.[1]).filter((n): n is string => n !== undefined);
   expect(names).toEqual([
     "heading", "savingOn", "store", "label", "emptyContent", "check", "renderFields", "emptyText", "listLabel",
-    "addLabel", "newPosition", "columns", "filter", "deleteText", "movable", "order", "saveFailure",
+    "addLabel", "thing", "newPosition", "columns", "filter", "deleteText", "movable", "order", "saveFailure",
     "hideFormActions", "openEntryId", "search",
   ]);
 
-  for (const needle of ['from "@/lib/admin/saveState"', "useLeaveGuard", "EditorHeading", "ListStore", "entryList.module.css", "StatusBadge"]) {
+  for (const needle of ['from "@/lib/admin/saveState"', "EditorHeading", "ListStore", "entryList.module.css", "StatusBadge"]) {
     expect(list, "ListEditor.tsx must contain " + needle).toContain(needle);
   }
   expect(list).not.toContain("rowDetails");
+  // The list's dirty report moved into the form window it opens.
+  expect(list, "ListEditor.tsx must open its form in FormWindow").toContain("FormWindow");
+  expect(read(dir + "FormWindow.tsx"), "FormWindow.tsx must contain useLeaveGuard").toContain("useLeaveGuard");
 
   const profile = byName("ProfileEditor.tsx");
   expect(profile).toContain("useLeaveGuard");

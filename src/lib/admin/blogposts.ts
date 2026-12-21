@@ -29,7 +29,7 @@ export const BLOG_MESSAGES = {
   slugFixed: "The slug cannot be changed after the first save.",
   emptyList: "No posts yet.",
   listLabel: "Blog posts list",
-  addLabel: "New post",
+  addLabel: "Add post",
   imagesFailed: "The uploaded images could not be loaded.",
   postGone: "This post no longer exists.",
   noPublished: "No published posts.",

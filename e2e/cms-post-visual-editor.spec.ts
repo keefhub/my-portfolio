@@ -229,7 +229,8 @@ const Surface = (page: Page): Locator => page.getByRole("textbox", { name: "Post
 const BodyBox = (page: Page): Locator => page.getByRole("textbox", { name: "Body", exact: true });
 const Toolbar = (page: Page): Locator => page.getByRole("toolbar", { name: "Formatting" });
 const ViewButton = (page: Page, name: "Visual" | "Markdown"): Locator => page.getByRole("button", { name, exact: true });
-const FormButton = (page: Page, name: string): Locator => page.getByRole("button", { name, exact: true });
+const FormButton = (page: Page, name: string): Locator =>
+  page.getByRole("dialog", { name: /^(Add|Edit) (entry|post)$/ }).getByRole("button", { name, exact: true });
 const Top = (page: Page): Locator => page.locator('section[aria-label="Admin"] > header');
 const Alert = (page: Page, text: string): Locator => page.getByRole("alert").filter({ hasText: text });
 const Status = (page: Page, text: string): Locator => page.getByRole("status").filter({ hasText: text });
@@ -243,7 +244,7 @@ async function awaitViewControl(page: Page): Promise<void> {
 
 async function openNewPost(page: Page, title?: string, excerpt?: string, slug?: string): Promise<void> {
   await Go(page, "Posts");
-  await page.getByRole("button", { name: "New post", exact: true }).click();
+  await page.getByRole("button", { name: "Add post", exact: true }).click();
   await awaitViewControl(page);
   if (title !== undefined) await page.getByRole("textbox", { name: "Title", exact: true }).fill(title);
   if (excerpt !== undefined) await page.getByRole("textbox", { name: "Excerpt", exact: true }).fill(excerpt);
@@ -311,7 +312,7 @@ test("E2E-03: the owner writes a post visually and visitors see the formatting",
     await page.keyboard.press("Enter");
     await tool("Code").click();
     await page.keyboard.type("npm run build");
-    await FormButton(page, "Save").click();
+    await FormButton(page, "Save post").click();
     await expect(page.getByText(ENTRY_SAVED)).toBeVisible();
     await Top(page).getByRole("button", { name: "Publish", exact: true }).click();
     await expect(page.getByText(PUBLISH_OK)).toBeVisible();
@@ -430,7 +431,7 @@ test("E2E-06: opening a post visually and switching views changes nothing", asyn
     await expect(BodyBox(page)).toHaveValue(original);
     await expect(Unsaved(page)).toHaveCount(0);
 
-    await FormButton(page, "Save").click();
+    await FormButton(page, "Save post").click();
     await expect(page.getByText(ENTRY_SAVED)).toBeVisible();
     await Top(page).getByRole("button", { name: "Publish", exact: true }).click();
     await expect(page.getByText(PUBLISH_OK)).toBeVisible();
@@ -590,7 +591,7 @@ test("E2E-11: an empty body is refused and the surface is marked invalid", async
   const { context, page } = await ownerPage(browser);
   try {
     await openNewPost(page, "No body", "Nothing", "no-body");
-    await FormButton(page, "Save").click();
+    await FormButton(page, "Save post").click();
     const alert = page.getByRole("alert").filter({ hasText: /^Enter the post body$/ });
     await expect(alert).toBeVisible();
     await expect(alert).toHaveAttribute("id", "blog-body-error");
@@ -617,13 +618,13 @@ test("E2E-12: a failed save keeps the owner's text", async ({ browser }) => {
     await page.keyboard.press("Control+End");
     await page.keyboard.press("Enter");
     await page.keyboard.type("Added paragraph");
-    await FormButton(page, "Save").click();
+    await FormButton(page, "Save post").click();
     const failure = Alert(page, "could not be saved");
     await expect(failure).toBeVisible();
     await expect(failure).toHaveText(SAVE_FAILED);
     dbRestore();
     await expect(Surface(page)).toContainText("Added paragraph");
-    await expect(page.getByRole("heading", { level: 3, name: "Edit entry" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 3, name: "Edit post" })).toBeVisible();
     await ViewButton(page, "Markdown").click();
     await expect(BodyBox(page)).toHaveValue(/Added paragraph/);
     expect(stored()[0].data.body).toBe(P_PLAIN.body);
@@ -648,7 +649,7 @@ test("E2E-13: a draft stays out of the public site after a visual edit and Publi
     await Surface(page).click();
     await page.keyboard.press("Control+End");
     await page.keyboard.type(" edited");
-    await FormButton(page, "Save").click();
+    await FormButton(page, "Save post").click();
     await expect(page.getByText(ENTRY_SAVED)).toBeVisible();
     await Top(page).getByRole("button", { name: "Publish", exact: true }).click();
     await expect(page.getByText(PUBLISH_OK)).toBeVisible();
@@ -942,7 +943,7 @@ test("E2E-22: while a save is in flight the surface and toolbar are locked", asy
       if (route.request().method() === "POST") await new Promise((resolve) => setTimeout(resolve, 1500));
       await route.continue();
     });
-    await FormButton(page, "Save").click();
+    await FormButton(page, "Save post").click();
     await expect(Surface(page)).toHaveAttribute("aria-disabled", "true", { timeout: 1000 });
     await expect(Surface(page)).toHaveAttribute("contenteditable", "false", { timeout: 1000 });
     const buttons = await Toolbar(page).getByRole("button").all();

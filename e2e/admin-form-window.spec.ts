@@ -290,3 +290,124 @@ test("E2E-15: the owner adds and renames a subscription tag in windows", async (
   await expect(area.locator("form")).toHaveCount(0);
   await context.close();
 });
+
+// ---- Step 4: list entries and posts in a window ----
+
+const EXP_ID = "11111111-1111-4111-8111-111111111111";
+
+function seedStore(content: Record<string, unknown>): void {
+  fs.writeFileSync(DB_FILE, JSON.stringify(content));
+}
+
+async function openSection(page: Page, section: string, heading: string): Promise<void> {
+  await page.goto(PANEL);
+  const choose = page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: section, exact: true });
+  const h = page.getByRole("heading", { name: heading, level: 2, exact: true });
+  await expect(async () => {
+    if (!(await h.isVisible())) await choose.click({ timeout: 5000 });
+    await expect(h).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 20000 });
+}
+
+function seedBackend(): void {
+  seedStore({
+    experience: [
+      {
+        id: EXP_ID,
+        position: 0,
+        data: {
+          year: "2024",
+          title: "Backend engineer",
+          company: "Acme",
+          duration: "Jan 2024 - Present",
+          description: "Built the billing service.",
+          details: [],
+        },
+      },
+    ],
+  });
+}
+
+async function openEditBackend(page: Page): Promise<void> {
+  await openSection(page, "Experience", "Experience");
+  const row = page.getByRole("row", { name: /Backend engineer/ });
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: "Edit", exact: true }).click();
+}
+
+test("E2E-10: the owner opens a list entry's change form in a window", async ({ browser }) => {
+  dbReset();
+  seedBackend();
+  const { context, page } = await ownerContext(browser, 1440, 900);
+  await openEditBackend(page);
+  const dialog = page.getByRole("dialog", { name: "Edit entry", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Title", { exact: true })).toHaveValue("Backend engineer");
+  await expect(dialog.getByLabel("Company", { exact: true })).toHaveValue("Acme");
+  await expect(page.getByRole("row", { name: /Backend engineer/ })).toBeVisible();
+  // Every form of the page sits in the window, except the panel's sign-out form.
+  const outside = await page.locator("form").evaluateAll(
+    (forms) => forms.filter((f) => !f.closest('[role="dialog"]') && !(f.textContent ?? "").includes("Sign out")).length,
+  );
+  expect(outside).toBe(0);
+  await context.close();
+});
+
+test("E2E-11: the owner saves a list entry from its window", async ({ browser }) => {
+  dbReset();
+  seedBackend();
+  const { context, page } = await ownerContext(browser, 1440, 900);
+  await openEditBackend(page);
+  const dialog = page.getByRole("dialog", { name: "Edit entry", exact: true });
+  await expect(dialog.getByRole("button", { name: "Save entry", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
+  await dialog.getByLabel("Title", { exact: true }).fill("Staff engineer");
+  await dialog.getByRole("button", { name: "Save entry", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("row", { name: /Staff engineer/ })).toBeVisible();
+  await expect(async () => {
+    const stored = JSON.parse(fs.readFileSync(DB_FILE, "utf8")) as { experience: { data: { title: string } }[] };
+    expect(stored.experience.map((e) => e.data.title)).toEqual(["Staff engineer"]);
+  }).toPass({ timeout: 10000 });
+  await context.close();
+});
+
+test("E2E-22: the blog post window shows Save post and hides it while previewing", async ({ browser }) => {
+  dbReset();
+  seedStore({
+    blog_posts: [
+      {
+        slug: "hello",
+        status: "published",
+        data: {
+          title: "Hello",
+          excerpt: "Hi",
+          date: "2026-05-15",
+          tags: ["intro"],
+          featured: false,
+          coverImage: "",
+          coverAlt: "",
+          body: "Hello body",
+        },
+      },
+    ],
+  });
+  const { context, page } = await ownerContext(browser, 1440, 900);
+  await openSection(page, "Posts", "Blog posts");
+  await page.getByRole("button", { name: "Add post", exact: true }).click();
+  const addWindow = page.getByRole("dialog", { name: "Add post", exact: true });
+  await expect(addWindow.getByRole("button", { name: "Save post", exact: true })).toBeVisible();
+  await addWindow.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(addWindow).toHaveCount(0);
+
+  await page.getByRole("row", { name: /Hello/ }).getByRole("button", { name: "Edit", exact: true }).click();
+  const editWindow = page.getByRole("dialog", { name: "Edit post", exact: true });
+  await expect(editWindow.getByRole("button", { name: "Save post", exact: true })).toBeVisible();
+  await editWindow.getByRole("button", { name: "Preview", exact: true }).click();
+  await expect(editWindow.getByRole("button", { name: "Save post", exact: true })).toHaveCount(0);
+  await expect(editWindow.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
+  await editWindow.getByRole("button", { name: /^Back/ }).click();
+  await expect(editWindow.getByRole("button", { name: "Save post", exact: true })).toBeVisible();
+  await expect(editWindow.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
+  await context.close();
+});

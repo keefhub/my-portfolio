@@ -119,13 +119,25 @@ const Title = (page: Page): Locator => page.getByRole("textbox", { name: "Title"
 const Heading = (page: Page, level: number, name: string): Locator => page.getByRole("heading", { level, name, exact: true });
 const Button = (page: Page, name: string): Locator => page.getByRole("button", { name, exact: true });
 
+const Win = (page: Page): Locator => page.getByRole("dialog", { name: /^(Add|Edit) (entry|post)$/ });
+const WinButton = (page: Page, name: string): Locator => Win(page).getByRole("button", { name, exact: true });
+// An open form window covers the page with its scrim, so a real pointer cannot reach what is behind it; the press itself is sent.
+async function Press(page: Page, target: Locator): Promise<void> {
+  if ((await Win(page).count()) > 0) {
+    await target.focus();
+    await target.dispatchEvent("click");
+  } else {
+    await target.click();
+  }
+}
+
 async function Go(page: Page, name: string): Promise<void> {
   const width = page.viewportSize()?.width ?? 1280;
   if (width >= 1000) {
-    await Nav(page).getByRole("button", { name, exact: true }).click();
+    await Press(page, Nav(page).getByRole("button", { name, exact: true }));
   } else {
-    await Bar(page).getByRole("button", { name: "Menu", exact: true }).click();
-    await Sheet(page).getByRole("button", { name, exact: true }).click();
+    await Press(page, Bar(page).getByRole("button", { name: "Menu", exact: true }));
+    await Press(page, Sheet(page).getByRole("button", { name, exact: true }));
   }
 }
 
@@ -829,7 +841,7 @@ test("E2E-24: a Not live item opens its editor, and Profile opens the profile", 
     await NotLive(page).getByRole("button", { name: "Projects: Portfolio", exact: true }).click();
     await expect(Heading(page, 3, "Edit entry")).toBeVisible();
     await expect(Title(page)).toHaveValue("Portfolio");
-    await Bar(page).getByRole("button", { name: "Overview", exact: true }).click();
+    await Press(page, Bar(page).getByRole("button", { name: "Overview", exact: true }));
     await NotLive(page).getByRole("button", { name: "Profile", exact: true }).click();
     const region = page.getByRole("region", { name: "Profile editor", exact: true });
     await expect(region).toBeVisible();
@@ -875,7 +887,7 @@ test("E2E-26: saving an entry and the profile updates the count without a reload
     await Go(page, "Projects");
     await Edit(Row(page, "Portfolio")).click();
     await Title(page).fill("Portfolio 2");
-    await Button(page, "Save").click();
+    await WinButton(page, "Save entry").click();
     await expect(page.getByText("Entry saved").first()).toBeVisible();
     await expect(TopText(page, "1 change not live")).toBeVisible();
     await Go(page, "Profile");

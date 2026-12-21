@@ -404,7 +404,7 @@ test("E2E-20: with two tabs each list shows what it loaded and the last save win
   await expect(rowsOf(pageB, PROJ)).toHaveCount(2);
   await btn(rowOf(pageB, PROJ, "Blog engine"), "Edit").click();
   await pageB.getByRole("textbox", { name: "Title", exact: true }).fill("Blog engine v2");
-  await btn(pageB, "Save").click();
+  await btn(pageB.getByRole("dialog"), "Save entry").click();
   await expect(pageB.getByText("Entry saved")).toBeVisible();
   expect(await pageB.locator("body").innerText()).not.toMatch(/conflict|out of date|changed elsewhere/i);
   const api = await apiCall(base, "get", "/api/admin/projects/", OWNER());
@@ -439,7 +439,7 @@ test("E2E-22: a visitor who is not the owner sees no entries and gets no data", 
     await page.goto(PANEL);
     await expect(c.marker(page)).toBeVisible();
     await expect(page.getByRole("table")).toHaveCount(0);
-    for (const name of ["Edit", "Delete", "Add entry", "New post"]) {
+    for (const name of ["Edit", "Delete", "Add entry", "New post", "Add post"]) {
       await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
     }
     expect(urls.filter((u) => u.includes("/api/admin/"))).toEqual([]);
@@ -729,7 +729,7 @@ test("E2E-06: an empty section shows its sentence and add button and no table or
     ["Projects", "No projects yet.", "Add entry"],
     ["Certifications", "No certifications yet.", "Add certification"],
     ["Tech stack", "No tech categories yet.", "Add category"],
-    ["Posts", "No posts yet.", "New post"],
+    ["Posts", "No posts yet.", "Add post"],
   ];
   for (const [section, sentence, button] of pairs) {
     await openSection(page, section);
@@ -819,7 +819,7 @@ test("E2E-17: the Posts table is readable and bordered in both themes at 1280 px
       "badge Published": rows.nth(0).getByText("Published", { exact: true }),
       "badge Draft": rows.nth(2).getByText("Draft", { exact: true }),
       "Edit button": btn(rows.nth(0), "Edit"),
-      "New post button": btn(page, "New post"),
+      "Add post button": btn(page, "Add post"),
       "All (pressed)": btn(group, "All"),
       "Draft (not pressed)": btn(group, "Draft"),
     };
@@ -856,7 +856,7 @@ test("E2E-18: the Posts cards are readable and bordered in both themes at 375 px
       "badge Published": rows.nth(0).getByText("Published", { exact: true }),
       "badge Draft": rows.nth(2).getByText("Draft", { exact: true }),
       "Edit button": btn(rows.nth(0), "Edit"),
-      "New post button": btn(page, "New post"),
+      "Add post button": btn(page, "Add post"),
       "All": btn(group, "All"),
       "Draft": btn(group, "Draft"),
     };

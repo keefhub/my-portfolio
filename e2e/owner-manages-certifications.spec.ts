@@ -1096,7 +1096,8 @@ async function ensureMenu(page: Page): Promise<void> {
   if ((await page.getByRole("dialog", { name: "All sections" }).count()) > 0) return;
   await page.getByRole("button", { name: "Menu", exact: true }).click({ timeout: 5000 });
 }
-const screenOf = (page: Page) => page.locator('section[aria-label="Certifications editor"]');
+// The list and, while a form is open, the window it opens in (a dialog portalled to the body).
+const screenOf = (page: Page) => page.locator('section[aria-label="Certifications editor"], [role="dialog"]');
 const listOf = (page: Page) => page.getByRole("table", { name: "Certifications list" });
 const itemsOf = (page: Page) => listOf(page).locator("tbody > tr");
 const labelsOf = (page: Page) => listOf(page).locator("th > span:first-child");
@@ -1215,9 +1216,9 @@ test("E2E-13: the owner adds a certification with an uploaded image to an empty 
   await imageSelect(page).selectOption({ label: "scrum-badge.png" });
   await expect(pathBox(page)).toHaveValue("");
   await fillCert(page, { link: "https://www.credly.com/badges/example/public_url" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
 
-  await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
+  await expect(screen.getByRole("status").filter({ hasNotText: / yet\.$/ })).toHaveText(ENTRY_SAVED);
   await expect(itemsOf(page)).toHaveCount(1);
   await expect(labelsOf(page)).toHaveText(["Professional Scrum Developer"]);
   await expect(paragraphsOf(itemsOf(page).first())).toHaveText([
@@ -1278,9 +1279,9 @@ test("E2E-14: the owner adds a certification with a typed badge path and it is s
     link: "https://www.credly.com/badges/example/public_url",
   });
   expect(await selected(imageSelect(page))).toBe("None");
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
 
-  await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
+  await expect(screen.getByRole("status").filter({ hasNotText: / yet\.$/ })).toHaveText(ENTRY_SAVED);
   await expect(itemsOf(page)).toHaveCount(1);
   await expect(labelsOf(page)).toHaveText(["Professional Scrum Developer"]);
   await expect(paragraphsOf(itemsOf(page).first())).toHaveText([
@@ -1332,7 +1333,7 @@ test("E2E-15: the picker and the path field keep each other in step and the save
   await expect(pathBox(page)).toHaveValue("");
   await expect.poll(() => selected(imageSelect(page))).toBe("None");
   await pathBox(page).fill("/certs/last.png");
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect.poll(() => iconOf(SCRUM_ID)).toBe("/certs/last.png");
   expect(storedCerts()[0].data).toEqual({ ...SCRUM, icon: "/certs/last.png" });
@@ -1341,7 +1342,7 @@ test("E2E-15: the picker and the path field keep each other in step and the save
   await expect(editHeading(page)).toBeVisible();
   await pathBox(page).fill("/certs/x.png");
   await imageSelect(page).selectOption({ label: "scrum-badge.png" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect
     .poll(() => iconOf(SCRUM_ID))
@@ -1374,7 +1375,7 @@ test("E2E-16: the owner edits a certification, the old badge is replaced by the 
   await expect(pathBox(page)).toHaveValue("/certs/blockchain.png");
   await fillCert(page, { name: "Certified Blockchain Developer (2026)" });
   await imageSelect(page).selectOption({ label: "blockchain-badge.png" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
 
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(labelsOf(page)).toHaveText(["Certified Blockchain Developer (2026)"]);
@@ -1481,7 +1482,7 @@ test("E2E-18: a new certification goes to the bottom of the list, one above the 
     path: "/certs/blockchain.png",
     link: "https://www.blockchain-council.org/certificate/example",
   });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
 
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   const order = [
@@ -1605,7 +1606,7 @@ test("E2E-20: a bad name, badge or link is refused next to the field with nothin
     if (c.pick !== undefined) await imageSelect(page).selectOption({ label: c.pick });
     await fillCert(page, { name: c.name, link: c.link });
     if (c.pick === undefined) await fillCert(page, { path: c.path });
-    await button(screen, "Save").click();
+    await button(screen, "Save entry").click();
 
     const fields: [keyof Case["errors"], Locator][] = [
       ["name", nameBox(page)],
@@ -1647,7 +1648,7 @@ test("E2E-21: a blank name is refused on an edit, and saved text is trimmed with
 
   await button(itemStarting(page, "Professional Scrum Developer"), "Edit").click();
   await fillCert(page, { name: "   " });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expectInvalid(page, nameBox(page), NAME_REQUIRED, "edit name");
   await button(screen, "Cancel").click();
   await page.reload();
@@ -1660,7 +1661,7 @@ test("E2E-21: a blank name is refused on an edit, and saved text is trimmed with
     path: " /certs/google.png ",
     link: "  https://www.coursera.org/account/accomplishments/verify/GOOGLE1  ",
   });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(itemsOf(page)).toHaveCount(2);
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(labelsOf(page)).toHaveText(["Professional Scrum Developer", "Google IT Automation with Python"]);
@@ -1670,7 +1671,7 @@ test("E2E-21: a blank name is refused on an edit, and saved text is trimmed with
 
   await button(screen, "Add certification").click();
   await fillCert(page, { name: "Third", path: "HTTP://x.example/a.png", link: "HTTPS://X.example/cred" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(itemsOf(page)).toHaveCount(3);
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   const third = storedCerts().find((r) => r.data.name === "Third");
@@ -1679,7 +1680,7 @@ test("E2E-21: a blank name is refused on an edit, and saved text is trimmed with
 
   await button(screen, "Add certification").click();
   await fillCert(page, { name: "Fourth", path: "/x", link: "https://x" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(itemsOf(page)).toHaveCount(4);
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   const fourth = storedCerts().find((r) => r.data.name === "Fourth");
@@ -1744,7 +1745,7 @@ test("E2E-23: a failed save, move or delete shows one fixed message, keeps the f
 
   await button(itemsOf(page).first(), "Edit").click();
   await fillCert(page, { name: "Staff Certificate" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(screen.getByRole("alert")).toHaveText(SAVE_FAILED);
   await expect(editHeading(page)).toBeVisible();
   await expect(nameBox(page)).toHaveValue("Staff Certificate");
@@ -1758,7 +1759,7 @@ test("E2E-23: a failed save, move or delete shows one fixed message, keeps the f
 
   await button(screen, "Add certification").click();
   await fillCert(page, { name: "Gamma Cert", path: "/certs/g.png", link: "https://example.com/g" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(screen.getByRole("alert")).toHaveText(SAVE_FAILED);
   await expect(addHeading(page)).toBeVisible();
   await expect(nameBox(page)).toHaveValue("Gamma Cert");
@@ -1781,7 +1782,7 @@ test("E2E-23: a failed save, move or delete shows one fixed message, keeps the f
   await button(confirmGroup(page), "Cancel").click();
   await button(itemsOf(page).first(), "Edit").click();
   await fillCert(page, { name: "Staff Certificate" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(labelsOf(page).first()).toHaveText("Staff Certificate");
   const stored = storedCerts();
@@ -1817,7 +1818,7 @@ test("E2E-24: a certification deleted in another tab is not brought back and the
   const screen2 = screenOf(second);
   await button(itemStarting(second, "Professional Scrum Developer"), "Edit").click();
   await fillCert(second, { name: "Resurrected" });
-  await button(screen2, "Save").click();
+  await button(screen2, "Save entry").click();
   await expect(screen2.getByRole("alert")).toHaveText(SAVE_FAILED);
   await button(screen2, "Cancel").click();
   await second.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
@@ -1859,7 +1860,7 @@ test("E2E-25: a move or save after sign-in ended or with no network shows the fi
   await expect(screen1.getByRole("alert")).toHaveText(MOVE_FAILED);
   await button(itemsOf(one.page).first(), "Edit").click();
   await fillCert(one.page, { name: "Staff Certificate" });
-  await button(screen1, "Save").click();
+  await button(screen1, "Save entry").click();
   await expect(screen1.getByRole("alert")).toHaveText(SAVE_FAILED);
   await expect(editHeading(one.page)).toBeVisible();
   await expect(nameBox(one.page)).toHaveValue("Staff Certificate");
@@ -1880,12 +1881,12 @@ test("E2E-25: a move or save after sign-in ended or with no network shows the fi
   await expect(screen2.getByRole("alert")).toHaveText(MOVE_FAILED);
   await button(itemsOf(two.page).first(), "Edit").click();
   await fillCert(two.page, { name: "Offline Name" });
-  await button(screen2, "Save").click();
+  await button(screen2, "Save entry").click();
   await expect(screen2.getByRole("alert")).toHaveText(SAVE_FAILED);
   await expect(nameBox(two.page)).toHaveValue("Offline Name");
   expect(dbCerts()).toEqual(seed);
   await two.context.setOffline(false);
-  await button(screen2, "Save").click();
+  await button(screen2, "Save entry").click();
   await expect(screen2.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(labelsOf(two.page).first()).toHaveText("Offline Name");
   await two.context.close();
@@ -1912,9 +1913,9 @@ test("E2E-26: while a request is in flight the screen shows its state, disables 
     path: "/certs/scrum.png",
     link: "https://www.credly.com/badges/example/public_url",
   });
-  await button(screen, "Save").dblclick();
-  await expect(screen.getByRole("status")).toHaveText("Saving…");
-  await expect(button(screen, "Save")).toBeDisabled();
+  await button(screen, "Save entry").dblclick();
+  await expect(screen.getByRole("status").filter({ hasNotText: / yet\.$/ })).toHaveText("Saving…");
+  await expect(button(screen, "Save entry")).toBeDisabled();
   await expect(button(screen, "Cancel")).toBeDisabled();
   await expect(nameBox(page)).toBeDisabled();
   await expect(pathBox(page)).toBeDisabled();
@@ -2013,7 +2014,7 @@ test("E2E-28: two certifications with the same text are two certifications, and 
       path: "/certs/scrum.png",
       link: "https://example.com/c",
     });
-    await button(screen, "Save").click();
+    await button(screen, "Save entry").click();
     await expect(itemsOf(first.page)).toHaveCount(i + 1);
     await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   }
@@ -2038,13 +2039,13 @@ test("E2E-28: two certifications with the same text are two certifications, and 
 
   await button(itemsOf(one.page).first(), "Edit").click();
   await fillCert(one.page, { name: "First" });
-  await button(screenOf(one.page), "Save").click();
+  await button(screenOf(one.page), "Save entry").click();
   await expect(screenOf(one.page).getByRole("status")).toHaveText(ENTRY_SAVED);
 
   await button(itemsOf(two).first(), "Edit").click();
   await expect(nameBox(two)).toHaveValue("Professional Scrum Developer");
   await fillCert(two, { name: "Second" });
-  await button(screenOf(two), "Save").click();
+  await button(screenOf(two), "Save entry").click();
   await expect(screenOf(two).getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(screenOf(two).getByRole("alert")).toHaveCount(0);
 
@@ -2162,7 +2163,7 @@ test("E2E-29: the Certifications screen fits a phone, follows the theme tokens a
 
     await button(itemsOf(page).first(), "Edit").click();
     await fillCert(page, { name: "   " });
-    await button(screen, "Save").click();
+    await button(screen, "Save entry").click();
     const alert = page.getByRole("alert").filter({ hasText: NAME_REQUIRED });
     await expect(alert).toHaveText(NAME_REQUIRED);
     expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--status-danger"));
@@ -2221,7 +2222,7 @@ test("E2E-30: a stored certification with missing or wrong-typed parts is listed
   expect(await selected(imageSelect(page))).toBe("None");
   await expect(pathBox(page)).toHaveValue("");
   await expect(linkBox(page)).toHaveValue("");
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expectInvalid(page, pathBox(page), ICON_REQUIRED, "path");
   await expectInvalid(page, linkBox(page), LINK_INVALID, "link");
   expect(dbCerts()).toEqual(stranger);
@@ -2257,14 +2258,14 @@ test("E2E-31: when the images cannot be loaded or the image is gone the saved ba
   await expect(pathBox(one.page)).toHaveValue(chainAddress);
   const panelText = await one.page.locator("body").innerText();
   for (const leak of LEAKS) expect(panelText, "panel leaks " + leak).not.toContain(leak);
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   expect(iconOf(SCRUM_ID)).toBe(chainAddress);
 
   await button(itemStarting(one.page, "Google IT Automation with Python"), "Edit").click();
   await expect(editHeading(one.page)).toBeVisible();
   await fillCert(one.page, { path: "/certs/google-2.png" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect.poll(() => iconOf(GOOGLE_ID)).toBe("/certs/google-2.png");
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
 
@@ -2287,7 +2288,7 @@ test("E2E-31: when the images cannot be loaded or the image is gone the saved ba
   await expect.poll(() => selected(imageSelect(two.page))).toBe("None");
   await expect(pathBox(two.page)).toHaveValue(chainAddress);
   await expect(badgeGroup(two.page).getByRole("alert")).toHaveCount(0);
-  await button(screen2, "Save").click();
+  await button(screen2, "Save entry").click();
   await expect(screen2.getByRole("status")).toHaveText(ENTRY_SAVED);
   expect(iconOf(CHAIN_ID)).toBe(chainAddress);
   await two.context.close();

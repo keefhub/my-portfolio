@@ -428,6 +428,9 @@ test("E2E-13: a failed task save is a red error message and keeps the typed titl
     } else await route.fallback();
   });
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  // The typed title is unsaved, so leaving the window asks first.
+  await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
+  await expect(form).toHaveCount(0);
   await board.getByRole("button", { name: /^(Mark as done column|Clear done column)$/ }).first().click();
   const doneFailure = board
     .locator('[role="alert"][data-variant="error"]')
@@ -545,15 +548,17 @@ test("E2E-16: a failed post save and a failed image delete are red error message
   });
   const nav = page.getByRole("navigation", { name: "Admin sections" });
   await nav.getByRole("button", { name: /^Posts/ }).first().click();
-  const screen = page.locator('section[aria-label="Blog posts editor"]');
-  await expect(screen).toBeVisible();
-  const row = screen.getByRole("table", { name: "Blog posts list" }).locator("tbody > tr");
+  const list = page.locator('section[aria-label="Blog posts editor"]');
+  await expect(list).toBeVisible();
+  // The list and, while the form is open, the window it opens in.
+  const screen = page.locator('section[aria-label="Blog posts editor"], [role="dialog"]');
+  const row = list.getByRole("table", { name: "Blog posts list" }).locator("tbody > tr");
   await expect(row).toHaveCount(1);
   await row.first().getByRole("button", { name: "Edit", exact: true }).click();
   const title = screen.getByRole("textbox", { name: "Title", exact: true });
   await expect(title).toHaveValue("Style check");
   await title.fill("Style check 2");
-  await screen.getByRole("button", { name: "Save", exact: true }).click();
+  await screen.getByRole("button", { name: "Save post", exact: true }).click();
   await expect(screen.locator('[role="alert"][data-variant="error"]').first()).toBeVisible();
   await expect(screen.locator('[role="alert"]:not([data-variant="error"])')).toHaveCount(0);
 
@@ -586,12 +591,14 @@ test("E2E-17: a failed certification save is a red error message and keeps the t
     } else await route.fallback();
   });
   await page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: /^Certifications/ }).first().click();
-  const screen = page.locator('section[aria-label="Certifications editor"]');
-  await expect(screen).toBeVisible();
-  await screen.getByRole("button", { name: "Add certification", exact: true }).click();
+  const list = page.locator('section[aria-label="Certifications editor"]');
+  await expect(list).toBeVisible();
+  await list.getByRole("button", { name: "Add certification", exact: true }).click();
+  // The list and, while the form is open, the window it opens in.
+  const screen = page.locator('section[aria-label="Certifications editor"], [role="dialog"]');
   await screen.getByLabel("Name", { exact: true }).fill("AWS");
   await screen.getByLabel("Badge image path", { exact: true }).fill("/certs/aws.png");
-  await screen.getByRole("button", { name: "Save", exact: true }).click();
+  await screen.getByRole("button", { name: "Save entry", exact: true }).click();
   await expect(screen.locator('[role="alert"][data-variant="error"]').first()).toBeVisible();
   await expect(screen.locator('[role="alert"]:not([data-variant="error"])')).toHaveCount(0);
   await expect(screen.getByLabel("Name", { exact: true })).toHaveValue("AWS");

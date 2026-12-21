@@ -275,6 +275,7 @@ export default function BlogPostsEditor(props: ListScreenHooks): React.JSX.Eleme
       emptyText={BLOG_MESSAGES.emptyList}
       listLabel={BLOG_MESSAGES.listLabel}
       addLabel={BLOG_MESSAGES.addLabel}
+      thing="post"
       newPosition={newPosition}
       columns={[
         {

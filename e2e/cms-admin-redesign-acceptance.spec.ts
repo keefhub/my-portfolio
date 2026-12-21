@@ -214,7 +214,7 @@ const Region = (page: Page): Locator => page.getByRole("region", { name: "Entry 
 const VersionItems = (page: Page): Locator => Region(page).getByRole("list", { name: "Saved versions" }).getByRole("listitem");
 const RestoreOf = (item: Locator): Locator => item.getByRole("button", { name: "Restore", exact: true });
 const NotLive = (page: Page): Locator => page.getByRole("list", { name: "Not live changes", exact: true });
-const EDIT_HEADING = (page: Page): Locator => Heading(page, 3, "Edit entry");
+const EDIT_HEADING = (page: Page): Locator => page.getByRole("heading", { level: 3, name: /^Edit (entry|post)$/ });
 const SCREEN = 'section[aria-label$=" editor"], section[aria-label="Image library"]';
 
 const ENTRY_SAVED = "Entry saved";
@@ -222,13 +222,25 @@ const PUBLISH_OK = "Published. Visitors will see the changes within a minute.";
 const PUBLISH_FAIL = "The site could not be published because the database could not be reached. Try again later.";
 const SECTIONS = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images"];
 
+const Win = (page: Page): Locator => page.getByRole("dialog", { name: /^(Add|Edit) (entry|post)$/ });
+const WinButton = (page: Page, name: string): Locator => Win(page).getByRole("button", { name, exact: true });
+// An open form window covers the page with its scrim, so a real pointer cannot reach what is behind it; the press itself is sent.
+async function Press(page: Page, target: Locator): Promise<void> {
+  if ((await Win(page).count()) > 0) {
+    await target.focus();
+    await target.dispatchEvent("click");
+  } else {
+    await target.click();
+  }
+}
+
 async function Go(page: Page, name: string): Promise<void> {
   const width = page.viewportSize()?.width ?? 1280;
   if (width >= 1000) {
-    await Nav(page).getByRole("button", { name, exact: true }).click();
+    await Press(page, Nav(page).getByRole("button", { name, exact: true }));
   } else {
-    await Bar(page).getByRole("button", { name: "Menu", exact: true }).click();
-    await Sheet(page).getByRole("button", { name, exact: true }).click();
+    await Press(page, Bar(page).getByRole("button", { name: "Menu", exact: true }));
+    await Press(page, Sheet(page).getByRole("button", { name, exact: true }));
   }
 }
 
@@ -296,7 +308,7 @@ async function awaitViewControl(page: Page): Promise<void> {
 
 async function openNewPost(page: Page, title: string, excerpt: string, slug: string): Promise<void> {
   await Go(page, "Posts");
-  await Button(page, "New post").click();
+  await Button(page, "Add post").click();
   await awaitViewControl(page);
   await Title(page).fill(title);
   await page.getByRole("textbox", { name: "Excerpt", exact: true }).fill(excerpt);
@@ -571,7 +583,7 @@ test("E2E-ACC-04: typing part of a title in the search lists the entry whatever 
     await expect(SearchOptions(page)).toHaveCount(1);
     await expect(SearchOptions(page).first()).toContainText("Cloud Practitioner");
     await expect(SearchOptions(page).first()).toContainText("Certifications");
-    await SearchOptions(page).first().click();
+    await Press(page, SearchOptions(page).first());
     await expect(EDIT_HEADING(page)).toBeVisible();
     await expect(Nav(page).getByRole("button", { name: "Certifications", exact: true })).toHaveAttribute("aria-current", "page");
     await expect.poll(() => page.locator("input, textarea").evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))).toContain("Cloud Practitioner");
@@ -582,7 +594,7 @@ test("E2E-ACC-04: typing part of a title in the search lists the entry whatever 
     await expect(SearchOptions(page)).toHaveCount(1);
     await expect(SearchOptions(page).first()).toContainText("Sunrise notes");
     await expect(SearchOptions(page).first()).toContainText("Draft");
-    await SearchOptions(page).first().click();
+    await Press(page, SearchOptions(page).first());
     await expect(EDIT_HEADING(page)).toBeVisible();
     await expect(page.getByLabel("Status", { exact: true })).toHaveValue("Draft");
     await expect(Title(page)).toHaveValue("Sunrise notes");
@@ -691,7 +703,7 @@ test("E2E-ACC-06: dragging a project to the top saves the order, visitors keep t
     await expect.poll(() => titlesOf(page, PROJ_TABLE)).toEqual(["Gamma", "Alpha", "Beta"]);
     expect((await listOf(base, "projects")).sort((a, b) => a.position - b.position).map((e) => e.content.title)).toEqual(["Gamma", "Alpha", "Beta"]);
     for (let i = 0; i < 2; i += 1) expect(order((await freshGet(base, "/")).text)).toBe(true);
-    await PublishBtn(page).click();
+    await Press(page, PublishBtn(page));
     await expect(StatusWith(page, PUBLISH_OK)).toBeVisible();
     await expect.poll(async () => {
       const t = (await freshGet(base, "/")).text;
@@ -749,7 +761,7 @@ test("E2E-ACC-08: the editor reads Saved when the entry is stored, Unsaved chang
       await Title(page).fill("Alpha " + width);
       await expect(Unsaved(page)).toBeVisible();
       await expect(Saved(page)).toHaveCount(0);
-      await Button(page, "Save").click();
+      await WinButton(page, "Save entry").click();
       await expect(StatusWith(page, ENTRY_SAVED)).toBeVisible();
       await expect(Saved(page)).toBeVisible();
       await expect(Unsaved(page)).toHaveCount(0);
@@ -871,7 +883,7 @@ test("E2E-ACC-11: the owner opens an entry's history of its last 20 saves, resto
       expect(blog).toContain(EDITION(21));
       expect(blog).not.toContain(EDITION(5));
     }
-    await PublishBtn(page).click();
+    await Press(page, PublishBtn(page));
     await expect(StatusWith(page, PUBLISH_OK)).toBeVisible();
     await pollHas(base, "/blog/", EDITION(5));
     await pollLacks(base, "/blog/", EDITION(21));
@@ -980,7 +992,7 @@ test("E2E-ACC-13: next to Publish the panel counts the saved changes not yet liv
     await NotLive(a.page).getByRole("button", { name: "Experience: Engineer, Acme", exact: true }).click();
     await expect(EDIT_HEADING(a.page)).toBeVisible();
     await Go(a.page, "Overview");
-    await PublishBtn(a.page).click();
+    await Press(a.page, PublishBtn(a.page));
     await expect(StatusWith(a.page, PUBLISH_OK)).toBeVisible();
     await expect(TopText(a.page, "No changes waiting")).toBeVisible();
     const last = Top(a.page).getByText(/^Last published \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/);
@@ -1008,7 +1020,7 @@ test("E2E-ACC-14: when Publish fails the panel says so and the not-live count an
   try {
     await expect(TopText(page, "2 changes not live")).toBeVisible();
     dbBreak();
-    await PublishBtn(page).click();
+    await Press(page, PublishBtn(page));
     await expect(AlertWith(page, PUBLISH_FAIL)).toBeVisible();
     await expect(TopText(page, "2 changes not live")).toBeVisible();
     await expect(TopText(page, "Last published 2026-01-15 10:00 UTC")).toBeVisible();
@@ -1071,9 +1083,9 @@ test("E2E-ACC-15: a post is written in the visual editor with headings, bold, it
     await ViewButton(page, "Visual").click();
     await expect(Surface(page)).toBeVisible();
 
-    await Button(page, "Save").click();
+    await WinButton(page, "Save post").click();
     await expect(page.getByText(ENTRY_SAVED).first()).toBeVisible();
-    await PublishBtn(page).click();
+    await Press(page, PublishBtn(page));
     await expect(page.getByText(PUBLISH_OK).first()).toBeVisible();
 
     const posts = (readDbFile().blog_posts ?? []) as { slug: string; data: { body: string } }[];
@@ -1120,9 +1132,9 @@ test("E2E-ACC-16: an image chosen from the library is inserted into the post and
     await expect(inserted).toBeVisible();
     await ViewButton(page, "Markdown").click();
     await expect(BodyBox(page)).toHaveValue("Welcome\n\n![greenhouse.png](" + url + ")\n");
-    await Button(page, "Save").click();
+    await WinButton(page, "Save post").click();
     await expect(page.getByText(ENTRY_SAVED).first()).toBeVisible();
-    await PublishBtn(page).click();
+    await Press(page, PublishBtn(page));
     await expect(page.getByText(PUBLISH_OK).first()).toBeVisible();
     await pollHas(base, "/blog/garden-tour/", '<img src="' + url + '" alt="greenhouse.png">');
   } finally {
@@ -1152,12 +1164,12 @@ test("E2E-ACC-17: an existing post opened, switched between views and saved with
     await ViewButton(page, "Visual").click();
     await expect(Surface(page)).toBeVisible();
     await expect(Unsaved(page)).toHaveCount(0);
-    await Button(page, "Save").click();
+    await WinButton(page, "Save post").click();
     await expect(page.getByText(ENTRY_SAVED).first()).toBeVisible();
     const posts = (readDbFile().blog_posts ?? []) as { slug: string; data: { body: string } }[];
     expect(posts.find((p) => p.slug === "hello-world")?.data.body).toBe(original);
     await seedPost(base, "Marker post", "marker-post");
-    await PublishBtn(page).click();
+    await Press(page, PublishBtn(page));
     await expect(page.getByText(PUBLISH_OK).first()).toBeVisible();
     await pollHas(base, "/blog/", "Marker post");
     await expect.poll(async () => strip((await freshGet(base, "/blog/hello-world/")).text), { timeout: 60000 }).toBe(before);
@@ -1200,7 +1212,7 @@ test("E2E-ACC-18: a post's date is chosen from a calendar by mouse or keyboard w
     await expect(DateButton(page)).toHaveText("27 Jun 2026");
     await expect.poll(async () => (await listOf(base, "blog-posts"))[0].content.date, { timeout: 20000 }).toBe("2026-06-27");
 
-    await PublishBtn(page).click();
+    await Press(page, PublishBtn(page));
     await expect(page.getByText(PUBLISH_OK).first()).toBeVisible();
     await pollHas(base, "/blog/moving-notes/", "27 June 2026");
   } finally {
@@ -1283,11 +1295,11 @@ test("E2E-ACC-19: an Experience entry's start and end are chosen as months with 
     await page.keyboard.press("Escape");
     await expect(StartBtn(page)).toHaveText("Jun 2022");
 
-    await Button(page, "Save").click();
+    await WinButton(page, "Save entry").click();
     await expect(StatusWith(page, ENTRY_SAVED)).toBeVisible();
     expect(storedExp()[0].data).toEqual({ ...ACME, year: "2022", duration: "Jun 2022 – Feb 2024", startMonth: "2022-06", endMonth: "2024-02", current: false });
     for (let i = 0; i < 2; i += 1) expect((await freshGet(base, "/")).text).toContain("Two busy years");
-    await PublishBtn(page).click();
+    await Press(page, PublishBtn(page));
     await expect(page.getByText(PUBLISH_OK).first()).toBeVisible();
     await pollHas(base, "/", "Jun 2022 – Feb 2024");
 
@@ -1296,11 +1308,11 @@ test("E2E-ACC-19: an Experience entry's start and end are chosen as months with 
     await expect(StillBox(page)).toBeChecked();
     await expect(EndBtn(page)).toHaveCount(0);
     await chooseMonth(page, "start", "2024-03");
-    await Button(page, "Save").click();
+    await WinButton(page, "Save entry").click();
     await expect(StatusWith(page, ENTRY_SAVED)).toBeVisible();
     expect(storedExp()[0].data.duration).toBe("Mar 2024 – present");
     expect(storedExp()[0].data.current).toBe(true);
-    await PublishBtn(page).click();
+    await Press(page, PublishBtn(page));
     await pollHas(base, "/", "Mar 2024 – present");
   } finally {
     await context.close();
@@ -1322,7 +1334,7 @@ test("E2E-ACC-20: an entry with recognisable text opens with its months pre-fill
     await expect(Saved(page)).toBeVisible();
     await page.waitForTimeout(AFTER_DUE);
     await expect(Saved(page)).toBeVisible();
-    await Button(page, "Cancel").click();
+    await WinButton(page, "Cancel").click();
     await openEntry(page, "Intern");
     await expect(page.getByText("Current wording: 2019 (Summer, 3 months)", { exact: true })).toBeVisible();
     await expect(StartBtn(page)).toHaveText("Choose a month");
@@ -1344,14 +1356,14 @@ test("E2E-ACC-21: an existing Experience entry's public year and duration text c
   const { context, page } = await openOwner(browser, { timezoneId: "UTC", now: NOW });
   try {
     await openEntry(page, "Analyst");
-    await Button(page, "Cancel").click();
+    await WinButton(page, "Cancel").click();
     expect(storedExp()[0].data).toEqual(BETA_EXP);
     let text = (await freshGet(base, "/")).text;
     expect(text).toContain("Jan 2021 - Mar 2023");
     expect(text).not.toContain("Jan 2021 – Mar 2023");
 
     await openEntry(page, "Analyst");
-    await Button(page, "Save").click();
+    await WinButton(page, "Save entry").click();
     await expect(StatusWith(page, ENTRY_SAVED)).toBeVisible();
     expect(storedExp()[0].data.duration).toBe("Jan 2021 – Mar 2023");
     for (let i = 0; i < 2; i += 1) {
@@ -1359,7 +1371,7 @@ test("E2E-ACC-21: an existing Experience entry's public year and duration text c
       expect(text).toContain("Jan 2021 - Mar 2023");
       expect(text).not.toContain("Jan 2021 – Mar 2023");
     }
-    await PublishBtn(page).click();
+    await Press(page, PublishBtn(page));
     await pollHas(base, "/", "Jan 2021 – Mar 2023");
     await pollLacks(base, "/", "Jan 2021 - Mar 2023");
   } finally {
@@ -1591,7 +1603,7 @@ test("E2E-ACC-25: every panel screen keeps readable text and a visible panel in 
       await Go(page, "Projects");
       await Edit(Row(page, "Portfolio")).click();
       expect(await contrastOf(Saved(page)), theme + " saved").toBeGreaterThanOrEqual(4.5);
-      await Button(page, "Cancel").click();
+      await WinButton(page, "Cancel").click();
       pageBg[theme] = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     }
     expect(pageBg.light).not.toBe(pageBg.dark);
@@ -1729,7 +1741,7 @@ test("E2E-ACC-28: a save, an autosave and a restored version change no public pa
     await Button(page, "Confirm restore").click();
     await expect(Title(page)).toHaveValue("Beta title");
     await unchanged("restored");
-    await PublishBtn(page).click();
+    await Press(page, PublishBtn(page));
     await expect(page.getByText(PUBLISH_OK).first()).toBeVisible();
     await pollHas(base, "/blog/", "Beta title");
     expect((await freshGet(base, "/blog/")).text).not.toContain("Gamma title");
@@ -1767,7 +1779,7 @@ test("E2E-ACC-29: a draft post never appears on a public page, the feed, the sit
     await Title(page).fill("Secret draft two");
     await expect(Saved(page)).toBeVisible({ timeout: 10000 });
     await seedPost(base, "Marker post", "marker-post");
-    await PublishBtn(page).click();
+    await Press(page, PublishBtn(page));
     await expect(page.getByText(PUBLISH_OK).first()).toBeVisible();
     await pollHas(base, "/blog/", "Marker post");
     for (const url of ["/blog/", "/rss.xml", "/sitemap.xml"]) {
@@ -1778,13 +1790,13 @@ test("E2E-ACC-29: a draft post never appears on a public page, the feed, the sit
     expect((await freshGet(base, "/blog/secret-draft/")).status).toBe(404);
 
     // choosing the current section again only keeps the open editor, so leave it first
-    await Button(page, "Cancel").click();
+    await WinButton(page, "Cancel").click();
     await expect(EDIT_HEADING(page)).toHaveCount(0);
     await openPost(page, "Visible post");
     await page.getByRole("combobox", { name: "Status", exact: true }).selectOption({ label: "Draft" });
-    await Button(page, "Save").click();
+    await WinButton(page, "Save post").click();
     await expect(page.getByText(ENTRY_SAVED).first()).toBeVisible();
-    await PublishBtn(page).click();
+    await Press(page, PublishBtn(page));
     await pollLacks(base, "/blog/", "Visible post");
     await pollLacks(base, "/rss.xml", "Visible post");
     await pollLacks(base, "/sitemap.xml", "visible-post");
@@ -1860,14 +1872,14 @@ test("E2E-ACC-31: every way out of an editor with unsaved changes asks first and
   const desk = await openOwner(browser);
   try {
     await dirty(desk.page);
-    await Nav(desk.page).getByRole("button", { name: "Certifications", exact: true }).click();
+    await Press(desk.page, Nav(desk.page).getByRole("button", { name: "Certifications", exact: true }));
     await stays(desk.page, "menu");
-    await Button(desk.page, "Cancel").click();
+    await WinButton(desk.page, "Cancel").click();
     await stays(desk.page, "cancel");
     await SearchField(desk.page).fill("practitioner");
-    await SearchOptions(desk.page).first().click();
+    await Press(desk.page, SearchOptions(desk.page).first());
     await stays(desk.page, "search");
-    await Nav(desk.page).getByRole("button", { name: "Overview", exact: true }).click();
+    await Press(desk.page, Nav(desk.page).getByRole("button", { name: "Overview", exact: true }));
     await stays(desk.page, "overview");
     expect((await listOf(base, "projects"))[0].content.title).toBe("Alpha");
   } finally {
@@ -1876,10 +1888,10 @@ test("E2E-ACC-31: every way out of an editor with unsaved changes asks first and
   const phone = await openOwner(browser, { width: 375, height: 667 });
   try {
     await dirty(phone.page);
-    await Bar(phone.page).getByRole("button", { name: "Overview", exact: true }).click();
+    await Press(phone.page, Bar(phone.page).getByRole("button", { name: "Overview", exact: true }));
     await stays(phone.page, "bottom bar");
-    await Bar(phone.page).getByRole("button", { name: "Menu", exact: true }).click();
-    await Sheet(phone.page).getByRole("button", { name: "Certifications", exact: true }).click();
+    await Press(phone.page, Bar(phone.page).getByRole("button", { name: "Menu", exact: true }));
+    await Press(phone.page, Sheet(phone.page).getByRole("button", { name: "Certifications", exact: true }));
     await stays(phone.page, "sheet");
     expect((await listOf(base, "projects"))[0].content.title).toBe("Alpha");
   } finally {
@@ -1934,12 +1946,12 @@ test("E2E-ACC-32: a tour through every editor without a change, followed by Publ
       await Edit(Row(page, text)).click();
       await expect(EDIT_HEADING(page)).toBeVisible();
       await page.waitForTimeout(500);
-      await Button(page, "Cancel").click();
+      await WinButton(page, "Cancel").click();
       await expect(EDIT_HEADING(page)).toHaveCount(0);
     }
     await page.waitForTimeout(AFTER_DUE);
     await seedPost(base, "Marker post", "marker-post");
-    await PublishBtn(page).click();
+    await Press(page, PublishBtn(page));
     await expect(page.getByText(PUBLISH_OK).first()).toBeVisible();
     await pollHas(base, "/blog/", "Marker post");
     await pollHas(base, "/sitemap.xml", "marker-post");
@@ -2162,7 +2174,7 @@ test("E2E-ACC-40: every panel screen, editor, history, calendar and month picker
         await noSidewaysScroll(page, "calendar");
         await page.keyboard.press("Escape");
       }
-      await Button(page, "Cancel").click();
+      await WinButton(page, "Cancel").click();
       await expect(EDIT_HEADING(page)).toHaveCount(0);
     }
     await Go(page, "Profile");

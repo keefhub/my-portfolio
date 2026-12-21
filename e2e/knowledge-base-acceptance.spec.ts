@@ -816,7 +816,7 @@ test("E2E-ACC-06: every answer lists the notes and posts it used, and each liste
       expect((await readNote(idNote)).text).toBe(N_DB.text);
     } else {
       await expect(button(sectionsNav(page), "Posts"), pass.title).toHaveAttribute("aria-current", "page");
-      await expect(h3(page, "Edit entry"), pass.title).toBeVisible();
+      await expect(h3(page, "Edit post"), pass.title).toBeVisible();
       await expect(page.getByRole("textbox", { name: "Title", exact: true }), pass.title).toHaveValue(pass.title);
       await expect(askScreen(page), pass.title).toBeHidden();
     }
@@ -1629,7 +1629,7 @@ test("E2E-ACC-20: a source that cannot be opened is never shown as one: a malfor
   await removePost(P_PUB.slug);
   await button(sourcesList(second.page), P_PUB.title).click();
   await expect(second.page.getByRole("alert").filter({ hasText: ENTRY_GONE })).toHaveCount(1);
-  await expect(h3(second.page, "Edit entry")).toHaveCount(0);
+  await expect(h3(second.page, "Edit post")).toHaveCount(0);
   await second.context.close();
 });
 

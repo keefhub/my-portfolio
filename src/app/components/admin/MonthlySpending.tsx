@@ -17,7 +17,6 @@ import {
 import { amountText, type SubscriptionCurrency } from "@/lib/admin/subscriptions";
 import { buttonProps, inputStyle, labelStyle, Notice } from "./formParts";
 import FormWindow from "./FormWindow";
-import { useFormWindow } from "./useFormWindow";
 import MonthPicker from "./MonthPicker";
 import styles from "./subscriptions.module.css";
 
@@ -39,7 +38,6 @@ function Row(props: {
   const { source, name, currency, month, saved, busy } = props;
   const initial = saved === null ? "" : saved.toFixed(2);
   const [text, setText] = useState(initial);
-  const amountWindow = useFormWindow(`spending-amount-form-${source}`, { open: props.open, dirty: text !== initial });
 
   async function save(): Promise<void> {
     const parsed = parseMoneyText(text);
@@ -78,13 +76,14 @@ function Row(props: {
         <FormWindow
           title={`Amount for ${name}`}
           thing="amount"
-          formId={amountWindow.formId}
-          dirty={amountWindow.dirty}
+          formId={`spending-amount-form-${source}`}
+          dirty={text !== initial}
           busy={busy}
           onClose={props.onClose}
         >
+          {({ formId }) => (
           <form
-            id={amountWindow.formId}
+            id={formId}
             aria-label={`Amount form for ${name}`}
             noValidate
             className={styles.cardForm}
@@ -106,6 +105,7 @@ function Row(props: {
             />
             {props.message && <Notice kind={props.message.kind} text={props.message.text} />}
           </form>
+          )}
         </FormWindow>
       )}
     </li>

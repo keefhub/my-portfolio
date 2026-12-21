@@ -443,9 +443,10 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
             busy={busy}
             onClose={cancelForm}
           >
+            {({ formId }) => (
             <NoteForm
               id={view.id}
-              formId="note-form"
+              formId={formId}
               fields={fields}
               notes={notes}
               parentId={parentId}
@@ -465,6 +466,7 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
               onToggleHistory={() => setHistoryOpen((open) => !open)}
               onRestore={restoreVersion}
             />
+            )}
           </FormWindow>
         ) : null}
       </>

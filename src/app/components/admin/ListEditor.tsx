@@ -819,6 +819,8 @@ export default function ListEditor<T>(
         hideActions={hideFormActions}
         onClose={closeForm}
       >
+        {({ formId }) => (
+        <>
         {messageLine}
         {form.mode === "edit" && props.search !== undefined && (
           <>
@@ -849,7 +851,7 @@ export default function ListEditor<T>(
           </>
         )}
         <form
-          id="list-entry-form"
+          id={formId}
           noValidate
           onSubmit={handleSubmit}
           style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}
@@ -866,6 +868,8 @@ export default function ListEditor<T>(
             }}
           />
         </form>
+        </>
+        )}
       </FormWindow>
     ) : null;
 

@@ -13,7 +13,6 @@ import {
 import { buttonProps, Notice } from "./formParts";
 import FormWindow from "./FormWindow";
 import NameForm from "./NameForm";
-import { useFormWindow } from "./useFormWindow";
 import styles from "./subscriptions.module.css";
 
 export type Part =
@@ -38,7 +37,6 @@ export default function SubscriptionTagManager(props: {
   const [formError, setFormError] = useState<{ key: string; message: Message } | null>(null);
   const formKey = part && part.kind !== "delete" ? (part.kind === "new" ? "new" : part.tag.id) : "";
   const inWindow = part !== null && part.kind !== "delete";
-  const windowState = useFormWindow("subscription-tag-form", { open: inWindow });
 
   function open(next: Part): void {
     setMessage(null);
@@ -100,19 +98,20 @@ export default function SubscriptionTagManager(props: {
       {message && !inWindow && <Notice kind={message.kind} text={message.text} />}
       {part && part.kind !== "delete" && (
         <FormWindow
+          key={formKey}
           title={part.kind === "new" ? "Add tag" : "Rename tag"}
           thing="tag"
-          formId={windowState.formId}
-          dirty={windowState.dirty}
+          formId="subscription-tag-form"
           busy={busy}
           onClose={close}
         >
+          {({ formId, onDirtyChange }) => (
           <NameForm
             key={formKey}
             initial={part.kind === "rename" ? part.tag.name : ""}
             busy={busy}
             message={undefined}
-            formId={windowState.formId}
+            formId={formId}
             label="Tag name"
             ariaLabel={part.kind === "new" ? "New tag form" : "Rename tag form"}
             inputId="subscription-tag-name"
@@ -125,8 +124,9 @@ export default function SubscriptionTagManager(props: {
             }
             onSubmit={(typed) => submitName(formKey, typed)}
             onCancel={close}
-            onDirtyChange={windowState.onDirtyChange}
+            onDirtyChange={onDirtyChange}
           />
+          )}
         </FormWindow>
       )}
       {part && part.kind === "delete" && (

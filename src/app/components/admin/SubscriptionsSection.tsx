@@ -449,8 +449,9 @@ export default function SubscriptionsSection(props: {
           busy={saving}
           onClose={closeWindow}
         >
+        {({ formId }) => (
         <form
-          id="subscription-form"
+          id={formId}
           aria-label={editing ? "Edit subscription" : "Add subscription form"}
           noValidate
           className={styles.form}
@@ -553,6 +554,7 @@ export default function SubscriptionsSection(props: {
             <Notice kind="alert" text={SUBSCRIPTION_MESSAGES.saveFailed} />
           )}
         </form>
+        )}
         </FormWindow>
       )}
       {list.length === 0 ? (

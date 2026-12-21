@@ -17,7 +17,6 @@ import {
 import { SUBSCRIPTION_CURRENCIES } from "@/lib/admin/subscriptions";
 import { buttonProps, inputStyle, labelStyle, Notice } from "./formParts";
 import FormWindow from "./FormWindow";
-import { useFormWindow } from "./useFormWindow";
 import styles from "./subscriptions.module.css";
 
 type Part = { kind: "new" } | { kind: "rename"; card: SpendingCard } | { kind: "delete"; card: SpendingCard } | null;
@@ -39,15 +38,12 @@ export default function SpendingCards(props: {
   const boxRef = useRef<HTMLInputElement>(null);
   const [focusBox, setFocusBox] = useState(0);
   const inWindow = part !== null && part.kind !== "delete";
-  const cardWindow = useFormWindow("spending-card-form", {
-    open: inWindow,
-    dirty:
-      part === null || part.kind === "delete"
-        ? false
-        : part.kind === "new"
-          ? text !== "" || currency !== SUBSCRIPTION_CURRENCIES[0]
-          : text !== part.card.name,
-  });
+  const dirty =
+    part === null || part.kind === "delete"
+      ? false
+      : part.kind === "new"
+        ? text !== "" || currency !== SUBSCRIPTION_CURRENCIES[0]
+        : text !== part.card.name;
 
   useEffect(() => {
     if (focusBox > 0) boxRef.current?.focus();
@@ -120,13 +116,14 @@ export default function SpendingCards(props: {
             <FormWindow
               title={part.kind === "new" ? "Add card" : "Rename card"}
               thing="card"
-              formId={cardWindow.formId}
-              dirty={cardWindow.dirty}
+              formId="spending-card-form"
+              dirty={dirty}
               busy={busy}
               onClose={close}
             >
+            {({ formId }) => (
             <form
-              id={cardWindow.formId}
+              id={formId}
               aria-label={part.kind === "new" ? "New card form" : "Rename card form"}
               noValidate
               className={styles.cardForm}
@@ -167,6 +164,7 @@ export default function SpendingCards(props: {
               )}
               {message && <Notice kind={message.kind} text={message.text} />}
             </form>
+            )}
             </FormWindow>
           )}
           {part && part.kind === "delete" && (

@@ -12,7 +12,6 @@ import { amountText, parsePriceText, SUBSCRIPTION_CURRENCIES } from "@/lib/admin
 import type { IncomeLoad } from "./useSubscriptionIncome";
 import { inputStyle, labelStyle, Notice } from "./formParts";
 import FormWindow from "./FormWindow";
-import { useFormWindow } from "./useFormWindow";
 import styles from "./subscriptions.module.css";
 
 type Message = { kind: "status" | "alert"; text: string };
@@ -26,6 +25,7 @@ function IncomeForm(props: {
   setMessage(message: Message | null): void;
   onSave: Save;
   onSaved(): void;
+  formId: string;
   onDirtyChange(dirty: boolean): void;
 }): React.JSX.Element {
   const { income, busy, message, setMessage, onDirtyChange } = props;
@@ -34,6 +34,10 @@ function IncomeForm(props: {
   const [currency, setCurrency] = useState<string>(income?.currency ?? "SGD");
 
   const dirty = amount !== (income === null ? "" : income.amount.toFixed(2)) || currency !== (income?.currency ?? "SGD");
+  // A new open starts with no old message.
+  useEffect(() => {
+    setMessage(null);
+  }, [setMessage]);
   useEffect(() => {
     onDirtyChange(dirty);
   }, [dirty, onDirtyChange]);
@@ -64,7 +68,7 @@ function IncomeForm(props: {
 
   return (
     <form
-      id="income-form"
+      id={props.formId}
       aria-label="Monthly income form"
       noValidate
       className={styles.incomeForm}
@@ -119,14 +123,6 @@ export default function SubscriptionIncome(props: {
 }): React.JSX.Element | null {
   const { load, busy, open, onOpenChange } = props;
   const [message, setMessage] = useState<Message | null>(null);
-  const window = useFormWindow("income-form", { open });
-  const [wasOpen, setWasOpen] = useState(false);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setMessage(null);
-    }
-  }
 
   if (load.state === "loading") return null;
   const income = load.state === "set" ? load.income : null;
@@ -146,20 +142,22 @@ export default function SubscriptionIncome(props: {
             <FormWindow
               title="Monthly income"
               thing="income"
-              formId={window.formId}
-              dirty={window.dirty}
+              formId="income-form"
               busy={busy}
               onClose={() => onOpenChange(false)}
             >
+              {({ formId, onDirtyChange }) => (
               <IncomeForm
+                formId={formId}
                 income={income}
                 busy={busy}
                 message={message}
                 setMessage={setMessage}
                 onSave={props.onSave}
                 onSaved={() => onOpenChange(false)}
-                onDirtyChange={window.onDirtyChange}
+                onDirtyChange={onDirtyChange}
               />
+              )}
             </FormWindow>
           )}
         </>

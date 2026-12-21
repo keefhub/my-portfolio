@@ -15,7 +15,6 @@ import {
 } from "@/lib/admin/taskTags";
 import { buttonProps, ErrorMessage } from "./formParts";
 import FormWindow from "./FormWindow";
-import { useFormWindow } from "./useFormWindow";
 import { TagChip, TagForm } from "./TagParts";
 import styles from "./taskBoard.module.css";
 
@@ -32,8 +31,6 @@ export default function TagManager(props: {
 }): React.JSX.Element {
   const [open, setOpen] = useState<OpenPart>(null);
   const [message, setMessage] = useState<string | undefined>(undefined);
-  const newWindow = useFormWindow("add-tag", { open: open?.kind === "new" });
-  const editWindow = useFormWindow("edit-tag", { open: open?.kind === "change" });
   const newRef = useRef<HTMLButtonElement>(null);
 
   const show = (next: OpenPart): void => {
@@ -80,12 +77,13 @@ export default function TagManager(props: {
         </button>
       </div>
       {open?.kind === "new" ? (
-        <FormWindow title="Add tag" thing="tag" formId={newWindow.formId} dirty={newWindow.dirty} busy={props.busy} onClose={closeNew}>
+        <FormWindow title="Add tag" thing="tag" formId="add-tag" busy={props.busy} onClose={closeNew}>
+          {({ formId, onDirtyChange }) => (
           <TagForm
             label="New tag"
             submitLabel={saveLabel("tag")}
-            formId={newWindow.formId}
-            onDirtyChange={newWindow.onDirtyChange}
+            formId={formId}
+            onDirtyChange={onDirtyChange}
             initial={{ name: "", colour: 1 }}
             busy={props.busy}
             error={message}
@@ -93,22 +91,24 @@ export default function TagManager(props: {
             onSubmit={(name, colour) => void submit(name, colour, undefined)}
             onCancel={closeNew}
           />
+          )}
         </FormWindow>
       ) : null}
       {changing ? (
         <FormWindow
+          key={changing.id}
           title="Edit tag"
           thing="tag"
-          formId={editWindow.formId}
-          dirty={editWindow.dirty}
+          formId="edit-tag"
           busy={props.busy}
           onClose={() => show(null)}
         >
+          {({ formId, onDirtyChange }) => (
           <TagForm
             label="Change tag"
             submitLabel={saveLabel("tag")}
-            formId={editWindow.formId}
-            onDirtyChange={editWindow.onDirtyChange}
+            formId={formId}
+            onDirtyChange={onDirtyChange}
             initial={{ name: changing.name, colour: changing.colour }}
             busy={props.busy}
             error={message}
@@ -116,6 +116,7 @@ export default function TagManager(props: {
             onSubmit={(name, colour) => void submit(name, colour, changing.id)}
             onCancel={() => show(null)}
           />
+          )}
         </FormWindow>
       ) : null}
       {props.tags.length === 0 ? (

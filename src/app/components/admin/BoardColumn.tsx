@@ -16,7 +16,6 @@ import { DeleteTaskConfirm, RemoveColumnConfirm } from "./BoardConfirms";
 import { openTaskId } from "./boardTypes";
 import { buttonClass, buttonProps } from "./formParts";
 import FormWindow from "./FormWindow";
-import { useFormWindow } from "./useFormWindow";
 import NameForm from "./NameForm";
 import TaskForm from "./TaskForm";
 import TaskModal from "./TaskModal";
@@ -35,8 +34,6 @@ export default function BoardColumn(props: {
 }): React.JSX.Element {
   const { board, column } = props;
   const { open, busy, start, detail, focus, sprint } = board;
-  const renameWindow = useFormWindow(`rename-column-${column.id}`, { open: props.board.open?.kind === "rename" && props.board.open.id === column.id });
-  const addWindow = useFormWindow(`add-task-${column.id}`, { open: props.board.open?.kind === "add-task" && props.board.open.columnId === column.id });
   const addInitial = useMemo(() => ({ ...NEW_TASK, sprintId: sprint.activeView ?? "" }), [sprint.activeView]);
   const inColumn = columnTasks(board.shownTasks, column.id);
   const isDone = column.id === board.doneColumnId;
@@ -92,20 +89,21 @@ export default function BoardColumn(props: {
         <FormWindow
           title="Rename column"
           thing="column"
-          formId={renameWindow.formId}
-          dirty={renameWindow.dirty}
+          formId={`rename-column-${column.id}`}
           busy={busy}
           onClose={() => start(null)}
         >
+          {({ formId, onDirtyChange }) => (
           <NameForm
             initial={column.name}
-            formId={renameWindow.formId}
-            onDirtyChange={renameWindow.onDirtyChange}
+            formId={formId}
+            onDirtyChange={onDirtyChange}
             busy={busy}
             message={board.formMessage}
             onSubmit={(typed) => void board.saveColumn(typed, column.id)}
             onCancel={() => start(null)}
           />
+          )}
         </FormWindow>
       ) : null}
       {open?.kind === "remove" && open.id === column.id ? (
@@ -120,15 +118,15 @@ export default function BoardColumn(props: {
         <FormWindow
           title="Add task"
           thing="task"
-          formId={addWindow.formId}
-          dirty={addWindow.dirty}
+          formId={`add-task-${column.id}`}
           busy={busy}
           onClose={() => start(null)}
         >
+          {({ formId, onDirtyChange }) => (
           <TaskForm
             label="New task"
-            formId={addWindow.formId}
-            onDirtyChange={addWindow.onDirtyChange}
+            formId={formId}
+            onDirtyChange={onDirtyChange}
             initial={addInitial}
             sprints={sprint.sprints}
             busy={busy}
@@ -137,6 +135,7 @@ export default function BoardColumn(props: {
             onSubmit={(values) => void board.saveTask(values, { kind: "add", columnId: column.id })}
             onCancel={() => start(null)}
           />
+          )}
         </FormWindow>
       ) : null}
       {inColumn.length === 0 ? <p className={styles.note}>{TASK_MOVE_MESSAGES.empty}</p> : null}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { CANCEL_LABEL, saveLabel, type FormThing } from "@/lib/admin/formWords";
 import { buttonProps } from "./formParts";
@@ -18,14 +18,17 @@ export default function FormWindow(props: {
   title: string;
   thing: FormThing;
   formId: string;
-  dirty: boolean;
+  /** For a host that works dirtiness out from its own fields; it takes precedence over the form's report. */
+  dirty?: boolean;
   busy: boolean;
   size?: "wide" | "narrow";
   hideActions?: boolean;
   onClose: () => void;
-  children: React.ReactNode;
+  children: (window: { formId: string; onDirtyChange: (dirty: boolean) => void }) => React.ReactNode;
 }): React.JSX.Element {
-  const { title, thing, formId, dirty, busy, hideActions, onClose } = props;
+  const { title, thing, formId, busy, hideActions, onClose } = props;
+  const [reported, setReported] = useState(false);
+  const dirty = props.dirty ?? reported;
   const { reportDirty, confirmLeave } = useLeaveGuard();
 
   // A layout effect, so the guard knows before the next key press arrives.
@@ -58,7 +61,7 @@ export default function FormWindow(props: {
             <span aria-hidden="true">×</span>
           </button>
         </header>
-        <div className={styles.modalBody}>{props.children}</div>
+        <div className={styles.modalBody}>{props.children({ formId, onDirtyChange: setReported })}</div>
         {hideActions ? null : (
           <footer className={styles.modalFooter}>
             <button type="submit" form={formId} disabled={busy} {...buttonProps("primary")}>

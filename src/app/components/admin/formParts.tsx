@@ -5,13 +5,15 @@ import controls from "./controls.module.css";
 
 export type ButtonKind = "primary" | "secondary" | "quiet" | "addRow";
 
+// Radii use the --radius-sm token. The paddings (primary, secondary, addRow) stay raw lengths
+// because globals.css has no spacing token with those values.
 export const BUTTON_KINDS: Record<ButtonKind, React.CSSProperties> = {
   primary: {
     minHeight: 44,
     background: "var(--foreground)",
     border: "1px solid var(--foreground)",
     color: "var(--background)",
-    borderRadius: "0.5rem",
+    borderRadius: "var(--radius-sm)",
     padding: "0.5rem 1rem",
     fontWeight: 600,
     cursor: "pointer",
@@ -39,7 +41,7 @@ export const BUTTON_KINDS: Record<ButtonKind, React.CSSProperties> = {
     background: "transparent",
     border: "1px dashed var(--border)",
     color: "var(--foreground)",
-    borderRadius: "0.5rem",
+    borderRadius: "var(--radius-sm)",
     padding: "0.75rem",
     cursor: "pointer",
   },

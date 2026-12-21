@@ -203,3 +203,31 @@ Rows E2E-01…E2E-03 load `src/lib/admin/spendingFigures.ts` in plain Node as `e
   - `npx playwright test e2e/admin-panel-redesign-thermos-f1.spec.ts e2e/assistant-answers-subscription-questions.spec.ts e2e/manage-spending-cards.spec.ts e2e/record-monthly-spending.spec.ts e2e/set-subscription-payment-method.spec.ts e2e/subscription-monthly-totals.spec.ts e2e/subscription-paid-by-card-thermos-t4.spec.ts e2e/subscription-pie-left-over.spec.ts e2e/subscription-spend-pie.spec.ts e2e/monthly-card-spending-acceptance.spec.ts e2e/no-double-count-paid-subscriptions.spec.ts e2e/offsets-lower-card-month.spec.ts e2e/spending-friend-offsets-acceptance.spec.ts e2e/subscription-paid-by-card-acceptance.spec.ts e2e/subscription-renewals-coming-up.spec.ts e2e/subscriptions-tracker-acceptance.spec.ts e2e/yearly-spending-bars.spec.ts --workers=1` → all passed
 - **Stop-if:** a locked older test needs a changed assertion (not a locator or the order of concatenated text) to pass: report instead of editing it.
 - **Notes:** Order per D1 and D5. Older specs: update only locators that depended on the old page order; text that concatenates the section's content may now read in the new order. E2E-14 may need tighter totals and entry spacing in `subscriptions.module.css` (values are the implementer's); no word changes. D13 forbids moving DOM by hand. `SubscriptionTotals.tsx` changes only if its heading level or spacing must change for the phone screen; `SpendingArea.tsx` only if the order of its areas needs it.
+
+
+### Step 6 — thermos fix (Q1): BudgetSwatchList row text carries a node, no cast
+
+- **Tests:** none new (structure-only; the existing specs below stay green).
+- **Depends on:** Step 5
+- **Files:**
+  - change `src/app/components/admin/BudgetSwatchList.tsx`
+  - change `src/app/components/admin/YearMonthChoice.tsx`
+- **Reuse:** builds on the existing `BudgetSwatchList` and its `SwatchRow` type; no new file. The other callers (`MonthlyBudget.tsx`, `SubscriptionBudget.tsx`, `YearlySpending.tsx`) pass strings, which a wider `text` type accepts, so they are not edited.
+- **Risk:** high — a shared component's exported type changes.
+- **Done when:**
+  - `SwatchRow` in `src/app/components/admin/BudgetSwatchList.tsx` types `text` as `React.ReactNode` (not `string`), and the list still renders `row.text` inside the same `<li>` after the swatch.
+  - `src/app/components/admin/YearMonthChoice.tsx` contains no `as unknown as string` (and no other `as unknown` cast) and passes the name-and-amount fragment as `text` directly.
+  - The "BudgetSwatchList only prints `text`" comment in `YearMonthChoice.tsx` is removed or reworded to match the widened type.
+  - `MonthlyBudget.tsx`, `SubscriptionBudget.tsx` and `YearlySpending.tsx` still typecheck unchanged, and the markup the owner sees is unchanged.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/admin-subscriptions-layout.spec.ts e2e/yearly-spending-bars.spec.ts e2e/monthly-budget-pie.spec.ts e2e/subscription-tags-and-budget-acceptance.spec.ts e2e/monthly-card-spending-acceptance.spec.ts --workers=1` → all passed
+- **Stop-if:** a locked test fails only because of the type change, or the fix needs an e2e file edited: report instead of editing it.
+
+## Version history
+
+| Version | Date | Change |
+| --- | --- | --- |
+| 2 | 2026-12-21 | Steps 1–5 |
+| 2 (append) | 2026-12-21 | Step 6 added: thermos fix Q1 (append-only) |

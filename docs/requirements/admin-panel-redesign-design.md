@@ -235,7 +235,7 @@ Nothing here touches a public page, the blog, feeds, the sitemap, an API route, 
 - B7: Among the files under `src/app/components/admin/`, only `StatusLabel.tsx` imports an alert icon from
   `lucide-react` (`TriangleAlert`, `AlertTriangle`, `CircleAlert`, `AlertCircle`, `OctagonAlert`).
 - B8: Among the files under `src/app/components/admin/`, a fill of `var(--foreground)` (`background`,
-  `background-color` or `backgroundColor` set to it) is written only in `formParts.tsx` and `picker.module.css` (staged: becomes `controls.module.css` with fix R23).
+  `background-color` or `backgroundColor` set to it) is written only in `controls.module.css` and `picker.module.css`.
 - B9: `recharts` is imported only by `src/app/components/admin/BurndownChart.tsx`, `SubscriptionPie.tsx`,
   `MonthlyBudgetPie.tsx` and `YearlySpendingBars.tsx`.
 - B10: No file under `src/app/components/admin/` or `src/lib/admin/` names `localStorage` or `sessionStorage`.
@@ -247,7 +247,7 @@ Nothing here touches a public page, the blog, feeds, the sitemap, an API route, 
 - B14: No file under `src/app/components/admin/` contains the text `dark:`.
 - B15: `src/app/components/admin/Modal.tsx`, once it exists, is imported only by
   `src/app/components/admin/TaskModal.tsx` and `src/app/components/admin/FormWindow.tsx`, and both import `./Modal`.
-- B16: No file under `src/` outside `src/app/components/admin/` names `buttonStyle` or `BUTTON_KINDS` (staged: widens to all of `src/` with fix R23).
+- B16: No file under `src/` names `buttonStyle` or `BUTTON_KINDS`.
 - B17: `src/app/components/admin/useFormWindow.ts`, once it exists, imports only `react`, and is imported by
   `BoardColumn.tsx`, `TagManager.tsx`, `SubscriptionIncome.tsx`, `SpendingCards.tsx`, `SpendingOffsets.tsx`,
   `MonthlySpending.tsx` and `SubscriptionTagManager.tsx` of `src/app/components/admin/`.

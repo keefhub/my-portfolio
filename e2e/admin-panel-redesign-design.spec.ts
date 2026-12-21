@@ -96,9 +96,9 @@ test("DESIGN-B7: only StatusLabel imports an alert icon from lucide-react", () =
   only(bad, [A + "StatusLabel.tsx"], "alert icon importers");
 });
 
-test("DESIGN-B8: a var(--foreground) fill is written only in formParts and picker.module.css", () => {
+test("DESIGN-B8: a var(--foreground) fill is written only in controls.module.css and picker.module.css", () => {
   const fill = /\bbackground(?:-color|Color)?\s*:\s*["'`]?\s*var\(\s*--foreground\s*\)/;
-  only(usersOf(fill, SRC_CODE.filter((f) => f.startsWith(A))), [A + "formParts.tsx", A + "picker.module.css"], "foreground fill users");
+  only(usersOf(fill, SRC_CODE.filter((f) => f.startsWith(A))), [A + "controls.module.css", A + "picker.module.css"], "foreground fill users");
 });
 
 test("DESIGN-B9: recharts is imported only by the four chart files", () => {
@@ -148,8 +148,8 @@ test("DESIGN-B15: Modal, once it exists, is imported only by TaskModal and FormW
   expect(importsOf(A + "FormWindow.tsx")).toContain("./Modal");
 });
 
-test("DESIGN-B16: no file under src/ outside the admin components names buttonStyle or BUTTON_KINDS (staged until fix R23)", () => {
-  only(usersOf(/\b(?:buttonStyle|BUTTON_KINDS)\b/).filter((f) => !f.startsWith(A)), [], "buttonStyle or BUTTON_KINDS users");
+test("DESIGN-B16: no file under src/ names buttonStyle or BUTTON_KINDS", () => {
+  only(usersOf(/\b(?:buttonStyle|BUTTON_KINDS)\b/), [], "buttonStyle or BUTTON_KINDS users");
 });
 
 test("DESIGN-B17: useFormWindow, once it exists, imports only react and is used by the seven window hosts", () => {

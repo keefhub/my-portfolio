@@ -33,13 +33,20 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-21T10:27:47.497Z | dispatch | 3 | tests | 2 | blocked | claude-sonnet-5-5 | 10/1566/347054/69406 | 12.9s |
 | 2026-12-21T10:28:49.786Z | dispatch | - | spec-revise | 3 | done | claude-sonnet-5-5 | 34/7073/1464645/84470 | 51.4s |
 | 2026-12-21T10:29:36.562Z | completion | 2 | - | - | e2e-pass | - | - | - |
+| 2026-12-21T10:29:52.521Z | dispatch | - | feature-review | 1 | fail | claude-sonnet-5-5 | 8/1823/201858/81325 | 15.3s |
+| 2026-12-21T10:29:52.522Z | completion | 2 | - | - | review-fix | - | - | - |
+| 2026-12-21T10:30:33.417Z | dispatch | 2 | fix | 2 | done | claude-sonnet-5-5 | 12/2372/451778/77244 | 40.1s |
+| 2026-12-21T10:34:46.753Z | gate | 2 | - | - | pass | - | - | - |
+| 2026-12-21T10:34:46.898Z | commit | 2 | - | 2 | committed | - | - | - |
+| 2026-12-21T10:35:43.246Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 8/1872/203207/83195 | 15.9s |
+| 2026-12-21T10:35:43.250Z | completion | 2 | - | - | review-pass | - | - | - |
 
 ## Steps
 
 | Step | Attempts | Outcome |
 | --- | --- | --- |
 | 1 | 2 | committed |
-| 2 | 1 | committed |
+| 2 | 2 | committed |
 | 3 | 2 | dispatch blocked |
 
 ## Decisions and deviations
@@ -63,12 +70,46 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Decision (implement a1): [auto] The "Add task" button is rendered after the cards and the empty note but before `TaskModal`, and keeps `focus.addTaskRef`.
 - Deviation (implement a1): `e2e/mark-a-done-column.spec.ts` E2E-14 had a stale locator from the earlier form-window slice. It looked for the rename textbox and Save button inside the lane, but the rename window is a portalled dialog named "Rename column" with a "Save column" button. I changed only those locators; the assertions are unchanged.
 - Deviation (implement a1): The other spec files the Step lists (`e2e/task-board-columns.spec.ts`, `add-tasks-to-board.spec.ts`, `delete-a-task.spec.ts` and the rest) needed no edits, because they already passed on the new layout.
+- Decision (fix a2): E2E-07 seeds a task titled 100 W characters plus 14 other tasks, scrolls the To do list to the bottom, then checks the page width, the long title's right edge and fit, and the list's overflow, scroll height and 540 px client height.
+- Decision (fix a2): E2E-08 checks that Add task, Rename, Remove and Mark as done column are each visible, at least 44 px high and wide, with a right edge within 375 px, and that the page is no wider than 375 px.
+- Decision (fix a2): The review's note on the scroll limit and drag-to-another-lane is covered: e2e/move-tasks-between-columns.spec.ts passes all 20 tests with the lane list scrolling.
 
 ## Totals
 
-- Events: 27
-- Wall time: 16h 26m 49s (first to last event)
+- Events: 34
+- Wall time: 16h 32m 56s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 356 | 98341 | 14179997 | 1262279 |
+| claude-sonnet-5-5 | 384 | 104408 | 15036840 | 1504043 |
+
+## Completion
+
+### Summary
+
+admin-task-board-look restyles the Tasks board in the admin panel. A card's due line is now a status label (with a new `due-today` look in `STATUS_LOOKS`), and priority and due date are pill chips in one meta row. Lanes are tinted (`data-lane`, index mod 3), the lane head is one line, and Rename, Remove and Mark as done column are quiet text buttons. "Add task" is an add-row button after the cards and keeps its focus return. Each lane's card list scrolls once it is taller than 32rem.
+
+The work was built in 2 steps (Step 1 a670615, Step 2 2b40791), plus one completion fix (fa3afd5). Older board e2e specs got locator-only updates to the new UI, and none were deleted or skipped.
+
+There were 2 automatic spec revisions:
+- a60c2da: E2E-01's "no form" check was narrowed, because the admin shell's sign-out form is always on the page.
+- 6b67a96: a plan correction removed Step 3, whose only change (the card-list scroll limit) Step 2 had already made.
+
+The completion fix added E2E-07 and E2E-08, which the feature review found missing. They cover the 375 px phone layout, the card-list scroll limit and the 44 px touch targets. An earlier fix during the step gate made E2E-ACC-11 in task-board-acceptance.spec.ts close the post editor window before it opens Tasks again.
+
+### Verification
+
+- Build: ok.
+- The feature's own e2e spec, e2e/admin-task-board-look.spec.ts: 8 passed, 0 failed, 0 flaky, 0 skipped, after the completion fix. The first completion run had 6 of 6 passing.
+- The goal's design spec: 14 passed.
+- Feature review: PASS on its second run.
+
+### Manual checks pending
+
+None.
+
+### Follow-ups
+
+- E2E-08 is titled `[guard]` but checks visibility and size, which is behaviour. Its title could drop the tag.
+- During Step 2, the regression check flagged mark-a-done-column.spec.ts E2E-14 before any code was written. It was warned about and not judged; worth rechecking with --workers=1.
+- No test runs drag-and-drop between lanes since the card list got its scroll limit. The move spec passed after the fix (20 passed).

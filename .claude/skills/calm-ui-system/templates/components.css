@@ -1,0 +1,70 @@
+/* Calm UI system: component styles. Every value is a token from tokens.css. */
+
+/* Buttons */
+.btn { min-height: 44px; border-radius: var(--radius-md); font: inherit; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; }
+.btn[data-variant="primary"] { background: var(--foreground); color: var(--background); border: 1px solid var(--foreground); padding: 0.5rem 1rem; font-weight: 600; }
+.btn[data-variant="secondary"] { background: var(--surface-alt); color: var(--foreground); border: 1px solid var(--border-strong); padding: 0 1rem; }
+.btn[data-variant="quiet"] { background: transparent; border: none; color: var(--muted); min-width: 44px; padding: 0 0.5rem; font-size: 0.875rem; }
+.btn[data-variant="addRow"] { width: 100%; background: transparent; border: 1px dashed var(--border-strong); color: var(--foreground); padding: 0.75rem; }
+
+/* Status label and count pill */
+.status { display: inline-flex; align-items: flex-start; flex-wrap: wrap; gap: 0.375rem; margin: 0; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.status[data-tone="danger"] { color: var(--status-danger); }
+.status[data-tone="warning"] { color: var(--status-warning); }
+.status[data-tone="success"] { color: var(--status-success); }
+.status svg { flex-shrink: 0; margin-top: 0.15em; }
+.countPill { display: inline-block; min-width: 1.5em; padding: 0 0.4em; border: 1px solid currentColor; border-radius: 999px; font-weight: 700; line-height: 1.4; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* Messages */
+.error { margin: 0; padding: 0.5rem 0.75rem; color: var(--status-danger); font-weight: 600; background: color-mix(in srgb, var(--status-danger) 8%, var(--surface)); border-left: 3px solid var(--status-danger); border-radius: var(--radius-md); overflow-wrap: anywhere; }
+.notice { margin: 0; color: var(--muted); }
+
+/* Fields */
+.field { display: flex; flex-direction: column; gap: 0.375rem; min-width: 0; }
+.input { width: 100%; box-sizing: border-box; min-height: 44px; padding: 0.5rem 0.75rem; background: var(--surface-alt); color: var(--foreground); border: 1px solid var(--border-strong); border-radius: var(--radius-md); font: inherit; font-size: 1rem; }
+.input[aria-invalid="true"] { border-color: var(--status-danger); }
+.help { font-size: 0.875rem; color: var(--muted); margin: 0; }
+
+/* Chips */
+.chip { display: inline-flex; align-items: center; gap: 0.375rem; padding: 0.125rem 0.5rem; border: 1px solid var(--border-strong); border-radius: 999px; font-size: 0.8125rem; color: var(--foreground-soft); }
+.chip .dot { width: 0.5rem; height: 0.5rem; border-radius: 999px; background: currentColor; }
+
+/* Cards and empty states */
+.card { background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-card); padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+.card[data-clickable="true"]:hover { box-shadow: var(--shadow-md); }
+.empty { border: 1px dashed var(--border-strong); border-radius: var(--radius-card); padding: 1.5rem; color: var(--muted); text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.75rem; }
+
+/* Segmented control */
+.segmented { display: inline-flex; gap: 0.25rem; padding: 0.25rem; background: var(--background-alt); border-radius: calc(var(--radius-md) + 0.25rem); }
+.segmented button { min-height: 40px; padding: 0 1rem; border: none; border-radius: var(--radius-md); background: transparent; color: var(--muted); font: inherit; font-weight: 500; }
+.segmented button[aria-selected="true"] { background: var(--surface); color: var(--foreground); font-weight: 600; box-shadow: var(--shadow-sm); }
+
+/* Toolbar: one row; on a phone it scrolls sideways and the page does not. */
+.toolbar { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+@media (max-width: 639px) {
+  .toolbar { flex-wrap: nowrap; overflow-x: auto; margin-inline: -1rem; padding-inline: 1rem; scrollbar-width: none; mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent); }
+  .toolbar > * { flex-shrink: 0; }
+}
+
+/* Board */
+.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(16rem, 1fr); gap: 1rem; overflow-x: auto; }
+.lane { background: var(--background-alt); border-radius: var(--radius-card); padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
+.laneHeader { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.laneCards { display: flex; flex-direction: column; gap: 0.5rem; }
+@media (max-width: 639px) {
+  .board { grid-auto-flow: row; overflow-x: visible; }
+  .laneCards { max-height: 32rem; overflow-y: auto; }
+}
+
+/* Dialog shell: centred window, bottom sheet on a phone */
+.scrim { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 1rem; background: color-mix(in srgb, var(--foreground) 35%, transparent); }
+.window { width: min(100%, var(--window-narrow)); max-height: calc(100dvh - 2rem); display: flex; flex-direction: column; background: var(--surface); color: var(--foreground); border: 1px solid var(--border-strong); border-radius: var(--radius-card); box-shadow: var(--shadow-lg); outline: none; }
+.window[data-size="wide"] { width: min(100%, var(--window-wide)); }
+.windowHeader { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 1rem 1rem 0.5rem; }
+.windowBody { padding: 0.5rem 1rem 1rem; overflow-y: auto; display: flex; flex-direction: column; gap: 1rem; min-height: 0; }
+.windowFooter { display: flex; gap: 0.5rem; padding: 0.75rem 1rem; border-top: 1px solid var(--border); }
+@media (max-width: 639px) {
+  .scrim { place-items: end stretch; padding: 0; }
+  .window, .window[data-size="wide"] { width: 100%; max-height: 92dvh; border-radius: var(--radius-card) var(--radius-card) 0 0; }
+  .windowFooter { padding-bottom: calc(0.75rem + env(safe-area-inset-bottom)); }
+}

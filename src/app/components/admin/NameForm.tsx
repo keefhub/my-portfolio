@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { LIST_MESSAGES } from "@/lib/admin/list";
+import { saveLabel } from "@/lib/admin/formWords";
 import { buttonStyle, fieldProps, FieldError, inputStyle, labelStyle } from "./formParts";
 import styles from "./taskBoard.module.css";
 
@@ -11,11 +12,18 @@ export default function NameForm(props: {
   message: string | undefined;
   onSubmit: (typed: string) => void;
   onCancel: () => void;
+  formId?: string;
+  onDirtyChange?: (dirty: boolean) => void;
 }): React.JSX.Element {
   const [typed, setTyped] = useState(props.initial);
   const fieldId = useId();
   const errorId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const { onDirtyChange, initial } = props;
+  useLayoutEffect(() => {
+    onDirtyChange?.(typed !== initial);
+  }, [typed, initial, onDirtyChange]);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -23,6 +31,7 @@ export default function NameForm(props: {
 
   return (
     <form
+      id={props.formId}
       noValidate
       className={styles.form}
       onSubmit={(event) => {
@@ -44,14 +53,16 @@ export default function NameForm(props: {
         onChange={(event) => setTyped(event.target.value)}
         {...fieldProps(errorId, props.message)}
       />
-      <div className={styles.actions}>
-        <button type="submit" style={buttonStyle} disabled={props.busy}>
-          Save
-        </button>
-        <button type="button" style={buttonStyle} onClick={props.onCancel}>
-          {LIST_MESSAGES.cancel}
-        </button>
-      </div>
+      {props.formId === undefined ? (
+        <div className={styles.actions}>
+          <button type="submit" style={buttonStyle} disabled={props.busy}>
+            {saveLabel("column")}
+          </button>
+          <button type="button" style={buttonStyle} onClick={props.onCancel}>
+            {LIST_MESSAGES.cancel}
+          </button>
+        </div>
+      ) : null}
     </form>
   );
 }

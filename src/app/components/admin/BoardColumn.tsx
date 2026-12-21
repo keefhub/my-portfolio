@@ -34,6 +34,7 @@ export default function BoardColumn(props: {
   const { board, column } = props;
   const { open, busy, start, detail, focus, sprint } = board;
   const [addDirty, setAddDirty] = useState(false);
+  const [renameDirty, setRenameDirty] = useState(false);
   const addInitial = useMemo(() => ({ ...NEW_TASK, sprintId: sprint.activeView ?? "" }), [sprint.activeView]);
   const inColumn = columnTasks(board.shownTasks, column.id);
   const isDone = column.id === board.doneColumnId;
@@ -79,13 +80,24 @@ export default function BoardColumn(props: {
         </button>
       </div>
       {open?.kind === "rename" && open.id === column.id ? (
-        <NameForm
-          initial={column.name}
+        <FormWindow
+          title="Rename column"
+          thing="column"
+          formId={`rename-column-${column.id}`}
+          dirty={renameDirty}
           busy={busy}
-          message={board.formMessage}
-          onSubmit={(typed) => void board.saveColumn(typed, column.id)}
-          onCancel={() => start(null)}
-        />
+          onClose={() => start(null)}
+        >
+          <NameForm
+            initial={column.name}
+            formId={`rename-column-${column.id}`}
+            onDirtyChange={setRenameDirty}
+            busy={busy}
+            message={board.formMessage}
+            onSubmit={(typed) => void board.saveColumn(typed, column.id)}
+            onCancel={() => start(null)}
+          />
+        </FormWindow>
       ) : null}
       {open?.kind === "remove" && open.id === column.id ? (
         <RemoveColumnConfirm

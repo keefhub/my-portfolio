@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { TASK_COLUMN_MESSAGES } from "@/lib/admin/taskColumns";
 import { TASK_MOVE_MESSAGES } from "@/lib/admin/taskMove";
 import { NO_FILTERS } from "@/lib/admin/taskFilter";
@@ -8,6 +9,7 @@ import { buttonStyle, ErrorMessage, Notice } from "./formParts";
 import BoardColumn from "./BoardColumn";
 import BoardDnd from "./BoardDnd";
 import BurndownPanel from "./BurndownPanel";
+import FormWindow from "./FormWindow";
 import NameForm from "./NameForm";
 import SprintPanel from "./SprintPanel";
 import TagManager from "./TagManager";
@@ -22,6 +24,7 @@ export default function TaskBoard(props: {
 }): React.JSX.Element {
   const board = useTaskBoard(props.openTaskId ?? null);
   const { columns, busy, open, start, sprint, failed } = board;
+  const [addDirty, setAddDirty] = useState(false);
 
   if (columns === null && !board.loadFailed) {
     // The board section appears only once the first read has settled, so what is on it is always true.
@@ -108,13 +111,24 @@ export default function TaskBoard(props: {
             />
           ) : null}
           {open?.kind === "add" ? (
-            <NameForm
-              initial=""
+            <FormWindow
+              title="Add column"
+              thing="column"
+              formId="add-column"
+              dirty={addDirty}
               busy={busy}
-              message={board.formMessage}
-              onSubmit={(typed) => void board.saveColumn(typed, undefined)}
-              onCancel={() => start(null)}
-            />
+              onClose={() => start(null)}
+            >
+              <NameForm
+                initial=""
+                formId="add-column"
+                onDirtyChange={setAddDirty}
+                busy={busy}
+                message={board.formMessage}
+                onSubmit={(typed) => void board.saveColumn(typed, undefined)}
+                onCancel={() => start(null)}
+              />
+            </FormWindow>
           ) : null}
           {columns.length === 0 ? (
             <p role="status" className={styles.note}>

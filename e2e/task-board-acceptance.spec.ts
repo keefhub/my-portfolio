@@ -251,12 +251,12 @@ const tasksIn = (page: Page, column: string): Locator => itemOf(page, column).ge
 const cardButtons = (page: Page, column: string): Locator => tasksIn(page, column).getByRole("button");
 const cardsIn = (page: Page, column: string): Locator => tasksIn(page, column).getByRole("listitem");
 const detailsOf = (page: Page, column: string): Locator => itemOf(page, column).getByRole("group", { name: "Task details" });
-const formOf = (page: Page, label: "New task" | "Change task"): Locator => screenOf(page).getByRole("form", { name: label });
+const formOf = (page: Page, label: "New task" | "Change task"): Locator => page.getByRole("form", { name: label });
 const titleOf = (form: Locator): Locator => form.getByLabel("Title", { exact: true });
 const descriptionOf = (form: Locator): Locator => form.getByLabel("Description", { exact: true });
 const priorityOf = (form: Locator): Locator => form.getByLabel("Priority", { exact: true });
 const dateButtonOf = (form: Locator): Locator => form.getByRole("button", { name: /^Due date/ });
-const fieldOf = (page: Page): Locator => screenOf(page).getByLabel("Column name");
+const fieldOf = (page: Page): Locator => page.getByLabel("Column name");
 const openCard = (page: Page, title: string, column = "To do"): Promise<void> => cardButtons(page, column).filter({ hasText: title }).click();
 const pageWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
 
@@ -316,13 +316,13 @@ test("E2E-ACC-01: the owner sees the board, adds, renames and removes a column, 
 
     await btn(screenOf(page), "Add column").click();
     await fieldOf(page).fill("Waiting");
-    await btn(screenOf(page), "Save").click();
+    await btn(page, "Save column").click();
     await expect(statusOf(page, "Column added")).toBeVisible();
     await expect(headingsOf(page)).toHaveText(["To do", "In progress", "Done", "Waiting"]);
 
     await btn(itemOf(page, "In progress"), "Rename").click();
     await fieldOf(page).fill("Doing");
-    await btn(screenOf(page), "Save").click();
+    await btn(page, "Save column").click();
     await expect(statusOf(page, "Column renamed")).toBeVisible();
     await expect(headingsOf(page)).toHaveText(["To do", "Doing", "Done", "Waiting"]);
 
@@ -361,7 +361,7 @@ test("E2E-ACC-02: the owner adds a task with title, markdown description, priori
     await descriptionOf(form).fill("Book the **appointment** first");
     await priorityOf(form).selectOption({ label: "High" });
     await chooseDateVia(page, dateButtonOf(form), "2026-12-20");
-    await btn(form, "Save").click();
+    await btn(page, "Save task").click();
     await expect(statusOf(page, "Task added")).toBeVisible();
     await expect(cardButtons(page, "To do")).toHaveText(["Renew passport"]);
   } finally {
@@ -410,7 +410,7 @@ test("E2E-ACC-03: the owner changes a task's title, description, priority, due d
     await descriptionOf(form).fill("Bring the *old* passport");
     await priorityOf(form).selectOption({ label: "Urgent" });
     await chooseDateVia(page, dateButtonOf(form), "2027-01-05");
-    await btn(form, "Save").click();
+    await btn(form, "Save task").click();
     await expect(statusOf(page, "Task saved")).toBeVisible();
   } finally {
     await context.close();
@@ -1416,14 +1416,14 @@ test("E2E-ACC-26: a failed save keeps what the owner typed and says so, a failed
     await descriptionOf(form).fill("Book the **appointment** first");
     await priorityOf(form).selectOption({ label: "High" });
     dbBreak();
-    await btn(form, "Save").click();
+    await btn(page, "Save task").click();
     await expect(form.getByRole("alert").filter({ hasText: "The task could not be saved. Try again." })).toBeVisible();
     await expect(titleOf(form)).toHaveValue("Renew passport");
     await expect(descriptionOf(form)).toHaveValue("Book the **appointment** first");
     await expect(priorityOf(form)).toHaveValue("high");
     dbFix();
     expect((await listTasks(request, owner)).map((t) => t.title)).toEqual(["Pay rent"]);
-    await btn(form, "Save").click();
+    await btn(page, "Save task").click();
     await expect(statusOf(page, "Task added")).toBeVisible();
     await expect(cardButtons(page, "In progress")).toHaveText(["Renew passport"]);
 

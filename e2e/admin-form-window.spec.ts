@@ -84,6 +84,31 @@ test("E2E-02: the owner saves a task from the window", async ({ browser }) => {
   await context.close();
 });
 
+test("E2E-03: the owner adds and renames a column in windows", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await ownerContext(browser, 1440, 900);
+  await openBoard(page, 1440);
+  const addWindow = page.getByRole("dialog", { name: "Add column", exact: true });
+  await page.getByRole("button", { name: "Add column", exact: true }).first().click();
+  await expect(addWindow).toBeVisible();
+  await addWindow.getByLabel("Column name", { exact: true }).fill("Review");
+  await addWindow.getByRole("button", { name: "Save column", exact: true }).click();
+  await expect(addWindow).toHaveCount(0);
+  await expect(column(page, "Review")).toBeVisible();
+
+  await column(page, "Review").getByRole("button", { name: "Rename", exact: true }).click();
+  const renameWindow = page.getByRole("dialog", { name: "Rename column", exact: true });
+  await expect(renameWindow).toBeVisible();
+  const field = renameWindow.getByLabel("Column name", { exact: true });
+  await field.fill("");
+  await field.fill("Checked");
+  await renameWindow.getByRole("button", { name: "Save column", exact: true }).click();
+  await expect(renameWindow).toHaveCount(0);
+  await expect(column(page, "Checked")).toBeVisible();
+  await expect(column(page, "Review")).toHaveCount(0);
+  await context.close();
+});
+
 test("E2E-04: the window opens as a bottom sheet on a phone", async ({ browser }) => {
   dbReset();
   const { context, page } = await ownerContext(browser, 390, 844);

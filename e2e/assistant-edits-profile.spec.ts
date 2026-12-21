@@ -187,7 +187,7 @@ test("E2E-05: a result the Profile section would refuse is a rule message", asyn
     [
       "add Mastodon http://m.test/keith to my links",
       { social: [{ label: "Mastodon", url: "http://m.test/keith" }] },
-      'The link "Mastodon" is not a full web address starting with https://. Nothing was changed.',
+      'The link "Mastodon" is not a full web address starting with "https://". Nothing was changed.',
     ],
   ];
   await seedProfile(request, PR1);

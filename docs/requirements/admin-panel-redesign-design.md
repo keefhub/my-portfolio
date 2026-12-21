@@ -250,7 +250,7 @@ Nothing here touches a public page, the blog, feeds, the sitemap, an API route, 
 - B16: No file under `src/` outside `src/app/components/admin/` names `buttonStyle` or `BUTTON_KINDS` (staged: widens to all of `src/` with fix R23).
 - B17: `src/app/components/admin/useFormWindow.ts`, once it exists, imports only `react`, and is imported by
   `BoardColumn.tsx`, `TagManager.tsx`, `SubscriptionIncome.tsx`, `SpendingCards.tsx`, `SpendingOffsets.tsx`,
-  and `MonthlySpending.tsx` of `src/app/components/admin/` (staged: `SubscriptionTagManager.tsx` joins with fix R22).
+  `MonthlySpending.tsx` and `SubscriptionTagManager.tsx` of `src/app/components/admin/`.
 
 ## Loads
 

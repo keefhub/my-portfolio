@@ -155,6 +155,6 @@ test("DESIGN-B16: no file under src/ outside the admin components names buttonSt
 test("DESIGN-B17: useFormWindow, once it exists, imports only react and is used by the seven window hosts", () => {
   if (!exists(A + "useFormWindow.ts")) return;
   expect(importsOf(A + "useFormWindow.ts").filter((s) => s !== "react")).toEqual([]);
-  const hosts = ["BoardColumn.tsx", "TagManager.tsx", "SubscriptionIncome.tsx", "SpendingCards.tsx", "SpendingOffsets.tsx", "MonthlySpending.tsx"];
+  const hosts = ["BoardColumn.tsx", "TagManager.tsx", "SubscriptionIncome.tsx", "SpendingCards.tsx", "SpendingOffsets.tsx", "MonthlySpending.tsx", "SubscriptionTagManager.tsx"];
   for (const h of hosts) expect(importsOf(A + h), h).toContain("./useFormWindow");
 });

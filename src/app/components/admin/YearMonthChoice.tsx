@@ -68,12 +68,11 @@ export default function YearMonthChoice(props: {
               rows={detail.segments.map((segment) => ({
                 key: segment.key,
                 colour: sliceColour(segment),
-                // BudgetSwatchList only prints `text`, so a node renders the name and the amount as two elements.
                 text: (
                   <>
                     <span>{segment.name}</span> <span>{amountText(bars.currency, segment.cents)}</span>
                   </>
-                ) as unknown as string,
+                ),
               }))}
             />
             <p>{detailTotalText(bars.currency, detail.totalCents)}</p>

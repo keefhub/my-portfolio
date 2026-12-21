@@ -1121,6 +1121,9 @@ test("E2E-04: the source button of an item opens that note in the Notes area", a
   await expect(noteField(page, "Text")).toHaveValue(BIO_OSM.text);
   await expect(button(areasGroup(page), "Notes")).toHaveAttribute("aria-pressed", "true");
 
+  // The note opens in a window over the areas; close it (no changes, so no prompt) before going back to Study.
+  await page.getByRole("dialog", { name: "Edit note" }).getByRole("button", { name: "Close", exact: true }).click();
+  await expect(noteField(page, "Title")).toHaveCount(0);
   await openStudy(page);
   await courseRadio(page, "Biology").click();
   await generateButton(page).click();
@@ -1542,17 +1545,19 @@ test("E2E-19: Study is the third area with its defaults, below the usage line, a
   await button(group, "Notes").click();
   await button(page, "Add note").click();
   await noteField(page, "Title").fill("Draft");
-  await button(group, "Study").click();
+  // The note form opens in a window that covers the areas, so the form is left through its Close button.
+  await page.getByRole("dialog", { name: "Add note" }).getByRole("button", { name: "Close", exact: true }).click();
   await expect(button(page, "Stay")).toBeVisible();
   await expect(button(page, "Leave without saving")).toBeVisible();
   await button(page, "Stay").click();
   await expect(noteField(page, "Title")).toHaveValue("Draft");
   await expect(studyScreen(page)).toHaveCount(0);
 
-  await button(group, "Study").click();
+  await page.getByRole("dialog", { name: "Add note" }).getByRole("button", { name: "Close", exact: true }).click();
   await button(page, "Leave without saving").click();
-  await expect(studyScreen(page)).toBeVisible();
   await expect(noteField(page, "Title")).toHaveCount(0);
+  await button(group, "Study").click();
+  await expect(studyScreen(page)).toBeVisible();
   await context.close();
 });
 

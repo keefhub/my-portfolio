@@ -1122,7 +1122,8 @@ test("E2E-26: leaving a Notes form with unsaved changes for Ask asks first, and 
 
   await button(page, "Add note").click();
   await noteField(page, "Title").fill("Draft");
-  await button(areasGroup(page), "Ask").click();
+  // The note form opens in a window that covers the areas, so the form is left through its Close button.
+  await page.getByRole("dialog", { name: "Add note" }).getByRole("button", { name: "Close", exact: true }).click();
   await expect(button(page, "Stay")).toBeVisible();
   await expect(button(page, "Leave without saving")).toBeVisible();
 
@@ -1131,10 +1132,11 @@ test("E2E-26: leaving a Notes form with unsaved changes for Ask asks first, and 
   await expect(noteField(page, "Title")).toHaveValue("Draft");
   await expect(askScreen(page)).toHaveCount(0);
 
-  await button(areasGroup(page), "Ask").click();
+  await page.getByRole("dialog", { name: "Add note" }).getByRole("button", { name: "Close", exact: true }).click();
   await button(page, "Leave without saving").click();
-  await expect(askScreen(page)).toBeVisible();
   await expect(noteField(page, "Title")).toHaveCount(0);
+  await button(areasGroup(page), "Ask").click();
+  await expect(askScreen(page)).toBeVisible();
   await context.close();
 });
 

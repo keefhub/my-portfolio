@@ -269,6 +269,28 @@ Reuse: every Step builds on `buttonStyle`, `Notice`, `FieldError`, `PUBLISH_MESS
 - **Stop-if:** an older spec locates one of these alerts by its removed class (report it; never edit that spec).
 - **Notes:** Builds on `ErrorMessage` of `src/app/components/admin/formParts.tsx`; no second copy of the look.
 
+### Step 10 — thermos fix (Q3): one button style source on tokens
+
+- **Tests:** none; structure only, no e2e file is added. The computed look of every button stays the same, which the Verify specs check.
+- **Depends on:** Steps 1 to 9
+- **Files:**
+  - change `src/app/components/admin/formParts.tsx`
+- **Risk:** high — `BUTTON_KINDS` styles every admin button; the look must not change.
+- **Done when:**
+  - `buttonStyle` in `formParts.tsx` is defined as `BUTTON_KINDS.secondary` (one source of the values, no second object literal), and no call site is rewritten.
+  - `BUTTON_KINDS.primary.borderRadius` and `BUTTON_KINDS.addRow.borderRadius` are `"var(--radius-sm)"` (the token holds `0.5rem` in `globals.css`, so the look is the same).
+  - `git grep -n '"0.5rem"' src/app/components/admin/formParts.tsx` finds nothing inside `BUTTON_KINDS`.
+  - The paddings `"0.5rem 1rem"` (primary), `"0 16px"` (secondary) and `"0.75rem"` (addRow) stay raw lengths because `globals.css` has no spacing token with those values; a comment above `BUTTON_KINDS` says so.
+  - No new dependency, route, setting, file or locked e2e file change.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/admin-type-and-status-styles.spec.ts` → 19 passed
+  - `npx playwright test e2e/admin-panel-redesign-design.spec.ts` → all passed
+  - `npx playwright test e2e/owner-publishes-profile.spec.ts` → all passed
+- **Stop-if:** a locked spec reads a button's border radius as a raw `0.5rem` string from the style attribute (report it; never edit that spec).
+- **Notes:** Builds on `BUTTON_KINDS`, `buttonStyle` and `buttonProps` of `src/app/components/admin/formParts.tsx` and the `--radius-sm` token of `src/app/globals.css`. `buttonStyle` already equals `BUTTON_KINDS.secondary` at the last commit; the Step keeps it that way.
+
 ## Version history
 
 | Version | Date | Change |
@@ -279,3 +301,4 @@ Reuse: every Step builds on `buttonStyle`, `Notice`, `FieldError`, `PUBLISH_MESS
 | 2c | 2026-12-20 | Plan correction to Steps 7 and 8 only: Files written one full path per line (the gate keeps only the first path of a bullet). |
 | 2d | 2026-12-20 | Added Step 9 (thermos fix F1): the remaining alerts render through `ErrorMessage`. |
 | 2e | 2026-12-20 | Plan correction to Step 9 only: `AdminPanel.tsx` removed from its Files; the sign-in card's two alerts keep their look (D10, E2E-11); grep Done-when line narrowed. |
+| 2f | 2026-12-21 | Added Step 10 (thermos fix Q3): radius tokens in `BUTTON_KINDS`, `buttonStyle` from `BUTTON_KINDS.secondary`. |

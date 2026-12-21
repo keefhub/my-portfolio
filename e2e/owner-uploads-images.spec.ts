@@ -2336,7 +2336,7 @@ test("E2E-31: the profile's photo can be chosen from the uploaded images, and th
   await expect(photoSelect(page).locator("option")).toHaveText(["None", "photo.jpg", "headshot.png"]);
   await photoSelect(page).selectOption({ label: "headshot.png" });
   await expect(photoPath(page)).toHaveValue("");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save profile", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Profile saved" })).toHaveText("Profile saved");
   expect(dbStored()).toEqual({ ...KEITH_BASE, photo: publicOf(HEADSHOT.id) });
 
@@ -2387,7 +2387,7 @@ test("E2E-33: when the uploaded images cannot be loaded the profile form still l
   expect(containsNone(text, LEAKS)).toBe(true);
 
   await photoPath(page).fill("/images/keith.jpg");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save profile", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Profile saved" })).toHaveText("Profile saved");
   expect((dbStored() as { photo: string }).photo).toBe("/images/keith.jpg");
   await context.close();

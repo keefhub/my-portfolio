@@ -928,21 +928,21 @@ test("E2E-11: a column that holds tasks is refused removal on the screen", async
   await postTask(request, owner, TODO, "Water the pothos", "", "medium", null);
   const { context, page } = await newOwnerContext(browser, 1280, { light: true });
   await openTasks(page, 1280);
-  await btn(itemOf(page, "To do"), "Remove").click();
-  await btn(page, "Confirm remove").click();
+  await btn(itemOf(page, "To do"), "Delete").click();
+  await btn(page, "Confirm delete").click();
   await expect(
     screenOf(page).getByRole("alert").filter({ hasText: "This column still holds tasks. Move them to another column first." }),
   ).toBeVisible();
-  await expect(page.getByRole("group", { name: "Confirm remove" })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Confirm delete" })).toHaveCount(0);
   await expect(headingsOf(page)).toHaveText(["To do", "In progress", "Done"]);
   await expect(cardButtons(page, "To do")).toHaveText(["Renew passport", "Water the pothos"]);
-  await expect(screenOf(page).getByText("Column removed")).toHaveCount(0);
+  await expect(screenOf(page).getByText("Column deleted.")).toHaveCount(0);
   await reopen(page);
   await expect(headingsOf(page)).toHaveText(["To do", "In progress", "Done"]);
   await expect(cardButtons(page, "To do")).toHaveText(["Renew passport", "Water the pothos"]);
-  await btn(itemOf(page, "Done"), "Remove").click();
-  await btn(page, "Confirm remove").click();
-  await expect(screenOf(page).getByText("Column removed")).toBeVisible();
+  await btn(itemOf(page, "Done"), "Delete").click();
+  await btn(page, "Confirm delete").click();
+  await expect(screenOf(page).getByText("Column deleted.")).toBeVisible();
   await expect(headingsOf(page)).toHaveText(["To do", "In progress"]);
   await context.close();
 });

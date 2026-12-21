@@ -1006,7 +1006,7 @@ test("E2E-14: tags are created in the task's editor, saved onto the task and kep
     const form = formIn(editor, "New tag");
     await form.getByLabel("Tag name").fill("Admin");
     await colourRadio(form, 2).click();
-    await btn(form, "Create tag").click();
+    await btn(form, "Save tag").click();
     await expect(statusOf(page, "Tag created")).toBeVisible();
     await expect(checkboxOf(editor, "Admin")).toBeChecked();
     await expect(editor.getByText("No tags yet", { exact: true })).toHaveCount(0);
@@ -1115,7 +1115,7 @@ test("E2E-16: a failed tag save keeps the ticks, says so once and stores nothing
     await form.getByLabel("Tag name").fill("Errands");
     await colourRadio(form, 3).click();
     dbMarkTags();
-    await btn(form, "Create tag").click();
+    await btn(form, "Save tag").click();
     await expect(form.getByRole("alert")).toHaveText(FAILED);
     await expect(editor.getByRole("alert")).toHaveCount(1);
     await expect(form.getByLabel("Tag name")).toHaveValue("Errands");
@@ -1291,8 +1291,8 @@ test("E2E-19: at 375 px in both themes the chips, the editor and the manager fit
       await expect(editor).toBeVisible();
       expect(await pageWidth(page)).toBeLessThanOrEqual(375);
       expect(await contrastOf(labelOfTag(page, editor, "C1"))).toBeGreaterThanOrEqual(4.5);
-      for (const name of ["Save tags", "Cancel", "Create tag"]) {
-        const button = name === "Create tag" ? btn(formIn(editor, "New tag"), name) : btn(editor, name);
+      for (const name of ["Save tags", "Cancel", "Save tag"]) {
+        const button = name === "Save tag" ? btn(formIn(editor, "New tag"), name) : btn(editor, name);
         expect(await contrastOf(button), name).toBeGreaterThanOrEqual(4.5);
       }
       await btn(editor, "Cancel").click();

@@ -1,5 +1,6 @@
 "use client";
 
+import { saveLabel } from "@/lib/admin/formWords";
 import { useEffect, useRef, useState } from "react";
 import { PROFILE_HISTORY_MESSAGES } from "@/lib/admin/history";
 import { restoreProfileVersion } from "@/lib/admin/historyClient";
@@ -549,7 +550,7 @@ export default function ProfileEditor(): React.JSX.Element {
           </fieldset>
 
           <button type="submit" style={actionStyle} disabled={saving}>
-            Save
+            {saveLabel("profile")}
           </button>
           {message && <Notice kind={message.kind} text={message.text} />}
         </form>

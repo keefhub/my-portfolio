@@ -450,7 +450,7 @@ test("E2E-02: the owner sees the starting columns at 375 in the dark theme", asy
   expect(await contrastOf(btn(screenOf(page), "Add column"))).toBeGreaterThanOrEqual(4.5);
   const toDo = itemOf(page, "To do");
   expect(await contrastOf(btn(toDo, "Rename"))).toBeGreaterThanOrEqual(4.5);
-  expect(await contrastOf(btn(toDo, "Remove"))).toBeGreaterThanOrEqual(4.5);
+  expect(await contrastOf(btn(toDo, "Delete"))).toBeGreaterThanOrEqual(4.5);
   await context.close();
 });
 
@@ -463,8 +463,8 @@ test("E2E-03: the owner removes all three starting columns and they do not come 
   const { context, page } = await newOwnerContext(browser, 1280);
   await openTasks(page, 1280);
   for (let i = 0; i < 3; i++) {
-    await btn(listOf(page).getByRole("listitem").first(), "Remove").click();
-    await btn(page, "Confirm remove").click();
+    await btn(listOf(page).getByRole("listitem").first(), "Delete").click();
+    await btn(page, "Confirm delete").click();
     await expect(headingsOf(page)).toHaveCount(2 - i);
   }
   await expect(screenOf(page).getByText("No columns yet")).toBeVisible();
@@ -523,16 +523,16 @@ test("E2E-06: the owner removes a column after confirming", async ({ browser, re
   const { context, page } = await newOwnerContext(browser, 1280);
   await openTasks(page, 1280);
   const item = itemOf(page, "Waiting");
-  await btn(item, "Remove").click();
-  const group = item.getByRole("group", { name: "Confirm remove" });
+  await btn(item, "Delete").click();
+  const group = item.getByRole("group", { name: "Confirm delete" });
   await expect(group).toBeVisible();
-  await expect(group).toContainText('Remove the column "Waiting"?');
-  await expect(btn(group, "Confirm remove")).toBeVisible();
+  await expect(group).toContainText('Delete the column "Waiting"?');
+  await expect(btn(group, "Confirm delete")).toBeVisible();
   await expect(btn(group, "Cancel")).toBeVisible();
   await expect(headingsOf(page)).toHaveCount(4);
   expect(await getNames(request)).toHaveLength(4);
-  await btn(group, "Confirm remove").click();
-  await expect(screenOf(page).getByText("Column removed")).toBeVisible();
+  await btn(group, "Confirm delete").click();
+  await expect(screenOf(page).getByText("Column deleted.")).toBeVisible();
   await seeNames(page, DEFAULT_NAMES);
   await reopen(page);
   await seeNames(page, DEFAULT_NAMES);
@@ -547,16 +547,16 @@ test("E2E-07: cancelling the removal keeps the column", async ({ browser, reques
   const { context, page } = await newOwnerContext(browser, 1280);
   await openTasks(page, 1280);
   const item = itemOf(page, "Waiting");
-  await btn(item, "Remove").click();
+  await btn(item, "Delete").click();
   await btn(item, "Cancel").click();
-  await expect(page.getByRole("group", { name: "Confirm remove" })).toBeHidden();
+  await expect(page.getByRole("group", { name: "Confirm delete" })).toBeHidden();
   await seeNames(page, [...DEFAULT_NAMES, "Waiting"]);
   await reopen(page);
   await seeNames(page, [...DEFAULT_NAMES, "Waiting"]);
   const names = await getNames(request);
   expect(names).toHaveLength(4);
   expect(names[3]).toBe("Waiting");
-  await expect(screenOf(page).getByText("Column removed")).toHaveCount(0);
+  await expect(screenOf(page).getByText("Column deleted.")).toHaveCount(0);
   await context.close();
 });
 
@@ -639,9 +639,9 @@ test("E2E-11: a failed rename or remove changes nothing", async ({ browser }) =>
   await expect(fieldOf(page)).toHaveValue("Finished");
   await btn(page, "Cancel").click();
   await btn(page, "Leave without saving").click();
-  await btn(itemOf(page, "Done"), "Remove").click();
-  await btn(page, "Confirm remove").click();
-  await expect(screenOf(page).getByRole("alert").filter({ hasText: "The column could not be removed. Try again." })).toBeVisible();
+  await btn(itemOf(page, "Done"), "Delete").click();
+  await btn(page, "Confirm delete").click();
+  await expect(screenOf(page).getByRole("alert").filter({ hasText: "The column could not be deleted. Try again." })).toBeVisible();
   await seeNames(page, DEFAULT_NAMES);
   dbFix();
   await reopen(page);

@@ -326,13 +326,13 @@ test("E2E-ACC-01: the owner sees the board, adds, renames and removes a column, 
     await expect(statusOf(page, "Column renamed")).toBeVisible();
     await expect(headingsOf(page)).toHaveText(["To do", "Doing", "Done", "Waiting"]);
 
-    await btn(itemOf(page, "Waiting"), "Remove").click();
-    await btn(page, "Confirm remove").click();
-    await expect(statusOf(page, "Column removed")).toBeVisible();
+    await btn(itemOf(page, "Waiting"), "Delete").click();
+    await btn(page, "Confirm delete").click();
+    await expect(statusOf(page, "Column deleted.")).toBeVisible();
     await expect(headingsOf(page)).toHaveText(["To do", "Doing", "Done"]);
 
-    await btn(itemOf(page, "To do"), "Remove").click();
-    await btn(page, "Confirm remove").click();
+    await btn(itemOf(page, "To do"), "Delete").click();
+    await btn(page, "Confirm delete").click();
     await expect(screenOf(page).getByRole("alert").filter({ hasText: "This column still holds tasks. Move them to another column first." })).toBeVisible();
     await expect(headingsOf(page)).toHaveText(["To do", "Doing", "Done"]);
     await expect(cardButtons(page, "To do")).toHaveText(["Renew passport"]);
@@ -723,7 +723,7 @@ test("E2E-ACC-10: the owner creates a sprint, puts tasks in it, shows only that 
     await form.getByLabel("Sprint name", { exact: true }).fill("Sprint 12");
     await chooseDateVia(page, form.getByRole("button", { name: /^Start date/ }), "2026-12-07");
     await chooseDateVia(page, form.getByRole("button", { name: /^End date/ }), "2026-12-11");
-    await btn(form, "Save").click();
+    await btn(form, "Save sprint").click();
     await expect(statusOf(page, "Sprint added")).toBeVisible();
     await expect(group.getByRole("list", { name: "Sprints", exact: true }).getByRole("listitem")).toHaveCount(1);
   } finally {

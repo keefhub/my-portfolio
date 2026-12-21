@@ -346,7 +346,7 @@ test("E2E-02: column actions read as quiet text actions", async ({ browser, requ
     const lane = itemOf(page, TODO_COLUMN);
     await expect(cardsIn(page, TODO_COLUMN)).toHaveCount(1);
     const firstCardTop = await top(cardsIn(page, TODO_COLUMN));
-    for (const name of ["Rename", "Remove", "Mark as done column"]) {
+    for (const name of ["Rename", "Delete", "Mark as done column"]) {
       const b = btn(lane, name);
       await expect(b).toHaveCount(1);
       const look = await b.evaluate((el) => {
@@ -471,7 +471,7 @@ test("E2E-08 [guard]: phone lane actions stay visible, 44 px and inside the page
     await openTasks(page, 375);
     const lane = itemOf(page, TODO_COLUMN);
     await expect(cardsIn(page, TODO_COLUMN)).toHaveCount(1);
-    for (const name of ["Add task", "Rename", "Remove", "Mark as done column"]) {
+    for (const name of ["Add task", "Rename", "Delete", "Mark as done column"]) {
       const b = btn(lane, name);
       await expect(b, name).toBeVisible();
       const box = (await b.boundingBox())!;

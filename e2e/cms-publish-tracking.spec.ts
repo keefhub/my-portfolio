@@ -892,7 +892,7 @@ test("E2E-26: saving an entry and the profile updates the count without a reload
     await expect(TopText(page, "1 change not live")).toBeVisible();
     await Go(page, "Profile");
     await page.getByRole("textbox", { name: "Headline", exact: true }).fill("Staff engineer");
-    await Button(page, "Save").click();
+    await Button(page, "Save profile").click();
     await expect(page.getByText("Profile saved").first()).toBeVisible();
     await expect(TopText(page, "2 changes not live")).toBeVisible();
   } finally {

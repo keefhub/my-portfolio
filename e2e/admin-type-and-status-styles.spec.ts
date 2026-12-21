@@ -325,7 +325,7 @@ test("E2E-09 [guard]: a successful Publish stays plain muted text", async ({ bro
 test("E2E-05: an error message in the light theme", async ({ browser }) => {
   const { context, page } = await openProfileWithFailingSave(browser, 1440, "light");
   await fillValidProfile(page, "Changed headline");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save profile", exact: true }).click();
   const a = alertOf(page);
   await expect(a).toHaveText(SAVE_FAILED);
   await expectErrorLook(page, a, "light");
@@ -336,14 +336,14 @@ test("E2E-05: an error message in the light theme", async ({ browser }) => {
 test("E2E-06: the same error in the dark theme", async ({ browser }) => {
   const light = await openProfileWithFailingSave(browser, 1440, "light");
   await fillValidProfile(light.page, "Changed headline");
-  await light.page.getByRole("button", { name: "Save", exact: true }).click();
+  await light.page.getByRole("button", { name: "Save profile", exact: true }).click();
   await expect(alertOf(light.page)).toHaveText(SAVE_FAILED);
   const lightColor = await computed(alertOf(light.page), "color");
   await light.context.close();
 
   const { context, page } = await openProfileWithFailingSave(browser, 1440, "dark");
   await fillValidProfile(page, "Changed headline");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save profile", exact: true }).click();
   const a = alertOf(page);
   await expect(a).toHaveText(SAVE_FAILED);
   const { color } = await expectErrorLook(page, a, "dark");
@@ -355,7 +355,7 @@ test("E2E-06: the same error in the dark theme", async ({ browser }) => {
 test("E2E-07: the error follows a theme switch at once and later", async ({ browser }) => {
   const { context, page } = await openProfileWithFailingSave(browser, 1440, "light");
   await fillValidProfile(page, "Changed headline");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save profile", exact: true }).click();
   const a = alertOf(page);
   await expect(a).toHaveText(SAVE_FAILED);
   await expectErrorLook(page, a, "light");
@@ -371,7 +371,7 @@ test("E2E-07: the error follows a theme switch at once and later", async ({ brow
 test("E2E-10: typed text survives a failed save", async ({ browser }) => {
   const { context, page, puts } = await openProfileWithFailingSave(browser, 1440, "light");
   await fillValidProfile(page, "Builder of calm software");
-  const save = page.getByRole("button", { name: "Save", exact: true });
+  const save = page.getByRole("button", { name: "Save profile", exact: true });
   await save.click();
   const a = alertOf(page);
   await expect(a).toBeVisible();
@@ -389,7 +389,7 @@ test("E2E-10: typed text survives a failed save", async ({ browser }) => {
 test("E2E-18: a long error stays inside a phone screen", async ({ browser }) => {
   const { context, page } = await openProfileWithFailingSave(browser, 375, "light");
   await fillValidProfile(page, "x".repeat(120));
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save profile", exact: true }).click();
   const a = alertOf(page);
   await expect(a).toBeVisible();
   const [sw, cw] = await a.evaluate((el) => [el.scrollWidth, el.clientWidth]);

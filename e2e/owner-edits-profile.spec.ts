@@ -759,7 +759,7 @@ test("E2E-14: the owner edits every field, saves, and the saved profile comes ba
   await buttonNamed(page, "Add social link").click();
   await field(page, "Social link 1 label").fill("GitHub");
   await field(page, "Social link 1 address").fill("https://github.com/example");
-  await buttonNamed(page, "Save").click();
+  await buttonNamed(page, "Save profile").click();
 
   await expect(statusWith(page, "Profile saved")).toHaveText("Profile saved");
   await expect(page.getByText(NO_PROFILE)).toHaveCount(0);
@@ -798,7 +798,7 @@ test("E2E-15: with nothing stored the form is empty and writes nothing until the
 
   await field(page, "Name").fill("Keith Lim");
   await field(page, "Headline").fill("Software Engineer");
-  await buttonNamed(page, "Save").click();
+  await buttonNamed(page, "Save profile").click();
   await expect(statusWith(page, "Profile saved")).toHaveText("Profile saved");
   await expect(page.getByText(NO_PROFILE)).toHaveCount(0);
   expect(dbStored()).toEqual(BASE);
@@ -906,7 +906,7 @@ test("E2E-16: an invalid field is refused beside the field, the typed values sta
     await expect(field(page, "Name"), c.label).toHaveValue("Keith Lim");
 
     await c.apply(page);
-    await buttonNamed(page, "Save").click();
+    await buttonNamed(page, "Save profile").click();
 
     await expect(alertWith(page, c.message), c.label).toHaveText(c.message);
     await expect(field(page, c.target), c.label).toHaveAccessibleDescription(c.message);
@@ -970,19 +970,19 @@ test("E2E-18: a failed save keeps what was typed, shows the fixed message, and a
   await expect(field(page, "Name")).toHaveValue("Keith Lim");
   await field(page, "Headline").fill("Staff Engineer");
   dbBreak();
-  await buttonNamed(page, "Save").click();
+  await buttonNamed(page, "Save profile").click();
 
   await expect(alertWith(page, SAVE_FAILED)).toHaveText(SAVE_FAILED);
   await expect(field(page, "Headline")).toHaveValue("Staff Engineer");
   await expect(page.getByText("Profile saved")).toHaveCount(0);
   await expect(page.getByText("Saving…")).toHaveCount(0);
-  await expect(buttonNamed(page, "Save")).toBeEnabled();
+  await expect(buttonNamed(page, "Save profile")).toBeEnabled();
   const panelText = await page.getByRole("region", { name: "Admin", exact: true }).innerText();
   for (const leak of LEAKS) expect(panelText, "panel leaks " + leak).not.toContain(leak);
   expect((dbStored() as { headline: string }).headline).toBe("Software Engineer");
 
   dbFix();
-  await buttonNamed(page, "Save").click();
+  await buttonNamed(page, "Save profile").click();
   await expect(statusWith(page, "Profile saved")).toHaveText("Profile saved");
   await expect(alertWith(page, SAVE_FAILED)).toHaveCount(0);
   expect(dbStored()).toEqual({ ...KEITH, headline: "Staff Engineer" });
@@ -1005,7 +1005,7 @@ test("E2E-19: saving the profile does not change the public site", async ({ brow
   await field(page, "Headline").fill("H");
   await buttonNamed(page, "Add paragraph").click();
   await field(page, "About paragraph 1").fill("Someone Else about text.");
-  await buttonNamed(page, "Save").click();
+  await buttonNamed(page, "Save profile").click();
   await expect(statusWith(page, "Profile saved")).toHaveText("Profile saved");
   expect((dbStored() as { name: string }).name).toBe("Someone Else");
 
@@ -1043,7 +1043,7 @@ test("E2E-20: what is saved is trimmed, blank paragraphs and empty links are dro
   await buttonNamed(page, "Add social link").click();
   await field(page, "Social link 3 label").fill("GitHub");
   await field(page, "Social link 3 address").fill(" https://github.com/example ");
-  await buttonNamed(page, "Save").click();
+  await buttonNamed(page, "Save profile").click();
 
   await expect(statusWith(page, "Profile saved")).toHaveText("Profile saved");
   expect(dbStored()).toEqual({
@@ -1113,18 +1113,18 @@ test("E2E-22: a double click on Save sends one request, disables the form while 
     await route.continue();
   });
 
-  await buttonNamed(page, "Save").dblclick();
+  await buttonNamed(page, "Save profile").dblclick();
   await expect(statusWith(page, "Saving…")).toHaveText("Saving…");
   await expect(field(page, "Name")).toBeDisabled();
   await expect(field(page, "Headline")).toBeDisabled();
   await expect(buttonNamed(page, "Add paragraph")).toBeDisabled();
-  await expect(buttonNamed(page, "Save")).toBeDisabled();
+  await expect(buttonNamed(page, "Save profile")).toBeDisabled();
   await expect.poll(() => puts).toBe(1);
 
   release();
   await expect(statusWith(page, "Profile saved")).toHaveText("Profile saved");
   await expect(field(page, "Name")).toBeEnabled();
-  await expect(buttonNamed(page, "Save")).toBeEnabled();
+  await expect(buttonNamed(page, "Save profile")).toBeEnabled();
   expect(puts).toBe(1);
   await context.close();
 });
@@ -1140,7 +1140,7 @@ test("E2E-23: a save with a session that is no longer valid shows the save messa
   await expect(field(page, "Name")).toHaveValue("Keith Lim");
   await field(page, "Headline").fill("Staff Engineer");
   await context.addCookies([{ name: SESSION_COOKIE, value: "not-a-token", url: baseURL as string }]);
-  await buttonNamed(page, "Save").click();
+  await buttonNamed(page, "Save profile").click();
 
   await expect(alertWith(page, SAVE_FAILED)).toHaveText(SAVE_FAILED);
   await expect(field(page, "Headline")).toHaveValue("Staff Engineer");
@@ -1168,7 +1168,7 @@ test("E2E-24: a network failure on save shows the save message, keeps the typed 
     else await route.continue();
   };
   await page.route("**/api/admin/profile/", abortPut);
-  await buttonNamed(page, "Save").click();
+  await buttonNamed(page, "Save profile").click();
 
   await expect(alertWith(page, SAVE_FAILED)).toHaveText(SAVE_FAILED);
   await expect(field(page, "Headline")).toHaveValue("Staff Engineer");
@@ -1176,7 +1176,7 @@ test("E2E-24: a network failure on save shows the save message, keeps the typed 
   expect((dbStored() as { headline: string }).headline).toBe("Software Engineer");
 
   await page.unroute("**/api/admin/profile/", abortPut);
-  await buttonNamed(page, "Save").click();
+  await buttonNamed(page, "Save profile").click();
   await expect(statusWith(page, "Profile saved")).toHaveText("Profile saved");
   expect((dbStored() as { headline: string }).headline).toBe("Staff Engineer");
   await context.close();
@@ -1220,11 +1220,11 @@ test("E2E-26: two saves from two windows both succeed and the later one wins", a
   }
 
   await field(a.page, "Headline").fill("From A");
-  await buttonNamed(a.page, "Save").click();
+  await buttonNamed(a.page, "Save profile").click();
   await expect(statusWith(a.page, "Profile saved")).toHaveText("Profile saved");
 
   await field(b.page, "Name").fill("From B");
-  await buttonNamed(b.page, "Save").click();
+  await buttonNamed(b.page, "Save profile").click();
   await expect(statusWith(b.page, "Profile saved")).toHaveText("Profile saved");
   await expect(b.page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
   expect(dbStored()).toEqual({ ...KEITH, name: "From B" });
@@ -1280,7 +1280,7 @@ test("E2E-27: the screen fits a 375-pixel phone and is styled from the theme tok
     }
 
     await field(page, "Name").fill("");
-    await buttonNamed(page, "Save").click();
+    await buttonNamed(page, "Save profile").click();
     const nameAlert = alertWith(page, "Name is required");
     await expect(nameAlert, theme).toHaveText("Name is required");
 
@@ -1339,7 +1339,7 @@ test("E2E-28: nothing the browser receives carries a database setting or detail,
   await openProfile(page);
   await expect(field(page, "Name")).toHaveValue("Keith Lim");
   await field(page, "Headline").fill("Saved");
-  await buttonNamed(page, "Save").click();
+  await buttonNamed(page, "Save profile").click();
   await expect(statusWith(page, "Profile saved")).toHaveText("Profile saved");
   await page.reload();
   await page.waitForLoadState("networkidle");

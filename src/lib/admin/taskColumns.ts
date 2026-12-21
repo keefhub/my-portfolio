@@ -43,7 +43,7 @@ export function columnProblemMessage(problem: ColumnNameProblem): string {
 }
 
 export function columnRemoveQuestion(name: string): string {
-  return `Remove the column "${name}"?`;
+  return `Delete the column "${name}"?`;
 }
 
 export const DONE_COLUMN_LABEL = "Done column";
@@ -64,13 +64,13 @@ export const TASK_COLUMN_MESSAGES: {
   doneFailed: string;
 } = {
   saveFailed: "The column could not be saved. Try again.",
-  removeFailed: "The column could not be removed. Try again.",
+  removeFailed: "The column could not be deleted. Try again.",
   loadFailed: "The board could not be loaded.",
   loading: "Loading the board…",
   empty: "No columns yet",
   added: "Column added",
   renamed: "Column renamed",
-  removed: "Column removed",
+  removed: "Column deleted.",
   hasTasks: "This column still holds tasks. Move them to another column first.",
   doneSaved: "Done column saved",
   doneFailed: "The done column could not be saved. Try again.",

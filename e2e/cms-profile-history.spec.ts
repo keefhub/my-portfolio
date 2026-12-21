@@ -674,12 +674,12 @@ test("E2E-21: autosave and Save add versions to the open history", async ({ brow
     await expect(items.nth(0)).toContainText("Autosaved headline");
     await expect(items.nth(0)).toContainText("Current");
     await expect(items.nth(1)).not.toContainText("Current");
-    await Button(page, "Save").click();
+    await Button(page, "Save profile").click();
     await expect(page.getByRole("status").filter({ hasText: "Profile saved" })).toBeVisible();
     expect(pVersions().length).toBe(2);
     await expect(items).toHaveCount(2);
     await Headline(page).fill("Manual headline");
-    await Button(page, "Save").click();
+    await Button(page, "Save profile").click();
     await expect(items).toHaveCount(3, { timeout: 15000 });
     await expect(items.nth(0)).toContainText("Manual headline");
     expect(headlines()).toEqual(["Frontend engineer", "Autosaved headline", "Manual headline"]);

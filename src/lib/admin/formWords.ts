@@ -9,7 +9,9 @@ export type FormThing =
   | "income"
   | "amount"
   | "repayment"
-  | "card";
+  | "card"
+  | "profile"
+  | "sprint";
 
 export const FORM_THINGS: Record<FormThing, string> = {
   task: "task",
@@ -23,6 +25,8 @@ export const FORM_THINGS: Record<FormThing, string> = {
   amount: "amount",
   repayment: "repayment",
   card: "card",
+  profile: "profile",
+  sprint: "sprint",
 };
 
 export function saveLabel(thing: FormThing): string {

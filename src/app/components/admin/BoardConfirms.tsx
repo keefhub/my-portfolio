@@ -13,11 +13,11 @@ export function RemoveColumnConfirm(props: {
   onCancel: () => void;
 }): React.JSX.Element {
   return (
-    <div role="group" aria-label="Confirm remove" className={styles.confirm}>
+    <div role="group" aria-label="Confirm delete" className={styles.confirm}>
       <p className={styles.question}>{columnRemoveQuestion(props.column.name)}</p>
       <div className={styles.actions}>
         <button type="button" style={buttonStyle} disabled={props.busy} onClick={props.onConfirm}>
-          Confirm remove
+          Confirm delete
         </button>
         <button type="button" style={buttonStyle} disabled={props.busy} onClick={props.onCancel}>
           {LIST_MESSAGES.cancel}

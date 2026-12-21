@@ -666,7 +666,7 @@ test("E2E-08: each sprint problem shows its own message and keeps what was typed
     const form = sprintForm(page);
     const msg = (text: string): Locator => form.getByText(text, { exact: true });
     const nameField = form.getByLabel("Sprint name", { exact: true });
-    const save = (): Promise<void> => btn(form, "Save").click();
+    const save = (): Promise<void> => btn(form, "Save sprint").click();
 
     await expect(sprintItems(page)).toHaveCount(1);
     await btn(sprintGroup(page), "Add sprint").click();
@@ -783,7 +783,7 @@ test("E2E-09: a failed sprint save keeps the typed values and a retry stores one
     await chooseDate(page, sprintForm(page), "End date", "2026-12-27");
 
     dbMark();
-    await btn(sprintForm(page), "Save").click();
+    await btn(sprintForm(page), "Save sprint").click();
     await expect(sprintForm(page).getByText("The sprint could not be saved. Try again.", { exact: true })).toBeVisible();
     await expect(sprintForm(page)).toBeVisible();
     await expect(name).toHaveValue("Sprint 1");
@@ -793,7 +793,7 @@ test("E2E-09: a failed sprint save keeps the typed values and a retry stores one
     await expect(sprintGroup(page).getByText("No sprints yet.", { exact: true })).toBeVisible();
 
     dbUnmark();
-    await btn(sprintForm(page), "Save").click();
+    await btn(sprintForm(page), "Save sprint").click();
     await expect(statusOf(page, "Sprint added")).toBeVisible();
     await expect(sprintItems(page)).toHaveCount(1);
     const { sprints } = await getSprints(request, owner);
@@ -1154,7 +1154,7 @@ test("E2E-11: the task form has a Sprint field and saving it puts the sprint on 
     await sprintForm(page).getByLabel("Sprint name", { exact: true }).fill("Sprint 1");
     await chooseDate(page, sprintForm(page), "Start date", "2026-12-14");
     await chooseDate(page, sprintForm(page), "End date", "2026-12-27");
-    await btn(sprintForm(page), "Save").click();
+    await btn(sprintForm(page), "Save sprint").click();
     await expect(statusOf(page, "Sprint added")).toBeVisible();
 
     // (3)
@@ -1292,7 +1292,7 @@ test("E2E-17: the sprint screens fit 375 px and read at contrast 4.5 in both the
       await sprintForm(page).getByLabel("Sprint name", { exact: true }).fill("Sprint 1");
       await chooseDate(page, sprintForm(page), "Start date", "2026-12-14");
       await chooseDate(page, sprintForm(page), "End date", "2026-12-27");
-      await btn(sprintForm(page), "Save").click();
+      await btn(sprintForm(page), "Save sprint").click();
       await expect(statusOf(page, "Sprint added")).toBeVisible();
       const first = sprintItems(page).first();
       await expect(first.getByText("Sprint 1", { exact: true })).toBeVisible();

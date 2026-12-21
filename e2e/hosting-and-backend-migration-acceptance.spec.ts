@@ -51,7 +51,7 @@ const T_OUT = "Admin Sign in with Google";
 const T_DENY = "Admin This account is not allowed to use the admin panel. Sign out";
 const MENU = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images", "Knowledge base", "Tasks", "Subscriptions"];
 const T_OWNER =
-  "Admin Publish No changes waiting Not published since this update Site content Overview Profile Experience 0 Projects 0 Certifications 0 Tech stack 0 Posts 0 Images 0 Personal Knowledge base Tasks Subscriptions Sign out Overview Welcome back. Pick a section to edit your site. My tasks Nothing needs you right now Open Tasks Assistant Describe a task to add. Nothing is saved until you approve it. Instruction Send Profile Your name, photo, about text and links. Open Profile Experience Roles on your timeline. Entries: 0 Open Experience Projects Projects shown on your home page. Entries: 0 Open Projects Certifications Badges and credentials. Entries: 0 Open Certifications Tech stack Tools grouped by category. Entries: 0 Open Tech stack Posts Blog posts, drafts and published. Entries: 0 Open Posts Images Uploaded pictures for your content. Open Images Knowledge base Your study notes, grouped by course. Open Knowledge base Tasks Your to-dos on a board of columns. Open Tasks Subscriptions Your paid subscriptions and when they renew. Open Subscriptions";
+  "Admin Publish No changes waiting Not published since this update Site content Overview Profile Experience 0 Projects 0 Certifications 0 Tech stack 0 Posts 0 Images 0 Personal Knowledge base Tasks Subscriptions Sign out Overview Welcome back. Pick a section to edit your site. My tasks Nothing needs you right now Open Tasks Assistant Describe what to add, change or delete in the panel. Nothing is saved until you approve it. Instruction Send Profile Your name, photo, about text and links. Open Profile Experience Roles on your timeline. Entries: 0 Open Experience Projects Projects shown on your home page. Entries: 0 Open Projects Certifications Badges and credentials. Entries: 0 Open Certifications Tech stack Tools grouped by category. Entries: 0 Open Tech stack Posts Blog posts, drafts and published. Entries: 0 Open Posts Images Uploaded pictures for your content. Open Images Knowledge base Your study notes, grouped by course. Open Knowledge base Tasks Your to-dos on a board of columns. Open Tasks Subscriptions Your paid subscriptions and when they renew. Open Subscriptions";
 // the menu names the posts section "Posts"; its screen keeps the heading "Blog posts"
 const menuName = (label: string) => (label === "Blog posts" ? "Posts" : label);
 const DENY_TEXT = "This account is not allowed to use the admin panel.";
@@ -687,7 +687,7 @@ test("E2E-ACC-04: after signing out and reloading the panel shows the sign-in sc
 // §6.5: create, edit and (after confirming) delete on each of the seven screens
 // =====================================================================================================================
 
-const saveButton = (screen: Locator) => screen.getByRole("button", { name: "Save", exact: true });
+const saveButton = (screen: Locator) => screen.getByRole("button", { name: "Save profile", exact: true });
 // A list's form opens in a window (a dialog portalled to the body), whose Save reads "Save entry" ("Save post" for a post).
 const listSave = (screen: Locator, name = "Save entry") =>
   screen.page().getByRole("dialog", { name: /^(Add|Edit) (entry|post)$/ }).getByRole("button", { name, exact: true });

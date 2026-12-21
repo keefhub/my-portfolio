@@ -1,5 +1,6 @@
 "use client";
 
+import { saveLabel } from "@/lib/admin/formWords";
 import { useEffect, useRef, useState } from "react";
 import { LIST_MESSAGES } from "@/lib/admin/list";
 import {
@@ -103,7 +104,7 @@ export default function TaskTagsEditor(props: {
       <TagForm
         key={formKey}
         label="New tag"
-        submitLabel="Create tag"
+        submitLabel={saveLabel("tag")}
         initial={{ name: "", colour: 1 }}
         busy={busy}
         error={formError}

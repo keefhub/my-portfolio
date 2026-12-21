@@ -225,17 +225,17 @@ export default function TaskChecklist(props: Props): React.JSX.Element {
             ref={bindNode(removeNodes, item.id)}
             type="button"
             style={buttonStyle}
-            aria-label={`Remove item ${item.text}`}
+            aria-label={`Delete item ${item.text}`}
             disabled={busy}
             onClick={() => openRemove(item)}
           >
-            Remove
+            Delete
           </button>
         </div>
         {removingItem !== undefined && removingItem.id === item.id ? (
           <div
             role="group"
-            aria-label="Confirm item remove"
+            aria-label="Confirm item delete"
             className={styles.confirm}
             onKeyDown={(event) => {
               if (event.key === "Escape" && !busy) {
@@ -259,7 +259,7 @@ export default function TaskChecklist(props: Props): React.JSX.Element {
                 {LIST_MESSAGES.cancel}
               </button>
               <button type="button" style={buttonStyle} disabled={busy} onClick={() => void confirmRemove(item.id)}>
-                Confirm remove item
+                Confirm delete item
               </button>
             </div>
           </div>

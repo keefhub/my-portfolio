@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { addLabel } from "@/lib/admin/formWords";
+import { addLabel, saveLabel } from "@/lib/admin/formWords";
 import { LIST_MESSAGES } from "@/lib/admin/list";
 import {
   checkTagName,
@@ -81,7 +81,7 @@ export default function TagManager(props: {
         <FormWindow title="Add tag" thing="tag" formId="add-tag" dirty={dirty} busy={props.busy} onClose={closeNew}>
           <TagForm
             label="New tag"
-            submitLabel="Save"
+            submitLabel={saveLabel("tag")}
             formId="add-tag"
             onDirtyChange={setDirty}
             initial={{ name: "", colour: 1 }}
@@ -104,7 +104,7 @@ export default function TagManager(props: {
         >
           <TagForm
             label="Change tag"
-            submitLabel="Save"
+            submitLabel={saveLabel("tag")}
             formId="edit-tag"
             onDirtyChange={setDirty}
             initial={{ name: changing.name, colour: changing.colour }}

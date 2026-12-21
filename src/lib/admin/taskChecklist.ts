@@ -37,12 +37,12 @@ export function checklistProblemMessage(problem: ChecklistProblem): string {
 
 export const CHECKLIST_MESSAGES: { saveFailed: string; removeFailed: string; empty: string } = {
   saveFailed: "The item could not be saved. Try again.",
-  removeFailed: "The item could not be removed. Try again.",
+  removeFailed: "The item could not be deleted. Try again.",
   empty: "No checklist items yet",
 };
 
 export function checklistRemoveQuestion(text: string): string {
-  return `Remove the item "${text}" permanently? This cannot be undone.`;
+  return `Delete the item "${text}" permanently? This cannot be undone.`;
 }
 
 export function itemsOfTask(items: readonly ChecklistItem[], taskId: string): ChecklistItem[] {

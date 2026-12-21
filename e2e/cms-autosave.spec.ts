@@ -790,7 +790,7 @@ test("E2E-13: a profile that was never stored is not autosaved; after its first 
   await expect(Saved(page)).toHaveCount(0);
   expect(writes).toHaveLength(0);
   expect(await ownerHeadline(base)).toBeNull();
-  await Button(page, "Save").click();
+  await Button(page, "Save profile").click();
   await expect(page.getByRole("status").filter({ hasText: "Profile saved" })).toBeVisible();
   await Headline(page).fill("Engineer II");
   await expect(Saved(page)).toBeVisible({ timeout: 10000 });

@@ -74,7 +74,7 @@ export default function BoardColumn(props: {
           disabled={busy}
           onClick={() => start({ kind: "remove", id: column.id })}
         >
-          Remove
+          Delete
         </button>
         <button
           type="button"

@@ -1,5 +1,6 @@
 "use client";
 
+import { saveLabel } from "@/lib/admin/formWords";
 import { useEffect, useId, useRef, useState } from "react";
 import { LIST_MESSAGES } from "@/lib/admin/list";
 import {
@@ -93,7 +94,7 @@ function SprintForm(props: {
       {message !== undefined ? <Notice kind="alert" text={message} /> : null}
       <div className={styles.actions}>
         <button type="submit" style={buttonStyle} disabled={busy}>
-          Save
+          {saveLabel("sprint")}
         </button>
         <button type="button" style={buttonStyle} onClick={props.onClose}>
           {LIST_MESSAGES.cancel}

@@ -752,7 +752,7 @@ test("E2E-12: a saved Profile reads Saved and a later edit back reads Unsaved ch
   await Go(page, "Profile");
   await NameField(page).fill("Keith L");
   await expect(Unsaved(page)).toBeVisible();
-  await Button(page, "Save").click();
+  await Button(page, "Save profile").click();
   await expect(page.getByRole("status").filter({ hasText: "Profile saved" })).toBeVisible();
   await expect(Saved(page)).toBeVisible();
   await expect(Unsaved(page)).toHaveCount(0);

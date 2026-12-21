@@ -248,7 +248,53 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
 - **Files:**
   - change `src/app/components/admin/formParts.tsx`
   - change `src/app/components/admin/controls.module.css`
-  - change every other file under `src/app/components/admin/` that names `buttonStyle`, `BUTTON_KINDS` or spreads `buttonProps(...)` with its `style` (find them with `git grep -nE "buttonStyle|BUTTON_KINDS|buttonProps" -- src`; at spec time 42 files name `buttonStyle`, among them `AdminPanel.tsx`, `BlogPostsEditor.tsx`, `BoardColumn.tsx`, `BoardConfirms.tsx`, `BurndownPanel.tsx`, `ExperienceEditor.tsx`, `FormWindow.tsx`, `HistoryPanel.tsx`, `ImageLibrary.tsx`, `KnowledgeBase.tsx`, `LeaveGuard.tsx`, `ListEditor.tsx`, `MonthlySpending.tsx`, `NameForm.tsx`, `NoteForm.tsx`, `NoteList.tsx`, `NoteSubTopics.tsx`, `NotesEditor.tsx`, `PostBodyField.tsx`, `PostBodyVisual.tsx`, `PostPreview.tsx`, `ProfileEditor.tsx`, `ProjectsEditor.tsx`, `PublishButton.tsx`, `SpendingCards.tsx`, `SpendingOffsets.tsx`, `SprintPanel.tsx`, `StudyPanel.tsx`, `SubscriptionEntry.tsx`, `SubscriptionTagChoice.tsx`, `SubscriptionTagManager.tsx`, `SubscriptionsSection.tsx`, `SubscriptionsToolbar.tsx`, `SummaryView.tsx`, `TagManager.tsx`, `TagParts.tsx`, `TaskBoard.tsx`, `TaskChecklist.tsx`, `TaskDetails.tsx`, `TaskFilters.tsx`, `TaskForm.tsx`, `TaskLinks.tsx`, `TaskNotes.tsx`, `TaskTagsEditor.tsx`, `TaskTime.tsx`, `TechStackEditor.tsx`, `YearMonthChoice.tsx`)
+  - change `src/app/components/admin/AdminPanel.tsx`
+  - change `src/app/components/admin/BlogPostsEditor.tsx`
+  - change `src/app/components/admin/BoardColumn.tsx`
+  - change `src/app/components/admin/BoardConfirms.tsx`
+  - change `src/app/components/admin/BurndownPanel.tsx`
+  - change `src/app/components/admin/ExperienceEditor.tsx`
+  - change `src/app/components/admin/FormWindow.tsx`
+  - change `src/app/components/admin/HistoryPanel.tsx`
+  - change `src/app/components/admin/ImageLibrary.tsx`
+  - change `src/app/components/admin/LeaveGuard.tsx`
+  - change `src/app/components/admin/ListEditor.tsx`
+  - change `src/app/components/admin/MonthlySpending.tsx`
+  - change `src/app/components/admin/NameForm.tsx`
+  - change `src/app/components/admin/NoteForm.tsx`
+  - change `src/app/components/admin/NoteList.tsx`
+  - change `src/app/components/admin/NoteSubTopics.tsx`
+  - change `src/app/components/admin/NotesEditor.tsx`
+  - change `src/app/components/admin/PostBodyField.tsx`
+  - change `src/app/components/admin/PostBodyVisual.tsx`
+  - change `src/app/components/admin/PostPreview.tsx`
+  - change `src/app/components/admin/ProfileEditor.tsx`
+  - change `src/app/components/admin/ProjectsEditor.tsx`
+  - change `src/app/components/admin/PublishButton.tsx`
+  - change `src/app/components/admin/SpendingCards.tsx`
+  - change `src/app/components/admin/SpendingOffsets.tsx`
+  - change `src/app/components/admin/SprintPanel.tsx`
+  - change `src/app/components/admin/StudyPanel.tsx`
+  - change `src/app/components/admin/SubscriptionEntry.tsx`
+  - change `src/app/components/admin/SubscriptionTagChoice.tsx`
+  - change `src/app/components/admin/SubscriptionTagManager.tsx`
+  - change `src/app/components/admin/SubscriptionsSection.tsx`
+  - change `src/app/components/admin/SubscriptionsToolbar.tsx`
+  - change `src/app/components/admin/SummaryView.tsx`
+  - change `src/app/components/admin/TagManager.tsx`
+  - change `src/app/components/admin/TagParts.tsx`
+  - change `src/app/components/admin/TaskBoard.tsx`
+  - change `src/app/components/admin/TaskChecklist.tsx`
+  - change `src/app/components/admin/TaskDetails.tsx`
+  - change `src/app/components/admin/TaskFilters.tsx`
+  - change `src/app/components/admin/TaskForm.tsx`
+  - change `src/app/components/admin/TaskLinks.tsx`
+  - change `src/app/components/admin/TaskNotes.tsx`
+  - change `src/app/components/admin/TaskTagsEditor.tsx`
+  - change `src/app/components/admin/TaskTime.tsx`
+  - change `src/app/components/admin/TechStackEditor.tsx`
+  - change `src/app/components/admin/YearMonthChoice.tsx`
+  - change `src/app/components/admin/entryList.module.css`
 - **Risk:** high — about fifty call sites of the one button family, in light and dark.
 - **Verify:**
   - `npm run typecheck` and `npm run lint:new`
@@ -279,3 +325,4 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
 | 3 | 2026-12-21 | Appended Step 4, thermos fix R21 (shared `useFormWindow` hook); nothing earlier changed |
 | 3 | 2026-12-21 | Appended Step 5, thermos fix R22 (one tag Part union); nothing earlier changed |
 | 3 | 2026-12-21 | Appended Step 6, thermos fix R23 (button kinds as `controls.module.css` classes); nothing earlier changed |
+| 3 | 2026-12-21 | Step 6's Files list each file on its own line (the gate reads one path per line); orchestrator ruling |

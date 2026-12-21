@@ -26,11 +26,13 @@ Reports: `.run-logs/admin-panel-redesign/reports/thermos-bugs-goal-a2.json` (PAS
 
 | Id | Class | Finding | Reason | Outcome |
 | -- | ----- | ------- | ------ | ------- |
-| R21 | blocking | The form-in-a-window wiring (FormWindow props, a host `dirty` state, `formId`) is copied into every host; BoardColumn keeps two dirty states and TagManager shares one `dirty` between its new and edit windows | logic duplicated across files the branch adds; the shared flag can carry one window's state into the other | open |
-| R22 | blocking | `SubscriptionTagManager` splits window state between a lifted `creating` prop and a local `part` with derived flags and a set-state-during-render reset | tangled nullable modes; restore one `Part` union with `new` | open |
-| R23 | blocking | Button kinds are inline style objects next to a CSS module (no hover, focus-visible or disabled states; raw lengths); `buttonStyle` call sites remain | two styling mechanisms for one control family; round 1's fix (Q3) kept the inline objects | open |
-| R24 | blocking | `FormWindow` is still built on `TaskModal` and overrides its task behaviour (`canDismiss`, `onEscape`, `sheet`) | wrong dependency direction; round 1's fix (Q2) moved only the CSS | open |
+| R21 | blocking | The form-in-a-window wiring (FormWindow props, a host `dirty` state, `formId`) is copied into every host; BoardColumn keeps two dirty states and TagManager shares one `dirty` between its new and edit windows | logic duplicated across files the branch adds; the shared flag can carry one window's state into the other | fixed in 1a7ef535 |
+| R22 | blocking | `SubscriptionTagManager` splits window state between a lifted `creating` prop and a local `part` with derived flags and a set-state-during-render reset | tangled nullable modes; restore one `Part` union with `new` | fixed in 50d6267e |
+| R23 | blocking | Button kinds are inline style objects next to a CSS module (no hover, focus-visible or disabled states; raw lengths); `buttonStyle` call sites remain | two styling mechanisms for one control family; round 1's fix (Q3) kept the inline objects | fixed in b7432aef |
+| R24 | blocking | `FormWindow` is still built on `TaskModal` and overrides its task behaviour (`canDismiss`, `onEscape`, `sheet`) | wrong dependency direction; round 1's fix (Q2) moved only the CSS | fixed in 1db85d4b (completion fix 5f59cce6) |
 | R2-N1 | note | `FORM_THINGS` identity map; ListEditor's default add label from "entry" | same as N1, N2 | note |
 | R2-N2 | note | ListEditor's fixed form id `list-entry-form` repeated; `messageLine` rendered in two places | tidiness | note |
 | R2-N3 | note | `dueLabel(props.due) ?? ""` in BoardDnd hides an invariant | tidiness | note |
 | R2-N4 | note | Note update without placement takes no lock; the note SQL runs only against the stand-in in tests | read, no defect traced | note |
+
+Round 2's four blocking findings are fixed; round 3 reviews the new diff. To let the fixes pass checks that depended on one another, the design rows they change were switched on in three stages (66938540, 2cbbee7b, 17c00368). One older test, `spending-friend-offsets-acceptance` E2E-ACC-11, was updated to wait for the redesigned top bar's Publish status before its Overview snapshot (59ab0035).

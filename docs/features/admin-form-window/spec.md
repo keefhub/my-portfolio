@@ -1,7 +1,7 @@
 # Create And Edit Forms In A Window — Feature Specification
 
 > Story: [story.md](story.md). Impact: [impact.md](impact.md). Design: docs/requirements/admin-panel-redesign-design.md.
-> Version 3 · 2026-12-21
+> Version 4 · 2026-12-21
 
 ## 1. Scenarios
 
@@ -108,11 +108,28 @@ Titles of tests start with their id; E2E-23 is titled `[guard]`.
   - change `src/app/components/admin/BoardColumn.tsx`
   - change `src/app/components/admin/TaskForm.tsx`
   - add `e2e/admin-form-window.spec.ts`
-  - change `e2e/add-tasks-to-board.spec.ts`, `e2e/task-detail-modal.spec.ts`, `e2e/task-estimates-and-points.spec.ts`, `e2e/task-sprints.spec.ts`, `e2e/task-links.spec.ts`, `e2e/mark-a-done-column.spec.ts`, `e2e/recurring-tasks.spec.ts`, `e2e/filter-the-board.spec.ts`, `e2e/show-overdue-tasks.spec.ts`, `e2e/delete-a-task.spec.ts`, `e2e/move-tasks-between-columns.spec.ts`, `e2e/tag-tasks.spec.ts`, `e2e/task-checklists.spec.ts`, `e2e/task-dated-notes.spec.ts`, `e2e/task-time-tracking.spec.ts`, `e2e/ask-from-tasks.spec.ts`, `e2e/admin-type-and-status-styles.spec.ts` (test data only: open the window first, read "Save task")
+  - change `e2e/add-tasks-to-board.spec.ts`
+  - change `e2e/task-detail-modal.spec.ts`
+  - change `e2e/task-estimates-and-points.spec.ts`
+  - change `e2e/task-sprints.spec.ts`
+  - change `e2e/task-links.spec.ts`
+  - change `e2e/mark-a-done-column.spec.ts`
+  - change `e2e/recurring-tasks.spec.ts`
+  - change `e2e/filter-the-board.spec.ts`
+  - change `e2e/show-overdue-tasks.spec.ts`
+  - change `e2e/delete-a-task.spec.ts`
+  - change `e2e/move-tasks-between-columns.spec.ts`
+  - change `e2e/tag-tasks.spec.ts`
+  - change `e2e/task-checklists.spec.ts`
+  - change `e2e/task-dated-notes.spec.ts`
+  - change `e2e/task-time-tracking.spec.ts`
+  - change `e2e/ask-from-tasks.spec.ts`
+  - change `e2e/admin-type-and-status-styles.spec.ts`
+  - Note: the e2e changes above are test data only: open the window first, read "Save task".
 - **Risk:** low — look and placement only; every request, check and lock is the board's own.
 - **Verify:**
   - `npx playwright test e2e/admin-form-window.spec.ts -g "E2E-01|E2E-02|E2E-04|E2E-07|E2E-08|E2E-23"` → 6 passed
-  - `npx playwright test e2e/add-tasks-to-board.spec.ts e2e/task-detail-modal.spec.ts e2e/task-estimates-and-points.spec.ts e2e/task-sprints.spec.ts e2e/mark-a-done-column.spec.ts e2e/recurring-tasks.spec.ts e2e/tag-tasks.spec.ts e2e/task-dated-notes.spec.ts e2e/admin-panel-redesign-design.spec.ts --workers=1` → all passed, except five import-list guards that already fail on the last commit (they list `assistantBoard.ts`, `assistantTaskSummary.ts`, `assistantStore.ts` as importers): `add-tasks-to-board` E2E-19, `recurring-tasks` E2E-13, `tag-tasks` E2E-20, `task-estimates-and-points` E2E-13, `task-sprints` E2E-20; those are left alone (add `--grep-invert "E2E-19|E2E-20|E2E-13"` to this command)
+  - `npx playwright test e2e/add-tasks-to-board.spec.ts e2e/task-detail-modal.spec.ts e2e/task-estimates-and-points.spec.ts e2e/task-sprints.spec.ts e2e/mark-a-done-column.spec.ts e2e/recurring-tasks.spec.ts e2e/tag-tasks.spec.ts e2e/task-dated-notes.spec.ts e2e/admin-panel-redesign-design.spec.ts --workers=1` → all passed
 - **Stop-if:** the add-task dialog's bounding box differs from the viewport (1440x900, or the 390x844 sheet geometry) while no column is being dragged, because `ColumnItem` or `.column` in `taskBoard.module.css` gives a `transform`, `filter` or `contain` that traps the fixed window; or `TaskModal` has an importer other than `BoardColumn` and `FormWindow` (B1); or `e2e/task-detail-modal.spec.ts` fails (the opened task's phone layout is unchanged).
 - **Notes:** Build `FormWindow` once here; every later Step only wraps its form in it. This Step hosts the add-task window in `BoardColumn` (the rename-column window is Step 2). `TaskForm` takes an optional `formId` and `onDirtyChange`; with a `formId` it renders no action buttons (the foot has them) and its button without one reads `saveLabel("task")`. Dirty means any field value differs from the initial values the form was given on open; a new task's active-sprint default counts as initial. The sheet rules of the Contract are added beside the existing `@media (max-width: 40rem)` `.scrim`/`.modal` rules and scoped by `data-sheet` (`TaskModal` gets a `sheet` prop, passed by `FormWindow`); the existing rules and the opened task's full-screen layout are not edited. E2E-23 expects `points: null`, as `toTaskValues` already sends. `recurring-tasks` E2E-08 at 375 px opens "Add task" first (test data only) and is run in Verify. Before this Step all old inline `Save`/`New task` words in task specs change to the new ones.
 
@@ -125,7 +142,9 @@ Titles of tests start with their id; E2E-23 is titled `[guard]`.
   - change `src/app/components/admin/NameForm.tsx`
   - change `src/app/components/admin/TaskPanel.tsx`
   - change `e2e/admin-form-window.spec.ts`
-  - change `e2e/task-board-columns.spec.ts`, `e2e/task-board-acceptance.spec.ts` (test data only: open the window first, read "Save column")
+  - change `e2e/task-board-columns.spec.ts`
+  - change `e2e/task-board-acceptance.spec.ts`
+  - Note: the e2e changes above are test data only: open the window first, read "Save column".
 - **Risk:** low — the column checks and requests are the board's own.
 - **Verify:**
   - `npx playwright test e2e/admin-form-window.spec.ts -g "E2E-03"` → 1 passed
@@ -142,7 +161,15 @@ Titles of tests start with their id; E2E-23 is titled `[guard]`.
   - change `src/app/components/admin/TagParts.tsx`
   - change `src/app/components/admin/SubscriptionTagManager.tsx`
   - change `e2e/admin-form-window.spec.ts`
-  - change `e2e/tag-tasks.spec.ts`, `e2e/filter-the-board.spec.ts`, `e2e/task-board-acceptance.spec.ts`, `e2e/task-detail-modal.spec.ts`, `e2e/manage-subscription-tags.spec.ts`, `e2e/subscription-tags-and-budget-acceptance.spec.ts`, `e2e/admin-panel-redesign-thermos-f1.spec.ts`, `e2e/admin-type-and-status-styles.spec.ts` (test data only)
+  - change `e2e/tag-tasks.spec.ts`
+  - change `e2e/filter-the-board.spec.ts`
+  - change `e2e/task-board-acceptance.spec.ts`
+  - change `e2e/task-detail-modal.spec.ts`
+  - change `e2e/manage-subscription-tags.spec.ts`
+  - change `e2e/subscription-tags-and-budget-acceptance.spec.ts`
+  - change `e2e/admin-panel-redesign-thermos-f1.spec.ts`
+  - change `e2e/admin-type-and-status-styles.spec.ts`
+  - Note: the e2e changes above are test data only.
 - **Risk:** low — the tag checks, requests and messages are unchanged; only where the form renders.
 - **Verify:**
   - `npx playwright test e2e/admin-form-window.spec.ts -g "E2E-05|E2E-06|E2E-14|E2E-15"` → 4 passed
@@ -160,7 +187,31 @@ Titles of tests start with their id; E2E-23 is titled `[guard]`.
   - change `src/lib/admin/blogposts.ts`
   - change `src/app/components/admin/entryList.module.css`
   - change `e2e/admin-form-window.spec.ts`
-  - change `e2e/owner-manages-experience.spec.ts`, `e2e/owner-manages-projects.spec.ts`, `e2e/owner-manages-certifications.spec.ts`, `e2e/owner-manages-tech-stack.spec.ts`, `e2e/owner-manages-blog-posts.spec.ts`, `e2e/owner-previews-blog-post.spec.ts`, `e2e/owner-publishes-projects.spec.ts`, `e2e/cms-entry-lists.spec.ts`, `e2e/cms-editor-save-state.spec.ts`, `e2e/cms-autosave.spec.ts`, `e2e/cms-entry-history.spec.ts`, `e2e/cms-experience-months.spec.ts`, `e2e/cms-global-search.spec.ts`, `e2e/cms-post-date-calendar.spec.ts`, `e2e/cms-post-visual-editor.spec.ts`, `e2e/cms-post-library-images.spec.ts`, `e2e/cms-publish-tracking.spec.ts`, `e2e/cms-admin-redesign-acceptance.spec.ts`, `e2e/require-tag-to-publish-post.spec.ts`, `e2e/blog-tags-and-filter-acceptance.spec.ts`, `e2e/ask-about-blog-posts.spec.ts`, `e2e/hosting-and-backend-migration-acceptance.spec.ts`, `e2e/knowledge-base-acceptance.spec.ts`, `e2e/admin-type-and-status-styles.spec.ts` (test data only)
+  - change `e2e/owner-manages-experience.spec.ts`
+  - change `e2e/owner-manages-projects.spec.ts`
+  - change `e2e/owner-manages-certifications.spec.ts`
+  - change `e2e/owner-manages-tech-stack.spec.ts`
+  - change `e2e/owner-manages-blog-posts.spec.ts`
+  - change `e2e/owner-previews-blog-post.spec.ts`
+  - change `e2e/owner-publishes-projects.spec.ts`
+  - change `e2e/cms-entry-lists.spec.ts`
+  - change `e2e/cms-editor-save-state.spec.ts`
+  - change `e2e/cms-autosave.spec.ts`
+  - change `e2e/cms-entry-history.spec.ts`
+  - change `e2e/cms-experience-months.spec.ts`
+  - change `e2e/cms-global-search.spec.ts`
+  - change `e2e/cms-post-date-calendar.spec.ts`
+  - change `e2e/cms-post-visual-editor.spec.ts`
+  - change `e2e/cms-post-library-images.spec.ts`
+  - change `e2e/cms-publish-tracking.spec.ts`
+  - change `e2e/cms-admin-redesign-acceptance.spec.ts`
+  - change `e2e/require-tag-to-publish-post.spec.ts`
+  - change `e2e/blog-tags-and-filter-acceptance.spec.ts`
+  - change `e2e/ask-about-blog-posts.spec.ts`
+  - change `e2e/hosting-and-backend-migration-acceptance.spec.ts`
+  - change `e2e/knowledge-base-acceptance.spec.ts`
+  - change `e2e/admin-type-and-status-styles.spec.ts`
+  - Note: the e2e changes above are test data only.
 - **Risk:** high — `ListEditor` carries autosave, saved versions, history and the leave guard of five sections; the window must not lose typed text or double-save.
 - **Verify:**
   - `npx playwright test e2e/admin-form-window.spec.ts -g "E2E-10|E2E-11|E2E-22"` → 3 passed
@@ -177,7 +228,19 @@ Titles of tests start with their id; E2E-23 is titled `[guard]`.
   - change `src/app/components/admin/NoteForm.tsx`
   - change `src/app/components/admin/notes.module.css`
   - change `e2e/admin-form-window.spec.ts`
-  - change `e2e/study-notes-by-course.spec.ts`, `e2e/add-note-sub-topics.spec.ts`, `e2e/move-note-sub-topics.spec.ts`, `e2e/notes-searchable-by-meaning.spec.ts`, `e2e/study-note-history.spec.ts`, `e2e/study-note-subtopics-acceptance.spec.ts`, `e2e/study-note-subtopics-thermos-b1.spec.ts`, `e2e/knowledge-base-acceptance.spec.ts`, `e2e/ask-notes-with-sources.spec.ts`, `e2e/quiz-and-flashcards-from-notes.spec.ts`, `e2e/assistant-names-main-topic.spec.ts`, `e2e/admin-panel-redesign-thermos-f1.spec.ts` (test data only)
+  - change `e2e/study-notes-by-course.spec.ts`
+  - change `e2e/add-note-sub-topics.spec.ts`
+  - change `e2e/move-note-sub-topics.spec.ts`
+  - change `e2e/notes-searchable-by-meaning.spec.ts`
+  - change `e2e/study-note-history.spec.ts`
+  - change `e2e/study-note-subtopics-acceptance.spec.ts`
+  - change `e2e/study-note-subtopics-thermos-b1.spec.ts`
+  - change `e2e/knowledge-base-acceptance.spec.ts`
+  - change `e2e/ask-notes-with-sources.spec.ts`
+  - change `e2e/quiz-and-flashcards-from-notes.spec.ts`
+  - change `e2e/assistant-names-main-topic.spec.ts`
+  - change `e2e/admin-panel-redesign-thermos-f1.spec.ts`
+  - Note: the e2e changes above are test data only.
 - **Risk:** high — the note save drives search set-up and the leave guard; Cancel with unsaved text must still ask.
 - **Verify:**
   - `npx playwright test e2e/admin-form-window.spec.ts -g "E2E-12|E2E-13"` → 2 passed
@@ -194,7 +257,22 @@ Titles of tests start with their id; E2E-23 is titled `[guard]`.
   - change `src/app/components/admin/SubscriptionIncome.tsx`
   - change `src/app/components/admin/subscriptions.module.css`
   - change `e2e/admin-form-window.spec.ts`
-  - change `e2e/add-subscriptions.spec.ts`, `e2e/change-and-delete-subscriptions.spec.ts`, `e2e/subscriptions-tracker-acceptance.spec.ts`, `e2e/subscription-monthly-totals.spec.ts`, `e2e/subscription-paid-by-card-acceptance.spec.ts`, `e2e/subscription-paid-by-card-thermos-b2.spec.ts`, `e2e/set-subscription-payment-method.spec.ts`, `e2e/assistant-manages-subscriptions.spec.ts`, `e2e/assistant-manages-all-subscriptions-acceptance.spec.ts`, `e2e/set-monthly-income.spec.ts`, `e2e/subscription-spend-pie.spec.ts`, `e2e/subscription-pie-left-over.spec.ts`, `e2e/subscription-tags-and-budget-acceptance.spec.ts`, `e2e/monthly-card-spending-acceptance.spec.ts`, `e2e/admin-type-and-status-styles.spec.ts` (test data only)
+  - change `e2e/add-subscriptions.spec.ts`
+  - change `e2e/change-and-delete-subscriptions.spec.ts`
+  - change `e2e/subscriptions-tracker-acceptance.spec.ts`
+  - change `e2e/subscription-monthly-totals.spec.ts`
+  - change `e2e/subscription-paid-by-card-acceptance.spec.ts`
+  - change `e2e/subscription-paid-by-card-thermos-b2.spec.ts`
+  - change `e2e/set-subscription-payment-method.spec.ts`
+  - change `e2e/assistant-manages-subscriptions.spec.ts`
+  - change `e2e/assistant-manages-all-subscriptions-acceptance.spec.ts`
+  - change `e2e/set-monthly-income.spec.ts`
+  - change `e2e/subscription-spend-pie.spec.ts`
+  - change `e2e/subscription-pie-left-over.spec.ts`
+  - change `e2e/subscription-tags-and-budget-acceptance.spec.ts`
+  - change `e2e/monthly-card-spending-acceptance.spec.ts`
+  - change `e2e/admin-type-and-status-styles.spec.ts`
+  - Note: the e2e changes above are test data only.
 - **Risk:** low — checks and requests unchanged; the existing `busy` guard stays.
 - **Verify:**
   - `npx playwright test e2e/admin-form-window.spec.ts -g "E2E-09|E2E-16|E2E-17|E2E-18"` → 4 passed
@@ -212,10 +290,25 @@ Titles of tests start with their id; E2E-23 is titled `[guard]`.
   - change `src/app/components/admin/SpendingOffsets.tsx`
   - change `src/app/components/admin/subscriptions.module.css`
   - change `e2e/admin-form-window.spec.ts`
-  - change `e2e/manage-spending-cards.spec.ts`, `e2e/record-monthly-spending.spec.ts`, `e2e/record-friend-repayments.spec.ts`, `e2e/monthly-card-spending-acceptance.spec.ts`, `e2e/monthly-card-spending-thermos-d2.spec.ts`, `e2e/spending-friend-offsets-acceptance.spec.ts`, `e2e/monthly-budget-pie.spec.ts`, `e2e/yearly-spending-bars.spec.ts`, `e2e/set-subscription-payment-method.spec.ts`, `e2e/subscription-tags-and-budget-acceptance.spec.ts` (test data only)
+  - change `e2e/manage-spending-cards.spec.ts`
+  - change `e2e/record-monthly-spending.spec.ts`
+  - change `e2e/record-friend-repayments.spec.ts`
+  - change `e2e/monthly-card-spending-acceptance.spec.ts`
+  - change `e2e/monthly-card-spending-thermos-d2.spec.ts`
+  - change `e2e/spending-friend-offsets-acceptance.spec.ts`
+  - change `e2e/monthly-budget-pie.spec.ts`
+  - change `e2e/yearly-spending-bars.spec.ts`
+  - change `e2e/set-subscription-payment-method.spec.ts`
+  - change `e2e/subscription-tags-and-budget-acceptance.spec.ts`
+  - Note: the e2e changes above are test data only.
 - **Risk:** low — each form keeps its own check and its host's request.
 - **Verify:**
   - `npx playwright test e2e/admin-form-window.spec.ts -g "E2E-19|E2E-20|E2E-21"` → 3 passed
   - `npx playwright test e2e/manage-spending-cards.spec.ts e2e/record-monthly-spending.spec.ts e2e/record-friend-repayments.spec.ts e2e/spending-friend-offsets-acceptance.spec.ts --workers=1` → all passed
 - **Stop-if:** `SpendingOffsets` repayments cannot be added from the window because it needs a month the page's picker owns (the window's own `MonthPicker` must still open on the page's month).
 - **Notes:** `SpendingCards`'s one form (new or rename) and `SpendingOffsets`'s shared `Fields` (add and change) render in `FormWindow`; `MonthlySpending`'s `Row` loses its input and Save button and gains the trigger (D10); the amount window holds one field `Amount for <name>` and the same `onSave`. A repayment's `Fields` already serves both add and change; keep that one component for both windows.
+## Version history
+
+| Version | Date | Change |
+| --- | --- | --- |
+| 4 | 2026-12-21 | Plan correction (Section 8 only): every Files path on its own line; Step 1 Verify has no exclusion. |

@@ -165,7 +165,7 @@ export const SUBSCRIPTION_MESSAGES = {
   saveFailed: "The subscription could not be saved.",
   loadFailed: "The subscriptions could not be loaded.",
   loading: "Loading subscriptions…",
-  empty: "No subscriptions yet",
+  empty: "No subscriptions yet.",
   added: "Subscription added",
   saved: "Subscription saved",
   deleted: "Subscription deleted",

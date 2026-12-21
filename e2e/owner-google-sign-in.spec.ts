@@ -337,12 +337,21 @@ const T_OUT = "Admin Sign in with Google";
 const T_FAIL = "Admin Sign in with Google Sign-in was not completed.";
 const T_DENY = "Admin This account is not allowed to use the admin panel. Sign out";
 const T_OWNER =
-  "Admin Publish No changes waiting Not published since this update Overview Profile Experience 0 Projects 0 Certifications 0 Tech stack 0 Posts 0 Images 0 Knowledge base Tasks Subscriptions Sign out Overview Welcome back. Pick a section to edit your site. My tasks Nothing needs you right now Open Tasks Profile Your name, photo, about text and links. Open Profile Experience Roles on your timeline. Entries: 0 Open Experience Projects Projects shown on your home page. Entries: 0 Open Projects Certifications Badges and credentials. Entries: 0 Open Certifications Tech stack Tools grouped by category. Entries: 0 Open Tech stack Posts Blog posts, drafts and published. Entries: 0 Open Posts Images Uploaded pictures for your content. Open Images Knowledge base Your study notes, grouped by course. Open Knowledge base Tasks Your to-dos on a board of columns. Open Tasks Subscriptions Your paid subscriptions and when they renew. Open Subscriptions";
+  "Admin Publish No changes waiting Not published since this update Site content Overview Profile Experience 0 Projects 0 Certifications 0 Tech stack 0 Posts 0 Images 0 Personal Knowledge base Tasks Subscriptions Sign out Overview Welcome back. Pick a section to edit your site. My tasks Nothing needs you right now. Open Tasks Assistant Describe what to add, change or delete in the panel. Nothing is saved until you approve it. Instruction Send Profile Your name, photo, about text and links. Open Profile Experience Roles on your timeline. Entries: 0 Open Experience Projects Projects shown on your home page. Entries: 0 Open Projects Certifications Badges and credentials. Entries: 0 Open Certifications Tech stack Tools grouped by category. Entries: 0 Open Tech stack Posts Blog posts, drafts and published. Entries: 0 Open Posts Images Uploaded pictures for your content. Open Images Knowledge base Your study notes, grouped by course. Open Knowledge base Tasks Your to-dos on a board of columns. Open Tasks Subscriptions Your paid subscriptions and when they renew. Open Subscriptions";
 // The same owner view below 768 px: no side menu, so the bottom bar's five buttons follow the screen.
 const T_OWNER_PHONE =
   "Admin Publish No changes waiting Not published since this update " + T_OWNER.slice(T_OWNER.indexOf("Sign out Overview ") + "Sign out ".length) + " Overview Profile Posts Images Menu";
 const DENY_TEXT = "This account is not allowed to use the admin panel.";
 const SESSION_COOKIE = "authjs.session-token";
+
+// The panel's exact texts assume an empty database, so each test starts from one: another spec run before this
+// file in the same server may have left entries or unpublished changes behind.
+const STAND_IN_DB = ((value: string): string => (value.startsWith("stand-in:") ? value.slice("stand-in:".length) : ""))(
+  process.env.POSTGRES_URL ?? "",
+);
+test.beforeEach(() => {
+  if (STAND_IN_DB !== "") fs.rmSync(STAND_IN_DB, { force: true });
+});
 
 type Claims = { sub: string; email: string; name: string; emailVerified: boolean };
 
@@ -887,9 +896,17 @@ test("E2E-30: the panel is styled from the theme tokens in light and dark", asyn
       expect(await computed(region.getByRole("heading", { level: 1 }), "color"), label + " heading").toBe(
         await probe("color", "--foreground"),
       );
-      expect(await computed(region.getByRole("button").first(), "background-color"), label + " button").toBe(
-        await probe("backgroundColor", "--surface-alt"),
-      );
+      // Signed out, the sign-in card keeps its field-coloured button. Signed in, the redesign makes Publish the
+      // top bar's one ink-filled button, so it is the button whose token is checked.
+      if (signedIn) {
+        expect(await computed(region.getByRole("button", { name: "Publish", exact: true }), "background-color"), label + " button").toBe(
+          await probe("backgroundColor", "--foreground"),
+        );
+      } else {
+        expect(await computed(region.getByRole("button").first(), "background-color"), label + " button").toBe(
+          await probe("backgroundColor", "--surface-alt"),
+        );
+      }
       if (theme === "dark") {
         await expect(page.locator("html"), label).toHaveAttribute("data-theme", "dark");
       }

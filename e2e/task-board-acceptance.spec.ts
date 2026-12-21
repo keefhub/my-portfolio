@@ -454,7 +454,7 @@ test("E2E-ACC-04: the owner creates, renames, recolours and deletes tags, and a 
     const manage = screenOf(page).getByRole("group", { name: "Manage tags", exact: true });
     await btn(manage, "Delete tag Paperwork").click();
     await btn(manage.getByRole("group", { name: "Confirm tag delete", exact: true }), "Confirm delete tag").click();
-    await expect(manage.getByText("No tags yet", { exact: true })).toBeVisible();
+    await expect(manage.getByText("No tags yet.", { exact: true })).toBeVisible();
     await expect(cardsIn(page, "To do").nth(0)).not.toContainText("Paperwork");
     await expect(cardsIn(page, "To do").nth(1)).not.toContainText("Paperwork");
     await reopen(page);

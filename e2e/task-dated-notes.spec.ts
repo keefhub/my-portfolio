@@ -722,7 +722,7 @@ test("E2E-09: the owner adds dated notes, newest first, kept after a reload", as
     const X1 = await cardsIn(page, "To do").nth(1).innerText();
     await openCard(page, "Renew passport");
     const group = notesGroup(page, "To do");
-    await expect(group.getByText("No notes yet", { exact: true })).toHaveCount(1);
+    await expect(group.getByText("No notes yet.", { exact: true })).toHaveCount(1);
     await expect(noteList(group)).toHaveCount(0);
 
     dbSetClock(DAY8);
@@ -737,7 +737,7 @@ test("E2E-09: the owner adds dated notes, newest first, kept after a reload", as
     await expect.poll(() => noteTexts(group)).toEqual(["Bring the old passport", "Office closes at 5pm"]);
     expect(await noteDates(group)).toEqual(["9 Dec 2026", "8 Dec 2026"]);
     await expect(noteField(group)).toHaveValue("");
-    await expect(group.getByText("No notes yet", { exact: true })).toHaveCount(0);
+    await expect(group.getByText("No notes yet.", { exact: true })).toHaveCount(0);
     const list = await getNotes(request, owner);
     expect(list.map((n) => n.text)).toEqual(["Bring the old passport", "Office closes at 5pm"]);
     expect(list.map((n) => n.date)).toEqual(["2026-12-09", "2026-12-08"]);
@@ -764,7 +764,7 @@ test("E2E-09: the owner adds dated notes, newest first, kept after a reload", as
     expect(await cardsIn(page, "To do").nth(1).innerText()).toBe(X1);
     await openCard(page, "File taxes");
     const other = notesGroup(page, "To do");
-    await expect(other.getByText("No notes yet", { exact: true })).toHaveCount(1);
+    await expect(other.getByText("No notes yet.", { exact: true })).toHaveCount(1);
     await expect(noteList(other)).toHaveCount(0);
   } finally {
     await context.close();
@@ -952,11 +952,11 @@ test("E2E-12: a note is deleted only after a confirmation", async ({ browser, re
 
     await btn(group, "Delete note Office closes at 5pm").click();
     await btn(group, "Delete this note").click();
-    await expect(group.getByText("No notes yet", { exact: true })).toHaveCount(1);
+    await expect(group.getByText("No notes yet.", { exact: true })).toHaveCount(1);
     expect(await getNotes(request, owner)).toHaveLength(0);
     await reopen(page);
     await openCard(page, "Renew passport");
-    await expect(notesGroup(page, "To do").getByText("No notes yet", { exact: true })).toHaveCount(1);
+    await expect(notesGroup(page, "To do").getByText("No notes yet.", { exact: true })).toHaveCount(1);
 
     await postNote(request, owner, A.id, "W".repeat(100));
     await reopen(page);
@@ -1200,7 +1200,7 @@ test("E2E-17: the notes work from the keyboard and focus returns where expected"
     await expect(noteConfirm(group)).toHaveCount(1);
     await btn(group, "Delete this note").focus();
     await page.keyboard.press("Enter");
-    await expect(group.getByText("No notes yet", { exact: true })).toHaveCount(1);
+    await expect(group.getByText("No notes yet.", { exact: true })).toHaveCount(1);
     await expect(noteField(group)).toBeFocused();
   } finally {
     await context.close();
@@ -1274,7 +1274,7 @@ test("E2E-19: the public site and the outside services know nothing of the notes
   expect(statusB.text).toBe(statusA.text);
 
   const forbidden = [
-    "Secret Task Omega", "Secret Note Omega", "/api/admin/tasks/notes/", "No notes yet", "Dated notes", "Add dated note",
+    "Secret Task Omega", "Secret Note Omega", "/api/admin/tasks/notes/", "No notes yet.", "Dated notes", "Add dated note",
   ];
   const bodies: Record<string, string> = {};
   const scripts = new Set<string>();

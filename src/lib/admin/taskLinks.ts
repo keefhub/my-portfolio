@@ -17,7 +17,7 @@ export function kindLabel(kind: LinkKind): "Note" | "Post" {
 }
 
 export const LINK_MESSAGES = {
-  none: "No links yet",
+  none: "No links yet.",
   gone: "No longer available",
   tooMany: "A task can hold at most 50 links.",
   saveFailed: "The link could not be saved. Try again.",

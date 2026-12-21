@@ -779,7 +779,7 @@ test("E2E-19: an entry with no versions shows the empty text and no error", asyn
     await Go(page, "Certifications");
     await Edit(Row(page, "AWS Cloud Practitioner")).click();
     await Button(page, "History").click();
-    await expect(Region(page).getByText("No earlier saves yet")).toBeVisible();
+    await expect(Region(page).getByText("No earlier saves yet.")).toBeVisible();
     await expect(VersionItems(page)).toHaveCount(0);
     await expect(Region(page).getByRole("button", { name: "Restore" })).toHaveCount(0);
     await expect(page.getByRole("alert").filter({ hasText: "The history could not be loaded." })).toHaveCount(0);
@@ -798,7 +798,7 @@ test("E2E-20: a database failure shows the load error, not the empty text", asyn
     dbBreak();
     await Button(page, "History").click();
     await expect(page.getByRole("alert").filter({ hasText: "The history could not be loaded." })).toBeVisible();
-    await expect(page.getByText("No earlier saves yet")).toHaveCount(0);
+    await expect(page.getByText("No earlier saves yet.")).toHaveCount(0);
     await expect(VersionItems(page)).toHaveCount(0);
   } finally {
     await context.close();

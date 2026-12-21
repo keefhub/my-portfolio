@@ -22,7 +22,7 @@ export const IMAGE_MESSAGES = {
   loading: "Loading images…",
   uploading: "Uploading…",
   deleting: "Deleting…",
-  emptyList: "No images uploaded yet",
+  emptyList: "No images uploaded yet.",
 };
 
 export function validateImageFile(file: { name: string; size: number; type: string }): string | null {

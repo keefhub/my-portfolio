@@ -1463,7 +1463,7 @@ const UPLOAD_FAILED = "The image could not be uploaded.";
 const LOAD_FAILED = "The images could not be loaded.";
 const DELETE_FAILED = "That image could not be deleted.";
 const ALREADY_GONE = "That image was already deleted.";
-const EMPTY_LIST = "No images uploaded yet";
+const EMPTY_LIST = "No images uploaded yet.";
 const SECTION_LABELS = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images", "Knowledge base", "Tasks", "Subscriptions"];
 const PHOTO = {
   id: "22222222-2222-4222-8222-222222222222.jpg",

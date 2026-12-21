@@ -813,7 +813,7 @@ test("E2E-08: the owner starts and stops a timer, the entry is dated by the Sing
     await expect(btn(group, "Stop timer")).toHaveCount(0);
     await expect(runningOf(group)).toHaveCount(0);
     await expect(entryList(group)).toHaveCount(0);
-    await expect(group.getByText("No time entries yet", { exact: true })).toHaveCount(1);
+    await expect(group.getByText("No time entries yet.", { exact: true })).toHaveCount(1);
 
     await btn(group, "Start timer").click();
     await expect(runningOf(group)).toHaveText("Timer running: 0 min");
@@ -968,7 +968,7 @@ test("E2E-10: a hand entry is added at the top of its date, totals are formatted
     await openCard(page, "File taxes");
     await expect(totalOf(group)).toHaveText("Time spent: 0 min");
     await expect(entryList(group)).toHaveCount(0);
-    await expect(group.getByText("No time entries yet", { exact: true })).toHaveCount(1);
+    await expect(group.getByText("No time entries yet.", { exact: true })).toHaveCount(1);
     expect(await textOf(cardsIn(page, "To do").nth(1))).toBe(X1);
 
     await openCard(page, "Format check");
@@ -1094,12 +1094,12 @@ test("E2E-12: an entry is deleted only after a confirmation and a failed delete 
 
     await btn(group, "Delete time entry 1 h 30 min").click();
     await btn(timeConfirm(group), "Delete this entry").click();
-    await expect(group.getByText("No time entries yet", { exact: true })).toHaveCount(1);
+    await expect(group.getByText("No time entries yet.", { exact: true })).toHaveCount(1);
     await expect(totalOf(group)).toHaveText("Time spent: 0 min");
     expect((await getTime(request, owner)).entries).toHaveLength(0);
     await reopen(page);
     await openCard(page, "Renew passport");
-    await expect(group.getByText("No time entries yet", { exact: true })).toHaveCount(1);
+    await expect(group.getByText("No time entries yet.", { exact: true })).toHaveCount(1);
     await expect(totalOf(group)).toHaveText("Time spent: 0 min");
   } finally {
     await context.close();

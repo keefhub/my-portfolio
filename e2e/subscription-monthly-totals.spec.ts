@@ -205,10 +205,10 @@ test("E2E-06: a delete, a price change and a currency change update the totals; 
   await btn(screenOf(page), "Confirm delete").click();
   await expect(totalsList(screenOf(page))).toHaveCount(0);
   await expect(totalsHeading(screenOf(page))).toHaveCount(0);
-  await expect(screenOf(page).getByText("No subscriptions yet")).toBeVisible();
+  await expect(screenOf(page).getByText("No subscriptions yet.")).toBeVisible();
 
   await openDesk(page);
-  await expect(screenOf(page).getByText("No subscriptions yet")).toBeVisible();
+  await expect(screenOf(page).getByText("No subscriptions yet.")).toBeVisible();
   await expect(totalsList(screenOf(page))).toHaveCount(0);
   await expect(totalsHeading(screenOf(page))).toHaveCount(0);
   await context.close();

@@ -332,7 +332,7 @@ test("E2E-01: the owner opens Subscriptions and sees the empty list", async ({ b
   const { context, page } = await newOwnerContext(browser, 1280);
   await openDesk(page);
   await expect(page.getByRole("heading", { level: 2, name: "Subscriptions", exact: true })).toBeVisible();
-  await expect(page.getByText("No subscriptions yet")).toBeVisible();
+  await expect(page.getByText("No subscriptions yet.")).toBeVisible();
   await expect(btn(page, "Add subscription")).toBeVisible();
   await expect(btn(page, "Add subscription")).toBeEnabled();
   await expect(itemsOf(page)).toHaveCount(0);
@@ -422,7 +422,7 @@ test("E2E-06: a failed save keeps the form open with what was typed and stores n
   dbReset();
   const { context, page } = await newOwnerContext(browser, 1280);
   await openDesk(page);
-  await expect(page.getByText("No subscriptions yet")).toBeVisible();
+  await expect(page.getByText("No subscriptions yet.")).toBeVisible();
   dbBreak();
   await btn(screenOf(page), "Add subscription").click();
   await fillForm(page, { name: "Netflix", price: "15.90", currency: "SGD", period: "Monthly", day: "14" });
@@ -438,7 +438,7 @@ test("E2E-06: a failed save keeps the form open with what was typed and stores n
   dbFix();
   await page.reload();
   await btn(adminMenu(page), "Subscriptions").click();
-  await expect(page.getByText("No subscriptions yet")).toBeVisible();
+  await expect(page.getByText("No subscriptions yet.")).toBeVisible();
   expect(storedSubs()).toHaveLength(0);
   await context.close();
 });
@@ -450,7 +450,7 @@ test("E2E-09: a list that cannot be loaded shows only the failure and the menu s
   await page.goto(PANEL);
   await btn(adminMenu(page), "Subscriptions").click();
   await expect(page.getByText("The subscriptions could not be loaded.")).toBeVisible();
-  await expect(page.getByText("No subscriptions yet")).not.toBeVisible();
+  await expect(page.getByText("No subscriptions yet.")).not.toBeVisible();
   await expect(btn(page, "Add subscription")).toHaveCount(0);
   await expect(adminMenu(page).getByRole("button")).toHaveCount(11);
   for (const b of await adminMenu(page).getByRole("button").all()) await expect(b).toBeEnabled();

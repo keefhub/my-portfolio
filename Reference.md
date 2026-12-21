@@ -168,7 +168,7 @@ AdminPanel ("use client", src/app/components/admin/AdminPanel.tsx)
         table (created on first use, filled by the write functions of src/lib/server/database.ts and noteDatabase.ts, built in
         src/lib/server/historySql.ts), next to `publish_state`
         `ProfileEditor` also opens it through its History button; it then reads /api/admin/history/profile/
-        (the profile's saves, titled by headline), shows "No saved versions yet" when there are none, and a
+        (the profile's saves, titled by headline), shows "No saved versions yet." when there are none, and a
         restore writes back through the normal profile save; the profile's saves are kept in `entry_versions`
         too (kind `profile`)
         `NotesEditor` also opens it through its History button on an existing note; it then reads

@@ -323,3 +323,76 @@ test("E2E-13: the Assistant describes everything it can change", async ({ browse
   await expect(page.getByText("Describe a task to add")).toHaveCount(0);
   await context.close();
 });
+
+function stripHistory(): void {
+  const data = JSON.parse(fs.readFileSync(DB_FILE, "utf8")) as Record<string, unknown>;
+  delete data.entryHistory;
+  fs.writeFileSync(DB_FILE, JSON.stringify(data));
+}
+const exactText = (scope: Locator | Page, text: string): Locator => scope.getByText(text, { exact: true });
+
+test("E2E-09: empty states end in a full stop (task, board, sprint, subscriptions, profile history)", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await ownerContext(browser);
+  await columnIds(context);
+  await postTask(context, "Renew passport");
+  expect(
+    (await context.request.post("/api/admin/tasks/sprints/", { data: { name: "Sprint 1", startDate: "2026-12-14", endDate: "2026-12-27" } })).status(),
+  ).toBe(200);
+  await openBoard(page);
+  await openCard(page, "Renew passport");
+  const details = detailsOf(page, "To do");
+  for (const text of ["No notes yet.", "No tags yet.", "No time entries yet.", "No links yet."]) {
+    await expect(exactText(details, text).first()).toBeVisible();
+  }
+  await expect(exactText(column(page, "Done"), "No tasks here.").first()).toBeVisible();
+  const show = board(page).getByLabel("Show sprint", { exact: true });
+  await show.selectOption({ label: "Sprint 1" });
+  await show.selectOption({ label: "All tasks" });
+  await expect(exactText(board(page), "Showing all tasks.")).toBeVisible();
+
+  await openSection(page, "Subscriptions", "Subscriptions");
+  await expect(exactText(page, "No subscriptions yet.").first()).toBeVisible();
+
+  expect(
+    (
+      await context.request.put("/api/admin/profile/", {
+        data: { name: "Keith Lim", headline: "Engineer", about: ["Hello"], photo: "", email: "keith@example.com", resumeLink: "", socialLinks: [] },
+      })
+    ).status(),
+  ).toBe(200);
+  stripHistory();
+  await openSection(page, "Profile", "Profile");
+  await btn(page, "History").click();
+  await expect(exactText(page, "No saved versions yet.")).toBeVisible();
+  await context.close();
+});
+
+test("E2E-10: empty states end in a full stop (overview, images, entry history)", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await ownerContext(browser);
+  await page.goto(PANEL);
+  await expect(exactText(page, "Nothing needs you right now.")).toBeVisible();
+  await expect(page.getByRole("group", { name: "My tasks" }).getByRole("button", { name: "Open Tasks", exact: true })).toBeVisible();
+
+  await openSection(page, "Images", "Images");
+  await expect(exactText(page, "No images uploaded yet.")).toBeVisible();
+
+  await openSection(page, "Subscriptions", "Subscriptions");
+  await expect(btn(page, "Add subscription")).toBeVisible();
+
+  const made = await context.request.post("/api/admin/certifications/", {
+    data: { position: 0, content: { name: "AWS Cloud Practitioner", icon: "/badges/cloud.png", url: "https://example.test/c1" } },
+  });
+  expect(made.status()).toBe(200);
+  stripHistory();
+  await openSection(page, "Certifications", "Certifications");
+  await page
+    .locator("tbody > tr")
+    .filter({ hasText: "AWS Cloud Practitioner" })
+    .getByRole("button", { name: "Edit", exact: true })
+    .click();
+  await btn(page, "History").click();
+  await expect(exactText(page, "No earlier saves yet.")).toBeVisible();
+  await context.close();
+});

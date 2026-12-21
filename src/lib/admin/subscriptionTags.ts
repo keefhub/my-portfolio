@@ -31,7 +31,7 @@ export const SUBSCRIPTION_TAG_MESSAGES = {
   deleteFailed: "The tag could not be deleted. Try again.",
   loadFailed: "The tags could not be loaded.",
   loading: "Loading tags…",
-  noTags: "No tags yet",
+  noTags: "No tags yet.",
   added: "Tag added",
   saved: "Tag saved",
   deleted: "Tag deleted",

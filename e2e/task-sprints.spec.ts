@@ -897,7 +897,7 @@ test("E2E-12: the selector filters the board to one sprint, keeps all columns an
     // (0)
     await expect(viewSelect(page).locator("option")).toHaveText(["All tasks", "Sprint 2", "Sprint 1"]);
     await expect(viewSelect(page)).toHaveValue("");
-    await expect(viewNote(page, "Showing all tasks")).toBeVisible();
+    await expect(viewNote(page, "Showing all tasks.")).toBeVisible();
     await expect(cardButtons(page, "To do")).toHaveText(["Renew passport", "Water the pothos"].map((t) => new RegExp(t)));
     await expect(pointsOf(page, "To do")).toHaveText("5 points");
 
@@ -914,13 +914,13 @@ test("E2E-12: the selector filters the board to one sprint, keeps all columns an
     await expect(viewNote(page, "No tasks in this sprint.")).toBeVisible();
     await expect(viewNote(page, "Showing Sprint 2")).toHaveCount(0);
     await expect(tasksIn(page, "To do")).toHaveCount(0);
-    await expect(itemOf(page, "To do").getByText("No tasks here", { exact: true })).toHaveCount(1);
+    await expect(itemOf(page, "To do").getByText("No tasks here.", { exact: true })).toHaveCount(1);
     await expect(pointsOf(page, "To do")).toHaveText("0 points");
     await expect(columnsList(page).getByRole("heading", { level: 3 })).toHaveText(["To do", "In progress", "Done"]);
 
     // (3)
     await viewSelect(page).selectOption({ label: "All tasks" });
-    await expect(viewNote(page, "Showing all tasks")).toBeVisible();
+    await expect(viewNote(page, "Showing all tasks.")).toBeVisible();
     await expect(cardButtons(page, "To do")).toHaveCount(2);
     await expect(cardButtons(page, "To do").nth(0)).toContainText("Renew passport");
     await expect(cardButtons(page, "To do").nth(1)).toContainText("Water the pothos");
@@ -930,7 +930,7 @@ test("E2E-12: the selector filters the board to one sprint, keeps all columns an
     await expect(viewNote(page, "Showing Sprint 1")).toBeVisible();
     await reopen(page);
     await expect(viewSelect(page)).toHaveValue("");
-    await expect(viewNote(page, "Showing all tasks")).toBeVisible();
+    await expect(viewNote(page, "Showing all tasks.")).toBeVisible();
     await expect(cardButtons(page, "To do")).toHaveCount(2);
 
     // (5)
@@ -1021,7 +1021,7 @@ test("E2E-15: deleting a sprint keeps its tasks, shows the count in the question
     await btn(sprintConfirm(page), "Confirm delete sprint").click();
     await expect(statusOf(page, "Sprint deleted")).toBeVisible();
     await expect(viewSelect(page)).toHaveValue("");
-    await expect(viewNote(page, "Showing all tasks")).toBeVisible();
+    await expect(viewNote(page, "Showing all tasks.")).toBeVisible();
     await expect(sprintGroup(page).getByText("No sprints yet.", { exact: true })).toBeVisible();
     await expect(btn(sprintGroup(page), "Add sprint")).toBeFocused();
 

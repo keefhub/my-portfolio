@@ -621,7 +621,7 @@ test("E2E-19: a history that cannot load shows the failure, not an empty list", 
     dbBreak();
     await openHistory(page);
     await expect(page.getByRole("alert").filter({ hasText: "The history could not be loaded." })).toBeVisible({ timeout: 20000 });
-    await expect(page.getByText("No saved versions yet")).toHaveCount(0);
+    await expect(page.getByText("No saved versions yet.")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Restore", exact: true })).toHaveCount(0);
     dbRepair();
   } finally {
@@ -638,7 +638,7 @@ test("E2E-20: a profile with no versions says so", async ({ browser }) => {
   try {
     await Go(first.page, "Profile");
     await openHistory(first.page);
-    await expect(first.page.getByText("No saved versions yet")).toBeVisible();
+    await expect(first.page.getByText("No saved versions yet.")).toBeVisible();
     await expect(VersionItems(first.page)).toHaveCount(0);
     await expect(first.page.getByRole("button", { name: "Restore", exact: true })).toHaveCount(0);
   } finally {
@@ -650,7 +650,7 @@ test("E2E-20: a profile with no versions says so", async ({ browser }) => {
     await Go(second.page, "Profile");
     await expect(second.page.getByText("No profile has been saved yet.")).toBeVisible();
     await openHistory(second.page);
-    await expect(second.page.getByText("No saved versions yet")).toBeVisible();
+    await expect(second.page.getByText("No saved versions yet.")).toBeVisible();
     await expect(VersionItems(second.page)).toHaveCount(0);
     await expect(second.page.getByRole("button", { name: "Restore", exact: true })).toHaveCount(0);
   } finally {
@@ -905,5 +905,5 @@ test("E2E-29: the documents describe the profile history route", async () => {
   expect(claude).toContain("last 20 saves of the profile");
   const reference = readSrc("Reference.md");
   expect(reference).toContain("/api/admin/history/profile/");
-  expect(reference).toContain("No saved versions yet");
+  expect(reference).toContain("No saved versions yet.");
 });

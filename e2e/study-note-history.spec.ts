@@ -714,7 +714,7 @@ test("E2E-10: a note stored before saves were kept lists no saves and offers no 
 
   await openNote(page, "Old note");
   await historyButton(page).click();
-  await expect(screenOf(page).getByText("No earlier saves yet", { exact: true })).toBeVisible();
+  await expect(screenOf(page).getByText("No earlier saves yet.", { exact: true })).toBeVisible();
   await expect(savedList(page)).toHaveCount(0);
   await expect(button(screenOf(page), "Restore")).toHaveCount(0);
   await context.close();
@@ -943,7 +943,7 @@ test("E2E-19: a history that cannot load and a restore that cannot be sent each 
   await historyButton(page).click();
   await expect(alertOf(page, "The history could not be loaded.")).toBeVisible();
   await page.waitForTimeout(1500);
-  await expect(screenOf(page).getByText("No earlier saves yet", { exact: true })).toHaveCount(0);
+  await expect(screenOf(page).getByText("No earlier saves yet.", { exact: true })).toHaveCount(0);
   expect(gets, "one load request").toBe(1);
 
   // (b) the restore cannot be sent

@@ -51,7 +51,7 @@ const T_OUT = "Admin Sign in with Google";
 const T_DENY = "Admin This account is not allowed to use the admin panel. Sign out";
 const MENU = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images", "Knowledge base", "Tasks", "Subscriptions"];
 const T_OWNER =
-  "Admin Publish No changes waiting Not published since this update Site content Overview Profile Experience 0 Projects 0 Certifications 0 Tech stack 0 Posts 0 Images 0 Personal Knowledge base Tasks Subscriptions Sign out Overview Welcome back. Pick a section to edit your site. My tasks Nothing needs you right now Open Tasks Assistant Describe what to add, change or delete in the panel. Nothing is saved until you approve it. Instruction Send Profile Your name, photo, about text and links. Open Profile Experience Roles on your timeline. Entries: 0 Open Experience Projects Projects shown on your home page. Entries: 0 Open Projects Certifications Badges and credentials. Entries: 0 Open Certifications Tech stack Tools grouped by category. Entries: 0 Open Tech stack Posts Blog posts, drafts and published. Entries: 0 Open Posts Images Uploaded pictures for your content. Open Images Knowledge base Your study notes, grouped by course. Open Knowledge base Tasks Your to-dos on a board of columns. Open Tasks Subscriptions Your paid subscriptions and when they renew. Open Subscriptions";
+  "Admin Publish No changes waiting Not published since this update Site content Overview Profile Experience 0 Projects 0 Certifications 0 Tech stack 0 Posts 0 Images 0 Personal Knowledge base Tasks Subscriptions Sign out Overview Welcome back. Pick a section to edit your site. My tasks Nothing needs you right now. Open Tasks Assistant Describe what to add, change or delete in the panel. Nothing is saved until you approve it. Instruction Send Profile Your name, photo, about text and links. Open Profile Experience Roles on your timeline. Entries: 0 Open Experience Projects Projects shown on your home page. Entries: 0 Open Projects Certifications Badges and credentials. Entries: 0 Open Certifications Tech stack Tools grouped by category. Entries: 0 Open Tech stack Posts Blog posts, drafts and published. Entries: 0 Open Posts Images Uploaded pictures for your content. Open Images Knowledge base Your study notes, grouped by course. Open Knowledge base Tasks Your to-dos on a board of columns. Open Tasks Subscriptions Your paid subscriptions and when they renew. Open Subscriptions";
 // the menu names the posts section "Posts"; its screen keeps the heading "Blog posts"
 const menuName = (label: string) => (label === "Blog posts" ? "Posts" : label);
 const DENY_TEXT = "This account is not allowed to use the admin panel.";
@@ -446,6 +446,8 @@ const READY: Record<string, string> = {
   "Blog posts": "No posts yet.",
   Images: "No images uploaded yet",
 };
+// the images library's empty text now ends in a full stop (admin-wording-and-knowledge-base step 2)
+const READY_NOW: Record<string, string> = { ...READY, Images: "No images uploaded yet." };
 
 function recordRequests(page: Page): { urls: string[]; methods: { method: string; url: string }[] } {
   const record = { urls: [] as string[], methods: [] as { method: string; url: string }[] };
@@ -607,7 +609,7 @@ test("E2E-ACC-02: signed in as the owner the panel shows the menu with all seven
 
   for (const label of LABELS) {
     await openScreen(page, label, headingOf(page, label));
-    await expect(page.getByText(READY[label], { exact: true }), `${label} is loaded from the empty database`).toBeVisible();
+    await expect(page.getByText(READY_NOW[label], { exact: true }), `${label} is loaded from the empty database`).toBeVisible();
     await expect(menu(page).getByRole("button")).toHaveText(MENU);
   }
   await context.close();
@@ -1009,7 +1011,7 @@ test("E2E-ACC-11: on Images the owner uploads an image and, after confirming, de
 
   await page.goto(PANEL);
   await openImages(page);
-  await expect(page.getByText(READY.Images, { exact: true })).toBeVisible();
+  await expect(page.getByText(READY_NOW.Images, { exact: true })).toBeVisible();
   await page.getByLabel("Image file", { exact: true }).setInputFiles(file);
   await expect(items).toHaveCount(1);
   await expect(items.first()).toContainText("headshot.png");
@@ -1027,12 +1029,12 @@ test("E2E-ACC-11: on Images the owner uploads an image and, after confirming, de
   expect(storeIds(), "nothing is deleted before the confirmation").toHaveLength(1);
   await confirm.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(items).toHaveCount(0);
-  await expect(page.getByText(READY.Images, { exact: true })).toBeVisible();
+  await expect(page.getByText(READY_NOW.Images, { exact: true })).toBeVisible();
   expect(storeIds(), "the file is gone from storage").toEqual([]);
 
   await page.reload();
   await openImages(page);
-  await expect(page.getByText(READY.Images, { exact: true })).toBeVisible();
+  await expect(page.getByText(READY_NOW.Images, { exact: true })).toBeVisible();
   await expect(items).toHaveCount(0);
   await context.close();
 });
@@ -1233,7 +1235,7 @@ test("E2E-ACC-14: a 6 MB file and a non-image file are each refused with a messa
   const refuse = async (file: UploadFile, message: string): Promise<void> => {
     await page.getByLabel("Image file", { exact: true }).setInputFiles(file);
       await expect(library.getByRole("alert")).toHaveText(message);
-    await expect(page.getByText(READY.Images, { exact: true })).toBeVisible();
+    await expect(page.getByText(READY_NOW.Images, { exact: true })).toBeVisible();
   };
   await refuse({ name: "big.png", mimeType: "image/png", buffer: png(6 * 1024 * 1024) }, "That image is over 5 MB");
   await refuse({ name: "notes.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 not an image") }, "Only PNG, JPEG, WebP or SVG images can be uploaded");
@@ -1244,7 +1246,7 @@ test("E2E-ACC-14: a 6 MB file and a non-image file are each refused with a messa
   expect(seen.urls.filter((url) => url.includes("/storage/v1/object/upload")), "nothing was sent to storage").toEqual([]);
   await page.reload();
   await openImages(page);
-  await expect(page.getByText(READY.Images, { exact: true })).toBeVisible();
+  await expect(page.getByText(READY_NOW.Images, { exact: true })).toBeVisible();
   await context.close();
 });
 

@@ -521,7 +521,7 @@ test("E2E-06: no match shows a message, keeps every column, changes nothing stor
       await expect(titles(page, column)).toHaveCount(0);
       await expect(itemOf(page, column)).toHaveCount(1);
     }
-    await expect(screenOf(page).getByText("No tasks here", { exact: true })).toHaveCount(3);
+    await expect(screenOf(page).getByText("No tasks here.", { exact: true })).toHaveCount(3);
     expect(fileText()).toBe(before);
     expect((await send(request, s.owner, "GET", API)).text).toBe(listBefore);
     await clearButton(page).click();

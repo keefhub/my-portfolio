@@ -321,7 +321,7 @@ test("E2E-ACC-02: a request for subscriptions from a visitor or another Google a
 test("E2E-ACC-03: the owner adds a subscription with name, price, currency, billing period and renewal day, and it is still there after a reload (§6.2)", async ({ browser }) => {
   const { context, page } = await newOwnerContext(browser, 1280);
   await openDesk(page);
-  await expect(screenOf(page).getByText("No subscriptions yet")).toBeVisible();
+  await expect(screenOf(page).getByText("No subscriptions yet.")).toBeVisible();
 
   await btn(screenOf(page), "Add subscription").click();
   await field(page, "Name").fill("Spotify");
@@ -428,7 +428,7 @@ test("E2E-ACC-05: a value the section refuses is shown with a message in the for
   expect(storedSubs()).toHaveLength(0);
   await page.reload();
   await btn(adminMenu(page), "Subscriptions").click();
-  await expect(screenOf(page).getByText("No subscriptions yet")).toBeVisible();
+  await expect(screenOf(page).getByText("No subscriptions yet.")).toBeVisible();
   await context.close();
 });
 

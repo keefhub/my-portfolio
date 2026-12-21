@@ -243,7 +243,7 @@ const TAGS = "/api/admin/tasks/tags/";
 const liveOf = (page: Page): Locator => page.locator('[role="status"][aria-live="assertive"]');
 const moveGroupOf = (page: Page, column: string): Locator =>
   detailsOf(page, column).getByRole("group", { name: "Move task", exact: true });
-const emptyOf = (page: Page, column: string): Locator => itemOf(page, column).getByText("No tasks here", { exact: true });
+const emptyOf = (page: Page, column: string): Locator => itemOf(page, column).getByText("No tasks here.", { exact: true });
 const orderOf = async (request: APIRequestContext, owner: string): Promise<string[]> =>
   tasksOf(await send(request, owner, "GET", API)).map((t) => t.title);
 

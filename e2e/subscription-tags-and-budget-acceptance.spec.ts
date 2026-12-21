@@ -213,7 +213,7 @@ async function desk(browser: Browser): Promise<{ context: BrowserContext; page: 
 
 test("E2E-ACC-01: the owner creates a tag, renames it and deletes it in the Subscriptions section, and each change is still there after a reload (§6.1)", async ({ browser, request }) => {
   const { context, page } = await desk(browser);
-  await expect(tagsArea(page)).toContainText("No tags yet");
+  await expect(tagsArea(page)).toContainText("No tags yet.");
 
   await btn(page.getByRole("group", { name: "Subscriptions toolbar", exact: true }), "Add tag").click();
   await tagNameBox(page).fill("Work");
@@ -239,7 +239,7 @@ test("E2E-ACC-01: the owner creates a tag, renames it and deletes it in the Subs
   await expect(tagList(page).getByRole("listitem")).toHaveCount(0);
   await page.reload();
   await btn(adminMenu(page), "Subscriptions").click();
-  await expect(tagsArea(page)).toContainText("No tags yet");
+  await expect(tagsArea(page)).toContainText("No tags yet.");
   expect((await readTags(request)).tags).toEqual([]);
   await context.close();
 });

@@ -681,7 +681,7 @@ test("E2E-08: the owner links a task to a note and a post from the panel, and a 
   try {
     await openTasks(page, 1280);
     await openCard(page, "Write caching summary");
-    await expect(linksOf(page, TODO_COLUMN)).toContainText("No links yet");
+    await expect(linksOf(page, TODO_COLUMN)).toContainText("No links yet.");
     await btn(linksOf(page, TODO_COLUMN), "Add link").click();
     await expect(choiceOf(pickerOf(page, TODO_COLUMN), "Binary trees (Note)")).toBeVisible();
     await expect(choiceOf(pickerOf(page, TODO_COLUMN), "Notes on caching (Post)")).toBeVisible();
@@ -695,7 +695,7 @@ test("E2E-08: the owner links a task to a note and a post from the panel, and a 
     await expect(items.nth(0)).toContainText("Binary trees");
     await expect(items.nth(1)).toContainText("Post");
     await expect(items.nth(1)).toContainText("Notes on caching");
-    await expect(linksOf(page, TODO_COLUMN).getByText("No links yet")).toHaveCount(0);
+    await expect(linksOf(page, TODO_COLUMN).getByText("No links yet.")).toHaveCount(0);
 
     await reopen(page);
     await openCard(page, "Write caching summary");
@@ -811,11 +811,11 @@ test("E2E-10: a link to a deleted post stays, reads No longer available, and can
     await expect(removeConfirmOf(page, TODO_COLUMN)).toBeVisible();
     await btn(removeConfirmOf(page, TODO_COLUMN), "Confirm remove link").click();
     await expect(linkItems(page, TODO_COLUMN)).toHaveCount(0);
-    await expect(linksOf(page, TODO_COLUMN).getByText("No links yet")).toBeVisible();
+    await expect(linksOf(page, TODO_COLUMN).getByText("No links yet.")).toBeVisible();
     expect(await getLinks(request, owner)).toEqual([]);
     await reopen(page);
     await openCard(page, "Write caching summary");
-    await expect(linksOf(page, TODO_COLUMN).getByText("No links yet")).toBeVisible();
+    await expect(linksOf(page, TODO_COLUMN).getByText("No links yet.")).toBeVisible();
   } finally {
     await context.close();
   }
@@ -848,7 +848,7 @@ test("E2E-11: a link is removed only after its confirmation, a failure keeps it 
 
     await btn(removeConfirmOf(page, TODO_COLUMN), "Confirm remove link").click();
     await expect(linkItems(page, TODO_COLUMN)).toHaveCount(0);
-    await expect(linksOf(page, TODO_COLUMN).getByText("No links yet")).toBeVisible();
+    await expect(linksOf(page, TODO_COLUMN).getByText("No links yet.")).toBeVisible();
     await expect(btn(linksOf(page, TODO_COLUMN), "Add link")).toBeFocused();
     expect(await getLinks(request, owner)).toEqual([]);
     const notes = await send(request, owner, "GET", NOTES_API);
@@ -879,7 +879,7 @@ test("E2E-12: a failed save keeps the pick and says so, and a double click saves
     await expect(pickerOf(page, TODO_COLUMN)).toContainText("The link could not be saved. Try again.");
     await expect(choiceOf(pickerOf(page, TODO_COLUMN), "Binary trees (Note)")).toBeChecked();
     await expect(linkItems(page, TODO_COLUMN)).toHaveCount(0);
-    await expect(linksOf(page, TODO_COLUMN).getByText("No links yet")).toBeVisible();
+    await expect(linksOf(page, TODO_COLUMN).getByText("No links yet.")).toBeVisible();
 
     await page.unroute(/\/api\/admin\/tasks\/links\/$/);
     await page.route(/\/api\/admin\/tasks\/links\/$/, async (route) => {

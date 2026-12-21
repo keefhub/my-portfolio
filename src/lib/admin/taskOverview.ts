@@ -21,7 +21,7 @@ export const MY_TASKS_TEXTS = {
   overdue: "Overdue",
   dueThisWeek: "Due this week",
   inProgress: "In progress",
-  empty: "Nothing needs you right now",
+  empty: "Nothing needs you right now.",
   loading: "Loading your tasks",
   failed: "Your tasks could not be loaded.",
   open: "Open Tasks",

@@ -885,7 +885,7 @@ test("E2E-11: a failed tag save keeps the typed name and colour and stores nothi
     await expect(swatchOf(3)).toHaveCSS("outline-style", "solid");
     await expect(swatchOf(3)).toHaveCSS("outline-width", "3px");
     await expect(swatchOf(1)).not.toHaveCSS("outline-width", "3px");
-    await expect(manageOf(page).getByText("No tags yet", { exact: true })).toBeVisible();
+    await expect(manageOf(page).getByText("No tags yet.", { exact: true })).toBeVisible();
     await expect(manageOf(page).getByRole("list", { name: "All tags", exact: true })).toHaveCount(0);
     dbUnmarkTags();
     const stored = await send(request, owner, "GET", TAGS);
@@ -994,14 +994,14 @@ test("E2E-14: tags are created in the task's editor, saved onto the task and kep
     await openCard(page, "Renew passport");
     const details = detailsOf(page, "To do");
     await expect(details).toBeVisible();
-    await expect(details.getByText("No tags yet", { exact: true })).toHaveCount(1);
+    await expect(details.getByText("No tags yet.", { exact: true })).toHaveCount(1);
     await btn(details, "Edit tags").click();
 
     const editor = editorOf(page, "To do");
     await expect(editor).toBeVisible();
     await expect(detailsOf(page, "To do")).toHaveCount(0);
     await expect(editor.getByLabel("Tag name")).toBeFocused();
-    await expect(editor.getByText("No tags yet", { exact: true })).toHaveCount(1);
+    await expect(editor.getByText("No tags yet.", { exact: true })).toHaveCount(1);
 
     const form = formIn(editor, "New tag");
     await form.getByLabel("Tag name").fill("Admin");
@@ -1009,7 +1009,7 @@ test("E2E-14: tags are created in the task's editor, saved onto the task and kep
     await btn(form, "Save tag").click();
     await expect(statusOf(page, "Tag created")).toBeVisible();
     await expect(checkboxOf(editor, "Admin")).toBeChecked();
-    await expect(editor.getByText("No tags yet", { exact: true })).toHaveCount(0);
+    await expect(editor.getByText("No tags yet.", { exact: true })).toHaveCount(0);
     await expect(form.getByLabel("Tag name")).toHaveValue("");
 
     await btn(editor, "Save tags").click();
@@ -1059,7 +1059,7 @@ test("E2E-15: unticking a tag removes it from that task only", async ({ browser,
     await checkboxOf(editor, "Admin").uncheck();
     await btn(editor, "Save tags").click();
     await expect(statusOf(page, "Tags saved")).toBeVisible();
-    await expect(detailsOf(page, "To do").getByText("No tags yet", { exact: true })).toHaveCount(1);
+    await expect(detailsOf(page, "To do").getByText("No tags yet.", { exact: true })).toHaveCount(1);
     const cards = cardsIn(page, "To do");
     await expect(chipsIn(cards.nth(0))).toHaveCount(0);
     expect(await chipTexts(cards.nth(1))).toEqual(["Admin"]);

@@ -93,7 +93,7 @@ export const SPRINT_MESSAGES = {
   deleted: "Sprint deleted",
   empty: "No sprints yet.",
   noTasks: "No tasks in this sprint.",
-  showingAll: "Showing all tasks",
+  showingAll: "Showing all tasks.",
 };
 
 export const ALL_TASKS_LABEL = "All tasks";

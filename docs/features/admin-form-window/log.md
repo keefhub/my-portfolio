@@ -85,6 +85,14 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-21T09:32:14.897Z | gate | 7 | - | - | pass | - | - | - |
 | 2026-12-21T09:32:15.046Z | commit | 7 | - | 1 | committed | - | - | - |
 | 2026-12-21T09:33:09.789Z | completion | 7 | - | - | e2e-pass | - | - | - |
+| 2026-12-21T09:34:36.188Z | dispatch | - | feature-review | 1 | fail | claude-sonnet-5-5 | 18/10811/1249005/318154 | 85.5s |
+| 2026-12-21T09:34:36.189Z | completion | 7 | - | - | review-fix | - | - | - |
+| 2026-12-21T09:34:48.821Z | dispatch | 7 | fix | 2 | done | claude-sonnet-5-5 | 8/1010/265341/68697 | 11.9s |
+| 2026-12-21T09:37:09.527Z | gate | 7 | - | - | pass | - | - | - |
+| 2026-12-21T09:37:09.672Z | commit | 7 | - | 2 | committed | - | - | - |
+| 2026-12-21T09:38:44.606Z | fault | - | feature-review | 2 | review-incomplete | claude-sonnet-5-5 | - | - |
+| 2026-12-21T09:40:12.222Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 16/11186/1409455/320095 | 86.9s |
+| 2026-12-21T09:40:12.226Z | completion | 7 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -96,7 +104,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 4 | 1 | committed |
 | 5 | 1 | committed |
 | 6 | 2 | committed |
-| 7 | 1 | committed |
+| 7 | 2 | committed |
 
 Stops: refused-dirty-outside-the-step, task-failed-twice, task-failed-twice, station-fault, refused-dirty-outside-the-step, revisions-exhausted
 
@@ -163,12 +171,39 @@ Stops: refused-dirty-outside-the-step, task-failed-twice, task-failed-twice, sta
 - Deviation (implement a1): subscription-tags-and-budget-acceptance.spec.ts needed no edit; it already used the income dialog.
 - Deviation (implement a1): Existing specs were edited as test data only: locators now point into the dialog, button names became 'Add card' and 'Save card', a 'Record amount' step opens the amount window first, and a Cancel plus 'Leave without saving' step closes it where the next action needs the page. No assertion, expected value or title was changed. In record-monthly-spending E2E-12, 'a typed amount does not carry over to another month', I open the window and type 999, then Cancel and leave. After switching month I reopen the window and assert it is empty, because the inline input that assertion used to read no longer exists. In monthly-card-spending-acceptance E2E-ACC-06 (phone layout), the 'new card form open' check now opens and cancels the window inside each theme iteration, because the modal blocks the theme toggle.
 - Deviation (implement a1): E2E-ACC-11 in monthly-card-spending-acceptance.spec.ts fails at line 712 with and without my changes. Its source scan matches a spending reference in src/lib/admin/assistantAnswers.ts, which this Step does not touch. I did not change it.
+- Decision (fix a2): [auto] Added the early return `if (event.defaultPrevented) return;` before `preventDefault()` inside the `onEscape` branch, as the old code did before the FormWindow change.
+- Deviation (fix a2): The review also asked for a test that Escape in the link field closes only the link group. I did not add one, because Step 7's Files do not list a spec for it.
 
 ## Totals
 
-- Events: 79
-- Wall time: 15h 30m 53s (first to last event)
+- Events: 87
+- Wall time: 15h 37m 55s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 1282 | 394826 | 63036099 | 3321734 |
+| claude-sonnet-5-5 | 1324 | 417833 | 65959900 | 4028680 |
+
+## Completion
+
+### Summary
+
+admin-form-window moves the admin panel's add and edit forms into one shared form window (FormWindow). The window has Save, Cancel and Close, a guard against leaving with unsaved changes, and a lock against pressing Save twice. Seven steps were built: (1) the window, the words table and the board's add-task form; (2) column windows; (3) tag windows for task tags and subscription tags; (4) list entries and posts; (5) notes; (6) subscription and income windows; (7) card, amount and repayment windows. Each step has its own commit (130b717, 3b413c2, c87aefe, cb0931b, 0650e36, 5c44d7b, 9f964ef). The slice used both of its automatic spec revisions and all three plan corrections, all before step 4. The session orchestrator updated older e2e specs to the new UI so step 4 could go through, and narrowed set-monthly-income E2E-07 to the income store (7a9a700) so step 6 could go through.
+
+One completion fix was made (ce009c0). Escape in a nested control that handles it itself, such as the blog post editor's link address field, no longer also closes the window or asks before closing it.
+
+### Verification
+
+Build: ok. Feature e2e spec (e2e/admin-form-window.spec.ts): 23 passed, 0 failed, 0 flaky, 0 skipped of 23, both before and after the completion fix. The feature review passed on its second run.
+
+### Manual checks pending
+
+None.
+
+### Follow-ups
+
+- E2E-20 counts one alert but does not check that it uses the shared error style (`data-variant="error"`).
+- While a save is in flight, the window also disables Close and Cancel and ignores Escape. The Contract does not say this; record it as a decision.
+- The window is rendered through a portal to the page body, which differs from the Contract's wording. It is recorded as an [auto] decision.
+- BoardColumn memoises the add-task form's starting values on the active sprint view, so a sprint view change while the window is open would measure unsaved changes against new defaults.
+- Older specs use a direct click event to get past the window's scrim.
+- No e2e test covers Escape inside a nested control.

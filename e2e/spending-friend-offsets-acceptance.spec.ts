@@ -607,6 +607,8 @@ test("E2E-ACC-11: repayments are not in the Overview, the menu counts, global se
   await expect(page.getByRole("group", { name: "My tasks", exact: true })).toBeVisible();
   await expect(page.getByText("Loading your tasks")).toHaveCount(0);
   await expect(adminMenu(page)).not.toContainText("…");
+  // The redesigned top bar loads the Publish status on its own; wait for it so both snapshots hold it.
+  await expect(page.getByText(/Last published |Not published since this update/).first()).toBeVisible();
   const menuBefore = await adminMenu(page).innerText();
   const overviewBefore = await page.locator("body").innerText();
 
@@ -623,6 +625,7 @@ test("E2E-ACC-11: repayments are not in the Overview, the menu counts, global se
   await expect(page.getByRole("group", { name: "My tasks", exact: true })).toBeVisible();
   await expect(page.getByText("Loading your tasks")).toHaveCount(0);
   await expect(adminMenu(page)).not.toContainText("…");
+  await expect(page.getByText(/Last published |Not published since this update/).first()).toBeVisible();
   expect(await adminMenu(page).innerText()).toBe(menuBefore);
   expect(await page.locator("body").innerText()).toBe(overviewBefore);
   expect(await page.locator("body").innerText()).not.toContain("Secret-Ben-Zq");

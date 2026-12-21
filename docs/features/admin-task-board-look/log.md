@@ -40,6 +40,17 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-21T10:34:46.898Z | commit | 2 | - | 2 | committed | - | - | - |
 | 2026-12-21T10:35:43.246Z | dispatch | - | feature-review | 2 | pass | claude-sonnet-5-5 | 8/1872/203207/83195 | 15.9s |
 | 2026-12-21T10:35:43.250Z | completion | 2 | - | - | review-pass | - | - | - |
+| 2026-12-21T16:08:01.714Z | dispatch | - | spec-revise | 4 | done | claude-sonnet-5-5 | 28/7870/1156759/80428 | 53.6s |
+| 2026-12-21T16:12:11.313Z | dispatch | 3 | implement | 1 | done | claude-sonnet-5-5 | 16/3175/619604/74399 | 245.7s |
+| 2026-12-21T16:15:50.380Z | gate | 3 | - | - | pass | - | - | - |
+| 2026-12-21T16:16:06.199Z | dispatch | 3 | risk-review | 1 | fail | claude-sonnet-5-5 | 10/2179/251966/61537 | 15.1s |
+| 2026-12-21T16:19:45.294Z | dispatch | 3 | fix | 2 | done | claude-sonnet-5-5 | 14/1523/510090/67133 | 218.2s |
+| 2026-12-21T16:23:09.863Z | gate | 3 | - | - | pass | - | - | - |
+| 2026-12-21T16:23:27.629Z | dispatch | 3 | risk-review | 2 | pass | claude-sonnet-5-5 | 10/2129/252794/62752 | 17.0s |
+| 2026-12-21T16:23:27.797Z | commit | 3 | - | 2 | committed | - | - | - |
+| 2026-12-21T16:24:04.545Z | completion | 3 | - | - | e2e-pass | - | - | - |
+| 2026-12-21T16:24:24.641Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 12/2211/438562/99820 | 19.4s |
+| 2026-12-21T16:24:24.645Z | completion | 3 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -47,7 +58,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | --- | --- | --- |
 | 1 | 2 | committed |
 | 2 | 2 | committed |
-| 3 | 2 | dispatch blocked |
+| 3 | 2 | committed |
 
 ## Decisions and deviations
 
@@ -74,14 +85,20 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Decision (fix a2): E2E-08 checks that Add task, Rename, Remove and Mark as done column are each visible, at least 44 px high and wide, with a right edge within 375 px, and that the page is no wider than 375 px.
 - Decision (fix a2): The review's note on the scroll limit and drag-to-another-lane is covered: e2e/move-tasks-between-columns.spec.ts passes all 20 tests with the lane list scrolling.
 
+### Step 3
+
+- Decision (implement a1): [auto] TaskDetails.tsx and TaskPanel.tsx import the new stylesheet as `windowStyles` and keep `styles` for the classes that stay in taskBoard.module.css.
+- Decision (implement a1): [auto] The shared 40rem phone media block was split: header and footer padding went to formWindow.module.css, and the modalConfirm, modalPlain and checklistForm rules stayed in taskBoard.module.css.
+- Decision (implement a1): [auto] The `.modal` focus-visible rules, which are descendant selectors on `.modal`, moved with it.
+
 ## Totals
 
-- Events: 34
-- Wall time: 16h 32m 56s (first to last event)
+- Events: 45
+- Wall time: 22h 21m 37s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 384 | 104408 | 15036840 | 1504043 |
+| claude-sonnet-5-5 | 474 | 123495 | 18266615 | 1950112 |
 
 ## Completion
 

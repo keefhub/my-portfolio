@@ -90,7 +90,7 @@ function spendSources(
   offsets: readonly SpendingOffset[] | null = null,
 ): {
   sources: SpendSource[];
-  figureOf(source: SpendSource, month: string): { cents: number; reduced: boolean };
+  figureOf(source: SpendSource, month: string): { cents: number; reduced: boolean; recorded: boolean };
 } {
   const subCents = monthlyCents(subscriptions.filter((s) => s.currency === currency));
   const sources: SpendSource[] = [];
@@ -105,12 +105,13 @@ function spendSources(
 
   const inCurrency = subscriptions.filter((s) => s.currency === currency);
   // The recorded cents of a card or Cash, and what its paid subscriptions charge in the month.
-  const figureOf = (source: SpendSource, month: string): { cents: number; reduced: boolean } => {
-    if (source.kind === "subscriptions") return { cents: subCents, reduced: false };
+  const figureOf = (source: SpendSource, month: string): { cents: number; reduced: boolean; recorded: boolean } => {
+    if (source.kind === "subscriptions") return { cents: subCents, reduced: false, recorded: false };
     const id = source.kind === "cash" ? CASH_SOURCE : source.key;
     const found = amounts.find((a) => a.source === id && a.month === month);
     const recorded = found ? Math.round(found.amount * 100) : 0;
-    if (recorded <= 0) return { cents: recorded, reduced: false };
+    const stored = found !== undefined;
+    if (recorded <= 0) return { cents: recorded, reduced: false, recorded: stored };
     let charge = 0;
     if (payments !== null) {
       for (const sub of inCurrency) {
@@ -121,7 +122,7 @@ function spendSources(
     }
     const taken = offsets === null ? 0 : offsetCents(offsets, id, month);
     const cents = Math.max(0, recorded - charge - taken);
-    return { cents, reduced: cents === 0 && charge + taken > 0 };
+    return { cents, reduced: cents === 0 && charge + taken > 0, recorded: true };
   };
   return { sources, figureOf };
 }
@@ -186,7 +187,7 @@ export function buildMonthPie(input: {
 // The yearly spending bars as plain data: twelve months of segments, the income line and the per-source totals.
 
 export type BarSegment = SpendSource & { cents: number };
-export type BarMonth = { month: string; name: string; segments: BarSegment[]; totalCents: number };
+export type BarMonth = { month: string; name: string; segments: BarSegment[]; totalCents: number; recorded: boolean };
 export type YearSource = SpendSource & { yearCents: number | null };
 export type YearBars = {
   currency: SubscriptionCurrency;
@@ -206,6 +207,66 @@ export const YEAR_BARS_TEXTS = {
   loading: "Loading the year's spending…",
   chartLoading: "Loading chart…",
 } as const;
+
+// The month choice's words; kept apart so the yearly chart's older text set stays as it was.
+export const YEAR_MONTH_TEXTS = {
+  nothingRecorded: "Nothing recorded",
+  showAll: "Show all months",
+  monthsLabel: "Months of the year",
+  breakdownLabel: "Month breakdown",
+} as const;
+
+export function detailTotalText(currency: string, cents: number): string {
+  return `Total: ${amountText(currency, cents)}`;
+}
+
+export function detailIncomeText(currency: string, cents: number): string {
+  return `Income: ${amountText(currency, cents)}`;
+}
+
+export function detailLeftOverText(currency: string, cents: number): string {
+  return cents < 0 ? `Over income by ${amountText(currency, Math.abs(cents))}` : `Left over: ${amountText(currency, cents)}`;
+}
+
+/** The month the yearly chart opens on: the current month when recorded, else the last recorded month, else a fallback. */
+export function openingMonthIndex(bars: YearBars, currentMonth: string): number {
+  const [year, month] = currentMonth.split("-").map(Number);
+  const currentIndex = month - 1;
+  if (bars.year === year && bars.months[currentIndex]?.recorded) return currentIndex;
+  for (let i = bars.months.length - 1; i >= 0; i--) {
+    if (bars.months[i].recorded) return i;
+  }
+  return bars.year === year ? currentIndex : 0;
+}
+
+export function monthIndexAfterKey(index: number, key: string): number | null {
+  if (key === "ArrowLeft" || key === "ArrowUp") return Math.max(0, index - 1);
+  if (key === "ArrowRight" || key === "ArrowDown") return Math.min(11, index + 1);
+  return null;
+}
+
+export function yearMonthDetail(
+  bars: YearBars,
+  index: number,
+): {
+  name: string;
+  segments: BarSegment[];
+  totalCents: number;
+  incomeCents: number | null;
+  leftOverCents: number | null;
+  recorded: boolean;
+} {
+  const m = bars.months[index];
+  const totalCents = m?.totalCents ?? 0;
+  return {
+    name: m?.name ?? MONTH_NAMES[index],
+    segments: m?.segments ?? [],
+    totalCents,
+    incomeCents: bars.incomeCents,
+    leftOverCents: bars.incomeCents === null ? null : bars.incomeCents - totalCents,
+    recorded: m?.recorded ?? false,
+  };
+}
 
 export function monthLineText(month: BarMonth, currency: string): string {
   if (month.segments.length === 0) return `${month.name}: Nothing recorded`;
@@ -242,11 +303,13 @@ export function buildYearBars(input: {
   const months: BarMonth[] = MONTH_NAMES.map((name, i) => {
     const month = `${year}-${String(i + 1).padStart(2, "0")}`;
     const segments: BarSegment[] = [];
+    let recorded = false;
     for (const source of sources) {
-      const { cents, reduced } = figureOf(source, month);
-      if (cents > 0 || reduced) segments.push({ ...source, cents });
+      const figure = figureOf(source, month);
+      if (figure.recorded) recorded = true;
+      if (figure.cents > 0 || figure.reduced) segments.push({ ...source, cents: figure.cents });
     }
-    return { month, name, segments, totalCents: segments.reduce((sum, s) => sum + s.cents, 0) };
+    return { month, name, segments, totalCents: segments.reduce((sum, s) => sum + s.cents, 0), recorded };
   });
 
   const yearSources: YearSource[] = sources.map((source) => {

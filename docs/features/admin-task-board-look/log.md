@@ -51,6 +51,29 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-21T16:24:04.545Z | completion | 3 | - | - | e2e-pass | - | - | - |
 | 2026-12-21T16:24:24.641Z | dispatch | - | feature-review | 3 | pass | claude-sonnet-5-5 | 12/2211/438562/99820 | 19.4s |
 | 2026-12-21T16:24:24.645Z | completion | 3 | - | - | review-pass | - | - | - |
+| 2026-12-21T16:33:18.773Z | dispatch | - | spec-revise | 5 | blocked | claude-sonnet-5-5 | 16/2771/597541/72972 | 19.9s |
+| 2026-12-21T16:33:18.774Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-21T16:37:25.153Z | dispatch | - | spec-revise | 6 | done | claude-sonnet-5-5 | 14/4635/528349/77643 | 31.4s |
+| 2026-12-21T16:41:19.593Z | dispatch | 4 | implement | 1 | done | claude-sonnet-5-5 | 20/5176/710128/74486 | 231.0s |
+| 2026-12-21T16:44:45.201Z | gate | 4 | - | - | fail | - | - | - |
+| 2026-12-21T16:45:01.965Z | dispatch | 4 | fix | 2 | blocked | claude-sonnet-5-5 | 10/1785/353660/71315 | 16.1s |
+| 2026-12-21T16:45:02.004Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-21T16:49:45.070Z | dispatch | 4 | implement | 1 | done | claude-sonnet-5-5 | 12/4423/508031/4472 | 230.8s |
+| 2026-12-21T16:53:14.826Z | gate | 4 | - | - | fail | - | - | - |
+| 2026-12-21T16:53:31.882Z | dispatch | 4 | fix | 2 | blocked | claude-sonnet-5-5 | 12/2118/495538/11295 | 16.4s |
+| 2026-12-21T16:53:31.918Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-21T17:44:40.142Z | dispatch | 4 | implement | 1 | done | claude-sonnet-5-5 | 12/4396/508009/4411 | 265.2s |
+| 2026-12-21T17:48:39.904Z | gate | 4 | - | - | pass | - | - | - |
+| 2026-12-21T17:48:48.861Z | dispatch | 4 | risk-review | 1 | pass | claude-sonnet-5-5 | 8/978/175008/64927 | 8.0s |
+| 2026-12-21T17:48:49.050Z | commit | 4 | - | 1 | committed | - | - | - |
+| 2026-12-21T19:13:54.471Z | completion | 4 | - | - | e2e-fix | - | - | - |
+| 2026-12-21T19:14:49.766Z | dispatch | 4 | fix | 2 | done | claude-sonnet-5-5 | 12/1599/435374/69649 | 54.5s |
+| 2026-12-21T19:18:31.375Z | gate | 4 | - | - | pass | - | - | - |
+| 2026-12-21T19:18:47.464Z | dispatch | 4 | risk-review | 2 | pass | claude-sonnet-5-5 | 10/1812/239800/65191 | 15.0s |
+| 2026-12-21T19:18:47.647Z | commit | 4 | - | 2 | committed | - | - | - |
+| 2026-12-21T19:19:28.124Z | completion | 4 | - | - | e2e-pass | - | - | - |
+| 2026-12-21T19:19:44.788Z | dispatch | - | feature-review | 4 | pass | claude-sonnet-5-5 | 6/2061/114186/110972 | 15.9s |
+| 2026-12-21T19:19:44.792Z | completion | 4 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -59,6 +82,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 1 | 2 | committed |
 | 2 | 2 | committed |
 | 3 | 2 | committed |
+| 4 | 2 | committed |
+
+Stops: thermos-fix-refused, thermos-fix-refused, thermos-fix-refused
 
 ## Decisions and deviations
 
@@ -91,14 +117,21 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 - Decision (implement a1): [auto] The shared 40rem phone media block was split: header and footer padding went to formWindow.module.css, and the modalConfirm, modalPlain and checklistForm rules stayed in taskBoard.module.css.
 - Decision (implement a1): [auto] The `.modal` focus-visible rules, which are descendant selectors on `.modal`, moved with it.
 
+### Step 4
+
+- Decision (implement a1): [auto] `Modal` takes `onEscape(event)` and `onScrimPress`. It skips an Escape that was already handled (`defaultPrevented`). Otherwise the caller decides what Escape does, including whether to call `preventDefault` and `stopPropagation`.
+- Decision (implement a1): [auto] A scrim press is armed on pointer down only when `onScrimPress` is given. `TaskModal` passes it only when `canDismiss` is true, and `FormWindow` passes none, so a scrim press does nothing there.
+- Decision (implement a1): [auto] `FormWindow`'s Escape handler calls `preventDefault` and `stopPropagation` before `leave()`, as the old `onEscape` path did.
+- Decision (fix a2): [auto] Used the existing buttonClass helper from formParts to join the quiet button class with the laneAction class, instead of editing CSS.
+
 ## Totals
 
-- Events: 45
-- Wall time: 22h 21m 37s (first to last event)
+- Events: 68
+- Wall time: 25h 16m 57s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-5 | 474 | 123495 | 18266615 | 1950112 |
+| claude-sonnet-5-5 | 606 | 155249 | 22932239 | 2577445 |
 
 ## Completion
 
@@ -130,3 +163,9 @@ None.
 - E2E-08 is titled `[guard]` but checks visibility and size, which is behaviour. Its title could drop the tag.
 - During Step 2, the regression check flagged mark-a-done-column.spec.ts E2E-14 before any code was written. It was warned about and not judged; worth rechecking with --workers=1.
 - No test runs drag-and-drop between lanes since the card list got its scroll limit. The move spec passed after the fix (20 passed).
+
+### Round 2 (thermos fix R24)
+
+- Step 4 (R24: a neutral `Modal` under `TaskModal` and `FormWindow`) committed 1db85d4b.
+- One completion fix (5f59cce6): three column buttons in `BoardColumn.tsx` set `className` after spreading `buttonProps("quiet")`, which dropped the button kind's class; they now use `buttonClass("quiet", …)`. A search found no other button with that pattern.
+- Build ok; `e2e/admin-task-board-look.spec.ts` 8 passed; design spec 17 passed; feature review a4 PASS.

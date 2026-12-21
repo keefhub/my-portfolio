@@ -257,11 +257,11 @@ async function addSubWith(request: APIRequestContext, name: string, currency: st
   return (r.json as { subscription: { id: string } }).subscription.id;
 }
 async function addCardIn(page: Page, name: string, currency: string): Promise<void> {
-  await btn(cardsArea(page), "New card").click();
-  const form = cardsArea(page).getByRole("form", { name: "New card form", exact: true });
+  await btn(cardsArea(page), "Add card").click();
+  const form = page.getByRole("dialog", { name: "Add card", exact: true }).getByRole("form", { name: "New card form", exact: true });
   await form.getByLabel("Card name", { exact: true }).fill(name);
   await form.getByLabel("Currency", { exact: true }).selectOption(currency);
-  await btn(form, "Save").click();
+  await btn(page.getByRole("dialog", { name: "Add card", exact: true }), "Save card").click();
 }
 
 test("E2E-01: a payer chosen in the add form is saved and kept after a reload", async ({ browser, request }) => {
@@ -594,9 +594,9 @@ test("E2E-14: renaming or adding a card shows at once in the rows and the form",
   await openDesk(page);
   await expect(entryOf(page, "Notion")).toContainText("Payment: Visa");
   await btn(cardsArea(page), "Rename card Visa").click();
-  const form = cardsArea(page).getByRole("form", { name: "Rename card form", exact: true });
+  const form = page.getByRole("dialog", { name: "Rename card", exact: true }).getByRole("form", { name: "Rename card form", exact: true });
   await form.getByLabel("Card name", { exact: true }).fill("Visa Gold");
-  await btn(form, "Save").click();
+  await btn(page.getByRole("dialog", { name: "Rename card", exact: true }), "Save card").click();
   await expect(cardsArea(page)).toContainText("Visa Gold");
   await addCardIn(page, "Amex", "SGD");
   await expect(cardsArea(page)).toContainText("Amex");

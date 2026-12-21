@@ -276,8 +276,11 @@ const area = (page: Page): Locator => page.getByRole("group", { name: "Repayment
 const list = (page: Page): Locator => area(page).getByRole("list", { name: "Repayments of the month", exact: true });
 const listRows = (page: Page): Locator => list(page).getByRole("listitem");
 const rowOf = (page: Page, note: string): Locator => listRows(page).filter({ hasText: note });
-const noteField = (page: Page): Locator => area(page).getByLabel("Note", { exact: true });
-const amountField = (page: Page): Locator => area(page).getByLabel("Amount", { exact: true });
+const addWindow = (page: Page): Locator => page.getByRole("dialog", { name: "Add repayment", exact: true });
+const openAdd = (page: Page): Promise<void> => btn(area(page), "Add repayment").click();
+const noteField = (page: Page): Locator => addWindow(page).getByLabel("Note", { exact: true });
+const amountField = (page: Page): Locator => addWindow(page).getByLabel("Amount", { exact: true });
+const saveAdd = (page: Page): Promise<void> => btn(addWindow(page), "Save repayment").click();
 const monthButton = (page: Page): Locator => monthlyArea(page).getByRole("button", { name: /^Spending month/ });
 const pickerOf = (page: Page): Locator => page.getByRole("dialog", { name: "Choose a spending month", exact: true });
 const EMPTY = "No repayments recorded for this month.";
@@ -337,17 +340,21 @@ test("E2E-01: the owner adds a repayment and sees it listed for the month", asyn
   await openDesk(page);
   await chooseMonth(page, "Jun 2026");
   await expect(area(page).getByText(EMPTY, { exact: true })).toBeVisible();
+  await openAdd(page);
   await noteField(page).fill("Ben, dinner");
   await amountField(page).fill("80");
-  await area(page).getByLabel("Paid on", { exact: true }).selectOption({ label: "Visa Everyday" });
-  await btn(area(page), "Add repayment").click();
+  await addWindow(page).getByLabel("Paid on", { exact: true }).selectOption({ label: "Visa Everyday" });
+  await saveAdd(page);
+  await expect(addWindow(page)).toHaveCount(0);
   await expect(listRows(page)).toHaveCount(1);
   await expect(rowOf(page, "Ben, dinner")).toContainText("Visa Everyday");
   await expect(rowOf(page, "Ben, dinner")).toContainText("SGD 80.00");
   await visaStill300(page);
   await expect(area(page).getByRole("status").filter({ hasText: "Repayment saved" })).toBeVisible();
+  await openAdd(page);
   await expect(noteField(page)).toHaveValue("");
   await expect(amountField(page)).toHaveValue("");
+  await btn(addWindow(page), "Cancel").click();
   expect(dbOffsets()).toHaveLength(1);
   expect(dbOffsets()[0].cents).toBe(8000);
   expect(dbAmounts().map((a) => a.cents)).toEqual([30000]);
@@ -364,7 +371,7 @@ test("E2E-03: the owner changes a repayment and the change survives a reload", a
   await chooseMonth(page, "Jun 2026");
   await expect(rowOf(page, "Ben, dinner")).toContainText("SGD 80.00");
   await btn(area(page), "Change repayment Ben, dinner").click();
-  const form = listRows(page).filter({ has: page.getByLabel("Note", { exact: true }) });
+  const form = page.getByRole("dialog", { name: "Change repayment", exact: true });
   await form.getByLabel("Note", { exact: true }).fill("Ben, dinner and taxi");
   await form.getByLabel("Amount", { exact: true }).fill("95.50");
   await form.getByLabel("Paid on", { exact: true }).selectOption({ label: "Cash" });
@@ -418,7 +425,8 @@ test("E2E-07: the owner is refused a repayment that cannot be kept", async ({ br
   await openDesk(page);
   await chooseMonth(page, "Jun 2026");
   await expect(area(page).getByText(EMPTY, { exact: true })).toBeVisible();
-  await area(page).getByLabel("Paid on", { exact: true }).selectOption({ label: "Cash" });
+  await openAdd(page);
+  await addWindow(page).getByLabel("Paid on", { exact: true }).selectOption({ label: "Cash" });
   const pairs: Array<[string, string, string]> = [
     ["Ben, dinner", "0", BAD_AMOUNT],
     ["Ben, dinner", "-5", BAD_AMOUNT],
@@ -430,8 +438,8 @@ test("E2E-07: the owner is refused a repayment that cannot be kept", async ({ br
   for (const [note, amount, text] of pairs) {
     await noteField(page).fill(note);
     await amountField(page).fill(amount);
-    await btn(area(page), "Add repayment").click();
-    await expect(area(page).getByText(text, { exact: true })).toBeVisible();
+    await saveAdd(page);
+    await expect(addWindow(page).getByText(text, { exact: true })).toBeVisible();
     await expect(noteField(page)).toHaveValue(note);
     await expect(amountField(page)).toHaveValue(amount);
     await expect(listRows(page)).toHaveCount(0);
@@ -449,16 +457,17 @@ test("E2E-09: a repayment that cannot be saved keeps what was typed", async ({ b
   await chooseMonth(page, "Jun 2026");
   await expect(area(page).getByText(EMPTY, { exact: true })).toBeVisible();
   setFlag("spendingUnreachable", true);
+  await openAdd(page);
   await noteField(page).fill("Ben, dinner");
   await amountField(page).fill("80");
-  await area(page).getByLabel("Paid on", { exact: true }).selectOption({ label: "Visa Everyday" });
-  await btn(area(page), "Add repayment").click();
-  await expect(area(page).getByRole("alert").filter({ hasText: "The repayment could not be saved." })).toBeVisible();
+  await addWindow(page).getByLabel("Paid on", { exact: true }).selectOption({ label: "Visa Everyday" });
+  await saveAdd(page);
+  await expect(addWindow(page).getByRole("alert").filter({ hasText: "The repayment could not be saved." })).toBeVisible();
   await expect(noteField(page)).toHaveValue("Ben, dinner");
   await expect(amountField(page)).toHaveValue("80");
   await expect(listRows(page)).toHaveCount(0);
   setFlag("spendingUnreachable", false);
-  await btn(area(page), "Add repayment").click();
+  await saveAdd(page);
   await expect(rowOf(page, "Ben, dinner")).toBeVisible();
   await expect(area(page).getByRole("status").filter({ hasText: "Repayment saved" })).toBeVisible();
   await context.close();

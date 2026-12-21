@@ -175,6 +175,7 @@ const confirmCard = (page: Page): Locator => cardsArea(page).getByRole("group", 
 const spendArea = (page: Page): Locator => page.getByRole("group", { name: "Monthly spending", exact: true });
 const billRow = (page: Page, name: string): Locator => spendArea(page).getByRole("listitem").filter({ hasText: name });
 const repay = (page: Page): Locator => page.getByRole("group", { name: "Repayments", exact: true });
+const addWin = (page: Page): Locator => page.getByRole("dialog", { name: "Add repayment", exact: true });
 const repayRows = (page: Page): Locator => repay(page).getByRole("list", { name: "Repayments of the month", exact: true }).getByRole("listitem");
 const repayRow = (page: Page, note: string): Locator => repayRows(page).filter({ hasText: note });
 const pieGroup = (page: Page): Locator => page.getByRole("group", { name: "Monthly budget", exact: true });
@@ -219,19 +220,21 @@ test("E2E-ACC-01: the owner adds a repayment with a note, amount, card and month
   await expect(repayRows(page)).toHaveCount(0);
   await expect(repay(page).getByText("No repayments recorded for this month.", { exact: true })).toBeVisible();
 
-  await repay(page).getByLabel("Note", { exact: true }).fill("Ben, dinner");
-  await repay(page).getByLabel("Amount", { exact: true }).fill("80");
-  await repay(page).getByLabel("Paid on", { exact: true }).selectOption({ label: "Visa Everyday" });
   await btn(repay(page), "Add repayment").click();
+  await addWin(page).getByLabel("Note", { exact: true }).fill("Ben, dinner");
+  await addWin(page).getByLabel("Amount", { exact: true }).fill("80");
+  await addWin(page).getByLabel("Paid on", { exact: true }).selectOption({ label: "Visa Everyday" });
+  await btn(addWin(page), "Save repayment").click();
   await expect(repayRows(page)).toHaveCount(1);
   await expect(repayRow(page, "Ben, dinner")).toContainText("Visa Everyday");
   await expect(repayRow(page, "Ben, dinner")).toContainText("SGD 80.00");
 
   // A second one, on Cash.
-  await repay(page).getByLabel("Note", { exact: true }).fill("Mia, taxi");
-  await repay(page).getByLabel("Amount", { exact: true }).fill("12.50");
-  await repay(page).getByLabel("Paid on", { exact: true }).selectOption({ label: "Cash" });
   await btn(repay(page), "Add repayment").click();
+  await addWin(page).getByLabel("Note", { exact: true }).fill("Mia, taxi");
+  await addWin(page).getByLabel("Amount", { exact: true }).fill("12.50");
+  await addWin(page).getByLabel("Paid on", { exact: true }).selectOption({ label: "Cash" });
+  await btn(addWin(page), "Save repayment").click();
   await expect(repayRows(page)).toHaveCount(2);
   await expect(repayRow(page, "Mia, taxi")).toContainText("Cash");
   await expect(repayRow(page, "Mia, taxi")).toContainText("SGD 12.50");
@@ -257,7 +260,7 @@ test("E2E-ACC-02: the owner changes a repayment and deletes another after confir
   await expect(repayRows(page)).toHaveCount(2);
 
   await btn(repay(page), "Change repayment Ben, dinner").click();
-  const form = repayRows(page).filter({ has: page.getByLabel("Note", { exact: true }) });
+  const form = page.getByRole("dialog", { name: "Change repayment", exact: true });
   await form.getByLabel("Note", { exact: true }).fill("Ben, dinner and drinks");
   await form.getByLabel("Amount", { exact: true }).fill("95.50");
   await form.getByLabel("Paid on", { exact: true }).selectOption({ label: "Cash" });
@@ -298,10 +301,11 @@ test("E2E-ACC-03: a bill of 300 with a repayment of 80 on the same card and mont
   };
 
   // Add through the form.
-  await repay(page).getByLabel("Note", { exact: true }).fill("Ben, dinner");
-  await repay(page).getByLabel("Amount", { exact: true }).fill("80");
-  await repay(page).getByLabel("Paid on", { exact: true }).selectOption({ label: "Visa Everyday" });
   await btn(repay(page), "Add repayment").click();
+  await addWin(page).getByLabel("Note", { exact: true }).fill("Ben, dinner");
+  await addWin(page).getByLabel("Amount", { exact: true }).fill("80");
+  await addWin(page).getByLabel("Paid on", { exact: true }).selectOption({ label: "Visa Everyday" });
+  await btn(addWin(page), "Save repayment").click();
   await expect(repayRows(page)).toHaveCount(1);
   await expect(pieRow(page, "Visa Everyday")).toContainText("Visa Everyday: SGD 220.00");
   await expect(yearLine(page, CUR_INDEX())).toContainText("Visa Everyday SGD 220.00");
@@ -313,7 +317,7 @@ test("E2E-ACC-03: a bill of 300 with a repayment of 80 on the same card and mont
 
   // Change it to 100: the card's month follows.
   await btn(repay(page), "Change repayment Ben, dinner").click();
-  const form = repayRows(page).filter({ has: page.getByLabel("Note", { exact: true }) });
+  const form = page.getByRole("dialog", { name: "Change repayment", exact: true });
   await form.getByLabel("Amount", { exact: true }).fill("100");
   await btn(form, "Save repayment").click();
   await expect(pieRow(page, "Visa Everyday")).toContainText("Visa Everyday: SGD 200.00");
@@ -598,10 +602,11 @@ test("E2E-ACC-11: repayments are not in the Overview, the menu counts, global se
 
   // Add one through the section (a typed repayment sends nothing anywhere).
   await btn(adminMenu(page), "Subscriptions").click();
-  await repay(page).getByLabel("Note", { exact: true }).fill("Secret-Ben-Zq");
-  await repay(page).getByLabel("Amount", { exact: true }).fill("4321.98");
-  await repay(page).getByLabel("Paid on", { exact: true }).selectOption({ label: "Visa Secret-Card-Zq" });
   await btn(repay(page), "Add repayment").click();
+  await addWin(page).getByLabel("Note", { exact: true }).fill("Secret-Ben-Zq");
+  await addWin(page).getByLabel("Amount", { exact: true }).fill("4321.98");
+  await addWin(page).getByLabel("Paid on", { exact: true }).selectOption({ label: "Visa Secret-Card-Zq" });
+  await btn(addWin(page), "Save repayment").click();
   await expect(repayRow(page, "Secret-Ben-Zq")).toBeVisible();
 
   await page.goto(PANEL);

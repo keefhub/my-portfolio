@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { addLabel } from "@/lib/admin/formWords";
 import { LIST_MESSAGES } from "@/lib/admin/list";
 import { parseMoneyText } from "@/lib/admin/moneyAmount";
 import {
@@ -22,6 +23,7 @@ import {
 } from "@/lib/admin/spendingOffsets";
 import { amountText, type SubscriptionCurrency } from "@/lib/admin/subscriptions";
 import { buttonStyle, inputStyle, labelStyle, Notice } from "./formParts";
+import FormWindow from "./FormWindow";
 import MonthPicker from "./MonthPicker";
 import styles from "./subscriptions.module.css";
 
@@ -104,7 +106,7 @@ function toInput(values: Values): { ok: true; input: OffsetInput } | { ok: false
   return { ok: true, input: { note, amount, source, month } };
 }
 
-type Part = { kind: "change"; offset: SpendingOffset } | { kind: "delete"; offset: SpendingOffset } | null;
+type Part = { kind: "add" } | { kind: "change"; offset: SpendingOffset } | { kind: "delete"; offset: SpendingOffset } | null;
 
 export default function SpendingOffsets(props: {
   load: Load;
@@ -119,6 +121,7 @@ export default function SpendingOffsets(props: {
   onRetry(): void;
 }): React.JSX.Element {
   const { load, cards, month, busy } = props;
+  const emptyValues = (): Values => ({ note: "", amount: "", source: CASH_SOURCE, month });
   const [draft, setDraft] = useState<Values>({ note: "", amount: "", source: CASH_SOURCE, month });
   const [seenMonth, setSeenMonth] = useState(month);
   const [edit, setEdit] = useState<Values>({ note: "", amount: "", source: CASH_SOURCE, month });
@@ -154,6 +157,7 @@ export default function SpendingOffsets(props: {
     const outcome = await props.onAdd(checked.input);
     if (outcome.ok) {
       setDraft((prev) => ({ ...prev, note: "", amount: "" }));
+      setPart(null);
       setMessage({ kind: "status", text: OFFSET_MESSAGES.saved });
     } else {
       setMessage({ kind: "alert", text: outcome.message });
@@ -184,6 +188,12 @@ export default function SpendingOffsets(props: {
     );
   }
 
+  function openAdd(): void {
+    setMessage(null);
+    setDraft(emptyValues());
+    setPart({ kind: "add" });
+  }
+
   function openChange(offset: SpendingOffset): void {
     setMessage(null);
     setEdit({ note: offset.note, amount: offset.amount.toFixed(2), source: offset.source, month: offset.month });
@@ -206,58 +216,39 @@ export default function SpendingOffsets(props: {
       )}
       {load === "ready" && (
         <>
-          {message && <Notice kind={message.kind} text={message.text} />}
-          <form
-            aria-label="New repayment form"
-            noValidate
-            className={styles.cardForm}
-            onSubmit={(event) => {
-              event.preventDefault();
-              void add();
-            }}
-          >
-            <Fields idBase="repayment-new" values={draft} cards={cards} onValues={setDraft} monthOpensOn={month} />
-            <div className={styles.cardActions}>
-              <button type="submit" style={buttonStyle} disabled={busy}>
-                {OFFSET_MESSAGES.add}
-              </button>
-            </div>
-          </form>
+          {message && part?.kind !== "add" && part?.kind !== "change" && <Notice kind={message.kind} text={message.text} />}
+          <div className={styles.cardActions}>
+            <button type="button" style={buttonStyle} onClick={openAdd}>
+              {addLabel("repayment")}
+            </button>
+          </div>
+          {part?.kind === "add" && (
+            <FormWindow
+              title="Add repayment"
+              thing="repayment"
+              formId="repayment-form"
+              dirty={draft.note !== "" || draft.amount !== "" || draft.source !== CASH_SOURCE || draft.month !== month}
+              busy={busy}
+              onClose={() => setPart(null)}
+            >
+              <form
+                id="repayment-form"
+                aria-label="New repayment form"
+                noValidate
+                className={styles.cardForm}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void add();
+                }}
+              >
+                <Fields idBase="repayment-new" values={draft} cards={cards} onValues={setDraft} monthOpensOn={month} />
+                {message && <Notice kind={message.kind} text={message.text} />}
+              </form>
+            </FormWindow>
+          )}
           <ul aria-label="Repayments of the month" className={styles.areaList}>
             {shown.map((offset) => {
               const own = known.get(offset.source);
-              if (part?.kind === "change" && part.offset.id === offset.id) {
-                return (
-                  <li key={offset.id} className={styles.areaRow}>
-                    <form
-                      aria-label="Change repayment form"
-                      noValidate
-                      className={styles.cardForm}
-                      style={{ flex: "1 1 100%" }}
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        void saveChange(offset);
-                      }}
-                    >
-                      <Fields
-                        idBase={`repayment-${offset.id}`}
-                        values={edit}
-                        cards={cards}
-                        onValues={setEdit}
-                        monthOpensOn={offset.month}
-                      />
-                      <div className={styles.cardActions}>
-                        <button type="submit" style={buttonStyle} disabled={busy}>
-                          Save repayment
-                        </button>
-                        <button type="button" style={buttonStyle} onClick={() => setPart(null)}>
-                          {LIST_MESSAGES.cancel}
-                        </button>
-                      </div>
-                    </form>
-                  </li>
-                );
-              }
               return (
                 <li key={offset.id} className={styles.areaRow}>
                   <span className={styles.areaName}>{offset.note}</span>
@@ -303,6 +294,41 @@ export default function SpendingOffsets(props: {
               );
             })}
           </ul>
+          {part?.kind === "change" && (
+            <FormWindow
+              title="Change repayment"
+              thing="repayment"
+              formId="repayment-change-form"
+              dirty={
+                edit.note !== part.offset.note ||
+                edit.amount !== part.offset.amount.toFixed(2) ||
+                edit.source !== part.offset.source ||
+                edit.month !== part.offset.month
+              }
+              busy={busy}
+              onClose={() => setPart(null)}
+            >
+              <form
+                id="repayment-change-form"
+                aria-label="Change repayment form"
+                noValidate
+                className={styles.cardForm}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void saveChange(part.offset);
+                }}
+              >
+                <Fields
+                  idBase={`repayment-${part.offset.id}`}
+                  values={edit}
+                  cards={cards}
+                  onValues={setEdit}
+                  monthOpensOn={part.offset.month}
+                />
+                {message && <Notice kind={message.kind} text={message.text} />}
+              </form>
+            </FormWindow>
+          )}
           {shown.length === 0 && <p className={styles.note}>{OFFSET_MESSAGES.empty}</p>}
         </>
       )}

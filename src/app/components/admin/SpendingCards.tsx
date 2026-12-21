@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { addLabel } from "@/lib/admin/formWords";
 import { LIST_MESSAGES } from "@/lib/admin/list";
 import {
   CARD_MESSAGES,
@@ -15,6 +16,7 @@ import {
 } from "@/lib/admin/spending";
 import { SUBSCRIPTION_CURRENCIES } from "@/lib/admin/subscriptions";
 import { buttonStyle, inputStyle, labelStyle, Notice } from "./formParts";
+import FormWindow from "./FormWindow";
 import styles from "./subscriptions.module.css";
 
 type Part = { kind: "new" } | { kind: "rename"; card: SpendingCard } | { kind: "delete"; card: SpendingCard } | null;
@@ -35,6 +37,7 @@ export default function SpendingCards(props: {
   const newRef = useRef<HTMLButtonElement>(null);
   const boxRef = useRef<HTMLInputElement>(null);
   const [focusBox, setFocusBox] = useState(0);
+  const inWindow = part !== null && part.kind !== "delete";
 
   useEffect(() => {
     if (focusBox > 0) boxRef.current?.focus();
@@ -97,14 +100,23 @@ export default function SpendingCards(props: {
       {load === "failed" && <Notice kind="alert" text={CARD_MESSAGES.loadFailed} />}
       {load === "ready" && (
         <>
-          {message && <Notice kind={message.kind} text={message.text} />}
+          {message && !inWindow && <Notice kind={message.kind} text={message.text} />}
           <div className={styles.cardActions}>
             <button type="button" ref={newRef} style={buttonStyle} onClick={() => open({ kind: "new" }, "")}>
-              New card
+              {addLabel("card")}
             </button>
           </div>
           {part && part.kind !== "delete" && (
+            <FormWindow
+              title={part.kind === "new" ? "Add card" : "Rename card"}
+              thing="card"
+              formId="spending-card-form"
+              dirty={part.kind === "new" ? text !== "" || currency !== SUBSCRIPTION_CURRENCIES[0] : text !== part.card.name}
+              busy={busy}
+              onClose={close}
+            >
             <form
+              id="spending-card-form"
               aria-label={part.kind === "new" ? "New card form" : "Rename card form"}
               noValidate
               className={styles.cardForm}
@@ -143,15 +155,9 @@ export default function SpendingCards(props: {
                   </select>
                 </>
               )}
-              <div className={styles.cardActions}>
-                <button type="submit" style={buttonStyle} disabled={busy}>
-                  Save
-                </button>
-                <button type="button" style={buttonStyle} onClick={close}>
-                  {LIST_MESSAGES.cancel}
-                </button>
-              </div>
+              {message && <Notice kind={message.kind} text={message.text} />}
             </form>
+            </FormWindow>
           )}
           {part && part.kind === "delete" && (
             <div role="group" aria-label="Confirm card delete" className={styles.cardConfirm}>

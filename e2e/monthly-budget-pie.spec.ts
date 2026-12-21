@@ -586,12 +586,14 @@ test("E2E-16: a saved amount redraws the pie without a reload", async ({ browser
   await seedIncome(request, 1000);
   const { context, page } = await newOwnerContext(browser, 1280);
   await openDesk(page);
-  await spendArea(page).getByLabel("Amount for Cash", { exact: true }).fill("100");
-  await btn(spendArea(page), "Save amount for Cash").click();
+  await btn(spendArea(page), "Record amount for Cash").click();
+  await page.getByRole("dialog", { name: "Amount for Cash", exact: true }).getByLabel("Amount for Cash", { exact: true }).fill("100");
+  await btn(page.getByRole("dialog", { name: "Amount for Cash", exact: true }), "Save amount").click();
   await expect(itemsOf(page).filter({ hasText: "Cash: SGD 100.00 (10%)" })).toHaveCount(1);
   await expect(itemsOf(page).filter({ hasText: "Left over: SGD 900.00 (90%)" })).toHaveCount(1);
-  await spendArea(page).getByLabel("Amount for Cash", { exact: true }).fill("0");
-  await btn(spendArea(page), "Save amount for Cash").click();
+  await btn(spendArea(page), "Record amount for Cash").click();
+  await page.getByRole("dialog", { name: "Amount for Cash", exact: true }).getByLabel("Amount for Cash", { exact: true }).fill("0");
+  await btn(page.getByRole("dialog", { name: "Amount for Cash", exact: true }), "Save amount").click();
   await expect(itemsOf(page).filter({ hasText: "Cash: Not recorded" })).toHaveCount(1);
   await expect(itemsOf(page).filter({ hasText: "Left over: SGD 1,000.00 (100%)" })).toHaveCount(1);
   await context.close();

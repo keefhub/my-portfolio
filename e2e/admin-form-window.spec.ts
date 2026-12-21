@@ -591,3 +591,91 @@ test("E2E-18: the owner changes a subscription in a window", async ({ browser })
   await expect(list).toContainText("17.00");
   await context.close();
 });
+
+// ---- Step 7: card, amount and repayment windows ----
+
+const liveAlerts = (page: Page) => page.getByRole("alert").filter({ hasText: /\S/ });
+
+test("E2E-19: a card window with no name stays open and sends nothing", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await ownerContext(browser, 1440, 900);
+  await openSubscriptions(page, 1440);
+  let posts = 0;
+  await page.route("**/api/admin/subscriptions/cards/", async (route) => {
+    if (route.request().method() === "POST") posts += 1;
+    await route.continue();
+  });
+  const cards = page.getByRole("group", { name: "Spending cards", exact: true });
+  await cards.getByRole("button", { name: "Add card", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add card", exact: true });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Save card", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await expect(liveAlerts(page)).toHaveCount(1);
+  await expect(liveAlerts(page)).toHaveText("Give the card a name.");
+  expect(posts).toBe(0);
+  await context.close();
+});
+
+test("E2E-20: a failed repayment save keeps the window and its values", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await ownerContext(browser, 1440, 900);
+  await openSubscriptions(page, 1440);
+  const monthly = page.getByRole("group", { name: "Monthly spending", exact: true });
+  const picker = page.getByRole("dialog", { name: "Choose a spending month", exact: true });
+  await monthly.getByRole("button", { name: /^Spending month/ }).click();
+  await expect(picker).toBeVisible();
+  const target = picker.getByRole("button", { name: "Jun 2026", exact: true });
+  const heading = picker.getByText(/^\d{4}$/).first();
+  for (let i = 0; i < 20 && (await target.count()) === 0; i++) {
+    const shown = Number((await heading.textContent()) ?? "0");
+    await picker.getByRole("button", { name: shown > 2026 ? "Previous year" : "Next year", exact: true }).click();
+  }
+  await target.click();
+  await expect(monthly.getByRole("button", { name: /^Spending month/ })).toContainText("Jun 2026");
+
+  let posts = 0;
+  await page.route("**/api/admin/subscriptions/spending-offsets/", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    posts += 1;
+    if (posts === 1) return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) });
+    return route.continue();
+  });
+  await page.getByRole("group", { name: "Repayments", exact: true }).getByRole("button", { name: "Add repayment", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add repayment", exact: true });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Note", { exact: true }).fill("Lunch");
+  await dialog.getByLabel("Amount", { exact: true }).fill("12.50");
+  await dialog.getByLabel("Paid on", { exact: true }).selectOption({ label: "Cash" });
+  await expect(dialog).toContainText("Jun 2026");
+  const save = dialog.getByRole("button", { name: "Save repayment", exact: true });
+  await save.click();
+  await expect.poll(() => posts).toBe(1);
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Note", { exact: true })).toHaveValue("Lunch");
+  await expect(dialog.getByLabel("Amount", { exact: true })).toHaveValue("12.50");
+  await expect(dialog.getByLabel("Paid on", { exact: true })).toHaveValue("cash");
+  await expect(dialog).toContainText("Jun 2026");
+  await expect(liveAlerts(page)).toHaveCount(1);
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(posts).toBe(2);
+  await expect(page.getByRole("list", { name: "Repayments of the month", exact: true })).toContainText("Lunch");
+  await context.close();
+});
+
+test("E2E-21: the owner records an amount in a window", async ({ browser }) => {
+  dbReset();
+  const { context, page } = await ownerContext(browser, 1440, 900);
+  await openSubscriptions(page, 1440);
+  const monthly = page.getByRole("group", { name: "Monthly spending", exact: true });
+  await monthly.getByRole("button", { name: "Record amount for Cash", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Amount for Cash", exact: true });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Amount for Cash", { exact: true }).fill("40");
+  await dialog.getByRole("button", { name: "Save amount", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(monthly.getByRole("listitem").filter({ hasText: "Cash" })).toContainText("40.00");
+  await context.close();
+});

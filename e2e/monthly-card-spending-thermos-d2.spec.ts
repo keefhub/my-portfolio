@@ -35,7 +35,7 @@ const adminMenu = (page: Page): Locator => page.getByRole("navigation", { name: 
 const cardsArea = (page: Page): Locator => page.getByRole("group", { name: "Spending cards", exact: true });
 const cardItems = (page: Page): Locator =>
   cardsArea(page).getByRole("list", { name: "All spending cards", exact: true }).getByRole("listitem");
-const newForm = (page: Page): Locator => cardsArea(page).getByRole("form", { name: "New card form", exact: true });
+const newForm = (page: Page): Locator => page.getByRole("dialog", { name: "Add card", exact: true }).getByRole("form", { name: "New card form", exact: true });
 
 async function openDesk(page: Page): Promise<void> {
   await page.goto(PANEL);
@@ -81,12 +81,12 @@ test("D2-01: a cards read that started before a card add completed never replace
   await btn(cardsArea(page), "Confirm delete card").click();
   await expect(cardsArea(page).getByRole("alert")).toHaveText('The card "Visa" was already removed.');
   await expect.poll(() => held).toBe(true);
-  await btn(cardsArea(page), "New card").click();
+  await btn(cardsArea(page), "Add card").click();
   const form = newForm(page);
   await form.getByLabel("Card name", { exact: true }).fill("Amex");
   await form.getByLabel("Currency", { exact: true }).selectOption("SGD");
   const posted = page.waitForResponse((r) => r.url().includes(CARDS) && r.request().method() === "POST");
-  await btn(form, "Save").click();
+  await btn(page.getByRole("dialog", { name: "Add card", exact: true }), "Save card").click();
   expect((await posted).status()).toBe(200);
   const amex = cardItems(page).filter({ hasText: "Amex" });
   await expect(amex).toHaveCount(1);

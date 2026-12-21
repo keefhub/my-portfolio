@@ -486,8 +486,10 @@ const rowOf = (page: Page, name: string): Locator => rows(page).filter({ hasText
 const subsList = (page: Page): Locator => page.getByRole("list", { name: "Subscriptions", exact: true });
 const monthButton = (page: Page): Locator => areaOf(page).getByRole("button", { name: /^Spending month/ });
 const pickerOf = (page: Page): Locator => page.getByRole("dialog", { name: "Choose a spending month", exact: true });
-const amountField = (page: Page, name: string): Locator => areaOf(page).getByLabel("Amount for " + name, { exact: true });
-const saveBtn = (page: Page, name: string): Locator => btn(areaOf(page), "Save amount for " + name);
+const amountWindow = (page: Page, name: string): Locator => page.getByRole("dialog", { name: "Amount for " + name, exact: true });
+const amountField = (page: Page, name: string): Locator => amountWindow(page, name).getByLabel("Amount for " + name, { exact: true });
+const saveBtn = (page: Page, name: string): Locator => btn(amountWindow(page, name), "Save amount");
+const openAmount = (page: Page, name: string): Promise<void> => btn(areaOf(page), "Record amount for " + name).click();
 const BAD_AMOUNT = "The amount is not valid. Use a number from 0 to 1,000,000,000 with at most two decimals.";
 const NETFLIX = { name: "Netflix", price: 15.9, currency: "SGD", period: "monthly", day: 5, month: null };
 
@@ -534,6 +536,7 @@ async function putAmount(request: APIRequestContext, owner: string, source: stri
   expect(r.status).toBe(200);
 }
 async function fillSave(page: Page, name: string, text: string): Promise<void> {
+  if ((await amountWindow(page, name).count()) === 0) await openAmount(page, name);
   await amountField(page, name).fill(text);
   await saveBtn(page, name).click();
 }
@@ -575,9 +578,14 @@ test("E2E-12: the chosen month sets the rows and only January 2000 to December 2
   const { context, page } = await newOwnerContext(browser, 1280);
   await openDesk(page);
   await chooseMonth(page, "Jun 2026");
+  await openAmount(page, "Cash");
   await amountField(page, "Cash").fill("999");
+  await btn(amountWindow(page, "Cash"), "Cancel").click();
+  await btn(page, "Leave without saving").click();
   await chooseMonth(page, "Jul 2026");
+  await openAmount(page, "Cash");
   await expect(amountField(page, "Cash")).toHaveValue("");
+  await btn(amountWindow(page, "Cash"), "Cancel").click();
   await expect(monthButton(page)).toContainText("Jul 2026");
   expect(dbAmounts()).toEqual([]);
   const note = "Choose a month from January 2000 to December 2100.";
@@ -680,7 +688,7 @@ test("E2E-16: an amount that breaks a rule is refused on the page and nothing is
   await chooseMonth(page, "Jun 2026");
   for (const typed of ["-5", "abc", "12.345", "1,000,000,000.01", ""]) {
     await fillSave(page, "Visa Everyday", typed);
-    await expect(areaOf(page).getByRole("alert")).toHaveText(BAD_AMOUNT);
+    await expect(amountWindow(page, "Visa Everyday").getByRole("alert")).toHaveText(BAD_AMOUNT);
     await expect(amountField(page, "Visa Everyday")).toHaveValue(typed);
     await expect(rowOf(page, "Visa Everyday")).toContainText("SGD 1,250.40");
     expect(dbAmounts().find((a) => a.source === V)?.cents).toBe(125040);
@@ -698,7 +706,7 @@ test("E2E-17: a failed save shows the message, keeps the typed text and records 
   await chooseMonth(page, "Jun 2026");
   dbSetFlag("spendingUnreachable");
   await fillSave(page, "Cash", "400.00");
-  await expect(areaOf(page).getByRole("alert")).toHaveText("The amount could not be saved.");
+  await expect(amountWindow(page, "Cash").getByRole("alert")).toHaveText("The amount could not be saved.");
   await expect(amountField(page, "Cash")).toHaveValue("400.00");
   await expect(rowOf(page, "Cash")).toContainText("Not recorded");
   expect(dbAmounts()).toEqual([]);
@@ -731,9 +739,9 @@ test("E2E-18: a deleted card drops its amounts and a renamed card keeps them; Ca
   await expect(rowOf(page, "Cash")).toContainText("SGD 75.00");
   await expect(rowOf(page, "Amex Travel")).toContainText("SGD 300.00");
   await btn(cardsArea(page), "Rename card Amex Travel").click();
-  const form = cardsArea(page).getByRole("form", { name: "Rename card form", exact: true });
+  const form = page.getByRole("dialog", { name: "Rename card", exact: true }).getByRole("form", { name: "Rename card form", exact: true });
   await form.getByLabel("Card name", { exact: true }).fill("Amex Daily");
-  await btn(form, "Save").click();
+  await btn(page.getByRole("dialog", { name: "Rename card", exact: true }), "Save card").click();
   await expect(rowOf(page, "Amex Daily")).toContainText("SGD 300.00");
   await expect(btn(page, "Rename card Cash")).toHaveCount(0);
   await expect(btn(page, "Delete card Cash")).toHaveCount(0);
@@ -820,8 +828,11 @@ test("E2E-21: on a phone nothing overflows in either theme", async ({ browser, r
     expect(flags).toEqual([true, true]);
     await inside(monthButton(page));
     for (const n of ["Cash", ...names]) {
+      await inside(btn(areaOf(page), "Record amount for " + n));
+      await openAmount(page, n);
       await inside(amountField(page, n));
       await inside(saveBtn(page, n));
+      await btn(amountWindow(page, n), "Cancel").click();
     }
     await openPicker(page);
     const box = await pickerOf(page).boundingBox();
@@ -853,6 +864,7 @@ test("E2E-23: a double press sends one request", async ({ browser }) => {
   const { context, page } = await newOwnerContext(browser, 1280);
   await openDesk(page);
   await chooseMonth(page, "Jun 2026");
+  await openAmount(page, "Cash");
   await amountField(page, "Cash").fill("50");
   let puts = 0;
   page.on("request", (r) => {

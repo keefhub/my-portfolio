@@ -337,8 +337,8 @@ const areaOf = (page: Page): Locator => page.getByRole("group", { name: "Spendin
 const cardList = (page: Page): Locator => areaOf(page).getByRole("list", { name: "All spending cards", exact: true });
 const items = (page: Page): Locator => cardList(page).getByRole("listitem");
 const subsList = (page: Page): Locator => page.getByRole("list", { name: "Subscriptions", exact: true });
-const newForm = (page: Page): Locator => areaOf(page).getByRole("form", { name: "New card form", exact: true });
-const renameForm = (page: Page): Locator => areaOf(page).getByRole("form", { name: "Rename card form", exact: true });
+const newForm = (page: Page): Locator => page.getByRole("dialog", { name: "Add card", exact: true }).getByRole("form", { name: "New card form", exact: true });
+const renameForm = (page: Page): Locator => page.getByRole("dialog", { name: "Rename card", exact: true }).getByRole("form", { name: "Rename card form", exact: true });
 
 async function openDesk(page: Page): Promise<void> {
   await page.goto(PANEL);
@@ -363,7 +363,7 @@ async function fillNew(page: Page, name: string, currency: string): Promise<void
   const form = newForm(page);
   await form.getByLabel("Card name", { exact: true }).fill(name);
   await form.getByLabel("Currency", { exact: true }).selectOption(currency);
-  await btn(form, "Save").click();
+  await btn(page.getByRole("dialog"), "Save card").click();
 }
 const rowTexts = async (page: Page): Promise<string[]> =>
   (await items(page).allTextContents()).map((t) => t.replace(/\s+/g, " ").trim());
@@ -373,7 +373,7 @@ test("E2E-01: a new card is added with its currency and stays after a reload", a
     dbReset();
     const { context, page } = await newOwnerContext(browser, 1280);
     await openDesk(page);
-    await btn(areaOf(page), "New card").click();
+    await btn(areaOf(page), "Add card").click();
     await fillNew(page, name, currency);
     await expect(areaOf(page)).toContainText("Card added");
     await expect(items(page)).toHaveCount(2);
@@ -400,7 +400,7 @@ test("E2E-02: Cash is always the first row with no button, and each card has Ren
   await expect(items(page).first()).toHaveText("Cash");
   await expect(items(page).first().getByRole("button")).toHaveCount(0);
   await expect(areaOf(page)).toContainText("No cards yet");
-  await expect(btn(areaOf(page), "New card")).toBeVisible();
+  await expect(btn(areaOf(page), "Add card")).toBeVisible();
   await seedCard(request, owner, "Everyday Visa", "SGD");
   await page.reload();
   await btn(adminMenu(page), "Subscriptions").click();
@@ -426,7 +426,7 @@ test("E2E-03: a card is renamed, keeping its currency", async ({ browser, reques
   await expect(form.getByLabel("Card name", { exact: true })).toHaveValue("Everyday Visa");
   await expect(form.getByLabel("Currency", { exact: true })).toHaveCount(0);
   await form.getByLabel("Card name", { exact: true }).fill("Groceries Visa");
-  await btn(form, "Save").click();
+  await btn(page.getByRole("dialog"), "Save card").click();
   await expect(areaOf(page)).toContainText("Card saved");
   await expect(items(page).nth(1)).toContainText("Groceries Visa");
   await expect(items(page).nth(1)).toContainText("SGD");
@@ -491,7 +491,7 @@ test("E2E-06: a name that breaks a rule shows its message and saves nothing", as
   await seedCard(request, owner, "Everyday Visa", "SGD");
   const { context, page } = await newOwnerContext(browser, 1280);
   await openDesk(page);
-  await btn(areaOf(page), "New card").click();
+  await btn(areaOf(page), "Add card").click();
   const cases: Array<[string, string, string]> = [
     ["", "SGD", "Give the card a name."],
     ["   ", "SGD", "Give the card a name."],
@@ -501,7 +501,7 @@ test("E2E-06: a name that breaks a rule shows its message and saves nothing", as
   ];
   for (const [name, currency, message] of cases) {
     await fillNew(page, name, currency);
-    await expect(areaOf(page).getByRole("alert")).toHaveText(message);
+    await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(message);
     await expect(newForm(page).getByLabel("Card name", { exact: true })).toHaveValue(name);
     await expect(newForm(page).getByLabel("Currency", { exact: true })).toHaveValue(currency);
   }
@@ -543,10 +543,10 @@ test("E2E-11: a card that cannot be saved shows the message and keeps the typed 
   const { context, page } = await newOwnerContext(browser, 1280);
   await openDesk(page);
   await expect(items(page)).toHaveCount(1);
-  await btn(areaOf(page), "New card").click();
+  await btn(areaOf(page), "Add card").click();
   dbSetFlag("spendingUnreachable");
   await fillNew(page, "Travel Amex", "USD");
-  await expect(areaOf(page).getByRole("alert")).toHaveText("The card could not be saved.");
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("The card could not be saved.");
   await expect(newForm(page).getByLabel("Card name", { exact: true })).toHaveValue("Travel Amex");
   await expect(newForm(page).getByLabel("Currency", { exact: true })).toHaveValue("USD");
   await expect(items(page)).toHaveCount(1);
@@ -629,7 +629,7 @@ test("E2E-17: cards that cannot be read leave the subscriptions working", async 
   await page.goto(PANEL);
   await btn(adminMenu(page), "Subscriptions").click();
   await expect(areaOf(page).getByRole("alert")).toHaveText("The cards could not be loaded.");
-  await expect(btn(areaOf(page), "New card")).toHaveCount(0);
+  await expect(btn(areaOf(page), "Add card")).toHaveCount(0);
   await expect(areaOf(page)).not.toContainText("Cash");
   await expect(areaOf(page)).not.toContainText("No cards yet");
   await expect(subsList(page).getByRole("listitem")).toHaveCount(1);
@@ -649,7 +649,7 @@ test("E2E-18: adding a card changes nothing in the subscriptions list or totals"
   await expect(subsList(page)).toContainText("Payment: Not set");
   const listBefore = await subsList(page).innerText();
   const totalsBefore = await totals.innerText();
-  await btn(areaOf(page), "New card").click();
+  await btn(areaOf(page), "Add card").click();
   await fillNew(page, "Everyday Visa", "SGD");
   await expect(areaOf(page)).toContainText("Card added");
   expect(await subsList(page).innerText()).toBe(listBefore);
@@ -668,8 +668,8 @@ test("E2E-19: a rename or add onto an existing name is refused, also when only t
   await btn(areaOf(page), "Rename card Everyday Visa").click();
   const form = renameForm(page);
   await form.getByLabel("Card name", { exact: true }).fill("travel amex");
-  await btn(form, "Save").click();
-  await expect(areaOf(page).getByRole("alert")).toHaveText("A card with that name already exists.");
+  await btn(page.getByRole("dialog"), "Save card").click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("A card with that name already exists.");
   await expect(form.getByLabel("Card name", { exact: true })).toHaveValue("travel amex");
   await page.reload();
   await btn(adminMenu(page), "Subscriptions").click();
@@ -679,10 +679,10 @@ test("E2E-19: a rename or add onto an existing name is refused, also when only t
   expect(rows[0]).toBe("Cash");
   expect(rows[1]).toMatch(/^Everyday Visa\s*SGD$/);
   expect(rows[2]).toMatch(/^Travel Amex\s*USD$/);
-  await btn(areaOf(page), "New card").click();
+  await btn(areaOf(page), "Add card").click();
   await seedCard(request, owner, "Late Card", "EUR");
   await fillNew(page, "late card", "SGD");
-  await expect(areaOf(page).getByRole("alert")).toHaveText("A card with that name already exists.");
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("A card with that name already exists.");
   await expect(newForm(page).getByLabel("Card name", { exact: true })).toHaveValue("late card");
   await expect(newForm(page).getByLabel("Currency", { exact: true })).toHaveValue("SGD");
   await context.close();

@@ -538,8 +538,9 @@ test("E2E-13: a saved amount and a deleted card redraw the chart without a reloa
   await openDesk(page);
   await pickYear(page, "2026");
   await choose(spendBtn(page), spendDlg(page), "Jun 2026");
-  await spendArea(page).getByLabel("Amount for Cash", { exact: true }).fill("50");
-  await btn(spendArea(page), "Save amount for Cash").click();
+  await btn(spendArea(page), "Record amount for Cash").click();
+  await page.getByRole("dialog", { name: "Amount for Cash", exact: true }).getByLabel("Amount for Cash", { exact: true }).fill("50");
+  await btn(page.getByRole("dialog", { name: "Amount for Cash", exact: true }), "Save amount").click();
   await expect(amountsOf(page).getByRole("listitem").nth(5)).toHaveText("June: Subscriptions SGD 100.00, Cash SGD 50.00");
   await expect(sourcesOf(page)).toContainText("Cash: SGD 50.00 for the year");
   await btn(cardsArea(page), "Delete card Visa").click();

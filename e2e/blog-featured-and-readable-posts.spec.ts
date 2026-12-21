@@ -165,7 +165,7 @@ async function openBlog(page: Page): Promise<void> {
     }
     await expect(heading).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 15000 });
-  await expect(button(page, "New post")).toBeVisible();
+  await expect(button(page, "Add post")).toBeVisible(); // "New post" became "Add post" in the admin panel redesign
 }
 
 async function ownerPage(
@@ -638,7 +638,7 @@ test("E2E-11: the panel's preview keeps today's look: its own box scrolls, long 
   dbReset();
   const { context, page } = await ownerPage(browser, base, { viewport: { width: 375, height: 667 } });
   await openBlog(page);
-  await button(page, "New post").click();
+  await button(page, "Add post").click(); // "New post" became "Add post" in the admin panel redesign
   await button(page, "Markdown").click(); // the Body is a visual editor by default (cms-post-visual-editor)
   await field(page, "Body").fill(BODY_PREVIEW);
   await button(page, "Preview").click();
@@ -736,7 +736,7 @@ test("E2E-12: the panel's preview keeps its own colours and font in light and da
     }, mode);
     await openBlog(page);
     await expect(page.locator('html[data-theme="' + mode + '"]')).toHaveCount(1);
-    await button(page, "New post").click();
+    await button(page, "Add post").click();
     await button(page, "Markdown").click(); // the Body is a visual editor by default (cms-post-visual-editor)
     await field(page, "Body").fill("A plain paragraph");
     await button(page, "Preview").click();

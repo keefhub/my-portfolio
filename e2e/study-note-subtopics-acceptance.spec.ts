@@ -530,10 +530,11 @@ test("E2E-ACC-14: the Knowledge base list, form and delete question fit a 375 px
     await docFits(theme + " list");
     expect(await subList(page, mainTitle).evaluate((el) => el.scrollWidth <= el.clientWidth), theme + ": nested list fits").toBe(true);
   }
-  await button(courseList(page, "CS101"), mainTitle).click();
-  await expect(h3(page, "Edit note")).toBeVisible();
+  // The form opens in a window that covers the theme switch, so the theme is set before the form is opened.
   for (const theme of ["light", "dark"] as const) {
     await toTheme(page, theme);
+    await button(courseList(page, "CS101"), mainTitle).click();
+    await expect(h3(page, "Edit note")).toBeVisible();
     await docFits(theme + " form");
     await expect(mainSelect(page)).toBeDisabled();
     await expect(page.getByText(HAS_SUBS, { exact: true })).toBeVisible();
@@ -541,8 +542,9 @@ test("E2E-ACC-14: the Knowledge base list, form and delete question fit a 375 px
     expect(box).not.toBeNull();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(375.5);
+    await button(page, "Cancel").click();
+    await expect(h3(page, "Edit note")).toHaveCount(0);
   }
-  await button(page, "Cancel").click();
   await deleteMain(page, "CS101", mainTitle).click();
   await expect(confirmGroup(page)).toBeVisible();
   for (const theme of ["light", "dark"] as const) {

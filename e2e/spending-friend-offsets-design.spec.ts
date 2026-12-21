@@ -111,7 +111,9 @@ test("DESIGN-B5: the repayments area fetches nothing and imports no client, hook
 
 test("DESIGN-B6: the repayment words appear only in files the design lists", () => {
   // Widened by the assistant-manages-friend-repayments feature, which names these files.
-  const widened = [L + "assistantSectionSpendingOffsets.ts", L + "assistantMoneyApprove.ts", L + "assistantOffsetApprove.ts", L + "assistantListSections.ts", S + "assistantBoard.ts", L + "assistantSuggest.ts", S + "answer.ts", L + "assistant.ts", L + "assistantAnswers.ts"];
+  const widened = [L + "assistantSectionSpendingOffsets.ts", L + "assistantMoneyApprove.ts", L + "assistantOffsetApprove.ts", L + "assistantListSections.ts", S + "assistantBoard.ts", L + "assistantSuggest.ts", S + "answer.ts", L + "assistant.ts", L + "assistantAnswers.ts",
+    // Widened by the admin panel redesign (admin-form-window), whose shared form words name the repayment form's Save button.
+    L + "formWords.ts"];
   const allowed = [...listed(["Adds", "Changes"]), ...widened];
   expect(allowed.length).toBeGreaterThan(0);
   only(usersOf(/repayment|spendingOffset|spending_offsets|spending-offsets/i, SRC_AND_PUBLIC), allowed, "repayment users");

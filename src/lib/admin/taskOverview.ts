@@ -63,10 +63,6 @@ export function summariseMyTasks(input: {
   return { empty: tasks.length === 0, overdue, dueThisWeek, inProgress };
 }
 
-export function countText(label: string, count: number): string {
-  return `${label} ${count}`;
-}
-
 export function moreText(hidden: number): string {
   return `and ${hidden} more`;
 }

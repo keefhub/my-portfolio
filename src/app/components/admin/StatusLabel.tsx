@@ -1,23 +1,29 @@
-import { TriangleAlert, type LucideIcon } from "lucide-react";
+import { CalendarClock, CircleDot, TriangleAlert, type LucideIcon } from "lucide-react";
 import controls from "./controls.module.css";
 
-export type StatusKind = "failed";
+export type StatusKind = "failed" | "overdue" | "due-this-week" | "in-progress";
 export type StatusTone = "danger" | "warning" | "success";
 
 export const STATUS_LOOKS: Record<StatusKind, { tone: StatusTone; icon: LucideIcon }> = {
   failed: { tone: "danger", icon: TriangleAlert },
+  overdue: { tone: "danger", icon: TriangleAlert },
+  "due-this-week": { tone: "warning", icon: CalendarClock },
+  "in-progress": { tone: "success", icon: CircleDot },
 };
 
 /** An icon and words in the status colour; the words come from the caller. */
 export function StatusLabel(props: {
   kind: StatusKind;
   text: string;
+  count?: number;
+  as?: "p" | "span";
   live?: "alert" | "status";
 }): React.JSX.Element {
   const look = STATUS_LOOKS[props.kind];
   const Icon = look.icon;
+  const Tag = props.as ?? "p";
   return (
-    <p
+    <Tag
       className={controls.status}
       data-tone={look.tone}
       data-kind={props.kind}
@@ -25,7 +31,13 @@ export function StatusLabel(props: {
     >
       <Icon size={16} aria-hidden="true" className={controls.icon} />
       <span>{props.text}</span>
-    </p>
+      {props.count !== undefined && (
+        <>
+          {" "}
+          <span className={controls.countPill}>{props.count}</span>
+        </>
+      )}
+    </Tag>
   );
 }
 

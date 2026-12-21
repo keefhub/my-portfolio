@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { CANCEL_LABEL, saveLabel, type FormThing } from "@/lib/admin/formWords";
 import { buttonProps } from "./formParts";
 import { useLeaveGuard } from "./LeaveGuard";
-import TaskModal from "./TaskModal";
+import Modal from "./Modal";
 import styles from "./formWindow.module.css";
 
 /**
@@ -40,13 +40,16 @@ export default function FormWindow(props: {
 
   // Portalled to the body: the window is never inside its host's column or list, so no transform there can trap it.
   return createPortal(
-    <TaskModal
+    <Modal
       label={title}
       size={props.size ?? "narrow"}
-      canDismiss={false}
-      onDismiss={onClose}
-      onEscape={leave}
       sheet
+      onEscape={(event) => {
+        event.preventDefault();
+        // Stop here so a prompt opened by this Escape does not see the same key on `document` and close at once.
+        event.stopPropagation();
+        leave();
+      }}
     >
       <div className={styles.modalGroup}>
         <header className={styles.modalHeader}>
@@ -67,7 +70,7 @@ export default function FormWindow(props: {
           </footer>
         )}
       </div>
-    </TaskModal>,
+    </Modal>,
     document.body,
   );
 }

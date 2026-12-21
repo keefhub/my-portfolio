@@ -45,10 +45,14 @@ Reports: `.run-logs/admin-panel-redesign/reports/thermos-bugs-goal-a3.json` (PAS
 
 | Id | Class | Finding | Reason | Outcome |
 | -- | ----- | ------- | ------- | ------- |
-| T31 | blocking | `SubscriptionTagManager`'s new `TagNameForm` is a third copy of the one-name-field form (`NameForm`, the name field of `TagForm`) | markup and logic duplicated across files the branch adds | open |
-| T32 | blocking | The window wiring (`useFormWindow(...)`, a six-prop `FormWindow`, `formId` and `onDirtyChange` handed to the form, a long `open` mirror) is repeated by hand at about 15 sites | logic duplicated across files the branch adds; the quality reviewer marks it blocking | open |
+| T31 | blocking | `SubscriptionTagManager`'s new `TagNameForm` is a third copy of the one-name-field form (`NameForm`, the name field of `TagForm`) | markup and logic duplicated across files the branch adds | fixed in 70b88d79 (`NameForm` is the one name form; `TagNameForm` deleted) |
+| T32 | blocking | The window wiring (`useFormWindow(...)`, a six-prop `FormWindow`, `formId` and `onDirtyChange` handed to the form, a long `open` mirror) is repeated by hand at about 15 sites | logic duplicated across files the branch adds; the quality reviewer marks it blocking | fixed in 743f4fe4 (`FormWindow` owns the form id and dirty flag through a render prop; `useFormWindow.ts` deleted) |
 | R3-N1 | note | A note update with no placement takes no topic lock | low; no corruption path found (bugs reviewer) | note |
 | R3-N2 | note | `FORM_THINGS` identity map | same as N2 | note |
 | R3-N3 | note | `NameForm`, `TagForm` and `TaskForm` keep an inline Save and Cancel mode for `TaskPanel` and `TaskTagsEditor` | tidiness | note |
 | R3-N4 | note | `const window = useFormWindow(...)` in `SubscriptionIncome` shadows the global `window` and keeps its own `wasOpen` reset | tidiness; goes with T32 if the hook is removed | note |
 | R3-N5 | note | `ListEditor`'s `handleStyle` and the filter buttons' pressed look are inline next to the class system | tidiness | note |
+
+Round 3's two blocking findings are fixed, each through a thermos fix Step of `admin-wording-and-knowledge-base` with its gate, risk review and the slice's re-verify (build, `e2e/admin-wording-and-knowledge-base.spec.ts` 16 passed, feature review PASS). The design text and `docs/factory/extension-points.md` now describe `FormWindow`'s render prop in place of the retired hook; the design spec (17) and design-lint pass. No blocking finding is open. The bugs reviewer's audit was partial in every round (it traced the server side and did not read every UI file); that is stated in the pull request.
+
+Result: pass

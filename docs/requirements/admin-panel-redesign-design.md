@@ -19,7 +19,9 @@ add status kinds to `STATUS_LOOKS` (Overdue, Due this week, In progress, Due tod
 status any other way. The third slice adds one form window, `FormWindow.tsx`, built on the existing unsaved-changes guard
 `LeaveGuard.tsx` and (amended by thermos R24) on a neutral dialog primitive, `Modal.tsx`, which the opened task's
 `TaskModal.tsx` also builds on, so the form window no longer depends on a Tasks-board component; a host opens a window
-through one hook, `useFormWindow.ts`, which owns that window's dirty flag and form id (thermos R21, R22); every create
+by rendering `FormWindow` only while it is open; `FormWindow` owns that window's dirty flag and form id and hands
+`{ formId, onDirtyChange }` to its form through a render prop (thermos R21, R22, then T32, which retired the R21 hook
+`useFormWindow.ts`); every create
 and change form of the goal is rendered inside it, with a "Save <thing>" button whose words come from one table, `FORM_THINGS` of
 `src/lib/admin/formWords.ts`, which the wording slice extends. The Subscriptions slice adds a toolbar and a month
 choice for the yearly chart whose rules (opening month, arrow keys, a month's figures) are added to the existing
@@ -99,18 +101,14 @@ Nothing here touches a public page, the blog, feeds, the sitemap, an API route, 
   `admin-task-board-look`): the opened task's dialog, a thin wrapper over `Modal` that adds the task rules
   (`canDismiss`: Escape outside a text field and a press on the scrim close it only when true). Imported only by
   `BoardColumn.tsx` (B1). The opened task behaves exactly as today.
-- `src/app/components/admin/useFormWindow.ts` (added by thermos R21 in `admin-wording-and-knowledge-base`): one hook
-  per window, `useFormWindow(openKey: string | null)` (null while the window is closed; a different key for a different thing
-  in the same window) → `{ windowProps: { formId, dirty }, formProps: { formId, onDirtyChange } }`. It owns the
-  window's dirty flag (reset when the window closes or its key changes, so two windows of one host never share a
-  flag) and a stable form id. Used by `BoardColumn.tsx` (one call per window: add task,
-  rename column), `TagManager.tsx` (one call each for the new-tag and edit-tag windows), `SubscriptionIncome.tsx`,
-  `SpendingCards.tsx`, `SpendingOffsets.tsx`, `MonthlySpending.tsx` and `SubscriptionTagManager.tsx` (B17); none of
-  these keeps its own `useState` dirty flag for a window. May import: `react` only. Holds no data and calls no store.
+- `src/app/components/admin/useFormWindow.ts`: added by thermos R21 and deleted by thermos T32 (`admin-wording-and-knowledge-base`,
+  step 8). `FormWindow` now owns the window's dirty flag (`useState`, reset because the window unmounts when it closes; an
+  optional `dirty` prop for a host that works dirtiness out from its own fields) and its form id, and hands
+  `{ formId, onDirtyChange }` to its child through a render prop. No host mirrors `open` or calls a window hook.
 - `src/app/components/admin/SubscriptionTagManager.tsx` (existing; amended by thermos R22 in
   `admin-wording-and-knowledge-base`): one `Part` union that includes `{ kind: "new" }`, held in one place (lifted to
   `SubscriptionsSection.tsx` when the toolbar opens it), with no derived `inWindow` / `wasCreating` flags and no
-  state set during render; its window's dirty flag and form id come from `useFormWindow`.
+  state set during render; its window's dirty flag and form id come from `FormWindow` (thermos T32).
 - `src/app/components/admin/formWindow.module.css` (existing since thermos round 1, Q2): the one home of the dialog
   look (scrim, dialog, sizes, the window head, body and foot and, under `@media (max-width: 639px)`, the bottom sheet:
   full width, 92% of the screen tall, foot pinned above the screen edge, no sideways scroll); read by `Modal.tsx` and
@@ -164,8 +162,8 @@ Nothing here touches a public page, the blog, feeds, the sitemap, an API route, 
   `admin-subscriptions-layout` (toolbar triggers open the income and tag windows).
 - `Modal` in `src/app/components/admin/Modal.tsx`: the neutral dialog primitive under both `FormWindow` and
   `TaskModal`. Used by: `admin-task-board-look`.
-- `useFormWindow` in `src/app/components/admin/useFormWindow.ts`: a window's dirty flag and form id, and the props for
-  `FormWindow` and its form. Used by: `admin-wording-and-knowledge-base`.
+- `FormWindow`'s render prop (thermos T32, which retired `useFormWindow`): a window's dirty flag and form id, handed to
+  its form as `{ formId, onDirtyChange }`. Used by: `admin-wording-and-knowledge-base`.
 - `saveLabel` and `addLabel` in `src/lib/admin/formWords.ts`: the "Save <thing>" and "Add <thing>" words. Used by:
   `admin-form-window`, `admin-subscriptions-layout`, `admin-wording-and-knowledge-base`.
 - `openingMonthIndex`, `monthIndexAfterKey` and `yearMonthDetail` in `src/lib/admin/spendingFigures.ts`: the yearly
@@ -209,8 +207,8 @@ Nothing here touches a public page, the blog, feeds, the sitemap, an API route, 
   `src/app/components/admin/TaskModal.tsx` moves unchanged into `src/app/components/admin/Modal.tsx`, on which both
   `FormWindow` and `TaskModal` build; no second dialog component or library, and a new kind of window builds on
   `FormWindow`, not on a new shell. Used by: `admin-form-window`, `admin-task-board-look`.
-- Form window hook (amended by thermos R21): `src/app/components/admin/useFormWindow.ts`. A host that opens a
-  `FormWindow` calls it once per window and spreads its props on the window and the form. Used by:
+- Form window wiring (amended by thermos R21, then T32): a host renders `FormWindow` only while it is open and takes
+  `{ formId, onDirtyChange }` from its render prop for the form; there is no separate window hook. Used by:
   `admin-wording-and-knowledge-base`.
 - Unsaved-changes guard (reused, older than the map): `src/app/components/admin/LeaveGuard.tsx` (`reportDirty`,
   `confirmLeave`). `FormWindow` is the reporter while it is open; an editor whose form moves into the window
@@ -250,7 +248,8 @@ Nothing here touches a public page, the blog, feeds, the sitemap, an API route, 
 - B16: No file under `src/` names `buttonStyle` or `BUTTON_KINDS`.
 - B17: `src/app/components/admin/useFormWindow.ts`, once it exists, imports only `react`, and is imported by
   `BoardColumn.tsx`, `TagManager.tsx`, `SubscriptionIncome.tsx`, `SpendingCards.tsx`, `SpendingOffsets.tsx`,
-  `MonthlySpending.tsx` and `SubscriptionTagManager.tsx` of `src/app/components/admin/`.
+  `MonthlySpending.tsx` and `SubscriptionTagManager.tsx` of `src/app/components/admin/`. (Thermos T32 deleted the file,
+  so this row now holds without a host; it keeps the hook from coming back in the R21 shape.)
 
 ## Loads
 

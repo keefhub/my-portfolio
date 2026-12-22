@@ -56,3 +56,22 @@ Reports: `.run-logs/admin-panel-redesign/reports/thermos-bugs-goal-a3.json` (PAS
 Round 3's two blocking findings are fixed, each through a thermos fix Step of `admin-wording-and-knowledge-base` with its gate, risk review and the slice's re-verify (build, `e2e/admin-wording-and-knowledge-base.spec.ts` 16 passed, feature review PASS). The design text and `docs/factory/extension-points.md` now describe `FormWindow`'s render prop in place of the retired hook; the design spec (17) and design-lint pass. No blocking finding is open. The bugs reviewer's audit was partial in every round (it traced the server side and did not read every UI file); that is stated in the pull request.
 
 Result: pass
+
+## Client-side review (owner-requested, after the pass)
+
+The owner asked for the bugs review to be run on the client-side files, since no earlier round read every UI file. Five read-only bugs reviewers (Sonnet), one per area, each read its batch's files in full with their diffs: A shell and shared primitives, B Tasks board, C Subscriptions and spending, D site content editors, E Knowledge base. Each report lists the files it read in full; the few files read by diff only are wording or CSS edits named in the reports. Every blocking finding below was checked against the code before it was recorded.
+
+| Id | Class | Finding | Reason | Outcome |
+| -- | ----- | ------- | ------ | ------- |
+| C1 | blocking | `Modal.tsx` records the focus to restore in a passive effect, which runs after a child form has focused its own field (`NameForm`, `TaskForm`, `TagParts`), so closing a form window returns focus to nothing (Rename, Add column, Add task, Edit tag); and its key handling sits on the dialog, so after a press on the scrim focus is on `<body>` and Escape and the Tab trap stop working (reviewers A, B) | a bug the redesign adds: forms moved into windows | open |
+| C2 | blocking | `BlogPostsEditor`'s `previewing` state and `bodyMemory` survive the window closing (Close and Escape are available in Preview), so the next Edit or Add post opens straight into Preview with no Save or Cancel, and the next post inherits the old body view (reviewer D) | a bug the redesign adds | open |
+| C3 | blocking | Five buttons set `className` after spreading `buttonProps("secondary")`, which drops the kind class: the twelve month buttons of `YearMonthChoice.tsx` and Rename/Delete card (`SpendingCards.tsx`) and Change/Delete repayment (`SpendingOffsets.tsx`), which lose their look and the 44 px target (reviewer C; a repo-wide scan finds no other) | a bug the redesign adds | open |
+| CN1 | note | A failure message set in a window stays below the section after the window is cancelled (`SubscriptionIncome`, `SpendingCards`, `SpendingOffsets`, `MonthlySpending`) | minor; the next open clears it | note |
+| CN2 | note | An autosave can fire while the "Stay / Leave without saving" prompt is open in a list edit window, so a discarded edit may already be saved | timing; the leave prompt and autosave predate the window | note |
+| CN3 | note | After "Leave without saving" on a sub topic switch whose open then fails, the guard stays clean though the window keeps the text | needs a failed read after a choice to leave | note |
+| CN4 | note | An open subscription delete confirmation can pull focus behind another window on its next render | unlikely sequence | note |
+| CN5 | note | Month buttons have no Home/End; the yearly detail's "recorded" differs from the chart for a month with only subscriptions | minor, deliberate in `spendingFigures.ts` | note |
+| CN6 | note | The side menu can sit under a wrapped top bar between about 768 and 1100 px | layout, not traced to a failing case | note |
+| CN7 | note | Change task, Edit tags and the sprint form stay inline (no window, no leave prompt); the opened task closes on Escape or scrim with unsent text; Save tag beside Save tags; the column remove confirm takes no focus; a moved opened task loses its focus return | unchanged behaviour or minor | note |
+| CN8 | note | The board and the links have no retry after a failed load; the filter panel can pass the right edge at 375 px; the Visual/Markdown toggles show no pressed look; the tag add button is shown while tags load | predate this branch | note |
+

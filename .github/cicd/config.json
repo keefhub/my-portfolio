@@ -1,0 +1,22 @@
+{
+  "blueprint": "1.0.0",
+  "production": "master",
+  "staging": "develop",
+  "nodeVersion": "22",
+  "checks": [
+    "npm run typecheck",
+    "npm run lint:new",
+    "npm run build"
+  ],
+  "database": "supabase",
+  "smoke": {
+    "production": "https://thegoldenpothos.xyz",
+    "staging": "https://sit.thegoldenpothos.xyz",
+    "paths": [
+      "/"
+    ],
+    "statusContext": "Vercel"
+  },
+  "codeql": true,
+  "policyIgnore": []
+}

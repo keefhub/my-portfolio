@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "./formWindow.module.css";
 
 const FOCUSABLE =
@@ -27,9 +27,12 @@ export default function Modal(props: {
   const dialogRef = useRef<HTMLDivElement>(null);
   // Whether the press that started on the scrim was allowed to close the dialog when it started.
   const armedRef = useRef(false);
+  // Read during the first render: by the time an effect runs, a child may already have taken the focus.
+  const [previous] = useState(() =>
+    typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null,
+  );
 
   useEffect(() => {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const dialog = dialogRef.current;
@@ -38,7 +41,7 @@ export default function Modal(props: {
       document.body.style.overflow = overflow;
       if (previous !== null && previous.isConnected && previous !== document.body) previous.focus();
     };
-  }, []);
+  }, [previous]);
 
   function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {
     if (event.key === "Escape") {
@@ -74,6 +77,10 @@ export default function Modal(props: {
       className={styles.scrim}
       onPointerDown={(event) => {
         armedRef.current = onScrimPress !== undefined && event.target === event.currentTarget;
+      }}
+      onMouseDown={(event) => {
+        // A press on the scrim would move the focus to <body>, out of reach of the dialog's keys.
+        if (event.target === event.currentTarget) event.preventDefault();
       }}
       onClick={(event) => {
         if (event.target !== event.currentTarget || !armedRef.current) return;

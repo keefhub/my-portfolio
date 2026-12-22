@@ -107,6 +107,31 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-22T01:20:25.260Z | commit | 9 | - | 2 | committed | - | - | - |
 | 2026-12-22T01:23:16.095Z | dispatch | - | feature-review | 6 | pass | claude-sonnet-5-6 | 16/16051/1567127/311763 | 102.3s |
 | 2026-12-22T01:23:16.101Z | completion | 9 | - | - | review-pass | - | - | - |
+| 2026-12-22T01:24:08.454Z | dispatch | - | spec-revise | 9 | done | claude-sonnet-5-6 | 14/6741/563968/107093 | 46.5s |
+| 2026-12-22T01:26:43.771Z | dispatch | 10 | tests | 1 | done | claude-sonnet-5-6 | 16/7170/752282/110419 | 152.0s |
+| 2026-12-22T01:33:11.580Z | red | 10 | - | - | pass | - | - | - |
+| 2026-12-22T01:41:49.561Z | dispatch | 10 | implement | 1 | blocked | claude-sonnet-5-6 | 12/3543/483107/89061 | 517.2s |
+| 2026-12-22T01:41:49.599Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-22T01:42:27.836Z | dispatch | - | spec-revise | 10 | blocked | claude-sonnet-5-6 | 20/5034/889972/95841 | 32.9s |
+| 2026-12-22T01:42:27.838Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-22T01:48:35.022Z | dispatch | 10 | tests | 1 | done | claude-sonnet-5-6 | 26/6759/1342673/40174 | 281.4s |
+| 2026-12-22T01:54:54.189Z | red | 10 | - | - | pass | - | - | - |
+| 2026-12-22T02:14:23.603Z | dispatch | 10 | implement | 1 | done | claude-sonnet-5-6 | 18/4964/810945/22499 | 1168.3s |
+| 2026-12-22T02:21:41.026Z | gate | 10 | - | - | fail | - | - | - |
+| 2026-12-22T02:33:37.968Z | dispatch | 10 | fix | 2 | blocked | claude-sonnet-5-6 | 16/4621/651452/81349 | 716.0s |
+| 2026-12-22T02:33:38.006Z | stop | - | - | - | thermos-fix-refused | - | - | - |
+| 2026-12-22T02:43:41.548Z | dispatch | 10 | tests | 1 | done | claude-sonnet-5-6 | 22/7571/1201803/51058 | 137.7s |
+| 2026-12-22T02:49:16.120Z | red | 10 | - | - | pass | - | - | - |
+| 2026-12-22T02:56:09.866Z | dispatch | 10 | implement | 1 | done | claude-sonnet-5-6 | 12/2490/504573/12544 | 412.8s |
+| 2026-12-22T03:07:52.618Z | gate | 10 | - | - | pass | - | - | - |
+| 2026-12-22T03:08:50.533Z | dispatch | 10 | risk-review | 1 | fail | claude-sonnet-5-6 | 14/8660/426640/96606 | 57.0s |
+| 2026-12-22T03:17:05.370Z | dispatch | 10 | fix | 2 | done | claude-sonnet-5-6 | 12/2137/438948/71178 | 493.9s |
+| 2026-12-22T03:24:17.467Z | gate | 10 | - | - | pass | - | - | - |
+| 2026-12-22T03:24:52.097Z | dispatch | 10 | risk-review | 2 | pass | claude-sonnet-5-6 | 16/4863/537291/91580 | 33.8s |
+| 2026-12-22T03:24:52.485Z | commit | 10 | - | 2 | committed | - | - | - |
+| 2026-12-22T03:25:52.495Z | completion | 10 | - | - | e2e-pass | - | - | - |
+| 2026-12-22T03:28:17.155Z | dispatch | - | feature-review | 7 | pass | claude-sonnet-5-6 | 30/22346/3521439/329849 | 143.1s |
+| 2026-12-22T03:28:17.160Z | completion | 10 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -121,8 +146,9 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 7 | 2 | committed |
 | 8 | 1 | committed |
 | 9 | 2 | committed |
+| 10 | 2 | committed |
 
-Stops: tests-not-red, tests-not-red, thermos-fix-refused, thermos-fix-refused, thermos-fix-refused, task-failed-twice, git-add-failed
+Stops: tests-not-red, tests-not-red, thermos-fix-refused, thermos-fix-refused, thermos-fix-refused, task-failed-twice, git-add-failed, thermos-fix-refused, thermos-fix-refused, thermos-fix-refused
 
 ## Decisions and deviations
 
@@ -202,15 +228,20 @@ Stops: tests-not-red, tests-not-red, thermos-fix-refused, thermos-fix-refused, t
 - Decision (fix a2): [auto] I changed no CSS for the month buttons, because `.monthButton[aria-pressed="true"]` is more specific than `.secondary` and so the pressed accent fill still wins.
 - Deviation (fix a2): The review's non-blocking note that E2E-10 does not check the "Notes" heading is not addressed, because it asks for a new assertion in a locked test and was not marked blocking.
 
+### Step 10
+
+- Decision (implement a1): [auto] The wrapper is a module-level `PostWindow` component in `BlogPostsEditor.tsx`, and the former `renderFields` body moved unchanged into `renderBody`, which the wrapper surrounds.
+- Decision (fix a2): The post window's cleanup resets the existing body memory object with Object.assign instead of replacing it, so the identity PostBodyField holds stays stable under React Strict Mode.
+
 ## Totals
 
-- Events: 101
-- Wall time: 31h 19m 19s (first to last event)
+- Events: 126
+- Wall time: 33h 24m 20s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
 | claude-sonnet-5-5 | 894 | 279587 | 39870785 | 3796515 |
-| claude-sonnet-5-6 | 142 | 80122 | 8094735 | 1294385 |
+| claude-sonnet-5-6 | 370 | 167021 | 20219828 | 2493636 |
 
 ## Completion
 

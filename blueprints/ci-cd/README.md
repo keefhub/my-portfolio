@@ -84,6 +84,7 @@ Choices are saved in `.github/cicd/config.json`. To change one, or to take a new
 
 - The project must be in the repository root and use npm, pnpm or yarn.
 - The throwaway Postgres has small stand-ins for Supabase's `auth` and `storage` schemas. A migration that needs more fails in CI.
+- Vercel reports success even when its Ignored Build Step skips a commit. The site check then warns that the pages are from an earlier commit.
 - The leaked-secret check reads current files, not history.
 
 ## Changing the blueprint

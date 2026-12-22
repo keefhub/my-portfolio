@@ -14,8 +14,8 @@ import {
 import { LIST_MESSAGES } from "@/lib/admin/list";
 import {
   buttonRowStyle,
-  buttonStyle,
-  errorStyle,
+  buttonProps,
+  ErrorMessage,
   groupStyle,
   inputStyle,
   labelStyle,
@@ -52,7 +52,7 @@ const itemStyle: React.CSSProperties = {
   minWidth: 0,
 };
 
-const titleButtonStyle: React.CSSProperties = { ...buttonStyle, minWidth: 0, overflowWrap: "anywhere", textAlign: "left" };
+const titleButtonStyle: React.CSSProperties = { minWidth: 0, overflowWrap: "anywhere", textAlign: "left" };
 
 const confirmWrapStyle: React.CSSProperties = { flexBasis: "100%", minWidth: 0 };
 
@@ -164,7 +164,7 @@ export default function TaskLinks(props: Props): React.JSX.Element {
 
   function renderPicker(): React.JSX.Element {
     const cancel = (
-      <button type="button" style={buttonStyle} onClick={closePicker}>
+      <button type="button" {...buttonProps("secondary")} onClick={closePicker}>
         {LIST_MESSAGES.cancel}
       </button>
     );
@@ -181,9 +181,7 @@ export default function TaskLinks(props: Props): React.JSX.Element {
     } else if (choices === "failed") {
       content = (
         <>
-          <p role="alert" style={errorStyle}>
-            {LINK_MESSAGES.choicesFailed}
-          </p>
+          <ErrorMessage text={LINK_MESSAGES.choicesFailed} />
           <div style={buttonRowStyle}>{cancel}</div>
         </>
       );
@@ -222,14 +220,12 @@ export default function TaskLinks(props: Props): React.JSX.Element {
             })}
           </fieldset>
           {alertText !== null ? (
-            <p role="alert" style={errorStyle}>
-              {alertText}
-            </p>
+            <ErrorMessage text={alertText} />
           ) : null}
           <div style={buttonRowStyle}>
             <button
               type="button"
-              style={buttonStyle}
+              {...buttonProps("secondary")}
               disabled={busy || selected === null}
               onClick={() => void save()}
             >
@@ -252,7 +248,7 @@ export default function TaskLinks(props: Props): React.JSX.Element {
       <li key={link.id} style={itemStyle}>
         <span style={plainTextStyle}>{kindLabel(link.kind)}</span>
         {link.available ? (
-          <button type="button" style={titleButtonStyle} onClick={() => onOpen(link)}>
+          <button type="button" {...buttonProps("secondary")} style={titleButtonStyle} onClick={() => onOpen(link)}>
             {link.title}
           </button>
         ) : (
@@ -264,7 +260,7 @@ export default function TaskLinks(props: Props): React.JSX.Element {
         <button
           ref={bindNode(removeNodes, link.id)}
           type="button"
-          style={buttonStyle}
+          {...buttonProps("secondary")}
           aria-label={`Remove link ${link.title}`}
           disabled={busy}
           onClick={() => openRemove(link)}
@@ -286,20 +282,18 @@ export default function TaskLinks(props: Props): React.JSX.Element {
           >
             <p style={plainTextStyle}>{removeQuestion(link.title)}</p>
             {alertText !== null ? (
-              <p role="alert" style={errorStyle}>
-                {alertText}
-              </p>
+              <ErrorMessage text={alertText} />
             ) : null}
             <div style={buttonRowStyle}>
               <button
                 ref={confirmCancelRef}
                 type="button"
-                style={buttonStyle}
+                {...buttonProps("secondary")}
                 onClick={() => cancelRemove(link.id)}
               >
                 {LIST_MESSAGES.cancel}
               </button>
-              <button type="button" style={buttonStyle} disabled={busy} onClick={() => void confirmRemove(link.id)}>
+              <button type="button" {...buttonProps("secondary")} disabled={busy} onClick={() => void confirmRemove(link.id)}>
                 Confirm remove link
               </button>
             </div>
@@ -330,7 +324,7 @@ export default function TaskLinks(props: Props): React.JSX.Element {
             <button
               ref={addRef}
               type="button"
-              style={buttonStyle}
+              {...buttonProps("secondary")}
               disabled={busy || pickerOpen}
               onClick={openPicker}
             >

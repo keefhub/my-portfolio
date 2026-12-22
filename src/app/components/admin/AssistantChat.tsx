@@ -147,7 +147,7 @@ export default function AssistantChat(): React.JSX.Element {
       <h3 id="assistant-heading" className={styles.heading}>
         Assistant
       </h3>
-      <p className={styles.text}>Describe a task to add. Nothing is saved until you approve it.</p>
+      <p className={styles.text}>Describe what to add, change or delete in the panel. Nothing is saved until you approve it.</p>
       <div role="log" aria-label="Assistant chat" className={styles.assistantLog}>
         {entries.map((entry) =>
           entry.kind === "card" ? (

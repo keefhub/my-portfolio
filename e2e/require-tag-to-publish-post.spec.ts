@@ -95,7 +95,7 @@ async function ownerPage(browser: Browser): Promise<{ close: () => Promise<void>
 
 const tagsBox = (page: Page): Locator => page.getByRole("textbox", { name: "Tags", exact: true });
 const status = (page: Page): Locator => page.getByRole("combobox", { name: "Status", exact: true });
-const saveButton = (page: Page): Locator => page.getByRole("button", { name: "Save", exact: true });
+const saveButton = (page: Page): Locator => page.getByRole("dialog", { name: /^(Add|Edit) (entry|post)$/ }).getByRole("button", { name: "Save post", exact: true });
 
 async function chooseDay(page: Page, iso: string): Promise<void> {
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -115,8 +115,8 @@ async function chooseDay(page: Page, iso: string): Promise<void> {
 }
 
 async function fillNewPost(page: Page, slug: string, tags: string, publish: boolean): Promise<void> {
-  await page.getByRole("button", { name: "New post", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Add entry", level: 3 })).toBeVisible();
+  await page.getByRole("button", { name: "Add post", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Add post", level: 3 })).toBeVisible();
   await page.getByRole("textbox", { name: "Title", exact: true }).fill("Typed title");
   await page.getByRole("textbox", { name: "Excerpt", exact: true }).fill("Typed excerpt");
   await chooseDay(page, "2026-05-15");

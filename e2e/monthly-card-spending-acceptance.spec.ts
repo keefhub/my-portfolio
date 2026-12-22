@@ -182,19 +182,25 @@ const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "M
 const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
 const cardsArea = (page: Page): Locator => page.getByRole("group", { name: "Spending cards", exact: true });
 const cardItems = (page: Page): Locator => cardsArea(page).getByRole("list", { name: "All spending cards", exact: true }).getByRole("listitem");
-const newForm = (page: Page): Locator => cardsArea(page).getByRole("form", { name: "New card form", exact: true });
-const renameForm = (page: Page): Locator => cardsArea(page).getByRole("form", { name: "Rename card form", exact: true });
+const newForm = (page: Page): Locator => page.getByRole("dialog", { name: "Add card", exact: true }).getByRole("form", { name: "New card form", exact: true });
+const renameForm = (page: Page): Locator => page.getByRole("dialog", { name: "Rename card", exact: true }).getByRole("form", { name: "Rename card form", exact: true });
 const confirmOf = (page: Page): Locator => cardsArea(page).getByRole("group", { name: "Confirm card delete", exact: true });
 const spendArea = (page: Page): Locator => page.getByRole("group", { name: "Monthly spending", exact: true });
 const spendRows = (page: Page): Locator => spendArea(page).getByRole("listitem");
 const rowOf = (page: Page, name: string): Locator => spendRows(page).filter({ hasText: name });
-const amountField = (page: Page, name: string): Locator => spendArea(page).getByLabel("Amount for " + name, { exact: true });
+const amountWindow = (page: Page, name: string): Locator => page.getByRole("dialog", { name: "Amount for " + name, exact: true });
+const amountField = (page: Page, name: string): Locator => amountWindow(page, name).getByLabel("Amount for " + name, { exact: true });
 const pieGroup = (page: Page): Locator => page.getByRole("group", { name: "Monthly budget", exact: true });
 const pieItems = (page: Page): Locator => pieGroup(page).getByRole("list", { name: "Monthly budget amounts", exact: true }).getByRole("listitem");
 const pieOf = (page: Page): Locator => pieGroup(page).getByRole("img", { name: "Pie chart of the monthly budget", exact: true });
 const sectors = (page: Page): Locator => pieOf(page).locator("path.recharts-sector");
 const yearGroup = (page: Page): Locator => page.getByRole("group", { name: "Yearly spending", exact: true });
 const chartOf = (page: Page): Locator => yearGroup(page).getByRole("img", { name: "Bar chart of the year's spending", exact: true });
+async function showAllMonths(page: Page): Promise<void> {
+  const toggle = page.getByRole("group", { name: "Yearly spending", exact: true }).getByRole("button", { name: "Show all months", exact: true });
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+}
 const yearAmounts = (page: Page): Locator => yearGroup(page).getByRole("list", { name: "Yearly spending amounts", exact: true });
 const yearSources = (page: Page): Locator => yearGroup(page).getByRole("list", { name: "Yearly spending sources", exact: true });
 const yearSel = (page: Page): Locator => yearGroup(page).getByLabel("Chart year", { exact: true });
@@ -224,8 +230,9 @@ async function reopen(page: Page): Promise<void> {
   await expect(cardsArea(page)).toBeVisible();
 }
 async function fillSave(page: Page, name: string, text: string): Promise<void> {
+  if ((await amountWindow(page, name).count()) === 0) await btn(spendArea(page), "Record amount for " + name).click();
   await amountField(page, name).fill(text);
-  await btn(spendArea(page), "Save amount for " + name).click();
+  await btn(amountWindow(page, name), "Save amount").click();
 }
 
 // =====================================================================================================
@@ -238,10 +245,10 @@ test("E2E-ACC-01: the owner adds a card with a name and currency, renames it, an
   await expect(cardItems(page)).toHaveCount(1);
   await expect(cardItems(page).first()).toHaveText("Cash");
 
-  await btn(cardsArea(page), "New card").click();
+  await btn(cardsArea(page), "Add card").click();
   await newForm(page).getByLabel("Card name", { exact: true }).fill("Everyday Visa");
   await newForm(page).getByLabel("Currency", { exact: true }).selectOption("USD");
-  await btn(newForm(page), "Save").click();
+  await btn(page.getByRole("dialog", { name: "Add card", exact: true }), "Save card").click();
   await expect(cardItems(page)).toHaveCount(2);
   await expect(cardItems(page).nth(1)).toContainText("Everyday Visa");
   await expect(cardItems(page).nth(1)).toContainText("USD");
@@ -252,7 +259,7 @@ test("E2E-ACC-01: the owner adds a card with a name and currency, renames it, an
 
   await btn(cardsArea(page), "Rename card Everyday Visa").click();
   await renameForm(page).getByLabel("Card name", { exact: true }).fill("Groceries Visa");
-  await btn(renameForm(page), "Save").click();
+  await btn(page.getByRole("dialog", { name: "Rename card", exact: true }), "Save card").click();
   await expect(cardItems(page).nth(1)).toContainText("Groceries Visa");
   await reopen(page);
   await expect(cardItems(page).nth(1)).toContainText("Groceries Visa");
@@ -471,6 +478,7 @@ test("E2E-ACC-07: for a chosen year the section shows a bar for each month from 
   await openDesk(page);
   await yearSel(page).selectOption({ label: y });
   await expect(yearSel(page)).toHaveValue(y);
+  await showAllMonths(page);
   const items = yearAmounts(page).getByRole("listitem");
   await expect(items).toHaveCount(12);
   for (let i = 0; i < 12; i++) await expect(items.nth(i)).toContainText(MONTHS[i] + ":");
@@ -588,12 +596,13 @@ test("E2E-ACC-09: at 375 px wide, in the light and the dark theme, the section w
   const { context, page } = await newOwnerContext(browser, 375, 812);
   await openPhone(page);
   await yearSel(page).selectOption({ label: YEAR() });
-  await btn(cardsArea(page), "New card").click();
   for (const theme of ["light", "dark"] as const) {
     await toTheme(page, theme);
+    await btn(cardsArea(page), "Add card").click();
     await expect(pieOf(page)).toBeVisible();
     await expect(chartOf(page)).toBeVisible();
     await overflow(page, theme + " over income, new card form open");
+    await btn(page.getByRole("dialog", { name: "Add card", exact: true }), "Cancel").click();
   }
   // With income that leaves something over, and with a bad amount typed, the layout still fits.
   await putAmount(request, visa, CUR(), 10);
@@ -605,10 +614,11 @@ test("E2E-ACC-09: at 375 px wide, in the light and the dark theme, the section w
   for (const theme of ["light", "dark"] as const) {
     await toTheme(page, theme);
     await overflow(page, theme + " left over");
-    await amountField(page, "Cash").fill("abc");
-    await btn(spendArea(page), "Save amount for Cash").click();
-    await expect(spendArea(page).getByRole("alert")).toBeVisible();
+    await fillSave(page, "Cash", "abc");
+    await expect(amountWindow(page, "Cash").getByRole("alert")).toBeVisible();
     await overflow(page, theme + " amount error");
+    await btn(amountWindow(page, "Cash"), "Cancel").click();
+    await btn(page, "Leave without saving").click();
   }
   await context.close();
 });
@@ -679,9 +689,9 @@ test("E2E-ACC-11: no public page loads the card, amount or chart code, and none 
   // Using every part of the section sends nothing to a search or answer service.
   const used = await newOwnerContext(browser, 1280);
   await openDesk(used.page);
-  await btn(cardsArea(used.page), "New card").click();
+  await btn(cardsArea(used.page), "Add card").click();
   await newForm(used.page).getByLabel("Card name", { exact: true }).fill("Another Card");
-  await btn(newForm(used.page), "Save").click();
+  await btn(used.page.getByRole("dialog", { name: "Add card", exact: true }), "Save card").click();
   await expect(cardItems(used.page)).toHaveCount(3);
   await fillSave(used.page, "Cash", "12");
   await expect(rowOf(used.page, "Cash")).toContainText("SGD 12.00");
@@ -705,6 +715,10 @@ test("E2E-ACC-11: no public page loads the card, amount or chart code, and none 
   const outside = files.filter((f) => /(ask|Ask|searchIndex|globalSearch|GlobalSearch|study|assistant|Assistant|answer|embedding|publish|Publish)/.test(f));
   expect(outside.length).toBeGreaterThan(0);
   for (const file of outside) {
+    // The assistant's own files read and save cards and amounts through the existing routes since the assistant
+    // manages spending cards, amounts and repayments (slices 120-123); the check above holds that nothing reaches
+    // an outside service. Every other file in the list still never names the spending store.
+    if (/src\/lib\/(admin\/assistant(Answers|Family|MoneyApprove|Money|CardApprove|SectionSpendingCards|ListSections|OffsetApprove)|server\/assistant(Board|Store))\.ts$/.test(file)) continue;
     expect([file, /spending_?(cards|amounts)|spendingStore|spendingSql|spendingClient|useSpending/i.test(fs.readFileSync(file, "utf8"))]).toEqual([file, false]);
   }
 });
@@ -739,6 +753,7 @@ test("E2E-ACC-12: no total, slice, bar or Left over figure adds amounts of diffe
   for (const name of ["Amex", "Euro Card", "Yen Card", "Zoom"]) await expect(pieGroup(page)).toContainText(`${name} is not included because it is not in SGD`);
   await yearSel(page).selectOption({ label: YEAR() });
   for (const name of ["Amex", "Euro Card", "Yen Card", "Zoom"]) await expect(yearGroup(page)).toContainText(`${name} is not included because it is not in SGD`);
+  await showAllMonths(page);
   await expect(yearAmounts(page).getByRole("listitem").nth(ALT_INDEX())).toHaveText(`${MONTHS[ALT_INDEX()]}: Subscriptions SGD 100.00, Visa SGD 1,200.00, Cash SGD 300.00`);
   await expect(yearSources(page).getByRole("listitem")).toHaveText([
     "Subscriptions: SGD 1,200.00 for the year",
@@ -826,14 +841,16 @@ test("E2E-ACC-14: typing a bad amount into the section shows why, saves nothing,
   await openDesk(page);
   for (const bad of ["-5", "abc", "12.345", "1,000,000,001"]) {
     await fillSave(page, "Visa Everyday", bad);
-    await expect(spendArea(page).getByRole("alert")).toHaveText("The amount is not valid. Use a number from 0 to 1,000,000,000 with at most two decimals.");
+    await expect(amountWindow(page, "Visa Everyday").getByRole("alert")).toHaveText("The amount is not valid. Use a number from 0 to 1,000,000,000 with at most two decimals.");
     await expect(rowOf(page, "Visa Everyday")).toContainText("SGD 1,250.40");
     expect(dbAmounts()).toEqual([{ source: visa, month: CUR(), cents: 125040 }]);
   }
-  await btn(cardsArea(page), "New card").click();
+  await btn(amountWindow(page, "Visa Everyday"), "Cancel").click();
+  await btn(page, "Leave without saving").click();
+  await btn(cardsArea(page), "Add card").click();
   await newForm(page).getByLabel("Card name", { exact: true }).fill("A".repeat(61));
-  await btn(newForm(page), "Save").click();
-  await expect(cardsArea(page).getByRole("alert")).toBeVisible();
+  await btn(page.getByRole("dialog", { name: "Add card", exact: true }), "Save card").click();
+  await expect(page.getByRole("dialog", { name: "Add card", exact: true }).getByRole("alert")).toBeVisible();
   await expect(cardItems(page)).toHaveCount(2);
   expect(dbCards().map((c) => c.name)).toEqual(["Visa Everyday"]);
   await context.close();
@@ -925,8 +942,9 @@ test("E2E-ACC-16: the subscriptions, tags, tag filter, income, monthly totals an
   expect(await snapshot(page)).toEqual(plain);
 
   // Changing the income still changes the tag pie and the new pie, and saves as before.
-  await incomeBox(page).getByLabel("Income amount", { exact: true }).fill("2000");
-  await btn(incomeBox(page), "Save income").click();
+  await page.getByRole("group", { name: "Subscriptions toolbar", exact: true }).getByRole("button", { name: /^(Set|Change) income$/ }).click();
+  await page.getByRole("dialog", { name: "Monthly income", exact: true }).getByLabel("Income amount", { exact: true }).fill("2000");
+  await btn(page.getByRole("dialog", { name: "Monthly income", exact: true }), "Save income").click();
   await expect(incomeBox(page)).toContainText("SGD 2,000.00");
   expect(JSON.stringify((await send(request, await ownerCookie(), "GET", INCOME)).json)).toContain("2000");
   await expect(pieItems(page).last()).toContainText("Left over: SGD 1,238.00");

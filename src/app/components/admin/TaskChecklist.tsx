@@ -12,7 +12,7 @@ import {
   type ChecklistItem,
 } from "@/lib/admin/taskChecklist";
 import { LIST_MESSAGES } from "@/lib/admin/list";
-import { buttonStyle, inputStyle, labelStyle } from "./formParts";
+import { buttonProps, ErrorMessage, inputStyle, labelStyle } from "./formParts";
 import { bindNode } from "./bindNode";
 import type { Outcome } from "./useLockedAction";
 import styles from "./taskBoard.module.css";
@@ -186,10 +186,10 @@ export default function TaskChecklist(props: Props): React.JSX.Element {
               />
             </label>
             <div className={styles.checklistButtons}>
-              <button type="submit" style={buttonStyle} disabled={busy}>
+              <button type="submit" {...buttonProps("secondary")} disabled={busy}>
                 Save item
               </button>
-              <button type="button" style={buttonStyle} onClick={() => cancelEdit(item.id)}>
+              <button type="button" {...buttonProps("secondary")} onClick={() => cancelEdit(item.id)}>
                 {LIST_MESSAGES.cancel}
               </button>
             </div>
@@ -214,7 +214,7 @@ export default function TaskChecklist(props: Props): React.JSX.Element {
           <button
             ref={bindNode(editNodes, item.id)}
             type="button"
-            style={buttonStyle}
+            {...buttonProps("secondary")}
             aria-label={`Edit item ${item.text}`}
             disabled={busy}
             onClick={() => openEdit(item)}
@@ -224,18 +224,18 @@ export default function TaskChecklist(props: Props): React.JSX.Element {
           <button
             ref={bindNode(removeNodes, item.id)}
             type="button"
-            style={buttonStyle}
-            aria-label={`Remove item ${item.text}`}
+            {...buttonProps("secondary")}
+            aria-label={`Delete item ${item.text}`}
             disabled={busy}
             onClick={() => openRemove(item)}
           >
-            Remove
+            Delete
           </button>
         </div>
         {removingItem !== undefined && removingItem.id === item.id ? (
           <div
             role="group"
-            aria-label="Confirm item remove"
+            aria-label="Confirm item delete"
             className={styles.confirm}
             onKeyDown={(event) => {
               if (event.key === "Escape" && !busy) {
@@ -246,22 +246,20 @@ export default function TaskChecklist(props: Props): React.JSX.Element {
           >
             <p className={styles.question}>{checklistRemoveQuestion(item.text)}</p>
             {alertText !== null ? (
-              <p role="alert" className={styles.checklistAlert}>
-                {alertText}
-              </p>
+              <ErrorMessage text={alertText} />
             ) : null}
             <div className={styles.checklistButtons}>
               <button
                 ref={confirmCancelRef}
                 type="button"
-                style={buttonStyle}
+                {...buttonProps("secondary")}
                 disabled={busy}
                 onClick={() => cancelRemove(item.id)}
               >
                 {LIST_MESSAGES.cancel}
               </button>
-              <button type="button" style={buttonStyle} disabled={busy} onClick={() => void confirmRemove(item.id)}>
-                Confirm remove item
+              <button type="button" {...buttonProps("secondary")} disabled={busy} onClick={() => void confirmRemove(item.id)}>
+                Confirm delete item
               </button>
             </div>
           </div>
@@ -293,9 +291,7 @@ export default function TaskChecklist(props: Props): React.JSX.Element {
         </ul>
       )}
       {alertText !== null && !removeOpen ? (
-        <p role="alert" className={styles.checklistAlert}>
-          {alertText}
-        </p>
+        <ErrorMessage text={alertText} />
       ) : null}
       <form aria-label="Add checklist item" noValidate className={styles.checklistForm} onSubmit={submitAdd}>
         <label style={labelStyle}>
@@ -309,7 +305,7 @@ export default function TaskChecklist(props: Props): React.JSX.Element {
           />
         </label>
         <div className={styles.checklistButtons}>
-          <button type="submit" style={buttonStyle} disabled={busy}>
+          <button type="submit" {...buttonProps("secondary")} disabled={busy}>
             Add item
           </button>
         </div>

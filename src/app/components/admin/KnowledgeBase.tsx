@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import AskPanel from "./AskPanel";
-import { buttonStyle } from "./formParts";
 import { useLeaveGuard } from "./LeaveGuard";
 import NotesEditor from "./NotesEditor";
 import StudyPanel from "./StudyPanel";
+import styles from "./notes.module.css";
 import UsageLine from "./UsageLine";
 
 type Area = "notes" | "ask" | "study";
@@ -15,13 +15,6 @@ const AREAS: { area: Area; label: string }[] = [
   { area: "ask", label: "Ask" },
   { area: "study", label: "Study" },
 ];
-
-const pressedStyle: React.CSSProperties = {
-  ...buttonStyle,
-  background: "var(--accent-primary)",
-  color: "var(--on-accent-primary)",
-  borderColor: "var(--accent-primary)",
-};
 
 export default function KnowledgeBase(props: { onOpenPost: (slug: string) => void; onOpenTask: (id: string) => void; openNoteId?: string | null }): React.JSX.Element {
   const { confirmLeave } = useLeaveGuard();
@@ -47,13 +40,13 @@ export default function KnowledgeBase(props: { onOpenPost: (slug: string) => voi
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
       <UsageLine refreshKey={usageVersion} />
-      <div role="group" aria-label="Knowledge base areas" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+      <div role="group" aria-label="Knowledge base areas" className={styles.segmented}>
         {AREAS.map((entry) => (
           <button
             key={entry.area}
             type="button"
             aria-pressed={area === entry.area}
-            style={area === entry.area ? pressedStyle : buttonStyle}
+            className={styles.segment}
             onClick={() => choose(entry.area)}
           >
             {entry.label}

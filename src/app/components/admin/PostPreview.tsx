@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { markdownToHtml } from "@/lib/markdown";
 import PostBody from "@/app/components/blog/PostBody";
-import { buttonStyle, errorStyle, statusStyle } from "./formParts";
+import { ErrorMessage, statusStyle, buttonProps } from "./formParts";
 
 type Converted = { body: string; html: string; failed: boolean };
 
@@ -45,9 +45,7 @@ export default function PostPreview(props: {
     );
   } else if (current !== null && current.failed) {
     content = (
-      <p role="alert" style={errorStyle}>
-        The preview could not be built.
-      </p>
+      <ErrorMessage text="The preview could not be built." />
     );
   } else if (current !== null) {
     content = (
@@ -73,7 +71,7 @@ export default function PostPreview(props: {
       aria-label="Post preview"
       style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}
     >
-      <button type="button" style={{ ...buttonStyle, alignSelf: "flex-start" }} onClick={onBack}>
+      <button type="button" {...buttonProps("secondary")} style={{ alignSelf: "flex-start" }} onClick={onBack}>
         Back to form
       </button>
       {content}

@@ -24,10 +24,11 @@ import {
   TOPIC_MESSAGES,
 } from "@/lib/admin/noteTopics";
 import { sameContent, saveStateOf, type SaveState } from "@/lib/admin/saveState";
-import { buttonStyle, Notice, statusStyle, type NoticeKind } from "./formParts";
+import { buttonProps, Notice, statusStyle, type NoticeKind } from "./formParts";
 import { useLeaveGuard } from "./LeaveGuard";
 import NoteForm from "./NoteForm";
 import NoteList, { type SearchMap, type SearchState } from "./NoteList";
+import FormWindow from "./FormWindow";
 import { useNotesList } from "./useNotesList";
 import styles from "./notes.module.css";
 import { EditorHeading } from "./SaveIndicator";
@@ -46,7 +47,7 @@ function grow(element: HTMLTextAreaElement | null): void {
 
 export default function NotesEditor(props: { openNoteId?: string | null } = {}): React.JSX.Element {
   const { openNoteId = null } = props;
-  const { reportDirty, confirmLeave } = useLeaveGuard();
+  const { confirmLeave } = useLeaveGuard();
   const { phase, notes, setNotes, searchStates, setSearchStates, reload } = useNotesList();
   const [view, setView] = useState<View>({ mode: "list" });
   const [fields, setFields] = useState<NoteContent>(emptyNote());
@@ -76,14 +77,6 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
   }, []);
 
   const dirty = view.mode === "form" && (!sameContent(view.opened, fields) || view.openedParent !== parentId);
-
-  useEffect(() => {
-    reportDirty(dirty);
-  }, [dirty, reportDirty]);
-
-  useEffect(() => {
-    return () => reportDirty(false);
-  }, [reportDirty]);
 
   const formOpen = view.mode === "form";
   useLayoutEffect(() => {
@@ -311,11 +304,9 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
   const cancelForm = (): void => {
     if (busyRef.current) return;
     setNotice(null);
-    confirmLeave(() => {
-      setErrors({});
-      setHistoryOpen(false);
-      setView({ mode: "list" });
-    });
+    setErrors({});
+    setHistoryOpen(false);
+    setView({ mode: "list" });
   };
 
   const restoreVersion = async (versionId: string): Promise<boolean> => {
@@ -418,54 +409,67 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
       <>
         <Notice kind="alert" text={NOTE_MESSAGES.loadFailed} />
         <div>
-          <button type="button" style={buttonStyle} onClick={reload}>
+          <button type="button" {...buttonProps("secondary")} onClick={reload}>
             {NOTE_MESSAGES.retry}
           </button>
         </div>
       </>
     );
-  } else if (view.mode === "list") {
-    body = (
-      <NoteList
-        notes={notes}
-        searchStates={searchStates}
-        busy={busy}
-        confirmId={confirmId}
-        confirmSubTopics={confirmSubTopics}
-        noticeLine={noticeLine}
-        groupPrefix={groupPrefix}
-        onAdd={addNote}
-        onRebuild={() => void rebuild()}
-        onOpen={(id) => void openNote(id)}
-        onAskDelete={askDelete}
-        onConfirmDelete={(id) => void confirmDelete(id)}
-        onCancelDelete={cancelDelete}
-      />
-    );
   } else {
     body = (
-      <NoteForm
-        id={view.id}
-        fields={fields}
-        notes={notes}
-        parentId={parentId}
-        isSubTopic={parentId !== null}
-        onParentChange={changeParent}
-        onOpenNote={(noteId) => confirmLeave(() => void openNote(noteId))}
-        errors={errors}
-        busy={busy}
-        dirty={dirty}
-        noticeLine={noticeLine}
-        historyOpen={historyOpen}
-        historyTick={historyTick}
-        titleRef={titleRef}
-        textRef={textRef}
-        onChange={change}
-        onSubmit={(event) => void save(event)}
-        onCancel={cancelForm}
-        onToggleHistory={() => setHistoryOpen((open) => !open)}
-        onRestore={restoreVersion}
-      />
+      <>
+        <NoteList
+          notes={notes}
+          searchStates={searchStates}
+          busy={busy}
+          confirmId={confirmId}
+          confirmSubTopics={confirmSubTopics}
+          noticeLine={view.mode === "list" ? noticeLine : null}
+          groupPrefix={groupPrefix}
+          onAdd={addNote}
+          onRebuild={() => void rebuild()}
+          onOpen={(id) => void openNote(id)}
+          onAskDelete={askDelete}
+          onConfirmDelete={(id) => void confirmDelete(id)}
+          onCancelDelete={cancelDelete}
+        />
+        {view.mode === "form" ? (
+          <FormWindow
+            title={view.id === null ? "Add note" : "Edit note"}
+            thing="note"
+            formId="note-form"
+            size="wide"
+            dirty={dirty}
+            busy={busy}
+            onClose={cancelForm}
+          >
+            {({ formId }) => (
+            <NoteForm
+              id={view.id}
+              formId={formId}
+              fields={fields}
+              notes={notes}
+              parentId={parentId}
+              isSubTopic={parentId !== null}
+              onParentChange={changeParent}
+              onOpenNote={(noteId) => confirmLeave(() => void openNote(noteId))}
+              errors={errors}
+              busy={busy}
+              dirty={dirty}
+              noticeLine={noticeLine}
+              historyOpen={historyOpen}
+              historyTick={historyTick}
+              titleRef={titleRef}
+              textRef={textRef}
+              onChange={change}
+              onSubmit={(event) => void save(event)}
+              onToggleHistory={() => setHistoryOpen((open) => !open)}
+              onRestore={restoreVersion}
+            />
+            )}
+          </FormWindow>
+        ) : null}
+      </>
     );
   }
 

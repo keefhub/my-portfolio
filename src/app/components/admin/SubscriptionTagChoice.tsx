@@ -7,7 +7,7 @@ import {
   type SubscriptionTag,
   type TagOutcome,
 } from "@/lib/admin/subscriptionTags";
-import { buttonStyle } from "./formParts";
+import { ErrorMessage, buttonProps, buttonClass } from "./formParts";
 import styles from "./subscriptions.module.css";
 
 export default function SubscriptionTagChoice(props: {
@@ -42,7 +42,7 @@ export default function SubscriptionTagChoice(props: {
     <>
       <button
         type="button"
-        style={buttonStyle}
+        {...buttonProps("secondary")}
         ref={openerRef}
         aria-expanded={open}
         disabled={busy}
@@ -60,8 +60,8 @@ export default function SubscriptionTagChoice(props: {
                 <button
                   key={tag.id}
                   type="button"
-                  className={styles.tagChoiceButton}
-                  style={buttonStyle}
+                  {...buttonProps("secondary")}
+                  className={buttonClass("secondary", styles.tagChoiceButton)}
                   disabled={busy}
                   aria-pressed={tag.id === currentId}
                   onClick={() => void choose(tag.id)}
@@ -72,19 +72,17 @@ export default function SubscriptionTagChoice(props: {
             </div>
           )}
           {currentId !== null ? (
-            <button type="button" style={buttonStyle} disabled={busy} onClick={() => void choose(null)}>
+            <button type="button" {...buttonProps("secondary")} disabled={busy} onClick={() => void choose(null)}>
               Remove tag
             </button>
           ) : null}
-          <button type="button" style={buttonStyle} disabled={busy} onClick={close}>
+          <button type="button" {...buttonProps("secondary")} disabled={busy} onClick={close}>
             {LIST_MESSAGES.cancel}
           </button>
         </div>
       ) : null}
       {message !== null ? (
-        <p role="alert" className={styles.tagChoiceAlert}>
-          {message}
-        </p>
+        <ErrorMessage text={message} />
       ) : null}
     </>
   );

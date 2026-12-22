@@ -119,13 +119,25 @@ const Title = (page: Page): Locator => page.getByRole("textbox", { name: "Title"
 const Heading = (page: Page, level: number, name: string): Locator => page.getByRole("heading", { level, name, exact: true });
 const Button = (page: Page, name: string): Locator => page.getByRole("button", { name, exact: true });
 
+const Win = (page: Page): Locator => page.getByRole("dialog", { name: /^(Add|Edit) (entry|post)$/ });
+const WinButton = (page: Page, name: string): Locator => Win(page).getByRole("button", { name, exact: true });
+// An open form window covers the page with its scrim, so a real pointer cannot reach what is behind it; the press itself is sent.
+async function Press(page: Page, target: Locator): Promise<void> {
+  if ((await Win(page).count()) > 0) {
+    await target.focus();
+    await target.dispatchEvent("click");
+  } else {
+    await target.click();
+  }
+}
+
 async function Go(page: Page, name: string): Promise<void> {
   const width = page.viewportSize()?.width ?? 1280;
   if (width >= 1000) {
-    await Nav(page).getByRole("button", { name, exact: true }).click();
+    await Press(page, Nav(page).getByRole("button", { name, exact: true }));
   } else {
-    await Bar(page).getByRole("button", { name: "Menu", exact: true }).click();
-    await Sheet(page).getByRole("button", { name, exact: true }).click();
+    await Press(page, Bar(page).getByRole("button", { name: "Menu", exact: true }));
+    await Press(page, Sheet(page).getByRole("button", { name, exact: true }));
   }
 }
 
@@ -519,8 +531,8 @@ test("E2E-12: the not-live count sits next to Publish and stays on every screen"
     expect(t).not.toBeNull();
     expect(b).not.toBeNull();
     if (t && b) {
-      expect(t.x < b.x + b.width && b.x < t.x + t.width, "boxes overlap horizontally").toBe(true);
-      expect(Math.abs(t.y - (b.y + b.height))).toBeLessThanOrEqual(80);
+      expect(t.x, "status sits at or right of the button").toBeGreaterThanOrEqual(b.x + b.width - 1);
+      expect(t.y < b.y + b.height && b.y < t.y + t.height, "vertical ranges overlap").toBe(true);
     }
     await Go(page, "Posts");
     await expect(TopText(page, "2 changes not live")).toBeVisible();
@@ -829,7 +841,7 @@ test("E2E-24: a Not live item opens its editor, and Profile opens the profile", 
     await NotLive(page).getByRole("button", { name: "Projects: Portfolio", exact: true }).click();
     await expect(Heading(page, 3, "Edit entry")).toBeVisible();
     await expect(Title(page)).toHaveValue("Portfolio");
-    await Bar(page).getByRole("button", { name: "Overview", exact: true }).click();
+    await Press(page, Bar(page).getByRole("button", { name: "Overview", exact: true }));
     await NotLive(page).getByRole("button", { name: "Profile", exact: true }).click();
     const region = page.getByRole("region", { name: "Profile editor", exact: true });
     await expect(region).toBeVisible();
@@ -875,12 +887,12 @@ test("E2E-26: saving an entry and the profile updates the count without a reload
     await Go(page, "Projects");
     await Edit(Row(page, "Portfolio")).click();
     await Title(page).fill("Portfolio 2");
-    await Button(page, "Save").click();
+    await WinButton(page, "Save entry").click();
     await expect(page.getByText("Entry saved").first()).toBeVisible();
     await expect(TopText(page, "1 change not live")).toBeVisible();
     await Go(page, "Profile");
     await page.getByRole("textbox", { name: "Headline", exact: true }).fill("Staff engineer");
-    await Button(page, "Save").click();
+    await Button(page, "Save profile").click();
     await expect(page.getByText("Profile saved").first()).toBeVisible();
     await expect(TopText(page, "2 changes not live")).toBeVisible();
   } finally {
@@ -958,7 +970,9 @@ test("E2E-30: the earlier owner specs keep their tests and expect the status tex
   expect(countTests(signIn)).toBeGreaterThanOrEqual(33);
   expect(countTests(hosting)).toBeGreaterThanOrEqual(32);
   for (const rel of [signIn, hosting]) {
-    expect(ownerText(rel)).toContain("Admin Publish No changes waiting Not published since this update Overview Profile");
+    // The menu gained group headings ("Site content") in the redesign; the status text and the menu entries are what count.
+    expect(ownerText(rel)).toContain("Admin Publish No changes waiting Not published since this update");
+    expect(ownerText(rel)).toMatch(/Not published since this update (Site content )?Overview Profile/);
   }
   const found = spawnSync("git", ["grep", "-l", "publishStatus\\|PublishStatus", "--", "src"], { cwd: ROOT, encoding: "utf8" });
   const files = found.stdout.split("\n").map((line) => line.trim()).filter(Boolean);

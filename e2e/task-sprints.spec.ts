@@ -666,7 +666,7 @@ test("E2E-08: each sprint problem shows its own message and keeps what was typed
     const form = sprintForm(page);
     const msg = (text: string): Locator => form.getByText(text, { exact: true });
     const nameField = form.getByLabel("Sprint name", { exact: true });
-    const save = (): Promise<void> => btn(form, "Save").click();
+    const save = (): Promise<void> => btn(form, "Save sprint").click();
 
     await expect(sprintItems(page)).toHaveCount(1);
     await btn(sprintGroup(page), "Add sprint").click();
@@ -783,7 +783,7 @@ test("E2E-09: a failed sprint save keeps the typed values and a retry stores one
     await chooseDate(page, sprintForm(page), "End date", "2026-12-27");
 
     dbMark();
-    await btn(sprintForm(page), "Save").click();
+    await btn(sprintForm(page), "Save sprint").click();
     await expect(sprintForm(page).getByText("The sprint could not be saved. Try again.", { exact: true })).toBeVisible();
     await expect(sprintForm(page)).toBeVisible();
     await expect(name).toHaveValue("Sprint 1");
@@ -793,7 +793,7 @@ test("E2E-09: a failed sprint save keeps the typed values and a retry stores one
     await expect(sprintGroup(page).getByText("No sprints yet.", { exact: true })).toBeVisible();
 
     dbUnmark();
-    await btn(sprintForm(page), "Save").click();
+    await btn(sprintForm(page), "Save sprint").click();
     await expect(statusOf(page, "Sprint added")).toBeVisible();
     await expect(sprintItems(page)).toHaveCount(1);
     const { sprints } = await getSprints(request, owner);
@@ -897,7 +897,7 @@ test("E2E-12: the selector filters the board to one sprint, keeps all columns an
     // (0)
     await expect(viewSelect(page).locator("option")).toHaveText(["All tasks", "Sprint 2", "Sprint 1"]);
     await expect(viewSelect(page)).toHaveValue("");
-    await expect(viewNote(page, "Showing all tasks")).toBeVisible();
+    await expect(viewNote(page, "Showing all tasks.")).toBeVisible();
     await expect(cardButtons(page, "To do")).toHaveText(["Renew passport", "Water the pothos"].map((t) => new RegExp(t)));
     await expect(pointsOf(page, "To do")).toHaveText("5 points");
 
@@ -914,13 +914,13 @@ test("E2E-12: the selector filters the board to one sprint, keeps all columns an
     await expect(viewNote(page, "No tasks in this sprint.")).toBeVisible();
     await expect(viewNote(page, "Showing Sprint 2")).toHaveCount(0);
     await expect(tasksIn(page, "To do")).toHaveCount(0);
-    await expect(itemOf(page, "To do").getByText("No tasks here", { exact: true })).toHaveCount(1);
+    await expect(itemOf(page, "To do").getByText("No tasks here.", { exact: true })).toHaveCount(1);
     await expect(pointsOf(page, "To do")).toHaveText("0 points");
     await expect(columnsList(page).getByRole("heading", { level: 3 })).toHaveText(["To do", "In progress", "Done"]);
 
     // (3)
     await viewSelect(page).selectOption({ label: "All tasks" });
-    await expect(viewNote(page, "Showing all tasks")).toBeVisible();
+    await expect(viewNote(page, "Showing all tasks.")).toBeVisible();
     await expect(cardButtons(page, "To do")).toHaveCount(2);
     await expect(cardButtons(page, "To do").nth(0)).toContainText("Renew passport");
     await expect(cardButtons(page, "To do").nth(1)).toContainText("Water the pothos");
@@ -930,7 +930,7 @@ test("E2E-12: the selector filters the board to one sprint, keeps all columns an
     await expect(viewNote(page, "Showing Sprint 1")).toBeVisible();
     await reopen(page);
     await expect(viewSelect(page)).toHaveValue("");
-    await expect(viewNote(page, "Showing all tasks")).toBeVisible();
+    await expect(viewNote(page, "Showing all tasks.")).toBeVisible();
     await expect(cardButtons(page, "To do")).toHaveCount(2);
 
     // (5)
@@ -1021,7 +1021,7 @@ test("E2E-15: deleting a sprint keeps its tasks, shows the count in the question
     await btn(sprintConfirm(page), "Confirm delete sprint").click();
     await expect(statusOf(page, "Sprint deleted")).toBeVisible();
     await expect(viewSelect(page)).toHaveValue("");
-    await expect(viewNote(page, "Showing all tasks")).toBeVisible();
+    await expect(viewNote(page, "Showing all tasks.")).toBeVisible();
     await expect(sprintGroup(page).getByText("No sprints yet.", { exact: true })).toBeVisible();
     await expect(btn(sprintGroup(page), "Add sprint")).toBeFocused();
 
@@ -1086,7 +1086,8 @@ test("E2E-16: a recurring copy is in no sprint while the finished original keeps
   }
 });
 
-const formOf = (page: Page, label: "New task" | "Change task"): Locator => screenOf(page).getByRole("form", { name: label });
+const formOf = (page: Page, label: "New task" | "Change task"): Locator =>
+  label === "New task" ? page.getByRole("dialog", { name: "Add task", exact: true }) : screenOf(page).getByRole("form", { name: label });
 const taskSprintSelect = (form: Locator): Locator => form.getByLabel("Sprint", { exact: true });
 const pageWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
 const rightEdge = (locator: Locator): Promise<number> => locator.first().evaluate((el) => el.getBoundingClientRect().right);
@@ -1153,7 +1154,7 @@ test("E2E-11: the task form has a Sprint field and saving it puts the sprint on 
     await sprintForm(page).getByLabel("Sprint name", { exact: true }).fill("Sprint 1");
     await chooseDate(page, sprintForm(page), "Start date", "2026-12-14");
     await chooseDate(page, sprintForm(page), "End date", "2026-12-27");
-    await btn(sprintForm(page), "Save").click();
+    await btn(sprintForm(page), "Save sprint").click();
     await expect(statusOf(page, "Sprint added")).toBeVisible();
 
     // (3)
@@ -1164,7 +1165,7 @@ test("E2E-11: the task form has a Sprint field and saving it puts the sprint on 
     await expect(field).toHaveValue("");
     await expect(field.locator("option")).toHaveText(["No sprint", "Sprint 1"]);
     await field.selectOption({ label: "Sprint 1" });
-    await btn(formOf(page, "Change task"), "Save").click();
+    await btn(formOf(page, "Change task"), "Save task").click();
     await expect(statusOf(page, "Task saved")).toBeVisible();
 
     // (4)
@@ -1205,7 +1206,7 @@ test("E2E-13: a new task starts in the shown sprint and a save sends the sprint 
     await btn(itemOf(page, "To do"), "Add task").click();
     await expect(taskSprintSelect(formOf(page, "New task"))).toHaveValue(s1.id);
     await formOf(page, "New task").getByLabel("Title", { exact: true }).fill("Pack suitcase");
-    await btn(formOf(page, "New task"), "Save").click();
+    await btn(formOf(page, "New task"), "Save task").click();
     await expect(statusOf(page, "Task added")).toBeVisible();
     await expect(cardOf(page, "To do", "Pack suitcase").getByText("Sprint: Sprint 1", { exact: true })).toHaveCount(1);
     expect(bodies[0].method).toBe("POST");
@@ -1216,7 +1217,7 @@ test("E2E-13: a new task starts in the shown sprint and a save sends the sprint 
     await btn(itemOf(page, "To do"), "Add task").click();
     await expect(taskSprintSelect(formOf(page, "New task"))).toHaveValue("");
     await formOf(page, "New task").getByLabel("Title", { exact: true }).fill("Mow lawn");
-    await btn(formOf(page, "New task"), "Save").click();
+    await btn(formOf(page, "New task"), "Save task").click();
     await expect(statusOf(page, "Task added")).toBeVisible();
     expect(bodies[1].method).toBe("POST");
     expect(Object.keys(bodies[1].body).sort()).toEqual(["columnId", "description", "dueDate", "points", "priority", "title"]);
@@ -1226,7 +1227,7 @@ test("E2E-13: a new task starts in the shown sprint and a save sends the sprint 
     // (3)
     await openCard(page, "Renew passport");
     await btn(detailsOf(page, "To do"), "Edit task").click();
-    await btn(formOf(page, "Change task"), "Save").click();
+    await btn(formOf(page, "Change task"), "Save task").click();
     await expect(statusOf(page, "Task saved")).toBeVisible();
     expect(bodies[2].method).toBe("PUT");
     expect(Object.keys(bodies[2].body).sort()).toEqual(["description", "dueDate", "points", "priority", "title"]);
@@ -1237,7 +1238,7 @@ test("E2E-13: a new task starts in the shown sprint and a save sends the sprint 
     await openCard(page, "Renew passport");
     await btn(detailsOf(page, "To do"), "Edit task").click();
     await taskSprintSelect(formOf(page, "Change task")).selectOption({ label: "Sprint 2" });
-    await btn(formOf(page, "Change task"), "Save").click();
+    await btn(formOf(page, "Change task"), "Save task").click();
     await expect(statusOf(page, "Task saved")).toBeVisible();
     expect(bodies[3].method).toBe("PUT");
     expect(bodies[3].body.sprintId).toBe(s2.id);
@@ -1248,7 +1249,7 @@ test("E2E-13: a new task starts in the shown sprint and a save sends the sprint 
     await openCard(page, "Renew passport");
     await btn(detailsOf(page, "To do"), "Edit task").click();
     await taskSprintSelect(formOf(page, "Change task")).selectOption({ label: "No sprint" });
-    await btn(formOf(page, "Change task"), "Save").click();
+    await btn(formOf(page, "Change task"), "Save task").click();
     await expect(detailsOf(page, "To do")).toHaveCount(0);
     await expect(cardOf(page, "To do", "Renew passport")).toHaveCount(0);
     await expect(viewNote(page, "No tasks in this sprint.")).toBeVisible();
@@ -1291,7 +1292,7 @@ test("E2E-17: the sprint screens fit 375 px and read at contrast 4.5 in both the
       await sprintForm(page).getByLabel("Sprint name", { exact: true }).fill("Sprint 1");
       await chooseDate(page, sprintForm(page), "Start date", "2026-12-14");
       await chooseDate(page, sprintForm(page), "End date", "2026-12-27");
-      await btn(sprintForm(page), "Save").click();
+      await btn(sprintForm(page), "Save sprint").click();
       await expect(statusOf(page, "Sprint added")).toBeVisible();
       const first = sprintItems(page).first();
       await expect(first.getByText("Sprint 1", { exact: true })).toBeVisible();
@@ -1306,7 +1307,7 @@ test("E2E-17: the sprint screens fit 375 px and read at contrast 4.5 in both the
       const field = taskSprintSelect(formOf(page, "Change task"));
       await expect(field).toBeVisible();
       await field.selectOption({ label: "Sprint 1" });
-      await btn(formOf(page, "Change task"), "Save").click();
+      await btn(formOf(page, "Change task"), "Save task").click();
       await expect(statusOf(page, "Task saved")).toBeVisible();
       const line = cardOf(page, "To do", "Renew passport").getByText("Sprint: Sprint 1", { exact: true });
       await expect(line).toBeVisible();
@@ -1341,7 +1342,7 @@ test("E2E-18: a save naming a sprint deleted in another tab fails safely and kee
     await btn(detailsOf(page, "To do"), "Edit task").click();
     await taskSprintSelect(formOf(page, "Change task")).selectOption({ label: "Sprint 1" });
     expect((await send(request, owner, "DELETE", SPRINTS + "?id=" + s1.id)).status).toBe(200);
-    await btn(formOf(page, "Change task"), "Save").click();
+    await btn(formOf(page, "Change task"), "Save task").click();
     await expect(formOf(page, "Change task").getByText("The task could not be saved. Try again.", { exact: true })).toBeVisible();
     await expect(formOf(page, "Change task")).toBeVisible();
     const after = tasksOf(await send(request, owner, "GET", API)).find((t) => t.id === r.id);
@@ -1410,13 +1411,13 @@ test("E2E-20: no sprint data reaches a public page, a feed, Publish or an outsid
   for (const text of texts) for (const word of forbidden) expect(text).not.toContain(word);
 
   const importers = (pattern: string): string[] => gitFiles([pattern, "--", "src"]);
-  expect(importers('@/lib/server/taskSprintStore"')).toEqual(["src/app/api/admin/tasks/sprints/route.ts", "src/lib/server/taskStore.ts"]);
+  expect(importers('@/lib/server/taskSprintStore"')).toEqual(["src/app/api/admin/tasks/sprints/route.ts", "src/lib/server/assistantBoard.ts", "src/lib/server/assistantTaskSummary.ts", "src/lib/server/taskStore.ts"]);
   expect(importers('@/lib/admin/taskSprintsClient"')).toEqual(["src/app/components/admin/useBoardSprints.ts", "src/lib/admin/taskStores.ts"]);
   expect(importers('./SprintPanel"')).toEqual(["src/app/components/admin/TaskBoard.tsx", "src/app/components/admin/useBoardSprints.ts"]);
   for (const file of importers('@/lib/admin/taskSprints"')) {
     expect(file.startsWith("src/lib/admin/") || file.startsWith("src/lib/server/") || file.startsWith("src/app/components/admin/"), file).toBe(true);
   }
-  expect(importers('@/lib/server/taskStore"')).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/dailyReminderStore.ts"]);
+  expect(importers('@/lib/server/taskStore"')).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/assistantBoard.ts", "src/lib/server/assistantTaskSummary.ts", "src/lib/server/dailyReminderStore.ts"]);
   expect(importers('@/lib/server/taskMoveStore"')).toEqual(["src/app/api/admin/tasks/move/route.ts"]);
 
   const publicPaths = [

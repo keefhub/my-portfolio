@@ -251,12 +251,12 @@ const tasksIn = (page: Page, column: string): Locator => itemOf(page, column).ge
 const cardButtons = (page: Page, column: string): Locator => tasksIn(page, column).getByRole("button");
 const cardsIn = (page: Page, column: string): Locator => tasksIn(page, column).getByRole("listitem");
 const detailsOf = (page: Page, column: string): Locator => itemOf(page, column).getByRole("group", { name: "Task details" });
-const formOf = (page: Page, label: "New task" | "Change task"): Locator => screenOf(page).getByRole("form", { name: label });
+const formOf = (page: Page, label: "New task" | "Change task"): Locator => page.getByRole("form", { name: label });
 const titleOf = (form: Locator): Locator => form.getByLabel("Title", { exact: true });
 const descriptionOf = (form: Locator): Locator => form.getByLabel("Description", { exact: true });
 const priorityOf = (form: Locator): Locator => form.getByLabel("Priority", { exact: true });
 const dateButtonOf = (form: Locator): Locator => form.getByRole("button", { name: /^Due date/ });
-const fieldOf = (page: Page): Locator => screenOf(page).getByLabel("Column name");
+const fieldOf = (page: Page): Locator => page.getByLabel("Column name");
 const openCard = (page: Page, title: string, column = "To do"): Promise<void> => cardButtons(page, column).filter({ hasText: title }).click();
 const pageWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
 
@@ -316,23 +316,23 @@ test("E2E-ACC-01: the owner sees the board, adds, renames and removes a column, 
 
     await btn(screenOf(page), "Add column").click();
     await fieldOf(page).fill("Waiting");
-    await btn(screenOf(page), "Save").click();
+    await btn(page, "Save column").click();
     await expect(statusOf(page, "Column added")).toBeVisible();
     await expect(headingsOf(page)).toHaveText(["To do", "In progress", "Done", "Waiting"]);
 
     await btn(itemOf(page, "In progress"), "Rename").click();
     await fieldOf(page).fill("Doing");
-    await btn(screenOf(page), "Save").click();
+    await btn(page, "Save column").click();
     await expect(statusOf(page, "Column renamed")).toBeVisible();
     await expect(headingsOf(page)).toHaveText(["To do", "Doing", "Done", "Waiting"]);
 
-    await btn(itemOf(page, "Waiting"), "Remove").click();
-    await btn(page, "Confirm remove").click();
-    await expect(statusOf(page, "Column removed")).toBeVisible();
+    await btn(itemOf(page, "Waiting"), "Delete").click();
+    await btn(page, "Confirm delete").click();
+    await expect(statusOf(page, "Column deleted.")).toBeVisible();
     await expect(headingsOf(page)).toHaveText(["To do", "Doing", "Done"]);
 
-    await btn(itemOf(page, "To do"), "Remove").click();
-    await btn(page, "Confirm remove").click();
+    await btn(itemOf(page, "To do"), "Delete").click();
+    await btn(page, "Confirm delete").click();
     await expect(screenOf(page).getByRole("alert").filter({ hasText: "This column still holds tasks. Move them to another column first." })).toBeVisible();
     await expect(headingsOf(page)).toHaveText(["To do", "Doing", "Done"]);
     await expect(cardButtons(page, "To do")).toHaveText(["Renew passport"]);
@@ -361,7 +361,7 @@ test("E2E-ACC-02: the owner adds a task with title, markdown description, priori
     await descriptionOf(form).fill("Book the **appointment** first");
     await priorityOf(form).selectOption({ label: "High" });
     await chooseDateVia(page, dateButtonOf(form), "2026-12-20");
-    await btn(form, "Save").click();
+    await btn(page, "Save task").click();
     await expect(statusOf(page, "Task added")).toBeVisible();
     await expect(cardButtons(page, "To do")).toHaveText(["Renew passport"]);
   } finally {
@@ -410,7 +410,7 @@ test("E2E-ACC-03: the owner changes a task's title, description, priority, due d
     await descriptionOf(form).fill("Bring the *old* passport");
     await priorityOf(form).selectOption({ label: "Urgent" });
     await chooseDateVia(page, dateButtonOf(form), "2027-01-05");
-    await btn(form, "Save").click();
+    await btn(form, "Save task").click();
     await expect(statusOf(page, "Task saved")).toBeVisible();
   } finally {
     await context.close();
@@ -454,7 +454,7 @@ test("E2E-ACC-04: the owner creates, renames, recolours and deletes tags, and a 
     const manage = screenOf(page).getByRole("group", { name: "Manage tags", exact: true });
     await btn(manage, "Delete tag Paperwork").click();
     await btn(manage.getByRole("group", { name: "Confirm tag delete", exact: true }), "Confirm delete tag").click();
-    await expect(manage.getByText("No tags yet", { exact: true })).toBeVisible();
+    await expect(manage.getByText("No tags yet.", { exact: true })).toBeVisible();
     await expect(cardsIn(page, "To do").nth(0)).not.toContainText("Paperwork");
     await expect(cardsIn(page, "To do").nth(1)).not.toContainText("Paperwork");
     await reopen(page);
@@ -723,7 +723,7 @@ test("E2E-ACC-10: the owner creates a sprint, puts tasks in it, shows only that 
     await form.getByLabel("Sprint name", { exact: true }).fill("Sprint 12");
     await chooseDateVia(page, form.getByRole("button", { name: /^Start date/ }), "2026-12-07");
     await chooseDateVia(page, form.getByRole("button", { name: /^End date/ }), "2026-12-11");
-    await btn(form, "Save").click();
+    await btn(form, "Save sprint").click();
     await expect(statusOf(page, "Sprint added")).toBeVisible();
     await expect(group.getByRole("list", { name: "Sprints", exact: true }).getByRole("listitem")).toHaveCount(1);
   } finally {
@@ -785,6 +785,7 @@ test("E2E-ACC-11: the owner links a task to a study note and a draft post, and e
     await btn(items, "Notes on caching").click();
     await expect(screenOf(page)).toHaveCount(0);
     await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Notes on caching");
+    await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
     await btn(adminMenu(page), "Tasks").click();
     await openCard(page, "Write caching summary");
     await btn(detailsOf(page, "To do").getByRole("group", { name: "Links", exact: true }).getByRole("listitem"), "Binary trees").click();
@@ -1416,14 +1417,14 @@ test("E2E-ACC-26: a failed save keeps what the owner typed and says so, a failed
     await descriptionOf(form).fill("Book the **appointment** first");
     await priorityOf(form).selectOption({ label: "High" });
     dbBreak();
-    await btn(form, "Save").click();
+    await btn(page, "Save task").click();
     await expect(form.getByRole("alert").filter({ hasText: "The task could not be saved. Try again." })).toBeVisible();
     await expect(titleOf(form)).toHaveValue("Renew passport");
     await expect(descriptionOf(form)).toHaveValue("Book the **appointment** first");
     await expect(priorityOf(form)).toHaveValue("high");
     dbFix();
     expect((await listTasks(request, owner)).map((t) => t.title)).toEqual(["Pay rent"]);
-    await btn(form, "Save").click();
+    await btn(page, "Save task").click();
     await expect(statusOf(page, "Task added")).toBeVisible();
     await expect(cardButtons(page, "In progress")).toHaveText(["Renew passport"]);
 

@@ -37,7 +37,7 @@ export function noteProblemMessage(problem: NoteProblem): string {
 export const NOTE_MESSAGES: { saveFailed: string; deleteFailed: string; empty: string; edited: string } = {
   saveFailed: "The note could not be saved. Try again.",
   deleteFailed: "The note could not be deleted. Try again.",
-  empty: "No notes yet",
+  empty: "No notes yet.",
   edited: "Edited",
 };
 

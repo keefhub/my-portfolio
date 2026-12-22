@@ -398,7 +398,7 @@ const h3 = (page: Page, name: string): Locator => page.getByRole("heading", { le
 const textOf = (page: Page, text: string): Locator => page.getByText(text, { exact: true });
 const sectionsNav = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
 const areasGroup = (page: Page): Locator => page.getByRole("group", { name: "Knowledge base areas", exact: true });
-const notesScreen = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"]');
+const notesScreen = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"], [role="dialog"][aria-label="Add note"], [role="dialog"][aria-label="Edit note"]');
 const askScreen = (page: Page): Locator => page.locator('section[aria-label="Ask your notes"]');
 const studyScreen = (page: Page): Locator => page.locator('section[aria-label="Study from your notes"]');
 const summarySection = (page: Page): Locator => page.locator('section[aria-label="Summarise from your notes"]');
@@ -528,7 +528,7 @@ async function openNote(page: Page, title: string): Promise<void> {
 }
 
 async function leaveEditor(page: Page): Promise<void> {
-  await button(notesScreen(page), "Cancel").click();
+  await button(page, "Cancel").click();
   const leave = button(page, "Leave without saving");
   await expect(h3(page, "Notes").or(leave)).toBeVisible();
   if (await leave.isVisible()) await leave.click();
@@ -586,7 +586,7 @@ test("E2E-ACC-01: signed in as the owner I create a note with a title, a course 
   await button(page, "Add note").click();
   await expect(h3(page, "Add note")).toBeVisible();
   await fillNote(page, NOTE_RR);
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(textOf(page, "Note saved")).toBeVisible();
   await expect(h3(page, "Notes")).toBeVisible();
   await expect(button(regionOf(page, NOTE_RR.course), NOTE_RR.title)).toBeVisible();
@@ -602,7 +602,7 @@ test("E2E-ACC-01: signed in as the owner I create a note with a title, a course 
   // edit
   await openNote(page, NOTE_RR.title);
   await field(page, "Text").fill(NOTE_RR_NEW.text);
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(h3(page, "Notes")).toBeVisible();
   await expect(statusOf(page, NOTE_RR.title, "Searchable")).toBeVisible({ timeout: 60_000 });
   await openNote(page, NOTE_RR.title);
@@ -642,7 +642,7 @@ test("E2E-ACC-02: after I save a note a question it answers returns an answer th
   await expect(h3(page, "Add note")).toBeVisible();
   await fillNote(page, NOTE_RR);
   const savedAt = Date.now();
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(statusOf(page, NOTE_RR.title, "Searchable")).toBeVisible({ timeout: 60_000 });
 
   await openAsk(page);
@@ -816,7 +816,7 @@ test("E2E-ACC-06: every answer lists the notes and posts it used, and each liste
       expect((await readNote(idNote)).text).toBe(N_DB.text);
     } else {
       await expect(button(sectionsNav(page), "Posts"), pass.title).toHaveAttribute("aria-current", "page");
-      await expect(h3(page, "Edit entry"), pass.title).toBeVisible();
+      await expect(h3(page, "Edit post"), pass.title).toBeVisible();
       await expect(page.getByRole("textbox", { name: "Title", exact: true }), pass.title).toHaveValue(pass.title);
       await expect(askScreen(page), pass.title).toBeHidden();
     }
@@ -876,7 +876,7 @@ test("E2E-ACC-08: after I change a statement in a note asking about it uses the 
 
   await openNote(page, NOTE_RR.title);
   await field(page, "Text").fill(NOTE_RR_NEW.text);
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(h3(page, "Notes")).toBeVisible();
   await expect(statusOf(page, NOTE_RR.title, "Searchable")).toBeVisible({ timeout: 60_000 });
   forget();
@@ -1194,14 +1194,14 @@ test("E2E-ACC-14: if an outside service is down or a key is missing I see a plai
   mark(EMBED_DIR, "down", "");
   await button(page, "Add note").click();
   await fillNote(page, NOTE_TRI);
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(alertOf(page, DOWN)).toBeVisible();
   await expect(statusOf(page, NOTE_TRI.title, "Not yet searchable")).toBeVisible();
   unmark(EMBED_DIR, "down");
   mark(EMBED_DIR, "unset", "");
   await button(page, "Add note").click();
   await fillNote(page, NOTE_PHO);
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(alertOf(page, NO_KEY)).toBeVisible();
   await expect(statusOf(page, NOTE_PHO.title, "Not yet searchable")).toBeVisible();
   unmark(EMBED_DIR, "unset");
@@ -1629,7 +1629,7 @@ test("E2E-ACC-20: a source that cannot be opened is never shown as one: a malfor
   await removePost(P_PUB.slug);
   await button(sourcesList(second.page), P_PUB.title).click();
   await expect(second.page.getByRole("alert").filter({ hasText: ENTRY_GONE })).toHaveCount(1);
-  await expect(h3(second.page, "Edit entry")).toHaveCount(0);
+  await expect(h3(second.page, "Edit post")).toHaveCount(0);
   await second.context.close();
 });
 
@@ -1644,7 +1644,7 @@ test("E2E-ACC-21: an edited note whose new text cannot be set up is never answer
   await openKnowledgeBase(page);
   await openNote(page, NOTE_RR.title);
   await field(page, "Text").fill(NOTE_RR_NEW.text);
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(h3(page, "Notes")).toBeVisible();
   await expect(statusOf(page, NOTE_RR.title, "Not yet searchable")).toBeVisible({ timeout: 30_000 });
   await expect(statusOf(page, NOTE_RR.title, "Searchable")).toHaveCount(0);
@@ -1723,7 +1723,7 @@ test("E2E-ACC-22: saving a note never loses or overwrites other content, and if 
   mark(EMBED_DIR, "down");
   await button(page, "Add note").click();
   await fillNote(page, NOTE_RR);
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(alertOf(page, DOWN)).toBeVisible();
   await expect(statusOf(page, NOTE_RR.title, "Not yet searchable")).toBeVisible();
   await expect(button(regionOf(page, NOTE_RR.course), NOTE_RR.title)).toBeVisible();
@@ -1733,7 +1733,7 @@ test("E2E-ACC-22: saving a note never loses or overwrites other content, and if 
   mark(EMBED_DIR, "unset");
   await openNote(page, NOTE_RR.title);
   await field(page, "Text").fill(NOTE_RR_NEW.text);
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(alertOf(page, NO_KEY)).toBeVisible();
   await expect(statusOf(page, NOTE_RR.title, "Not yet searchable")).toBeVisible();
   unmark(EMBED_DIR, "unset");
@@ -1754,12 +1754,12 @@ test("E2E-ACC-22: saving a note never loses or overwrites other content, and if 
   await button(page, "Add note").click();
   await fillNote(page, NOTE_PHO);
   dbBreak();
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(notesScreen(page).getByRole("alert").filter({ hasText: SAVE_FAILED })).toBeVisible();
   await expect(field(page, "Title")).toHaveValue(NOTE_PHO.title);
   await expect(field(page, "Text")).toHaveValue(NOTE_PHO.text);
   dbFix();
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(textOf(page, "Note saved")).toBeVisible();
   expect(((await ownerSend("GET", API)).json as { notes: unknown[] }).notes).toHaveLength(3);
   expect(recordOf(idA)).toBe(noteABefore);

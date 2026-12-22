@@ -282,7 +282,7 @@ test("E2E-08: at 375 px a long tag name wraps in both themes", async ({ browser,
     await expect(btn(page, "Clear filter")).toBeVisible();
     const fits = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
     expect(fits).toBe(true);
-    const box = await filterOf(page).boundingBox();
+    const box = await page.getByRole("group", { name: "Subscriptions toolbar", exact: true }).boundingBox();
     expect((box?.x ?? 0) + (box?.width ?? 9999)).toBeLessThanOrEqual(375);
   }
   await context.close();

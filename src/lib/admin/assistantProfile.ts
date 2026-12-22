@@ -41,7 +41,7 @@ export const PROFILE_ASSISTANT_MESSAGES = {
   notSaved: "The profile was not saved. Try again.",
   missing: (label: string): string => `"${label}" is not among the social links. Nothing was changed.`,
   socialInvalid: (label: string): string =>
-    `${label === "" ? "A social link" : `The link "${label}"`} is not a full web address starting with https://. Nothing was changed.`,
+    `${label === "" ? "A social link" : `The link "${label}"`} is not a full web address starting with "https://". Nothing was changed.`,
   leftOut: profileLeftOut,
 };
 

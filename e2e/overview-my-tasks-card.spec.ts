@@ -268,7 +268,7 @@ const myTitles = (page: Page, label: Label): Locator => myList(page, label).getB
 const myOpen = (page: Page): Locator => btn(myCard(page), "Open Tasks");
 const moreOf = (page: Page, text: string): Locator => myCard(page).getByText(text, { exact: true });
 const sectionCards = (page: Page): Locator => page.getByRole("list", { name: "Section overview", exact: true }).getByRole("listitem");
-const NOTHING = "Nothing needs you right now";
+const NOTHING = "Nothing needs you right now.";
 const FAILED = "Your tasks could not be loaded.";
 const LOADING = "Loading your tasks";
 async function openOverview(page: Page): Promise<void> {
@@ -422,7 +422,7 @@ test("E2E-05: an empty board shows the empty line and the Overview writes nothin
     await myOpen(page).click();
     await expect(screenOf(page)).toBeVisible();
     for (const column of ["To do", "In progress", "Done"]) await expect(itemOf(page, column)).toHaveCount(1);
-    await expect(screenOf(page).getByText("No tasks here", { exact: true })).toHaveCount(3);
+    await expect(screenOf(page).getByText("No tasks here.", { exact: true })).toHaveCount(3);
     await expect.poll(() => readDbFile().task_board_seeded).toBe(true);
     await expect.poll(() => readDbFile().task_done_decided).toBe(true);
   } finally {
@@ -666,13 +666,14 @@ test("E2E-12: the exact-text constants of the two earlier specs carry the empty 
     const match = /const T_OWNER =\s*"([^"]*)"/.exec(readSource(file));
     expect(match, file).not.toBeNull();
     const text = match![1];
-    const words = " My tasks Nothing needs you right now Open Tasks";
-    const joined = "Welcome back. Pick a section to edit your site." + words + " Profile Your name, photo, about text and links.";
+    const words = " My tasks Nothing needs you right now. Open Tasks";
+    // Since the redesign the Assistant card follows My tasks, and the menu carries its group headings.
+    const joined = "Welcome back. Pick a section to edit your site." + words + " Assistant Describe what to add, change or delete in the panel.";
     expect(text.split(joined).length - 1, file).toBe(1);
     expect(text.split("My tasks").length - 1, file).toBe(1);
-    expect(text.startsWith("Admin Publish No changes waiting Not published since this update Overview Profile Experience 0 Projects 0 Certifications 0 Tech stack 0 Posts 0 Images 0 Knowledge base Tasks Subscriptions Sign out Overview Welcome back."), file).toBe(true);
+    expect(text.startsWith("Admin Publish No changes waiting Not published since this update Site content Overview Profile Experience 0 Projects 0 Certifications 0 Tech stack 0 Posts 0 Images 0 Personal Knowledge base Tasks Subscriptions Sign out Overview Welcome back."), file).toBe(true);
     expect(text.endsWith("Tasks Your to-dos on a board of columns. Open Tasks Subscriptions Your paid subscriptions and when they renew. Open Subscriptions"), file).toBe(true);
-    expect(text.replace(words, ""), file).toContain("Pick a section to edit your site. Profile Your name");
+    expect(text.replace(words, ""), file).toContain("Pick a section to edit your site. Assistant Describe what to add");
   }
 });
 
@@ -747,9 +748,9 @@ test("E2E-14: the card adds no importer, no clock, no request, no table and no r
   const targetsOf = (text: string): string[] => [...text.matchAll(/from "([^"]+)"/g)].map((m) => m[1]).sort();
   expect(targetsOf(rulesFile)).toEqual(["@/lib/admin/calendar", "@/lib/admin/taskColumns", "@/lib/admin/tasks"]);
   expect(rulesFile).toContain("shiftDay(");
-  expect(targetsOf(cardFile)).toEqual(["./panel.module.css", "@/lib/admin/taskOverview", "react"]);
+  expect(targetsOf(cardFile)).toEqual(["./StatusLabel", "./formParts", "./panel.module.css", "@/lib/admin/taskOverview", "react"]);
   expect(cardFile.split('from "@/lib/admin/taskOverview"').length - 1).toBe(1);
-  for (const t of ['role="alert"', 'role="group"', "useEffect("]) expect(cardFile).toContain(t);
+  for (const t of ["<ErrorMessage", 'role="group"', "useEffect("]) expect(cardFile).toContain(t);
   expect(board).toContain("export async function loadMyTasks(");
   expect(board).toContain("summariseMyTasks(");
   expect(board).not.toContain("singaporeDay");

@@ -173,13 +173,18 @@ const screenOf = (page: Page): Locator => page.locator('section[aria-label="Subs
 const subsList = (page: Page): Locator => page.getByRole("list", { name: "Subscriptions", exact: true });
 const entryOf = (page: Page, name: string): Locator =>
   subsList(page).getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name, exact: true }) });
-const payField = (page: Page): Locator => screenOf(page).getByLabel("Payment", { exact: true });
+const payField = (page: Page): Locator => page.getByRole("dialog").getByLabel("Payment", { exact: true });
 const optionsOf = async (page: Page): Promise<string[]> => (await payField(page).locator("option").allTextContents()).map((t) => t.trim());
 const cardsArea = (page: Page): Locator => page.getByRole("group", { name: "Spending cards", exact: true });
 const pieGroup = (page: Page): Locator => page.getByRole("group", { name: "Monthly budget", exact: true });
 const pieItems = (page: Page): Locator => pieGroup(page).getByRole("list", { name: "Monthly budget amounts", exact: true }).getByRole("listitem");
 const pieRow = (page: Page, label: string): Locator => pieItems(page).filter({ hasText: new RegExp("^" + label + ":") });
 const yearGroup = (page: Page): Locator => page.getByRole("group", { name: "Yearly spending", exact: true });
+async function showAllMonths(page: Page): Promise<void> {
+  const toggle = page.getByRole("group", { name: "Yearly spending", exact: true }).getByRole("button", { name: "Show all months", exact: true });
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+}
 const yearItems = (page: Page): Locator => yearGroup(page).getByRole("list", { name: "Yearly spending amounts", exact: true }).getByRole("listitem");
 const yearRow = (page: Page, month: string): Locator => yearItems(page).filter({ hasText: new RegExp("^" + month + ":") });
 const totalsList = (page: Page): Locator => page.getByRole("list", { name: "Monthly totals", exact: true });
@@ -209,16 +214,16 @@ test("E2E-ACC-01: adding a subscription offers Not set, Cash and every card in i
   const { context, page } = await newOwnerContext(browser);
   await openDesk(page);
   await btn(screenOf(page), "Add subscription").click();
-  await screenOf(page).getByLabel("Name", { exact: true }).fill("Notion");
-  await screenOf(page).getByLabel("Price", { exact: true }).fill("20");
-  await screenOf(page).getByLabel("Renewal day", { exact: true }).fill("3");
+  await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill("Notion");
+  await page.getByRole("dialog").getByLabel("Price", { exact: true }).fill("20");
+  await page.getByRole("dialog").getByLabel("Renewal day", { exact: true }).fill("3");
   await expect(payField(page)).toBeEnabled();
   expect(await optionsOf(page)).toEqual(["Not set", "Cash", "Visa"]);
-  await screenOf(page).getByLabel("Currency", { exact: true }).selectOption("USD");
+  await page.getByRole("dialog").getByLabel("Currency", { exact: true }).selectOption("USD");
   expect(await optionsOf(page)).toEqual(["Not set", "Cash", "Amex"]);
-  await screenOf(page).getByLabel("Currency", { exact: true }).selectOption("SGD");
+  await page.getByRole("dialog").getByLabel("Currency", { exact: true }).selectOption("SGD");
   await payField(page).selectOption({ label: "Visa" });
-  await btn(screenOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
   await expect(screenOf(page).getByText("Subscription added")).toBeVisible();
   await expect(entryOf(page, "Notion")).toContainText("Payment: Visa");
   await page.reload();
@@ -245,7 +250,7 @@ test("E2E-ACC-02: a payment is set, changed to Cash and cleared in the change fo
   const choose = async (label: string, shown: string): Promise<void> => {
     await btn(screenOf(page), "Edit " + shown).click();
     await payField(page).selectOption({ label });
-    await btn(screenOf(page), "Save").click();
+    await btn(page.getByRole("dialog"), "Save subscription").click();
     await expect(screenOf(page).getByText("Subscription saved")).toBeVisible();
     await expect(entryOf(page, shown)).toContainText(`Payment: ${label}`);
     await page.reload();
@@ -257,9 +262,9 @@ test("E2E-ACC-02: a payment is set, changed to Cash and cleared in the change fo
   expect((await readPayments(request)).map((p) => p.subscriptionId)).toEqual([notion]);
 
   await btn(screenOf(page), "Edit Notion").click();
-  await screenOf(page).getByLabel("Name", { exact: true }).fill("Notion Plus");
-  await screenOf(page).getByLabel("Price", { exact: true }).fill("25");
-  await btn(screenOf(page), "Save").click();
+  await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill("Notion Plus");
+  await page.getByRole("dialog").getByLabel("Price", { exact: true }).fill("25");
+  await btn(page.getByRole("dialog"), "Save subscription").click();
   await expect(entryOf(page, "Notion Plus")).toContainText("Payment: Visa");
   await expect(entryOf(page, "Notion Plus")).toContainText("25.00");
   await page.reload();
@@ -330,6 +335,7 @@ test("E2E-ACC-05: Visa recorded as 10 with a 20 subscription paid by Visa shows 
   await expect(pieRow(page, "Subscriptions")).toHaveText("Subscriptions: SGD 20.00 (100%)");
   await expect(pieGroup(page)).toContainText("Chart adds up to SGD 20.00");
   const month = new Date(`${CUR()}-01T00:00:00Z`).toLocaleString("en-US", { month: "long", timeZone: "UTC" });
+  await showAllMonths(page);
   await expect(yearRow(page, month)).toHaveText(`${month}: Subscriptions SGD 20.00, Visa SGD 0.00`);
   for (const text of await pieItems(page).allTextContents()) expect(text).not.toMatch(/-\s?\d|-SGD|SGD -/);
   for (const text of await yearItems(page).allTextContents()) expect(text).not.toMatch(/-\s?\d|-SGD|SGD -/);
@@ -364,6 +370,7 @@ test("E2E-ACC-07: a yearly 120 subscription paid by Visa and renewing in March t
   await putAmount(request, visa, `${YEAR()}-04`, 300);
   const { context, page } = await newOwnerContext(browser);
   await openCharts(page);
+  await showAllMonths(page);
   await expect(yearRow(page, "March")).toHaveText("March: Subscriptions SGD 10.00, Visa SGD 180.00");
   await expect(yearRow(page, "April")).toHaveText("April: Subscriptions SGD 10.00, Visa SGD 300.00");
   await expect(yearRow(page, "January")).toHaveText("January: Subscriptions SGD 10.00");

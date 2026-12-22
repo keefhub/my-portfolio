@@ -235,7 +235,7 @@ const screenOf = (page: Page): Locator => page.locator('section[aria-label="Subs
 const cardsArea = (page: Page): Locator => page.getByRole("group", { name: "Spending cards", exact: true });
 const entryOf = (page: Page, name: string): Locator =>
   subsList(page).getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name, exact: true }) });
-const payField = (page: Page): Locator => screenOf(page).getByLabel("Payment", { exact: true });
+const payField = (page: Page): Locator => page.getByRole("dialog").getByLabel("Payment", { exact: true });
 const optionsOf = async (page: Page): Promise<string[]> =>
   (await payField(page).locator("option").allTextContents()).map((t) => t.trim());
 async function openDesk(page: Page): Promise<void> {
@@ -257,11 +257,11 @@ async function addSubWith(request: APIRequestContext, name: string, currency: st
   return (r.json as { subscription: { id: string } }).subscription.id;
 }
 async function addCardIn(page: Page, name: string, currency: string): Promise<void> {
-  await btn(cardsArea(page), "New card").click();
-  const form = cardsArea(page).getByRole("form", { name: "New card form", exact: true });
+  await btn(cardsArea(page), "Add card").click();
+  const form = page.getByRole("dialog", { name: "Add card", exact: true }).getByRole("form", { name: "New card form", exact: true });
   await form.getByLabel("Card name", { exact: true }).fill(name);
   await form.getByLabel("Currency", { exact: true }).selectOption(currency);
-  await btn(form, "Save").click();
+  await btn(page.getByRole("dialog", { name: "Add card", exact: true }), "Save card").click();
 }
 
 test("E2E-01: a payer chosen in the add form is saved and kept after a reload", async ({ browser, request }) => {
@@ -270,12 +270,12 @@ test("E2E-01: a payer chosen in the add form is saved and kept after a reload", 
   const { context, page } = await newOwnerContext(browser, 1280);
   await openDesk(page);
   await btn(screenOf(page), "Add subscription").click();
-  await screenOf(page).getByLabel("Name", { exact: true }).fill("Notion");
-  await screenOf(page).getByLabel("Price", { exact: true }).fill("20");
-  await screenOf(page).getByLabel("Renewal day", { exact: true }).fill("3");
+  await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill("Notion");
+  await page.getByRole("dialog").getByLabel("Price", { exact: true }).fill("20");
+  await page.getByRole("dialog").getByLabel("Renewal day", { exact: true }).fill("3");
   await expect(payField(page)).toBeEnabled();
   await payField(page).selectOption({ label: "Visa" });
-  await btn(screenOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
   await expect(screenOf(page).getByText("Subscription added")).toBeVisible();
   await expect(entryOf(page, "Notion")).toContainText("Payment: Visa");
   await page.reload();
@@ -299,7 +299,7 @@ test("E2E-02: a payer is changed to Cash or to Not set", async ({ browser, reque
     await btn(screenOf(page), "Edit Notion").click();
     await expect(payField(page).locator("option:checked")).toHaveText("Visa");
     await payField(page).selectOption({ label: choice });
-    await btn(screenOf(page), "Save").click();
+    await btn(page.getByRole("dialog"), "Save subscription").click();
     await expect(screenOf(page).getByText("Subscription saved")).toBeVisible();
     await expect(entryOf(page, "Notion")).toContainText(`Payment: ${choice}`);
     await page.reload();
@@ -325,12 +325,12 @@ test("E2E-03: saving the name, the price or the tag keeps the payment", async ({
     if (kind === "name") {
       shown = "Notion Plus";
       await btn(screenOf(page), "Edit Notion").click();
-      await screenOf(page).getByLabel("Name", { exact: true }).fill(shown);
-      await btn(screenOf(page), "Save").click();
+      await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill(shown);
+      await btn(page.getByRole("dialog"), "Save subscription").click();
     } else if (kind === "price") {
       await btn(screenOf(page), "Edit Notion").click();
-      await screenOf(page).getByLabel("Price", { exact: true }).fill("25");
-      await btn(screenOf(page), "Save").click();
+      await page.getByRole("dialog").getByLabel("Price", { exact: true }).fill("25");
+      await btn(page.getByRole("dialog"), "Save subscription").click();
     } else {
       await btn(entryOf(page, "Notion"), "Choose tag for Notion").click();
       await btn(page.getByRole("group", { name: "Tag choice for Notion", exact: true }), "Work").click();
@@ -377,9 +377,9 @@ test("E2E-05: changing the currency clears a card payer but keeps Cash", async (
   let s = await newOwnerContext(browser, 1280);
   await openDesk(s.page);
   await btn(screenOf(s.page), "Edit Notion").click();
-  await screenOf(s.page).getByLabel("Currency", { exact: true }).selectOption("USD");
+  await s.page.getByRole("dialog").getByLabel("Currency", { exact: true }).selectOption("USD");
   await expect(payField(s.page).locator("option:checked")).toHaveText("Not set");
-  await btn(screenOf(s.page), "Save").click();
+  await btn(s.page.getByRole("dialog"), "Save subscription").click();
   await expect(entryOf(s.page, "Notion")).toContainText("Payment: Not set");
   await s.page.reload();
   await openDesk(s.page);
@@ -393,9 +393,9 @@ test("E2E-05: changing the currency clears a card payer but keeps Cash", async (
   s = await newOwnerContext(browser, 1280);
   await openDesk(s.page);
   await btn(screenOf(s.page), "Edit Notion").click();
-  await screenOf(s.page).getByLabel("Currency", { exact: true }).selectOption("USD");
+  await s.page.getByRole("dialog").getByLabel("Currency", { exact: true }).selectOption("USD");
   await expect(payField(s.page).locator("option:checked")).toHaveText("Cash");
-  await btn(screenOf(s.page), "Save").click();
+  await btn(s.page.getByRole("dialog"), "Save subscription").click();
   await s.page.reload();
   await openDesk(s.page);
   await expect(entryOf(s.page, "Notion")).toContainText("Payment: Cash");
@@ -454,7 +454,7 @@ test("E2E-08: at 375 px the payment field and line fit and the field is keyboard
     await expect(payField(page)).toBeEnabled();
     const fb = await payField(page).boundingBox();
     expect((fb?.x ?? 0) + (fb?.width ?? 999)).toBeLessThanOrEqual(375);
-    await screenOf(page).getByLabel("Name", { exact: true }).focus();
+    await page.getByRole("dialog").getByLabel("Name", { exact: true }).focus();
     for (let i = 0; i < 12; i++) {
       if (await payField(page).evaluate((el) => el === document.activeElement)) break;
       await page.keyboard.press("Tab");
@@ -463,7 +463,8 @@ test("E2E-08: at 375 px the payment field and line fit and the field is keyboard
     expect(await payField(page).inputValue()).toBe("");
     await page.keyboard.press("ArrowDown");
     expect(await payField(page).inputValue()).toBe("cash");
-    await btn(screenOf(page), "Cancel").click();
+    await btn(page.getByRole("dialog"), "Cancel").click();
+    await btn(page.getByRole("alertdialog"), "Leave without saving").click();
   }
   await context.close();
 });
@@ -481,7 +482,7 @@ test("E2E-09: with no card the payment reads Not set and offers Not set and Cash
   await btn(screenOf(page), "Edit Notion").click();
   await expect(payField(page)).toBeEnabled();
   expect(await optionsOf(page)).toEqual(["Not set", "Cash"]);
-  await btn(screenOf(page), "Cancel").click();
+  await btn(page.getByRole("dialog"), "Cancel").click();
   await btn(screenOf(page), "Add subscription").click();
   await expect(payField(page)).toBeEnabled();
   expect(await optionsOf(page)).toEqual(["Not set", "Cash"]);
@@ -505,10 +506,10 @@ test("E2E-11: when the payments cannot be read the list still works and a retry 
   await expect(subsList(page).getByText(/Payment:/)).toHaveCount(0);
   await btn(screenOf(page), "Add subscription").click();
   await expect(payField(page)).toBeDisabled();
-  await screenOf(page).getByLabel("Name", { exact: true }).fill("Figma");
-  await screenOf(page).getByLabel("Price", { exact: true }).fill("9");
-  await screenOf(page).getByLabel("Renewal day", { exact: true }).fill("5");
-  await btn(screenOf(page), "Save").click();
+  await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill("Figma");
+  await page.getByRole("dialog").getByLabel("Price", { exact: true }).fill("9");
+  await page.getByRole("dialog").getByLabel("Renewal day", { exact: true }).fill("5");
+  await btn(page.getByRole("dialog"), "Save subscription").click();
   await expect(screenOf(page).getByText("Subscription added")).toBeVisible();
   expect(puts).toEqual([]);
   dbUnsetFlag("subscriptionPaymentsUnreachable");
@@ -531,10 +532,10 @@ test("E2E-12: a failed payment save after the subscription saved is reported and
   await page.route(`**${API}**`, fail);
   await openDesk(page);
   await btn(screenOf(page), "Edit Notion").click();
-  await screenOf(page).getByLabel("Name", { exact: true }).fill("Notion Plus");
+  await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill("Notion Plus");
   await expect(payField(page)).toBeEnabled();
   await payField(page).selectOption({ label: "Visa" });
-  await btn(screenOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
   await expect(
     page.getByRole("alert").filter({ hasText: "The subscription was saved, but its payment could not be saved. The earlier payment is kept." }),
   ).toBeVisible();
@@ -543,7 +544,7 @@ test("E2E-12: a failed payment save after the subscription saved is reported and
   await btn(screenOf(page), "Edit Notion Plus").click();
   await expect(payField(page)).toBeEnabled();
   await payField(page).selectOption({ label: "Visa" });
-  await btn(screenOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
   await expect(entryOf(page, "Notion Plus")).toContainText("Payment: Visa");
   expect(await readPayments(request)).toHaveLength(1);
   await context.close();
@@ -593,9 +594,9 @@ test("E2E-14: renaming or adding a card shows at once in the rows and the form",
   await openDesk(page);
   await expect(entryOf(page, "Notion")).toContainText("Payment: Visa");
   await btn(cardsArea(page), "Rename card Visa").click();
-  const form = cardsArea(page).getByRole("form", { name: "Rename card form", exact: true });
+  const form = page.getByRole("dialog", { name: "Rename card", exact: true }).getByRole("form", { name: "Rename card form", exact: true });
   await form.getByLabel("Card name", { exact: true }).fill("Visa Gold");
-  await btn(form, "Save").click();
+  await btn(page.getByRole("dialog", { name: "Rename card", exact: true }), "Save card").click();
   await expect(cardsArea(page)).toContainText("Visa Gold");
   await addCardIn(page, "Amex", "SGD");
   await expect(cardsArea(page)).toContainText("Amex");

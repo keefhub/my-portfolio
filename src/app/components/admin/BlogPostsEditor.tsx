@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction,
+} from "react";
 import {
   BLOG_MESSAGES,
   blogPostLabel,
@@ -27,17 +34,7 @@ import DatePicker from "./DatePicker";
 import PostBodyField, { type BodyMemory } from "./PostBodyField";
 import type { ListScreenHooks } from "@/lib/admin/search";
 import ListEditor, { StatusBadge, type ListFieldsProps } from "./ListEditor";
-import {
-  FieldError,
-  buttonStyle,
-  errorStyle,
-  fieldProps,
-  groupStyle,
-  inputStyle,
-  labelStyle,
-  legendStyle,
-  textareaStyle,
-} from "./formParts";
+import { FieldError, ErrorMessage, fieldProps, groupStyle, inputStyle, labelStyle, legendStyle, textareaStyle, buttonProps } from "./formParts";
 
 type ImagesState = { images: UploadedImage[]; failed: boolean };
 
@@ -55,6 +52,28 @@ function saveFailure(error: unknown): string | null {
   if (error instanceof ListConflictError) return BLOG_MESSAGES.slugTaken;
   if (error instanceof ListNotFoundError) return BLOG_MESSAGES.postGone;
   return null;
+}
+
+// Lives exactly as long as one open post window: the preview and the chosen
+// body view survive Preview and Back to form, and end with the window.
+function PostWindow({
+  bodyMemory,
+  setPreviewing,
+  children,
+}: {
+  bodyMemory: RefObject<BodyMemory>;
+  setPreviewing: Dispatch<SetStateAction<boolean>>;
+  children: React.ReactNode;
+}): React.ReactNode {
+  useEffect(
+    () => () => {
+      setPreviewing(false);
+      // Reset in place: PostBodyField holds this same object.
+      Object.assign(bodyMemory.current, { view: null, failedBody: null, previewing: false });
+    },
+    [bodyMemory, setPreviewing],
+  );
+  return children;
 }
 
 export default function BlogPostsEditor(props: ListScreenHooks): React.JSX.Element {
@@ -83,6 +102,14 @@ export default function BlogPostsEditor(props: ListScreenHooks): React.JSX.Eleme
   const { images, failed } = loaded;
 
   function renderFields(fields: ListFieldsProps<BlogPostContent>): React.ReactNode {
+    return (
+      <PostWindow bodyMemory={bodyMemory} setPreviewing={setPreviewing}>
+        {renderBody(fields)}
+      </PostWindow>
+    );
+  }
+
+  function renderBody(fields: ListFieldsProps<BlogPostContent>): React.ReactNode {
     const { value, onChange, errors, disabled, mode } = fields;
     if (previewing) {
       return <PostPreview body={value.body} onBack={() => {
@@ -161,9 +188,7 @@ export default function BlogPostsEditor(props: ListScreenHooks): React.JSX.Eleme
         <fieldset style={groupStyle}>
           <legend style={legendStyle}>Cover image</legend>
           {failed && (
-            <p role="alert" style={errorStyle}>
-              {BLOG_MESSAGES.imagesFailed}
-            </p>
+            <ErrorMessage text={BLOG_MESSAGES.imagesFailed} />
           )}
           <div style={labelStyle}>
             <label htmlFor="blog-cover-uploaded">Uploaded image</label>
@@ -217,7 +242,7 @@ export default function BlogPostsEditor(props: ListScreenHooks): React.JSX.Eleme
         />
         <button
           type="button"
-          style={{ ...buttonStyle, alignSelf: "flex-start" }}
+          {...buttonProps("secondary")} style={{ alignSelf: "flex-start" }}
           disabled={disabled}
           onClick={() => {
             bodyMemory.current.previewing = true;
@@ -277,6 +302,7 @@ export default function BlogPostsEditor(props: ListScreenHooks): React.JSX.Eleme
       emptyText={BLOG_MESSAGES.emptyList}
       listLabel={BLOG_MESSAGES.listLabel}
       addLabel={BLOG_MESSAGES.addLabel}
+      thing="post"
       newPosition={newPosition}
       columns={[
         {

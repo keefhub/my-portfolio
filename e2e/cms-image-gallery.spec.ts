@@ -1186,7 +1186,7 @@ test("E2E-17: Copy address, the delete confirmation, Cancel and Confirm work on 
 
   await card.getByRole("button", { name: "Delete", exact: true }).click();
   await confirmGroup(page).getByRole("button", { name: "Confirm", exact: true }).click();
-  await expect(library(page).getByText("No images uploaded yet", { exact: true })).toBeVisible();
+  await expect(library(page).getByText("No images uploaded yet.", { exact: true })).toBeVisible();
   expect(readDb().images).toEqual([]);
   expect(storedIds()).toEqual([]);
   await context.close();

@@ -76,7 +76,8 @@ async function openNetworking(browser: Browser, request: APIRequestContext): Pro
 test("thermos B1: with an edited title, the sub topic button asks first; Stay keeps the edit", async ({ browser, request }) => {
   const { context, page } = await openNetworking(browser, request);
   await field(page, "Title").fill("Networking basics");
-  await button(screenOf(page), "TCP").click();
+  // The form opens in a window over the list, so the edited form is left through its Close button.
+  await page.getByRole("dialog", { name: "Edit note" }).getByRole("button", { name: "Close", exact: true }).click();
   await expect(button(page, "Leave without saving")).toBeVisible();
   await button(page, "Stay").click();
   await expect(button(page, "Leave without saving")).toHaveCount(0);
@@ -88,8 +89,9 @@ test("thermos B1: with an edited title, the sub topic button asks first; Stay ke
 test("thermos B1: leaving through the prompt opens the sub topic", async ({ browser, request }) => {
   const { context, page } = await openNetworking(browser, request);
   await field(page, "Title").fill("Networking basics");
-  await button(screenOf(page), "TCP").click();
+  await page.getByRole("dialog", { name: "Edit note" }).getByRole("button", { name: "Close", exact: true }).click();
   await button(page, "Leave without saving").click();
+  await button(screenOf(page), "TCP").click();
   await expect(field(page, "Title")).toHaveValue("TCP");
   await expect(field(page, "Text")).toHaveValue(TCP.text);
   await context.close();
@@ -97,6 +99,8 @@ test("thermos B1: leaving through the prompt opens the sub topic", async ({ brow
 
 test("thermos B1 [guard]: with no edit the sub topic opens at once with no prompt", async ({ browser, request }) => {
   const { context, page } = await openNetworking(browser, request);
+  await page.getByRole("dialog", { name: "Edit note" }).getByRole("button", { name: "Close", exact: true }).click();
+  await expect(button(page, "Leave without saving")).toHaveCount(0);
   await button(screenOf(page), "TCP").click();
   await expect(field(page, "Title")).toHaveValue("TCP");
   await expect(button(page, "Leave without saving")).toHaveCount(0);

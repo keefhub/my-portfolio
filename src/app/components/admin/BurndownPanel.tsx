@@ -13,7 +13,7 @@ import {
   type BurndownState,
 } from "@/lib/admin/taskBurndown";
 import { sprintRangeText, type TaskSprint } from "@/lib/admin/taskSprints";
-import { buttonStyle, Notice, plainTextStyle } from "./formParts";
+import { buttonProps, Notice, plainTextStyle } from "./formParts";
 import styles from "./taskBoard.module.css";
 
 const BurndownChart = dynamic(() => import("./BurndownChart"), {
@@ -117,7 +117,7 @@ export default function BurndownPanel(props: {
       </h3>
       <p className={styles.note}>{sprintRangeText(sprint)}</p>
       <div>
-        <button type="button" style={buttonStyle} onClick={onClose}>
+        <button type="button" {...buttonProps("secondary")} onClick={onClose}>
           {BURNDOWN_MESSAGES.close}
         </button>
       </div>

@@ -5,6 +5,7 @@ import Image from "next/image";
 import { IMAGE_MESSAGES, type UploadedImage } from "@/lib/admin/images";
 import { listImages } from "@/lib/admin/imagesClient";
 import { POST_IMAGE_MESSAGES } from "@/lib/admin/postImages";
+import { ErrorMessage } from "./formParts";
 import PickerSurface from "./PickerSurface";
 import styles from "./imagePicker.module.css";
 
@@ -69,9 +70,7 @@ function PickerBody(props: {
         </p>
       )}
       {state.kind === "failed" && (
-        <p role="alert" className={styles.error}>
-          {POST_IMAGE_MESSAGES.failed}
-        </p>
+        <ErrorMessage text={POST_IMAGE_MESSAGES.failed} />
       )}
       {state.kind === "ready" && state.images.length === 0 && (
         <p role="status" className={styles.state}>

@@ -170,7 +170,7 @@ const screenOf = (page: Page): Locator => page.locator('section[aria-label="Subs
 const itemsOf = (page: Page): Locator => page.getByRole("list", { name: "Subscriptions", exact: true }).getByRole("listitem");
 const entryOf = (page: Page, name: string): Locator =>
   itemsOf(page).filter({ has: page.getByRole("heading", { name, level: 3, exact: true }) });
-const field = (page: Page, label: string): Locator => screenOf(page).getByLabel(label, { exact: true });
+const field = (page: Page, label: string): Locator => page.getByRole("dialog").getByLabel(label, { exact: true });
 const confirmGroup = (page: Page): Locator => screenOf(page).getByRole("group", { name: "Confirm delete" });
 const totalsOf = async (page: Page): Promise<string[]> =>
   (await screenOf(page).getByRole("list", { name: "Monthly totals", exact: true }).getByRole("listitem").allTextContents()).map((t) => t.trim());
@@ -321,7 +321,7 @@ test("E2E-ACC-02: a request for subscriptions from a visitor or another Google a
 test("E2E-ACC-03: the owner adds a subscription with name, price, currency, billing period and renewal day, and it is still there after a reload (§6.2)", async ({ browser }) => {
   const { context, page } = await newOwnerContext(browser, 1280);
   await openDesk(page);
-  await expect(screenOf(page).getByText("No subscriptions yet")).toBeVisible();
+  await expect(screenOf(page).getByText("No subscriptions yet.")).toBeVisible();
 
   await btn(screenOf(page), "Add subscription").click();
   await field(page, "Name").fill("Spotify");
@@ -329,7 +329,7 @@ test("E2E-ACC-03: the owner adds a subscription with name, price, currency, bill
   await field(page, "Currency").selectOption("USD");
   await field(page, "Billing period").selectOption({ label: "Monthly" });
   await field(page, "Renewal day").fill("9");
-  await btn(screenOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
   await expect(screenOf(page).getByText("Subscription added")).toBeVisible();
   for (const text of ["Spotify", "USD 11.50", "Monthly", "Renews on day 9"]) await expect(entryOf(page, "Spotify")).toContainText(text);
 
@@ -340,7 +340,7 @@ test("E2E-ACC-03: the owner adds a subscription with name, price, currency, bill
   await field(page, "Billing period").selectOption({ label: "Yearly" });
   await field(page, "Renewal month").selectOption({ label: "March" });
   await field(page, "Renewal day").fill("3");
-  await btn(screenOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
   await expect(entryOf(page, "Domain")).toHaveCount(1);
   for (const text of ["EUR 120.00", "Yearly", "Renews on 3 March"]) await expect(entryOf(page, "Domain")).toContainText(text);
 
@@ -413,22 +413,22 @@ test("E2E-ACC-05: a value the section refuses is shown with a message in the for
   await field(page, "Name").fill("");
   await field(page, "Price").fill("10");
   await field(page, "Renewal day").fill("5");
-  await btn(screenOf(page), "Save").click();
-  await expect(screenOf(page).getByText("A subscription needs a name.")).toBeVisible();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
+  await expect(page.getByRole("dialog").getByText("A subscription needs a name.")).toBeVisible();
   await expect(field(page, "Price")).toHaveValue("10");
   await field(page, "Name").fill("Hulu");
   await field(page, "Price").fill("-3");
-  await btn(screenOf(page), "Save").click();
-  await expect(screenOf(page).getByText("The price cannot be negative.")).toBeVisible();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
+  await expect(page.getByRole("dialog").getByText("The price cannot be negative.")).toBeVisible();
   await field(page, "Price").fill("3");
   await field(page, "Renewal day").fill("40");
-  await btn(screenOf(page), "Save").click();
-  await expect(screenOf(page).getByText("The renewal day must be a whole number from 1 to 31.")).toBeVisible();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
+  await expect(page.getByRole("dialog").getByText("The renewal day must be a whole number from 1 to 31.")).toBeVisible();
   expect(posts).toBe(0);
   expect(storedSubs()).toHaveLength(0);
   await page.reload();
   await btn(adminMenu(page), "Subscriptions").click();
-  await expect(screenOf(page).getByText("No subscriptions yet")).toBeVisible();
+  await expect(screenOf(page).getByText("No subscriptions yet.")).toBeVisible();
   await context.close();
 });
 
@@ -443,7 +443,7 @@ test("E2E-ACC-06: the owner changes a subscription and the change survives a rel
   await openDesk(page);
   await btn(screenOf(page), "Edit Netflix").click();
   await field(page, "Price").fill("18.50");
-  await btn(screenOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
   await expect(entryOf(page, "Netflix")).toContainText("SGD 18.50");
   await page.reload();
   await btn(adminMenu(page), "Subscriptions").click();
@@ -540,7 +540,7 @@ test("E2E-ACC-09: an SGD monthly plan of 10 and an SGD yearly plan of 120 show a
   await field(page, "Price").fill("5");
   await field(page, "Currency").selectOption("USD");
   await field(page, "Renewal day").fill("9");
-  await btn(screenOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
   await expect(entryOf(page, "Spotify")).toHaveCount(1);
   await expect.poll(() => totalsOf(page)).toEqual(["SGD 20.00", "USD 5.00"]);
   await page.reload();
@@ -868,7 +868,7 @@ test("E2E-ACC-23: only the owner's typed instruction reaches Anthropic; no store
   await openDesk(page);
   await btn(screenOf(page), "Edit Quentin zeppelin plan").click();
   await field(page, "Price").fill("80");
-  await btn(screenOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
   await expect(entryOf(page, "Quentin zeppelin plan")).toContainText("EUR 80.00");
   await context.close();
   expect(embedLines()).toEqual([]);
@@ -1015,7 +1015,8 @@ test("E2E-ACC-27: the Subscriptions section with long names, totals, marks, the 
     await field(page, "Billing period").selectOption({ label: "Yearly" });
     await expect(field(page, "Renewal month")).toBeVisible();
     await overflow(theme + " form");
-    await btn(screenOf(page), "Cancel").click();
+    await btn(page.getByRole("dialog"), "Cancel").click();
+    await btn(page.getByRole("alertdialog"), "Leave without saving").click();
     await btn(screenOf(page), "Delete Spotify").click();
     await expect(confirmGroup(page)).toBeVisible();
     await overflow(theme + " confirm");

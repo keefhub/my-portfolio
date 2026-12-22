@@ -1267,7 +1267,8 @@ async function ensureMenu(page: Page): Promise<void> {
   if ((await page.getByRole("dialog", { name: "All sections" }).count()) > 0) return;
   await page.getByRole("button", { name: "Menu", exact: true }).click({ timeout: 5000 });
 }
-const screenOf = (page: Page) => page.locator('section[aria-label="Tech stack editor"]');
+// The list and, while a form is open, the window it opens in (a dialog portalled to the body).
+const screenOf = (page: Page) => page.locator('section[aria-label="Tech stack editor"], [role="dialog"]');
 const listOf = (page: Page) => page.getByRole("table", { name: "Tech categories list" });
 const itemsOf = (page: Page) => listOf(page).locator("tbody > tr");
 const labelsOf = (page: Page) => listOf(page).locator("th > span:first-child");
@@ -1405,9 +1406,9 @@ test("E2E-13: the owner adds a category with an uploaded image and a typed path 
   await expect(itemGroup(page, 1)).toHaveCount(1);
   await expect(itemGroup(page, 2)).toHaveCount(1);
   await fillItem(page, 2, { name: "Redis", path: "/icons/redis.png" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
 
-  await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
+  await expect(screen.getByRole("status").filter({ hasNotText: / yet\.$/ })).toHaveText(ENTRY_SAVED);
   await expect(itemsOf(page)).toHaveCount(1);
   await expect(labelsOf(page)).toHaveText(["Data"]);
   await expect(paragraphsOf(itemsOf(page).first())).toHaveText([
@@ -1496,7 +1497,7 @@ test("E2E-14: the picker and the path field keep each other in step, the saved i
   await expect(pathBox(page, 1)).toHaveValue("");
   await expect.poll(() => selected(imageSelect(page, 1))).toBe("None");
   await pathBox(page, 1).fill("/icons/last.png");
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect.poll(() => firstIconOf(FRONT_ID)).toBe("/icons/last.png");
   expect(storedTech().find((r) => r.id === FRONT_ID)?.data.category).toBe("Frontend");
@@ -1505,7 +1506,7 @@ test("E2E-14: the picker and the path field keep each other in step, the saved i
   await expect(editHeading(page)).toBeVisible();
   await pathBox(page, 1).fill("/icons/x.png");
   await imageSelect(page, 1).selectOption({ label: "postgres-logo.png" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect
     .poll(() => firstIconOf(FRONT_ID))
@@ -1525,7 +1526,7 @@ test("E2E-14: the picker and the path field keep each other in step, the saved i
   await button(confirmItemGroup(page), "Confirm").click();
   await expect(anyItemGroup(page)).toHaveCount(0);
   expect(writes2.count()).toBe(0);
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(itemsOf(page)).toHaveCount(2);
   await expect(labelsOf(page)).toHaveText(["Frontend", "Empty"]);
@@ -1584,7 +1585,7 @@ test("E2E-15: the owner edits a category: renames it, changes an item and adds a
   await pathBox(page, 2).fill("/icons/docker-new.png");
   await button(screen, "Add item").click();
   await fillItem(page, 3, { name: "GitHub Actions", path: "/icons/actions.png" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
 
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   expect(await trimmedLabels(page)).toEqual(["Cloud and DevOps"]);
@@ -1665,7 +1666,7 @@ test("E2E-16: the owner moves categories and items up and down, a category move 
   await expect(nameBox(page, 2)).toHaveValue("React");
   expect(storedTech().find((r) => r.id === FRONT_ID)?.data.tools).toEqual(FRONTEND.tools);
 
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   const swapped = [
     "Angular: path /icons/angular.png",
@@ -1714,7 +1715,7 @@ test("E2E-17: a new category goes to the bottom of the list, one above the highe
   await button(screen, "Add category").click();
   await categoryBox(page).fill("Cloud");
   await fillItem(page, 1, { name: "Vercel", path: "/icons/vercel.png" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
 
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(labelsOf(page)).toHaveText(["Frontend", "Backend", "Cloud"]);
@@ -1915,7 +1916,7 @@ test("E2E-20: a bad category name, item name or icon is refused next to the fiel
       await button(screen, "Add item").click();
       await fillItem(page, n, c.items[n - 1]);
     }
-    await button(screen, "Save").click();
+    await button(screen, "Save entry").click();
 
     const fields: [string, Locator][] = [["category", categoryBox(page)]];
     c.items.forEach((_, i) => {
@@ -1958,7 +1959,7 @@ test("E2E-21: a blank category name is refused on an edit, and saved text is tri
   await button(itemStarting(page, "Frontend"), "Edit").click();
   await expect(editHeading(page)).toBeVisible();
   await categoryBox(page).fill("   ");
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expectInvalid(page, categoryBox(page), CAT_REQUIRED, "edit category");
   await button(screen, "Cancel").click();
   await page.reload();
@@ -1968,7 +1969,7 @@ test("E2E-21: a blank category name is refused on an edit, and saved text is tri
   await button(screen, "Add category").click();
   await categoryBox(page).fill("  Data  ");
   await fillItem(page, 1, { name: "  PostgreSQL  ", path: " /icons/pg.png " });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(itemsOf(page)).toHaveCount(2);
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(labelsOf(page)).toHaveText(["Frontend", "Data"]);
@@ -1980,7 +1981,7 @@ test("E2E-21: a blank category name is refused on an edit, and saved text is tri
   await button(screen, "Add category").click();
   await categoryBox(page).fill("Third");
   await fillItem(page, 1, { name: "Hosted", path: hosted });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(itemsOf(page)).toHaveCount(3);
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   const third = storedTech().find((r) => r.data.category === "Third");
@@ -1991,7 +1992,7 @@ test("E2E-21: a blank category name is refused on an edit, and saved text is tri
   await button(screen, "Add category").click();
   await categoryBox(page).fill("C".repeat(80));
   await fillItem(page, 1, { name: "I".repeat(80), path: "/x" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(itemsOf(page)).toHaveCount(4);
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   const fourth = storedTech().find((r) => r.data.category === "C".repeat(80));
@@ -2058,7 +2059,7 @@ test("E2E-23: a failed save, move, delete or item removal shows one fixed messag
   await button(itemsOf(page).first(), "Edit").click();
   await expect(editHeading(page)).toBeVisible();
   await categoryBox(page).fill("Cloud and DevOps");
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(screen.getByRole("alert")).toHaveText(SAVE_FAILED);
   await expect(editHeading(page)).toBeVisible();
   await expect(categoryBox(page)).toHaveValue("Cloud and DevOps");
@@ -2073,7 +2074,7 @@ test("E2E-23: a failed save, move, delete or item removal shows one fixed messag
   await button(screen, "Add category").click();
   await categoryBox(page).fill("Gamma");
   await fillItem(page, 1, { name: "Go", path: "/icons/go.png" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(screen.getByRole("alert")).toHaveText(SAVE_FAILED);
   await expect(addHeading(page)).toBeVisible();
   await expect(categoryBox(page)).toHaveValue("Gamma");
@@ -2108,7 +2109,7 @@ test("E2E-23: a failed save, move, delete or item removal shows one fixed messag
   await button(itemsOf(page).first(), "Edit").click();
   await expect(editHeading(page)).toBeVisible();
   await categoryBox(page).fill("Cloud and DevOps");
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(labelsOf(page).first()).toHaveText("Cloud and DevOps");
   const stored = storedTech();
@@ -2150,7 +2151,7 @@ test("E2E-24: a category deleted in another tab is not brought back and the stal
   await button(itemStarting(second, "Frontend"), "Edit").click();
   await expect(editHeading(second)).toBeVisible();
   await categoryBox(second).fill("Resurrected");
-  await button(screen2, "Save").click();
+  await button(screen2, "Save entry").click();
   await expect(screen2.getByRole("alert")).toHaveText(SAVE_FAILED);
   await button(screen2, "Cancel").click();
   await second.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
@@ -2193,7 +2194,7 @@ test("E2E-25: a move or save after sign-in ended or with no network shows the fi
   await button(itemsOf(one.page).first(), "Edit").click();
   await expect(editHeading(one.page)).toBeVisible();
   await categoryBox(one.page).fill("Cloud and DevOps");
-  await button(screen1, "Save").click();
+  await button(screen1, "Save entry").click();
   await expect(screen1.getByRole("alert")).toHaveText(SAVE_FAILED);
   await expect(editHeading(one.page)).toBeVisible();
   await expect(categoryBox(one.page)).toHaveValue("Cloud and DevOps");
@@ -2215,12 +2216,12 @@ test("E2E-25: a move or save after sign-in ended or with no network shows the fi
   await button(itemsOf(two.page).first(), "Edit").click();
   await expect(editHeading(two.page)).toBeVisible();
   await categoryBox(two.page).fill("Offline Name");
-  await button(screen2, "Save").click();
+  await button(screen2, "Save entry").click();
   await expect(screen2.getByRole("alert")).toHaveText(SAVE_FAILED);
   await expect(categoryBox(two.page)).toHaveValue("Offline Name");
   expect(dbTech()).toEqual(seed);
   await two.context.setOffline(false);
-  await button(screen2, "Save").click();
+  await button(screen2, "Save entry").click();
   await expect(screen2.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(labelsOf(two.page).first()).toHaveText("Offline Name");
   await two.context.close();
@@ -2246,9 +2247,9 @@ test("E2E-26: while a request is in flight the screen shows its state, disables 
   await fillItem(page, 1, { name: "React", path: "/icons/react.png" });
   await button(screen, "Add item").click();
   await fillItem(page, 2, { name: "Angular", path: "/icons/angular.png" });
-  await button(screen, "Save").dblclick();
-  await expect(screen.getByRole("status")).toHaveText("Saving…");
-  for (const name of ["Save", "Cancel", "Add item"]) await expect(button(screen, name), name).toBeDisabled();
+  await button(screen, "Save entry").dblclick();
+  await expect(screen.getByRole("status").filter({ hasNotText: / yet\.$/ })).toHaveText("Saving…");
+  for (const name of ["Save entry", "Cancel", "Add item"]) await expect(button(screen, name), name).toBeDisabled();
   for (const field of [
     categoryBox(page),
     nameBox(page, 1),
@@ -2357,7 +2358,7 @@ test("E2E-28: two categories with the same text are two categories, and the last
     await fillItem(first.page, 1, { name: "React", path: "/icons/react.png" });
     await button(screen, "Add item").click();
     await fillItem(first.page, 2, { name: "React", path: "/icons/react-2.png" });
-    await button(screen, "Save").click();
+    await button(screen, "Save entry").click();
     await expect(itemsOf(first.page)).toHaveCount(i + 1);
     await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   }
@@ -2384,13 +2385,13 @@ test("E2E-28: two categories with the same text are two categories, and the last
 
   await button(itemsOf(one.page).first(), "Edit").click();
   await categoryBox(one.page).fill("First");
-  await button(screenOf(one.page), "Save").click();
+  await button(screenOf(one.page), "Save entry").click();
   await expect(screenOf(one.page).getByRole("status")).toHaveText(ENTRY_SAVED);
 
   await button(itemsOf(two).first(), "Edit").click();
   await expect(categoryBox(two)).toHaveValue("Frontend");
   await categoryBox(two).fill("Second");
-  await button(screenOf(two), "Save").click();
+  await button(screenOf(two), "Save entry").click();
   await expect(screenOf(two).getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(screenOf(two).getByRole("alert")).toHaveCount(0);
 
@@ -2527,10 +2528,10 @@ test("E2E-29: the Tech stack screen fits a phone, follows the theme tokens and w
     await button(itemsOf(page).first(), "Edit").click();
     await expect(editHeading(page)).toBeVisible();
     await categoryBox(page).fill("   ");
-    await button(screen, "Save").click();
+    await button(screen, "Save entry").click();
     const alert = page.getByRole("alert").filter({ hasText: CAT_REQUIRED });
     await expect(alert).toHaveText(CAT_REQUIRED);
-    expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--accent-secondary-ink"));
+    expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--status-danger"));
     await fits("form with an error");
     await button(screen, "Cancel").click();
     await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
@@ -2589,7 +2590,7 @@ test("E2E-30: a stored category with missing or wrong-typed parts is listed as i
   await expect(pathBox(page, 1)).toHaveValue("/icons/ok.png");
   await expect(nameBox(page, 2)).toHaveValue("");
   await expect(pathBox(page, 2)).toHaveValue("");
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expectInvalid(page, nameBox(page, 2), ITEM_REQUIRED, "item 2 name");
   expect(dbTech()).toEqual(stranger);
   await context.close();
@@ -2633,14 +2634,14 @@ test("E2E-31: when the images cannot be loaded or the image is gone the saved ic
   await expect(pathBox(one.page, 1)).toHaveValue(reactAddress);
   const panelText = await one.page.locator("body").innerText();
   for (const leak of LEAKS) expect(panelText, "panel leaks " + leak).not.toContain(leak);
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   expect(firstIconOf(FRONT_ID)).toBe(reactAddress);
 
   await button(itemStarting(one.page, "Cloud"), "Edit").click();
   await expect(editHeading(one.page)).toBeVisible();
   await fillItem(one.page, 1, { path: "/icons/vercel-2.png" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect.poll(() => firstIconOf(CLOUD_ID)).toBe("/icons/vercel-2.png");
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
 
@@ -2663,7 +2664,7 @@ test("E2E-31: when the images cannot be loaded or the image is gone the saved ic
   await expect.poll(() => selected(imageSelect(two.page, 1))).toBe("None");
   await expect(pathBox(two.page, 1)).toHaveValue(reactAddress);
   await expect(itemsBox(two.page).getByRole("alert")).toHaveCount(0);
-  await button(screen2, "Save").click();
+  await button(screen2, "Save entry").click();
   await expect(screen2.getByRole("status")).toHaveText(ENTRY_SAVED);
   expect(firstIconOf(FRONT_ID)).toBe(reactAddress);
   await two.context.close();

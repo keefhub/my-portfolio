@@ -202,6 +202,11 @@ async function newOwnerContext(browser: Browser): Promise<{ context: BrowserCont
 const btn = (scope: Locator | Page, name: string): Locator => scope.getByRole("button", { name, exact: true });
 const grp = (page: Page, name: string): Locator => page.getByRole("group", { name, exact: true });
 const pieItems = (page: Page): Locator => grp(page, "Monthly budget").getByRole("list", { name: "Monthly budget amounts", exact: true }).getByRole("listitem");
+async function showAllMonths(page: Page): Promise<void> {
+  const toggle = page.getByRole("group", { name: "Yearly spending", exact: true }).getByRole("button", { name: "Show all months", exact: true });
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+}
 const yearItems = (page: Page): Locator => grp(page, "Yearly spending").getByRole("list", { name: "Yearly spending amounts", exact: true }).getByRole("listitem");
 
 async function pickMonth(page: Page, trigger: Locator, dialogName: string, label: string): Promise<void> {
@@ -266,6 +271,7 @@ test("E2E-13: the yearly bars take the repayment off the card's month only", asy
   await expect(sel).toBeVisible();
   await sel.selectOption({ label: "2026" });
   await expect(sel).toHaveValue("2026");
+  await showAllMonths(page);
   await expect(yearItems(page).filter({ hasText: /^June:/ })).toHaveText("June: Visa SGD 220.00, Cash SGD 200.00");
   await expect(yearItems(page).filter({ hasText: /^July:/ })).toHaveText("July: Visa SGD 300.00");
   await context.close();

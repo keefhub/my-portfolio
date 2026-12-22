@@ -757,14 +757,14 @@ test("E2E-08: the Repeats field and the Repeats line work in both themes at 375 
       expect(await pageWidth(page)).toBeLessThanOrEqual(375);
       expect(await rightEdge(repeatsSelect(page))).toBeLessThanOrEqual(375);
       // (2)
-      await btn(page.getByRole("form", { name: "Change task" }), "Save").click();
+      await btn(page.getByRole("form", { name: "Change task" }), "Save task").click();
       await expect(statusOf(page, "Task saved")).toHaveCount(1);
       await expect.poll(() => puts.length).toBe(k);
       expect(Object.keys(puts[k - 1]).sort()).toEqual(["description", "dueDate", "points", "priority", "title"]);
       // (3)
       await btn(detailsOf(page, "To do"), "Edit task").click();
       await repeatsSelect(page).selectOption("weekly");
-      await btn(page.getByRole("form", { name: "Change task" }), "Save").click();
+      await btn(page.getByRole("form", { name: "Change task" }), "Save task").click();
       await expect(repeatsLine(page, "To do")).toHaveText("Repeats: Weekly");
       await expect.poll(() => puts.length).toBe(k + 1);
       expect(await contrastOf(repeatsLine(page, "To do"))).toBeGreaterThanOrEqual(4.5);
@@ -785,10 +785,10 @@ test("E2E-08: the Repeats field and the Repeats line work in both themes at 375 
       await openTasks(page, 375);
     }
     await btn(itemOf(page, "To do"), "Add task").click();
-    const form = page.getByRole("form", { name: "New task" });
+    const form = page.getByRole("dialog", { name: "Add task", exact: true });
     await form.getByLabel("Title", { exact: true }).fill("Mow the lawn");
     await repeatsSelect(page).selectOption("daily");
-    await btn(form, "Save").click();
+    await btn(form, "Save task").click();
     await expect(statusOf(page, "Task added")).toHaveCount(1);
     const M = titles(tasksOf(await send(request, owner, "GET", API)), "Mow the lawn")[0];
     expect(M).toBeDefined();
@@ -988,6 +988,7 @@ test("E2E-13: repeats stay out of public pages and outside services, and the imp
   const importers = (pattern: string): string[] => gitFiles([pattern, "--", "src"]);
   expect(importers('@/lib/server/taskRepeatStore"')).toEqual([
     "src/app/api/admin/tasks/repeats/route.ts",
+    "src/lib/server/assistantBoard.ts",
     "src/lib/server/taskMoveStore.ts",
     "src/lib/server/taskStore.ts",
   ]);
@@ -1001,7 +1002,7 @@ test("E2E-13: repeats stay out of public pages and outside services, and the imp
     "src/lib/server/taskMoveStore.ts",
     "src/lib/server/taskStore.ts",
   ]);
-  expect(importers('@/lib/server/taskStore"')).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/dailyReminderStore.ts"]);
+  expect(importers('@/lib/server/taskStore"')).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/assistantBoard.ts", "src/lib/server/assistantTaskSummary.ts", "src/lib/server/dailyReminderStore.ts"]);
   expect(importers('@/lib/server/taskMoveStore"')).toEqual(["src/app/api/admin/tasks/move/route.ts"]);
 
   const publicPaths = [
@@ -1032,6 +1033,7 @@ test("E2E-13: repeats stay out of public pages and outside services, and the imp
     "src/lib/server/taskMoveStore.ts",
     "src/lib/admin/tasksClient.ts",
     "src/app/api/admin/tasks/repeats/route.ts",
+    "src/lib/server/assistantBoard.ts",
     admin + "TaskBoard.tsx",
     ...MOVED_BOARD_FILES,
     admin + "TaskForm.tsx",

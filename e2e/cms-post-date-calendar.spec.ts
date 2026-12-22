@@ -253,13 +253,25 @@ async function showMarkdownBody(page: Page): Promise<void> {
   await expect(bodyBox).toBeVisible();
 }
 
+const Win = (page: Page): Locator => page.getByRole("dialog", { name: /^(Add|Edit) (entry|post)$/ });
+const WinButton = (page: Page, name: string): Locator => Win(page).getByRole("button", { name, exact: true });
+// An open form window covers the page with its scrim, so a real pointer cannot reach what is behind it; the press itself is sent.
+async function Press(page: Page, target: Locator): Promise<void> {
+  if ((await Win(page).count()) > 0) {
+    await target.focus();
+    await target.dispatchEvent("click");
+  } else {
+    await target.click();
+  }
+}
+
 async function Go(page: Page, name: string): Promise<void> {
   const width = page.viewportSize()?.width ?? 1280;
   if (width >= 1000) {
-    await Nav(page).getByRole("button", { name, exact: true }).click();
+    await Press(page, Nav(page).getByRole("button", { name, exact: true }));
   } else {
-    await Bar(page).getByRole("button", { name: "Menu", exact: true }).click();
-    await Sheet(page).getByRole("button", { name, exact: true }).click();
+    await Press(page, Bar(page).getByRole("button", { name: "Menu", exact: true }));
+    await Press(page, Sheet(page).getByRole("button", { name, exact: true }));
   }
 }
 void [Title, writeDbFile];
@@ -379,7 +391,7 @@ test("E2E-05: a new post starts on today in UTC and saves it", async ({ browser 
   const { context, page } = await ownerPageAt(browser, { width: 1280, height: 800, timezoneId: "UTC", now: "2026-11-30T10:00:00Z" });
   try {
     await Go(page, "Posts");
-    await Button(page, "New post").click();
+    await Button(page, "Add post").click();
     await expect(DateButton(page)).toHaveText("30 Nov 2026", SHORT);
     await expect(page.getByRole("textbox", { name: "Date" })).toHaveCount(0);
     await expect(Unsaved(page)).toHaveCount(0);
@@ -388,7 +400,7 @@ test("E2E-05: a new post starts on today in UTC and saves it", async ({ browser 
     await page.getByRole("textbox", { name: "Slug", exact: true }).fill("fresh-post");
     await showMarkdownBody(page);
     await page.getByRole("textbox", { name: "Body", exact: true }).fill("Hello");
-    await Button(page, "Save").click();
+    await WinButton(page, "Save post").click();
     await expect(EntrySaved(page)).toBeVisible();
     expect(await storedDate(base, "fresh-post")).toBe("2026-11-30");
   } finally {
@@ -435,7 +447,7 @@ test("E2E-07: today is the UTC day whatever the browser zone", async ({ browser 
   const { context, page } = await ownerPageAt(browser, { width: 1280, height: 800, timezoneId: "Pacific/Tongatapu", now: "2026-11-30T22:00:00Z" });
   try {
     await Go(page, "Posts");
-    await Button(page, "New post").click();
+    await Button(page, "Add post").click();
     await expect(DateButton(page)).toHaveText("30 Nov 2026", SHORT);
     await DateButton(page).click();
     await expect(MonthTitle(page)).toHaveText("Nov 2026");
@@ -451,7 +463,7 @@ test("E2E-07: today is the UTC day whatever the browser zone", async ({ browser 
     await page.getByRole("textbox", { name: "Slug", exact: true }).fill("zone-post");
     await showMarkdownBody(page);
     await page.getByRole("textbox", { name: "Body", exact: true }).fill("Zone body");
-    await Button(page, "Save").click();
+    await WinButton(page, "Save post").click();
     await expect(EntrySaved(page)).toBeVisible();
     expect(await storedDate(base, "zone-post")).toBe("2026-05-15");
     await page.reload();
@@ -480,7 +492,7 @@ test("E2E-08: Escape closes the calendar without a change and without leaving th
     await expect(Unsaved(page)).toHaveCount(0);
     await expect(Saved(page)).toBeVisible();
     expect(await storedDate(base, "moving-to-vercel")).toBe("2026-05-15");
-    await expect(Button(page, "Cancel")).toBeVisible();
+    await expect(WinButton(page, "Cancel")).toBeVisible();
   } finally {
     await context.close();
   }
@@ -571,13 +583,13 @@ test("E2E-11: a stored bad date shows Choose a date, is refused on save and is r
     await expect(Calendar(page).locator('button[aria-pressed="true"]')).toHaveCount(0);
     await expect(Day(page, "30 Nov 2026")).toBeFocused();
     await page.keyboard.press("Escape");
-    await Button(page, "Save").click();
+    await WinButton(page, "Save post").click();
     await expect(page.getByRole("alert").filter({ hasText: "Enter a date as YYYY-MM-DD that is a real day" })).toBeVisible();
     await expect(DateButton(page)).toHaveAttribute("aria-invalid", "true");
     const describedBy = await DateButton(page).getAttribute("aria-describedby");
     expect(describedBy).toBeTruthy();
     await expect(page.locator("[id='" + describedBy + "']")).toHaveText("Enter a date as YYYY-MM-DD that is a real day");
-    await expect(page.getByRole("heading", { name: "Edit entry" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Edit post" })).toBeVisible();
     expect(await storedDate(base, "odd-date")).toBe("2026-02-30");
     await DateButton(page).click();
     await Day(page, "30 Nov 2026").click();
@@ -669,7 +681,7 @@ test("E2E-14: on a desktop the calendar is a popover that keeps the focus and cl
       await page.keyboard.press("Shift+Tab");
       expect(await inside(), "Shift+Tab " + (i + 1)).toBe(true);
     }
-    await page.getByRole("heading", { name: "Edit entry" }).click();
+    await page.getByRole("heading", { name: "Edit post" }).click();
     await expect(Calendar(page)).toHaveCount(0);
     await expect(DateButton(page)).toHaveText("15 May 2026");
     await expect(Unsaved(page)).toHaveCount(0);

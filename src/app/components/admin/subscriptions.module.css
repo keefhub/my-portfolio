@@ -13,9 +13,21 @@
 
 .toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: 8px;
   min-width: 0;
+  overflow-x: auto;
+}
+
+.toolbar > * {
+  flex: none;
+}
+
+.toolbarItem {
+  flex: none;
+  min-height: 44px;
+  white-space: nowrap;
 }
 
 .note {
@@ -160,19 +172,6 @@
   color: var(--foreground);
 }
 
-.soon {
-  margin: 0;
-  padding: 2px 8px;
-  align-self: flex-start;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-weight: 600;
-  color: var(--foreground);
-  background: var(--surface-alt);
-  border: 1px solid var(--accent-secondary);
-  border-radius: var(--radius-md);
-}
-
 .tagArea {
   display: flex;
   flex-direction: column;
@@ -203,7 +202,6 @@
 /* The shared box of the tag and filter texts: shrinks, wraps long words, reads in the foreground colour. */
 .tagRow,
 .tagConfirm,
-.tagChoiceAlert,
 .filterStatus,
 .incomeBox {
   min-width: 0;
@@ -277,19 +275,17 @@
   overflow-wrap: anywhere;
 }
 
-.tagChoiceAlert {
-  margin: 4px 0 0;
-  font-weight: 600;
-}
-
 .filterGroup {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex: none;
   gap: 8px;
   min-width: 0;
 }
 
 .filterButton {
+  flex: none;
+  white-space: nowrap;
   min-height: 44px;
   padding: 8px 16px;
   background: var(--surface-alt);
@@ -524,5 +520,30 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
+  min-width: 0;
+}
+
+.yearChoice {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.monthButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.monthButton[aria-pressed="true"] {
+  background: var(--accent-primary);
+  color: var(--on-accent-primary);
+  border-color: var(--accent-primary);
+}
+
+.monthDetail {
+  display: grid;
+  gap: 8px;
   min-width: 0;
 }

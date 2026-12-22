@@ -264,7 +264,7 @@ const fieldOf = (group: Locator): Locator => group.getByRole("textbox", { name: 
 const addOf = (group: Locator): Locator => btn(group, "Add item");
 const alertOf = (group: Locator): Locator => group.getByRole("alert");
 const editFormOf = (group: Locator): Locator => group.getByRole("form", { name: "Change item", exact: true });
-const confirmItemOf = (group: Locator): Locator => group.getByRole("group", { name: "Confirm item remove", exact: true });
+const confirmItemOf = (group: Locator): Locator => group.getByRole("group", { name: "Confirm item delete", exact: true });
 const cardLine = (page: Page, column: string, n: number): Locator =>
   cardsIn(page, column).nth(n).getByText(/^\d+ of \d+ done$/);
 
@@ -875,11 +875,11 @@ test("E2E-12: removing an item asks first, can be cancelled, can fail and is kep
     await openCard(page, "Renew passport");
     const group = checklistOf(page, TODO_COLUMN);
 
-    await btn(group, "Remove item Book photo").click();
+    await btn(group, "Delete item Book photo").click();
     const confirm = confirmItemOf(group);
     await expect(confirm).toHaveCount(1);
-    expect(await confirm.textContent()).toContain('Remove the item "Book photo" permanently? This cannot be undone.');
-    expect(await confirm.getByRole("button").allTextContents()).toEqual(["Cancel", "Confirm remove item"]);
+    expect(await confirm.textContent()).toContain('Delete the item "Book photo" permanently? This cannot be undone.');
+    expect(await confirm.getByRole("button").allTextContents()).toEqual(["Cancel", "Confirm delete item"]);
     expect(await rowTexts(group)).toEqual(["Book photo", "Fill in form"]);
     await btn(confirm, "Cancel").click();
     await expect(confirmItemOf(group)).toHaveCount(0);
@@ -887,31 +887,31 @@ test("E2E-12: removing an item asks first, can be cancelled, can fail and is kep
     await expect(countOf(group)).toHaveText("0 of 2 done");
     expect(await itemsList(request, owner)).toHaveLength(2);
 
-    await btn(group, "Remove item Book photo").click();
+    await btn(group, "Delete item Book photo").click();
     await expect(confirmItemOf(group)).toHaveCount(1);
     await page.keyboard.press("Escape");
     await expect(confirmItemOf(group)).toHaveCount(0);
     expect(await rowTexts(group)).toEqual(["Book photo", "Fill in form"]);
 
-    await btn(group, "Remove item Book photo").click();
+    await btn(group, "Delete item Book photo").click();
     const aborter = async (route: import("@playwright/test").Route): Promise<void> => {
       if (route.request().method() === "DELETE") await route.abort();
       else await route.continue();
     };
     await page.route(/\/api\/admin\/tasks\/checklist\/\?id=/, aborter);
-    await btn(confirmItemOf(group), "Confirm remove item").click();
-    await expect(alertOf(confirmItemOf(group))).toHaveText("The item could not be removed. Try again.");
+    await btn(confirmItemOf(group), "Confirm delete item").click();
+    await expect(alertOf(confirmItemOf(group))).toHaveText("The item could not be deleted. Try again.");
     await expect(confirmItemOf(group)).toHaveCount(1);
     await page.unroute(/\/api\/admin\/tasks\/checklist\/\?id=/, aborter);
-    await btn(confirmItemOf(group), "Confirm remove item").click();
+    await btn(confirmItemOf(group), "Confirm delete item").click();
     await expect(confirmItemOf(group)).toHaveCount(0);
     expect(await rowTexts(group)).toEqual(["Fill in form"]);
     await expect(countOf(group)).toHaveText("0 of 1 done");
     await expect(cardLine(page, TODO_COLUMN, 0)).toHaveText("0 of 1 done");
     expect(await itemsList(request, owner)).toHaveLength(1);
 
-    await btn(group, "Remove item Fill in form").click();
-    await btn(confirmItemOf(group), "Confirm remove item").click();
+    await btn(group, "Delete item Fill in form").click();
+    await btn(confirmItemOf(group), "Confirm delete item").click();
     await expect(group.getByText("No checklist items yet", { exact: true })).toBeVisible();
     await expect(countOf(group)).toHaveCount(0);
     await expect(cardLine(page, TODO_COLUMN, 0)).toHaveCount(0);
@@ -1073,21 +1073,21 @@ test("E2E-16: at 375 px in both themes the checklist fits and is readable", asyn
       expect(await labels.nth(1).textContent()).toBe(long);
       await fits(addOf(group), theme + " add");
       await fits(btn(group, "Edit item Book photo"), theme + " edit");
-      await fits(btn(group, "Remove item Book photo"), theme + " remove");
+      await fits(btn(group, "Delete item Book photo"), theme + " remove");
 
       await fieldOf(group).fill("a".repeat(201));
       await addOf(group).click();
       await expect(alertOf(group)).toBeVisible();
       await fits(alertOf(group), theme + " alert");
 
-      await btn(group, "Remove item Book photo").click();
+      await btn(group, "Delete item Book photo").click();
       const confirm = confirmItemOf(group);
       await expect(confirm).toBeVisible();
       await fits(confirm.locator("p").first(), theme + " question");
-      await fits(btn(confirm, "Confirm remove item"), theme + " confirm");
+      await fits(btn(confirm, "Confirm delete item"), theme + " confirm");
       expect(await pageWidth(page)).toBeLessThanOrEqual(375);
       dbMarkCl();
-      await btn(confirm, "Confirm remove item").click();
+      await btn(confirm, "Confirm delete item").click();
       await expect(alertOf(confirm)).toBeVisible();
       await fits(alertOf(confirm), theme + " confirm alert");
       dbUnmarkCl();
@@ -1139,16 +1139,16 @@ test("E2E-17: the checklist works from the keyboard and focus returns to where t
     expect(await rowTexts(group)).toEqual(["Photo booked", "Fill in form"]);
     await expect(btn(group, "Edit item Photo booked")).toBeFocused();
 
-    await btn(group, "Remove item Photo booked").focus();
+    await btn(group, "Delete item Photo booked").focus();
     await page.keyboard.press("Enter");
     await expect(btn(confirmItemOf(group), "Cancel")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(confirmItemOf(group)).toHaveCount(0);
-    await expect(btn(group, "Remove item Photo booked")).toBeFocused();
+    await expect(btn(group, "Delete item Photo booked")).toBeFocused();
 
     await page.keyboard.press("Enter");
     await expect(confirmItemOf(group)).toHaveCount(1);
-    await btn(confirmItemOf(group), "Confirm remove item").focus();
+    await btn(confirmItemOf(group), "Confirm delete item").focus();
     await page.keyboard.press("Enter");
     await expect(confirmItemOf(group)).toHaveCount(0);
     expect(await rowTexts(group)).toEqual(["Fill in form"]);
@@ -1262,7 +1262,7 @@ test("E2E-19: no public page or script carries a checklist, and the checklist co
     });
     return run.stdout.split("\n").filter((line) => line !== "").sort();
   };
-  expect(grep("@/lib/server/taskChecklistStore")).toEqual(["src/app/api/admin/tasks/checklist/route.ts"]);
+  expect(grep("@/lib/server/taskChecklistStore")).toEqual(["src/app/api/admin/tasks/checklist/route.ts", "src/lib/server/assistantBoard.ts"]);
   expect(grep("@/lib/admin/taskChecklistClient")).toEqual(["src/app/components/admin/useTaskDetailData.ts", "src/lib/admin/taskStores.ts"]);
   expect(grep("\\./TaskChecklist")).toEqual(["src/app/components/admin/TaskDetails.tsx"]);
   expect(

@@ -4,25 +4,15 @@ import { useEffect, useState } from "react";
 import { figureText, USAGE_LABELS, USAGE_MESSAGES, type UsageFigures } from "@/lib/admin/usage";
 import { createHttpUsageStore } from "@/lib/admin/usageClient";
 import { Notice } from "./formParts";
+import styles from "./notes.module.css";
 
 const store = createHttpUsageStore();
 
 type Shown = { kind: "loading" } | { kind: "ready"; figures: UsageFigures } | { kind: "failed" };
 
-const regionStyle: React.CSSProperties = {
-  background: "var(--surface)",
-  border: "1px solid var(--border)",
-  borderRadius: "var(--radius-sm)",
-  padding: 16,
-  minWidth: 0,
-  display: "flex",
-  flexDirection: "column",
-  gap: 8,
-};
-
 const rowStyle: React.CSSProperties = { display: "flex", flexWrap: "wrap", columnGap: 16, rowGap: 4, margin: 0, minWidth: 0 };
 
-const figureStyle: React.CSSProperties = { color: "var(--foreground)", fontSize: 16, overflowWrap: "anywhere", minWidth: 0 };
+const figureStyle: React.CSSProperties = { color: "var(--foreground)", fontSize: 14, overflowWrap: "anywhere", minWidth: 0 };
 
 export default function UsageLine(props: { refreshKey: number }): React.JSX.Element {
   const [shown, setShown] = useState<Shown>({ kind: "loading" });
@@ -44,7 +34,7 @@ export default function UsageLine(props: { refreshKey: number }): React.JSX.Elem
   }, [refreshKey]);
 
   return (
-    <section aria-label="Usage" style={regionStyle}>
+    <section aria-label="Usage" className={styles.usage}>
       {shown.kind === "loading" ? (
         <p style={{ ...rowStyle, color: "var(--foreground)" }}>{USAGE_MESSAGES.loading}</p>
       ) : null}

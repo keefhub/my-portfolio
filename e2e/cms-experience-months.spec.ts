@@ -399,13 +399,25 @@ const Button = (page: Page, name: string): Locator => page.getByRole("button", {
 const EntrySaved = (page: Page): Locator => page.getByRole("status").filter({ hasText: "Entry saved" });
 const AlertWith = (page: Page, text: string): Locator => page.getByRole("alert").filter({ hasText: text });
 
+const Win = (page: Page): Locator => page.getByRole("dialog", { name: /^(Add|Edit) (entry|post)$/ });
+const WinButton = (page: Page, name: string): Locator => Win(page).getByRole("button", { name, exact: true });
+// An open form window covers the page with its scrim, so a real pointer cannot reach what is behind it; the press itself is sent.
+async function Press(page: Page, target: Locator): Promise<void> {
+  if ((await Win(page).count()) > 0) {
+    await target.focus();
+    await target.dispatchEvent("click");
+  } else {
+    await target.click();
+  }
+}
+
 async function Go(page: Page, name: string): Promise<void> {
   const width = page.viewportSize()?.width ?? 1280;
   if (width >= 1000) {
-    await Nav(page).getByRole("button", { name, exact: true }).click();
+    await Press(page, Nav(page).getByRole("button", { name, exact: true }));
   } else {
-    await Bar(page).getByRole("button", { name: "Menu", exact: true }).click();
-    await Sheet(page).getByRole("button", { name, exact: true }).click();
+    await Press(page, Bar(page).getByRole("button", { name: "Menu", exact: true }));
+    await Press(page, Sheet(page).getByRole("button", { name, exact: true }));
   }
 }
 
@@ -511,7 +523,7 @@ test("E2E-04: picking a start and an end month stores the generated text and the
 
     await chooseMonth(page, "start", "2022-06");
     await chooseMonth(page, "end", "2024-02");
-    await Button(page, "Save").click();
+    await WinButton(page, "Save entry").click();
     await expect(EntrySaved(page)).toBeVisible();
     expect(storedExp()).toEqual([{ id, position: 0, data: ACME_PANEL }]);
 
@@ -520,7 +532,7 @@ test("E2E-04: picking a start and an end month stores the generated text and the
       expect(text).toContain("Two busy years");
       expect(text).not.toContain("Jun 2022 – Feb 2024");
     }
-    await PublishBtn(page).click();
+    await Press(page, PublishBtn(page));
     await waitFor(base, "Jun 2022 – Feb 2024");
     await expect.poll(() => visitorText(base), { timeout: 60000 }).not.toContain("Two busy years");
     const pub = await context.newPage();
@@ -545,7 +557,7 @@ test("E2E-05: the still-working switch hides the end month and stores a present 
     await StillBox(page).click();
     await expect(StillBox(page)).toBeChecked();
     await expect(EndBtn(page)).toHaveCount(0);
-    await Button(page, "Save").click();
+    await WinButton(page, "Save entry").click();
     await expect(EntrySaved(page)).toBeVisible();
     expect(storedExp()[0].data).toEqual({
       year: "2024",
@@ -558,7 +570,7 @@ test("E2E-05: the still-working switch hides the end month and stores a present 
       endMonth: "",
       current: true,
     });
-    await PublishBtn(page).click();
+    await Press(page, PublishBtn(page));
     await waitFor(base, "Mar 2024 – present");
     expect(await visitorText(base)).not.toContain("Two busy years");
   } finally {
@@ -666,7 +678,7 @@ test("E2E-08: opening an entry with recognisable text pre-fills the months and w
     await expect(EndBtn(page)).toHaveText("Mar 2023");
     await expect(Saved(page)).toBeVisible();
     await expect(Unsaved(page)).toHaveCount(0);
-    await Button(page, "Cancel").click();
+    await WinButton(page, "Cancel").click();
 
     await OpenEntry(page, "Engineer");
     await expect(StartBtn(page)).toHaveText("Jan 2024");
@@ -698,7 +710,7 @@ test("E2E-09: an entry with unrecognisable text keeps its wording until a month 
     await expect(EndBtn(page)).toHaveText("Choose a month");
     await expect(Saved(page)).toBeVisible();
     await page.getByRole("textbox", { name: "Title", exact: true }).fill("Intern (summer)");
-    await Button(page, "Save").click();
+    await WinButton(page, "Save entry").click();
     await expect(EntrySaved(page)).toBeVisible();
     const first = storedExp()[0].data;
     expect(first).toEqual({ year: "2019", title: "Intern (summer)", company: "Gamma", duration: "Summer, 3 months", description: "Filed reports.", details: [] });
@@ -713,7 +725,7 @@ test("E2E-09: an entry with unrecognisable text keeps its wording until a month 
     await chooseMonth(page, "start", "2019-06");
     await expect(wording).toHaveCount(0);
     await chooseMonth(page, "end", "2019-08");
-    await Button(page, "Save").click();
+    await WinButton(page, "Save entry").click();
     await expect(EntrySaved(page)).toBeVisible();
     expect(storedExp()[0].data).toEqual({
       year: "2019",
@@ -740,14 +752,14 @@ test("E2E-10: saving an unchanged recognised entry regenerates the text, and the
   const { context, page } = await ownerPage(browser);
   try {
     await OpenEntry(page, "Analyst");
-    await Button(page, "Cancel").click();
+    await WinButton(page, "Cancel").click();
     const afterLeave = await visitorText(base);
     expect(afterLeave).toContain("Jan 2021 - Mar 2023");
     expect(afterLeave).not.toContain("Jan 2021 – Mar 2023");
     expect(storedExp()[0].data).toEqual(BETA);
 
     await OpenEntry(page, "Analyst");
-    await Button(page, "Save").click();
+    await WinButton(page, "Save entry").click();
     await expect(EntrySaved(page)).toBeVisible();
     expect(storedExp()[0].data).toEqual({ ...BETA, duration: "Jan 2021 – Mar 2023", startMonth: "2021-01", endMonth: "2023-03", current: false });
     for (let i = 0; i < 2; i += 1) {
@@ -755,7 +767,7 @@ test("E2E-10: saving an unchanged recognised entry regenerates the text, and the
       expect(text).toContain("Jan 2021 - Mar 2023");
       expect(text).not.toContain("Jan 2021 – Mar 2023");
     }
-    await PublishBtn(page).click();
+    await Press(page, PublishBtn(page));
     await waitFor(base, "Jan 2021 – Mar 2023");
     await expect.poll(() => visitorText(base), { timeout: 60000 }).not.toContain("Jan 2021 - Mar 2023");
   } finally {
@@ -827,7 +839,7 @@ test("E2E-12: a new entry without months is refused next to the control with not
     await page.getByRole("textbox", { name: "Title", exact: true }).fill("Analyst");
     await page.getByRole("textbox", { name: "Company", exact: true }).fill("Beta");
     await page.getByRole("textbox", { name: "Description", exact: true }).fill("Reported on sales.");
-    await Button(page, "Save").click();
+    await WinButton(page, "Save entry").click();
     await expect(AlertWith(page, "Start month is required")).toBeVisible();
     await expect(StartBtn(page)).toHaveAttribute("aria-invalid", "true");
     const describedBy = await StartBtn(page).getAttribute("aria-describedby", { timeout: 5000 });
@@ -839,14 +851,14 @@ test("E2E-12: a new entry without months is refused next to the control with not
     expect(storedExp()).toHaveLength(0);
 
     await chooseMonth(page, "start", "2022-01");
-    await Button(page, "Save").click();
+    await WinButton(page, "Save entry").click();
     await expect(AlertWith(page, "End month is required")).toBeVisible();
     await expect(EndBtn(page)).toHaveAttribute("aria-invalid", "true");
     await expect(AlertWith(page, "Start month is required")).toHaveCount(0);
     expect(writes).toHaveLength(0);
 
     await StillBox(page).click();
-    await Button(page, "Save").click();
+    await WinButton(page, "Save entry").click();
     await expect(EntrySaved(page)).toBeVisible();
     const rows = storedExp();
     expect(rows).toHaveLength(1);
@@ -900,7 +912,7 @@ test("E2E-13: the start cannot pass the end, and turning the switch off asks for
     await expect(StillBox(page)).not.toBeChecked();
     await expect(EndBtn(page)).toHaveCount(1);
     await expect(EndBtn(page)).toHaveText("Choose a month");
-    await Button(page, "Save").click();
+    await WinButton(page, "Save entry").click();
     await expect(AlertWith(page, "End month is required")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Edit entry", exact: true })).toBeVisible();
   } finally {

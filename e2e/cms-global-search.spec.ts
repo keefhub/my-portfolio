@@ -114,7 +114,7 @@ async function searchIndexLoaded(page: Page, text: string): Promise<void> {
   await searchField(page).press("Escape");
   await expect(listbox(page)).toBeHidden();
 }
-const editHeading = (page: Page): Locator => page.getByRole("heading", { level: 3, name: "Edit entry", exact: true });
+const editHeading = (page: Page): Locator => page.getByRole("heading", { level: 3, name: /^Edit (entry|post)$/ });
 const textbox = (page: Page, name: string): Locator => page.getByRole("textbox", { name, exact: true });
 const noMatch = (page: Page, text: string): Locator => page.getByText(`No entries match "${text}"`, { exact: true });
 
@@ -182,7 +182,7 @@ test("E2E-03: clicking a result opens that entry's editor and moves focus to its
   await searchField(page).fill("last good");
   await options(page).filter({ hasText: "Keeping the last good copy" }).click();
   await expect(editHeading(page)).toBeVisible();
-  await expect(editHeading(page)).toBeFocused();
+  await expect(page.getByRole("dialog", { name: "Edit post" })).toBeFocused();
   await expect(textbox(page, "Title")).toHaveValue("Keeping the last good copy");
   await expect(btn(menuOf(page), "Posts")).toHaveAttribute("aria-current", "page");
   await expect(searchField(page)).toHaveValue("");
@@ -369,7 +369,8 @@ test("E2E-14: a result of every section opens that section's editor on that entr
     await expect(editHeading(page)).toBeVisible();
     await expect(textbox(page, field)).toHaveValue(value);
     await expect(btn(menuOf(page), section)).toHaveAttribute("aria-current", "page");
-    await btn(menuOf(page), "Overview").click();
+    // The open form window covers the menu with its scrim, so the press itself is sent.
+    await btn(menuOf(page), "Overview").dispatchEvent("click");
     await expect(overviewHeading(page)).toBeVisible();
   }
   await context.close();
@@ -380,7 +381,7 @@ test("E2E-15: the next search reflects a save, a rename and a delete without a r
   await btn(menuOf(page), "Projects").click();
   await btn(page, "Add entry").click();
   await textbox(page, "Title").fill("Fresh Harbor");
-  await btn(page, "Save").click();
+  await btn(page.getByRole("dialog", { name: /^(Add|Edit) (entry|post)$/ }), "Save entry").click();
   await expect(page.getByText("Entry saved")).toBeVisible();
   await searchField(page).fill("fresh harbor");
   await expect(options(page)).toHaveCount(1);
@@ -389,7 +390,7 @@ test("E2E-15: the next search reflects a save, a rename and a delete without a r
   const row = page.getByRole("table", { name: "Projects list" }).locator("tbody > tr").filter({ hasText: "Fresh Harbor" });
   await btn(row, "Edit").click();
   await textbox(page, "Title").fill("Renamed Lantern");
-  await btn(page, "Save").click();
+  await btn(page.getByRole("dialog", { name: /^(Add|Edit) (entry|post)$/ }), "Save entry").click();
   await expect(page.getByText("Entry saved")).toBeVisible();
   await searchField(page).fill("renamed lantern");
   await expect(options(page)).toHaveCount(1);
@@ -484,7 +485,7 @@ test("E2E-21: pressing outside closes the results, keeps the text and focusing t
   const { context, page } = await ownerPage(browser);
   await searchField(page).fill("last good");
   await expect(listbox(page)).toBeVisible();
-  await overviewHeading(page).click();
+  await overviewHeading(page).click({ position: { x: 2, y: 2 } });
   await expect(listbox(page)).toBeHidden();
   await expect(searchField(page)).toHaveValue("last good");
   await searchField(page).click();
@@ -742,8 +743,11 @@ test("E2E-31: a result chosen with the keyboard opens, and Escape empties the fi
   await page.keyboard.press("Enter");
   await expect(editHeading(page)).toBeVisible();
   await expect(textbox(page, "Title")).toHaveValue("Keeping the last good copy");
-  await btn(menuOf(page), "Overview").click();
+  await btn(menuOf(page), "Overview").focus();
+  await btn(menuOf(page), "Overview").dispatchEvent("click");
   await expect(overviewHeading(page)).toBeVisible();
+  // The window gives focus back to the field it was opened from; a pointer press on the menu would have left it on the menu button.
+  await btn(menuOf(page), "Overview").focus();
   await page.keyboard.press("/");
   await page.keyboard.type("last good");
   await expect(listbox(page)).toBeVisible();

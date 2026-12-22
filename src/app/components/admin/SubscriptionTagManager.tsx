@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { LIST_MESSAGES } from "@/lib/admin/list";
 import { checkTagName } from "@/lib/admin/taskTags";
 import {
@@ -10,10 +10,16 @@ import {
   type SubscriptionTag,
   type TagOutcome,
 } from "@/lib/admin/subscriptionTags";
-import { buttonStyle, inputStyle, labelStyle, Notice } from "./formParts";
+import { buttonProps, Notice } from "./formParts";
+import FormWindow from "./FormWindow";
+import NameForm from "./NameForm";
 import styles from "./subscriptions.module.css";
 
-type Part = { kind: "new" } | { kind: "rename"; tag: SubscriptionTag } | { kind: "delete"; tag: SubscriptionTag } | null;
+export type Part =
+  | { kind: "new" }
+  | { kind: "rename"; tag: SubscriptionTag }
+  | { kind: "delete"; tag: SubscriptionTag }
+  | null;
 type Message = { kind: "status" | "alert"; text: string };
 
 export default function SubscriptionTagManager(props: {
@@ -23,63 +29,65 @@ export default function SubscriptionTagManager(props: {
   onCreate(name: string): Promise<TagOutcome>;
   onRename(id: string, name: string): Promise<TagOutcome>;
   onDelete(id: string): Promise<TagOutcome>;
+  part: Part;
+  onPartChange(part: Part): void;
 }): React.JSX.Element {
-  const { load, tags, busy } = props;
-  const [part, setPart] = useState<Part>(null);
-  const [text, setText] = useState("");
+  const { load, tags, busy, part, onPartChange } = props;
   const [message, setMessage] = useState<Message | null>(null);
-  const newRef = useRef<HTMLButtonElement>(null);
-  const boxRef = useRef<HTMLInputElement>(null);
-  const [focusBox, setFocusBox] = useState(0);
+  const [formError, setFormError] = useState<{ key: string; message: Message } | null>(null);
+  const formKey = part && part.kind !== "delete" ? (part.kind === "new" ? "new" : part.tag.id) : "";
+  const inWindow = part !== null && part.kind !== "delete";
 
-  useEffect(() => {
-    if (focusBox > 0) boxRef.current?.focus();
-  }, [focusBox]);
-
-  function open(next: Part, value: string): void {
+  function open(next: Part): void {
     setMessage(null);
-    setText(value);
-    setPart(next);
-    if (next && next.kind !== "delete") setFocusBox((n) => n + 1);
+    setFormError(null);
+    onPartChange(next);
   }
 
   function close(): void {
-    setPart(null);
-    newRef.current?.focus();
+    setMessage(null);
+    setFormError(null);
+    onPartChange(null);
   }
 
-  function finish(outcome: TagOutcome, success: string): void {
+  // Returns the failure to show inside the window, or null when the window closed or the message moved outside.
+  function finish(outcome: TagOutcome, success: string): Message | null {
     if (outcome.ok) {
-      setPart(null);
       setMessage({ kind: "status", text: success });
-      newRef.current?.focus();
-    } else if (outcome.gone) {
-      setPart(null);
-      setMessage({ kind: "alert", text: outcome.message });
-      newRef.current?.focus();
-    } else {
-      setMessage({ kind: "alert", text: outcome.message });
+      setFormError(null);
+      onPartChange(null);
+      return null;
     }
+    const failure: Message = { kind: "alert", text: outcome.message };
+    if (outcome.gone) {
+      setMessage(failure);
+      setFormError(null);
+      onPartChange(null);
+      return null;
+    }
+    return failure;
   }
 
-  async function submit(): Promise<void> {
+  async function submit(name: string): Promise<Message | null> {
+    if (!part || part.kind === "delete") return null;
+    if (part.kind === "new") return finish(await props.onCreate(name), SUBSCRIPTION_TAG_MESSAGES.added);
+    return finish(await props.onRename(part.tag.id, name), SUBSCRIPTION_TAG_MESSAGES.saved);
+  }
+
+  async function submitName(key: string, name: string): Promise<void> {
     if (!part || part.kind === "delete") return;
-    const selfId = part.kind === "rename" ? part.tag.id : undefined;
-    const checked = checkTagName(text, tags, selfId);
+    const checked = checkTagName(name, tags, part.kind === "rename" ? part.tag.id : undefined);
     if (!checked.ok) {
-      setMessage({ kind: "alert", text: subscriptionTagProblemMessage(checked.problem) });
+      setFormError({ key, message: { kind: "alert", text: subscriptionTagProblemMessage(checked.problem) } });
       return;
     }
-    const name = text.trim();
-    if (part.kind === "new") {
-      finish(await props.onCreate(name), SUBSCRIPTION_TAG_MESSAGES.added);
-    } else {
-      finish(await props.onRename(part.tag.id, name), SUBSCRIPTION_TAG_MESSAGES.saved);
-    }
+    const failure = await submit(name.trim());
+    if (failure) setFormError({ key, message: failure });
   }
 
   async function confirm(tag: SubscriptionTag): Promise<void> {
-    finish(await props.onDelete(tag.id), SUBSCRIPTION_TAG_MESSAGES.deleted);
+    const failure = finish(await props.onDelete(tag.id), SUBSCRIPTION_TAG_MESSAGES.deleted);
+    if (failure) setMessage(failure);
   }
 
   return (
@@ -87,60 +95,50 @@ export default function SubscriptionTagManager(props: {
       <h4 className={styles.tagHeading}>Tags</h4>
       {load === "loading" && <p className={styles.note}>{SUBSCRIPTION_TAG_MESSAGES.loading}</p>}
       {load === "failed" && <Notice kind="alert" text={SUBSCRIPTION_TAG_MESSAGES.loadFailed} />}
-      {load !== "failed" && (
-        <div className={styles.tagActions}>
-          <button
-            type="button"
-            ref={newRef}
-            style={buttonStyle}
-            onClick={() => open({ kind: "new" }, "")}
-          >
-            New tag
-          </button>
-        </div>
-      )}
-      {message && <Notice kind={message.kind} text={message.text} />}
+      {message && !inWindow && <Notice kind={message.kind} text={message.text} />}
       {part && part.kind !== "delete" && (
-        <form
-          aria-label={part.kind === "new" ? "New tag form" : "Rename tag form"}
-          noValidate
-          className={styles.tagForm}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
+        <FormWindow
+          key={formKey}
+          title={part.kind === "new" ? "Add tag" : "Rename tag"}
+          thing="tag"
+          formId="subscription-tag-form"
+          busy={busy}
+          onClose={close}
         >
-          <label htmlFor="subscription-tag-name" style={labelStyle}>
-            Tag name
-          </label>
-          <input
-            id="subscription-tag-name"
-            ref={boxRef}
-            type="text"
-            style={inputStyle}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
+          {({ formId, onDirtyChange }) => (
+          <NameForm
+            key={formKey}
+            initial={part.kind === "rename" ? part.tag.name : ""}
+            busy={busy}
+            message={undefined}
+            formId={formId}
+            label="Tag name"
+            ariaLabel={part.kind === "new" ? "New tag form" : "Rename tag form"}
+            inputId="subscription-tag-name"
+            errorSlot={
+              formError && formError.key === formKey ? (
+                <Notice kind={formError.message.kind} text={formError.message.text} />
+              ) : (
+                <></>
+              )
+            }
+            onSubmit={(typed) => submitName(formKey, typed)}
+            onCancel={close}
+            onDirtyChange={onDirtyChange}
           />
-          <div className={styles.tagActions}>
-            <button type="submit" style={buttonStyle} disabled={busy}>
-              Save
-            </button>
-            <button type="button" style={buttonStyle} onClick={close}>
-              {LIST_MESSAGES.cancel}
-            </button>
-          </div>
-        </form>
+          )}
+        </FormWindow>
       )}
       {part && part.kind === "delete" && (
         <div role="group" aria-label="Confirm tag delete" className={styles.tagConfirm}>
           <p className={styles.note}>{subscriptionTagDeleteQuestion(part.tag.name)}</p>
           <div className={styles.tagActions}>
-            <button type="button" style={buttonStyle} onClick={close}>
+            <button type="button" {...buttonProps("secondary")} onClick={close}>
               {LIST_MESSAGES.cancel}
             </button>
             <button
               type="button"
-              style={buttonStyle}
+              {...buttonProps("secondary")}
               disabled={busy}
               onClick={() => void confirm(part.tag)}
             >
@@ -158,17 +156,17 @@ export default function SubscriptionTagManager(props: {
               <span className={styles.tagActions}>
                 <button
                   type="button"
-                  style={buttonStyle}
+                  {...buttonProps("secondary")}
                   aria-label={`Rename tag ${tag.name}`}
-                  onClick={() => open({ kind: "rename", tag }, tag.name)}
+                  onClick={() => open({ kind: "rename", tag })}
                 >
                   Rename
                 </button>
                 <button
                   type="button"
-                  style={buttonStyle}
+                  {...buttonProps("secondary")}
                   aria-label={`Delete tag ${tag.name}`}
-                  onClick={() => open({ kind: "delete", tag }, "")}
+                  onClick={() => open({ kind: "delete", tag })}
                 >
                   Delete
                 </button>

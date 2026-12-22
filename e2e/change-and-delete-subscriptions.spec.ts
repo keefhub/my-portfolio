@@ -290,9 +290,9 @@ const screenOf = (page: Page): Locator => page.locator('section[aria-label="Subs
 const listOf = (page: Page): Locator => page.getByRole("list", { name: "Subscriptions", exact: true });
 const itemsOf = (page: Page): Locator => listOf(page).getByRole("listitem");
 const storedSubs = (): Array<Record<string, unknown>> => (readDbFile().subscriptions as Array<Record<string, unknown>> | undefined) ?? [];
-const editForm = (page: Page): Locator => screenOf(page).locator('[aria-label="Edit subscription"]');
+const editForm = (page: Page): Locator => page.getByRole("dialog", { name: "Edit subscription", exact: true }).locator("form");
 const confirmGroup = (page: Page): Locator => screenOf(page).getByRole("group", { name: "Confirm delete" });
-const field = (page: Page, label: string): Locator => screenOf(page).getByLabel(label, { exact: true });
+const field = (page: Page, label: string): Locator => page.getByRole("dialog").getByLabel(label, { exact: true });
 
 async function openDesk(page: Page): Promise<void> {
   await page.goto(PANEL);
@@ -325,7 +325,7 @@ test("E2E-01: the owner edits a price and it is still there after a reload", asy
   await expect(editForm(page)).toBeVisible();
   await expect(field(page, "Price")).toHaveValue("15.00");
   await field(page, "Price").fill("18.50");
-  await btn(screenOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
   await expect(screenOf(page).getByText("Subscription saved")).toBeVisible();
   await expect(editForm(page)).toHaveCount(0);
   await expect(itemsOf(page)).toHaveCount(1);
@@ -353,7 +353,7 @@ test("E2E-02: the owner changes a monthly entry to yearly and the day is kept", 
   await expect(month.locator("option", { hasText: "Choose a month" })).toHaveCount(1);
   await month.selectOption({ label: "March" });
   await expect(field(page, "Renewal day")).toHaveValue("5");
-  await btn(screenOf(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
   await expect(itemsOf(page)).toHaveCount(1);
   for (const t of ["EUR 10.00", "Yearly", "Renews on 5 March"]) await expect(itemsOf(page).first()).toContainText(t);
   await expect(page.getByRole("heading", { level: 3, name: "Spotify", exact: true })).toHaveCount(1);
@@ -375,8 +375,8 @@ test("E2E-03: an edit that breaks a rule shows the message, sends nothing and ke
   await btn(screenOf(page), "Edit Netflix").click();
   await field(page, "Name").fill("");
   await field(page, "Price").fill("19.99");
-  await btn(screenOf(page), "Save").click();
-  await expect(screenOf(page).getByText("A subscription needs a name.")).toBeVisible();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
+  await expect(page.getByRole("dialog").getByText("A subscription needs a name.")).toBeVisible();
   await expect(editForm(page)).toBeVisible();
   await expect(field(page, "Name")).toHaveValue("");
   await expect(field(page, "Price")).toHaveValue("19.99");
@@ -454,7 +454,7 @@ test("E2E-08: an entry deleted elsewhere is reported as gone on edit and on dele
 
   await btn(screenOf(b.page), "Edit Old Magazine").click();
   await field(b.page, "Price").fill("5");
-  await btn(screenOf(b.page), "Save").click();
+  await btn(b.page.getByRole("dialog"), "Save subscription").click();
   await expect(screenOf(b.page).getByText('"Old Magazine" no longer exists.')).toBeVisible();
   await expect(editForm(b.page)).toHaveCount(0);
   await expect(itemsOf(b.page)).toHaveCount(1);
@@ -489,12 +489,13 @@ test("E2E-10: a save or a delete that cannot reach the database keeps everything
   await btn(screenOf(page), "Edit Netflix").click();
   await field(page, "Price").fill("18.5");
   dbBreak();
-  await btn(screenOf(page), "Save").click();
-  await expect(screenOf(page).getByText("The subscription could not be saved.")).toBeVisible();
+  await btn(page.getByRole("dialog"), "Save subscription").click();
+  await expect(page.getByRole("dialog").getByText("The subscription could not be saved.")).toBeVisible();
   await expect(editForm(page)).toBeVisible();
   await expect(field(page, "Price")).toHaveValue("18.5");
   dbFix();
-  await btn(editForm(page), "Cancel").click();
+  await btn(page.getByRole("dialog"), "Cancel").click();
+  await btn(page.getByRole("alertdialog"), "Leave without saving").click();
   await expect(itemsOf(page).filter({ hasText: "Netflix" })).toContainText("SGD 15.00");
   expect(storedSubs().find((s) => s.name === "Netflix")).toMatchObject({ priceCents: 1500 });
 
@@ -523,7 +524,7 @@ test("E2E-11: a long name and the confirmation fit 375 px in both themes and wor
   await toTheme(page, "dark");
   await btn(screenOf(page), "Edit " + long).click();
   await noOverflow(page, "edit dark");
-  await btn(editForm(page), "Cancel").click();
+  await btn(page.getByRole("dialog"), "Cancel").click();
   await btn(screenOf(page), "Delete " + long).click();
   await expect(confirmGroup(page)).toBeVisible();
   await noOverflow(page, "confirm dark");

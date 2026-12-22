@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { encode } from "next-auth/jwt";
-import { toTheme } from "./support/theme";
+import { toTheme as toThemeOf } from "./support/theme";
 
 test.describe.configure({ mode: "default" });
 test.setTimeout(150000);
@@ -138,13 +138,33 @@ async function chooseDay(page: Page, iso: string): Promise<void> {
   await dialog.getByRole("button", { name: `${d} ${months[m - 1]} ${y}`, exact: true }).click();
 }
 
+const Win = (page: Page): Locator => page.getByRole("dialog", { name: /^(Add|Edit) (entry|post)$/ });
+const WinButton = (page: Page, name: string): Locator => Win(page).getByRole("button", { name, exact: true });
+// An open form window covers the page with its scrim, so a real pointer cannot reach what is behind it; the press itself is sent.
+async function Press(page: Page, target: Locator): Promise<void> {
+  if ((await Win(page).count()) > 0) {
+    await target.focus();
+    await target.dispatchEvent("click");
+  } else {
+    await target.click();
+  }
+}
+
+// The theme toggle sits behind the scrim of an open form window, so with one open the press itself is sent.
+async function toTheme(page: Page, theme: "light" | "dark"): Promise<void> {
+  if ((await Win(page).count()) === 0) return toThemeOf(page, theme);
+  const toggle = page.getByRole("button", { name: /^Switch to (light|dark) mode$/ });
+  if ((await toggle.getAttribute("aria-label")) === `Switch to ${theme} mode`) await toggle.dispatchEvent("click");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+}
+
 async function Go(page: Page, name: string): Promise<void> {
   const width = page.viewportSize()?.width ?? 1280;
   if (width >= 1000) {
-    await Nav(page).getByRole("button", { name, exact: true }).click();
+    await Press(page, Nav(page).getByRole("button", { name, exact: true }));
   } else {
-    await Bar(page).getByRole("button", { name: "Menu", exact: true }).click();
-    await Sheet(page).getByRole("button", { name, exact: true }).click();
+    await Press(page, Bar(page).getByRole("button", { name: "Menu", exact: true }));
+    await Press(page, Sheet(page).getByRole("button", { name, exact: true }));
   }
 }
 
@@ -738,11 +758,11 @@ test("E2E-18: every editor of an existing entry has a History toggle that asks o
       ["Projects", "Add entry"],
       ["Certifications", "Add certification"],
       ["Tech stack", "Add category"],
-      ["Posts", "New post"],
+      ["Posts", "Add post"],
     ]) {
       await Go(page, section);
       await Button(page, add).click();
-      await expect(Button(page, "Save")).toBeVisible();
+      await expect(WinButton(page, section === "Posts" ? "Save post" : "Save entry")).toBeVisible();
       await expect(Button(page, "History")).toHaveCount(0);
     }
   } finally {
@@ -759,7 +779,7 @@ test("E2E-19: an entry with no versions shows the empty text and no error", asyn
     await Go(page, "Certifications");
     await Edit(Row(page, "AWS Cloud Practitioner")).click();
     await Button(page, "History").click();
-    await expect(Region(page).getByText("No earlier saves yet")).toBeVisible();
+    await expect(Region(page).getByText("No earlier saves yet.")).toBeVisible();
     await expect(VersionItems(page)).toHaveCount(0);
     await expect(Region(page).getByRole("button", { name: "Restore" })).toHaveCount(0);
     await expect(page.getByRole("alert").filter({ hasText: "The history could not be loaded." })).toHaveCount(0);
@@ -778,7 +798,7 @@ test("E2E-20: a database failure shows the load error, not the empty text", asyn
     dbBreak();
     await Button(page, "History").click();
     await expect(page.getByRole("alert").filter({ hasText: "The history could not be loaded." })).toBeVisible();
-    await expect(page.getByText("No earlier saves yet")).toHaveCount(0);
+    await expect(page.getByText("No earlier saves yet.")).toHaveCount(0);
     await expect(VersionItems(page)).toHaveCount(0);
   } finally {
     await context.close();
@@ -874,7 +894,7 @@ test("E2E-23: an unchanged Save adds no version, autosave and Save keep the open
   try {
     await openHistory();
     await expect(VersionItems(page)).toHaveCount(4);
-    await Button(page, "Save").click();
+    await WinButton(page, "Save entry").click();
     await expect(page.getByText("Entry saved").first()).toBeVisible();
     expect(dbVersions("certifications", c).length).toBe(4);
     await openHistory();
@@ -883,7 +903,7 @@ test("E2E-23: an unchanged Save adds no version, autosave and Save keep the open
     await expect(Saved(page)).toBeVisible({ timeout: 15000 });
     await expect.poll(() => dbVersions("certifications", c).length, { timeout: 15000 }).toBe(5);
     await expect(VersionItems(page)).toHaveCount(5);
-    await Button(page, "Save").click();
+    await WinButton(page, "Save entry").click();
     await expect(page.getByText("Entry saved").first()).toBeVisible();
     const versions = dbVersions("certifications", c);
     expect(versions.length).toBe(5);

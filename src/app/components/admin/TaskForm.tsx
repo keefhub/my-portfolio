@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { saveLabel } from "@/lib/admin/formWords";
 import { LIST_MESSAGES } from "@/lib/admin/list";
 import {
   PRIORITY_LABELS,
@@ -12,7 +13,7 @@ import {
 import { isTaskRepeat, REPEAT_LABELS, REPEATS_LABEL, TASK_REPEATS } from "@/lib/admin/taskRepeat";
 import { NO_SPRINT_LABEL, SPRINT_FIELD_LABEL, type TaskSprint } from "@/lib/admin/taskSprints";
 import DatePicker from "./DatePicker";
-import { buttonStyle, fieldProps, FieldError, inputStyle, labelStyle, Notice, textareaStyle } from "./formParts";
+import { buttonProps, ErrorMessage, fieldProps, FieldError, inputStyle, labelStyle, Notice, textareaStyle } from "./formParts";
 import styles from "./taskBoard.module.css";
 
 export type TaskFormErrors = Partial<Record<TaskField, string>>;
@@ -26,6 +27,8 @@ export default function TaskForm(props: {
   message: string | undefined;
   onSubmit: (values: TaskFormValues) => void;
   onCancel: () => void;
+  formId?: string;
+  onDirtyChange?: (dirty: boolean) => void;
 }): React.JSX.Element {
   const { label, busy, errors, message } = props;
   const [values, setValues] = useState<TaskFormValues>(props.initial);
@@ -42,12 +45,18 @@ export default function TaskForm(props: {
   const sprintId = useId();
   const titleRef = useRef<HTMLInputElement>(null);
 
+  const { onDirtyChange, initial } = props;
+  useLayoutEffect(() => {
+    onDirtyChange?.((Object.keys(initial) as (keyof TaskFormValues)[]).some((key) => values[key] !== initial[key]));
+  }, [values, initial, onDirtyChange]);
+
   useEffect(() => {
     titleRef.current?.focus();
   }, []);
 
   return (
     <form
+      id={props.formId}
       noValidate
       aria-label={label}
       className={styles.form}
@@ -105,9 +114,7 @@ export default function TaskForm(props: {
         Points
       </label>
       {errors.points ? (
-        <p role="alert" id={pointsErrorId} className={styles.fieldAlert}>
-          {errors.points}
-        </p>
+        <ErrorMessage text={errors.points} id={pointsErrorId} />
       ) : null}
       <input
         id={pointsId}
@@ -130,7 +137,7 @@ export default function TaskForm(props: {
       />
       {values.dueDate !== "" ? (
         <div className={styles.actions}>
-          <button type="button" style={buttonStyle} onClick={() => setValues({ ...values, dueDate: "" })}>
+          <button type="button" {...buttonProps("secondary")} onClick={() => setValues({ ...values, dueDate: "" })}>
             Clear due date
           </button>
         </div>
@@ -172,14 +179,16 @@ export default function TaskForm(props: {
         ))}
       </select>
       {message !== undefined ? <Notice kind="alert" text={message} /> : null}
-      <div className={styles.actions}>
-        <button type="submit" style={buttonStyle} disabled={busy}>
-          Save
-        </button>
-        <button type="button" style={buttonStyle} onClick={props.onCancel}>
-          {LIST_MESSAGES.cancel}
-        </button>
-      </div>
+      {props.formId === undefined ? (
+        <div className={styles.actions}>
+          <button type="submit" {...buttonProps("secondary")} disabled={busy}>
+            {saveLabel("task")}
+          </button>
+          <button type="button" {...buttonProps("secondary")} onClick={props.onCancel}>
+            {LIST_MESSAGES.cancel}
+          </button>
+        </div>
+      ) : null}
     </form>
   );
 }

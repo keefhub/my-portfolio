@@ -24,6 +24,7 @@ import { LeaveGuardProvider, useLeaveGuard } from "./LeaveGuard";
 import { Overview } from "./Overview";
 import { BottomBar, MenuSheet, SideMenu } from "./PanelNav";
 import PublishButton from "./PublishButton";
+import { buttonClass, buttonProps } from "./formParts";
 import { PublishStatusProvider } from "./PublishStatus";
 import SearchBar from "./SearchBar";
 import styles from "./panel.module.css";
@@ -33,7 +34,7 @@ import TaskBoard from "./TaskBoard";
 import { loadMyTasks } from "@/lib/admin/loadMyTasks";
 import TechStackEditor from "./TechStackEditor";
 
-const buttonStyle: React.CSSProperties = {
+const submitStyle: React.CSSProperties = {
   width: "100%",
   minHeight: 44,
   background: "var(--surface-alt)",
@@ -54,7 +55,7 @@ function SubmitButton({ label }: { label: string }): React.JSX.Element {
   return (
     <button
       type="submit"
-      style={{ ...buttonStyle, opacity: pending ? 0.6 : 1 }}
+      style={{ ...submitStyle, opacity: pending ? 0.6 : 1 }}
       disabled={pending}
     >
       {label}
@@ -205,13 +206,14 @@ function OwnerShell(): React.JSX.Element {
   const dark = theme === "dark";
 
   return (
-    <section aria-label="Admin" data-admin-root="true" className={styles.cmsPanelShell}>
+    <section aria-label="Admin" data-admin-root="true" data-admin-shell="true" className={styles.cmsPanelShell}>
       <header className={styles.topBar}>
         <h1 className={styles.title}>Admin</h1>
         <SearchBar index={searchIndex} onPick={pickResult} shortcutEnabled={!menuOpen && !pickerOpen && !guard.promptOpen} />
         <button
           type="button"
-          className={styles.themeToggle}
+          {...buttonProps("quiet")}
+          className={buttonClass("quiet", styles.themeToggle)}
           aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
           onClick={toggleTheme}
         >
@@ -219,6 +221,7 @@ function OwnerShell(): React.JSX.Element {
         </button>
         <PublishButton />
       </header>
+      <div className={styles.shellBody}>
       <SideMenu
         sections={ADMIN_SECTIONS}
         current={selected}
@@ -247,6 +250,7 @@ function OwnerShell(): React.JSX.Element {
         {selected === "tech-stack" && <TechStackEditor key={screenKey("tech-stack")} {...screenProps("tech-stack")} />}
         {selected === "blog-posts" && <BlogPostsEditor key={screenKey("blog-posts")} {...screenProps("blog-posts")} />}
       </main>
+      </div>
       <BottomBar
         bar={bar.shown}
         current={selected}

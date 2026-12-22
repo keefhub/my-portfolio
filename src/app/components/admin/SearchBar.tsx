@@ -9,6 +9,7 @@ import {
   type SearchIndex,
   type SearchItem,
 } from "@/lib/admin/search";
+import { ErrorMessage } from "./formParts";
 import styles from "./searchBar.module.css";
 
 export default function SearchBar(props: {
@@ -160,9 +161,7 @@ export default function SearchBar(props: {
             </p>
           )}
           {outcome !== null && outcome.unavailable.length > 0 && (
-            <p role="alert" className={styles.alert}>
-              {SEARCH_MESSAGES.unavailable(outcome.unavailable)}
-            </p>
+            <ErrorMessage text={SEARCH_MESSAGES.unavailable(outcome.unavailable)} />
           )}
           {outcome !== null && outcome.results.length > 0 && (
             <ul

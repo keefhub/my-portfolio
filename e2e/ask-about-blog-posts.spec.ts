@@ -1006,7 +1006,7 @@ test("E2E-20: pressing a post source, published or draft, opens that post in the
     await button(sourcesList(page), pass.title).click();
 
     await expect(button(sectionsNav(page), "Posts"), `Posts is current (${pass.title})`).toHaveAttribute("aria-current", "page");
-    await expect(page.getByRole("heading", { level: 3, name: "Edit entry", exact: true }), `the editor opens (${pass.title})`).toBeVisible();
+    await expect(page.getByRole("heading", { level: 3, name: "Edit post", exact: true }), `the editor opens (${pass.title})`).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Title", exact: true }), `the editor holds the post (${pass.title})`).toHaveValue(pass.title);
     await expect(askScreen(page), `the Ask screen is gone (${pass.title})`).toBeHidden();
     await context.close();

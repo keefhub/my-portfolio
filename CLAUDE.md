@@ -487,6 +487,12 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 128 | [move-note-sub-topics](docs/features/move-note-sub-topics/story.md) | Needs sub topics to exist; adds the move, the main-with-subs rule and course cascade |
 | 129 | [delete-main-topic-with-sub-topics](docs/features/delete-main-topic-with-sub-topics/story.md) | Needs sub topics to delete; independent of the move |
 | 130 | [assistant-names-main-topic](docs/features/assistant-names-main-topic/story.md) | Last: saves through the notes route and uses the nesting and move rules |
+| 131 | [admin-type-and-status-styles](docs/features/admin-type-and-status-styles/story.md) | Carries the type scale, button kinds, status tokens and the one error style that every later slice uses |
+| 132 | [admin-shell-and-overview](docs/features/admin-shell-and-overview/story.md) | Uses the shared styles; the Overview is the first screen the owner sees and shows the status labels the board reuses |
+| 133 | [admin-form-window](docs/features/admin-form-window/story.md) | Highest risk and widest; the board, subscriptions and wording slices all assume forms are in a window |
+| 134 | [admin-task-board-look](docs/features/admin-task-board-look/story.md) | Needs the window so the board shows only tasks; reuses the Overview's status labels |
+| 135 | [admin-subscriptions-layout](docs/features/admin-subscriptions-layout/story.md) | Needs the window so no form is open on the page; adds the interactive yearly chart |
+| 136 | [admin-wording-and-knowledge-base](docs/features/admin-wording-and-knowledge-base/story.md) | Last: words must be applied once every form and button is in its final place, and spec updates are done once |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

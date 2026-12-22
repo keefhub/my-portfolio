@@ -176,7 +176,7 @@ const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "M
 const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
 const tagsArea = (page: Page): Locator => page.getByRole("group", { name: "Subscription tags", exact: true });
 const tagList = (page: Page): Locator => tagsArea(page).getByRole("list", { name: "All subscription tags", exact: true });
-const tagNameBox = (page: Page): Locator => tagsArea(page).getByLabel("Tag name", { exact: true });
+const tagNameBox = (page: Page): Locator => page.getByRole("dialog").getByLabel("Tag name", { exact: true });
 const subsList = (page: Page): Locator => page.getByRole("list", { name: "Subscriptions", exact: true });
 const entryOf = (page: Page, name: string): Locator =>
   subsList(page).getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name, exact: true }) });
@@ -213,11 +213,11 @@ async function desk(browser: Browser): Promise<{ context: BrowserContext; page: 
 
 test("E2E-ACC-01: the owner creates a tag, renames it and deletes it in the Subscriptions section, and each change is still there after a reload (§6.1)", async ({ browser, request }) => {
   const { context, page } = await desk(browser);
-  await expect(tagsArea(page)).toContainText("No tags yet");
+  await expect(tagsArea(page)).toContainText("No tags yet.");
 
-  await btn(tagsArea(page), "New tag").click();
+  await btn(page.getByRole("group", { name: "Subscriptions toolbar", exact: true }), "Add tag").click();
   await tagNameBox(page).fill("Work");
-  await btn(tagsArea(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save tag").click();
   await expect(tagList(page).getByRole("listitem")).toHaveCount(1);
   await page.reload();
   await btn(adminMenu(page), "Subscriptions").click();
@@ -226,7 +226,7 @@ test("E2E-ACC-01: the owner creates a tag, renames it and deletes it in the Subs
 
   await btn(tagsArea(page), "Rename tag Work").click();
   await tagNameBox(page).fill("Office");
-  await btn(tagsArea(page), "Save").click();
+  await btn(page.getByRole("dialog"), "Save tag").click();
   await expect(tagList(page).getByRole("listitem")).toContainText("Office");
   await page.reload();
   await btn(adminMenu(page), "Subscriptions").click();
@@ -239,7 +239,7 @@ test("E2E-ACC-01: the owner creates a tag, renames it and deletes it in the Subs
   await expect(tagList(page).getByRole("listitem")).toHaveCount(0);
   await page.reload();
   await btn(adminMenu(page), "Subscriptions").click();
-  await expect(tagsArea(page)).toContainText("No tags yet");
+  await expect(tagsArea(page)).toContainText("No tags yet.");
   expect((await readTags(request)).tags).toEqual([]);
   await context.close();
 });
@@ -346,17 +346,19 @@ test("E2E-ACC-04: deleting a tag that subscriptions use leaves every subscriptio
 test("E2E-ACC-05: the owner sets the monthly income with a currency, changes the currency, and both are still there after a reload (§6.5)", async ({ browser, request }) => {
   const { context, page } = await desk(browser);
   await expect(incomeBox(page)).toContainText("Monthly income is not set");
-  await incomeBox(page).getByLabel("Income amount", { exact: true }).fill("4200");
-  await incomeBox(page).getByLabel("Income currency", { exact: true }).selectOption("SGD");
-  await btn(incomeBox(page), "Save income").click();
+  await page.getByRole("group", { name: "Subscriptions toolbar", exact: true }).getByRole("button", { name: /^(Set|Change) income$/ }).click();
+  await page.getByRole("dialog", { name: "Monthly income", exact: true }).getByLabel("Income amount", { exact: true }).fill("4200");
+  await page.getByRole("dialog", { name: "Monthly income", exact: true }).getByLabel("Income currency", { exact: true }).selectOption("SGD");
+  await btn(page.getByRole("dialog", { name: "Monthly income", exact: true }), "Save income").click();
   await expect(incomeBox(page)).toContainText("SGD 4,200.00");
   await page.reload();
   await btn(adminMenu(page), "Subscriptions").click();
   await expect(incomeBox(page)).toContainText("SGD 4,200.00");
 
-  await incomeBox(page).getByLabel("Income amount", { exact: true }).fill("3000");
-  await incomeBox(page).getByLabel("Income currency", { exact: true }).selectOption("USD");
-  await btn(incomeBox(page), "Save income").click();
+  await page.getByRole("group", { name: "Subscriptions toolbar", exact: true }).getByRole("button", { name: /^(Set|Change) income$/ }).click();
+  await page.getByRole("dialog", { name: "Monthly income", exact: true }).getByLabel("Income amount", { exact: true }).fill("3000");
+  await page.getByRole("dialog", { name: "Monthly income", exact: true }).getByLabel("Income currency", { exact: true }).selectOption("USD");
+  await btn(page.getByRole("dialog", { name: "Monthly income", exact: true }), "Save income").click();
   await page.reload();
   await btn(adminMenu(page), "Subscriptions").click();
   await expect(incomeBox(page)).toContainText("USD 3,000.00");
@@ -562,12 +564,13 @@ test("E2E-ACC-11: the server refuses an income that is negative, not a number, o
   // The section itself shows a message and saves nothing for a bad amount.
   await putIncome(request, 4200, "SGD");
   const { context, page } = await desk(browser);
-  await incomeBox(page).getByLabel("Income amount", { exact: true }).fill("-5");
-  await btn(incomeBox(page), "Save income").click();
-  await expect(incomeBox(page).getByRole("alert")).toHaveText("The income cannot be negative.");
-  await incomeBox(page).getByLabel("Income amount", { exact: true }).fill("abc");
-  await btn(incomeBox(page), "Save income").click();
-  await expect(incomeBox(page).getByRole("alert")).toHaveText("The income must be a number, for example 4200.");
+  await page.getByRole("group", { name: "Subscriptions toolbar", exact: true }).getByRole("button", { name: /^(Set|Change) income$/ }).click();
+  await page.getByRole("dialog", { name: "Monthly income", exact: true }).getByLabel("Income amount", { exact: true }).fill("-5");
+  await btn(page.getByRole("dialog", { name: "Monthly income", exact: true }), "Save income").click();
+  await expect(page.getByRole("dialog", { name: "Monthly income", exact: true }).getByRole("alert")).toHaveText("The income cannot be negative.");
+  await page.getByRole("dialog", { name: "Monthly income", exact: true }).getByLabel("Income amount", { exact: true }).fill("abc");
+  await btn(page.getByRole("dialog", { name: "Monthly income", exact: true }), "Save income").click();
+  await expect(page.getByRole("dialog", { name: "Monthly income", exact: true }).getByRole("alert")).toHaveText("The income must be a number, for example 4200.");
   await page.reload();
   await btn(adminMenu(page), "Subscriptions").click();
   await expect(incomeBox(page)).toContainText("SGD 4,200.00");
@@ -697,8 +700,9 @@ test("E2E-ACC-15: no public page loads the tag, income or chart code, and none o
   const used = await desk(browser);
   await expect(panelOf(used.page)).toContainText("Secret-Tag-Zq");
   await btn(filterOf(used.page), "Secret-Tag-Zq").click();
-  await incomeBox(used.page).getByLabel("Income amount", { exact: true }).fill("5000");
-  await btn(incomeBox(used.page), "Save income").click();
+  await used.page.getByRole("group", { name: "Subscriptions toolbar", exact: true }).getByRole("button", { name: /^(Set|Change) income$/ }).click();
+  await used.page.getByRole("dialog", { name: "Monthly income", exact: true }).getByLabel("Income amount", { exact: true }).fill("5000");
+  await btn(used.page.getByRole("dialog", { name: "Monthly income", exact: true }), "Save income").click();
   await expect(incomeBox(used.page)).toContainText("EUR 5,000.00");
   await used.context.close();
   expect(embedLines()).toEqual([]);
@@ -812,7 +816,7 @@ test("E2E-ACC-18: at 375 px wide, in the light and the dark theme, the section w
     expect(r.sw, label + ": section exists").toBeGreaterThanOrEqual(0);
     expect(r.dw, label + ": page").toBeLessThanOrEqual(r.dc);
     expect(r.sw, label + ": section").toBeLessThanOrEqual(r.sc);
-    for (const target of [pieOf(page), panelOf(page), tagsArea(page), incomeBox(page), filterOf(page), ...(await slices(page).all())]) {
+    for (const target of [pieOf(page), panelOf(page), tagsArea(page), incomeBox(page), page.getByRole("group", { name: "Subscriptions toolbar", exact: true }), ...(await slices(page).all())]) {
       if ((await target.count()) === 0) continue;
       const b = await target.boundingBox();
       if (b === null) continue;
@@ -836,16 +840,19 @@ test("E2E-ACC-18: at 375 px wide, in the light and the dark theme, the section w
     await toTheme(left.page, theme);
     await expect(pieOf(left.page)).toBeVisible();
     await overflow(left.page, theme + " left over");
-    await btn(tagsArea(left.page), "New tag").click();
+    await btn(left.page.getByRole("group", { name: "Subscriptions toolbar", exact: true }), "Add tag").click();
     await overflow(left.page, theme + " new tag form");
-    await btn(tagsArea(left.page), "Cancel").click();
+    await btn(left.page.getByRole("dialog"), "Cancel").click();
     await btn(filterOf(left.page), longTag).click();
     await overflow(left.page, theme + " filtered");
     await btn(left.page, "Clear filter").click();
-    await incomeBox(left.page).getByLabel("Income amount", { exact: true }).fill("abc");
-    await btn(incomeBox(left.page), "Save income").click();
-    await expect(incomeBox(left.page).getByRole("alert")).toBeVisible();
+    await left.page.getByRole("group", { name: "Subscriptions toolbar", exact: true }).getByRole("button", { name: /^(Set|Change) income$/ }).click();
+    await left.page.getByRole("dialog", { name: "Monthly income", exact: true }).getByLabel("Income amount", { exact: true }).fill("abc");
+    await btn(left.page.getByRole("dialog", { name: "Monthly income", exact: true }), "Save income").click();
+    await expect(left.page.getByRole("dialog", { name: "Monthly income", exact: true }).getByRole("alert")).toBeVisible();
     await overflow(left.page, theme + " income error");
+    await left.page.reload();
+    await openPhone(left.page);
   }
   await left.context.close();
 

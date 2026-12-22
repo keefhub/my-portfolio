@@ -12,7 +12,7 @@ import {
 } from "@/lib/admin/taskNotes";
 import { formatDay } from "@/lib/admin/calendar";
 import { LIST_MESSAGES } from "@/lib/admin/list";
-import { buttonStyle, inputStyle, labelStyle } from "./formParts";
+import { buttonProps, ErrorMessage, inputStyle, labelStyle } from "./formParts";
 import { bindNode } from "./bindNode";
 import type { Outcome } from "./useLockedAction";
 import styles from "./taskBoard.module.css";
@@ -176,10 +176,10 @@ export default function TaskNotes(props: Props): React.JSX.Element {
               />
             </label>
             <div className={styles.noteButtons}>
-              <button type="submit" style={buttonStyle} disabled={busy}>
+              <button type="submit" {...buttonProps("secondary")} disabled={busy}>
                 Save note
               </button>
-              <button type="button" style={buttonStyle} onClick={() => cancelEdit(note.id)}>
+              <button type="button" {...buttonProps("secondary")} onClick={() => cancelEdit(note.id)}>
                 {LIST_MESSAGES.cancel}
               </button>
             </div>
@@ -199,7 +199,7 @@ export default function TaskNotes(props: Props): React.JSX.Element {
           <button
             ref={bindNode(editNodes, note.id)}
             type="button"
-            style={buttonStyle}
+            {...buttonProps("secondary")}
             aria-label={`Edit note ${preview}`}
             disabled={busy}
             onClick={() => openEdit(note)}
@@ -209,7 +209,7 @@ export default function TaskNotes(props: Props): React.JSX.Element {
           <button
             ref={bindNode(removeNodes, note.id)}
             type="button"
-            style={buttonStyle}
+            {...buttonProps("secondary")}
             aria-label={`Delete note ${preview}`}
             disabled={busy}
             onClick={() => openRemove(note)}
@@ -231,21 +231,19 @@ export default function TaskNotes(props: Props): React.JSX.Element {
           >
             <p className={styles.question}>{noteDeleteQuestion(note.text)}</p>
             {alertText !== null ? (
-              <p role="alert" className={styles.noteAlert}>
-                {alertText}
-              </p>
+              <ErrorMessage text={alertText} />
             ) : null}
             <div className={styles.noteButtons}>
               <button
                 ref={confirmCancelRef}
                 type="button"
-                style={buttonStyle}
+                {...buttonProps("secondary")}
                 disabled={busy}
                 onClick={() => cancelRemove(note.id)}
               >
                 {LIST_MESSAGES.cancel}
               </button>
-              <button type="button" style={buttonStyle} disabled={busy} onClick={() => void confirmRemove(note.id)}>
+              <button type="button" {...buttonProps("secondary")} disabled={busy} onClick={() => void confirmRemove(note.id)}>
                 Delete this note
               </button>
             </div>
@@ -268,9 +266,7 @@ export default function TaskNotes(props: Props): React.JSX.Element {
         </ul>
       )}
       {alertText !== null && !removeOpen ? (
-        <p role="alert" className={styles.noteAlert}>
-          {alertText}
-        </p>
+        <ErrorMessage text={alertText} />
       ) : null}
       <form aria-label="Add dated note" noValidate className={styles.noteForm} onSubmit={submitAdd}>
         <label style={labelStyle}>
@@ -284,7 +280,7 @@ export default function TaskNotes(props: Props): React.JSX.Element {
           />
         </label>
         <div className={styles.noteButtons}>
-          <button type="submit" style={buttonStyle} disabled={busy}>
+          <button type="submit" {...buttonProps("secondary")} disabled={busy}>
             Add note
           </button>
         </div>

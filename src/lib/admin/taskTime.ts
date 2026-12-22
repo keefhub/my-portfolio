@@ -65,7 +65,7 @@ export function timeProblemMessage(problem: TimeProblem): string {
 export const TIME_MESSAGES: { saveFailed: string; deleteFailed: string; empty: string } = {
   saveFailed: "The time could not be saved. Try again.",
   deleteFailed: "The time entry could not be deleted. Try again.",
-  empty: "No time entries yet",
+  empty: "No time entries yet.",
 };
 
 export function formatMinutes(minutes: number): string {

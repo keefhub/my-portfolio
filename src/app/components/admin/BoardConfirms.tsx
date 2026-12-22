@@ -3,7 +3,7 @@
 import { LIST_MESSAGES } from "@/lib/admin/list";
 import { columnRemoveQuestion, type TaskColumn } from "@/lib/admin/taskColumns";
 import { TASK_MESSAGES, taskDeleteQuestion, type Task } from "@/lib/admin/tasks";
-import { buttonStyle, errorStyle } from "./formParts";
+import { buttonProps, ErrorMessage } from "./formParts";
 import styles from "./taskBoard.module.css";
 
 export function RemoveColumnConfirm(props: {
@@ -13,13 +13,13 @@ export function RemoveColumnConfirm(props: {
   onCancel: () => void;
 }): React.JSX.Element {
   return (
-    <div role="group" aria-label="Confirm remove" className={styles.confirm}>
+    <div role="group" aria-label="Confirm delete" className={styles.confirm}>
       <p className={styles.question}>{columnRemoveQuestion(props.column.name)}</p>
       <div className={styles.actions}>
-        <button type="button" style={buttonStyle} disabled={props.busy} onClick={props.onConfirm}>
-          Confirm remove
+        <button type="button" {...buttonProps("secondary")} disabled={props.busy} onClick={props.onConfirm}>
+          Confirm delete
         </button>
-        <button type="button" style={buttonStyle} disabled={props.busy} onClick={props.onCancel}>
+        <button type="button" {...buttonProps("secondary")} disabled={props.busy} onClick={props.onCancel}>
           {LIST_MESSAGES.cancel}
         </button>
       </div>
@@ -41,15 +41,13 @@ export function DeleteTaskConfirm(props: {
     <div ref={groupRef} role="group" aria-label="Confirm delete" className={styles.confirm}>
       <p className={styles.question}>{taskDeleteQuestion(task.title)}</p>
       {failed ? (
-        <p role="alert" style={{ ...errorStyle, color: "var(--foreground)", fontWeight: 600 }}>
-          {TASK_MESSAGES.deleteFailed}
-        </p>
+        <ErrorMessage text={TASK_MESSAGES.deleteFailed} />
       ) : null}
       <div className={styles.actions}>
-        <button type="button" style={buttonStyle} disabled={busy} ref={cancelRef} onClick={onCancel}>
+        <button type="button" {...buttonProps("secondary")} disabled={busy} ref={cancelRef} onClick={onCancel}>
           {LIST_MESSAGES.cancel}
         </button>
-        <button type="button" style={buttonStyle} disabled={busy} onClick={onConfirm}>
+        <button type="button" {...buttonProps("secondary")} disabled={busy} onClick={onConfirm}>
           Confirm delete
         </button>
       </div>

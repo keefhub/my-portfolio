@@ -175,7 +175,7 @@ async function openBlog(page: Page): Promise<void> {
     }
     await expect(heading).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 15000 });
-  await expect(button(page, "New post")).toBeVisible();
+  await expect(button(page, "Add post")).toBeVisible();
 }
 
 function gitGrep(args: string[]): { stdout: string; status: number | null } {
@@ -235,7 +235,7 @@ test("E2E-01: the preview shows the body as the blog would, and nothing else", a
   dbSeedWith([], []);
   const { context, page } = await ownerPage(browser, baseURL as string);
   await openBlog(page);
-  await button(page, "New post").click();
+  await button(page, "Add post").click();
   await field(page, "Title").fill("Why I moved to static export");
   await field(page, "Excerpt").fill("Notes on the trade-offs");
   await chooseDay(page, "2026-05-15");
@@ -293,7 +293,7 @@ test("E2E-02: the preview has the blog's markup details and its code colours", a
   const { context, page } = await ownerPage(browser, baseURL as string);
   await publishAs(context);
   await openBlog(page);
-  await button(page, "New post").click();
+  await button(page, "Add post").click();
   const body = [
     "## Second heading",
     "",
@@ -357,7 +357,7 @@ test("E2E-03: the preview's markup equals the public article's for both reposito
   for (const slug of ["markup-one", "markup-two"]) {
     const text = bodies[slug];
     await openBlog(page);
-    await button(page, "New post").click();
+    await button(page, "Add post").click();
     await showMarkdownBody(page);
     await field(page, "Body").fill(text);
     await button(page, "Preview").click();
@@ -394,7 +394,7 @@ test("E2E-04: Preview and Back to form keep every field, and Cancel after previe
   dbSeedWith([], []);
   const { context, page } = await ownerPage(browser, baseURL as string);
   await openBlog(page);
-  await button(page, "New post").click();
+  await button(page, "Add post").click();
   const typedBody = "## Round trip\n\n  indented line\n\ttab line\n";
   await field(page, "Title").fill("Why I moved to static export");
   await field(page, "Excerpt").fill("Notes on the trade-offs");
@@ -411,7 +411,7 @@ test("E2E-04: Preview and Back to form keep every field, and Cancel after previe
 
   // (a)
   await expect(previewOf(page)).toBeVisible();
-  await expect(button(page, "Save")).toHaveCount(0);
+  await expect(button(page, "Save post")).toHaveCount(0);
   await expect(button(page, "Cancel")).toHaveCount(0);
   await expect(button(page, "Back to form")).toBeVisible();
   await expect(field(page, "Title")).toHaveCount(0);
@@ -429,7 +429,7 @@ test("E2E-04: Preview and Back to form keep every field, and Cancel after previe
   await expect(featuredBox(page)).toBeChecked();
   await expect(statusSelect(page)).toHaveValue("Published");
   expect(await selected(imageSelect(page))).toBe("None");
-  await expect(button(page, "Save")).toBeVisible();
+  await expect(button(page, "Save post")).toBeVisible();
   await expect(button(page, "Cancel")).toBeVisible();
   await expect(button(page, "Preview")).toBeVisible();
 
@@ -457,7 +457,7 @@ test("E2E-05: the preview shows the body only and sends no request, even with a 
   dbSeedWith([DIAGRAM_IMAGE], []);
   const { context, page } = await ownerPage(browser, baseURL as string);
   await openBlog(page);
-  await button(page, "New post").click();
+  await button(page, "Add post").click();
   await field(page, "Title").fill("Cover check");
   await field(page, "Cover alt text").fill("A diagram of the build");
   await showMarkdownBody(page);
@@ -495,7 +495,7 @@ test("E2E-06: a signed-out session does not stop the preview, and the later save
   dbSeedWith([], []);
   const { context, page } = await ownerPage(browser, baseURL as string);
   await openBlog(page);
-  await button(page, "New post").click();
+  await button(page, "Add post").click();
   await field(page, "Title").fill("Session test");
   await field(page, "Excerpt").fill("Short");
   await chooseDay(page, "2026-05-15");
@@ -514,7 +514,7 @@ test("E2E-06: a signed-out session does not stop the preview, and the later save
   // (b)
   await expect(previewOf(page)).toBeVisible();
   await button(page, "Back to form").click();
-  await button(page, "Save").click();
+  await button(page, "Save post").click();
 
   await expect(alertWith(page, SAVE_FAILED)).toBeVisible();
   expect(dbPosts()).toEqual([]);
@@ -539,7 +539,7 @@ test("E2E-07: an existing post previews only while the form is open, and Cancel 
   await button(postItems(page).filter({ hasText: "Why I moved to static export" }), "Edit").click();
 
   // (b)
-  await expect(page.getByRole("heading", { name: "Edit entry", level: 3 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Edit post", level: 3 })).toBeVisible();
   await expect(button(page, "Preview")).toBeVisible();
 
   await showMarkdownBody(page);
@@ -575,7 +575,7 @@ test("E2E-08: an empty or blank body shows a calm notice and no refusal, and the
   dbSeedWith([], []);
   const { context, page } = await ownerPage(browser, baseURL as string);
   await openBlog(page);
-  await button(page, "New post").click();
+  await button(page, "Add post").click();
 
   await showMarkdownBody(page);
   for (const typed of ["", "   \n\n\t  \n"]) {
@@ -618,7 +618,7 @@ test("E2E-09: on a phone the buttons are reachable and wide content scrolls insi
     viewport: { width: 375, height: 667 },
   });
   await openBlog(page);
-  await button(page, "New post").click();
+  await button(page, "Add post").click();
 
   const previewBox = await button(page, "Preview").boundingBox();
   expect(previewBox, "Preview button box").not.toBeNull();
@@ -711,7 +711,7 @@ test("E2E-10: the preview text follows the theme tokens in light and dark", asyn
   dbSeedWith([], []);
   const { context, page } = await ownerPage(browser, baseURL as string);
   await openBlog(page);
-  await button(page, "New post").click();
+  await button(page, "Add post").click();
   await showMarkdownBody(page);
   await field(page, "Body").fill("A plain paragraph");
   await button(page, "Preview").click();
@@ -747,7 +747,7 @@ test("E2E-11: a visitor and another account never reach the preview", async ({ b
 
   const outsiders = async (page: Page): Promise<void> => {
     await expect(button(page, "Preview")).toHaveCount(0);
-    await expect(button(page, "New post")).toHaveCount(0);
+    await expect(button(page, "Add post")).toHaveCount(0);
     await expect(field(page, "Body")).toHaveCount(0);
     await expect(menu(page)).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Blog posts", level: 2 })).toHaveCount(0);
@@ -784,7 +784,7 @@ test("E2E-12: reloading while previewing returns to the panel and loses the unsa
     void dialog.accept();
   });
   await openBlog(page);
-  await button(page, "New post").click();
+  await button(page, "Add post").click();
   await field(page, "Title").fill("Unsaved title");
   await showMarkdownBody(page);
   await field(page, "Body").fill("Unsaved body");
@@ -815,7 +815,7 @@ test("E2E-13: a double activation previews once, and the keyboard works without 
   dbSeedWith([], []);
   const { context, page } = await ownerPage(browser, baseURL as string);
   await openBlog(page);
-  await button(page, "New post").click();
+  await button(page, "Add post").click();
   await showMarkdownBody(page);
   await field(page, "Body").fill("Keyboard check");
 
@@ -857,7 +857,7 @@ test("E2E-14: a long body is shown whole and comes back unchanged", async ({ bro
   dbSeedWith([], []);
   const { context, page } = await ownerPage(browser, baseURL as string);
   await openBlog(page);
-  await button(page, "New post").click();
+  await button(page, "Add post").click();
   const long = Array.from({ length: 200 }, (_, i) => "Paragraph " + String(i + 1).padStart(3, "0")).join("\n\n");
   await showMarkdownBody(page);
   await field(page, "Body").fill(long);

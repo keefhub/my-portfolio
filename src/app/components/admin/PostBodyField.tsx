@@ -9,8 +9,8 @@ import {
 } from "@/lib/admin/postBody";
 import {
   FieldError,
-  buttonStyle,
-  errorStyle,
+  buttonProps,
+  ErrorMessage,
   fieldProps,
   labelStyle,
   statusStyle,
@@ -232,7 +232,7 @@ export default function PostBodyField(props: Props): React.JSX.Element {
         <div role="group" aria-label="Body view" className={styles.toolbar}>
           <button
             type="button"
-            style={buttonStyle}
+            {...buttonProps("secondary")}
             aria-pressed={view === "visual"}
             disabled={disabled || visualBlocked}
             onClick={chooseVisual}
@@ -241,7 +241,7 @@ export default function PostBodyField(props: Props): React.JSX.Element {
           </button>
           <button
             type="button"
-            style={buttonStyle}
+            {...buttonProps("secondary")}
             aria-pressed={view === "markdown"}
             disabled={disabled}
             onClick={chooseMarkdown}
@@ -252,7 +252,7 @@ export default function PostBodyField(props: Props): React.JSX.Element {
         <button
           type="button"
           ref={insertRef}
-          style={buttonStyle}
+          {...buttonProps("secondary")}
           aria-haspopup="dialog"
           aria-expanded={pickerOpen}
           disabled={disabled || (view === "visual" && !ready)}
@@ -274,9 +274,7 @@ export default function PostBodyField(props: Props): React.JSX.Element {
         </p>
       )}
       {view === "markdown" && loadFailed && (
-        <p role="alert" style={errorStyle}>
-          {POST_BODY_MESSAGES.loadFailed}
-        </p>
+        <ErrorMessage text={POST_BODY_MESSAGES.loadFailed} />
       )}
       {view === "markdown" ? (
         <>

@@ -348,7 +348,7 @@ const btn = (scope: Locator | Page, name: string): Locator => scope.getByRole("b
 const adminMenu = (page: Page): Locator => page.getByRole("navigation", { name: "Admin sections" });
 const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "Main sections" });
 const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
-const fieldOf = (page: Page): Locator => screenOf(page).getByLabel("Column name");
+const fieldOf = (page: Page): Locator => page.getByLabel("Column name");
 
 async function openTasks(page: Page, width: number): Promise<void> {
   if (width >= 1000) {
@@ -372,7 +372,7 @@ async function seeNames(page: Page, names: string[]): Promise<void> {
 async function addColumn(page: Page, name: string): Promise<void> {
   await btn(screenOf(page), "Add column").click();
   await fieldOf(page).fill(name);
-  await btn(screenOf(page), "Save").click();
+  await btn(page, "Save column").click();
   await expect(screenOf(page).getByText("Column added")).toBeVisible();
 }
 const pageWidth = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth);
@@ -450,7 +450,7 @@ test("E2E-02: the owner sees the starting columns at 375 in the dark theme", asy
   expect(await contrastOf(btn(screenOf(page), "Add column"))).toBeGreaterThanOrEqual(4.5);
   const toDo = itemOf(page, "To do");
   expect(await contrastOf(btn(toDo, "Rename"))).toBeGreaterThanOrEqual(4.5);
-  expect(await contrastOf(btn(toDo, "Remove"))).toBeGreaterThanOrEqual(4.5);
+  expect(await contrastOf(btn(toDo, "Delete"))).toBeGreaterThanOrEqual(4.5);
   await context.close();
 });
 
@@ -463,8 +463,8 @@ test("E2E-03: the owner removes all three starting columns and they do not come 
   const { context, page } = await newOwnerContext(browser, 1280);
   await openTasks(page, 1280);
   for (let i = 0; i < 3; i++) {
-    await btn(listOf(page).getByRole("listitem").first(), "Remove").click();
-    await btn(page, "Confirm remove").click();
+    await btn(listOf(page).getByRole("listitem").first(), "Delete").click();
+    await btn(page, "Confirm delete").click();
     await expect(headingsOf(page)).toHaveCount(2 - i);
   }
   await expect(screenOf(page).getByText("No columns yet")).toBeVisible();
@@ -485,10 +485,10 @@ test("E2E-04: the owner adds a column and it is still there after a reload", asy
   await openTasks(page, 1280);
   await btn(screenOf(page), "Add column").click();
   await fieldOf(page).fill("Waiting");
-  await btn(screenOf(page), "Save").click();
+  await btn(page, "Save column").click();
   await expect(screenOf(page).getByText("Column added")).toBeVisible();
   await expect(fieldOf(page)).toHaveCount(0);
-  await expect(btn(screenOf(page), "Save")).toHaveCount(0);
+  await expect(btn(page, "Save column")).toHaveCount(0);
   await seeNames(page, [...DEFAULT_NAMES, "Waiting"]);
   await reopen(page);
   await seeNames(page, [...DEFAULT_NAMES, "Waiting"]);
@@ -505,7 +505,7 @@ test("E2E-05: the owner renames a column and its place stays", async ({ browser,
   await btn(itemOf(page, "In progress"), "Rename").click();
   await expect(fieldOf(page)).toHaveValue("In progress");
   await fieldOf(page).fill("Doing");
-  await btn(screenOf(page), "Save").click();
+  await btn(page, "Save column").click();
   await expect(screenOf(page).getByText("Column renamed")).toBeVisible();
   await seeNames(page, ["To do", "Doing", "Done"]);
   await expect(page.getByRole("heading", { level: 3, name: "In progress", exact: true })).toHaveCount(0);
@@ -523,16 +523,16 @@ test("E2E-06: the owner removes a column after confirming", async ({ browser, re
   const { context, page } = await newOwnerContext(browser, 1280);
   await openTasks(page, 1280);
   const item = itemOf(page, "Waiting");
-  await btn(item, "Remove").click();
-  const group = item.getByRole("group", { name: "Confirm remove" });
+  await btn(item, "Delete").click();
+  const group = item.getByRole("group", { name: "Confirm delete" });
   await expect(group).toBeVisible();
-  await expect(group).toContainText('Remove the column "Waiting"?');
-  await expect(btn(group, "Confirm remove")).toBeVisible();
+  await expect(group).toContainText('Delete the column "Waiting"?');
+  await expect(btn(group, "Confirm delete")).toBeVisible();
   await expect(btn(group, "Cancel")).toBeVisible();
   await expect(headingsOf(page)).toHaveCount(4);
   expect(await getNames(request)).toHaveLength(4);
-  await btn(group, "Confirm remove").click();
-  await expect(screenOf(page).getByText("Column removed")).toBeVisible();
+  await btn(group, "Confirm delete").click();
+  await expect(screenOf(page).getByText("Column deleted.")).toBeVisible();
   await seeNames(page, DEFAULT_NAMES);
   await reopen(page);
   await seeNames(page, DEFAULT_NAMES);
@@ -547,16 +547,16 @@ test("E2E-07: cancelling the removal keeps the column", async ({ browser, reques
   const { context, page } = await newOwnerContext(browser, 1280);
   await openTasks(page, 1280);
   const item = itemOf(page, "Waiting");
-  await btn(item, "Remove").click();
+  await btn(item, "Delete").click();
   await btn(item, "Cancel").click();
-  await expect(page.getByRole("group", { name: "Confirm remove" })).toBeHidden();
+  await expect(page.getByRole("group", { name: "Confirm delete" })).toBeHidden();
   await seeNames(page, [...DEFAULT_NAMES, "Waiting"]);
   await reopen(page);
   await seeNames(page, [...DEFAULT_NAMES, "Waiting"]);
   const names = await getNames(request);
   expect(names).toHaveLength(4);
   expect(names[3]).toBe("Waiting");
-  await expect(screenOf(page).getByText("Column removed")).toHaveCount(0);
+  await expect(screenOf(page).getByText("Column deleted.")).toHaveCount(0);
   await context.close();
 });
 
@@ -572,11 +572,12 @@ test("E2E-08: a blank, repeated or too long name is refused and nothing is store
   for (const c of cases) {
     await btn(screenOf(page), "Add column").click();
     await fieldOf(page).fill(c.typed);
-    await btn(screenOf(page), "Save").click();
-    await expect(screenOf(page).getByRole("alert").filter({ hasText: c.alert })).toBeVisible();
+    await btn(page, "Save column").click();
+    await expect(page.getByRole("alert").filter({ hasText: c.alert })).toBeVisible();
     await expect(fieldOf(page)).toHaveValue(c.typed);
     await seeNames(page, DEFAULT_NAMES);
-    await btn(screenOf(page), "Cancel").click();
+    await btn(page, "Cancel").click();
+    await btn(page, "Leave without saving").click();
   }
   await reopen(page);
   await seeNames(page, DEFAULT_NAMES);
@@ -593,13 +594,13 @@ test("E2E-09: names are trimmed, any length up to 60 is allowed and capitals cou
   await seeNames(page, [...DEFAULT_NAMES, sixty, "Waiting"]);
   await btn(itemOf(page, "Done"), "Rename").click();
   await fieldOf(page).fill("DONE");
-  await btn(screenOf(page), "Save").click();
+  await btn(page, "Save column").click();
   await expect(screenOf(page).getByText("Column renamed")).toBeVisible();
   await expect(headingsOf(page).nth(2)).toHaveText("DONE");
   await btn(itemOf(page, "DONE"), "Rename").click();
   await fieldOf(page).fill(" to do ");
-  await btn(screenOf(page), "Save").click();
-  await expect(screenOf(page).getByRole("alert").filter({ hasText: "A column with this name already exists." })).toBeVisible();
+  await btn(page, "Save column").click();
+  await expect(page.getByRole("alert").filter({ hasText: "A column with this name already exists." })).toBeVisible();
   await expect(headingsOf(page).nth(2)).toHaveText("DONE");
   expect(await getNames(request)).toEqual(["To do", "In progress", "DONE", sixty, "Waiting"]);
   await context.close();
@@ -612,13 +613,13 @@ test("E2E-10: a failed add keeps the typed name and can be tried again", async (
   dbBreak();
   await btn(screenOf(page), "Add column").click();
   await fieldOf(page).fill("Waiting");
-  await btn(screenOf(page), "Save").click();
-  await expect(screenOf(page).getByRole("alert").filter({ hasText: "The column could not be saved. Try again." })).toBeVisible();
+  await btn(page, "Save column").click();
+  await expect(page.getByRole("alert").filter({ hasText: "The column could not be saved. Try again." })).toBeVisible();
   await expect(fieldOf(page)).toHaveValue("Waiting");
-  await expect(btn(screenOf(page), "Save")).toBeVisible();
+  await expect(btn(page, "Save column")).toBeVisible();
   await seeNames(page, DEFAULT_NAMES);
   dbFix();
-  await btn(screenOf(page), "Save").click();
+  await btn(page, "Save column").click();
   await expect(screenOf(page).getByText("Column added")).toBeVisible();
   await expect(headingsOf(page)).toHaveCount(4);
   await reopen(page);
@@ -633,13 +634,14 @@ test("E2E-11: a failed rename or remove changes nothing", async ({ browser }) =>
   dbBreak();
   await btn(itemOf(page, "Done"), "Rename").click();
   await fieldOf(page).fill("Finished");
-  await btn(screenOf(page), "Save").click();
-  await expect(screenOf(page).getByRole("alert").filter({ hasText: "The column could not be saved. Try again." })).toBeVisible();
+  await btn(page, "Save column").click();
+  await expect(page.getByRole("alert").filter({ hasText: "The column could not be saved. Try again." })).toBeVisible();
   await expect(fieldOf(page)).toHaveValue("Finished");
-  await btn(screenOf(page), "Cancel").click();
-  await btn(itemOf(page, "Done"), "Remove").click();
-  await btn(page, "Confirm remove").click();
-  await expect(screenOf(page).getByRole("alert").filter({ hasText: "The column could not be removed. Try again." })).toBeVisible();
+  await btn(page, "Cancel").click();
+  await btn(page, "Leave without saving").click();
+  await btn(itemOf(page, "Done"), "Delete").click();
+  await btn(page, "Confirm delete").click();
+  await expect(screenOf(page).getByRole("alert").filter({ hasText: "The column could not be deleted. Try again." })).toBeVisible();
   await seeNames(page, DEFAULT_NAMES);
   dbFix();
   await reopen(page);
@@ -653,7 +655,7 @@ test("E2E-12: a double click on Save adds the column once", async ({ browser, re
   await openTasks(page, 1280);
   await btn(screenOf(page), "Add column").click();
   await fieldOf(page).fill("Waiting");
-  await btn(screenOf(page), "Save").click({ clickCount: 2 });
+  await btn(page, "Save column").click({ clickCount: 2 });
   await expect(headingsOf(page).filter({ hasText: "Waiting" })).toHaveCount(1);
   const names = await getNames(request);
   expect(names).toHaveLength(4);
@@ -742,7 +744,7 @@ test("E2E-19: a 60 character name stays inside the screen at 375 in both themes"
     await btn(itemOf(page, long), "Rename").click();
     await expect(fieldOf(page)).toBeVisible();
     expect(await pageWidth(page), theme + ": page width with rename open").toBeLessThanOrEqual(375);
-    await btn(screenOf(page), "Cancel").click();
+    await btn(page, "Cancel").click();
   }
   await context.close();
 });
@@ -787,7 +789,7 @@ test("E2E-21: the task code stays in its own files and follows the route and sty
     const run = spawnSync("git", ["grep", "-l", pattern, "--", "src"], { cwd: root, encoding: "utf8" });
     return run.stdout.split("\n").filter((line) => line !== "").sort();
   };
-  expect(grep("@/lib/server/taskColumnStore")).toEqual(["src/app/api/admin/tasks/columns/route.ts"]);
+  expect(grep("@/lib/server/taskColumnStore")).toEqual(["src/app/api/admin/tasks/columns/route.ts", "src/lib/server/assistantBoard.ts", "src/lib/server/assistantTaskSummary.ts"]);
   expect(grep("@/lib/admin/taskColumnsClient")).toEqual(["src/app/components/admin/useTaskBoard.ts", "src/lib/admin/taskStores.ts"]);
   expect(grep("components/admin/TaskBoard\\|./TaskBoard")).toEqual(["src/app/components/admin/AdminPanel.tsx"]);
   expect(grep('from "postgres"')).toEqual(["src/lib/server/database.ts"]);

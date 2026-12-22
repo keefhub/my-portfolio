@@ -998,7 +998,8 @@ async function ensureMenu(page: Page): Promise<void> {
   if ((await page.getByRole("dialog", { name: "All sections" }).count()) > 0) return;
   await page.getByRole("button", { name: "Menu", exact: true }).click({ timeout: 5000 });
 }
-const screenOf = (page: Page) => page.locator('section[aria-label="Experience editor"]');
+// The list and, while a form is open, the window it opens in (a dialog portalled to the body).
+const screenOf = (page: Page) => page.locator('section[aria-label="Experience editor"], [role="dialog"]');
 const listOf = (page: Page) => page.getByRole("table", { name: "Experience entries" });
 const itemsOf = (page: Page) => listOf(page).locator("tbody > tr");
 const labelsOf = (page: Page) => listOf(page).locator("th > span:first-child");
@@ -1104,9 +1105,9 @@ test("E2E-14: the owner adds an entry to an empty list and it is stored and list
   await fillAcme(page);
   await button(screen, "Add detail line").click();
   await page.getByLabel("Detail line 1", { exact: true }).fill("Cut invoice errors by 40%");
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
 
-  await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
+  await expect(screen.getByRole("status").filter({ hasNotText: NO_ENTRIES })).toHaveText(ENTRY_SAVED);
   await expect(itemsOf(page)).toHaveCount(1);
   await expect(labelsOf(page)).toHaveText(["Software Engineer"]);
   await expect(page.getByRole("heading", { name: "Add entry" })).toHaveCount(0);
@@ -1148,7 +1149,7 @@ test("E2E-15: the owner edits an entry and the change is stored and kept after a
 
   await fill(page, { title: "Senior Software Engineer" });
   await button(page, "Remove detail line 1").click();
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
 
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(labelsOf(page)).toHaveText(["Senior Software Engineer", "Analyst"]);
@@ -1274,7 +1275,7 @@ test("E2E-18: a blank required field is refused next to the field with nothing s
     await fill(page, blank);
     if (months === "start" || months === "current") await chooseMonth(page, "start", "2024-01");
     if (months === "current") await page.getByRole("checkbox", { name: "I still work here", exact: true }).check();
-    await button(screen, "Save").click();
+    await button(screen, "Save entry").click();
 
     const field =
       control === "Start month"
@@ -1306,7 +1307,7 @@ test("E2E-18: a blank required field is refused next to the field with nothing s
 
   await button(itemStarting(page, "Software Engineer"), "Edit").click();
   await fill(page, { title: "   " });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   const title = page.getByLabel("Title", { exact: true });
   await expect(title).toHaveAttribute("aria-invalid", "true");
   await expect(page.locator("#" + (await title.getAttribute("aria-describedby")))).toHaveText("Title is required");
@@ -1328,7 +1329,7 @@ test("E2E-18: a blank required field is refused next to the field with nothing s
   await page.getByLabel("Detail line 1", { exact: true }).fill("  First  ");
   await page.getByLabel("Detail line 2", { exact: true }).fill("   ");
   await page.getByLabel("Detail line 3", { exact: true }).fill("Second");
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(labelsOf(page).first()).toHaveText("Analyst");
   const stored = (dbExperience() as { id: string; position: number; data: unknown }[]).filter((r) => r.id !== ACME_ID);
@@ -1399,7 +1400,7 @@ test("E2E-20: a failed save, move or delete shows one fixed message, keeps the f
 
   await button(itemsOf(page).first(), "Edit").click();
   await fill(page, { title: "Staff Engineer" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(screen.getByRole("alert")).toHaveText(SAVE_FAILED);
   await expect(page.getByRole("heading", { name: "Edit entry" })).toBeVisible();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Staff Engineer");
@@ -1425,7 +1426,7 @@ test("E2E-20: a failed save, move or delete shows one fixed message, keeps the f
   await button(confirmGroup(page), "Cancel").click();
   await button(itemsOf(page).first(), "Edit").click();
   await fill(page, { title: "Staff Engineer" });
-  await button(screen, "Save").click();
+  await button(screen, "Save entry").click();
   await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(labelsOf(page).first()).toHaveText("Staff Engineer");
   const stored = dbExperience() as { id: string; position: number; data: { title: string } }[];
@@ -1459,7 +1460,7 @@ test("E2E-21: an entry deleted in another tab is not brought back and the stale 
   const screen2 = screenOf(second);
   await button(itemStarting(second, "Software Engineer"), "Edit").click();
   await fill(second, { title: "Resurrected" });
-  await button(screen2, "Save").click();
+  await button(screen2, "Save entry").click();
   await expect(screen2.getByRole("alert")).toHaveText(SAVE_FAILED);
   await button(screen2, "Cancel").click();
   await second.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();
@@ -1499,7 +1500,7 @@ test("E2E-22: a move or save after sign-in ended or with no network shows the fi
   await expect(screen1.getByRole("alert")).toHaveText(MOVE_FAILED);
   await button(itemsOf(one.page).first(), "Edit").click();
   await fill(one.page, { title: "Staff Engineer" });
-  await button(screen1, "Save").click();
+  await button(screen1, "Save entry").click();
   await expect(screen1.getByRole("alert")).toHaveText(SAVE_FAILED);
   await expect(editHeading(one.page)).toBeVisible();
   await expect(one.page.getByLabel("Title", { exact: true })).toHaveValue("Staff Engineer");
@@ -1518,12 +1519,12 @@ test("E2E-22: a move or save after sign-in ended or with no network shows the fi
   await expect(screen2.getByRole("alert")).toHaveText(MOVE_FAILED);
   await button(itemsOf(two.page).first(), "Edit").click();
   await fill(two.page, { title: "Offline Title" });
-  await button(screen2, "Save").click();
+  await button(screen2, "Save entry").click();
   await expect(screen2.getByRole("alert")).toHaveText(SAVE_FAILED);
   await expect(two.page.getByLabel("Title", { exact: true })).toHaveValue("Offline Title");
   expect(dbExperience()).toEqual(seed);
   await two.context.setOffline(false);
-  await button(screen2, "Save").click();
+  await button(screen2, "Save entry").click();
   await expect(screen2.getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(labelsOf(two.page).first()).toHaveText("Offline Title");
   await two.context.close();
@@ -1547,9 +1548,9 @@ test("E2E-23: while a request is in flight the screen shows its state, disables 
   const post = await holdRoute(page, "POST");
   await button(screen, "Add entry").click();
   await fillAcme(page);
-  await button(screen, "Save").dblclick();
-  await expect(screen.getByRole("status")).toHaveText("Saving…");
-  await expect(button(screen, "Save")).toBeDisabled();
+  await button(screen, "Save entry").dblclick();
+  await expect(screen.getByRole("status").filter({ hasNotText: NO_ENTRIES })).toHaveText("Saving…");
+  await expect(button(screen, "Save entry")).toBeDisabled();
   await expect(button(screen, "Cancel")).toBeDisabled();
   for (const [, label] of FIELD_LABELS) await expect(page.getByLabel(label, { exact: true }), label).toBeDisabled();
   await expect(page.getByRole("button", { name: /^Start month\b/ })).toBeDisabled();
@@ -1639,7 +1640,7 @@ test("E2E-25: two entries with the same text are two entries, and the last save 
   for (let i = 0; i < 2; i += 1) {
     await button(screen, "Add entry").click();
     await fillAcme(first.page);
-    await button(screen, "Save").click();
+    await button(screen, "Save entry").click();
     await expect(itemsOf(first.page)).toHaveCount(i + 1);
     await expect(screen.getByRole("status")).toHaveText(ENTRY_SAVED);
   }
@@ -1664,13 +1665,13 @@ test("E2E-25: two entries with the same text are two entries, and the last save 
 
   await button(itemsOf(one.page).first(), "Edit").click();
   await fill(one.page, { title: "First" });
-  await button(screenOf(one.page), "Save").click();
+  await button(screenOf(one.page), "Save entry").click();
   await expect(screenOf(one.page).getByRole("status")).toHaveText(ENTRY_SAVED);
 
   await button(itemsOf(two).first(), "Edit").click();
   await expect(two.getByLabel("Title", { exact: true })).toHaveValue("Software Engineer");
   await fill(two, { title: "Second" });
-  await button(screenOf(two), "Save").click();
+  await button(screenOf(two), "Save entry").click();
   await expect(screenOf(two).getByRole("status")).toHaveText(ENTRY_SAVED);
   await expect(screenOf(two).getByRole("alert")).toHaveCount(0);
 
@@ -1776,10 +1777,10 @@ test("E2E-26: the Experience screen fits a phone, follows the theme tokens and w
 
     await button(item, "Edit").click();
     await fill(page, { title: "   " });
-    await button(screen, "Save").click();
+    await button(screen, "Save entry").click();
     const alert = page.getByRole("alert").filter({ hasText: "Title is required" });
     await expect(alert).toHaveText("Title is required");
-    expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--accent-secondary-ink"));
+    expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--status-danger"));
     await fits("form");
     await button(screen, "Cancel").click();
     await page.getByRole("alertdialog", { name: "Leave without saving?" }).getByRole("button", { name: "Leave without saving", exact: true }).click();

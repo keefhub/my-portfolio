@@ -387,8 +387,9 @@ test("E2E-05: editing a subscription keeps its tag", async ({ browser, request }
   await openDesk(page);
   const screen = page.locator('section[aria-label="Subscriptions section"]');
   await btn(screen, "Edit Notion").click();
-  await screen.getByLabel("Price", { exact: true }).fill("12.50");
-  await btn(screen, "Save").click();
+  const editWin = page.getByRole("dialog", { name: "Edit subscription", exact: true });
+  await editWin.getByLabel("Price", { exact: true }).fill("12.50");
+  await btn(editWin, "Save subscription").click();
   await expect(entryOf(page, "Notion")).toContainText("SGD 12.50");
   await expect(entryOf(page, "Notion")).toContainText("Tag: Work");
   const put = await send(request, owner, "PUT", `${SUBS_API}?id=${notion}`, { name: "Notion", price: 9, currency: "SGD", period: "monthly", day: 3, month: null });

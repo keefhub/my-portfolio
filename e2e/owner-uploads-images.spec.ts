@@ -1463,7 +1463,7 @@ const UPLOAD_FAILED = "The image could not be uploaded.";
 const LOAD_FAILED = "The images could not be loaded.";
 const DELETE_FAILED = "That image could not be deleted.";
 const ALREADY_GONE = "That image was already deleted.";
-const EMPTY_LIST = "No images uploaded yet";
+const EMPTY_LIST = "No images uploaded yet.";
 const SECTION_LABELS = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images", "Knowledge base", "Tasks", "Subscriptions"];
 const PHOTO = {
   id: "22222222-2222-4222-8222-222222222222.jpg",
@@ -2237,7 +2237,7 @@ test("E2E-29: the Images screen fits a phone, follows the theme tokens and works
       await probe("color", "--muted"),
     );
     const alert = libraryAlert(page).filter({ hasText: "Choose an image first." });
-    expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--accent-secondary-ink"));
+    expect(await computed(alert, "color"), theme + " alert").toBe(await probe("color", "--status-danger"));
     surfaceByTheme[theme] = surfaceAlt;
     if (theme === "dark") await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
@@ -2336,7 +2336,7 @@ test("E2E-31: the profile's photo can be chosen from the uploaded images, and th
   await expect(photoSelect(page).locator("option")).toHaveText(["None", "photo.jpg", "headshot.png"]);
   await photoSelect(page).selectOption({ label: "headshot.png" });
   await expect(photoPath(page)).toHaveValue("");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save profile", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Profile saved" })).toHaveText("Profile saved");
   expect(dbStored()).toEqual({ ...KEITH_BASE, photo: publicOf(HEADSHOT.id) });
 
@@ -2387,7 +2387,7 @@ test("E2E-33: when the uploaded images cannot be loaded the profile form still l
   expect(containsNone(text, LEAKS)).toBe(true);
 
   await photoPath(page).fill("/images/keith.jpg");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save profile", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Profile saved" })).toHaveText("Profile saved");
   expect((dbStored() as { photo: string }).photo).toBe("/images/keith.jpg");
   await context.close();

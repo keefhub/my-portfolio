@@ -224,7 +224,7 @@ test("E2E-01: an edit made in the panel reaches visitors after Publish, with the
     await panelItem(page, "Quantum Notes").getByRole("button", { name: "Edit" }).click();
     await page.getByLabel("Title", { exact: true }).fill("Quantum Notes 2");
     await page.getByLabel("Demo link", { exact: true }).fill("");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("dialog", { name: /^(Add|Edit) (entry|post)$/ }).getByRole("button", { name: "Save entry", exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: "Entry saved" })).toBeVisible();
     await publishButton(page).click();
     await expect(page.getByRole("status").filter({ hasText: "Published." })).toBeVisible();

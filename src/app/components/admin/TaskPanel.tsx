@@ -13,6 +13,7 @@ import TaskForm from "./TaskForm";
 import TaskTagsEditor from "./TaskTagsEditor";
 import type { TaskBoardModel } from "./useTaskBoard";
 import styles from "./taskBoard.module.css";
+import windowStyles from "./formWindow.module.css";
 
 // What an opened task shows inside its modal: the tag editor, the change form or the details.
 export default function TaskPanel(props: {
@@ -31,7 +32,7 @@ export default function TaskPanel(props: {
   if (open.kind === "task-tags") {
     return (
       <div className={styles.modalPlain}>
-        <h4 className={styles.modalTitle}>Edit tags</h4>
+        <h4 className={windowStyles.modalTitle}>Edit tags</h4>
         <p className={styles.modalCrumb}>{task.title}</p>
         <TaskTagsEditor
           tags={board.tags}
@@ -51,7 +52,7 @@ export default function TaskPanel(props: {
   if (open.kind === "task" && open.editing) {
     return (
       <div className={styles.modalPlain}>
-        <h4 className={styles.modalTitle}>Change task</h4>
+        <h4 className={windowStyles.modalTitle}>Change task</h4>
         <TaskForm
           label="Change task"
           initial={fromTask(task, board.repeatOf(task.id), board.sprint.sprintIdOf(task.id))}

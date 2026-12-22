@@ -67,7 +67,7 @@ export const TAG_MESSAGES: {
   saved: "Tag saved",
   deleted: "Tag deleted",
   tasksSaved: "Tags saved",
-  noTags: "No tags yet",
+  noTags: "No tags yet.",
 };
 
 export function tagDeleteQuestion(name: string, taskCount: number): string {

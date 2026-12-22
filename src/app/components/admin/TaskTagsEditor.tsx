@@ -1,5 +1,6 @@
 "use client";
 
+import { saveLabel } from "@/lib/admin/formWords";
 import { useEffect, useRef, useState } from "react";
 import { LIST_MESSAGES } from "@/lib/admin/list";
 import {
@@ -9,7 +10,7 @@ import {
   type TagColour,
   type TaskTag,
 } from "@/lib/admin/taskTags";
-import { buttonStyle } from "./formParts";
+import { buttonProps, ErrorMessage } from "./formParts";
 import { TagChip, TagForm } from "./TagParts";
 import styles from "./taskBoard.module.css";
 
@@ -103,7 +104,7 @@ export default function TaskTagsEditor(props: {
       <TagForm
         key={formKey}
         label="New tag"
-        submitLabel="Create tag"
+        submitLabel={saveLabel("tag")}
         initial={{ name: "", colour: 1 }}
         busy={busy}
         error={formError}
@@ -112,14 +113,12 @@ export default function TaskTagsEditor(props: {
         onCancel={undefined}
       />
       {showMessage ? (
-        <p role="alert" className={styles.tagAlert}>
-          {message}
-        </p>
+        <ErrorMessage text={message} />
       ) : null}
       <div className={styles.actions}>
         <button
           type="button"
-          style={buttonStyle}
+          {...buttonProps("secondary")}
           disabled={busy}
           onClick={() => {
             clear();
@@ -128,7 +127,7 @@ export default function TaskTagsEditor(props: {
         >
           Save tags
         </button>
-        <button type="button" style={buttonStyle} onClick={props.onCancel}>
+        <button type="button" {...buttonProps("secondary")} onClick={props.onCancel}>
           {LIST_MESSAGES.cancel}
         </button>
       </div>

@@ -4,18 +4,17 @@ import { TASK_COLUMN_MESSAGES } from "@/lib/admin/taskColumns";
 import { TASK_MOVE_MESSAGES } from "@/lib/admin/taskMove";
 import { NO_FILTERS } from "@/lib/admin/taskFilter";
 import { SPRINT_MESSAGES } from "@/lib/admin/taskSprints";
-import { buttonStyle, errorStyle, Notice } from "./formParts";
+import { buttonProps, ErrorMessage, Notice } from "./formParts";
 import BoardColumn from "./BoardColumn";
 import BoardDnd from "./BoardDnd";
 import BurndownPanel from "./BurndownPanel";
+import FormWindow from "./FormWindow";
 import NameForm from "./NameForm";
 import SprintPanel from "./SprintPanel";
 import TagManager from "./TagManager";
 import TaskFilters from "./TaskFilters";
 import { useTaskBoard } from "./useTaskBoard";
 import styles from "./taskBoard.module.css";
-
-const failureStyle = { ...errorStyle, color: "var(--foreground)", fontWeight: 600 };
 
 export default function TaskBoard(props: {
   onOpenNote: (id: string) => void;
@@ -43,22 +42,18 @@ export default function TaskBoard(props: {
         <>
           {board.notice !== null ? <Notice kind={board.notice.kind} text={board.notice.text} /> : null}
           {failed.move ? (
-            <p role="alert" style={failureStyle}>
-              {TASK_MOVE_MESSAGES.failed}
-            </p>
+            <ErrorMessage text={TASK_MOVE_MESSAGES.failed} />
           ) : null}
           {failed.done ? (
-            <p role="alert" style={failureStyle}>
-              {TASK_COLUMN_MESSAGES.doneFailed}
-            </p>
+            <ErrorMessage text={TASK_COLUMN_MESSAGES.doneFailed} />
           ) : null}
           <div className={styles.toolbar}>
-            <button type="button" style={buttonStyle} disabled={busy} onClick={() => start({ kind: "add" })}>
+            <button type="button" {...buttonProps("secondary")} disabled={busy} onClick={() => start({ kind: "add" })}>
               Add column
             </button>
             <button
               type="button"
-              style={buttonStyle}
+              {...buttonProps("secondary")}
               disabled={busy}
               aria-expanded={board.manageOpen}
               onClick={board.toggleManage}
@@ -114,13 +109,25 @@ export default function TaskBoard(props: {
             />
           ) : null}
           {open?.kind === "add" ? (
-            <NameForm
-              initial=""
+            <FormWindow
+              title="Add column"
+              thing="column"
+              formId="add-column"
               busy={busy}
-              message={board.formMessage}
-              onSubmit={(typed) => void board.saveColumn(typed, undefined)}
-              onCancel={() => start(null)}
-            />
+              onClose={() => start(null)}
+            >
+              {({ formId, onDirtyChange }) => (
+              <NameForm
+                initial=""
+                formId={formId}
+                onDirtyChange={onDirtyChange}
+                busy={busy}
+                message={board.formMessage}
+                onSubmit={(typed) => void board.saveColumn(typed, undefined)}
+                onCancel={() => start(null)}
+              />
+              )}
+            </FormWindow>
           ) : null}
           {columns.length === 0 ? (
             <p role="status" className={styles.note}>
@@ -129,11 +136,12 @@ export default function TaskBoard(props: {
           ) : (
             <BoardDnd columns={columns} tasks={board.shownTasks} disabled={busy} onMove={(move) => void board.moveTask(move, "drag")}>
               <ol aria-label="Columns" className={styles.columns}>
-                {columns.map((column) => (
+                {columns.map((column, index) => (
                   <BoardColumn
                     key={column.id}
                     board={board}
                     column={column}
+                    lane={index % 3}
                     onOpenNote={props.onOpenNote}
                     onOpenPost={props.onOpenPost}
                   />

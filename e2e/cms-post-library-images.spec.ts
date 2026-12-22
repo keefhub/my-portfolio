@@ -143,7 +143,8 @@ const Surface = (page: Page): Locator => page.getByRole("textbox", { name: "Post
 const BodyBox = (page: Page): Locator => page.getByRole("textbox", { name: "Body", exact: true });
 const Toolbar = (page: Page): Locator => page.getByRole("toolbar", { name: "Formatting" });
 const ViewButton = (page: Page, name: "Visual" | "Markdown"): Locator => page.getByRole("button", { name, exact: true });
-const FormButton = (page: Page, name: string): Locator => page.getByRole("button", { name, exact: true });
+const FormButton = (page: Page, name: string): Locator =>
+  page.getByRole("dialog", { name: /^(Add|Edit) (entry|post)$/ }).getByRole("button", { name, exact: true });
 const Top = (page: Page): Locator => page.locator('section[aria-label="Admin"] > header');
 const Alert = (page: Page, text: string): Locator => page.getByRole("alert").filter({ hasText: text });
 const Status = (page: Page, text: string): Locator => page.getByRole("status").filter({ hasText: text });
@@ -157,7 +158,7 @@ async function awaitViewControl(page: Page): Promise<void> {
 
 async function openNewPost(page: Page, title?: string, excerpt?: string, slug?: string): Promise<void> {
   await Go(page, "Posts");
-  await page.getByRole("button", { name: "New post", exact: true }).click();
+  await page.getByRole("button", { name: "Add post", exact: true }).click();
   await awaitViewControl(page);
   if (title !== undefined) await page.getByRole("textbox", { name: "Title", exact: true }).fill(title);
   if (excerpt !== undefined) await page.getByRole("textbox", { name: "Excerpt", exact: true }).fill(excerpt);
@@ -469,7 +470,7 @@ const PublishButton = (page: Page): Locator => Top(page).getByRole("button", { n
 const IMG_TAG = '<img src="' + U_GREEN + '" alt="greenhouse.png">';
 
 async function expectSaved(page: Page): Promise<void> {
-  await FormButton(page, "Save").click();
+  await FormButton(page, "Save post").click();
   await expect(page.getByText(ENTRY_SAVED).first()).toBeVisible();
 }
 
@@ -657,7 +658,7 @@ test("E2E-12: the button is in both views and is disabled while saving", async (
       if (route.request().method() === "POST") await new Promise((resolve) => setTimeout(resolve, 1500));
       await route.continue();
     });
-    await FormButton(page, "Save").click();
+    await FormButton(page, "Save post").click();
     await expect(InsertButton(page)).toBeDisabled({ timeout: 1000 });
     await expect(page.getByText(ENTRY_SAVED).first()).toBeVisible();
     await openPost(page, "Slow save");

@@ -1,5 +1,7 @@
 "use client";
 
+import { useMemo, useState } from "react";
+
 import { checklistCount, itemsOfTask } from "@/lib/admin/taskChecklist";
 import { CLEAR_DONE_LABEL, DONE_COLUMN_LABEL, MARK_DONE_LABEL, type TaskColumn } from "@/lib/admin/taskColumns";
 import { dueState } from "@/lib/admin/taskDue";
@@ -12,7 +14,8 @@ import { columnPoints, DEFAULT_PRIORITY, pointsText, type TaskFormValues } from 
 import { ColumnItem, SortableCard } from "./BoardDnd";
 import { DeleteTaskConfirm, RemoveColumnConfirm } from "./BoardConfirms";
 import { openTaskId } from "./boardTypes";
-import { buttonStyle } from "./formParts";
+import { buttonClass, buttonProps } from "./formParts";
+import FormWindow from "./FormWindow";
 import NameForm from "./NameForm";
 import TaskForm from "./TaskForm";
 import TaskModal from "./TaskModal";
@@ -25,11 +28,13 @@ const NEW_TASK: TaskFormValues = { title: "", description: "", priority: DEFAULT
 export default function BoardColumn(props: {
   board: TaskBoardModel;
   column: TaskColumn;
+  lane: number;
   onOpenNote: (id: string) => void;
   onOpenPost: (slug: string) => void;
 }): React.JSX.Element {
   const { board, column } = props;
   const { open, busy, start, detail, focus, sprint } = board;
+  const addInitial = useMemo(() => ({ ...NEW_TASK, sprintId: sprint.activeView ?? "" }), [sprint.activeView]);
   const inColumn = columnTasks(board.shownTasks, column.id);
   const isDone = column.id === board.doneColumnId;
   const openId = openTaskId(open);
@@ -39,33 +44,40 @@ export default function BoardColumn(props: {
   return (
     <ColumnItem
       columnId={column.id}
+      lane={props.lane}
       className={styles.column}
       taskIds={inColumn.map((task) => task.id)}
     >
-      <h3 className={styles.columnName}>{column.name}</h3>
-      <div role="group" aria-label={`Points in ${column.name}`}>
-        <p className={styles.columnPoints}>{pointsText(columnPoints(board.shownTasks, column.id))}</p>
+      <div className={styles.laneHead}>
+        <h3 className={styles.columnName}>{column.name}</h3>
+        <div role="group" aria-label={`Points in ${column.name}`}>
+          <p className={styles.columnPoints}>{pointsText(columnPoints(board.shownTasks, column.id))}</p>
+        </div>
       </div>
       {isDone ? <p className={styles.doneLabel}>{DONE_COLUMN_LABEL}</p> : null}
-      <div className={styles.actions}>
+      <div className={styles.laneActions}>
         <button
           type="button"
-          style={buttonStyle}
+          {...buttonProps("quiet")}
+          className={buttonClass("quiet", styles.laneAction)}
           disabled={busy}
-          ref={focus.addTaskRef(column.id)}
-          onClick={() => start({ kind: "add-task", columnId: column.id })}
+          onClick={() => start({ kind: "rename", id: column.id })}
         >
-          Add task
-        </button>
-        <button type="button" style={buttonStyle} disabled={busy} onClick={() => start({ kind: "rename", id: column.id })}>
           Rename
         </button>
-        <button type="button" style={buttonStyle} disabled={busy} onClick={() => start({ kind: "remove", id: column.id })}>
-          Remove
+        <button
+          type="button"
+          {...buttonProps("quiet")}
+          className={buttonClass("quiet", styles.laneAction)}
+          disabled={busy}
+          onClick={() => start({ kind: "remove", id: column.id })}
+        >
+          Delete
         </button>
         <button
           type="button"
-          style={buttonStyle}
+          {...buttonProps("quiet")}
+          className={buttonClass("quiet", styles.laneAction)}
           disabled={busy}
           ref={focus.doneRef(column.id)}
           onClick={() => void board.markDone(isDone ? null : column.id, column.id)}
@@ -74,13 +86,25 @@ export default function BoardColumn(props: {
         </button>
       </div>
       {open?.kind === "rename" && open.id === column.id ? (
-        <NameForm
-          initial={column.name}
+        <FormWindow
+          title="Rename column"
+          thing="column"
+          formId={`rename-column-${column.id}`}
           busy={busy}
-          message={board.formMessage}
-          onSubmit={(typed) => void board.saveColumn(typed, column.id)}
-          onCancel={() => start(null)}
-        />
+          onClose={() => start(null)}
+        >
+          {({ formId, onDirtyChange }) => (
+          <NameForm
+            initial={column.name}
+            formId={formId}
+            onDirtyChange={onDirtyChange}
+            busy={busy}
+            message={board.formMessage}
+            onSubmit={(typed) => void board.saveColumn(typed, column.id)}
+            onCancel={() => start(null)}
+          />
+          )}
+        </FormWindow>
       ) : null}
       {open?.kind === "remove" && open.id === column.id ? (
         <RemoveColumnConfirm
@@ -91,16 +115,28 @@ export default function BoardColumn(props: {
         />
       ) : null}
       {open?.kind === "add-task" && open.columnId === column.id ? (
-        <TaskForm
-          label="New task"
-          initial={{ ...NEW_TASK, sprintId: sprint.activeView ?? "" }}
-          sprints={sprint.sprints}
+        <FormWindow
+          title="Add task"
+          thing="task"
+          formId={`add-task-${column.id}`}
           busy={busy}
-          errors={board.taskErrors}
-          message={board.formMessage}
-          onSubmit={(values) => void board.saveTask(values, { kind: "add", columnId: column.id })}
-          onCancel={() => start(null)}
-        />
+          onClose={() => start(null)}
+        >
+          {({ formId, onDirtyChange }) => (
+          <TaskForm
+            label="New task"
+            formId={formId}
+            onDirtyChange={onDirtyChange}
+            initial={addInitial}
+            sprints={sprint.sprints}
+            busy={busy}
+            errors={board.taskErrors}
+            message={board.formMessage}
+            onSubmit={(values) => void board.saveTask(values, { kind: "add", columnId: column.id })}
+            onCancel={() => start(null)}
+          />
+          )}
+        </FormWindow>
       ) : null}
       {inColumn.length === 0 ? <p className={styles.note}>{TASK_MOVE_MESSAGES.empty}</p> : null}
       {inColumn.length > 0 ? (
@@ -125,6 +161,15 @@ export default function BoardColumn(props: {
           })}
         </ul>
       ) : null}
+      <button
+        type="button"
+        {...buttonProps("addRow")}
+        disabled={busy}
+        ref={focus.addTaskRef(column.id)}
+        onClick={() => start({ kind: "add-task", columnId: column.id })}
+      >
+        Add task
+      </button>
       {modalTask !== undefined ? (
         <TaskModal
           key={modalTask.id}

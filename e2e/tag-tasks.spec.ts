@@ -688,15 +688,15 @@ test("E2E-08: a tag is renamed and recoloured in place on every task that holds 
     await expect(items.nth(1)).toContainText("On 1 task");
 
     await btn(manageOf(page), "Edit tag Admin").click();
-    const form = formIn(manageOf(page), "Change tag");
+    const form = page.getByRole("dialog", { name: "Edit tag", exact: true });
     await expect(form.getByLabel("Tag name")).toHaveValue("Admin");
     await expect(colourRadio(form, 2)).toBeChecked();
     await form.getByLabel("Tag name").fill("Paperwork");
     await colourRadio(form, 5).click();
-    await btn(form, "Save").click();
+    await btn(form, "Save tag").click();
 
     await expect(statusOf(page, "Tag saved")).toBeVisible();
-    await expect(formIn(manageOf(page), "Change tag")).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "Edit tag", exact: true })).toHaveCount(0);
     await expect(items).toHaveCount(2);
     await expect(items.nth(0)).toContainText("Paperwork");
     await expect(items.nth(0)).toContainText("On 2 tasks");
@@ -814,8 +814,8 @@ test("E2E-10: a tag name is checked in the form and again by the server", async 
     await openTasks(page, 1280);
     await closeOpenTask(page);
     await btn(screenOf(page), "Manage tags").click();
-    await btn(manageOf(page), "New tag").click();
-    const form = formIn(manageOf(page), "New tag");
+    await btn(manageOf(page), "Add tag").click();
+    const form = page.getByRole("dialog", { name: "Add tag", exact: true });
     const pairs: Array<[string, string]> = [
       ["", "A tag needs a name"],
       ["admin", "A tag with that name already exists"],
@@ -823,7 +823,7 @@ test("E2E-10: a tag name is checked in the form and again by the server", async 
     ];
     for (const [typed, message] of pairs) {
       await form.getByLabel("Tag name").fill(typed);
-      await btn(form, "Save").click();
+      await btn(form, "Save tag").click();
       await expect(form.getByRole("alert")).toHaveCount(1);
       await expect(form.getByRole("alert")).toHaveText(message);
       await expect(form.getByLabel("Tag name")).toHaveValue(typed);
@@ -835,22 +835,23 @@ test("E2E-10: a tag name is checked in the form and again by the server", async 
     expect(before[0].name).toBe("Admin");
     expect(before[0].colour).toBe(2);
     await btn(form, "Cancel").click();
+    await btn(page, "Leave without saving").click();
 
     await btn(manageOf(page), "Edit tag Admin").click();
-    const change = formIn(manageOf(page), "Change tag");
+    const change = page.getByRole("dialog", { name: "Edit tag", exact: true });
     await change.getByLabel("Tag name").fill("");
-    await btn(change, "Save").click();
+    await btn(change, "Save tag").click();
     await expect(change.getByRole("alert")).toHaveText("A tag needs a name");
     await change.getByLabel("Tag name").fill("ADMIN");
-    await btn(change, "Save").click();
+    await btn(change, "Save tag").click();
     await expect(statusOf(page, "Tag saved")).toBeVisible();
     await expect(tagItemsOf(page).nth(0)).toContainText("ADMIN");
 
     await postTag(request, owner, "Errands", 3);
     await btn(manageOf(page), "Edit tag ADMIN").click();
-    const clash = formIn(manageOf(page), "Change tag");
+    const clash = page.getByRole("dialog", { name: "Edit tag", exact: true });
     await clash.getByLabel("Tag name").fill("errands");
-    await btn(clash, "Save").click();
+    await btn(clash, "Save tag").click();
     await expect(clash.getByRole("alert")).toHaveText("A tag with that name already exists");
     await expect(clash.getByLabel("Tag name")).toHaveValue("errands");
     const last = tagsOf(await send(request, owner, "GET", TAGS));
@@ -869,12 +870,12 @@ test("E2E-11: a failed tag save keeps the typed name and colour and stores nothi
     await openTasks(page, 1280);
     await closeOpenTask(page);
     await btn(screenOf(page), "Manage tags").click();
-    await btn(manageOf(page), "New tag").click();
-    const form = formIn(manageOf(page), "New tag");
+    await btn(manageOf(page), "Add tag").click();
+    const form = page.getByRole("dialog", { name: "Add tag", exact: true });
     await form.getByLabel("Tag name").fill("Errands");
     await colourRadio(form, 3).click();
     dbMarkTags();
-    await btn(form, "Save").click();
+    await btn(form, "Save tag").click();
     await expect(form.getByRole("alert")).toHaveCount(1);
     await expect(form.getByRole("alert")).toHaveText("The tag could not be saved. Try again.");
     await expect(form.getByLabel("Tag name")).toHaveValue("Errands");
@@ -884,13 +885,13 @@ test("E2E-11: a failed tag save keeps the typed name and colour and stores nothi
     await expect(swatchOf(3)).toHaveCSS("outline-style", "solid");
     await expect(swatchOf(3)).toHaveCSS("outline-width", "3px");
     await expect(swatchOf(1)).not.toHaveCSS("outline-width", "3px");
-    await expect(manageOf(page).getByText("No tags yet", { exact: true })).toBeVisible();
+    await expect(manageOf(page).getByText("No tags yet.", { exact: true })).toBeVisible();
     await expect(manageOf(page).getByRole("list", { name: "All tags", exact: true })).toHaveCount(0);
     dbUnmarkTags();
     const stored = await send(request, owner, "GET", TAGS);
     expect(stored.json).toEqual({ tags: [], links: [] });
 
-    await btn(form, "Save").click();
+    await btn(form, "Save tag").click();
     await expect(statusOf(page, "Tag created")).toBeVisible();
     await expect(tagItemsOf(page)).toHaveCount(1);
     await expect(tagItemsOf(page).nth(0)).toContainText("Errands");
@@ -913,10 +914,10 @@ test("E2E-12: a double click on Save sends one create request", async ({ browser
     });
     await closeOpenTask(page);
     await btn(screenOf(page), "Manage tags").click();
-    await btn(manageOf(page), "New tag").click();
-    const form = formIn(manageOf(page), "New tag");
+    await btn(manageOf(page), "Add tag").click();
+    const form = page.getByRole("dialog", { name: "Add tag", exact: true });
     await form.getByLabel("Tag name").fill("Errands");
-    await btn(form, "Save").click({ clickCount: 2 });
+    await btn(form, "Save tag").click({ clickCount: 2 });
     await expect(statusOf(page, "Tag created")).toBeVisible();
     expect(posts).toBe(1);
     await expect(tagItemsOf(page)).toHaveCount(1);
@@ -993,22 +994,22 @@ test("E2E-14: tags are created in the task's editor, saved onto the task and kep
     await openCard(page, "Renew passport");
     const details = detailsOf(page, "To do");
     await expect(details).toBeVisible();
-    await expect(details.getByText("No tags yet", { exact: true })).toHaveCount(1);
+    await expect(details.getByText("No tags yet.", { exact: true })).toHaveCount(1);
     await btn(details, "Edit tags").click();
 
     const editor = editorOf(page, "To do");
     await expect(editor).toBeVisible();
     await expect(detailsOf(page, "To do")).toHaveCount(0);
     await expect(editor.getByLabel("Tag name")).toBeFocused();
-    await expect(editor.getByText("No tags yet", { exact: true })).toHaveCount(1);
+    await expect(editor.getByText("No tags yet.", { exact: true })).toHaveCount(1);
 
     const form = formIn(editor, "New tag");
     await form.getByLabel("Tag name").fill("Admin");
     await colourRadio(form, 2).click();
-    await btn(form, "Create tag").click();
+    await btn(form, "Save tag").click();
     await expect(statusOf(page, "Tag created")).toBeVisible();
     await expect(checkboxOf(editor, "Admin")).toBeChecked();
-    await expect(editor.getByText("No tags yet", { exact: true })).toHaveCount(0);
+    await expect(editor.getByText("No tags yet.", { exact: true })).toHaveCount(0);
     await expect(form.getByLabel("Tag name")).toHaveValue("");
 
     await btn(editor, "Save tags").click();
@@ -1058,7 +1059,7 @@ test("E2E-15: unticking a tag removes it from that task only", async ({ browser,
     await checkboxOf(editor, "Admin").uncheck();
     await btn(editor, "Save tags").click();
     await expect(statusOf(page, "Tags saved")).toBeVisible();
-    await expect(detailsOf(page, "To do").getByText("No tags yet", { exact: true })).toHaveCount(1);
+    await expect(detailsOf(page, "To do").getByText("No tags yet.", { exact: true })).toHaveCount(1);
     const cards = cardsIn(page, "To do");
     await expect(chipsIn(cards.nth(0))).toHaveCount(0);
     expect(await chipTexts(cards.nth(1))).toEqual(["Admin"]);
@@ -1114,7 +1115,7 @@ test("E2E-16: a failed tag save keeps the ticks, says so once and stores nothing
     await form.getByLabel("Tag name").fill("Errands");
     await colourRadio(form, 3).click();
     dbMarkTags();
-    await btn(form, "Create tag").click();
+    await btn(form, "Save tag").click();
     await expect(form.getByRole("alert")).toHaveText(FAILED);
     await expect(editor.getByRole("alert")).toHaveCount(1);
     await expect(form.getByLabel("Tag name")).toHaveValue("Errands");
@@ -1168,9 +1169,9 @@ test("E2E-17: the tag editor and the manager work from the keyboard", async ({ b
 
     await btn(screenOf(page), "Manage tags").focus();
     await page.keyboard.press("Enter");
-    await btn(manageOf(page), "New tag").focus();
+    await btn(manageOf(page), "Add tag").focus();
     await page.keyboard.press("Enter");
-    const form = formIn(manageOf(page), "New tag");
+    const form = page.getByRole("dialog", { name: "Add tag", exact: true });
     await expect(form.getByLabel("Tag name")).toBeFocused();
     await page.keyboard.type("Zed");
     await colourRadio(form, 4).focus();
@@ -1181,7 +1182,7 @@ test("E2E-17: the tag editor and the manager work from the keyboard", async ({ b
     await page.keyboard.press("Enter");
     await expect(statusOf(page, "Tag created")).toBeVisible();
     await expect(tagItemsOf(page).filter({ hasText: "Zed" })).toHaveCount(1);
-    await expect(btn(manageOf(page), "New tag")).toBeFocused();
+    await expect(btn(manageOf(page), "Add tag")).toBeFocused();
   } finally {
     await context.close();
   }
@@ -1224,8 +1225,8 @@ test("E2E-18: an unsaved tick or an unsaved new tag is discarded by a reload or 
     // (3) an unsaved new tag in the manager
     await closeOpenTask(page);
     await btn(screenOf(page), "Manage tags").click();
-    await btn(manageOf(page), "New tag").click();
-    await formIn(manageOf(page), "New tag").getByLabel("Tag name").fill("Zed");
+    await btn(manageOf(page), "Add tag").click();
+    await page.getByRole("dialog", { name: "Add tag", exact: true }).getByLabel("Tag name").fill("Zed");
     await reopen(page);
     await closeOpenTask(page);
     await btn(screenOf(page), "Manage tags").click();
@@ -1290,8 +1291,8 @@ test("E2E-19: at 375 px in both themes the chips, the editor and the manager fit
       await expect(editor).toBeVisible();
       expect(await pageWidth(page)).toBeLessThanOrEqual(375);
       expect(await contrastOf(labelOfTag(page, editor, "C1"))).toBeGreaterThanOrEqual(4.5);
-      for (const name of ["Save tags", "Cancel", "Create tag"]) {
-        const button = name === "Create tag" ? btn(formIn(editor, "New tag"), name) : btn(editor, name);
+      for (const name of ["Save tags", "Cancel", "Save tag"]) {
+        const button = name === "Save tag" ? btn(formIn(editor, "New tag"), name) : btn(editor, name);
         expect(await contrastOf(button), name).toBeGreaterThanOrEqual(4.5);
       }
       await btn(editor, "Cancel").click();
@@ -1370,7 +1371,7 @@ test("E2E-20: no public page or script carries a tag, and the tag code stays in 
     const run = spawnSync("git", ["grep", "-l", pattern, "--", ...(where.length > 0 ? where : ["src"])], { cwd: root, encoding: "utf8" });
     return run.stdout.split("\n").filter((line) => line !== "").sort();
   };
-  expect(grep("@/lib/server/taskTagStore")).toEqual(["src/app/api/admin/tasks/tags/route.ts"]);
+  expect(grep("@/lib/server/taskTagStore")).toEqual(["src/app/api/admin/tasks/tags/route.ts", "src/lib/server/assistantBoard.ts", "src/lib/server/assistantStore.ts", "src/lib/server/assistantTaskSummary.ts"]);
   expect(grep("@/lib/admin/taskTagsClient")).toEqual(["src/app/components/admin/useTaskBoard.ts", "src/lib/admin/taskStores.ts"]);
   expect(grep("./TagManager")).toEqual(["src/app/components/admin/TaskBoard.tsx"]);
   expect(grep("./TaskTagsEditor")).toEqual(["src/app/components/admin/TaskPanel.tsx"]);

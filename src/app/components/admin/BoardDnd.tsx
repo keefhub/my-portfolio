@@ -28,6 +28,7 @@ import { checklistCountText } from "@/lib/admin/taskChecklist";
 import { cardTimeText } from "@/lib/admin/taskTime";
 import { sprintCardText } from "@/lib/admin/taskSprints";
 import { linkCountText } from "@/lib/admin/taskLinks";
+import { StatusLabel } from "./StatusLabel";
 import { TagChips } from "./TagParts";
 import styles from "./taskBoard.module.css";
 
@@ -293,6 +294,7 @@ export function SortableCard(props: {
       data-task-id={task.id}
       style={{ transform: CSS.Transform.toString(transform), transition }}
     >
+      {props.due !== null ? <StatusLabel kind={props.due} text={dueLabel(props.due) ?? ""} /> : null}
       <button
         type="button"
         className={styles.cardButton}
@@ -325,16 +327,10 @@ export function SortableCard(props: {
       >
         {task.title}
       </button>
-      <p className={styles.cardMeta}>{PRIORITY_LABELS[task.priority]}</p>
-      {task.dueDate !== null ? <p className={styles.cardMeta}>Due {formatDay(task.dueDate)}</p> : null}
-      {props.due !== null ? (
-        <p
-          className={styles.cardMeta}
-          style={props.due === "overdue" ? { color: "var(--foreground)", fontWeight: 700 } : { color: "var(--foreground)" }}
-        >
-          {dueLabel(props.due)}
-        </p>
-      ) : null}
+      <div className={styles.metaRow}>
+        <span className={styles.metaChip}>{PRIORITY_LABELS[task.priority]}</span>
+        {task.dueDate !== null ? <span className={styles.metaChip}>Due {formatDay(task.dueDate)}</span> : null}
+      </div>
       {task.points !== null ? <p className={styles.cardMeta}>{pointsText(task.points)}</p> : null}
       {task.finishedOn !== null ? <p className={styles.cardMeta}>{finishedCardText(task.finishedOn)}</p> : null}
       {typeof props.sprint === "string" ? <p className={styles.cardMeta}>{sprintCardText(props.sprint)}</p> : null}
@@ -348,6 +344,7 @@ export function SortableCard(props: {
 
 export function ColumnItem(props: {
   columnId: string;
+  lane: number;
   className: string;
   taskIds: string[];
   children: React.ReactNode;
@@ -355,7 +352,7 @@ export function ColumnItem(props: {
   const { setNodeRef } = useDroppable({ id: `${COLUMN_PREFIX}${props.columnId}` });
   const aimed = useContext(AimedColumn) === props.columnId;
   return (
-    <li ref={setNodeRef} className={aimed ? `${props.className} ${styles.columnAimed}` : props.className}>
+    <li ref={setNodeRef} data-lane={props.lane} className={aimed ? `${props.className} ${styles.columnAimed}` : props.className}>
       <SortableContext items={props.taskIds} strategy={verticalListSortingStrategy}>
         {props.children}
       </SortableContext>

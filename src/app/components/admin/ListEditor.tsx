@@ -22,8 +22,8 @@ import {
 } from "@/lib/admin/list";
 import {
   Notice,
-  buttonStyle,
-  errorStyle,
+  buttonProps,
+  ErrorMessage,
   statusStyle,
   type NoticeKind,
 } from "./formParts";
@@ -40,7 +40,8 @@ import { restoreVersion } from "@/lib/admin/historyClient";
 import { EditorHeading } from "./SaveIndicator";
 import HistoryPanel from "./HistoryPanel";
 import { useAutosave } from "./useAutosave";
-import { useLeaveGuard } from "./LeaveGuard";
+import FormWindow from "./FormWindow";
+import { addLabel as addWord, type FormThing } from "@/lib/admin/formWords";
 import styles from "./entryList.module.css";
 
 export type ListFieldsProps<T> = {
@@ -97,6 +98,7 @@ export type ListEditorProps<T> = {
   emptyText?: string;
   listLabel?: string;
   addLabel?: string;
+  thing?: FormThing;
   newPosition?: (entries: readonly ListEntry<T>[]) => number;
   columns: readonly ListColumn<T>[];
   filter?: ListFilter<T>;
@@ -119,18 +121,10 @@ type Message = { kind: NoticeKind; text: string } | null;
 type ReorderControl = "up" | "down" | "handle";
 type FormState = { mode: "add" } | { mode: "edit"; id: string };
 
-const {
-  cursor: _cursor,
-  color: _color,
-  padding: _padding,
-  background: _background,
-  ...handleStyle
-} = buttonStyle;
-
-const rowButtonsStyle: React.CSSProperties = {
-  display: "flex",
-  flexWrap: "wrap",
-  gap: 8,
+const handleStyle: React.CSSProperties = {
+  minHeight: 44,
+  border: "1px solid var(--border-strong)",
+  borderRadius: "var(--radius-md)",
 };
 
 function FieldsHost<T>(props: {
@@ -147,7 +141,8 @@ export default function ListEditor<T>(
   const savingOn = props.savingOn ?? true;
   const emptyText = props.emptyText ?? LIST_MESSAGES.empty;
   const listLabel = props.listLabel ?? `${heading} entries`;
-  const addLabel = props.addLabel ?? "Add entry";
+  const thing = props.thing ?? "entry";
+  const addLabel = props.addLabel ?? addWord("entry");
   const newPosition = props.newPosition ?? topPosition;
   const movable = props.movable ?? true;
   const { order, saveFailure } = props;
@@ -157,7 +152,6 @@ export default function ListEditor<T>(
   const [form, setForm] = useState<FormState | null>(null);
   const [draft, setDraft] = useState<T | null>(null);
   const [baseline, setBaseline] = useState<T | null>(null);
-  const guard = useLeaveGuard();
   const [errors, setErrors] = useState<FieldErrors>({});
   const [message, setMessage] = useState<Message>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -174,8 +168,6 @@ export default function ListEditor<T>(
   const mounted = useRef(true);
   const searchRef = useRef(props.search);
   searchRef.current = props.search;
-  const focusHeadingRef = useRef(false);
-  const headingRef = useRef<HTMLHeadingElement | null>(null);
   const openIdRef = useRef(props.openEntryId);
   const openFormRef = useRef<(next: FormState, content: T) => void>(() => {});
 
@@ -219,12 +211,6 @@ export default function ListEditor<T>(
   }, [entries, loadState]);
 
   useEffect(() => {
-    if (form === null || !focusHeadingRef.current) return;
-    focusHeadingRef.current = false;
-    headingRef.current?.focus();
-  }, [form]);
-
-  useEffect(() => {
     mounted.current = true;
     async function initialLoad(): Promise<void> {
       let loaded: ListEntry<T>[] | null = null;
@@ -245,7 +231,6 @@ export default function ListEditor<T>(
           if (found === undefined) {
             setMessage({ kind: "alert", text: SEARCH_MESSAGES.notFound });
           } else {
-            focusHeadingRef.current = true;
             openFormRef.current({ mode: "edit", id: found.id }, found.content);
           }
         }
@@ -595,14 +580,6 @@ export default function ListEditor<T>(
   const indicator =
     loadState !== "ready" ? null : form !== null && draft !== null && baseline !== null ? saveStateOf(baseline, draft) : "saved";
 
-  useEffect(() => {
-    guard.reportDirty(unsaved);
-  });
-  const { reportDirty } = guard;
-  useEffect(() => {
-    return () => reportDirty(false);
-  }, [reportDirty]);
-
   if (loadState === "loading") {
     body = (
       <p role="status" style={statusStyle}>
@@ -611,87 +588,7 @@ export default function ListEditor<T>(
     );
   } else if (loadState === "failed") {
     body = (
-      <p role="alert" style={errorStyle}>
-        {LIST_MESSAGES.loadFailed}
-      </p>
-    );
-  } else if (form !== null && draft !== null) {
-    body = (
-      <>
-        <h3
-          ref={headingRef}
-          tabIndex={-1}
-          style={{ margin: 0, color: "var(--foreground)" }}
-        >
-          {form.mode === "add" ? "Add entry" : "Edit entry"}
-        </h3>
-        {messageLine}
-        {form.mode === "edit" && props.search !== undefined && (
-          <>
-            <div>
-              <button
-                type="button"
-                aria-expanded={historyOpen}
-                aria-controls="entry-history-panel"
-                style={buttonStyle}
-                disabled={busy}
-                onClick={() => setHistoryOpen((open) => !open)}
-              >
-                {HISTORY_MESSAGES.toggle}
-              </button>
-            </div>
-            {historyOpen && (
-              <div id="entry-history-panel" style={{ minWidth: 0 }}>
-                <HistoryPanel
-                  section={props.search.section}
-                  entryId={form.id}
-                  refreshKey={historyTick}
-                  unsaved={unsaved}
-                  busy={busy}
-                  onRestore={handleRestore}
-                />
-              </div>
-            )}
-          </>
-        )}
-        <form
-          noValidate
-          onSubmit={handleSubmit}
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 16,
-            minWidth: 0,
-          }}
-        >
-          <FieldsHost<T>
-            render={renderFields}
-            fields={{
-              value: draft,
-              onChange: setDraft,
-              errors,
-              disabled: busy,
-              mode: form.mode,
-              saveNow,
-            }}
-          />
-          {!hideFormActions && (
-            <div style={rowButtonsStyle}>
-              <button type="submit" style={buttonStyle} disabled={busy}>
-                Save
-              </button>
-              <button
-                type="button"
-                style={buttonStyle}
-                disabled={busy}
-                onClick={() => guard.confirmLeave(closeForm)}
-              >
-                Cancel
-              </button>
-            </div>
-          )}
-        </form>
-      </>
+      <ErrorMessage text={LIST_MESSAGES.loadFailed} />
     );
   } else {
     const columns = props.columns;
@@ -709,10 +606,6 @@ export default function ListEditor<T>(
         return { id: others[drag.target].id, side: "before" };
       return { id: others[others.length - 1].id, side: "after" };
     })();
-    const pressedStyle: React.CSSProperties = {
-      background: "var(--accent-primary-subtle)",
-      boxShadow: "inset 3px 0 0 var(--accent-primary)",
-    };
     const choiceButtons: { id: string; label: string }[] = filter
       ? [
           { id: "all", label: "All" },
@@ -735,7 +628,7 @@ export default function ListEditor<T>(
                     key={choice.id}
                     type="button"
                     aria-pressed={pressed}
-                    style={{ ...buttonStyle, ...(pressed ? pressedStyle : {}) }}
+                    {...buttonProps("secondary")}
                     onClick={() => setChoiceId(choice.id)}
                   >
                     {choice.label}
@@ -746,14 +639,14 @@ export default function ListEditor<T>(
           )}
           <button
             type="button"
-            style={buttonStyle}
+            {...buttonProps("secondary")}
             disabled={busy}
             onClick={() => openForm({ mode: "add" }, emptyContent())}
           >
             {addLabel}
           </button>
         </div>
-        {messageLine}
+        {form === null || draft === null ? messageLine : null}
         {entries.length === 0 ? (
           <p role="status" style={statusStyle}>
             {emptyText}
@@ -766,7 +659,7 @@ export default function ListEditor<T>(
             <div>
               <button
                 type="button"
-                style={buttonStyle}
+                {...buttonProps("secondary")}
                 onClick={() => setChoiceId("all")}
               >
                 {filter?.showAllLabel}
@@ -831,7 +724,7 @@ export default function ListEditor<T>(
                       )}
                       <button
                         type="button"
-                        style={buttonStyle}
+                        {...buttonProps("secondary")}
                         disabled={busy}
                         onClick={() =>
                           openForm(
@@ -845,7 +738,7 @@ export default function ListEditor<T>(
                       {movable && index > 0 && (
                         <button
                           type="button"
-                          style={buttonStyle}
+                          {...buttonProps("secondary")}
                           disabled={busy}
                           data-reorder-control="up"
                           onClick={() => handleMove(entry.id, "up")}
@@ -856,7 +749,7 @@ export default function ListEditor<T>(
                       {movable && index < shown.length - 1 && (
                         <button
                           type="button"
-                          style={buttonStyle}
+                          {...buttonProps("secondary")}
                           disabled={busy}
                           data-reorder-control="down"
                           onClick={() => handleMove(entry.id, "down")}
@@ -866,7 +759,7 @@ export default function ListEditor<T>(
                       )}
                       <button
                         type="button"
-                        style={buttonStyle}
+                        {...buttonProps("secondary")}
                         disabled={busy || confirming === entry.id}
                         onClick={() => setConfirming(entry.id)}
                       >
@@ -887,7 +780,7 @@ export default function ListEditor<T>(
                         <div className={styles.actionButtons}>
                           <button
                             type="button"
-                            style={buttonStyle}
+                            {...buttonProps("secondary")}
                             disabled={busy}
                             onClick={() => void handleConfirmDelete(entry.id)}
                           >
@@ -895,7 +788,7 @@ export default function ListEditor<T>(
                           </button>
                           <button
                             type="button"
-                            style={buttonStyle}
+                            {...buttonProps("secondary")}
                             disabled={busy}
                             onClick={() => setConfirming(null)}
                           >
@@ -914,6 +807,72 @@ export default function ListEditor<T>(
     );
   }
 
+  const windowForm =
+    loadState === "ready" && form !== null && draft !== null ? (
+      <FormWindow
+        title={`${form.mode === "add" ? "Add" : "Edit"} ${thing}`}
+        thing={thing}
+        formId="list-entry-form"
+        size="wide"
+        dirty={unsaved}
+        busy={busy}
+        hideActions={hideFormActions}
+        onClose={closeForm}
+      >
+        {({ formId }) => (
+        <>
+        {messageLine}
+        {form.mode === "edit" && props.search !== undefined && (
+          <>
+            <div>
+              <button
+                type="button"
+                aria-expanded={historyOpen}
+                aria-controls="entry-history-panel"
+                {...buttonProps("secondary")}
+                disabled={busy}
+                onClick={() => setHistoryOpen((open) => !open)}
+              >
+                {HISTORY_MESSAGES.toggle}
+              </button>
+            </div>
+            {historyOpen && (
+              <div id="entry-history-panel" style={{ minWidth: 0 }}>
+                <HistoryPanel
+                  section={props.search.section}
+                  entryId={form.id}
+                  refreshKey={historyTick}
+                  unsaved={unsaved}
+                  busy={busy}
+                  onRestore={handleRestore}
+                />
+              </div>
+            )}
+          </>
+        )}
+        <form
+          id={formId}
+          noValidate
+          onSubmit={handleSubmit}
+          style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}
+        >
+          <FieldsHost<T>
+            render={renderFields}
+            fields={{
+              value: draft,
+              onChange: setDraft,
+              errors,
+              disabled: busy,
+              mode: form.mode,
+              saveNow,
+            }}
+          />
+        </form>
+        </>
+        )}
+      </FormWindow>
+    ) : null;
+
   return (
     <section
       aria-label={`${heading} editor`}
@@ -921,6 +880,7 @@ export default function ListEditor<T>(
     >
       <EditorHeading heading={heading} state={indicator} />
       {body}
+      {windowForm}
     </section>
   );
 }

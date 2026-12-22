@@ -1,5 +1,6 @@
 "use client";
 
+import { saveLabel } from "@/lib/admin/formWords";
 import { useEffect, useId, useRef, useState } from "react";
 import { LIST_MESSAGES } from "@/lib/admin/list";
 import {
@@ -13,7 +14,7 @@ import {
   type TaskSprint,
 } from "@/lib/admin/taskSprints";
 import DatePicker from "./DatePicker";
-import { buttonStyle, FieldError, fieldProps, inputStyle, labelStyle, Notice, plainTextStyle } from "./formParts";
+import { buttonProps, FieldError, fieldProps, inputStyle, labelStyle, Notice, plainTextStyle } from "./formParts";
 import styles from "./taskBoard.module.css";
 
 export type SprintFormErrors = Partial<Record<SprintField, string>>;
@@ -92,10 +93,10 @@ function SprintForm(props: {
       />
       {message !== undefined ? <Notice kind="alert" text={message} /> : null}
       <div className={styles.actions}>
-        <button type="submit" style={buttonStyle} disabled={busy}>
-          Save
+        <button type="submit" {...buttonProps("secondary")} disabled={busy}>
+          {saveLabel("sprint")}
         </button>
-        <button type="button" style={buttonStyle} onClick={props.onClose}>
+        <button type="button" {...buttonProps("secondary")} onClick={props.onClose}>
           {LIST_MESSAGES.cancel}
         </button>
       </div>
@@ -146,7 +147,7 @@ export default function SprintPanel(props: {
       <div className={styles.actions}>
         <button
           type="button"
-          style={buttonStyle}
+          {...buttonProps("secondary")}
           disabled={busy}
           aria-expanded={open?.kind === "add"}
           ref={addRef}
@@ -155,7 +156,7 @@ export default function SprintPanel(props: {
           Add sprint
         </button>
         {view !== null && onBurndown !== undefined ? (
-          <button type="button" style={buttonStyle} ref={burndownRef} onClick={onBurndown}>
+          <button type="button" {...buttonProps("secondary")} ref={burndownRef} onClick={onBurndown}>
             Burndown
           </button>
         ) : null}
@@ -173,7 +174,7 @@ export default function SprintPanel(props: {
               <span style={plainTextStyle}>{sprintRangeText(sprint)}</span>
               <button
                 type="button"
-                style={buttonStyle}
+                {...buttonProps("secondary")}
                 disabled={busy}
                 onClick={() => props.onOpenDelete(sprint.id)}
               >
@@ -184,12 +185,12 @@ export default function SprintPanel(props: {
                   <p className={styles.question}>{sprintDeleteQuestion(sprint.name, taskCounts[sprint.id] ?? 0)}</p>
                   {deleteMessage !== undefined ? <Notice kind="alert" text={deleteMessage} /> : null}
                   <div className={styles.actions}>
-                    <button type="button" style={buttonStyle} disabled={busy} onClick={onClose}>
+                    <button type="button" {...buttonProps("secondary")} disabled={busy} onClick={onClose}>
                       {LIST_MESSAGES.cancel}
                     </button>
                     <button
                       type="button"
-                      style={buttonStyle}
+                      {...buttonProps("secondary")}
                       disabled={busy}
                       onClick={() => props.onConfirmDelete(sprint.id)}
                     >

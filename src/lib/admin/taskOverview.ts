@@ -21,7 +21,7 @@ export const MY_TASKS_TEXTS = {
   overdue: "Overdue",
   dueThisWeek: "Due this week",
   inProgress: "In progress",
-  empty: "Nothing needs you right now",
+  empty: "Nothing needs you right now.",
   loading: "Loading your tasks",
   failed: "Your tasks could not be loaded.",
   open: "Open Tasks",
@@ -61,10 +61,6 @@ export function summariseMyTasks(input: {
     if (first !== null && task.columnId !== first) inProgress.push(entry);
   }
   return { empty: tasks.length === 0, overdue, dueThisWeek, inProgress };
-}
-
-export function countText(label: string, count: number): string {
-  return `${label} ${count}`;
 }
 
 export function moreText(hidden: number): string {

@@ -124,6 +124,9 @@ html:has([data-admin-root]) {
   --tag-6: #b8d9f0;
   --tag-7: #d8c9ef;
   --tag-8: #ecc6df;
+  --status-danger: #b42318;
+  --status-warning: #b54708;
+  --status-success: #067647;
 }
 
 html[data-theme="dark"]:has([data-admin-root]) {
@@ -159,6 +162,40 @@ html[data-theme="dark"]:has([data-admin-root]) {
   --tag-6: #25507a;
   --tag-7: #4c3a7a;
   --tag-8: #6a3466;
+  --status-danger: #ff9b92;
+  --status-warning: #fdb022;
+  --status-success: #75e0a7;
+}
+
+/* Admin type scale and button interaction layer (owner shell only, zero
+   specificity so a component's own rule wins). */
+:where([data-admin-shell]) {
+  font-size: 1rem;
+  font-weight: 400;
+}
+:where([data-admin-shell]) h2:not(:where(nav h2)) {
+  font-size: 1.625rem;
+  font-weight: 650;
+}
+:where([data-admin-shell]) h3 {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+:where([data-admin-shell]) h4 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+:where([data-admin-shell]) button:hover:not(:disabled) {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--foreground) 6%, transparent), color-mix(in srgb, var(--foreground) 6%, transparent)),
+    linear-gradient(color-mix(in srgb, var(--foreground) 6%, transparent), color-mix(in srgb, var(--foreground) 6%, transparent));
+}
+:where([data-admin-shell]) button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+:where([data-admin-shell]) button:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
 }
 
 html:has([data-admin-root]) body {

@@ -130,13 +130,25 @@ const Title = (page: Page): Locator => page.getByRole("textbox", { name: "Title"
 const Heading = (page: Page, level: number, name: string): Locator => page.getByRole("heading", { level, name, exact: true });
 const Button = (page: Page, name: string): Locator => page.getByRole("button", { name, exact: true });
 
+const Win = (page: Page): Locator => page.getByRole("dialog", { name: /^(Add|Edit) (entry|post)$/ });
+const WinButton = (page: Page, name: string): Locator => Win(page).getByRole("button", { name, exact: true });
+// An open form window covers the page with its scrim, so a real pointer cannot reach what is behind it; the press itself is sent.
+async function Press(page: Page, target: Locator): Promise<void> {
+  if ((await Win(page).count()) > 0) {
+    await target.focus();
+    await target.dispatchEvent("click");
+  } else {
+    await target.click();
+  }
+}
+
 async function Go(page: Page, name: string): Promise<void> {
   const width = page.viewportSize()?.width ?? 1280;
   if (width >= 1000) {
-    await Nav(page).getByRole("button", { name, exact: true }).click();
+    await Press(page, Nav(page).getByRole("button", { name, exact: true }));
   } else {
-    await Bar(page).getByRole("button", { name: "Menu", exact: true }).click();
-    await Sheet(page).getByRole("button", { name, exact: true }).click();
+    await Press(page, Bar(page).getByRole("button", { name: "Menu", exact: true }));
+    await Press(page, Sheet(page).getByRole("button", { name, exact: true }));
   }
 }
 
@@ -264,7 +276,7 @@ test("E2E-01: an edited existing entry is stored by itself two seconds after the
   const entries = await ownerList(base, "/api/admin/projects/");
   expect(entries).toHaveLength(1);
   expect(entries[0].content.title).toBe("Alpha 2");
-  await Button(page, "Cancel").click();
+  await WinButton(page, "Cancel").click();
   await expect(Prompt(page)).toHaveCount(0);
   await expect(Heading(page, 2, "Projects")).toBeVisible();
   await expect(Row(page, "Alpha 2")).toHaveCount(1);
@@ -292,7 +304,7 @@ test("E2E-03: autosaving a draft post keeps it a draft and never publishes it", 
   expect(sent.content.title).toBe("Hello again");
   expect(sent.content.slug).toBe("hello-world");
   expect(sent.content.draft).toBe(true);
-  await Button(page, "Cancel").click();
+  await WinButton(page, "Cancel").click();
   await expect(Prompt(page)).toHaveCount(0);
   await expect(Row(page, "Hello again").getByText("Draft", { exact: true })).toHaveCount(1);
   const stored = await ownerList(base, "/api/admin/blog-posts/");
@@ -330,7 +342,7 @@ test("E2E-04: a refused autosave shows the field message, sends nothing and neve
   expect(writes).toHaveLength(0);
   await expect(message).toBeVisible();
   expect((await ownerList(base, "/api/admin/projects/"))[0].content.title).toBe("Alpha");
-  await Button(page, "Cancel").click();
+  await WinButton(page, "Cancel").click();
   await expect(Prompt(page)).toBeVisible();
   await Leave(page).click();
   await expect(Heading(page, 2, "Projects")).toBeVisible();
@@ -361,7 +373,7 @@ test("E2E-05: a new entry is not autosaved; Save creates it and the next edit of
   expect(writes).toHaveLength(0);
   const before = await ownerList(base, "/api/admin/projects/");
   expect(before.map((entry) => entry.content.title)).toEqual(["Alpha"]);
-  await Button(page, "Save").click();
+  await WinButton(page, "Save entry").click();
   await expect(page.getByRole("status").filter({ hasText: "Entry saved" })).toBeVisible();
   await expect(Row(page, "Beta")).toHaveCount(1);
   await Edit(Row(page, "Beta")).click();
@@ -375,7 +387,7 @@ test("E2E-05: a new entry is not autosaved; Save creates it and the next edit of
   expect(writes[1].path).toBe("/api/admin/projects/");
   expect(writes[1].query.startsWith("?id=")).toBe(true);
   expect(titleOf(writes[1])).toBe("Beta 2");
-  await Button(page, "Cancel").click();
+  await WinButton(page, "Cancel").click();
   await expect(Prompt(page)).toHaveCount(0);
   await expect(Row(page, "Beta 2")).toHaveCount(1);
   await context.close();
@@ -407,7 +419,7 @@ test("E2E-06: a failed autosave shows the failure sentence, keeps the text, neve
   await expect(Prompt(page)).toHaveCount(0);
   await expect(Title(page)).toHaveValue("Alpha 2x");
   dbRestore();
-  await Button(page, "Save").click();
+  await WinButton(page, "Save entry").click();
   await expect(page.getByRole("status").filter({ hasText: "Entry saved" })).toBeVisible();
   expect((await ownerList(base, "/api/admin/projects/"))[0].content.title).toBe("Alpha 2x");
   await context.close();
@@ -431,7 +443,7 @@ test("E2E-07: an autosave changes the panel's copy only; the public page changes
   const read2 = await projectsSection(browser);
   expect(read2).toContain("Alpha");
   expect(read2).not.toContain("Alpha 2");
-  await Button(page, "Publish").click();
+  await Press(page, Button(page, "Publish"));
   await expect(page.getByRole("status").filter({ hasText: PUBLISHED_NOTE })).toBeVisible({ timeout: 10000 });
   await expect.poll(async () => (await projectsSection(browser)).includes("Alpha 2"), { timeout: 60000 }).toBe(true);
   await context.close();
@@ -475,7 +487,7 @@ test("E2E-09: changing the form back to what is stored sends nothing", async ({ 
   await page.waitForTimeout(AFTER_DUE);
   expect(writes).toHaveLength(0);
   expect((await ownerList(base, "/api/admin/projects/"))[0].content.title).toBe("Alpha");
-  await Button(page, "Cancel").click();
+  await WinButton(page, "Cancel").click();
   await expect(Prompt(page)).toHaveCount(0);
   await expect(Row(page, "Alpha")).toHaveCount(1);
   await context.close();
@@ -490,7 +502,7 @@ test("E2E-10: Save cancels a pending autosave and waits for one in flight, so on
     await Edit(Row(page, "Alpha")).click();
     const writes = recordWrites(page);
     await Title(page).fill("Alpha 2");
-    await Button(page, "Save").click();
+    await WinButton(page, "Save entry").click();
     await expect(page.getByRole("status").filter({ hasText: "Entry saved" })).toBeVisible();
     await expect(Row(page, "Alpha 2")).toHaveCount(1);
     await page.waitForTimeout(AFTER_DUE);
@@ -507,7 +519,7 @@ test("E2E-10: Save cancels a pending autosave and waits for one in flight, so on
     const writes = recordWrites(page);
     await Title(page).fill("Alpha 2");
     await page.waitForRequest((request) => request.method() === "PUT", { timeout: 10000 });
-    await Button(page, "Save").click();
+    await WinButton(page, "Save entry").click();
     await expect(page.getByRole("status").filter({ hasText: "Entry saved" })).toBeVisible({ timeout: 10000 });
     expect(writes).toHaveLength(1);
     await expect(Row(page, "Alpha 2")).toHaveCount(1);
@@ -527,7 +539,7 @@ test("E2E-11: while an autosave is in flight the fields stay enabled and the nex
   await Title(page).fill("Alpha 2");
   await page.waitForRequest((request) => request.method() === "PUT", { timeout: 10000 });
   await expect(Title(page)).toBeEnabled();
-  await expect(Button(page, "Save")).toBeEnabled();
+  await expect(WinButton(page, "Save entry")).toBeEnabled();
   const firstResponse = page.waitForResponse((response) => response.request().method() === "PUT");
   await Title(page).pressSequentially(" more");
   await firstResponse;
@@ -568,7 +580,7 @@ test("E2E-14: Experience, Certifications, Tech stack and Posts autosave an exist
     expect(entries).toHaveLength(1);
     expect(entries[0].content[item.key]).toBe(item.value);
     if (item.section === "Posts") expect(entries[0].content.slug).toBe("hello-world");
-    await Button(page, "Cancel").click();
+    await WinButton(page, "Cancel").click();
     await expect(Prompt(page)).toHaveCount(0);
   }
   await context.close();
@@ -675,7 +687,7 @@ test("E2E-19: an autosave sends the same request as Save", async ({ browser }) =
   await Go(page, "Projects");
   await Edit(Row(page, "Alpha")).click();
   await Title(page).fill("Alpha 2");
-  await Button(page, "Save").click();
+  await WinButton(page, "Save entry").click();
   await expect.poll(() => sent.length, { timeout: 10000 }).toBe(2);
   const b = sent[1];
   expect(a.method).toBe("PUT");
@@ -778,7 +790,7 @@ test("E2E-13: a profile that was never stored is not autosaved; after its first 
   await expect(Saved(page)).toHaveCount(0);
   expect(writes).toHaveLength(0);
   expect(await ownerHeadline(base)).toBeNull();
-  await Button(page, "Save").click();
+  await Button(page, "Save profile").click();
   await expect(page.getByRole("status").filter({ hasText: "Profile saved" })).toBeVisible();
   await Headline(page).fill("Engineer II");
   await expect(Saved(page)).toBeVisible({ timeout: 10000 });
@@ -834,7 +846,7 @@ test("E2E-20: the two editors use the hook, stay plain and client-safe, and the 
     .filter((n): n is string => n !== undefined);
   expect(names).toEqual([
     "heading", "savingOn", "store", "label", "emptyContent", "check", "renderFields", "emptyText", "listLabel",
-    "addLabel", "newPosition", "columns", "filter", "deleteText", "movable", "order", "saveFailure",
+    "addLabel", "thing", "newPosition", "columns", "filter", "deleteText", "movable", "order", "saveFailure",
     "hideFormActions", "openEntryId", "search",
   ]);
 

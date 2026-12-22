@@ -1,16 +1,27 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import controls from "./controls.module.css";
 
-export const buttonStyle: React.CSSProperties = {
-  minHeight: 44,
-  background: "var(--surface-alt)",
-  border: "1px solid var(--border-strong)",
-  color: "var(--foreground)",
-  borderRadius: "var(--radius-md)",
-  padding: "0 16px",
-  cursor: "pointer",
-};
+export type ButtonKind = "primary" | "secondary" | "quiet" | "addRow";
+
+export function buttonProps(kind: ButtonKind): { className: string; "data-variant": ButtonKind } {
+  return { className: controls[kind], "data-variant": kind };
+}
+
+/** A button's kind class joined with a call site's own class. */
+export function buttonClass(kind: ButtonKind, extra?: string): string {
+  return extra ? `${controls[kind]} ${extra}` : controls[kind];
+}
+
+/** One failure message: red text on a tint with a left bar; words come from the caller. */
+export function ErrorMessage(props: { text: string; id?: string }): React.JSX.Element {
+  return (
+    <p role="alert" id={props.id} data-variant="error" className={controls.error}>
+      {props.text}
+    </p>
+  );
+}
 
 export const inputStyle: React.CSSProperties = {
   width: "100%",
@@ -32,12 +43,6 @@ export const labelStyle: React.CSSProperties = {
   display: "flex",
   flexDirection: "column",
   gap: 4,
-  overflowWrap: "anywhere",
-};
-
-export const errorStyle: React.CSSProperties = {
-  color: "var(--accent-secondary-ink)",
-  margin: 0,
   overflowWrap: "anywhere",
 };
 
@@ -79,9 +84,7 @@ export function Notice(props: { kind: NoticeKind; text: string }): React.JSX.Ele
 
   if (kind === "alert") {
     return (
-      <p role="alert" style={errorStyle}>
-        {text}
-      </p>
+      <ErrorMessage text={text} />
     );
   }
   if (kind === "success") {
@@ -198,9 +201,7 @@ export const softTextStyle: React.CSSProperties = {
 export function FieldError(props: { id: string; text: string | undefined }): React.JSX.Element | null {
   if (!props.text) return null;
   return (
-    <p role="alert" id={props.id} style={errorStyle}>
-      {props.text}
-    </p>
+    <ErrorMessage id={props.id} text={props.text} />
   );
 }
 

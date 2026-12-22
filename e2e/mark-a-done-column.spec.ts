@@ -741,7 +741,7 @@ const moveGroupOf = (page: Page, column: string): Locator =>
 const columnGroupOf = (page: Page, column: string): Locator =>
   detailsOf(page, column).getByRole("group", { name: "Move to column", exact: true });
 const confirmRemove = (page: Page, column: string): Locator =>
-  itemOf(page, column).getByRole("group", { name: "Confirm remove", exact: true });
+  itemOf(page, column).getByRole("group", { name: "Confirm delete", exact: true });
 async function moveVia(page: Page, column: string, title: string, target: string): Promise<void> {
   await openCard(page, title, column);
   await btn(moveGroupOf(page, column), "Move to").click();
@@ -1091,14 +1091,15 @@ test("E2E-14: a rename keeps the label, a removal clears the mark, and a column 
 
   // (1)
   await btn(itemOf(page, "Done"), "Rename").click();
-  await itemOf(page, "Done").getByRole("textbox", { name: "Column name" }).fill("Finished");
-  await btn(itemOf(page, "Done"), "Save").click();
+  const renameWindow = page.getByRole("dialog", { name: "Rename column", exact: true });
+  await renameWindow.getByRole("textbox", { name: "Column name" }).fill("Finished");
+  await btn(renameWindow, "Save column").click();
   await expect(doneLabel(page, "Finished")).toHaveCount(1);
   expect(await getDone(request, owner)).toBe(ids.DONE);
 
   // (2)
-  await btn(itemOf(page, "Finished"), "Remove").click();
-  await btn(confirmRemove(page, "Finished"), "Confirm remove").click();
+  await btn(itemOf(page, "Finished"), "Delete").click();
+  await btn(confirmRemove(page, "Finished"), "Confirm delete").click();
   await expect(listOf(page).getByRole("heading", { level: 3, name: "Finished", exact: true })).toHaveCount(0);
   await expect(screenOf(page).getByText("Done column", { exact: true })).toHaveCount(0);
   for (const column of ["To do", "In progress", "Shipped"]) await expect(markBtn(page, column)).toHaveCount(1);
@@ -1108,16 +1109,16 @@ test("E2E-14: a rename keeps the label, a removal clears the mark, and a column 
   await markBtn(page, "Shipped").click();
   await expect(doneLabel(page, "Shipped")).toHaveCount(1);
   await btn(itemOf(page, "Shipped"), "Add task").click();
-  const form = screenOf(page).getByRole("form", { name: "New task" });
+  const form = page.getByRole("dialog", { name: "Add task", exact: true });
   await form.getByLabel("Title", { exact: true }).fill("Pay rent");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(finishedLine(cardOf(page, "Shipped", "Pay rent"))).toHaveText(FINISHED_8);
   const g3 = await send(request, owner, "GET", API);
   expect(tasksOf(g3).find((t) => t.title === "Pay rent")?.finishedOn).toBe("2026-12-08");
 
   // (4)
-  await btn(itemOf(page, "Shipped"), "Remove").click();
-  await btn(confirmRemove(page, "Shipped"), "Confirm remove").click();
+  await btn(itemOf(page, "Shipped"), "Delete").click();
+  await btn(confirmRemove(page, "Shipped"), "Confirm delete").click();
   await expect(
     screenOf(page).getByRole("alert").filter({ hasText: "This column still holds tasks. Move them to another column first." }),
   ).toHaveCount(1);

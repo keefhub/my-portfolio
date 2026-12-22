@@ -293,6 +293,11 @@ const mainBar = (page: Page): Locator => page.getByRole("navigation", { name: "M
 const sheetOf = (page: Page): Locator => page.getByRole("dialog", { name: "All sections" });
 const panelOf = (page: Page): Locator => page.getByRole("group", { name: "Yearly spending", exact: true });
 const chartOf = (page: Page): Locator => panelOf(page).getByRole("img", { name: "Bar chart of the year's spending", exact: true });
+async function showAllMonths(page: Page): Promise<void> {
+  const toggle = page.getByRole("group", { name: "Yearly spending", exact: true }).getByRole("button", { name: "Show all months", exact: true });
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+}
 const amountsOf = (page: Page): Locator => panelOf(page).getByRole("list", { name: "Yearly spending amounts", exact: true });
 const sourcesOf = (page: Page): Locator => panelOf(page).getByRole("list", { name: "Yearly spending sources", exact: true });
 const yearSel = (page: Page): Locator => panelOf(page).getByLabel("Chart year", { exact: true });
@@ -381,6 +386,7 @@ test("E2E-07: twelve months, stacked segments, year totals and the income line",
   const { context, page } = await newOwnerContext(browser, 1280);
   await openDesk(page);
   await pickYear(page, "2026");
+  await showAllMonths(page);
   const items = amountsOf(page).getByRole("listitem");
   await expect(items).toHaveCount(12);
   await expect(items.nth(0)).toHaveText("January: Subscriptions SGD 100.00");
@@ -417,6 +423,7 @@ test("E2E-08: a year with nothing recorded shows subscriptions and Not recorded"
   const { context, page } = await newOwnerContext(browser, 1280);
   await openDesk(page);
   await pickYear(page, "2025");
+  await showAllMonths(page);
   await expect(amountsOf(page).getByRole("listitem")).toHaveText(MONTHS.map((m) => `${m}: Subscriptions SGD 100.00`));
   await expect(sourcesOf(page).getByRole("listitem")).toHaveText([
     "Subscriptions: SGD 1,200.00 for the year",
@@ -438,6 +445,7 @@ test("E2E-09: another currency is named, not drawn", async ({ browser, request }
   await openDesk(page);
   await pickYear(page, "2026");
   await expect(panelOf(page)).toContainText("Amex is not included because it is not in SGD");
+  await showAllMonths(page);
   await expect(amountsOf(page).getByRole("listitem").nth(2)).toHaveText("March: Subscriptions SGD 100.00");
   for (const list of [amountsOf(page), sourcesOf(page)]) {
     const t = await list.innerText();
@@ -454,6 +462,7 @@ test("E2E-10: no income and an unreadable income have no income line", async ({ 
   const one = await newOwnerContext(browser, 1280);
   await openDesk(one.page);
   await pickYear(one.page, "2026");
+  await showAllMonths(one.page);
   await expect(amountsOf(one.page).getByRole("listitem").nth(2)).toHaveText("March: Visa SGD 200.00");
   await expect(panelOf(one.page)).toContainText("Income is not set");
   await expect(chartOf(one.page)).toBeVisible();
@@ -523,6 +532,7 @@ test("E2E-12: the chart code loads only when there is something to draw", async 
   await openDesk(second.page);
   await expect(chartOf(second.page)).toBeVisible();
   await expect(refLines(second.page)).toHaveCount(1);
+  await showAllMonths(second.page);
   await expect(amountsOf(second.page).getByRole("listitem")).toHaveText(MONTHS.map((m) => `${m}: Nothing recorded`));
   expect(await panelOf(second.page).innerText()).not.toContain("Nothing to show for this year");
   await second.context.close();
@@ -538,13 +548,16 @@ test("E2E-13: a saved amount and a deleted card redraw the chart without a reloa
   await openDesk(page);
   await pickYear(page, "2026");
   await choose(spendBtn(page), spendDlg(page), "Jun 2026");
-  await spendArea(page).getByLabel("Amount for Cash", { exact: true }).fill("50");
-  await btn(spendArea(page), "Save amount for Cash").click();
+  await btn(spendArea(page), "Record amount for Cash").click();
+  await page.getByRole("dialog", { name: "Amount for Cash", exact: true }).getByLabel("Amount for Cash", { exact: true }).fill("50");
+  await btn(page.getByRole("dialog", { name: "Amount for Cash", exact: true }), "Save amount").click();
+  await showAllMonths(page);
   await expect(amountsOf(page).getByRole("listitem").nth(5)).toHaveText("June: Subscriptions SGD 100.00, Cash SGD 50.00");
   await expect(sourcesOf(page)).toContainText("Cash: SGD 50.00 for the year");
   await btn(cardsArea(page), "Delete card Visa").click();
   const confirm = cardsArea(page).getByRole("group", { name: "Confirm card delete", exact: true });
   await btn(confirm, "Confirm delete card").click();
+  await showAllMonths(page);
   await expect(amountsOf(page).getByRole("listitem").nth(2)).toHaveText("March: Subscriptions SGD 100.00");
   for (const list of [amountsOf(page), sourcesOf(page)]) expect(await list.innerText()).not.toContain("Visa");
   await context.close();
@@ -566,6 +579,7 @@ test("E2E-14: on a phone the panel fits in both themes with a long card name", a
     await expect(panelOf(page)).toBeVisible();
     await expect(yearSel(page)).toBeVisible();
     await expect(chartOf(page)).toBeVisible();
+    await showAllMonths(page);
     await expect(amountsOf(page).getByRole("listitem")).toHaveCount(12);
     await expect(sourcesOf(page).getByRole("listitem")).toHaveCount(3);
     const fits = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);

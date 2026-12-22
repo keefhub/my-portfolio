@@ -1201,6 +1201,9 @@ test("E2E-14: a summary of the chosen notes appears with its sources as buttons 
     await expect(noteField(page, "Text")).toHaveValue(NORM.text);
 
     if (example === "a") {
+      // The note opens in a window over the areas; close it (no changes, so no prompt) before going back to Study.
+      await page.getByRole("dialog", { name: "Edit note" }).getByRole("button", { name: "Close", exact: true }).click();
+      await expect(noteField(page, "Title")).toHaveCount(0);
       await openStudy(page);
       await courseRadio(page, "Databases").click();
       await summariseButton(page).click();

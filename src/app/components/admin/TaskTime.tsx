@@ -19,7 +19,7 @@ import {
 } from "@/lib/admin/taskTime";
 import { formatDay } from "@/lib/admin/calendar";
 import { LIST_MESSAGES } from "@/lib/admin/list";
-import { buttonStyle, inputStyle, labelStyle } from "./formParts";
+import { buttonProps, ErrorMessage, inputStyle, labelStyle } from "./formParts";
 import { bindNode } from "./bindNode";
 import type { Outcome } from "./useLockedAction";
 import styles from "./taskBoard.module.css";
@@ -155,7 +155,7 @@ export default function TaskTime(props: Props): React.JSX.Element {
           <button
             ref={bindNode(removeNodes, entry.id)}
             type="button"
-            style={buttonStyle}
+            {...buttonProps("secondary")}
             aria-label={`Delete time entry ${duration}`}
             disabled={busy}
             onClick={() => openRemove(entry)}
@@ -177,21 +177,19 @@ export default function TaskTime(props: Props): React.JSX.Element {
           >
             <p className={styles.timeRowText}>{timeDeleteQuestion(entry)}</p>
             {alertText !== null ? (
-              <p role="alert" className={styles.timeAlert}>
-                {alertText}
-              </p>
+              <ErrorMessage text={alertText} />
             ) : null}
             <div className={styles.timeButtons}>
               <button
                 ref={confirmCancelRef}
                 type="button"
-                style={buttonStyle}
+                {...buttonProps("secondary")}
                 disabled={busy}
                 onClick={() => cancelRemove(entry.id)}
               >
                 {LIST_MESSAGES.cancel}
               </button>
-              <button type="button" style={buttonStyle} disabled={busy} onClick={() => void confirmRemove(entry.id)}>
+              <button type="button" {...buttonProps("secondary")} disabled={busy} onClick={() => void confirmRemove(entry.id)}>
                 Delete this entry
               </button>
             </div>
@@ -211,14 +209,12 @@ export default function TaskTime(props: Props): React.JSX.Element {
         <p className={styles.timeText}>{timerRunningText(elapsedMinutes(timer.startedAt, clock, nowMs))}</p>
       ) : null}
       <div className={styles.timeButtons}>
-        <button ref={timerRef} type="button" style={buttonStyle} disabled={busy} onClick={() => void toggleTimer()}>
+        <button ref={timerRef} type="button" {...buttonProps("secondary")} disabled={busy} onClick={() => void toggleTimer()}>
           {timer === null ? "Start timer" : "Stop timer"}
         </button>
       </div>
       {alertText !== null && !removeOpen ? (
-        <p role="alert" className={styles.timeAlert}>
-          {alertText}
-        </p>
+        <ErrorMessage text={alertText} />
       ) : null}
       <form aria-label="Log time by hand" noValidate className={styles.timeForm} onSubmit={submitAdd}>
         <label style={labelStyle}>
@@ -237,7 +233,7 @@ export default function TaskTime(props: Props): React.JSX.Element {
           <input type="date" style={inputStyle} value={dateText} onChange={(event) => setDateText(event.target.value)} />
         </label>
         <div className={styles.timeButtons}>
-          <button type="submit" style={buttonStyle} disabled={busy}>
+          <button type="submit" {...buttonProps("secondary")} disabled={busy}>
             Add time
           </button>
         </div>

@@ -59,7 +59,7 @@ export function parseHistoryReply(body: unknown): HistoryVersion[] | null {
 export const HISTORY_MESSAGES = {
   loading: "Loading history…",
   loadFailed: "The history could not be loaded.",
-  empty: "No earlier saves yet",
+  empty: "No earlier saves yet.",
   current: "Current",
   restore: "Restore",
   confirmRestore: "Confirm restore",
@@ -84,7 +84,7 @@ export const PROFILE_HISTORY_URL: string = "/api/admin/history/profile/";
 export const NOTE_HISTORY_URL: string = "/api/admin/history/study-notes/";
 
 export const PROFILE_HISTORY_MESSAGES = {
-  empty: "No saved versions yet",
+  empty: "No saved versions yet.",
   restored: "Restored",
   restoreFailed: "The version could not be restored.",
   reloadFailed: "The version was restored, but the profile could not be reloaded. Reload the panel.",

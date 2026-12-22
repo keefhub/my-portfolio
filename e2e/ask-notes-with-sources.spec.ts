@@ -743,7 +743,7 @@ test.afterEach(() => {
 });
 
 const baseUrlOf = (): string => String(test.info().project.use.baseURL ?? "http://localhost:3100");
-const notesSection = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"]');
+const notesSection = (page: Page): Locator => page.locator('section[aria-label="Knowledge base editor"], [role="dialog"][aria-label="Add note"], [role="dialog"][aria-label="Edit note"]');
 const areasGroup = (page: Page): Locator => page.getByRole("group", { name: "Knowledge base areas", exact: true });
 const questionBox = (page: Page): Locator => askScreen(page).getByRole("textbox", { name: "Your question", exact: true });
 const askButton = (page: Page): Locator => button(askScreen(page), "Ask");
@@ -1122,7 +1122,8 @@ test("E2E-26: leaving a Notes form with unsaved changes for Ask asks first, and 
 
   await button(page, "Add note").click();
   await noteField(page, "Title").fill("Draft");
-  await button(areasGroup(page), "Ask").click();
+  // The note form opens in a window that covers the areas, so the form is left through its Close button.
+  await page.getByRole("dialog", { name: "Add note" }).getByRole("button", { name: "Close", exact: true }).click();
   await expect(button(page, "Stay")).toBeVisible();
   await expect(button(page, "Leave without saving")).toBeVisible();
 
@@ -1131,10 +1132,11 @@ test("E2E-26: leaving a Notes form with unsaved changes for Ask asks first, and 
   await expect(noteField(page, "Title")).toHaveValue("Draft");
   await expect(askScreen(page)).toHaveCount(0);
 
-  await button(areasGroup(page), "Ask").click();
+  await page.getByRole("dialog", { name: "Add note" }).getByRole("button", { name: "Close", exact: true }).click();
   await button(page, "Leave without saving").click();
-  await expect(askScreen(page)).toBeVisible();
   await expect(noteField(page, "Title")).toHaveCount(0);
+  await button(areasGroup(page), "Ask").click();
+  await expect(askScreen(page)).toBeVisible();
   await context.close();
 });
 
@@ -1240,7 +1242,7 @@ test("E2E-32: after a note is edited and set up again, the answer comes from its
 
   await button(notesSection(page), "Process scheduling").click();
   await noteField(page, "Text").fill("Round robin gives each process a time slice of 20 ms");
-  await button(page, "Save").click();
+  await button(page, "Save note").click();
   await expect(notesSection(page).getByRole("heading", { level: 3, name: "Notes", exact: true })).toBeVisible();
   const row = notesSection(page)
     .getByRole("listitem")

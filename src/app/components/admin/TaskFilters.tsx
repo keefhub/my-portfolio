@@ -4,7 +4,7 @@ import { useId, useRef, useState } from "react";
 import { FILTER_TEXTS, filterCountText, filtersActive, type FilterValues } from "@/lib/admin/taskFilter";
 import { PRIORITY_LABELS, TASK_PRIORITIES } from "@/lib/admin/tasks";
 import type { TaskTag } from "@/lib/admin/taskTags";
-import { buttonStyle, inputStyle, labelStyle } from "./formParts";
+import { buttonProps, inputStyle, labelStyle } from "./formParts";
 import styles from "./taskBoard.module.css";
 
 export default function TaskFilters(props: {
@@ -39,7 +39,7 @@ export default function TaskFilters(props: {
       <button
         ref={buttonRef}
         type="button"
-        style={buttonStyle}
+        {...buttonProps("secondary")}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen(!open)}
@@ -148,7 +148,7 @@ export default function TaskFilters(props: {
       {active ? (
         <button
           type="button"
-          style={buttonStyle}
+          {...buttonProps("secondary")}
           onClick={() => {
             onClear();
             buttonRef.current?.focus();

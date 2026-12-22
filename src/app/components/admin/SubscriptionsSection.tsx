@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { LIST_MESSAGES } from "@/lib/admin/list";
 import {
   checkSubscription,
   MONTH_NAMES,
@@ -25,7 +24,7 @@ import {
   type SubscriptionsStore,
 } from "@/lib/admin/subscriptionsClient";
 import {
-  buttonStyle,
+  buttonProps,
   fieldProps,
   FieldError,
   inputStyle,
@@ -40,12 +39,14 @@ import {
   paymentLineText,
   paymentOf,
 } from "@/lib/admin/subscriptionPayment";
+import SubscriptionsToolbar from "./SubscriptionsToolbar";
+import FormWindow from "./FormWindow";
 import SubscriptionEntry from "./SubscriptionEntry";
 import SubscriptionPaymentChoice from "./SubscriptionPaymentChoice";
 import { useSubscriptionPayments, type SubscriptionPaymentStore } from "./useSubscriptionPayments";
 import SubscriptionTotals from "./SubscriptionTotals";
-import SubscriptionTagManager from "./SubscriptionTagManager";
-import SubscriptionTagFilter from "./SubscriptionTagFilter";
+import SubscriptionTagManager, { type Part as TagPart } from "./SubscriptionTagManager";
+import SubscriptionTagFilter, { SubscriptionFilterStatus } from "./SubscriptionTagFilter";
 import {
   ALL_SUBSCRIPTIONS,
   effectiveChoice,
@@ -98,6 +99,14 @@ export default function SubscriptionsSection(props: {
   const [day, setDay] = useState("");
   const [month, setMonth] = useState("");
   const [payment, setPayment] = useState<string | null>(null);
+  const [initial, setInitial] = useState({
+    name: "",
+    price: "",
+    currency: "SGD",
+    period: "monthly",
+    day: "",
+    month: "",
+  });
   const [errors, setErrors] = useState<Errors>({});
   const [saveFailed, setSaveFailed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -109,6 +118,10 @@ export default function SubscriptionsSection(props: {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
   const [choice, setChoice] = useState<SubscriptionFilterChoice>(ALL_SUBSCRIPTIONS);
+  const [incomeOpen, setIncomeOpen] = useState(false);
+  const [tagPart, setTagPart] = useState<TagPart>(null);
+  const [incomeButton, setIncomeButton] = useState<HTMLButtonElement | null>(null);
+  const [tagButton, setTagButton] = useState<HTMLButtonElement | null>(null);
   const busy = useRef(false);
   const deleting = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -162,6 +175,7 @@ export default function SubscriptionsSection(props: {
     setDay("");
     setMonth("");
     setPayment(null);
+    setInitial({ name: "", price: "", currency: "SGD", period: "monthly", day: "", month: "" });
     setErrors({});
     setSaveFailed(false);
     setNotice(null);
@@ -179,6 +193,14 @@ export default function SubscriptionsSection(props: {
     setDay(String(item.day));
     setMonth(item.month === null ? "" : String(item.month));
     setPayment(null);
+    setInitial({
+      name: item.name,
+      price: item.price.toFixed(2),
+      currency: item.currency,
+      period: item.period,
+      day: String(item.day),
+      month: item.month === null ? "" : String(item.month),
+    });
     setErrors({});
     setSaveFailed(false);
     setNotice(null);
@@ -354,6 +376,22 @@ export default function SubscriptionsSection(props: {
     );
   }
 
+  const dirty =
+    name !== initial.name ||
+    price !== initial.price ||
+    currency !== initial.currency ||
+    period !== initial.period ||
+    day !== initial.day ||
+    month !== initial.month ||
+    payment !== null;
+
+  function closeWindow(): void {
+    setOpen(false);
+    setEditing(null);
+    setSaveFailed(false);
+    setErrors({});
+  }
+
   const plainIncome = plainIncomeOf(income.load);
 
   const effective = effectiveChoice(choice, tags.tags, tags.load === "ready");
@@ -371,26 +409,49 @@ export default function SubscriptionsSection(props: {
       <h2 className={styles.heading} ref={headingRef} tabIndex={-1}>
         Subscriptions
       </h2>
-      {!open && (
-        <div className={styles.toolbar}>
-          <button type="button" style={buttonStyle} onClick={openForm}>
-            Add subscription
-          </button>
-        </div>
-      )}
+      <SubscriptionsToolbar
+        onAddSubscription={openForm}
+        income={
+          income.load.state === "loading" || income.load.state === "failed"
+            ? null
+            : {
+                label: income.load.state === "set" ? "Change income" : "Set income",
+                onOpen: () => setIncomeOpen(true),
+                capture: setIncomeButton,
+              }
+        }
+        onAddTag={tags.load !== "failed" ? () => setTagPart({ kind: "new" }) : null}
+        captureTag={setTagButton}
+        filter={
+          tags.load === "ready" && tags.tags.length > 0 ? (
+            <SubscriptionTagFilter tags={tags.tags} choice={effective} onChoose={setChoice} />
+          ) : null
+        }
+      />
+      <SubscriptionFilterStatus choice={effective} shown={shownList.length} total={list.length} />
       {notice && !open && <Notice kind={notice.kind} text={notice.text} />}
       {payments.load === "failed" && (
         <div role="group" aria-label="Payments" className={styles.field}>
           <Notice kind="alert" text={PAYMENT_TEXTS.loadFailed} />
           <div className={styles.actions}>
-            <button type="button" style={buttonStyle} onClick={payments.retry}>
+            <button type="button" {...buttonProps("secondary")} onClick={payments.retry}>
               Try again
             </button>
           </div>
         </div>
       )}
       {open && (
+        <FormWindow
+          title={editing ? "Edit subscription" : "Add subscription"}
+          thing="subscription"
+          formId="subscription-form"
+          dirty={dirty}
+          busy={saving}
+          onClose={closeWindow}
+        >
+        {({ formId }) => (
         <form
+          id={formId}
           aria-label={editing ? "Edit subscription" : "Add subscription form"}
           noValidate
           className={styles.form}
@@ -492,58 +553,14 @@ export default function SubscriptionsSection(props: {
           {saveFailed && (
             <Notice kind="alert" text={SUBSCRIPTION_MESSAGES.saveFailed} />
           )}
-          <div className={styles.actions}>
-            <button type="submit" style={buttonStyle} disabled={saving}>
-              Save
-            </button>
-            <button
-              type="button"
-              style={buttonStyle}
-              onClick={() => {
-                setOpen(false);
-                setEditing(null);
-                setSaveFailed(false);
-              }}
-            >
-              {LIST_MESSAGES.cancel}
-            </button>
-          </div>
         </form>
+        )}
+        </FormWindow>
       )}
       {list.length === 0 ? (
         <p className={styles.note}>{SUBSCRIPTION_MESSAGES.empty}</p>
       ) : null}
       <SubscriptionTotals list={list} />
-      <SubscriptionIncome load={income.load} busy={income.busy} onSave={income.save} />
-      {tags.load !== "loading" && income.load.state !== "loading" && (
-        <SubscriptionBudget budget={budget} />
-      )}
-      <SubscriptionTagManager
-        load={tags.load}
-        tags={tags.tags}
-        busy={tags.busy}
-        onCreate={tags.add}
-        onRename={tags.rename}
-        onDelete={tags.remove}
-      />
-      <SpendingArea
-        subscriptions={list}
-        today={today}
-        income={plainIncome}
-        spendingStore={props.spendingStore}
-        onCardsChange={payments.reload}
-        payments={payments.load === "ready" ? payments.payments : null}
-        paymentsFailed={payments.load === "failed"}
-      />
-      {tags.load === "ready" && tags.tags.length > 0 && (
-        <SubscriptionTagFilter
-          tags={tags.tags}
-          choice={effective}
-          shown={shownList.length}
-          total={list.length}
-          onChoose={setChoice}
-        />
-      )}
       {!(filterActive(effective) && shownList.length === 0) && (
         <ul aria-label="Subscriptions" className={styles.list}>
           {shownList.map((item) => (
@@ -577,6 +594,41 @@ export default function SubscriptionsSection(props: {
           ))}
         </ul>
       )}
+      {tags.load !== "loading" && income.load.state !== "loading" && (
+        <SubscriptionBudget budget={budget} />
+      )}
+      <SpendingArea
+        subscriptions={list}
+        today={today}
+        income={plainIncome}
+        spendingStore={props.spendingStore}
+        onCardsChange={payments.reload}
+        payments={payments.load === "ready" ? payments.payments : null}
+        paymentsFailed={payments.load === "failed"}
+      />
+      <SubscriptionIncome
+        load={income.load}
+        busy={income.busy}
+        onSave={income.save}
+        open={incomeOpen}
+        onOpenChange={(next) => {
+          setIncomeOpen(next);
+          if (!next) incomeButton?.focus();
+        }}
+      />
+      <SubscriptionTagManager
+        load={tags.load}
+        tags={tags.tags}
+        busy={tags.busy}
+        onCreate={tags.add}
+        onRename={tags.rename}
+        onDelete={tags.remove}
+        part={tagPart}
+        onPartChange={(next) => {
+          setTagPart(next);
+          if (!next) tagButton?.focus();
+        }}
+      />
     </section>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { saveLabel } from "@/lib/admin/formWords";
 import { useEffect, useRef, useState } from "react";
 import { PROFILE_HISTORY_MESSAGES } from "@/lib/admin/history";
 import { restoreProfileVersion } from "@/lib/admin/historyClient";
@@ -16,21 +17,7 @@ import {
 } from "@/lib/admin/profile";
 import { announceContentChange } from "@/lib/admin/publishStatus";
 import { sameContent, saveStateOf } from "@/lib/admin/saveState";
-import {
-  FieldError,
-  Notice,
-  type NoticeKind,
-  buttonStyle,
-  errorStyle,
-  fieldProps,
-  groupStyle,
-  inputStyle,
-  labelStyle,
-  legendStyle,
-  listStyle,
-  statusStyle,
-  textareaStyle,
-} from "./formParts";
+import { FieldError, Notice, type NoticeKind, ErrorMessage, fieldProps, groupStyle, inputStyle, labelStyle, legendStyle, listStyle, statusStyle, textareaStyle, buttonProps } from "./formParts";
 import HistoryPanel from "./HistoryPanel";
 import { useLeaveGuard } from "./LeaveGuard";
 import { EditorHeading } from "./SaveIndicator";
@@ -53,7 +40,7 @@ const rowStyle: React.CSSProperties = {
   minWidth: 0,
 };
 
-const actionStyle: React.CSSProperties = { ...buttonStyle, alignSelf: "flex-start" };
+const actionStyle: React.CSSProperties = { alignSelf: "flex-start" };
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -322,9 +309,7 @@ export default function ProfileEditor(): React.JSX.Element {
     );
   } else if (load.kind === "failed") {
     content = (
-      <p role="alert" style={errorStyle}>
-        {PROFILE_MESSAGES.loadFailed}
-      </p>
+      <ErrorMessage text={PROFILE_MESSAGES.loadFailed} />
     );
   } else {
     const { form } = load;
@@ -341,7 +326,7 @@ export default function ProfileEditor(): React.JSX.Element {
         )}
         <button
           type="button"
-          style={actionStyle}
+          {...buttonProps("secondary")} style={actionStyle}
           aria-expanded={historyOpen}
           aria-controls="profile-history-panel"
           disabled={saving}
@@ -409,7 +394,7 @@ export default function ProfileEditor(): React.JSX.Element {
                   <button
                     type="button"
                     aria-label={`Remove paragraph ${i + 1}`}
-                    style={actionStyle}
+                    {...buttonProps("secondary")} style={actionStyle}
                     disabled={saving}
                     onClick={() => update({ about: form.about.filter((_, j) => j !== i) })}
                   >
@@ -420,7 +405,7 @@ export default function ProfileEditor(): React.JSX.Element {
             </ul>
             <button
               type="button"
-              style={actionStyle}
+              {...buttonProps("secondary")} style={actionStyle}
               disabled={saving}
               onClick={() => update({ about: [...form.about, ""] })}
             >
@@ -431,9 +416,7 @@ export default function ProfileEditor(): React.JSX.Element {
           <fieldset style={groupStyle}>
             <legend style={legendStyle}>Photo</legend>
             {imagesFailed && (
-              <p role="alert" style={errorStyle}>
-                {PROFILE_MESSAGES.imagesFailed}
-              </p>
+              <ErrorMessage text={PROFILE_MESSAGES.imagesFailed} />
             )}
             <label htmlFor="profile-photo-image" style={labelBox}>
               Uploaded image
@@ -531,7 +514,7 @@ export default function ProfileEditor(): React.JSX.Element {
                   <button
                     type="button"
                     aria-label={`Remove social link ${i + 1}`}
-                    style={actionStyle}
+                    {...buttonProps("secondary")} style={actionStyle}
                     disabled={saving}
                     onClick={() =>
                       update({ socialLinks: form.socialLinks.filter((_, j) => j !== i) })
@@ -544,7 +527,7 @@ export default function ProfileEditor(): React.JSX.Element {
             </ul>
             <button
               type="button"
-              style={actionStyle}
+              {...buttonProps("secondary")} style={actionStyle}
               disabled={saving}
               onClick={() => update({ socialLinks: [...form.socialLinks, { label: "", url: "" }] })}
             >
@@ -552,8 +535,8 @@ export default function ProfileEditor(): React.JSX.Element {
             </button>
           </fieldset>
 
-          <button type="submit" style={actionStyle} disabled={saving}>
-            Save
+          <button type="submit" {...buttonProps("secondary")} style={actionStyle} disabled={saving}>
+            {saveLabel("profile")}
           </button>
           {message && <Notice kind={message.kind} text={message.text} />}
         </form>

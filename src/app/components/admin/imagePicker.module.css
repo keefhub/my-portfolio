@@ -9,11 +9,6 @@
   color: var(--muted);
 }
 
-.error {
-  margin: 0 0 8px;
-  color: var(--accent-secondary-ink);
-}
-
 .list {
   list-style: none;
   margin: 0 0 8px;

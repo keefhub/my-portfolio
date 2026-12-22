@@ -478,9 +478,9 @@ test("E2E-04: a column that held only the deleted task can then be removed", asy
   await expect(itemOf(page, "Done").getByRole("heading", { level: 3, name: "Done", exact: true })).toBeVisible();
   await expect(tasksIn(page, "Done")).toHaveCount(0);
   await expect(statusOf(page, "Task deleted")).toBeVisible();
-  await btn(itemOf(page, "Done"), "Remove").click();
-  await btn(page, "Confirm remove").click();
-  await expect(statusOf(page, "Column removed")).toBeVisible();
+  await btn(itemOf(page, "Done"), "Delete").click();
+  await btn(page, "Confirm delete").click();
+  await expect(statusOf(page, "Column deleted.")).toBeVisible();
   await expect(headingsOf(page)).toHaveText(["To do", "In progress"]);
   const columns = (await send(request, owner, "GET", COLUMNS)).json as { columns: Column[] };
   expect(columns.columns.map((c) => c.name)).toEqual(["To do", "In progress"]);
@@ -773,7 +773,7 @@ test("E2E-13: no public page or script carries a task or the delete, and the rou
       "src/app/api/admin/publish",
     ]),
   ).toEqual([]);
-  expect(grep(["-l", "@/lib/server/taskStore", "--", "src"])).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/dailyReminderStore.ts"]);
+  expect(grep(["-l", "@/lib/server/taskStore", "--", "src"])).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/assistantBoard.ts", "src/lib/server/assistantTaskSummary.ts", "src/lib/server/dailyReminderStore.ts"]);
 
   const route = fs.readFileSync(path.join(root, "src/app/api/admin/tasks/route.ts"), "utf8");
   const exported = [...route.matchAll(/^export\s+(?:async\s+function|function|const)\s+(\w+)/gm)].map((m) => m[1]).sort();

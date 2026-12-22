@@ -11,6 +11,7 @@ import {
   unsubscribeHere,
 } from "@/lib/admin/remindersBrowser";
 import { createHttpRemindersStore } from "@/lib/admin/remindersClient";
+import { ErrorMessage } from "./formParts";
 import styles from "./panel.module.css";
 
 const store = createHttpRemindersStore();
@@ -123,9 +124,7 @@ export default function ReminderToggle(): React.JSX.Element {
         </button>
       )}
       {message !== null && (
-        <p role="alert" className={styles.alert}>
-          {message}
-        </p>
+        <ErrorMessage text={message} />
       )}
     </div>
   );

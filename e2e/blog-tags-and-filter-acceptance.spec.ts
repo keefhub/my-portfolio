@@ -172,8 +172,8 @@ async function chooseDay(page: Page, iso: string): Promise<void> {
 }
 
 async function fillNewPost(page: Page, slug: string, tags: string, status: "Published" | "Draft"): Promise<void> {
-  await page.getByRole("button", { name: "New post", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Add entry", level: 3 })).toBeVisible();
+  await page.getByRole("button", { name: "Add post", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Add post", level: 3 })).toBeVisible();
   await page.getByRole("textbox", { name: "Title", exact: true }).fill("Typed title " + slug);
   await page.getByRole("textbox", { name: "Excerpt", exact: true }).fill("Typed excerpt");
   await chooseDay(page, "2026-05-15");
@@ -192,12 +192,12 @@ test("E2E-ACC-01: publishing a post with no tags is refused with a message and t
   dbReset();
   const { context, page } = await ownerPostsPage(browser, base);
   await fillNewPost(page, "needs-a-tag", "", "Published");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("dialog", { name: /^(Add|Edit) post$/ }).getByRole("button", { name: "Save post", exact: true }).click();
   await expect(page.getByText(NEED_TAG)).toBeVisible({ timeout: 10000 });
   expect(dbPosts().filter((p) => p.status === "published")).toHaveLength(0);
   // adding a tag lets the same form publish
   await page.getByRole("textbox", { name: "Tags", exact: true }).fill("react");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("dialog", { name: /^(Add|Edit) post$/ }).getByRole("button", { name: "Save post", exact: true }).click();
   await expect(page.getByText("Entry saved", { exact: true })).toBeVisible({ timeout: 15000 });
   expect(dbPosts().find((p) => p.slug === "needs-a-tag")?.status).toBe("published");
   await context.close();
@@ -208,7 +208,7 @@ test("E2E-ACC-02: a draft with no tags saves in the admin panel (§6.2)", async 
   dbReset();
   const { context, page } = await ownerPostsPage(browser, base);
   await fillNewPost(page, "plain-draft", "", "Draft");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("dialog", { name: /^(Add|Edit) post$/ }).getByRole("button", { name: "Save post", exact: true }).click();
   await expect(page.getByText("Entry saved", { exact: true })).toBeVisible({ timeout: 15000 });
   await expect(page.getByText(NEED_TAG)).toHaveCount(0);
   const stored = dbPosts().find((p) => p.slug === "plain-draft");
@@ -313,7 +313,7 @@ test("E2E-ACC-10: the server refuses a published post with no tags whatever the 
   expect(dbPosts()).toHaveLength(0);
   const { context, page } = await ownerPostsPage(browser, base);
   await fillNewPost(page, "panel-refused", " , ", "Published");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("dialog", { name: /^(Add|Edit) post$/ }).getByRole("button", { name: "Save post", exact: true }).click();
   await expect(page.getByText(NEED_TAG)).toBeVisible({ timeout: 10000 });
   expect(dbPosts()).toHaveLength(0);
   await context.close();

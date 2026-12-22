@@ -45,7 +45,7 @@ export function placeOf(
 export const TASK_MOVE_MESSAGES = {
   moved: "Task moved",
   failed: "The task could not be moved. It is back where it was.",
-  empty: "No tasks here",
+  empty: "No tasks here.",
 } as const;
 
 export const MOVE_INSTRUCTIONS =

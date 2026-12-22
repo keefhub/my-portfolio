@@ -51,7 +51,7 @@ const T_OUT = "Admin Sign in with Google";
 const T_DENY = "Admin This account is not allowed to use the admin panel. Sign out";
 const MENU = ["Overview", "Profile", "Experience", "Projects", "Certifications", "Tech stack", "Posts", "Images", "Knowledge base", "Tasks", "Subscriptions"];
 const T_OWNER =
-  "Admin Publish No changes waiting Not published since this update Overview Profile Experience 0 Projects 0 Certifications 0 Tech stack 0 Posts 0 Images 0 Knowledge base Tasks Subscriptions Sign out Overview Welcome back. Pick a section to edit your site. My tasks Nothing needs you right now Open Tasks Profile Your name, photo, about text and links. Open Profile Experience Roles on your timeline. Entries: 0 Open Experience Projects Projects shown on your home page. Entries: 0 Open Projects Certifications Badges and credentials. Entries: 0 Open Certifications Tech stack Tools grouped by category. Entries: 0 Open Tech stack Posts Blog posts, drafts and published. Entries: 0 Open Posts Images Uploaded pictures for your content. Open Images Knowledge base Your study notes, grouped by course. Open Knowledge base Tasks Your to-dos on a board of columns. Open Tasks Subscriptions Your paid subscriptions and when they renew. Open Subscriptions";
+  "Admin Publish No changes waiting Not published since this update Site content Overview Profile Experience 0 Projects 0 Certifications 0 Tech stack 0 Posts 0 Images 0 Personal Knowledge base Tasks Subscriptions Sign out Overview Welcome back. Pick a section to edit your site. My tasks Nothing needs you right now. Open Tasks Assistant Describe what to add, change or delete in the panel. Nothing is saved until you approve it. Instruction Send Profile Your name, photo, about text and links. Open Profile Experience Roles on your timeline. Entries: 0 Open Experience Projects Projects shown on your home page. Entries: 0 Open Projects Certifications Badges and credentials. Entries: 0 Open Certifications Tech stack Tools grouped by category. Entries: 0 Open Tech stack Posts Blog posts, drafts and published. Entries: 0 Open Posts Images Uploaded pictures for your content. Open Images Knowledge base Your study notes, grouped by course. Open Knowledge base Tasks Your to-dos on a board of columns. Open Tasks Subscriptions Your paid subscriptions and when they renew. Open Subscriptions";
 // the menu names the posts section "Posts"; its screen keeps the heading "Blog posts"
 const menuName = (label: string) => (label === "Blog posts" ? "Posts" : label);
 const DENY_TEXT = "This account is not allowed to use the admin panel.";
@@ -446,6 +446,8 @@ const READY: Record<string, string> = {
   "Blog posts": "No posts yet.",
   Images: "No images uploaded yet",
 };
+// the images library's empty text now ends in a full stop (admin-wording-and-knowledge-base step 2)
+const READY_NOW: Record<string, string> = { ...READY, Images: "No images uploaded yet." };
 
 function recordRequests(page: Page): { urls: string[]; methods: { method: string; url: string }[] } {
   const record = { urls: [] as string[], methods: [] as { method: string; url: string }[] };
@@ -607,7 +609,7 @@ test("E2E-ACC-02: signed in as the owner the panel shows the menu with all seven
 
   for (const label of LABELS) {
     await openScreen(page, label, headingOf(page, label));
-    await expect(page.getByText(READY[label], { exact: true }), `${label} is loaded from the empty database`).toBeVisible();
+    await expect(page.getByText(READY_NOW[label], { exact: true }), `${label} is loaded from the empty database`).toBeVisible();
     await expect(menu(page).getByRole("button")).toHaveText(MENU);
   }
   await context.close();
@@ -687,7 +689,10 @@ test("E2E-ACC-04: after signing out and reloading the panel shows the sign-in sc
 // §6.5: create, edit and (after confirming) delete on each of the seven screens
 // =====================================================================================================================
 
-const saveButton = (screen: Locator) => screen.getByRole("button", { name: "Save", exact: true });
+const saveButton = (screen: Locator) => screen.getByRole("button", { name: "Save profile", exact: true });
+// A list's form opens in a window (a dialog portalled to the body), whose Save reads "Save entry" ("Save post" for a post).
+const listSave = (screen: Locator, name = "Save entry") =>
+  screen.page().getByRole("dialog", { name: /^(Add|Edit) (entry|post)$/ }).getByRole("button", { name, exact: true });
 
 test("E2E-ACC-05: on Profile the owner edits the one profile and the change is still there after a reload (§6.5)", async ({
   browser,
@@ -889,7 +894,7 @@ const FLOWS: Record<string, Flow> = {
   "blog-posts": {
     heading: "Blog posts",
     list: "Blog posts list",
-    addButton: "New post",
+    addButton: "Add post",
     fill: async (page) => {
       await byLabel(page, "Title").fill("Notes on moving to Vercel");
       await byLabel(page, "Excerpt").fill("What changed and why");
@@ -932,7 +937,7 @@ async function runFlow(page: Page, flow: Flow): Promise<void> {
   // create
   await screen.getByRole("button", { name: flow.addButton, exact: true }).click();
   await flow.fill(page);
-  await saveButton(screen).click();
+  await listSave(screen, flow.heading === "Blog posts" ? "Save post" : "Save entry").click();
   await expect(saved).toBeVisible();
   await expect(items).toHaveCount(1);
   await expect(items.first()).toContainText(flow.created);
@@ -943,12 +948,12 @@ async function runFlow(page: Page, flow: Flow): Promise<void> {
   await expect(items).toHaveCount(1);
   await expect(items.first()).toContainText(flow.created);
   await items.first().getByRole("button", { name: "Edit", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Edit entry" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Edit (entry|post)$/ })).toBeVisible();
   await flow.verifyCreated(page);
 
   // edit
   await flow.change(page);
-  await saveButton(screen).click();
+  await listSave(screen, flow.heading === "Blog posts" ? "Save post" : "Save entry").click();
   await expect(saved).toBeVisible();
   await expect(items).toHaveCount(1);
   await expect(items.first()).toContainText(flow.changed);
@@ -1006,7 +1011,7 @@ test("E2E-ACC-11: on Images the owner uploads an image and, after confirming, de
 
   await page.goto(PANEL);
   await openImages(page);
-  await expect(page.getByText(READY.Images, { exact: true })).toBeVisible();
+  await expect(page.getByText(READY_NOW.Images, { exact: true })).toBeVisible();
   await page.getByLabel("Image file", { exact: true }).setInputFiles(file);
   await expect(items).toHaveCount(1);
   await expect(items.first()).toContainText("headshot.png");
@@ -1024,12 +1029,12 @@ test("E2E-ACC-11: on Images the owner uploads an image and, after confirming, de
   expect(storeIds(), "nothing is deleted before the confirmation").toHaveLength(1);
   await confirm.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(items).toHaveCount(0);
-  await expect(page.getByText(READY.Images, { exact: true })).toBeVisible();
+  await expect(page.getByText(READY_NOW.Images, { exact: true })).toBeVisible();
   expect(storeIds(), "the file is gone from storage").toEqual([]);
 
   await page.reload();
   await openImages(page);
-  await expect(page.getByText(READY.Images, { exact: true })).toBeVisible();
+  await expect(page.getByText(READY_NOW.Images, { exact: true })).toBeVisible();
   await expect(items).toHaveCount(0);
   await context.close();
 });
@@ -1050,7 +1055,7 @@ test("E2E-ACC-12: a post saved as a draft is readable by the owner and refused t
 
   await page.goto(PANEL);
   await openList(page, "Blog posts");
-  await screen.getByRole("button", { name: "New post", exact: true }).click();
+  await screen.getByRole("button", { name: "Add post", exact: true }).click();
   await byLabel(page, "Title").fill("A careful draft");
   await byLabel(page, "Excerpt").fill("Not ready yet");
   await chooseDay(page, "2026-06-01");
@@ -1058,7 +1063,7 @@ test("E2E-ACC-12: a post saved as a draft is readable by the owner and refused t
   await showMarkdownBody(page);
   await byLabel(page, "Body").fill("Body " + MARK);
   await expect(byLabel(page, "Status")).toHaveValue("Draft");
-  await saveButton(screen).click();
+  await listSave(screen, "Save post").click();
   await expect(screen.getByRole("status").filter({ hasText: "Entry saved" })).toBeVisible();
 
   // the owner can read it; a signed-out request is refused and gets nothing of it
@@ -1081,7 +1086,7 @@ test("E2E-ACC-12: a post saved as a draft is readable by the owner and refused t
   await page.getByRole("table", { name: "Blog posts list" }).locator("tbody > tr").first().getByRole("button", { name: "Edit", exact: true }).click();
   await byLabel(page, "Tags").fill("notes");
   await byLabel(page, "Status").selectOption("Published");
-  await saveButton(screen).click();
+  await listSave(screen, "Save post").click();
   await expect(screen.getByRole("status").filter({ hasText: "Entry saved" })).toBeVisible();
 
   const published = await call(request, "GET", "/api/admin/blog-posts/published/");
@@ -1176,7 +1181,7 @@ test("E2E-ACC-13: the owner uploads a PNG, JPEG, WebP and SVG of at most 5 MB, p
   await byLabel(page, "Name").fill("Cloud Practitioner");
   await byLabel(page, "Uploaded image").selectOption({ label: "headshot.png" });
   await byLabel(page, "Credential link").fill("https://example.com/credential/1");
-  await saveButton(certs).click();
+  await listSave(certs).click();
   await expect(certs.getByRole("status").filter({ hasText: "Entry saved" })).toBeVisible();
   await page.reload();
   await openList(page, "Certifications");
@@ -1191,7 +1196,7 @@ test("E2E-ACC-13: the owner uploads a PNG, JPEG, WebP and SVG of at most 5 MB, p
   await byLabel(page, "Category name").fill("Frontend");
   await byLabel(page, "Item 1 name").fill("React");
   await byLabel(page, "Item 1 uploaded image").selectOption({ label: "headshot.png" });
-  await saveButton(tech).click();
+  await listSave(tech).click();
   await expect(tech.getByRole("status").filter({ hasText: "Entry saved" })).toBeVisible();
   await page.reload();
   await openList(page, "Tech stack");
@@ -1201,7 +1206,7 @@ test("E2E-ACC-13: the owner uploads a PNG, JPEG, WebP and SVG of at most 5 MB, p
   // pick it as a blog cover
   const blog = section(page, "Blog posts editor");
   await openList(page, "Blog posts");
-  await blog.getByRole("button", { name: "New post", exact: true }).click();
+  await blog.getByRole("button", { name: "Add post", exact: true }).click();
   await byLabel(page, "Title").fill("With a cover");
   await byLabel(page, "Excerpt").fill("Has a cover");
   await chooseDay(page, "2026-06-01");
@@ -1209,7 +1214,7 @@ test("E2E-ACC-13: the owner uploads a PNG, JPEG, WebP and SVG of at most 5 MB, p
   await showMarkdownBody(page);
   await byLabel(page, "Body").fill("Body text");
   await byLabel(page, "Uploaded image").selectOption({ label: "headshot.png" });
-  await saveButton(blog).click();
+  await listSave(blog, "Save post").click();
   await expect(blog.getByRole("status").filter({ hasText: "Entry saved" })).toBeVisible();
   const cover = await call(request, "GET", "/api/admin/blog-posts/?slug=with-a-cover", { cookie: owner });
   expect(field(field(field(cover.json, "entry"), "content"), "coverImage")).toBe(headshot.url);
@@ -1230,7 +1235,7 @@ test("E2E-ACC-14: a 6 MB file and a non-image file are each refused with a messa
   const refuse = async (file: UploadFile, message: string): Promise<void> => {
     await page.getByLabel("Image file", { exact: true }).setInputFiles(file);
       await expect(library.getByRole("alert")).toHaveText(message);
-    await expect(page.getByText(READY.Images, { exact: true })).toBeVisible();
+    await expect(page.getByText(READY_NOW.Images, { exact: true })).toBeVisible();
   };
   await refuse({ name: "big.png", mimeType: "image/png", buffer: png(6 * 1024 * 1024) }, "That image is over 5 MB");
   await refuse({ name: "notes.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 not an image") }, "Only PNG, JPEG, WebP or SVG images can be uploaded");
@@ -1241,7 +1246,7 @@ test("E2E-ACC-14: a 6 MB file and a non-image file are each refused with a messa
   expect(seen.urls.filter((url) => url.includes("/storage/v1/object/upload")), "nothing was sent to storage").toEqual([]);
   await page.reload();
   await openImages(page);
-  await expect(page.getByText(READY.Images, { exact: true })).toBeVisible();
+  await expect(page.getByText(READY_NOW.Images, { exact: true })).toBeVisible();
   await context.close();
 });
 
@@ -1813,16 +1818,16 @@ test("E2E-ACC-26: no delete happens until the owner accepts the confirmation, on
   await page.getByRole("button", { name: "Add item", exact: true }).click();
   await byLabel(page, "Item 2 name").fill("Vue");
   await byLabel(page, "Item 2 icon path").fill("/images/tech/vue.png");
-  await saveButton(section(page, "Tech stack editor")).click();
+  await listSave(section(page, "Tech stack editor")).click();
   await expect(section(page, "Tech stack editor").getByRole("status").filter({ hasText: "Entry saved" })).toBeVisible();
   const afterSave = writes().length;
   await page.getByRole("table", { name: "Tech categories list" }).locator("tbody > tr").first().getByRole("button", { name: "Edit", exact: true }).click();
-  await page.getByRole("button", { name: "Delete", exact: true }).first().click();
+  await page.getByRole("dialog", { name: /^(Add|Edit) (entry|post)$/ }).getByRole("button", { name: "Delete", exact: true }).first().click();
   await expect(page.getByRole("group", { name: "Confirm item delete" })).toBeVisible();
   expect(writes().length, "an item was removed before the confirmation").toBe(afterSave);
   await page.getByRole("group", { name: "Confirm item delete" }).getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(byLabel(page, "Item 2 name")).toHaveValue("Vue");
-  await page.getByRole("button", { name: "Cancel", exact: true }).first().click();
+  await page.getByRole("dialog", { name: /^(Add|Edit) (entry|post)$/ }).getByRole("button", { name: "Cancel", exact: true }).click();
 
   // images
   await openImages(page);
@@ -2285,6 +2290,7 @@ test("E2E-ACC-37: the panel is painted from the site's colour tokens in the ligh
     background: string;
     foreground: string;
     rose: string;
+    danger: string;
     altSurface: string;
     section: string;
     main: string;
@@ -2305,13 +2311,21 @@ test("E2E-ACC-37: the panel is painted from the site's colour tokens in the ligh
       const box = document.querySelector('section[aria-label="Admin"]') as HTMLElement;
       const alert = box.querySelector('[role="alert"]');
       // the first button that is on screen: the search button is display:none on a wide screen
+      // the theme control (quiet) and Publish (primary) have their own look since admin-type-and-status-styles
       const button =
-        Array.from(box.querySelectorAll("button")).find((b) => b.getClientRects().length > 0) ?? null;
+        Array.from(box.querySelectorAll("button")).find(
+          (b) =>
+            b.getClientRects().length > 0 &&
+            !(b.getAttribute("aria-label") ?? "").startsWith("Switch to") &&
+            (b.textContent ?? "").trim() !== "Publish" &&
+            b.closest("nav") === null,
+        ) ?? null;
       return {
         surface: resolved("background-color:var(--surface)", "backgroundColor"),
         background: resolved("background-color:var(--background)", "backgroundColor"),
         foreground: resolved("color:var(--foreground)", "color"),
         rose: resolved("color:var(--accent-secondary-ink)", "color"),
+        danger: resolved("color:var(--status-danger)", "color"),
         altSurface: resolved("background-color:var(--surface-alt)", "backgroundColor"),
         section: getComputedStyle(box).backgroundColor,
         main: getComputedStyle(document.querySelector("main") as HTMLElement).backgroundColor,
@@ -2345,7 +2359,11 @@ test("E2E-ACC-37: the panel is painted from the site's colour tokens in the ligh
       expect(p.section, `${key}: the panel box is not --surface`).toBe(p.surface);
       expect(p.main, `${key}: the page behind the panel is not --background`).toBe(p.background);
       expect(p.h1, `${key}: the title is not --foreground`).toBe(p.foreground);
-      if (p.alert !== null) expect(p.alert, `${key}: the alert is not --accent-secondary-ink`).toBe(p.rose);
+      // the sign-in card keeps its own alert look (D5); the owner shell's alerts are --status-danger
+      if (p.alert !== null)
+        expect(p.alert, `${key}: the alert is not ${state === "owner" ? "--status-danger" : "--accent-secondary-ink"}`).toBe(
+          state === "owner" ? p.danger : p.rose,
+        );
       if (p.button !== null) expect(p.button, `${key}: a button is not --surface-alt`).toBe(p.altSurface);
       await visit.context.close();
     }

@@ -480,7 +480,8 @@ const tasksIn = (page: Page, column: string): Locator => itemOf(page, column).ge
 const cardButtons = (page: Page, column: string): Locator => tasksIn(page, column).getByRole("button");
 const cardsIn = (page: Page, column: string): Locator => tasksIn(page, column).getByRole("listitem");
 const detailsOf = (page: Page, column: string): Locator => itemOf(page, column).getByRole("group", { name: "Task details" });
-const formOf = (page: Page, label: "New task" | "Change task"): Locator => screenOf(page).getByRole("form", { name: label });
+const formOf = (page: Page, label: "New task" | "Change task"): Locator =>
+  label === "New task" ? page.getByRole("dialog", { name: "Add task", exact: true }) : screenOf(page).getByRole("form", { name: label });
 const titleOf = (form: Locator): Locator => form.getByLabel("Title", { exact: true });
 const descriptionOf = (form: Locator): Locator => form.getByLabel("Description", { exact: true });
 const priorityOf = (form: Locator): Locator => form.getByLabel("Priority", { exact: true });
@@ -593,7 +594,7 @@ test("E2E-01: the owner adds a task with every field and it is kept", async ({ b
   await descriptionOf(form).fill("Book the **appointment** first");
   await priorityOf(form).selectOption({ label: "High" });
   await chooseDate(page, form, "2026-12-20");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(screenOf(page).getByText("Task added")).toBeVisible();
   await expect(formOf(page, "New task")).toHaveCount(0);
   await expect(cardButtons(page, "To do")).toHaveText(["Buy milk", "Renew passport"]);
@@ -635,7 +636,7 @@ test("E2E-02: a task added with only a title gets the defaults", async ({ browse
   await openTasks(page, 1280);
   const form = await openAddForm(page, "In progress");
   await titleOf(form).fill("Water the pothos");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(cardButtons(page, "In progress")).toHaveText(["Water the pothos"]);
   await expect(cardsIn(page, "In progress").first()).toContainText("Medium");
   await expect(cardsIn(page, "In progress").first()).not.toContainText("Due");
@@ -680,7 +681,7 @@ test("E2E-03: the owner changes a task and it keeps its place", async ({ browser
   await descriptionOf(form).fill("Bring the *old* passport");
   await priorityOf(form).selectOption({ label: "Urgent" });
   await chooseDate(page, form, "2027-01-05");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(screenOf(page).getByText("Task saved")).toBeVisible();
   await expect(formOf(page, "Change task")).toHaveCount(0);
   await expect(detailsOf(page, "To do").getByRole("heading", { level: 4, name: "Renew passport and visa", exact: true })).toBeVisible();
@@ -718,7 +719,7 @@ test("E2E-04: the owner clears a due date and a description", async ({ browser, 
   await expect(btn(form, "Clear due date")).toHaveCount(0);
   await expect(dateButtonOf(form)).toContainText("Choose a date");
   await descriptionOf(form).fill("");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(screenOf(page).getByText("Task saved")).toBeVisible();
   const group = detailsOf(page, "To do");
   await expect(group.getByText("No due date", { exact: true })).toBeVisible();
@@ -746,14 +747,14 @@ test("E2E-05: a refused new task keeps what was typed and stores nothing", async
   await openTasks(page, 1280);
   const form = await openAddForm(page, "To do");
   await titleOf(form).fill("   ");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(form.getByRole("alert")).toHaveText("A task needs a title.");
   await expect(form).toBeVisible();
   await expect(titleOf(form)).toHaveValue("   ");
   await expect(cardButtons(page, "To do")).toHaveText(["Renew passport"]);
   const long = "x".repeat(201);
   await titleOf(form).fill(long);
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(form.getByRole("alert")).toHaveText("A task title can have at most 200 characters.");
   await expect(form).toBeVisible();
   await expect(titleOf(form)).toHaveValue(long);
@@ -762,7 +763,7 @@ test("E2E-05: a refused new task keeps what was typed and stores nothing", async
   await titleOf(form).fill("Valid title");
   await descriptionOf(form).fill(bigText);
   await priorityOf(form).selectOption({ label: "High" });
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(form.getByRole("alert")).toHaveText("A description can have at most 10000 characters.");
   await expect(form).toBeVisible();
   await expect(titleOf(form)).toHaveValue("Valid title");
@@ -786,20 +787,20 @@ test("E2E-06: a refused change keeps what was typed and changes nothing", async 
   await openTasks(page, 1280);
   const form = await openChangeForm(page, "To do", "Renew passport");
   await titleOf(form).fill("   ");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(form.getByRole("alert")).toHaveText("A task needs a title.");
   await expect(form).toBeVisible();
   await expect(titleOf(form)).toHaveValue("   ");
   const long = "x".repeat(201);
   await titleOf(form).fill(long);
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(form.getByRole("alert")).toHaveText("A task title can have at most 200 characters.");
   await expect(form).toBeVisible();
   await expect(titleOf(form)).toHaveValue(long);
   const bigText = "d".repeat(10001);
   await titleOf(form).fill("Renew passport");
   await descriptionOf(form).fill(bigText);
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(form.getByRole("alert")).toHaveText("A description can have at most 10000 characters.");
   await expect(form).toBeVisible();
   await expect(titleOf(form)).toHaveValue("Renew passport");
@@ -833,7 +834,7 @@ test("E2E-07: a due date the server refuses is shown next to the date and nothin
   const form = await openAddForm(page, "To do");
   await titleOf(form).fill("Renew passport");
   await chooseDate(page, form, "2026-12-20");
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(form.getByRole("alert").filter({ hasText: "Choose a real date for the due date." })).toBeVisible();
   await expect(form).toBeVisible();
   await expect(titleOf(form)).toHaveValue("Renew passport");
@@ -846,7 +847,7 @@ test("E2E-07: a due date the server refuses is shown next to the date and nothin
   await page.route(pattern, refuse);
   const change = await openChangeForm(page, "To do", "Renew passport");
   await titleOf(change).fill("Renew passport and visa");
-  await btn(change, "Save").click();
+  await btn(change, "Save task").click();
   await expect(change.getByRole("alert").filter({ hasText: "Choose a real date for the due date." })).toBeVisible();
   await expect(change).toBeVisible();
   await expect(titleOf(change)).toHaveValue("Renew passport and visa");
@@ -867,7 +868,7 @@ test("E2E-09: a failed add keeps the form and a retry works", async ({ browser, 
   await priorityOf(form).selectOption({ label: "High" });
   await chooseDate(page, form, "2026-12-20");
   dbBreak();
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(form.getByRole("alert").filter({ hasText: "The task could not be saved. Try again." })).toBeVisible();
   await expect(form).toBeVisible();
   await expect(titleOf(form)).toHaveValue("Renew passport");
@@ -876,7 +877,7 @@ test("E2E-09: a failed add keeps the form and a retry works", async ({ browser, 
   await expect(dateButtonOf(form)).toContainText("20 Dec 2026");
   await expect(tasksIn(page, "To do")).toHaveCount(0);
   dbFix();
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(screenOf(page).getByText("Task added")).toBeVisible();
   await expect(cardButtons(page, "To do")).toHaveText(["Renew passport"]);
   await reopen(page);
@@ -898,7 +899,7 @@ test("E2E-10: a failed change keeps the form and the card as they were", async (
   await priorityOf(form).selectOption({ label: "Urgent" });
   await chooseDate(page, form, "2027-01-05");
   dbBreak();
-  await btn(form, "Save").click();
+  await btn(form, "Save task").click();
   await expect(form.getByRole("alert").filter({ hasText: "The task could not be saved. Try again." })).toBeVisible();
   await expect(form).toBeVisible();
   await expect(titleOf(form)).toHaveValue("Renew passport and visa");
@@ -927,21 +928,21 @@ test("E2E-11: a column that holds tasks is refused removal on the screen", async
   await postTask(request, owner, TODO, "Water the pothos", "", "medium", null);
   const { context, page } = await newOwnerContext(browser, 1280, { light: true });
   await openTasks(page, 1280);
-  await btn(itemOf(page, "To do"), "Remove").click();
-  await btn(page, "Confirm remove").click();
+  await btn(itemOf(page, "To do"), "Delete").click();
+  await btn(page, "Confirm delete").click();
   await expect(
     screenOf(page).getByRole("alert").filter({ hasText: "This column still holds tasks. Move them to another column first." }),
   ).toBeVisible();
-  await expect(page.getByRole("group", { name: "Confirm remove" })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Confirm delete" })).toHaveCount(0);
   await expect(headingsOf(page)).toHaveText(["To do", "In progress", "Done"]);
   await expect(cardButtons(page, "To do")).toHaveText(["Renew passport", "Water the pothos"]);
-  await expect(screenOf(page).getByText("Column removed")).toHaveCount(0);
+  await expect(screenOf(page).getByText("Column deleted.")).toHaveCount(0);
   await reopen(page);
   await expect(headingsOf(page)).toHaveText(["To do", "In progress", "Done"]);
   await expect(cardButtons(page, "To do")).toHaveText(["Renew passport", "Water the pothos"]);
-  await btn(itemOf(page, "Done"), "Remove").click();
-  await btn(page, "Confirm remove").click();
-  await expect(screenOf(page).getByText("Column removed")).toBeVisible();
+  await btn(itemOf(page, "Done"), "Delete").click();
+  await btn(page, "Confirm delete").click();
+  await expect(screenOf(page).getByText("Column deleted.")).toBeVisible();
   await expect(headingsOf(page)).toHaveText(["To do", "In progress"]);
   await context.close();
 });
@@ -960,7 +961,7 @@ test("E2E-13: the task screens fit at 375 in both themes", async ({ browser, req
     for (const label of ["Title", "Description", "Priority"]) {
       expect(await contrastOf(form.locator("label").filter({ hasText: new RegExp("^" + label) })), label).toBeGreaterThanOrEqual(4.5);
     }
-    expect(await contrastOf(btn(form, "Save"))).toBeGreaterThanOrEqual(4.5);
+    expect(await contrastOf(btn(form, "Save task"))).toBeGreaterThanOrEqual(4.5);
     const title = "W".repeat(190) + theme;
     await titleOf(form).fill(title);
     await descriptionOf(form).fill("Phone **bold** note");
@@ -968,7 +969,7 @@ test("E2E-13: the task screens fit at 375 in both themes", async ({ browser, req
     await dateButtonOf(form).click();
     await page.getByRole("dialog", { name: "Choose a date", exact: true }).locator('button[aria-current="date"]').click();
     expect(await pageWidth(page)).toBeLessThanOrEqual(375);
-    await btn(form, "Save").click();
+    await btn(form, "Save task").click();
     const card = cardsIn(page, "To do").filter({ has: page.getByRole("button", { name: title, exact: true }) });
     await expect(card).toBeVisible();
     expect(await pageWidth(page)).toBeLessThanOrEqual(375);
@@ -993,7 +994,7 @@ test("E2E-13: the task screens fit at 375 in both themes", async ({ browser, req
     expect(await pageWidth(page)).toBeLessThanOrEqual(375);
     const changed = theme === "light" ? "Changed light" : "Changed dark";
     await titleOf(change).fill(changed);
-    await btn(change, "Save").click();
+    await btn(change, "Save task").click();
     await expect(btn(tasksIn(page, "To do"), changed)).toBeVisible();
   }
   await context.close();
@@ -1006,12 +1007,12 @@ test("E2E-16: a double tap on Save adds and changes once", async ({ browser, req
   await openTasks(page, 1280);
   const form = await openAddForm(page, "To do");
   await titleOf(form).fill("Water the pothos");
-  await btn(form, "Save").click({ clickCount: 2 });
+  await btn(form, "Save task").click({ clickCount: 2 });
   await expect(cardButtons(page, "To do")).toHaveCount(1);
   expect(tasksOf(await send(request, owner, "GET", API))).toHaveLength(1);
   const change = await openChangeForm(page, "To do", "Water the pothos");
   await titleOf(change).fill("Water the plants");
-  await btn(change, "Save").click({ clickCount: 2 });
+  await btn(change, "Save task").click({ clickCount: 2 });
   await expect(screenOf(page).getByText("Task saved")).toBeVisible();
   const afterChange = tasksOf(await send(request, owner, "GET", API));
   expect(afterChange.map((t) => t.title)).toEqual(["Water the plants"]);
@@ -1028,7 +1029,7 @@ test("E2E-17: tasks with the same title are separate tasks", async ({ browser, r
   for (const title of ["Water the pothos", "Water the pothos", "Renew passport"]) {
     const form = await openAddForm(page, "To do");
     await titleOf(form).fill(title);
-    await btn(form, "Save").click();
+    await btn(form, "Save task").click();
     await expect(formOf(page, "New task")).toHaveCount(0);
   }
   await expect(cardButtons(page, "To do")).toHaveText(["Water the pothos", "Water the pothos", "Renew passport"]);
@@ -1036,7 +1037,7 @@ test("E2E-17: tasks with the same title are separate tasks", async ({ browser, r
   await btn(detailsOf(page, "To do"), "Edit task").click();
   const change = formOf(page, "Change task");
   await titleOf(change).fill("Water the pothos");
-  await btn(change, "Save").click();
+  await btn(change, "Save task").click();
   await expect(screenOf(page).getByText("Task saved")).toBeVisible();
   await expect(cardButtons(page, "To do")).toHaveText(["Water the pothos", "Water the pothos", "Water the pothos"]);
   const listed = tasksOf(await send(request, owner, "GET", API));
@@ -1094,9 +1095,9 @@ test("E2E-19: the task code stays in its own files and follows the route and sty
     });
     return run.stdout.split("\n").filter((line) => line !== "").sort();
   };
-  expect(grep("@/lib/server/taskStore")).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/dailyReminderStore.ts"]);
+  expect(grep("@/lib/server/taskStore")).toEqual(["src/app/api/admin/tasks/route.ts", "src/lib/server/assistantBoard.ts", "src/lib/server/assistantTaskSummary.ts", "src/lib/server/dailyReminderStore.ts"]);
   expect(grep("@/lib/admin/tasksClient")).toEqual(["src/app/components/admin/useTaskBoard.ts", "src/lib/admin/taskStores.ts"]);
-  expect(grep("@/lib/server/taskColumnStore")).toEqual(["src/app/api/admin/tasks/columns/route.ts"]);
+  expect(grep("@/lib/server/taskColumnStore")).toEqual(["src/app/api/admin/tasks/columns/route.ts", "src/lib/server/assistantBoard.ts", "src/lib/server/assistantTaskSummary.ts"]);
   expect(grep("@/lib/admin/taskColumnsClient")).toEqual(["src/app/components/admin/useTaskBoard.ts", "src/lib/admin/taskStores.ts"]);
   expect(grep("components/admin/TaskBoard\\|./TaskBoard")).toEqual(["src/app/components/admin/AdminPanel.tsx"]);
   expect(grep("./TaskForm\\|./TaskDetails")).toEqual(["src/app/components/admin/BoardColumn.tsx", "src/app/components/admin/TaskPanel.tsx", "src/app/components/admin/useTaskBoard.ts"]);

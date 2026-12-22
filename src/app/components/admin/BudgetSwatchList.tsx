@@ -1,6 +1,6 @@
 import styles from "./subscriptions.module.css";
 
-export type SwatchRow = { key: string; colour: string; text: string };
+export type SwatchRow = { key: string; colour: string; text: React.ReactNode };
 
 /** A list of chart rows, each with a swatch in the given colour and its text. */
 export default function BudgetSwatchList(props: { label: string; rows: readonly SwatchRow[] }): React.JSX.Element {

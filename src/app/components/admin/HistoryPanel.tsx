@@ -9,7 +9,7 @@ import {
   type HistoryVersion,
 } from "@/lib/admin/history";
 import { loadHistory, loadNoteHistory, loadProfileHistory } from "@/lib/admin/historyClient";
-import { buttonStyle, errorStyle, statusStyle } from "./formParts";
+import { buttonProps, ErrorMessage, statusStyle } from "./formParts";
 
 type LoadState = "loading" | "failed" | "ready";
 
@@ -112,9 +112,7 @@ export default function HistoryPanel(props: {
     );
   } else if (state === "failed") {
     content = (
-      <p role="alert" style={errorStyle}>
-        {HISTORY_MESSAGES.loadFailed}
-      </p>
+      <ErrorMessage text={HISTORY_MESSAGES.loadFailed} />
     );
   } else if (versions.length === 0) {
     content = <p style={statusStyle}>
@@ -137,7 +135,7 @@ export default function HistoryPanel(props: {
             ) : (
               <button
                 type="button"
-                style={buttonStyle}
+                {...buttonProps("secondary")}
                 disabled={busy || working}
                 onClick={() => setAsking(version.id)}
               >
@@ -162,7 +160,7 @@ export default function HistoryPanel(props: {
                 </p>
                 <button
                   type="button"
-                  style={buttonStyle}
+                  {...buttonProps("secondary")}
                   disabled={busy || working}
                   onClick={() => void confirm(version.id)}
                 >
@@ -170,7 +168,7 @@ export default function HistoryPanel(props: {
                 </button>
                 <button
                   type="button"
-                  style={buttonStyle}
+                  {...buttonProps("secondary")}
                   disabled={busy || working}
                   onClick={() => setAsking(null)}
                 >

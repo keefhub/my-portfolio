@@ -236,7 +236,8 @@ async function contrastOf(locator: Locator): Promise<number> {
     return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
   });
 }
-const formOf = (page: Page, label: "New task" | "Change task"): Locator => screenOf(page).getByRole("form", { name: label });
+const formOf = (page: Page, label: "New task" | "Change task"): Locator =>
+  label === "New task" ? page.getByRole("dialog", { name: "Add task", exact: true }) : screenOf(page).getByRole("form", { name: label });
 const priorityOf = (form: Locator): Locator => form.getByLabel("Priority", { exact: true });
 
 const EIGHT_KEYS = ["columnId", "description", "dueDate", "finishedOn", "id", "points", "priority", "title"];
@@ -520,7 +521,7 @@ test("E2E-06: no match shows a message, keeps every column, changes nothing stor
       await expect(titles(page, column)).toHaveCount(0);
       await expect(itemOf(page, column)).toHaveCount(1);
     }
-    await expect(screenOf(page).getByText("No tasks here", { exact: true })).toHaveCount(3);
+    await expect(screenOf(page).getByText("No tasks here.", { exact: true })).toHaveCount(3);
     expect(fileText()).toBe(before);
     expect((await send(request, s.owner, "GET", API)).text).toBe(listBefore);
     await clearButton(page).click();
@@ -774,7 +775,7 @@ test("E2E-12: a filter change closes an opened task and a saved change that stop
     await btn(detailsOf(page, TODO_COLUMN), "Edit task").click();
     const form = formOf(page, "Change task");
     await priorityOf(form).selectOption({ label: "Low" });
-    await btn(form, "Save").click();
+    await btn(form, "Save task").click();
     await expect(formOf(page, "Change task")).toHaveCount(0);
     await expect(statusOf(page, "Task saved")).toBeVisible();
     await expect(titles(page, TODO_COLUMN)).toHaveText(["Write post"]);

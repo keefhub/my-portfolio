@@ -22,7 +22,8 @@ import {
   type TagOutcome,
 } from "@/lib/admin/subscriptionTags";
 import SubscriptionTagChoice from "./SubscriptionTagChoice";
-import { buttonStyle, errorStyle } from "./formParts";
+import StatusLabel from "./StatusLabel";
+import { ErrorMessage, buttonProps } from "./formParts";
 import styles from "./subscriptions.module.css";
 
 export default function SubscriptionEntry(props: {
@@ -80,7 +81,7 @@ export default function SubscriptionEntry(props: {
       {today !== null && next !== null ? (
         <>
           <p className={styles.entryText}>{renewalDateText(next)}</p>
-          {isComingUp(next, today) ? <p className={styles.soon}>{COMING_UP_TEXT}</p> : null}
+          {isComingUp(next, today) ? <StatusLabel kind="coming-up" text={COMING_UP_TEXT} /> : null}
         </>
       ) : null}
       {tagging !== null ? (
@@ -97,12 +98,12 @@ export default function SubscriptionEntry(props: {
       ) : null}
       {payment !== null ? <p className={styles.entryPayment}>{payment}</p> : null}
       <div className={styles.entryActions}>
-        <button type="button" style={buttonStyle} aria-label={`Edit ${item.name}`} onClick={onEdit}>
+        <button type="button" {...buttonProps("secondary")} aria-label={`Edit ${item.name}`} onClick={onEdit}>
           Edit
         </button>
         <button
           type="button"
-          style={buttonStyle}
+          {...buttonProps("secondary")}
           aria-label={`Delete ${item.name}`}
           ref={deleteRef}
           onClick={onAskDelete}
@@ -114,14 +115,12 @@ export default function SubscriptionEntry(props: {
         <div ref={groupRef} role="group" aria-label="Confirm delete" className={styles.confirm}>
           <p className={styles.question}>{subscriptionDeleteQuestion(item.name)}</p>
           {failed ? (
-            <p role="alert" style={{ ...errorStyle, color: "var(--foreground)", fontWeight: 600 }}>
-              {SUBSCRIPTION_MESSAGES.deleteFailed}
-            </p>
+            <ErrorMessage text={SUBSCRIPTION_MESSAGES.deleteFailed} />
           ) : null}
           <div className={styles.actions}>
             <button
               type="button"
-              style={buttonStyle}
+              {...buttonProps("secondary")}
               disabled={busy}
               ref={cancelRef}
               onClick={() => {
@@ -131,7 +130,7 @@ export default function SubscriptionEntry(props: {
             >
               {LIST_MESSAGES.cancel}
             </button>
-            <button type="button" style={buttonStyle} disabled={busy} onClick={onConfirmDelete}>
+            <button type="button" {...buttonProps("secondary")} disabled={busy} onClick={onConfirmDelete}>
               Confirm delete
             </button>
           </div>

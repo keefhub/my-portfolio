@@ -8,7 +8,7 @@ import { isActiveRepeat, repeatsText, type TaskRepeat } from "@/lib/admin/taskRe
 import { TAG_MESSAGES, type TaskTag } from "@/lib/admin/taskTags";
 import { markdownToHtml } from "@/lib/markdown";
 import PostBody from "@/app/components/blog/PostBody";
-import { buttonStyle } from "./formParts";
+import { buttonProps, buttonClass } from "./formParts";
 import type { ChecklistItem } from "@/lib/admin/taskChecklist";
 import type { TaskNote } from "@/lib/admin/taskNotes";
 import type { LinkChoice, TaskLink } from "@/lib/admin/taskLinks";
@@ -20,6 +20,7 @@ import TaskLinks from "./TaskLinks";
 import TaskNotes from "./TaskNotes";
 import TaskTime from "./TaskTime";
 import styles from "./taskBoard.module.css";
+import windowStyles from "./formWindow.module.css";
 
 type Converted = { source: string; html: string; failed: boolean };
 
@@ -126,17 +127,17 @@ export default function TaskDetails(props: {
   const moveId = useId();
 
   return (
-    <div role="group" aria-label="Task details" className={styles.modalGroup}>
-      <header className={styles.modalHeader}>
+    <div role="group" aria-label="Task details" className={windowStyles.modalGroup}>
+      <header className={windowStyles.modalHeader}>
         <div className={styles.modalHeading}>
           {column !== undefined ? <p className={styles.modalCrumb}>{column.name}</p> : null}
-          <h4 className={styles.modalTitle}>{task.title}</h4>
+          <h4 className={windowStyles.modalTitle}>{task.title}</h4>
         </div>
-        <button type="button" className={styles.modalClose} aria-label="Close" onClick={actions.onClose}>
+        <button type="button" className={windowStyles.modalClose} aria-label="Close" onClick={actions.onClose}>
           <X size={20} aria-hidden="true" />
         </button>
       </header>
-      <div className={styles.modalBody}>
+      <div className={windowStyles.modalBody}>
         <div className={styles.propertyBar}>
           <p className={styles.property} data-priority={task.priority}>
             Priority: {PRIORITY_LABELS[task.priority]}
@@ -181,7 +182,7 @@ export default function TaskDetails(props: {
                 <div className={styles.moveGroup}>
                   <button
                     type="button"
-                    style={buttonStyle}
+                    {...buttonProps("secondary")}
                     disabled={busy || props.place.index === 0}
                     onClick={() => {
                       setPickOpen(false);
@@ -192,7 +193,7 @@ export default function TaskDetails(props: {
                   </button>
                   <button
                     type="button"
-                    style={buttonStyle}
+                    {...buttonProps("secondary")}
                     disabled={busy || props.place.index === props.place.count - 1}
                     onClick={() => {
                       setPickOpen(false);
@@ -203,7 +204,7 @@ export default function TaskDetails(props: {
                   </button>
                   <button
                     type="button"
-                    style={buttonStyle}
+                    {...buttonProps("secondary")}
                     disabled={busy}
                     aria-expanded={pickOpen}
                     ref={moveToRef}
@@ -217,7 +218,7 @@ export default function TaskDetails(props: {
                         <button
                           key={item.id}
                           type="button"
-                          style={buttonStyle}
+                          {...buttonProps("secondary")}
                           disabled={item.id === task.columnId}
                           aria-current={item.id === task.columnId ? "true" : undefined}
                           onClick={() => {
@@ -236,15 +237,15 @@ export default function TaskDetails(props: {
           </div>
         </div>
       </div>
-      <footer className={styles.modalFooter}>
-        <button type="button" style={buttonStyle} className={styles.footerButton} disabled={busy} onClick={actions.onEdit}>
+      <footer className={windowStyles.modalFooter}>
+        <button type="button" {...buttonProps("secondary")} className={buttonClass("secondary", styles.footerButton)} disabled={busy} onClick={actions.onEdit}>
           <Pencil size={16} aria-hidden="true" />
           Edit task
         </button>
         <button
           type="button"
-          style={buttonStyle}
-          className={styles.footerButton}
+          {...buttonProps("secondary")}
+          className={buttonClass("secondary", styles.footerButton)}
           disabled={busy}
           onClick={actions.onEditTags}
           ref={editTagsRef}
@@ -254,8 +255,9 @@ export default function TaskDetails(props: {
         </button>
         <button
           type="button"
-          style={{ ...buttonStyle, borderColor: "var(--accent-secondary)" }}
-          className={`${styles.footerButton} ${styles.footerDelete}`}
+          {...buttonProps("secondary")}
+          style={{ borderColor: "var(--accent-secondary)" }}
+          className={buttonClass("secondary", `${styles.footerButton} ${styles.footerDelete}`)}
           disabled={busy}
           onClick={actions.onDelete}
           ref={deleteRef}

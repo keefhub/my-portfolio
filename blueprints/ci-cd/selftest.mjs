@@ -222,7 +222,7 @@ test("the check after a deploy waits, fails closed and keeps the bypass secret o
   const api = await serve((q, s) => {
     const state = states.length > 1 ? states.shift() : states[0];
     s.setHeader("content-type", "application/json");
-    s.end(JSON.stringify({ statuses: state ? [{ context: "Vercel", state }] : [] }));
+    s.end(JSON.stringify({ statuses: state ? [{ context: "Vercel", state: state.split(":")[0], description: state.split(":")[1] ?? "Deployment has completed" }] : [] }));
   });
   const dir = repo(NODE);
   ok(init(dir, "--production", "main", "--write", "--production-url", "https://example.com"));
@@ -239,7 +239,8 @@ test("the check after a deploy waits, fails closed and keeps the bypass secret o
       p.on("close", (code) => r({ code, out }));
     });
   };
-  ok(await go(["pending", "pending", "success"], ["/", "/slash"]));
+  assert.doesNotMatch(ok(await go(["pending", "pending", "success"], ["/", "/slash"])).out, /warning/);
+  assert.match(ok(await go(["success:Canceled by Ignored Build Step"], ["/"])).out, /::warning::The host did not deploy this commit/);
   stops(await go(["failure"], ["/"]), /did not deploy/);
   stops(await go(["pending"], ["/"]), /in time/);
   stops(await go([null], ["/"]), /in time/);

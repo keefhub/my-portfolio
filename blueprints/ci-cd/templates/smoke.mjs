@@ -17,18 +17,27 @@ if (!site) fail(`No address is configured for ${GITHUB_REF_NAME}.`);
 const deadline = Date.now() + WAIT_MS;
 for (;;) {
   let state = "not reported yet";
+  let description = "";
   try {
     const res = await fetch(`${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/status?per_page=100`, {
       headers: { authorization: `Bearer ${GITHUB_TOKEN}`, accept: "application/vnd.github+json" },
       signal: AbortSignal.timeout(20000),
     });
     if (!res.ok) state = `GitHub answered ${res.status}`;
-    else state = (await res.json()).statuses.find((s) => s.context === config.smoke.statusContext)?.state ?? state;
+    else {
+      const status = (await res.json()).statuses.find((s) => s.context === config.smoke.statusContext);
+      state = status?.state ?? state;
+      description = status?.description ?? "";
+    }
   } catch (e) {
     state = `GitHub could not be read (${e.message})`;
   }
   console.log(`${config.smoke.statusContext}: ${state}`);
-  if (state === "success") break;
+  if (state === "success") {
+    // Vercel also reports success when it skips a commit ("Canceled by Ignored Build Step").
+    if (/cancel|ignored|skipped/i.test(description)) console.log(`::warning::The host did not deploy this commit (${description}). The pages below are from an earlier one.`);
+    break;
+  }
   if (state === "failure" || state === "error") fail(`The host reports that this commit did not deploy (${state}).`);
   if (Date.now() >= deadline) fail(`The host did not report a finished deploy of this commit in time (last: ${state}).`);
   await sleep(POLL_MS);

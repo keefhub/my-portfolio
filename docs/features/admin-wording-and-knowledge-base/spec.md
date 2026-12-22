@@ -425,11 +425,11 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
 - **Risk:** high — the preview and body view memory must still survive Preview and Back to form inside one window.
 - **Verify:**
   - `npm run typecheck` and `npm run lint:new`
+  - `npx playwright test e2e/cms-entry-lists.spec.ts e2e/cms-editor-save-state.spec.ts e2e/cms-autosave.spec.ts e2e/admin-form-window.spec.ts e2e/cms-global-search.spec.ts --workers=1` → all pass
   - `npx playwright test e2e/admin-panel-redesign-thermos-c2.spec.ts` → 4 passed
   - `npx playwright test e2e/owner-previews-blog-post.spec.ts e2e/cms-post-visual-editor.spec.ts e2e/cms-post-library-images.spec.ts e2e/owner-manages-blog-posts.spec.ts e2e/require-tag-to-publish-post.spec.ts --workers=1` → all pass
-  - `npx playwright test e2e/cms-entry-lists.spec.ts e2e/cms-editor-save-state.spec.ts e2e/cms-autosave.spec.ts e2e/admin-form-window.spec.ts e2e/cms-global-search.spec.ts --workers=1` → all pass
 - **Stop-if:** an existing spec expects a reopened post window to show the preview or to keep the chosen body view, or would need a change; the wrapper would remount between Preview and Back to form. Report it.
-- **Notes:** Orchestrator ruling: `ListEditorProps` gets no new prop, because `cms-autosave` E2E-20 and `cms-editor-save-state` E2E-26 pin its exact list and a fix never edits an existing test. The reset is one effect cleanup in the wrapper (the wrapper is the same component type at the same place in both branches, so toggling Preview does not unmount it); never a reset inside `PostBodyField` or `PostPreview`, never a remount key on `ListEditor`, never module-level state, never DOM moved by hand.
+- **Notes:** Orchestrator ruling: `ListEditorProps` gets no new prop, because `cms-autosave` E2E-20 and `cms-editor-save-state` E2E-26 pin its exact list and a fix never edits an existing test. The reset is one effect cleanup in the wrapper (the wrapper is the same component type at the same place in both branches, so toggling Preview does not unmount it); never a reset inside `PostBodyField` or `PostPreview`, never a remount key on `ListEditor`, never module-level state, never DOM moved by hand. Keep the Verify order: the lists group runs right after the gate's build, because the blog post group publishes `/blog/hello-world/`, which `next start` keeps on disk, and `cms-autosave` E2E-03 expects a 404 there.
 - **Done when:**
   - `ListEditor.tsx` is not edited and `ListEditorProps` is unchanged.
   - `BlogPostsEditor.tsx` has one wrapper component around everything `renderFields` returns, and its unmount cleanup sets `previewing` to `false`.
@@ -453,3 +453,4 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
 | 3 | 2026-12-22 | Appended Step 9, thermos fix C1 (`Modal` returns focus to the opener and keeps it after a scrim press); nothing earlier changed |
 | 3 | 2026-12-22 | Appended Step 10, thermos fix C2 (a post window opens on the form, not on the last post's preview or body view); nothing earlier changed |
 | 3 | 2026-12-22 | Step 10 (thermos fix C2) resets the preview from a wrapper inside the window, with no new `ListEditor` prop; orchestrator ruling |
+| 3 | 2026-12-22 | Step 10's Verify runs the lists group first, on the fresh build; orchestrator ruling |

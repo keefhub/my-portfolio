@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction,
+} from "react";
 import {
   BLOG_MESSAGES,
   blogPostLabel,
@@ -47,6 +54,28 @@ function saveFailure(error: unknown): string | null {
   return null;
 }
 
+// Lives exactly as long as one open post window: the preview and the chosen
+// body view survive Preview and Back to form, and end with the window.
+function PostWindow({
+  bodyMemory,
+  setPreviewing,
+  children,
+}: {
+  bodyMemory: RefObject<BodyMemory>;
+  setPreviewing: Dispatch<SetStateAction<boolean>>;
+  children: React.ReactNode;
+}): React.ReactNode {
+  useEffect(
+    () => () => {
+      setPreviewing(false);
+      // Reset in place: PostBodyField holds this same object.
+      Object.assign(bodyMemory.current, { view: null, failedBody: null, previewing: false });
+    },
+    [bodyMemory, setPreviewing],
+  );
+  return children;
+}
+
 export default function BlogPostsEditor(props: ListScreenHooks): React.JSX.Element {
   const [loaded, setLoaded] = useState<ImagesState>({ images: [], failed: false });
 
@@ -73,6 +102,14 @@ export default function BlogPostsEditor(props: ListScreenHooks): React.JSX.Eleme
   const { images, failed } = loaded;
 
   function renderFields(fields: ListFieldsProps<BlogPostContent>): React.ReactNode {
+    return (
+      <PostWindow bodyMemory={bodyMemory} setPreviewing={setPreviewing}>
+        {renderBody(fields)}
+      </PostWindow>
+    );
+  }
+
+  function renderBody(fields: ListFieldsProps<BlogPostContent>): React.ReactNode {
     const { value, onChange, errors, disabled, mode } = fields;
     if (previewing) {
       return <PostPreview body={value.body} onBack={() => {

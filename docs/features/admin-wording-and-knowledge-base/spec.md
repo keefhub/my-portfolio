@@ -419,22 +419,21 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
   - `E2E-C2-04:` "Edit" on A, "Markdown", "Preview", "Close", "Edit" on B: the form, with the "Visual" button pressed (`aria-pressed="true"`) and "Markdown" not pressed.
 - **Depends on:** Step 9
 - **Files:**
-  - change `src/app/components/admin/ListEditor.tsx`
   - change `src/app/components/admin/BlogPostsEditor.tsx`
   - add `e2e/admin-panel-redesign-thermos-c2.spec.ts`
-- **Reuse:** `ListEditor.tsx`'s `openForm` is the one place every post window opens (Add, a row's Edit, a search result), so it gains one optional callback prop there and `BlogPostsEditor.tsx` resets its own `previewing` and `bodyMemory` in it. `PostBodyField.tsx`, `PostPreview.tsx` and `FormWindow.tsx` are used as they are; no new production file.
-- **Risk:** high — `ListEditor` hosts the window of five sections, and the preview and body view memory must still survive Back to form.
+- **Reuse:** `FormWindow` unmounts its children when the window closes, and `renderFields` in `BlogPostsEditor.tsx` is what it renders, so a small wrapper component in `BlogPostsEditor.tsx`, returned by `renderFields` around both the preview and the form, lives exactly as long as one open window. Its unmount cleanup resets the editor's `previewing` and `bodyMemory`. `ListEditor.tsx`, `PostBodyField.tsx`, `PostPreview.tsx` and `FormWindow.tsx` are used as they are; no new production file.
+- **Risk:** high — the preview and body view memory must still survive Preview and Back to form inside one window.
 - **Verify:**
   - `npm run typecheck` and `npm run lint:new`
   - `npx playwright test e2e/admin-panel-redesign-thermos-c2.spec.ts` → 4 passed
   - `npx playwright test e2e/owner-previews-blog-post.spec.ts e2e/cms-post-visual-editor.spec.ts e2e/cms-post-library-images.spec.ts e2e/owner-manages-blog-posts.spec.ts e2e/require-tag-to-publish-post.spec.ts --workers=1` → all pass
   - `npx playwright test e2e/cms-entry-lists.spec.ts e2e/cms-editor-save-state.spec.ts e2e/cms-autosave.spec.ts e2e/admin-form-window.spec.ts e2e/cms-global-search.spec.ts --workers=1` → all pass
-- **Stop-if:** an existing spec expects a reopened post window to show the preview or to keep the chosen body view, or would need a change; a way to open the post window that does not go through `openForm` is found. Report it.
-- **Notes:** Reset when a window opens, not on each way it closes (Close, Escape, leave, save and save-after-autosave all clear the form separately). State stays in React (the editor's `useState` and `useRef`, a callback prop); never a reset inside an effect of `PostBodyField` or `PostPreview`, never a remount key on `ListEditor`, never module-level state, never a patched browser global, never DOM moved by hand.
+- **Stop-if:** an existing spec expects a reopened post window to show the preview or to keep the chosen body view, or would need a change; the wrapper would remount between Preview and Back to form. Report it.
+- **Notes:** Orchestrator ruling: `ListEditorProps` gets no new prop, because `cms-autosave` E2E-20 and `cms-editor-save-state` E2E-26 pin its exact list and a fix never edits an existing test. The reset is one effect cleanup in the wrapper (the wrapper is the same component type at the same place in both branches, so toggling Preview does not unmount it); never a reset inside `PostBodyField` or `PostPreview`, never a remount key on `ListEditor`, never module-level state, never DOM moved by hand.
 - **Done when:**
-  - `ListEditor.tsx` takes an optional callback prop for "a form is being opened" and calls it in `openForm` only; a host that passes none behaves as before.
-  - `BlogPostsEditor.tsx` passes that callback, and in it sets `previewing` to `false`.
-  - In the same callback `bodyMemory.current` becomes `{ view: null, failedBody: null, previewing: false }`.
+  - `ListEditor.tsx` is not edited and `ListEditorProps` is unchanged.
+  - `BlogPostsEditor.tsx` has one wrapper component around everything `renderFields` returns, and its unmount cleanup sets `previewing` to `false`.
+  - In the same cleanup `bodyMemory.current` becomes `{ view: null, failedBody: null, previewing: false }`.
   - Inside one open window nothing changes: "Preview" and "Back to form" set `previewing` and `bodyMemory.current.previewing` as before, the chosen body view and `failedBody` survive the trip, and `hideFormActions={previewing}` stays.
   - `PostBodyField.tsx` and `PostPreview.tsx` are not edited.
   - `e2e/admin-panel-redesign-thermos-c2.spec.ts` exists with the four tests above, and no other e2e file is added, changed or deleted.
@@ -453,3 +452,4 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
 | 3 | 2026-12-21 | Appended Step 8, thermos fix T32 (`FormWindow` owns its form id and dirty flag; `useFormWindow` deleted); nothing earlier changed |
 | 3 | 2026-12-22 | Appended Step 9, thermos fix C1 (`Modal` returns focus to the opener and keeps it after a scrim press); nothing earlier changed |
 | 3 | 2026-12-22 | Appended Step 10, thermos fix C2 (a post window opens on the form, not on the last post's preview or body view); nothing earlier changed |
+| 3 | 2026-12-22 | Step 10 (thermos fix C2) resets the preview from a wrapper inside the window, with no new `ListEditor` prop; orchestrator ruling |

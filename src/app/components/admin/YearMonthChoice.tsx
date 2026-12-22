@@ -15,7 +15,7 @@ import {
 } from "@/lib/admin/spendingFigures";
 import { amountText } from "@/lib/admin/subscriptions";
 import BudgetSwatchList from "./BudgetSwatchList";
-import { buttonProps } from "./formParts";
+import { buttonClass, buttonProps } from "./formParts";
 import styles from "./subscriptions.module.css";
 
 export default function YearMonthChoice(props: {
@@ -51,7 +51,7 @@ export default function YearMonthChoice(props: {
             aria-label={month.name}
             aria-pressed={index === chosen}
             tabIndex={index === chosen ? 0 : -1}
-            className={styles.monthButton}
+            className={buttonClass("secondary", styles.monthButton)}
             onClick={() => onChoose(index)}
             onKeyDown={(event) => onKeyDown(event, index)}
           >

@@ -22,7 +22,7 @@ import {
   type SpendingOffset,
 } from "@/lib/admin/spendingOffsets";
 import { amountText, type SubscriptionCurrency } from "@/lib/admin/subscriptions";
-import { buttonProps, inputStyle, labelStyle, Notice } from "./formParts";
+import { buttonClass, buttonProps, inputStyle, labelStyle, Notice } from "./formParts";
 import FormWindow from "./FormWindow";
 import MonthPicker from "./MonthPicker";
 import styles from "./subscriptions.module.css";
@@ -265,7 +265,7 @@ export default function SpendingOffsets(props: {
                       {...buttonProps("secondary")}
                       aria-label={`Change repayment ${offset.note}`}
                       data-label="Change"
-                      className={styles.cardButton}
+                      className={buttonClass("secondary", styles.cardButton)}
                       onClick={() => openChange(offset)}
                     />
                     <button
@@ -273,7 +273,7 @@ export default function SpendingOffsets(props: {
                       {...buttonProps("secondary")}
                       aria-label={`Delete repayment ${offset.note}`}
                       data-label="Delete"
-                      className={styles.cardButton}
+                      className={buttonClass("secondary", styles.cardButton)}
                       onClick={() => {
                         setMessage(null);
                         setPart({ kind: "delete", offset });

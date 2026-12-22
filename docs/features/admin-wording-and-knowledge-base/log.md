@@ -91,6 +91,14 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-21T19:56:24.169Z | completion | 8 | - | - | e2e-pass | - | - | - |
 | 2026-12-21T19:56:59.993Z | dispatch | - | feature-review | 4 | pass | claude-sonnet-5-5 | 16/4458/1002966/224143 | 35.0s |
 | 2026-12-21T19:56:59.997Z | completion | 8 | - | - | review-pass | - | - | - |
+| 2026-12-22T00:46:09.682Z | dispatch | - | spec-revise | 8 | done | claude-sonnet-5-6 | 30/18859/1826104/174465 | 127.0s |
+| 2026-12-22T00:47:35.507Z | dispatch | 9 | tests | 1 | done | claude-sonnet-5-6 | 16/6800/726003/126414 | 82.6s |
+| 2026-12-22T00:52:43.386Z | red | 9 | - | - | pass | - | - | - |
+| 2026-12-22T00:59:06.060Z | dispatch | 9 | implement | 1 | done | claude-sonnet-5-6 | 12/2684/424378/91296 | 381.8s |
+| 2026-12-22T01:05:34.935Z | gate | 9 | - | - | pass | - | - | - |
+| 2026-12-22T01:06:40.122Z | dispatch | 9 | risk-review | 1 | pass | claude-sonnet-5-6 | 16/9350/508732/97897 | 64.4s |
+| 2026-12-22T01:06:40.443Z | commit | 9 | - | 1 | committed | - | - | - |
+| 2026-12-22T01:07:42.897Z | completion | 9 | - | - | e2e-pass | - | - | - |
 
 ## Steps
 
@@ -104,6 +112,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 6 | 2 | committed |
 | 7 | 2 | committed |
 | 8 | 1 | committed |
+| 9 | 1 | committed |
 
 Stops: tests-not-red, tests-not-red, thermos-fix-refused, thermos-fix-refused, thermos-fix-refused, task-failed-twice, git-add-failed
 
@@ -179,14 +188,19 @@ Stops: tests-not-red, tests-not-red, thermos-fix-refused, thermos-fix-refused, t
 - Decision (implement a1): [auto] SubscriptionIncome dropped its `wasOpen` state and the `window` constant. IncomeForm now clears the old message in a mount effect, because it mounts fresh on every open.
 - Decision (implement a1): [auto] TaskBoard's add-column window no longer keeps its own `addDirty` state; the NameForm reports through the render prop. TaskBoard's unused `useState` import was removed.
 
+### Step 9
+
+- Decision (implement a1): The element to restore is held in a lazy useState initializer, guarded for a missing document, and the effect lists it as its only dependency.
+
 ## Totals
 
-- Events: 85
-- Wall time: 25h 53m 3s (first to last event)
+- Events: 93
+- Wall time: 31h 3m 46s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
 | claude-sonnet-5-5 | 894 | 279587 | 39870785 | 3796515 |
+| claude-sonnet-5-6 | 74 | 37693 | 3485217 | 490072 |
 
 ## Completion
 

@@ -15,7 +15,7 @@ import {
   type SpendingCard,
 } from "@/lib/admin/spending";
 import { SUBSCRIPTION_CURRENCIES } from "@/lib/admin/subscriptions";
-import { buttonProps, inputStyle, labelStyle, Notice } from "./formParts";
+import { buttonClass, buttonProps, inputStyle, labelStyle, Notice } from "./formParts";
 import FormWindow from "./FormWindow";
 import styles from "./subscriptions.module.css";
 
@@ -194,7 +194,7 @@ export default function SpendingCards(props: {
                     {...buttonProps("secondary")}
                     aria-label={`Rename card ${card.name}`}
                     data-label="Rename"
-                    className={styles.cardButton}
+                    className={buttonClass("secondary", styles.cardButton)}
                     onClick={() => open({ kind: "rename", card }, card.name)}
                   />
                   <button
@@ -202,7 +202,7 @@ export default function SpendingCards(props: {
                     {...buttonProps("secondary")}
                     aria-label={`Delete card ${card.name}`}
                     data-label="Delete"
-                    className={styles.cardButton}
+                    className={buttonClass("secondary", styles.cardButton)}
                     onClick={() => open({ kind: "delete", card }, "")}
                   />
                 </span>

@@ -86,7 +86,7 @@ if (version !== null && !/^[0-9]+(\.[0-9x]+){0,2}$/.test(version)) die(`--versio
 const setup = [];
 let checks = [];
 let audit = null;
-const use = (action, inputs) => setup.push(`      - uses: ${action}`, ...(inputs.length ? ["        with:", ...inputs.map((i) => `          ${i}`)] : []));
+const addAction = (action, inputs) => setup.push(`      - uses: ${action}`, ...(inputs.length ? ["        with:", ...inputs.map((i) => `          ${i}`)] : []));
 const run = (command) => setup.push(`      - run: ${command}`);
 let auditSetup = [];
 
@@ -113,8 +113,8 @@ if (stack === "node") {
   }
   const node = [version ? `node-version: "${version}"` : `node-version-file: ${versionFile ?? "package.json"}`];
   const NODE = "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0";
-  if (pm === "pnpm") use("pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1", []);
-  use(NODE, [...node, ...(berry ? ["package-manager-cache: false"] : [`cache: ${pm}`])]);
+  if (pm === "pnpm") addAction("pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1", []);
+  addAction(NODE, [...node, ...(berry ? ["package-manager-cache: false"] : [`cache: ${pm}`])]);
   if (berry) run("corepack enable");
   auditSetup = [...setup];
   run({ npm: "npm ci", pnpm: "pnpm install --frozen-lockfile", yarn: berry ? "yarn install --immutable" : "yarn install --frozen-lockfile" }[pm]);
@@ -132,11 +132,11 @@ if (stack === "node") {
 if (stack === "python") {
   const versionFile = [".python-version", "pyproject.toml"].find((f) => has(f) && (f !== "pyproject.toml" || /^\s*requires-python\s*=/m.test(text(f))));
   if (!version && !versionFile) die("no Python version was found; pass --version, for example --version 3.13");
-  use("actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0", [version ? `python-version: "${version}"` : `python-version-file: ${versionFile}`]);
+  addAction("actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0", [version ? `python-version: "${version}"` : `python-version-file: ${versionFile}`]);
 }
 if (stack === "go") {
   if (!has("go.mod")) die("--stack go needs a go.mod in the repository root");
-  use("actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0", [version ? `go-version: "${version}"` : "go-version-file: go.mod"]);
+  addAction("actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0", [version ? `go-version: "${version}"` : "go-version-file: go.mod"]);
   checks = ["go vet ./...", "go build ./...", "go test ./..."];
 }
 checks = args.check ?? old.checks ?? checks;

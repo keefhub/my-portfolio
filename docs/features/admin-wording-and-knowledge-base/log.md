@@ -99,6 +99,14 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2026-12-22T01:06:40.122Z | dispatch | 9 | risk-review | 1 | pass | claude-sonnet-5-6 | 16/9350/508732/97897 | 64.4s |
 | 2026-12-22T01:06:40.443Z | commit | 9 | - | 1 | committed | - | - | - |
 | 2026-12-22T01:07:42.897Z | completion | 9 | - | - | e2e-pass | - | - | - |
+| 2026-12-22T01:09:28.035Z | dispatch | - | feature-review | 5 | fail | claude-sonnet-5-6 | 18/16557/1671984/301884 | 103.7s |
+| 2026-12-22T01:09:28.036Z | completion | 9 | - | - | review-fix | - | - | - |
+| 2026-12-22T01:12:42.477Z | dispatch | 9 | fix | 2 | done | claude-sonnet-5-6 | 14/3576/578713/87877 | 193.5s |
+| 2026-12-22T01:19:43.725Z | gate | 9 | - | - | pass | - | - | - |
+| 2026-12-22T01:20:25.047Z | dispatch | 9 | risk-review | 2 | pass | claude-sonnet-5-6 | 20/6245/791694/102789 | 40.4s |
+| 2026-12-22T01:20:25.260Z | commit | 9 | - | 2 | committed | - | - | - |
+| 2026-12-22T01:23:16.095Z | dispatch | - | feature-review | 6 | pass | claude-sonnet-5-6 | 16/16051/1567127/311763 | 102.3s |
+| 2026-12-22T01:23:16.101Z | completion | 9 | - | - | review-pass | - | - | - |
 
 ## Steps
 
@@ -112,7 +120,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 6 | 2 | committed |
 | 7 | 2 | committed |
 | 8 | 1 | committed |
-| 9 | 1 | committed |
+| 9 | 2 | committed |
 
 Stops: tests-not-red, tests-not-red, thermos-fix-refused, thermos-fix-refused, thermos-fix-refused, task-failed-twice, git-add-failed
 
@@ -191,16 +199,18 @@ Stops: tests-not-red, tests-not-red, thermos-fix-refused, thermos-fix-refused, t
 ### Step 9
 
 - Decision (implement a1): The element to restore is held in a lazy useState initializer, guarded for a missing document, and the effect lists it as its only dependency.
+- Decision (fix a2): [auto] I changed no CSS for the month buttons, because `.monthButton[aria-pressed="true"]` is more specific than `.secondary` and so the pressed accent fill still wins.
+- Deviation (fix a2): The review's non-blocking note that E2E-10 does not check the "Notes" heading is not addressed, because it asks for a new assertion in a locked test and was not marked blocking.
 
 ## Totals
 
-- Events: 93
-- Wall time: 31h 3m 46s (first to last event)
+- Events: 101
+- Wall time: 31h 19m 19s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
 | claude-sonnet-5-5 | 894 | 279587 | 39870785 | 3796515 |
-| claude-sonnet-5-6 | 74 | 37693 | 3485217 | 490072 |
+| claude-sonnet-5-6 | 142 | 80122 | 8094735 | 1294385 |
 
 ## Completion
 

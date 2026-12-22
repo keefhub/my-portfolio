@@ -55,6 +55,9 @@ not ask) and reports `BLOCKED` only for a stop condition.
 - **lint** No Step copies a test row (a `| E2E-NN |` line, or a Start, Action or Expected cell repeated word for word).
 - **lint** Every `change` path exists or is added by an earlier Step; every `add` path is free; when a design names
   the slice, every non-test `add` path is in its `Adds:`.
+- **lint** Every Files line is one verb and one path; every path `impact.md` classes `add` or `change` is in a Step's Files.
+- **lint** When a Step changes a screen, `impact.md` § Older tests lists the texts replaced; every older test that still
+  reads one is in a Step's Files or called unaffected. Older tests that name a changed source file are a warning: open each.
 - **lint** No open-decision wording (choose, decide, or similar, as appropriate, TBD).
 - **lint** A Verify that runs several spec files passes `--workers=1`.
 - Steps are ordered: a Step depends only on earlier ones.

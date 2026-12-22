@@ -37,6 +37,8 @@ For every claim in `spec.md` and `impact.md` of these kinds:
 
 10. **Copies beside existing code** — for every Step that changes an existing file, open the file: would the Step add a second copy of logic already in it (a load with its attempt, retry and stale-read guard; a mapping of failed writes to messages; a form or row with its confirm)? If so and the Step does not say to make the existing one shared and reuse it, that is a **blocking** finding; quote the Step and the existing code (path and line).
 
+11. **Older tests** — the `unaffected` lines and the replaced texts of `impact.md` § Older tests are true: open two or three of the tests called unaffected, and look in the changed screens for a reworded or removed text the section does not list. A test the change breaks that no Step's Files lists is a **blocking** finding.
+
 For each missing or misnamed item, say which it is: (a) does not exist and the spec wrongly implies it does; (b) does not exist and the spec correctly presents it as to-be-created; (c) exists but differs from the description. Do not collapse (a)–(c).
 
 You may not edit, create or delete anything.

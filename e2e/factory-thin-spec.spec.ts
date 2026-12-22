@@ -145,3 +145,73 @@ test("E2E-166: a thin spec's rules are everything before Steps without the Versi
   expect(ruleText(bumped)).toBe(ruleText(versioned));
   expect(ruleText(THIN.replace("save the name Lamp", "save the name Desk"))).not.toBe(ruleText(THIN));
 });
+
+// The two rules added after the admin-panel-redesign after-action review: a Files list the gate can read in full, and the
+// older tests a change breaks found while the spec is written.
+const IMPACT = `# Demo — Impact
+
+## Files
+
+| Path | Class | Verified | Callers affected | Why |
+| --- | --- | --- | --- | --- |
+| \`src/a.ts\` | add | free | none | the store |
+| \`src/b.ts\` | change | opened | none | validation |
+| \`src/c.ts\` | read-only | opened | none | reused |
+`;
+const lint = (f: Fixture) => run(f, "check-spec.sh", "demo");
+
+test("E2E-179: a Files line with several paths, or a path with no verb, fails MANIFEST and shows the line; a remark after one path does not", () => {
+  const several = lint(thinRepo(THIN.replace("  - change \`src/b.ts\`", "  - change \`src/b.ts\` (the rule), \`c.ts\`")));
+  expect(several.out).toMatch(/^FAIL MANIFEST Step 2 .*more than one path.*`c\.ts`/m);
+  expect(several.status).toBe(1);
+  const bare = lint(thinRepo(THIN.replace("  - change \`src/b.ts\`", "  - change src/b.ts, src/c.ts")));
+  expect(bare.out).toMatch(/^FAIL MANIFEST Step 2 .*src\/c\.ts/m);
+  const noVerb = lint(thinRepo(THIN.replace("  - change \`src/b.ts\`", "  - change \`src/b.ts\`\n  - \`src/c.ts\`")));
+  expect(noVerb.out).toMatch(/^FAIL MANIFEST Step 2 .*ignores it: `src\/c\.ts`/m);
+  const remark = lint(thinRepo(THIN.replace("  - change \`src/b.ts\`", "  - change \`src/b.ts\` (only \`saveThing\` and its message)")));
+  expect(remark.out).toMatch(/^PASS MANIFEST /m);
+  expect(remark.status, remark.out).toBe(0);
+});
+
+test("E2E-180: MANIFEST leaves a committed Step alone and still reads a Step added after the build", () => {
+  const f = thinRepo(THIN.replace("  - change \`src/b.ts\`", "  - change \`src/b.ts\`, \`c.ts\`"));
+  git(f.dir, "commit", "-q", "--allow-empty", "-m", "feat(demo): step 2 a blank name is refused");
+  expect(lint(f).out).toMatch(/^PASS MANIFEST /m);
+  const g = thinRepo(THIN.replace("  - change \`src/b.ts\`", "  - change \`src/b.ts\`, \`c.ts\`"));
+  git(g.dir, "commit", "-q", "--allow-empty", "-m", "feat(demo): step 1 the thing is saved");
+  expect(lint(g).out).toMatch(/^FAIL MANIFEST Step 2 /m);
+});
+
+test("E2E-181: a path impact.md says changes that no Step lists fails IMPACT; read-only and listed paths do not", () => {
+  const f = thinRepo();
+  write(f.dir, "docs/features/demo/impact.md", IMPACT);
+  expect(lint(f).out).toMatch(/^PASS IMPACT /m);
+  write(f.dir, "docs/features/demo/impact.md", IMPACT.replace("| \`src/c.ts\` | read-only |", "| \`src/c.ts\` | change |"));
+  const r = lint(f);
+  expect(r.out).toMatch(/^FAIL IMPACT .*src\/c\.ts changes, but no Step lists it/m);
+  expect(r.out.match(/^FAIL IMPACT /gm)).toHaveLength(1);
+});
+
+test("E2E-182: a changed screen needs an Older tests section; an older test that reads a replaced text must be in a Step's Files or called unaffected", () => {
+  const screen = THIN.replace("  - change \`src/b.ts\`", "  - change \`src/b.ts\`\n  - change \`src/app/Panel.tsx\`");
+  const setUp = (spec: string, older: string): Fixture => {
+    const f = thinRepo(spec);
+    write(f.dir, "src/app/Panel.tsx", "export {};\n");
+    write(f.dir, "e2e/old.spec.ts", 'await page.getByRole("button", { name: "New post" }).click();\n');
+    write(f.dir, "e2e/other.spec.ts", '// a New postcard is not the button\nconst file = "src/app/Panel.tsx";\n');
+    write(f.dir, "docs/features/demo/impact.md", IMPACT + older);
+    git(f.dir, "add", "src", "e2e", "docs");
+    git(f.dir, "commit", "-q", "-m", "older tests");
+    return f;
+  };
+  expect(lint(setUp(screen, "")).out).toMatch(/^FAIL OLDER-TESTS .*no '## Older tests' section/m);
+
+  const found = lint(setUp(screen, '\n## Older tests\n\n- replaces "New post"\n'));
+  expect(found.out).toMatch(/^FAIL OLDER-TESTS "New post" is replaced.*: e2e\/old\.spec\.ts$/m);
+  expect(found.out).toMatch(/^WARN OLDER-TESTS src\/app\/Panel\.tsx is named by older tests no Step may change: e2e\/other\.spec\.ts$/m);
+
+  const listed = screen.replace("  - change \`src/app/Panel.tsx\`", "  - change \`src/app/Panel.tsx\`\n  - change \`e2e/old.spec.ts\`");
+  const settled = lint(setUp(listed, '\n## Older tests\n\n- replaces "New post"\n- unaffected \`e2e/other.spec.ts\` — it only names the file\n'));
+  expect(settled.out).toMatch(/^PASS OLDER-TESTS /m);
+  expect(settled.status, settled.out).toBe(0);
+});

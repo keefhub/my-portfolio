@@ -21,6 +21,16 @@
 #             path is free. Skipped once the feature has implementation commits (feat|fix|refactor|chore
 #             (<slug>), or "docs(<slug>): mark implementation complete"): its paths are history.
 #             CHECK_SPEC_FORCE_PATHS=1 runs it anyway
+#   MANIFEST  every bullet under a Step's Files is "- add|change|delete|remove `<one path>`": the gate reads only the first path
+#             of a line, so a second path, a missing verb or a "a.ts, b.ts" list fails. Once Steps are committed
+#             (feat(<slug>): step N) only the Steps still to be built are read
+#   IMPACT    every path impact.md classes `add`, `change`, `delete` or `remove` is in some Step's Files. Thin spec, before
+#             the build only; docs/ paths are not read
+#   OLDER-TESTS the older tests the change can break are found once, here (impact.md "## Older tests"). Thin spec, before the
+#             build only. Fails when a Step changes a screen (src/app/**/*.tsx) and the section is missing or empty, and
+#             when an older e2e file still holds a text the section says is replaced (- replaces "<text>") and is neither in a
+#             Step's Files nor named there as unaffected (- unaffected `e2e/<file>` — <reason>). Warns, per source file a Step
+#             changes, with the older e2e files that name it and are in neither place
 #   VERIFY-SERIAL a Verify command that runs several e2e spec files passes --workers=1
 #   DESIGN    when a goal's design (docs/requirements/*-design.md) names the slice under `## Slices`, every non-test
 #             `add` path of the spec's Steps is listed under that slice's `Adds:`; SKIP when no design names the slice
@@ -425,6 +435,74 @@ else
     done < <(files_of "$s")
   done
   [ "$path_bad" -eq 0 ] && pass PATHS "every change path exists, every add path is free"
+fi
+
+# ---- MANIFEST: the gate reads one verb and one path per Files line (files_of here and in check-task.sh) -------------------
+manifest_bad=0
+path_re='[A-Za-z0-9_@./*-]*[A-Za-z0-9_*-]\.(tsx?|mts|cts|jsx?|mjs|cjs|css|sql|mdx?|json|sh|ya?ml|html|svg)'
+for s in $steps; do
+  grep -qE "^feat\($slug\): step $s([^0-9]|$)" <<< "$subjects" && continue # committed: its Files are history
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    shown="$(sed -E 's/^[[:space:]]*-?[[:space:]]*//' <<< "$line" | cut -c1-140)"
+    if [[ "$line" =~ ^[[:space:]]+-[[:space:]]+(add|change|delete|remove)[[:space:]] ]]; then
+      first="$(sed -E 's/^[[:space:]]+-[[:space:]]+[a-z]+[[:space:]]+`?([^` ]+)`?.*/\1/' <<< "$line")"
+      rest="$(sed -E 's/^[[:space:]]+-[[:space:]]+[a-z]+[[:space:]]+`?[^` ]+`?//' <<< "$line")"
+      if [[ "$first" == *[,{}]* ]] || grep -qE "\`$path_re\`" <<< "$rest" || grep -qE "^[[:space:]]*(,|and|\+)[[:space:]]*$path_re" <<< "$rest"; then
+        fail MANIFEST "Step $s Files line names more than one path and the gate reads only the first; one path per line, remarks in Notes: $shown"; manifest_bad=1
+      fi
+    elif grep -qE "\`$path_re\`" <<< "$line"; then
+      fail MANIFEST "Step $s Files line does not start with '- add|change|delete|remove', so the gate ignores it: $shown"; manifest_bad=1
+    fi
+  done < <(field_of "$s" files)
+done
+[ "$manifest_bad" -eq 0 ] && pass MANIFEST "every Files line is one verb and one path"
+
+# ---- IMPACT and OLDER-TESTS: read once, before the build ------------------------------------------------------------------
+impact="docs/features/$slug/impact.md"
+if [ "$thin" -eq 0 ] || [ ! -f "$impact" ]; then
+  skip IMPACT "no impact.md of a five-part spec to read"
+elif [ "$built" -eq 1 ] && [ "${CHECK_SPEC_FORCE_PATHS:-0}" != 1 ]; then
+  skip IMPACT "implementation commits for $slug exist (CHECK_SPEC_FORCE_PATHS=1 to run anyway)"
+  skip OLDER-TESTS "implementation commits for $slug exist (CHECK_SPEC_FORCE_PATHS=1 to run anyway)"
+else
+  for s in $steps; do files_of "$s"; done > "$tmp/files.tsv"
+  cut -f2 "$tmp/files.tsv" | sort -u > "$tmp/files.txt"
+
+  impact_bad=0
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    grep -qxF -- "$path" "$tmp/files.txt" && continue
+    fail IMPACT "$impact says $path changes, but no Step lists it under Files: add it to the Step that needs it, or class it read-only"; impact_bad=1
+  done < <(awk -F'|' '
+    /^\|/ { c = $3; gsub(/[ `]/, "", c)
+      if (c ~ /^(add|change|delete|remove)$/) { n = split($2, a, "`"); for (i = 2; i <= n; i += 2) print a[i] } }
+  ' "$impact" | grep -E "^$path_re$" | grep / | grep -vE '^docs/|\*' | sort -u)
+  [ "$impact_bad" -eq 0 ] && pass IMPACT "every path impact.md says changes is in a Step's Files"
+
+  older_bad=0
+  awk '/^## Older tests[[:space:]]*$/ { on = 1; next } on && /^## / { exit } on { print }' "$impact" > "$tmp/older.md"
+  grep -E '^[[:space:]]*- unaffected ' "$tmp/older.md" | grep -oE '`e2e/[^` ]+`' | tr -d '`' | sort -u > "$tmp/unaffected.txt"
+  # The older e2e files on stdin that no Step may change and the section does not call unaffected.
+  unlisted_tests() { sort -u | grep -vxF -f "$tmp/files.txt" | grep -vxF -f "$tmp/unaffected.txt" | grep -vxF -- "e2e/$slug.spec.ts" || true; }
+  if grep -qE '^(change|delete|remove)'$'\t''src/app/.*\.tsx$' "$tmp/files.tsv" && ! grep -qE '^[[:space:]]*- (replaces "[^"]+"|unaffected `|none )' "$tmp/older.md"; then
+    fail OLDER-TESTS "the Steps change a screen, but $impact has no '## Older tests' section with a '- replaces \"<text>\"', '- unaffected \`<file>\` — <reason>' or '- none — <reason>' line"; older_bad=1
+  fi
+  while IFS= read -r text; do
+    [ -n "$text" ] || continue
+    hits="$(git grep -lF -e "\"$text\"" -e "'$text'" -e "\`$text\`" -e "/$text/" -- 'e2e/*.ts' | unlisted_tests)"
+    [ -n "$hits" ] || continue
+    fail OLDER-TESTS "\"$text\" is replaced, but these older tests still read it and no Step may change them: $(paste -sd' ' <<< "$hits")"; older_bad=1
+  done < <(sed -nE 's/^[[:space:]]*- replaces "([^"]+)".*/\1/p' "$tmp/older.md" | sort -u)
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    bare="${path#src/}"; bare="@/${bare%.*}"
+    hits="$(git grep -lF -e "$path" -e "$bare\"" -e "$bare'" -- 'e2e/*.ts' | unlisted_tests)"
+    [ -n "$hits" ] || continue
+    warn OLDER-TESTS "$path is named by older tests no Step may change: $(paste -sd' ' <<< "$hits")"; older_bad=1
+  done < <(awk -F'\t' '$1 != "add" && $2 ~ /^src\// { print $2 }' "$tmp/files.tsv" | sort -u)
+  [ "$older_bad" -eq 0 ] || echo "     OLDER-TESTS: open each test named above; one the change breaks goes in the Step's Files, the others on an '- unaffected' line of $impact"
+  [ "$older_bad" -eq 0 ] && pass OLDER-TESTS "every older test the change can break is in a Step's Files or called unaffected"
 fi
 
 # ---- DESIGN: a goal's design lists, per slice, every file the slice adds (docs/factory/design-stage.md) ------------------

@@ -40,7 +40,10 @@ that dictates the code is slower to write, slower to review and no safer.
   a `high` Risk part.
 - **Files** says `add`, `change`, `delete` or `remove` per path. A `change` path exists (or an earlier Step adds it);
   an `add` path is free. Never a path `impact.md` marks `don't-touch` or `read-only`. The gate fails a diff outside
-  the list, so list every file the Step may need.
+  the list, so list every file the Step may need. **One path per line, each with its verb:** the gate reads only the
+  first path of a line and ignores a line without a verb. A remark about another file goes in Notes.
+- **An older test the Step breaks is in that Step's Files**, not only in its Verify: a test a Step runs but may not
+  change stops the build. `impact.md` § Older tests is where they are found.
 - **A standing document's amendment rides with the code that makes it true**: `CLAUDE.md`, `Reference.md` or
   `.claude/repo-profile.md` goes in the Files of the last Step whose code it describes, with the wording in the
   Contract or the Step's Notes. A Step that changes no test file gets no test author and no red check.

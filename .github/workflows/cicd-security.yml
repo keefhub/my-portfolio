@@ -6,7 +6,7 @@ name: Security scan
 # in a public repository, and that would switch off the scan on push too.
 on:
   push:
-    branches: ["master", "develop"]
+    branches: ["master", "claude/festive-euler-fz08ij"]
   workflow_call:
   workflow_dispatch:
 

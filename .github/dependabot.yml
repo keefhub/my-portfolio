@@ -1,10 +1,10 @@
 # Managed by ci-cd-blueprint. Change .github/cicd/config.json and run init again; do not edit by hand.
-# One pull request a week for packages and one for the pinned actions, into develop. Major versions are left to you.
+# One pull request a week for packages and one for the pinned actions, into claude/festive-euler-fz08ij. Major versions are left to you.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
-    target-branch: "develop"
+    target-branch: "claude/festive-euler-fz08ij"
     schedule:
       interval: weekly
     groups:
@@ -15,7 +15,7 @@ updates:
         update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
-    target-branch: "develop"
+    target-branch: "claude/festive-euler-fz08ij"
     schedule:
       interval: weekly
     groups:

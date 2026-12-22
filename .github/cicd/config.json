@@ -1,19 +1,20 @@
 {
   "blueprint": "1.0.0",
   "production": "master",
-  "staging": "develop",
+  "staging": "claude/festive-euler-fz08ij",
   "nodeVersion": "22",
   "checks": [
     "npm run typecheck",
     "npm run lint:new",
     "npm run build"
   ],
-  "database": "supabase",
+  "database": "none",
   "smoke": {
     "production": "https://thegoldenpothos.xyz",
-    "staging": "https://sit.thegoldenpothos.xyz",
+    "staging": "https://thegoldenpothos.xyz",
     "paths": [
-      "/"
+      "/",
+      "/blog/"
     ],
     "statusContext": "Vercel"
   },

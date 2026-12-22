@@ -62,16 +62,14 @@ test("every combination renders a valid workflow", () => {
     [{ "package.json": { packageManager: "pnpm@10.0.0", scripts: { build: "x" } }, "pnpm-lock.yaml": "" }, []],
     [{ "package.json": { scripts: { build: "x" } }, "yarn.lock": "# v1" }, []],
     [{ "package.json": { packageManager: "yarn@4.0.0", scripts: { build: "x" } }, "yarn.lock": "__metadata:\n" }, []],
-    [{ "go.mod": "module x" }, []],
-    [{ "pyproject.toml": 'requires-python = ">=3.12"' }, ["--check", "pip install -e .", "--check", 'python -c "print(1)"']],
-    [{}, ["--check", "make test"]],
+    [{ "package.json": {}, "package-lock.json": {} }, ["--check", "node index.js"]],
   ];
   for (const [files, a] of stacks) {
-    for (const branch of [[], ["--trunk"]]) {
+    for (const scan of [[], ["--no-codeql"]]) {
       for (const db of [{}, DB]) {
-        for (const smoke of [[], ["--smoke-production", "https://example.com"]]) {
+        for (const smoke of [[], ["--production-url", "https://example.com"]]) {
           const dir = repo({ ...files, ...db });
-          ok(init(dir, "--production", "main", "--write", ...a, ...branch, ...smoke));
+          ok(init(dir, "--production", "main", "--write", ...a, ...scan, ...smoke));
           for (const f of fs.readdirSync(path.join(dir, ".github/workflows"))) {
             const y = read(dir, `.github/workflows/${f}`);
             assert.doesNotMatch(y, /%%|##if|##end|undefined|"null"/);
@@ -79,7 +77,10 @@ test("every combination renders a valid workflow", () => {
           const y = read(dir, CI);
           assert.equal(/^  migrate:/m.test(y), db === DB);
           assert.equal(/^  smoke:/m.test(y), smoke.length > 0);
-          assert.equal(/^  source:/m.test(y), branch.length === 0);
+          assert.match(read(dir, ".github/dependabot.yml"), /target-branch: "develop"/);
+          const sec = ".github/workflows/cicd-security.yml";
+          if (!scan.length) assert.match(read(dir, sec), /codeql-action/);
+          else if (fs.existsSync(path.join(dir, sec))) assert.doesNotMatch(read(dir, sec), /codeql-action/);
           const jobs = [...y.matchAll(/^  (\w+):$/gm)].map((m) => m[1]).filter((j) => ["source", "verify", "policy", "migrations"].includes(j));
           assert.equal(y.match(/needs: \[(.*)\]/)[1], jobs.join(", "), "the gate must wait for every check");
           if (lintable) ok(sh("actionlint", [], dir));
@@ -101,38 +102,39 @@ test("it keeps the repository's own files", () => {
   stops(init(dir, "--production", "main", "--write", "--update"), /was not made by this blueprint/);
   assert.equal(read(dir, CI), "name: mine\n");
   assert.ok(!fs.existsSync(path.join(dir, ".github/cicd")), "a stop writes nothing at all");
-  const own = repo({ ...NODE, ".github/PULL_REQUEST_TEMPLATE.md": "mine", ".github/workflows/ci.yml": "on: push" });
+  const own = repo({ ...NODE, ".github/PULL_REQUEST_TEMPLATE.md": "mine", ".github/workflows/ci.yml": "on: push", ".github/dependabot.yml": "version: 2" });
   assert.match(ok(init(own, "--production", "main", "--write")).out, /ci\.yml/);
   assert.equal(read(own, ".github/PULL_REQUEST_TEMPLATE.md"), "mine");
+  assert.equal(read(own, ".github/dependabot.yml"), "version: 2");
 });
 test("an update needs --update and committed files, and keeps the choices", () => {
   const dir = repo(NODE);
-  ok(init(dir, "--production", "main", "--trunk", "--write"));
+  ok(init(dir, "--production", "main", "--staging", "sit", "--write"));
   commit(dir);
-  stops(init(dir, "--version", "22", "--write"), /pass --update/);
-  ok(init(dir, "--version", "22", "--write", "--update"));
+  stops(init(dir, "--node-version", "22", "--write"), /pass --update/);
+  ok(init(dir, "--node-version", "22", "--write", "--update"));
   assert.match(read(dir, CI), /node-version: "22"/);
   assert.doesNotMatch(read(dir, CI), /develop/);
-  stops(init(dir, "--version", "20", "--write", "--update"), /uncommitted/);
+  stops(init(dir, "--node-version", "20", "--write", "--update"), /uncommitted/);
 });
 test("it stops instead of guessing", () => {
   stops(init(repo(NODE)), /production branch is not known/);
-  stops(init(repo({}), "--production", "main"), /no check to run/);
+  stops(init(repo({}), "--production", "main"), /no package\.json/);
+  stops(init(repo({ "package.json": {}, "package-lock.json": {} }), "--production", "main"), /no check to run/);
   stops(init(repo({ "package.json": NODE["package.json"] }), "--production", "main"), /no lockfile/);
   stops(init(repo({ ...NODE, "yarn.lock": "" }), "--production", "main"), /more than one lockfile/);
   stops(init(repo({ "package.json": {}, "pnpm-lock.yaml": "" }), "--production", "main"), /packageManager/);
-  stops(init(repo(NODE), "--production", "main", "--integration", "main"), /must differ/);
+  stops(init(repo(NODE), "--production", "main", "--staging", "main"), /must differ/);
   stops(init(repo(NODE), "--production", "a'b"), /branch name/);
   stops(init(repo(NODE), "--production", "main", "--check", "echo ${{ secrets.X }}"), /one non-empty line/);
   stops(init(repo(NODE), "--production", "main", "--database", "supabase"), /at least one migration/);
-  stops(init(repo({ ...NODE, ...DB }), "--production", "main", "--env-integration", "production"), /different names/);
-  stops(init(repo(NODE), "--production", "main", "--smoke-production", "http://example.com"), /https/);
+  stops(init(repo(NODE), "--production", "main", "--production-url", "http://example.com"), /https/);
   stops(init(repo({ ...NODE, ".gitignore": ".github\n" }), "--production", "main"), /ignored by git/);
   stops(init(repo(NODE), "--production", "main", "--wat"), /wat/);
   const sub = repo({ "app/x": "" });
   stops(init(path.join(sub, "app"), "--production", "main"), /repository root/);
 });
-test("only the integration branch of this repository merges into production", () => {
+test("only the staging branch of this repository merges into production", () => {
   const dir = repo(NODE);
   ok(init(dir, "--production", "main", "--write"));
   const s = step(read(dir, CI), "Only develop may merge into main");
@@ -175,7 +177,7 @@ test("a merged migration cannot change and a new one must come last", () => {
 });
 test("the policy finds what it should and nothing else", () => {
   const dir = repo({ ...NODE, ...DB, ".env.example": "KEY=" });
-  ok(init(dir, "--production", "main", "--write", "--approve-dependencies"));
+  ok(init(dir, "--production", "main", "--write"));
   commit(dir);
   const go = () => sh("node", [".github/cicd/policy.mjs"], dir);
   ok(go());
@@ -203,8 +205,6 @@ test("the policy finds what it should and nothing else", () => {
   put(dir, { anon: jwt("anon") });
   sh("git", ["add", "anon"], dir);
   ok(go());
-  put(dir, { "package.json": { dependencies: { a: "^1", b: "1" } } });
-  stops(go(), /b@1/);
 });
 test("the check after a deploy waits, fails closed and keeps the bypass secret on the site", async () => {
   const seen = [];
@@ -225,7 +225,7 @@ test("the check after a deploy waits, fails closed and keeps the bypass secret o
     s.end(JSON.stringify({ statuses: state ? [{ context: "Vercel", state }] : [] }));
   });
   const dir = repo(NODE);
-  ok(init(dir, "--production", "main", "--write", "--smoke-production", "https://example.com"));
+  ok(init(dir, "--production", "main", "--write", "--production-url", "https://example.com"));
   const config = JSON.parse(read(dir, ".github/cicd/config.json"));
   const go = (st, paths) => {
     states = st;
@@ -261,7 +261,7 @@ if(m!=="GET"){fs.appendFileSync("${dir}/writes",JSON.stringify([m,r,JSON.parse(f
 const v=st[r];if(v===undefined){console.error("gh: Not Found (HTTP 404)");process.exit(1)}if(v===403){console.error("gh: Forbidden (HTTP 403)");process.exit(1)}console.log(JSON.stringify(v));`,
   });
   fs.chmodSync(path.join(bin, "gh"), 0o755);
-  const base = { "": { permissions: { admin: true } }, "/branches/develop": {}, "/branches/main": {}, "/rulesets?per_page=100&includes_parents=false": [] };
+  const base = { "": { permissions: { admin: true }, private: false, security_and_analysis: { secret_scanning: { status: "enabled" }, secret_scanning_push_protection: { status: "enabled" } } }, "/branches/develop": {}, "/branches/main": {}, "/rulesets?per_page=100&includes_parents=false": [] };
   const merged = { ...base, "/contents/.github/workflows/cicd.yml?ref=develop": {} };
   const go = (state, ...a) => {
     put(dir, { "state.json": state, writes: "" });
@@ -284,6 +284,9 @@ const v=st[r];if(v===undefined){console.error("gh: Not Found (HTTP 404)");proces
   assert.equal(again.writes.length, 0);
   assert.match(again.out, /Nothing to create/);
   assert.equal(stops(go({ ...merged, "/environments/staging": 403 }, "--apply"), /403/).writes.length, 0);
+  const patched = (extra) => ok(go({ ...merged, "": { permissions: { admin: true }, ...extra } }, "--apply")).writes.filter(([m]) => m === "PATCH").length;
+  assert.equal(patched({ private: false }), 1);
+  assert.equal(patched({ private: true }), 0);
   stops(go({ ...merged, "": { permissions: {} } }), /not an admin/);
   const { "/branches/main": _, ...noMain } = merged;
   stops(go(noMain), /does not exist/);

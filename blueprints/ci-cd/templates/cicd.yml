@@ -23,7 +23,6 @@ defaults:
     shell: bash
 
 jobs:
-##if integration
   source:
     name: Release source
     runs-on: ubuntu-latest
@@ -31,7 +30,7 @@ jobs:
     permissions: {}
     steps:
       # The condition is inside the step, not on the job: a skipped job would also skip every job after it.
-      - name: Only %%INTEGRATION%% may merge into %%PRODUCTION%%
+      - name: Only %%STAGING%% may merge into %%PRODUCTION%%
         env:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
@@ -42,12 +41,11 @@ jobs:
             echo "Not a pull request into %%PRODUCTION%%."
             exit 0
           fi
-          if [ "$HEAD_REF" != "%%INTEGRATION%%" ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
-            echo "::error::Pull requests into %%PRODUCTION%% must come from %%INTEGRATION%% in this repository."
+          if [ "$HEAD_REF" != "%%STAGING%%" ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::Pull requests into %%PRODUCTION%% must come from %%STAGING%% in this repository."
             exit 1
           fi
 
-##end
   verify:
     name: Build and check
     runs-on: ubuntu-latest
@@ -76,7 +74,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: %%DB_IMAGE%%
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_PASSWORD: postgres
         ports:

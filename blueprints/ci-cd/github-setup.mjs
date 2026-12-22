@@ -34,7 +34,7 @@ function api(method, route, body) {
 
 const info = api("GET", "") ?? die(`${repo} was not found, or this sign-in cannot see it`);
 if (!info.permissions?.admin) die(`this sign-in is not an admin of ${repo}`);
-const branches = [config.integration, config.production].filter(Boolean);
+const branches = [config.staging, config.production];
 for (const b of branches) if (!api("GET", `/branches/${encodeURIComponent(b)}`)) die(`the branch ${b} does not exist on ${repo}; create and push it first`);
 // Environments come before the first merge: GitHub would otherwise create them itself, open to every branch.
 // Rules come after it: rules that require a check no workflow reports would block every pull request.
@@ -69,11 +69,16 @@ for (const branch of rulesReady ? branches : []) {
 }
 if (existing.length) console.log(`note    rulesets here already: ${existing.map((r) => r.name).join(", ")}`);
 
+// Free on public repositories. GitHub then refuses a push that holds a known kind of key.
+const security = info.security_and_analysis ?? {};
+if (info.private) console.log("note    this repository is private, so GitHub's own secret blocking is left as it is (it needs a paid add-on)");
+else if (security.secret_scanning?.status === "enabled" && security.secret_scanning_push_protection?.status === "enabled") console.log("keep    GitHub's secret blocking (on)");
+else todo.push(["GitHub's secret blocking: on", () => api("PATCH", "", { security_and_analysis: { secret_scanning: { status: "enabled" }, secret_scanning_push_protection: { status: "enabled" } } })]);
+
 const missingSecrets = [];
 if (config.database === "supabase") {
-  for (const [key, branch] of [["integration", config.integration], ["production", config.production]]) {
-    if (!branch) continue;
-    const env = config.environments[key];
+  for (const [key, branch] of [["staging", config.staging], ["production", config.production]]) {
+    const env = key;
     const route = `/environments/${encodeURIComponent(env)}`;
     const addBranch = () => api("POST", `${route}/deployment-branch-policies`, { name: branch, type: "branch" });
     const now = api("GET", route);

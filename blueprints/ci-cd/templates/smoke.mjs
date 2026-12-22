@@ -6,7 +6,7 @@ const config = JSON.parse(fs.readFileSync(".github/cicd/config.json", "utf8"));
 const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_SHA, GITHUB_REF_NAME, GITHUB_TOKEN, VERCEL_BYPASS_SECRET } = process.env;
 const POLL_MS = Number(process.env.SMOKE_POLL_MS ?? 15000);
 const WAIT_MS = Number(process.env.SMOKE_WAIT_MS ?? 15 * 60 * 1000);
-const site = GITHUB_REF_NAME === config.production ? config.smoke.production : config.smoke.integration;
+const site = GITHUB_REF_NAME === config.production ? config.smoke.production : config.smoke.staging;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fail = (message) => {
   console.log(`::error::${message}`);

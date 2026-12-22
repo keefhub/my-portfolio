@@ -56,17 +56,6 @@ if (config.database === "supabase") {
   }
 }
 
-// 4. Optional: every dependency is on the approved list, at the approved range.
-if (config.approveDependencies) {
-  const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-  const approved = JSON.parse(fs.readFileSync(".github/cicd/approved-dependencies.json", "utf8"));
-  for (const group of ["dependencies", "devDependencies", "optionalDependencies"]) {
-    for (const [name, range] of Object.entries(pkg[group] ?? {})) {
-      if (approved[group]?.[name] !== range) problems.push(`package.json: ${group} ${name}@${range} is not in .github/cicd/approved-dependencies.json`);
-    }
-  }
-}
-
 const inActions = process.env.GITHUB_ACTIONS === "true";
 for (const p of problems) console.log(inActions ? `::error::${p}` : `FAIL ${p}`);
 console.log(`policy: ${files.length} files checked, ${problems.length} problem(s)`);

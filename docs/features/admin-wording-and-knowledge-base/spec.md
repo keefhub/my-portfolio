@@ -410,6 +410,36 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
   - `e2e/admin-panel-redesign-thermos-c1.spec.ts` exists with the six tests above, and no other e2e file is added, changed or deleted.
   - No visible text, label, form id value, role or DOM structure changes.
 
+### Step 10 — thermos fix (C2): a post window opens on the form, not on the last preview
+
+- **Tests:** none of the spec's rows; the new file `e2e/admin-panel-redesign-thermos-c2.spec.ts` holds these, each failing on today's code. Signed-in owner, desktop width, Blog posts; "the form" means the open window shows the "Title" field and the "Save post" button and has no "Back to form" button. Posts A and B are two drafts with different titles and plain Markdown bodies.
+  - `E2E-C2-01:` "Add post", "Preview", the window's "Close", "Add post": the form, with an empty "Title".
+  - `E2E-C2-02:` "Edit" on A, "Preview", Escape, "Edit" on B: the form, with B's title in "Title".
+  - `E2E-C2-03:` "Add post", type a title, "Preview", "Close", "Leave without saving", "Add post": the form, with an empty "Title".
+  - `E2E-C2-04:` "Edit" on A, "Markdown", "Preview", "Close", "Edit" on B: the form, with the "Visual" button pressed (`aria-pressed="true"`) and "Markdown" not pressed.
+- **Depends on:** Step 9
+- **Files:**
+  - change `src/app/components/admin/ListEditor.tsx`
+  - change `src/app/components/admin/BlogPostsEditor.tsx`
+  - add `e2e/admin-panel-redesign-thermos-c2.spec.ts`
+- **Reuse:** `ListEditor.tsx`'s `openForm` is the one place every post window opens (Add, a row's Edit, a search result), so it gains one optional callback prop there and `BlogPostsEditor.tsx` resets its own `previewing` and `bodyMemory` in it. `PostBodyField.tsx`, `PostPreview.tsx` and `FormWindow.tsx` are used as they are; no new production file.
+- **Risk:** high — `ListEditor` hosts the window of five sections, and the preview and body view memory must still survive Back to form.
+- **Verify:**
+  - `npm run typecheck` and `npm run lint:new`
+  - `npx playwright test e2e/admin-panel-redesign-thermos-c2.spec.ts` → 4 passed
+  - `npx playwright test e2e/owner-previews-blog-post.spec.ts e2e/cms-post-visual-editor.spec.ts e2e/cms-post-library-images.spec.ts e2e/owner-manages-blog-posts.spec.ts e2e/require-tag-to-publish-post.spec.ts --workers=1` → all pass
+  - `npx playwright test e2e/cms-entry-lists.spec.ts e2e/cms-editor-save-state.spec.ts e2e/cms-autosave.spec.ts e2e/admin-form-window.spec.ts e2e/cms-global-search.spec.ts --workers=1` → all pass
+- **Stop-if:** an existing spec expects a reopened post window to show the preview or to keep the chosen body view, or would need a change; a way to open the post window that does not go through `openForm` is found. Report it.
+- **Notes:** Reset when a window opens, not on each way it closes (Close, Escape, leave, save and save-after-autosave all clear the form separately). State stays in React (the editor's `useState` and `useRef`, a callback prop); never a reset inside an effect of `PostBodyField` or `PostPreview`, never a remount key on `ListEditor`, never module-level state, never a patched browser global, never DOM moved by hand.
+- **Done when:**
+  - `ListEditor.tsx` takes an optional callback prop for "a form is being opened" and calls it in `openForm` only; a host that passes none behaves as before.
+  - `BlogPostsEditor.tsx` passes that callback, and in it sets `previewing` to `false`.
+  - In the same callback `bodyMemory.current` becomes `{ view: null, failedBody: null, previewing: false }`.
+  - Inside one open window nothing changes: "Preview" and "Back to form" set `previewing` and `bodyMemory.current.previewing` as before, the chosen body view and `failedBody` survive the trip, and `hideFormActions={previewing}` stays.
+  - `PostBodyField.tsx` and `PostPreview.tsx` are not edited.
+  - `e2e/admin-panel-redesign-thermos-c2.spec.ts` exists with the four tests above, and no other e2e file is added, changed or deleted.
+  - No visible text, label, form id value, role or DOM structure changes.
+
 ## Version history
 
 | Version | Date | Change |
@@ -422,3 +452,4 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
 | 3 | 2026-12-21 | Appended Step 7, thermos fix T31 (`NameForm` is the one name form); nothing earlier changed |
 | 3 | 2026-12-21 | Appended Step 8, thermos fix T32 (`FormWindow` owns its form id and dirty flag; `useFormWindow` deleted); nothing earlier changed |
 | 3 | 2026-12-22 | Appended Step 9, thermos fix C1 (`Modal` returns focus to the opener and keeps it after a scrim press); nothing earlier changed |
+| 3 | 2026-12-22 | Appended Step 10, thermos fix C2 (a post window opens on the form, not on the last post's preview or body view); nothing earlier changed |

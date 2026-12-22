@@ -46,14 +46,14 @@ None of these is a stop; decide it and go on:
 ## Procedure
 
 1. **Facts.** Look everything up with `git ls-files`, `git grep`, `Grep` and by opening files; quote nothing from memory. A Next.js entry file (`page`, `layout`, `route`, `sitemap.ts`) has no importers by design: open it. Another feature's spec describes the repo as it was then; use it for its Decisions, never as proof of the code now. If a framework API is uncertain in the pinned version, check its installed types.
-2. **`impact.md`.** One row per file the feature reaches, classified `add` / `change` / `read-only` / `don't-touch`, with how it was verified and the callers affected (from `git grep` for its import path, e2e specs included). Then the safety-facts pass of [blast-radius.md](blast-radius.md) over each change that could break something else. A change to a stored shape that data already uses needs a decision on that data.
+2. **`impact.md`.** One row per file the feature reaches, classified `add` / `change` / `read-only` / `don't-touch`, with how it was verified and the callers affected (from `git grep` for its import path, e2e specs included). Then `## Older tests` (shape in output-template.md): every visible text the feature removes or rewords, exactly as it reads today, so the lint can find the older tests that still read it; and, for every existing module a new file will import, the older tests that pin its importers (`git grep '@/lib/<module>' -- e2e`). Then the safety-facts pass of [blast-radius.md](blast-radius.md) over each change that could break something else. A change to a stored shape that data already uses needs a decision on that data.
 3. **`spec.md`**, in the order of its parts:
    - **Scenarios**: one row per scenario of the story, by its title, with its test rows. Do not copy the Gherkin.
    - **Decisions**: every open product question, settled, one line each.
    - **Contract**: what other code and the owner depend on: stored shapes, routes, every visible text exactly, the shared pieces (path and signature) and what must not be added. Say it once here; Steps and rows refer to it.
    - **Test rows**: start, action, expected, with literal values, each able to fail (probe where the bug would show, at the boundary itself). `e2e` is the norm; `manual` only for what the runner cannot observe. Every e2e-observable "Before merge" check of `impact.md` is a row.
    - **Steps**, per [plan-step-template.md](plan-step-template.md): files, the test rows each writes, order, risk, Verify, Stop-if. Name rows, never copy them; no pseudocode. Every `unproven` safety fact is a Stop-if.
-4. **Check.** Run `npm run check:spec -- <slug>` and fix every `FAIL`. Re-read [gates.md](gates.md) and fix what the lint cannot see.
+4. **Check.** Run `npm run check:spec -- <slug>` and fix every `FAIL`, and settle every `WARN OLDER-TESTS`: open each test it names, put it in the Files of the Step that breaks it, or on an `- unaffected` line of `impact.md` with the reason. The build has no later step that looks. Re-read [gates.md](gates.md) and fix what the lint cannot see.
 
 ### Revision mode
 

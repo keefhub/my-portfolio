@@ -86,6 +86,18 @@ in plan-step-template.md.
 `Class` is `add`, `change`, `read-only` or `don't-touch`. `Verified` says how it was checked (`git ls-files`, an
 opened file); for `add`, that the path is free.
 
+Every path classed `add` or `change` is in some Step's Files (`check:spec` IMPACT).
+
+## Older tests
+
+- replaces "<a visible text the feature removes or rewords, exactly as it reads today>"
+- unaffected `e2e/<file>.spec.ts` — <why the change does not break it>
+- none — <reason>          <!-- only when the feature rewords nothing and no older test is named -->
+
+Required when a Step changes a screen. One bullet per text and per file (an `unaffected` bullet may name several files
+that share one reason). `check:spec` OLDER-TESTS finds the older tests that still read a replaced text, or that name a
+source file the Steps change; each goes in the Files of the Step that breaks it, or here as `unaffected`.
+
 ## Safety facts
 
 Per `references/blast-radius.md`, for each change that could break something else.

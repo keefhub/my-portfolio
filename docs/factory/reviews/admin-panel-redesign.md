@@ -85,3 +85,12 @@ All six slices were committed, and the build, each slice's own e2e spec, accepta
 - **When a Step's Files names a path that does not exist at commit time, have `factory step` check the commit paths before the gate (not after the risk review) and tell the orchestrator which Files entry is stale. The fault came only after gate and risk review had passed.** (in ``factory commit` / `step` in scripts/factory/`). Answers: wentWrong: git-add-failed on a deleted useFormWindow.ts _Evidence: `docs/features/admin-wording-and-knowledge-base/log.md events 19:55:23Z to 19:55:37Z`, `brief: admin-wording-and-knowledge-base Worker faults step 8`_
 - **Have the feature-review prompt require a goal-level 'seen elsewhere' check (grep for the same pattern in sibling files this goal adds) and a mobile 375 px and touch-target row check, so the review catches duplication and phone-layout gaps before thermos.** (in `feature-review agent instructions in .claude/agents/`). Answers: wentWrong: feature review missed duplication that thermos caught and missing 375 px tests _Evidence: `docs/features/admin-task-board-look/log.md Completion: E2E-07 and E2E-08 'which the feature review found missing'`, `docs/requirements/admin-panel-redesign-thermos.md Round 3 T31 and T32`_
 
+
+## Applied afterwards
+
+The owner chose suggestions 1 and 3 (2026-12-22). Both run once, when the spec is written (`npm run check:spec`); nothing was added before a Step.
+
+- **1, Files lists the gate can read:** the lint's MANIFEST and IMPACT rules. Replayed on the first version of this goal's specs, MANIFEST flags 19 lines in three slices (admin-type-and-status-styles, admin-form-window, admin-wording-and-knowledge-base).
+- **3, older tests found at spec time:** `## Older tests` in `impact.md` and the lint's OLDER-TESTS rule.
+
+**A correction to this review:** it says the specs did not predict which older tests would break. The replay shows that they named nearly all of them, but several to a line, where the gate reads only the first. The tests really missed were few: two listed in a Verify but not in Files (overview-my-tasks-card, summaries-from-notes), and three found after the slices (blog-featured-and-readable-posts, monthly-card-spending-design, spending-friend-offsets-design).

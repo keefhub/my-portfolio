@@ -378,6 +378,38 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
   - The leave prompt (Stay / Leave without saving), the dialog names, Close, focus return, Escape and every visible word are unchanged.
   - No visible text, label, form id value, role or DOM structure changes, and no e2e file is added, changed or deleted.
 
+### Step 9 — thermos fix (C1): Modal keeps focus and returns it to the opener
+
+- **Tests:** none of the spec's rows; the new file `e2e/admin-panel-redesign-thermos-c1.spec.ts` holds these, each failing on today's code. Signed-in owner, desktop width, Tasks board; a window is opened by focusing its button and pressing Enter; "a press on the scrim" is a mouse click at (5, 5).
+  - `E2E-C1-01:` a column's "Rename", then Escape: the window is gone and that "Rename" button is focused.
+  - `E2E-C1-02:` "Add column", then "Cancel": the "Add column" button is focused.
+  - `E2E-C1-03:` a column's "Add task", then Escape: that column's "Add task" button is focused.
+  - `E2E-C1-04:` in "Manage tags", "Edit tag <name>", then Escape: that "Edit tag <name>" button is focused.
+  - `E2E-C1-05:` "Add column" with nothing typed, a press on the scrim (the window stays and focus is still inside the dialog), then Escape: the window closes.
+  - `E2E-C1-06:` "Add column" with a typed name, a press on the scrim, then Tab: focus is inside the dialog; then Escape: "Leave without saving?" shows, and after "Stay" the typed name is still there.
+- **Depends on:** Step 8
+- **Files:**
+  - change `src/app/components/admin/Modal.tsx`
+  - add `e2e/admin-panel-redesign-thermos-c1.spec.ts`
+- **Reuse:** `Modal.tsx` is the one dialog shell under `FormWindow` and `TaskModal` (design B15), so both faults are fixed there once; no new production file, and no change to `TaskModal.tsx`, `FormWindow.tsx`, `NameForm.tsx` or any host. The hosts' own `.focus()` calls (`TagManager.closeNew`, `SubscriptionsSection`, `SpendingCards`) stay: they run before the Modal's cleanup, which has the last word while the opener is still on the page, and they remain the fallback when it is gone.
+- **Risk:** high — the one shell under every form window and the opened task.
+- **Verify:**
+  - `npm run typecheck` and `npm run lint:new`
+  - `npx playwright test e2e/admin-panel-redesign-thermos-c1.spec.ts` → 6 passed
+  - `npx playwright test e2e/task-detail-modal.spec.ts e2e/admin-form-window.spec.ts e2e/admin-panel-redesign-design.spec.ts e2e/admin-panel-redesign-acceptance.spec.ts e2e/task-board-columns.spec.ts e2e/add-tasks-to-board.spec.ts e2e/tag-tasks.spec.ts e2e/delete-a-task.spec.ts e2e/mark-a-done-column.spec.ts --workers=1` → all pass
+  - `npx playwright test e2e/manage-subscription-tags.spec.ts e2e/admin-subscriptions-layout.spec.ts e2e/monthly-card-spending-acceptance.spec.ts e2e/spending-friend-offsets-acceptance.spec.ts e2e/study-notes-by-course.spec.ts e2e/cms-global-search.spec.ts e2e/cms-editor-save-state.spec.ts --workers=1` → all pass
+- **Stop-if:** an existing spec expects focus somewhere other than the opener after a window closes, or would need a change; a window is found that is replaced by another in the same render (the new one would record an element of the old one). Report it.
+- **Notes:** The element to restore is read during the Modal's first render (a lazy `useState`, or a ref set then), before any child effect can move focus; the restore stays in the existing effect's cleanup. Do not use `useLayoutEffect` for it instead: its cleanup would run while an opener that is re-enabled in the same commit is still disabled. Scrim focus is kept by cancelling the default of a mouse down whose target is the scrim itself. State stays in React; never a `document` or `window` key listener, never event capture on `document`, never module-level state, never DOM moved by hand.
+- **Done when:**
+  - `Modal.tsx` records the element to restore during its first render, not inside a `useEffect` or `useLayoutEffect`.
+  - The effect's cleanup still restores focus to that element, only when it is still connected and is not `<body>`, and still restores the body's scroll.
+  - The scrim has an `onMouseDown` that calls `preventDefault` only when the event's target is the scrim itself, so focus stays in the dialog and a press inside the dialog behaves as before.
+  - Escape and the Tab trap stay in the dialog element's `onKeyDown`; `Modal.tsx` adds no listener on `document` or `window`.
+  - The opened task behaves as before: `TaskModal.tsx` is not edited, and `onScrimPress` still fires for a press that starts and ends on the scrim.
+  - No host file is edited.
+  - `e2e/admin-panel-redesign-thermos-c1.spec.ts` exists with the six tests above, and no other e2e file is added, changed or deleted.
+  - No visible text, label, form id value, role or DOM structure changes.
+
 ## Version history
 
 | Version | Date | Change |
@@ -389,3 +421,4 @@ No new file under `src/`, no route, table, migration, dependency or setting; no 
 | 3 | 2026-12-21 | Step 6's Files list each file on its own line (the gate reads one path per line); orchestrator ruling |
 | 3 | 2026-12-21 | Appended Step 7, thermos fix T31 (`NameForm` is the one name form); nothing earlier changed |
 | 3 | 2026-12-21 | Appended Step 8, thermos fix T32 (`FormWindow` owns its form id and dirty flag; `useFormWindow` deleted); nothing earlier changed |
+| 3 | 2026-12-22 | Appended Step 9, thermos fix C1 (`Modal` returns focus to the opener and keeps it after a scrim press); nothing earlier changed |

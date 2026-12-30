@@ -9,12 +9,8 @@ migrations folder and no `vercel.json`. The merge has no conflicts and its resul
 
 ## 1. Blockers
 
-- [ ] **B1. Google sign-in will fail on production.** `thegoldenpothos.xyz` redirects (308) to
-  `www.thegoldenpothos.xyz`. The app builds Google's return address from the address in use, so it will send
-  `https://www.thegoldenpothos.xyz/api/auth/callback/google`, which is not one of the three documented return
-  addresses. Without sign-in there is no Publish.
-  **Fix (Vercel → Domains):** make `thegoldenpothos.xyz` the primary domain and redirect `www` to it. This also
-  matches `SITE_URL`, so canonical, RSS and sitemap links stop redirecting.
+- [x] **B1. The production address.** Done 2026-12-30: `thegoldenpothos.xyz` used to redirect to `www.`, which would
+  have broken Google sign-in. It now answers directly, so the return address will match the documented one.
 - [ ] **B2. Image upload is blocked by the new security header.** The browser sends the file straight to Supabase
   Storage, but `connect-src` in `vercel.json` allows only `'self'` and `https://vercel.live`. A request from the
   live SIT page to the storage address was refused by this rule. SIT is affected today.
@@ -38,7 +34,8 @@ migrations folder and no `vercel.json`. The merge has no conflicts and its resul
   page is public. The version bump needs the owner's approval. Production dependencies in total: 1 critical, 7 high,
   2 moderate.
 - [ ] `NEXT_PUBLIC_STAGING` is missing from the settings list in `CLAUDE.md`, so `e2e/repo-policy.spec.ts` E2E-03
-  fails (the other 6 tests pass).
+  fails (the other 6 tests pass). The setting lists in `e2e/monthly-card-spending-acceptance.spec.ts` (E2E-ACC-17) and
+  `e2e/subscriptions-tracker-acceptance.spec.ts` (E2E-ACC-26) fail for the same reason.
 - [ ] The two old posts, `/blog/hello-world/` and `/blog/building-portfolio-nextjs/`, are in no migration and will
   return 404. Re-enter them in the panel or accept it. Old text: `git show origin/master:content/blog/<slug>.md`.
 - [ ] The "Code Scanning" workflow is disabled for inactivity. Re-enable it in GitHub → Actions.
@@ -140,7 +137,7 @@ on with no policy, so only the server connection reads it.
 - [ ] `/`, `/blog/`, one post, `/rss.xml` and `/sitemap.xml` load, with no console errors, in light and dark, on a
   phone.
 - [ ] `/robots.txt` allows crawling and names the sitemap; the home page has no `noindex`.
-- [ ] `https://www.thegoldenpothos.xyz/` redirects to `https://thegoldenpothos.xyz/`.
+- [ ] `https://thegoldenpothos.xyz/` still opens without a redirect to `www`.
 - [ ] Another Google account is refused by the panel.
 - [ ] Signed out, `/api/admin/profile/` answers 401.
 - [ ] An image uploads and displays.
@@ -168,9 +165,11 @@ on with no policy, so only the server connection reads it.
 | SIT database | Up to date with all 33 scripts |
 | SIT public pages, feeds and signed-out refusals | Pass |
 | SIT sign-in button reaches Google with SIT's return address | Pass; the sign-in itself was not completed |
+| All 33 scripts on an empty scratch Postgres 16 with `vector`, through the Supabase CLI | Pass |
 | Scripts on a scratch Postgres 16 holding edited content (30 of 33; it had no `vector`) | Apply twice cleanly; script 3 overwrote the edits and kept an unlisted project |
+| `https://thegoldenpothos.xyz/` | Opens directly; still the old static site, as expected |
 | Build against an empty database | Passes, with a blank home page (B4) |
 | Build with the database unreachable | Fails, so nothing is deployed |
 
-**Not checked:** the production database's contents, the settings in Vercel, GitHub, Google and Supabase, the live
-`www` pages, and the other feature specs.
+**Not checked:** the production database's contents, the settings in Vercel, GitHub, Google and Supabase, and
+most of the feature specs.

@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   // Default ".next". The isolated e2e runner sets NEXT_DIST_DIR so `next start` serves a private copy of the build.
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   // Every route is emitted as a directory (/blog/hello-world/) and the host

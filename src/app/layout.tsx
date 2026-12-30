@@ -23,6 +23,8 @@ const fraunces = Fraunces({
   weight: "variable",
 });
 
+const IS_STAGING = process.env.NEXT_PUBLIC_STAGING === "true";
+
 export const metadata: Metadata = {
   title: {
     default: "thegoldenpothos — Keith Lim | Software Engineer & Portfolio",
@@ -59,17 +61,19 @@ export const metadata: Metadata = {
     description:
       "Software engineer, plant lover, coffee enthusiast. Explore my portfolio.",
   },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      "max-video-preview": -1,
-      "max-image-preview": "large",
-      "max-snippet": -1,
-    },
-  },
+  robots: IS_STAGING
+    ? { index: false, follow: false }
+    : {
+        index: true,
+        follow: true,
+        googleBot: {
+          index: true,
+          follow: true,
+          "max-video-preview": -1,
+          "max-image-preview": "large",
+          "max-snippet": -1,
+        },
+      },
 };
 
 export default function RootLayout({

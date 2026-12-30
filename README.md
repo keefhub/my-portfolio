@@ -29,6 +29,8 @@ The site reads twelve settings by name. The owner sets each in Vercel for Produc
 - `VAPID_PRIVATE_KEY`
 - `CRON_SECRET`
 
+One build flag sits beside them: `NEXT_PUBLIC_STAGING`, set to `true` in Vercel for SIT only, tells search engines not to index that site (`src/app/robots.ts` and `src/app/layout.tsx`). It is not a secret, it is read when the site is built, and it is never set for Production, which would then disappear from search results.
+
 ## Branches
 
 `develop` is served at the SIT address and `master` is production. A pull request always targets `develop`.

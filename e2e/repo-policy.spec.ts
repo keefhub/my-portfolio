@@ -3,6 +3,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
 import { claudeSettings } from "./support/claudeSettings";
+import { SITE_URL } from "../src/lib/site";
 
 // Living repository policy: static checks that read the repository. They hold for every future change unless a rule
 // is broken. Adding a dependency, a devDependency or a workflow needs the owner's approval and an entry in
@@ -185,4 +186,30 @@ test("E2E-07: no spec file silences a test", () => {
     .filter((f) => f.endsWith(".spec.ts") && f !== "e2e/repo-policy.spec.ts")
     .filter((f) => marker.test(read(f)));
   expect(offenders, "spec files that silence a test").toEqual([]);
+});
+
+test("E2E-08: the security headers let the image library reach storage, name the site's own address and keep the protections", () => {
+  const vercel = JSON.parse(read("vercel.json")) as { headers: { source: string; headers: { key: string; value: string }[] }[] };
+  const rules = vercel.headers.filter((rule) => rule.source === "/(.*)");
+  expect(rules, "one rule for every route").toHaveLength(1);
+  const valueOf = (key: string): string => rules[0].headers.find((h) => h.key === key)?.value ?? "";
+
+  const policy = new Map(
+    valueOf("Content-Security-Policy")
+      .split(";")
+      .map((part) => part.trim().split(/\s+/))
+      .map(([name, ...sources]) => [name, sources] as const),
+  );
+  // The browser sends an uploaded image straight to Supabase Storage and shows it from there. The whole list is
+  // pinned on purpose: any other address the browser may connect to is a decision, not a drive-by.
+  expect(policy.get("connect-src")).toEqual(["'self'", "https://*.supabase.co", "https://vercel.live"]);
+  expect(policy.get("img-src")).toContain("https://*.supabase.co");
+
+  expect(valueOf("Access-Control-Allow-Origin")).toBe(SITE_URL);
+
+  expect(policy.get("frame-ancestors")).toEqual(["'none'"]);
+  expect(policy.get("object-src")).toEqual(["'none'"]);
+  expect(valueOf("X-Frame-Options")).toBe("DENY");
+  expect(valueOf("X-Content-Type-Options")).toBe("nosniff");
+  expect(valueOf("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
 });

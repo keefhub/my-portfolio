@@ -338,8 +338,15 @@ test("E2E-09: no database address is written in the project's files", () => {
   );
   expect(control).toContain("src/x.ts");
 
+  // The security header in vercel.json allows every Supabase project by wildcard, which names no project. Only that
+  // exact wildcard is set aside: a real address on the same line is still found.
+  const namesAnAddress = (line: string) =>
+    !line.startsWith("vercel.json:") || new RegExp(pattern, "i").test(line.replaceAll("https://*.supabase.co", ""));
+  expect(namesAnAddress("vercel.json:14: connect-src https://*.supabase.co")).toBe(false);
+  expect(namesAnAddress("vercel.json:14: connect-src https://*.supabase.co https://abcdefgh.supabase.co")).toBe(true);
+
   expect(
-    dropCiThrowaway(gitGrep(".", ["-i", "-E", "-n"], pattern, paths)),
+    dropCiThrowaway(gitGrep(".", ["-i", "-E", "-n"], pattern, paths)).filter(namesAnAddress),
     "database address found",
   ).toEqual([]);
 });

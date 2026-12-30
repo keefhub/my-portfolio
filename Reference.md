@@ -697,7 +697,9 @@ const nextConfig: NextConfig = {
 ```
 
 `vercel.json` mirrors it with `"trailingSlash": true` and `"cleanUrls": false`,
-plus an explicit `application/rss+xml` Content-Type header for `/rss.xml`.
+plus an explicit `application/rss+xml` Content-Type header for `/rss.xml` and the security headers of every
+route. Its Content-Security-Policy lets the browser connect to any Supabase project address, because the image
+library uploads a file straight from the browser to Supabase Storage (`src/lib/admin/imagesClient.ts`).
 `absoluteUrl()` in `src/lib/site.ts` appends the same trailing slash to canonical,
 OG, RSS, and sitemap URLs — while deliberately *not* slashing file paths like
 `/rss.xml`. These three must stay in agreement.

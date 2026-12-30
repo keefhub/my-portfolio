@@ -36,6 +36,8 @@ Set each one in Vercel, once for Production and once for SIT. Names only: never 
 - `VAPID_PRIVATE_KEY`
 - `CRON_SECRET`
 
+For SIT only, never Production: the build flag `NEXT_PUBLIC_STAGING`, which keeps SIT out of search results.
+
 ## Screenshots
 
 <!-- UI changes only. Light and dark, desktop and mobile if the change affects them. Delete this section otherwise. -->

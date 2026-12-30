@@ -1600,6 +1600,7 @@ test("E2E-ACC-22: the pull request template lists every setting name, and the pi
   for (const match of gitGrep(["-o", "-E"], ["process\\.env\\.[A-Z_]+"], ["src"]).stdout.matchAll(/process\.env\.([A-Z_]+)/g)) read.add(match[1]);
   read.delete("NODE_ENV");
   read.delete("NEXT_PHASE"); // set by Next.js itself during `next build`, not an owner setting
+  read.delete("NEXT_PUBLIC_STAGING"); // the SIT-only build flag, named apart from the settings (CLAUDE.md § Settings)
   for (const name of read) expect(SETTINGS_FROM_CLAUDE(), `${name} is read by the site but not listed`).toContain(name);
 
   const workflow = fs.readFileSync(".github/workflows/pipeline.yml", "utf8");

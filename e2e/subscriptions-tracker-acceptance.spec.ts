@@ -969,6 +969,7 @@ test("E2E-ACC-26: the goal adds no dependency, setting, outside service or sched
     "CRON_SECRET",
     "DEEPINFRA_API_KEY",
     "NEXT_PHASE",
+    "NEXT_PUBLIC_STAGING", // the build flag that keeps SIT out of search results (CLAUDE.md § Settings)
     "POSTGRES_URL",
     "SUPABASE_SERVICE_ROLE_KEY",
     "SUPABASE_URL",

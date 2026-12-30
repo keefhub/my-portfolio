@@ -5,37 +5,37 @@ Prepared 2026-12-30 against `develop` at `301c248`. Production (`master`) is at 
 This is the first release of the database-backed site. `master` still holds the old static site, with no
 migrations folder and no `vercel.json`. The merge has no conflicts and its result equals `develop` exactly.
 
-**Status: not ready. Close the blockers in section 1 first.**
+**Status: not ready. B2 and B4 in section 1 are still open.**
 
 ## 1. Blockers
 
 - [x] **B1. The production address.** Done 2026-12-30: `thegoldenpothos.xyz` used to redirect to `www.`, which would
   have broken Google sign-in. It now answers directly, so the return address will match the documented one.
-- [ ] **B2. Image upload is blocked by the new security header.** The browser sends the file straight to Supabase
-  Storage, but `connect-src` in `vercel.json` allows only `'self'` and `https://vercel.live`. A request from the
-  live SIT page to the storage address was refused by this rule. SIT is affected today.
-  **Fix (code):** add `https://*.supabase.co` to `connect-src`, then upload one image on SIT.
-- [ ] **B3. Decide what happens to production content.** Script 3 below overwrites the profile (photo included) and
-  every matching experience, tech stack, project and certification entry, and saves no version first.
-  - Production database empty, or old content is fine: nothing to do.
-  - Production database holds newer content: copy it out first and re-enter it afterwards, or have script 3 marked
-    as already applied on production before the merge.
+- [ ] **B2. Image upload was blocked by the security header.** Fixed in `vercel.json`: `connect-src` now allows
+  `https://*.supabase.co`. Still to do: merge the fix into `develop` and upload one image on SIT.
+- [x] **B3. Production content.** The owner confirmed on 2026-12-30 that the production database is empty, so script 3
+  has nothing to overwrite.
 - [ ] **B4. Avoid a blank first page.** Vercel's build and the migrations start together on the merge, and nothing
-  makes the build wait. A build against an empty database succeeds and shows no profile, experience, projects or
-  certifications until a rebuild or a Publish.
-  **Fix (Vercel → Settings → Environments → Production):** turn off automatic assignment of the production domain,
-  then follow section 5.
+  makes the build wait. A build against an empty database succeeds, and it also *keeps* the empty result: in a test,
+  rebuilding after the scripts had run still gave a blank page, because the kept reads outlive a rebuild. The kept
+  reads are stored per `POSTGRES_URL`, so the first build must not see the real one.
+  **Fix, before the merge (Vercel):**
+  - [ ] leave `POSTGRES_URL` unset for Production until step 5 of section 5;
+  - [ ] turn off automatic assignment of the production domain (Settings → Environments → Production).
 
 ## 2. Should fix
 
-- [ ] `Access-Control-Allow-Origin` in `vercel.json` names `https://thegoldenpothos.dev`; the site is `.xyz`.
+- [x] `Access-Control-Allow-Origin` in `vercel.json` named the `.dev` domain; it now names the site's own address.
 - [ ] `next` 16.2.6 has published advisories, rated critical overall; npm's fix is 16.5.3. Some do not apply (no
   middleware, image optimisation off). The Server Actions denial of service is the relevant one, because the sign-in
   page is public. The version bump needs the owner's approval. Production dependencies in total: 1 critical, 7 high,
   2 moderate.
-- [ ] `NEXT_PUBLIC_STAGING` is missing from the settings list in `CLAUDE.md`, so `e2e/repo-policy.spec.ts` E2E-03
-  fails (the other 6 tests pass). The setting lists in `e2e/monthly-card-spending-acceptance.spec.ts` (E2E-ACC-17) and
-  `e2e/subscriptions-tracker-acceptance.spec.ts` (E2E-ACC-26) fail for the same reason.
+- [x] `NEXT_PUBLIC_STAGING` is now documented and approved, so the policy tests that failed on it pass.
+- [ ] Four older tests fail on `develop` because of the `blueprints/` folder added in pull request #55, not because of
+  the site: two find its Markdown files, two its throwaway `localhost` database address. A fifth, `customizable-admin-navigation-acceptance` ACC-17, fails because it compares `vercel.json` and the
+  approved list with an old commit. They are not a merge gate.
+- [ ] The security header shows images only from the site itself and Supabase. A badge or a post image linked from
+  another address will not appear; upload it to the image library instead.
 - [ ] The two old posts, `/blog/hello-world/` and `/blog/building-portfolio-nextjs/`, are in no migration and will
   return 404. Re-enter them in the panel or accept it. Old text: `git show origin/master:content/blog/<slug>.md`.
 - [ ] The "Code Scanning" workflow is disabled for inactivity. Re-enable it in GitHub → Actions.
@@ -66,7 +66,7 @@ These could not be read from the repository or this session.
 - [ ] `AUTH_SECRET`: its own value, not SIT's
 - [ ] `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`
 - [ ] `ADMIN_EMAIL`: the owner's Google address
-- [ ] `POSTGRES_URL`: the *production* transaction pooler. If it is missing, the build passes and the site is blank
+- [ ] `POSTGRES_URL`: the *production* transaction pooler. Have it ready, but **set it only in step 5 of section 5** (B4)
 - [ ] `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`: the *production* project
 - [ ] `DEEPINFRA_API_KEY` and `ANTHROPIC_API_KEY`: search, Ask, Study and the assistant
 - [ ] `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `CRON_SECRET`: optional; reminders stay off until all three are set
@@ -125,9 +125,10 @@ on with no policy, so only the server connection reads it.
 3. [ ] Merge it with a merge commit.
 4. [ ] GitHub → Actions → "Database migrations": **Deploy to production** is green, and the pending list matches
    section 4.
-5. [ ] Only then, in Vercel, redeploy the production build **without the build cache**, so it reads the filled
-   database.
-6. [ ] Open that deployment's own address: the profile, experience, projects and certifications show.
+5. [ ] Only then, in Vercel, set `POSTGRES_URL` for Production and redeploy the production build without the build cache.
+6. [ ] Open that deployment's own address: the profile, experience, projects and certifications show. If it is blank,
+   the empty result was kept: purge the project's Data Cache in Vercel's settings and redeploy. Do not promote a blank
+   page.
 7. [ ] Promote it to the production domain.
 8. [ ] Sign in at `/bright-warm-greenhouse/`, check the content, press **Publish**, and load the home page twice (the
    first load may still show the old copy).
@@ -161,7 +162,7 @@ on with no policy, so only the server connection reads it.
 | --- | --- |
 | CI on `develop` `301c248`: build and lint, validate migrations, deploy to SIT, Vercel | Pass |
 | Typecheck, `lint:new` and build, run again | Pass |
-| `e2e/repo-policy.spec.ts` | 6 of 7 pass (section 2) |
+| `e2e/repo-policy.spec.ts` | 8 of 8 pass, with the new check of the security headers |
 | SIT database | Up to date with all 33 scripts |
 | SIT public pages, feeds and signed-out refusals | Pass |
 | SIT sign-in button reaches Google with SIT's return address | Pass; the sign-in itself was not completed |
@@ -169,6 +170,8 @@ on with no policy, so only the server connection reads it.
 | Scripts on a scratch Postgres 16 holding edited content (30 of 33; it had no `vector`) | Apply twice cleanly; script 3 overwrote the edits and kept an unlisted project |
 | `https://thegoldenpothos.xyz/` | Opens directly; still the old static site, as expected |
 | Build against an empty database | Passes, with a blank home page (B4) |
+| Then the scripts, then a rebuild that keeps the cache | Still blank (B4); correct once the cache is cleared |
+| Build without `POSTGRES_URL`, then the scripts, then a rebuild with it | Correct: this is the order in section 5 |
 | Build with the database unreachable | Fails, so nothing is deployed |
 
 **Not checked:** the production database's contents, the settings in Vercel, GitHub, Google and Supabase, and

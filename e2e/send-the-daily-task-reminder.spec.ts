@@ -557,6 +557,8 @@ test("E2E-13: the secrets, the sender and the run each have one reader and the f
 test("E2E-15: vercel.json gains only the daily cron", () => {
   const current = JSON.parse(readSource("vercel.json")) as Record<string, unknown>;
   const base = JSON.parse(gitShow("4eaa656:vercel.json")) as Record<string, unknown>;
+  // The security headers of every route came later (e2e/repo-policy.spec.ts E2E-08 checks the ones the site depends on).
+  current.headers = (current.headers as { source: string }[]).filter((rule) => rule.source !== "/(.*)");
   expect(current).toEqual({ ...base, crons: [{ path: "/api/admin/reminders/daily/", schedule: "0 0 * * *" }] });
   expect(fs.existsSync(path.join(REPO, "src/app/api/admin/reminders/daily/route.ts"))).toBe(true);
 });

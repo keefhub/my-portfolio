@@ -203,6 +203,8 @@ sign-in app lists three return addresses: `https://thegoldenpothos.xyz/api/auth/
 
 The three reminder settings are optional and each has one reader: `VAPID_PUBLIC_KEY` (the public half of the push key) only in `src/lib/server/reminderStore.ts`, `VAPID_PRIVATE_KEY` (the private half) only in `src/lib/server/pushSender.ts` and `CRON_SECRET` (the scheduler's secret) only in `src/lib/server/cronAuth.ts`; the owner sets them in Vercel for Production and SIT, never in the repo, and reminders are off until all three are set. In the test run `VAPID_PRIVATE_KEY` is `stand-in:` followed by a temporary directory and `CRON_SECRET` is a per-run value (`playwright.config.ts`).
 
+One build flag sits beside the settings: `NEXT_PUBLIC_STAGING`, set to `true` in Vercel for SIT only, tells search engines not to index that site (`src/app/robots.ts` and `src/app/layout.tsx`). It is not a secret, it is read when the site is built, and it is never set for Production, which would then disappear from search results.
+
 **Database migrations.** Schema SQL lives in [supabase/migrations/](supabase/migrations/) and reaches Supabase only through
 [.github/workflows/database.yml](.github/workflows/database.yml), never by hand: a merge into `develop` applies it to the SIT database
 (GitHub environment `sit`) and a merge into `master` applies it to production (environment `production`). The workflow runs on every

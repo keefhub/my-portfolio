@@ -52,7 +52,8 @@
     "NODE_ENV",
     "NEXT_RUNTIME",
     "NEXT_PHASE",
-    "NEXT_DIST_DIR"
+    "NEXT_DIST_DIR",
+    "NEXT_PUBLIC_STAGING"
   ],
-  "note": "Additions need the owner's approval. A new dependency, devDependency or workflow file, or a changed version range, is added here only with the owner's approval; e2e/repo-policy.spec.ts enforces it. frameworkEnv lists environment names read by the framework or the build, not owner settings."
+  "note": "Additions need the owner's approval. A new dependency, devDependency or workflow file, or a changed version range, is added here only with the owner's approval; e2e/repo-policy.spec.ts enforces it. frameworkEnv lists environment names read by the framework or the build, not owner settings; NEXT_PUBLIC_STAGING is the one the owner sets, for SIT only, and is not a secret."
 }

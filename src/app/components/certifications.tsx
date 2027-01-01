@@ -1,62 +1,66 @@
 import Image from "next/image";
+import type { PublicCertification } from "@/lib/publicCertifications";
 
-interface Certification {
-  name: string;
-  icon: string;
-  url: string;
-}
+const CARD =
+  "flex flex-col items-center gap-3 min-h-11 min-w-0 p-4 sm:p-6 text-center rounded-[var(--radius-xl)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-sm)]";
+const LINK_CARD =
+  " group transition-[translate,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[var(--shadow-lg)]";
+const BADGE = "relative shrink-0 transition-transform duration-300";
+const BADGE_LINK = " group-hover:scale-110";
 
-const certifications: Certification[] = [
-  {
-    name: "Professional Scrum Developer",
-    icon: "/certs/scrum.png",
-    url: "https://www.credly.com/badges/7d656748-f230-421f-992b-2af88ce8c022/public_url",
-  },
-  {
-    name: "Google IT Automation with Python",
-    icon: "/certs/google-python.png",
-    url: "https://www.coursera.org/account/accomplishments/specialization/certificate/DGLR364HW5KZ",
-  },
-  {
-    name: "Certified Blockchain Developer",
-    icon: "/certs/blockchain.png",
-    url: "https://www.credential.net/04477db6-317c-456a-8894-ca7793d41df1#acc.pvAY1jq4",
-  },
-];
-
-export default function Certifications() {
+export default function Certifications({
+  entries,
+}: {
+  entries: PublicCertification[];
+}) {
+  if (entries.length === 0) return null;
   return (
     <section className="py-16">
       <h2 className="text-3xl sm:text-4xl font-bold text-center mb-12 text-[var(--foreground)]">
         Certifications
       </h2>
-      <div className="max-w-4xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-6 px-4">
-        {certifications.map((cert) => (
-          <a
-            key={cert.name}
-            href={cert.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="group flex flex-col items-center p-6 glass rounded-2xl hover:shadow-md transition-all duration-300 hover:-translate-y-1 focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] outline-none"
-          >
-            <div className="relative mb-4 transition-transform duration-300 group-hover:scale-110">
-              <div className="absolute inset-0 rounded-full bg-[var(--accent-blue-subtle)] blur-md opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-              <Image
-                src={cert.icon}
-                alt={`${cert.name} certification badge`}
-                width={72}
-                height={72}
-                className="w-16 h-16 object-contain relative"
-              />
+      <div className="max-w-4xl mx-auto grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6 px-4 sm:px-6">
+        {entries.map((cert, index) => {
+          const linked = cert.url !== "";
+          const body = (
+            <>
+              {cert.icon !== "" && (
+                <div className={BADGE + (linked ? BADGE_LINK : "")}>
+                  <Image
+                    src={cert.icon}
+                    alt={`${cert.name} certification badge`}
+                    width={72}
+                    height={72}
+                    className="h-12 w-12 sm:h-16 sm:w-16 object-contain"
+                  />
+                </div>
+              )}
+              <p className="min-w-0 max-w-full wrap-anywhere text-sm font-semibold leading-snug text-[var(--foreground)]">
+                {cert.name}
+              </p>
+              {linked && (
+                <span className="min-w-0 max-w-full wrap-anywhere text-sm font-medium text-[var(--accent-primary)] group-hover:underline">
+                  View Credential<span aria-hidden="true">{" ↗"}</span>
+                </span>
+              )}
+            </>
+          );
+          return linked ? (
+            <a
+              key={index}
+              href={cert.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={CARD + LINK_CARD}
+            >
+              {body}
+            </a>
+          ) : (
+            <div key={index} className={CARD}>
+              {body}
             </div>
-            <p className="text-center text-sm font-semibold text-[var(--foreground)] mb-1">
-              {cert.name}
-            </p>
-            <span className="text-xs text-[var(--accent-blue)] font-medium opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-              View Credential ↗
-            </span>
-          </a>
-        ))}
+          );
+        })}
       </div>
     </section>
   );

@@ -1,0 +1,103 @@
+/* Calm UI system: tokens, type scale and interaction layer.
+   Put this in the global stylesheet. If the app shares a stylesheet with a public site,
+   replace `:root` with a selector scoped to the app root, e.g. `html:has([data-app-root])`. */
+
+:root {
+  color-scheme: light;
+  --background: #faf8f6;
+  --background-alt: #f3efeb;
+  --surface: #ffffff;
+  --surface-alt: #f9f7f5;
+  --surface-elevated: #ffffff;
+  --foreground: #2d2d2d;
+  --foreground-soft: #4a4a4a;
+  --muted: #6b6b6b;
+  --muted-soft: #9a9a9a;
+  --accent-primary: #7eb8da;
+  --accent-primary-subtle: rgba(126, 184, 218, 0.08);
+  --border: rgba(0, 0, 0, 0.06);
+  --border-strong: rgba(0, 0, 0, 0.1);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.08);
+  --status-danger: #b42318;
+  --status-warning: #b54708;
+  --status-success: #067647;
+  --tag-1: #f2c9c9; --tag-2: #f6d9b0; --tag-3: #f1e8a8; --tag-4: #cfe8c4;
+  --tag-5: #b9e3dc; --tag-6: #b8d9f0; --tag-7: #d8c9ef; --tag-8: #ecc6df;
+  --radius-md: 0.5rem;
+  --radius-card: 14px;
+  --window-narrow: 36rem;
+  --window-wide: 62rem;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0f0f1a;
+  --background-alt: #151528;
+  --surface: #1a1a2e;
+  --surface-alt: #1f1f35;
+  --surface-elevated: #222240;
+  --foreground: #e4e4ec;
+  --foreground-soft: #c8c8d4;
+  --muted: #9e9eb0;
+  --muted-soft: #707088;
+  --accent-primary: #6498c7;
+  --accent-primary-subtle: rgba(100, 152, 199, 0.1);
+  --border: rgba(255, 255, 255, 0.06);
+  --border-strong: rgba(255, 255, 255, 0.1);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.4);
+  --status-danger: #ff9b92;
+  --status-warning: #fdb022;
+  --status-success: #75e0a7;
+  --tag-1: #6b2f35; --tag-2: #6b4a22; --tag-3: #5e5a1f; --tag-4: #2f5a33;
+  --tag-5: #1f5a55; --tag-6: #25507a; --tag-7: #4c3a7a; --tag-8: #6a3466;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+  /* No colour transition: themes switch instantly. */
+}
+
+/* Type scale, at zero specificity so component rules win. */
+:where([data-app-shell]) h2 { font-size: 1.625rem; font-weight: 650; letter-spacing: -0.022em; text-wrap: balance; margin: 0; }
+:where([data-app-shell]) h3 { font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.012em; margin: 0; }
+:where([data-app-shell]) h4 { font-size: 0.9375rem; font-weight: 600; margin: 0; }
+:where([data-app-shell]) label { font-size: 0.9375rem; font-weight: 500; }
+:where([data-app-shell]) :is(input, select, textarea) { font-size: 1rem; }
+:where([data-app-shell]) .figure { font-weight: 650; font-variant-numeric: tabular-nums; }
+:where([data-app-shell]) .meta { font-size: 0.875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Interaction layer: one hover, press and focus rule for every button kind. */
+:where([data-app-shell]) button { cursor: pointer; }
+:where([data-app-shell]) button:hover:not(:disabled) {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--foreground) 6%, transparent),
+    color-mix(in srgb, var(--foreground) 6%, transparent)
+  );
+}
+:where([data-app-shell]) button:active:not(:disabled) { transform: translateY(1px); }
+:where([data-app-shell]) button:disabled { cursor: not-allowed; opacity: 0.6; }
+:where([data-app-shell]) :focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* Set the theme before paint: put this in the <head>, before any stylesheet that depends on it.
+<script>
+  try {
+    var t = localStorage.getItem("theme");
+    if (!t) t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    document.documentElement.dataset.theme = t;
+  } catch (e) {}
+</script>
+*/

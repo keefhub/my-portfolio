@@ -8,15 +8,33 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "deploy": "npm run build && firebase deploy --only hosting --project thegoldenpothos-5b3a1"
+    "test:e2e": "npm run build && tsx scripts/e2e-isolated.ts --no-build",
+    "test:e2e:isolated": "tsx scripts/e2e-isolated.ts",
+    "lint:new": "node scripts/lint-new.mjs",
+    "check:task": "bash scripts/check-task.sh",
+    "step:packet": "bash scripts/step-packet.sh",
+    "check:spec": "bash scripts/check-spec.sh",
+    "verify": "tsx scripts/verify/run.ts",
+    "factory": "tsx scripts/factory/cli.ts"
   },
   "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
+    "@milkdown/core": "7.23.1",
+    "@milkdown/plugin-history": "7.23.1",
+    "@milkdown/preset-commonmark": "7.23.1",
+    "@milkdown/prose": "7.23.1",
+    "@milkdown/utils": "7.23.1",
     "framer-motion": "^12.7.4",
     "gray-matter": "^4.0.3",
     "lucide-react": "^0.503.0",
     "next": "16.2.6",
+    "next-auth": "5.0.0-beta.32",
+    "postgres": "4.1.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "recharts": "3.11.3",
     "rehype-autolink-headings": "^7.1.0",
     "rehype-highlight": "^7.0.2",
     "rehype-raw": "^7.0.0",
@@ -26,10 +44,12 @@
     "remark-parse": "^11.0.0",
     "remark-rehype": "^11.1.2",
     "server-only": "^0.0.1",
-    "unified": "^11.0.5"
+    "unified": "^11.0.5",
+    "web-push": "4.0.0"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4",
     "@tailwindcss/typography": "^0.5.20",
     "@types/node": "^22",
@@ -38,6 +58,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.2.6",
     "tailwindcss": "^4",
+    "tsx": "^4.23.15",
     "typescript": "^5.8"
   }
 }

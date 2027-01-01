@@ -1,0 +1,2811 @@
+diff --git a/src/app/components/admin/AdminPanel.tsx b/src/app/components/admin/AdminPanel.tsx
+index e694dd0..dfaa166 100644
+--- a/src/app/components/admin/AdminPanel.tsx
++++ b/src/app/components/admin/AdminPanel.tsx
+@@ -49,12 +49,22 @@ const messageStyle: React.CSSProperties = {
+   margin: 0,
+ };
+ 
+-function SubmitButton({ label }: { label: string }): React.JSX.Element {
++// The quiet form sits at the foot of the menu: a full-width text row, not a second loud button.
++const quietButtonStyle: React.CSSProperties = {
++  ...buttonStyle,
++  width: "100%",
++  backgroundColor: "transparent",
++  color: "var(--foreground-soft)",
++  textAlign: "left",
++  padding: "0 12px",
++};
++
++function SubmitButton({ label, quiet = false }: { label: string; quiet?: boolean }): React.JSX.Element {
+   const { pending } = useFormStatus();
+   return (
+     <button
+       type="submit"
+-      style={{ ...buttonStyle, opacity: pending ? 0.6 : 1 }}
++      style={{ ...(quiet ? quietButtonStyle : buttonStyle), opacity: pending ? 0.6 : 1 }}
+       disabled={pending}
+     >
+       {label}
+@@ -62,7 +72,7 @@ function SubmitButton({ label }: { label: string }): React.JSX.Element {
+   );
+ }
+ 
+-function SignOutForm(): React.JSX.Element {
++function SignOutForm({ quiet = false }: { quiet?: boolean }): React.JSX.Element {
+   const guard = useLeaveGuard();
+   const onSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
+     if (!guard.isDirty()) return;
+@@ -72,7 +82,7 @@ function SignOutForm(): React.JSX.Element {
+   };
+   return (
+     <form action={signOutAction} onSubmit={onSubmit}>
+-      <SubmitButton label="Sign out" />
++      <SubmitButton label="Sign out" quiet={quiet} />
+     </form>
+   );
+ }
+@@ -224,7 +234,7 @@ function OwnerShell(): React.JSX.Element {
+         current={selected}
+         counts={shownCounts}
+         onSelect={selectSection}
+-        footer={<SignOutForm />}
++        footer={<SignOutForm quiet />}
+       />
+       <main className={styles.main}>
+         {barNotice !== null && <p role="status">{barNotice}</p>}
+@@ -272,7 +282,7 @@ function OwnerShell(): React.JSX.Element {
+             pickerOpenRef.current = true;
+             setPickerOpen(true);
+           }}
+-          footer={<SignOutForm />}
++          footer={<SignOutForm quiet />}
+         />
+       )}
+       {pickerOpen && (
+diff --git a/src/app/components/admin/AssistantChat.tsx b/src/app/components/admin/AssistantChat.tsx
+index 175417a..1b75ebd 100644
+--- a/src/app/components/admin/AssistantChat.tsx
++++ b/src/app/components/admin/AssistantChat.tsx
+@@ -147,7 +147,7 @@ export default function AssistantChat(): React.JSX.Element {
+       <h3 id="assistant-heading" className={styles.heading}>
+         Assistant
+       </h3>
+-      <p className={styles.text}>Describe a task to add. Nothing is saved until you approve it.</p>
++      <p className={styles.text}>Ask for a change in plain words: a task, a post, a note, a subscription. Nothing is saved until you approve it.</p>
+       <div role="log" aria-label="Assistant chat" className={styles.assistantLog}>
+         {entries.map((entry) =>
+           entry.kind === "card" ? (
+@@ -182,7 +182,7 @@ export default function AssistantChat(): React.JSX.Element {
+           onChange={(event) => setText(event.target.value)}
+         />
+       </label>
+-      <button type="button" className={styles.cardButton} disabled={text.trim() === "" || sending || approval.busy} onClick={() => void send()}>
++      <button type="button" data-variant="primary" className={styles.primaryButton} disabled={text.trim() === "" || sending || approval.busy} onClick={() => void send()}>
+         Send
+       </button>
+     </section>
+diff --git a/src/app/components/admin/BoardColumn.tsx b/src/app/components/admin/BoardColumn.tsx
+index 01b20b4..583deb8 100644
+--- a/src/app/components/admin/BoardColumn.tsx
++++ b/src/app/components/admin/BoardColumn.tsx
+@@ -12,9 +12,9 @@ import { columnPoints, DEFAULT_PRIORITY, pointsText, type TaskFormValues } from
+ import { ColumnItem, SortableCard } from "./BoardDnd";
+ import { DeleteTaskConfirm, RemoveColumnConfirm } from "./BoardConfirms";
+ import { openTaskId } from "./boardTypes";
+-import { buttonStyle } from "./formParts";
+ import NameForm from "./NameForm";
+ import TaskForm from "./TaskForm";
++import FormModal from "./FormModal";
+ import TaskModal from "./TaskModal";
+ import TaskPanel from "./TaskPanel";
+ import type { TaskBoardModel } from "./useTaskBoard";
+@@ -43,29 +43,29 @@ export default function BoardColumn(props: {
+       taskIds={inColumn.map((task) => task.id)}
+     >
+       <h3 className={styles.columnName}>{column.name}</h3>
+-      <div role="group" aria-label={`Points in ${column.name}`}>
++      <div role="group" aria-label={`Points in ${column.name}`} className={styles.columnPointsGroup}>
+         <p className={styles.columnPoints}>{pointsText(columnPoints(board.shownTasks, column.id))}</p>
+       </div>
+       {isDone ? <p className={styles.doneLabel}>{DONE_COLUMN_LABEL}</p> : null}
+       <div className={styles.actions}>
+         <button
+           type="button"
+-          style={buttonStyle}
++          className={styles.addTaskButton}
+           disabled={busy}
+           ref={focus.addTaskRef(column.id)}
+           onClick={() => start({ kind: "add-task", columnId: column.id })}
+         >
+           Add task
+         </button>
+-        <button type="button" style={buttonStyle} disabled={busy} onClick={() => start({ kind: "rename", id: column.id })}>
++        <button type="button" className={styles.columnAction} disabled={busy} onClick={() => start({ kind: "rename", id: column.id })}>
+           Rename
+         </button>
+-        <button type="button" style={buttonStyle} disabled={busy} onClick={() => start({ kind: "remove", id: column.id })}>
+-          Remove
++        <button type="button" className={styles.columnAction} disabled={busy} onClick={() => start({ kind: "remove", id: column.id })}>
++          Delete
+         </button>
+         <button
+           type="button"
+-          style={buttonStyle}
++          className={styles.columnAction}
+           disabled={busy}
+           ref={focus.doneRef(column.id)}
+           onClick={() => void board.markDone(isDone ? null : column.id, column.id)}
+@@ -74,6 +74,7 @@ export default function BoardColumn(props: {
+         </button>
+       </div>
+       {open?.kind === "rename" && open.id === column.id ? (
++        <FormModal title={`Rename ${column.name}`} onClose={() => start(null)}>
+         <NameForm
+           initial={column.name}
+           busy={busy}
+@@ -81,6 +82,7 @@ export default function BoardColumn(props: {
+           onSubmit={(typed) => void board.saveColumn(typed, column.id)}
+           onCancel={() => start(null)}
+         />
++        </FormModal>
+       ) : null}
+       {open?.kind === "remove" && open.id === column.id ? (
+         <RemoveColumnConfirm
+@@ -91,6 +93,7 @@ export default function BoardColumn(props: {
+         />
+       ) : null}
+       {open?.kind === "add-task" && open.columnId === column.id ? (
++        <FormModal title={`Add task to ${column.name}`} onClose={() => start(null)}>
+         <TaskForm
+           label="New task"
+           initial={{ ...NEW_TASK, sprintId: sprint.activeView ?? "" }}
+@@ -101,6 +104,7 @@ export default function BoardColumn(props: {
+           onSubmit={(values) => void board.saveTask(values, { kind: "add", columnId: column.id })}
+           onCancel={() => start(null)}
+         />
++        </FormModal>
+       ) : null}
+       {inColumn.length === 0 ? <p className={styles.note}>{TASK_MOVE_MESSAGES.empty}</p> : null}
+       {inColumn.length > 0 ? (
+diff --git a/src/app/components/admin/BoardDnd.tsx b/src/app/components/admin/BoardDnd.tsx
+index d479a41..b78d6b9 100644
+--- a/src/app/components/admin/BoardDnd.tsx
++++ b/src/app/components/admin/BoardDnd.tsx
+@@ -18,6 +18,7 @@ import {
+ } from "@dnd-kit/core";
+ import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+ import { CSS } from "@dnd-kit/utilities";
++import { CalendarClock, TriangleAlert } from "lucide-react";
+ import { MOVE_INSTRUCTIONS, moveAnnouncement, placeOf, type TaskMove } from "@/lib/admin/taskMove";
+ import { finishedCardText, pointsText, PRIORITY_LABELS, type Task } from "@/lib/admin/tasks";
+ import { formatDay } from "@/lib/admin/calendar";
+@@ -325,13 +326,17 @@ export function SortableCard(props: {
+       >
+         {task.title}
+       </button>
+-      <p className={styles.cardMeta}>{PRIORITY_LABELS[task.priority]}</p>
++      <p className={`${styles.cardMeta} ${styles.cardPriority}`} data-priority={task.priority}>
++        {PRIORITY_LABELS[task.priority]}
++      </p>
+       {task.dueDate !== null ? <p className={styles.cardMeta}>Due {formatDay(task.dueDate)}</p> : null}
+       {props.due !== null ? (
+         <p
+-          className={styles.cardMeta}
+-          style={props.due === "overdue" ? { color: "var(--foreground)", fontWeight: 700 } : { color: "var(--foreground)" }}
++          className={`${styles.cardMeta} ${styles.cardDue}`}
++          data-due={props.due}
++          style={props.due === "overdue" ? { color: "var(--status-danger)", fontWeight: 700 } : { color: "var(--status-warning)", fontWeight: 700 }}
+         >
++          {props.due === "overdue" ? <TriangleAlert size={15} aria-hidden="true" /> : <CalendarClock size={15} aria-hidden="true" />}
+           {dueLabel(props.due)}
+         </p>
+       ) : null}
+diff --git a/src/app/components/admin/FormModal.tsx b/src/app/components/admin/FormModal.tsx
+new file mode 100644
+index 0000000..489deee
+--- /dev/null
++++ b/src/app/components/admin/FormModal.tsx
+@@ -0,0 +1,31 @@
++"use client";
++
++import { X } from "lucide-react";
++import TaskModal from "./TaskModal";
++import styles from "./panel.module.css";
++
++/**
++ * Redesign prototype: every create and edit form opens in this dialog, so a board or list keeps only
++ * its items on screen. It reuses the task dialog's shell (focus kept inside, focus returned on close).
++ * A press on the scrim never closes a form, so typed text is not thrown away by a stray press;
++ * the Close button and the form's own Cancel do.
++ */
++export default function FormModal(props: {
++  title: string;
++  onClose: () => void;
++  wide?: boolean;
++  children: React.ReactNode;
++}): React.JSX.Element {
++  const { title, onClose, wide = false, children } = props;
++  return (
++    <TaskModal label={title} size={wide ? "wide" : "narrow"} canDismiss={false} onDismiss={onClose}>
++      <div className={styles.formModalHead}>
++        <p className={styles.formModalTitle}>{title}</p>
++        <button type="button" className={styles.formModalClose} aria-label="Close" onClick={onClose}>
++          <X size={18} aria-hidden="true" />
++        </button>
++      </div>
++      <div className={styles.formModalBody}>{children}</div>
++    </TaskModal>
++  );
++}
+diff --git a/src/app/components/admin/KnowledgeBase.tsx b/src/app/components/admin/KnowledgeBase.tsx
+index 19ca8c3..996c2f4 100644
+--- a/src/app/components/admin/KnowledgeBase.tsx
++++ b/src/app/components/admin/KnowledgeBase.tsx
+@@ -16,11 +16,34 @@ const AREAS: { area: Area; label: string }[] = [
+   { area: "study", label: "Study" },
+ ];
+ 
+-const pressedStyle: React.CSSProperties = {
++// The three areas read as one segmented control: a tinted track with the chosen area lifted onto it.
++const segmentsStyle: React.CSSProperties = {
++  display: "inline-flex",
++  flexWrap: "wrap",
++  gap: 4,
++  alignSelf: "flex-start",
++  padding: 4,
++  backgroundColor: "var(--background-alt)",
++  border: "1px solid var(--border)",
++  borderRadius: 12,
++};
++
++const segmentStyle: React.CSSProperties = {
+   ...buttonStyle,
+-  background: "var(--accent-primary)",
+-  color: "var(--on-accent-primary)",
+-  borderColor: "var(--accent-primary)",
++  minWidth: 88,
++  backgroundColor: "transparent",
++  border: "1px solid transparent",
++  borderRadius: 9,
++  color: "var(--foreground-soft)",
++};
++
++const pressedStyle: React.CSSProperties = {
++  ...segmentStyle,
++  backgroundColor: "var(--surface)",
++  border: "1px solid var(--border-strong)",
++  boxShadow: "var(--shadow-sm)",
++  color: "var(--foreground)",
++  fontWeight: 600,
+ };
+ 
+ export default function KnowledgeBase(props: { onOpenPost: (slug: string) => void; onOpenTask: (id: string) => void; openNoteId?: string | null }): React.JSX.Element {
+@@ -47,13 +70,13 @@ export default function KnowledgeBase(props: { onOpenPost: (slug: string) => voi
+   return (
+     <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
+       <UsageLine refreshKey={usageVersion} />
+-      <div role="group" aria-label="Knowledge base areas" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
++      <div role="group" aria-label="Knowledge base areas" style={segmentsStyle}>
+         {AREAS.map((entry) => (
+           <button
+             key={entry.area}
+             type="button"
+             aria-pressed={area === entry.area}
+-            style={area === entry.area ? pressedStyle : buttonStyle}
++            style={area === entry.area ? pressedStyle : segmentStyle}
+             onClick={() => choose(entry.area)}
+           >
+             {entry.label}
+diff --git a/src/app/components/admin/ListEditor.tsx b/src/app/components/admin/ListEditor.tsx
+index 5c824ba..97dd0da 100644
+--- a/src/app/components/admin/ListEditor.tsx
++++ b/src/app/components/admin/ListEditor.tsx
+@@ -1,5 +1,6 @@
+ "use client";
+ 
++import FormModal from "./FormModal";
+ import { useEffect, useRef, useState } from "react";
+ import { GripVertical } from "lucide-react";
+ import {
+@@ -24,6 +25,7 @@ import {
+   Notice,
+   buttonStyle,
+   errorStyle,
++  primaryButtonStyle,
+   statusStyle,
+   type NoticeKind,
+ } from "./formParts";
+@@ -140,6 +142,16 @@ function FieldsHost<T>(props: {
+   return <>{props.render(props.fields)}</>;
+ }
+ 
++// An empty list is a composed, dashed panel rather than a stray line of grey text.
++const emptyStateStyle: React.CSSProperties = {
++  ...statusStyle,
++  padding: "40px 20px",
++  textAlign: "center",
++  background: "var(--surface)",
++  border: "1px dashed var(--border-strong)",
++  borderRadius: 14,
++};
++
+ export default function ListEditor<T>(
+   props: ListEditorProps<T>,
+ ): React.JSX.Element {
+@@ -615,8 +627,10 @@ export default function ListEditor<T>(
+         {LIST_MESSAGES.loadFailed}
+       </p>
+     );
+-  } else if (form !== null && draft !== null) {
+-    body = (
++  } else {
++    let formBody: React.JSX.Element | null = null;
++    if (form !== null && draft !== null) {
++    formBody = (
+       <>
+         <h3
+           ref={headingRef}
+@@ -660,8 +674,13 @@ export default function ListEditor<T>(
+           style={{
+             display: "flex",
+             flexDirection: "column",
+-            gap: 16,
++            gap: 20,
+             minWidth: 0,
++            maxWidth: "46rem",
++            padding: "clamp(16px, 3vw, 28px)",
++            background: "var(--surface)",
++            border: "1px solid var(--border-strong)",
++            borderRadius: 14,
+           }}
+         >
+           <FieldsHost<T>
+@@ -677,8 +696,8 @@ export default function ListEditor<T>(
+           />
+           {!hideFormActions && (
+             <div style={rowButtonsStyle}>
+-              <button type="submit" style={buttonStyle} disabled={busy}>
+-                Save
++              <button type="submit" data-variant="primary" style={primaryButtonStyle} disabled={busy}>
++                Save entry
+               </button>
+               <button
+                 type="button"
+@@ -693,7 +712,7 @@ export default function ListEditor<T>(
+         </form>
+       </>
+     );
+-  } else {
++    }
+     const columns = props.columns;
+     const { filter } = props;
+     const [first, ...others] = columns;
+@@ -720,6 +739,7 @@ export default function ListEditor<T>(
+         ]
+       : [];
+     body = (
++      <>
+       <div className={styles.cmsEntryList}>
+         <div className={styles.toolbar}>
+           {filter && entries.length > 0 && (
+@@ -755,7 +775,7 @@ export default function ListEditor<T>(
+         </div>
+         {messageLine}
+         {entries.length === 0 ? (
+-          <p role="status" style={statusStyle}>
++          <p role="status" style={emptyStateStyle}>
+             {emptyText}
+           </p>
+         ) : shown.length === 0 && chosen !== null ? (
+@@ -911,6 +931,12 @@ export default function ListEditor<T>(
+           </table>
+         )}
+       </div>
++      {formBody !== null && (
++        <FormModal wide title={`${heading}: ${form?.mode === "edit" ? "Edit entry" : "Add entry"}`} onClose={() => guard.confirmLeave(closeForm)}>
++          {formBody}
++        </FormModal>
++      )}
++      </>
+     );
+   }
+ 
+diff --git a/src/app/components/admin/MyTasksCard.tsx b/src/app/components/admin/MyTasksCard.tsx
+index c049bc2..bd0d37a 100644
+--- a/src/app/components/admin/MyTasksCard.tsx
++++ b/src/app/components/admin/MyTasksCard.tsx
+@@ -1,10 +1,10 @@
+ "use client";
+ 
+ import { useEffect, useState } from "react";
++import { CalendarClock, CirclePlay, TriangleAlert } from "lucide-react";
+ import {
+   MY_TASKS_TEXTS,
+   MY_TASKS_LIST_LIMIT,
+-  countText,
+   moreText,
+   shownTitles,
+   type MyTasksSummary,
+@@ -38,9 +38,9 @@ export default function MyTasksCard(props: {
+   const groups =
+     state.status === "ready"
+       ? [
+-          { label: MY_TASKS_TEXTS.overdue, list: state.summary.overdue },
+-          { label: MY_TASKS_TEXTS.dueThisWeek, list: state.summary.dueThisWeek },
+-          { label: MY_TASKS_TEXTS.inProgress, list: state.summary.inProgress },
++          { label: MY_TASKS_TEXTS.overdue, list: state.summary.overdue, tone: styles.toneOverdue, Icon: TriangleAlert },
++          { label: MY_TASKS_TEXTS.dueThisWeek, list: state.summary.dueThisWeek, tone: styles.toneSoon, Icon: CalendarClock },
++          { label: MY_TASKS_TEXTS.inProgress, list: state.summary.inProgress, tone: styles.toneActive, Icon: CirclePlay },
+         ]
+       : [];
+ 
+@@ -56,9 +56,12 @@ export default function MyTasksCard(props: {
+       {state.status === "ready" && state.summary.empty && <p className={styles.myTasksText}>{MY_TASKS_TEXTS.empty}</p>}
+       {state.status === "ready" && !state.summary.empty && (
+         <div className={styles.myTasksGroups}>
+-          {groups.map(({ label, list }) => (
++          {groups.map(({ label, list, tone, Icon }) => (
+             <div key={label} className={styles.myTasksGroup}>
+-              <h4 className={styles.myTasksHeading}>{countText(label, list.length)}</h4>
++              <h4 className={`${styles.myTasksHeading} ${tone}`}>
++                <Icon size={18} strokeWidth={2} aria-hidden="true" />
++                {label} <span className={styles.myTasksCount}>{list.length}</span>
++              </h4>
+               {list.length > 0 && (
+                 <ul aria-label={`${label} task titles`} className={styles.myTasksList}>
+                   {shownTitles(list).map((task) => (
+diff --git a/src/app/components/admin/NoteForm.tsx b/src/app/components/admin/NoteForm.tsx
+index 7d0a27d..5368082 100644
+--- a/src/app/components/admin/NoteForm.tsx
++++ b/src/app/components/admin/NoteForm.tsx
+@@ -6,7 +6,7 @@ import type { NoteContent, NoteSummary } from "@/lib/admin/notes";
+ import { subTopicsOf, TOPIC_MESSAGES } from "@/lib/admin/noteTopics";
+ import NoteSubTopics from "./NoteSubTopics";
+ import NoteTopicChoice from "./NoteTopicChoice";
+-import { buttonStyle, FieldError, fieldProps, inputStyle, labelStyle } from "./formParts";
++import { buttonStyle, FieldError, fieldProps, inputStyle, labelStyle, primaryButtonStyle } from "./formParts";
+ import HistoryPanel from "./HistoryPanel";
+ import styles from "./notes.module.css";
+ 
+@@ -139,8 +139,8 @@ export default function NoteForm(props: {
+           <NoteSubTopics notes={notes} noteId={id} busy={busy} onOpen={props.onOpenNote} />
+         ) : null}
+         <div className={styles.formButtons}>
+-          <button type="submit" style={buttonStyle} disabled={busy}>
+-            Save
++          <button type="submit" data-variant="primary" style={primaryButtonStyle} disabled={busy}>
++            Save note
+           </button>
+           <button type="button" style={buttonStyle} disabled={busy} onClick={props.onCancel}>
+             Cancel
+diff --git a/src/app/components/admin/NotesEditor.tsx b/src/app/components/admin/NotesEditor.tsx
+index 0c34772..fa97972 100644
+--- a/src/app/components/admin/NotesEditor.tsx
++++ b/src/app/components/admin/NotesEditor.tsx
+@@ -1,5 +1,6 @@
+ "use client";
+ 
++import FormModal from "./FormModal";
+ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+ import { ASK_MESSAGES } from "@/lib/admin/ask";
+ import { HISTORY_MESSAGES } from "@/lib/admin/history";
+@@ -406,6 +407,23 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
+ 
+   const noticeLine = notice === null ? null : <Notice kind={notice.kind} text={notice.text} />;
+ 
++  const listOf = (): React.JSX.Element => (
++      <NoteList
++        notes={notes}
++        searchStates={searchStates}
++        busy={busy}
++        confirmId={confirmId}
++        confirmSubTopics={confirmSubTopics}
++        noticeLine={noticeLine}
++        groupPrefix={groupPrefix}
++        onAdd={addNote}
++        onRebuild={() => void rebuild()}
++        onOpen={(id) => void openNote(id)}
++        onAskDelete={askDelete}
++        onConfirmDelete={(id) => void confirmDelete(id)}
++        onCancelDelete={cancelDelete}
++      />
++  );
+   let body: React.JSX.Element;
+   if (phase === "loading") {
+     body = (
+@@ -425,25 +443,12 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
+       </>
+     );
+   } else if (view.mode === "list") {
+-    body = (
+-      <NoteList
+-        notes={notes}
+-        searchStates={searchStates}
+-        busy={busy}
+-        confirmId={confirmId}
+-        confirmSubTopics={confirmSubTopics}
+-        noticeLine={noticeLine}
+-        groupPrefix={groupPrefix}
+-        onAdd={addNote}
+-        onRebuild={() => void rebuild()}
+-        onOpen={(id) => void openNote(id)}
+-        onAskDelete={askDelete}
+-        onConfirmDelete={(id) => void confirmDelete(id)}
+-        onCancelDelete={cancelDelete}
+-      />
+-    );
++    body = listOf();
+   } else {
+     body = (
++      <>
++      {listOf()}
++      <FormModal wide title={view.id === null ? "Add note" : "Edit note"} onClose={cancelForm}>
+       <NoteForm
+         id={view.id}
+         fields={fields}
+@@ -466,6 +471,8 @@ export default function NotesEditor(props: { openNoteId?: string | null } = {}):
+         onToggleHistory={() => setHistoryOpen((open) => !open)}
+         onRestore={restoreVersion}
+       />
++      </FormModal>
++      </>
+     );
+   }
+ 
+diff --git a/src/app/components/admin/Overview.tsx b/src/app/components/admin/Overview.tsx
+index 9e1290a..fd6971d 100644
+--- a/src/app/components/admin/Overview.tsx
++++ b/src/app/components/admin/Overview.tsx
+@@ -11,6 +11,7 @@ import { changeLabel, PUBLISH_STATUS_MESSAGES, type NotLiveChange } from "@/lib/
+ import type { MyTasksSummary } from "@/lib/admin/taskOverview";
+ import AssistantChat from "./AssistantChat";
+ import MyTasksCard from "./MyTasksCard";
++import { SECTION_ICONS } from "./PanelNav";
+ import { usePublishStatus } from "./PublishStatus";
+ import styles from "./panel.module.css";
+ 
+@@ -26,8 +27,10 @@ export function Overview(props: {
+   const changes = state.phase === "ready" ? state.status.changes : [];
+   return (
+     <div className={styles.overview}>
+-      <h2 className={styles.heading}>Overview</h2>
+-      <p className={styles.text}>Welcome back. Pick a section to edit your site.</p>
++      <header className={styles.pageHeader}>
++        <h2 className={styles.heading}>Overview</h2>
++        <p className={styles.text}>Welcome back. Pick a section to edit your site.</p>
++      </header>
+       {anyUnavailable(counts) && (
+         <p role="alert" className={styles.alert}>
+           {COUNT_MESSAGES.unavailable}
+@@ -47,16 +50,23 @@ export function Overview(props: {
+           </ul>
+         </>
+       )}
+-      <MyTasksCard load={loadMyTasks} onOpen={() => onOpen("tasks")} />
+-      <AssistantChat />
++      <div className={styles.overviewPair}>
++        <MyTasksCard load={loadMyTasks} onOpen={() => onOpen("tasks")} />
++        <AssistantChat />
++      </div>
+       <ul aria-label="Section overview" className={styles.cards}>
+         {sections
+           .filter((s) => s.id !== "overview")
+-          .map((s) => (
++          .map((s) => {
++            const Icon = SECTION_ICONS[s.id];
++            return (
+             <li key={s.id} className={styles.card}>
++              <span className={styles.cardIcon} aria-hidden="true">
++                <Icon size={18} strokeWidth={1.75} />
++              </span>
+               <h3 className={styles.cardTitle}>{s.label}</h3>
+               <p className={styles.text}>{s.description}</p>
+-              {isCounted(s.id) && <p className={styles.text}>{entriesLabel(counts, s.id)}</p>}
++              {isCounted(s.id) && <p className={styles.cardCount}>{entriesLabel(counts, s.id)}</p>}
+               <button
+                 type="button"
+                 className={styles.cardButton}
+@@ -65,7 +75,8 @@ export function Overview(props: {
+                 {`Open ${s.label}`}
+               </button>
+             </li>
+-          ))}
++            );
++          })}
+       </ul>
+     </div>
+   );
+diff --git a/src/app/components/admin/PanelNav.tsx b/src/app/components/admin/PanelNav.tsx
+index cacdea9..e24b399 100644
+--- a/src/app/components/admin/PanelNav.tsx
++++ b/src/app/components/admin/PanelNav.tsx
+@@ -20,6 +20,20 @@ import { countLabel, type CountsState } from "@/lib/admin/counts";
+ import { ADMIN_SECTIONS, groupedSections, hasMenuCount, type AdminSection, type SectionId } from "@/lib/admin/sections";
+ import styles from "./panel.module.css";
+ 
++export const SECTION_ICONS: Record<SectionId, LucideIcon> = {
++  overview: LayoutDashboard,
++  profile: User,
++  "blog-posts": FileText,
++  images: ImageIcon,
++  experience: Briefcase,
++  projects: FolderKanban,
++  certifications: Award,
++  "tech-stack": Layers,
++  "knowledge-base": BookOpen,
++  tasks: ListChecks,
++  subscriptions: CreditCard,
++};
++
+ function SectionList(props: {
+   sections: readonly AdminSection[];
+   current: SectionId;
+@@ -40,6 +54,7 @@ function SectionList(props: {
+             <ul className={styles.menuList} aria-labelledby={headingId}>
+               {groupSections.map((s) => {
+                 const isCurrent = s.id === current;
++                const Icon = SECTION_ICONS[s.id];
+                 const countId = `${idPrefix}${s.id}`;
+                 return (
+                   <li key={s.id} className={styles.menuItem}>
+@@ -50,6 +65,7 @@ function SectionList(props: {
+                       aria-describedby={hasMenuCount(s.id) ? countId : undefined}
+                       onClick={() => onSelect(s.id)}
+                     >
++                      <Icon size={18} strokeWidth={1.75} aria-hidden="true" className={styles.menuIcon} />
+                       {s.label}
+                     </button>
+                     {hasMenuCount(s.id) && (
+@@ -84,19 +100,6 @@ export function SideMenu(props: {
+   );
+ }
+ 
+-const BAR_ICONS: Record<SectionId, LucideIcon> = {
+-  overview: LayoutDashboard,
+-  profile: User,
+-  "blog-posts": FileText,
+-  images: ImageIcon,
+-  experience: Briefcase,
+-  projects: FolderKanban,
+-  certifications: Award,
+-  "tech-stack": Layers,
+-  "knowledge-base": BookOpen,
+-  tasks: ListChecks,
+-  subscriptions: CreditCard,
+-};
+ 
+ export function BottomBar(props: {
+   bar: readonly SectionId[];
+@@ -110,7 +113,7 @@ export function BottomBar(props: {
+   return (
+     <nav aria-label="Main sections" className={styles.bar}>
+       {bar.map((id) => {
+-        const Icon = BAR_ICONS[id];
++        const Icon = SECTION_ICONS[id];
+         const label = ADMIN_SECTIONS.find((s) => s.id === id)?.label ?? id;
+         const isCurrent = id === current;
+         return (
+diff --git a/src/app/components/admin/ProfileEditor.tsx b/src/app/components/admin/ProfileEditor.tsx
+index 8f65646..dfce7ee 100644
+--- a/src/app/components/admin/ProfileEditor.tsx
++++ b/src/app/components/admin/ProfileEditor.tsx
+@@ -21,6 +21,7 @@ import {
+   Notice,
+   type NoticeKind,
+   buttonStyle,
++  primaryButtonStyle,
+   errorStyle,
+   fieldProps,
+   groupStyle,
+@@ -53,6 +54,19 @@ const rowStyle: React.CSSProperties = {
+   minWidth: 0,
+ };
+ 
++// The form reads as one card on a readable measure instead of fields stretched across the screen.
++const formCardStyle: React.CSSProperties = {
++  display: "flex",
++  flexDirection: "column",
++  gap: 20,
++  minWidth: 0,
++  maxWidth: "46rem",
++  padding: "clamp(16px, 3vw, 28px)",
++  background: "var(--surface)",
++  border: "1px solid var(--border-strong)",
++  borderRadius: 14,
++};
++
+ const actionStyle: React.CSSProperties = { ...buttonStyle, alignSelf: "flex-start" };
+ 
+ function isObject(value: unknown): value is Record<string, unknown> {
+@@ -364,7 +378,7 @@ export default function ProfileEditor(): React.JSX.Element {
+         <form
+           noValidate
+           onSubmit={(e) => void handleSubmit(e)}
+-          style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}
++          style={formCardStyle}
+         >
+           <label style={labelBox}>
+             Name
+@@ -552,7 +566,7 @@ export default function ProfileEditor(): React.JSX.Element {
+             </button>
+           </fieldset>
+ 
+-          <button type="submit" style={actionStyle} disabled={saving}>
++          <button type="submit" data-variant="primary" style={{ ...primaryButtonStyle, alignSelf: "flex-start" }} disabled={saving}>
+             Save
+           </button>
+           {message && <Notice kind={message.kind} text={message.text} />}
+diff --git a/src/app/components/admin/PublishButton.tsx b/src/app/components/admin/PublishButton.tsx
+index 6d31173..d71c9a1 100644
+--- a/src/app/components/admin/PublishButton.tsx
++++ b/src/app/components/admin/PublishButton.tsx
+@@ -2,8 +2,9 @@
+ 
+ import { useEffect, useRef, useState } from "react";
+ import { PUBLISH_MESSAGES, publishSite } from "@/lib/admin/publish";
+-import { buttonStyle, errorStyle, statusStyle } from "./formParts";
++import { errorStyle, primaryButtonStyle, statusStyle } from "./formParts";
+ import { PublishStatusLines, usePublishStatus } from "./PublishStatus";
++import styles from "./panel.module.css";
+ 
+ type Message = { kind: "status" | "alert"; text: string } | null;
+ 
+@@ -41,10 +42,12 @@ export default function PublishButton(): React.JSX.Element {
+   }
+ 
+   return (
+-    <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
++    <div className={styles.publishBlock}>
+       <button
+         type="button"
+-        style={{ ...buttonStyle, opacity: running ? 0.6 : 1 }}
++        data-variant="primary"
++        className={styles.publishButton}
++        style={{ ...primaryButtonStyle, minWidth: 112, opacity: running ? 0.6 : 1 }}
+         disabled={running}
+         onClick={() => void handlePress()}
+       >
+@@ -53,6 +56,7 @@ export default function PublishButton(): React.JSX.Element {
+       <PublishStatusLines />
+       {message && (
+         <p
++          className={styles.publishMessage}
+           role={message.kind === "alert" ? "alert" : "status"}
+           style={message.kind === "alert" ? errorStyle : statusStyle}
+         >
+diff --git a/src/app/components/admin/SpendingArea.tsx b/src/app/components/admin/SpendingArea.tsx
+index 404d355..0ae65f0 100644
+--- a/src/app/components/admin/SpendingArea.tsx
++++ b/src/app/components/admin/SpendingArea.tsx
+@@ -1,5 +1,6 @@
+ "use client";
+ 
++import FormModal from "./FormModal";
+ import { useState } from "react";
+ import type { Subscription } from "@/lib/admin/subscriptions";
+ import SpendingCards from "./SpendingCards";
+@@ -25,6 +26,8 @@ export default function SpendingArea(props: {
+   onCardsChange?: () => void;
+   payments?: readonly SubscriptionPayment[] | null;
+   paymentsFailed?: boolean;
++  panel?: "cards" | "spending" | "repayments" | null;
++  onClosePanel?(): void;
+ }): React.JSX.Element {
+   const [chosenMonth, setChosenMonth] = useState<string | null>(null);
+   const [pieMonth, setPieMonth] = useState<string | null>(null);
+@@ -81,6 +84,8 @@ export default function SpendingArea(props: {
+ 
+   return (
+     <>
++      {props.panel === "cards" && (
++      <FormModal title="Cards" onClose={() => props.onClosePanel?.()}>
+       <SpendingCards
+         load={spending.load}
+         cards={spending.cards}
+@@ -89,6 +94,10 @@ export default function SpendingArea(props: {
+         onRename={reporting(spending.renameCard)}
+         onDelete={reporting(spending.removeCard)}
+       />
++      </FormModal>
++      )}
++      {props.panel === "spending" && (
++      <FormModal title="Record spending" onClose={() => props.onClosePanel?.()}>
+       <MonthlySpending
+         load={entryState.load}
+         cards={spending.cards}
+@@ -99,6 +108,10 @@ export default function SpendingArea(props: {
+         onMonthChange={setChosenMonth}
+         onSave={spending.saveAmount}
+       />
++      </FormModal>
++      )}
++      {props.panel === "repayments" && (
++      <FormModal title="Repayments" onClose={() => props.onClosePanel?.()}>
+       <SpendingOffsets
+         load={spending.offsets.load}
+         offsets={spending.offsets.list}
+@@ -111,6 +124,8 @@ export default function SpendingArea(props: {
+         onDelete={spending.removeOffset}
+         onRetry={spending.retryOffsets}
+       />
++      </FormModal>
++      )}
+       {monthPie && (
+         <MonthlyBudget
+           load={pieState.load}
+diff --git a/src/app/components/admin/SubscriptionEntry.tsx b/src/app/components/admin/SubscriptionEntry.tsx
+index ee9591f..9abb375 100644
+--- a/src/app/components/admin/SubscriptionEntry.tsx
++++ b/src/app/components/admin/SubscriptionEntry.tsx
+@@ -1,5 +1,6 @@
+ "use client";
+ 
++import { CalendarClock } from "lucide-react";
+ import { useEffect, useRef } from "react";
+ import { LIST_MESSAGES } from "@/lib/admin/list";
+ import {
+@@ -80,19 +81,13 @@ export default function SubscriptionEntry(props: {
+       {today !== null && next !== null ? (
+         <>
+           <p className={styles.entryText}>{renewalDateText(next)}</p>
+-          {isComingUp(next, today) ? <p className={styles.soon}>{COMING_UP_TEXT}</p> : null}
++          {isComingUp(next, today) ? <p className={styles.soon}><CalendarClock size={14} aria-hidden="true" />{COMING_UP_TEXT}</p> : null}
+         </>
+       ) : null}
+       {tagging !== null ? (
+         <>
+           <p className={styles.entryTag}>{tagLineText(tagging.current)}</p>
+-          <SubscriptionTagChoice
+-            name={item.name}
+-            tags={tagging.tags}
+-            currentId={tagging.current?.id ?? null}
+-            busy={tagging.busy}
+-            onChoose={tagging.onChoose}
+-          />
++          {null}
+         </>
+       ) : null}
+       {payment !== null ? <p className={styles.entryPayment}>{payment}</p> : null}
+diff --git a/src/app/components/admin/SubscriptionsSection.tsx b/src/app/components/admin/SubscriptionsSection.tsx
+index bfef495..492b38d 100644
+--- a/src/app/components/admin/SubscriptionsSection.tsx
++++ b/src/app/components/admin/SubscriptionsSection.tsx
+@@ -1,5 +1,7 @@
+ "use client";
+ 
++import SubscriptionTagChoice from "./SubscriptionTagChoice";
++import FormModal from "./FormModal";
+ import { useEffect, useRef, useState } from "react";
+ import { LIST_MESSAGES } from "@/lib/admin/list";
+ import {
+@@ -26,6 +28,7 @@ import {
+ } from "@/lib/admin/subscriptionsClient";
+ import {
+   buttonStyle,
++  primaryButtonStyle,
+   fieldProps,
+   FieldError,
+   inputStyle,
+@@ -112,6 +115,7 @@ export default function SubscriptionsSection(props: {
+   const busy = useRef(false);
+   const deleting = useRef(false);
+   const headingRef = useRef<HTMLHeadingElement>(null);
++  const [panel, setPanel] = useState<null | "income" | "tags" | "cards" | "spending" | "repayments">(null);
+   const nameRef = useRef<HTMLInputElement>(null);
+   const [focusName, setFocusName] = useState(0);
+ 
+@@ -371,13 +375,16 @@ export default function SubscriptionsSection(props: {
+       <h2 className={styles.heading} ref={headingRef} tabIndex={-1}>
+         Subscriptions
+       </h2>
+-      {!open && (
+-        <div className={styles.toolbar}>
+-          <button type="button" style={buttonStyle} onClick={openForm}>
+-            Add subscription
+-          </button>
+-        </div>
+-      )}
++      <div className={styles.toolbar}>
++        <button type="button" style={primaryButtonStyle} onClick={openForm}>
++          Add subscription
++        </button>
++        <button type="button" style={buttonStyle} onClick={() => setPanel("income")}>Monthly income</button>
++        <button type="button" style={buttonStyle} onClick={() => setPanel("spending")}>Record spending</button>
++        <button type="button" style={buttonStyle} onClick={() => setPanel("repayments")}>Repayments</button>
++        <button type="button" style={buttonStyle} onClick={() => setPanel("cards")}>Cards</button>
++        <button type="button" style={buttonStyle} onClick={() => setPanel("tags")}>Tags</button>
++      </div>
+       {notice && !open && <Notice kind={notice.kind} text={notice.text} />}
+       {payments.load === "failed" && (
+         <div role="group" aria-label="Payments" className={styles.field}>
+@@ -390,6 +397,14 @@ export default function SubscriptionsSection(props: {
+         </div>
+       )}
+       {open && (
++        <FormModal
++          title={editing ? `Edit ${editing.name}` : "Add subscription"}
++          onClose={() => {
++            setOpen(false);
++            setEditing(null);
++            setSaveFailed(false);
++          }}
++        >
+         <form
+           aria-label={editing ? "Edit subscription" : "Add subscription form"}
+           noValidate
+@@ -492,9 +507,21 @@ export default function SubscriptionsSection(props: {
+           {saveFailed && (
+             <Notice kind="alert" text={SUBSCRIPTION_MESSAGES.saveFailed} />
+           )}
++          {editing && tags.load === "ready" && (
++            <div className={styles.field}>
++              <p className={styles.label} style={labelStyle}>Tag</p>
++              <SubscriptionTagChoice
++                name={editing.name}
++                tags={tags.tags}
++                currentId={tagOfSubscription(editing.id, tags.tags, tags.links)?.id ?? null}
++                busy={tags.busy}
++                onChoose={(tagId) => tags.setTag(editing.id, tagId, editing.name)}
++              />
++            </div>
++          )}
+           <div className={styles.actions}>
+-            <button type="submit" style={buttonStyle} disabled={saving}>
+-              Save
++            <button type="submit" style={primaryButtonStyle} disabled={saving}>
++              Save subscription
+             </button>
+             <button
+               type="button"
+@@ -509,32 +536,12 @@ export default function SubscriptionsSection(props: {
+             </button>
+           </div>
+         </form>
++        </FormModal>
+       )}
+       {list.length === 0 ? (
+         <p className={styles.note}>{SUBSCRIPTION_MESSAGES.empty}</p>
+       ) : null}
+       <SubscriptionTotals list={list} />
+-      <SubscriptionIncome load={income.load} busy={income.busy} onSave={income.save} />
+-      {tags.load !== "loading" && income.load.state !== "loading" && (
+-        <SubscriptionBudget budget={budget} />
+-      )}
+-      <SubscriptionTagManager
+-        load={tags.load}
+-        tags={tags.tags}
+-        busy={tags.busy}
+-        onCreate={tags.add}
+-        onRename={tags.rename}
+-        onDelete={tags.remove}
+-      />
+-      <SpendingArea
+-        subscriptions={list}
+-        today={today}
+-        income={plainIncome}
+-        spendingStore={props.spendingStore}
+-        onCardsChange={payments.reload}
+-        payments={payments.load === "ready" ? payments.payments : null}
+-        paymentsFailed={payments.load === "failed"}
+-      />
+       {tags.load === "ready" && tags.tags.length > 0 && (
+         <SubscriptionTagFilter
+           tags={tags.tags}
+@@ -577,6 +584,39 @@ export default function SubscriptionsSection(props: {
+           ))}
+         </ul>
+       )}
++      <div className={styles.moneyArea}>
++        {panel === "income" && (
++          <FormModal title="Monthly income" onClose={() => setPanel(null)}>
++            <SubscriptionIncome load={income.load} busy={income.busy} onSave={income.save} />
++          </FormModal>
++        )}
++        {tags.load !== "loading" && income.load.state !== "loading" && (
++          <SubscriptionBudget budget={budget} />
++        )}
++        {panel === "tags" && (
++          <FormModal title="Subscription tags" onClose={() => setPanel(null)}>
++            <SubscriptionTagManager
++              load={tags.load}
++              tags={tags.tags}
++              busy={tags.busy}
++              onCreate={tags.add}
++              onRename={tags.rename}
++              onDelete={tags.remove}
++            />
++          </FormModal>
++        )}
++        <SpendingArea
++          subscriptions={list}
++          today={today}
++          income={plainIncome}
++          spendingStore={props.spendingStore}
++          onCardsChange={payments.reload}
++          payments={payments.load === "ready" ? payments.payments : null}
++          paymentsFailed={payments.load === "failed"}
++          panel={panel === "cards" || panel === "spending" || panel === "repayments" ? panel : null}
++          onClosePanel={() => setPanel(null)}
++        />
++      </div>
+     </section>
+   );
+ }
+diff --git a/src/app/components/admin/TaskBoard.tsx b/src/app/components/admin/TaskBoard.tsx
+index 56971a3..6a97a10 100644
+--- a/src/app/components/admin/TaskBoard.tsx
++++ b/src/app/components/admin/TaskBoard.tsx
+@@ -1,5 +1,6 @@
+ "use client";
+ 
++import FormModal from "./FormModal";
+ import { TASK_COLUMN_MESSAGES } from "@/lib/admin/taskColumns";
+ import { TASK_MOVE_MESSAGES } from "@/lib/admin/taskMove";
+ import { NO_FILTERS } from "@/lib/admin/taskFilter";
+@@ -104,6 +105,7 @@ export default function TaskBoard(props: {
+             />
+           </div>
+           {board.manageOpen ? (
++            <FormModal title="Manage tags" onClose={board.toggleManage}>
+             <TagManager
+               tags={board.tags}
+               links={board.links}
+@@ -112,8 +114,10 @@ export default function TaskBoard(props: {
+               onChange={board.changeTag}
+               onDelete={board.deleteTag}
+             />
++            </FormModal>
+           ) : null}
+           {open?.kind === "add" ? (
++            <FormModal title="Add column" onClose={() => start(null)}>
+             <NameForm
+               initial=""
+               busy={busy}
+@@ -121,6 +125,7 @@ export default function TaskBoard(props: {
+               onSubmit={(typed) => void board.saveColumn(typed, undefined)}
+               onCancel={() => start(null)}
+             />
++            </FormModal>
+           ) : null}
+           {columns.length === 0 ? (
+             <p role="status" className={styles.note}>
+diff --git a/src/app/components/admin/TaskForm.tsx b/src/app/components/admin/TaskForm.tsx
+index bfdd1f4..ee64d0a 100644
+--- a/src/app/components/admin/TaskForm.tsx
++++ b/src/app/components/admin/TaskForm.tsx
+@@ -12,7 +12,7 @@ import {
+ import { isTaskRepeat, REPEAT_LABELS, REPEATS_LABEL, TASK_REPEATS } from "@/lib/admin/taskRepeat";
+ import { NO_SPRINT_LABEL, SPRINT_FIELD_LABEL, type TaskSprint } from "@/lib/admin/taskSprints";
+ import DatePicker from "./DatePicker";
+-import { buttonStyle, fieldProps, FieldError, inputStyle, labelStyle, Notice, textareaStyle } from "./formParts";
++import { buttonStyle, fieldProps, FieldError, inputStyle, labelStyle, Notice, primaryButtonStyle, textareaStyle } from "./formParts";
+ import styles from "./taskBoard.module.css";
+ 
+ export type TaskFormErrors = Partial<Record<TaskField, string>>;
+@@ -173,8 +173,8 @@ export default function TaskForm(props: {
+       </select>
+       {message !== undefined ? <Notice kind="alert" text={message} /> : null}
+       <div className={styles.actions}>
+-        <button type="submit" style={buttonStyle} disabled={busy}>
+-          Save
++        <button type="submit" data-variant="primary" style={primaryButtonStyle} disabled={busy}>
++          Save task
+         </button>
+         <button type="button" style={buttonStyle} onClick={props.onCancel}>
+           {LIST_MESSAGES.cancel}
+diff --git a/src/app/components/admin/UsageLine.tsx b/src/app/components/admin/UsageLine.tsx
+index f49b94d..610a415 100644
+--- a/src/app/components/admin/UsageLine.tsx
++++ b/src/app/components/admin/UsageLine.tsx
+@@ -9,20 +9,22 @@ const store = createHttpUsageStore();
+ 
+ type Shown = { kind: "loading" } | { kind: "ready"; figures: UsageFigures } | { kind: "failed" };
+ 
++// A quiet meta strip: the counts are reference figures, not the first thing on the screen.
+ const regionStyle: React.CSSProperties = {
+-  background: "var(--surface)",
+-  border: "1px solid var(--border)",
+-  borderRadius: "var(--radius-sm)",
+-  padding: 16,
++  padding: "0 0 12px",
++  borderBottom: "1px solid var(--border)",
+   minWidth: 0,
+   display: "flex",
+-  flexDirection: "column",
+-  gap: 8,
++  flexWrap: "wrap",
++  columnGap: 24,
++  rowGap: 4,
++  fontSize: 14,
++  color: "var(--foreground-soft)",
+ };
+ 
+ const rowStyle: React.CSSProperties = { display: "flex", flexWrap: "wrap", columnGap: 16, rowGap: 4, margin: 0, minWidth: 0 };
+ 
+-const figureStyle: React.CSSProperties = { color: "var(--foreground)", fontSize: 16, overflowWrap: "anywhere", minWidth: 0 };
++const figureStyle: React.CSSProperties = { color: "var(--foreground-soft)", fontSize: 14, fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere", minWidth: 0 };
+ 
+ export default function UsageLine(props: { refreshKey: number }): React.JSX.Element {
+   const [shown, setShown] = useState<Shown>({ kind: "loading" });
+diff --git a/src/app/components/admin/YearlySpending.tsx b/src/app/components/admin/YearlySpending.tsx
+index c96619a..79fca6e 100644
+--- a/src/app/components/admin/YearlySpending.tsx
++++ b/src/app/components/admin/YearlySpending.tsx
+@@ -1,6 +1,7 @@
+ "use client";
+ 
+-import dynamic from "next/dynamic";
++import { useState } from "react";
++import { amountText } from "@/lib/admin/subscriptions";
+ import { sliceColour } from "@/lib/admin/budgetSlices";
+ import { SPENDING_YEARS, type Load } from "@/lib/admin/spending";
+ import {
+@@ -15,10 +16,11 @@ import BudgetSwatchList from "./BudgetSwatchList";
+ import { inputStyle, labelStyle } from "./formParts";
+ import styles from "./subscriptions.module.css";
+ 
+-const Chart = dynamic(() => import("./YearlySpendingBars"), {
+-  ssr: false,
+-  loading: () => <p className={styles.note}>{YEAR_BARS_TEXTS.chartLoading}</p>,
+-});
++/** Redesign prototype: the opening month is the latest month with figures. */
++function latestWithFigures(bars: YearBars): number {
++  for (let i = bars.months.length - 1; i >= 0; i -= 1) if (bars.months[i].segments.length > 0) return i;
++  return 0;
++}
+ 
+ const YEARS = Array.from(
+   { length: SPENDING_YEARS.last - SPENDING_YEARS.first + 1 },
+@@ -33,6 +35,19 @@ export default function YearlySpending(props: {
+ }): React.JSX.Element {
+   const { load, year, onYearChange, bars } = props;
+   const drawn = bars.incomeCents !== null || bars.months.some((m) => m.segments.length > 0);
++  const [picked, setPicked] = useState<number | null>(null);
++  const chosen = picked ?? latestWithFigures(bars);
++  const top = Math.max(bars.incomeCents ?? 0, ...bars.months.map((m) => m.totalCents), 1) * 1.1;
++  const month = bars.months[chosen];
++  function onKey(event: React.KeyboardEvent): void {
++    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
++    const to = event.key === "Home" ? 0 : event.key === "End" ? bars.months.length - 1 : chosen + step;
++    if (to === chosen || to < 0 || to >= bars.months.length) return;
++    event.preventDefault();
++    setPicked(to);
++    const list = (event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>("button");
++    list[to]?.focus();
++  }
+   return (
+     <div role="group" aria-label={YEAR_BARS_TEXTS.title} className={styles.budget}>
+       <p className={styles.budgetTitle}>{YEAR_BARS_TEXTS.title}</p>
+@@ -59,7 +74,66 @@ export default function YearlySpending(props: {
+         <>
+           {bars.months.length > 0 && (
+             <div className={styles.yearBody}>
+-              {drawn && <Chart bars={bars} />}
++              {drawn && (
++                <div className={styles.yearPick}>
++                  <div className={styles.yearPlotWrap}>
++                    <div role="group" aria-label={`Months of ${bars.year}; choose one to see its breakdown`} className={styles.yearPlot} onKeyDown={onKey}>
++                      {bars.incomeCents !== null && (
++                        <div className={styles.yearIncome} style={{ bottom: `${(bars.incomeCents / top) * 100}%` }}>
++                          <span>{`Income ${amountText(bars.currency, bars.incomeCents)}`}</span>
++                        </div>
++                      )}
++                      {bars.months.map((m, index) => (
++                        <button
++                          key={m.month}
++                          type="button"
++                          className={styles.yearBar}
++                          aria-pressed={index === chosen}
++                          aria-label={`${m.name}: ${m.totalCents > 0 ? amountText(bars.currency, m.totalCents) : "nothing recorded"}`}
++                          tabIndex={index === chosen ? 0 : -1}
++                          onClick={() => setPicked(index)}
++                        >
++                          <span className={styles.yearStack} style={{ height: `${(m.totalCents / top) * 100}%` }}>
++                            {m.segments.map((seg) => (
++                              <i key={seg.key} style={{ flexGrow: seg.cents, background: sliceColour(seg) }} />
++                            ))}
++                          </span>
++                          <span className={styles.yearMonth} aria-hidden="true">{m.name.slice(0, 3)}</span>
++                        </button>
++                      ))}
++                    </div>
++                  </div>
++                  {month !== undefined && (
++                    <div className={styles.yearDetail} aria-live="polite">
++                      <p className={styles.yearDetailTitle}>{`${month.name} ${bars.year}`}</p>
++                      <p className={styles.yearDetailTotal}>
++                        {month.totalCents > 0 ? amountText(bars.currency, month.totalCents) : "Nothing recorded"}
++                        {bars.incomeCents !== null && month.totalCents > 0 && (
++                          <small>{`spent of ${amountText(bars.currency, bars.incomeCents)} income`}</small>
++                        )}
++                      </p>
++                      <ul className={styles.yearDetailList}>
++                        {month.segments.map((seg) => (
++                          <li key={seg.key}>
++                            <i style={{ background: sliceColour(seg) }} />
++                            <span>{seg.name}</span>
++                            <b>{amountText(bars.currency, seg.cents)}</b>
++                          </li>
++                        ))}
++                      </ul>
++                      {bars.incomeCents !== null && month.totalCents > 0 && (
++                        <p className={styles.yearDetailLeft}>
++                          {bars.incomeCents >= month.totalCents
++                            ? `Left over ${amountText(bars.currency, bars.incomeCents - month.totalCents)}`
++                            : `Spending is ${amountText(bars.currency, month.totalCents - bars.incomeCents)} over your income`}
++                        </p>
++                      )}
++                    </div>
++                  )}
++                </div>
++              )}
++              <details className={styles.yearAll}>
++                <summary>Show all months</summary>
+               {bars.incomeCents !== null && (
+                 <p>{incomeLineText(bars.currency, bars.incomeCents)}</p>
+               )}
+@@ -70,6 +144,7 @@ export default function YearlySpending(props: {
+                   </li>
+                 ))}
+               </ul>
++              </details>
+               <BudgetSwatchList
+                 label={YEAR_BARS_TEXTS.sourcesLabel}
+                 rows={bars.sources.map((source) => ({
+diff --git a/src/app/components/admin/formParts.tsx b/src/app/components/admin/formParts.tsx
+index b1580a0..3f670e0 100644
+--- a/src/app/components/admin/formParts.tsx
++++ b/src/app/components/admin/formParts.tsx
+@@ -4,14 +4,24 @@ import { useEffect, useRef } from "react";
+ 
+ export const buttonStyle: React.CSSProperties = {
+   minHeight: 44,
+-  background: "var(--surface-alt)",
++  backgroundColor: "var(--surface-alt)",
+   border: "1px solid var(--border-strong)",
+   color: "var(--foreground)",
+   borderRadius: "var(--radius-md)",
+   padding: "0 16px",
++  fontWeight: 500,
+   cursor: "pointer",
+ };
+ 
++/** The one main action of a form or area (Save, Send, Publish): an ink fill that stands out from the quiet buttons. */
++export const primaryButtonStyle: React.CSSProperties = {
++  ...buttonStyle,
++  backgroundColor: "var(--foreground)",
++  border: "1px solid var(--foreground)",
++  color: "var(--background)",
++  fontWeight: 600,
++};
++
+ export const inputStyle: React.CSSProperties = {
+   width: "100%",
+   boxSizing: "border-box",
+@@ -22,6 +32,8 @@ export const inputStyle: React.CSSProperties = {
+   borderRadius: "var(--radius-md)",
+   padding: "8px 12px",
+   font: "inherit",
++  fontSize: "1rem",
++  fontWeight: 400,
+   overflowWrap: "anywhere",
+ };
+ 
+@@ -31,7 +43,9 @@ export const labelStyle: React.CSSProperties = {
+   color: "var(--foreground)",
+   display: "flex",
+   flexDirection: "column",
+-  gap: 4,
++  gap: 6,
++  fontSize: "0.9375rem",
++  fontWeight: 500,
+   overflowWrap: "anywhere",
+ };
+ 
+@@ -124,6 +138,8 @@ export const groupStyle: React.CSSProperties = {
+ 
+ export const legendStyle: React.CSSProperties = {
+   color: "var(--foreground)",
++  fontSize: "0.9375rem",
++  fontWeight: 500,
+   padding: 0,
+   marginBottom: 8,
+ };
+diff --git a/src/app/components/admin/imagePicker.module.css b/src/app/components/admin/imagePicker.module.css
+index f013bcb..0b3fa48 100644
+--- a/src/app/components/admin/imagePicker.module.css
++++ b/src/app/components/admin/imagePicker.module.css
+@@ -80,3 +80,14 @@
+   padding: 0 16px;
+   cursor: pointer;
+ }
++
++/* Consistency pass: every error message uses the one danger style. */
++.error {
++  color: var(--status-danger);
++  background: color-mix(in srgb, var(--status-danger) 7%, var(--surface));
++  border: 0;
++  border-left: 3px solid var(--status-danger);
++  border-radius: 0.5rem;
++  padding: 0.5rem 0.75rem;
++  font-weight: 600;
++}
+diff --git a/src/app/components/admin/panel.module.css b/src/app/components/admin/panel.module.css
+index 6b88882..caae191 100644
+--- a/src/app/components/admin/panel.module.css
++++ b/src/app/components/admin/panel.module.css
+@@ -1,9 +1,9 @@
+ .cmsPanelShell {
+   background: var(--surface);
+   color: var(--foreground);
+-  min-height: 100vh;
++  min-height: 100dvh;
+   display: grid;
+-  grid-template-columns: 16rem minmax(0, 1fr);
++  grid-template-columns: 15rem minmax(0, 1fr);
+   grid-template-rows: auto 1fr;
+   grid-template-areas:
+     "top top"
+@@ -12,12 +12,19 @@
+ 
+ .topBar {
+   grid-area: top;
++  position: sticky;
++  top: 0;
++  z-index: 15;
+   display: flex;
+   flex-wrap: wrap;
+-  align-items: flex-start;
++  align-items: center;
+   gap: 0.75rem;
+-  padding: 0.75rem 1.5rem;
+-  background: var(--surface);
++  min-height: 4rem;
++  box-sizing: border-box;
++  padding: 0.625rem 1.5rem;
++  background: color-mix(in srgb, var(--surface) 88%, transparent);
++  backdrop-filter: saturate(1.4) blur(12px);
++  -webkit-backdrop-filter: saturate(1.4) blur(12px);
+   border-bottom: 1px solid var(--border-strong);
+ }
+ 
+@@ -26,10 +33,26 @@
+ }
+ 
+ .title {
++  display: flex;
++  align-items: center;
++  gap: 0.625rem;
+   margin: 0;
+   margin-right: auto;
+   color: var(--foreground);
+-  font-size: 1.5rem;
++  font-size: 1.0625rem;
++  font-weight: 650;
++  letter-spacing: -0.01em;
++}
++
++/* A small leaf mark before the title: the site's pothos, drawn in tokens. */
++.title::before {
++  content: "";
++  flex: none;
++  width: 1.75rem;
++  height: 1.75rem;
++  border-radius: 0.5rem 0.125rem 0.5rem 0.125rem;
++  background: var(--accent-primary);
++  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 12%, transparent);
+ }
+ 
+ .themeToggle {
+@@ -39,7 +62,7 @@
+   width: 44px;
+   height: 44px;
+   padding: 0;
+-  background: var(--surface-alt);
++  background: transparent;
+   border: 1px solid var(--border-strong);
+   border-radius: var(--radius-md);
+   color: var(--foreground);
+@@ -51,17 +74,29 @@
+   position: sticky;
+   top: 0;
+   align-self: start;
+-  height: 100vh;
++  top: 4rem;
++  height: calc(100dvh - 4rem);
+   overflow-y: auto;
+   box-sizing: border-box;
+-  padding: 1rem;
++  padding: 1.25rem 0.75rem 1rem;
+   display: flex;
+   flex-direction: column;
+-  gap: 1rem;
++  gap: 1.25rem;
+   background: var(--surface);
+   border-right: 1px solid var(--border-strong);
+ }
+ 
++/* Sign out sits at the foot of the menu, quiet. */
++.side > form {
++  margin-top: auto;
++  padding-top: 0.75rem;
++  border-top: 1px solid var(--border);
++}
++
++.myTasksCard > .cardButton {
++  align-self: flex-start;
++}
++
+ .menuGroup {
+   display: flex;
+   flex-direction: column;
+@@ -69,15 +104,16 @@
+ }
+ 
+ .menuGroup + .menuGroup {
+-  margin-top: 1rem;
++  margin-top: 1.25rem;
+ }
+ 
+ .menuGroupHeading {
+   margin: 0;
+-  padding: 0 0.25rem;
+-  font-size: 0.8125rem;
++  padding: 0 0.75rem 0.25rem;
++  font-size: 0.75rem;
+   font-weight: 600;
+-  color: var(--foreground-soft);
++  letter-spacing: 0.04em;
++  color: var(--muted);
+   overflow-wrap: anywhere;
+ }
+ 
+@@ -87,7 +123,7 @@
+   padding: 0;
+   display: flex;
+   flex-direction: column;
+-  gap: 0.25rem;
++  gap: 2px;
+ }
+ 
+ .menuItem {
+@@ -95,26 +131,44 @@
+ }
+ 
+ .menuButton {
+-  display: block;
++  display: flex;
++  align-items: center;
++  gap: 0.75rem;
+   width: 100%;
+   min-height: 44px;
+   box-sizing: border-box;
+   padding: 0 3rem 0 0.75rem;
+   background: transparent;
+   border: 0;
+-  border-radius: var(--radius-md);
+-  color: var(--foreground);
++  border-radius: 0.625rem;
++  color: var(--foreground-soft);
+   font: inherit;
++  font-size: 0.9375rem;
++  font-weight: 500;
+   text-align: left;
+   cursor: pointer;
+ }
+ 
++.menuIcon {
++  flex: none;
++  color: var(--muted);
++}
++
++.menuButton:hover {
++  color: var(--foreground);
++}
++
+ .menuButtonCurrent {
+   font-weight: 600;
+-  background: var(--accent-primary-subtle);
++  color: var(--foreground);
++  background: var(--background-alt);
+   box-shadow: inset 3px 0 0 var(--accent-primary);
+ }
+ 
++.menuButtonCurrent .menuIcon {
++  color: var(--foreground);
++}
++
+ .menuCount {
+   position: absolute;
+   top: 0;
+@@ -122,24 +176,41 @@
+   bottom: 0;
+   display: flex;
+   align-items: center;
+-  color: var(--foreground-soft);
++  color: var(--muted);
++  font-size: 0.8125rem;
++  font-variant-numeric: tabular-nums;
+   pointer-events: none;
+ }
+ 
+ .main {
+   grid-area: main;
+   min-width: 0;
+-  padding: 1.5rem;
++  padding: 2rem clamp(1.25rem, 3vw, 2.75rem) 4rem;
+   background: var(--background);
+   display: flex;
+   flex-direction: column;
+-  gap: 1rem;
++  gap: 1.25rem;
++}
++
++/* Keep every screen on one readable measure; wide screens get air, not stretched forms. */
++.main > * {
++  width: 100%;
++  max-width: 76rem;
++  margin-inline: auto;
++  box-sizing: border-box;
+ }
+ 
+ .overview {
+   display: flex;
+   flex-direction: column;
+-  gap: 1rem;
++  gap: 1.5rem;
++}
++
++.pageHeader {
++  display: flex;
++  flex-direction: column;
++  gap: 0.375rem;
++  padding-bottom: 0.25rem;
+ }
+ 
+ .heading {
+@@ -150,6 +221,20 @@
+ .text {
+   margin: 0;
+   color: var(--foreground-soft);
++  line-height: 1.55;
++}
++
++.overviewPair {
++  display: grid;
++  gap: 1.25rem;
++  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
++  align-items: start;
++}
++
++@media (max-width: 1099.98px) {
++  .overviewPair {
++    grid-template-columns: minmax(0, 1fr);
++  }
+ }
+ 
+ .alert {
+@@ -166,8 +251,8 @@
+   margin: 0;
+   padding: 0;
+   display: grid;
+-  gap: 1rem;
+-  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
++  gap: 0.875rem;
++  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+ }
+ 
+ .notLiveList {
+@@ -188,10 +273,12 @@
+   width: 100%;
+   min-width: 0;
+   min-height: 44px;
+-  padding: 0.5rem 1rem;
++  padding: 0.5rem 1rem 0.5rem 1.75rem;
+   text-align: left;
+   overflow-wrap: anywhere;
+-  background: var(--surface);
++  background: var(--surface) no-repeat;
++  background-image: radial-gradient(circle, var(--accent-secondary) 0 3.5px, transparent 4px);
++  background-size: 1.75rem 100%;
+   border: 1px solid var(--border-strong);
+   border-radius: var(--radius-md);
+   color: var(--foreground);
+@@ -200,13 +287,35 @@
+ }
+ 
+ .card {
++  position: relative;
+   display: flex;
+   flex-direction: column;
+-  gap: 0.5rem;
+-  padding: 1rem;
++  gap: 0.375rem;
++  padding: 1.125rem 1.125rem 0.875rem;
+   background: var(--surface);
+   border: 1px solid var(--border-strong);
+-  border-radius: var(--radius-md);
++  border-radius: 0.875rem;
++  transition:
++    border-color 0.2s ease,
++    box-shadow 0.2s ease,
++    transform 0.2s ease;
++}
++
++.card:hover {
++  border-color: color-mix(in srgb, var(--foreground) 18%, transparent);
++  box-shadow: var(--shadow-md);
++}
++
++.cardIcon {
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  width: 2.25rem;
++  height: 2.25rem;
++  margin-bottom: 0.375rem;
++  border-radius: 0.625rem;
++  background: var(--background-alt);
++  color: var(--foreground);
+ }
+ 
+ .cardTitle {
+@@ -214,6 +323,55 @@
+   color: var(--foreground);
+ }
+ 
++.cardCount {
++  margin: 0.125rem 0 0;
++  color: var(--muted);
++  font-size: 0.8125rem;
++  font-variant-numeric: tabular-nums;
++}
++
++/* The card's Open button reads as a link row along the card foot. */
++.card .cardButton {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  margin: auto -0.5rem 0;
++  padding: 0 0.5rem;
++  background: transparent;
++  border: 0;
++  border-top: 1px solid var(--border);
++  border-radius: 0 0 0.5rem 0.5rem;
++  color: var(--foreground);
++  font-weight: 500;
++  text-align: left;
++}
++
++/* A drawn chevron, not a glyph, so the button's name stays "Open …". */
++.card .cardButton::after {
++  content: "";
++  flex: none;
++  width: 0.4375rem;
++  height: 0.4375rem;
++  margin-right: 0.25rem;
++  border-top: 1.5px solid var(--muted);
++  border-right: 1.5px solid var(--muted);
++  transform: rotate(45deg);
++  transition: transform 0.2s ease;
++}
++
++.card:hover .cardButton::after {
++  transform: translateX(3px) rotate(45deg);
++  border-color: var(--foreground);
++}
++
++/* Stretch the button's hit area over the whole card. */
++.card .cardButton::before {
++  content: "";
++  position: absolute;
++  inset: 0;
++  border-radius: inherit;
++}
++
+ .cardButton {
+   min-height: 44px;
+   margin-top: auto;
+@@ -223,9 +381,26 @@
+   border-radius: var(--radius-md);
+   color: var(--foreground);
+   font: inherit;
++  font-weight: 500;
++  cursor: pointer;
++}
++
++.primaryButton {
++  min-height: 44px;
++  padding: 0 1.25rem;
++  background: var(--foreground);
++  border: 1px solid var(--foreground);
++  border-radius: var(--radius-md);
++  color: var(--background);
++  font: inherit;
++  font-weight: 600;
+   cursor: pointer;
+ }
+ 
++.primaryButton:disabled {
++  opacity: 0.45;
++}
++
+ .reminderRow {
+   display: flex;
+   flex-wrap: wrap;
+@@ -254,12 +429,12 @@
+ .myTasksCard {
+   display: flex;
+   flex-direction: column;
+-  gap: 0.75rem;
++  gap: 0.875rem;
+   min-width: 0;
+-  padding: 1rem;
++  padding: 1.25rem;
+   background: var(--surface);
+   border: 1px solid var(--border-strong);
+-  border-radius: var(--radius-md);
++  border-radius: 0.875rem;
+ }
+ 
+ .myTasksGroups {
+@@ -278,15 +453,34 @@
+ 
+ .myTasksHeading {
+   margin: 0;
+-  color: var(--foreground);
+-  font-size: 1rem;
++  display: flex;
++  align-items: center;
++  gap: 0.5rem;
++  font-size: 0.9375rem;
++  font-weight: 700;
+   overflow-wrap: anywhere;
+ }
+ 
++.toneOverdue { color: var(--status-danger); }
++.toneSoon { color: var(--status-warning); }
++.toneActive { color: var(--status-success); }
++
++.myTasksCount {
++  display: inline-grid;
++  place-items: center;
++  min-width: 1.375rem;
++  height: 1.375rem;
++  padding: 0 0.4375rem;
++  border-radius: 999px;
++  font-size: 0.78125rem;
++  font-weight: 700;
++  background: color-mix(in srgb, currentColor 13%, transparent);
++}
++
+ .myTasksList {
+   list-style: none;
+   margin: 0;
+-  padding: 0;
++  padding: 0 0 0 1.625rem;
+   display: flex;
+   flex-direction: column;
+   gap: 0.25rem;
+@@ -326,7 +520,7 @@
+ 
+ .barButtonCurrent {
+   font-weight: 600;
+-  background: var(--accent-primary-subtle);
++  background: var(--background-alt);
+   box-shadow: inset 0 3px 0 var(--accent-primary);
+ }
+ 
+@@ -385,7 +579,7 @@
+ 
+ .pickerNote {
+   margin: 0;
+-  color: var(--accent-secondary-ink);
++  color: var(--status-danger);
+   overflow-wrap: anywhere;
+ }
+ 
+@@ -402,14 +596,27 @@
+   }
+ 
+   .topBar {
+-    padding: 0.75rem 1rem;
++    position: static;
++    padding: 0.5rem 1rem;
++    gap: 0.5rem;
++  }
++
++  .title::before {
++    width: 1.5rem;
++    height: 1.5rem;
+   }
+ 
+   .main {
+-    padding: 1rem 1rem 5.5rem;
++    padding: 1.25rem 1rem 6rem;
++    gap: 1rem;
+     overflow-wrap: anywhere;
+   }
+ 
++  .publishBlock {
++    flex-basis: 100%;
++    grid-template-columns: minmax(0, 1fr) auto;
++  }
++
+   .main section[aria-label="Post preview"] {
+     overflow-wrap: normal;
+   }
+@@ -424,6 +631,34 @@
+     min-width: 0;
+   }
+ 
++  .cards {
++    gap: 0.625rem;
++  }
++
++  /* Phone: each section is a compact row, icon beside the title. */
++  .card {
++    display: grid;
++    grid-template-columns: 2.25rem minmax(0, 1fr);
++    column-gap: 0.875rem;
++    row-gap: 0.125rem;
++    padding: 0.875rem 0.875rem 0.25rem;
++  }
++
++  .card > * {
++    grid-column: 2;
++  }
++
++  .card > .cardIcon {
++    grid-column: 1;
++    grid-row: 1 / span 2;
++    margin: 0;
++  }
++
++  .card .cardButton {
++    grid-column: 1 / -1;
++    margin-top: 0.5rem;
++  }
++
+   .bar {
+     position: fixed;
+     left: 0;
+@@ -433,7 +668,9 @@
+     display: grid;
+     grid-auto-flow: column;
+     grid-auto-columns: minmax(0, 1fr);
+-    background: var(--surface);
++    background: color-mix(in srgb, var(--surface) 90%, transparent);
++    backdrop-filter: saturate(1.4) blur(12px);
++    -webkit-backdrop-filter: saturate(1.4) blur(12px);
+     border-top: 1px solid var(--border-strong);
+     padding-bottom: env(safe-area-inset-bottom, 0px);
+   }
+@@ -475,12 +712,42 @@
+   }
+ }
+ 
++/* Publish: status reads beside the button, the outcome message runs underneath. */
++.publishBlock {
++  display: grid;
++  grid-template-columns: auto auto;
++  grid-template-areas:
++    "status button"
++    "message message";
++  align-items: center;
++  column-gap: 0.75rem;
++  row-gap: 0.375rem;
++  min-width: 0;
++}
++
++.publishButton {
++  grid-area: button;
++}
++
++.publishBlock > [role="status"]:not(.publishMessage) {
++  grid-area: status;
++}
++
++.publishMessage {
++  grid-area: message;
++  max-width: 22rem;
++  justify-self: end;
++  font-size: 0.8125rem;
++}
++
+ .publishStatus {
+   display: flex;
+   flex-direction: column;
+-  gap: 2px;
++  align-items: flex-end;
++  text-align: right;
++  gap: 1px;
+   min-width: 0;
+-  font-size: 0.8125rem;
++  font-size: 0.75rem;
+   line-height: 1.3;
+   overflow-wrap: anywhere;
+ }
+@@ -489,6 +756,7 @@
+   display: block;
+   min-width: 0;
+   color: var(--foreground);
++  font-weight: 500;
+   overflow-wrap: anywhere;
+ }
+ 
+@@ -502,19 +770,24 @@
+ .publishStatusFailed {
+   display: block;
+   min-width: 0;
+-  color: var(--accent-secondary-ink);
++  color: var(--status-danger);
++  font-weight: 600;
+   overflow-wrap: anywhere;
+ }
+ 
+ .assistant {
+   display: flex;
+   flex-direction: column;
+-  gap: 0.75rem;
++  gap: 0.875rem;
+   min-width: 0;
+-  padding: 1rem;
++  padding: 1.25rem;
+   background: var(--surface);
+   border: 1px solid var(--border-strong);
+-  border-radius: var(--radius-md);
++  border-radius: 0.875rem;
++}
++
++.assistant > .primaryButton {
++  align-self: flex-end;
+ }
+ 
+ .assistantLog {
+@@ -528,29 +801,46 @@
+ .assistantReply {
+   margin: 0;
+   min-width: 0;
++  max-width: 85%;
++  padding: 0.625rem 0.875rem;
+   overflow-wrap: anywhere;
+   color: var(--foreground);
++  line-height: 1.5;
++  white-space: pre-wrap;
+ }
+ 
+ .assistantOwner {
+-  font-weight: 600;
++  align-self: flex-end;
++  background: var(--background-alt);
++  border-radius: 0.875rem 0.875rem 0.25rem 0.875rem;
++}
++
++.assistantReply {
++  align-self: flex-start;
++  background: var(--surface-alt);
++  border: 1px solid var(--border);
++  border-radius: 0.875rem 0.875rem 0.875rem 0.25rem;
+ }
+ 
+ .assistantLabel {
+   display: flex;
+   flex-direction: column;
+-  gap: 0.25rem;
++  gap: 0.375rem;
+   min-width: 0;
++  font-size: 0.9375rem;
++  font-weight: 500;
+ }
+ 
+ .assistantInput {
+   min-width: 0;
+-  padding: 0.5rem;
++  padding: 0.625rem 0.75rem;
++  resize: vertical;
+   color: var(--foreground);
+   background: var(--background);
+   border: 1px solid var(--border-strong);
+   border-radius: var(--radius-md);
+   font: inherit;
++  font-weight: 400;
+ }
+ 
+ .assistantCardTitle {
+@@ -670,3 +960,91 @@
+   border-radius: var(--radius-md);
+   overflow-wrap: anywhere;
+ }
++
++/* Consistency pass: every error message uses the one danger style. */
++.alert {
++  color: var(--status-danger);
++  background: color-mix(in srgb, var(--status-danger) 7%, var(--surface));
++  border: 0;
++  border-left: 3px solid var(--status-danger);
++  border-radius: 0.5rem;
++  padding: 0.5rem 0.75rem;
++  font-weight: 600;
++}
++
++/* Redesign prototype: the form dialog. */
++.formModalHead {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 12px;
++  padding: 14px 16px 12px 22px;
++  border-bottom: 1px solid var(--border);
++}
++
++.formModalTitle {
++  margin: 0;
++  font-size: 1.0625rem;
++  font-weight: 600;
++  color: var(--foreground);
++}
++
++.formModalClose {
++  display: inline-grid;
++  place-items: center;
++  width: 44px;
++  height: 44px;
++  border: 0;
++  border-radius: 10px;
++  background: transparent;
++  color: var(--muted);
++  cursor: pointer;
++}
++
++.formModalBody {
++  min-height: 0;
++  overflow: auto;
++  padding: 18px 22px 22px;
++}
++
++/* A form inside the dialog drops its own card frame. */
++.formModalBody > form,
++.formModalBody > div > form,
++.formModalBody > section {
++  max-width: none;
++  margin: 0;
++  padding: 0;
++  border: 0;
++  box-shadow: none;
++  background: none;
++}
++
++.formModalBody form {
++  max-width: none !important;
++  padding: 0 !important;
++  border: 0 !important;
++  box-shadow: none !important;
++  background: none !important;
++}
++
++/* The dialog's own title already names the form; the form's heading stays for focus and screen readers. */
++.formModalBody > h3:first-child,
++.formModalBody > div > h3:first-child {
++  position: absolute;
++  width: 1px;
++  height: 1px;
++  overflow: hidden;
++  clip-path: inset(50%);
++  white-space: nowrap;
++}
++
++/* The form's buttons stay in view at the foot of the dialog. */
++.formModalBody form > :last-child {
++  position: sticky;
++  bottom: -22px;
++  z-index: 1;
++  margin: 0 -22px -22px;
++  padding: 12px 22px 18px;
++  background: var(--surface);
++  border-top: 1px solid var(--border);
++}
+diff --git a/src/app/components/admin/postEditor.module.css b/src/app/components/admin/postEditor.module.css
+index 4b17665..c44adb5 100644
+--- a/src/app/components/admin/postEditor.module.css
++++ b/src/app/components/admin/postEditor.module.css
+@@ -77,3 +77,14 @@
+   gap: 8px;
+   min-width: 0;
+ }
++
++/* Consistency pass: every error message uses the one danger style. */
++.linkError {
++  color: var(--status-danger);
++  background: color-mix(in srgb, var(--status-danger) 7%, var(--surface));
++  border: 0;
++  border-left: 3px solid var(--status-danger);
++  border-radius: 0.5rem;
++  padding: 0.5rem 0.75rem;
++  font-weight: 600;
++}
+diff --git a/src/app/components/admin/searchBar.module.css b/src/app/components/admin/searchBar.module.css
+index 6a1a668..1bbdb2f 100644
+--- a/src/app/components/admin/searchBar.module.css
++++ b/src/app/components/admin/searchBar.module.css
+@@ -140,3 +140,14 @@
+     overflow-wrap: anywhere;
+   }
+ }
++
++/* Consistency pass: every error message uses the one danger style. */
++.alert {
++  color: var(--status-danger);
++  background: color-mix(in srgb, var(--status-danger) 7%, var(--surface));
++  border: 0;
++  border-left: 3px solid var(--status-danger);
++  border-radius: 0.5rem;
++  padding: 0.5rem 0.75rem;
++  font-weight: 600;
++}
+diff --git a/src/app/components/admin/subscriptions.module.css b/src/app/components/admin/subscriptions.module.css
+index 4f192e3..1c07719 100644
+--- a/src/app/components/admin/subscriptions.module.css
++++ b/src/app/components/admin/subscriptions.module.css
+@@ -74,13 +74,33 @@
+ .entry {
+   display: flex;
+   flex-direction: column;
+-  gap: 4px;
++  gap: 2px;
+   min-width: 0;
+-  padding: 12px;
++  padding: 16px;
+   background: var(--surface);
+-  border: 1px solid var(--border);
+-  border-radius: var(--radius-md);
++  border: 1px solid var(--border-strong);
++  border-radius: 0.875rem;
+   overflow-wrap: anywhere;
++  transition: box-shadow 0.2s ease;
++}
++
++.entry:hover {
++  box-shadow: var(--shadow-md);
++}
++
++/* The price is the figure the owner scans for: large, tabular. */
++.entryName + .entryText {
++  margin: 2px 0 6px;
++  color: var(--foreground);
++  font-size: 1.375rem;
++  font-weight: 650;
++  letter-spacing: -0.02em;
++  font-variant-numeric: tabular-nums;
++}
++
++.entryActions {
++  padding-top: 10px;
++  border-top: 1px solid var(--border);
+ }
+ 
+ .entryName {
+@@ -92,6 +112,7 @@
+ .entryText {
+   margin: 0;
+   color: var(--foreground-soft);
++  font-size: 0.875rem;
+   overflow-wrap: anywhere;
+ }
+ 
+@@ -100,7 +121,7 @@
+   flex-wrap: wrap;
+   gap: 8px;
+   min-width: 0;
+-  margin-top: 4px;
++  margin-top: auto;
+ }
+ 
+ .confirm {
+@@ -153,24 +174,31 @@
+ .totalsItem {
+   min-width: 0;
+   overflow-wrap: anywhere;
+-  padding: 8px 12px;
++  padding: 14px 16px;
+   background: var(--surface);
+-  border: 1px solid var(--border);
+-  border-radius: var(--radius-md);
++  border: 1px solid var(--border-strong);
++  border-radius: 0.875rem;
+   color: var(--foreground);
++  font-size: 1.25rem;
++  font-weight: 650;
++  letter-spacing: -0.015em;
++  font-variant-numeric: tabular-nums;
+ }
+ 
+ .soon {
+-  margin: 0;
++  margin: 4px 0;
+   padding: 2px 8px;
+   align-self: flex-start;
+   min-width: 0;
++  display: inline-flex;
++  align-items: center;
++  gap: 6px;
+   overflow-wrap: anywhere;
+-  font-weight: 600;
+-  color: var(--foreground);
+-  background: var(--surface-alt);
+-  border: 1px solid var(--accent-secondary);
+-  border-radius: var(--radius-md);
++  font-size: 0.8125rem;
++  font-weight: 700;
++  color: var(--status-warning);
++  background: color-mix(in srgb, var(--status-warning) 10%, var(--surface));
++  border-radius: 999px;
+ }
+ 
+ .tagArea {
+@@ -248,6 +276,7 @@
+ .entryPayment {
+   margin: 0;
+   color: var(--foreground-soft);
++  font-size: 0.875rem;
+   min-width: 0;
+   overflow-wrap: anywhere;
+ }
+@@ -382,6 +411,8 @@
+ .budgetTitle {
+   margin: 0;
+   color: var(--foreground);
++  font-size: 0.9375rem;
++  font-weight: 600;
+ }
+ 
+ .budgetBody {
+@@ -526,3 +557,90 @@
+   gap: 0.75rem;
+   min-width: 0;
+ }
++
++/* ---------------------------------------------------------------------------
++   Budget and spending: one panel look for every area, laid out two-up on wide
++   screens with the charts across the full width.
++   --------------------------------------------------------------------------- */
++.incomeBox,
++.tagArea,
++.area,
++.budget {
++  padding: 18px;
++  background: var(--surface);
++  border: 1px solid var(--border-strong);
++  border-radius: 0.875rem;
++  gap: 12px;
++}
++
++.moneyArea {
++  display: grid;
++  grid-template-columns: minmax(0, 1fr);
++  grid-auto-flow: row dense;
++  gap: 16px;
++  min-width: 0;
++  margin-top: 16px;
++  padding-top: 24px;
++  border-top: 1px solid var(--border-strong);
++}
++
++.moneyArea > * {
++  min-width: 0;
++}
++
++@media (min-width: 1100px) {
++  .moneyArea {
++    grid-template-columns: repeat(2, minmax(0, 1fr));
++    align-items: start;
++  }
++
++  .moneyArea > .budget {
++    grid-column: 1 / -1;
++  }
++}
++
++/* Consistency pass: every error message uses the one danger style. */
++.tagChoiceAlert {
++  color: var(--status-danger);
++  background: color-mix(in srgb, var(--status-danger) 7%, var(--surface));
++  border: 0;
++  border-left: 3px solid var(--status-danger);
++  border-radius: 0.5rem;
++  padding: 0.5rem 0.75rem;
++  font-weight: 600;
++}
++
++/* Redesign prototype: the interactive yearly chart. */
++.yearPick { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.25rem; align-items: stretch; }
++@media (max-width: 760px) { .yearPick { grid-template-columns: minmax(0, 1fr); } }
++.yearPlotWrap { padding-bottom: 1.5rem; }
++.yearPlot { position: relative; height: 15rem; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0.375rem; align-items: end; border-bottom: 1px solid var(--border-strong); }
++.yearIncome { position: absolute; left: 0; right: 0; border-top: 1.5px dashed var(--muted); pointer-events: none; z-index: 1; }
++.yearIncome span { position: absolute; right: 0; top: -1.25rem; font-size: 0.75rem; color: var(--foreground-soft); background: var(--surface); padding: 0 0.25rem; }
++.yearBar { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 6px; min-width: 0; }
++.yearBar:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 3px; }
++.yearStack { display: flex; flex-direction: column-reverse; min-height: 3px; border-radius: 5px 5px 0 0; overflow: hidden; background: var(--border-strong); transition: opacity 0.2s ease; }
++.yearStack i { display: block; flex-basis: 0; }
++.yearPlot:has([aria-pressed="true"]) .yearBar[aria-pressed="false"] .yearStack { opacity: 0.35; }
++.yearBar:hover .yearStack { opacity: 1 !important; }
++.yearMonth { position: absolute; bottom: -1.5rem; left: 0; right: 0; text-align: center; font-size: 0.75rem; color: var(--muted); }
++.yearBar[aria-pressed="true"] .yearMonth { color: var(--foreground); font-weight: 700; }
++.yearDetail { display: flex; flex-direction: column; gap: 0.625rem; padding: 1rem; background: var(--background-alt); border-radius: 0.75rem; min-width: 0; }
++.yearDetailTitle { margin: 0; font-weight: 600; }
++.yearDetailTotal { margin: 0; font-size: 1.5rem; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
++.yearDetailTotal small { display: block; font-size: 0.8125rem; font-weight: 400; color: var(--muted); letter-spacing: 0; }
++.yearDetailList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
++.yearDetailList li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.5rem; align-items: center; padding: 0.4375rem 0; border-bottom: 1px solid var(--border); font-size: 0.875rem; }
++.yearDetailList li:last-child { border-bottom: 0; }
++.yearDetailList i { width: 10px; height: 10px; border-radius: 3px; }
++.yearDetailList b { font-weight: 600; font-variant-numeric: tabular-nums; }
++.yearDetailLeft { margin: 0; font-size: 0.875rem; font-weight: 600; }
++.yearAll summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--foreground-soft); font-weight: 500; }
++
++.monthBar select { max-width: 12rem; }
++@media (max-width: 640px) { .yearPlot { gap: 0.25rem; } .yearMonth { white-space: nowrap; font-size: 0.6875rem; letter-spacing: -0.01em; left: -4px; right: -4px; } }
++@media (max-width: 640px) {
++  .toolbar { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: 16px; margin-inline: -16px; padding: 2px 16px 6px; scrollbar-width: none; -webkit-mask-image: linear-gradient(to right, transparent 0, currentColor 16px, currentColor calc(100% - 32px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, currentColor 16px, currentColor calc(100% - 32px), transparent 100%); }
++  .toolbar::-webkit-scrollbar { display: none; }
++  .toolbar > button { flex: none; white-space: nowrap; scroll-snap-align: start; }
++}
+diff --git a/src/app/components/admin/taskBoard.module.css b/src/app/components/admin/taskBoard.module.css
+index 9bed66f..0c5ec13 100644
+--- a/src/app/components/admin/taskBoard.module.css
++++ b/src/app/components/admin/taskBoard.module.css
+@@ -65,18 +65,119 @@
+   gap: 12px;
+ }
+ 
++/* A column is a tinted lane; the header packs name and points on one line. */
+ .column {
+-  display: flex;
+-  flex-direction: column;
+-  gap: 12px;
++  display: grid;
++  grid-template-columns: minmax(0, 1fr) auto;
++  align-content: start;
++  gap: 10px 8px;
+   min-width: 0;
+-  padding: 12px;
+-  background: var(--surface);
+-  border: 1px solid var(--border-strong);
+-  border-radius: var(--radius-md);
++  padding: 14px 12px 12px;
++  background: var(--background-alt);
++  border: 1px solid var(--border);
++  border-radius: 0.875rem;
+   min-height: 8rem;
+ }
+ 
++.column > * {
++  grid-column: 1 / -1;
++}
++
++.column > .columnName {
++  grid-column: 1;
++  align-self: center;
++  font-size: 0.9375rem;
++}
++
++.column > .columnPointsGroup {
++  grid-column: 2;
++  grid-row: 1;
++  align-self: center;
++}
++
++.column > .columnPointsGroup .columnPoints {
++  padding: 2px 8px;
++  border-radius: 999px;
++  background: var(--surface);
++  border: 1px solid var(--border);
++  color: var(--foreground-soft);
++  font-size: 0.75rem;
++  font-weight: 600;
++  font-variant-numeric: tabular-nums;
++  white-space: nowrap;
++}
++
++.column > .doneLabel {
++  justify-self: start;
++  padding: 2px 8px;
++  border-radius: 0.375rem;
++  background: var(--accent-primary-subtle);
++  border: 1px solid var(--accent-primary-light);
++  color: var(--foreground);
++  font-size: 0.75rem;
++  font-weight: 600;
++}
++
++/* Column actions: one dashed "Add task" row, the rest as quiet text buttons. */
++.column > .actions {
++  gap: 2px 4px;
++}
++
++.addTaskButton {
++  flex: 1 0 100%;
++  min-height: 44px;
++  padding: 0 12px;
++  background: transparent;
++  border: 1px dashed color-mix(in srgb, var(--foreground) 22%, transparent);
++  border-radius: 0.625rem;
++  color: var(--foreground-soft);
++  font: inherit;
++  font-weight: 500;
++  text-align: left;
++  cursor: pointer;
++}
++
++/* A drawn plus, so the button's name stays "Add task". */
++.addTaskButton::before {
++  content: "";
++  display: inline-block;
++  width: 10px;
++  height: 10px;
++  margin-right: 10px;
++  vertical-align: -1px;
++  background:
++    linear-gradient(var(--muted), var(--muted)) center / 100% 1.5px no-repeat,
++    linear-gradient(var(--muted), var(--muted)) center / 1.5px 100% no-repeat;
++}
++
++.addTaskButton:not(:disabled):hover {
++  border-color: var(--foreground-soft);
++  color: var(--foreground);
++  background: var(--surface);
++}
++
++.columnAction {
++  min-height: 44px;
++  padding: 0 8px;
++  background: transparent;
++  border: 0;
++  border-radius: 0.5rem;
++  color: var(--muted);
++  font: inherit;
++  font-size: 0.8125rem;
++  font-weight: 500;
++  cursor: pointer;
++}
++
++.columnAction:not(:disabled):hover {
++  color: var(--foreground);
++}
++
++.addTaskButton:disabled,
++.columnAction:disabled {
++  opacity: 0.5;
++}
++
+ .columnAimed {
+   outline: 2px solid var(--accent-primary);
+   outline-offset: 2px;
+@@ -124,31 +225,139 @@
+   gap: 8px;
+ }
+ 
++/* A task card: white, lifted, the title as the hit target and the facts as small chips. */
+ .card {
+   display: flex;
+-  flex-direction: column;
+-  gap: 4px;
++  flex-wrap: wrap;
++  align-items: center;
++  gap: 6px;
+   min-width: 0;
+-  padding: 8px;
+-  background: var(--surface-alt);
++  padding: 6px 10px 10px;
++  background: var(--surface);
+   border: 1px solid var(--border);
+-  border-radius: var(--radius-md);
++  border-radius: 0.75rem;
++  box-shadow: var(--shadow-sm);
++  transition:
++    box-shadow 0.2s ease,
++    border-color 0.2s ease;
++}
++
++.card:hover {
++  border-color: var(--border-strong);
++  box-shadow: var(--shadow-md);
++}
++
++.card > * {
++  max-width: 100%;
++}
++
++.card > .cardButton {
++  flex: 1 0 100%;
++}
++
++.card > .cardMeta {
++  padding: 1px 7px;
++  border-radius: 0.375rem;
++  background: var(--background-alt);
++  font-size: 0.75rem;
++  line-height: 1.6;
++}
++
++.card > :last-child:not(.cardMeta):not(.cardButton) {
++  flex-basis: 100%;
++}
++
++.cardPriority::before {
++  content: "";
++  display: inline-block;
++  width: 6px;
++  height: 6px;
++  margin-right: 5px;
++  border-radius: 50%;
++  vertical-align: 1px;
++  background: var(--muted-soft);
++}
++
++.cardPriority[data-priority="medium"]::before {
++  background: var(--accent-primary);
++}
++
++.cardPriority[data-priority="high"]::before {
++  background: var(--status-warning);
++}
++
++.cardPriority[data-priority="urgent"]::before {
++  background: var(--status-danger);
++}
++
++/* Overdue and Due today lead the card on a line of their own, in the status colours with an icon. */
++.card > .cardDue {
++  order: -1;
++  flex-basis: 100%;
++  display: flex;
++  align-items: center;
++  gap: 6px;
++  padding: 6px 0 0;
++  background: none;
++  line-height: 1.4;
+ }
+ 
++.cardButton {
++  flex: 1 0 100%;
++}
++
++.card > .cardMeta {
++  padding: 1px 7px;
++  border-radius: 0.375rem;
++  background: var(--background-alt);
++  font-size: 0.75rem;
++  line-height: 1.6;
++}
++
++.card > :last-child:not(.cardMeta):not(.cardButton) {
++  flex-basis: 100%;
++}
++
++.cardPriority::before {
++  content: "";
++  display: inline-block;
++  width: 6px;
++  height: 6px;
++  margin-right: 5px;
++  border-radius: 50%;
++  vertical-align: 1px;
++  background: var(--muted-soft);
++}
++
++.cardPriority[data-priority="medium"]::before {
++  background: var(--accent-primary);
++}
++
++.cardPriority[data-priority="high"]::before {
++  background: var(--status-warning);
++}
++
++.cardPriority[data-priority="urgent"]::before {
++  background: var(--status-danger);
++}
++
++
+ .cardButton {
+   min-width: 0;
+   max-width: 100%;
+   min-height: 44px;
+-  padding: 4px 8px;
++  margin: 0 -6px;
++  padding: 4px 6px;
+   text-align: left;
+   white-space: normal;
+   overflow-wrap: anywhere;
+   color: var(--foreground);
+   background: transparent;
+-  border: 1px solid var(--border);
++  border: 1px solid transparent;
+   border-radius: var(--radius-md);
+   cursor: pointer;
+   font: inherit;
++  font-weight: 500;
+   touch-action: manipulation;
+   -webkit-touch-callout: none;
+   user-select: none;
+@@ -698,12 +907,12 @@
+ }
+ 
+ .property[data-priority="high"]::before {
+-  background: var(--accent-secondary);
++  background: var(--status-warning);
+ }
+ 
+ .property[data-priority="urgent"]::before {
+-  background: var(--accent-secondary-ink);
+-  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--accent-secondary-ink);
++  background: var(--status-danger);
++  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--status-danger);
+ }
+ 
+ .propertyQuiet {
+@@ -850,3 +1059,43 @@
+     grid-template-columns: minmax(0, 1fr);
+   }
+ }
++
++/* Consistency pass: every error message uses the one danger style. */
++.tagAlert,
++.timeAlert,
++.noteAlert,
++.checklistAlert,
++.fieldAlert {
++  color: var(--status-danger);
++  background: color-mix(in srgb, var(--status-danger) 7%, var(--surface));
++  border: 0;
++  border-left: 3px solid var(--status-danger);
++  border-radius: 0.5rem;
++  padding: 0.5rem 0.75rem;
++  font-weight: 600;
++}
++
++/* Consistency pass: the due line is a status label, not a grey chip. */
++.card > .cardMeta.cardDue {
++  padding: 6px 0 0;
++  background: none;
++  font-size: 0.8125rem;
++}
++
++/* Redesign prototype: on a phone every dialog opens as a bottom sheet, like the date picker. */
++@media (max-width: 640px) {
++  .scrim {
++    align-items: flex-end;
++    padding: 0;
++  }
++
++  .modal,
++  .modal[data-size="narrow"],
++  .modal[data-size="wide"] {
++    max-width: none;
++    height: auto;
++    max-height: 92dvh;
++    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
++    border-bottom: 0;
++  }
++}
+diff --git a/src/app/globals.css b/src/app/globals.css
+index 5449b72..dccc69c 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -92,6 +92,9 @@
+ 
+ /* Admin panel scope: the panel keeps its previous look. */
+ html:has([data-admin-root]) {
++  --status-danger: #b42318;
++  --status-warning: #c2410c;
++  --status-success: #15803d;
+   --background: #faf8f6;
+   --background-alt: #f3efeb;
+   --foreground: #2d2d2d;
+@@ -127,6 +130,9 @@ html:has([data-admin-root]) {
+ }
+ 
+ html[data-theme="dark"]:has([data-admin-root]) {
++  --status-danger: #f97066;
++  --status-warning: #fb923c;
++  --status-success: #4ade80;
+   --background: #0f0f1a;
+   --background-alt: #151528;
+   --foreground: #e4e4ec;
+@@ -169,6 +175,81 @@ html:has([data-admin-root]) body {
+ html:has([data-admin-root]) :is(h1, h2, h3, h4, h5, h6, time) {
+   font-family: inherit;
+ }
++/* ---------------------------------------------------------------------------
++   Admin panel: type scale and interaction states.
++   Tailwind's reset makes every heading body-sized, which flattened the panel's
++   hierarchy. `:where()` keeps these at zero specificity so any module class
++   still wins; hover, press and focus apply to every control, including the
++   ones styled inline through formParts.
++   --------------------------------------------------------------------------- */
++html:has([data-admin-root]) body {
++  font-feature-settings: "cv11", "ss01";
++  text-rendering: optimizeLegibility;
++}
++:where([data-admin-root]) h2 {
++  font-size: 1.625rem;
++  font-weight: 650;
++  line-height: 1.2;
++  letter-spacing: -0.022em;
++  text-wrap: balance;
++}
++:where([data-admin-root]) h3 {
++  font-size: 1.0625rem;
++  font-weight: 600;
++  line-height: 1.35;
++  letter-spacing: -0.012em;
++}
++:where([data-admin-root]) h4 {
++  font-size: 0.9375rem;
++  font-weight: 600;
++  line-height: 1.4;
++}
++:where([data-admin-root]) :is(p, li) {
++  text-wrap: pretty;
++}
++:where([data-admin-root]) :is(button, input, select, textarea, a, summary) {
++  /* Colours switch at once so a theme change is never read half-way. */
++  transition:
++    border-color 0.18s ease,
++    box-shadow 0.18s ease,
++    transform 0.12s ease;
++}
++:where([data-admin-root]) button:not(:disabled):hover {
++  background-image: linear-gradient(
++    color-mix(in srgb, var(--foreground) 6%, transparent),
++    color-mix(in srgb, var(--foreground) 6%, transparent)
++  );
++}
++:where([data-admin-root]) button[data-variant="primary"]:not(:disabled):hover {
++  background-image: linear-gradient(
++    color-mix(in srgb, var(--background) 16%, transparent),
++    color-mix(in srgb, var(--background) 16%, transparent)
++  );
++}
++:where([data-admin-root]) button:not(:disabled):active {
++  transform: translateY(1px);
++}
++:where([data-admin-root]) button:disabled {
++  cursor: not-allowed;
++}
++:where([data-admin-root]) :is(button, a, summary, [tabindex]):focus-visible {
++  outline: 2px solid var(--accent-primary);
++  outline-offset: 2px;
++}
++:where([data-admin-root]) :is(input, select, textarea):focus-visible {
++  outline: 2px solid var(--accent-primary);
++  outline-offset: 0;
++  border-color: var(--accent-primary);
++}
++:where([data-admin-root]) :is(input, select, textarea):hover:not(:focus):not(:disabled) {
++  border-color: color-mix(in srgb, var(--foreground) 22%, transparent);
++}
++:where([data-admin-root]) ::placeholder {
++  color: var(--muted-soft);
++}
++:where([data-admin-root]) :is(table, time, output) {
++  font-variant-numeric: tabular-nums;
++}
+ html:has([data-admin-root]) :is(code, kbd, samp, pre) {
+   font-family:
+     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+diff --git a/src/lib/admin/taskSprints.ts b/src/lib/admin/taskSprints.ts
+index 2644f57..7c5aa23 100644
+--- a/src/lib/admin/taskSprints.ts
++++ b/src/lib/admin/taskSprints.ts
+@@ -93,7 +93,7 @@ export const SPRINT_MESSAGES = {
+   deleted: "Sprint deleted",
+   empty: "No sprints yet.",
+   noTasks: "No tasks in this sprint.",
+-  showingAll: "Showing all tasks",
++  showingAll: "Showing all tasks.",
+ };
+ 
+ export const ALL_TASKS_LABEL = "All tasks";

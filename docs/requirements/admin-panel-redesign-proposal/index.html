@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin panel redesign</title>
+<meta name="claude:search" content="A design document for redesigning a personal website's admin panel, with before-and-after mockups of each screen side by side. It sets out the audit findings, the design rules (type scale, button kinds, surfaces, states) and a phased plan to build it. Also known as a UX redesign proposal or design spec.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#04140d);--ink:light-dark(#0b0b0b,#eef5f1);--soft:light-dark(#3d3d3d,#b9c9c0);--line:light-dark(#e4e4e4,#1d3a2c);--em:#00a86b;--pink:light-dark(#ffd6e0,#4a2430);--emf:light-dark(#e3f6ee,#0b2c1e);--card:light-dark(#fafafa,#0a1f16)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+html{scroll-padding-top:72px}
+a{color:inherit}
+h1,h2,h3{font-weight:800;line-height:1.08;margin:0;letter-spacing:-.02em}
+h1{font-size:clamp(34px,5.2vw,52px)}
+h2{font-size:clamp(26px,3.4vw,36px)}
+h3{font-size:19px;letter-spacing:-.01em}
+p{margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,4vw,40px)}
+header.top{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);border-bottom:2px solid var(--ink)}
+header.top .lead{padding:clamp(28px,5vw,64px) clamp(16px,4vw,48px)}
+header.top .lead p{font-size:19px;max-width:38em;margin-top:18px;color:var(--soft)}
+header.top .verdict{background:var(--em);color:#fff;padding:clamp(28px,5vw,64px) clamp(16px,4vw,48px);display:flex;flex-direction:column;gap:14px;justify-content:center}
+.verdict b{font-size:22px;line-height:1.2}
+.verdict ul{margin:0;padding-left:20px}
+.verdict li{margin:4px 0}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:12px clamp(16px,4vw,40px);border-bottom:1px solid var(--line);background:var(--bg)}
+nav.scroll a{flex:none;text-decoration:none;padding:8px 12px;border-radius:8px;font-weight:500;font-size:15px}
+nav.scroll a:hover{background:var(--emf)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+section{padding:clamp(40px,6vw,72px) 0;border-bottom:1px solid var(--line)}
+section>.wrap>p.intro{font-size:18px;color:var(--soft);max-width:44em;margin-top:12px}
+.hero-fig{margin:28px 0 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+figure{margin:0}
+figure img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:#fff}
+figcaption{font-size:14px;color:var(--soft);margin-top:8px;display:flex;gap:8px;align-items:center}
+.tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:5px;background:var(--pink);color:var(--ink)}
+.tag.after{background:var(--em);color:#fff}
+.findings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:2px;margin-top:28px;background:var(--line);border:2px solid var(--ink);border-radius:12px;overflow:hidden}
+.finding{background:var(--bg);padding:20px 22px;display:flex;flex-direction:column;gap:8px}
+.finding .sev{align-self:flex-start;font-size:12px;font-weight:600;padding:2px 8px;border-radius:5px}
+.sev.h{background:var(--pink)}.sev.m{background:var(--emf)}
+.finding p{color:var(--soft);font-size:15.5px}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin-top:28px}
+.rule{border:1px solid var(--line);border-radius:12px;padding:20px;background:var(--card)}
+.rule h3{margin-bottom:8px}
+.rule p{color:var(--soft);font-size:15.5px}
+.spec{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:24px;margin-top:28px}
+.spec>div{border-top:2px solid var(--ink);padding-top:16px}
+.spec h3{margin-bottom:12px}
+.row{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr);gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px;align-items:baseline}
+.row span:first-child{color:var(--soft)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}
+.b{min-height:44px;padding:0 16px;border-radius:10px;font:inherit;font-size:15px;font-weight:500;display:inline-flex;align-items:center;border:1px solid #d6d2cd;background:#f9f7f5;color:#2d2d2d}
+.b.p{background:#2d2d2d;border-color:#2d2d2d;color:#faf8f6;font-weight:600}
+.b.q{background:transparent;border-color:transparent;color:#6b6b6b;font-size:13px}
+.b.d{background:transparent;border:1px dashed #b9b4ae;color:#4a4a4a;flex:1 0 100%}
+.swatches{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.sw{display:flex;align-items:center;gap:8px;font-size:13.5px;padding:6px 10px 6px 6px;border:1px solid var(--line);border-radius:8px}
+.sw i{width:22px;height:22px;border-radius:5px;border:1px solid rgba(0,0,0,.12)}
+.screen{padding:clamp(28px,4vw,44px) 0;border-top:1px solid var(--line)}
+.screen:first-of-type{border-top:0}
+.screen-head{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px;align-items:start;margin-bottom:20px}
+.screen-head ul{margin:0;padding-left:20px;color:var(--soft)}
+.screen-head li{margin:3px 0}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+.pair.phone{grid-template-columns:repeat(3,minmax(0,260px));justify-content:start}
+.pair.tall figure{max-height:760px;overflow:auto;border-radius:10px}
+.keep{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:28px}
+.keep>div{padding:22px;border-radius:12px}
+.keep .yes{background:var(--emf)}
+.keep .no{background:var(--pink)}
+.keep ul{margin:10px 0 0;padding-left:20px}
+.keep li{margin:5px 0}
+.phases{margin-top:28px;display:flex;flex-direction:column;gap:2px;border:2px solid var(--ink);border-radius:12px;overflow:hidden;background:var(--line)}
+.phase{background:var(--bg);display:grid;grid-template-columns:minmax(0,4em) minmax(0,1fr) minmax(0,14em);gap:16px;padding:18px 20px;align-items:start}
+.phase .n{font-size:30px;font-weight:800;color:var(--em);line-height:1}
+.phase p{color:var(--soft);font-size:15.5px;margin-top:4px}
+.phase .risk{font-size:14px;color:var(--soft)}
+.phase .risk b{color:var(--ink);display:block}
+.qs{counter-reset:q;margin-top:24px;display:grid;gap:12px}
+.q{border-left:4px solid var(--em);padding:6px 0 6px 18px}
+.q p{color:var(--soft);font-size:15.5px;margin-top:4px}
+code{font-size:.92em;background:var(--emf);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+footer{padding:28px 0 48px;color:var(--soft);font-size:14px}
+.pair.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:820px){.pair.three{grid-template-columns:minmax(0,1fr)}}
+.ch{font-size:20px;margin:34px 0 8px}
+.cp{color:var(--soft);max-width:48em;margin:6px 0}
+.stat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:14px 0}
+.st{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--card)}
+.st .sl{display:flex;align-items:center;gap:7px;font-weight:700}
+.st.danger .sl{color:light-dark(#b42318,#f97066)}.st.warning .sl{color:light-dark(#c2410c,#fb923c)}.st.success .sl{color:light-dark(#15803d,#4ade80)}
+.st>p:nth-child(2){font-size:13px;color:var(--soft);margin:2px 0 8px}
+.st ul{margin:0;padding-left:18px;font-size:15px}
+.cgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.msg-err{margin:10px 0 6px;color:#b42318;background:color-mix(in srgb,#b42318 7%,#fff);border-left:3px solid #b42318;border-radius:8px;padding:8px 12px;font:600 15px/1.45 ui-sans-serif,system-ui,sans-serif}
+.msg-note{margin:0;color:#6b6b6b;font:400 15px/1.45 ui-sans-serif,system-ui,sans-serif}
+.wt{max-width:60em;margin-top:8px}
+.wt .row span:first-child{font-weight:600}
+.wording td:nth-child(2){color:var(--soft)}
+@media(max-width:820px){.stat,.cgrid{grid-template-columns:minmax(0,1fr)}.wording th:nth-child(4),.wording td:nth-child(4){display:none}}
+.ttok{width:100%;border-collapse:collapse;margin-top:20px;font-size:14.5px}
+.ttok th,.ttok td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.ttok i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+@media(max-width:820px){.ttok{font-size:13px}.ttok th:last-child,.ttok td:last-child{display:none}}
+@media(max-width:820px){header.top,.screen-head,.keep{grid-template-columns:minmax(0,1fr)}.hero-fig,.pair{grid-template-columns:minmax(0,1fr)}.pair.phone{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.phase{grid-template-columns:minmax(0,2.5em) minmax(0,1fr)}.phase .risk{grid-column:2}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="lead">
+    <h1>Admin panel redesign</h1>
+    <p>The panel works, but it is hard to read and cluttered. Every heading is the same size as body text, every button looks the same, the content people come for is buried under forms, and the same idea is drawn and worded differently from screen to screen. This redesign gives every screen a clear reading order, keeps boards free of forms, and makes labels, colours and words consistent, without changing what any screen does.</p>
+  </div>
+  <div class="verdict">
+    <b>Recommendation: build it in five phases, starting with the shared type, button and status rules.</b>
+    <ul>
+      <li>Most of the fix comes from one place: headings, buttons and status labels get real styles.</li>
+      <li>Every create and edit form moves into one shared modal, so boards and lists show only their items.</li>
+      <li>Routes, tables, roles and the existing palette stay; three status colours are added, and labels change only where the wording table says.</li>
+    </ul>
+  </div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+  <a href="#findings">Findings</a>
+  <a href="#rules">Design rules</a>
+  <a href="#system">System spec</a>
+  <a href="#consistency">Consistency</a>
+  <a href="#screens">Screens</a>
+  <a href="#scope">Scope</a>
+  <a href="#plan">Build plan</a>
+  <a href="#questions">Decisions</a>
+</nav>
+
+<section>
+  <div class="wrap">
+    <h2>The Overview, before and after</h2>
+    <p class="intro">Same data, same viewport (1440 × 900). The proposed version is a working prototype, captured from a real build, not a drawing.</p>
+    <div class="hero-fig">
+      <figure><img src="img/before-overview.webp" alt="The current Overview: plain-weight headings, a full-width grey Send button, and twelve identical cards with a full-width Open button in each" width="1600" height="1000"><figcaption><span class="tag">Today</span>Everything has the same weight; nothing leads the eye.</figcaption></figure>
+      <figure><img src="img/after-overview.webp" alt="The proposed Overview: a bold page title, My tasks with red Overdue, orange Due this week and green In progress headings beside the Assistant, an ink Publish button, and section cards with icons and an Open link along the foot" width="1600" height="1000"><figcaption><span class="tag after">Proposed</span>Title, then today's work, then the way into each section. My tasks groups read apart by colour, icon and word.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="findings">
+  <div class="wrap">
+    <h2>What makes it hard to use</h2>
+    <p class="intro">Found by signing in as the owner on a local build and walking every section at desktop and phone width, in both themes.</p>
+    <div class="findings">
+      <div class="finding"><span class="sev h">High</span><h3>No heading hierarchy</h3><p>Tailwind's reset makes every <code>h2</code> and <code>h3</code> body-sized and regular weight. "Tasks", "To do" and "0 points" all look the same, so a screen has no entry point.</p></div>
+      <div class="finding"><span class="sev h">High</span><h3>Every button is identical</h3><p>Publish, Save, Send, Remove and "Open Profile" share one grey pill. The one action that changes the live site looks the same as Rename.</p></div>
+      <div class="finding"><span class="sev h">High</span><h3>Forms bury the content</h3><p>Forms open in the middle of boards and lists, and Subscriptions keeps five of them on the page at all times, so the subscriptions themselves come last.</p></div>
+      <div class="finding"><span class="sev h">High</span><h3>The task board shouts its controls</h3><p>Each column header has four or five full-size buttons. Task cards are boxes inside boxes, and Overdue is grey text like everything else.</p></div>
+      <div class="finding"><span class="sev h">High</span><h3>Errors are hard to read</h3><p>Errors come in three looks across 22 styles. One of them is pink text on white at about 2.1 : 1 contrast, well under the 4.5 : 1 minimum.</p></div>
+      <div class="finding"><span class="sev m">Medium</span><h3>No feedback when you interact</h3><p>No hover, press or visible focus on buttons and fields. The panel feels unresponsive, and keyboard users can't see where they are.</p></div>
+      <div class="finding"><span class="sev m">Medium</span><h3>A cramped, wrapping top bar</h3><p>The Publish status hangs under the button and makes the bar 112 px tall. On a phone the bar takes nearly a fifth of the screen.</p></div>
+      <div class="finding"><span class="sev m">Medium</span><h3>Low-contrast chosen states</h3><p>The chosen Knowledge base tab is white text on light blue (about 2.2 : 1). Usage counts sit in a box above the page title and read as the most important thing.</p></div>
+      <div class="finding"><span class="sev m">Medium</span><h3>Mixed words for the same action</h3><p>Delete next to Remove, New next to Add, "Save" next to "Save note", and empty states with and without a full stop. The Assistant still says "Describe a task to add", though it can now change posts, notes and subscriptions.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="rules">
+  <div class="wrap">
+    <h2>Six design rules</h2>
+    <p class="intro">Each change in this document follows from one of these.</p>
+    <div class="rules">
+      <div class="rule"><h3>1. One thing leads</h3><p>Each screen has one page title, and each form or area has at most one ink-filled main action. Everything else steps down.</p></div>
+      <div class="rule"><h3>2. The content comes first</h3><p>Show what the owner came to see (subscriptions, tasks, notes) first. Charts follow it; settings and forms open on demand.</p></div>
+      <div class="rule"><h3>3. Quiet controls, loud facts</h3><p>Rarely used controls (Rename, Delete, Mark as done) become text buttons. Figures (prices, totals, points) and statuses get size, weight and colour.</p></div>
+      <div class="rule"><h3>4. Every control answers</h3><p>Hover, press and keyboard focus are visible on every control, including the ones styled inline today.</p></div>
+      <div class="rule"><h3>5. Change the look, not the panel</h3><p>Keep the routes, tables, roles and 44 px targets. Labels change only where the wording rules say so, together with the tests that read them.</p></div>
+      <div class="rule"><h3>6. Boards hold items; forms open on top</h3><p>Adding or changing anything opens a modal over the page. A board, list or page shows only its items and the buttons that open those modals.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="system">
+  <div class="wrap">
+    <h2>System spec</h2>
+    <p class="intro">Defined once, at zero specificity, in the admin block of <code>globals.css</code>, so any component rule still wins. The existing admin tokens stay; three status tokens are added to the same block, so the public site is untouched.</p>
+    <div class="spec">
+      <div>
+        <h3>Type scale (system sans, as today)</h3>
+        <div class="row"><span>Page title (h2)</span><span>26 px · 650 · −0.022em · balanced wrap</span></div>
+        <div class="row"><span>Card title (h3)</span><span>17 px · 600 · −0.012em</span></div>
+        <div class="row"><span>Area title (h4)</span><span>15 px · 600</span></div>
+        <div class="row"><span>Status label</span><span>13–15 px · 700 · status colour · icon</span></div>
+        <div class="row"><span>Field label</span><span>15 px · 500; the field itself stays 16 px · 400</span></div>
+        <div class="row"><span>Meta, counts</span><span>13–14 px · 400 · tabular numbers</span></div>
+        <div class="row"><span>Body</span><span>16 px · 1.55 line height · pretty wrap</span></div>
+      </div>
+      <div>
+        <h3>Four kinds of button</h3>
+        <div class="btns"><span class="b p">Save task</span><span class="b">Cancel</span><span class="b q">Rename</span></div>
+        <div class="btns"><span class="b d">+ Add task</span></div>
+        <div class="row"><span>Primary</span><span>Ink fill (<code>--foreground</code>), page-colour text. Publish, Send, each form's Save, and a page's one create button (Add subscription).</span></div>
+        <div class="row"><span>Secondary</span><span>Today's button, with weight 500. Cancel, toolbar buttons.</span></div>
+        <div class="row"><span>Quiet</span><span>No fill or border, muted 13 px text. Column actions, Sign out.</span></div>
+        <div class="row"><span>Add row</span><span>Dashed outline, full width, drawn plus sign.</span></div>
+        <div class="row"><span>States</span><span>Hover: a 6% ink wash laid over any fill. Press: 1 px down. Focus: 2 px accent ring.</span></div>
+      </div>
+      <div>
+        <h3>Colour, surfaces, modal</h3>
+        <div class="swatches">
+          <span class="sw"><i style="background:#faf8f6"></i>Page · --background</span>
+          <span class="sw"><i style="background:#fff"></i>Card · --surface</span>
+          <span class="sw"><i style="background:#2d2d2d"></i>Ink · --foreground</span>
+          <span class="sw"><i style="background:#7eb8da"></i>Marker · --accent-primary</span>
+          <span class="sw"><i style="background:#b42318"></i>New · --status-danger</span>
+          <span class="sw"><i style="background:#c2410c"></i>New · --status-warning</span>
+          <span class="sw"><i style="background:#15803d"></i>New · --status-success</span>
+        </div>
+        <div class="row"><span>Cards</span><span>White, 1 px strong border, 14 px radius; shadow only on hover.</span></div>
+        <div class="row"><span>Modal</span><span>36 rem (short forms) or 62 rem (notes, list entries); a bottom sheet on a phone.</span></div>
+        <div class="row"><span>Top bar</span><span>64 px, sticky, frosted; Publish status sits beside the button.</span></div>
+        <div class="row"><span>Icons</span><span>Lucide, as in the bottom bar: side menu, Overview cards and status labels.</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="consistency">
+  <div class="wrap">
+    <h2>One look, one set of words</h2>
+    <p class="intro">I walked every admin screen and the text in its components. These rules make each idea look and read the same everywhere.</p>
+
+    <h3 class="ch">1 · Status labels</h3>
+    <p class="cp">A status is always an icon, a word and a colour together, in bold (700), with its count in a pill of the same colour. Colour is never the only signal, so statuses still read apart in greyscale.</p>
+    <div class="stat">
+      <div class="st danger"><p class="sl"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>Danger</p><p>#b42318 light · #f97066 dark · 6.6 / 6.1 : 1</p><ul><li>My tasks: <b>Overdue</b></li><li>Task card: <b>Overdue</b></li><li>Urgent priority dot</li><li>Every error message</li><li>"Publish failed"</li></ul></div>
+      <div class="st warning"><p class="sl"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h5"/><path d="M17.5 17.5 16 16.3V14"/><circle cx="16" cy="16" r="6"/></svg>Warning</p><p>#c2410c light · #fb923c dark · 5.2 / 7.5 : 1</p><ul><li>My tasks: <b>Due this week</b></li><li>Task card: <b>Due today</b></li><li>Subscriptions: <b>Coming up soon</b></li><li>High priority dot</li></ul></div>
+      <div class="st success"><p class="sl"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4Z"/></svg>Active</p><p>#15803d light · #4ade80 dark · 5.0 / 9.8 : 1</p><ul><li>My tasks: <b>In progress</b></li></ul></div>
+    </div>
+    <p class="cp">Contrast is against the card in each theme. Medium priority keeps the blue marker and Low stays grey. A confirmation such as "Saved" stays quiet in muted text: a failure is loud, a success isn't.</p>
+
+    <h3 class="ch">2 · Messages</h3>
+    <div class="cgrid">
+      <div><p class="cp">One error style everywhere: danger-coloured text at 600 weight on a 7% danger tint, with a 3 px danger bar on the left. Status and help notes stay muted with no box.</p></div>
+      <div>
+        <p class="msg-err">The card could not be saved. Try again.</p>
+        <p class="msg-note">No repayments recorded for this month.</p>
+      </div>
+    </div>
+
+    <h3 class="ch">3 · Weight</h3>
+    <div class="wt">
+      <div class="row"><span>700</span><span>Status labels and their count pills. Nothing else.</span></div>
+      <div class="row"><span>650</span><span>Page title, money figures (monthly totals, prices).</span></div>
+      <div class="row"><span>600</span><span>Card, area and modal titles, column names, error messages.</span></div>
+      <div class="row"><span>500</span><span>Button text, field labels.</span></div>
+      <div class="row"><span>400</span><span>Body, task titles in lists, meta lines (renewal, tag, payment) at one size, notes.</span></div>
+    </div>
+
+    <h3 class="ch">4 · Create and edit in a modal</h3>
+    <div class="wt">
+      <div class="row"><span>Where</span><span>Add task, Add and Rename column, Manage tags, Add and Edit note, every list entry (Experience, Projects, Certifications, Tech stack), Add and Edit subscription, Monthly income, Record spending, Repayments, Cards, Subscription tags. Profile stays a page: it is one record, so the page is the form.</span></div>
+      <div class="row"><span>Shell</span><span>One dialog, built on the shell the opened task already uses. The title names the action and its target ("Add task to To do", "Edit Netflix"), with a Close button, a scrolling body, and Save and Cancel pinned to the foot.</span></div>
+      <div class="row"><span>Phone</span><span>Below 640 px it opens as a bottom sheet, 92% of the screen tall, like the date picker.</span></div>
+      <div class="row"><span>Behaviour</span><span>Focus moves in, stays inside and returns to the button that opened it. A press on the scrim never closes a form, so typed text isn't lost; Close, Cancel and the unsaved-changes guard work as today.</span></div>
+    </div>
+
+    <h3 class="ch">5 · Words</h3>
+    <div class="wt">
+      <div class="row"><span>Delete vs Remove</span><span><b>Delete</b> when the thing is gone for good, after a confirm. <b>Remove</b> only when the original stays: a link from a task, a paragraph from an unsaved form.</span></div>
+      <div class="row"><span>Add, not New</span><span>Every create button is "Add &lt;thing&gt;".</span></div>
+      <div class="row"><span>Save</span><span>"Save &lt;thing&gt;" on every form. "Save" by itself goes.</span></div>
+      <div class="row"><span>Edit vs Rename</span><span><b>Rename</b> when only the name changes (column, card, subscription tag); <b>Edit</b> when more does (a task tag also has a colour).</span></div>
+      <div class="row"><span>Full stops</span><span>Sentences end with one, including empty states. Buttons, labels, headings and chips don't.</span></div>
+      <div class="row"><span>Errors</span><span>"&lt;The thing&gt; could not be &lt;done&gt;." then "Try again." whenever trying again can help.</span></div>
+      <div class="row"><span>Case</span><span>Sentence case. Section names stay capitalised as names ("Open Tasks").</span></div>
+    </div>
+    <table class="ttok wording">
+      <thead><tr><th>Where</th><th>Today</th><th>Proposed</th><th>Test files</th></tr></thead>
+      <tbody>
+        <tr><td>Task column, checklist item</td><td>Remove</td><td>Delete</td><td>5</td></tr>
+        <tr><td>Task tags, subscription tags</td><td>New tag</td><td>Add tag</td><td>3</td></tr>
+        <tr><td>Spending cards</td><td>New card</td><td>Add card</td><td>4</td></tr>
+        <tr><td>Task notes</td><td>New note / Add note</td><td>Add note</td><td>2</td></tr>
+        <tr><td>Task, note, entry, subscription, profile, sprint, card and tag forms</td><td>Save</td><td>Save task, Save note, Save entry…</td><td>6</td></tr>
+        <tr><td>Empty states</td><td>No notes yet · No tasks here · No tags yet · No subscriptions yet · No images uploaded yet · No earlier saves yet · No links yet · No time entries yet · No saved versions yet</td><td>The same, each ending in a full stop</td><td>24, counted per message</td></tr>
+        <tr><td>Sprint note, My tasks empty</td><td>Showing all tasks · Nothing needs you right now</td><td>Each ending in a full stop</td><td>2</td></tr>
+      </tbody>
+    </table>
+    <p class="note">"Test files" counts the end-to-end specs that check the exact words; each change updates them in the same commit.</p>
+  </div>
+</section>
+
+<section id="screens">
+  <div class="wrap">
+    <h2>Screen by screen</h2>
+    <p class="intro">Each pair is the same screen with the same made-up sample data, before and after.</p>
+
+    <div class="screen">
+      <div class="screen-head">
+        <h3>Tasks: a board, not a button wall</h3>
+        <ul>
+          <li>Columns become tinted lanes; name and points share one line, with points as a small pill.</li>
+          <li>"Add task" becomes a dashed add row; Rename, Delete and Mark as done become quiet text buttons.</li>
+          <li>Cards are white and lifted. Priority becomes a dot chip and the due date a chip.</li>
+          <li>Overdue (red) and Due today (orange) lead the card as status labels, matching My tasks.</li>
+          <li>Add task, Rename, Add column and Manage tags open in the modal.</li>
+        </ul>
+      </div>
+      <div class="pair">
+        <figure><img src="img/before-tasks.webp" alt="Current task board: each column has Add task, Rename, Remove and Mark as done column as full buttons; cards show priority and due date as plain lines" loading="lazy" width="1600" height="1000"><figcaption><span class="tag">Today</span></figcaption></figure>
+        <figure><img src="img/after-tasks.webp" alt="Proposed task board: tinted lanes, a points pill, a dashed Add task row, Rename, Delete and Mark as done as small text actions, and white cards with priority and date chips; the overdue card opens with a bold red Overdue label and an alert icon" loading="lazy" width="1600" height="1000"><figcaption><span class="tag after">Proposed</span></figcaption></figure>
+      </div>
+    </div>
+
+    <div class="screen" id="modals">
+      <div class="screen-head">
+        <h3>Create and edit: one modal, every section</h3>
+        <ul>
+          <li>The page stays put underneath, dimmed; nothing on it moves when a form opens.</li>
+          <li>The title says what the form does and to what. Save names what it saves.</li>
+          <li>A subscription's tag is chosen here, so the cards lose their "Choose tag for …" buttons.</li>
+        </ul>
+      </div>
+      <div class="pair three">
+        <figure><img src="img/modal-task.webp" alt="Add task to To do: a narrow modal over the task board with Title, Description, Priority, Points, Due date, Repeats and Sprint, and Save task and Cancel at the foot" loading="lazy" width="1600" height="1000"><figcaption><span class="tag after">Proposed</span>Tasks</figcaption></figure>
+        <figure><img src="img/modal-subscription.webp" alt="Edit Netflix: a narrow modal over the Subscriptions page with Name, Price, Currency, Billing period, Renewal day, Payment and Tag, and Save subscription and Cancel" loading="lazy" width="1600" height="1000"><figcaption><span class="tag after">Proposed</span>Subscriptions</figcaption></figure>
+        <figure><img src="img/modal-note.webp" alt="Add note: a wide modal over the Knowledge base with Title, Main topic, Course and a tall Text field, and Save note and Cancel" loading="lazy" width="1600" height="1000"><figcaption><span class="tag after">Proposed</span>Knowledge base</figcaption></figure>
+      </div>
+    </div>
+
+    <div class="screen">
+      <div class="screen-head">
+        <h3>Subscriptions: the list first</h3>
+        <ul>
+          <li>One toolbar, the monthly totals, the subscriptions, then three charts. No forms sit on the page, so it is about 40% shorter.</li>
+          <li>The toolbar holds Add subscription (the one ink button), Monthly income, Record spending, Repayments, Cards and Tags; each opens its modal.</li>
+          <li>Totals and prices are large with tabular numbers. Cards show only Edit and Delete; "Coming up soon" is a warning label.</li>
+          <li>The yearly chart is interactive. Each month's bar is a button: click, tap or arrow to it and its breakdown opens beside the chart (below it on a phone). The breakdown shows each source, the total against income, and what's left over. The rest of the bars fade.</li>
+          <li>It opens on the latest month with figures. The twelve month lines move behind "Show all months", so screen readers and the yearly-bars tests still read them.</li>
+        </ul>
+      </div>
+      <div class="pair tall">
+        <figure><img src="img/before-subscriptions.webp" alt="Current Subscriptions page, full length: income, charts, tags, cards, spending and repayment forms all come before the list of subscriptions at the very bottom" loading="lazy" width="1600" height="4194"><figcaption><span class="tag">Today</span>Scroll inside: the subscriptions are at the very bottom.</figcaption></figure>
+        <figure><img src="img/after-subscriptions.webp" alt="Proposed Subscriptions page: a toolbar of six buttons, large monthly totals and four subscription cards with Edit and Delete only, then the spend-by-tag pie, the monthly budget pie and the yearly bars with December chosen and its breakdown beside the chart" loading="lazy" width="1600" height="2421"><figcaption><span class="tag after">Proposed</span>A toolbar, the subscriptions, the charts.</figcaption></figure>
+      </div>
+    </div>
+
+    <div class="screen">
+      <div class="screen-head">
+        <h3>List editors: the list stays</h3>
+        <ul>
+          <li>Experience, Projects, Certifications and Tech stack open Add entry and Edit entry in a wide modal over the list, instead of replacing the list with a form.</li>
+          <li>Labels step up to weight 500; inputs keep 16 px so phones don't zoom.</li>
+          <li>An empty list becomes a dashed panel instead of a stray line.</li>
+        </ul>
+      </div>
+      <div class="pair">
+        <figure><img src="img/before-form.webp" alt="Current Add entry form for Experience: fields span the full content width with a small grey Save button" loading="lazy" width="1600" height="1000"><figcaption><span class="tag">Today</span></figcaption></figure>
+        <figure><img src="img/after-form.webp" alt="Proposed Experience: Add entry opens in a wide modal over the list, with Title, Company, dates, Description and Details, and Save entry and Cancel pinned at the foot" loading="lazy" width="1600" height="1000"><figcaption><span class="tag after">Proposed</span></figcaption></figure>
+      </div>
+    </div>
+
+    <div class="screen">
+      <div class="screen-head">
+        <h3>Knowledge base: a calmer header</h3>
+        <ul>
+          <li>Usage counts become a quiet strip with a rule below it, still above the area switch.</li>
+          <li>Notes / Ask / Study becomes a segmented control: the chosen area is lifted in white with ink text, not white text on light blue.</li>
+          <li>Notes stay grouped by course; a note opens in the wide modal.</li>
+        </ul>
+      </div>
+      <div class="pair">
+        <figure><img src="img/before-knowledge.webp" alt="Current Knowledge base: a boxed usage panel above three buttons, with the chosen one in light blue" loading="lazy" width="1600" height="1000"><figcaption><span class="tag">Today</span></figcaption></figure>
+        <figure><img src="img/after-knowledge.webp" alt="Proposed Knowledge base: a thin usage strip, then a segmented Notes, Ask, Study control, then the page title and the notes grouped by course, CKA and COMP101" loading="lazy" width="1600" height="1000"><figcaption><span class="tag after">Proposed</span></figcaption></figure>
+      </div>
+    </div>
+
+    <div class="screen">
+      <div class="screen-head">
+        <h3>Dark theme</h3>
+        <ul>
+          <li>The same rules with the existing dark tokens and the lighter status colours. Primary buttons swap to a light fill with dark text.</li>
+          <li>Colours switch instantly with the theme, never fading.</li>
+        </ul>
+      </div>
+      <div class="pair">
+        <figure><img src="img/before-dark.webp" alt="Current Overview in the dark theme" loading="lazy" width="1600" height="1000"><figcaption><span class="tag">Today</span></figcaption></figure>
+        <figure><img src="img/after-dark.webp" alt="Proposed Overview in the dark theme, with a light Publish button, lifted cards and coral, orange and green My tasks headings" loading="lazy" width="1600" height="1000"><figcaption><span class="tag after">Proposed</span></figcaption></figure>
+      </div>
+    </div>
+
+    <div class="screen">
+      <div class="screen-head">
+        <h3>Phone (390 px): Overview and modals</h3>
+        <ul>
+          <li>Publish sits on its own row with its status beside it, inside 375 px.</li>
+          <li>The status labels and section cards follow the desktop rules; the bottom bar keeps its chosen marker.</li>
+          <li>Every modal opens as a bottom sheet over the page, with Save and Cancel pinned above the screen's edge.</li>
+        </ul>
+      </div>
+      <div class="pair phone">
+        <figure><img src="img/before-phone.webp" alt="Current phone Overview" loading="lazy" width="780" height="1688"><figcaption><span class="tag">Today</span>Overview</figcaption></figure>
+        <figure><img src="img/after-phone.webp" alt="Proposed phone Overview with a compact top bar, a Publish row and My tasks with red, orange and green status headings" loading="lazy" width="780" height="1688"><figcaption><span class="tag after">Proposed</span>Overview</figcaption></figure>
+        <figure><img src="img/modal-phone.webp" alt="Proposed phone Add task to To do: a bottom sheet over the task board with the task fields and Save task and Cancel pinned at the bottom" loading="lazy" width="780" height="1688"><figcaption><span class="tag after">Proposed</span>Add task</figcaption></figure>
+      </div>
+    </div>
+
+    <div class="screen">
+      <div class="screen-head">
+        <h3>Phone: Subscriptions</h3>
+        <ul>
+          <li>Today the first screen is the income form; the subscriptions start several screens down. Proposed, the toolbar, the totals and the whole first subscription fit on the first screen.</li>
+          <li>The toolbar stays on one row that scrolls sideways, so it takes one line instead of three. The row runs to the screen edges and fades at the right, so the cut-off button shows there is more. The page itself never scrolls sideways. Each button keeps its 44 px height and opens its bottom sheet.</li>
+          <li>On the yearly chart, month names shrink to fit in one line and the chosen month's breakdown opens under the chart.</li>
+        </ul>
+      </div>
+      <div class="pair phone">
+        <figure><img src="img/before-sub-phone.webp" alt="Current phone Subscriptions: a plain Add subscription button and two totals, then the Monthly income form fills the rest of the first screen" loading="lazy" width="780" height="1688"><figcaption><span class="tag">Today</span>First screen</figcaption></figure>
+        <figure><img src="img/after-sub-phone.webp" alt="Proposed phone Subscriptions: a bold title, a one-row toolbar showing Add subscription in ink and Monthly income, with the next button cut off at the right edge, then large monthly totals, the whole first subscription card with Edit and Delete, and the start of the next card" loading="lazy" width="780" height="1688"><figcaption><span class="tag after">Proposed</span>First screen</figcaption></figure>
+        <figure><img src="img/after-sub-phone-yearly.webp" alt="Proposed phone yearly spending: twelve bars with three-letter month names on one line, December chosen and its breakdown underneath: SGD 795.14 spent of SGD 5,200.00 income, split into Subscriptions, Everyday Visa and Cash, with SGD 4,404.86 left over" loading="lazy" width="780" height="1688"><figcaption><span class="tag after">Proposed</span>Yearly chart, December chosen</figcaption></figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="scope">
+  <div class="wrap">
+    <h2>Scope</h2>
+    <div class="keep">
+      <div class="yes">
+        <h3>Changes</h3>
+        <ul>
+          <li>Admin-only CSS: the type scale, interaction states and three status tokens in the admin block of <code>globals.css</code>, plus the admin CSS modules.</li>
+          <li>One shared <code>FormModal</code> on the task dialog's shell, used by every create and edit form; a bottom sheet on phones.</li>
+          <li>A <code>primaryButtonStyle</code> in <code>formParts.tsx</code>.</li>
+          <li>Markup: icons in the menu, on Overview cards and on status labels; Subscriptions toolbar and order; the interactive yearly chart; quiet column actions.</li>
+          <li>The words in the wording table, and the Assistant's description.</li>
+        </ul>
+      </div>
+      <div class="no">
+        <h3>Stays the same</h3>
+        <ul>
+          <li>The existing admin palette and the system font (both pinned by an acceptance test).</li>
+          <li>Roles and accessible names outside the wording table; routes, tables and settings.</li>
+          <li>Publish in the top bar, Sign out in the menu, My tasks above the section cards, 44 px targets.</li>
+          <li>No new dependency; no public page is touched.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="plan">
+  <div class="wrap">
+    <h2>Build plan</h2>
+    <p class="intro">Five phases, each a reviewable change with its own end-to-end specs, through the usual pipeline.</p>
+    <div class="phases">
+      <div class="phase"><span class="n">1</span><div><h3>Shared type, states and status</h3><p>The type scale, hover / press / focus layer, labels, primary button, status tokens and the one error style.</p></div><div class="risk"><b>Low risk</b>Colours must not fade on theme change (contrast tests read just after a toggle).</div></div>
+      <div class="phase"><span class="n">2</span><div><h3>Shell and Overview</h3><p>Top bar, side menu with icons, Publish block, Overview layout, section cards and My tasks status labels.</p></div><div class="risk"><b>Medium risk</b>Arrows and plus signs must be drawn, not typed, or they join the buttons' names.</div></div>
+      <div class="phase"><span class="n">3</span><div><h3>Form modal</h3><p>The shared modal and its phone sheet, then every create and edit form moved into it.</p></div><div class="risk"><b>High risk</b>Many specs find forms inline on the page; each one needs its steps updated to open and close the modal.</div></div>
+      <div class="phase"><span class="n">4</span><div><h3>Task board and Subscriptions</h3><p>Lanes, add row, quiet actions, chips and status labels; the Subscriptions toolbar and order, and the interactive yearly chart.</p></div><div class="risk"><b>Medium risk</b>Overdue must still add one line to its card; the yearly month lines must stay readable.</div></div>
+      <div class="phase"><span class="n">5</span><div><h3>Words and Knowledge base</h3><p>The wording table with its tests, empty states, the segmented switch and usage strip.</p></div><div class="risk"><b>Medium risk</b>About 45 test references read the exact words; usage counts stay 14 px+ and above the switch.</div></div>
+    </div>
+    <p class="intro">Test status: the first prototype (type, buttons, Overview, task board) passed cms-panel-shell, overview-my-tasks-card, show-overdue-tasks, question-usage-counts, group-admin-menu-sections and choose-phone-bottom-bar. No spec has been run against the status, modal or wording changes yet; phases 3 and 5 are expected to need test updates.</p>
+  </div>
+</section>
+
+<section id="questions">
+  <div class="wrap">
+    <h2>Decisions for you</h2>
+    <div class="qs">
+      <div class="q"><h3>Switch the panel to Geist?</h3><p>The public site already loads Geist. Using it in the panel would make it feel like one product, but an acceptance test pins the panel to the system font, so that test would need updating.</p></div>
+      <div class="q"><h3>Keep the light-blue accent?</h3><p>It works as a marker and focus ring, but white text on it fails contrast (about 2.2 : 1). That's why primary buttons use ink. A deeper blue would allow coloured buttons.</p></div>
+      <div class="q"><h3>Restyle the sign-in card?</h3><p>Left as it is because a test pins its button colours. It's the first thing anyone sees, so it may be worth changing.</p></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">Mockups were captured from a local build with made-up sample data. The prototype code is kept in a git stash on the working branch for reference; nothing has been committed.</div>
+</footer>
+</body>
+
+</html>

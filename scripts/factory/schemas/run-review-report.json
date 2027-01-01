@@ -1,0 +1,56 @@
+{
+  "type": "object",
+  "required": ["status", "summary", "wentWrong", "wentRight", "doBetter", "suggestions"],
+  "properties": {
+    "status": { "enum": ["DONE"] },
+    "summary": { "type": "string", "minLength": 1 },
+    "wentWrong": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["what", "cause", "evidence"],
+        "properties": {
+          "what": { "type": "string", "minLength": 1 },
+          "cause": { "type": "string", "minLength": 1 },
+          "evidence": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+        }
+      }
+    },
+    "wentRight": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["what", "evidence"],
+        "properties": {
+          "what": { "type": "string", "minLength": 1 },
+          "evidence": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+        }
+      }
+    },
+    "doBetter": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["what", "evidence"],
+        "properties": {
+          "what": { "type": "string", "minLength": 1 },
+          "evidence": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+        }
+      }
+    },
+    "suggestions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["change", "where", "answers", "evidence"],
+        "properties": {
+          "change": { "type": "string", "minLength": 1 },
+          "where": { "type": "string", "minLength": 1 },
+          "answers": { "type": "string", "minLength": 1 },
+          "evidence": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+        }
+      }
+    },
+    "read": { "type": "array", "items": { "type": "string" } }
+  }
+}

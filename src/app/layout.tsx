@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Fraunces, Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "./components/ThemeProvider";
+import { SITE_URL } from "@/lib/site";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -14,6 +15,15 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
   display: "swap",
 });
+
+const fraunces = Fraunces({
+  variable: "--font-fraunces",
+  subsets: ["latin"],
+  display: "swap",
+  weight: "variable",
+});
+
+const IS_STAGING = process.env.NEXT_PUBLIC_STAGING === "true";
 
 export const metadata: Metadata = {
   title: {
@@ -33,14 +43,14 @@ export const metadata: Metadata = {
     "Next.js",
     "ASP.NET",
   ],
-  authors: [{ name: "Keith Lim", url: "https://thegoldenpothos.dev" }],
+  authors: [{ name: "Keith Lim", url: SITE_URL }],
   creator: "Keith Lim",
-  metadataBase: new URL("https://thegoldenpothos.dev"),
+  metadataBase: new URL(SITE_URL),
   openGraph: {
     title: "thegoldenpothos — Keith Lim",
     description:
       "Software engineer, plant lover, coffee enthusiast. Explore my portfolio.",
-    url: "https://thegoldenpothos.dev",
+    url: SITE_URL,
     siteName: "thegoldenpothos",
     locale: "en_SG",
     type: "website",
@@ -51,17 +61,19 @@ export const metadata: Metadata = {
     description:
       "Software engineer, plant lover, coffee enthusiast. Explore my portfolio.",
   },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      "max-video-preview": -1,
-      "max-image-preview": "large",
-      "max-snippet": -1,
-    },
-  },
+  robots: IS_STAGING
+    ? { index: false, follow: false }
+    : {
+        index: true,
+        follow: true,
+        googleBot: {
+          index: true,
+          follow: true,
+          "max-video-preview": -1,
+          "max-image-preview": "large",
+          "max-snippet": -1,
+        },
+      },
 };
 
 export default function RootLayout({
@@ -70,7 +82,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${geistSans.variable} ${geistMono.variable} ${fraunces.variable}`}
+    >
       <head>
         {/* Prevent FOUC for dark mode */}
         <script
@@ -79,9 +95,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
+      <body className="antialiased">
         <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>

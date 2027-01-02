@@ -1,7 +1,7 @@
 # Values In Everyday Wording Are Understood And Marked — Feature Specification
 
 > Story: [story.md](story.md). Impact: [impact.md](impact.md). Design: docs/requirements/assistant-understands-free-wording-design.md.
-> Version 4 · 2027-01-02
+> Version 5 · 2027-01-02
 
 ## 1. Scenarios
 
@@ -212,6 +212,7 @@ Every Step that names an older spec: change only the assertions listed (and an e
 - **Tests:** E2E-10, E2E-11, E2E-12, E2E-13
 - **Depends on:** Step 2
 - **Files:**
+  - change `src/lib/admin/assistantWorkedOut.ts`
   - change `src/lib/admin/assistantFamily.ts`
   - change `src/lib/server/assistantStore.ts`
   - change `src/lib/admin/assistantClient.ts`
@@ -230,7 +231,7 @@ Every Step that names an older spec: change only the assertions listed (and an e
   - `npx playwright test e2e/assistant-works-out-values-from-wording.spec.ts -g "E2E-10|E2E-11|E2E-12|E2E-13"` → 4 passed
   - `npx playwright test e2e/assistant-records-income-and-spending.spec.ts e2e/assistant-answers-subscription-questions.spec.ts e2e/assistant-manages-all-subscriptions-acceptance.spec.ts --workers=1` → all pass
 - **Stop-if:** `parseModelText`'s `from` cannot reach a family reader through `ReplyFamily.read`.
-- **Notes:** `ReplyFamily` gains optional `facts` (required in Step 8). `assistantClient.ts` accepts an optional top-level `marks` on every proposal kind (task, list, profile, post, note, income, spending), so Steps 4 to 8 need no guard change for it. `AssistantChat.tsx` hands `reply.marks` to the two money builders; the list, post and note builders already get the whole reply. Older assertions: records-income E2E-10: "set my monthly income" with a model amount asks the amount; a model `USD` nobody typed gives an SGD proposal marked "Suggested" (update the card and message counts). E2E-14: a card nobody typed gets the existing card question. answers E2E-10 third case gets the card question.
+- **Notes:** `ReplyFamily` gains optional `facts` (required in Step 8). `assistantClient.ts` accepts an optional top-level `marks` on every proposal kind (task, list, profile, post, note, income, spending), so Steps 4 to 8 need no guard change for it. `AssistantChat.tsx` hands `reply.marks` to the two money builders; the list, post and note builders already get the whole reply. Older assertions: records-income E2E-10: "set my monthly income" with a model amount asks the amount; a model `USD` nobody typed gives an SGD proposal marked "Suggested" (update the card and message counts). E2E-14: a card nobody typed gets the existing card question. answers E2E-10 third case gets the card question. records-income E2E-07, the `CHF` case: asks currency (`"CHF" was not understood. What is the currency of this monthly income?`), no card is added (six cards; adjust the card and message counts); the other six cases are unchanged. A quoted range or vague amount that stops inside a longer figure ("five or six" of "five or six thousand", E2E-13) is unread by the shared rule in `assistantWorkedOut.ts`, not by a check of its own in `assistantMoney.ts`.
 
 ### Step 4 — Experience, projects, tech stack and certifications take everyday wording
 
@@ -292,7 +293,7 @@ Every Step that names an older spec: change only the assertions listed (and an e
   - `npx playwright test e2e/assistant-works-out-values-from-wording.spec.ts -g "E2E-19|E2E-20|E2E-21|E2E-22|E2E-23|E2E-24"` → 6 passed
   - `npx playwright test e2e/assistant-manages-subscriptions.spec.ts e2e/assistant-manages-subscription-tags.spec.ts e2e/assistant-manages-spending-cards.spec.ts e2e/assistant-manages-friend-repayments.spec.ts e2e/assistant-sets-subscription-payment.spec.ts e2e/assistant-suggests-note-and-subscription-fields.spec.ts e2e/assistant-fills-missing-fields-acceptance.spec.ts e2e/assistant-manages-all-subscriptions-acceptance.spec.ts --workers=1` → all pass
 - **Stop-if:** a section's `typed` extra guards something `readFacts` cannot express (the dropped untyped "cash" payment stays as it is).
-- **Notes:** `fact` becomes required; `role`, `FieldRole` and the `typed` extras go. Older assertions (the facts asked are every one the words do not give). subscriptions E2E-06: name, price, period, day, month rows ask that fact; `currency: "USD"` and untyped `leftOut` give a proposal (currency per D4); `target: "Disney"` asks name; shape, emoji and cut-off rows stay unclear. suggests-note-and-subscription E2E-13: rows ask price and day; propose with SGD "Suggested"; ask day; ask period and renewal month; ask name. E2E-27, E2E-28: ask billing period. fills ACC-14 three subscription rows likewise. cards E2E-15: asks name; SGD "Suggested" proposal; asks currency. repayments E2E-14: asks note; asks amount; card question; current month "Suggested" proposal; asks amount.
+- **Notes:** `fact` becomes required; `role`, `FieldRole` and the `typed` extras go. Older assertions (the facts asked are every one the words do not give). subscriptions E2E-06: name, price, period, day, month rows ask that fact; `currency: "USD"` and untyped `leftOut` give a proposal (currency per D4); `target: "Disney"` asks name; shape, emoji and cut-off rows stay unclear. suggests-note-and-subscription E2E-13: rows ask price and day; propose with SGD "Suggested"; ask day; ask period and renewal month; ask name. E2E-27, E2E-28: ask billing period. fills ACC-14 three subscription rows likewise. cards E2E-15: asks name; SGD "Suggested" proposal; asks currency. repayments E2E-14: asks note; asks amount; card question; current month "Suggested" proposal; asks amount. The unheld code `CHF` asks currency, with no proposal or card: subscriptions E2E-04 and E2E-21 `CHF` rows (the other rows are unchanged), cards E2E-04's `CHF` add, and the cards test that sends "add a card Zed in CHF" (three add cards stay).
 
 ### Step 6 — The profile and blog posts take everyday wording
 

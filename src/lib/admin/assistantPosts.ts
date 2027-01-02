@@ -5,12 +5,12 @@ import type { BlogPostContent } from "./blogposts";
 import { leftOut as leftOutText, which as whichText } from "./assistantText";
 import { blogPostFromData, checkBlogPost, parseTags, sortBlogPosts } from "./blogposts";
 import { deleteQuestion } from "./list";
+import { WEEKDAYS, resolveWeekday, type Weekday } from "./assistantDay";
 import { parseModelText } from "./assistantParse";
 import type { ModelReply } from "./assistantParse";
 import { findTarget, message, notFoundText, nothingText, readGuarded, typedChecks } from "./assistantReader";
 import type { ReaderContext, ReplyFamily } from "./assistantFamily";
 import type { MessageReason } from "./assistant";
-import { shiftDay } from "./calendar";
 import { suggestedKeys } from "./assistantSuggest";
 import { pickFrom } from "./assistantQuestion";
 import type { PickState } from "./assistantQuestion";
@@ -110,17 +110,6 @@ export function sameContent(a: BlogPostContent, b: BlogPostContent): boolean {
 }
 
 const UNCLEAR: PostMessage = { kind: "message", reason: "unclear", text: POST_ASSISTANT_MESSAGES.unclear };
-// Sunday first, as Date.getUTCDay counts. The weekday words are resolved here, not through assistant.ts, whose
-// aliased imports a plain module load cannot follow; the rule is that of resolveWeekday in assistant.ts.
-const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
-type Weekday = (typeof WEEKDAYS)[number];
-
-function resolveWeekday(today: string, weekday: Weekday): string {
-  const now = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, Number(today.slice(8, 10)))).getUTCDay();
-  const ahead = (WEEKDAYS.indexOf(weekday) - now + 7) % 7;
-  return shiftDay(today, ahead === 0 ? 7 : ahead);
-}
-
 const DAY_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
 
 function proseTyped(text: string, instruction: string): boolean {

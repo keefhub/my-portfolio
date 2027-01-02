@@ -246,6 +246,8 @@ test.describe("assistant repayments browser flows", () => {
 
   test("E2E-05: an amount, note or month the section cannot hold is marked and cannot be approved", async ({ browser, request }) => {
     await addCard(request, "Visa", "SGD");
+    const current = await sgMonth(request);
+    const lastMonth = new Date(Date.UTC(Number(current.slice(0, 4)), Number(current.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7);
     const { page, requests, close } = await ownerPage(browser);
     const mark = requests.length;
     const long100 = "A".repeat(100);
@@ -258,7 +260,7 @@ test.describe("assistant repayments browser flows", () => {
       { reply: ADD("Alex", 1.234, "Visa", "November"), text: "Alex paid me back 1.234 on Visa in November", problem: AMOUNT_PROBLEM, row: "Amount", shows: "1.23" },
       { reply: ADD(long100, 80, "Visa", "November"), text: `${long100} paid me back 80 on Visa in November`, problem: null, row: "Note", shows: long100 },
       { reply: ADD(long101, 80, "Visa", "November"), text: `${long101} paid me back 80 on Visa in November`, problem: NOTE_PROBLEM, row: "Note", shows: long101 },
-      { reply: ADD("Alex", 80, "Visa", "last month"), text: "Alex paid me back 80 on Visa in last month", problem: MONTH_PROBLEM, row: "Month", shows: "last month" },
+      { reply: ADD("Alex", 80, "Visa", "last month"), text: "Alex paid me back 80 on Visa in last month", problem: null, row: "Month", shows: monthText(lastMonth) },
       { reply: ADD("Alex", 80, "Visa", "March 1999"), text: "Alex paid me back 80 on Visa in March 1999", problem: MONTH_PROBLEM, row: "Month", shows: "March 1999" },
     ];
     let n = 0;

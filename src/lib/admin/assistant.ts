@@ -1,3 +1,4 @@
+import { WEEKDAYS, resolveWeekday, type Weekday } from "@/lib/admin/assistantDay";
 import { suggestedKeys } from "@/lib/admin/assistantSuggest";
 import { typedIn } from "@/lib/admin/assistantText";
 import type { ReaderContext } from "@/lib/admin/assistantFamily";
@@ -58,21 +59,7 @@ export type AssistantServerReply =
   | { kind: "edit"; edit: TaskEdit }
   | { kind: "delete"; deletion: TaskDeletion };
 
-export const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
-export type Weekday = (typeof WEEKDAYS)[number];
-
-// 0 = Sunday, from the UTC parts of the day text.
-export function dayOfWeek(day: string): number {
-  return new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)))).getUTCDay();
-}
-
-const SUNDAY_FIRST: readonly Weekday[] = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-
-// The day 1 to 7 days after `today` that has the weekday (the weekday of `today` itself gives a week later).
-export function resolveWeekday(today: string, weekday: Weekday): string {
-  const ahead = (SUNDAY_FIRST.indexOf(weekday) - dayOfWeek(today) + 7) % 7;
-  return shiftDay(today, ahead === 0 ? 7 : ahead);
-}
+export { WEEKDAYS, dayOfWeek, resolveWeekday, type Weekday } from "@/lib/admin/assistantDay";
 
 // The trimmed instruction, or null when it is not 1 to 2000 characters or holds a NUL character.
 export function checkInstruction(value: unknown): string | null {

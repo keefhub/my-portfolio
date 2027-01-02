@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Locator } from "@playwright/test";
 import { encode } from "next-auth/jwt";
 
 test.describe.configure({ mode: "default" });
@@ -296,6 +296,155 @@ test("E2E-06: a question about last month and this month is answered, changing n
   expect(last).toMatchObject({ kind: "message", reason: "answer", text: "DBS Altitude, December 2026: SGD 420.00." });
   const left = await ask("what's left over this month", "left-over", null, "this month");
   expect(left).toMatchObject({ kind: "message", reason: "answer", text: "Left over in January 2027: SGD 2,900.00." });
+
+  expect(await stored()).toEqual(before);
+});
+
+type Marked = {
+  kind?: string;
+  reason?: string;
+  text?: string;
+  edit?: { after?: unknown; suggested?: string[] };
+  marks?: { worked?: { key: string; words: string }[] };
+};
+
+async function assist(request: APIRequestContext, instruction: string, model: unknown, turns?: unknown[]): Promise<Marked> {
+  fs.writeFileSync(path.join(ANSWER_DIR, "assistant-reply"), JSON.stringify(model));
+  const reply = await send(request, "POST", ROUTE, turns ? { instruction, turns } : { instruction });
+  expect(reply.status).toBe(200);
+  return (reply.json ?? {}) as Marked;
+}
+
+async function addCard(request: APIRequestContext, name: string): Promise<string> {
+  const added = await send(request, "POST", CARDS, { name, currency: "SGD" });
+  expect(added.status).toBe(200);
+  return (added.json as { card: { id: string } }).card.id;
+}
+
+const amountsOf = async (request: APIRequestContext, year: number): Promise<unknown[]> =>
+  ((await send(request, "GET", `${SPENDING}?year=${year}`)).json as { amounts: unknown[] }).amounts;
+
+async function ownerPage(browser: Browser) {
+  const base = test.info().project.use.baseURL ?? "http://localhost:3000";
+  const context = await browser.newContext({ baseURL: base, viewport: { width: 375, height: 800 } });
+  await context.addCookies([{ name: SESSION_COOKIE, value: (await cookie()).slice(SESSION_COOKIE.length + 1), url: base }]);
+  const page = await context.newPage();
+  await page.goto("/bright-warm-greenhouse/");
+  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
+  return { page, close: () => context.close() };
+}
+
+const field = (card: Locator, name: string): Locator => card.getByRole("group", { name, exact: true });
+
+test("E2E-10: a month's spending in everyday wording is shown with its marks and saved on Approve", async ({ browser, request }) => {
+  reset();
+  const dbs = await addCard(request, "DBS Altitude");
+  fs.writeFileSync(
+    path.join(ANSWER_DIR, "assistant-reply"),
+    JSON.stringify({
+      kind: "spend-set",
+      source: "DBS",
+      month: "last month",
+      amount: 1200,
+      currency: null,
+      from: [
+        { field: "amount", words: "1.2k" },
+        { field: "month", words: "last month" },
+      ],
+    }),
+  );
+  const { page, close } = await ownerPage(browser);
+  await page.getByRole("textbox", { name: "Instruction" }).fill("I spent 1.2k on DBS last month");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const card = page.getByRole("group", { name: "Proposed spending", exact: true });
+  await expect(card).toBeVisible();
+  await expect(field(card, "Card")).toContainText("DBS Altitude");
+  await expect(field(card, "Month")).toContainText("December 2026");
+  await expect(field(card, "Month")).toContainText('Worked out from "last month"');
+  await expect(field(card, "Month")).not.toContainText("Suggested");
+  await expect(field(card, "Amount")).toContainText("SGD 1,200.00");
+  await expect(field(card, "Amount")).toContainText('Worked out from "1.2k"');
+  await expect(field(card, "Amount")).not.toContainText("Suggested");
+  const log = page.getByRole("log", { name: "Assistant chat" });
+  expect(await log.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  expect(await amountsOf(request, 2026)).toEqual([]);
+  await card.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(log).toContainText("Amount saved.");
+  expect(await amountsOf(request, 2026)).toEqual([expect.objectContaining({ source: dbs, month: "2026-12", amount: 1200 })]);
+  await close();
+});
+
+const EARN = "I now earn 5k a month";
+const EARN_REPLY = { kind: "income-set", amount: 5000, currency: null, from: [{ field: "amount", words: "5k" }] };
+
+test("E2E-11: an income in everyday wording is proposed in SGD with the amount marked", async ({ request }) => {
+  reset();
+  const reply = await assist(request, EARN, EARN_REPLY);
+  expect(reply.kind).toBe("income-set");
+  expect(reply.edit?.after).toEqual({ amount: 5000, currency: "SGD" });
+  expect(reply.marks?.worked).toHaveLength(1);
+  expect(reply.marks?.worked).toEqual(expect.arrayContaining([expect.objectContaining({ key: "amount", words: "5k" })]));
+  expect(reply.edit?.suggested).toEqual(["currency"]);
+});
+
+test("E2E-12: a follow-up keeps the mark of the earlier amount", async ({ request }) => {
+  reset();
+  const turns = [{ instruction: EARN, reply: JSON.stringify(EARN_REPLY) }];
+  const reply = await assist(request, "make it SGD", { kind: "income-set", amount: 5000, currency: "SGD" }, turns);
+  expect(reply.kind).toBe("income-set");
+  expect(reply.edit?.after).toEqual({ amount: 5000, currency: "SGD" });
+  expect(reply.marks?.worked).toHaveLength(1);
+  expect(reply.marks?.worked).toEqual(expect.arrayContaining([expect.objectContaining({ key: "amount", words: "5k" })]));
+  expect(reply.edit?.suggested).toBeUndefined();
+});
+
+test("E2E-13: a month or amount that cannot be read is named and asked about", async ({ request }) => {
+  reset();
+  await addCard(request, "DBS Altitude");
+  const stored = async (): Promise<unknown[]> => [
+    await amountsOf(request, 2026),
+    await amountsOf(request, 2027),
+    (await send(request, "GET", INCOME)).json,
+  ];
+  const before = await stored();
+
+  const spend = await assist(request, "I spent 200 on DBS the other week", {
+    kind: "spend-set",
+    source: "DBS",
+    month: "the other week",
+    amount: 200,
+    currency: null,
+  });
+  expect(spend).toMatchObject({
+    kind: "message",
+    reason: "ask",
+    text: '"the other week" was not understood. What is the month of the spending "DBS Altitude"?',
+  });
+
+  const income = await assist(request, "I now earn five or six thousand a month", {
+    kind: "income-set",
+    amount: 5500,
+    currency: null,
+    from: [{ field: "amount", words: "five or six" }],
+  });
+  expect(income).toMatchObject({
+    kind: "message",
+    reason: "ask",
+    text: '"five or six" was not understood. What is the amount of this monthly income?',
+  });
+
+  const question = await assist(request, "what did I spend on dbs the other week", {
+    kind: "sub-question",
+    question: "card-month",
+    source: "dbs",
+    month: "the other week",
+  });
+  expect(question).toMatchObject({
+    kind: "message",
+    reason: "ask",
+    text: '"the other week" was not understood. What is the month of this question?',
+  });
 
   expect(await stored()).toEqual(before);
 });

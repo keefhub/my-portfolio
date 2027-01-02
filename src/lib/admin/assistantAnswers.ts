@@ -1,9 +1,10 @@
-import { message, notFoundText, readGuarded, typedChecks } from "./assistantReader";
-import { monthOfWords, monthText } from "./assistantMonth";
+import { message, notFoundText, readGuarded } from "./assistantReader";
+import { monthText } from "./assistantMonth";
 import { matchSource, sourceQuestion, type Source } from "./assistantMoneySource";
 import { subscriptionsOfTag, type MoneyData } from "./assistantMoneyData";
-import { pickFrom } from "./assistantQuestion";
-import { which, wordTyped } from "./assistantText";
+import { factQuestion, pickFrom } from "./assistantQuestion";
+import { which } from "./assistantText";
+import { readFacts, type FactsOf } from "./assistantWorkedOut";
 import type { ReaderContext, ReplyFamily } from "./assistantFamily";
 import { CASH_SOURCE, cashCurrency, currentSpendingMonth, spendingMonthReason, type SpendingAmount } from "./spending";
 import { buildMonthPie, noteText, plainIncomeOf } from "./spendingFigures";
@@ -45,6 +46,8 @@ type QuestionArgs = {
 
 const READ = shape({ kind: literal(ANSWER_KIND), question: isString, source: nullable(isString), month: nullable(isString) });
 type Parsed = { kind: typeof ANSWER_KIND; question: QuestionKind; source: string | null; month: string | null };
+
+const ANSWER_FACTS: FactsOf<typeof READ> = { kind: "plain", question: "plain", source: "target", month: "month" };
 
 const toCents = (recorded: number): number => Math.round(recorded * 100);
 
@@ -134,19 +137,17 @@ export const SUBSCRIPTION_QUESTIONS: { [Q in QuestionKind]: (data: MoneyData, ar
 
 const UNCLEAR = message("unclear", ANSWER_TEXTS.unclear);
 
-// The month asked about (the current Singapore month when none was typed), or null when it cannot be read or is out of range.
-function monthOf(words: string | null, ctx: ReaderContext): string | null {
-  const month = words === null ? currentSpendingMonth(ctx.today) : monthOfWords(words, ctx.today);
-  return month === null || spendingMonthReason(month) !== null ? null : month;
+// The month asked about (the current Singapore month when none was given), or null when it is out of range.
+function monthOf(given: string | null, ctx: ReaderContext): string | null {
+  const month = given?.trim() || currentSpendingMonth(ctx.today);
+  return spendingMonthReason(month) !== null ? null : month;
 }
 
 async function answer(reply: Parameters<ReplyFamily<AnswerReply>["read"]>[0], ctx: ReaderContext): Promise<AnswerReply> {
-  const checks = typedChecks(ctx.instruction, "strict");
   const parsed = readGuarded<ReaderContext, Parsed, Parsed | AnswerReply>(
     {
       parse: ({ value }) => (READ(value) && isQuestionKind(value.question) ? { ...value, question: value.question } : null),
       texts: (p) => [p.question, p.source, p.month].filter((text): text is string => text !== null),
-      typed: (p, c) => (p.source === null || checks.target(p.source)) && (p.month === null || wordTyped(p.month, c.instruction)),
       unclear: UNCLEAR,
       build: (p) => p,
     },
@@ -154,23 +155,37 @@ async function answer(reply: Parameters<ReplyFamily<AnswerReply>["read"]>[0], ct
     ctx,
   );
   if (parsed.kind === "message") return parsed;
+  const read = readFacts({
+    facts: ANSWER_FACTS,
+    values: parsed,
+    from: reply.from ?? [],
+    earlier: ctx.earlierFrom ?? [],
+    ownerWords: ctx.instruction,
+    today: ctx.today,
+    subject: "spending",
+  });
+  const values = read.values as { source?: string | null; month?: string | null };
+  const unreadMonth = read.unread.filter(({ key }) => key === "month");
+  const monthQuestion = (): AnswerReply => message("ask", factQuestion("question", null, unreadMonth, []));
   const data = await ctx.readMoneyData();
   const text = (value: string | Promise<string>) => Promise.resolve(value).then((done) => message("answer", done));
   switch (parsed.question) {
     case "card-month": {
-      const typed = parsed.source === null ? "" : parsed.source.trim();
+      const typed = values.source?.trim() ?? "";
       const found = typed === "" ? ({ kind: "none" } as const) : pickFrom(matchSource(typed, data.cards), ctx);
       if (found.kind === "many") return message("ambiguous", which("card", found.labels, true));
       if (found.kind === "none") {
         return typed === "" ? message("ask", sourceQuestion("spending question", null, data.cards)) : message("not-found", notFoundText("card", typed));
       }
-      const month = monthOf(parsed.month, ctx);
+      if (unreadMonth.length > 0) return monthQuestion();
+      const month = monthOf(values.month ?? null, ctx);
       if (month === null) return UNCLEAR;
       const amounts = await ctx.readSpendingAmounts(Number(month.slice(0, 4)));
       return text(SUBSCRIPTION_QUESTIONS["card-month"](data, { source: found.item, month, amounts }));
     }
     case "left-over": {
-      const month = monthOf(parsed.month, ctx);
+      if (unreadMonth.length > 0) return monthQuestion();
+      const month = monthOf(values.month ?? null, ctx);
       if (month === null) return UNCLEAR;
       const amounts = await ctx.readSpendingAmounts(Number(month.slice(0, 4)));
       return text(SUBSCRIPTION_QUESTIONS["left-over"](data, { month, amounts }));
@@ -189,6 +204,7 @@ async function answer(reply: Parameters<ReplyFamily<AnswerReply>["read"]>[0], ct
 export const answerFamily: ReplyFamily<AnswerReply> = {
   kinds: [ANSWER_KIND],
   cutOffKinds: [],
+  facts: { [ANSWER_KIND]: ANSWER_FACTS },
   async read(reply, ctx) {
     try {
       return await answer(reply, ctx);

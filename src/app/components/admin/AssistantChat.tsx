@@ -57,9 +57,9 @@ function specOf(reply: CardReply): ChangeCardSpec {
     case "note-delete":
       return noteDeleteSpec(reply);
     case "income-set":
-      return incomeSetSpec(reply.edit);
+      return incomeSetSpec(reply.edit, reply.marks);
     case "spend-set":
-      return spendSetSpec(reply.edit);
+      return spendSetSpec(reply.edit, reply.marks);
     default: {
       const unreachable: never = reply;
       return unreachable;

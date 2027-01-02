@@ -38,6 +38,11 @@ export const isReplyMarks: Guard<ReplyMarks> = shapeWith(
   { worked: listOf(shapeWith({ key: isString, words: isString }, { value: isString })) },
 );
 
+// The `marks` key of a proposal reply, absent when nothing was worked out.
+export function marksOf(worked: WorkedMark[]): { marks?: ReplyMarks } {
+  return worked.length > 0 ? { marks: { worked } } : {};
+}
+
 export function workedText(mark: WorkedMark): string {
   return `Worked out from "${mark.words}"`;
 }
@@ -529,9 +534,22 @@ function merge(parts: readonly Part[]): Part {
   };
 }
 
+// A range or a vague amount is the owner's even where it stops inside a longer figure ("five or six" of "five or six
+// thousand"), so it is reported as not understood and not ignored.
+function saidNumber(words: string, ownerWords: string): boolean {
+  const read = readNumber(words);
+  if (read?.kind === "range" || read?.kind === "vague") return wordTyped(normalise(words), normalise(ownerWords));
+  return saidWhole(words, ownerWords);
+}
+
 // The entries of this field (and of this item of it) whose words are the owner's.
-function entriesFor(entries: readonly FromEntry[], key: string, value: unknown, month: boolean, input: ReadFactsInput): FromEntry[] {
-  const said = month ? saidMonth : saidWhole;
+function entriesFor(
+  entries: readonly FromEntry[],
+  key: string,
+  value: unknown,
+  said: (words: string, ownerWords: string) => boolean,
+  input: ReadFactsInput,
+): FromEntry[] {
   return entries.filter(
     (entry) =>
       entry.field === key &&
@@ -547,6 +565,7 @@ function fieldOf(key: string, declared: Declared, value: unknown, listItem: bool
   const policyKey = Object.hasOwn(policies, key) || !Object.hasOwn(policies, row) ? key : row;
   // A month of a date, or a renewal month.
   const month = declared.fact === "month" || (declared.fact === "choice" && key === "month");
+  const said = month ? saidMonth : declared.fact === "number" ? saidNumber : saidWhole;
   return {
     key,
     listItem,
@@ -556,8 +575,8 @@ function fieldOf(key: string, declared: Declared, value: unknown, listItem: bool
     ownerWords: input.ownerWords,
     today: input.today,
     compare: declared.compare,
-    quoted: entriesFor(input.from, key, value, month, input),
-    earlier: entriesFor(input.earlier, key, value, month, input),
+    quoted: entriesFor(input.from, key, value, said, input),
+    earlier: entriesFor(input.earlier, key, value, said, input),
   };
 }
 

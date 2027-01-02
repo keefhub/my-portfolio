@@ -153,7 +153,6 @@ const SESSION_COOKIE = "authjs.session-token";
 const INCOME = "/api/admin/subscriptions/income/";
 const setting = (name: string): string => process.env[name] ?? "";
 const OWNER = { sub: "owner-1", email: setting("ADMIN_EMAIL"), name: "Owner Test", emailVerified: true };
-const UNCLEAR_INCOME = "The assistant could not prepare an income change from that. Nothing was changed. Try rewording it.";
 const CHANGED_INCOME = "The income changed since the proposal was made. Nothing was saved. Ask again for a fresh proposal.";
 
 async function cookie(): Promise<string> {
@@ -294,7 +293,6 @@ test.describe("assistant income browser flows", () => {
       { v: "1000000000", currency: "SGD", shown: "SGD 1,000,000,000.00", problem: null, row: "Monthly income" },
       { v: "1000000000.01", currency: "SGD", shown: "SGD 1000000000.01", problem: atMost, row: "Monthly income" },
       { v: "0", currency: "SGD", shown: "SGD 0.00", problem: null, row: "Monthly income" },
-      { v: "5000", currency: "CHF", shown: "CHF", problem: "Choose a currency from the list.", row: "Currency" },
     ];
     for (const c of cases) {
       setReply(incomeReply(Number(c.v), c.currency));
@@ -310,6 +308,12 @@ test.describe("assistant income browser flows", () => {
         await expect(card).not.toContainText("Problem:");
       }
     }
+    // A currency the site does not hold is asked about, with no card.
+    await expect(incomeCard(page)).toHaveCount(6);
+    setReply(incomeReply(5000, "CHF"));
+    await sendText(page, "set my monthly income to 5000 CHF");
+    await expect(logOf(page)).toContainText('"CHF" was not understood. What is the currency of this monthly income?');
+    await expect(incomeCard(page)).toHaveCount(6);
     expect(incomeWrites(requests)).toEqual([]);
     expect(await storedIncome(request)).toMatchObject({ amount: 4000, currency: "SGD" });
     await close();
@@ -407,14 +411,15 @@ test.describe("assistant income browser flows", () => {
 
   test("E2E-10: typed-in checks", async ({ browser }) => {
     const { page, requests, close } = await ownerPage(browser);
+    const askAmount = logOf(page).getByText("What is the amount of this monthly income?");
     setReply(incomeReply(5000, null));
     await sendText(page, "set my monthly income");
-    await expect(logOf(page)).toContainText(UNCLEAR_INCOME);
+    await expect(askAmount).toHaveCount(1);
     await expect(incomeCard(page)).toHaveCount(0);
 
     setReply(incomeReply(null, null));
     await sendText(page, "set my monthly income");
-    await expect(logOf(page)).toContainText("What is the amount of this monthly income?");
+    await expect(askAmount).toHaveCount(2);
     await expect(incomeCard(page)).toHaveCount(0);
 
     setReply(incomeReply(5000, null));
@@ -424,8 +429,11 @@ test.describe("assistant income browser flows", () => {
 
     setReply(incomeReply(5000, "USD"));
     await sendText(page, "set my monthly income to 5000");
-    await expect(logOf(page).getByText(UNCLEAR_INCOME)).toHaveCount(2);
-    await expect(incomeCard(page)).toHaveCount(1);
+    await expect(incomeCard(page)).toHaveCount(2);
+    const untyped = incomeCard(page).last();
+    await expect(fld(untyped, "Currency")).toContainText("SGD");
+    await expect(fld(untyped, "Currency")).toContainText("Suggested");
+    await expect(untyped).not.toContainText("USD");
     expect(incomeWrites(requests)).toEqual([]);
     await close();
   });
@@ -436,7 +444,6 @@ const SPENDING = "/api/admin/subscriptions/spending/";
 const CARDS = "/api/admin/subscriptions/cards/";
 const SUBS = "/api/admin/subscriptions/";
 const ROUTE = "/api/admin/assistant/";
-const UNCLEAR_SPEND = "The assistant could not prepare a spending change from that. Nothing was changed. Try rewording it.";
 const NOT_AVAILABLE = "The assistant is not available right now. Nothing was changed.";
 const BAD_AMOUNT = "The amount is not valid. Use a number from 0 to 1,000,000,000 with at most two decimals.";
 const spendReply = (source: string | null, month: string | null, amount: number | null, currency: string | null = null) => ({
@@ -587,7 +594,7 @@ test.describe("assistant spending browser flows", () => {
     await expect(logOf(page).getByText(askText)).toHaveCount(2);
     setReply(spendReply("Visa", "March", 90));
     await sendText(page, "spent 90 in March");
-    await expect(logOf(page)).toContainText(UNCLEAR_SPEND);
+    await expect(logOf(page).getByText(askText)).toHaveCount(3);
     setReply(spendReply("Visa", "March", null));
     await sendText(page, "Visa spent in March");
     await expect(logOf(page)).toContainText('What is the amount of the spending "Visa"?');

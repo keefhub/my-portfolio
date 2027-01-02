@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import type { DeleteResult, EditResult } from "@/lib/admin/assistantApproveCore";
+import { workedText } from "@/lib/admin/assistantWorkedOut";
+import type { ReplyMarks } from "@/lib/admin/assistantWorkedOut";
 import type { LockedAction } from "./useLockedAction";
 import styles from "./panel.module.css";
 
@@ -111,11 +113,26 @@ function SuggestedMark(props: { on: boolean | undefined }): React.JSX.Element | 
   return props.on === true ? <span className={styles.assistantSuggested}>Suggested</span> : null;
 }
 
-export function Line(props: { text: string; style?: LineStyle; suggested?: boolean }): React.JSX.Element {
+// The mark texts of one card row, in list order.
+export function markOf(marks: ReplyMarks | undefined, key: string): string[] {
+  return (marks?.worked ?? []).filter((mark) => mark.key === key).map(workedText);
+}
+
+// The marks after a value worked out from the owner's words.
+function WorkedMarks(props: { texts: readonly string[] | undefined }): React.ReactNode {
+  return props.texts?.map((text, index) => (
+    <span key={index} className={styles.assistantWorked}>
+      {text}
+    </span>
+  ));
+}
+
+export function Line(props: { text: string; style?: LineStyle; suggested?: boolean; worked?: readonly string[] }): React.JSX.Element {
   return (
     <p className={[styles.assistantFieldLine, LINE_CLASSES[props.style ?? "plain"]].filter(Boolean).join(" ")}>
       {props.text}
       <SuggestedMark on={props.suggested} />
+      <WorkedMarks texts={props.worked} />
     </p>
   );
 }
@@ -132,19 +149,24 @@ export function Changed(props: {
   style?: LineStyle;
   problem?: string;
   suggested?: boolean;
+  worked?: readonly string[];
 }): React.JSX.Element {
-  const { before, after, style, suggested } = props;
-  if (!(props.changed ?? before !== after)) return <Line text={`Unchanged: ${before}`} style={style} suggested={suggested} />;
+  const { before, after, style, suggested, worked } = props;
+  if (!(props.changed ?? before !== after)) {
+    return <Line text={`Unchanged: ${before}`} style={style} suggested={suggested} worked={worked} />;
+  }
   return (
     <>
       <Line text={`Before: ${before}`} style={style} />
-      <Line text={`After: ${after}`} style={style} suggested={suggested} />
+      <Line text={`After: ${after}`} style={style} suggested={suggested} worked={worked} />
       <Problem message={props.problem} />
     </>
   );
 }
 
-export function Rows(props: { rows: ReadonlyArray<{ label: string; value: React.ReactNode; suggested?: boolean }> }): React.JSX.Element {
+type Row = { label: string; value: React.ReactNode; suggested?: boolean; worked?: readonly string[] };
+
+export function Rows(props: { rows: ReadonlyArray<Row> }): React.JSX.Element {
   return (
     <dl className={styles.assistantRows}>
       {props.rows.map((row) => (
@@ -153,6 +175,7 @@ export function Rows(props: { rows: ReadonlyArray<{ label: string; value: React.
           <dd>
             {row.value}
             <SuggestedMark on={row.suggested} />
+            <WorkedMarks texts={row.worked} />
           </dd>
         </div>
       ))}

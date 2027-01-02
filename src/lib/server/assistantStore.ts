@@ -74,6 +74,7 @@ function contextOf(request: Request, board: Board, pick: number | null, candidat
     today: board.today,
     tagNames: board.tagNames,
     instruction: ownerWords(request),
+    earlierFrom: request.turns.flatMap((turn) => parseModelText(turn.reply, CUT_OFF_KINDS).from ?? []),
     pick,
     candidates,
     readListEntries,

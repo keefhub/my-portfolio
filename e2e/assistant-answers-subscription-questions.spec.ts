@@ -245,8 +245,8 @@ test("E2E-10: no card, unknown card, untyped card, unknown question", async ({ r
   expect(b.msg.reason).toBe("not-found");
   expect(b.msg.text).toBe('No card matching "Mastercard" was found. Nothing was changed.');
   const c = await ask(request, "what did my card spend in November?", Q("card-month", "Amex", "November"));
-  expect(c.msg.reason).toBe("unclear");
-  expect(c.msg.text).toBe(UNCLEAR);
+  expect(c.msg.reason).toBe("ask");
+  expect(c.msg.text).toBe("What is the card (Visa, Amex or Cash) of this spending question?");
   const d = await ask(request, "what is my total?", Q("total-everything"));
   expect(d.msg.reason).toBe("unclear");
   expect(d.msg.text).toBe(UNCLEAR);

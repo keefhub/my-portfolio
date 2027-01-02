@@ -601,6 +601,13 @@
   white-space: nowrap;
 }
 
+.assistantWorked {
+  margin-left: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--foreground-soft);
+  overflow-wrap: anywhere;
+}
+
 .assistantChecklist {
   margin: 0;
   padding: 0;

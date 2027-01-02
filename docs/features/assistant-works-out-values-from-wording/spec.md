@@ -1,7 +1,7 @@
 # Values In Everyday Wording Are Understood And Marked — Feature Specification
 
 > Story: [story.md](story.md). Impact: [impact.md](impact.md). Design: docs/requirements/assistant-understands-free-wording-design.md.
-> Version 2 · 2027-01-02
+> Version 3 · 2027-01-02
 
 ## 1. Scenarios
 
@@ -190,6 +190,14 @@ Every Step that names an older spec: change only the assertions listed (and an e
   - `npx playwright test e2e/assistant-works-out-values-from-wording.spec.ts -g "E2E-07|E2E-08|E2E-09"` → 3 passed
 - **Stop-if:** a module here needs a section module or `@/` import at run time.
 - **Notes:** No reader calls the new code yet. `assistantSuggest.ts` only exports the period words here; policies change with their readers.
+  1. A figure is typed only as the whole figure in the owner's words: "120k" never types 12, 120 or 1; "150k" never types 15; "1.5k" never types 1 or 1.5; "1,200" types 1200 only. E2E-07's test also asserts: model value 12, words "set my income to 120k", no `from` → 12 is not copied.
+  2. `checkDraftedText`: a figure written in the same form in the owner's words or in `backing` (capitals and commas aside), k and m endings included, is backed with no mark; only a changed form ("15k" to "15,000", "five" to "5") is marked. E2E-09's test also asserts: backing "Grew to 15k users", draft "Grew to 15k users worldwide" → no unbacked entry and no mark.
+  3. No function fills an argument it was given: the walk over nested fields returns its own result, the caller merges the results, and handling one field's outcome is its own small function. No function over 60 lines.
+  4. The judge of "typed" (`suggestedKeys`) is asked with the key of `SUGGEST_FIELDS` that supplied the policy, also when the declared card row has another name.
+  5. A number that starts a heading is skipped only when ".", ")" or ":" follows it, or when it follows step, part, phase, chapter or section. "## 40 farms led" is checked.
+  6. The bare word "may" is a month only with a year, or after in, since, from, until, till, to, by, last, this or next.
+  7. When the quoted words name a month, a renewal month is worked out only when it is that month; otherwise it is unread.
+  8. `monthTyped` and the current-job words end with one home, the worked-out module: Step 4 exports them and deletes the copies in `assistantListFields.ts`.
 
 ### Step 3 — Marks reach the screen, for income and a month's spending
 
@@ -222,6 +230,7 @@ Every Step that names an older spec: change only the assertions listed (and an e
 - **Depends on:** Step 3
 - **Files:**
   - change `src/lib/admin/assistantSectionKit.ts`
+  - change `src/lib/admin/assistantWorkedOut.ts`
   - change `src/lib/admin/assistantListSections.ts`
   - change `src/lib/admin/assistantListFields.ts`
   - change `src/lib/admin/assistantListKinds.ts`
@@ -243,7 +252,7 @@ Every Step that names an older spec: change only the assertions listed (and an e
   - `npx playwright test e2e/assistant-works-out-values-from-wording.spec.ts -g "E2E-15|E2E-16|E2E-17|E2E-18"` → 4 passed
   - `npx playwright test e2e/assistant-manages-certifications.spec.ts e2e/assistant-manages-other-lists.spec.ts e2e/assistant-suggests-list-fields.spec.ts e2e/assistant-fills-missing-fields-acceptance.spec.ts --workers=1` → all pass
 - **Stop-if:** the four remaining sections cannot keep their current `role` path beside `fact`.
-- **Notes:** `SectionField` gains optional `fact` and the reader uses `readFacts` for a section that declares it; Step 5 removes `role`. A `month` field accepts any text. Drafted fields go through `checkDraftedText`. Older assertions. certifications E2E-09: the blank-name add answers reason `ask`, `What is the name of this certification?`, with no proposal. certifications E2E-10, in order: asks link; asks badge; asks name; asks link; asks name; the untyped `leftOut` gives a proposal with no note. other-lists E2E-14: asks GitHub link; asks title; asks name; asks start month; asks end month; asks end month; asks start month; the two drafted rows stay unclear; untyped `leftOut` gives a proposal; 40 farms stays unclear. E2E-15: `start: "March 2024"` asks company. suggests-list E2E-07: RA2 asks start month; Globex asks company; Cloud Architect asks title; github asks GitHub link; drafted rows stay unclear. fills ACC-14: company asks company; github asks GitHub link.
+- **Notes:** `SectionField` gains optional `fact` and the reader uses `readFacts` for a section that declares it; Step 5 removes `role`. A `month` field accepts any text. Drafted fields go through `checkDraftedText`. When `assistantListFields.ts` moves over, `assistantWorkedOut.ts` exports `monthTyped` and the current-job words, and the older copies in `assistantListFields.ts` are deleted in this Step. Older assertions. certifications E2E-09: the blank-name add answers reason `ask`, `What is the name of this certification?`, with no proposal. certifications E2E-10, in order: asks link; asks badge; asks name; asks link; asks name; the untyped `leftOut` gives a proposal with no note. other-lists E2E-14: asks GitHub link; asks title; asks name; asks start month; asks end month; asks end month; asks start month; the two drafted rows stay unclear; untyped `leftOut` gives a proposal; 40 farms stays unclear. E2E-15: `start: "March 2024"` asks company. suggests-list E2E-07: RA2 asks start month; Globex asks company; Cloud Architect asks title; github asks GitHub link; drafted rows stay unclear. fills ACC-14: company asks company; github asks GitHub link.
 
 ### Step 5 — Subscriptions, tags, cards and repayments take everyday wording
 

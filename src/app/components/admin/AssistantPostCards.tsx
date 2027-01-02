@@ -18,6 +18,7 @@ import {
   Problem,
   Rows,
   changeOutcome,
+  markOf,
 } from "./AssistantCardParts";
 import type { ChangeCardSpec } from "./AssistantCardParts";
 
@@ -72,6 +73,7 @@ export function postAddSpec(reply: Reply<"post-add">): ChangeCardSpec {
             text={row.value}
             style={row.key === "body" ? "pre" : "plain"}
             suggested={reply.proposal.suggested?.includes(row.key) ?? false}
+            worked={markOf(reply.marks, row.key)}
           />
           <Problem message={problemOf[row.key]} />
         </Field>
@@ -116,6 +118,7 @@ export function postEditSpec(reply: Reply<"post-edit">): ChangeCardSpec {
           before={row.value}
           after={after[index].value}
           suggested={edit.suggested?.includes(row.key) ?? false}
+          worked={markOf(reply.marks, row.key)}
         />
         <Problem message={problemOf[row.key]} />
       </Field>

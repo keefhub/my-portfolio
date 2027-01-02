@@ -731,3 +731,156 @@ test("E2E-24: a currency the site does not hold is named and asked about, never 
   expect(reply).toEqual(asks('"baht" was not understood. What is the currency of the subscription "Netflix"?'));
   expect(await listOf(request, SUBS)).toEqual({ subscriptions: [] });
 });
+
+const PROFILE = "/api/admin/profile/";
+const POSTS = "/api/admin/blog-posts/";
+const SAVED_PROFILE = {
+  name: "Keith Lim",
+  headline: "Software Engineer",
+  about: ["I build web apps."],
+  photo: "/me.png",
+  email: "keith@example.com",
+  resumeLink: "/resume.pdf",
+  socialLinks: [{ label: "GitHub", url: "https://github.com/keith" }],
+};
+
+async function seedProfile(request: APIRequestContext): Promise<void> {
+  expect((await send(request, "PUT", PROFILE, SAVED_PROFILE)).status).toBe(200);
+}
+
+test("E2E-26: a figure in words in the about text is written as digits and marked", async ({ request }) => {
+  reset();
+  await seedProfile(request);
+  const before = await listOf(request, PROFILE);
+  const reply = (await assist(request, "change my about text to say I have five years of experience", {
+    kind: "profile-edit",
+    set: { addAbout: ["I have 5 years of experience."] },
+    leftOut: [],
+    from: [{ field: "addAbout", words: "five years" }],
+  })) as ListMarked & { edit?: { after: { about?: string[] } } };
+  expect(reply.kind).toBe("profile-edit");
+  expect(reply.edit?.after.about).toEqual(["I build web apps.", "I have 5 years of experience."]);
+  expectMarks(reply, { key: "about", words: "five years", value: "5" });
+  expect(await listOf(request, PROFILE)).toEqual(before);
+});
+
+test("E2E-27: a mistyped word in a new post title is corrected and marked", async ({ request }) => {
+  reset();
+  const before = await listOf(request, POSTS);
+  const reply = (await assist(request, "add a blog post titled My frist home server", {
+    kind: "post-add",
+    title: "My first home server",
+    address: null,
+    excerpt: null,
+    tags: [],
+    date: null,
+    body: null,
+    leftOut: [],
+    from: [{ field: "title", words: "frist" }],
+  })) as ListMarked & { proposal?: { content: Record<string, unknown>; suggested?: string[] } };
+  expect(reply.kind).toBe("post-add");
+  expect(reply.proposal?.content).toMatchObject({ title: "My first home server", slug: "my-first-home-server", status: "Draft" });
+  expectMarks(reply, { key: "title", words: "frist" });
+  expect(reply.proposal?.suggested).toEqual(expect.arrayContaining(["slug", "date"]));
+  expect(reply.proposal?.suggested).not.toContain("title");
+  expect(await listOf(request, POSTS)).toEqual(before);
+
+  // An address whose quoted words were not understood is asked about, not made from the title.
+  const unreadAddress = await assist(request, "add a blog post titled Home server at the usual spot", {
+    kind: "post-add",
+    title: "Home server",
+    address: null,
+    excerpt: null,
+    tags: [],
+    date: null,
+    body: null,
+    leftOut: [],
+    from: [{ field: "address", words: "the usual spot" }],
+  });
+  // The owner reads "address", never "slug".
+  expect.soft(unreadAddress).toEqual(asks('"the usual spot" was not understood. What is the address of the post "Home server"?'));
+  expect(await listOf(request, POSTS)).toEqual(before);
+
+  // A mistyped address that is corrected carries the worked mark and is not also "Suggested".
+  const mistyped = (await assist(request, "add a post titled Rollback steps with the address hmoe-server", {
+    kind: "post-add",
+    title: "Rollback steps",
+    address: "home-server",
+    excerpt: null,
+    tags: [],
+    date: null,
+    body: null,
+    leftOut: [],
+    from: [{ field: "address", words: "hmoe-server" }],
+  })) as ListMarked & { proposal?: { content: Record<string, unknown>; suggested?: string[] } };
+  expect(mistyped.kind).toBe("post-add");
+  expect(mistyped.proposal?.content).toMatchObject({ title: "Rollback steps", slug: "home-server" });
+  expectMarks(mistyped, { key: "slug", words: "hmoe-server" });
+  expect.soft(mistyped.proposal?.suggested).toContain("date");
+  expect.soft(mistyped.proposal?.suggested).not.toContain("slug");
+  expect(await listOf(request, POSTS)).toEqual(before);
+
+  // One quoted typo and an ordinary word such as "at" do not back an invented word in a new title.
+  const seeded = await send(request, "POST", POSTS, {
+    content: {
+      title: "Home Lab",
+      excerpt: "Notes on the lab",
+      date: "2026-12-01",
+      slug: "home-lab",
+      tags: ["infra"],
+      coverImage: "",
+      coverAlt: "",
+      body: "The lab.",
+      featured: false,
+      draft: true,
+    },
+    position: 0,
+  });
+  expect(seeded.status).toBe(200);
+  const stored = await listOf(request, POSTS);
+  const invented = await assist(request, "rename the post Home Lab to Sever at home", {
+    kind: "post-edit",
+    target: "Home Lab",
+    set: { title: "Server Architect" },
+    leftOut: [],
+    from: [{ field: "title", words: "Sever" }],
+  });
+  expect.soft(invented).toEqual(asks('What is the title of the post "Home Lab"?'));
+  expect(await listOf(request, POSTS)).toEqual(stored);
+});
+
+test("E2E-28: an email address the owner did not give is asked about, never guessed", async ({ request }) => {
+  reset();
+  await seedProfile(request);
+  const before = await listOf(request, PROFILE);
+  const reply = await assist(request, "change my email to my work one", {
+    kind: "profile-edit",
+    set: { email: "work@example.com" },
+    leftOut: [],
+  });
+  expect(reply).toEqual(asks("What is the email address of this profile?"));
+  expect(await listOf(request, PROFILE)).toEqual(before);
+
+  // A social label the owner never said is not used: the link takes the quoted word.
+  const handle = (await assist(request, "add my handle https://x.test", {
+    kind: "profile-edit",
+    set: { social: [{ label: "Mastodon", url: "https://x.test" }] },
+    leftOut: [],
+    from: [{ field: "social", words: "handle", value: "Mastodon" }],
+  })) as ListMarked & { edit?: { after: { socialLinks?: unknown[] } } };
+  expect.soft(JSON.stringify(handle)).not.toContain("Mastodon");
+  expect.soft(handle.kind).toBe("profile-edit");
+  expect.soft(handle.edit?.after.socialLinks).toEqual([...SAVED_PROFILE.socialLinks, { label: "handle", url: "https://x.test" }]);
+
+  // A short form of a known name is still written out and marked.
+  const short = (await assist(request, "add gh https://example.com/keith", {
+    kind: "profile-edit",
+    set: { social: [{ label: "GitHub", url: "https://example.com/keith" }] },
+    leftOut: [],
+    from: [{ field: "social", words: "gh", value: "GitHub" }],
+  })) as ListMarked & { edit?: { after: { socialLinks?: unknown[] } } };
+  expect(short.kind).toBe("profile-edit");
+  expect(short.edit?.after.socialLinks).toEqual([{ label: "GitHub", url: "https://example.com/keith" }]);
+  expectMarks(short, { key: "socialLinks", words: "gh" });
+  expect(await listOf(request, PROFILE)).toEqual(before);
+});

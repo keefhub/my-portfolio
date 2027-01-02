@@ -331,6 +331,7 @@ test("E2E-ACC-05: a task deletion shows the named task, deletes only after Confi
   await expect(card).toContainText("Cancelled");
   expect((await tasksOf(request)).map((t) => t.title)).toEqual(["Renew the domain"]);
   await sendInstruction(page, TASK_DEL_INSTR);
+  await expect(grp(page, "Proposed deletion")).toHaveCount(2);
   card = grp(page, "Proposed deletion").last();
   await expect(card).toContainText('Delete the task "Renew the domain"');
   expect((await tasksOf(request)).length).toBe(1);

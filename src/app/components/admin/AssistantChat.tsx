@@ -43,7 +43,7 @@ function specOf(reply: CardReply): ChangeCardSpec {
     case "list-delete":
       return listDeleteSpec(reply);
     case "profile-edit":
-      return profileEditSpec(reply.edit);
+      return profileEditSpec(reply.edit, reply.marks);
     case "post-add":
       return postAddSpec(reply);
     case "post-edit":

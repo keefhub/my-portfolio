@@ -604,8 +604,8 @@ test("E2E-ACC-14: an invented link, price, currency, renewal day, date, email, o
     { ins: "add spotify, SGD 9.99, renews on the 5th", reply: subReply({ name: "Spotify", price: 9.99, currency: "SGD", period: "yearly", day: 5, month: 3 }), expected: { kind: "message", reason: "ask", text: 'What are the billing period and renewal month of the subscription "Spotify"?' } },
     { ins: I_EXP, reply: { ...R_EXP, fields: { ...R_EXP.fields, company: "Globex" } }, expected: { kind: "message", reason: "ask", text: 'What is the company of the experience entry "Cloud Engineer"?' } },
     { ins: "add a project called Alpha", reply: { kind: "list-add", section: "projects", fields: { title: "Alpha", github: "https://invented.example/a" }, leftOut: [] }, expected: { kind: "message", reason: "ask", text: 'What is the GitHub link of the project "Alpha"?' } },
-    { ins: "change my email", reply: { kind: "profile-edit", set: { email: "keith@example.org" }, leftOut: [] }, expected: unclear("profile") },
-    { ins: "write a post about undoing a release", reply: { ...R_POST, date: "2026-12-01" }, expected: unclear("post") },
+    { ins: "change my email", reply: { kind: "profile-edit", set: { email: "keith@example.org" }, leftOut: [] }, expected: { kind: "message", reason: "ask", text: "What is the email address of this profile?" } },
+    { ins: "write a post about undoing a release", reply: { ...R_POST, date: "2026-12-01" }, expected: expect.objectContaining({ kind: "post-add", proposal: expect.objectContaining({ content: expect.objectContaining({ date: "2026-12-11" }), suggested: expect.arrayContaining(["date"]) }) }) },
     { ins: "write a post about undoing a release", reply: { ...R_POST, body: "See https://example.com/rollback" }, expected: unclear("post") },
   ];
   for (const row of rows) {

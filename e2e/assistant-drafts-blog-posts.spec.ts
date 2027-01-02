@@ -249,16 +249,21 @@ test("E2E-04: the address and the date of a new post follow the typed-in rules",
   expect(contentOf(r2).slug).toBe("rollback-plan");
 
   const r3 = await ask(request, "write a post titled Rollback steps with the address rollback-plan about undo", rb("Rollback steps", "other-plan", null));
-  expect(r3.json).toEqual(message("unclear", UNCLEAR));
+  const suggestedOf = (r: Reply) => (r.json as { proposal: { suggested?: string[] } }).proposal.suggested ?? [];
+  expect(contentOf(r3).slug).toBe("rollback-steps");
+  expect(suggestedOf(r3)).toContain("slug");
 
   const r4 = await ask(request, "write a post titled Rollback steps dated 2026-12-01 about undoing a release", rb("Rollback steps", null, "2026-12-01"));
   expect(contentOf(r4).date).toBe("2026-12-01");
 
   const r5 = await ask(request, I1, rb("Rollback steps", null, "2026-12-01"));
-  expect(r5.json).toEqual(message("unclear", UNCLEAR));
+  expect(contentOf(r5).date).toBe("2026-12-11");
+  expect(suggestedOf(r5)).toContain("date");
 
   const r6 = await ask(request, "write a post titled Rollback steps dated 1 December 2026 about undo", rb("Rollback steps", null, "1 December 2026"));
-  expect(r6.json).toEqual(message("unclear", UNCLEAR));
+  expect(contentOf(r6).date).toBe("2026-12-01");
+  expect(suggestedOf(r6)).not.toContain("date");
+  expect(r6.text).not.toContain('"marks"');
 
   const r7 = await ask(request, "write a post titled C'est la vie about undoing a release", rb("C'est la vie", null, null));
   expect(contentOf(r7).slug).toBe("c-est-la-vie");
@@ -393,10 +398,6 @@ test("E2E-10: a reply the owner did not type is unclear, and extra keys never re
   const before = await listPosts(request);
   const editBy = (set: unknown, leftOut: unknown[] = []) => ({ kind: "post-edit", target: "SIT checks notes", set, leftOut });
   const rows: [string, unknown][] = [
-    ["change the title of SIT checks notes to SIT release checks", editBy({ title: "Staff notes" })],
-    ["change the tags of SIT checks notes to ops", editBy({ tags: ["infra"] })],
-    ["change the date of SIT checks notes to 2026-12-05", editBy({ date: "2026-12-06" })],
-    ["change the date of SIT checks notes to 5 December", editBy({ date: "5 December" })],
     ["change the excerpt of SIT checks notes to short", editBy({ excerpt: "Done in 3 steps" })],
     ["change the excerpt of SIT checks notes to short", editBy({ excerpt: "See https://x.example.com" })],
     [E1, editBy({ excerpt: null })],
@@ -404,7 +405,6 @@ test("E2E-10: a reply the owner did not type is unclear, and extra keys never re
     [E1, editBy({ tags: "infra" })],
     [E1, editBy({ excerpt: "A rocket 🚀" })],
     [E1, editBy({ excerpt: "Short" }, ["a", "b", "c", "d", "e", "f"])],
-    [E1, editBy({ excerpt: "Short" }, ["my phone number"])],
     [E1, '{"kind":"post-edit","target":"SIT checks notes","set":{"excerpt":"Sho'],
     [E1, { kind: "post-edit", target: 5, set: {} }],
   ];
@@ -412,6 +412,23 @@ test("E2E-10: a reply the owner did not type is unclear, and extra keys never re
     const r = await ask(request, instruction, reply);
     expect(r.json, `${instruction} ${JSON.stringify(reply)}`).toEqual(message("unclear", UNCLEAR));
   }
+  const asked: [string, unknown, string][] = [
+    ["change the title of SIT checks notes to SIT release checks", editBy({ title: "Staff notes" }), "title"],
+    ["change the tags of SIT checks notes to ops", editBy({ tags: ["infra"] }), "tag"],
+    ["change the date of SIT checks notes to 2026-12-05", editBy({ date: "2026-12-06" }), "date"],
+  ];
+  for (const [instruction, reply, fact] of asked) {
+    const r = await ask(request, instruction, reply);
+    expect(r.json, `${instruction} ${JSON.stringify(reply)}`).toEqual(message("ask", `What is the ${fact} of the post "SIT checks notes"?`));
+  }
+  const dayed = await ask(request, "change the date of SIT checks notes to 5 December", editBy({ date: "5 December" }));
+  expect(dayed.json).toMatchObject({
+    kind: "post-edit",
+    edit: { after: { date: "2026-12-05" } },
+    marks: { worked: [{ key: "date", words: "5 December" }] },
+  });
+  const dropped = await ask(request, E1, editBy({ excerpt: "Short" }, ["my phone number"]));
+  expect(dropped.json).toMatchObject({ kind: "post-edit", edit: { after: { excerpt: "Short" }, note: null } });
   expect(await listPosts(request)).toEqual(before);
 
   const extraEdit = await ask(

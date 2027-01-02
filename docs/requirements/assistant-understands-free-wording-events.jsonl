@@ -1,0 +1,1 @@
+{"v":1,"ts":"2027-01-02T09:44:10.683Z","run":"r-20270102-0944-6216","type":"dispatch","slug":"assistant-understands-free-wording","step":null,"station":"decompose","attempt":1,"outcome":"done","model":"claude-sonnet-5-6","tokens":{"in":16,"out":13073,"cacheRead":644645,"cacheWrite":132446},"durationMs":78066,"session":"38a2d963-0c14-4c69-9644-28795ae55d82","detail":null}

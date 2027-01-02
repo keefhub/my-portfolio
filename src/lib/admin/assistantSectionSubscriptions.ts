@@ -3,9 +3,9 @@ import { typedInLenient } from "@/lib/admin/assistantText";
 import { subscriptionApprove, type DraftPayment, type DraftTag, type SubscriptionDraft } from "@/lib/admin/assistantSubscriptionStore";
 import { PAYMENT_TEXTS, draftPaymentProblem, payerCurrencyMessage } from "@/lib/admin/subscriptionPayment";
 import { resolveSubscriptionPayment } from "@/lib/admin/assistantSubscriptionPayment";
-import { DENIAL, NOT_SET_WORDS, resolveSubscriptionTag, tagTyped, unknownTagMessage } from "@/lib/admin/assistantSubscriptionTag";
+import { DENIAL, NOT_SET_WORDS, resolveSubscriptionTag, unknownTagMessage } from "@/lib/admin/assistantSubscriptionTag";
 import { chainResolvers, keysWithin, namedOrDenied, keepFields, text } from "@/lib/admin/assistantSectionKit";
-import type { Checked, Errors, SectionDescriptor, SectionRow } from "@/lib/admin/assistantSectionKit";
+import type { Checked, Errors, Resolver, SectionDescriptor, SectionRow } from "@/lib/admin/assistantSectionKit";
 import { isObject, listEntryId, requestFailure } from "@/lib/admin/wire";
 
 // The subscriptions section of the assistant. A subscription has its own route and store (assistantSubscriptionStore.ts),
@@ -149,44 +149,20 @@ function lower(value: unknown): string | null {
   return t === "" ? null : t.toLowerCase();
 }
 
-const MONTH_REGEX = /\bmonth(?:ly|s)?\b|\/\s*mo\b/i;
-const YEAR_REGEX = /\b(?:year|yearly|annual|annually|annum)\b|\/\s*yr\b/i;
-
-// A number counts as typed when the instruction holds it; a month also when its name or three-letter name is typed.
-function typedValues(values: Record<string, unknown>, instruction: string, isAdd?: boolean): boolean {
-  const named = typedInLenient(instruction);
-  const numbers = (instruction.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
-  const numberTyped = (value: unknown): boolean => typeof value !== "number" || numbers.includes(Math.abs(value));
-  const words: string[] = instruction.toLowerCase().match(/[a-z]+/g) ?? [];
-  const monthTyped = (value: unknown): boolean => {
-    if (typeof value !== "number" || numberTyped(value)) return true;
-    const name: string | undefined = MONTH_NAMES[value - 1];
-    return name !== undefined && (words.includes(name.toLowerCase()) || words.includes(name.slice(0, 3).toLowerCase()));
-  };
-  const periodTyped = (value: unknown): boolean => {
-    const period = text(value);
-    const key = period.trim().toLowerCase();
-    if (key === "") return true;
-    // The monthly default belongs to an add the owner did not state as yearly; a change needs a month word.
-    if (key === "monthly") return isAdd === true ? !YEAR_REGEX.test(instruction) : MONTH_REGEX.test(instruction);
-    if (key === "yearly") return YEAR_REGEX.test(instruction);
-    return named(period);
-  };
-  const paymentTyped = (value: unknown): boolean => namedOrDenied(value, instruction, { notSet: NOT_SET_WORDS, denial: DENIAL, named });
-  const tagOk = tagTyped(values, instruction, named);
-  // A Cash the owner's words never name is dropped, so the rest of the reply stands and the stored payer is kept.
-  if (text(values.payment).trim().toLowerCase() === "cash" && !named("cash")) delete values.payment;
-  return (
-    tagOk &&
-    paymentTyped(values.payment) &&
-    named(text(values.name)) &&
-    named(text(values.currency)) &&
-    periodTyped(values.period) &&
-    numberTyped(values.price) &&
-    numberTyped(values.day) &&
-    monthTyped(values.month)
-  );
-}
+// The payment resolver, held to the owner's words: a Cash they never name is dropped, so the stored payer is kept, and
+// any other payment they do not give asks the payment question.
+const resolvePayment: Resolver<SubscriptionDraft> = async (values, ctx) => {
+  const words = text(values.payment).trim();
+  if (words === "") return resolveSubscriptionPayment(values, ctx);
+  const named = typedInLenient(ctx.instruction);
+  if (words.toLowerCase() === "cash" && !named("cash")) {
+    const { payment: _dropped, ...rest } = values;
+    return { kind: "values", values: rest };
+  }
+  const given = namedOrDenied(words, ctx.instruction, { notSet: NOT_SET_WORDS, denial: DENIAL, named });
+  // A word no card can be named matches no payer, so the resolver asks.
+  return resolveSubscriptionPayment(given ? values : { ...values, payment: "\u0000" }, ctx);
+};
 
 function check(working: SubscriptionDraft): Checked<SubscriptionDraft> {
   const result = checkDraft(working);
@@ -226,17 +202,17 @@ export const subscriptionsSection: SectionDescriptor<SubscriptionDraft> = {
   unclear: "The assistant could not prepare a subscription change from that. Nothing was changed. Try rewording it.",
   endpoint: "/api/admin/subscriptions/",
   fields: [
-    { key: "name", kind: "text", role: "name", on: "both" },
-    { key: "price", kind: "number", role: "plain", on: "both", nullOnAdd: true },
-    { key: "currency", kind: "text", role: "plain", on: "both", nullOnAdd: true },
-    { key: "period", kind: "text", role: "plain", on: "both", nullOnAdd: true },
-    { key: "day", kind: "number", role: "plain", on: "both", nullOnAdd: true },
+    { key: "name", kind: "text", fact: "name", on: "both" },
+    { key: "price", kind: "number", fact: "number", on: "both", nullOnAdd: true },
+    { key: "currency", kind: "text", fact: "choice", on: "both", nullOnAdd: true },
+    { key: "period", kind: "text", fact: "choice", on: "both", nullOnAdd: true },
+    { key: "day", kind: "number", fact: "number", on: "both", nullOnAdd: true },
     // The renewal month is a number here; an edit may also clear it with null.
-    { key: "month", kind: "number", role: "plain", on: "both", nullOnAdd: true, setKind: "nullableNumber" },
+    { key: "month", kind: "number", fact: "choice", on: "both", nullOnAdd: true, setKind: "nullableNumber" },
     // How it is paid, as the owner's words; the server turns it into a draft payment.
-    { key: "payment", kind: "text", role: "plain", on: "both", nullOnAdd: true },
+    { key: "payment", kind: "text", fact: "target", on: "both", nullOnAdd: true },
     // Its tag, as the owner's words; the server turns it into a draft tag.
-    { key: "tag", kind: "text", role: "plain", on: "both", nullOnAdd: true },
+    { key: "tag", kind: "text", fact: "target", on: "both", nullOnAdd: true },
   ],
   rowKeys: ROW_KEYS,
   label: (c) => c.name,
@@ -339,8 +315,8 @@ export const subscriptionsSection: SectionDescriptor<SubscriptionDraft> = {
       ...(typeof values.period === "string" && values.period.trim().toLowerCase() === "yearly" ? ["month"] : []),
     ],
     approve: () => subscriptionApprove(),
-    resolve: chainResolvers(resolveSubscriptionPayment, resolveSubscriptionTag),
-    typed: typedValues,
+    resolverAsks: ["payment", "tag"],
+    resolve: chainResolvers(resolvePayment, resolveSubscriptionTag),
     disambiguate: (contents) =>
       contents.map((c) =>
         contents.filter((other) => other.name === c.name).length > 1

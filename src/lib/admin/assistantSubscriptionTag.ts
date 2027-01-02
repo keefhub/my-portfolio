@@ -1,7 +1,7 @@
 import { findTarget } from "./assistantReader";
 import { missingQuestion } from "./assistantQuestion";
-import { joinWith } from "./assistantText";
-import { namedOrDenied, resolveNamedItem } from "./assistantSectionKit";
+import { joinWith, typedInLenient } from "./assistantText";
+import { resolveNamedItem } from "./assistantSectionKit";
 import type { NamedMatch, ResolveResult } from "./assistantSectionKit";
 import type { DraftTag } from "./assistantSubscriptionStore";
 import { tagKey } from "./taskTags";
@@ -18,15 +18,6 @@ export const DENIAL = /\b(?:not|no|none|without|unset|clear|cleared|remove|remov
 
 export function unknownTagMessage(words: string): string {
   return `There is no tag named "${words}". Pick an existing tag or add it first.`;
-}
-
-// Whether the tag of a reply's values was typed. A not-set word is always read (the resolver decides whether it clears the
-// tag); any other words must be in the instruction (named).
-export function tagTyped(values: Record<string, unknown>, instruction: string, named: (words: string) => boolean): boolean {
-  const value = values.tag;
-  if (typeof value !== "string") return true;
-  if (NOT_SET_WORDS.includes(value.trim().toLowerCase())) return true;
-  return namedOrDenied(value, instruction, { notSet: NOT_SET_WORDS, denial: DENIAL, named });
 }
 
 function question(values: Record<string, unknown>, stored: Stored, tags: readonly { name: string }[]): string {
@@ -47,9 +38,11 @@ export function resolveSubscriptionTag(
     key: "tag",
     load: async () => (ctx.loaders.readMoneyData === undefined ? [] : (await ctx.loaders.readMoneyData()).tags),
     match: (words, tags) => {
+      const notSet = NOT_SET_WORDS.includes(words.toLowerCase());
+      // Words the owner did not type name no tag; a not-set word is read against the owner's denial below.
+      if (!notSet && !typedInLenient(ctx.instruction)(words)) return { kind: "ask" };
       const exact = tags.find((tag) => tagKey(tag.name) === tagKey(words));
       if (exact !== undefined) return pick(exact);
-      const notSet = NOT_SET_WORDS.includes(words.toLowerCase());
       if (notSet && DENIAL.test(ctx.instruction)) return { kind: "pick", value: null };
       if (notSet) return { kind: "none" };
       const found = findTarget(tags, words, { label: (tag) => tag.name, names: (tag) => [tag.name], containsOnly: false, blankFindsNothing: true });

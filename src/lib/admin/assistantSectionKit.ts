@@ -62,20 +62,15 @@ export const DEFAULT_LIST_UNCLEAR = "The assistant could not prepare a list chan
 // How a value of a field must look, wherever the model sends it (fields of an add, set of an edit).
 export type FieldKind = "text" | "month" | "flag" | "list" | "number" | "nullableNumber";
 
-// What the typed-in check does with a field's value: a name must be typed in the instruction (every string of it), a link
-// must appear in it, a month must be typed as that month, current must be backed by a word like "now", prose may keep only
-// the numbers and addresses the instruction or the stored text holds, plain values have no shared check (the section's own
-// `typed` extra reads them). The role belongs to the section: two sections may use one key for different things.
-export type FieldRole = "name" | "link" | "prose" | "month" | "current" | "plain";
-
 // One key the model may send for the section, declared once. add and set say where the key is taken (an add's fields, an
 // edit's set); the same key may be declared twice when an add and an edit call it differently (details, addDetails).
 export type SectionField = {
   key: string;
   kind: FieldKind;
-  role: FieldRole;
-  // How the value is read from the owner's words. A section whose every field declares it is read by that rule, not by role.
-  fact?: FactDecl;
+  // Read by nothing: a leftover that some descriptors still carry.
+  role?: string;
+  // How the value is read from the owner's words.
+  fact: FactDecl;
   on: "add" | "set" | "both";
   // On an add, a null for this key is dropped (the key may be left empty).
   nullOnAdd?: true;
@@ -184,8 +179,8 @@ export type SectionExtras<C> = {
   problemRow?(errorKey: string, newFrom: number): string | null;
   // How the section approves: its own store and compare. Without it the position-based list route of `endpoint` is used.
   approve?(): SectionApprove<C>;
-  // Whether the typed values (as the reply gave them) are in the instruction, beyond the shared name and link checks.
-  typed?(values: Record<string, unknown>, instruction: string, isAdd?: boolean): boolean;
+  // Keys naming a stored record that the resolver asks about itself when the owner's words do not give them.
+  resolverAsks?: readonly string[];
   // The lines that tell entries of one name apart when the owner is asked which one is meant.
   disambiguate?(contents: readonly C[]): string[];
   // The line shown when an add repeats an entry already in the list.
@@ -226,7 +221,8 @@ export function namedOrDenied(
 }
 
 // What a section's match says about the typed words: the value to store, no match, or several matches (the items to ask about).
-export type NamedMatch<T> = { kind: "pick"; value: unknown } | { kind: "none" } | { kind: "many"; items: readonly T[] };
+// ask asks the question about every item, even where the section has a value for no match.
+export type NamedMatch<T> = { kind: "pick"; value: unknown } | { kind: "none" } | { kind: "ask" } | { kind: "many"; items: readonly T[] };
 
 // Turns the typed words of one key into the stored item they name: a blank key is dropped, the items are loaded only when words
 // were typed, the section's match picks a value, and several matches (or none, when the section has no value for them) give the

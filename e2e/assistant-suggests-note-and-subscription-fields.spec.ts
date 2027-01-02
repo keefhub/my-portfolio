@@ -249,7 +249,6 @@ async function listSubs(request: APIRequestContext): Promise<unknown[]> {
   const r = await ownerSend(request, "GET", SUBS);
   return (r.json as { subscriptions: unknown[] }).subscriptions;
 }
-const UNCLEAR_S = "The assistant could not prepare a subscription change from that. Nothing was changed. Try rewording it.";
 const subReply = (o: Record<string, unknown>) => ({ kind: "sub-add", name: "Netflix", price: null, currency: null, period: null, day: null, month: null, leftOut: [], ...o });
 const subAdd = (content: unknown, suggested?: string[]) => ({
   kind: "list-add",
@@ -354,17 +353,24 @@ test("E2E-12: the name and period marks follow exact capitals and stated words",
 });
 
 test("E2E-13: a price, currency, day or month the owner did not type is refused", async ({ request }) => {
-  const rows: { ins: string; reply: Record<string, unknown> }[] = [
-    { ins: "add spotify", reply: subReply({ name: "Spotify", price: 9.99 }) },
+  const ofSpotify = (verb: string, facts: string): string => "What " + verb + " the " + facts + ' of the subscription "Spotify"?';
+  const rows: { ins: string; reply: Record<string, unknown>; ask?: string }[] = [
+    { ins: "add spotify", reply: subReply({ name: "Spotify", price: 9.99 }), ask: ofSpotify("are", "price and renewal day") },
     { ins: "add spotify, 9.99, renews on the 5th", reply: subReply({ name: "Spotify", price: 9.99, currency: "SGD", day: 5 }) },
-    { ins: "add spotify, SGD 9.99", reply: subReply({ name: "Spotify", price: 9.99, currency: "SGD", day: 5 }) },
-    { ins: "add spotify, SGD 9.99, renews on the 5th", reply: subReply({ name: "Spotify", price: 9.99, currency: "SGD", period: "yearly", day: 5, month: 3 }) },
-    { ins: "add spotify, SGD 9.99 a month, renews on the 5th", reply: subReply({ name: "Disney", price: 9.99, currency: "SGD", period: "monthly", day: 5 }) },
+    { ins: "add spotify, SGD 9.99", reply: subReply({ name: "Spotify", price: 9.99, currency: "SGD", day: 5 }), ask: ofSpotify("is", "renewal day") },
+    { ins: "add spotify, SGD 9.99, renews on the 5th", reply: subReply({ name: "Spotify", price: 9.99, currency: "SGD", period: "yearly", day: 5, month: 3 }), ask: ofSpotify("are", "billing period and renewal month") },
+    { ins: "add spotify, SGD 9.99 a month, renews on the 5th", reply: subReply({ name: "Disney", price: 9.99, currency: "SGD", period: "monthly", day: 5 }), ask: "What is the name of this subscription?" },
   ];
   for (const [i, row] of rows.entries()) {
     setReply(row.reply);
     const r = await ownerPost(request, row.ins);
-    expect(r.json, "row " + (i + 1)).toEqual(msg("unclear", UNCLEAR_S));
+    if (row.ask !== undefined) {
+      expect(r.json, "row " + (i + 1)).toEqual(msg("ask", row.ask));
+    } else {
+      expect(r.json, "row " + (i + 1)).toEqual(
+        subAdd({ name: "Spotify", price: 9.99, currency: "SGD", period: "monthly", day: 5, month: null }, ["name", "currency", "period"]),
+      );
+    }
   }
   setReply(subReply({ name: "Spotify", price: 9.99, currency: "SGD", period: "monthly", day: 5 }));
   const ok = await ownerPost(request, "add spotify, SGD 9.99, renews on the 5th");
@@ -688,7 +694,7 @@ test("E2E-27: a change to monthly the owner did not say is refused", async ({ re
   await seedSub(request, YEARC);
   setReply({ kind: "sub-edit", target: "Netflix", set: { price: 18.5, period: "monthly" }, leftOut: [] });
   const first = await ownerPost(request, "Netflix is now 18.50");
-  expect(first.json).toEqual(msg("unclear", UNCLEAR_S));
+  expect(first.json).toEqual(msg("ask", 'What is the billing period of the subscription "Netflix"?'));
   expect(await listSubs(request)).toEqual([expect.objectContaining(YEARC)]);
   const control = await ownerPost(request, "Netflix is now 18.50 a month");
   const body = control.json as { kind: string; edit: { after: { period: string } } };
@@ -699,7 +705,7 @@ test("E2E-27: a change to monthly the owner did not say is refused", async ({ re
 test("E2E-28: an add where the owner said yearly refuses a monthly answer", async ({ request }) => {
   setReply(RS4M);
   const first = await ownerPost(request, HU1);
-  expect(first.json).toEqual(msg("unclear", UNCLEAR_S));
+  expect(first.json).toEqual(msg("ask", 'What is the billing period of the subscription "Hulu"?'));
   expect(await listSubs(request)).toEqual([]);
   setReply(RS4B);
   const control = await ownerPost(request, HU2);

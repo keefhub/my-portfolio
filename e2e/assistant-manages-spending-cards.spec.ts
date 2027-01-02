@@ -109,10 +109,7 @@ test("E2E-04: a typed currency is not marked, an unlisted one is kept and refuse
 
   setReply({ kind: "sub-add", name: "Hulu", price: 10, currency: "CHF", period: "monthly", day: 5, month: null, leftOut: [] });
   const bad = await ask(request, "add Hulu CHF 10 monthly on the 5th");
-  expect(kindOf(bad)).toBe("list-add");
-  expect(proposalOf(bad).content.currency).toBe("CHF");
-  expect(proposalOf(bad).problems).toEqual({ currency: "Choose a currency from the list." });
-  expect(proposalOf(bad).suggested ?? []).not.toContain("currency");
+  expect(bad.json).toEqual(msg("ask", '"CHF" was not understood. What is the currency of the subscription "Hulu"?'));
 
   // The contrast: the same add with no currency typed takes the marked default, never the unlisted one.
   setReply({ kind: "sub-add", name: "Hulu", price: 10, currency: null, period: "monthly", day: 5, month: null, leftOut: [] });
@@ -177,7 +174,6 @@ const CARDS = "/api/admin/subscriptions/cards/";
 const PAYMENT = "/api/admin/subscriptions/payment/";
 const OFFSETS = "/api/admin/subscriptions/spending-offsets/";
 const SPENDING = "/api/admin/subscriptions/spending/";
-const UNCLEAR = "The assistant could not prepare a card change from that. Nothing was changed. Try rewording it.";
 type Card = { id: string; name: string; currency: string };
 type Recorded = { method: string; path: string };
 
@@ -384,10 +380,8 @@ test.describe("assistant spending cards browser flows", () => {
 
     setReply(CARD_ADD("Zed", "CHF"));
     await sendInstruction(page, "add a card Zed in CHF");
-    await expect(addGroup(page)).toHaveCount(4);
-    await expect(field(addGroup(page).last(), "Currency")).toContainText("CHF");
-    await expect(field(addGroup(page).last(), "Currency")).toContainText("Choose one of the supported currencies.");
-    await expect(btn(addGroup(page).last(), "Approve")).toBeDisabled();
+    await expect(logOf(page)).toContainText('"CHF" was not understood. What is the currency of the card "Zed"?');
+    await expect(addGroup(page)).toHaveCount(3);
 
     expect(cardWrites(requests.slice(mark))).toEqual([]);
     expect(await cardsOf(request)).toEqual([{ name: "Visa", currency: "SGD" }]);
@@ -543,14 +537,16 @@ test.describe("assistant spending cards browser flows", () => {
   test("E2E-15: a name or currency the owner did not type is the unclear reply", async ({ request }) => {
     setReply(CARD_ADD("Visa", "SGD"));
     let r = await ask(request, "add a card in SGD");
-    expect(r.json).toEqual(msg("unclear", UNCLEAR));
+    expect(r.json).toEqual(msg("ask", "What is the name of this card?"));
     setReply(CARD_ADD("Amex", "EUR"));
     r = await ask(request, "add a card Amex");
-    expect(r.json).toEqual(msg("unclear", UNCLEAR));
+    expect(kindOf(r)).toBe("list-add");
+    expect(proposalOf(r).content).toEqual({ name: "Amex", currency: "SGD" });
+    expect(proposalOf(r).suggested).toEqual(["currency"]);
     await addCardApi(request, "Visa", "SGD");
     setReply(CARD_EDIT("Visa", { currency: "USD" }));
     r = await ask(request, "rename Visa to Gold");
-    expect(r.json).toEqual(msg("unclear", UNCLEAR));
+    expect(r.json).toEqual(msg("ask", 'What is the currency of the card "Visa"?'));
     expect(await cardsOf(request)).toEqual([{ name: "Visa", currency: "SGD" }]);
   });
 

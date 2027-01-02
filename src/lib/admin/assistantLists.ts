@@ -13,15 +13,12 @@ import {
 } from "@/lib/admin/assistantListSections";
 import {
   checkSectionDrafts,
-  declaresFacts,
   isLeftOut,
-  proseSafe,
   readAddValues,
   readSectionFacts,
   readSetValues,
   readTarget,
   stringsOf,
-  valuesTyped,
   type Heard,
 } from "@/lib/admin/assistantListFields";
 import { kindSection, listKinds, namedByKind, parsedReply, type ParsedListReply } from "@/lib/admin/assistantListKinds";
@@ -32,7 +29,7 @@ import type { ReaderContext, RecordLoaders, ReplyFamily } from "@/lib/admin/assi
 import { factQuestion, missingQuestion, pickFrom } from "@/lib/admin/assistantQuestion";
 import type { PickState } from "@/lib/admin/assistantQuestion";
 import { isString } from "@/lib/admin/wire";
-import { SUGGEST_FIELDS, missingFacts, suggestSubject, suggestedKeys } from "@/lib/admin/assistantSuggest";
+import { SUGGEST_FIELDS, missingFacts, suggestedKeys } from "@/lib/admin/assistantSuggest";
 import type { SuggestSubject, SuggestValue } from "@/lib/admin/assistantSuggest";
 import { DEFAULT_LIST_UNCLEAR } from "@/lib/admin/assistantSectionKit";
 import type { ListProblems, ResolveResult, SectionLoaders } from "@/lib/admin/assistantSectionKit";
@@ -194,15 +191,10 @@ function askFacts(
   return { kind: "message", reason: "ask", text: factQuestion(noun, label, unread, asked) };
 }
 
-// The marks of the drafted texts, or null when one carries a figure or link with no basis. A section that declares no facts
-// checks its prose against the words and the stored text, and marks nothing.
+// The marks of the drafted texts, or null when one carries a figure or link with no basis.
 function draftMarks(section: ListSection, values: Record<string, unknown>, stored: SectionContent | null, heard: Heard): WorkedMark[] | null {
   const { prose } = sectionOf(section);
   const storedText = (key: string): string => (stored === null ? "" : prose(stored, key));
-  if (!declaresFacts(section)) {
-    const haystack = (key: string): string => (stored === null ? heard.instruction : `${heard.instruction} ${storedText(key)}`);
-    return proseSafe(section, values, haystack) ? [] : null;
-  }
   const check = checkSectionDrafts(section, values, `${storedText("description")} ${storedText("details")}`, heard);
   return check.unbacked.length > 0 ? null : check.worked;
 }
@@ -224,14 +216,18 @@ async function buildReply(
   const note = leftOut.length > 0 ? messages.leftOut(leftOut) : null;
 
   if (target === null) {
-    const subject = suggestSubject(section);
+    const subject: SuggestSubject = section;
     const { suggestDefaults, askAmong, askTogether } = sectionOf(section);
-    const read = declaresFacts(section) ? readSectionFacts(section, "add", values, heard) : null;
-    const withDefaults: Record<string, unknown> = { ...(read?.values ?? values) };
+    const read = readSectionFacts(section, "add", values, heard);
+    const withDefaults: Record<string, unknown> = { ...read.values };
+    const defaulted: Record<string, string> = {};
     const defaults = typeof suggestDefaults === "function" ? suggestDefaults(today) : suggestDefaults;
     for (const [key, text] of Object.entries(defaults ?? {})) {
       const value = withDefaults[key];
-      if (value === undefined || value === null || (typeof value === "string" && value.trim() === "")) withDefaults[key] = text;
+      if (value === undefined || value === null || (typeof value === "string" && value.trim() === "")) {
+        withDefaults[key] = text;
+        defaulted[key] = text;
+      }
     }
     const reduced: Record<string, SuggestValue> = {};
     for (const [key, value] of Object.entries(withDefaults)) {
@@ -239,30 +235,24 @@ async function buildReply(
         reduced[key] = value as SuggestValue;
       }
     }
-    if (subject !== null) {
-      const among = askAmong?.(withDefaults);
-      let facts = missingFacts(subject, reduced, among);
-      if (askTogether === true && among !== undefined && facts.length > 0 && facts[0] === among[0]) facts = [...among];
-      const d = sectionOf(section);
-      const name = d.name(d.blank(withDefaults)).trim();
-      const question = askFacts(d.noun, subject, name === "" ? null : name, facts, read);
-      if (question !== null) return question;
-    }
+    const among = askAmong?.(withDefaults);
+    let facts = missingFacts(subject, reduced, among);
+    if (askTogether === true && among !== undefined && facts.length > 0 && facts[0] === among[0]) facts = [...among];
+    const d = sectionOf(section);
+    const name = d.name(d.blank(withDefaults)).trim();
+    const question = askFacts(d.noun, subject, name === "" ? null : name, facts, read);
+    if (question !== null) return question;
     const resolved = await resolveValues(section, withDefaults, null, loaders, today, instruction);
     if (resolved.kind === "message") return resolved.message;
     const built = resolved.values;
     const drafted = draftMarks(section, built, null, heard);
     if (drafted === null) return null;
     const proposal: ListAddProposal = { ...buildAdd(section, built, entries), note };
-    let suggested: string[] = [];
-    if (subject !== null) {
-      suggested =
-        read === null
-          ? suggestedKeys(subject, reduced, instruction)
-          : Object.keys(SUGGEST_FIELDS[subject]).filter((key) => read.suggested.includes(key));
-    }
+    // A default put in after the reading is marked unless the owner typed it.
+    const marked = [...read.suggested, ...suggestedKeys(subject, defaulted, instruction)];
+    const suggested = Object.keys(SUGGEST_FIELDS[subject]).filter((key) => marked.includes(key));
     if (suggested.length > 0) proposal.suggested = suggested;
-    return { kind: "list-add", section, proposal, ...marksOf([...(read?.worked ?? []), ...drafted]) };
+    return { kind: "list-add", section, proposal, ...marksOf([...read.worked, ...drafted]) };
   }
   if (located.kind === "none") return { kind: "message", reason: "not-found", text: messages.notFound(target.trim()) };
   if (located.kind === "many") {
@@ -275,13 +265,10 @@ async function buildReply(
     const lines = dependents === undefined ? undefined : await dependents(entry, loaders);
     return { kind: "list-delete", section, deletion: { entryId: entry.id, before: entry.content, ...(lines === undefined ? {} : { dependents: lines }) } };
   }
-  const read = declaresFacts(section) ? readSectionFacts(section, "set", values, heard) : null;
-  const subject = suggestSubject(section);
-  if (read !== null && subject !== null) {
-    const question = askFacts(sectionOf(section).noun, subject, label(entry.content), [], read);
-    if (question !== null) return question;
-    values = read.values;
-  }
+  const read = readSectionFacts(section, "set", values, heard);
+  const question = askFacts(sectionOf(section).noun, section, label(entry.content), [], read);
+  if (question !== null) return question;
+  values = read.values;
   const resolved = await resolveValues(section, values, entry.content, loaders, today, instruction);
   if (resolved.kind === "message") return resolved.message;
   values = resolved.values;
@@ -299,7 +286,7 @@ async function buildReply(
   }
   const { problems, duplicates } = built;
   const edit = { entryId: entry.id, before: entry.content, after: built.after, problems, duplicates, note };
-  return { kind: "list-edit", section, edit, ...marksOf([...(read?.worked ?? []), ...drafted]) };
+  return { kind: "list-edit", section, edit, ...marksOf([...read.worked, ...drafted]) };
 }
 
 // The sections that answer a request about more than one entry with a text of their own.
@@ -352,26 +339,21 @@ export async function readListReply(
       safe: false,
       parse: () => listParts(section, parsed === null ? null : parsed.body, from),
       texts: partsTexts,
-      typed: ({ section, kind, values, target, leftOut }, ctx) => {
-        // A section that declares facts asks about what nobody typed; only an unreadable target is unclear here.
-        if (declaresFacts(section)) return target === null || (target.trim() !== "" && target.length <= 200);
-        // A blank target of a section that reads it as finding nothing is not checked as typed words.
-        const blank = target !== null && target.trim() === "" && sectionOf(section).rules.findOptions(kind === "list-delete").blankFindsNothing;
-        return valuesTyped(section, values, blank ? null : target, leftOut, ctx.instruction);
-      },
+      // What nobody typed is asked about; only an unreadable target is unclear here. A blank target of a section that
+      // reads it as finding nothing is not a wrong one.
+      typed: ({ section, kind, target }) =>
+        target === null ||
+        (target.length <= 200 && (target.trim() !== "" || sectionOf(section).rules.findOptions(kind === "list-delete").blankFindsNothing)),
       unclear,
       build: async ({ section, ...given }, ctx): Promise<ListReply> => {
         const heard: Heard = { instruction: ctx.instruction, today: ctx.today, from, earlier: ctx.earlierFrom ?? [] };
-        let parts: Parts = given;
-        if (declaresFacts(section)) {
-          // A left-out detail the owner did not type is dropped, and the target is the owner's own words or quoted ones.
-          const typed = typedChecks(ctx.instruction, sectionOf(section).rules.typing);
-          parts = { ...given, leftOut: given.leftOut.filter((item) => typed.leftOut([item])) };
-          if (parts.target !== null) {
-            const target = readTarget(section, parts.target, heard);
-            if (target === null) return { kind: "message", reason: "ask", text: missingQuestion(sectionOf(section).noun, null, ["name"]) };
-            parts = { ...parts, target };
-          }
+        // A left-out detail the owner did not type is dropped, and the target is the owner's own words or quoted ones.
+        const typed = typedChecks(ctx.instruction, sectionOf(section).rules.typing);
+        let parts: Parts = { ...given, leftOut: given.leftOut.filter((item) => typed.leftOut([item])) };
+        if (parts.target !== null) {
+          const target = readTarget(section, parts.target, heard);
+          if (target === null) return { kind: "message", reason: "ask", text: missingQuestion(sectionOf(section).noun, null, ["name"]) };
+          parts = { ...parts, target };
         }
         // Step 2, locate: the entry a target names (a delete may find differently).
         const state = Array.isArray(context.candidates) ? { pick: context.pick ?? null, candidates: context.candidates } : undefined;

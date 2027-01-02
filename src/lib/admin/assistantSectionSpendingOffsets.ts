@@ -4,7 +4,7 @@ import { checkOffset, offsetProblemMessage } from "@/lib/admin/spendingOffsets";
 import type { OffsetProblem } from "@/lib/admin/spendingOffsets";
 import { isMonthText } from "@/lib/admin/months";
 import { monthOfWords, monthText } from "@/lib/admin/assistantMonth";
-import { numberTokens, wordTyped } from "@/lib/admin/assistantText";
+import { wordTyped } from "@/lib/admin/assistantText";
 import { matchSource, sourceQuestion } from "@/lib/admin/assistantMoneySource";
 import { OFFSETS_ENDPOINT, offsetApprove, type OffsetContent } from "@/lib/admin/assistantOffsetApprove";
 import { keepFields, keysWithin, orNone, text } from "@/lib/admin/assistantSectionKit";
@@ -60,21 +60,9 @@ function blank(fields: Record<string, unknown>): OffsetDraft {
   };
 }
 
-// A number counts as typed when a number of the instruction (commas removed) has that value; a source or month when the
-// instruction holds its words as a whole word; a blank one passes.
-function typedValues(values: Record<string, unknown>, instruction: string, isAdd?: boolean): boolean {
-  const { amount, source, month } = values;
-  if (typeof amount === "number" && !numberTokens(instruction).includes(amount)) return false;
-  // An add that lacks its note or amount is only answered with the question about them; its other words are never shown.
-  if (isAdd === true && (typeof values.note !== "string" || values.note.trim() === "" || typeof amount !== "number")) return true;
-  if (typeof source === "string" && source.trim() !== "" && !wordTyped(source, instruction)) return false;
-  if (typeof month === "string" && month.trim() !== "" && !wordTyped(month, instruction)) return false;
-  return true;
-}
-
-// The typed card or Cash becomes its id, its label and its currency; the typed month becomes YYYY-MM (a month the section
-// cannot read stays as typed and is a problem of its row). A source that is not one single card or Cash is one question.
-const resolve: Resolver<OffsetDraft> = async (values, { stored, loaders, today }) => {
+// The typed card or Cash becomes its id, its label and its currency; the typed month becomes YYYY-MM. A source the owner
+// did not type, or that is not one single card or Cash, is one question.
+const resolve: Resolver<OffsetDraft> = async (values, { stored, loaders, today, instruction }) => {
   const out: Record<string, unknown> = { ...values };
   const month = text(values.month).trim();
   if (month !== "") {
@@ -85,7 +73,8 @@ const resolve: Resolver<OffsetDraft> = async (values, { stored, loaders, today }
   if (stored === null || typedSource !== "") {
     if (loaders.readMoneyData === undefined) throw new Error("The cards could not be read.");
     const data = await loaders.readMoneyData();
-    const found = matchSource(typedSource, data.cards);
+    const given = typedSource === "" || wordTyped(typedSource, instruction);
+    const found = matchSource(given ? typedSource : "", data.cards);
     if (found.kind !== "one") {
       const note = text(values.note).trim() || stored?.note.trim() || "";
       return { kind: "message", message: { kind: "message", reason: "ask", text: sourceQuestion("repayment", note === "" ? null : note, data.cards) } };
@@ -104,10 +93,10 @@ export const spendingOffsetsSection: SectionDescriptor<OffsetDraft> = {
   unclear: "The assistant could not prepare a repayment change from that. Nothing was changed. Try rewording it.",
   endpoint: OFFSETS_ENDPOINT,
   fields: [
-    { key: "note", kind: "text", role: "name", on: "both", nullOnAdd: true },
-    { key: "amount", kind: "number", role: "plain", on: "both", nullOnAdd: true },
-    { key: "source", kind: "text", role: "plain", on: "both", nullOnAdd: true },
-    { key: "month", kind: "text", role: "plain", on: "both", nullOnAdd: true },
+    { key: "note", kind: "text", fact: "name", on: "both", nullOnAdd: true },
+    { key: "amount", kind: "number", fact: "number", on: "both", nullOnAdd: true },
+    { key: "source", kind: "text", fact: "target", on: "both", nullOnAdd: true },
+    { key: "month", kind: "text", fact: "month", on: "both", nullOnAdd: true },
   ],
   rowKeys: KEYS,
   label: (c) => c.note,
@@ -170,8 +159,8 @@ export const spendingOffsetsSection: SectionDescriptor<OffsetDraft> = {
     suggestDefaults: (today) => ({ month: currentSpendingMonth(today) }),
     askAmong: () => ["note", "amount"],
     askTogether: true,
+    resolverAsks: ["source"],
     resolve,
-    typed: typedValues,
     // The lines that tell repayments of one note apart: the owner's reply is read against them.
     disambiguate: (contents) => contents.map((c) => `${c.note.trim()} (${monthShown(c.month)}, ${amountShown(c)})`),
     approve: () => offsetApprove(),

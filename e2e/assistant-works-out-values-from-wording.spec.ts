@@ -568,3 +568,166 @@ test("E2E-18: a start month in everyday wording is worked out and marked", async
   expectMarks(reply, { key: "startMonth", words: "last March" });
   expect(await listOf(request, EXPERIENCE)).toEqual(before);
 });
+
+type Added = {
+  kind?: string;
+  proposal?: { content: Record<string, unknown>; suggested?: string[] };
+  edit?: { entryId: string; after: Record<string, unknown> };
+  marks?: { worked?: { key: string; words: string; value?: string }[] };
+};
+
+const TAGS = "/api/admin/subscriptions/tags/";
+const OFFSETS = "/api/admin/subscriptions/spending-offsets/";
+
+const asks = (text: string) => ({ kind: "message", reason: "ask", text });
+
+test("E2E-19: a price in words and a named currency are worked out and marked", async ({ request }) => {
+  reset();
+  const first = (await assist(request, "I just signed up for netflix, fifteen a month, comes out on the 3rd", {
+    kind: "sub-add",
+    name: "Netflix",
+    price: 15,
+    currency: null,
+    period: "monthly",
+    day: 3,
+    month: null,
+    leftOut: [],
+    from: [{ field: "price", words: "fifteen" }],
+  })) as Added;
+  expect(first.kind).toBe("list-add");
+  expect(first.proposal?.content).toEqual({ name: "Netflix", price: 15, currency: "SGD", period: "monthly", day: 3, month: null });
+  expectMarks(first, { key: "price", words: "fifteen" });
+  expect(first.proposal?.suggested).toEqual(["name", "currency"]);
+
+  const second = (await assist(request, "add netflix, 15 ringgit a month, renews on the 3rd", {
+    kind: "sub-add",
+    name: "Netflix",
+    price: 15,
+    currency: "MYR",
+    period: "monthly",
+    day: 3,
+    month: null,
+    leftOut: [],
+    from: [{ field: "currency", words: "ringgit" }],
+  })) as Added;
+  expect(second.kind).toBe("list-add");
+  expect(second.proposal?.content.currency).toBe("MYR");
+  expectMarks(second, { key: "currency", words: "ringgit" });
+  expect(await listOf(request, SUBS)).toEqual({ subscriptions: [] });
+});
+
+test("E2E-20: a repayment amount in words and a card currency in words are worked out and marked", async ({ request }) => {
+  reset();
+  const dbs = await addCard(request, "DBS Altitude");
+  const stored = async (): Promise<unknown[]> => [await listOf(request, CARDS), await listOf(request, OFFSETS)];
+  const before = await stored();
+
+  const repaid = (await assist(request, "jo paid me back twenty on dbs", {
+    kind: "repay-add",
+    note: "jo",
+    amount: 20,
+    source: "dbs",
+    month: null,
+    leftOut: [],
+    from: [{ field: "amount", words: "twenty" }],
+  })) as Added;
+  expect(repaid.kind).toBe("list-add");
+  expect(repaid.proposal?.content).toMatchObject({ note: "jo", amount: 20, source: dbs, month: "2027-01" });
+  expectMarks(repaid, { key: "amount", words: "twenty" });
+  expect(repaid.proposal?.suggested).toEqual(["month"]);
+
+  const card = (await assist(request, "add a card called maybank in ringgit", {
+    kind: "card-add",
+    name: "Maybank",
+    currency: "MYR",
+    leftOut: [],
+    from: [{ field: "currency", words: "ringgit" }],
+  })) as Added;
+  expect(card.kind).toBe("list-add");
+  expect(card.proposal?.content.currency).toBe("MYR");
+  expectMarks(card, { key: "currency", words: "ringgit" });
+  expect(await stored()).toEqual(before);
+});
+
+test("E2E-21: a mistyped new tag name is corrected and marked", async ({ request }) => {
+  reset();
+  expect((await send(request, "POST", TAGS, { name: "Streaming" })).status).toBe(200);
+  const before = await listOf(request, TAGS);
+  const reply = (await assist(request, "rename the Streaming tag to Entertanment", {
+    kind: "sub-tag-edit",
+    target: "Streaming",
+    set: { name: "Entertainment" },
+    leftOut: [],
+    from: [{ field: "name", words: "Entertanment" }],
+  })) as Added;
+  expect(reply.kind).toBe("list-edit");
+  expect(reply.edit?.after.name).toBe("Entertainment");
+  expectMarks(reply, { key: "name", words: "Entertanment" });
+  expect(await listOf(request, TAGS)).toEqual(before);
+});
+
+test("E2E-22 [guard]: exactly typed values carry no mark and no stored value is sent", async ({ request }) => {
+  reset();
+  await addCard(request, "Zq-Card-Hidden");
+  expect((await send(request, "POST", TAGS, { name: "Zq-Tag-Hidden" })).status).toBe(200);
+  const reply = (await assist(request, "add Netflix, SGD 15 a month, renews on the 3rd", {
+    kind: "sub-add",
+    name: "Netflix",
+    price: 15,
+    currency: "SGD",
+    period: "monthly",
+    day: 3,
+    month: null,
+    leftOut: [],
+  })) as Added;
+  expect(reply.proposal?.content).toEqual({ name: "Netflix", price: 15, currency: "SGD", period: "monthly", day: 3, month: null });
+  expect(JSON.stringify(reply)).not.toContain('"marks"');
+  expect(JSON.stringify(reply)).not.toContain('"suggested"');
+  expect(await listOf(request, SUBS)).toEqual({ subscriptions: [] });
+  const sent = fs.readFileSync(path.join(ANSWER_DIR, "received.jsonl"), "utf8");
+  expect(sent).toContain("add Netflix, SGD 15 a month");
+  expect(sent).not.toContain("Zq-Card-Hidden");
+  expect(sent).not.toContain("Zq-Tag-Hidden");
+});
+
+test("E2E-23: a price or renewal day the words do not give is asked about, never guessed", async ({ request }) => {
+  reset();
+  const base = { kind: "sub-add", name: "netflix", currency: null, period: "monthly", month: null, leftOut: [] };
+
+  const invented = await assist(request, "add netflix, monthly, renews on the 3rd", { ...base, price: 15.98, day: 3 });
+  expect(invented).toEqual(asks('What is the price of the subscription "netflix"?'));
+
+  const vague = await assist(request, "add netflix, a few bucks a month, on the 3rd", {
+    ...base,
+    price: 3,
+    day: 3,
+    from: [{ field: "price", words: "a few bucks" }],
+  });
+  expect(vague).toEqual(asks('"a few bucks" was not understood. What is the price of the subscription "netflix"?'));
+
+  const noDay = await assist(request, "add netflix, fifteen a month", {
+    ...base,
+    price: 15,
+    day: 1,
+    from: [{ field: "price", words: "fifteen" }],
+  });
+  expect(noDay).toEqual(asks('What is the renewal day of the subscription "netflix"?'));
+  expect(await listOf(request, SUBS)).toEqual({ subscriptions: [] });
+});
+
+test("E2E-24: a currency the site does not hold is named and asked about, never SGD", async ({ request }) => {
+  reset();
+  const reply = await assist(request, "add netflix, 15 baht a month, renews on the 3rd", {
+    kind: "sub-add",
+    name: "Netflix",
+    price: 15,
+    currency: "THB",
+    period: "monthly",
+    day: 3,
+    month: null,
+    leftOut: [],
+    from: [{ field: "currency", words: "baht" }],
+  });
+  expect(reply).toEqual(asks('"baht" was not understood. What is the currency of the subscription "Netflix"?'));
+  expect(await listOf(request, SUBS)).toEqual({ subscriptions: [] });
+});

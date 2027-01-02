@@ -55,7 +55,6 @@ const INCOME = "/api/admin/subscriptions/income/";
 const SESSION_COOKIE = "authjs.session-token";
 const setting = (name: string): string => process.env[name] ?? "";
 const OWNER = { sub: "owner-1", email: setting("ADMIN_EMAIL"), name: "Owner Test", emailVerified: true };
-const UNCLEAR = "The assistant could not prepare a repayment change from that. Nothing was changed. Try rewording it.";
 const AMOUNT_PROBLEM = "The amount is not valid. Use a number above 0 up to 1,000,000,000 with at most two decimals.";
 const NOTE_PROBLEM = "The note is required. Use 1 to 100 characters.";
 const MONTH_PROBLEM = "Choose a month from January 2000 to December 2100.";
@@ -614,24 +613,34 @@ test.describe("assistant repayments browser flows", () => {
     await addCard(request, "Visa", "SGD");
     const amex = await addCard(request, "Amex", "USD");
     await addOffset(request, "Alex", 80, amex, "2026-11");
+    const month = await sgMonth(request);
     const { page, requests, close } = await ownerPage(browser);
     const mark = requests.length;
-    const cases: [unknown, string][] = [
-      [ADD("Alex", 80, "Visa", null), "add a repayment of 80 on Visa"],
-      [ADD("Alex", 90, "Visa", null), "Alex paid me back 80 on Visa"],
-      [ADD("Alex", 80, "Visa", null), "Alex paid me back 80"],
-      [ADD("Alex", 80, "Visa", "November"), "Alex paid me back 80 on Visa"],
-      [EDIT("Alex", { amount: 99 }), "change Alex's repayment to 90"],
-    ];
-    let n = 0;
-    for (const [reply, text] of cases) {
+    // Each row starts a fresh chat, so no earlier message backs a later one.
+    async function fresh(reply: unknown, text: string): Promise<void> {
+      await page.reload();
+      await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
       setReply(reply);
       await sendInstruction(page, text);
-      n += 1;
-      await expect(logOf(page).getByText(UNCLEAR, { exact: true })).toHaveCount(n);
     }
-    await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+    const asked: [unknown, string, string][] = [
+      [ADD("Alex", 80, "Visa", null), "add a repayment of 80 on Visa", "What are the note and amount of this repayment?"],
+      [ADD("Alex", 90, "Visa", null), "Alex paid me back 80 on Visa", 'What is the amount of the repayment "Alex"?'],
+      [ADD("Alex", 80, "Visa", null), "Alex paid me back 80", 'What is the card (Visa, Amex or Cash) of the repayment "Alex"?'],
+      [EDIT("Alex", { amount: 99 }), "change Alex's repayment to 90", 'What is the amount of the repayment "Alex"?'],
+    ];
+    for (const [reply, text, question] of asked) {
+      await fresh(reply, text);
+      await expect(logOf(page).getByText(question, { exact: true })).toHaveCount(1);
+      await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+    }
+    await fresh(ADD("Alex", 80, "Visa", "November"), "Alex paid me back 80 on Visa");
+    const g = addGroup(page);
+    await expect(g).toBeVisible();
+    await expect(field(g, "Month")).toContainText(monthText(month));
+    await expect(field(g, "Month")).toContainText("Suggested");
     expect(offsetWrites(requests.slice(mark))).toEqual([]);
+    expect(await storedOffsets(request)).toHaveLength(1);
     await close();
   });
 

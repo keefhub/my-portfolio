@@ -28,8 +28,7 @@ export const subscriptionTagsSection: SectionDescriptor<TagContent> = {
   holds: "only a name",
   unclear: "The assistant could not prepare a tag change from that. Nothing was changed. Try rewording it.",
   endpoint: TAGS_ENDPOINT,
-  // The name is the model's copy of the owner's words and is checked by the tag rules, so it has no typed-in check; a target still must be typed.
-  fields: [{ key: "name", kind: "text", role: "plain", on: "both" }],
+  fields: [{ key: "name", kind: "text", fact: "name", on: "both" }],
   rowKeys: KEYS,
   label: (c) => c.name,
   name: (c) => c.name,

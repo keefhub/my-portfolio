@@ -177,7 +177,6 @@ test("E2E-05: a reply that is not what the owner typed or is malformed is unclea
   const A = "add a note called Subnetting basics under course Networking: a /24 has 256 addresses";
   const add = (o: Record<string, unknown>) => ({ ...ADDREPLY, text: "A /24 has 256 addresses", ...o });
   const rows: { instruction: string; reply: unknown }[] = [
-    { instruction: A, reply: add({ course: "Physics" }) },
     { instruction: A, reply: add({ text: "A /24 has 512 addresses" }) },
     { instruction: A, reply: add({ text: "See https://example.com" }) },
     { instruction: A, reply: add({ text: "A /24 has 256 addresses and routers" }) },
@@ -189,7 +188,6 @@ test("E2E-05: a reply that is not what the owner typed or is malformed is unclea
     { instruction: "in Subnetting basics add five", reply: { kind: "note-edit", target: "Subnetting basics", targetCourse: null, set: {}, append: 5, leftOut: [] } },
     { instruction: A, reply: '{"kind":"note-add","title":"Subnetting basics","course":"Netw' },
     { instruction: A, reply: add({ leftOut: ["a", "b", "c", "d", "e", "f"] }) },
-    { instruction: A, reply: add({ leftOut: ["my phone number"] }) },
   ];
   for (const [i, row] of rows.entries()) {
     setReply(row.reply);
@@ -197,6 +195,28 @@ test("E2E-05: a reply that is not what the owner typed or is malformed is unclea
     expect(r.json, "row " + i).toEqual(msg("unclear", UNCLEAR));
     expect(await listNotes(request), "row " + i).toEqual(before);
   }
+  // A change is guarded as an add is: no figure the owner never said, and no word the owner never typed.
+  setReply({ kind: "note-edit", target: "Subnetting basics", targetCourse: null, set: {}, append: "A /24 has 512 addresses", leftOut: [] });
+  const figure = await ownerPost(request, "in Subnetting basics, add that a /24 has 256 addresses");
+  expect(figure.json, "append with an unsaid figure").toEqual(msg("unclear", UNCLEAR));
+  expect(await listNotes(request)).toEqual(before);
+  setReply({ kind: "note-edit", target: "Subnetting basics", targetCourse: null, set: { text: "A /24 has 256 addresses and routers" }, append: null, leftOut: [] });
+  const words = await ownerPost(request, "in Subnetting basics replace the text with: a /24 has 256 addresses");
+  expect(words.json, "set.text with untyped words").toEqual(msg("unclear", UNCLEAR));
+  expect(await listNotes(request)).toEqual(before);
+  // A course the owner did not write is asked about with the note section's own question.
+  setReply(add({ course: "Physics" }));
+  const course = await ownerPost(request, A);
+  expect(course.json).toEqual(msg("ask", 'Which course does this note belong to (your notes use "Networking")?'));
+  expect(await listNotes(request)).toEqual(before);
+  // A left-out item that is not the owner's words is dropped, never a refusal.
+  setReply(add({ leftOut: ["my phone number"] }));
+  const dropped = await ownerPost(request, A);
+  expect(dropped.json).toEqual({
+    kind: "note-add",
+    proposal: { content: { title: "Subnetting basics", course: "Networking", text: "A /24 has 256 addresses" }, duplicate: true, note: null },
+  });
+  expect(await listNotes(request)).toEqual(before);
   setReply({ ...ADDREPLY, id: "x", published: true, status: "Published" });
   const extra = await ownerPost(request, N1);
   expect((extra.json as { kind: string }).kind).toBe("note-add");

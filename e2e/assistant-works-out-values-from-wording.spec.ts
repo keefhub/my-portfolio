@@ -884,3 +884,100 @@ test("E2E-28: an email address the owner did not give is asked about, never gues
   expectMarks(short, { key: "socialLinks", words: "gh" });
   expect(await listOf(request, PROFILE)).toEqual(before);
 });
+
+test("E2E-29: a mistyped word in a new study note title is corrected and marked", async ({ request }) => {
+  reset();
+  const notes = "/api/admin/study-notes/";
+  const seeded = await send(request, "POST", notes, { note: { title: "Sorting", course: "Algorithms", text: "Sorting text" } });
+  expect(seeded.status).toBe(200);
+  const before = await listOf(request, notes);
+  const reply = (await assist(request, "add a study note called Binary serch trees for the course Algorithms", {
+    kind: "note-add",
+    title: "Binary search trees",
+    course: "Algorithms",
+    text: "## Binary search trees",
+    leftOut: [],
+    from: [{ field: "title", words: "serch" }],
+  })) as ListMarked & { proposal?: { content: Record<string, unknown>; suggested?: string[] } };
+  expect(reply.kind).toBe("note-add");
+  expect(reply.proposal?.content).toMatchObject({ title: "Binary search trees", course: "Algorithms" });
+  expectMarks(reply, { key: "title", words: "serch" });
+  expect(reply.proposal?.suggested ?? []).not.toContain("title");
+  expect(await listOf(request, notes)).toEqual(before);
+
+  // A move under a main topic takes that topic's course, so a course the reply adds is not asked about.
+  const indexes = await send(request, "POST", notes, { note: { title: "Indexes", course: "Databases", text: "Index text" } });
+  expect(indexes.status).toBe(200);
+  const networking = await send(request, "POST", notes, { note: { title: "Networking", course: "Networks", text: "Network text" } });
+  expect(networking.status).toBe(200);
+  const seededBoth = await listOf(request, notes);
+  const move = (await assist(request, "Move the Indexes note under Networking", {
+    kind: "note-edit",
+    target: "Indexes",
+    targetCourse: null,
+    set: { mainTopic: "Networking", course: "CCNA" },
+    append: null,
+    leftOut: [],
+  })) as { kind: string; edit?: { after: Record<string, unknown>; move?: unknown } };
+  expect(move.kind, JSON.stringify(move)).toBe("note-edit");
+  expect(move.edit?.after).toMatchObject({ title: "Indexes", course: "Networks" });
+  expect(move.edit?.move).toEqual({ before: null, after: { id: (networking.json as { id: string }).id, title: "Networking" } });
+  expect(await listOf(request, notes)).toEqual(seededBoth);
+
+  // A course the reply names for the note to change or delete, which the owner's words do not back, is asked about
+  // while a note that fits the title is in another course. It is never dropped without a word.
+  type Targeted = {
+    kind: string;
+    reason?: string;
+    text?: string;
+    deletion?: { before: Record<string, unknown> };
+    edit?: { before: Record<string, unknown>; after: Record<string, unknown> };
+  };
+  const seedPorts = async (advancedCourse: string): Promise<unknown> => {
+    reset();
+    for (const [title, course] of [["Ports", "Networking"], ["Ports advanced", advancedCourse]]) {
+      const added = await send(request, "POST", notes, { note: { title, course, text: `${title} text` } });
+      expect(added.status).toBe(200);
+    }
+    return listOf(request, notes);
+  };
+  const askedForCourse = (answer: Targeted, label: string): void => {
+    expect.soft(answer.kind, `${label}: ${JSON.stringify(answer)}`).toBe("message");
+    expect.soft(answer.reason, label).toBe("ask");
+    for (const word of [/course/i, /Networking/, /Security/]) expect.soft(answer.text ?? "", label).toMatch(word);
+    expect.soft(answer.deletion, label).toBeUndefined();
+    expect.soft(answer.edit, label).toBeUndefined();
+  };
+  const remove = { kind: "note-delete", target: "Ports" };
+
+  const ports = await seedPorts("Security");
+  const deletion = (await assist(request, "delete the Ports note in Secuirty", { ...remove, targetCourse: "Security" })) as Targeted;
+  askedForCourse(deletion, "delete in an unbacked course");
+
+  const change = (await assist(request, "add the line Port 443 is HTTPS to the Ports note in Secuirty", {
+    kind: "note-edit",
+    target: "Ports",
+    targetCourse: "Security",
+    set: {},
+    append: "Port 443 is HTTPS",
+    leftOut: [],
+  })) as Targeted;
+  askedForCourse(change, "change in an unbacked course");
+
+  // Quoted words back the course, so the search stays in it and never gives the Networking note.
+  const quoted = (await assist(request, "delete the Ports note in Secuirty", {
+    ...remove,
+    targetCourse: "Security",
+    from: [{ field: "targetCourse", words: "Secuirty" }],
+  })) as Targeted;
+  expect.soft(quoted.kind, JSON.stringify(quoted)).toBe("note-delete");
+  expect.soft(quoted.deletion?.before).toMatchObject({ title: "Ports advanced", course: "Security" });
+  expect.soft(await listOf(request, notes)).toEqual(ports);
+
+  // Every fitting note is already in the named course, so the proposal goes ahead.
+  const together = await seedPorts("Networking");
+  const same = (await assist(request, "delete the Ports note in Networkng", { ...remove, targetCourse: "Networking" })) as Targeted;
+  expect.soft(same.kind, JSON.stringify(same)).toBe("note-delete");
+  expect.soft(same.deletion?.before).toMatchObject({ title: "Ports", course: "Networking" });
+  expect.soft(await listOf(request, notes)).toEqual(together);
+});

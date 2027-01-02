@@ -188,7 +188,6 @@ test("E2E-05: figures, addresses, unsaid words, a wrong course or an emoji are r
     { text: "## 10 rules" },
     { text: "## Overview\n\nSee https://example.com" },
     { text: "## Overview\n\nSubnets split a network" },
-    { course: "Physics" },
     { title: "Subnetting overview \u{1F680}" },
   ];
   for (const [i, o] of rows.entries()) {
@@ -196,6 +195,9 @@ test("E2E-05: figures, addresses, unsaid words, a wrong course or an emoji are r
     const r = await ownerPost(request, INS2);
     expect(r.json, "row " + (i + 1)).toEqual(msg("unclear", UNCLEAR_N));
   }
+  setReply({ ...REPLY2, course: "Physics" });
+  const course = await ownerPost(request, INS2);
+  expect(course.json).toEqual(msg("ask", COURSEQ0));
   setReply({ ...REPLY2, text: "## Why masks matter\n\n## Worked examples" });
   const ok = await ownerPost(request, INS2);
   const okJson = ok.json as { kind: string; proposal: { suggested: unknown } };
@@ -207,7 +209,7 @@ test("E2E-05: figures, addresses, unsaid words, a wrong course or an emoji are r
   const INSE = "rename Subnetting basics to Basics of subnetting";
   setReply(edit("A brand new name"));
   const bad = await ownerPost(request, INSE);
-  expect(bad.json).toEqual(msg("unclear", UNCLEAR_N));
+  expect(bad.json).toEqual(msg("ask", 'What is the title of the note "Subnetting basics"?'));
   setReply(edit("Basics of subnetting"));
   const good = await ownerPost(request, INSE);
   expect((good.json as { kind: string }).kind).toBe("note-edit");

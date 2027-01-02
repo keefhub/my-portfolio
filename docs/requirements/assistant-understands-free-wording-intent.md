@@ -6,13 +6,13 @@
 
 ## 1. Goal
 
-The owner can talk to the Overview assistant the way they would talk to a person, with loose names, typos, number words, currency words and relative dates, and get a correct proposal or a short, useful question back. Given rough points, it writes the full entry: for a new job, the title, company, months, description and detail lines. The model does the understanding, and no fixed list of accepted words decides whether a message is taken. Today many ordinary messages are refused unless they repeat the exact words, figures and titles the panel stores.
+The owner can talk to the Overview assistant the way they would talk to a person, with loose names, typos, number words, currency words and relative dates, and get a correct proposal or a short, useful question back. Given rough points, it writes the full entry. This is one behaviour, the same in every part of the panel the assistant touches: tasks, certifications, experience, projects, tech stack, profile, blog posts, study notes, subscriptions, subscription tags, spending cards, income, monthly spending, friend repayments, and the questions it answers. The model does the understanding, and no fixed list of accepted words decides whether a message is taken. Today many ordinary messages are refused unless they repeat the exact words, figures and titles the panel stores.
 
 ## 2. Business context
 
 ### 2.1 The problem today
 
-The assistant often answers "could not prepare that, try rewording it" to messages a person would understand. Checked on the current code: "fifteen a month", "15 ringgit a month", a misspelt name, "for last month" and "1.2k" are all refused, "dentist appt" does not find "Book dentist appointment", and a study note is refused when it is lightly reworded. The owner asked it to add a new work experience and it could not: checked on the current code, "since March 2025" is refused because "since" is not on a list of words for a current job, and so are "last March", "Mar 25", "swe" for software engineer, a company name with its capitals and full stops tidied, and "three people" or "by half" written as a figure. It also cannot move or finish a task, answer a question about tasks, or follow up on a change that was just approved. The owner has to retype in a fixed form or open the section and do it by hand.
+The assistant often answers "could not prepare that, try rewording it" to messages a person would understand. Checked on the current code: "fifteen a month", "15 ringgit a month", a misspelt name, "for last month" and "1.2k" are all refused, "dentist appt" does not find "Book dentist appointment", and a study note is refused when it is lightly reworded. The owner asked it to add a new work experience and it could not: checked on the current code, "since March 2025" is refused because "since" is not on a list of words for a current job, and so are "last March", "Mar 25", "swe" for software engineer, a company name with its capitals and full stops tidied, and "three people" or "by half" written as a figure. The same checks refuse everyday wording in every other section: a project title with a typo fixed, "js" for JavaScript, a certification's short name written out, "five years" written as a figure in the profile, a blog draft with numbered steps, "5k a month" as income, "twenty" as a repayment, a misspelt card or tag name, and questions about "last month" or "this month". Only adding a task takes free wording. It also cannot move or finish a task, answer a question about tasks, or follow up on a change that was just approved. The owner has to retype in a fixed form or open the section and do it by hand.
 
 ### 2.2 Why now, and what success looks like
 
@@ -24,8 +24,9 @@ The owner only, signed in to the admin panel on a phone or a computer, typing sh
 
 ### 2.4 Business rules
 
+- The same rules hold in every section and for adding, changing, deleting and asking: no section is stricter, words its replies differently or lacks a rule below, except where its entries have nothing to draft.
 - A message is never refused because of the words it uses. Wording that is understood leads to a proposal, and doubt leads to a question or a mark on the card.
-- From rough points the assistant drafts the whole entry in clear, professional wording. This holds for experience entries, projects, the profile, blog post drafts and study notes.
+- From rough points the assistant drafts the whole entry in clear, professional wording. This holds wherever an entry has text to write: tasks, experience entries, projects, tech stack categories, the profile, blog post drafts and study notes. Certifications, subscriptions, tags, cards, income, spending and repayments hold facts only: there the assistant tidies the wording, works out the facts and asks for what is missing.
 - Every point the owner gives is used in the draft, or the assistant says which one it left out.
 - A draft may reword, order and join the points. It may not add an achievement, figure, name, tool, date or link the owner did not give.
 - When a needed fact is missing, the assistant asks for every missing one in one short question and keeps the points already given, so that the owner never types them again.
@@ -58,6 +59,7 @@ The worst outcome is a wrong change that looks right: a misread amount or month,
 - Publishing, images, Ask chats, usage counts, reminders or sign-in settings.
 - Questions about sections other than Tasks and Subscriptions.
 - A change to Ask, Study or Summary.
+- Rewording text that is already saved when the owner does not paste or retype it, because that text would have to be sent to Anthropic.
 
 ## 4. Pre-approved decisions
 
@@ -87,6 +89,10 @@ The worst outcome is a wrong change that looks right: a misread amount or month,
 
 ## 6. Definition of done
 
+- [ ] For each of the fourteen kinds of content named in §1, an add or set message, a change message and, where deleting exists, a delete message in free wording (a typo, a short form, a number in words and a relative date, where they apply) gives the right proposal or one question, and none gives a refusal.
+- [ ] The mark for a worked-out value, the question for a missing fact, the "which one" question and the reply for an unclear part look and read the same in every section.
+- [ ] "add js to front end" proposes JavaScript in the category "Frontend"; "passed my aws saa" proposes the certification with its full name marked; "I now earn 5k a month" proposes an income of 5,000; "jo paid me back twenty on dbs" proposes a repayment of 20; "delete my dbs altitute card" shows the card "DBS Altitude".
+- [ ] "what did I spend on dbs last month" and "what's left over this month" are answered.
 - [ ] "add my new job, swe at acme pte ltd since March 2025, built a dashboard, led three people, cut report time by half" gives one experience proposal with a title, company, start month, current job, a description and detail lines that cover all three points.
 - [ ] The same job written with "last March", "Mar 25" or "I joined in March 2025 and I'm still there" gives the right start month and a current job.
 - [ ] The same points with no start month lead to one question for it, and answering only with the month gives the full proposal with every point kept.
@@ -100,6 +106,7 @@ The worst outcome is a wrong change that looks right: a misread amount or month,
 - [ ] A subscription message with no price still leads to a question about the price, and no proposal.
 - [ ] "delete dentist appt" finds the task "Book dentist appointment" and shows that full title before anything can be approved.
 - [ ] A misspelt name or a changed word order finds the right entry in every section the assistant covers.
+- [ ] A follow-up that adjusts an open or just approved proposal works in every section.
 - [ ] A loose name that fits two entries leads to a question listing both, and an answer to it leads to the right proposal.
 - [ ] A message that cannot be worked out gets a reply that names the missing or unclear part.
 - [ ] After a task proposal is approved, "now make it high priority" gives a proposal to change that same task.
@@ -117,10 +124,10 @@ The worst outcome is a wrong change that looks right: a misread amount or month,
 
 ## 8. Notes for the agent (optional)
 
-- Said by the owner: it "needs to understand free form of words, not just from a specific library" and must "accept my words and help me draft the full experience based on the points given". The experience entry is the first case to get right.
+- Said by the owner: it "needs to understand free form of words, not just from a specific library" and must "accept my words and help me draft the full experience based on the points given". The owner then asked to extend it beyond work experience: "It should be consistent for all the components where the assistant touches".
 - Said by the owner: instructions should be picked up "in more free form rather than too structured"; worked-out values are shown and marked; matching happens on the site; follow-ups after Approve, moving and finishing tasks, questions about tasks and long replies are included.
 - The owner skipped the question about several changes from one message, so the earlier ruling (one change at a time) stands.
-- The fixed word lists and exact-words checks are the cause; adding more words to them does not meet this goal.
+- The fixed word lists and exact-words checks are the cause; adding more words to them does not meet this goal. Each section has its own copy of such checks, so the consistent result needs one shared rule that every section uses, and a section added later must get it too.
 - Inferred, not said: §2.1 to §2.3, the remaining rules in §2.4, the non-goals, and the exact list of task questions.
 - This goal amends the exact-words rules of `overview-assistant-intent.md`, `assistant-fills-missing-fields-intent.md` and `assistant-manages-all-subscriptions-intent.md`; amend the standing documents where they become false.
 - Older assistant tests that require a refusal for wording this goal now accepts are expected to change; the safety checks they hold (nothing invented, nothing saved without Approve) are not.

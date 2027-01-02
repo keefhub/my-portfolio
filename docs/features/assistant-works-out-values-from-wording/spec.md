@@ -1,7 +1,7 @@
 # Values In Everyday Wording Are Understood And Marked — Feature Specification
 
 > Story: [story.md](story.md). Impact: [impact.md](impact.md). Design: docs/requirements/assistant-understands-free-wording-design.md.
-> Version 3 · 2027-01-02
+> Version 4 · 2027-01-02
 
 ## 1. Scenarios
 
@@ -184,20 +184,28 @@ Every Step that names an older spec: change only the assertions listed (and an e
   - change `src/lib/admin/assistantParse.ts`
   - change `src/lib/admin/assistantText.ts`
   - change `src/lib/admin/assistantSuggest.ts`
+  - change `src/lib/admin/assistantMonth.ts`
   - change `e2e/assistant-works-out-values-from-wording.spec.ts`
 - **Risk:** high — implements "never invented" of impact.md.
 - **Verify:**
-  - `npx playwright test e2e/assistant-works-out-values-from-wording.spec.ts -g "E2E-07|E2E-08|E2E-09"` → 3 passed
+  - `npx playwright test e2e/assistant-works-out-values-from-wording.spec.ts -g "E2E-03|E2E-07|E2E-08|E2E-09"` → 4 passed (E2E-03 is Step 1's, unchanged)
 - **Stop-if:** a module here needs a section module or `@/` import at run time.
 - **Notes:** No reader calls the new code yet. `assistantSuggest.ts` only exports the period words here; policies change with their readers.
   1. A figure is typed only as the whole figure in the owner's words: "120k" never types 12, 120 or 1; "150k" never types 15; "1.5k" never types 1 or 1.5; "1,200" types 1200 only. E2E-07's test also asserts: model value 12, words "set my income to 120k", no `from` → 12 is not copied.
   2. `checkDraftedText`: a figure written in the same form in the owner's words or in `backing` (capitals and commas aside), k and m endings included, is backed with no mark; only a changed form ("15k" to "15,000", "five" to "5") is marked. E2E-09's test also asserts: backing "Grew to 15k users", draft "Grew to 15k users worldwide" → no unbacked entry and no mark.
   3. No function fills an argument it was given: the walk over nested fields returns its own result, the caller merges the results, and handling one field's outcome is its own small function. No function over 60 lines.
   4. The judge of "typed" (`suggestedKeys`) is asked with the key of `SUGGEST_FIELDS` that supplied the policy, also when the declared card row has another name.
-  5. A number that starts a heading is skipped only when ".", ")" or ":" follows it, or when it follows step, part, phase, chapter or section. "## 40 farms led" is checked.
+  5. A number that starts a heading is skipped only when ".", ")" or ":" follows it, or when it follows step, part, phase, chapter or section and that word starts the line (after blanks, heading, list or bold marks). "## 40 farms led" is checked. E2E-09's test also asserts: draft "During the beta phase 300 users signed up.", words "say the beta went well" → unbacked figure "300".
   6. The bare word "may" is a month only with a year, or after in, since, from, until, till, to, by, last, this or next.
   7. When the quoted words name a month, a renewal month is worked out only when it is that month; otherwise it is unread.
   8. `monthTyped` and the current-job words end with one home, the worked-out module: Step 4 exports them and deletes the copies in `assistantListFields.ts`.
+  9. Start from the last attempt in `.run-logs/assistant-works-out-values-from-wording/briefs/previous/`. Test author: apply `tests.patch.txt`, then add the cases of notes 5, 10 and 11. Implementer: copy each `<name>.ts.txt` to `src/lib/admin/<name>.ts` and change only what notes 5 and 10 to 15 need.
+  10. One definition of a typed figure, used by `readFacts` and `checkDraftedText`: a written figure counts only when the `numberPhrases` phrase covering it has the same value and is that figure alone. So "120 thousand" never types 120, "5 hundred" never 5, "2 million" never 2; k and m forms follow. E2E-07's test also asserts, words "set my income to 120 thousand": model 120 is not copied; model 120000 is worked from "120 thousand".
+  11. A draft figure in the same form in the owner's words or `backing` is backed only when its covering phrase there has the same value as the draft's own covering phrase. "15k" backs "15k", "2 million" backs "2 million". E2E-09's test also asserts: draft "2 users" against "2 million users" is unbacked.
+  12. In a change of an entry, a null currency quoted only from "$", "dollar(s)" or "bucks" is no currency change: it is left out, never `absent`, so not asked about.
+  13. "Sept" is read as September wherever a month name is: `monthOfWords` (`assistantMonth.ts`) and the month pattern of `assistantWorkedOut.ts` (`dayOfWords` reads it already). Nothing else `monthOfWords` reads changes.
+  14. A bare weekday from the model is read with the owner's "last" or "next" before it, when the owner wrote one.
+  15. A figure backed only by the stored text (`backing`) has no mark, in any form; note 2's mark is for a form changed from the owner's words.
 
 ### Step 3 — Marks reach the screen, for income and a month's spending
 

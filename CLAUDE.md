@@ -495,6 +495,12 @@ Populated by `/help-discover-this` and `/agentic-discover` as features are added
 | 134 | [admin-task-board-look](docs/features/admin-task-board-look/story.md) | Needs the window so the board shows only tasks; reuses the Overview's status labels |
 | 135 | [admin-subscriptions-layout](docs/features/admin-subscriptions-layout/story.md) | Needs the window so no form is open on the page; adds the interactive yearly chart |
 | 136 | [admin-wording-and-knowledge-base](docs/features/admin-wording-and-knowledge-base/story.md) | Last: words must be applied once every form and button is in its final place, and spec updates are done once |
+| 137 | [assistant-works-out-values-from-wording](docs/features/assistant-works-out-values-from-wording/story.md) | Carries the one shared rule for worked-out values, the mark and the named-unclear-part reply that every later slice uses |
+| 138 | [assistant-finds-loosely-named-entries](docs/features/assistant-finds-loosely-named-entries/story.md) | One shared loose match for every section; follow-ups and task moves name entries through it |
+| 139 | [assistant-drafts-experience-from-points](docs/features/assistant-drafts-experience-from-points/story.md) | The owner's main complaint; needs worked-out months; settles drafting, the unbacked-fact problem, kept points and the longer message |
+| 140 | [assistant-drafts-entries-from-points](docs/features/assistant-drafts-entries-from-points/story.md) | Reuses the drafting rules on the other written entries and handles replies that are still too long |
+| 141 | [assistant-follows-up-after-approve](docs/features/assistant-follows-up-after-approve/story.md) | Works across every proposal, so it follows the slices that shape proposals and names |
+| 142 | [assistant-moves-and-answers-tasks](docs/features/assistant-moves-and-answers-tasks/story.md) | Last: needs loose task names and follow-ups; adds the only new action and answers |
 
 Do not reorder or skip features without an explicit user request. Do not implement scenarios beyond what's written.
 

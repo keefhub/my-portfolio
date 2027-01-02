@@ -1,0 +1,1 @@
+{"v":1,"ts":"2027-01-02T09:51:17.415Z","run":"r-20270102-0951-3186","type":"dispatch","slug":"assistant-moves-and-answers-tasks","step":null,"station":"story-write","attempt":1,"outcome":"done","model":"claude-sonnet-5-6","tokens":{"in":16,"out":9081,"cacheRead":597650,"cacheWrite":99014},"durationMs":57653,"session":"ffbf5024-90a0-4b41-9cc7-3bbcfcade4fa","detail":null}

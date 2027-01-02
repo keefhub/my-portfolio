@@ -1,0 +1,1 @@
+{"v":1,"ts":"2027-01-02T09:47:59.705Z","run":"r-20270102-0947-2591","type":"dispatch","slug":"assistant-drafts-experience-from-points","step":null,"station":"story-write","attempt":1,"outcome":"done","model":"claude-sonnet-5-6","tokens":{"in":18,"out":11108,"cacheRead":691230,"cacheWrite":105398},"durationMs":73263,"session":"34b10ceb-7ef8-467f-9ff2-ff92f500822f","detail":null}

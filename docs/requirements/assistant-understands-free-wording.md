@@ -53,12 +53,12 @@ DoD lines are numbered in the order of the checkboxes of intent §6 (see the cov
 
 | # | Slug | Why here | Status |
 | --- | --- | --- | --- |
-| 137 | assistant-works-out-values-from-wording | Carries the one shared rule for worked-out values, the mark and the named-unclear-part reply that every later slice uses | pending |
-| 138 | assistant-finds-loosely-named-entries | One shared loose match for every section; follow-ups and task moves name entries through it | pending |
-| 139 | assistant-drafts-experience-from-points | The owner's main complaint; needs worked-out months; settles drafting, the unbacked-fact problem, kept points and the longer message | pending |
-| 140 | assistant-drafts-entries-from-points | Reuses the drafting rules on the other written entries and handles replies that are still too long | pending |
-| 141 | assistant-follows-up-after-approve | Works across every proposal, so it follows the slices that shape proposals and names | pending |
-| 142 | assistant-moves-and-answers-tasks | Last: needs loose task names and follow-ups; adds the only new action and answers | pending |
+| 137 | assistant-works-out-values-from-wording | Carries the one shared rule for worked-out values, the mark and the named-unclear-part reply that every later slice uses | written |
+| 138 | assistant-finds-loosely-named-entries | One shared loose match for every section; follow-ups and task moves name entries through it | written |
+| 139 | assistant-drafts-experience-from-points | The owner's main complaint; needs worked-out months; settles drafting, the unbacked-fact problem, kept points and the longer message | written |
+| 140 | assistant-drafts-entries-from-points | Reuses the drafting rules on the other written entries and handles replies that are still too long | written |
+| 141 | assistant-follows-up-after-approve | Works across every proposal, so it follows the slices that shape proposals and names | written |
+| 142 | assistant-moves-and-answers-tasks | Last: needs loose task names and follow-ups; adds the only new action and answers | written |
 
 ## Coverage of the intent
 

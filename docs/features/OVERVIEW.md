@@ -189,3 +189,9 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Task board lanes and due labels in the admin panel | [admin-task-board-look](admin-task-board-look/story.md) |
 | Subscriptions order, toolbar and yearly chart in the admin panel | [admin-subscriptions-layout](admin-subscriptions-layout/story.md) |
 | Wording table and Knowledge base switch in the admin panel | [admin-wording-and-knowledge-base](admin-wording-and-knowledge-base/story.md) |
+| Values in everyday wording are understood and marked | [assistant-works-out-values-from-wording](assistant-works-out-values-from-wording/story.md) |
+| A loosely named entry is found and shown in full | [assistant-finds-loosely-named-entries](assistant-finds-loosely-named-entries/story.md) |
+| A whole experience entry is drafted from rough points | [assistant-drafts-experience-from-points](assistant-drafts-experience-from-points/story.md) |
+| The other written entries are drafted from points | [assistant-drafts-entries-from-points](assistant-drafts-entries-from-points/story.md) |
+| Keep talking about what was just approved | [assistant-follows-up-after-approve](assistant-follows-up-after-approve/story.md) |
+| Move or finish a task and ask about tasks | [assistant-moves-and-answers-tasks](assistant-moves-and-answers-tasks/story.md) |

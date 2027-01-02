@@ -1,0 +1,1 @@
+{"v":1,"ts":"2027-01-02T09:46:45.319Z","run":"r-20270102-0946-bf0b","type":"dispatch","slug":"assistant-finds-loosely-named-entries","step":null,"station":"story-write","attempt":1,"outcome":"done","model":"claude-sonnet-5-6","tokens":{"in":16,"out":9522,"cacheRead":678217,"cacheWrite":130031},"durationMs":63470,"session":"2146f09f-913d-49ae-904d-51c4a7ba9b61","detail":null}

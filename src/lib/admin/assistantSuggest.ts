@@ -145,8 +145,8 @@ function wordedTyped(value: string, words: string): boolean {
   return new RegExp("(?<![\\p{L}\\p{N}])" + escapeRegExp(wanted) + "(?![\\p{L}\\p{N}])", "u").test(collapse(words));
 }
 
-const MONTHLY_WORDS = /\bmonth(?:ly|s)?\b|\/\s*mo\b/i;
-const YEARLY_WORDS = /\b(?:year|yearly|annual|annually|annum)\b|\/\s*yr\b/i;
+export const MONTHLY_WORDS = /\bmonth(?:ly|s)?\b|\/\s*mo\b/i;
+export const YEARLY_WORDS = /\b(?:year|yearly|annual|annually|annum)\b|\/\s*yr\b/i;
 
 // A task's points and priority count as typed only beside their cue ("3 points", "points: 3", "low priority", "priority low").
 const POINTS_CUE = "(?:story\\s+)?(?:points?|pts?)";

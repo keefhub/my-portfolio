@@ -129,6 +129,142 @@ test("E2E-04: short forms and near spellings back a name, other words do not", a
   expect(wordFit("ab", "abc")).toBeNull();
 });
 
+test("E2E-07: a part that cannot be read is named and asked about", async () => {
+  const { readFacts } = await load("assistantWorkedOut");
+  const { factQuestion } = await load("assistantQuestion");
+  type Facts = { worked: unknown[]; suggested: string[]; absent: string[]; unread: { key: string; words: string }[] };
+  const read = (values: Record<string, unknown>, from: unknown[], ownerWords: string): Facts =>
+    readFacts({
+      facts: { amount: "number", currency: "choice" },
+      values,
+      from,
+      earlier: [],
+      ownerWords,
+      today: TODAY,
+      subject: "income",
+    }) as unknown as Facts;
+
+  const unread = read(
+    { amount: 5, currency: "THB" },
+    [
+      { field: "amount", words: "five or six" },
+      { field: "currency", words: "baht" },
+    ],
+    "set my income to five or six baht",
+  ).unread;
+  expect(unread).toHaveLength(2);
+  expect(unread).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ key: "currency", words: "baht" }),
+      expect.objectContaining({ key: "amount", words: "five or six" }),
+    ]),
+  );
+  expect(factQuestion("monthly income", null, [{ key: "amount", words: "five or six" }], [])).toBe(
+    '"five or six" was not understood. What is the amount of this monthly income?',
+  );
+
+  // A figure is typed only as the whole figure: "120k" never types 12.
+  const partial = read({ amount: 12 }, [], "set my income to 120k");
+  expect(partial.absent).toContain("amount");
+  expect(partial.worked).toEqual([]);
+
+  // A number word after the figure is part of it: "120 thousand" never types 120.
+  const short = read({ amount: 120 }, [], "set my income to 120 thousand");
+  expect(short.absent).toContain("amount");
+  expect(short.worked).toEqual([]);
+  const whole = read({ amount: 120000 }, [], "set my income to 120 thousand");
+  expect(whole.absent).not.toContain("amount");
+  expect(whole.worked).toEqual([expect.objectContaining({ key: "amount", words: "120 thousand" })]);
+
+  // Quoted words are the owner's only as whole words and figures, not a part of a longer one.
+  const parts: [number, string, string][] = [
+    [12, "12", "set my income to 120k"],
+    [10, "ten", "I often change my income"],
+    [5, "five", "set my income to five hundred"],
+  ];
+  for (const [amount, words, ownerWords] of parts) {
+    const fragment = read({ amount }, [{ field: "amount", words }], ownerWords);
+    expect(fragment.absent, ownerWords).toContain("amount");
+    expect(fragment.worked, ownerWords).toEqual([]);
+  }
+
+  // The modal "may" is no month, and "mar" is not a part of "market".
+  const month = (value: string, from: unknown[], ownerWords: string): Facts =>
+    readFacts({ facts: { month: "month" }, values: { month: value }, from, earlier: [], ownerWords, today: TODAY, subject: "spending" }) as unknown as Facts;
+  expect(month("May", [], "I may have spent 50 on DBS").worked).toEqual([]);
+  expect(month("May", [{ field: "month", words: "may" }], "I may have spent 50 on DBS").worked).toEqual([]);
+  expect(month("mar", [], "spent 50 at the market").worked).toEqual([]);
+  expect(month("May", [{ field: "month", words: "May" }], "I spent 50 on DBS in May").worked).toHaveLength(1);
+});
+
+test("E2E-08: the reply's quoted words are read apart from its values, and marks are checked", async () => {
+  const { parseModelText } = await load("assistantParse");
+  const { isReplyMarks, workedText } = await load("assistantWorkedOut");
+  type Reply = { kind: string | null; value: Record<string, unknown>; from?: unknown };
+  const parse = (value: unknown): Reply => parseModelText(JSON.stringify(value), []) as unknown as Reply;
+  const task = { kind: "task", title: "Call the bank" };
+  const from = [{ field: "title", words: "call the bank" }];
+
+  const valid = parse({ ...task, from });
+  expect(valid.kind).toBe("task");
+  expect(valid.from).toEqual(from);
+  expect(valid.value).toEqual(task);
+
+  const malformed = parse({ ...task, from: "x" });
+  expect(malformed.kind).toBe("task");
+  expect(malformed.from).toBeUndefined();
+
+  expect(isReplyMarks({ worked: [{ key: "price", words: "fifteen" }] })).toBe(true);
+  expect(isReplyMarks({ worked: [{ key: 1 }] })).toBe(false);
+  expect(workedText({ key: "price", words: "fifteen" })).toBe('Worked out from "fifteen"');
+});
+
+test("E2E-09: a figure or link in drafted text is backed by the owner's words or reported", async () => {
+  const { checkDraftedText } = await load("assistantDraft");
+  type Checked = { worked: unknown[]; unbacked: { key: string; text: string }[] };
+  const check = (text: string, ownerWords: string, backing = ""): Checked =>
+    checkDraftedText({ texts: [{ key: "about", text }], from: [], backing, ownerWords }) as unknown as Checked;
+
+  const years = check("I have 5 years of experience.", "Update my about text to say I have five years of experience");
+  expect(years.unbacked).toEqual([]);
+  expect(years.worked).toEqual([{ key: "about", words: "five", value: "5" }]);
+
+  expect(check("Cut time by 50%", "cut report time by half").unbacked).toEqual([]);
+
+  const farms = check("Led 40 farms", "led farms").unbacked;
+  expect(farms).toHaveLength(1);
+  expect(farms[0].key).toBe("about");
+  expect(farms[0].text).toContain("40");
+
+  const link = check("See https://example.com", "see the site").unbacked;
+  expect(link).toHaveLength(1);
+  expect(link[0].key).toBe("about");
+  expect(link[0].text).toContain("https://example.com");
+
+  // A figure written in the same form in the stored text is backed with no mark.
+  const stored = check("Grew to 15k users worldwide", "add that it is worldwide", "Grew to 15k users");
+  expect(stored.unbacked).toEqual([]);
+  expect(stored.worked).toEqual([]);
+
+  // "phase" inside a sentence does not make the number after it a step or heading number.
+  const beta = check("During the beta phase 300 users signed up.", "say the beta went well").unbacked;
+  expect(beta).toHaveLength(1);
+  expect(beta[0].key).toBe("about");
+  expect(beta[0].text).toContain("300");
+
+  // "2 million", in the owner's words or the stored text, does not back a draft that says 2.
+  const larger: [string, string][] = [
+    ["say we have 2 million users", ""],
+    ["add that it is growing", "2 million users"],
+  ];
+  for (const [ownerWords, backing] of larger) {
+    const millions = check("2 users", ownerWords, backing).unbacked;
+    expect(millions, ownerWords).toHaveLength(1);
+    expect(millions[0].key).toBe("about");
+    expect(millions[0].text).toContain("2");
+  }
+});
+
 test("E2E-06: a question about last month and this month is answered, changing nothing", async ({ request }) => {
   reset();
   const added = await send(request, "POST", CARDS, { name: "DBS Altitude", currency: "SGD" });

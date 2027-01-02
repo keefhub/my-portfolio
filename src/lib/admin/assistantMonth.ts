@@ -12,7 +12,7 @@ function monthNumber(word: string): number | null {
   if (lower.length < 3) return null;
   const index = MONTH_NAMES.findIndex((name) => {
     const full = name.toLowerCase();
-    return full === lower || full.slice(0, 3) === lower;
+    return full === lower || full.slice(0, 3) === lower || (full === "september" && lower === "sept");
   });
   return index === -1 ? null : index + 1;
 }

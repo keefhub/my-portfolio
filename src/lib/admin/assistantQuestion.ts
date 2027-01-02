@@ -25,15 +25,57 @@ export function isQuestionReply(reply: { kind: string; reason?: unknown }): bool
 
 // ---- The question about a needed fact the owner left out
 
-const FACT_WORDS: Record<string, string> = { title: "title", company: "company", start: "start month", category: "category name", email: "email address", resumeLink: "resume link", day: "renewal day", month: "renewal month" };
+const FACT_WORDS: Record<string, string> = {
+  title: "title",
+  company: "company",
+  start: "start month",
+  end: "end month",
+  category: "category name",
+  email: "email address",
+  resumeLink: "resume link",
+  day: "renewal day",
+  period: "billing period",
+  dueDate: "due date",
+  due: "due date",
+  tags: "tag",
+  addTags: "tag",
+  tech: "tech name",
+  addTech: "tech name",
+  removeTech: "tech name",
+  tools: "tool name",
+  addTools: "tool name",
+  removeTools: "tool name",
+  github: "GitHub link",
+  demo: "demo link",
+  repeats: "repeat",
+};
 const LABEL_LIMIT = 80;
 
+// A subscription's month is the month it renews in.
+function factWord(noun: string, fact: string): string {
+  if (fact === "month") return noun === "subscription" ? "renewal month" : "month";
+  return Object.hasOwn(FACT_WORDS, fact) ? FACT_WORDS[fact] : fact;
+}
+
 export function missingQuestion(noun: string, label: string | null, facts: readonly string[]): string {
-  const names = facts.map((fact) => (Object.hasOwn(FACT_WORDS, fact) ? FACT_WORDS[fact] : fact));
+  const names = facts.map((fact) => factWord(noun, fact));
   const joined = names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   const clean = label === null ? "" : label.replace(/\s+/g, " ").trim();
   const target = clean !== "" && clean.length <= LABEL_LIMIT ? `the ${noun} "${clean}"` : `this ${noun}`;
   return `What ${names.length === 1 ? "is" : "are"} the ${joined} of ${target}?`;
+}
+
+// One sentence for each part that was not understood, then the one question naming every unread and missing fact. The
+// missing facts come first, so a caller that lists the unread ones among them sets the order they are named in.
+export function factQuestion(
+  noun: string,
+  label: string | null,
+  unread: readonly { key: string; words: string }[],
+  missing: readonly string[],
+): string {
+  const heard = [...new Set(unread.map(({ words }) => `"${words}" was not understood.`))];
+  const facts = [...new Set([...missing, ...unread.map(({ key }) => key)])];
+  return [...heard, missingQuestion(noun, label, facts)].join(" ");
 }
 
 // ---- Reading the owner's reply to a which-one question

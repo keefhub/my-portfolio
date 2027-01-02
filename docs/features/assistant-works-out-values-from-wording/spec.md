@@ -398,3 +398,53 @@ Every Step that names an older spec: change only the assertions listed (and an e
   - `npx playwright test e2e/assistant-suggests-task-fields.spec.ts e2e/assistant-suggests-list-fields.spec.ts e2e/assistant-suggests-note-and-subscription-fields.spec.ts e2e/assistant-suggests-profile-and-post-fields.spec.ts e2e/assistant-manages-friend-repayments.spec.ts e2e/assistant-manages-other-lists.spec.ts e2e/assistant-manages-certifications.spec.ts e2e/overview-assistant-acceptance.spec.ts --workers=1` → all pass
 - **Stop-if:** an older spec asserts a sentence that the Contract removes.
 - **Notes:** Each document gets one amendment holding the phrase `worked out from the owner's words` (marked with those words; replaces the exact-words rule; in the intents, dated and pointing to `assistant-understands-free-wording-intent.md` §4). Keep the phrases older specs read in these documents.
+
+### Step 10 — thermos fix (B1): one currency, mark and reply rule for all readers
+
+- **Tests:** B1-01 to B1-06, below.
+- **Depends on:** Step 9
+- **Files:**
+  - change `src/lib/admin/assistantWorkedOut.ts`
+  - change `src/lib/admin/assistantDraft.ts`
+  - change `src/lib/admin/assistantReader.ts`
+  - change `src/lib/admin/assistantListFields.ts`
+  - change `src/lib/admin/assistantLists.ts`
+  - change `src/lib/admin/assistantNotes.ts`
+  - change `src/lib/admin/assistantPosts.ts`
+  - change `src/lib/admin/assistantProfile.ts`
+  - change `src/lib/admin/assistantQuestion.ts`
+  - change `src/lib/admin/assistantText.ts`
+  - change `src/lib/admin/assistantWordFit.ts`
+  - change `src/lib/admin/assistantMonth.ts`
+  - change `src/lib/admin/assistantNumbers.ts`
+  - change `src/lib/admin/assistant.ts`
+  - change `src/lib/admin/assistantEdit.ts`
+  - add `e2e/assistant-understands-free-wording-thermos-b1.spec.ts`
+- **Risk:** high — "never invented".
+- **Done when:**
+  - `assistantWorkedOut.ts` asks, before any held pattern and whatever the model sends, on an unheld `Intl.DisplayNames` name (two words or more, any capitals or plural, never a held one) or `HK$`, `NZ$`, `CA$`, `C$` (D4 wins).
+  - `assistantReader.ts` alone declares `Heard` (no `Said`, `EditHeard` renamed), its builder and the `leftOut` keeper (D10); list, note, post, profile readers use them; only the keeper calls `leftOutTyped`.
+  - `assistantDraft.ts` exports `draftMarks` (null if unbacked); only it calls `checkDraftedText` or reads `.unbacked`.
+  - One `assistantWorkedOut.ts` function applies D2 for task, list, note, post, profile; `notWorked`, `onlyFiguresMarked` gone; `taskSuggested` filters no marks. Whole-value marks drop "Suggested"; figure marks keep it only for unowned text; lists only for unmarked items.
+  - `buildProposal` (`assistant.ts`), `buildAdd` (`assistantNotes.ts`), `phraseAt` (`assistantNumbers.ts`), every edited function: 60 lines or fewer.
+  - Only `assistantQuestion.ts` holds `was not understood`, in one builder notes use.
+  - `titleMark` stays the only title marker.
+  - `assistantText.ts` exports the one letters-digits word splitter for WordFit, Question, Month, `titleMark`.
+- **Verify:**
+  - `npm run typecheck`
+  - `npm run lint:new`
+  - `npx playwright test e2e/assistant-understands-free-wording-thermos-b1.spec.ts e2e/assistant-works-out-values-from-wording.spec.ts e2e/assistant-understands-free-wording-design.spec.ts e2e/assistant-drafts-blog-posts.spec.ts e2e/assistant-edits-profile.spec.ts e2e/assistant-writes-study-notes.spec.ts e2e/assistant-suggests-task-fields.spec.ts e2e/assistant-suggests-list-fields.spec.ts --workers=1` → all pass
+- **Stop-if:** an existing test needs an edit.
+- **Notes:** Tests call the assistant route; `[regression]` passes today.
+  - B1-01: "add netflix, X a month, renews on the 3rd" (`sub-add`), X = HK$15, NZ$15, C$15, CA$15, 15 Hong Kong/Canadian/New Zealand dollars, 15 Egyptian pounds, 15 Indian rupees; any model currency → `ask` `"<sign or name>" was not understood. What is the currency of the subscription "Netflix"?`
+  - B1-02 asks: "I earn HK$5000 a month" (`income-set`), "add a card called maybank in Hong Kong dollars" (`card-add`).
+  - B1-03 `[regression]`: S$, A$ → SGD, AUD; `$15`, "15 dollars" → SGD Suggested; "15 pounds" → GBP.
+  - B1-04: "set my headline to Grower of five farms", model "Grower of 5 farms" → mark "five", no `suggested`.
+  - B1-05: project "Farm Planner: tracks five farms", description "Tracks 5 farms" → mark, not suggested.
+  - B1-06 `[regression]`: description "A calm planner for 5 farms" → mark and suggested.
+
+## Version history
+
+| Version | Date | Change |
+| --- | --- | --- |
+| 7 (append) | 2027-01-02 | Step 10: thermos fix B1 |
